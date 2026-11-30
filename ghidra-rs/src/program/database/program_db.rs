@@ -47,6 +47,8 @@ pub struct ProgramDB {
     /// The compiler spec the loader chose; `None` until set, when the language's default
     /// answers (see [`Program::get_compiler_spec_id`]).
     compiler_spec_id: RwLock<Option<crate::program::model::lang::CompilerSpecID>>,
+    /// The loader's name (`Program.getExecutableFormat`); empty until set.
+    executable_format: RwLock<String>,
 }
 
 impl ProgramDB {
@@ -95,6 +97,7 @@ impl ProgramDB {
             functions: Arc::new(RwLock::new(FunctionStore::new())),
             image_base: RwLock::new(image_base),
             compiler_spec_id: RwLock::new(None),
+            executable_format: RwLock::new(String::new()),
             db_handle,
             name,
             language,
@@ -127,6 +130,12 @@ impl ProgramDB {
     /// Not validated against the language's list.
     pub fn set_compiler_spec_id(&self, id: crate::program::model::lang::CompilerSpecID) {
         *self.compiler_spec_id.write().unwrap_or_else(|p| p.into_inner()) = Some(id);
+    }
+
+    /// Records the executable format the loader read (`Program.setExecutableFormat`), e.g. the
+    /// ELF loader's name.
+    pub fn set_executable_format(&self, format: &str) {
+        *self.executable_format.write().unwrap_or_else(|p| p.into_inner()) = format.to_string();
     }
 
     pub fn get_language(&self) -> &Arc<SleighLanguage> {
@@ -492,6 +501,33 @@ impl Program for ProgramDB {
         changes
     }
 
+    fn create_one_byte_function(
+        &self,
+        name: Option<&str>,
+        entry: &Address,
+        source: SourceType,
+    ) -> Option<Result<(), String>> {
+        if self.functions.read().unwrap_or_else(|p| p.into_inner()).function_at(entry).is_some() {
+            return Some(Ok(()));
+        }
+        let name = match name {
+            Some(name) => name.to_string(),
+            None => {
+                let symbols = self.symbol_mgr.read().unwrap_or_else(|p| p.into_inner());
+                match symbols.stored_primary_symbol(entry).ok().flatten() {
+                    Some(symbol) if symbol.get_source() != SourceType::Default => symbol.get_name().to_string(),
+                    _ => SymbolManagerDB::default_function_name(entry),
+                }
+            }
+        };
+        let body = crate::program::model::address::AddressSet::from_address(entry.clone());
+        Some(self.create_function(&name, entry, &body, source).map(|_| ()).map_err(|e| e.to_string()))
+    }
+
+    fn as_program_db(&self) -> Option<&ProgramDB> {
+        Some(self)
+    }
+
     fn has_functions(&self) -> bool {
         self.functions.read().unwrap_or_else(|p| p.into_inner()).function_count() != 0
     }
@@ -530,6 +566,10 @@ impl Program for ProgramDB {
     /// The language's default compiler spec: the first its description lists (Java's
     /// `Language.getDefaultCompilerSpec`, which `ProgramDB` stores when the loader does not pick
     /// another; no loader here picks one yet).
+    fn get_executable_format(&self) -> String {
+        self.executable_format.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
     fn get_compiler_spec_id(&self) -> Option<crate::program::model::lang::CompilerSpecID> {
         use crate::program::model::lang::Language;
         if let Some(id) = self.compiler_spec_id.read().unwrap_or_else(|p| p.into_inner()).clone() {

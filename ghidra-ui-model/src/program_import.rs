@@ -296,6 +296,7 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let mut db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
     db.set_compiler_spec_id(elf_compiler_spec(&db.compatible_compiler_spec_ids()));
+    db.set_executable_format(ghidra_rs::app::util::opinion::elf_loader::ELF_NAME);
     let loaded: Arc<dyn Program> = db.clone();
 
     // The image base Ghidra's ELF options pick (ElfLoaderOptionsFactory).
@@ -505,9 +506,19 @@ mod tests {
         let plain = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
         let analyzed = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::Default).unwrap();
         assert!(plain.analysis_tasks.is_empty());
-        assert_eq!(analyzed.analysis_tasks, ["GCC Exception Handlers"]);
-        assert!(!analyzed.instructions.is_empty(), "the entry points were disassembled");
-        assert_eq!(analyzed.instructions.len(), plain.instructions.len());
+        assert_eq!(
+            analyzed.analysis_tasks,
+            [
+                "Disassemble Entry Points",
+                "External Entry References",
+                "GCC Exception Handlers",
+                "Non-Returning Functions - Known",
+                "Subroutine References",
+            ]
+        );
+        assert!(!plain.instructions.is_empty(), "the entry points were disassembled");
+        // analysis only adds code (the code of the function symbols and what they call)
+        assert!(analyzed.instructions.len() >= plain.instructions.len());
     }
 
     #[test]
@@ -679,5 +690,149 @@ mod tests {
         let call = p.instructions.iter().find(|i| i.start == 0x40108f).unwrap();
         assert_eq!(call.operands, "qword ptr [->__libc_start_main]");
         assert!(call.references.iter().any(|r| r.op_index == 0), "{call:?}");
+    }
+
+    /// The functions of an analyzed import, by entry: (name, body size, thunk, no-return).
+    fn functions_of(p: &ImportedProgram) -> std::collections::BTreeMap<u64, (String, u64, bool, bool)> {
+        use ghidra_rs::program::model::address::AddressSetView;
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let functions = db.get_function_store();
+        let functions = functions.read().unwrap();
+        let symbols = db.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        functions
+            .functions()
+            .map(|f| {
+                let name = functions.function_name(f.id(), &symbols).unwrap();
+                (f.entry().offset() as u64, (name, f.body().num_addresses(), f.is_thunk(), functions.has_no_return(f.id())))
+            })
+            .collect()
+    }
+
+    fn analyzed(test: &str, fixture: &str) -> Option<ImportedProgram> {
+        let dist = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)?;
+        Some(import_elf(&funcs_fixture(fixture), &dist, AnalysisMode::Default).unwrap())
+    }
+
+    /// `readelf -s` of `funcs-O0`: `<addr> <size> <name>` per function symbol.
+    fn readelf_functions() -> Vec<(u64, u64, &'static str)> {
+        include_str!("../../ghidra-rs/tests/fixtures/elf/funcs-O0.funcs.txt")
+            .lines()
+            .map(|line| {
+                let mut fields = line.split_whitespace();
+                let addr = u64::from_str_radix(fields.next().unwrap(), 16).unwrap();
+                let size = fields.next().unwrap().parse().unwrap();
+                (addr, size, fields.next().unwrap())
+            })
+            .collect()
+    }
+
+    /// Every function symbol `readelf` lists for `funcs-O0` is a function at that entry, with the
+    /// symbol's name and, where the symbol has a size, a body of that size.
+    #[test]
+    fn analysis_creates_every_function_readelf_lists() {
+        let Some(p) = analyzed("analysis_creates_every_function_readelf_lists", "funcs-O0") else { return };
+        let functions = functions_of(&p);
+        let expected = readelf_functions();
+        assert_eq!(expected.len(), 15);
+        for (addr, size, name) in expected {
+            let (found, body, _, _) = functions.get(&addr).unwrap_or_else(|| panic!("no function at {addr:x} ({name}): {functions:x?}"));
+            assert_eq!(found, name, "{addr:x}");
+            if size != 0 {
+                assert_eq!(*body, size, "{name}'s body");
+            }
+        }
+    }
+
+    /// The stubs in `.plt.sec` thunk the import's linkage function; the one for `exit` is
+    /// no-return, so `die` (which ends in `call exit@plt`) ends at that call.
+    #[test]
+    fn plt_stubs_are_thunks_and_a_call_to_exit_ends_die() {
+        let Some(p) = analyzed("plt_stubs_are_thunks_and_a_call_to_exit_ends_die", "funcs-O0") else { return };
+        let functions = functions_of(&p);
+        // objdump: 0x401050 <printf@plt>, 0x401060 <exit@plt>
+        assert_eq!((functions[&0x401050].0.as_str(), functions[&0x401050].2), ("printf", true));
+        assert_eq!((functions[&0x401060].0.as_str(), functions[&0x401060].2), ("exit", true));
+        assert_eq!(functions[&0x401050].1, 10, "endbr64; bnd jmp [rip+x]");
+        // `exit`'s linkage function is flagged; the stub follows it, and printf's is not
+        assert!(functions.values().any(|f| f.0 == "exit" && !f.2 && f.3), "{functions:?}");
+        assert!(!functions.values().any(|f| f.0 == "printf" && f.3));
+        // die: 0x401263..0x401295 (readelf: size 50), the last instruction the call at 0x401290
+        assert_eq!(functions[&0x401263].1, 50);
+        let call = p.instructions.iter().find(|i| i.start == 0x401290).unwrap();
+        assert_eq!((call.mnemonic.as_str(), call.len), ("CALL", 5));
+        assert!(
+            !p.instructions.iter().any(|i| i.start > 0x401290 && i.start < 0x401295),
+            "nothing is disassembled between the call and main"
+        );
+    }
+
+    /// `funcs-O2` has the same functions (the compiler inlined `triple` into a smaller one) and the
+    /// entry point moved: `_start` is at 0x4010e0.
+    #[test]
+    fn analysis_creates_the_functions_of_the_optimized_build_too() {
+        let Some(p) = analyzed("analysis_creates_the_functions_of_the_optimized_build_too", "funcs-O2") else { return };
+        let functions = functions_of(&p);
+        let names: Vec<&str> = functions.values().map(|f| f.0.as_str()).collect();
+        for name in ["_start", "main", "leaf_add", "fact", "triple", "apply", "classify", "die", "_init", "_fini"] {
+            assert!(names.contains(&name), "no {name}: {names:?}");
+        }
+        assert_eq!(functions[&0x4010e0].0, "_start");
+        assert!(functions[&0x401060].2 && functions[&0x401060].0 == "exit", "the exit stub is a thunk");
+        // die ends at its call to exit as well (35 bytes)
+        let die = functions.values().find(|f| f.0 == "die").unwrap();
+        assert_eq!(die.1, 35);
+    }
+
+    /// With no symbols to name functions, analysis finds what the entry point and the sections'
+    /// own entries lead to: `entry` (`_start`), `_DT_INIT` and `_DT_FINI`, and the imports.
+    #[test]
+    fn analysis_of_the_stripped_build_finds_the_functions_the_code_reaches() {
+        let Some(p) = analyzed("analysis_of_the_stripped_build_finds_the_functions_the_code_reaches", "funcs-O0-stripped")
+        else {
+            return;
+        };
+        let functions = functions_of(&p);
+        let named: std::collections::BTreeMap<u64, &str> = functions.iter().map(|(a, f)| (*a, f.0.as_str())).collect();
+        assert_eq!(named[&0x401070], "entry");
+        assert_eq!(named[&0x401000], "_DT_INIT");
+        assert_eq!(named[&0x401328], "_DT_FINI");
+        assert!(!named.values().any(|n| *n == "main" || *n == "leaf_add"), "{named:?}");
+
+        // every direct call the disassembly found has a function at its destination
+        use ghidra_rs::program::model::symbol::Reference;
+        let db = p.live.as_ref().unwrap().program();
+        let mut calls = 0;
+        for instruction in p.instructions.iter().filter(|i| i.mnemonic == "CALL") {
+            let from = f_addr(db, instruction.start as i64);
+            for reference in db.references_from(&from).iter().filter(|r| r.reference_type().is_call()) {
+                calls += 1;
+                let to = reference.to_address().offset() as u64;
+                assert!(functions.contains_key(&to), "no function at the call destination {to:x}: {named:?}");
+            }
+        }
+        // _start's call goes through the GOT, so the stripped binary has no direct call to find
+        assert_eq!(calls, 0);
+    }
+
+    fn f_addr(db: &Arc<ProgramDB>, offset: i64) -> ghidra_rs::program::model::address::Address {
+        use ghidra_rs::program::model::lang::Language;
+        ghidra_rs::program::model::address::Address::new(db.get_language().get_default_space(), offset)
+    }
+
+    /// Imports without analysis create the loader's functions only: one per function symbol.
+    #[test]
+    fn an_import_without_analysis_has_the_loaders_function_symbols() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            "an_import_without_analysis_has_the_loaders_function_symbols",
+        ) else {
+            return;
+        };
+        let p = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
+        let functions = functions_of(&p);
+        for (addr, _, name) in readelf_functions() {
+            assert_eq!(functions[&addr].0, name);
+        }
+        assert!(p.symbols.iter().any(|s| s.name == "main" && s.kind == "Function"));
     }
 }

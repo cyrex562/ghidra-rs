@@ -552,6 +552,8 @@ mod phase2 {
             symbols(program.as_ref()),
             vec![
                 s("abs_sym", 0x5000, true, true),
+                // the one-byte function the loader creates at the entry point
+                s("entry", 0x401000, true, false),
                 s("$x", 0x401010, false, false),
                 s("main", 0x401010, true, false),
                 s("weak_fn", 0x401020, true, false),
@@ -590,8 +592,17 @@ mod phase2 {
         // nor the local symbols
         assert_eq!(entry_points(program.as_ref()), vec![0x5000, 0x401000, 0x401010, 0x401020]);
         let text = log.to_string();
-        assert!(text.contains("ELF function creation is not supported by this loader yet"), "{text}");
-        assert_eq!(text.matches("ELF function creation is not supported").count(), 1, "logged once");
+        assert!(!text.contains("ELF function creation is not supported"), "{text}");
+        // a one-byte function at the entry, each function symbol and the import's linkage address
+        let db = program.as_program_db().expect("a ProgramDB");
+        let functions: Vec<(i64, u64)> = db
+            .get_function_store()
+            .read()
+            .unwrap()
+            .functions()
+            .map(|f| (f.entry().offset(), crate::program::model::address::AddressSetView::num_addresses(f.body())))
+            .collect();
+        assert_eq!(functions, vec![(0x401000, 1), (0x401010, 1), (0x401020, 1), (0x404000, 1)]);
     }
 
     #[test]
