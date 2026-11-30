@@ -31,7 +31,7 @@ AUDIT_STEP="${AUDIT_STEP:-1}"                                       # post-run i
 DESCENT_PARKED="DESCENT_PARKED.tsv"   # durable park-list: classes too big for the nightly loop (timeouts);
                                       # excluded from the regenerated order, worked interactively in daytime
 SHAPES_TSV="${SHAPES_TSV:-SHAPES.tsv}"  # Java declaration -> Rust shape, from scripts/shape_rules.py
-INTEGRATION="${INTEGRATION:-integration}"
+INTEGRATION="${INTEGRATION:-main}"
 PUSH="${PUSH:-1}"; PUSH_REMOTE="${PUSH_REMOTE:-origin}"
 REGEN="${REGEN:-1}"        # regenerate PORT_ORDER.tsv at start (stale rows reconcile harmlessly, but fresh is better)
 TIMEOUT_RETRIES="${TIMEOUT_RETRIES:-2}"   # errored turns retried this many times before a durable park

@@ -20,7 +20,7 @@ REPO="${REPO_DIR:-$HOME/Projects/ghidra-rs}"; cd "$REPO" || exit 1
 MODEL="${MODEL:-sonnet}"
 SEAM_MAX="${SEAM_MAX:-6}"
 MANIFEST="PORT_MANIFEST.tsv"; SEAM="SEAM.tsv"; STUBS="STUBS.tsv"; PARKED="PORT_PARKED.tsv"
-INTEGRATION="${INTEGRATION:-integration}"
+INTEGRATION="${INTEGRATION:-main}"
 PUSH="${PUSH:-1}"; PUSH_REMOTE="${PUSH_REMOTE:-origin}"; GH="${GH:-0}"
 CLAUDE_TIMEOUT="${CLAUDE_TIMEOUT:-1500}"; BUILD_TIMEOUT="${BUILD_TIMEOUT:-1800}"
 PY="${PY:-python3}"; LOG_DIR="${LOG_DIR:-$HOME/agents/logs/ghidra}"; mkdir -p "$LOG_DIR"

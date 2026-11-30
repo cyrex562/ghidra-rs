@@ -19,28 +19,48 @@ when you would otherwise need approval, you **park** (see below) instead of gues
 ### The loop (per run)
 
 1. You are given one issue labeled `ready`. Read it fully, including its Constraints.
-2. Create a feature branch off `integration`: `port/<issue#>-<slug>`.
+2. Create a feature branch off `main`: `port/<issue#>-<slug>`.
 3. Port only what the issue specifies, into the module given by the map below.
 4. Add tests; run `cargo test` (see Testing Requirements). Do not proceed on failure.
 5. Update `PORT_MANIFEST.tsv`: set each ported class's `status` column TODO -> DONE, and
    commit that change on the feature branch alongside the code.
-6. When acceptance criteria are met: merge the feature branch into `integration`, push
-   `integration`, label the issue `review`, and comment a 2–3 line summary (what changed,
-   branch name, test result).
-7. Never touch `main`. Never open, push, or merge anything into `main`.
+6. When acceptance criteria are met **and the full test suite is green**: merge the feature
+   branch into `main`, push `main`, label the issue `review`, and comment a 2–3 line summary
+   (what changed, branch name, test result).
 
-### Branch rules
+### Branch rules (changed 2026-11-29: `main` is the trunk)
 
-- Base every branch on `integration`, never on `main`. The human merges `integration -> main`.
+- `main` is the live trunk. Base every branch on `main`; merge back into `main` and push it
+  after every successful full test-suite run that verifies the feature works. Never push
+  `main` on a red or partial test run.
+- `integration` is retired (fast-forwarded into `main` on 2026-11-29). Do not commit to it.
 - One issue = one feature branch. Never bundle unrelated issues.
-- Rebase only onto `integration` (this lane controls it), never onto `main`.
+- Rebase your own unpublished feature branch onto `main` if needed; never rewrite `main`.
+
+### Work priority (user, 2026-11-29)
+
+Pick and shape work in this order; the approach can differ per area depending on how much
+dependency tangle has to be unraveled:
+
+1. **Functionality completion** — an end-to-end capability that works on real inputs
+   (e.g. import a real ELF/PE → disassemble → auto-analyze → functions/xrefs matching Ghidra).
+2. **Implementation** — porting the classes that capability still needs.
+3. **Stub / TODO fill-out** — replacing placeholders (`STUBS.tsv`, `STUB_DEBT.tsv`).
+4. **Fundamental untangling** — ownership/arena/enum-dispatch remediation for its own sake.
+
+**Rustify, don't work around.** When Java's object model fights Rust, redesign to the Rust
+idiom (`OWNERSHIP_MIGRATION.md` conventions) instead of emulating Java. In a supervised slice
+(an Opus-planned task list), a task MAY change a public API of an already-DONE type and must
+fix every broken call site in the same branch so `main` stays green; the "alters a public API"
+park trigger below applies only to unsupervised runs.
 
 ### STOP and park (label `needs-attention`, comment your question) when:
 
 - A decision is required outside the issue's stated Constraints.
 - You would need to add a stub, placeholder, or `TODO` (these need user approval you cannot
   get while unattended — so park instead of stubbing).
-- A change would alter a public Rust API already used by other modules.
+- A change would alter a public Rust API already used by other modules (unsupervised runs
+  only — see "Rustify, don't work around" above).
 - A new dependency, data format, or schema change is required.
 - A Java package's top-level area is **not in the map table** below (do not invent a module).
 - A file would need to be deleted — **never delete files**; park instead.
@@ -78,7 +98,7 @@ Swing→Qt is a redesign, not a mechanical port. The architecture is fixed by
 
 ### Never
 
-Delete files; force-push; push to or merge into `main`; `git reset --hard` a shared branch;
+Delete files; force-push; push `main` without a green full test run; `git reset --hard` a shared branch;
 rewrite published history; weaken, skip, or delete tests to make a build pass; add
 unapproved stubs/placeholders/`TODO`s; revert or overwrite uncommitted user changes.
 
@@ -409,7 +429,7 @@ Two shortcuts worth trying before deciding by hand:
 - No new `Rc<RefCell<_>>`/`Arc<Mutex<_>>`/`Box<dyn Trait>` was added to a shared/graph type
   without following `OWNERSHIP_MIGRATION.md`'s conventions (or parking per the trigger above
   if none is established yet for that type).
-- Work happened on a `port/<issue#>-<slug>` branch off `integration`; `main` was untouched.
+- Work happened on a `port/<issue#>-<slug>` branch off `main`, merged into `main` only after a green full test run.
 - No files were deleted; uncommitted user changes were not reverted or overwritten.
 - Commits contain ONLY the files the task touched. The harnesses stage via `harness_add`
   (`scripts/harness_guard.sh`) rather than `git add -A`, because an unscoped add during a

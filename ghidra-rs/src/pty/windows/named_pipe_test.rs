@@ -38,7 +38,7 @@ const PIPE_WAIT: u32 = 0x00000000;
 #[cfg(target_os = "windows")]
 const PIPE_UNLIMITED_INSTANCES: u32 = 0xFF;
 #[cfg(target_os = "windows")]
-const INVALID_HANDLE_VALUE: RawHandle = -1isize as *mut _;
+const INVALID_HANDLE_VALUE: super::handle::RawHandle = -1isize as *mut _;
 
 /// Creates a named pipe and returns a `Handle` wrapping it.
 ///

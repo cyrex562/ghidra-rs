@@ -20,7 +20,7 @@ PY="${PY:-python3}"                      # Kubuntu ships python3, not python
 MODEL="${MODEL:-haiku}"                  # haiku = cheap plumbing test; sonnet = real ports
 MAX_ITERS="${MAX_ITERS:-1}"
 MANIFEST="PORT_MANIFEST.tsv"
-INTEGRATION="${INTEGRATION:-integration}"
+INTEGRATION="${INTEGRATION:-main}"
 LOCK="/tmp/ghidra-tick.lock"
 LOG_DIR="${LOG_DIR:-$HOME/agents/logs/ghidra}"
 mkdir -p "$LOG_DIR"

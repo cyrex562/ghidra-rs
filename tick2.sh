@@ -43,7 +43,7 @@ MODEL="${MODEL:-sonnet}"
 MAX_ITERS="${MAX_ITERS:-100}"
 MANIFEST="PORT_MANIFEST.tsv"
 PARKED="PORT_PARKED.tsv"
-INTEGRATION="${INTEGRATION:-integration}"
+INTEGRATION="${INTEGRATION:-main}"
 GH="${GH:-1}"
 PUSH="${PUSH:-1}"                       # 1 = auto-push integration to the remote after each batch
 PUSH_REMOTE="${PUSH_REMOTE:-origin}"    # branch is pushed as-is (fast-forward); never force-pushed

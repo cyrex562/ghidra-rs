@@ -45,28 +45,28 @@ const EMBEDDED_SCHEMAS: &[(&str, &str)] = &[
         LDEFS_SCHEMA_NAME,
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../orig_src/Ghidra/Framework/SoftwareModeling/data/languages/language_definitions.rxg"
+            "/data/languages/language_definitions.rxg"
         )),
     ),
     (
         PSPEC_SCHEMA_NAME,
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../orig_src/Ghidra/Framework/SoftwareModeling/data/languages/processor_spec.rxg"
+            "/data/languages/processor_spec.rxg"
         )),
     ),
     (
         CSPEC_SCHEMA_NAME,
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../orig_src/Ghidra/Framework/SoftwareModeling/data/languages/compiler_spec.rxg"
+            "/data/languages/compiler_spec.rxg"
         )),
     ),
     (
         "language_common.rxg",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../orig_src/Ghidra/Framework/SoftwareModeling/data/languages/language_common.rxg"
+            "/data/languages/language_common.rxg"
         )),
     ),
 ];

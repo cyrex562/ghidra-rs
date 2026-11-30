@@ -19,7 +19,7 @@ REPO="${REPO_DIR:-$HOME/Projects/ghidra-rs}"; cd "$REPO" || exit 1
 MODEL="${MODEL:-sonnet}"
 UNBLOCK_MAX="${UNBLOCK_MAX:-8}"
 MANIFEST="PORT_MANIFEST.tsv"; WORK="UNBLOCK.tsv"; STUBS="STUBS.tsv"
-INTEGRATION="${INTEGRATION:-integration}"
+INTEGRATION="${INTEGRATION:-main}"
 PUSH="${PUSH:-1}"; PUSH_REMOTE="${PUSH_REMOTE:-origin}"
 TEST_GATE="${TEST_GATE:-1}"    # was :-0, disabled when the test crate had ~816 pre-existing
                                # compile errors. It compiles clean now (suite: 19,536 pass), and

@@ -24,3 +24,8 @@ licences, recorded per file in `ICON_LICENSES.tsv` (taken from Ghidra's
 - Nuvola, Modified Nuvola and Crystal Clear Icons: LGPL 2.1 (`LGPL_2.1.txt`). The sources of the
   Modified Nuvola icons are in `GPL/Icons/ModifiedNuvola`.
 - One file under MIT.
+
+## Ghidra language schemas (https://github.com/NationalSecurityAgency/ghidra)
+`ghidra-rs/data/languages/*.rxg` are the RELAX NG schemas for `.ldefs`/`.pspec`/`.cspec`, copied
+unmodified from `Ghidra/Framework/SoftwareModeling/data/languages` at the commit recorded in
+`ghidra-rs/data/languages/SOURCE_VERSION`. Apache License 2.0 (`ghidra-ui-model/resources/ghidra-theme/licenses/GHIDRA_LICENSE`).

@@ -186,7 +186,7 @@ def cmd_close(args) -> int:
     if not GH_ENABLED:
         log(f"GH disabled; would close #{num}")
         return 0
-    comment = args.comment or "Ported and merged into `integration`."
+    comment = args.comment or "Ported and merged into `main`."
     gh(["issue", "edit", str(num), "--repo", GH_REPO,
         "--remove-label", "ready", "--remove-label", "implementing"], check=False)
     gh(["issue", "close", str(num), "--repo", GH_REPO, "--comment", comment], check=False)
