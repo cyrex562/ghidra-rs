@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::program::database::external::ExternalStore;
 use crate::program::database::function::function_store::FunctionStore;
 use crate::program::database::symbol::SymbolManagerDB;
 use crate::program::model::address::Address;
@@ -131,8 +132,8 @@ pub fn parse_calls_tsv(text: &str) -> Result<Vec<CallRow>, ParityParseError> {
 }
 
 /// Snapshots every function in `store` as [`FunctionRow`]s, ordered by entry offset. `symbols`
-/// supplies the names (see [`FunctionStore::function_name`]).
-pub fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB) -> Vec<FunctionRow> {
+/// and `externals` supply the names (see [`FunctionStore::function_name`]).
+pub fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB, externals: &ExternalStore) -> Vec<FunctionRow> {
     let offset = |a: &Address| a.offset() as u64;
     let mut rows: Vec<FunctionRow> = store
         .functions()
@@ -146,7 +147,7 @@ pub fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB) -> Vec<
             body.sort_unstable();
             FunctionRow {
                 entry: offset(f.entry()),
-                name: store.function_name(f.id(), symbols).unwrap_or_default(),
+                name: store.function_name(f.id(), symbols, externals).unwrap_or_default(),
                 is_thunk: f.is_thunk(),
                 thunk_target: f.thunk_target().and_then(|t| store.function(t)).map(|t| offset(t.entry())),
                 // the store has no external functions yet
@@ -366,12 +367,12 @@ mod tests {
             .create_function("main", &at(0x401000), &body(0x401000, 0x40100f), SourceType::Imported, &mut symbols)
             .unwrap();
         let thunk = store
-            .create_thunk_function("puts", &at(0x401030), &body(0x401030, 0x401035), target, SourceType::Imported, &mut symbols)
+            .create_thunk_function("puts", &at(0x401030), &body(0x401030, 0x401035), target, SourceType::Imported, &mut symbols, &ExternalStore::new())
             .unwrap();
         store.set_no_return(target, true);
         let _ = thunk;
 
-        let ours = rows_from_store(&store, &symbols);
+        let ours = rows_from_store(&store, &symbols, &ExternalStore::new());
         // a thunk reads its target's no-return flag (`Function.hasNoReturn`), as Ghidra exports it
         let golden = parse_functions_tsv(
             "00401000\tmain\tfalse\t\ttrue\t00401000-0040100f\n00401030\tputs\ttrue\t00401000\ttrue\t00401030-00401035\n",

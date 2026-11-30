@@ -100,9 +100,11 @@ pub(crate) fn function_containing(program: &ProgramDB, addr: &Address) -> Option
 pub(crate) fn function_name(program: &ProgramDB, id: FunctionId) -> Option<String> {
     let functions = program.get_function_store();
     let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+    let externals = program.get_external_store();
+    let externals = externals.read().unwrap_or_else(|p| p.into_inner());
     let symbols = program.get_symbol_table();
     let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
-    functions.function_name(id, &symbols)
+    functions.function_name(id, &symbols, &externals)
 }
 
 fn instruction_at(program: &ProgramDB, addr: &Address) -> bool {
