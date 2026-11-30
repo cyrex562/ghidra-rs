@@ -242,7 +242,7 @@ fn load_bin_ls() -> Option<(Arc<ProgramDB>, Arc<dyn crate::program::model::listi
 
 /// One of the checked-in `tests/fixtures/elf/funcs-*` binaries (built from `funcs.c`, see the
 /// README there) loaded like [`load_bin_ls`]; `None` (with a `SKIPPED` line) without a distribution.
-fn load_funcs_fixture(
+pub(crate) fn load_funcs_fixture(
     name: &str,
     test: &str,
 ) -> Option<(Arc<ProgramDB>, Arc<dyn crate::program::model::listing::Program>, Address)> {
@@ -814,14 +814,14 @@ const FUNCS_O0_FUNCS: &str = include_str!("../../../tests/fixtures/elf/funcs-O0.
 /// The functions of `funcs.c` that the tests disassemble and check.
 const FUNCS_UNDER_TEST: [&str; 8] = ["_start", "leaf_add", "fact", "triple", "apply", "classify", "die", "main"];
 
-struct ObjdumpInsn {
-    addr: i64,
-    len: usize,
-    mnemonic: String,
-    target: Option<i64>,
+pub(crate) struct ObjdumpInsn {
+    pub(crate) addr: i64,
+    pub(crate) len: usize,
+    pub(crate) mnemonic: String,
+    pub(crate) target: Option<i64>,
 }
 
-fn objdump_insns() -> Vec<ObjdumpInsn> {
+pub(crate) fn objdump_insns() -> Vec<ObjdumpInsn> {
     FUNCS_O0_INSNS
         .lines()
         .map(|l| {
@@ -837,7 +837,7 @@ fn objdump_insns() -> Vec<ObjdumpInsn> {
 }
 
 /// (address, size, name) of the functions under test, from `readelf -s`.
-fn objdump_funcs() -> Vec<(i64, i64, String)> {
+pub(crate) fn objdump_funcs() -> Vec<(i64, i64, String)> {
     let funcs: Vec<(i64, i64, String)> = FUNCS_O0_FUNCS
         .lines()
         .map(|l| {
@@ -858,7 +858,7 @@ fn expected_insns() -> Vec<ObjdumpInsn> {
 
 /// Disassembles every function of `funcs.c` (each symbol's address is a flow start, as the
 /// function-creating analyzers will make them) after the entry.
-fn disassemble_funcs(program: &Arc<ProgramDB>, entry: &Address) {
+pub(crate) fn disassemble_funcs(program: &Arc<ProgramDB>, entry: &Address) {
     let mut disassembler = Disassembler::get_program_disassembler(program, Arc::new(DummyMonitor), None);
     disassembler.disassemble_program(program, entry, None, true);
     for (addr, _, _) in objdump_funcs() {

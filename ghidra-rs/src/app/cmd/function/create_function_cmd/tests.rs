@@ -45,14 +45,11 @@ fn toy() -> Arc<SleighLanguage> {
 
 /// x86-64 from the Ghidra distribution, or `None` (the test then passes vacuously).
 fn x86() -> Option<Arc<SleighLanguage>> {
-    use crate::app::plugin::processors::sleigh::sleigh_language_provider::tests::ghidra_dist;
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
     use crate::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use crate::program::model::lang::LanguageID;
     use crate::program::util::default_language_service::DefaultLanguageService;
-    let Some(dist) = ghidra_dist() else {
-        eprintln!("x86-64 not available: test skipped");
-        return None;
-    };
+    let dist = require_ghidra_distribution("create_function_cmd")?;
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
     Some(service.get_sleigh_language(&LanguageID::new("x86:LE:64:default").unwrap()).unwrap())
 }
@@ -120,14 +117,16 @@ fn an_explicit_body_is_used_as_given() {
 }
 
 #[test]
-fn a_body_overlapping_another_function_fails_with_a_message() {
+fn an_explicit_body_overlapping_a_function_takes_the_overlap_from_it() {
     let program = program_with(toy(), 0x1000, &TOY_FLOWS, &[0x1000]);
     let first = create(&program, 0x1000).unwrap();
     let mut cmd = CreateFunctionCmd::with_entry(None, at(&program, 0x1004), Some(range(&program, 0x1004, 0x1007)), SourceType::Default, false, false);
-    assert!(!cmd.apply(&program, &DummyMonitor));
-    assert!(cmd.get_status_msg().unwrap().contains("overlap"), "{:?}", cmd.get_status_msg());
-    assert_eq!(function_count(&program), 1);
-    assert_eq!(body_of(&program, first), range(&program, 0x1000, 0x1009));
+    assert!(cmd.apply(&program, &DummyMonitor), "{:?}", cmd.get_status_msg());
+    assert_eq!(body_of(&program, cmd.get_function().unwrap()), range(&program, 0x1004, 0x1007));
+    // the earlier function keeps what comes before the new entry, and what the new body does not use
+    let mut kept = range(&program, 0x1000, 0x1003);
+    kept.add_range(&at(&program, 0x1008), &at(&program, 0x1009));
+    assert_eq!(body_of(&program, first), kept);
 }
 
 #[test]
@@ -205,16 +204,19 @@ fn finding_the_entry_inside_an_existing_function_creates_nothing() {
 }
 
 #[test]
-fn finding_the_entry_walks_back_through_fall_throughs_to_a_function() {
+fn finding_the_entry_walks_back_to_the_function_that_flows_here() {
     let program = program_with(toy(), 0x1000, &TOY_FLOWS, &[0x1000]);
-    // a function exists at the start; the middle of the code is not in its (shrunk) body
     let id = create(&program, 0x1000).unwrap();
-    program.get_function_store().write().unwrap().set_body(id, &range(&program, 0x1000, 0x1001)).unwrap();
-    // 0x1002 falls from 0x1000: the entry found is 0x1000, whose body is then recomputed
-    let mut cmd = CreateFunctionCmd::for_entry_finding(at(&program, 0x1002), true);
-    assert!(cmd.apply(&program, &DummyMonitor));
+    // re-creating from a place inside the function finds the entry by following flow back into it
+    let mut cmd = CreateFunctionCmd::with_entry(None, at(&program, 0x1006), None, SourceType::Default, true, true);
+    assert!(cmd.apply(&program, &DummyMonitor), "{:?}", cmd.get_status_msg());
     assert_eq!(function_count(&program), 1);
     assert_eq!(body_of(&program, id), range(&program, 0x1000, 0x1009));
+    // outside any function, the address itself is the entry
+    let outside = program_with(toy(), 0x1000, &TOY_FLOWS, &[0x1000]);
+    let mut cmd = CreateFunctionCmd::for_entry_finding(at(&outside, 0x1006), true);
+    assert!(cmd.apply(&outside, &DummyMonitor), "{:?}", cmd.get_status_msg());
+    assert_eq!(*record(&outside, cmd.get_function().unwrap()).entry(), at(&outside, 0x1006));
 }
 
 #[test]
@@ -311,7 +313,8 @@ fn a_thunk_command_without_a_jump_needs_a_body() {
 fn fixing_up_a_body_grows_it_as_code_is_disassembled() {
     // 0x1000: bz r0, 0x1006 ; 0x1002: mov ; 0x1004: jmp 0x1008 ; 0x1006: add ; 0x1008: ret
     let program = program_with(toy(), 0x1000, &TOY_FLOWS, &[]);
-    disassemble(&program, 0x1000, false);
+    let mut first_only = DisassembleCommand::new(at(&program, 0x1000), Some(range(&program, 0x1000, 0x1001)), true);
+    assert!(first_only.apply(&program, &DummyMonitor));
     let id = create(&program, 0x1000).unwrap();
     assert_eq!(body_of(&program, id), range(&program, 0x1000, 0x1001));
     // nothing new: nothing changes
@@ -446,8 +449,8 @@ fn an_x86_call_does_not_pull_the_callee_into_the_body() {
     // the callee has no function until asked for
     assert!(function_at(&program, &at(&program, 0x403010)).is_none());
     assert_eq!(function_count(&program), 1);
-    // and a body that follows into other functions does reach it
-    assert!(get_function_body(&program, &at(&program, 0x403000), true, &DummyMonitor).contains(&at(&program, 0x403010)));
+    // even a body that follows into other functions does not follow the call
+    assert!(!get_function_body(&program, &at(&program, 0x403000), true, &DummyMonitor).contains(&at(&program, 0x403010)));
 }
 
 /// ```text
@@ -487,6 +490,7 @@ fn x86_pointer_program(language: Arc<SleighLanguage>, instruction_ref: RefType) 
     let mut code = vec![0xff, 0x24, 0x25, 0x10, 0x50, 0x40, 0x00, 0xc3];
     code.resize(0x10, 0);
     code.extend_from_slice(&0x405020u64.to_le_bytes());
+    code.resize(0x20, 0);
     code.extend_from_slice(&[0x31, 0xc0, 0xc3]);
     let program = program_with(language, 0x405000, &code, &[0x405000, 0x405020]);
     let pointer = crate::program::model::data::pointer_data_type::PointerDataType::new_with(None::<Arc<dyn DataType>>, 8, None).unwrap();
@@ -549,4 +553,45 @@ fn an_x86_store_or_unset_register_use_is_not_a_thunk() {
     );
     let id = create(&program, 0x406000).unwrap();
     assert!(!record(&program, id).is_thunk());
+}
+
+/// Every function of `funcs.c` (an ELF built by gcc, checked in with the `objdump`/`readelf`
+/// dumps of it) gets a body that starts at its symbol, stays inside its symbol's extent, and
+/// holds every direct jump target of its instructions; calls do not widen it.
+#[test]
+fn funcs_o0_functions_get_the_bodies_objdump_shows() {
+    use crate::program::disassemble::disassembler::listing_tests::{disassemble_funcs, load_funcs_fixture, objdump_funcs, objdump_insns};
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0", "funcs_o0_functions_get_the_bodies_objdump_shows") else {
+        return;
+    };
+    disassemble_funcs(&program, &entry);
+    let at = |o: i64| entry.add_wrap(o - entry.offset());
+    let insns = objdump_insns();
+    let funcs = objdump_funcs();
+    for (addr, size, name) in &funcs {
+        let mut cmd = CreateFunctionCmd::for_entry(at(*addr));
+        assert!(cmd.apply(&program, &DummyMonitor), "{name}: {:?}", cmd.get_status_msg());
+        let id = cmd.get_function().unwrap();
+        let created = record(&program, id);
+        assert_eq!(*created.entry(), at(*addr), "{name}");
+        let body = created.body();
+        assert_eq!(body.min_address(), Some(at(*addr)), "{name}");
+        assert!(body.max_address().unwrap() <= at(addr + size - 1), "{name} stays inside its symbol");
+        for insn in insns.iter().filter(|i| i.addr >= *addr && i.addr < addr + size) {
+            let inside = |t: &i64| *t >= *addr && *t < addr + size;
+            if let Some(target) = insn.target {
+                if insn.mnemonic != "CALL" && inside(&target) {
+                    assert!(body.contains(&at(target)), "{name}: jump target {target:#x} in the body");
+                }
+                if insn.mnemonic == "CALL" && !inside(&target) {
+                    assert!(!body.contains(&at(target)), "{name}: callee {target:#x} is not in the body");
+                }
+            }
+        }
+        // a second command finds the function and changes nothing
+        let mut again = CreateFunctionCmd::for_entry(at(*addr));
+        assert!(again.apply(&program, &DummyMonitor));
+        assert_eq!(*record(&program, id).body(), *body, "{name}");
+    }
+    assert_eq!(function_count(&program), funcs.len());
 }

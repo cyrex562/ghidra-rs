@@ -1497,7 +1497,7 @@ impl ProcessorContext for DisassemblerInstructionContext {
 
 #[cfg(test)]
 #[path = "disassembler_listing_tests.rs"]
-mod listing_tests;
+pub(crate) mod listing_tests;
 
 #[cfg(test)]
 mod tests {
