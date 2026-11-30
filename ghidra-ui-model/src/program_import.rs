@@ -197,13 +197,11 @@ pub struct ImportedSymbol {
 }
 
 /// The Ghidra distribution whose compiled languages back imports:
-/// `$GHIDRA_RS_GHIDRA_DIST`, else `tools/ghidra-dist/ghidra_12.1.2_PUBLIC`
-/// (fetched by `scripts/fixtures/setup_ghidra.sh`).
+/// `$GHIDRA_RS_GHIDRA_DIST`, else the newest `tools/ghidra-dist/ghidra_*_PUBLIC`
+/// (fetched by `scripts/fixtures/setup_ghidra.sh`); see
+/// [`ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::ghidra_distribution`].
 pub fn default_ghidra_dist() -> Option<PathBuf> {
-    let p = std::env::var_os("GHIDRA_RS_GHIDRA_DIST")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/ghidra-dist/ghidra_12.1.2_PUBLIC")));
-    p.is_dir().then_some(p)
+    ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::ghidra_distribution()
 }
 
 /// The Source column text (Java `SourceType.getDisplayString`).
@@ -259,7 +257,7 @@ pub fn import_elf(path: &Path, dist: &Path) -> Result<ImportedProgram, String> {
     let sla = dist.join("Ghidra/Processors").join(processor).join("data/languages").join(sla_file);
     if !sla.is_file() {
         return Err(format!(
-            "no compiled language {} (set GHIDRA_RS_GHIDRA_DIST to a Ghidra 12.1.2 install)",
+            "no compiled language {} (set GHIDRA_RS_GHIDRA_DIST to a Ghidra install)",
             sla.display()
         ));
     }
@@ -551,5 +549,75 @@ mod tests {
         if bytes.windows(4).any(|w| w == [0xf3, 0x0f, 0x1e, 0xfa]) && first.len == 4 {
             assert_eq!(first.mnemonic, "ENDBR64");
         }
+    }
+
+    fn funcs_fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf").join(name)
+    }
+
+    /// The checked-in `funcs-O0` fixture (`ghidra-rs/tests/fixtures/elf`) imports with its sections
+    /// and function symbols as `readelf` lists them.
+    #[test]
+    fn funcs_o0_imports_with_its_blocks_and_symbols() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            "funcs_o0_imports_with_its_blocks_and_symbols",
+        ) else {
+            return;
+        };
+        let p = import_elf(&funcs_fixture("funcs-O0"), &dist).unwrap();
+        assert_eq!((p.name.as_str(), p.language.as_str(), p.address_bits), ("funcs-O0", "x86:LE:64:default", 64));
+        // readelf -S funcs-O0
+        for (name, start) in [(".init", 0x401000), (".plt", 0x401020), (".plt.sec", 0x401050), (".text", 0x401070), (".fini", 0x401328)] {
+            let i = p.block_names.iter().position(|n| n == name).unwrap_or_else(|| panic!("no {name}: {:?}", p.block_names));
+            assert_eq!(p.block_starts[i], start, "{name}");
+        }
+        assert_eq!(p.blocks.len(), p.block_names.len());
+        assert!(p.block_starts.windows(2).all(|w| w[0] <= w[1]));
+        // readelf -sW funcs-O0
+        for (addr, name) in [(0x401156, "leaf_add"), (0x401171, "fact"), (0x4011a0, "triple"), (0x4011b6, "apply"), (0x401295, "main")] {
+            let s = p.symbols.iter().find(|s| s.address == addr && s.name == name).unwrap_or_else(|| panic!("no {name}"));
+            assert_eq!(s.source, "Imported");
+        }
+        assert!(p.symbols.windows(2).all(|w| w[0].address <= w[1].address));
+    }
+
+    /// `funcs-O0` disassembled from its entry point (`readelf -h`: 0x401070): `_start`'s first
+    /// instructions (`objdump -d`: endbr64; xor ebp,ebp; mov r9,rdx; pop rsi; ...) with the GOT call
+    /// reading as Ghidra shows it.
+    #[test]
+    fn funcs_o0_is_disassembled_from_its_entry_point() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            "funcs_o0_is_disassembled_from_its_entry_point",
+        ) else {
+            return;
+        };
+        let p = import_elf(&funcs_fixture("funcs-O0"), &dist).unwrap();
+        let live = p.live.as_ref().expect("the live program stays open");
+        assert_eq!(snapshot_instructions(live.program()), p.instructions, "re-snapshot of the live program");
+        assert!(p.instructions.windows(2).all(|w| w[0].start + u64::from(w[0].len) <= w[1].start));
+        // _start: 13 instructions, the last a HLT after the call between 0x401070 and 0x401096 per objdump
+        let start: Vec<(u64, u32, &str)> =
+            p.instructions.iter().filter(|i| (0x401070..0x401096).contains(&i.start)).map(|i| (i.start, u32::from(i.len), i.mnemonic.as_str())).collect();
+        assert_eq!(
+            start,
+            vec![
+                (0x401070, 4, "ENDBR64"),
+                (0x401074, 2, "XOR"),
+                (0x401076, 3, "MOV"),
+                (0x401079, 1, "POP"),
+                (0x40107a, 3, "MOV"),
+                (0x40107d, 4, "AND"),
+                (0x401081, 1, "PUSH"),
+                (0x401082, 1, "PUSH"),
+                (0x401083, 3, "XOR"),
+                (0x401086, 2, "XOR"),
+                (0x401088, 7, "MOV"),
+                (0x40108f, 6, "CALL"),
+                (0x401095, 1, "HLT"),
+            ]
+        );
+        let call = p.instructions.iter().find(|i| i.start == 0x40108f).unwrap();
+        assert_eq!(call.operands, "qword ptr [->__libc_start_main]");
+        assert!(call.references.iter().any(|r| r.op_index == 0), "{call:?}");
     }
 }

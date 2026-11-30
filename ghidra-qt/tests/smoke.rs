@@ -334,13 +334,19 @@ fn opening_a_non_elf_file_fails_cleanly() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("not an ELF file"), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
+/// The Ghidra distribution (`$GHIDRA_RS_GHIDRA_DIST`, else the newest under `tools/ghidra-dist`) as
+/// a string for the spawned shell's environment; prints a `SKIPPED` line when there is none.
+fn ghidra_dist(test: &str) -> Option<String> {
+    ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
 #[test]
 fn opening_bin_ls_lists_its_memory() {
-    let dist = std::env::var("GHIDRA_RS_GHIDRA_DIST")
-        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/ghidra-dist/ghidra_12.1.2_PUBLIC").to_string());
+    let Some(dist) = ghidra_dist("opening_bin_ls_lists_its_memory") else { return };
     let Ok(bytes) = std::fs::read("/bin/ls") else { return };
-    if !std::path::Path::new(&dist).is_dir() || bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[18] != 62 {
-        return; // needs the Ghidra dist and an x86-64 /bin/ls
+    if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[18] != 62 {
+        return; // needs an x86-64 /bin/ls
     }
     let out = shell().env_var("GHIDRA_RS_GHIDRA_DIST", &dist).args(["--open", "/bin/ls", "--dump-listing", "8"]).output().expect("spawn");
     assert!(out.status.success(), "stderr {}", String::from_utf8_lossy(&out.stderr));
@@ -356,11 +362,10 @@ fn opening_bin_ls_lists_its_memory() {
 
 #[test]
 fn go_to_bin_ls_entry_shows_its_decoded_first_instruction() {
-    let dist = std::env::var("GHIDRA_RS_GHIDRA_DIST")
-        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/ghidra-dist/ghidra_12.1.2_PUBLIC").to_string());
+    let Some(dist) = ghidra_dist("go_to_bin_ls_entry_shows_its_decoded_first_instruction") else { return };
     let Ok(bytes) = std::fs::read("/bin/ls") else { return };
-    if !std::path::Path::new(&dist).is_dir() || bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
-        return; // needs the Ghidra dist and an x86-64 /bin/ls
+    if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
+        return; // needs an x86-64 /bin/ls
     }
     let e_entry = u64::from_le_bytes(bytes[0x18..0x20].try_into().unwrap());
     let entry = if u16::from_le_bytes([bytes[16], bytes[17]]) == 3 { e_entry + 0x10_0000 } else { e_entry };
@@ -399,11 +404,10 @@ fn elf64_section_address(bytes: &[u8], name: &str) -> Option<u64> {
 
 #[test]
 fn disassemble_at_the_cursor_shows_the_decoded_instruction() {
-    let dist = std::env::var("GHIDRA_RS_GHIDRA_DIST")
-        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/ghidra-dist/ghidra_12.1.2_PUBLIC").to_string());
+    let Some(dist) = ghidra_dist("disassemble_at_the_cursor_shows_the_decoded_instruction") else { return };
     let Ok(bytes) = std::fs::read("/bin/ls") else { return };
-    if !std::path::Path::new(&dist).is_dir() || bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
-        return; // needs the Ghidra dist and an x86-64 /bin/ls
+    if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
+        return; // needs an x86-64 /bin/ls
     }
     // PLT stubs: code no entry point reaches, so the import leaves them undefined
     let Some(plt) = elf64_section_address(&bytes, ".plt.sec").or_else(|| elf64_section_address(&bytes, ".plt")) else { return };
@@ -421,11 +425,10 @@ fn disassemble_at_the_cursor_shows_the_decoded_instruction() {
 
 #[test]
 fn clear_code_bytes_at_the_bin_ls_entry_leaves_undefined_bytes() {
-    let dist = std::env::var("GHIDRA_RS_GHIDRA_DIST")
-        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/ghidra-dist/ghidra_12.1.2_PUBLIC").to_string());
+    let Some(dist) = ghidra_dist("clear_code_bytes_at_the_bin_ls_entry_leaves_undefined_bytes") else { return };
     let Ok(bytes) = std::fs::read("/bin/ls") else { return };
-    if !std::path::Path::new(&dist).is_dir() || bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
-        return; // needs the Ghidra dist and an x86-64 /bin/ls
+    if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
+        return; // needs an x86-64 /bin/ls
     }
     let e_entry = u64::from_le_bytes(bytes[0x18..0x20].try_into().unwrap());
     let entry = if u16::from_le_bytes([bytes[16], bytes[17]]) == 3 { e_entry + 0x10_0000 } else { e_entry };
