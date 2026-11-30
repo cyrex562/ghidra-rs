@@ -44,15 +44,11 @@
 //! `new UndefinedFunction(program, entry)`.
 //!
 //! `getEntryBlock`'s worklist walk over non-call, non-indirect source edges is ported in full as
-//! the free function [`find_entry_block`] (it is `private` in Java, so -- as with
-//! [`SimpleBlockModel`](crate::program::model::block::simple_block_model::SimpleBlockModel)'s own
-//! excluded private helpers -- it is not part of the trait's public contract, just the shared
-//! implementation the two `find_function_using_*_block_model` defaults call). It required growing
-//! two existing placeholders (see `STUBS.tsv`): `program::seam_stubs::CodeBlock` gained
-//! `is_empty`/`get_first_start_address`/`get_sources` (the real `CodeBlock` interface extends
-//! `AddressSetView` and separately declares `getFirstStartAddress`/`getSources`), and
-//! `program::seam_stubs::FlowType` gained `is_indirect`. `IsolatedEntrySubModel` itself is not yet
-//! ported at all, so `find_function_using_isolated_block_model` takes a
+//! the free function [`find_entry_block`], over the concrete
+//! [`SimpleBlockModel`](crate::program::model::block::simple_block_model::SimpleBlockModel) (it is
+//! `private` in Java; it is the shared implementation the two `find_function_using_*_block_model`
+//! defaults call). `IsolatedEntrySubModel` itself is not yet ported, so
+//! `find_function_using_isolated_block_model` takes a
 //! [`crate::util::seam_stubs::IsolatedEntrySubModelLike`] placeholder parameter instead of
 //! constructing one internally.
 //!
@@ -69,6 +65,7 @@ use std::sync::Arc;
 
 use crate::program::database::function::OverlappingFunctionException;
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
+use crate::program::model::block::code_block_impl::CodeBlockImpl;
 use crate::program::model::block::simple_block_model::SimpleBlockModel;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::lang::prototype_model::PrototypeModel;
@@ -105,41 +102,36 @@ pub fn check_entry_is_memory_address(entry: Option<&Address>) -> Result<(), Inva
 /// returning `None` if `address` has no code block, the block is empty, or the search is
 /// cancelled.
 pub fn find_entry_block(
-    block_model: &dyn SimpleBlockModel,
+    block_model: &SimpleBlockModel,
     address: &Address,
     monitor: &dyn TaskMonitor,
-) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-    let block = match block_model.get_first_code_block_containing(address, monitor)? {
+) -> Result<Option<CodeBlockImpl>, CancelledException> {
+    let block = match block_model.first_code_block_containing(address, monitor)? {
         Some(b) => b,
         None => return Ok(None),
     };
-    if block.is_empty() {
-        return Ok(None);
-    }
-
     let mut visited: HashSet<Address> = HashSet::new();
-    let block_start = block.get_first_start_address();
-    visited.insert(block_start);
+    visited.insert(block.first_start_address().clone());
 
-    let mut worklist: VecDeque<Box<dyn CodeBlock>> = VecDeque::new();
+    let mut worklist: VecDeque<CodeBlockImpl> = VecDeque::new();
     worklist.push_back(block);
 
     while let Some(cur_block) = worklist.pop_front() {
         let mut count = 0;
-        let mut sources = cur_block.get_sources(monitor)?;
-        while !monitor.is_cancelled() && sources.has_next()? {
-            let block_ref = sources.next()?;
-            let flow_type = block_ref.get_flow_type();
-            if flow_type.is_call() || flow_type.is_indirect() {
+        for block_ref in block_model.sources(&cur_block, monitor)? {
+            if monitor.is_cancelled() {
+                break;
+            }
+            if block_ref.flow_type.is_call() || block_ref.flow_type.is_indirect() {
                 continue; // don't follow call edges or improper indirect references
             }
             count += 1; // count the existence of a source that is NOT a call
-            let source_addr = block_ref.get_source_address();
+            let source_addr = block_ref.source_address().clone();
             if visited.contains(&source_addr) {
                 continue; // already visited this block
             }
             visited.insert(source_addr);
-            worklist.push_back(block_ref.get_source_block());
+            worklist.push_back(block_ref.source_block);
         }
         if count == 0 {
             return Ok(Some(cur_block));
@@ -486,7 +478,7 @@ pub trait UndefinedFunction: Function {
         program: Arc<dyn Program>,
         address: &Address,
         monitor: &dyn TaskMonitor,
-        block_model: &dyn SimpleBlockModel,
+        block_model: &SimpleBlockModel,
         isolated_model: &dyn IsolatedEntrySubModelLike,
     ) -> Option<Self>
     where
@@ -533,14 +525,14 @@ pub trait UndefinedFunction: Function {
         program: Arc<dyn Program>,
         address: &Address,
         monitor: &dyn TaskMonitor,
-        block_model: &dyn SimpleBlockModel,
+        block_model: &SimpleBlockModel,
     ) -> Option<Self>
     where
         Self: Sized,
     {
         monitor.set_message(&format!("Find undefined entry for {address} (simple model)"));
         let block = find_entry_block(block_model, address, monitor).ok().flatten()?;
-        let entry = block.get_first_start_address();
+        let entry = block.first_start_address().clone();
         Self::new_undefined_function(program, Some(entry)).ok()
     }
 }
@@ -1315,311 +1307,70 @@ mod tests {
         }
     }
 
-    /// A [`SimpleBlockModel`] whose `get_first_code_block_containing` always returns the same
-    /// pre-built block, regardless of the requested address -- enough to drive
-    /// [`find_entry_block`]'s worklist walk in isolation.
-    struct FixedSimpleBlockModel {
-        block: GraphBlock,
+    /// The toy-language program of the disassembler tests, disassembled from 0x1000:
+    ///
+    /// ```text
+    /// 0x1000: bz r0, 0x1006
+    /// 0x1002: mov r1, 0x2a
+    /// 0x1004: jmp 0x1008
+    /// 0x1006: add r1, r0
+    /// 0x1008: ret
+    /// ```
+    fn toy_program(disassemble: bool) -> crate::program::database::program_db::ProgramDB {
+        use crate::app::plugin::processors::sleigh::sleigh_instruction_prototype::decode_tests;
+        use crate::program::model::lang::language::Language;
+        const CODE: [u8; 10] = [0x70, 0x04, 0x11, 0x2a, 0x20, 0x02, 0x61, 0x00, 0x31, 0x00];
+        let language = decode_tests::language();
+        let program = crate::program::database::program_db::ProgramDB::new("toy".into(), language.clone()).unwrap();
+        let start = Address::new(language.get_default_space(), 0x1000);
+        program
+            .get_memory()
+            .write()
+            .unwrap()
+            .create_initialized_block("code", &start, Some(&mut &CODE[..]), CODE.len() as i64, None, false)
+            .unwrap();
+        if disassemble {
+            let mut cmd = crate::app::cmd::disassemble::disassemble_command::DisassembleCommand::new(start, None, true);
+            assert!(cmd.apply(&program, &DummyMonitor));
+        }
+        program
     }
-    impl SimpleBlockModel for FixedSimpleBlockModel {
-        fn get_code_block_at(&self, _addr: &Address, _monitor: &dyn TaskMonitor) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn get_first_code_block_containing(&self, _addr: &Address, _monitor: &dyn TaskMonitor) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-            Ok(Some(Box::new(self.block.clone())))
-        }
-        fn get_code_blocks(&self, _monitor: &dyn TaskMonitor) -> Result<Box<dyn crate::program::model::block::code_block_iterator::CodeBlockIterator>, CancelledException> {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn get_code_blocks_overlapping(&self, _addr_set: &dyn AddressSetView, _monitor: &dyn TaskMonitor) -> Result<Box<dyn crate::program::model::block::code_block_iterator::CodeBlockIterator>, CancelledException> {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn get_program(&self) -> Arc<dyn Program> {
-            Arc::new(MockProgram)
-        }
-        fn get_block_name(&self, _block: &dyn CodeBlock) -> String {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn get_flow_type(&self, _block: &dyn CodeBlock) -> crate::program::model::symbol::RefType {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn get_sources(&self, block: &dyn CodeBlock, monitor: &dyn TaskMonitor) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-            block.get_sources(monitor)
-        }
-        fn get_num_sources(&self, _block: &dyn CodeBlock, _monitor: &dyn TaskMonitor) -> Result<i32, CancelledException> {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn get_destinations(&self, block: &dyn CodeBlock, monitor: &dyn TaskMonitor) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-            block.get_destinations(monitor)
-        }
-        fn get_num_destinations(&self, _block: &dyn CodeBlock, _monitor: &dyn TaskMonitor) -> Result<i32, CancelledException> {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn get_basic_block_model(&self) -> Box<dyn SimpleBlockModel> {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn externals_included(&self) -> bool {
-            false
-        }
-        fn is_block_start(&self, _instruction: &dyn crate::program::model::listing::instruction::Instruction) -> bool {
-            unimplemented!("not needed for this smoke test")
-        }
-        fn has_end_of_block_flow(&self, _instr: &dyn crate::program::model::listing::instruction::Instruction) -> bool {
-            unimplemented!("not needed for this smoke test")
-        }
+
+    fn toy_addr(program: &crate::program::database::program_db::ProgramDB, offset: i64) -> Address {
+        use crate::program::model::lang::language::Language;
+        Address::new(program.get_language().get_default_space(), offset)
     }
 
     #[test]
     fn find_entry_block_walks_back_to_true_entry() {
-        // A two-hop chain: requested (0x3000) <- middle (0x2000) <- real_entry (0x1000, no
-        // sources of its own). `find_entry_block` should walk all the way back to real_entry.
-        let real_entry = addr(0x1000);
-        let middle_block = GraphBlock {
-            start: addr(0x2000),
-            sources: vec![(real_entry.clone(), false)],
-        };
+        // 0x1008 (ret) is reached from the jump at 0x1004 and the fall-through of 0x1006, which
+        // is reached by the conditional jump at 0x1000: walking back ends at the block at 0x1000,
+        // which has no sources of its own.
+        let program = toy_program(true);
+        let model = SimpleBlockModel::new(&program);
+        let found = find_entry_block(&model, &toy_addr(&program, 0x1008), &DummyMonitor).unwrap().unwrap();
+        assert_eq!(*found.first_start_address(), toy_addr(&program, 0x1000));
+    }
 
-        struct ChainSourceIterator {
-            destination: Address,
-            emitted: bool,
-            next_block: Option<GraphBlock>,
-        }
-        impl CodeBlockReferenceIterator for ChainSourceIterator {
-            fn has_next(&mut self) -> Result<bool, CancelledException> {
-                Ok(!self.emitted)
-            }
-            fn next(&mut self) -> Result<Box<dyn CodeBlockReference>, CancelledException> {
-                self.emitted = true;
-                Ok(Box::new(ChainReference {
-                    source: self.next_block.take().unwrap(),
-                    destination: self.destination.clone(),
-                }))
-            }
-        }
-        struct ChainReference {
-            source: GraphBlock,
-            destination: Address,
-        }
-        impl CodeBlockReference for ChainReference {
-            fn get_source_address(&self) -> Address {
-                self.source.start.clone()
-            }
-            fn get_destination_address(&self) -> Address {
-                self.destination.clone()
-            }
-            fn get_flow_type(&self) -> Box<dyn FlowType> {
-                Box::new(MockFlowType { call: false, indirect: false })
-            }
-            fn get_reference(&self) -> Address {
-                self.destination.clone()
-            }
-            fn get_referent(&self) -> Address {
-                self.source.start.clone()
-            }
-            fn get_destination_block(&self) -> Box<dyn CodeBlock> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_source_block(&self) -> Box<dyn CodeBlock> {
-                Box::new(self.source.clone())
-            }
-        }
-
-        #[derive(Clone)]
-        struct ChainBlock(GraphBlock, Option<Box<GraphBlock>>);
-        impl AddressSetView for ChainBlock {
-            fn contains(&self, address: &Address) -> bool {
-                address == &self.0.start
-            }
-            fn contains_range(&self, start: &Address, end: &Address) -> bool {
-                self.contains(start) && self.contains(end)
-            }
-            fn contains_set(&self, _set: &dyn AddressSetView) -> bool {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn is_empty(&self) -> bool {
-                false
-            }
-            fn min_address(&self) -> Option<Address> {
-                Some(self.0.start.clone())
-            }
-            fn max_address(&self) -> Option<Address> {
-                Some(self.0.start.clone())
-            }
-            fn num_address_ranges(&self) -> usize {
-                1
-            }
-            fn address_ranges(&self) -> Box<dyn crate::program::model::address::AddressRangeIterator> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn address_ranges_ordered(
-                &self,
-                _forward: bool,
-            ) -> Box<dyn crate::program::model::address::AddressRangeIterator> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn address_ranges_from(
-                &self,
-                _start: &Address,
-                _forward: bool,
-            ) -> Box<dyn crate::program::model::address::AddressRangeIterator> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn num_addresses(&self) -> u64 {
-                1
-            }
-            fn addresses(&self, _forward: bool) -> crate::program::model::address::BoxedAddressIterator {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn addresses_from(
-                &self,
-                _start: &Address,
-                _forward: bool,
-            ) -> crate::program::model::address::BoxedAddressIterator {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn intersects_set(&self, _set: &dyn AddressSetView) -> bool {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn intersects_range(&self, _start: &Address, _end: &Address) -> bool {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn intersect(&self, _set: &dyn AddressSetView) -> crate::program::model::address::AddressSet {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn intersect_range(
-                &self,
-                _start: &Address,
-                _end: &Address,
-            ) -> crate::program::model::address::AddressSet {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn union(&self, _set: &dyn AddressSetView) -> crate::program::model::address::AddressSet {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn subtract(&self, _set: &dyn AddressSetView) -> crate::program::model::address::AddressSet {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn xor(&self, _set: &dyn AddressSetView) -> crate::program::model::address::AddressSet {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn has_same_addresses(&self, _set: &dyn AddressSetView) -> bool {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn first_range(&self) -> Option<crate::program::model::address::AddressRange> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn last_range(&self) -> Option<crate::program::model::address::AddressRange> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn range_containing(
-                &self,
-                _address: &Address,
-            ) -> Option<crate::program::model::address::AddressRange> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn find_first_address_in_common(&self, _set: &dyn AddressSetView) -> Option<Address> {
-                unimplemented!("not needed for this smoke test")
-            }
-        }
-        impl CodeBlock for ChainBlock {
-            fn get_model(&self) -> Box<dyn CodeBlockModel> {
-                Box::new(MockCodeBlockModel)
-            }
-            fn get_destinations(&self, _monitor: &dyn TaskMonitor) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_first_start_address(&self) -> Address {
-                self.0.start.clone()
-            }
-            fn get_sources(&self, _monitor: &dyn TaskMonitor) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-                match &self.1 {
-                    Some(next) => Ok(Box::new(ChainSourceIterator {
-                        destination: self.0.start.clone(),
-                        emitted: false,
-                        next_block: Some((**next).clone()),
-                    })),
-                    None => Ok(Box::new(crate::program::seam_stubs::EmptyCodeBlockReferenceIterator)),
-                }
-            }
-        }
-
-        let requested_chain_block = ChainBlock(
-            GraphBlock { start: addr(0x3000), sources: Vec::new() },
-            Some(Box::new(middle_block.clone())),
-        );
-
-        struct ChainModel(ChainBlock);
-        impl SimpleBlockModel for ChainModel {
-            fn get_code_block_at(&self, _addr: &Address, _monitor: &dyn TaskMonitor) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_first_code_block_containing(&self, _addr: &Address, _monitor: &dyn TaskMonitor) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-                Ok(Some(Box::new(self.0.clone())))
-            }
-            fn get_code_blocks(&self, _monitor: &dyn TaskMonitor) -> Result<Box<dyn crate::program::model::block::code_block_iterator::CodeBlockIterator>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_code_blocks_overlapping(&self, _addr_set: &dyn AddressSetView, _monitor: &dyn TaskMonitor) -> Result<Box<dyn crate::program::model::block::code_block_iterator::CodeBlockIterator>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_program(&self) -> Arc<dyn Program> {
-                Arc::new(MockProgram)
-            }
-            fn get_block_name(&self, _block: &dyn CodeBlock) -> String {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_flow_type(&self, _block: &dyn CodeBlock) -> crate::program::model::symbol::RefType {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_sources(&self, block: &dyn CodeBlock, monitor: &dyn TaskMonitor) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-                block.get_sources(monitor)
-            }
-            fn get_num_sources(&self, _block: &dyn CodeBlock, _monitor: &dyn TaskMonitor) -> Result<i32, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_destinations(&self, block: &dyn CodeBlock, monitor: &dyn TaskMonitor) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-                block.get_destinations(monitor)
-            }
-            fn get_num_destinations(&self, _block: &dyn CodeBlock, _monitor: &dyn TaskMonitor) -> Result<i32, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_basic_block_model(&self) -> Box<dyn SimpleBlockModel> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn externals_included(&self) -> bool {
-                false
-            }
-            fn is_block_start(&self, _instruction: &dyn crate::program::model::listing::instruction::Instruction) -> bool {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn has_end_of_block_flow(&self, _instr: &dyn crate::program::model::listing::instruction::Instruction) -> bool {
-                unimplemented!("not needed for this smoke test")
-            }
-        }
-
-        let model = ChainModel(requested_chain_block);
-        let monitor = DummyMonitor;
-        let found = find_entry_block(&model, &addr(0x3000), &monitor).unwrap().unwrap();
-        assert_eq!(found.get_first_start_address(), real_entry);
+    #[test]
+    fn find_entry_block_is_none_where_there_is_no_code() {
+        let program = toy_program(false);
+        let model = SimpleBlockModel::new(&program);
+        assert!(find_entry_block(&model, &toy_addr(&program, 0x1000), &DummyMonitor).unwrap().is_none());
     }
 
     #[test]
     fn find_function_using_simple_block_model_builds_function_at_entry() {
-        let real_entry = addr(0x1000);
-        let block = GraphBlock {
-            start: real_entry.clone(),
-            sources: Vec::new(),
-        };
-        let model = FixedSimpleBlockModel { block };
-        let monitor = DummyMonitor;
+        let program = toy_program(true);
+        let model = SimpleBlockModel::new(&program);
         let found = MockUndefinedFunction::find_function_using_simple_block_model(
             Arc::new(MockProgram),
-            &addr(0x3000),
-            &monitor,
+            &toy_addr(&program, 0x1008),
+            &DummyMonitor,
             &model,
         )
         .expect("expected a function to be found");
-        assert_eq!(found.get_entry_point(), real_entry);
+        assert_eq!(found.get_entry_point(), toy_addr(&program, 0x1000));
     }
 
     struct MockIsolatedModel {
@@ -1648,58 +1399,11 @@ mod tests {
 
     #[test]
     fn find_function_falls_back_to_isolated_model_when_simple_model_finds_nothing() {
-        struct EmptySimpleBlockModel;
-        impl SimpleBlockModel for EmptySimpleBlockModel {
-            fn get_code_block_at(&self, _addr: &Address, _monitor: &dyn TaskMonitor) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_first_code_block_containing(&self, _addr: &Address, _monitor: &dyn TaskMonitor) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-                Ok(None)
-            }
-            fn get_code_blocks(&self, _monitor: &dyn TaskMonitor) -> Result<Box<dyn crate::program::model::block::code_block_iterator::CodeBlockIterator>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_code_blocks_overlapping(&self, _addr_set: &dyn AddressSetView, _monitor: &dyn TaskMonitor) -> Result<Box<dyn crate::program::model::block::code_block_iterator::CodeBlockIterator>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_program(&self) -> Arc<dyn Program> {
-                Arc::new(MockProgram)
-            }
-            fn get_block_name(&self, _block: &dyn CodeBlock) -> String {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_flow_type(&self, _block: &dyn CodeBlock) -> crate::program::model::symbol::RefType {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_sources(&self, _block: &dyn CodeBlock, _monitor: &dyn TaskMonitor) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_num_sources(&self, _block: &dyn CodeBlock, _monitor: &dyn TaskMonitor) -> Result<i32, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_destinations(&self, _block: &dyn CodeBlock, _monitor: &dyn TaskMonitor) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_num_destinations(&self, _block: &dyn CodeBlock, _monitor: &dyn TaskMonitor) -> Result<i32, CancelledException> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn get_basic_block_model(&self) -> Box<dyn SimpleBlockModel> {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn externals_included(&self) -> bool {
-                false
-            }
-            fn is_block_start(&self, _instruction: &dyn crate::program::model::listing::instruction::Instruction) -> bool {
-                unimplemented!("not needed for this smoke test")
-            }
-            fn has_end_of_block_flow(&self, _instr: &dyn crate::program::model::listing::instruction::Instruction) -> bool {
-                unimplemented!("not needed for this smoke test")
-            }
-        }
-
+        // a program with no code: the simple model finds nothing
+        let program = toy_program(false);
         let entry = addr(0x5000);
         let isolated = MockIsolatedModel { block: Some(GraphBlock { start: entry.clone(), sources: Vec::new() }) };
-        let simple = EmptySimpleBlockModel;
+        let simple = SimpleBlockModel::new(&program);
         let monitor = DummyMonitor;
 
         let found = MockUndefinedFunction::find_function(
