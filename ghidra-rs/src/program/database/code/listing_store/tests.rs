@@ -57,7 +57,7 @@ impl Fixture {
         let at = self.at(offset);
         let memory = Arc::clone(&self.memory);
         let mem = memory.read().unwrap();
-        self.store.create_instruction(&*mem, at, proto, None, 0)
+        self.store.create_instruction(&*mem, at, proto, None, 0, FlowOverride::None)
     }
 
     fn units(&self, start: i64, end: i64) -> Vec<CodeUnitSummary> {
@@ -109,7 +109,7 @@ fn overlapping_an_instruction_is_a_conflict_with_javas_message() {
     let proto = f.proto(0x1000);
     let mem = f.memory.read().unwrap();
     let at = f.at(0x1001);
-    let err = f.store.create_instruction(&*mem, at, proto, None, 0).unwrap_err();
+    let err = f.store.create_instruction(&*mem, at, proto, None, 0, FlowOverride::None).unwrap_err();
     assert_eq!(err.message(), "Conflicting instruction exists at address ram:0x1002 to ram:0x1003");
 }
 
@@ -118,16 +118,16 @@ fn an_instruction_must_lie_in_memory() {
     let mut f = Fixture::new();
     let proto = f.proto(0x1006);
     let mem = f.memory.read().unwrap();
-    let err = f.store.create_instruction(&*mem, f.at(0x1007), proto.clone(), None, 0).unwrap_err();
+    let err = f.store.create_instruction(&*mem, f.at(0x1007), proto.clone(), None, 0, FlowOverride::None).unwrap_err();
     assert_eq!(err.message(), "Insufficent memory at address ram:0x1007 (length: 2 bytes)");
     // longer than the prototype: no override, but the longer range must lie in memory (Java)
-    let err = f.store.create_instruction(&*mem, f.at(0x1006), proto.clone(), None, 3).unwrap_err();
+    let err = f.store.create_instruction(&*mem, f.at(0x1006), proto.clone(), None, 3, FlowOverride::None).unwrap_err();
     assert_eq!(err.message(), "Insufficent memory at address ram:0x1006 (length: 3 bytes)");
     assert_eq!(
-        f.store.create_instruction(&*mem, f.at(0x1006), proto.clone(), None, -1).unwrap_err().message(),
+        f.store.create_instruction(&*mem, f.at(0x1006), proto.clone(), None, -1, FlowOverride::None).unwrap_err().message(),
         "Negative length not permitted"
     );
-    let id = f.store.create_instruction(&*mem, f.at(0x1006), proto, None, 1).unwrap();
+    let id = f.store.create_instruction(&*mem, f.at(0x1006), proto, None, 1, FlowOverride::None).unwrap();
     assert_eq!((f.store.record(id).length(), f.store.record(id).parsed_length()), (1, 2));
 }
 
@@ -256,7 +256,7 @@ fn a_stored_instruction_answers_through_the_instruction_trait() {
 
     // a length-overridden record has no faithful pseudo form
     let proto = f.proto(0x1000);
-    let short = f.store.create_instruction(&*mem, f.at(0x1000), proto, None, 1).unwrap();
+    let short = f.store.create_instruction(&*mem, f.at(0x1000), proto, None, 1, FlowOverride::None).unwrap();
     assert!(f.store.to_instruction(short, &*mem, None, factory).is_none());
 }
 

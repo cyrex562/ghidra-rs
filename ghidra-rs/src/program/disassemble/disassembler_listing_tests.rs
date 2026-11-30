@@ -11,7 +11,7 @@ use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::AddressSet;
 use crate::program::model::listing::instruction_record::InstructionView;
 use crate::util::task::DummyMonitor;
-use crate::program::model::symbol::{RefType, SourceType};
+use crate::program::model::symbol::{RefType, Reference, SourceType};
 
 /// Records every message the disassembler reports.
 #[derive(Default)]
@@ -68,7 +68,7 @@ impl Fixture {
     fn disassemble(&mut self, offset: i64, restricted: Option<&dyn AddressSetView>, follow_flow: bool) -> DisassembleResult {
         let start = self.at(offset);
         let memory = MemoryMapDB::as_memory(&self.memory);
-        self.disassembler.disassemble_into(&mut self.listing, memory, &start, restricted, None, follow_flow)
+        self.disassembler.disassemble_into(&mut self.listing, None, memory, &start, restricted, None, follow_flow)
     }
 
     /// (offset, display string) of every instruction, in address order.
@@ -366,12 +366,12 @@ fn a_start_set_disassembles_from_each_undefined_address() {
     let mut f = Fixture::new(&FLOWS);
     let start_set = set(&f, &[(0x1000, 0x100b)]);
     let memory = MemoryMapDB::as_memory(&f.memory);
-    let result = f.disassembler.disassemble_set_into(&mut f.listing, memory.clone(), &start_set, None, None, true);
+    let result = f.disassembler.disassemble_set_into(&mut f.listing, None, memory.clone(), &start_set, None, None, true);
     // 0x1000 reaches 0x1000-0x1009; 0x100a starts its own flow
     assert_eq!(result.disassembled, set(&f, &[(0x1000, 0x100b)]));
     assert_eq!(f.instructions().last().unwrap(), &(0x100a, "mov r1,0x7".to_string()));
     // nothing undefined is left to start from
-    let again = f.disassembler.disassemble_set_into(&mut f.listing, memory, &start_set, None, None, true);
+    let again = f.disassembler.disassemble_set_into(&mut f.listing, None, memory, &start_set, None, None, true);
     assert!(again.disassembled.is_empty());
 }
 
@@ -454,7 +454,7 @@ fn a_program_listing_shares_the_programs_reference_store() {
     {
         let listing = f.program.get_listing_store();
         let mut listing = listing.write().unwrap();
-        disassembler.disassemble_into(&mut listing, memory, &start, None, None, true);
+        disassembler.disassemble_into(&mut listing, None, memory, &start, None, None, true);
     }
     use crate::program::model::symbol::Reference;
     let from = f.program.references_from(&f.at(0x1004));
@@ -543,7 +543,7 @@ fn bin_ls_instructions_get_javas_default_references() {
         let listing = program.get_listing_store();
         let mut listing = listing.write().unwrap();
         let memory = MemoryMapDB::as_memory(&program.get_memory());
-        disassembler.disassemble_set_into(&mut listing, memory, &crt, Some(&crt), None, true);
+        disassembler.disassemble_set_into(&mut listing, None, memory, &crt, Some(&crt), None, true);
     }
     check(&crt_start, &crt_end);
     assert!(
@@ -567,7 +567,7 @@ fn operand_display_shows_referenced_addresses_by_symbol() {
     {
         let listing = program.get_listing_store();
         let mut listing = listing.write().unwrap();
-        disassembler.disassemble_into(&mut listing, MemoryMapDB::as_memory(&program.get_memory()), &at(0x1000), None, None, true);
+        disassembler.disassemble_into(&mut listing, None, MemoryMapDB::as_memory(&program.get_memory()), &at(0x1000), None, None, true);
     }
     // 0x1000: bz r0,0x1006 ; 0x1002: mov r1,0x2a ; 0x1004: jmp 0x1008
     let bz = program.operand_display(&at(0x1000)).unwrap();
@@ -618,7 +618,7 @@ fn bin_ls_operands_read_as_ghidras_listing_shows_them() {
         let listing = program.get_listing_store();
         let mut listing = listing.write().unwrap();
         let memory = MemoryMapDB::as_memory(&program.get_memory());
-        disassembler.disassemble_set_into(&mut listing, memory, &crt, Some(&crt), None, true);
+        disassembler.disassemble_set_into(&mut listing, None, memory, &crt, Some(&crt), None, true);
     }
 
     // the name Ghidra gives `to`: its stored symbol, else SymbolUtilities.getDynamicName's by
@@ -777,7 +777,7 @@ fn bin_ls_operand_display_timing() {
         let listing = program.get_listing_store();
         let mut listing = listing.write().unwrap();
         let memory = MemoryMapDB::as_memory(&program.get_memory());
-        disassembler.disassemble_set_into(&mut listing, memory, &set, Some(&set), None, true);
+        disassembler.disassemble_set_into(&mut listing, None, memory, &set, Some(&set), None, true);
     }
     println!("disassembled {} in {:?}", text.get_name(), disassembly.elapsed());
     let space = entry.space().clone();
@@ -1039,4 +1039,309 @@ fn funcs_o0_pie_is_rebased_and_disassembles_from_its_entry() {
     let shown: Vec<(&str, usize)> = units.iter().take(3).map(|u| (u.mnemonic.as_str(), u.length)).collect();
     // objdump -d funcs-O0-pie: endbr64 (4); xor ebp,ebp (2); mov r9,rdx (3)
     assert_eq!(shown, vec![("ENDBR64", 4), ("XOR", 2), ("MOV", 3)]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// No-return calls (`isNoReturnCall`, `checkForIndirectCallFlow`): a call to a function the
+// function store marks no-return gets the CALL_RETURN flow override and falls through nowhere.
+// ---------------------------------------------------------------------------------------------
+
+/// x86-64 code at 0x1000 (every case is `call; nop; ret`), a 64-bit GOT slot at 0x2000 holding
+/// 0x3000, and an uninitialized "ext" block at 0x3000 for the import:
+///
+/// ```text
+/// 0x1000: e8 fb 00 00 00     call 0x1100
+/// 0x1005: 90                 nop            (the call's fall-through)
+/// 0x1006: c3                 ret
+/// 0x1010: e8 eb 01 00 00     call 0x1200
+/// 0x1015: 90 / 0x1016: c3    nop; ret
+/// 0x1020: ff 15 d6 0f 00 00  call qword ptr [0x2000]
+/// 0x1026: 90 / 0x1027: c3    nop; ret
+/// 0x1100, 0x1200:            c3 (ret)
+/// ```
+fn raw_x86_program(test: &str) -> Option<Arc<ProgramDB>> {
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::{
+        require_ghidra_distribution, SleighLanguageProvider,
+    };
+    use crate::program::model::data::pointer_data_type::PointerDataType;
+    use crate::program::model::data::data_type::DataType;
+    use crate::program::model::lang::LanguageID;
+    use crate::program::util::default_language_service::DefaultLanguageService;
+
+    let dist = require_ghidra_distribution(test)?;
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    let language = service.get_sleigh_language(&LanguageID::new("x86:LE:64:default").unwrap()).unwrap();
+    let program = Arc::new(ProgramDB::new("raw".into(), language.clone()).unwrap());
+    let space = language.get_default_space();
+    let at = |o: i64| Address::new(space.clone(), o);
+
+    let mut code = vec![0u8; 0x300];
+    for (offset, bytes) in [
+        (0x00, &[0xe8, 0xfb, 0x00, 0x00, 0x00, 0x90, 0xc3][..]),
+        (0x10, &[0xe8, 0xeb, 0x01, 0x00, 0x00, 0x90, 0xc3]),
+        (0x20, &[0xff, 0x15, 0xd6, 0x0f, 0x00, 0x00, 0x90, 0xc3]),
+        (0x100, &[0xc3]),
+        (0x200, &[0xc3]),
+    ] {
+        code[offset..offset + bytes.len()].copy_from_slice(bytes);
+    }
+    let got = 0x3000u64.to_le_bytes();
+    {
+        let memory = program.get_memory();
+        let mut mem = memory.write().unwrap();
+        mem.create_initialized_block("code", &at(0x1000), Some(&mut &code[..]), code.len() as i64, None, false).unwrap();
+        mem.create_initialized_block("got", &at(0x2000), Some(&mut &got[..]), 8, None, false).unwrap();
+        Memory::create_uninitialized_block(&mut *mem, "ext", &at(0x3000), 0x10, false).unwrap();
+    }
+    let pointer: Arc<dyn DataType> = Arc::new(PointerDataType::new_with(None::<Arc<dyn DataType>>, 8, None).unwrap());
+    program.create_data(&at(0x2000), pointer).unwrap();
+    Some(program)
+}
+
+/// Creates a one-address function `name` at `entry`, optionally marked no-return.
+fn make_function(
+    program: &ProgramDB,
+    name: &str,
+    entry: &Address,
+    no_return: bool,
+) -> crate::program::database::function::FunctionId {
+    let id = program
+        .create_function(name, entry, &AddressSet::from_address(entry.clone()), SourceType::UserDefined)
+        .unwrap();
+    if no_return {
+        assert!(program.get_function_store().write().unwrap().set_no_return(id, true));
+    }
+    id
+}
+
+/// The addresses of the program's instructions, in order.
+fn instruction_offsets(program: &ProgramDB) -> Vec<i64> {
+    let space = program.get_language().get_default_space();
+    let (start, end) = (Address::new(space.clone(), 0), Address::new(space, 0xffff));
+    program.instruction_summaries(&start, &end).into_iter().map(|u| u.address.offset()).collect()
+}
+
+fn disassemble_from(program: &Arc<ProgramDB>, offset: i64) -> DisassembleResult {
+    let start = Address::new(program.get_language().get_default_space(), offset);
+    let mut disassembler = Disassembler::get_program_disassembler(program, Arc::new(DummyMonitor), None);
+    disassembler.disassemble_program(program, &start, None, true)
+}
+
+#[test]
+fn a_call_to_a_no_return_function_does_not_fall_through() {
+    let Some(program) = raw_x86_program("a_call_to_a_no_return_function_does_not_fall_through") else { return };
+    let at = |o: i64| Address::new(program.get_language().get_default_space(), o);
+    make_function(&program, "doesnt_return", &at(0x1100), true);
+    disassemble_from(&program, 0x1000);
+    // the nop after the call is not disassembled, and neither is the call's destination
+    assert_eq!(instruction_offsets(&program), vec![0x1000]);
+
+    // the override is stored on the instruction, and its call reference is typed by it
+    {
+        let listing = program.get_listing_store();
+        let listing = listing.read().unwrap();
+        let id = listing.instruction_at(&at(0x1000)).unwrap();
+        assert_eq!(listing.record(id).flow_override(), FlowOverride::CallReturn);
+        let memory = program.get_memory();
+        let memory = memory.read().unwrap();
+        let snapshot = listing.snapshot(id, &*memory);
+        let view = InstructionView::new(listing.record(id), &snapshot);
+        assert_eq!(view.flow_type(), RefType::CallTerminator);
+        assert!(!view.has_fallthrough());
+    }
+    let refs = program.references_from(&at(0x1000));
+    assert_eq!(refs.len(), 1);
+    assert_eq!((refs[0].to_address(), refs[0].reference_type()), (at(0x1100), RefType::UnconditionalCall));
+}
+
+#[test]
+fn a_call_to_a_returning_function_falls_through_and_is_followed() {
+    let Some(program) = raw_x86_program("a_call_to_a_returning_function_falls_through_and_is_followed") else { return };
+    let at = |o: i64| Address::new(program.get_language().get_default_space(), o);
+    make_function(&program, "returns", &at(0x1200), false);
+    disassemble_from(&program, 0x1010);
+    assert_eq!(instruction_offsets(&program), vec![0x1010, 0x1015, 0x1016, 0x1200]);
+    let listing = program.get_listing_store();
+    let listing = listing.read().unwrap();
+    let id = listing.instruction_at(&at(0x1010)).unwrap();
+    assert_eq!(listing.record(id).flow_override(), FlowOverride::None);
+}
+
+#[test]
+fn a_call_to_an_address_without_a_function_falls_through() {
+    let Some(program) = raw_x86_program("a_call_to_an_address_without_a_function_falls_through") else { return };
+    disassemble_from(&program, 0x1000);
+    assert_eq!(instruction_offsets(&program), vec![0x1000, 0x1005, 0x1006, 0x1100]);
+}
+
+#[test]
+fn marking_a_function_no_return_does_not_rewrite_instructions_already_disassembled() {
+    let Some(program) = raw_x86_program("marking_a_function_no_return_does_not_rewrite_instructions_already_disassembled")
+    else {
+        return;
+    };
+    let at = |o: i64| Address::new(program.get_language().get_default_space(), o);
+    let id = make_function(&program, "f", &at(0x1100), false);
+    disassemble_from(&program, 0x1000);
+    assert_eq!(instruction_offsets(&program), vec![0x1000, 0x1005, 0x1006, 0x1100]);
+    assert!(program.get_function_store().write().unwrap().set_no_return(id, true));
+    disassemble_from(&program, 0x1000);
+    assert_eq!(instruction_offsets(&program), vec![0x1000, 0x1005, 0x1006, 0x1100]);
+}
+
+#[test]
+fn a_call_to_a_thunk_of_a_no_return_function_does_not_fall_through() {
+    let Some(program) = raw_x86_program("a_call_to_a_thunk_of_a_no_return_function_does_not_fall_through") else {
+        return;
+    };
+    let at = |o: i64| Address::new(program.get_language().get_default_space(), o);
+    let target = make_function(&program, "exit", &at(0x3000), true);
+    // `Function.hasNoReturn` of a thunk reads the thunked function's flag
+    program
+        .create_thunk_function(
+            "exit_thunk",
+            &at(0x1100),
+            &AddressSet::from_address(at(0x1100)),
+            target,
+            SourceType::UserDefined,
+        )
+        .unwrap();
+    disassemble_from(&program, 0x1000);
+    assert_eq!(instruction_offsets(&program), vec![0x1000]);
+}
+
+/// `getReferencedFunction`: the function at an address, or the one a pointer there references
+/// (the pointer's primary reference), which is how an indirect call reaches its import.
+#[test]
+fn a_pointer_resolves_to_the_function_it_references() {
+    let Some(program) = raw_x86_program("a_pointer_resolves_to_the_function_it_references") else { return };
+    let at = |o: i64| Address::new(program.get_language().get_default_space(), o);
+    make_function(&program, "exit", &at(0x3000), true);
+    let memory = MemoryMapDB::as_memory(&program.get_memory());
+    let initialized = memory.get_loaded_and_initialized_address_set();
+    let functions = program.get_function_store();
+    let functions = functions.read().unwrap();
+    let listing = program.get_listing_store();
+    let listing = listing.read().unwrap();
+    let constraints = ListingConstraints {
+        listing: &listing,
+        memory: &*memory,
+        initialized: &*initialized,
+        restricted: None,
+        follow_flow: true,
+        functions: Some(&functions),
+    };
+    // the GOT slot at 0x2000 is a pointer to the function at 0x3000
+    let through_pointer = constraints.referenced_function(&at(0x2000)).expect("pointer reaches the function");
+    assert_eq!(through_pointer.entry(), &at(0x3000));
+    assert!(functions.has_no_return(through_pointer.id()));
+    // the function itself, and addresses that are neither a function nor data
+    assert_eq!(constraints.referenced_function(&at(0x3000)).map(|f| f.entry().clone()), Some(at(0x3000)));
+    assert!(constraints.referenced_function(&at(0x1000)).is_none());
+    // only a call straight to the function is a no-return call
+    assert!(constraints.is_no_return_call(&at(0x3000)));
+    assert!(!constraints.is_no_return_call(&at(0x2000)));
+}
+
+/// Java's `checkForIndirectCallFlow` needs an operand typed as an indirection, which sleigh
+/// gives only when the call's p-code uses the operand's handle itself as its target. x86's
+/// `call [GOT]` loads the target first, so Java leaves it a plain call: it falls through even
+/// when the import is no-return (the PLT stub's function is what carries the flag there).
+#[test]
+fn an_x86_call_through_a_got_slot_is_not_an_indirect_flow_in_java_either() {
+    let Some(program) = raw_x86_program("an_x86_call_through_a_got_slot_is_not_an_indirect_flow_in_java_either") else {
+        return;
+    };
+    let at = |o: i64| Address::new(program.get_language().get_default_space(), o);
+    make_function(&program, "exit", &at(0x3000), true);
+    disassemble_from(&program, 0x1020);
+    assert_eq!(instruction_offsets(&program), vec![0x1020, 0x1026, 0x1027]);
+}
+
+#[test]
+fn a_call_through_a_pointer_to_nothing_known_falls_through() {
+    let Some(program) = raw_x86_program("a_call_through_a_pointer_to_nothing_known_falls_through") else { return };
+    disassemble_from(&program, 0x1020);
+    assert_eq!(instruction_offsets(&program), vec![0x1020, 0x1026, 0x1027]);
+}
+
+/// `die` in `funcs.c` ends in `call exit@plt`; the bytes after it are `main`. With the PLT stub
+/// (`.plt.sec` 0x401060) a no-return function, the disassembly of `die` stops at that call:
+/// `objdump` shows `call 401060 <exit@plt>` as `die`'s last instruction (0x401290), and the next
+/// instruction (0x401295) is `main`'s own `endbr64`.
+#[test]
+fn funcs_o0_die_stops_at_its_call_to_exit() {
+    let test = "funcs_o0_die_stops_at_its_call_to_exit";
+    // objdump -d: the call is the last instruction of die, at 0x401290, to the PLT stub
+    let insns = objdump_insns();
+    let call = insns.iter().find(|i| i.addr == 0x401290).unwrap();
+    assert_eq!((call.mnemonic.as_str(), call.target), ("CALL", Some(0x401060)));
+    assert!(insns.iter().any(|i| i.addr == 0x401295 && i.mnemonic == "ENDBR64"), "main follows die");
+
+    // without the flag, flow follows the call and falls through into main's first bytes
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0", test) else { return };
+    let at = |o: i64| entry.add_wrap(o - entry.offset());
+    disassemble_funcs_from(&program, &at(0x401263));
+    assert!(program.instruction_summaries(&at(0x401290), &at(0x401290)).iter().any(|u| u.mnemonic == "CALL"));
+    assert!(!program.instruction_summaries(&at(0x401295), &at(0x401295)).is_empty(), "falls through into main");
+
+    // fresh import: the PLT stub is the function `exit`, marked no-return
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0", test) else { return };
+    let at = |o: i64| entry.add_wrap(o - entry.offset());
+    let stub = at(0x401060);
+    let body = AddressSet::from_range(AddressRange::new(stub.clone(), at(0x40106f)));
+    let exit = program.create_function("exit", &stub, &body, SourceType::UserDefined).unwrap();
+    assert!(program.get_function_store().write().unwrap().set_no_return(exit, true));
+    disassemble_funcs_from(&program, &at(0x401263));
+
+    let die = program.instruction_summaries(&at(0x401263), &at(0x401294));
+    assert_eq!(die.last().map(|u| (u.address.offset(), u.mnemonic.as_str())), Some((0x401290, "CALL")));
+    assert!(program.instruction_summaries(&at(0x401295), &at(0x4012a0)).is_empty(), "nothing falls through");
+    assert!(program.instruction_summaries(&stub, &stub).is_empty(), "the call's destination is not followed");
+    // every instruction before the call is objdump's
+    let want: Vec<i64> = insns.iter().filter(|i| (0x401263..0x401295).contains(&i.addr)).map(|i| i.addr).collect();
+    assert_eq!(die.iter().map(|u| u.address.offset()).collect::<Vec<_>>(), want);
+    let refs = program.references_from(&at(0x401290));
+    assert_eq!(refs.len(), 1);
+    assert_eq!((refs[0].to_address(), refs[0].reference_type()), (stub, RefType::UnconditionalCall));
+}
+
+fn disassemble_funcs_from(program: &Arc<ProgramDB>, start: &Address) {
+    let mut disassembler = Disassembler::get_program_disassembler(program, Arc::new(DummyMonitor), None);
+    disassembler.disassemble_program(program, start, None, true);
+}
+
+/// The data-driven analyzer part end to end: the ELF list marks the functions named `_exit` (not
+/// `puts`), and the next disassembly stops after a call to it.
+#[test]
+fn marking_known_no_return_functions_makes_the_disassembler_stop_after_them() {
+    use crate::app::plugin::core::analysis::no_return_function_analyzer::{
+        mark_known_no_return_functions, NoReturnFunctionNames,
+    };
+    use crate::app::plugin::core::analysis::non_returning_function_names::ProgramFacts;
+
+    let Some(program) = raw_x86_program("marking_known_no_return_functions_makes_the_disassembler_stop_after_them")
+    else {
+        return;
+    };
+    let at = |o: i64| Address::new(program.get_language().get_default_space(), o);
+    make_function(&program, "_exit", &at(0x1100), false);
+    make_function(&program, "puts", &at(0x1200), false);
+    let facts = ProgramFacts {
+        executable_format: "Executable and Linking Format (ELF)".into(),
+        compiler_spec_id: "gcc".into(),
+        compiler: "unknown".into(),
+    };
+    let names = NoReturnFunctionNames::for_program(&facts).unwrap();
+    assert_eq!(mark_known_no_return_functions(&program, &names), vec![at(0x1100)]);
+    {
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap();
+        assert!(functions.has_no_return(functions.function_at(&at(0x1100)).unwrap().id()));
+        assert!(!functions.has_no_return(functions.function_at(&at(0x1200)).unwrap().id()));
+    }
+
+    disassemble_from(&program, 0x1000);
+    disassemble_from(&program, 0x1010);
+    assert_eq!(instruction_offsets(&program), vec![0x1000, 0x1010, 0x1015, 0x1016, 0x1200]);
 }

@@ -351,6 +351,30 @@ fn rename_goes_through_the_symbol() {
     f.store.rename_function(a, "x y", SourceType::UserDefined, &mut f.symbols).unwrap_err();
 }
 
+/// `FunctionDB.hasNoReturn` / `setNoReturn` act on the function a thunk ultimately thunks.
+#[test]
+fn a_thunks_no_return_flag_is_its_targets() {
+    let mut f = Fixture::new();
+    let target = f.create("exit", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    let mid = f.thunk("mid", 0x2000, target, SourceType::UserDefined);
+    let outer = f.thunk("outer", 0x3000, mid, SourceType::UserDefined);
+    assert!(![target, mid, outer].iter().any(|&id| f.store.has_no_return(id)));
+
+    // setting it on a thunk sets it on the end of the chain
+    assert!(f.store.set_no_return(outer, true));
+    assert!([target, mid, outer].iter().all(|&id| f.store.has_no_return(id)));
+    assert!(f.store.function(target).unwrap().is_no_return());
+    assert!(!f.store.function(outer).unwrap().is_no_return(), "the thunk's own flag is untouched");
+
+    assert!(f.store.set_no_return(mid, false));
+    assert!(![target, mid, outer].iter().any(|&id| f.store.has_no_return(id)));
+
+    // a function that is not in the store has none, and cannot be set
+    assert!(f.remove(0x3000));
+    assert!(!f.store.has_no_return(outer));
+    assert!(!f.store.set_no_return(outer, true));
+}
+
 #[test]
 fn flags_and_calling_convention() {
     let mut f = Fixture::new();

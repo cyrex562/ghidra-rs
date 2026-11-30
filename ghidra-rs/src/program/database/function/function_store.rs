@@ -85,7 +85,9 @@ impl FunctionRecord {
         self.thunk_target.is_some()
     }
 
-    /// `Function.hasNoReturn`.
+    /// This record's own no-return flag. `Function.hasNoReturn` reads the flag of the function a
+    /// thunk ultimately thunks; that lookup needs the other records, so it is
+    /// [`FunctionStore::has_no_return`].
     pub fn is_no_return(&self) -> bool {
         self.no_return
     }
@@ -412,9 +414,29 @@ impl FunctionStore {
         Ok(())
     }
 
-    /// `Function.setNoReturn`. False when `id` is not in the store.
+    /// The function whose flags `id` reads and writes: the end of its thunk chain (`id` itself
+    /// for a regular function). `FunctionDB.isFunctionFlagSet` / `setNoReturn` delegate to the
+    /// thunked function this way.
+    fn flag_owner(&self, id: FunctionId) -> Option<FunctionId> {
+        let mut owner = id;
+        // a thunk chain never loops (`set_thunked_function` refuses it)
+        while let Some(next) = self.records.get(&owner)?.thunk_target {
+            owner = next;
+        }
+        Some(owner)
+    }
+
+    /// `Function.hasNoReturn`: the no-return flag of the function `id` is, or ultimately thunks.
+    /// False when `id` is not in the store.
+    pub fn has_no_return(&self, id: FunctionId) -> bool {
+        self.flag_owner(id).and_then(|owner| self.records.get(&owner)).is_some_and(|r| r.no_return)
+    }
+
+    /// `Function.setNoReturn`; on a thunk the flag is set on the function it ultimately thunks.
+    /// False when `id` is not in the store.
     pub fn set_no_return(&mut self, id: FunctionId, no_return: bool) -> bool {
-        let Some(record) = self.records.get_mut(&id) else { return false };
+        let Some(owner) = self.flag_owner(id) else { return false };
+        let Some(record) = self.records.get_mut(&owner) else { return false };
         if record.no_return != no_return {
             record.no_return = no_return;
             let entry = record.entry.clone();

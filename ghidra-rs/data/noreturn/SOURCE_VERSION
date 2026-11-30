@@ -1,0 +1,2 @@
+Copied from NationalSecurityAgency/ghidra @ 38a0378c682772ae921bfd2f189ad976e30cec93
+Ghidra/Features/Base/data/noReturnFunctionConstraints.xml and Ghidra/Features/Base/data/*FunctionsThatDoNotReturn (Apache License 2.0)

@@ -8,6 +8,8 @@ pub mod analyzer_enablement_state;
 pub mod auto_analysis_manager;
 pub mod auto_analysis_manager_listener;
 pub mod auto_analysis_plugin;
+pub mod no_return_function_analyzer;
+pub mod non_returning_function_names;
 pub mod reference_address_pair;
 pub mod rust;
 

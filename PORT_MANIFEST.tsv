@@ -2351,7 +2351,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/Gola
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/MachoFunctionStartsAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/MingwRelocationAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/NoReturnFunctionAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/NonReturningFunctionNames.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/NonReturningFunctionNames.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/OneShotAnalysisCommand.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/OperandReferenceAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/PefAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 

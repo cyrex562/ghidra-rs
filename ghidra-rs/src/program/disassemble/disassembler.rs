@@ -22,9 +22,11 @@
 //! the flow priority order of the `DisassemblerQueue`, memory restriction to loaded and initialized
 //! memory (`setMemoryConstraintError`, the uninitialized fall-through in `endBlockEarly`), the
 //! restricted set, and the block-start / offcut checks against the listing. Errors are returned
-//! (and reported to the listener) rather than bookmarked. Still missing there: no-return call
-//! detection (`isNoReturnCall`, `checkForIndirectCallFlow`), `InstructionSet` building and its
-//! size limit, prototype-equality checks against existing instructions, defined-data conflicts,
+//! (and reported to the listener) rather than bookmarked. A call to a function the program's
+//! [`FunctionStore`] marks no-return (`isNoReturnCall`), or through a pointer to one
+//! (`checkForIndirectCallFlow`), gets the `CALL_RETURN` flow override, which is stored on the
+//! instruction. Still missing there: call fixups that do not fall through (the store has none),
+//! `InstructionSet` building and its size limit, prototype-equality checks against existing instructions, defined-data conflicts,
 //! the program's stored context and disassembler options.
 //!
 //! # What is not (the rest of the program-mutating paths)
@@ -32,8 +34,7 @@
 //! Everything that needs a `Program`: the program constructors and `getDisassembler(Program,
 //! ...)`, the `Program` options (`isMarkBadDisassemblyOptionEnabled`, ...), `disassemble(...)`
 //! into a listing with its `InstructionSet` building (`disassembleNextInstructionSet`, the
-//! `DisassemblerQueue`), flow following (`processInstructionFlows`, `checkForIndirectCallFlow`,
-//! `isNoReturnCall`), the conflict checks against an `InstructionSet` and the listing inside the
+//! `DisassemblerQueue`), flow following (`processInstructionFlows`), the conflict checks against an `InstructionSet` and the listing inside the
 //! block loop, memory-block restrictions (`initializedAddressSet`, `restrictedAddressSet`,
 //! `setMemoryConstraintError`), bookmarks (`markInstructionError`, `markUnimplementedPcode`,
 //! `clearUnimplementedPcodeWarnings`, `clearBadInstructionErrors`), and the proxy context's
@@ -70,6 +71,7 @@ use crate::app::util::pseudo_code_unit::PseudoCodeUnitError;
 use crate::app::util::pseudo_instruction::PseudoInstruction;
 use crate::app::util::repeat_instruction_byte_tracker::RepeatInstructionByteTracker;
 use crate::program::database::code::listing_store::ListingStore;
+use crate::program::database::function::{FunctionRecord, FunctionStore};
 use crate::program::database::mem::MemoryMapDB;
 use crate::program::database::program_db::ProgramDB;
 use crate::program::database::register::address_range_object_map::AddressRangeObjectMap;
@@ -91,6 +93,8 @@ use crate::program::model::lang::register_value::RegisterValue;
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::listing::code_unit::CodeUnit;
 use crate::program::model::listing::context_change_exception::ContextChangeException;
+use crate::program::model::listing::flow_override::FlowOverride;
+use crate::program::model::symbol::Reference as _;
 use crate::program::model::listing::instruction::Instruction;
 use crate::program::model::listing::instruction_record::SharedPrototype;
 use crate::program::model::listing::program_context::ProgramContext;
@@ -180,6 +184,37 @@ struct ListingConstraints<'a> {
     initialized: &'a dyn AddressSetView,
     restricted: Option<&'a dyn AddressSetView>,
     follow_flow: bool,
+    /// Java's `program.getFunctionManager()`, for the no-return call checks; `None` when the
+    /// caller holds no function store, which Java's `program == null` answers as "can't tell".
+    functions: Option<&'a FunctionStore>,
+}
+
+impl ListingConstraints<'_> {
+    /// Port of `FunctionManagerDB.getReferencedFunction(Address)`: the function at `address`, or
+    /// else, for defined data there, the function at the target of the data's primary
+    /// reference (a pointer to an import, say).
+    fn referenced_function(&self, address: &Address) -> Option<&FunctionRecord> {
+        let functions = self.functions?;
+        if let Some(function) = functions.function_at(address) {
+            return Some(function);
+        }
+        self.listing.defined_data_containing(address)?;
+        // listing -> references is the global lock order
+        let references = self.listing.references();
+        let references = references.read().unwrap_or_else(|p| p.into_inner());
+        let target = references.primary_reference_from(address, 0)?.to_address().clone();
+        functions.function_at(&target)
+    }
+
+    /// Port of the private `isNoReturnCall(Instruction, Address)`: whether the function called at
+    /// `target` is marked no-return. Java also asks for a call fixup that does not fall through;
+    /// the function store holds no call fixups.
+    fn is_no_return_call(&self, target: &Address) -> bool {
+        match self.functions {
+            Some(functions) => functions.function_at(target).is_some_and(|f| functions.has_no_return(f.id())),
+            None => false,
+        }
+    }
 }
 
 /// What [`Disassembler::disassemble_into`] did.
@@ -293,8 +328,9 @@ impl Disassembler {
         Disassembler::get_disassembler(language, addr_factory, monitor, listener)
     }
 
-    /// [`Disassembler::disassemble_into`] `program`'s listing and memory, holding the listing's
-    /// write lock for the duration.
+    /// [`Disassembler::disassemble_into`] `program`'s listing and memory, holding the function
+    /// store's read lock and then the listing's write lock for the duration (the global lock
+    /// order is functions, symbols, listing, references).
     pub fn disassemble_program(
         &mut self,
         program: &ProgramDB,
@@ -302,10 +338,12 @@ impl Disassembler {
         restricted_set: Option<&dyn AddressSetView>,
         follow_flow: bool,
     ) -> DisassembleResult {
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
         let listing = program.get_listing_store();
         let mut listing = listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = MemoryMapDB::as_memory(&program.get_memory());
-        self.disassemble_into(&mut listing, memory, start_addr, restricted_set, None, follow_flow)
+        self.disassemble_into(&mut listing, Some(&functions), memory, start_addr, restricted_set, None, follow_flow)
     }
 
     /// Disassembler constructor intended for block pseudo-disassembly only. Executable memory
@@ -629,8 +667,7 @@ impl Disassembler {
             }
 
             // process instruction flows and obtain fallthrough address
-            let follow_flow = constraints.is_some_and(|c| c.follow_flow);
-            *addr = self.process_instruction(inst, block_mem_buffer, block, follow_flow)?;
+            *addr = self.process_instruction(inst, block_mem_buffer, block, constraints)?;
 
             let Some(fall_thru_addr) = addr.clone() else {
                 self.block_terminated(block);
@@ -780,13 +817,13 @@ impl Disassembler {
     /// the pseudo path (no flows are followed).
     fn process_instruction(
         &mut self,
-        inst: DisassembledInstruction,
+        mut inst: DisassembledInstruction,
         block_mem_buffer: &Arc<dyn MemBuffer>,
         block: &mut DisassembledBlock,
-        follow_flow: bool,
+        constraints: Option<&ListingConstraints<'_>>,
     ) -> Result<Option<Address>, StepError> {
-        if follow_flow {
-            self.process_instruction_flows(&inst, block);
+        if let Some(c) = constraints.filter(|c| c.follow_flow) {
+            self.process_instruction_flows(&mut inst, block, c);
         }
         let delay_slot_list = self
             .parse_delay_slots(&inst, block_mem_buffer, block)
@@ -905,13 +942,32 @@ impl Disassembler {
 
     /// Port of the private `processInstructionFlows`: queues the instruction's language flows
     /// on the block (calls as `CALL` flows, everything else as `BRANCH` flows), carrying the
-    /// current context to each destination. The no-return checks (`isNoReturnCall`,
-    /// `checkForIndirectCallFlow`) need the function manager and are not ported.
-    fn process_instruction_flows(&mut self, inst: &DisassembledInstruction, block: &mut DisassembledBlock) {
+    /// current context to each destination. A call to a no-return function (`isNoReturnCall`),
+    /// or an indirect call through a pointer to one (`checkForIndirectCallFlow`), gets the
+    /// `CALL_RETURN` flow override instead: it falls through nowhere and its call flow is not
+    /// queued.
+    fn process_instruction_flows(
+        &mut self,
+        inst: &mut DisassembledInstruction,
+        block: &mut DisassembledBlock,
+        constraints: &ListingConstraints<'_>,
+    ) {
         let flow_addrs = inst.get_flows().unwrap_or_default();
         let flow_type = inst.get_flow_type();
         let inst_addr = inst.get_min_address();
+
+        // an indirect call through a known address is checked for no-return
+        if flow_addrs.is_empty() && flow_type.is_call() {
+            Self::check_for_indirect_call_flow(inst, constraints);
+        }
+
+        let single_flow = flow_addrs.len() == 1;
         for flow_addr in flow_addrs {
+            // check to see if the function does not return
+            if single_flow && flow_type.is_call() && constraints.is_no_return_call(&flow_addr) {
+                inst.set_flow_override(FlowOverride::CallReturn);
+                continue;
+            }
             if flow_addr.offset() % self.inst_alignment as i64 != 0 {
                 block.set_instruction_error(
                     InstructionErrorType::FlowAlignment,
@@ -939,6 +995,26 @@ impl Disassembler {
                     ));
                     block.add_branch_flow(flow_addr);
                 }
+            }
+        }
+    }
+
+    /// Port of the private `checkForIndirectCallFlow`: an unconditional computed call whose
+    /// indirect operand addresses a pointer to a no-return function becomes a `CALL_RETURN`.
+    fn check_for_indirect_call_flow(inst: &mut DisassembledInstruction, constraints: &ListingConstraints<'_>) {
+        let flow_type = inst.get_flow_type();
+        if !flow_type.is_computed() || flow_type.is_conditional() {
+            return;
+        }
+        let Some(functions) = constraints.functions else { return };
+        for op_index in 0..inst.get_num_operands() {
+            if !inst.get_operand_ref_type(op_index).is_indirect() {
+                continue;
+            }
+            let Some(addr) = <DisassembledInstruction as CodeUnit>::get_address(inst, op_index) else { continue };
+            if constraints.referenced_function(&addr).is_some_and(|f| functions.has_no_return(f.id())) {
+                inst.set_flow_override(FlowOverride::CallReturn);
+                break;
             }
         }
     }
@@ -980,6 +1056,7 @@ impl Disassembler {
     pub fn disassemble_set_into(
         &mut self,
         listing: &mut ListingStore,
+        functions: Option<&FunctionStore>,
         memory: Arc<dyn Memory>,
         start_set: &dyn AddressSetView,
         restricted_set: Option<&dyn AddressSetView>,
@@ -1019,6 +1096,7 @@ impl Disassembler {
                 } else {
                     let current = self.disassemble_into(
                         listing,
+                        functions,
                         Arc::clone(&memory),
                         &next_addr,
                         restricted_set,
@@ -1045,7 +1123,11 @@ impl Disassembler {
     /// conflict. Each block's instructions go into the listing in address order until one fails
     /// to insert.
     ///
-    /// Not ported (see the module docs): no-return call detection, bookmarks (errors are
+    /// With `functions` (the program's function store), a call to a function marked no-return, or
+    /// through a pointer to one, gets the `CALL_RETURN` flow override: nothing after it is
+    /// disassembled as its fall-through and its destination is not queued as a call flow.
+    ///
+    /// Not ported (see the module docs): call fixups that do not fall through, bookmarks (errors are
     /// returned and reported to the listener instead), instruction sets and their size limit,
     /// prototype-equality checks against existing instructions, and defined-data conflicts.
     ///
@@ -1055,6 +1137,7 @@ impl Disassembler {
     pub fn disassemble_into(
         &mut self,
         listing: &mut ListingStore,
+        functions: Option<&FunctionStore>,
         memory: Arc<dyn Memory>,
         start_addr: &Address,
         restricted_set: Option<&dyn AddressSetView>,
@@ -1129,6 +1212,7 @@ impl Disassembler {
                     initialized: &*initialized,
                     restricted: restricted_set,
                     follow_flow,
+                    functions,
                 };
                 self.disassemble_instruction_block(&mut block, &block_mem_buffer, flow_from, i32::MAX, Some(&constraints));
             }
@@ -1147,6 +1231,7 @@ impl Disassembler {
                     Arc::clone(inst.record().prototype()),
                     inst.context().context_value().cloned(),
                     0,
+                    inst.record().flow_override(),
                 ) {
                     Ok(_) => result.disassembled.add_range(&min, &inst.get_max_address()),
                     Err(e) => {
