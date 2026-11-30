@@ -258,8 +258,17 @@ impl SymbolManagerDB {
         Ok(format!("{POINTER_LABEL_PREFIX}_{}", name.replace(crate::program::model::symbol::DELIMITER, "_")))
     }
 
-    /// The stored (non-dynamic) primary symbol at the memory address `addr`.
-    fn stored_primary_symbol(&self, addr: &Address) -> io::Result<Option<Arc<dyn Symbol>>> {
+    /// Whether a stored (non-dynamic) symbol exists at `addr`: `SymbolManager`'s
+    /// `adapter.hasSymbol(addr)`, answered from the address index.
+    pub fn has_stored_symbol(&self, addr: &Address) -> bool {
+        let addr_key = self.addr_map.read().unwrap().get_key(addr, false);
+        !self.symbol_ids_at_key(addr_key).is_empty()
+    }
+
+    /// The stored (non-dynamic) primary symbol at the memory address `addr`. Unlike
+    /// [`SymbolTable::get_primary_symbol`] it never consults the dynamic symbol source, so it
+    /// takes no program locks beyond the symbol table's own.
+    pub fn stored_primary_symbol(&self, addr: &Address) -> io::Result<Option<Arc<dyn Symbol>>> {
         for rec in self.records_at(addr)? {
             if rec.get_long(Self::SYMBOL_PRIMARY_COL).unwrap_or(0) != 0 {
                 return Ok(Some(self.record_to_symbol(rec)?));
