@@ -1,0 +1,85 @@
+# Slice 2 (2026-11-30): external functions, inferred no-return, toward stripped binaries
+
+**Goal (functionality first).** After `import_elf` + default analysis on the checked-in fixtures:
+1. every import is an EXTERNAL function in library `<EXTERNAL>` with Ghidra's `external:N` ids, the
+   EXTERNAL-block slots and PLT stubs are thunks chaining to it, and `__gmon_start__` resolves the
+   same way — so the parity test drops its `!thunk_to_external` filter;
+2. `FindNoReturnFunctionsAnalyzer` infers `die` no-return on `funcs-O2`, `main`'s body ends at the
+   call, and `funcs-O2` parity is asserted;
+3. stretch: the concrete constant-propagation engine (`VarnodeContext` + `SymbolicPropogator`) that
+   stripped-binary discovery needs.
+
+**Process.** Same as slice 1: Opus planned, each task is one Sonnet subagent in its own worktree;
+Opus reviews against Java, runs the full suite, merges into `main`, pushes. Public APIs of DONE
+types may change if every call site is fixed in the same branch. No `todo!`/`unimplemented!`/
+placeholder bodies and no `TODO` comments: leave an unported Java method out and report it.
+
+## Starting point (main @ 0efc5dd1, surveyed 2026-11-30)
+
+- EXTERNAL memory block + one-byte functions at its slots exist (`elf_program_builder/symbols.rs`
+  354-435, `ProgramDB::create_one_byte_function`). The thunk step (`symbols.rs:585`),
+  `process_imports` (`:934`) and `create_external_function_linkage` (`elf_program_builder.rs:1466`)
+  only log "phase2 unavailable".
+- `ExternalManager`/`ExternalLocation`/`ExternalManagerDB`/`LibraryDB` are traits with mock-only
+  impls; `Program::get_external_manager` is `None`; ProgramDB's address factory has no external space.
+- `FunctionStore` rejects non-memory entries; `rows_from_store` hardcodes `thunk_to_external: false`.
+- `CreateThunkFunctionCmd::get_thunked_addr` already returns the GOT pointer (EXTERNAL-block addr);
+  `resolve_referenced_function` refuses external targets; no `getThunkedExternalFunctionAddress`.
+- `ListingStore` can set a flow override only at instruction creation. `ClearCmd`,
+  `ClearFlowAndRepairCmd`, a concrete `MultEntSubModel`, and a ProgramDB bookmark store are absent.
+  Analyzers cannot reach `AutoAnalysisManager.getProtectedLocations()` (seam stub).
+- P-code emission exists (`SleighInstructionPrototype::build_pcode`); `VarnodeContext` is a seam
+  placeholder and `SymbolicPropogator` a trait (Java 2,159 + 3,047 lines).
+
+## Wave A — parallel, disjoint files (A1, A2, D1 start together; A3 follows A2)
+
+### A1 · `ExternalStore` + external functions
+Java: `ExternalManagerDB.addExtFunction/addExtLocation/setExternalPath/getExternalLocations`,
+`ExternalLocationDB`, `LibraryDB`, `FunctionManagerDB.createExternalFunction`,
+`SymbolManagerDB.getNextExternalSymbolAddress`.
+- `program/database/external/external_store.rs`: `LibraryId`, `ExtLocId` (Copy), libraries
+  `{name, path}` (`<EXTERNAL>` = `Library.UNKNOWN`, lazily created), locations `{library, label,
+  original_imported_name, mem_addr, source, function, ext_addr: u32}`; `ext_addr` handed out in
+  creation order (golden `external:N`). Index `(library, label)`.
+- `FunctionRecord.external: Option<ExtLocId>`; `FunctionStore::create_external_function` (no body,
+  not in the memory range index, not yielded by memory iteration), `is_external`,
+  `external_functions()`; thunk + `has_no_return` work through it unchanged.
+- `ProgramDB`: owns `Arc<RwLock<ExternalStore>>`; `add_ext_function(library, name, source) ->
+  (ExtLocId, FunctionId)` (Java reuse rules: same name in same library returns the existing one),
+  `set_external_path`, `is_external_block_address(addr)` (block named `EXTERNAL`).
+- Tests vs Java behaviour (reuse, id order, thunk to external, no-return through a thunk chain).
+
+### A2 · `ListingStore::set_flow_override` + `BookmarkStore` + concrete `MultEntSubModel`
+Three small independent pieces the no-return repair path needs.
+- Java `InstructionDB.setFlowOverride`: update the record, re-type the instruction's flow refs
+  (keep primary) via `RefTypeFactory`; same value is a no-op. Tests: CALL→CALL_RETURN drops the
+  fallthrough and the ref becomes CALL_TERMINATOR; reversal restores it.
+- Java `BookmarkDBManager` core: `BookmarkStore` (arena + Copy id, `Arc<RwLock<_>>` on ProgramDB):
+  set/get/remove by address/type/category, iteration, `removeBookmarks(set, type, category)`.
+- Java `MultEntSubModel`: concrete over ProgramDB stores, following slice-1 `SimpleBlockModel`.
+
+### A3 · `ClearCmd` + `ClearFlowAndRepairCmd` (after A2 merges)
+Java: `ClearCmd`, `app/plugin/core/clear/ClearFlowAndRepairCmd.java`. Concrete over ProgramDB;
+re-disassembly via the existing `Disassembler`; bookmarks via A2's store; repair via
+`MultEntSubModel` + `CreateFunctionCmd.fixupFunctionBody`. Tests: bad-fallthrough flow cleared,
+protected set respected, 12-instruction fallthrough limit, function bodies repaired.
+
+## Wave B — after A
+
+- **B1 · ELF loader externals** (needs A1): `symbols.rs` thunk step → `add_ext_function(UNKNOWN,
+  name)` + `set_thunked_function` + DEFAULT-source symbol; `process_imports` →
+  `set_external_path`; `create_external_function_linkage`.
+- **B2 · thunk/function cmd external resolution** (needs A1): port
+  `CreateThunkFunctionCmd.getThunkedExternalFunctionAddress`, recursive thunk at an EXTERNAL-block
+  target with one-address body, `CreateFunctionCmd.resolveThunk` calling it first.
+- **B3 · `FindNoReturnFunctionsAnalyzer`** (needs A2, A3): full port, priority 302, options,
+  protected locations threaded from the manager (no seam call), bookmarks, repair via A3.
+
+## Wave C — parity
+- **C1**: `rows_from_store` emits `thunk_to_external` + external id; remove the filter; assert
+  `funcs-O0`, `funcs-O0-pie`, `funcs-O2` parity (all functions incl. externals).
+
+## Wave D — stretch: constant propagation
+- **D1** concrete `VarnodeContext` (`program/util`), **D2** concrete `SymbolicPropogator`,
+  **D3** `ConstantPropagationAnalyzer` + `ConstantPropagationContextEvaluator`. Each split further if
+  the agent reports it does not fit.
