@@ -1,4 +1,4 @@
-//! Test support for comparing ghidra-rs function analysis against goldens exported from stock
+//! Comparison of ghidra-rs function analysis against goldens exported from stock
 //! Ghidra (`scripts/fixtures/gen_golden.sh`, `ExportFunctions.java`).
 //!
 //! The goldens are `<fixture>.ghidra-functions.tsv` and `<fixture>.ghidra-calls.tsv` next to the
@@ -16,12 +16,14 @@ use crate::program::model::address::Address;
 
 /// A function reduced to the properties the parity check compares.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct FunctionRow {
+pub struct FunctionRow {
     pub entry: u64,
     pub name: String,
     pub is_thunk: bool,
-    /// Entry of the thunked function; `None` for a non-thunk.
+    /// Entry of the thunked function; `None` for a non-thunk or a thunk of an external function.
     pub thunk_target: Option<u64>,
+    /// The thunk's target is an external function (Ghidra exports it as `external:<id>`).
+    pub thunk_to_external: bool,
     pub no_return: bool,
     /// Inclusive `(start, end)` ranges, sorted and non-overlapping.
     pub body: Vec<(u64, u64)>,
@@ -29,7 +31,7 @@ pub(crate) struct FunctionRow {
 
 /// One call or jump reference from the calls golden.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct CallRow {
+pub struct CallRow {
     pub from: u64,
     pub to: u64,
     pub ref_type: String,
@@ -37,7 +39,7 @@ pub(crate) struct CallRow {
 
 /// A failure to parse a golden file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ParityParseError {
+pub struct ParityParseError {
     pub line: usize,
     pub message: String,
 }
@@ -72,7 +74,7 @@ fn data_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
 }
 
 /// Parses a body column (`start-end,start-end,...`) into sorted inclusive ranges.
-pub(crate) fn parse_body(s: &str, line: usize) -> Result<Vec<(u64, u64)>, ParityParseError> {
+pub fn parse_body(s: &str, line: usize) -> Result<Vec<(u64, u64)>, ParityParseError> {
     let mut ranges = Vec::new();
     for part in s.split(',').filter(|p| !p.is_empty()) {
         let (a, b) = part.split_once('-').ok_or_else(|| err(line, format!("bad range {part:?}")))?;
@@ -87,19 +89,22 @@ pub(crate) fn parse_body(s: &str, line: usize) -> Result<Vec<(u64, u64)>, Parity
 }
 
 /// Parses a `*.ghidra-functions.tsv` golden.
-pub(crate) fn parse_functions_tsv(text: &str) -> Result<Vec<FunctionRow>, ParityParseError> {
+pub fn parse_functions_tsv(text: &str) -> Result<Vec<FunctionRow>, ParityParseError> {
     let mut rows = Vec::new();
     for (line, l) in data_lines(text) {
         let cols: Vec<&str> = l.split('\t').collect();
         if cols.len() != 6 {
             return Err(err(line, format!("expected 6 columns, found {}", cols.len())));
         }
-        let thunk_target = if cols[3].is_empty() { None } else { Some(parse_hex(cols[3], line)?) };
+        let thunk_to_external = cols[3].starts_with("external:");
+        let thunk_target =
+            if cols[3].is_empty() || thunk_to_external { None } else { Some(parse_hex(cols[3], line)?) };
         rows.push(FunctionRow {
             entry: parse_hex(cols[0], line)?,
             name: cols[1].to_string(),
             is_thunk: parse_bool(cols[2], line)?,
             thunk_target,
+            thunk_to_external,
             no_return: parse_bool(cols[4], line)?,
             body: parse_body(cols[5], line)?,
         });
@@ -108,7 +113,7 @@ pub(crate) fn parse_functions_tsv(text: &str) -> Result<Vec<FunctionRow>, Parity
 }
 
 /// Parses a `*.ghidra-calls.tsv` golden into rows sorted by `(from, to, type)`.
-pub(crate) fn parse_calls_tsv(text: &str) -> Result<Vec<CallRow>, ParityParseError> {
+pub fn parse_calls_tsv(text: &str) -> Result<Vec<CallRow>, ParityParseError> {
     let mut rows = Vec::new();
     for (line, l) in data_lines(text) {
         let cols: Vec<&str> = l.split('\t').collect();
@@ -127,7 +132,7 @@ pub(crate) fn parse_calls_tsv(text: &str) -> Result<Vec<CallRow>, ParityParseErr
 
 /// Snapshots every function in `store` as [`FunctionRow`]s, ordered by entry offset. `symbols`
 /// supplies the names (see [`FunctionStore::function_name`]).
-pub(crate) fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB) -> Vec<FunctionRow> {
+pub fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB) -> Vec<FunctionRow> {
     let offset = |a: &Address| a.offset() as u64;
     let mut rows: Vec<FunctionRow> = store
         .functions()
@@ -144,7 +149,10 @@ pub(crate) fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB) 
                 name: store.function_name(f.id(), symbols).unwrap_or_default(),
                 is_thunk: f.is_thunk(),
                 thunk_target: f.thunk_target().and_then(|t| store.function(t)).map(|t| offset(t.entry())),
-                no_return: f.is_no_return(),
+                // the store has no external functions yet
+                thunk_to_external: false,
+                // `Function.hasNoReturn`, which Ghidra's export uses: a thunk reads its target's flag
+                no_return: store.has_no_return(f.id()),
                 body,
             }
         })
@@ -155,7 +163,7 @@ pub(crate) fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB) 
 
 /// A property that differs between a golden function and ours at the same entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Mismatch {
+pub enum Mismatch {
     Name { golden: String, ours: String },
     Thunk { golden: bool, ours: bool },
     ThunkTarget { golden: Option<u64>, ours: Option<u64> },
@@ -165,7 +173,7 @@ pub(crate) enum Mismatch {
 
 /// Structured result of [`diff_functions`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct FunctionDiff {
+pub struct FunctionDiff {
     /// Entries in the golden but not ours.
     pub missing: Vec<u64>,
     /// Entries in ours but not the golden.
@@ -200,7 +208,7 @@ impl fmt::Display for FunctionDiff {
 
 /// Compares a golden function list with ours: entries are matched by offset, then name, thunk
 /// flag/target, no-return and body are compared.
-pub(crate) fn diff_functions(golden: &[FunctionRow], ours: &[FunctionRow]) -> FunctionDiff {
+pub fn diff_functions(golden: &[FunctionRow], ours: &[FunctionRow]) -> FunctionDiff {
     let g: BTreeMap<u64, &FunctionRow> = golden.iter().map(|r| (r.entry, r)).collect();
     let o: BTreeMap<u64, &FunctionRow> = ours.iter().map(|r| (r.entry, r)).collect();
     let mut diff = FunctionDiff::default();
@@ -234,7 +242,7 @@ pub(crate) fn diff_functions(golden: &[FunctionRow], ours: &[FunctionRow]) -> Fu
 }
 
 /// Call references only in the golden (`.0`) and only in ours (`.1`).
-pub(crate) fn diff_calls(golden: &[CallRow], ours: &[CallRow]) -> (Vec<CallRow>, Vec<CallRow>) {
+pub fn diff_calls(golden: &[CallRow], ours: &[CallRow]) -> (Vec<CallRow>, Vec<CallRow>) {
     let missing = golden.iter().filter(|r| !ours.contains(r)).cloned().collect();
     let extra = ours.iter().filter(|r| !golden.contains(r)).cloned().collect();
     (missing, extra)
@@ -262,6 +270,7 @@ mod tests {
             name: name.into(),
             is_thunk: false,
             thunk_target: None,
+            thunk_to_external: false,
             no_return: false,
             body: vec![(entry, entry + 3)],
         }

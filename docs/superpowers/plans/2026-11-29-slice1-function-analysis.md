@@ -97,3 +97,26 @@ installed dist (needs a JDK 21 — ask the user before downloading one) into
 ## Done when
 Full suite green on Windows; `import_elf(fixture, analyze=true)` produces the golden function list;
 manifest rows flipped for every class ported with tests; plan updated with what's left.
+
+## Outcome (2026-11-30)
+
+All tasks A1–A5, B1–B2, C1–C2 merged into `main`; full suite green on Windows.
+
+**Parity against stock Ghidra 12.2** (`ghidra-ui-model` `default_analysis_matches_stock_ghidra_on_unstripped_o0`,
+goldens from `scripts/fixtures/gen_golden.sh`): on `funcs-O0` and `funcs-O0-pie` every non-external
+function matches exactly — entry, name, thunk target, no-return, body. `parity_report_against_stock_ghidra`
+(`--nocapture`) prints the rest. Remaining gaps, in priority order for slice 2:
+
+1. **External functions.** Ghidra makes each import-linkage slot a thunk of an EXTERNAL function, and
+   creates one for weak imports such as `__gmon_start__`. `FunctionStore` has no external functions
+   (ExternalManager / external locations unported). Affects every binary.
+2. **Inferred no-return** (`FindNoReturnFunctionsAnalyzer`): on `funcs-O2`, Ghidra infers `die` never
+   returns; we don't, so `main`'s body runs 7 bytes past the call.
+3. **Stripped binaries**: 13 of 16 code functions missing — Ghidra reaches `main` through the pointer
+   passed to `__libc_start_main` and finds the rest via constant propagation / operand references /
+   function-start patterns. Needs `SymbolicPropogator` + `VarnodeContext` (concrete), the
+   OperandReference / ScalarOperand / ConstantPropagation analyzers, and the byte-pattern
+   FunctionStartAnalyzer.
+4. Smaller: `PseudoDisassembler.isValidSubroutine` (we disassemble every undefined label in
+   executable memory), analysis bookmarks, `FunctionManager` trait bridge over `FunctionStore`
+   (needs parameters/stack frames), ELF overlay sections, PE loader.

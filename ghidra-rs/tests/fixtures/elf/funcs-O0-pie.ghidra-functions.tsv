@@ -1,0 +1,26 @@
+# ghidra 12.2 funcs-O0-pie
+# entry	name	is_thunk	thunk_target	no_return	body
+00101000	_init	false		false	00101000-0010101a
+00101050	__cxa_finalize	true	00105030	false	00101050-00101059
+00101060	printf	true	00105010	false	00101060-00101069
+00101070	exit	true	00105020	true	00101070-00101079
+00101080	_start	false		false	00101080-001010a5
+001010b0	deregister_tm_clones	false		false	001010b0-001010d0,001010d8-001010d8
+001010e0	register_tm_clones	false		false	001010e0-00101111,00101118-00101118
+00101120	__do_global_dtors_aux	false		false	00101120-00101154,00101158-00101158
+00101160	frame_dummy	true	001010e0	false	00101160-00101168
+00101169	leaf_add	false		false	00101169-00101183
+00101184	fact	false		false	00101184-001011b2
+001011b3	triple	false		false	001011b3-001011c8
+001011c9	apply	false		false	001011c9-001011e8
+001011e9	classify	false		false	001011e9-00101275
+00101276	die	false		false	00101276-001012a7
+001012a8	main	false		false	001012a8-0010133a
+0010133c	_fini	false		false	0010133c-00101348
+00105000	__libc_start_main	true	external:00000001	false	00105000-00105000
+00105008	_ITM_deregisterTMCloneTable	true	external:00000005	false	00105008-00105008
+00105010	printf	true	external:00000002	false	00105010-00105010
+00105018	__gmon_start__	true	external:00000007	false	00105018-00105018
+00105020	exit	true	external:00000003	true	00105020-00105020
+00105028	_ITM_registerTMCloneTable	true	external:00000006	false	00105028-00105028
+00105030	__cxa_finalize	true	external:00000004	false	00105030-00105030

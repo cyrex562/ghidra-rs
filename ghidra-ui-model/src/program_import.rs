@@ -835,4 +835,48 @@ mod tests {
         }
         assert!(p.symbols.iter().any(|s| s.name == "main" && s.kind == "Function"));
     }
+
+    /// Our default analysis of `fixture` as parity rows (see `ghidra_rs::..::analysis::parity`).
+    fn parity_rows(test: &str, fixture: &str) -> Option<Vec<ghidra_rs::app::plugin::core::analysis::parity::FunctionRow>> {
+        let p = analyzed(test, fixture)?;
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let functions = db.get_function_store();
+        let functions = functions.read().unwrap();
+        let symbols = db.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        Some(ghidra_rs::app::plugin::core::analysis::parity::rows_from_store(&functions, &symbols))
+    }
+
+    /// Every function stock Ghidra 12.2 finds in the unstripped `-O0` builds (static and PIE) is
+    /// found by our default analysis with the same entry, name, thunk target, no-return flag and
+    /// body. Ghidra's external-linkage functions (thunks of EXTERNAL functions) are left out: the
+    /// function store has no external functions yet.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_unstripped_o0() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv};
+        for fixture in ["funcs-O0", "funcs-O0-pie"] {
+            let Some(ours) = parity_rows("default_analysis_matches_stock_ghidra_on_unstripped_o0", fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-functions.tsv"));
+            let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            let golden: Vec<_> = golden.into_iter().filter(|f| !f.thunk_to_external).collect();
+            let ours: Vec<_> = ours.into_iter().filter(|f| golden.iter().any(|g| g.entry == f.entry)).collect();
+            let diff = diff_functions(&golden, &ours);
+            assert!(diff.is_empty(), "{fixture} differs from stock Ghidra:
+{diff}");
+        }
+    }
+
+    /// Prints the full diff against stock Ghidra for every fixture (run with `--nocapture`); the
+    /// known gaps are listed in docs/superpowers/plans/2026-11-29-slice1-function-analysis.md.
+    #[test]
+    fn parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv};
+        for fixture in ["funcs-O0", "funcs-O2", "funcs-O0-pie", "funcs-O0-stripped"] {
+            let Some(ours) = parity_rows("parity_report_against_stock_ghidra", fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-functions.tsv"));
+            let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            eprintln!("==== {fixture}
+{}", diff_functions(&golden, &ours));
+        }
+    }
 }

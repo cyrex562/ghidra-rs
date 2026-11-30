@@ -39,6 +39,13 @@ names=("$@")
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+# Give Ghidra its own settings/cache/temp dirs under the (gitignored) dist directory. Its OSGi
+# framework (Felix, used to compile the post-script) rejects a settings directory whose canonical
+# path differs from its absolute path, which is the case when AppData is redirected (e.g. an MSIX-
+# packaged host app virtualizes %APPDATA%). Self-contained dirs also keep runs reproducible.
+ghidra_home="$(dirname "$install")/headless-home"
+mkdir -p "$ghidra_home/settings" "$ghidra_home/cache" "$ghidra_home/temp"
+
 # Windows paths for the .bat launcher; plain paths elsewhere.
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
@@ -50,6 +57,8 @@ case "$(uname -s)" in
     run() { "$install/support/analyzeHeadless" "$@"; }
     ;;
 esac
+
+export GHIDRA_HEADLESS_JAVA_OPTIONS="-Dapplication.settingsdir=$(conv "$ghidra_home/settings") -Dapplication.cachedir=$(conv "$ghidra_home/cache") -Dapplication.tempdir=$(conv "$ghidra_home/temp")"
 
 for name in "${names[@]}"; do
   echo "== $name"
