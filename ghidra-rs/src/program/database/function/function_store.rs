@@ -28,12 +28,21 @@
 //! * "Function entryPoint may not be created on defined data" needs the listing, which the
 //!   store does not own; `ProgramDB::create_function` makes that check.
 //!
-//! Not here yet: parameters, locals, stack frame, tags, call fixups, external functions,
+//! # External functions
+//!
+//! `createExternalFunction` makes a record with no symbol and no memory index entry (see
+//! [`FunctionStore::create_external_function`]); its name is its [`ExternalStore`] location's.
+//! As in Java an external function may not be a thunk, a thunk may target one (so `hasNoReturn`
+//! follows a thunk chain into it), and an external function is never inline. No analysis change
+//! is recorded for one: the change sets are of memory addresses.
+//!
+//! Not here yet: parameters, locals, stack frame, tags, call fixups,
 //! non-global namespaces, removal of variable references and function-scoped labels when a body
 //! shrinks, and the change events Java fires through the program.
 
 use std::collections::BTreeMap;
 
+use crate::program::database::external::{ExtLocId, ExternalStore};
 use crate::program::database::function::overlapping_function_exception::OverlappingFunctionException;
 use crate::program::database::symbol::{OverlappingNamespaceException, SymbolManagerDB};
 use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
@@ -56,7 +65,8 @@ pub struct FunctionRecord {
     no_return: bool,
     inline: bool,
     calling_convention: Option<String>,
-    symbol_id: i64,
+    symbol_id: Option<i64>,
+    external: Option<ExtLocId>,
 }
 
 impl FunctionRecord {
@@ -103,9 +113,22 @@ impl FunctionRecord {
         self.calling_convention.as_deref()
     }
 
-    /// The ID of the function's `SymbolType::Function` symbol in the symbol manager.
-    pub fn symbol_id(&self) -> i64 {
+    /// The ID of the function's `SymbolType::Function` symbol in the symbol manager. `None` for
+    /// an external function, whose name is its location's label in the
+    /// [`ExternalStore`](crate::program::database::external::ExternalStore).
+    pub fn symbol_id(&self) -> Option<i64> {
         self.symbol_id
+    }
+
+    /// The external location this function stands for (`Function.getExternalLocation`), if it is
+    /// an external function.
+    pub fn external(&self) -> Option<ExtLocId> {
+        self.external
+    }
+
+    /// `Function.isExternal`: the entry point is in the `EXTERNAL` space.
+    pub fn is_external(&self) -> bool {
+        self.external.is_some()
     }
 }
 
@@ -136,6 +159,10 @@ pub struct FunctionStore {
     by_entry: BTreeMap<Address, FunctionId>,
     /// Each body range by its minimum address: `(maximum, owner)`. Ranges never overlap.
     ranges: BTreeMap<Address, (Address, FunctionId)>,
+    /// The external functions by their `EXTERNAL`-space entry point. They are in no memory
+    /// index: the entry-point and range indexes above, and so every memory-ordered query, never
+    /// see them.
+    external_by_entry: BTreeMap<Address, FunctionId>,
     /// Function changes since the last [`take_changes`](Self::take_changes), for auto-analysis.
     changes: AnalysisChanges,
 }
@@ -166,7 +193,19 @@ impl FunctionStore {
 
     /// `getFunctionAt`: the function whose entry point is `entry`.
     pub fn function_at(&self, entry: &Address) -> Option<&FunctionRecord> {
-        self.by_entry.get(entry).and_then(|id| self.records.get(id))
+        let index = if entry.is_external_address() { &self.external_by_entry } else { &self.by_entry };
+        index.get(entry).and_then(|id| self.records.get(id))
+    }
+
+    /// `Function.isExternal` for the function `id`; false when it is not in the store.
+    pub fn is_external(&self, id: FunctionId) -> bool {
+        self.records.get(&id).is_some_and(FunctionRecord::is_external)
+    }
+
+    /// `getExternalFunctions`: the external functions in creation order (which is the order of
+    /// their `EXTERNAL`-space entry points).
+    pub fn external_functions(&self) -> impl Iterator<Item = &FunctionRecord> + '_ {
+        self.records.values().filter(|r| r.external.is_some())
     }
 
     /// `getFunctionContaining`: the function whose body contains `addr`.
@@ -201,8 +240,9 @@ impl FunctionStore {
         found.into_iter().map(|(_, id)| id).collect()
     }
 
-    /// `getFunctions(true)`: every function in entry-point order; `.rev()` is
-    /// `getFunctions(false)`.
+    /// `getFunctions(true)`: every function in memory entry-point order; `.rev()` is
+    /// `getFunctions(false)`. External functions are not memory functions and are not yielded:
+    /// see [`FunctionStore::external_functions`].
     pub fn functions(&self) -> impl DoubleEndedIterator<Item = &FunctionRecord> + '_ {
         self.by_entry.values().map(|id| &self.records[id])
     }
@@ -247,7 +287,7 @@ impl FunctionStore {
         source: SourceType,
         symbols: &mut SymbolManagerDB,
     ) -> Result<FunctionId, FunctionError> {
-        self.create(name, entry, body, None, source, symbols)
+        self.create(name, entry, body, None, source, symbols, &ExternalStore::new())
     }
 
     /// `FunctionManagerDB.createThunkFunction`: as [`FunctionStore::create_function`], for a
@@ -265,10 +305,12 @@ impl FunctionStore {
         thunked: FunctionId,
         source: SourceType,
         symbols: &mut SymbolManagerDB,
+        externals: &ExternalStore,
     ) -> Result<FunctionId, FunctionError> {
-        self.create(name, entry, body, Some(thunked), source, symbols)
+        self.create(name, entry, body, Some(thunked), source, symbols, externals)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn create(
         &mut self,
         name: &str,
@@ -277,6 +319,7 @@ impl FunctionStore {
         thunked: Option<FunctionId>,
         mut source: SourceType,
         symbols: &mut SymbolManagerDB,
+        externals: &ExternalStore,
     ) -> Result<FunctionId, FunctionError> {
         if !entry.is_memory_address() {
             return Err(illegal("Function entryPoint must be a memory address"));
@@ -296,7 +339,7 @@ impl FunctionStore {
             name = "";
         }
         if let Some(target) = thunked {
-            let Some(target_name) = self.function_name(target, symbols) else {
+            let Some(target_name) = self.function_name(target, symbols, externals) else {
                 return Err(illegal("thunkedFunction not found within program"));
             };
             if target_name == name {
@@ -320,10 +363,51 @@ impl FunctionStore {
                 no_return: false,
                 inline: false,
                 calling_convention: None,
-                symbol_id: symbol.get_id(),
+                symbol_id: Some(symbol.get_id()),
+                external: None,
             },
         );
         self.changes.record_function_added(entry);
+        Ok(id)
+    }
+
+    /// `FunctionManagerDB.createExternalFunction`: the function for the external location `loc`.
+    /// Its entry point is the location's `EXTERNAL`-space address
+    /// ([`ExternalStore::external_address`]) and its body that one address; it has no symbol in
+    /// the symbol manager (the label is the location's) and is in neither the entry-point nor
+    /// the range index, so memory-ordered queries do not yield it. The caller links the id back
+    /// with the location (`ProgramDB::add_ext_function` does).
+    ///
+    /// # Errors
+    /// [`FunctionError::IllegalArgument`] when `loc` is not in `externals` ("external location not
+    /// found") or already has a function ("external location already has a function").
+    pub fn create_external_function(
+        &mut self,
+        loc: ExtLocId,
+        externals: &ExternalStore,
+    ) -> Result<FunctionId, FunctionError> {
+        let Some(location) = externals.location(loc) else { return Err(illegal("external location not found")) };
+        if location.function().is_some() || self.records.values().any(|r| r.external == Some(loc)) {
+            return Err(illegal("external location already has a function"));
+        }
+        let entry = ExternalStore::external_address(location.ext_addr());
+        let id = FunctionId(self.next_id);
+        self.next_id += 1;
+        self.external_by_entry.insert(entry.clone(), id);
+        self.records.insert(
+            id,
+            FunctionRecord {
+                id,
+                body: AddressSet::from_start_end(entry.clone(), entry.clone()),
+                entry,
+                thunk_target: None,
+                no_return: false,
+                inline: false,
+                calling_convention: None,
+                symbol_id: None,
+                external: Some(loc),
+            },
+        );
         Ok(id)
     }
 
@@ -331,7 +415,8 @@ impl FunctionStore {
     /// it; each function's symbol goes with it, and a name that was not DEFAULT stays as a label
     /// (`FunctionSymbol.delete`). False when no function is at `entry`.
     pub fn remove_function(&mut self, entry: &Address, symbols: &mut SymbolManagerDB) -> bool {
-        match self.by_entry.get(entry).copied() {
+        let index = if entry.is_external_address() { &self.external_by_entry } else { &self.by_entry };
+        match index.get(entry).copied() {
             Some(id) => self.remove(id, symbols),
             None => false,
         }
@@ -345,8 +430,11 @@ impl FunctionStore {
         }
         let Some(record) = self.records.remove(&id) else { return false };
         self.by_entry.remove(&record.entry);
+        self.external_by_entry.remove(&record.entry);
         self.remove_ranges(&record.body);
-        symbols.delete_function_symbol(record.symbol_id).unwrap_or(false);
+        if let Some(symbol_id) = record.symbol_id {
+            symbols.delete_function_symbol(symbol_id).unwrap_or(false);
+        }
         true
     }
 
@@ -386,8 +474,10 @@ impl FunctionStore {
     /// ("thunkedFunction not found within program") or the thunk chain would loop back to `id`
     /// ("Cannot create a thunk function which results in loop to itself").
     pub fn set_thunked_function(&mut self, id: FunctionId, target: Option<FunctionId>) -> Result<(), FunctionError> {
-        if !self.records.contains_key(&id) {
-            return Err(illegal("function not found"));
+        let Some(record) = self.records.get(&id) else { return Err(illegal("function not found")) };
+        if record.external.is_some() {
+            // Java: UnsupportedOperationException
+            return Err(illegal("External functions may not be a thunk"));
         }
         if let Some(target) = target {
             if !self.records.contains_key(&target) {
@@ -445,10 +535,11 @@ impl FunctionStore {
         true
     }
 
-    /// `Function.setInline`. False when `id` is not in the store.
+    /// `Function.setInline`; an external function is never inline, so it is left as it is. False
+    /// when `id` is not in the store.
     pub fn set_inline(&mut self, id: FunctionId, inline: bool) -> bool {
         let Some(record) = self.records.get_mut(&id) else { return false };
-        if record.inline != inline {
+        if record.inline != inline && record.external.is_none() {
             record.inline = inline;
             let entry = record.entry.clone();
             self.changes.record_function_modifier_changed(&entry);
@@ -465,21 +556,29 @@ impl FunctionStore {
     /// `Function.getName` (`FunctionSymbol.doGetName`): the function symbol's name when it is
     /// not DEFAULT; a DEFAULT thunk reads as the function it thunks -- `thunk_` + its name when
     /// that is a DEFAULT non-thunk, else its name as is; any other DEFAULT function is
-    /// `FUN_<addr>`. `None` when `id` is not in the store.
-    pub fn function_name(&self, id: FunctionId, symbols: &SymbolManagerDB) -> Option<String> {
+    /// `FUN_<addr>`. An external function is named by its location
+    /// ([`ExternalStore::display_name`]) and is never a "DEFAULT non-thunk" for a thunk's naming.
+    /// `None` when `id` is not in the store.
+    pub fn function_name(&self, id: FunctionId, symbols: &SymbolManagerDB, externals: &ExternalStore) -> Option<String> {
         let record = self.records.get(&id)?;
-        let symbol = symbols.get_symbol(record.symbol_id).ok().flatten()?;
+        if let Some(location) = record.external {
+            return externals.display_name(location);
+        }
+        let symbol = symbols.get_symbol(record.symbol_id?).ok().flatten()?;
         if symbol.get_source() != SourceType::Default {
             return Some(symbol.get_name().to_string());
         }
         let Some(target_id) = record.thunk_target else { return Some(symbol.get_name().to_string()) };
         let target = self.records.get(&target_id)?;
-        let target_name = self.function_name(target_id, symbols)?;
-        let target_default = symbols
-            .get_symbol(target.symbol_id)
-            .ok()
-            .flatten()
-            .is_some_and(|s| s.get_source() == SourceType::Default);
+        let target_name = self.function_name(target_id, symbols, externals)?;
+        let target_default = match target.external {
+            Some(location) => externals.location(location).is_some_and(|l| l.source() == SourceType::Default),
+            None => symbols
+                .get_symbol(target.symbol_id?)
+                .ok()
+                .flatten()
+                .is_some_and(|s| s.get_source() == SourceType::Default),
+        };
         if target_default && target.thunk_target.is_none() {
             Some(format!("thunk_{target_name}"))
         } else {
@@ -503,7 +602,12 @@ impl FunctionStore {
         let Some(record) = self.records.get(&id) else {
             return Err(SetSymbolNameError::InvalidInput(InvalidInputException::with_message("function not found")));
         };
-        symbols.set_symbol_name(record.symbol_id, name, source)
+        let Some(symbol_id) = record.symbol_id else {
+            return Err(SetSymbolNameError::InvalidInput(InvalidInputException::with_message(
+                "an external function is renamed through its external location",
+            )));
+        };
+        symbols.set_symbol_name(symbol_id, name, source)
     }
 
     fn check_body(body: &dyn AddressSetView) -> Result<(), FunctionError> {

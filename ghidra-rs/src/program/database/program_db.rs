@@ -5,7 +5,9 @@ use crate::program::model::data::data_type::DataType;
 use crate::program::util::CodeUnitInsertionException;
 use crate::program::database::map::AddressMapDB;
 use crate::program::database::mem::MemoryMapDB;
+use crate::program::database::external::{ExtLocId, ExternalError, ExternalStore};
 use crate::program::database::function::{FunctionError, FunctionId, FunctionStore};
+use crate::program::model::mem::memory_block::EXTERNAL_BLOCK_NAME;
 use crate::program::database::references::{ReferenceRecord, ReferenceStore};
 use crate::program::database::symbol::namespace_manager::NamespaceManagerDB;
 use crate::program::database::symbol::SymbolManagerDB;
@@ -41,6 +43,9 @@ pub struct ProgramDB {
     /// The program's functions (Java's `FunctionManagerDB` store); their names live in the
     /// symbol manager.
     functions: Arc<RwLock<FunctionStore>>,
+    /// The program's external libraries and locations (Java's `ExternalManagerDB` store). Lock
+    /// order: functions, then externals, then symbols.
+    externals: Arc<RwLock<ExternalStore>>,
     /// The program's image base (Java keeps it in `AddressMapDB` and the program's stored
     /// options). A new program's image base is address 0 of the default space.
     image_base: RwLock<Address>,
@@ -95,6 +100,7 @@ impl ProgramDB {
             listing,
             references,
             functions: Arc::new(RwLock::new(FunctionStore::new())),
+            externals: Arc::new(RwLock::new(ExternalStore::new())),
             image_base: RwLock::new(image_base),
             compiler_spec_id: RwLock::new(None),
             executable_format: RwLock::new(String::new()),
@@ -198,8 +204,61 @@ impl ProgramDB {
     ) -> Result<FunctionId, FunctionError> {
         self.check_entry_not_data(entry)?;
         let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
+        let externals = self.externals.read().unwrap_or_else(|p| p.into_inner());
         let mut symbols = self.symbol_mgr.write().unwrap_or_else(|p| p.into_inner());
-        functions.create_thunk_function(name, entry, body, thunked, source, &mut symbols)
+        functions.create_thunk_function(name, entry, body, thunked, source, &mut symbols, &externals)
+    }
+
+    /// The program's external store, shared: lock it for reading to query libraries and
+    /// locations. To add one use [`ProgramDB::add_ext_function`] and
+    /// [`ProgramDB::set_external_path`], which keep the function store in step. Lock order: after
+    /// the function store, before the symbol table.
+    pub fn get_external_store(&self) -> Arc<RwLock<ExternalStore>> {
+        self.externals.clone()
+    }
+
+    /// `ExternalManagerDB.addExtFunction(libraryName, label, null, source)`: the external
+    /// function called `name` in `library` (`None` is `<EXTERNAL>`, `Library.UNKNOWN`), created
+    /// with its location when there is none. As in Java the location is reused when the library
+    /// already has one of that name, and the function is created for it if it lacked one, so
+    /// the same name in the same library is always the same function. Returns the location and
+    /// its function. Takes the function and external write locks.
+    ///
+    /// # Errors
+    /// As [`ExternalStore::add_location`].
+    pub fn add_ext_function(
+        &self,
+        library: Option<&str>,
+        name: &str,
+        source: SourceType,
+    ) -> Result<(ExtLocId, FunctionId), ExternalError> {
+        let factory = self.language.get_address_factory();
+        let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
+        let mut externals = self.externals.write().unwrap_or_else(|p| p.into_inner());
+        let (location, _) = externals.add_location(library, Some(name), None, source, &*factory)?;
+        if let Some(function) = externals.location(location).and_then(|l| l.function()) {
+            return Ok((location, function));
+        }
+        let function = functions
+            .create_external_function(location, &externals)
+            .map_err(|e| ExternalError::IllegalArgument(e.to_string()))?;
+        externals.set_function(location, function);
+        Ok((location, function))
+    }
+
+    /// `ExternalManagerDB.setExternalPath` (see [`ExternalStore::set_external_path`]).
+    ///
+    /// # Errors
+    /// As [`ExternalStore::set_external_path`].
+    pub fn set_external_path(&self, library: &str, path: Option<&str>, user_defined: bool) -> Result<(), ExternalError> {
+        self.externals.write().unwrap_or_else(|p| p.into_inner()).set_external_path(library, path, user_defined)
+    }
+
+    /// Whether `addr` is in the memory block the loaders name `EXTERNAL`
+    /// (`MemoryBlock.EXTERNAL_BLOCK_NAME`), where imported symbols get their pointer slots.
+    pub fn is_external_block_address(&self, addr: &Address) -> bool {
+        let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+        memory.get_block_handle(addr).is_some_and(|b| b.read().unwrap_or_else(|p| p.into_inner()).get_name() == EXTERNAL_BLOCK_NAME)
     }
 
     /// `FunctionManagerDB.removeFunction` (see [`FunctionStore::remove_function`]). Takes the
@@ -875,5 +934,112 @@ mod tests {
             worker.join().unwrap();
         }
         assert_eq!(shared.get_symbol_table().unwrap().get_symbols(&addr).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn add_ext_function_reuses_a_name_in_a_library_and_numbers_locations_in_creation_order() {
+        let (program, _) = test_program();
+        let (puts_loc, puts) = program.add_ext_function(None, "puts", SourceType::Imported).unwrap();
+        let (sin_loc, sin) = program.add_ext_function(Some("libm.so.6"), "sin", SourceType::Imported).unwrap();
+        let (exit_loc, exit) = program.add_ext_function(None, "exit", SourceType::Imported).unwrap();
+        // the same name in the same library is the same location and function
+        assert_eq!(program.add_ext_function(None, "puts", SourceType::UserDefined).unwrap(), (puts_loc, puts));
+        // the same name in another library is another
+        let (other_loc, other) = program.add_ext_function(Some("libm.so.6"), "puts", SourceType::Imported).unwrap();
+        assert!(other_loc != puts_loc && other != puts);
+
+        let externals = program.get_external_store();
+        let externals = externals.read().unwrap();
+        let ext_addrs: Vec<u32> =
+            [puts_loc, sin_loc, exit_loc, other_loc].iter().map(|l| externals.location(*l).unwrap().ext_addr()).collect();
+        assert_eq!(ext_addrs, vec![1, 2, 3, 4]);
+        assert_eq!(externals.library_names(), vec!["<EXTERNAL>", "libm.so.6"]);
+        assert_eq!(externals.location(sin_loc).unwrap().function(), Some(sin));
+
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap();
+        let symbols = program.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        assert_eq!(functions.function_name(exit, &symbols, &externals).as_deref(), Some("exit"));
+        assert_eq!(functions.function(puts).unwrap().entry().to_string(), "EXTERNAL:0x1");
+        assert_eq!(functions.function_count(), 4);
+        assert_eq!(functions.functions().count(), 0, "memory iteration does not yield externals");
+        assert_eq!(functions.external_functions().count(), 4);
+    }
+
+    #[test]
+    fn add_ext_function_gives_a_function_to_a_location_that_lacked_one() {
+        let (program, _) = test_program();
+        let (loc, _) = {
+            let factory = program.language.get_address_factory();
+            program
+                .externals
+                .write()
+                .unwrap()
+                .add_location(None, Some("later"), None, SourceType::Imported, &*factory)
+                .unwrap()
+        };
+        let (again, function) = program.add_ext_function(None, "later", SourceType::Imported).unwrap();
+        assert_eq!(again, loc);
+        assert_eq!(program.get_function_store().read().unwrap().external_functions().count(), 1);
+        assert_eq!(program.get_external_store().read().unwrap().location(loc).unwrap().function(), Some(function));
+    }
+
+    #[test]
+    fn add_ext_function_rejects_blank_and_invalid_names() {
+        let (program, _) = test_program();
+        let blank = program.add_ext_function(None, " ", SourceType::Imported).unwrap_err();
+        assert_eq!(blank.to_string(), "Either an external label or address is required");
+        let invalid = program.add_ext_function(None, "a b", SourceType::Imported).unwrap_err();
+        assert_eq!(invalid.to_string(), "Symbol name contains invalid characters: a b");
+        assert_eq!(program.get_function_store().read().unwrap().function_count(), 0);
+    }
+
+    #[test]
+    fn a_thunk_chain_ends_at_an_external_function_and_no_return_follows_it() {
+        let (program, addr) = test_program();
+        let (_, exit) = program.add_ext_function(None, "exit", SourceType::Imported).unwrap();
+        let at = |offset: i64| Address::new(addr.space().clone(), offset);
+        let body = |offset: i64| crate::program::model::address::AddressSet::from_address(at(offset));
+        let slot = program.create_thunk_function("", &at(0x2000), &body(0x2000), exit, SourceType::Default).unwrap();
+        let plt = program.create_thunk_function("", &at(0x1000), &body(0x1000), slot, SourceType::Default).unwrap();
+        let functions = program.get_function_store();
+        assert!(!functions.read().unwrap().has_no_return(plt));
+        assert!(functions.write().unwrap().set_no_return(exit, true));
+        assert!(functions.read().unwrap().has_no_return(plt) && functions.read().unwrap().has_no_return(slot));
+        let externals = program.get_external_store();
+        let symbols = program.get_symbol_table();
+        let name = functions
+            .read()
+            .unwrap()
+            .function_name(plt, &symbols.read().unwrap(), &externals.read().unwrap());
+        assert_eq!(name.as_deref(), Some("exit"));
+    }
+
+    #[test]
+    fn set_external_path_goes_to_the_external_store() {
+        let (program, _) = test_program();
+        program.set_external_path("libc.so.6", Some("/lib/libc"), false).unwrap();
+        assert_eq!(program.get_external_store().read().unwrap().library_path("libc.so.6"), Some("/lib/libc"));
+        let err = program.set_external_path("libc.so.6", Some("lib"), false).unwrap_err();
+        assert_eq!(err.to_string(), "Absolute path must begin with '/'");
+    }
+
+    #[test]
+    fn external_block_addresses_are_those_of_the_block_named_external() {
+        let (program, addr) = test_program();
+        let space = addr.space().clone();
+        let at = |offset: i64| Address::new(space.clone(), offset);
+        {
+            let as_program: &dyn Program = &program;
+            let mut memory = as_program.get_memory_mut().expect("memory");
+            memory.create_uninitialized_block(EXTERNAL_BLOCK_NAME, &at(0x8000), 0x10, false).unwrap();
+            memory.create_uninitialized_block(".bss", &at(0x9000), 0x10, false).unwrap();
+        }
+        assert!(program.is_external_block_address(&at(0x8000)));
+        assert!(program.is_external_block_address(&at(0x800f)));
+        assert!(!program.is_external_block_address(&at(0x8010)));
+        assert!(!program.is_external_block_address(&at(0x9000)), "another block");
+        assert!(!program.is_external_block_address(&at(0x100)), "no block");
     }
 }

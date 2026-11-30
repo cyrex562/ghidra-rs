@@ -1,6 +1,7 @@
 use std::sync::{Arc, RwLock};
 
 use super::*;
+use crate::program::database::external::ExternalStore;
 use crate::framework::db::DBHandle;
 use crate::program::database::map::AddressMapDB;
 use crate::program::database::symbol::namespace_manager::NamespaceManagerDB;
@@ -11,6 +12,7 @@ struct Fixture {
     space: Arc<AddressSpace>,
     symbols: SymbolManagerDB,
     store: FunctionStore,
+    externals: ExternalStore,
 }
 
 impl Fixture {
@@ -24,6 +26,7 @@ impl Fixture {
             space,
             symbols: SymbolManagerDB::new(handle, addr_map, ns, true).unwrap(),
             store: FunctionStore::new(),
+            externals: ExternalStore::new(),
         }
     }
 
@@ -42,7 +45,7 @@ impl Fixture {
 
     fn thunk(&mut self, name: &str, start: i64, target: FunctionId, source: SourceType) -> FunctionId {
         let (entry, body) = (self.at(start), self.body(start, start + 3));
-        self.store.create_thunk_function(name, &entry, &body, target, source, &mut self.symbols).unwrap()
+        self.store.create_thunk_function(name, &entry, &body, target, source, &mut self.symbols, &self.externals).unwrap()
     }
 
     fn remove(&mut self, offset: i64) -> bool {
@@ -51,7 +54,7 @@ impl Fixture {
     }
 
     fn name(&self, id: FunctionId) -> String {
-        self.store.function_name(id, &self.symbols).unwrap()
+        self.store.function_name(id, &self.symbols, &self.externals).unwrap()
     }
 
     fn symbol_names_at(&self, offset: i64) -> Vec<(String, SymbolType, bool)> {
@@ -64,7 +67,7 @@ impl Fixture {
     }
 
     fn symbol_of(&self, id: FunctionId) -> Arc<dyn Symbol> {
-        self.symbols.get_symbol(self.store.function(id).unwrap().symbol_id()).unwrap().unwrap()
+        self.symbols.get_symbol(self.store.function(id).unwrap().symbol_id().unwrap()).unwrap().unwrap()
     }
 }
 
@@ -215,7 +218,7 @@ fn a_thunk_of_a_missing_function_is_rejected() {
     let (entry, body) = (f.at(0x2000), f.body(0x2000, 0x2003));
     let err = f
         .store
-        .create_thunk_function("t", &entry, &body, target, SourceType::UserDefined, &mut f.symbols)
+        .create_thunk_function("t", &entry, &body, target, SourceType::UserDefined, &mut f.symbols, &f.externals)
         .unwrap_err();
     assert_eq!(err.to_string(), "thunkedFunction not found within program");
 }
@@ -429,4 +432,122 @@ fn creating_and_changing_functions_records_what_analysis_reacts_to() {
     assert!(f.store.take_changes().function_modifiers_changed.contains(&f.at(0x200)));
     f.store.set_thunked_function(t, None).unwrap();
     assert!(f.store.take_changes().is_empty());
+}
+
+// ---- external functions ----------------------------------------------------------------------
+
+impl Fixture {
+    /// An external function `name` in `<EXTERNAL>`, made as `ProgramDB::add_ext_function` does.
+    fn external(&mut self, name: &str) -> FunctionId {
+        let factory = DefaultAddressFactory::new(vec![self.space.clone()]);
+        let (loc, _) = self.externals.add_location(None, Some(name), None, SourceType::Imported, &factory).unwrap();
+        let id = self.store.create_external_function(loc, &self.externals).unwrap();
+        self.externals.set_function(loc, id);
+        id
+    }
+}
+
+#[test]
+fn an_external_function_is_named_by_its_location_and_kept_out_of_memory_indexes() {
+    let mut f = Fixture::new();
+    let main = f.create("main", 0x100, 0x10f, SourceType::UserDefined).unwrap();
+    let puts = f.external("puts");
+    let exit = f.external("exit");
+
+    let record = f.store.function(puts).unwrap();
+    assert!(record.is_external() && f.store.is_external(puts) && !f.store.is_external(main));
+    assert_eq!(record.symbol_id(), None);
+    assert_eq!(record.entry().to_string(), "EXTERNAL:0x1");
+    assert_eq!(record.body().num_addresses(), 1);
+    assert_eq!(f.name(puts), "puts");
+    assert_eq!(f.name(exit), "exit");
+    assert_eq!(f.store.function(exit).unwrap().entry().to_string(), "EXTERNAL:0x2");
+
+    // found by its external entry, not by memory queries
+    assert_eq!(f.store.function_at(&ExternalStore::external_address(2)).map(FunctionRecord::id), Some(exit));
+    assert!(f.store.function_containing(&ExternalStore::external_address(1)).is_none());
+    assert_eq!(f.store.function_count(), 3);
+    let memory: Vec<FunctionId> = f.store.functions().map(FunctionRecord::id).collect();
+    assert_eq!(memory, vec![main]);
+    assert_eq!(f.store.functions().rev().count(), 1);
+    assert_eq!(f.store.functions_at_or_after(&f.at(0)).count(), 1);
+    assert_eq!(f.store.functions_at_or_before(&f.at(0x1000)).count(), 1);
+    let externals: Vec<FunctionId> = f.store.external_functions().map(FunctionRecord::id).collect();
+    assert_eq!(externals, vec![puts, exit]);
+    // no function symbol was made
+    assert_eq!(f.symbols.get_symbols(&f.at(0x100)).unwrap().len(), 1);
+}
+
+#[test]
+fn an_external_location_gets_one_function() {
+    let mut f = Fixture::new();
+    let puts = f.external("puts");
+    let loc = f.store.function(puts).unwrap().external().unwrap();
+    let err = f.store.create_external_function(loc, &f.externals).unwrap_err();
+    assert_eq!(err.to_string(), "external location already has a function");
+    let missing = ExternalStore::new();
+    let err = f.store.create_external_function(loc, &missing).unwrap_err();
+    assert_eq!(err.to_string(), "external location not found");
+    assert_eq!(f.store.external_functions().count(), 1);
+}
+
+#[test]
+fn an_external_function_may_not_be_a_thunk_but_a_thunk_may_target_one() {
+    let mut f = Fixture::new();
+    let a = f.create("a", 0x100, 0x10f, SourceType::UserDefined).unwrap();
+    let puts = f.external("puts");
+    let err = f.store.set_thunked_function(puts, Some(a)).unwrap_err();
+    assert_eq!(err.to_string(), "External functions may not be a thunk");
+    assert!(!f.store.function(puts).unwrap().is_thunk());
+    f.store.set_thunked_function(a, Some(puts)).unwrap();
+    assert_eq!(f.store.function(a).unwrap().thunk_target(), Some(puts));
+}
+
+#[test]
+fn no_return_propagates_through_a_thunk_chain_into_an_external_function() {
+    let mut f = Fixture::new();
+    let exit = f.external("exit");
+    let slot = f.thunk("", 0x200, exit, SourceType::Default);
+    let plt = f.thunk("", 0x100, slot, SourceType::Default);
+    assert!(!f.store.has_no_return(plt) && !f.store.has_no_return(exit));
+
+    // setting it on the outer thunk reaches the external function, as Java's does
+    assert!(f.store.set_no_return(plt, true));
+    assert!(f.store.has_no_return(exit) && f.store.has_no_return(slot) && f.store.has_no_return(plt));
+    assert!(f.store.function(exit).unwrap().is_no_return());
+    assert!(!f.store.function(plt).unwrap().is_no_return());
+    assert!(f.store.set_no_return(exit, false));
+    assert!(!f.store.has_no_return(plt));
+    // an external function takes no inline flag
+    f.store.set_inline(exit, true);
+    assert!(!f.store.function(exit).unwrap().is_inline());
+}
+
+#[test]
+fn default_thunks_to_an_external_function_read_its_name() {
+    let mut f = Fixture::new();
+    let puts = f.external("puts");
+    let slot = f.thunk("", 0x200, puts, SourceType::Default);
+    let plt = f.thunk("", 0x100, slot, SourceType::Default);
+    // the target's source is IMPORTED, so a DEFAULT thunk takes its name as is, through the chain
+    assert_eq!(f.name(slot), "puts");
+    assert_eq!(f.name(plt), "puts");
+    // a thunk given its target's name becomes DEFAULT, so it follows a later rename of the target
+    let named = f.thunk("puts", 0x300, puts, SourceType::UserDefined);
+    assert_eq!(f.name(named), "puts");
+    let loc = f.store.function(puts).unwrap().external().unwrap();
+    f.externals.set_label(loc, "puts2", SourceType::UserDefined).unwrap();
+    assert_eq!(f.name(named), "puts2");
+    assert_eq!(f.name(plt), "puts2");
+}
+
+#[test]
+fn removing_an_external_function_removes_its_thunks() {
+    let mut f = Fixture::new();
+    let puts = f.external("puts");
+    f.thunk("t", 0x100, puts, SourceType::UserDefined);
+    assert_eq!(f.store.function_count(), 2);
+    assert!(f.store.remove_function(&ExternalStore::external_address(1), &mut f.symbols));
+    assert_eq!(f.store.function_count(), 0);
+    assert!(f.store.function_at(&f.at(0x100)).is_none());
 }

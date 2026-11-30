@@ -106,15 +106,18 @@ impl NoReturnFunctionNames {
 /// points in address order. Functions already marked are returned too, as Java's
 /// `functionAt.setNoReturn(true)` is applied to each match.
 ///
-/// Takes the function store's write lock, then reads the symbols (the global lock order).
+/// Takes the function store's write lock, then reads the externals and the symbols (the global
+/// lock order).
 pub fn mark_known_no_return_functions(program: &ProgramDB, names: &NoReturnFunctionNames) -> Vec<Address> {
     let functions = program.get_function_store();
     let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+    let externals = program.get_external_store();
+    let externals = externals.read().unwrap_or_else(|p| p.into_inner());
     let symbols = program.get_symbol_table();
     let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
     let matching: Vec<_> = functions
         .functions()
-        .filter(|f| functions.function_name(f.id(), &symbols).is_some_and(|name| names.is_no_return_name(&name)))
+        .filter(|f| functions.function_name(f.id(), &symbols, &externals).is_some_and(|name| names.is_no_return_name(&name)))
         .map(|f| (f.id(), f.entry().clone()))
         .collect();
     matching

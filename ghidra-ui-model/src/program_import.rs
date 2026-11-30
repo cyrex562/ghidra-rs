@@ -698,12 +698,14 @@ mod tests {
         let db = p.live.as_ref().expect("the live program stays open").program();
         let functions = db.get_function_store();
         let functions = functions.read().unwrap();
+        let externals = db.get_external_store();
+        let externals = externals.read().unwrap();
         let symbols = db.get_symbol_table();
         let symbols = symbols.read().unwrap();
         functions
             .functions()
             .map(|f| {
-                let name = functions.function_name(f.id(), &symbols).unwrap();
+                let name = functions.function_name(f.id(), &symbols, &externals).unwrap();
                 (f.entry().offset() as u64, (name, f.body().num_addresses(), f.is_thunk(), functions.has_no_return(f.id())))
             })
             .collect()
@@ -844,7 +846,9 @@ mod tests {
         let functions = functions.read().unwrap();
         let symbols = db.get_symbol_table();
         let symbols = symbols.read().unwrap();
-        Some(ghidra_rs::app::plugin::core::analysis::parity::rows_from_store(&functions, &symbols))
+        let externals = db.get_external_store();
+        let externals = externals.read().unwrap();
+        Some(ghidra_rs::app::plugin::core::analysis::parity::rows_from_store(&functions, &symbols, &externals))
     }
 
     /// Every function stock Ghidra 12.2 finds in the unstripped `-O0` builds (static and PIE) is
