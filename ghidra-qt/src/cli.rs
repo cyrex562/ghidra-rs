@@ -41,7 +41,7 @@ pub struct Args {
     pub invoke_missing_action: bool,
 
     /// Open this ELF (x86-64 or AArch64) in the Listing. Needs a Ghidra 12.1.2
-    /// distribution's compiled languages ($GHIDRA_RS_GHIDRA_DIST or tools/ghidra-dist).
+    /// distribution's compiled languages ($GHIDRA_RS_GHIDRA_DIST or the newest tools/ghidra-dist/ghidra_*_PUBLIC).
     #[arg(long, value_name = "ELF")]
     pub open: Option<std::path::PathBuf>,
 

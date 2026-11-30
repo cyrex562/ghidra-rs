@@ -233,7 +233,34 @@ fn a_global_context_commit_reaches_the_instruction_it_targets() {
 /// `/bin/ls` loaded as x86-64 through the language service with image base 0x100000, and its
 /// entry point; `None` when the Ghidra distribution or an x86-64 `/bin/ls` is missing.
 fn load_bin_ls() -> Option<(Arc<ProgramDB>, Arc<dyn crate::program::model::listing::Program>, Address)> {
-    use crate::app::plugin::processors::sleigh::sleigh_language_provider::tests::ghidra_dist;
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
+
+    let dist = require_ghidra_distribution("load_bin_ls")?;
+    let bytes = std::fs::read("/bin/ls").ok()?;
+    load_x86_64_elf(&dist, bytes, "ls")
+}
+
+/// One of the checked-in `tests/fixtures/elf/funcs-*` binaries (built from `funcs.c`, see the
+/// README there) loaded like [`load_bin_ls`]; `None` (with a `SKIPPED` line) without a distribution.
+fn load_funcs_fixture(
+    name: &str,
+    test: &str,
+) -> Option<(Arc<ProgramDB>, Arc<dyn crate::program::model::listing::Program>, Address)> {
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
+
+    let dist = require_ghidra_distribution(test)?;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/elf").join(name);
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    load_x86_64_elf(&dist, bytes, name)
+}
+
+/// `bytes` (an ELF) loaded as x86-64 through the language service (ET_DYN images at base 0x100000,
+/// ET_EXEC images at their own link address), plus its entry point; `None` when it is not an x86-64 ELF.
+fn load_x86_64_elf(
+    dist: &std::path::Path,
+    bytes: Vec<u8>,
+    name: &str,
+) -> Option<(Arc<ProgramDB>, Arc<dyn crate::program::model::listing::Program>, Address)> {
     use crate::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use crate::app::seam_stubs::new_string;
     use crate::app::util::importer::message_log::MessageLog;
@@ -244,22 +271,26 @@ fn load_bin_ls() -> Option<(Arc<ProgramDB>, Arc<dyn crate::program::model::listi
     use crate::program::model::listing::Program;
     use crate::program::util::default_language_service::DefaultLanguageService;
 
-    let dist = ghidra_dist()?;
-    let bytes = std::fs::read("/bin/ls").ok()?;
     if bytes.len() < 0x40 || bytes[..4] != [0x7f, b'E', b'L', b'F'] || bytes[4] != 2 || bytes[5] != 1 || bytes[18] != 62 {
         return None; // not x86-64
     }
     let e_entry = u64::from_le_bytes(bytes[0x18..0x20].try_into().unwrap());
     let e_type = u16::from_le_bytes([bytes[16], bytes[17]]);
-    // ET_DYN images are rebased to 0x100000; ET_EXEC keep their addresses
-    let entry_offset = if e_type == 3 { e_entry + 0x100000 } else { e_entry } as i64;
+    // ET_DYN images are rebased to 0x100000; an ET_EXEC image is loaded at the base it links at
+    // (an image base option of another value would rebase it, as in Java's ElfProgramBuilder)
+    let image_base: u64 = if e_type == 3 {
+        0x100000
+    } else {
+        crate::format::elf::elf_header::ElfHeader::new(provider(bytes.clone()), None).unwrap().find_image_base() as u64
+    };
+    let entry_offset = if e_type == 3 { e_entry + image_base } else { e_entry } as i64;
 
-    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(dist));
     let language = service.get_sleigh_language(&LanguageID::new("x86:LE:64:default").unwrap()).unwrap();
-    let program = Arc::new(ProgramDB::new("ls".into(), language.clone()).unwrap());
+    let program = Arc::new(ProgramDB::new(name.into(), language.clone()).unwrap());
     let dyn_program: Arc<dyn Program> = program.clone();
     let log = Arc::new(MessageLog::new());
-    let options = vec![new_string(IMAGE_BASE_OPTION_NAME).value(Box::new("100000".to_string())).build()];
+    let options = vec![new_string(IMAGE_BASE_OPTION_NAME).value(Box::new(format!("{image_base:x}"))).build()];
     ElfLoader::new().load(provider(bytes), &dyn_program, &options, &log, &DummyMonitor).unwrap();
     let entry = Address::new(language.get_default_space(), entry_offset);
     let entries: Vec<i64> =
@@ -767,4 +798,245 @@ fn bin_ls_operand_display_timing() {
     let begun = std::time::Instant::now();
     let batch = program.operand_displays(&start, &end).len();
     println!("operand_displays: {batch} code units in {:?}", begun.elapsed());
+}
+
+// ---------------------------------------------------------------------------------------------
+// End-to-end tests on the checked-in fixtures (`tests/fixtures/elf`, built from `funcs.c`). They run
+// on every platform that has a Ghidra distribution (they need no `/bin/ls`). Their expected values
+// come from `objdump`/`readelf` run on `funcs-O0` by `build.sh`, not from this crate.
+// ---------------------------------------------------------------------------------------------
+
+/// `funcs-O0.insns.txt`: `<addr> <length> <MNEMONIC> <direct target | ->` for every `.text` instruction.
+const FUNCS_O0_INSNS: &str = include_str!("../../../tests/fixtures/elf/funcs-O0.insns.txt");
+/// `funcs-O0.funcs.txt`: `<addr> <size> <name>` for every defined function symbol.
+const FUNCS_O0_FUNCS: &str = include_str!("../../../tests/fixtures/elf/funcs-O0.funcs.txt");
+
+/// The functions of `funcs.c` that the tests disassemble and check.
+const FUNCS_UNDER_TEST: [&str; 8] = ["_start", "leaf_add", "fact", "triple", "apply", "classify", "die", "main"];
+
+struct ObjdumpInsn {
+    addr: i64,
+    len: usize,
+    mnemonic: String,
+    target: Option<i64>,
+}
+
+fn objdump_insns() -> Vec<ObjdumpInsn> {
+    FUNCS_O0_INSNS
+        .lines()
+        .map(|l| {
+            let f: Vec<&str> = l.trim_end().split(' ').collect();
+            ObjdumpInsn {
+                addr: i64::from_str_radix(f[0], 16).unwrap(),
+                len: f[1].parse().unwrap(),
+                mnemonic: f[2].to_string(),
+                target: (f[3] != "-").then(|| i64::from_str_radix(f[3], 16).unwrap()),
+            }
+        })
+        .collect()
+}
+
+/// (address, size, name) of the functions under test, from `readelf -s`.
+fn objdump_funcs() -> Vec<(i64, i64, String)> {
+    let funcs: Vec<(i64, i64, String)> = FUNCS_O0_FUNCS
+        .lines()
+        .map(|l| {
+            let f: Vec<&str> = l.trim_end().split(' ').collect();
+            (i64::from_str_radix(f[0], 16).unwrap(), f[1].parse().unwrap(), f[2].to_string())
+        })
+        .filter(|(_, _, n)| FUNCS_UNDER_TEST.contains(&n.as_str()))
+        .collect();
+    assert_eq!(funcs.len(), FUNCS_UNDER_TEST.len());
+    funcs
+}
+
+/// The instructions `objdump` lists inside the functions under test.
+fn expected_insns() -> Vec<ObjdumpInsn> {
+    let funcs = objdump_funcs();
+    objdump_insns().into_iter().filter(|i| funcs.iter().any(|(a, s, _)| i.addr >= *a && i.addr < a + s)).collect()
+}
+
+/// Disassembles every function of `funcs.c` (each symbol's address is a flow start, as the
+/// function-creating analyzers will make them) after the entry.
+fn disassemble_funcs(program: &Arc<ProgramDB>, entry: &Address) {
+    let mut disassembler = Disassembler::get_program_disassembler(program, Arc::new(DummyMonitor), None);
+    disassembler.disassemble_program(program, entry, None, true);
+    for (addr, _, _) in objdump_funcs() {
+        let at = entry.add_wrap(addr - entry.offset());
+        disassembler.disassemble_program(program, &at, None, true);
+    }
+}
+
+/// Ghidra's x86 language spells two mnemonics `objdump` prints under their other name: the
+/// zero-flag jumps are `JZ`/`JNZ` (`je`/`jne` in AT&T/GNU spelling). All other mnemonics in
+/// `funcs.c` agree.
+fn ghidra_mnemonic(objdump: &str) -> String {
+    match objdump {
+        "JE" => "JZ".to_string(),
+        "JNE" => "JNZ".to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn ref_type_for(mnemonic: &str) -> RefType {
+    match mnemonic {
+        "CALL" => RefType::UnconditionalCall,
+        "JMP" => RefType::UnconditionalJump,
+        _ => RefType::ConditionalJump,
+    }
+}
+
+/// `funcs-O0` imports with its sections as blocks and its symbols as labels, and the ELF entry is
+/// registered as an external entry point (`load_x86_64_elf` asserts that).
+#[test]
+fn funcs_o0_import_has_its_blocks_and_symbols() {
+    use crate::program::model::symbol::SymbolTable;
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0", "funcs_o0_import_has_its_blocks_and_symbols") else {
+        return;
+    };
+    assert_eq!(entry.offset(), 0x401070, "readelf: Entry point address 0x401070");
+    let memory = MemoryMapDB::as_memory(&program.get_memory());
+    let at = |o: i64| entry.add_wrap(o - entry.offset());
+    // readelf -S: section start and size
+    for (name, start, size) in [
+        (".init", 0x401000, 0x1b),
+        (".plt", 0x401020, 0x30),
+        (".plt.sec", 0x401050, 0x20),
+        (".text", 0x401070, 0x2b8),
+        (".fini", 0x401328, 0xd),
+    ] {
+        let block = memory.get_block(&at(start)).unwrap_or_else(|| panic!("no block at {start:#x} for {name}"));
+        assert_eq!(block.get_name(), name);
+        assert_eq!((block.get_start().offset(), block.get_end().offset()), (start, start + size - 1), "{name}");
+    }
+    for (addr, _, name) in objdump_funcs() {
+        let symbol = program.get_symbol_table().read().unwrap().get_primary_symbol(&at(addr)).unwrap();
+        assert_eq!(symbol.map(|s| s.get_name().to_string()), Some(name.clone()), "{addr:#x}");
+    }
+}
+
+/// Every instruction `objdump -d` shows in the functions of `funcs.c` is disassembled at the same
+/// address with the same length and mnemonic, and nothing else is created inside them.
+#[test]
+fn funcs_o0_disassembles_the_way_objdump_does() {
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0", "funcs_o0_disassembles_the_way_objdump_does") else {
+        return;
+    };
+    disassemble_funcs(&program, &entry);
+    let at = |o: i64| entry.add_wrap(o - entry.offset());
+    let expected = expected_insns();
+    assert!(expected.len() > 100, "{} expected instructions", expected.len());
+    for (addr, size, name) in objdump_funcs() {
+        let units = program.instruction_summaries(&at(addr), &at(addr + size - 1));
+        let got: Vec<(i64, usize, String)> =
+            units.iter().map(|u| (u.address.offset(), u.length, u.mnemonic.to_uppercase())).collect();
+        let want: Vec<(i64, usize, String)> = expected
+            .iter()
+            .filter(|i| i.addr >= addr && i.addr < addr + size)
+            .map(|i| (i.addr, i.len, ghidra_mnemonic(&i.mnemonic)))
+            .collect();
+        assert_eq!(got, want, "function {name}");
+    }
+}
+
+/// Direct calls and jumps in the functions carry their target as a primary default reference on
+/// operand 0, typed by the instruction, exactly where `objdump` shows a direct target; no
+/// instruction gets a fall-through reference.
+#[test]
+fn funcs_o0_direct_flows_carry_the_references_objdump_shows() {
+    use crate::program::model::symbol::Reference;
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0", "funcs_o0_direct_flows_carry_the_references_objdump_shows")
+    else {
+        return;
+    };
+    disassemble_funcs(&program, &entry);
+    let at = |o: i64| entry.add_wrap(o - entry.offset());
+    let mut checked = 0;
+    for insn in expected_insns() {
+        let refs = program.references_from(&at(insn.addr));
+        assert!(refs.iter().all(|r| r.reference_type() != RefType::FallThrough), "{:#x}", insn.addr);
+        if let Some(target) = insn.target {
+            let got: Vec<_> = refs
+                .iter()
+                .map(|r| (r.operand_index(), r.to_address().offset(), r.reference_type(), r.source(), r.is_primary()))
+                .collect();
+            let want = vec![(0, target, ref_type_for(&insn.mnemonic), SourceType::Default, true)];
+            assert_eq!(got, want, "{:#x} {}", insn.addr, insn.mnemonic);
+            assert!(program.references_to(&at(target)).iter().any(|r| r.from_address() == at(insn.addr)));
+            checked += 1;
+        }
+    }
+    let direct = expected_insns().iter().filter(|i| i.target.is_some()).count();
+    assert_eq!(checked, direct);
+    assert!(direct >= 25, "{direct}");
+}
+
+/// With the symbols the compiler left, an operand address that has a reference reads as that
+/// symbol (`CALL fact`); `_start`'s `CALL [GOT]` reads through the GOT pointer.
+#[test]
+fn funcs_o0_operands_read_as_the_symbols_they_reach() {
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0", "funcs_o0_operands_read_as_the_symbols_they_reach") else {
+        return;
+    };
+    disassemble_funcs(&program, &entry);
+    let at = |o: i64| entry.add_wrap(o - entry.offset());
+    let funcs = objdump_funcs();
+    let mut named = 0;
+    for insn in expected_insns().iter().filter(|i| i.mnemonic == "CALL") {
+        let Some(target) = insn.target else { continue };
+        let Some((_, _, name)) = funcs.iter().find(|(a, _, _)| *a == target) else { continue };
+        let shown = program.operand_display(&at(insn.addr)).unwrap();
+        assert_eq!((shown.mnemonic.as_str(), shown.operand_field.as_str()), ("CALL", name.as_str()), "{:#x}", insn.addr);
+        named += 1;
+    }
+    assert!(named >= 5, "{named}"); // main calls leaf_add, fact, apply, classify, die; fact calls itself
+    let got_call = program.operand_display(&at(0x40108f)).unwrap();
+    assert_eq!((got_call.mnemonic.as_str(), got_call.operand_field.as_str()), ("CALL", "qword ptr [->__libc_start_main]"));
+}
+
+/// `funcs-O0-stripped` has no function symbols: the same flows read as dynamic labels, `SUB_` for
+/// call targets and `LAB_` for jump targets (before analysis creates functions).
+#[test]
+fn funcs_o0_stripped_operands_read_as_dynamic_labels() {
+    use crate::program::model::symbol::SymbolTable;
+    let Some((program, _, entry)) =
+        load_funcs_fixture("funcs-O0-stripped", "funcs_o0_stripped_operands_read_as_dynamic_labels")
+    else {
+        return;
+    };
+    let at = |o: i64| entry.add_wrap(o - entry.offset());
+    assert_eq!(entry.offset(), 0x401070);
+    // no symbol names `main` once stripped
+    let main = program.get_symbol_table().read().unwrap().get_primary_symbol(&at(0x401295)).unwrap();
+    assert!(main.map_or(true, |s| s.is_dynamic()));
+    let mut disassembler = Disassembler::get_program_disassembler(&program, Arc::new(DummyMonitor), None);
+    // `main` is not reachable from `_start`'s flow (its address is only a scalar), so start there
+    for start in [0x401070, 0x401295, 0x401171, 0x401156] {
+        disassembler.disassemble_program(&program, &at(start), None, true);
+    }
+    for (addr, expected) in [(0x4012b3, "SUB_00401156"), (0x4012c2, "SUB_00401171"), (0x40118e, "SUB_00401171")] {
+        let shown = program.operand_display(&at(addr)).unwrap();
+        assert_eq!((shown.mnemonic.as_str(), shown.operand_field.as_str()), ("CALL", expected), "{addr:#x}");
+    }
+    // `jle 0x401199` in fact
+    let shown = program.operand_display(&at(0x401184)).unwrap();
+    assert_eq!((shown.mnemonic.as_str(), shown.operand_field.as_str()), ("JLE", "LAB_00401199"));
+}
+
+/// The PIE build is rebased to Ghidra's 0x100000 image base: the entry is above the base, and
+/// disassembling from it yields `_start`'s first instructions.
+#[test]
+fn funcs_o0_pie_is_rebased_and_disassembles_from_its_entry() {
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0-pie", "funcs_o0_pie_is_rebased_and_disassembles_from_its_entry")
+    else {
+        return;
+    };
+    assert!(entry.offset() >= 0x100000, "{entry}");
+    let mut disassembler = Disassembler::get_program_disassembler(&program, Arc::new(DummyMonitor), None);
+    let result = disassembler.disassemble_program(&program, &entry, None, true);
+    assert!(result.disassembled.contains(&entry));
+    let units = program.instruction_summaries(&entry, &entry.add_wrap(0x20));
+    let shown: Vec<(&str, usize)> = units.iter().take(3).map(|u| (u.mnemonic.as_str(), u.length)).collect();
+    // objdump -d funcs-O0-pie: endbr64 (4); xor ebp,ebp (2); mov r9,rdx (3)
+    assert_eq!(shown, vec![("ENDBR64", 4), ("XOR", 2), ("MOV", 3)]);
 }

@@ -110,12 +110,12 @@ fn an_empty_start_set_does_nothing() {
 /// to the instructions stock Ghidra shows for these encodings.
 #[test]
 fn aarch64_code_disassembles_with_the_distribution_language() {
-    use crate::app::plugin::processors::sleigh::sleigh_language_provider::tests::ghidra_dist;
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
     use crate::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use crate::program::model::lang::LanguageID;
     use crate::program::util::default_language_service::DefaultLanguageService;
 
-    let Some(dist) = ghidra_dist() else { return };
+    let Some(dist) = require_ghidra_distribution("aarch64_code_disassembles_with_the_distribution_language") else { return };
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
     let language = service.get_sleigh_language(&LanguageID::new("AARCH64:LE:64:v8A").unwrap()).unwrap();
     let program = ProgramDB::new("a64".into(), language.clone()).unwrap();
@@ -158,12 +158,12 @@ fn aarch64_code_disassembles_with_the_distribution_language() {
 /// as Thumb.
 #[test]
 fn arm_blx_switches_its_target_to_thumb() {
-    use crate::app::plugin::processors::sleigh::sleigh_language_provider::tests::ghidra_dist;
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
     use crate::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use crate::program::model::lang::LanguageID;
     use crate::program::util::default_language_service::DefaultLanguageService;
 
-    let Some(dist) = ghidra_dist() else { return };
+    let Some(dist) = require_ghidra_distribution("arm_blx_switches_its_target_to_thumb") else { return };
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
     let language = service.get_sleigh_language(&LanguageID::new("ARM:LE:32:v8").unwrap()).unwrap();
     let program = ProgramDB::new("arm".into(), language.clone()).unwrap();
