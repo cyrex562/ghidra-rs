@@ -29,3 +29,8 @@ licences, recorded per file in `ICON_LICENSES.tsv` (taken from Ghidra's
 `ghidra-rs/data/languages/*.rxg` are the RELAX NG schemas for `.ldefs`/`.pspec`/`.cspec`, copied
 unmodified from `Ghidra/Framework/SoftwareModeling/data/languages` at the commit recorded in
 `ghidra-rs/data/languages/SOURCE_VERSION`. Apache License 2.0 (`ghidra-ui-model/resources/ghidra-theme/licenses/GHIDRA_LICENSE`).
+
+## Ghidra no-return function name lists (https://github.com/NationalSecurityAgency/ghidra)
+`ghidra-rs/data/noreturn/` holds `noReturnFunctionConstraints.xml` and the `*FunctionsThatDoNotReturn`
+name lists, copied unmodified from `Ghidra/Features/Base/data` at the commit recorded in
+`ghidra-rs/data/noreturn/SOURCE_VERSION`. Apache License 2.0 (`ghidra-ui-model/resources/ghidra-theme/licenses/GHIDRA_LICENSE`).

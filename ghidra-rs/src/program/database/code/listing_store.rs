@@ -115,6 +115,11 @@ impl ListingStore {
     /// Port of `CodeManager.createCodeUnit(Address, InstructionPrototype, MemBuffer,
     /// ProcessorContextView, int)`: the bytes are the program's (`memory`), not a caller buffer.
     ///
+    /// A `flow_override` other than `None` is the one `CodeManager.addInstructions` applies after
+    /// creating an instruction whose pseudo-instruction carried it (`setFlowOverride`); applying
+    /// it before the default references are laid down gives them the overridden flow type, which
+    /// is the type Java's retyping loop leaves them with.
+    ///
     /// # Errors
     /// A [`CodeUnitInsertionException`], with Java's messages, when the instruction would run off
     /// its address space or out of `memory`, overlap an existing instruction, or `length` is
@@ -126,6 +131,7 @@ impl ListingStore {
         prototype: SharedPrototype,
         context: Option<RegisterValue>,
         length: i32,
+        flow_override: FlowOverride,
     ) -> Result<InstructionId, CodeUnitInsertionException> {
         let parsed_length = prototype.get_length();
         let forced_length_override = Self::check_length_override(length, &prototype)?;
@@ -139,6 +145,7 @@ impl ListingStore {
         if forced_length_override != 0 {
             record.set_length_override(forced_length_override);
         }
+        record.set_flow_override(flow_override);
         let id = InstructionId(self.next_id);
         self.next_id += 1;
         self.records.insert(id, StoredInstruction { record, context });

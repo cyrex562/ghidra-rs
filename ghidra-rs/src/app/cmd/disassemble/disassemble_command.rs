@@ -205,11 +205,15 @@ impl DisassembleCommand {
 
     /// Port of the protected `doDisassemblySeeds(Disassembler, AddressSet, AutoAnalysisManager)`.
     fn do_disassembly_seeds(&mut self, disassembler: &mut Disassembler, program: &ProgramDB, seed_set: &AddressSet) -> AddressSet {
+        // global lock order: functions, then listing
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
         let listing = program.get_listing_store();
         let mut listing = listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = MemoryMapDB::as_memory(&program.get_memory());
         let result = disassembler.disassemble_set_into(
             &mut listing,
+            Some(&functions),
             memory,
             seed_set,
             self.restricted_set.as_ref().map(|s| s as &dyn AddressSetView),
