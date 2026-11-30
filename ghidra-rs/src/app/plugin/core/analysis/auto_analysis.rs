@@ -3,15 +3,27 @@
 //! `AnalyzeHeadless` drive it after an import.
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
+use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
+use crate::app::plugin::core::disassembler::entry_point_analyzer::EntryPointAnalyzer;
+use crate::app::plugin::core::function::create_thunk_analyzer::CreateThunkAnalyzer;
+use crate::app::plugin::core::function::external_entry_function_analyzer::ExternalEntryFunctionAnalyzer;
+use crate::app::plugin::core::function::function_analyzer::FunctionAnalyzer;
 use crate::app::plugin::exceptionhandlers::gcc::gcc_exception_analyzer::GccExceptionAnalyzer;
 use crate::app::services::analyzer::Analyzer;
 use crate::program::model::listing::Program;
 use crate::util::task::TaskMonitor;
 
-/// The analyzers registered by default. Java finds them by classpath scanning
-/// (`ClassSearcher`); this crate lists the ported ones.
+/// The analyzers registered by default, in the order their priorities run them. Java finds them by
+/// classpath scanning (`ClassSearcher`); this crate lists the ported ones.
 pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
-    vec![Box::new(GccExceptionAnalyzer::new())]
+    vec![
+        Box::new(NoReturnFunctionAnalyzer::new()),
+        Box::new(EntryPointAnalyzer::new()),
+        Box::new(CreateThunkAnalyzer::new()),
+        Box::new(ExternalEntryFunctionAnalyzer::new()),
+        Box::new(FunctionAnalyzer::new()),
+        Box::new(GccExceptionAnalyzer::new()),
+    ]
 }
 
 /// Register `analyzers` on a new manager for `program` (those that cannot analyze it are
@@ -201,11 +213,82 @@ mod tests {
     }
 
     #[test]
-    fn the_default_analyzers_are_registered_and_skipped_when_they_cannot_analyze() {
+    fn the_default_analyzers_are_registered_in_priority_order_and_skipped_when_they_cannot_analyze() {
+        let analyzers = default_analyzers();
+        let listed: Vec<(String, i32)> = analyzers.iter().map(|a| (a.get_name(), a.get_priority().priority())).collect();
+        assert_eq!(
+            listed,
+            [
+                ("Non-Returning Functions - Known".to_string(), 97),
+                ("Disassemble Entry Points".to_string(), 200),
+                ("Subroutine References".to_string(), 202),
+                ("External Entry References".to_string(), 398),
+                ("Subroutine References".to_string(), 399),
+                ("GCC Exception Handlers".to_string(), listed[5].1),
+            ]
+        );
+
         let mut db = ProgramDB::new("toy".into(), decode_tests::language()).unwrap();
-        // no .eh_frame or other GCC exception section: the one default analyzer declines
+        // no executable format and no .eh_frame: the no-return and GCC analyzers decline
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
-        assert!(manager.get_schedulers(crate::app::services::analyzer_type::AnalyzerType::ByteAnalyzer).is_empty());
-        assert_eq!(default_analyzers().len(), 1);
+        assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 2);
+        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 2);
+    }
+
+    /// An ELF-like program: `_start` (an external entry) calls a thunk and then `exit`, which
+    /// does not return, so the nop after that call is not code; `helper` is a label nothing calls.
+    ///
+    /// ```text
+    /// 0x1000 _start: call 0x1020; call 0x1100 (exit); nop; ret
+    /// 0x1020: jmp 0x1030      0x1030: ret      0x1100 exit: ret      0x1200 helper: ret
+    /// ```
+    #[test]
+    fn the_default_analyzers_find_entry_code_functions_thunks_and_no_return_calls() {
+        use crate::app::plugin::core::analysis::test_support::{
+            analyze, external_entry, function, function_entries, instruction_offsets, label, x86_program, Block,
+        };
+        use crate::app::util::opinion::elf_loader::ELF_NAME;
+        let mut code = vec![0xccu8; 0x300];
+        for (offset, bytes) in [
+            (0x00, &[0xe8, 0x1b, 0x00, 0x00, 0x00][..]),
+            (0x05, &[0xe8, 0xf6, 0x00, 0x00, 0x00]),
+            (0x0a, &[0x90, 0xc3]),
+            (0x20, &[0xe9, 0x0b, 0x00, 0x00, 0x00]),
+            (0x30, &[0xc3]),
+            (0x100, &[0xc3]),
+            (0x200, &[0xc3]),
+        ] {
+            code[offset..offset + bytes.len()].copy_from_slice(bytes);
+        }
+        let Some(mut program) = x86_program(
+            "the_default_analyzers_find_entry_code_functions_thunks_and_no_return_calls",
+            &[Block { name: ".text", start: 0x1000, bytes: &code, execute: true }],
+        ) else {
+            return;
+        };
+        program.set_executable_format(ELF_NAME);
+        label(&program, 0x1000, "_start");
+        external_entry(&program, 0x1000);
+        label(&program, 0x1100, "exit");
+        label(&program, 0x1200, "helper");
+
+        let manager = analyze(&mut program, default_analyzers());
+
+        // the entry flow stops after the call to exit; the label's code is disassembled
+        assert_eq!(instruction_offsets(&program), vec![0x1000, 0x1005, 0x1020, 0x1030, 0x1100, 0x1200]);
+        // functions: the entry, the thunk and what it thunks, and exit
+        assert_eq!(function_entries(&program), vec![0x1000, 0x1020, 0x1030, 0x1100]);
+        assert_eq!(function(&program, 0x1000).unwrap().body().num_addresses(), 10);
+        assert!(function(&program, 0x1020).unwrap().is_thunk());
+        assert!(function(&program, 0x1100).unwrap().is_no_return());
+        assert_eq!(
+            manager.get_timed_tasks(),
+            [
+                "Disassemble Entry Points",
+                "External Entry References",
+                "Non-Returning Functions - Known",
+                "Subroutine References"
+            ]
+        );
     }
 }

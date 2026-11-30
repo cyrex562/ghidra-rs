@@ -198,6 +198,27 @@ pub trait Program: DomainObject + Send + Sync {
         None
     }
 
+    /// Creates a function at `entry` whose body is that one address
+    /// (`FunctionManager.createFunction(name, entry, new AddressSet(entry), source)`), named `name`
+    /// or, with none, after the symbol there. `Ok` also when a function already starts at `entry`.
+    ///
+    /// A narrow seam beside [`Program::get_function_manager`] for loaders that mark function
+    /// symbols (`ElfProgramBuilder.createOneByteFunction`), for programs that keep their functions
+    /// in a store rather than a full [`FunctionManager`]. `None`: the program has no function
+    /// storage (the default).
+    ///
+    /// # Errors
+    /// The store's message when the function cannot be created.
+    fn create_one_byte_function(
+        &self,
+        name: Option<&str>,
+        entry: &Address,
+        source: crate::program::model::symbol::SourceType,
+    ) -> Option<Result<(), String>> {
+        let _ = (name, entry, source);
+        None
+    }
+
     /// Get the relocation table for this program.
     ///
     /// Grown (defaulted, so existing implementors keep compiling) for
@@ -360,6 +381,13 @@ pub trait Program: DomainObject + Send + Sync {
     /// recording stores reports no changes.
     fn take_analysis_changes(&self) -> AnalysisChanges {
         AnalysisChanges::new()
+    }
+
+    /// This program as a [`ProgramDB`](crate::program::database::program_db::ProgramDB), for
+    /// analyzers and commands that work on the database's stores (an analyzer receives the
+    /// program only as `&mut dyn Program`). `None` for any other program.
+    fn as_program_db(&self) -> Option<&crate::program::database::program_db::ProgramDB> {
+        None
     }
 
     /// The number of instructions: `getListing().getNumInstructions()`, for programs that

@@ -346,6 +346,23 @@ impl Disassembler {
         self.disassemble_into(&mut listing, Some(&functions), memory, start_addr, restricted_set, None, follow_flow)
     }
 
+    /// [`Disassembler::disassemble_set_into`] `program`'s listing and memory, locking as
+    /// [`Disassembler::disassemble_program`] does.
+    pub fn disassemble_program_set(
+        &mut self,
+        program: &ProgramDB,
+        start_set: &dyn AddressSetView,
+        restricted_set: Option<&dyn AddressSetView>,
+        follow_flow: bool,
+    ) -> DisassembleResult {
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+        let listing = program.get_listing_store();
+        let mut listing = listing.write().unwrap_or_else(|p| p.into_inner());
+        let memory = MemoryMapDB::as_memory(&program.get_memory());
+        self.disassemble_set_into(&mut listing, Some(&functions), memory, start_set, restricted_set, None, follow_flow)
+    }
+
     /// Disassembler constructor intended for block pseudo-disassembly only. Executable memory
     /// restriction is not provided. Port of `Disassembler(Language, AddressFactory,
     /// TaskMonitor, DisassemblerMessageListener)`.

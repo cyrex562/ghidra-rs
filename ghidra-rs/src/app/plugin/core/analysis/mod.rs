@@ -13,6 +13,8 @@ pub mod no_return_function_analyzer;
 pub(crate) mod parity;
 pub mod non_returning_function_names;
 pub mod reference_address_pair;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod rust;
 
 pub use auto_analysis_manager_listener::AutoAnalysisManagerListener;

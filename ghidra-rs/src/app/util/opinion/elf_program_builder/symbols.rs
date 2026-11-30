@@ -705,7 +705,18 @@ impl ElfProgramBuilder<'_> {
         }
         let name = name.filter(|n| !n.is_empty());
         let Some(mut function_mgr) = self.program.get_function_manager() else {
-            self.phase2_unavailable("function creation");
+            // a program that keeps its functions in a store rather than a function manager
+            match self.program.create_one_byte_function(name, &address, SourceType::Imported) {
+                None => self.phase2_unavailable("function creation"),
+                Some(Err(e)) => self.log(&format!("Error while creating function at {address}: {e}")),
+                Some(Ok(())) => {
+                    if let Some(name) = name {
+                        if let Err(e) = self.create_symbol_impl(address.clone(), name, true, false, None) {
+                            self.log(&format!("Error while creating function at {address}: {e}"));
+                        }
+                    }
+                }
+            }
             return None;
         };
         let existing = function_mgr.get_function_at(&address);

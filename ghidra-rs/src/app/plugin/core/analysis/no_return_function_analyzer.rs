@@ -14,23 +14,38 @@
 //! * `makeNoReturnFunction` for a function that already exists ([`mark_known_no_return_functions`]):
 //!   `Function.setNoReturn(true)` (on a thunk, on the function it thunks).
 //!
-//! # Not ported (needs the analysis driver and function creation: tasks A4 / C1)
+//! # Not ported
 //!
-//! The `Analyzer` itself (`canAnalyze`, priority, options, the primary-symbol iterator over the
-//! analyzed set), and the parts of `makeNoReturnFunction` that create things: creating a function
-//! at a label with `CreateFunctionCmd`, creating the external function of an external location
-//! (and following a pointer to its external symbol), the namespace checks (the function store
-//! holds only global functions), and the "Non-Returning Function" analysis bookmark. The analyzer
-//! wrapper calls [`NoReturnFunctionNames`] for the name test and [`mark_known_no_return_functions`]
-//! as its functions come into existence.
+//! * `makeNoReturnFunction`'s external parts: creating the external function of an external
+//!   location (the program has no external manager), the namespace checks beyond "global" (the
+//!   function store holds only global functions), `SymbolType.FUNCTION.isValidParent`, and the
+//!   "Non-Returning Function" analysis bookmark (`Create Analysis Bookmarks` is registered and read
+//!   but the program has no bookmark manager).
+//!
+//! # The analyzer
+//!
+//! [`NoReturnFunctionAnalyzer`] wraps the name test ([`NoReturnFunctionNames`]) and the marking
+//! of functions. A program with imports keeps a function per import at the address the loader gave
+//! it (in the linkage block); calls reach it through a thunk, and a thunk follows its target's
+//! no-return flag.
 
 use std::collections::HashSet;
 
 use crate::app::plugin::core::analysis::non_returning_function_names::{
     NonReturningFunctionNames, NonReturningNamesError, ProgramFacts,
 };
+use crate::app::cmd::function::create_function_cmd::{function_at, CreateFunctionCmd};
+use crate::app::services::abstract_analyzer::{AbstractAnalyzer, AbstractAnalyzerBase};
+use crate::app::services::analysis_priority::AnalysisPriority;
+use crate::app::services::analyzer_type::AnalyzerType;
+use crate::app::util::importer::message_log::MessageLog;
+use crate::framework::options::Options;
 use crate::program::database::program_db::ProgramDB;
-use crate::program::model::address::Address;
+use crate::program::model::address::{Address, AddressSetView};
+use crate::program::model::listing::Program;
+use crate::program::model::symbol::{SymbolTable, SymbolType, GLOBAL_NAMESPACE_ID};
+use crate::util::exception::CancelledException;
+use crate::util::task::TaskMonitor;
 
 /// The no-return names that apply to a program: exact names and `prefix*` wildcards, with leading
 /// underscores removed from both.
@@ -108,6 +123,144 @@ pub fn mark_known_no_return_functions(program: &ProgramDB, names: &NoReturnFunct
         .collect()
 }
 
+/// The analyzer. Port of `NoReturnFunctionAnalyzer`.
+pub struct NoReturnFunctionAnalyzer {
+    base: AbstractAnalyzerBase,
+    create_bookmarks_enabled: bool,
+    function_names: Option<NoReturnFunctionNames>,
+}
+
+impl NoReturnFunctionAnalyzer {
+    /// `NoReturnFunctionAnalyzer.NAME`.
+    pub const NAME: &'static str = "Non-Returning Functions - Known";
+    /// `NoReturnFunctionAnalyzer.DESCRIPTION`.
+    pub const DESCRIPTION: &'static str = "Locates known functions by name, that generally do not return (exit, abort, etc) and sets the \"No Return\" flag.";
+    /// `NoReturnFunctionAnalyzer.OPTION_NAME_CREATE_BOOKMARKS`.
+    pub const OPTION_NAME_CREATE_BOOKMARKS: &'static str = "Create Analysis Bookmarks";
+    const OPTION_DESCRIPTION_CREATE_BOOKMARKS: &'static str =
+        "If checked, an analysis bookmark will created on each function marked as non-returning.";
+    const OPTION_DEFAULT_CREATE_BOOKMARKS_ENABLED: bool = true;
+
+    /// `NoReturnFunctionAnalyzer()`: a byte analyzer, enabled by default, that runs before almost
+    /// all others (`FORMAT_ANALYSIS.before().before().before()`), since non-returning functions
+    /// cause many issues that are slow to fix later.
+    pub fn new() -> Self {
+        let mut base = AbstractAnalyzerBase::new(Self::NAME, Self::DESCRIPTION, AnalyzerType::ByteAnalyzer);
+        base.set_default_enablement(true);
+        base.set_priority(AnalysisPriority::format_analysis().before().before().before());
+        NoReturnFunctionAnalyzer {
+            base,
+            create_bookmarks_enabled: Self::OPTION_DEFAULT_CREATE_BOOKMARKS_ENABLED,
+            function_names: None,
+        }
+    }
+
+    /// `makeNoReturnFunction`: marks the function at `address` no-return, creating it first when
+    /// the symbol is a label.
+    fn make_no_return_function(
+        program: &ProgramDB,
+        address: &Address,
+        symbol_name: &str,
+        is_label: bool,
+        monitor: &dyn TaskMonitor,
+        log: &mut MessageLog,
+    ) {
+        if is_label {
+            CreateFunctionCmd::for_entry(address.clone()).apply(program, monitor);
+        }
+        let Some(function) = function_at(program, address) else {
+            log.append_msg(format!("Failed to create \"no return\" function {symbol_name} at {address}"));
+            return;
+        };
+        program.get_function_store().write().unwrap_or_else(|p| p.into_inner()).set_no_return(function.id(), true);
+        // disassembled later after all bad functions have been marked
+    }
+}
+
+impl Default for NoReturnFunctionAnalyzer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AbstractAnalyzer for NoReturnFunctionAnalyzer {
+    fn base(&self) -> &AbstractAnalyzerBase {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut AbstractAnalyzerBase {
+        &mut self.base
+    }
+
+    /// `canAnalyze`: a no-return name list applies to the program.
+    fn can_analyze(&self, program: &dyn Program) -> bool {
+        NonReturningFunctionNames::shared().has_data_files(&ProgramFacts::of_program(program))
+    }
+
+    fn register_options(&self, options: &mut dyn Options, _program: &dyn Program) {
+        options.register_option(
+            Self::OPTION_NAME_CREATE_BOOKMARKS,
+            Box::new(self.create_bookmarks_enabled),
+            None,
+            Self::OPTION_DESCRIPTION_CREATE_BOOKMARKS,
+        );
+    }
+
+    fn options_changed(&mut self, options: &dyn Options, _program: &dyn Program) {
+        self.create_bookmarks_enabled =
+            options.get_boolean(Self::OPTION_NAME_CREATE_BOOKMARKS, self.create_bookmarks_enabled);
+    }
+
+    fn added(
+        &mut self,
+        program: &mut dyn Program,
+        set: &dyn AddressSetView,
+        monitor: &dyn TaskMonitor,
+        log: &mut MessageLog,
+    ) -> Result<bool, CancelledException> {
+        // `loadFunctionNamesIfNeeded`
+        if self.function_names.is_none() {
+            match NoReturnFunctionNames::for_program(&ProgramFacts::of_program(program)) {
+                Ok(names) => self.function_names = Some(names),
+                Err(e) => {
+                    log.append_msg(format!("Failed to load non-returning function name list: {e}"));
+                    return Ok(true);
+                }
+            }
+        }
+        let Some(names) = &self.function_names else { return Ok(true) };
+        let Some(program) = program.as_program_db() else { return Ok(false) };
+
+        // the primary symbols in the set, in address order
+        let matching: Vec<(Address, String, bool)> = {
+            let symbols = program.get_symbol_table();
+            let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+            let mut found = Vec::new();
+            let mut iter = symbols.get_all_symbols(false);
+            while let Some(symbol) = iter.next_symbol() {
+                monitor.check_cancelled()?;
+                // skip noreturn marking if its namespace is not global: it prevents class methods
+                // (`Menu::_exit()`) from being marked incorrectly
+                if !symbol.is_primary()
+                    || !matches!(symbol.get_symbol_type(), SymbolType::Label | SymbolType::Function)
+                    || symbol.get_parent_id() != GLOBAL_NAMESPACE_ID
+                    || !set.contains(&symbol.get_address())
+                    || !names.is_no_return_name(symbol.get_name())
+                {
+                    continue;
+                }
+                found.push((symbol.get_address(), symbol.get_name().to_string(), symbol.get_symbol_type() == SymbolType::Label));
+            }
+            found
+        };
+        for (address, name, is_label) in matching {
+            monitor.check_cancelled()?;
+            Self::make_no_return_function(program, &address, &name, is_label, monitor, log);
+        }
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,5 +306,109 @@ mod tests {
     fn a_program_no_list_applies_to_has_no_names() {
         let facts = ProgramFacts { executable_format: String::new(), compiler_spec_id: "default".into(), compiler: "unknown".into() };
         assert!(NoReturnFunctionNames::for_program(&facts).unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod analyzer_tests {
+    use super::*;
+    use crate::app::plugin::core::analysis::test_support::{
+        at, disassemble, function, function_entries, instruction_offsets, label, run_added, x86_program, Block,
+    };
+    use crate::app::services::analyzer::Analyzer;
+    use crate::app::services::analyzer_type::AnalyzerType;
+    use crate::app::util::opinion::elf_loader::ELF_NAME;
+    use crate::program::model::address::AddressSet;
+    use crate::program::model::symbol::SourceType;
+
+    /// ```text
+    /// 0x1000: call 0x1100 (exit); nop; ret       0x1100: ret       0x1200: ret
+    /// ```
+    fn program(test: &str, format: &str) -> Option<ProgramDB> {
+        let mut code = vec![0xccu8; 0x300];
+        code[0..5].copy_from_slice(&[0xe8, 0xfb, 0x00, 0x00, 0x00]);
+        code[5] = 0x90;
+        code[6] = 0xc3;
+        code[0x100] = 0xc3;
+        code[0x200] = 0xc3;
+        let program = x86_program(test, &[Block { name: "text", start: 0x1000, bytes: &code, execute: true }])?;
+        program.set_executable_format(format);
+        Some(program)
+    }
+
+    #[test]
+    fn it_is_the_known_non_returning_functions_byte_analyzer() {
+        let analyzer = NoReturnFunctionAnalyzer::new();
+        let analyzer: &dyn Analyzer = &analyzer;
+        assert_eq!(analyzer.get_name(), "Non-Returning Functions - Known");
+        assert_eq!(analyzer.get_analysis_type(), AnalyzerType::ByteAnalyzer);
+        // FORMAT_ANALYSIS.before().before().before()
+        assert_eq!(analyzer.get_priority().priority(), 97);
+        assert!(analyzer.get_description().contains("\"No Return\" flag"));
+    }
+
+    #[test]
+    fn it_can_analyze_programs_a_name_list_applies_to() {
+        let Some(elf) = program("it_can_analyze_programs_a_name_list_applies_to", ELF_NAME) else { return };
+        let analyzer = NoReturnFunctionAnalyzer::new();
+        let analyzer: &dyn Analyzer = &analyzer;
+        assert!(analyzer.can_analyze(&elf));
+        elf.set_executable_format("Raw Binary");
+        assert!(!analyzer.can_analyze(&elf));
+    }
+
+    #[test]
+    fn labels_with_known_names_become_no_return_functions() {
+        let Some(mut program) = program("labels_with_known_names_become_no_return_functions", ELF_NAME) else { return };
+        label(&program, 0x1100, "_exit");
+        label(&program, 0x1200, "puts");
+        let mut analyzer = NoReturnFunctionAnalyzer::new();
+        assert!(run_added(&mut analyzer, &mut program, None));
+
+        // the label at a known name gets a function, marked; the other is not touched
+        assert_eq!(function_entries(&program), vec![0x1100]);
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap();
+        assert!(functions.has_no_return(function(&program, 0x1100).unwrap().id()));
+    }
+
+    #[test]
+    fn an_existing_function_with_a_known_name_is_marked() {
+        let Some(mut program) = program("an_existing_function_with_a_known_name_is_marked", ELF_NAME) else { return };
+        let entry = at(&program, 0x1100);
+        let body = AddressSet::from_address(entry.clone());
+        program.create_function("abort", &entry, &body, SourceType::Imported).unwrap();
+        let other = at(&program, 0x1200);
+        program.create_function("work", &other, &AddressSet::from_address(other.clone()), SourceType::Imported).unwrap();
+        let mut analyzer = NoReturnFunctionAnalyzer::new();
+        run_added(&mut analyzer, &mut program, None);
+        assert!(function(&program, 0x1100).unwrap().is_no_return());
+        assert!(!function(&program, 0x1200).unwrap().is_no_return());
+    }
+
+    #[test]
+    fn only_symbols_in_the_added_set_are_considered() {
+        let Some(mut program) = program("only_symbols_in_the_added_set_are_considered", ELF_NAME) else { return };
+        label(&program, 0x1100, "exit");
+        label(&program, 0x1200, "abort");
+        let mut later = AddressSet::new();
+        later.add_range(&at(&program, 0x1180), &at(&program, 0x12ff));
+        let mut analyzer = NoReturnFunctionAnalyzer::new();
+        run_added(&mut analyzer, &mut program, Some(&later));
+        assert_eq!(function_entries(&program), vec![0x1200]);
+    }
+
+    #[test]
+    fn disassembly_stops_after_a_call_to_a_function_the_analyzer_marked() {
+        let Some(mut program) = program("disassembly_stops_after_a_call_to_a_function_the_analyzer_marked", ELF_NAME)
+        else {
+            return;
+        };
+        label(&program, 0x1100, "__stack_chk_fail");
+        let mut analyzer = NoReturnFunctionAnalyzer::new();
+        run_added(&mut analyzer, &mut program, None);
+        disassemble(&program, 0x1000);
+        // not the nop after the call, nor the destination
+        assert_eq!(instruction_offsets(&program), vec![0x1000]);
     }
 }

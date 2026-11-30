@@ -569,9 +569,10 @@ fn funcs_o0_functions_get_the_bodies_objdump_shows() {
     let insns = objdump_insns();
     let funcs = objdump_funcs();
     for (addr, size, name) in &funcs {
+        // the loader has made a one-byte function at each function symbol
         let mut cmd = CreateFunctionCmd::for_entry(at(*addr));
         assert!(cmd.apply(&program, &DummyMonitor), "{name}: {:?}", cmd.get_status_msg());
-        let id = cmd.get_function().unwrap();
+        let id = program.get_function_store().read().unwrap().function_at(&at(*addr)).unwrap().id();
         let created = record(&program, id);
         assert_eq!(*created.entry(), at(*addr), "{name}");
         let body = created.body();
@@ -593,5 +594,7 @@ fn funcs_o0_functions_get_the_bodies_objdump_shows() {
         assert!(again.apply(&program, &DummyMonitor));
         assert_eq!(*record(&program, id).body(), *body, "{name}");
     }
-    assert_eq!(function_count(&program), funcs.len());
+    // the loader made a function of every function symbol in the file (15, crt ones included) and
+    // a linkage function for each import (__libc_start_main, printf, exit)
+    assert_eq!(function_count(&program), 15 + 3);
 }
