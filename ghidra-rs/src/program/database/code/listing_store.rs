@@ -53,6 +53,7 @@ use crate::program::model::mem::{ByteMemBufferImpl, MemBuffer, Memory, MemoryAcc
 use crate::program::util::CodeUnitInsertionException;
 use crate::docking::settings::settings::Settings;
 use crate::program::model::data::data_type::DataType;
+use crate::program::model::listing::AnalysisChanges;
 use crate::program::model::data::pointer_data_type;
 use crate::program::model::symbol::{RefType, SourceType};
 
@@ -82,6 +83,9 @@ pub struct ListingStore {
     /// as instructions are created and removed as code units are cleared. Lock order: the
     /// listing before the references.
     references: Arc<RwLock<ReferenceStore>>,
+    /// Code and data created since the last [`take_changes`](Self::take_changes), for
+    /// auto-analysis.
+    changes: AnalysisChanges,
 }
 
 impl ListingStore {
@@ -100,7 +104,14 @@ impl ListingStore {
             by_address: BTreeMap::new(),
             data: BTreeMap::new(),
             references,
+            changes: AnalysisChanges::new(),
         }
+    }
+
+    /// Drains the code and data created since the last call (Java reports these to
+    /// `AutoAnalysisManager` through `codeDefined` and `CODE_ADDED` events).
+    pub fn take_changes(&mut self) -> AnalysisChanges {
+        std::mem::take(&mut self.changes)
     }
 
     /// The reference store this listing maintains default references in.
@@ -142,7 +153,8 @@ impl ListingStore {
         let id = InstructionId(self.next_id);
         self.next_id += 1;
         self.records.insert(id, StoredInstruction { record, context });
-        self.by_address.insert(address, id);
+        self.by_address.insert(address.clone(), id);
+        self.changes.record_code_added(&address, &end);
         self.add_references_for_instruction(id, memory);
         Ok(id)
     }
@@ -276,6 +288,7 @@ impl ListingStore {
         if data.data_type.is_default_data_type() {
             return Ok(data);
         }
+        self.changes.record_data_added(&address, &end);
         self.data.insert(address, data.clone());
         self.add_data_references(&data, memory);
         Ok(data)

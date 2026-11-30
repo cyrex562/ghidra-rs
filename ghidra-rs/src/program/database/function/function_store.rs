@@ -37,6 +37,7 @@ use std::collections::BTreeMap;
 use crate::program::database::function::overlapping_function_exception::OverlappingFunctionException;
 use crate::program::database::symbol::{OverlappingNamespaceException, SymbolManagerDB};
 use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
+use crate::program::model::listing::AnalysisChanges;
 use crate::program::model::symbol::{SetSymbolNameError, SourceType, SymbolTable};
 use crate::util::exception::InvalidInputException;
 
@@ -133,12 +134,22 @@ pub struct FunctionStore {
     by_entry: BTreeMap<Address, FunctionId>,
     /// Each body range by its minimum address: `(maximum, owner)`. Ranges never overlap.
     ranges: BTreeMap<Address, (Address, FunctionId)>,
+    /// Function changes since the last [`take_changes`](Self::take_changes), for auto-analysis.
+    changes: AnalysisChanges,
 }
 
 impl FunctionStore {
     /// An empty store.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Drains the function changes recorded since the last call: functions created or whose body
+    /// changed (Java's `FUNCTION_ADDED` / `FUNCTION_BODY_CHANGED` events) and modifier changes
+    /// (`THUNK_CHANGED`, `INLINE_CHANGED`, `NO_RETURN_CHANGED`), by entry point. Removals are not
+    /// reported: the manager has no `functionRemoved` path.
+    pub fn take_changes(&mut self) -> AnalysisChanges {
+        std::mem::take(&mut self.changes)
     }
 
     /// `getFunctionCount`.
@@ -310,6 +321,7 @@ impl FunctionStore {
                 symbol_id: symbol.get_id(),
             },
         );
+        self.changes.record_function_added(entry);
         Ok(id)
     }
 
@@ -360,6 +372,7 @@ impl FunctionStore {
         );
         self.remove_ranges(&old);
         self.insert_ranges(id, body);
+        self.changes.record_function_added(&entry);
         Ok(())
     }
 
@@ -389,18 +402,36 @@ impl FunctionStore {
                 return Err(illegal("Cannot create a thunk function which results in loop to itself"));
             }
         }
-        self.records.get_mut(&id).expect("record checked above").thunk_target = target;
+        let record = self.records.get_mut(&id).expect("record checked above");
+        let changed = record.thunk_target != target;
+        record.thunk_target = target;
+        if changed {
+            let entry = record.entry.clone();
+            self.changes.record_function_modifier_changed(&entry);
+        }
         Ok(())
     }
 
     /// `Function.setNoReturn`. False when `id` is not in the store.
     pub fn set_no_return(&mut self, id: FunctionId, no_return: bool) -> bool {
-        self.records.get_mut(&id).map(|r| r.no_return = no_return).is_some()
+        let Some(record) = self.records.get_mut(&id) else { return false };
+        if record.no_return != no_return {
+            record.no_return = no_return;
+            let entry = record.entry.clone();
+            self.changes.record_function_modifier_changed(&entry);
+        }
+        true
     }
 
     /// `Function.setInline`. False when `id` is not in the store.
     pub fn set_inline(&mut self, id: FunctionId, inline: bool) -> bool {
-        self.records.get_mut(&id).map(|r| r.inline = inline).is_some()
+        let Some(record) = self.records.get_mut(&id) else { return false };
+        if record.inline != inline {
+            record.inline = inline;
+            let entry = record.entry.clone();
+            self.changes.record_function_modifier_changed(&entry);
+        }
+        true
     }
 
     /// Sets the calling convention by name (`None` clears it). False when `id` is not in the

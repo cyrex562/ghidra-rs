@@ -38,6 +38,9 @@ pub struct ImportedProgram {
     pub dynamic_labels: Vec<crate::code_unit_listing::LabelSnapshot>,
     /// The open program behind this snapshot, for edits (none for fixtures).
     pub live: Option<LiveProgram>,
+    /// The names of the analysis tasks the import ran, sorted (empty without
+    /// analysis).
+    pub analysis_tasks: Vec<String>,
 }
 
 /// The open program an [`ImportedProgram`] was taken from. Equal only to
@@ -229,8 +232,32 @@ fn executable_entries(entries: &[u64], exec: &[(u64, u64)]) -> Vec<u64> {
     entries.iter().copied().filter(|&a| exec.is_empty() || exec.iter().any(|&(lo, hi)| lo <= a && a <= hi)).collect()
 }
 
-/// Imports the ELF at `path` using the compiled languages under `dist`.
-pub fn import_elf(path: &Path, dist: &Path) -> Result<ImportedProgram, String> {
+/// The compiler spec an ELF import uses among the language's: `gcc`, else `default` (what Ghidra's
+/// ELF opinions pick for the languages imported here), else the first listed.
+fn elf_compiler_spec(
+    ids: &[ghidra_rs::program::model::lang::CompilerSpecID],
+) -> ghidra_rs::program::model::lang::CompilerSpecID {
+    ["gcc", "default"]
+        .iter()
+        .find_map(|want| ids.iter().find(|id| id.get_id_as_string() == *want))
+        .or(ids.first())
+        .cloned()
+        .unwrap_or_else(|| ghidra_rs::program::model::lang::CompilerSpecID::new(Some("default")))
+}
+
+/// Whether an import runs auto-analysis after the load and the initial disassembly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AnalysisMode {
+    /// Load and disassemble from the entry points only.
+    #[default]
+    None,
+    /// Then run the default analyzers (`default_analyzers`) to completion.
+    Default,
+}
+
+/// Imports the ELF at `path` using the compiled languages under `dist`, then analyzes it as
+/// `analysis` says.
+pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<ImportedProgram, String> {
     use ghidra_rs::app::seam_stubs::{new_string, Option as LoaderOption};
     use ghidra_rs::app::util::bin::byte_array_provider::ByteArrayProvider;
     use ghidra_rs::app::util::bin::byte_provider::ByteProvider;
@@ -267,8 +294,9 @@ pub fn import_elf(path: &Path, dist: &Path) -> Result<ImportedProgram, String> {
     let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
     let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
-    let program: Arc<dyn Program> = db.clone();
+    let mut db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
+    db.set_compiler_spec_id(elf_compiler_spec(&db.compatible_compiler_spec_ids()));
+    let loaded: Arc<dyn Program> = db.clone();
 
     // The image base Ghidra's ELF options pick (ElfLoaderOptionsFactory).
     let provider = || -> Rc<dyn ByteProvider> { Rc::new(ByteArrayProvider::new(bytes.clone())) };
@@ -281,15 +309,15 @@ pub fn import_elf(path: &Path, dist: &Path) -> Result<ImportedProgram, String> {
         vec![new_string(IMAGE_BASE_OPTION_NAME).value(Box::new(format!("{image_base:x}"))).build()];
     let log = Arc::new(MessageLog::new());
     ElfLoader::new()
-        .load(provider(), &program, &options, &log, &DummyMonitor)
+        .load(provider(), &loaded, &options, &log, &DummyMonitor)
         .map_err(|e| format!("ELF load failed: {e}"))?;
 
     // Disassemble from the entry points (the start of Ghidra's auto-analysis).
-    let entries: Vec<_> = program
+    let entries: Vec<_> = loaded
         .get_symbol_table()
         .map(|t| t.get_external_entry_point_iterator().collect())
         .unwrap_or_default();
-    let exec: Vec<(u64, u64)> = program
+    let exec: Vec<(u64, u64)> = loaded
         .get_memory()
         .map(|m| {
             m.get_block_handles()
@@ -306,6 +334,20 @@ pub fn import_elf(path: &Path, dist: &Path) -> Result<ImportedProgram, String> {
         // errors stay local to their flow; the rest still disassembles
         let _ = disassembler.disassemble_program(&db, entry, None, true);
     }
+    drop(disassembler);
+    drop(loaded);
+
+    let mut analysis_tasks = Vec::new();
+    if analysis == AnalysisMode::Default {
+        use ghidra_rs::app::plugin::core::analysis::auto_analysis::{analyze_program, default_analyzers};
+        // the program is ours alone until the snapshot below: no loader or disassembler
+        // handle outlives its call
+        let exclusive = Arc::get_mut(&mut db).ok_or_else(|| "program is still shared after load".to_string())?;
+        let manager =
+            analyze_program(exclusive, default_analyzers(), &DummyMonitor).map_err(|e| e.to_string())?;
+        analysis_tasks = manager.get_timed_tasks();
+    }
+    let program: Arc<dyn Program> = db.clone();
 
     let memory = program.get_memory().ok_or_else(|| "program has no memory".to_string())?;
     let handles = memory.get_block_handles();
@@ -374,6 +416,7 @@ pub fn import_elf(path: &Path, dist: &Path) -> Result<ImportedProgram, String> {
         instructions: snapshot_instructions(&db),
         dynamic_labels: dynamic_labels(&db),
         live: Some(LiveProgram::new(db.clone())),
+        analysis_tasks,
     })
 }
 
@@ -399,9 +442,9 @@ mod tests {
     #[test]
     fn a_non_elf_file_is_refused() {
         let p = scratch("not-elf.bin", b"hello, world");
-        let err = import_elf(&p, Path::new("/nonexistent")).unwrap_err();
+        let err = import_elf(&p, Path::new("/nonexistent"), AnalysisMode::None).unwrap_err();
         assert!(err.contains("not an ELF file"), "{err}");
-        assert!(import_elf(Path::new("/nonexistent/x"), Path::new("/")).unwrap_err().contains("cannot read"));
+        assert!(import_elf(Path::new("/nonexistent/x"), Path::new("/"), AnalysisMode::None).unwrap_err().contains("cannot read"));
     }
 
     #[test]
@@ -411,7 +454,7 @@ mod tests {
         h[4] = 1; // ELFCLASS32
         h[5] = 1; // little-endian
         h[18] = 40; // EM_ARM
-        let err = import_elf(&scratch("arm.elf", &h), Path::new("/nonexistent")).unwrap_err();
+        let err = import_elf(&scratch("arm.elf", &h), Path::new("/nonexistent"), AnalysisMode::None).unwrap_err();
         assert!(err.contains("unsupported ELF machine 40"), "{err}");
     }
 
@@ -422,7 +465,7 @@ mod tests {
         h[4] = 2;
         h[5] = 1;
         h[18] = 62; // EM_X86_64
-        let err = import_elf(&scratch("x64.elf", &h), Path::new("/nonexistent-dist")).unwrap_err();
+        let err = import_elf(&scratch("x64.elf", &h), Path::new("/nonexistent-dist"), AnalysisMode::None).unwrap_err();
         assert!(err.contains("x86-64.sla") && err.contains("GHIDRA_RS_GHIDRA_DIST"), "{err}");
     }
 
@@ -438,16 +481,33 @@ mod tests {
 
     #[test]
     fn big_endian_aarch64_needs_the_big_endian_language() {
-        let err = import_elf(&scratch("a64be.elf", &header(2, 2, 183)), Path::new("/nonexistent-dist")).unwrap_err();
+        let err = import_elf(&scratch("a64be.elf", &header(2, 2, 183)), Path::new("/nonexistent-dist"), AnalysisMode::None).unwrap_err();
         assert!(err.contains("AARCH64BE.sla"), "{err}");
     }
 
     #[test]
     fn x32_and_big_endian_x86_64_are_refused() {
-        let err = import_elf(&scratch("x32.elf", &header(1, 1, 62)), Path::new("/nonexistent-dist")).unwrap_err();
+        let err = import_elf(&scratch("x32.elf", &header(1, 1, 62)), Path::new("/nonexistent-dist"), AnalysisMode::None).unwrap_err();
         assert!(err.contains("unsupported") && err.contains("x32"), "{err}");
-        let err = import_elf(&scratch("x64be.elf", &header(2, 2, 62)), Path::new("/nonexistent-dist")).unwrap_err();
+        let err = import_elf(&scratch("x64be.elf", &header(2, 2, 62)), Path::new("/nonexistent-dist"), AnalysisMode::None).unwrap_err();
         assert!(err.contains("unsupported"), "{err}");
+    }
+
+    /// The checked-in `funcs-O0` fixture has `.eh_frame`, so the GCC exception analyzer applies:
+    /// analysis on import runs it, and leaves the disassembly as it was.
+    #[test]
+    fn analysis_on_import_runs_the_default_analyzers_over_the_program() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            "analysis_on_import_runs_the_default_analyzers_over_the_program",
+        ) else {
+            return;
+        };
+        let plain = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
+        let analyzed = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::Default).unwrap();
+        assert!(plain.analysis_tasks.is_empty());
+        assert_eq!(analyzed.analysis_tasks, ["GCC Exception Handlers"]);
+        assert!(!analyzed.instructions.is_empty(), "the entry points were disassembled");
+        assert_eq!(analyzed.instructions.len(), plain.instructions.len());
     }
 
     #[test]
@@ -457,7 +517,7 @@ mod tests {
         if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[18] != 62 {
             return;
         }
-        let p = import_elf(Path::new("/bin/ls"), &dist).unwrap();
+        let p = import_elf(Path::new("/bin/ls"), &dist, AnalysisMode::None).unwrap();
         assert_eq!((p.name.as_str(), p.language.as_str(), p.address_bits), ("ls", "x86:LE:64:default", 64));
         assert!(p.block_names.iter().any(|n| n == ".text"), "{:?}", p.block_names);
         assert_eq!(p.blocks.len(), p.block_names.len());
@@ -495,7 +555,7 @@ mod tests {
         }
         let e_entry = u64::from_le_bytes(bytes[0x18..0x20].try_into().unwrap());
         let entry = if u16::from_le_bytes([bytes[16], bytes[17]]) == 3 { e_entry + 0x10_0000 } else { e_entry };
-        let p = import_elf(Path::new("/bin/ls"), &dist).unwrap();
+        let p = import_elf(Path::new("/bin/ls"), &dist, AnalysisMode::None).unwrap();
         assert!(p.instructions.len() >= 10, "{} instructions", p.instructions.len());
         assert!(p.instructions.windows(2).all(|w| w[0].start + u64::from(w[0].len) <= w[1].start));
         let live = p.live.as_ref().expect("the live program stays open");
@@ -564,7 +624,7 @@ mod tests {
         ) else {
             return;
         };
-        let p = import_elf(&funcs_fixture("funcs-O0"), &dist).unwrap();
+        let p = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
         assert_eq!((p.name.as_str(), p.language.as_str(), p.address_bits), ("funcs-O0", "x86:LE:64:default", 64));
         // readelf -S funcs-O0
         for (name, start) in [(".init", 0x401000), (".plt", 0x401020), (".plt.sec", 0x401050), (".text", 0x401070), (".fini", 0x401328)] {
@@ -591,7 +651,7 @@ mod tests {
         ) else {
             return;
         };
-        let p = import_elf(&funcs_fixture("funcs-O0"), &dist).unwrap();
+        let p = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
         let live = p.live.as_ref().expect("the live program stays open");
         assert_eq!(snapshot_instructions(live.program()), p.instructions, "re-snapshot of the live program");
         assert!(p.instructions.windows(2).all(|w| w[0].start + u64::from(w[0].len) <= w[1].start));

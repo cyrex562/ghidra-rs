@@ -15,13 +15,15 @@
 //!   domain-object listener and private event queue, and `dispose`.
 //! * Analyzer discovery through `ClassSearcher` (`initializeAnalyzers`); analyzers are added with
 //!   [`AutoAnalysisManager::add_analyzer`], which applies the same routing.
+//! * Change events: Java's `DomainObjectListener` is replaced by [`AutoAnalysisManager::drain_program_changes`],
+//!   which takes the changes the program's stores recorded (see `AnalysisChanges`) between tasks.
 //! * Everything tool- or thread-bound: `startBackgroundAnalysis`'s follow-on command,
 //!   `getAnalysisTool`/`addTool`/`removeTool`, `askToAnalyze`, the shared thread pool,
 //!   `scheduleWorker`/`AnalysisWorkerCommand`/`JointTaskMonitor`, `yield`/`waitForAnalysis`, and
 //!   re-entrant scheduling from a running analyzer (analyzers do not receive the manager).
 //! * `scheduleOneTimeAnalysis` (needs `OneShotAnalysisCommand`), `disassemble`/`createFunction`
 //!   (need `DisassembleCommand`/`CreateFunctionCmd` as background commands), `externalAdded`
-//!   (needs the external address space), `reAnalyzeAll` (needs listing/function-manager counts),
+//!   (needs the external address space; `re_analyze_all` omits that call),
 //!   `restoreDefaultOptions`, `registerGlobalAnalyisOptions`, `saveTaskTimes`, and
 //!   `getDataTypeManagerService`.
 //! * `AnalysisTaskWrapper.run`'s catch of analyzer `RuntimeException`s (a panicking analyzer
@@ -298,6 +300,77 @@ impl AutoAnalysisManager {
         }
     }
 
+    /// Take the changes the program's stores recorded since the last call
+    /// ([`Program::take_analysis_changes`]) and schedule the analyzers they trigger: instruction
+    /// analyzers for new code, data analyzers for new data, function analyzers for new functions
+    /// and function-modifier/signature analyzers for their changes. This stands in for Java's
+    /// `DomainObjectListener` and the explicit `codeDefined` calls of its commands. The changes
+    /// are taken even while changes are ignored, so they are dropped rather than reported later,
+    /// as Java drops ignored events.
+    pub fn drain_program_changes(&mut self, program: &dyn Program) {
+        let changes = program.take_analysis_changes();
+        if self.ignore_changes || changes.is_empty() {
+            return;
+        }
+        self.code_defined(&changes.code_added);
+        self.data_defined(&changes.data_added);
+        self.function_defined(&changes.functions_added);
+        self.function_modifier_changed(&changes.function_modifiers_changed);
+        self.function_signature_changed(&changes.function_signatures_changed);
+    }
+
+    /// Mirrors `reAnalyzeAll(AddressSetView)`: tell every analyzer type about what the program
+    /// already holds within `restrict_set` (the whole memory when `None` or empty), so a freshly
+    /// registered set of analyzers runs over an existing program. Code, data and functions are
+    /// reported only if the program has any. Pending store changes are discarded first: the
+    /// program's current state supersedes them. Without `externalAdded` (not ported).
+    pub fn re_analyze_all(&mut self, program: &dyn Program, restrict_set: Option<&dyn AddressSetView>) {
+        let _ = program.take_analysis_changes();
+        let memory_set;
+        let restrict: &dyn AddressSetView = match restrict_set {
+            Some(set) if !set.is_empty() => set,
+            _ => {
+                memory_set = Self::memory_address_set(program);
+                &memory_set
+            }
+        };
+        self.block_added(restrict);
+        if program.get_num_instructions() != 0 {
+            self.code_defined(restrict);
+        }
+        if program.get_num_defined_data() != 0 {
+            self.data_defined(restrict);
+        }
+        if program.has_functions() {
+            self.function_defined(restrict);
+            self.function_signature_changed(restrict);
+        }
+    }
+
+    /// Every address of every memory block (Java's `program.getMemory()` as an address set).
+    fn memory_address_set(program: &dyn Program) -> AddressSet {
+        let mut set = AddressSet::new();
+        if let Some(memory) = program.get_memory() {
+            for block in memory.get_blocks() {
+                set.add_range(&block.get_start(), &block.get_end());
+            }
+        }
+        set
+    }
+
+    /// Enable or disable the analyzer named `analyzer_name` (what `optionsChanged` does with the
+    /// analyzer's enablement option). Returns whether such an analyzer is registered.
+    pub fn set_analyzer_enabled(&mut self, analyzer_name: &str, enabled: bool) -> bool {
+        let found = self.schedulers.iter_mut().find(|(_, s)| s.get_name() == analyzer_name);
+        match found {
+            Some((_, scheduler)) => {
+                scheduler.set_enabled(enabled);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Mirrors `setIgnoreChanges(boolean)` (without the event-queue flush, see the module docs):
     /// returns the previous state.
     pub fn set_ignore_changes(&mut self, state: bool) -> bool {
@@ -432,6 +505,7 @@ impl AutoAnalysisManager {
         if self.analyzing || !self.is_enabled {
             return;
         }
+        self.drain_program_changes(program);
         let next = self.get_next_task(None, monitor);
         self.background_analysis_pending = false;
         let Some((mut cmd, mut priority)) = next else {
@@ -444,6 +518,9 @@ impl AutoAnalysisManager {
         loop {
             self.active_task_priority = Some(priority);
             self.run_task(&mut cmd, program, monitor);
+            // what the task changed (code it disassembled, functions it created) schedules
+            // analyzers, as Java's event queue does between tasks
+            self.drain_program_changes(program);
             match self.get_next_task(None, monitor) {
                 Some((c, p)) => {
                     cmd = c;
@@ -906,5 +983,277 @@ mod tests {
         mgr.set_protected_locations(&range(0, 3));
         mgr.set_protected_locations(&range(8, 9));
         assert_eq!(mgr.get_protected_locations().num_addresses(), 6);
+    }
+
+    // ---- driving the manager from program changes ----
+
+    use crate::app::services::abstract_analyzer::{AbstractAnalyzer, AbstractAnalyzerBase};
+    use crate::program::model::listing::AnalysisChanges;
+
+    type Journal = Arc<Mutex<AnalysisChanges>>;
+
+    /// A program whose change journal and contents the test controls.
+    struct JournalProgram {
+        journal: Journal,
+        instructions: i64,
+        defined_data: i64,
+        functions: bool,
+    }
+
+    impl JournalProgram {
+        fn new(journal: &Journal) -> Self {
+            JournalProgram { journal: journal.clone(), instructions: 0, defined_data: 0, functions: false }
+        }
+    }
+
+    impl crate::framework::model::DomainObject for JournalProgram {}
+    impl Program for JournalProgram {
+        fn get_name(&self) -> String {
+            "journal".to_string()
+        }
+        fn get_language_id(&self) -> String {
+            "x86:LE:64:default".to_string()
+        }
+        fn take_analysis_changes(&self) -> AnalysisChanges {
+            std::mem::take(&mut *self.journal.lock().unwrap())
+        }
+        fn get_num_instructions(&self) -> i64 {
+            self.instructions
+        }
+        fn get_num_defined_data(&self) -> i64 {
+            self.defined_data
+        }
+        fn has_functions(&self) -> bool {
+            self.functions
+        }
+    }
+
+    /// An analyzer that logs each run and, on its n-th run, makes the n-th scripted change to
+    /// the program, as an analyzer that disassembles or creates a function does.
+    struct Scripted {
+        base: AbstractAnalyzerBase,
+        events: Events,
+        journal: Journal,
+        script: Vec<AnalysisChanges>,
+        runs: usize,
+    }
+
+    fn scripted(
+        name: &'static str,
+        ty: AnalyzerType,
+        priority: i32,
+        events: &Events,
+        journal: &Journal,
+        script: Vec<AnalysisChanges>,
+    ) -> Box<dyn Analyzer> {
+        let mut base = AbstractAnalyzerBase::new(name, "scripted", ty);
+        base.set_priority(AnalysisPriority::new(priority));
+        base.set_default_enablement(true);
+        Box::new(Scripted { base, events: events.clone(), journal: journal.clone(), script, runs: 0 })
+    }
+
+    impl AbstractAnalyzer for Scripted {
+        fn base(&self) -> &AbstractAnalyzerBase {
+            &self.base
+        }
+        fn base_mut(&mut self) -> &mut AbstractAnalyzerBase {
+            &mut self.base
+        }
+        fn added(
+            &mut self,
+            _program: &mut dyn Program,
+            set: &dyn AddressSetView,
+            _monitor: &dyn TaskMonitor,
+            _log: &mut MessageLog,
+        ) -> Result<bool, CancelledException> {
+            self.events.lock().unwrap().push(format!(
+                "{}:{}@{:x}",
+                self.base.get_name(),
+                set.num_addresses(),
+                set.min_address().map_or(0, |a| a.offset())
+            ));
+            if let Some(change) = self.script.get(self.runs) {
+                self.journal.lock().unwrap().merge(change.clone());
+            }
+            self.runs += 1;
+            Ok(true)
+        }
+    }
+
+    fn code(start: i64, end: i64) -> AnalysisChanges {
+        let mut c = AnalysisChanges::new();
+        c.code_added.add_set(&range(start, end));
+        c
+    }
+
+    fn function_at(offset: i64) -> AnalysisChanges {
+        let mut c = AnalysisChanges::new();
+        c.functions_added.add_set(&range(offset, offset));
+        c
+    }
+
+    fn event_log(events: &Events) -> Vec<String> {
+        events.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn analyzers_scheduled_by_the_programs_changes_run_in_priority_order() {
+        let events = Events::default();
+        let journal = Journal::default();
+        let mut p = JournalProgram::new(&journal);
+        let mut mgr = AutoAnalysisManager::new();
+        let mut all = AnalysisChanges::new();
+        all.merge(code(0x100, 0x10f));
+        all.data_added.add_set(&range(0x200, 0x203));
+        all.merge(function_at(0x100));
+        for (name, ty, prio) in [
+            ("FunctionLate", AnalyzerType::FunctionAnalyzer, 400),
+            ("Data", AnalyzerType::DataAnalyzer, 300),
+            ("Code", AnalyzerType::InstructionAnalyzer, 200),
+        ] {
+            mgr.add_analyzer(scripted(name, ty, prio, &events, &journal, vec![]), &p).unwrap();
+        }
+        *journal.lock().unwrap() = all;
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        assert_eq!(event_log(&events), ["Code:16@100", "Data:4@200", "FunctionLate:1@100"]);
+        assert_eq!(mgr.queued_count(), 0);
+        assert!(!mgr.is_analyzing());
+    }
+
+    #[test]
+    fn analyzer_that_adds_code_schedules_instruction_analyzers_and_itself() {
+        let events = Events::default();
+        let journal = Journal::default();
+        let mut p = JournalProgram::new(&journal);
+        let mut mgr = AutoAnalysisManager::new();
+        // the disassembler-like byte analyzer creates code when told of the new blocks
+        mgr.add_analyzer(
+            scripted("Disassemble", AnalyzerType::ByteAnalyzer, 100, &events, &journal, vec![code(0x100, 0x10f)]),
+            &p,
+        )
+        .unwrap();
+        // the instruction analyzer creates more code on its first run, so it runs again
+        mgr.add_analyzer(
+            scripted("Follow", AnalyzerType::InstructionAnalyzer, 200, &events, &journal, vec![code(0x300, 0x303)]),
+            &p,
+        )
+        .unwrap();
+        mgr.block_added(&range(0, 0xfff));
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        assert_eq!(event_log(&events), ["Disassemble:4096@0", "Follow:16@100", "Follow:4@300"]);
+    }
+
+    #[test]
+    fn a_higher_priority_analyzer_scheduled_late_runs_before_the_rest_of_the_queue() {
+        let events = Events::default();
+        let journal = Journal::default();
+        let mut p = JournalProgram::new(&journal);
+        let mut mgr = AutoAnalysisManager::new();
+        mgr.add_analyzer(scripted("Low", AnalyzerType::ByteAnalyzer, 500, &events, &journal, vec![]), &p).unwrap();
+        mgr.add_analyzer(
+            scripted("Mid", AnalyzerType::DataAnalyzer, 300, &events, &journal, vec![code(0x10, 0x13)]),
+            &p,
+        )
+        .unwrap();
+        mgr.add_analyzer(scripted("High", AnalyzerType::InstructionAnalyzer, 100, &events, &journal, vec![]), &p)
+            .unwrap();
+        mgr.block_added(&range(0, 0xf));
+        mgr.data_defined(&range(0x40, 0x43));
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        // Mid (300) runs before Low (500) and, by creating code, brings High (100) ahead of Low
+        assert_eq!(event_log(&events), ["Mid:4@40", "High:4@10", "Low:16@0"]);
+    }
+
+    #[test]
+    fn function_changes_schedule_function_analyzers_by_entry() {
+        let events = Events::default();
+        let journal = Journal::default();
+        let mut p = JournalProgram::new(&journal);
+        let mut mgr = AutoAnalysisManager::new();
+        mgr.add_analyzer(scripted("Fn", AnalyzerType::FunctionAnalyzer, 100, &events, &journal, vec![]), &p).unwrap();
+        mgr.add_analyzer(
+            scripted("Mods", AnalyzerType::FunctionModifiersAnalyzer, 110, &events, &journal, vec![]),
+            &p,
+        )
+        .unwrap();
+        mgr.add_analyzer(
+            scripted("Sigs", AnalyzerType::FunctionSignaturesAnalyzer, 120, &events, &journal, vec![]),
+            &p,
+        )
+        .unwrap();
+        let mut changes = function_at(0x500);
+        changes.function_modifiers_changed.add_set(&range(0x500, 0x500));
+        changes.function_signatures_changed.add_set(&range(0x600, 0x600));
+        *journal.lock().unwrap() = changes;
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        assert_eq!(event_log(&events), ["Fn:1@500", "Mods:1@500", "Sigs:1@600"]);
+    }
+
+    #[test]
+    fn disabled_analyzers_do_not_run_and_can_be_enabled_by_name() {
+        let events = Events::default();
+        let journal = Journal::default();
+        let mut p = JournalProgram::new(&journal);
+        let mut mgr = AutoAnalysisManager::new();
+        mgr.add_analyzer(scripted("Code", AnalyzerType::InstructionAnalyzer, 100, &events, &journal, vec![]), &p)
+            .unwrap();
+        assert!(mgr.set_analyzer_enabled("Code", false));
+        assert!(!mgr.set_analyzer_enabled("Missing", true));
+        *journal.lock().unwrap() = code(0, 3);
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        assert!(event_log(&events).is_empty());
+        assert!(mgr.set_analyzer_enabled("Code", true));
+        *journal.lock().unwrap() = code(0, 3);
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        assert_eq!(event_log(&events), ["Code:4@0"]);
+    }
+
+    #[test]
+    fn changes_made_while_ignoring_changes_are_dropped() {
+        let events = Events::default();
+        let journal = Journal::default();
+        let mut p = JournalProgram::new(&journal);
+        let mut mgr = AutoAnalysisManager::new();
+        mgr.add_analyzer(scripted("Code", AnalyzerType::InstructionAnalyzer, 100, &events, &journal, vec![]), &p)
+            .unwrap();
+        assert!(!mgr.set_ignore_changes(true));
+        *journal.lock().unwrap() = code(0, 3);
+        mgr.drain_program_changes(&p);
+        mgr.set_ignore_changes(false);
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        assert!(event_log(&events).is_empty());
+        assert!(journal.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn re_analyze_all_reports_only_what_the_program_holds() {
+        let events = Events::default();
+        let journal = Journal::default();
+        let mut p = JournalProgram::new(&journal);
+        let mut mgr = AutoAnalysisManager::new();
+        for (name, ty, prio) in [
+            ("Bytes", AnalyzerType::ByteAnalyzer, 100),
+            ("Code", AnalyzerType::InstructionAnalyzer, 200),
+            ("Data", AnalyzerType::DataAnalyzer, 300),
+            ("Fn", AnalyzerType::FunctionAnalyzer, 400),
+            ("Sigs", AnalyzerType::FunctionSignaturesAnalyzer, 500),
+        ] {
+            mgr.add_analyzer(scripted(name, ty, prio, &events, &journal, vec![]), &p).unwrap();
+        }
+        // a program with no memory has nothing to report
+        mgr.re_analyze_all(&p, None);
+        assert_eq!(mgr.queued_count(), 0);
+        // stale journal entries are superseded by the program's current state
+        *journal.lock().unwrap() = code(0x900, 0x90f);
+        p.instructions = 1;
+        mgr.re_analyze_all(&p, Some(&range(0x10, 0x1f)));
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        assert_eq!(event_log(&events), ["Bytes:16@10", "Code:16@10"]);
+        events.lock().unwrap().clear();
+        p.defined_data = 1;
+        p.functions = true;
+        mgr.re_analyze_all(&p, Some(&range(0x10, 0x1f)));
+        mgr.start_analysis(&mut p, &DummyMonitor, false);
+        assert_eq!(event_log(&events), ["Bytes:16@10", "Code:16@10", "Data:16@10", "Fn:16@10", "Sigs:16@10"]);
     }
 }

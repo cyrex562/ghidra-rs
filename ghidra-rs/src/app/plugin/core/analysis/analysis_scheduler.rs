@@ -120,6 +120,11 @@ impl AnalysisScheduler {
         self.enabled
     }
 
+    /// Enable or disable the analyzer, as its enablement option does.
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+    }
+
     /// Whether a task for this scheduler is queued.
     pub fn is_scheduled(&self) -> bool {
         self.scheduled

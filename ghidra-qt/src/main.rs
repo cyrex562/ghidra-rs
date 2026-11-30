@@ -60,8 +60,8 @@ fn main() {
 }
 
 fn open_program(path: &std::path::Path) -> Result<ghidra_ui_model::program_import::ImportedProgram, String> {
-    use ghidra_ui_model::program_import::{default_ghidra_dist, import_elf};
+    use ghidra_ui_model::program_import::{default_ghidra_dist, import_elf, AnalysisMode};
     let dist = default_ghidra_dist()
         .ok_or("no Ghidra distribution for compiled languages (set GHIDRA_RS_GHIDRA_DIST, or run scripts/fixtures/setup_ghidra.sh)")?;
-    import_elf(path, &dist)
+    import_elf(path, &dist, AnalysisMode::Default)
 }

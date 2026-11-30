@@ -1,3 +1,4 @@
+pub mod abstract_analyzer;
 pub mod analysis_priority;
 pub mod analyzer;
 pub mod analyzer_type;

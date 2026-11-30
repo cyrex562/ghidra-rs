@@ -373,3 +373,36 @@ fn ids_are_not_reused() {
     assert_ne!(a, b);
     assert!(f.store.function(a).is_none());
 }
+
+#[test]
+fn creating_and_changing_functions_records_what_analysis_reacts_to() {
+    let mut f = Fixture::new();
+    assert!(f.store.take_changes().is_empty());
+    let a = f.create("a", 0x100, 0x10f, SourceType::UserDefined).unwrap();
+    let changes = f.store.take_changes();
+    assert!(changes.functions_added.contains(&f.at(0x100)));
+    assert_eq!(changes.functions_added.num_addresses(), 1);
+    assert!(f.store.take_changes().is_empty(), "taking drains");
+
+    let wider = f.body(0x100, 0x11f);
+    f.store.set_body(a, &wider).unwrap();
+    assert!(f.store.take_changes().functions_added.contains(&f.at(0x100)));
+
+    // setting a modifier to its current value is no change
+    f.store.set_no_return(a, false);
+    f.store.set_inline(a, false);
+    assert!(f.store.take_changes().is_empty());
+    f.store.set_no_return(a, true);
+    f.store.set_inline(a, true);
+    let changes = f.store.take_changes();
+    assert_eq!(changes.function_modifiers_changed.num_addresses(), 1);
+    assert!(changes.function_modifiers_changed.contains(&f.at(0x100)));
+    assert!(changes.functions_added.is_empty() && changes.function_signatures_changed.is_empty());
+
+    let t = f.thunk("t", 0x200, a, SourceType::UserDefined);
+    f.store.take_changes();
+    f.store.set_thunked_function(t, None).unwrap();
+    assert!(f.store.take_changes().function_modifiers_changed.contains(&f.at(0x200)));
+    f.store.set_thunked_function(t, None).unwrap();
+    assert!(f.store.take_changes().is_empty());
+}
