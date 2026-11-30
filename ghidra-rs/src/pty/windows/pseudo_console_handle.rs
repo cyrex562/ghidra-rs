@@ -41,6 +41,11 @@ impl Drop for Inner {
 
 fn close_raw(raw: Option<RawHandle>) {
     if let Some(h) = raw {
+        // A null handle never came from `CreatePseudoConsole`; handing it to
+        // `ClosePseudoConsole` is undefined behaviour (it dereferences the handle).
+        if h.is_null() {
+            return;
+        }
         #[cfg(target_os = "windows")]
         unsafe {
             cna::ClosePseudoConsole(h);
@@ -155,6 +160,9 @@ mod tests {
         let sentinel: RawHandle = 0x4242 as *mut _;
         let h = unsafe { PseudoConsoleHandle::new(sentinel) };
         assert_eq!(h.as_raw().unwrap(), sentinel);
+        // The sentinel is not a real pseudo-console: dropping the handle would pass it to
+        // `ClosePseudoConsole`, which dereferences it.
+        std::mem::forget(h);
     }
 
     #[test]
@@ -202,6 +210,33 @@ mod tests {
         assert!(result.is_err());
     }
 
+    /// On Windows `ResizePseudoConsole` rejects a null handle, so the resize path is exercised
+    /// against a real pseudo-console; elsewhere resizing is a no-op on the dummy handle.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn resize_requires_valid_handle() {
+        use super::super::pipe::Pipe;
+
+        let input = Pipe::create().unwrap();
+        let output = Pipe::create().unwrap();
+        let mut raw: RawHandle = ptr::null_mut();
+        let hr = unsafe {
+            cna::CreatePseudoConsole(
+                Coord::new(80, 24),
+                input.read_handle().as_raw().unwrap(),
+                output.write_handle().as_raw().unwrap(),
+                0,
+                &mut raw,
+            )
+        };
+        assert!(hr >= 0, "CreatePseudoConsole failed: {hr:#x}");
+        let h = unsafe { PseudoConsoleHandle::new(raw) };
+        assert!(h.resize(24, 100).is_ok());
+        h.close().unwrap();
+        assert!(h.resize(24, 80).is_err());
+    }
+
+    #[cfg(not(target_os = "windows"))]
     #[test]
     fn resize_requires_valid_handle() {
         let h = null_pseudo_console_handle();

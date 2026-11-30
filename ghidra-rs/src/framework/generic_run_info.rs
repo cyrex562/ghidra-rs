@@ -419,7 +419,7 @@ mod tests {
         let prefs = dir.join(PREFERENCES_APPLICATION_PREFERENCES_FILENAME);
         fs::write(&prefs, b"").unwrap();
         let mtime = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + offset_secs);
-        let file = fs::File::open(&prefs).unwrap();
+        let file = fs::OpenOptions::new().write(true).open(&prefs).unwrap();
         file.set_modified(mtime).unwrap();
     }
 
