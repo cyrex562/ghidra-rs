@@ -1,0 +1,375 @@
+use std::sync::{Arc, RwLock};
+
+use super::*;
+use crate::framework::db::DBHandle;
+use crate::program::database::map::AddressMapDB;
+use crate::program::database::symbol::namespace_manager::NamespaceManagerDB;
+use crate::program::model::address::{AddressSpace, AddressSpaceType, DefaultAddressFactory};
+use crate::program::model::symbol::{Symbol, SymbolType};
+
+struct Fixture {
+    space: Arc<AddressSpace>,
+    symbols: SymbolManagerDB,
+    store: FunctionStore,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let handle = Arc::new(RwLock::new(DBHandle::new().unwrap()));
+        let space = AddressSpace::new("RAM", 32, 1, AddressSpaceType::Ram, 1);
+        let factory = Arc::new(DefaultAddressFactory::new(vec![space.clone()]));
+        let addr_map = Arc::new(RwLock::new(AddressMapDB::new(handle.clone(), factory).unwrap()));
+        let ns = Arc::new(RwLock::new(NamespaceManagerDB::new(handle.clone(), addr_map.clone()).unwrap()));
+        Fixture {
+            space,
+            symbols: SymbolManagerDB::new(handle, addr_map, ns, true).unwrap(),
+            store: FunctionStore::new(),
+        }
+    }
+
+    fn at(&self, offset: i64) -> Address {
+        Address::new(self.space.clone(), offset)
+    }
+
+    fn body(&self, start: i64, end: i64) -> AddressSet {
+        AddressSet::from_start_end(self.at(start), self.at(end))
+    }
+
+    fn create(&mut self, name: &str, start: i64, end: i64, source: SourceType) -> Result<FunctionId, FunctionError> {
+        let (entry, body) = (self.at(start), self.body(start, end));
+        self.store.create_function(name, &entry, &body, source, &mut self.symbols)
+    }
+
+    fn thunk(&mut self, name: &str, start: i64, target: FunctionId, source: SourceType) -> FunctionId {
+        let (entry, body) = (self.at(start), self.body(start, start + 3));
+        self.store.create_thunk_function(name, &entry, &body, target, source, &mut self.symbols).unwrap()
+    }
+
+    fn remove(&mut self, offset: i64) -> bool {
+        let entry = self.at(offset);
+        self.store.remove_function(&entry, &mut self.symbols)
+    }
+
+    fn name(&self, id: FunctionId) -> String {
+        self.store.function_name(id, &self.symbols).unwrap()
+    }
+
+    fn symbol_names_at(&self, offset: i64) -> Vec<(String, SymbolType, bool)> {
+        self.symbols
+            .get_symbols(&self.at(offset))
+            .unwrap()
+            .iter()
+            .map(|s| (s.get_name().to_string(), s.get_symbol_type(), s.is_primary()))
+            .collect()
+    }
+
+    fn symbol_of(&self, id: FunctionId) -> Arc<dyn Symbol> {
+        self.symbols.get_symbol(self.store.function(id).unwrap().symbol_id()).unwrap().unwrap()
+    }
+}
+
+#[test]
+fn create_stores_a_function_with_a_default_named_symbol() {
+    let mut f = Fixture::new();
+    let id = f.create("", 0x1000, 0x100f, SourceType::Default).unwrap();
+    let rec = f.store.function(id).unwrap();
+    assert_eq!(rec.entry(), &f.at(0x1000));
+    assert!(rec.body().contains(&f.at(0x100f)));
+    assert!(!rec.is_thunk() && !rec.is_no_return() && !rec.is_inline());
+    assert_eq!(f.store.function_count(), 1);
+    assert_eq!(f.name(id), "FUN_00001000");
+    assert_eq!(f.symbol_names_at(0x1000), vec![("FUN_00001000".to_string(), SymbolType::Function, true)]);
+}
+
+#[test]
+fn a_blank_or_default_name_is_default_whatever_the_source() {
+    let mut f = Fixture::new();
+    let a = f.create("   ", 0x1000, 0x1003, SourceType::UserDefined).unwrap();
+    let b = f.create("FUN_00002000", 0x2000, 0x2003, SourceType::UserDefined).unwrap();
+    assert_eq!(f.name(a), "FUN_00001000");
+    assert_eq!(f.name(b), "FUN_00002000");
+    assert_eq!(f.symbol_of(b).get_source(), SourceType::Default);
+}
+
+#[test]
+fn a_named_function_keeps_its_name_and_source() {
+    let mut f = Fixture::new();
+    let id = f.create("main", 0x1000, 0x1003, SourceType::UserDefined).unwrap();
+    assert_eq!(f.name(id), "main");
+    assert_eq!(f.symbol_of(id).get_source(), SourceType::UserDefined);
+}
+
+#[test]
+fn a_default_function_adopts_the_label_at_its_entry() {
+    let mut f = Fixture::new();
+    let first = f.at(0x1000);
+    f.symbols.create_label(&first, "entry_lbl", SourceType::Imported).unwrap();
+    f.symbols.create_label(&first, "other", SourceType::Imported).unwrap();
+    let id = f.create("", 0x1000, 0x1003, SourceType::Default).unwrap();
+    assert_eq!(f.name(id), "entry_lbl");
+    // the promoted label is gone, the other stays, and the function is the only primary symbol
+    assert_eq!(
+        f.symbol_names_at(0x1000),
+        vec![("other".to_string(), SymbolType::Label, false), ("entry_lbl".to_string(), SymbolType::Function, true)]
+    );
+}
+
+#[test]
+fn entry_must_be_in_body_and_a_memory_address() {
+    let mut f = Fixture::new();
+    let (entry, body) = (f.at(0x1000), f.body(0x1004, 0x100f));
+    let err = f.store.create_function("x", &entry, &body, SourceType::UserDefined, &mut f.symbols).unwrap_err();
+    assert_eq!(err.to_string(), "Function body must contain the entrypoint");
+    assert!(matches!(err, FunctionError::IllegalArgument(_)));
+    assert_eq!(f.store.function_count(), 0);
+
+    let stack = AddressSpace::new("stack", 32, 1, AddressSpaceType::Stack, 2);
+    let stack_entry = Address::new(stack, 4);
+    let body = AddressSet::from_address(stack_entry.clone());
+    let err = f.store.create_function("x", &stack_entry, &body, SourceType::UserDefined, &mut f.symbols).unwrap_err();
+    assert_eq!(err.to_string(), "Function entryPoint must be a memory address");
+}
+
+#[test]
+fn a_body_across_address_spaces_is_rejected() {
+    let mut f = Fixture::new();
+    let other = AddressSpace::new("OTHER", 32, 1, AddressSpaceType::Ram, 3);
+    let mut body = f.body(0x1000, 0x1003);
+    body.add_address(&Address::new(other, 0x10));
+    let entry = f.at(0x1000);
+    let err = f.store.create_function("x", &entry, &body, SourceType::UserDefined, &mut f.symbols).unwrap_err();
+    assert_eq!(err.to_string(), "Function body must contain single address space only");
+}
+
+#[test]
+fn an_overlapping_body_is_rejected_with_javas_message() {
+    let mut f = Fixture::new();
+    f.create("a", 0x1000, 0x101f, SourceType::UserDefined).unwrap();
+    let err = f.create("b", 0x1010, 0x102f, SourceType::UserDefined).unwrap_err();
+    assert!(matches!(err, FunctionError::Overlap(_)));
+    assert_eq!(err.to_string(), OverlappingFunctionException::from_entry_point(f.at(0x1010)).to_string());
+    assert!(err.to_string().contains("due to overlap with another namespace"));
+    assert_eq!(f.store.function_count(), 1);
+    assert!(f.symbol_names_at(0x1010).is_empty(), "no symbol is left behind");
+}
+
+#[test]
+fn a_second_function_at_an_entry_overlaps_the_first() {
+    let mut f = Fixture::new();
+    f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    let err = f.create("b", 0x1000, 0x1003, SourceType::UserDefined).unwrap_err();
+    assert!(matches!(err, FunctionError::Overlap(_)));
+}
+
+#[test]
+fn a_function_symbol_already_at_the_entry_is_refused_by_the_symbol_layer() {
+    let mut f = Fixture::new();
+    let entry = f.at(0x1000);
+    f.symbols.create_memory_function_symbol(&entry, "orphan", SourceType::UserDefined).unwrap();
+    let err = f.create("b", 0x1000, 0x1003, SourceType::UserDefined).unwrap_err();
+    assert!(matches!(err, FunctionError::InvalidInput(_)));
+    assert!(err.to_string().starts_with("Function already exists at"));
+}
+
+#[test]
+fn invalid_names_are_rejected() {
+    let mut f = Fixture::new();
+    let err = f.create("has space", 0x1000, 0x1003, SourceType::UserDefined).unwrap_err();
+    assert!(matches!(err, FunctionError::InvalidInput(_)));
+    assert_eq!(f.store.function_count(), 0);
+}
+
+#[test]
+fn thunk_names_follow_their_target() {
+    let mut f = Fixture::new();
+    let target = f.create("", 0x1000, 0x100f, SourceType::Default).unwrap();
+    let thunk = f.thunk("", 0x2000, target, SourceType::Default);
+    assert_eq!(f.store.function(thunk).unwrap().thunk_target(), Some(target));
+    assert!(f.store.function(thunk).unwrap().is_thunk());
+    assert_eq!(f.name(thunk), "thunk_FUN_00001000");
+
+    // a thunk of a thunk takes the first thunk's name as is
+    let thunk2 = f.thunk("", 0x3000, thunk, SourceType::Default);
+    assert_eq!(f.name(thunk2), "thunk_FUN_00001000");
+
+    // a named target: the default thunk reads as its name
+    let named = f.create("puts", 0x4000, 0x400f, SourceType::Imported).unwrap();
+    let t = f.thunk("", 0x5000, named, SourceType::Default);
+    assert_eq!(f.name(t), "puts");
+}
+
+#[test]
+fn a_thunk_named_as_its_target_becomes_default_named() {
+    let mut f = Fixture::new();
+    let target = f.create("puts", 0x1000, 0x100f, SourceType::Imported).unwrap();
+    let thunk = f.thunk("puts", 0x2000, target, SourceType::Imported);
+    assert_eq!(f.symbol_of(thunk).get_source(), SourceType::Default);
+    assert_eq!(f.name(thunk), "puts");
+}
+
+#[test]
+fn a_thunk_of_a_missing_function_is_rejected() {
+    let mut f = Fixture::new();
+    let target = f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    f.remove(0x1000);
+    let (entry, body) = (f.at(0x2000), f.body(0x2000, 0x2003));
+    let err = f
+        .store
+        .create_thunk_function("t", &entry, &body, target, SourceType::UserDefined, &mut f.symbols)
+        .unwrap_err();
+    assert_eq!(err.to_string(), "thunkedFunction not found within program");
+}
+
+#[test]
+fn set_thunked_function_refuses_loops() {
+    let mut f = Fixture::new();
+    let a = f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    let b = f.thunk("b", 0x2000, a, SourceType::UserDefined);
+    let err = f.store.set_thunked_function(a, Some(b)).unwrap_err();
+    assert_eq!(err.to_string(), "Cannot create a thunk function which results in loop to itself");
+    f.store.set_thunked_function(b, None).unwrap();
+    assert!(!f.store.function(b).unwrap().is_thunk());
+    f.store.set_thunked_function(a, Some(b)).unwrap();
+}
+
+#[test]
+fn removing_a_default_function_removes_its_symbol() {
+    let mut f = Fixture::new();
+    f.create("", 0x1000, 0x100f, SourceType::Default).unwrap();
+    assert!(f.remove(0x1000));
+    assert_eq!(f.store.function_count(), 0);
+    assert!(f.store.function_at(&f.at(0x1000)).is_none());
+    assert!(f.store.function_containing(&f.at(0x1004)).is_none());
+    assert!(f.symbol_names_at(0x1000).is_empty());
+    assert!(!f.remove(0x1000));
+}
+
+#[test]
+fn removing_a_named_function_leaves_its_name_as_a_primary_label() {
+    let mut f = Fixture::new();
+    f.create("main", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    assert!(f.remove(0x1000));
+    assert_eq!(f.symbol_names_at(0x1000), vec![("main".to_string(), SymbolType::Label, true)]);
+    let sym = f.symbols.get_symbols(&f.at(0x1000)).unwrap().remove(0);
+    assert_eq!(sym.get_source(), SourceType::UserDefined);
+    // the body is free again
+    f.create("again", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+}
+
+#[test]
+fn removing_a_function_removes_its_thunks() {
+    let mut f = Fixture::new();
+    let a = f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    let t1 = f.thunk("", 0x2000, a, SourceType::Default);
+    f.thunk("", 0x3000, t1, SourceType::Default);
+    f.thunk("", 0x4000, a, SourceType::Default);
+    f.create("other", 0x5000, 0x5003, SourceType::UserDefined).unwrap();
+    assert!(f.remove(0x1000));
+    assert_eq!(f.store.function_count(), 1);
+    assert!(f.symbol_names_at(0x2000).is_empty() && f.symbol_names_at(0x3000).is_empty());
+}
+
+#[test]
+fn lookup_at_and_containing() {
+    let mut f = Fixture::new();
+    let mut body = f.body(0x1000, 0x100f);
+    body.add_range(&f.at(0x1100), &f.at(0x110f));
+    let entry = f.at(0x1000);
+    let id = f.store.create_function("a", &entry, &body, SourceType::UserDefined, &mut f.symbols).unwrap();
+    let b = f.create("b", 0x1010, 0x101f, SourceType::UserDefined).unwrap();
+    assert_eq!(f.store.function_at(&f.at(0x1000)).map(|r| r.id()), Some(id));
+    assert!(f.store.function_at(&f.at(0x1004)).is_none());
+    for (addr, want) in [
+        (0x1000, Some(id)),
+        (0x100f, Some(id)),
+        (0x1105, Some(id)),
+        (0x1010, Some(b)),
+        (0x101f, Some(b)),
+        (0x1020, None),
+        (0xfff, None),
+        (0x1110, None),
+    ] {
+        assert_eq!(f.store.function_containing(&f.at(addr)).map(|r| r.id()), want, "{addr:#x}");
+    }
+}
+
+#[test]
+fn iteration_is_in_entry_order_both_ways() {
+    let mut f = Fixture::new();
+    for start in [0x3000, 0x1000, 0x2000, 0x4000] {
+        f.create("", start, start + 3, SourceType::Default).unwrap();
+    }
+    let fwd: Vec<i64> = f.store.functions().map(|r| r.entry().offset()).collect();
+    assert_eq!(fwd, vec![0x1000, 0x2000, 0x3000, 0x4000]);
+    let back: Vec<i64> = f.store.functions().rev().map(|r| r.entry().offset()).collect();
+    assert_eq!(back, vec![0x4000, 0x3000, 0x2000, 0x1000]);
+    let from: Vec<i64> = f.store.functions_at_or_after(&f.at(0x2000)).map(|r| r.entry().offset()).collect();
+    assert_eq!(from, vec![0x2000, 0x3000, 0x4000]);
+    let before: Vec<i64> = f.store.functions_at_or_before(&f.at(0x2fff)).map(|r| r.entry().offset()).collect();
+    assert_eq!(before, vec![0x2000, 0x1000]);
+}
+
+#[test]
+fn set_body_replaces_the_body_and_its_index() {
+    let mut f = Fixture::new();
+    let a = f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    f.store.set_body(a, &f.body(0x1000, 0x101f)).unwrap();
+    assert_eq!(f.store.function_containing(&f.at(0x101f)).map(|r| r.id()), Some(a));
+    f.store.set_body(a, &f.body(0x1000, 0x1003)).unwrap();
+    assert!(f.store.function_containing(&f.at(0x1010)).is_none());
+    assert_eq!(f.store.function(a).unwrap().body().num_addresses(), 4);
+    // the freed range can be used by another function
+    f.create("b", 0x1004, 0x1010, SourceType::UserDefined).unwrap();
+}
+
+#[test]
+fn set_body_rejects_overlap_and_a_body_without_the_entry() {
+    let mut f = Fixture::new();
+    let a = f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    f.create("b", 0x1010, 0x101f, SourceType::UserDefined).unwrap();
+    let err = f.store.set_body(a, &f.body(0x1000, 0x1017)).unwrap_err();
+    assert!(matches!(err, FunctionError::Overlap(_)));
+    let e = OverlappingNamespaceException::new(f.at(0x1010), f.at(0x1017));
+    assert_eq!(err.to_string(), OverlappingFunctionException::from_namespace_exception(f.at(0x1000), &e).to_string());
+    assert_eq!(f.store.function(a).unwrap().body().num_addresses(), 16, "body unchanged on error");
+    assert_eq!(f.store.function_containing(&f.at(0x1008)).map(|r| r.id()), Some(a));
+
+    let err = f.store.set_body(a, &f.body(0x1004, 0x100f)).unwrap_err();
+    assert_eq!(err.to_string(), "body must contain the entry point");
+}
+
+#[test]
+fn rename_goes_through_the_symbol() {
+    let mut f = Fixture::new();
+    let a = f.create("", 0x1000, 0x100f, SourceType::Default).unwrap();
+    f.store.rename_function(a, "init", SourceType::UserDefined, &mut f.symbols).unwrap();
+    assert_eq!(f.name(a), "init");
+    assert_eq!(f.symbol_names_at(0x1000), vec![("init".to_string(), SymbolType::Function, true)]);
+    // back to the default name
+    f.store.rename_function(a, "", SourceType::Default, &mut f.symbols).unwrap();
+    assert_eq!(f.name(a), "FUN_00001000");
+    f.store.rename_function(a, "x y", SourceType::UserDefined, &mut f.symbols).unwrap_err();
+}
+
+#[test]
+fn flags_and_calling_convention() {
+    let mut f = Fixture::new();
+    let a = f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    assert!(f.store.set_no_return(a, true) && f.store.set_inline(a, true));
+    assert!(f.store.set_calling_convention(a, Some("__stdcall")));
+    let rec = f.store.function(a).unwrap();
+    assert!(rec.is_no_return() && rec.is_inline());
+    assert_eq!(rec.calling_convention(), Some("__stdcall"));
+    f.store.set_calling_convention(a, None);
+    assert_eq!(f.store.function(a).unwrap().calling_convention(), None);
+}
+
+#[test]
+fn ids_are_not_reused() {
+    let mut f = Fixture::new();
+    let a = f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    f.remove(0x1000);
+    let b = f.create("a", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    assert_ne!(a, b);
+    assert!(f.store.function(a).is_none());
+}
