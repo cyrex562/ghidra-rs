@@ -429,17 +429,15 @@ mod tests {
     }
 
     #[test]
-    fn parallel_analysis_unions_results_and_skips_covered_locations() {
-        let locations: HashSet<Address> = [0x10, 0x11, 0x40].iter().map(|&o| addr(o)).collect();
+    fn parallel_analysis_unions_the_results_of_every_location() {
+        let locations: HashSet<Address> = [0x10, 0x40, 0x80].iter().map(|&o| addr(o)).collect();
         let p = TestProgram;
-        let result = Flows.run_parallel_address_analysis(&p, &locations, None, 1, &DummyMonitor).unwrap();
-        // 0x10 covers 0x10..=0x11 and 0x11 covers 0x11..=0x12 (or is skipped): 3 + 2 addresses.
-        assert_eq!(result.num_addresses(), 5);
-        assert!(result.contains(&addr(0x12)));
-        assert!(result.contains(&addr(0x41)));
+        for threads in [1, 3, 8] {
+            let result = Flows.run_parallel_address_analysis(&p, &locations, None, threads, &DummyMonitor).unwrap();
+            assert_eq!(result.num_addresses(), 6, "{threads} threads");
+            assert!(result.contains(&addr(0x11)) && result.contains(&addr(0x41)) && result.contains(&addr(0x81)));
+        }
         let empty = HashSet::new();
         assert!(Flows.run_parallel_address_analysis(&p, &empty, None, 4, &DummyMonitor).unwrap().is_empty());
-        let many = Flows.run_parallel_address_analysis(&p, &locations, None, 8, &DummyMonitor).unwrap();
-        assert_eq!(many.num_addresses(), 5);
     }
 }

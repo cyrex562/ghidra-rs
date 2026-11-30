@@ -44,6 +44,9 @@ pub struct ProgramDB {
     /// The program's image base (Java keeps it in `AddressMapDB` and the program's stored
     /// options). A new program's image base is address 0 of the default space.
     image_base: RwLock<Address>,
+    /// The compiler spec the loader chose; `None` until set, when the language's default
+    /// answers (see [`Program::get_compiler_spec_id`]).
+    compiler_spec_id: RwLock<Option<crate::program::model::lang::CompilerSpecID>>,
 }
 
 impl ProgramDB {
@@ -91,6 +94,7 @@ impl ProgramDB {
             references,
             functions: Arc::new(RwLock::new(FunctionStore::new())),
             image_base: RwLock::new(image_base),
+            compiler_spec_id: RwLock::new(None),
             db_handle,
             name,
             language,
@@ -107,6 +111,22 @@ impl ProgramDB {
 
     pub fn get_symbol_table(&self) -> Arc<RwLock<SymbolManagerDB>> {
         self.symbol_mgr.clone()
+    }
+
+    /// The compiler specs the program's language lists (Java's
+    /// `Language.getCompatibleCompilerSpecDescriptions`), by ID.
+    pub fn compatible_compiler_spec_ids(&self) -> Vec<crate::program::model::lang::CompilerSpecID> {
+        use crate::program::model::lang::Language;
+        Language::get_compatible_compiler_spec_descriptions(&*self.language)
+            .iter()
+            .map(|description| description.get_compiler_spec_id())
+            .collect()
+    }
+
+    /// Records the compiler spec the loader chose (what `ProgramDB` stores at creation).
+    /// Not validated against the language's list.
+    pub fn set_compiler_spec_id(&self, id: crate::program::model::lang::CompilerSpecID) {
+        *self.compiler_spec_id.write().unwrap_or_else(|p| p.into_inner()) = Some(id);
     }
 
     pub fn get_language(&self) -> &Arc<SleighLanguage> {
@@ -464,9 +484,16 @@ impl Program for ProgramDB {
         Some(ManagerGuard::write(&*self.references))
     }
 
-    /// Drains what the listing store recorded (takes its write lock for the call).
+    /// Drains what the listing and function stores recorded (takes their write locks in turn).
     fn take_analysis_changes(&self) -> crate::program::model::listing::AnalysisChanges {
-        self.listing.write().unwrap_or_else(|p| p.into_inner()).take_changes()
+        // one lock at a time: the listing's, then the functions'
+        let mut changes = self.listing.write().unwrap_or_else(|p| p.into_inner()).take_changes();
+        changes.merge(self.functions.write().unwrap_or_else(|p| p.into_inner()).take_changes());
+        changes
+    }
+
+    fn has_functions(&self) -> bool {
+        self.functions.read().unwrap_or_else(|p| p.into_inner()).function_count() != 0
     }
 
     fn get_num_instructions(&self) -> i64 {
@@ -498,6 +525,19 @@ impl Program for ProgramDB {
     /// reads.
     fn get_memory(&self) -> Option<Arc<dyn Memory>> {
         Some(MemoryMapDB::as_memory(&self.memory))
+    }
+
+    /// The language's default compiler spec: the first its description lists (Java's
+    /// `Language.getDefaultCompilerSpec`, which `ProgramDB` stores when the loader does not pick
+    /// another; no loader here picks one yet).
+    fn get_compiler_spec_id(&self) -> Option<crate::program::model::lang::CompilerSpecID> {
+        use crate::program::model::lang::Language;
+        if let Some(id) = self.compiler_spec_id.read().unwrap_or_else(|p| p.into_inner()).clone() {
+            return Some(id);
+        }
+        Language::get_compatible_compiler_spec_descriptions(&*self.language)
+            .first()
+            .map(|description| description.get_compiler_spec_id())
     }
 
     fn get_language(&self) -> Option<Arc<dyn crate::program::model::lang::Language>> {

@@ -232,6 +232,19 @@ fn executable_entries(entries: &[u64], exec: &[(u64, u64)]) -> Vec<u64> {
     entries.iter().copied().filter(|&a| exec.is_empty() || exec.iter().any(|&(lo, hi)| lo <= a && a <= hi)).collect()
 }
 
+/// The compiler spec an ELF import uses among the language's: `gcc`, else `default` (what Ghidra's
+/// ELF opinions pick for the languages imported here), else the first listed.
+fn elf_compiler_spec(
+    ids: &[ghidra_rs::program::model::lang::CompilerSpecID],
+) -> ghidra_rs::program::model::lang::CompilerSpecID {
+    ["gcc", "default"]
+        .iter()
+        .find_map(|want| ids.iter().find(|id| id.get_id_as_string() == *want))
+        .or(ids.first())
+        .cloned()
+        .unwrap_or_else(|| ghidra_rs::program::model::lang::CompilerSpecID::new(Some("default")))
+}
+
 /// Whether an import runs auto-analysis after the load and the initial disassembly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AnalysisMode {
@@ -282,6 +295,7 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
     let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let mut db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
+    db.set_compiler_spec_id(elf_compiler_spec(&db.compatible_compiler_spec_ids()));
     let loaded: Arc<dyn Program> = db.clone();
 
     // The image base Ghidra's ELF options pick (ElfLoaderOptionsFactory).
@@ -479,17 +493,17 @@ mod tests {
         assert!(err.contains("unsupported"), "{err}");
     }
 
-    /// The decompiler binary shipped in the Ghidra distribution: an x86-64 Linux ELF with
-    /// `.eh_frame`, so the GCC exception analyzer applies.
+    /// The checked-in `funcs-O0` fixture has `.eh_frame`, so the GCC exception analyzer applies:
+    /// analysis on import runs it, and leaves the disassembly as it was.
     #[test]
     fn analysis_on_import_runs_the_default_analyzers_over_the_program() {
-        let Some(dist) = default_ghidra_dist() else { return };
-        let elf = dist.join("Ghidra/Features/Decompiler/os/linux_x86_64/decompile");
-        if !elf.is_file() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            "analysis_on_import_runs_the_default_analyzers_over_the_program",
+        ) else {
             return;
-        }
-        let plain = import_elf(&elf, &dist, AnalysisMode::None).unwrap();
-        let analyzed = import_elf(&elf, &dist, AnalysisMode::Default).unwrap();
+        };
+        let plain = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
+        let analyzed = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::Default).unwrap();
         assert!(plain.analysis_tasks.is_empty());
         assert_eq!(analyzed.analysis_tasks, ["GCC Exception Handlers"]);
         assert!(!analyzed.instructions.is_empty(), "the entry points were disassembled");
@@ -610,7 +624,7 @@ mod tests {
         ) else {
             return;
         };
-        let p = import_elf(&funcs_fixture("funcs-O0"), &dist).unwrap();
+        let p = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
         assert_eq!((p.name.as_str(), p.language.as_str(), p.address_bits), ("funcs-O0", "x86:LE:64:default", 64));
         // readelf -S funcs-O0
         for (name, start) in [(".init", 0x401000), (".plt", 0x401020), (".plt.sec", 0x401050), (".text", 0x401070), (".fini", 0x401328)] {
@@ -637,7 +651,7 @@ mod tests {
         ) else {
             return;
         };
-        let p = import_elf(&funcs_fixture("funcs-O0"), &dist).unwrap();
+        let p = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
         let live = p.live.as_ref().expect("the live program stays open");
         assert_eq!(snapshot_instructions(live.program()), p.instructions, "re-snapshot of the live program");
         assert!(p.instructions.windows(2).all(|w| w[0].start + u64::from(w[0].len) <= w[1].start));
