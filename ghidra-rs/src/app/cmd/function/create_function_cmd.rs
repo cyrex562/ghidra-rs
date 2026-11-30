@@ -1,683 +1,670 @@
-//! Port of `ghidra.app.cmd.function.CreateFunctionCmd`.
+//! Port of `ghidra.app.cmd.function.CreateFunctionCmd`: creating functions at entry points, and
+//! the helpers other code uses to find and repair function bodies
+//! ([`get_function_body`], [`fixup_function_body`]).
 //!
-//! Command for creating a function at an address. It copies off the parameters used to create
-//! the function (entry point(s)/selection or just an address) and (in the real Java class)
-//! creates the function on redo and clears it on undo.
+//! A command is built with the entry points (and optionally a name, a body, and whether to
+//! search for the real entry point or re-create an existing function), then applied to a
+//! [`ProgramDB`]. With no body it follows flow from the entry over the simple block model's
+//! flows -- everything but calls and pointers -- stopping at the entry points of other
+//! functions. A function that is only a jump to another function becomes a thunk
+//! (see [`CreateThunkFunctionCmd`]).
 //!
-//! The Java class `extends BackgroundCommand<Program>` and, in its private `resolveThunk` /
-//! static `resolveThunk` helpers, constructs and applies a `CreateThunkFunctionCmd` -- which in
-//! turn constructs a `CreateFunctionCmd` (see its package-private
-//! `CreateThunkFunctionCmd -> createFunctionForThunk` path) to create the function a thunk
-//! refers to. That mutual construction is a genuine dependency cycle between the two classes, so
-//! `CreateFunctionCmd` was promoted to a trait (rather than a concrete struct) to cut it, the same
-//! convention already followed by
-//! [`HighParamID`](crate::program::model::pcode::high_param_id::HighParamID) and
-//! [`ParamEntry`](crate::program::model::lang::param_entry::ParamEntry).
+//! # Rust shape
 //!
-//! Not ported here:
-//! - The nine constructors, a construction-time detail for a concrete implementation, not part of
-//!   the dynamic-dispatch surface this trait exists to cut the cycle for (the same convention
-//!   already followed by
-//!   [`FunctionPrototype`](crate::program::model::pcode::function_prototype::FunctionPrototype)
-//!   and [`HighParamID`](crate::program::model::pcode::high_param_id::HighParamID)).
-//! - The private instance helpers `createFunction(...)` (both overloads),
-//!   `handleExistingFunction`, `resolveThunk(Address, AddressSetView, TaskMonitor)`, and
-//!   `findFunctionEntry`, and the private static helpers `subtractBodyFromExisting` and
-//!   `restoreOriginalBodies`: none of these are part of `CreateFunctionCmd`'s public API, and a
-//!   concrete implementor has direct access to its own fields/collaborators to implement
-//!   `apply_to` in terms of them once `CreateThunkFunctionCmd` is itself ported.
-//! - The public static utility methods `getFunctionBody` (four overloads) and
-//!   `fixupFunctionBody` (two overloads): unlike `applyTo`/`getFunction`, these have no receiver
-//!   to dispatch on (they don't read or write `this`), so they aren't part of the polymorphic
-//!   surface a trait models -- the same reasoning already used to exclude
-//!   `HighParamID.getErrorHandler(Object, String)`. Their Java bodies also depend on
-//!   `ghidra.program.model.block.FollowFlow`, which is not ported yet either. A concrete
-//!   implementation of this trait (or free functions alongside it) can carry them once
-//!   `FollowFlow` exists.
+//! Functions are named by [`FunctionId`] in the program's
+//! [`FunctionStore`](crate::program::database::function::FunctionStore) (Java hands out
+//! `Function` objects). The command holds no store lock across a call that takes the
+//! symbol, listing or reference locks (the program's lock order is functions, symbols, listing,
+//! references).
 //!
-//! [`CreateFunctionCmd::apply_to`] is declared with the real Java `applyTo(Program, TaskMonitor)`
-//! signature but left as a required method with no default body: its Java body is the
-//! multi-branch entry-point/body/thunk-resolution algorithm described above, which calls the
-//! not-yet-ported `CreateThunkFunctionCmd` and `FollowFlow`. A concrete implementor can provide it
-//! precisely once those are ported (the same convention already followed by
-//! [`HighParamID::decode`](crate::program::model::pcode::high_param_id::HighParamID::decode)).
+//! # Not ported
+//!
+//! * External functions: an external entry address is reported as unsupported (Java renames or
+//!   creates the external function); the program has no external manager.
+//! * Namespaces other than global: Java keeps the namespace of the label the function replaces;
+//!   the function store creates every function in the global namespace.
+//! * `getSignatureSource`: the function store keeps no signature, so a function always counts as
+//!   having a DEFAULT signature in [`fixup_function_body`] (as a function nobody has given a
+//!   signature does in Java).
+//! * `getThunkedExternalFunctionAddress` (EXTERNAL-block labels) when resolving thunks.
+//! * The overloads of `getFunctionBody` that only fix `includeOtherFunctions` or the monitor:
+//!   [`get_function_body`] takes both.
 
-use std::sync::Arc;
+use std::fmt;
 
-use crate::program::model::listing::{Function, Program};
-use crate::util::task::TaskMonitor;
+use crate::framework::cmd::background_command::{BackgroundCommand, BackgroundCommandBase};
+use crate::app::cmd::function::create_thunk_function_cmd::{get_thunked_addr, CreateThunkFunctionCmd, ThunkTarget};
+use crate::program::database::function::{
+    FunctionError, FunctionId, FunctionRecord, OverlappingFunctionException,
+};
+use crate::program::database::program_db::ProgramDB;
+use crate::program::database::symbol::SymbolManagerDB;
+use crate::program::model::address::{Address, AddressSet, AddressSetView};
+use crate::program::model::block::flow_view::ProgramHandles;
+use crate::program::model::block::FollowFlow;
+use crate::program::model::mem::Memory;
+use crate::program::model::symbol::{RefType, Reference, SourceType, Symbol};
+use crate::util::exception::CancelledException;
+use crate::util::task::{DummyMonitor, TaskMonitor};
 
-/// Command for creating a function at an address.
+/// Why creating or repairing a function failed with an exception in Java.
+#[derive(Debug)]
+pub enum FunctionCmdError {
+    /// The user cancelled (`CancelledException`).
+    Cancelled(CancelledException),
+    /// The function store refused (`OverlappingFunctionException`, `InvalidInputException`,
+    /// `IllegalArgumentException`).
+    Function(FunctionError),
+}
+
+impl fmt::Display for FunctionCmdError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FunctionCmdError::Cancelled(e) => e.fmt(f),
+            FunctionCmdError::Function(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for FunctionCmdError {}
+
+impl From<CancelledException> for FunctionCmdError {
+    fn from(e: CancelledException) -> Self {
+        FunctionCmdError::Cancelled(e)
+    }
+}
+
+impl From<FunctionError> for FunctionCmdError {
+    fn from(e: FunctionError) -> Self {
+        FunctionCmdError::Function(e)
+    }
+}
+
+impl FunctionCmdError {
+    fn is_overlap(&self) -> bool {
+        matches!(self, FunctionCmdError::Function(FunctionError::Overlap(_)))
+    }
+}
+
+/// A copy of the function with this entry point, if there is one.
+pub(crate) fn function_at(program: &ProgramDB, entry: &Address) -> Option<FunctionRecord> {
+    program.get_function_store().read().unwrap_or_else(|p| p.into_inner()).function_at(entry).cloned()
+}
+
+/// A copy of the function whose body contains `addr`, if there is one.
+pub(crate) fn function_containing(program: &ProgramDB, addr: &Address) -> Option<FunctionRecord> {
+    program.get_function_store().read().unwrap_or_else(|p| p.into_inner()).function_containing(addr).cloned()
+}
+
+/// The name of a function (`Function.getName`).
+pub(crate) fn function_name(program: &ProgramDB, id: FunctionId) -> Option<String> {
+    let functions = program.get_function_store();
+    let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+    let symbols = program.get_symbol_table();
+    let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+    functions.function_name(id, &symbols)
+}
+
+fn instruction_at(program: &ProgramDB, addr: &Address) -> bool {
+    program.get_listing_store().read().unwrap_or_else(|p| p.into_inner()).instruction_at(addr).is_some()
+}
+
+/// Command for creating functions at addresses. Port of `CreateFunctionCmd`; see the module docs.
+pub struct CreateFunctionCmd {
+    base: BackgroundCommandBase,
+    orig_entries: AddressSet,
+    orig_body: Option<AddressSet>,
+    name: Option<String>,
+    new_func: Option<FunctionId>,
+    source: SourceType,
+    find_entry_point: bool,
+    recreate_function: bool,
+    referring_thunk_addresses: Option<Vec<Address>>,
+}
+
+impl CreateFunctionCmd {
+    /// A command creating a function at each of `entries`. `name` of `None` keeps the name of the
+    /// label there (or the default name); `body` of `None` computes each body by following flow.
+    /// `find_entry_point` treats an entry as a place inside a function to find the entry of;
+    /// `recreate_function` recomputes the body of a function that exists. Port of
+    /// `CreateFunctionCmd(String, AddressSetView, AddressSetView, SourceType, boolean, boolean)`.
+    pub fn new(
+        name: Option<&str>,
+        entries: AddressSet,
+        body: Option<AddressSet>,
+        source: SourceType,
+        find_entry_point: bool,
+        recreate_function: bool,
+    ) -> Self {
+        CreateFunctionCmd {
+            base: BackgroundCommandBase::new("Create Function", true, true, false),
+            orig_entries: entries,
+            orig_body: body,
+            name: name.map(str::to_string),
+            new_func: None,
+            source,
+            find_entry_point,
+            recreate_function,
+            referring_thunk_addresses: None,
+        }
+    }
+
+    /// As [`CreateFunctionCmd::new`] for the one entry point `entry`. Port of
+    /// `CreateFunctionCmd(String, Address, AddressSetView, SourceType, boolean, boolean)`.
+    pub fn with_entry(
+        name: Option<&str>,
+        entry: Address,
+        body: Option<AddressSet>,
+        source: SourceType,
+        find_entry_point: bool,
+        recreate_function: bool,
+    ) -> Self {
+        Self::new(name, AddressSet::from_address(entry), body, source, find_entry_point, recreate_function)
+    }
+
+    /// A command creating a function at each of `entries` with computed bodies and default
+    /// names. Port of `CreateFunctionCmd(AddressSetView)`.
+    pub fn for_entries(entries: AddressSet) -> Self {
+        Self::new(None, entries, None, SourceType::Default, false, false)
+    }
+
+    /// A command creating a function at `entry` with a computed body and the default name. Port
+    /// of `CreateFunctionCmd(Address)`.
+    pub fn for_entry(entry: Address) -> Self {
+        Self::with_entry(None, entry, None, SourceType::Default, false, false)
+    }
+
+    /// As [`CreateFunctionCmd::for_entry`], searching for the real entry point when
+    /// `find_entry_point`. Port of `CreateFunctionCmd(Address, boolean)`.
+    pub fn for_entry_finding(entry: Address, find_entry_point: bool) -> Self {
+        Self::with_entry(None, entry, None, SourceType::Default, find_entry_point, false)
+    }
+
+    /// A command creating the function a thunk refers to; `referring_thunk_addresses` are the
+    /// thunks that led here. Port of the package-private `CreateFunctionCmd(Address,
+    /// List<Address>)`.
+    pub(crate) fn for_thunk_target(entry: Address, referring_thunk_addresses: Vec<Address>) -> Self {
+        let mut cmd = Self::for_entry(entry);
+        cmd.referring_thunk_addresses = Some(referring_thunk_addresses);
+        cmd
+    }
+
+    /// The function the last application created (the last one, when there were several entry
+    /// points), `None` if none was. Port of `getFunction`.
+    pub fn get_function(&self) -> Option<FunctionId> {
+        self.new_func
+    }
+
+    /// Port of `applyTo(Program, TaskMonitor)` for a [`ProgramDB`]: true when a function was
+    /// created, or already existed, for every entry point; otherwise the status message says why
+    /// the last failure happened.
+    pub fn apply(&mut self, program: &ProgramDB, monitor: &dyn TaskMonitor) -> bool {
+        let mut functions_created = 0u64;
+        let mut count = 0;
+        monitor.initialize(self.orig_entries.num_addresses() as i64);
+
+        let entries: Vec<Address> = self.orig_entries.addresses(true).collect();
+        for orig_entry in entries {
+            if monitor.is_cancelled() {
+                break;
+            }
+            count += 1;
+            monitor.set_progress(count);
+
+            if orig_entry.is_external_address() {
+                self.base.set_status_msg(format!(
+                    "Unable to create function at {orig_entry}: external functions are not supported"
+                ));
+                continue;
+            }
+
+            let (func_name, tmp_source) = match &self.name {
+                Some(name) => (name.clone(), self.source),
+                None => {
+                    let old = program
+                        .get_symbol_table()
+                        .read()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .stored_primary_symbol(&orig_entry)
+                        .ok()
+                        .flatten();
+                    match old {
+                        Some(sym) if sym.get_source() != SourceType::Default => (sym.get_name().to_string(), sym.get_source()),
+                        _ => (SymbolManagerDB::default_function_name(&orig_entry), SourceType::Default),
+                    }
+                }
+            };
+            monitor.set_message(&format!("Function {func_name}"));
+
+            let body = self.orig_body.clone();
+            let mut result = self.create_function(program, monitor, &func_name, orig_entry.clone(), body.clone(), tmp_source);
+            if matches!(&result, Err(e) if e.is_overlap()) {
+                // try to create again: sometimes thunks can get resolved that can't be detected,
+                // for example a thunk->function->thunk where the final thunk gets created
+                result = self.create_function(program, monitor, &func_name, orig_entry.clone(), body, tmp_source);
+            }
+            match result {
+                Ok(true) => functions_created += 1,
+                Ok(false) => self.base.set_status_msg(format!("Unable to create function at {orig_entry}")),
+                Err(FunctionCmdError::Cancelled(_)) => {}
+                Err(e) => self.base.set_status_msg(e.to_string()),
+            }
+        }
+
+        functions_created == self.orig_entries.num_addresses()
+    }
+
+    /// `createFunction(TaskMonitor, String, Namespace, Address, AddressSetView, SourceType)`.
+    fn create_function(
+        &mut self,
+        program: &ProgramDB,
+        monitor: &dyn TaskMonitor,
+        func_name: &str,
+        entry: Address,
+        body: Option<AddressSet>,
+        name_source: SourceType,
+    ) -> Result<bool, FunctionCmdError> {
+        let mut entry = Some(entry);
+
+        // if the entry point is unknown, and we just have a location in the body, try to find the
+        // entry point (it must wander into an existing function)
+        if self.find_entry_point {
+            let mut at = entry.take().expect("entry set above");
+            // if we are already in a function, there is no need to find the entry
+            if let Some(containing) = function_containing(program, &at) {
+                // if we are not recreating the function, there is already a function here
+                if !self.recreate_function {
+                    at = containing.entry().clone();
+                    if containing.body().num_addresses() != 1 {
+                        return Ok(true); // function already created
+                    }
+                }
+                // if the function containing this entry does not start at this address
+                if *containing.entry() != at {
+                    entry = self.find_function_entry(program, &at);
+                } else {
+                    entry = Some(at);
+                }
+            } else {
+                entry = Some(at);
+            }
+            let Some(found) = entry.clone() else { return Ok(false) };
+            if let Some(orig_body) = self.orig_body.as_ref().filter(|b| !b.is_empty()) {
+                let Some(func) = function_containing(program, &found) else { return Ok(false) };
+                let result = program.get_function_store().write().unwrap_or_else(|p| p.into_inner()).set_body(func.id(), orig_body);
+                match result {
+                    Ok(()) => return Ok(true),
+                    Err(FunctionError::Overlap(_)) => {} // don't care about overlapping functions
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            let instruction = instruction_at(program, &found).then_some(&found);
+            if fixup_function_body_containing(program, instruction, monitor)? {
+                return Ok(true);
+            }
+        }
+        let entry = entry.expect("entry kept above");
+
+        // if there is an existing function handle the necessary changes
+        if let Some(existing) = function_at(program, &entry) {
+            return self.handle_existing_function(program, monitor, &entry, &existing);
+        }
+
+        // if the body is undefined, figure it out by following flow
+        let body = match body {
+            Some(body) => body,
+            None => get_function_body(program, &entry, false, monitor),
+        };
+        let mut body_change_map = Vec::new();
+        let body = subtract_body_from_existing(program, &entry, body, &mut body_change_map, monitor)?;
+        self.create_function_with_body(program, func_name, &entry, body, name_source, monitor)
+    }
+
+    /// `createFunction(Namespace, String, Address, AddressSetView, SourceType, Map, TaskMonitor)`.
+    fn create_function_with_body(
+        &mut self,
+        program: &ProgramDB,
+        func_name: &str,
+        entry: &Address,
+        body: AddressSet,
+        name_source: SourceType,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<bool, FunctionCmdError> {
+        // see if there is a code unit at the function entry point: no function without one
+        if !self.has_code_unit_at(program, entry) {
+            return Ok(false);
+        }
+        // check for a thunk first
+        if self.resolve_thunk(program, entry, Some(&body), monitor)? {
+            return Ok(true);
+        }
+        if let Some(referring) = &self.referring_thunk_addresses {
+            for addr in referring {
+                if body.contains(addr) {
+                    self.base.set_status_msg(format!(
+                        "Failed to create function at {entry} since its body contains referring thunk at {addr}"
+                    ));
+                    return Ok(false);
+                }
+            }
+        }
+        self.new_func = Some(program.create_function(func_name, entry, &body, name_source)?);
+        Ok(true)
+    }
+
+    /// `listing.getCodeUnitAt(entry) != null`: an instruction, defined data, or a byte of memory.
+    fn has_code_unit_at(&self, program: &ProgramDB, entry: &Address) -> bool {
+        instruction_at(program, entry)
+            || program.defined_data_at(entry).is_some()
+            || program.get_memory().read().unwrap_or_else(|p| p.into_inner()).contains(entry)
+    }
+
+    /// `handleExistingFunction`.
+    fn handle_existing_function(
+        &mut self,
+        program: &ProgramDB,
+        monitor: &dyn TaskMonitor,
+        entry: &Address,
+        existing: &FunctionRecord,
+    ) -> Result<bool, FunctionCmdError> {
+        // if only a single byte function, it is most likely a place-holder function
+        if existing.body().num_addresses() > 1 {
+            if !self.recreate_function {
+                // the function already exists and recreating it is not enabled
+                return Ok(true);
+            }
+            // if it is a thunk, then we're done
+            if self.resolve_thunk(program, entry, None, monitor)? {
+                return Ok(true);
+            }
+        }
+        // the function exists, or has size one: fix up the body; when re-creating, report success
+        // even if the body didn't change
+        Ok(fixup_function_body(program, Some(existing.id()), monitor)? || self.recreate_function)
+    }
+
+    /// Resolves thunks by checking for a thunk and creating it if it is one; true if `entry`
+    /// resolved to a thunk.
+    ///
+    /// # Errors
+    /// [`FunctionError::Overlap`] when a thunk would thunk itself.
+    fn resolve_thunk(
+        &mut self,
+        program: &ProgramDB,
+        entry: &Address,
+        body: Option<&AddressSet>,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<bool, FunctionCmdError> {
+        let thunked = match get_thunked_addr(program, entry, true) {
+            None => return Ok(false),
+            Some(ThunkTarget::Address(a)) if a == *entry => return Ok(false),
+            Some(ThunkTarget::Address(a)) => Some(a),
+            Some(ThunkTarget::Unknown) => None,
+        };
+        let referring = self.referring_thunk_addresses.clone().unwrap_or_default();
+        if referring.contains(entry) {
+            return Err(FunctionError::Overlap(OverlappingFunctionException::new(format!(
+                "Invalid referenced function: circular thunk reference at {entry}"
+            )))
+            .into());
+        }
+        let mut cmd = CreateThunkFunctionCmd::new(entry.clone(), body.cloned(), thunked, &referring);
+        if cmd.apply(program, monitor) {
+            self.new_func = cmd.get_thunk_function();
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// `findFunctionEntry`: follows flow back from `body_addr`, trying to find an existing function
+    /// or a reasonable entry point that flows to it. The search is very limited and prefers a
+    /// contiguous fall-through flow.
+    fn find_function_entry(&self, program: &ProgramDB, body_addr: &Address) -> Option<Address> {
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+        let handles = ProgramHandles::of(program);
+        let view = handles.lock();
+
+        let mut visited = AddressSet::new();
+        let mut follow = view.instruction_containing(body_addr);
+        while let Some(instr) = follow {
+            if visited.contains(&instr.min) || !instr.min.same_address_space(body_addr) {
+                break;
+            }
+            visited.add_range(&instr.min, &instr.max);
+
+            // see if we have wandered backward into a function
+            if let Some(func) = functions.function_containing(&instr.min) {
+                return Some(func.entry().clone());
+            }
+            let fall_from = match view.fall_from(&instr) {
+                Some(addr) => addr,
+                None => {
+                    // only the first reference is considered, which may not be a flow
+                    let Some(reference) = view.references_to(&instr.min).into_iter().next() else { break };
+                    if reference.reference_type().is_call() {
+                        return Some(instr.min); // may not be in a function body
+                    }
+                    reference.from_address()
+                }
+            };
+            follow = view.instruction_containing(&fall_from);
+        }
+        None
+    }
+}
+
+impl BackgroundCommand<ProgramDB> for CreateFunctionCmd {
+    fn base(&self) -> &BackgroundCommandBase {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut BackgroundCommandBase {
+        &mut self.base
+    }
+
+    fn apply_to(&mut self, obj: &mut ProgramDB, monitor: &dyn TaskMonitor) -> bool {
+        self.apply(obj, monitor)
+    }
+}
+
+/// `subtractBodyFromExisting`: takes the new function's entire body away from the existing
+/// functions it overlaps. The new body keeps overlapping code between its entry point and the
+/// next entry point, which keeps a body contiguous when functions share code such as a return or
+/// an internal branch. Changes the bodies of the other functions; the original bodies of those
+/// changed are added to `body_change_map`. Returns the part of the body no other function keeps.
+fn subtract_body_from_existing(
+    program: &ProgramDB,
+    entry: &Address,
+    mut new_func_body: AddressSet,
+    body_change_map: &mut Vec<(FunctionId, AddressSet)>,
+    monitor: &dyn TaskMonitor,
+) -> Result<AddressSet, FunctionCmdError> {
+    // all functions that overlap the new function body
+    let overlapping = program
+        .get_function_store()
+        .read()
+        .unwrap_or_else(|p| p.into_inner())
+        .functions_overlapping(&new_func_body);
+
+    for id in overlapping {
+        monitor.check_cancelled()?;
+        let Some(overlap_func) = program.get_function_store().read().unwrap_or_else(|p| p.into_inner()).function(id).cloned() else {
+            continue;
+        };
+        let overlap_entry = overlap_func.entry().clone();
+        if overlap_entry == *entry {
+            // possibly the existing function
+            continue;
+        }
+        let mut overlap_body = overlap_func.body().clone();
+        // functions that are place-holders for a function yet to be disassembled
+        if overlap_body.num_addresses() == 1 {
+            overlap_body = get_function_body(program, &overlap_entry, false, monitor);
+            if overlap_body.contains(entry) {
+                continue;
+            }
+        }
+
+        // the new body of the overlapping function carves out the addresses that belong in the
+        // new function
+        let overlap_end = if overlap_entry < *entry {
+            // the overlapping function is before: subtract from the entry to the end of the new
+            // function
+            new_func_body.max_address()
+        } else {
+            // the overlapping function is after: subtract from the entry to its entry
+            overlap_entry.previous().ok()
+        };
+        let Some(overlap_end) = overlap_end else { continue };
+        let belongs_in_new = AddressSet::from_start_end(entry.clone(), overlap_end);
+        let new_overlap_body = overlap_body.subtract(&belongs_in_new);
+        if overlap_body != new_overlap_body {
+            let result = program.get_function_store().write().unwrap_or_else(|p| p.into_inner()).set_body(id, &new_overlap_body);
+            match result {
+                Ok(()) => {
+                    body_change_map.push((id, overlap_body));
+                    overlap_body = new_overlap_body;
+                }
+                // do nothing: the entire overlapping body is subtracted from the new body
+                Err(FunctionError::Overlap(_)) => {}
+                Err(e) => return Err(e.into()),
+            }
+        } else {
+            overlap_body = new_overlap_body;
+        }
+
+        // remove the overlapping function's body from the new function body
+        new_func_body = new_func_body.subtract(&overlap_body);
+    }
+    Ok(new_func_body)
+}
+
+/// `restoreOriginalBodies`: puts the bodies in `body_change_map` back.
+fn restore_original_bodies(program: &ProgramDB, body_change_map: &[(FunctionId, AddressSet)]) {
+    let functions = program.get_function_store();
+    let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+    for (id, body) in body_change_map {
+        // the old body was valid before, so putting it back cannot overlap
+        let _ = functions.set_body(*id, body);
+    }
+}
+
+/// The body of the function at `entry`: everything reached by following flow other than calls and
+/// pointers. A body of one address results when there is no instruction at `entry`. With
+/// `include_other_functions` the flow runs on into other functions; without it, it stops at their
+/// entry points. Port of `getFunctionBody(Program, Address, boolean, TaskMonitor)`.
+pub fn get_function_body(
+    program: &ProgramDB,
+    entry: &Address,
+    include_other_functions: bool,
+    monitor: &dyn TaskMonitor,
+) -> AddressSet {
+    if !instruction_at(program, entry) {
+        // a single byte body
+        return AddressSet::from_start_end(entry.clone(), entry.clone());
+    }
+    let do_not_follow = [RefType::ComputedCall, RefType::ConditionalCall, RefType::UnconditionalCall, RefType::Indirection];
+    FollowFlow::for_address(program, entry, &do_not_follow, include_other_functions, false, true).flow_address_set(monitor)
+}
+
+/// Recomputes the body of the function containing the instruction at `instruction` (`None`: no
+/// instruction, so nothing to do and true). Port of `fixupFunctionBody(Program, Instruction,
+/// TaskMonitor)`.
 ///
-/// Port of `ghidra.app.cmd.function.CreateFunctionCmd`. See the module docs for what was
-/// intentionally left out of this trait.
-pub trait CreateFunctionCmd {
-    /// Applies this command, creating (or updating) a function in `program`.
-    ///
-    /// Returns `true` if a function was created (or already existed) for every requested entry
-    /// point. See the module docs for why this has no default body.
-    ///
-    /// Port of `CreateFunctionCmd.applyTo(Program, TaskMonitor)`.
-    fn apply_to(&mut self, program: &mut dyn Program, monitor: &dyn TaskMonitor) -> bool;
+/// # Errors
+/// [`FunctionCmdError::Cancelled`] when cancelled.
+pub fn fixup_function_body_containing(
+    program: &ProgramDB,
+    instruction: Option<&Address>,
+    monitor: &dyn TaskMonitor,
+) -> Result<bool, FunctionCmdError> {
+    // no instruction: nothing to do, the body is already good
+    let Some(instruction) = instruction else { return Ok(true) };
+    let func = function_containing(program, instruction).map(|f| f.id());
+    fixup_function_body(program, func, monitor)
+}
 
-    /// Returns the last function created by [`CreateFunctionCmd::apply_to`], or `None` if
-    /// `apply_to` has not yet run or failed (mirroring the Java field `newFunc`, which starts out
-    /// `null`).
-    ///
-    /// Port of `CreateFunctionCmd.getFunction()`.
-    fn get_function(&self) -> Option<Arc<dyn Function>> {
-        None
+/// Recomputes the body of a function by following flow from its entry point, making it a thunk if
+/// it now is one. False when there is no function, the body is unchanged or empty, or the new body
+/// cannot be made to fit. Port of `fixupFunctionBody(Program, Function, TaskMonitor)`.
+///
+/// # Errors
+/// [`FunctionCmdError::Cancelled`] when cancelled; [`FunctionCmdError::Function`] for a body the
+/// store rejects other than for overlap.
+pub fn fixup_function_body(
+    program: &ProgramDB,
+    func: Option<FunctionId>,
+    monitor: &dyn TaskMonitor,
+) -> Result<bool, FunctionCmdError> {
+    let Some(func) = func else { return Ok(false) };
+    let Some(record) = program.get_function_store().read().unwrap_or_else(|p| p.into_inner()).function(func).cloned() else {
+        return Ok(false);
+    };
+    let entry = record.entry().clone();
+    let new_body = get_function_body(program, &entry, false, monitor);
+
+    // the function could now be a thunk, since the flow may have changed; the signature of a
+    // function in the store is always DEFAULT
+    if !record.is_thunk() && resolve_thunk_at(program, &entry, &new_body, monitor) {
+        // the flow might have changed, and could now be a thunk without the body changing; if
+        // there is an overlapping body something strange is going on, and it should still be a thunk
+        return Ok(true);
     }
 
-    /// Returns the status message describing why [`CreateFunctionCmd::apply_to`] failed (set
-    /// internally via the inherited `BackgroundCommand.setStatusMsg`), or `None` before `apply_to`
-    /// runs or when it succeeds.
-    ///
-    /// Port of the inherited `BackgroundCommand.getStatusMsg()`, which `CreateFunctionCmd.applyTo`
-    /// calls directly (via `setStatusMsg`) to report per-entry failures.
-    fn status_msg(&self) -> Option<String> {
-        None
+    // don't set an empty body
+    if new_body.is_empty() {
+        return Ok(false);
+    }
+    // the new body equals the old one: nothing to do
+    if *record.body() == new_body {
+        return Ok(false);
     }
 
-    /// Returns this command's name, always `"Create Function"` (every Java constructor passes
-    /// this literal to `super(...)`).
-    ///
-    /// Port of the inherited `BackgroundCommand.getName()`.
-    fn name(&self) -> String {
-        "Create Function".to_string()
+    let result = program.get_function_store().write().unwrap_or_else(|p| p.into_inner()).set_body(func, &new_body);
+    match result {
+        Ok(()) => Ok(true),
+        Err(FunctionError::Overlap(_)) => {
+            let mut body_change_map = Vec::new();
+            let fitted = subtract_body_from_existing(program, &entry, new_body, &mut body_change_map, monitor).and_then(|body| {
+                program
+                    .get_function_store()
+                    .write()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .set_body(func, &body)
+                    .map_err(FunctionCmdError::from)
+            });
+            match fitted {
+                Ok(()) => Ok(true),
+                // something went wrong: put things back the way they were
+                Err(FunctionCmdError::Cancelled(_)) | Err(FunctionCmdError::Function(FunctionError::Overlap(_))) => {
+                    restore_original_bodies(program, &body_change_map);
+                    Ok(false)
+                }
+                Err(e) => Err(e),
+            }
+        }
+        Err(e) => Err(e.into()),
     }
+}
+
+/// The static `resolveThunk(Program, Address, AddressSetView, TaskMonitor)`: creates a thunk at
+/// `entry` if the code there is one. The body of a thunk to be is not known, so it is computed.
+fn resolve_thunk_at(program: &ProgramDB, entry: &Address, body: &AddressSet, monitor: &dyn TaskMonitor) -> bool {
+    let thunked = match get_thunked_addr(program, entry, true) {
+        None => return false,
+        Some(ThunkTarget::Address(a)) if a == *entry => return false,
+        Some(ThunkTarget::Address(a)) => Some(a),
+        Some(ThunkTarget::Unknown) => None,
+    };
+    CreateThunkFunctionCmd::new(entry.clone(), Some(body.clone()), thunked, &[]).apply(program, monitor)
+}
+
+/// Port of `getFunctionBody(Program, Address)`: [`get_function_body`] following into other
+/// functions, with no monitor.
+pub fn get_function_body_including_functions(program: &ProgramDB, entry: &Address) -> AddressSet {
+    get_function_body(program, entry, true, &DummyMonitor)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::Arc as StdArc;
-    use std::sync::Mutex;
-
-    use crate::framework::model::DomainObject;
-    use crate::program::database::function::OverlappingFunctionException;
-    use crate::program::model::address::{
-        Address, AddressSet, AddressSetView, AddressSpace, AddressSpaceType,
-    };
-    use crate::program::model::data::data_type::DataType;
-    use crate::program::model::lang::prototype_model::PrototypeModel;
-    use crate::program::model::listing::function::{
-        FunctionEditError, FunctionUpdateType, SetFunctionNameError,
-    };
-    use crate::program::model::listing::{
-        CreateFunctionError, FunctionManager, FunctionSignature, FunctionTag, Parameter, Variable,
-    };
-    use crate::program::model::symbol::{ExternalLocation, Namespace, SourceType};
-    use crate::program::seam_stubs::{StackFrame, VariableFilter};
-    use crate::program::model::listing::variable_storage::VariableStorage;
-    use crate::util::exception::InvalidInputException;
-    use crate::util::task::DummyMonitor;
-
-    fn addr(offset: i64) -> Address {
-        let space = AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 1);
-        Address::new(space, offset)
-    }
-
-    #[allow(dead_code)]
-    struct MockFunction {
-        entry_point: Address,
-        name_value: String,
-    }
-
-    impl Namespace for MockFunction {
-        fn get_symbol(&self) -> StdArc<dyn crate::program::model::symbol::Symbol> {
-            unimplemented!()
-        }
-        fn get_parent_namespace(&self) -> Option<StdArc<dyn Namespace>> {
-            None
-        }
-    }
-
-    impl Function for MockFunction {
-        fn get_name(&self) -> String {
-            self.name_value.clone()
-        }
-        fn set_name(&mut self, name: &str, _source: SourceType) -> Result<(), SetFunctionNameError> {
-            self.name_value = name.to_string();
-            Ok(())
-        }
-        fn set_call_fixup(&mut self, _name: Option<&str>) {}
-        fn get_call_fixup(&self) -> Option<String> {
-            None
-        }
-        fn get_program(&self) -> StdArc<dyn Program> {
-            unimplemented!()
-        }
-        fn get_comment(&self) -> Option<String> {
-            None
-        }
-        fn get_comment_as_array(&self) -> Vec<String> {
-            vec![]
-        }
-        fn set_comment(&mut self, _comment: Option<&str>) {}
-        fn get_repeatable_comment(&self) -> Option<String> {
-            None
-        }
-        fn get_repeatable_comment_as_array(&self) -> Vec<String> {
-            vec![]
-        }
-        fn set_repeatable_comment(&mut self, _comment: Option<&str>) {}
-        fn get_entry_point(&self) -> Address {
-            self.entry_point.clone()
-        }
-        fn get_return_type(&self) -> Option<Box<dyn DataType>> {
-            None
-        }
-        fn set_return_type(
-            &mut self,
-            _data_type: Box<dyn DataType>,
-            _source: SourceType,
-        ) -> Result<(), InvalidInputException> {
-            Ok(())
-        }
-        fn get_return(&self) -> Box<dyn Parameter> {
-            unimplemented!()
-        }
-        fn set_return(
-            &mut self,
-            _data_type: Box<dyn DataType>,
-            _storage: Box<dyn VariableStorage>,
-            _source: SourceType,
-        ) -> Result<(), InvalidInputException> {
-            Ok(())
-        }
-        fn get_signature_formal(&self, _formal_signature: bool) -> Box<dyn FunctionSignature> {
-            unimplemented!()
-        }
-        fn get_prototype_string(
-            &self,
-            _formal_signature: bool,
-            _include_calling_convention: bool,
-        ) -> String {
-            String::new()
-        }
-        fn get_signature_source(&self) -> SourceType {
-            SourceType::UserDefined
-        }
-        fn set_signature_source(&mut self, _signature_source: SourceType) {}
-        fn get_stack_frame(&self) -> Box<dyn StackFrame> {
-            unimplemented!()
-        }
-        fn get_stack_purge_size(&self) -> i32 {
-            0
-        }
-        fn get_tags(&self) -> Vec<Box<dyn FunctionTag>> {
-            vec![]
-        }
-        fn add_tag(&mut self, _name: &str) -> bool {
-            true
-        }
-        fn remove_tag(&mut self, _name: &str) {}
-        fn set_stack_purge_size(&mut self, _purge_size: i32) {}
-        fn is_stack_purge_size_valid(&self) -> bool {
-            true
-        }
-        #[allow(deprecated)]
-        fn add_parameter(
-            &mut self,
-            _var: Box<dyn Variable>,
-            _source: SourceType,
-        ) -> Result<Box<dyn Parameter>, FunctionEditError> {
-            unimplemented!()
-        }
-        #[allow(deprecated)]
-        fn insert_parameter(
-            &mut self,
-            _ordinal: i32,
-            _var: Box<dyn Variable>,
-            _source: SourceType,
-        ) -> Result<Box<dyn Parameter>, FunctionEditError> {
-            unimplemented!()
-        }
-        fn replace_parameters(
-            &mut self,
-            _params: Vec<Box<dyn Variable>>,
-            _update_type: FunctionUpdateType,
-            _force: bool,
-            _source: SourceType,
-        ) -> Result<(), FunctionEditError> {
-            Ok(())
-        }
-        fn update_function(
-            &mut self,
-            _calling_convention: Option<&str>,
-            _return_value: Option<Box<dyn Variable>>,
-            _new_params: Vec<Box<dyn Variable>>,
-            _update_type: FunctionUpdateType,
-            _force: bool,
-            _source: SourceType,
-        ) -> Result<(), FunctionEditError> {
-            Ok(())
-        }
-        fn get_parameter(&self, _ordinal: i32) -> Option<Box<dyn Parameter>> {
-            None
-        }
-        #[allow(deprecated)]
-        fn remove_parameter(&mut self, _ordinal: i32) {}
-        #[allow(deprecated)]
-        fn move_parameter(
-            &mut self,
-            _from_ordinal: i32,
-            _to_ordinal: i32,
-        ) -> Result<Box<dyn Parameter>, InvalidInputException> {
-            unimplemented!()
-        }
-        fn get_parameter_count(&self) -> i32 {
-            0
-        }
-        fn get_auto_parameter_count(&self) -> i32 {
-            0
-        }
-        fn get_parameters(&self) -> Vec<Box<dyn Parameter>> {
-            vec![]
-        }
-        fn get_parameters_filtered(
-            &self,
-            _filter: Option<&dyn VariableFilter>,
-        ) -> Vec<Box<dyn Parameter>> {
-            vec![]
-        }
-        fn get_local_variables(&self) -> Vec<Box<dyn Variable>> {
-            vec![]
-        }
-        fn get_local_variables_filtered(
-            &self,
-            _filter: Option<&dyn VariableFilter>,
-        ) -> Vec<Box<dyn Variable>> {
-            vec![]
-        }
-        fn get_variables_filtered(
-            &self,
-            _filter: Option<&dyn VariableFilter>,
-        ) -> Vec<Box<dyn Variable>> {
-            vec![]
-        }
-        fn get_all_variables(&self) -> Vec<Box<dyn Variable>> {
-            vec![]
-        }
-        fn add_local_variable(
-            &mut self,
-            _var: Box<dyn Variable>,
-            _source: SourceType,
-        ) -> Result<Box<dyn Variable>, FunctionEditError> {
-            unimplemented!()
-        }
-        fn remove_variable(&mut self, _var: &dyn Variable) {}
-        fn set_body(
-            &mut self,
-            _new_body: &dyn AddressSetView,
-        ) -> Result<(), OverlappingFunctionException> {
-            Ok(())
-        }
-        fn has_var_args(&self) -> bool {
-            false
-        }
-        fn set_var_args(&mut self, _has_var_args: bool) {}
-        fn is_inline(&self) -> bool {
-            false
-        }
-        fn set_inline(&mut self, _is_inline: bool) {}
-        fn has_no_return(&self) -> bool {
-            false
-        }
-        fn set_no_return(&mut self, _has_no_return: bool) {}
-        fn has_custom_variable_storage(&self) -> bool {
-            false
-        }
-        fn set_custom_variable_storage(&mut self, _has_custom_variable_storage: bool) {}
-        fn get_calling_convention(&self) -> Option<Arc<PrototypeModel>> {
-            None
-        }
-        fn get_calling_convention_name(&self) -> String {
-            "unknown".to_string()
-        }
-        fn set_calling_convention(&mut self, _name: &str) -> Result<(), InvalidInputException> {
-            Ok(())
-        }
-        fn is_thunk(&self) -> bool {
-            false
-        }
-        fn get_thunked_function(&self, _recursive: bool) -> Option<StdArc<dyn Function>> {
-            None
-        }
-        fn get_function_thunk_addresses(&self, _recursive: bool) -> Option<Vec<Address>> {
-            None
-        }
-        fn set_thunked_function(
-            &mut self,
-            _thunked_function: Option<StdArc<dyn Function>>,
-        ) -> Result<(), String> {
-            Ok(())
-        }
-        fn is_external(&self) -> bool {
-            false
-        }
-        fn get_external_location(&self) -> Option<Box<dyn ExternalLocation>> {
-            None
-        }
-        fn get_calling_functions(&self, _monitor: &dyn TaskMonitor) -> Vec<StdArc<dyn Function>> {
-            vec![]
-        }
-        fn get_called_functions(&self, _monitor: &dyn TaskMonitor) -> Vec<StdArc<dyn Function>> {
-            vec![]
-        }
-        fn promote_local_user_labels_to_global(&mut self) {}
-        fn is_deleted(&self) -> bool {
-            false
-        }
-    }
-
-    /// Minimal [`FunctionManager`] backing the smoke test: real, mutable function storage so
-    /// [`CreateFunctionCmd::apply_to`] can be exercised against `create_function`/`get_function_at`
-    /// like the real Java `createFunction` private helper does.
-    struct MockFunctionManager {
-        functions: Mutex<Vec<StdArc<dyn Function>>>,
-    }
-
-    impl crate::program::database::manager_db::ManagerDB for MockFunctionManager {
-        fn invalidate_cache(&mut self, _all: bool) -> std::io::Result<()> {
-            Ok(())
-        }
-        fn delete_address_range(&mut self, _start: &Address, _end: &Address) -> std::io::Result<()> {
-            Ok(())
-        }
-        fn move_address_range(
-            &mut self,
-            _from: &Address,
-            _to: &Address,
-            _length: u64,
-        ) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl FunctionManager for MockFunctionManager {
-        fn get_program(&self) -> StdArc<dyn Program> {
-            unimplemented!()
-        }
-        fn get_calling_convention_names(&self) -> Vec<String> {
-            vec![]
-        }
-        fn get_default_calling_convention(&self) -> Option<Arc<PrototypeModel>> {
-            None
-        }
-        fn get_calling_convention(&self, _name: &str) -> Option<Arc<PrototypeModel>> {
-            None
-        }
-        fn create_function(
-            &mut self,
-            name: Option<&str>,
-            entry_point: Address,
-            _body: &dyn AddressSetView,
-            _source: SourceType,
-        ) -> Result<StdArc<dyn Function>, CreateFunctionError> {
-            let mut functions = self.functions.lock().unwrap();
-            if functions.iter().any(|f| f.get_entry_point() == entry_point) {
-                return Err(CreateFunctionError::Overlapping(OverlappingFunctionException::new(
-                    format!("function already exists at {entry_point}"),
-                )));
-            }
-            let function: StdArc<dyn Function> = StdArc::new(MockFunction {
-                entry_point,
-                name_value: name.unwrap_or("FUN").to_string(),
-            });
-            functions.push(function.clone());
-            Ok(function)
-        }
-        fn create_function_in_namespace(
-            &mut self,
-            _name: Option<&str>,
-            _name_space: StdArc<dyn crate::program::model::symbol::Namespace>,
-            _entry_point: Address,
-            _body: &dyn AddressSetView,
-            _source: SourceType,
-        ) -> Result<StdArc<dyn Function>, CreateFunctionError> {
-            unimplemented!()
-        }
-        fn create_thunk_function(
-            &mut self,
-            _name: Option<&str>,
-            _name_space: StdArc<dyn crate::program::model::symbol::Namespace>,
-            _entry_point: Address,
-            _body: &dyn AddressSetView,
-            _thunked_function: StdArc<dyn Function>,
-            _source: SourceType,
-        ) -> Result<StdArc<dyn Function>, OverlappingFunctionException> {
-            unimplemented!()
-        }
-        fn get_function_count(&self) -> usize {
-            self.functions.lock().unwrap().len()
-        }
-        fn remove_function(&mut self, _entry_point: &Address) -> bool {
-            false
-        }
-        fn get_function_at(&self, entry_point: &Address) -> Option<StdArc<dyn Function>> {
-            self.functions
-                .lock()
-                .unwrap()
-                .iter()
-                .find(|f| f.get_entry_point() == *entry_point)
-                .cloned()
-        }
-        fn get_referenced_function(&self, _address: &Address) -> Option<StdArc<dyn Function>> {
-            None
-        }
-        fn get_function_containing(&self, _addr: &Address) -> Option<StdArc<dyn Function>> {
-            None
-        }
-        fn get_functions(&self, _forward: bool) -> Box<dyn crate::program::model::listing::FunctionIterator> {
-            crate::program::model::listing::function_iterator::empty()
-        }
-        fn get_functions_from(
-            &self,
-            _start: &Address,
-            _forward: bool,
-        ) -> Box<dyn crate::program::model::listing::FunctionIterator> {
-            crate::program::model::listing::function_iterator::empty()
-        }
-        fn get_functions_in(
-            &self,
-            _asv: &dyn AddressSetView,
-            _forward: bool,
-        ) -> Box<dyn crate::program::model::listing::FunctionIterator> {
-            crate::program::model::listing::function_iterator::empty()
-        }
-        fn get_functions_no_stubs(
-            &self,
-            _forward: bool,
-        ) -> Box<dyn crate::program::model::listing::FunctionIterator> {
-            crate::program::model::listing::function_iterator::empty()
-        }
-        fn get_functions_no_stubs_from(
-            &self,
-            _start: &Address,
-            _forward: bool,
-        ) -> Box<dyn crate::program::model::listing::FunctionIterator> {
-            crate::program::model::listing::function_iterator::empty()
-        }
-        fn get_functions_no_stubs_in(
-            &self,
-            _asv: &dyn AddressSetView,
-            _forward: bool,
-        ) -> Box<dyn crate::program::model::listing::FunctionIterator> {
-            crate::program::model::listing::function_iterator::empty()
-        }
-        fn get_external_functions(&self) -> Box<dyn crate::program::model::listing::FunctionIterator> {
-            crate::program::model::listing::function_iterator::empty()
-        }
-        fn is_in_function(&self, _addr: &Address) -> bool {
-            false
-        }
-        fn get_functions_overlapping(
-            &self,
-            _set: &dyn AddressSetView,
-        ) -> Box<dyn crate::program::model::listing::FunctionIterator> {
-            crate::program::model::listing::function_iterator::empty()
-        }
-        fn get_referenced_variable(
-            &self,
-            _instr_addr: &Address,
-            _storage_addr: &Address,
-            _size: i32,
-            _is_read: bool,
-        ) -> Option<Box<dyn Variable>> {
-            None
-        }
-        fn get_function(&self, _key: i64) -> Option<StdArc<dyn Function>> {
-            None
-        }
-        fn get_function_tag_manager(
-            &self,
-        ) -> StdArc<dyn crate::program::model::listing::FunctionTagManager> {
-            unimplemented!()
-        }
-    }
-
-    struct MockProgram {
-        function_manager: crate::program::model::listing::ManagerCell<MockFunctionManager>,
-    }
-
-    impl DomainObject for MockProgram {
-        fn is_changed(&self) -> bool {
-            false
-        }
-    }
-
-    impl Program for MockProgram {
-        fn get_name(&self) -> String {
-            "mock_program".to_string()
-        }
-        fn get_language_id(&self) -> String {
-            "x86:LE:32:default".to_string()
-        }
-        fn get_function_manager(&self) -> Option<crate::program::model::listing::ManagerGuard<'_, dyn FunctionManager>> {
-        Some(crate::program::model::listing::ManagerGuard::lock(&self.function_manager))
-    }
-    }
-
-    /// Simplified [`CreateFunctionCmd`] backing the smoke test. Its `apply_to` mirrors the
-    /// non-thunk, no-existing-function branch of the real Java `applyTo`/`createFunction`: look up
-    /// (or create) the function at `entry` via the program's [`FunctionManager`], and remember it
-    /// (or a failure message) for later retrieval -- proving the trait is usable behind
-    /// `Box<dyn CreateFunctionCmd>` and that its accessors reflect real dispatched state, not just
-    /// trivially-true defaults.
-    struct SimpleCreateFunctionCmd {
-        entry: Address,
-        created: Option<StdArc<dyn Function>>,
-        msg: Option<String>,
-    }
-
-    impl CreateFunctionCmd for SimpleCreateFunctionCmd {
-        fn apply_to(&mut self, program: &mut dyn Program, _monitor: &dyn TaskMonitor) -> bool {
-            let Some(mut function_manager) = program.get_function_manager() else {
-                self.msg = Some("no function manager".to_string());
-                return false;
-            };
-            if let Some(existing) = function_manager.get_function_at(&self.entry) {
-                self.created = Some(existing);
-                return true;
-            }
-            let body = AddressSet::new();
-            match function_manager.create_function(
-                None,
-                self.entry.clone(),
-                &body as &dyn AddressSetView,
-                SourceType::Default,
-            ) {
-                Ok(func) => {
-                    self.created = Some(func);
-                    true
-                }
-                Err(e) => {
-                    self.msg = Some(e.to_string());
-                    false
-                }
-            }
-        }
-
-        fn get_function(&self) -> Option<StdArc<dyn Function>> {
-            self.created.clone()
-        }
-
-        fn status_msg(&self) -> Option<String> {
-            self.msg.clone()
-        }
-    }
-
-    #[test]
-    fn defaults_mirror_freshly_constructed_java_state() {
-        struct Bare;
-        impl CreateFunctionCmd for Bare {
-            fn apply_to(&mut self, _program: &mut dyn Program, _monitor: &dyn TaskMonitor) -> bool {
-                false
-            }
-        }
-
-        let bare = Bare;
-        assert!(bare.get_function().is_none());
-        assert!(bare.status_msg().is_none());
-        assert_eq!(bare.name(), "Create Function");
-    }
-
-    #[test]
-    fn create_function_cmd_creates_function_and_reports_it_via_trait_object() {
-        let entry = addr(0x1000);
-        let mut program = MockProgram {
-            function_manager: crate::program::model::listing::ManagerCell::new(MockFunctionManager { functions: Mutex::new(Vec::new()) }),
-        };
-        let mut cmd: Box<dyn CreateFunctionCmd> = Box::new(SimpleCreateFunctionCmd {
-            entry: entry.clone(),
-            created: None,
-            msg: None,
-        });
-        let monitor = DummyMonitor;
-
-        assert!(cmd.get_function().is_none());
-
-        assert!(cmd.apply_to(&mut program, &monitor));
-        let created = cmd.get_function().expect("function was created");
-        assert_eq!(created.get_entry_point(), entry);
-        assert!(cmd.status_msg().is_none());
-        assert_eq!(cmd.name(), "Create Function");
-
-        // Applying again finds the now-existing function (mirrors
-        // `CreateFunctionCmd.handleExistingFunction` returning true without re-creating it).
-        assert!(cmd.apply_to(&mut program, &monitor));
-        assert_eq!(cmd.get_function().unwrap().get_entry_point(), entry);
-    }
-
-    #[test]
-    fn create_function_cmd_reports_status_msg_when_function_manager_missing() {
-        struct BareProgram;
-        impl DomainObject for BareProgram {
-            fn is_changed(&self) -> bool {
-                false
-            }
-        }
-        impl Program for BareProgram {
-            fn get_name(&self) -> String {
-                "bare".to_string()
-            }
-            fn get_language_id(&self) -> String {
-                "x86:LE:32:default".to_string()
-            }
-        }
-
-        let mut program = BareProgram;
-        let mut cmd: Box<dyn CreateFunctionCmd> = Box::new(SimpleCreateFunctionCmd {
-            entry: addr(0x2000),
-            created: None,
-            msg: None,
-        });
-        let monitor = DummyMonitor;
-
-        assert!(!cmd.apply_to(&mut program, &monitor));
-        assert_eq!(cmd.status_msg(), Some("no function manager".to_string()));
-        assert!(cmd.get_function().is_none());
-    }
-}
+mod tests;

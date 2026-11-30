@@ -45,7 +45,7 @@
 //! duplicate-name retry loops). The already-ported [`Function`](crate::program::model::listing::Function)
 //! trait covers those setters, but `FunctionManager::create_function` returns a shared
 //! `Arc<dyn Function>` with no established pattern yet in this crate for mutating a trait object
-//! behind that `Arc` (see [`CreateFunctionCmd::apply_to`](crate::app::cmd::function::create_function_cmd::CreateFunctionCmd::apply_to)
+//! behind that `Arc` (see [`CreateFunctionCmd::apply`](crate::app::cmd::function::create_function_cmd::CreateFunctionCmd::apply)
 //! for the same situation and the same resolution). A concrete implementor -- which owns its
 //! `FunctionDB` implementation directly, not through a shared `Arc` -- can provide this precisely.
 //!

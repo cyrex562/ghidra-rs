@@ -166,6 +166,28 @@ impl FunctionStore {
         }
     }
 
+    /// `getFunctionsOverlapping`: the functions whose body shares an address with `set`, each
+    /// once, in the order of the lowest address they share with it.
+    pub fn functions_overlapping(&self, set: &dyn AddressSetView) -> Vec<FunctionId> {
+        let mut found: Vec<(Address, FunctionId)> = Vec::new();
+        let mut ranges = set.address_ranges();
+        while let Some(range) = ranges.next() {
+            let (min, max) = (range.min_address(), range.max_address());
+            for (existing_min, (existing_max, owner)) in self.ranges.range(..=max).rev() {
+                if existing_max < min {
+                    break;
+                }
+                let first_shared = existing_min.clone().max(min.clone());
+                match found.iter_mut().find(|(_, id)| id == owner) {
+                    Some(slot) => slot.0 = slot.0.clone().min(first_shared),
+                    None => found.push((first_shared, *owner)),
+                }
+            }
+        }
+        found.sort();
+        found.into_iter().map(|(_, id)| id).collect()
+    }
+
     /// `getFunctions(true)`: every function in entry-point order; `.rev()` is
     /// `getFunctions(false)`.
     pub fn functions(&self) -> impl DoubleEndedIterator<Item = &FunctionRecord> + '_ {
