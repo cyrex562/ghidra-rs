@@ -14,6 +14,7 @@ use super::abstract_weak_value_map::AbstractWeakValueMap;
 /// ```
 /// use std::sync::Arc;
 /// # use ghidra_rs::util::WeakValueHashMap;
+/// # use ghidra_rs::util::datastruct::AbstractWeakValueMap;
 /// let mut map: WeakValueHashMap<String, i32> = WeakValueHashMap::new();
 /// let value = Arc::new(42);
 /// map.put("key".to_string(), value.clone());

@@ -7,7 +7,7 @@ use crate::app::util::bin::binary_reader::BinaryReader;
 /// Mirrors the `OMFDirHeader` Java class in
 /// `ghidra.app.util.bin.format.pe.debug`.
 ///
-/// ```
+/// ```c
 /// typedef struct OMFDirHeader {
 ///     unsigned short cbDirHeader; // length of this structure
 ///     unsigned short cbDirEntry;  // number of bytes in each directory entry

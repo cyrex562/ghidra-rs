@@ -448,7 +448,6 @@ mod tests {
         assert_eq!(st, vec![UiEvent::Status("a".into()), UiEvent::Status("a".into()), UiEvent::Status("b".into())]);
     }
 
-    #[cfg(unix)]
     fn prompt_ids(q: &UiEventQueue) -> Vec<u64> {
         q.drain()
             .into_iter()
@@ -515,6 +514,7 @@ mod tests {
         assert_eq!(q.drain(), vec![UiEvent::Status("Invalid address: zz".into())]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn waker_signals_once_per_drain_cycle() {
         use std::io::Read;
