@@ -43,13 +43,13 @@ fn toy() -> Arc<SleighLanguage> {
     decode_tests::language()
 }
 
-/// x86-64 from the Ghidra distribution, or `None` (the test then passes vacuously).
+/// x86-64 from the Ghidra distribution, or `None` (the test then reports SKIPPED and passes).
 fn x86() -> Option<Arc<SleighLanguage>> {
-    use crate::app::plugin::processors::sleigh::sleigh_language_provider::tests::ghidra_dist;
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
     use crate::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use crate::program::model::lang::LanguageID;
     use crate::program::util::default_language_service::DefaultLanguageService;
-    let dist = ghidra_dist()?;
+    let dist = require_ghidra_distribution("block_model_tests")?;
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
     Some(service.get_sleigh_language(&LanguageID::new("x86:LE:64:default").unwrap()).unwrap())
 }

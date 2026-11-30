@@ -686,13 +686,13 @@ mod phase2 {
     /// `/bin/ls` is absent.
     #[test]
     fn bin_ls_symbols_and_entry_via_language_service() {
-        use crate::app::plugin::processors::sleigh::sleigh_language_provider::tests::ghidra_dist;
+        use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
         use crate::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
         use crate::app::util::opinion::elf_loader::ElfLoader;
         use crate::program::model::lang::LanguageID;
         use crate::program::util::default_language_service::DefaultLanguageService;
 
-        let Some(dist) = ghidra_dist() else {
+        let Some(dist) = require_ghidra_distribution("bin_ls_symbols_and_entry_via_language_service") else {
             return;
         };
         let Ok(bytes) = std::fs::read("/bin/ls") else {
@@ -750,5 +750,58 @@ mod phase2 {
         }
         let entries = entry_points(program.as_ref());
         assert!(entries.contains(&entry), "entry {entry:#x} not in {entries:x?}");
+    }
+
+    /// The checked-in `funcs-O0` fixture (`tests/fixtures/elf`) through the language service: the
+    /// compiler's function symbols are labels in the program at the addresses `readelf -s` gives
+    /// them, `printf`/`exit`/`__libc_start_main` are external imports, and the ELF entry
+    /// (`readelf -h`: 0x401070) is a registered entry point.
+    #[test]
+    fn funcs_o0_symbols_and_entry_via_language_service() {
+        use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
+        use crate::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
+        use crate::app::util::opinion::elf_loader::ElfLoader;
+        use crate::program::model::lang::LanguageID;
+        use crate::program::util::default_language_service::DefaultLanguageService;
+
+        let Some(dist) = require_ghidra_distribution("funcs_o0_symbols_and_entry_via_language_service") else {
+            return;
+        };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/elf/funcs-O0");
+        let bytes = std::fs::read(&path).unwrap();
+        let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+        let language = service.get_sleigh_language(&LanguageID::new("x86:LE:64:default").unwrap()).unwrap();
+        let program: Arc<dyn Program> = Arc::new(ProgramDB::new("funcs-O0".into(), language).unwrap());
+        let log = Arc::new(MessageLog::new());
+        ElfLoader::new().load(provider(bytes), &program, &image_base_option("400000"), &log, &DummyMonitor).unwrap();
+
+        let all = symbols(program.as_ref());
+        // readelf -sW funcs-O0: defined FUNC symbols (address, name)
+        for (addr, name) in [
+            (0x401156, "leaf_add"),
+            (0x401171, "fact"),
+            (0x4011a0, "triple"),
+            (0x4011b6, "apply"),
+            (0x4011d6, "classify"),
+            (0x401263, "die"),
+            (0x401295, "main"),
+            (0x401070, "_start"),
+        ] {
+            assert!(all.iter().any(|s| s.name == name && s.addr == addr), "no {name} at {addr:#x}: {log}");
+        }
+        let external = program
+            .get_memory()
+            .unwrap()
+            .get_block_handles()
+            .into_iter()
+            .find(|b| b.read().unwrap().get_name() == EXTERNAL_BLOCK_NAME)
+            .expect("EXTERNAL block");
+        let external = external.read().unwrap();
+        for import in ["printf", "exit", "__libc_start_main"] {
+            let sym = all.iter().find(|s| s.name == import).unwrap_or_else(|| panic!("no {import}: {log}"));
+            assert!(external.contains(&program.get_image_base().unwrap().space().address(sym.addr)), "{import} at {:#x}", sym.addr);
+        }
+        let entries = entry_points(program.as_ref());
+        assert!(entries.contains(&0x401070), "entry not in {entries:x?}");
     }
 }

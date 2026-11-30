@@ -1,6 +1,13 @@
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
+
+/// How often a thread blocked in [`ProtobufSocket::recv`] re-checks whether the socket was
+/// closed. `TcpStream::shutdown` wakes a blocked reader on Unix but not on Windows (Winsock
+/// leaves the pending `recv` waiting until the peer closes), so `recv` polls instead.
+const CLOSE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// A framed socket for sending and receiving length-prefixed protobuf messages.
 ///
@@ -21,6 +28,7 @@ pub struct ProtobufSocket<T: Send> {
     stream: TcpStream,
     send_lock: Mutex<()>,
     recv_lock: Mutex<()>,
+    closed: AtomicBool,
     encoder: Box<dyn Fn(&T) -> Vec<u8> + Send + Sync>,
     decoder: Box<dyn Fn(&[u8]) -> io::Result<T> + Send + Sync>,
 }
@@ -38,10 +46,14 @@ impl<T: Send + 'static> ProtobufSocket<T> {
         encoder: impl Fn(&T) -> Vec<u8> + Send + Sync + 'static,
         decoder: impl Fn(&[u8]) -> io::Result<T> + Send + Sync + 'static,
     ) -> Self {
+        // Best effort: without a timeout a blocked `recv` is only woken by `close` where the
+        // platform's `shutdown` interrupts pending reads.
+        let _ = stream.set_read_timeout(Some(CLOSE_POLL_INTERVAL));
         Self {
             stream,
             send_lock: Mutex::new(()),
             recv_lock: Mutex::new(()),
+            closed: AtomicBool::new(false),
             encoder: Box::new(encoder),
             decoder: Box::new(decoder),
         }
@@ -75,21 +87,52 @@ impl<T: Send + 'static> ProtobufSocket<T> {
     /// Returns `io::Error` if reading from the socket fails or if decoding fails.
     pub fn recv(&self) -> io::Result<T> {
         let _guard = self.recv_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut stream = &self.stream;
         let mut len_buf = [0u8; 4];
-        stream.read_exact(&mut len_buf)?;
+        self.read_full(&mut len_buf)?;
         let len = u32::from_be_bytes(len_buf) as usize;
         let mut buf = vec![0u8; len];
-        stream.read_exact(&mut buf)?;
+        self.read_full(&mut buf)?;
         (self.decoder)(&buf)
+    }
+
+    /// `read_exact` that keeps waiting across read timeouts until the socket is closed.
+    fn read_full(&self, buf: &mut [u8]) -> io::Result<()> {
+        let mut stream = &self.stream;
+        let mut filled = 0;
+        while filled < buf.len() {
+            match stream.read(&mut buf[filled..]) {
+                Ok(0) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "failed to fill whole buffer",
+                    ))
+                }
+                Ok(n) => filled += n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e)
+                    if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) =>
+                {
+                    if self.closed.load(Ordering::Acquire) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::ConnectionAborted,
+                            "ProtobufSocket closed",
+                        ));
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
     }
 
     /// Closes the socket connection.
     ///
     /// Catches any errors during closure and logs them; does not propagate
-    /// the error, matching the Java behavior. Shutting down both directions also wakes a thread
-    /// blocked in [`recv`](Self::recv), which then fails with an I/O error.
+    /// the error, matching the Java behavior. Closing also wakes a thread blocked in
+    /// [`recv`](Self::recv) (on Unix via `shutdown`, everywhere via the poll interval), which
+    /// then fails with an I/O error.
     pub fn close(&self) {
+        self.closed.store(true, Ordering::Release);
         if self.stream.shutdown(std::net::Shutdown::Both).is_err() {
             crate::util::msg::Msg::error("ProtobufSocket", &"Unable to close ProtobufSocket");
         }
@@ -159,6 +202,30 @@ mod tests {
 
         let length_header = server.join().unwrap();
         assert_eq!(length_header, 4u32);
+    }
+
+    #[test]
+    fn close_wakes_a_thread_blocked_in_recv() {
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let stream = TcpStream::connect(addr).unwrap();
+        // The peer stays connected and silent, so only `close` can end the blocked read.
+        let (_peer, _) = listener.accept().unwrap();
+        let socket = Arc::new(ProtobufSocket::new(stream, identity_encoder, identity_decoder));
+
+        let reader = {
+            let socket = Arc::clone(&socket);
+            thread::spawn(move || socket.recv())
+        };
+        thread::sleep(Duration::from_millis(200));
+        let closed_at = Instant::now();
+        socket.close();
+        let result = reader.join().unwrap();
+        assert!(result.is_err());
+        assert!(closed_at.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

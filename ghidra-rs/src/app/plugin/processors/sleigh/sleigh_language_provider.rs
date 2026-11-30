@@ -78,6 +78,52 @@ pub fn language_lock_timeout() -> Duration {
 /// [`SleighLanguageProvider::from_environment`].
 pub const GHIDRA_DIST_ENV: &str = "GHIDRA_RS_GHIDRA_DIST";
 
+/// A directory is a Ghidra installation when it holds `Ghidra/Processors`.
+fn is_ghidra_installation(dir: &Path) -> bool {
+    dir.join("Ghidra/Processors").is_dir()
+}
+
+/// The numeric components of a `ghidra_<version>_PUBLIC` directory name (`ghidra_12.1.2_PUBLIC`
+/// -> `[12, 1, 2]`), or `None` when the name does not have that shape.
+fn distribution_version(dir_name: &str) -> Option<Vec<u64>> {
+    let version = dir_name.strip_prefix("ghidra_")?.strip_suffix("_PUBLIC")?;
+    version.split('.').map(|part| part.parse::<u64>().ok()).collect()
+}
+
+/// The Ghidra distribution that backs the compiled languages (`.sla` files): the installation
+/// named by `$GHIDRA_RS_GHIDRA_DIST` ([`GHIDRA_DIST_ENV`]) when that is set, else the newest
+/// `ghidra_<version>_PUBLIC` directory under the workspace's (git-ignored) `tools/ghidra-dist`
+/// (fetched by `scripts/fixtures/setup_ghidra.sh`), else `None`. A candidate only counts when it
+/// holds `Ghidra/Processors`; versions compare numerically, so 12.10 is newer than 12.2.
+pub fn ghidra_distribution() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os(GHIDRA_DIST_ENV).map(PathBuf::from) {
+        return is_ghidra_installation(&dir).then_some(dir);
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/ghidra-dist");
+    std::fs::read_dir(root)
+        .ok()?
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let version = distribution_version(&entry.file_name().to_string_lossy())?;
+            let path = entry.path();
+            is_ghidra_installation(&path).then_some((version, path))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, path)| path)
+}
+
+/// [`ghidra_distribution`] for a test that needs it: when none is installed, prints a
+/// `SKIPPED <test>` line to stderr (so the skip is visible in the test log) and returns `None`.
+pub fn require_ghidra_distribution(test: &str) -> Option<PathBuf> {
+    let dist = ghidra_distribution();
+    if dist.is_none() {
+        eprintln!(
+            "SKIPPED {test}: no Ghidra distribution (set {GHIDRA_DIST_ENV} or run scripts/fixtures/setup_ghidra.sh)"
+        );
+    }
+    dist
+}
+
 /// The load state of one language. Port of the private `LanguageRec`.
 struct LanguageState {
     /// `lang`: the loaded language, once loaded.
@@ -580,13 +626,14 @@ pub(crate) mod tests {
     use super::*;
     use crate::util::task::DummyMonitor;
 
-    /// The local Ghidra 12.1.2 distribution (`$GHIDRA_RS_GHIDRA_DIST`, else the gitignored
-    /// `tools/ghidra-dist/ghidra_12.1.2_PUBLIC`), if present.
-    pub(crate) fn ghidra_dist() -> Option<PathBuf> {
-        let dir = std::env::var_os(GHIDRA_DIST_ENV).map(PathBuf::from).unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/ghidra-dist/ghidra_12.1.2_PUBLIC")
-        });
-        dir.join("Ghidra/Processors").is_dir().then_some(dir)
+    #[test]
+    fn distribution_versions_compare_numerically() {
+        assert_eq!(distribution_version("ghidra_12.1.2_PUBLIC"), Some(vec![12, 1, 2]));
+        assert_eq!(distribution_version("ghidra_12.2_PUBLIC"), Some(vec![12, 2]));
+        assert_eq!(distribution_version("ghidra_12.2_PUBLIC_20260101"), None);
+        assert_eq!(distribution_version("notghidra"), None);
+        assert!(distribution_version("ghidra_12.10_PUBLIC") > distribution_version("ghidra_12.2_PUBLIC"));
+        assert!(distribution_version("ghidra_12.2_PUBLIC") > distribution_version("ghidra_12.1.2_PUBLIC"));
     }
 
     const LDEFS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -786,7 +833,7 @@ pub(crate) mod tests {
 
     #[test]
     fn ghidra_distribution_languages_are_described_and_x86_64_loads_once() {
-        let Some(dist) = ghidra_dist() else {
+        let Some(dist) = require_ghidra_distribution("ghidra_distribution_languages_are_described_and_x86_64_loads_once") else {
             return;
         };
         let provider = SleighLanguageProvider::from_ghidra_installation(&dist);

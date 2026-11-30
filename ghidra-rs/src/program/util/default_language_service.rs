@@ -562,7 +562,7 @@ mod tests {
     /// distribution or an x86-64 `/bin/ls` is absent.
     #[test]
     fn x86_64_from_the_service_creates_a_program_db_that_loads_bin_ls() {
-        use crate::app::plugin::processors::sleigh::sleigh_language_provider::tests::ghidra_dist;
+        use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
         use crate::app::seam_stubs::new_string;
         use crate::app::util::opinion::elf_loader::ElfLoader;
         use crate::app::util::opinion::elf_loader_options_factory::IMAGE_BASE_OPTION_NAME;
@@ -570,7 +570,7 @@ mod tests {
         use crate::program::database::program_db::ProgramDB;
         use crate::program::model::listing::Program;
 
-        let Some(dist) = ghidra_dist() else {
+        let Some(dist) = require_ghidra_distribution("x86_64_from_the_service_creates_a_program_db_that_loads_bin_ls") else {
             return;
         };
         let Ok(bytes) = std::fs::read("/bin/ls") else {
@@ -615,8 +615,8 @@ mod tests {
     /// language.
     #[test]
     fn aarch64_from_the_service() {
-        use crate::app::plugin::processors::sleigh::sleigh_language_provider::tests::ghidra_dist;
-        let Some(dist) = ghidra_dist() else {
+        use crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
+        let Some(dist) = require_ghidra_distribution("aarch64_from_the_service") else {
             return;
         };
         let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
