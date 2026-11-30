@@ -394,6 +394,19 @@ impl Program for ProgramDB {
         Some(ManagerGuard::write(&*self.references))
     }
 
+    /// Drains what the listing store recorded (takes its write lock for the call).
+    fn take_analysis_changes(&self) -> crate::program::model::listing::AnalysisChanges {
+        self.listing.write().unwrap_or_else(|p| p.into_inner()).take_changes()
+    }
+
+    fn get_num_instructions(&self) -> i64 {
+        self.listing.read().unwrap_or_else(|p| p.into_inner()).num_instructions() as i64
+    }
+
+    fn get_num_defined_data(&self) -> i64 {
+        self.listing.read().unwrap_or_else(|p| p.into_inner()).num_defined_data() as i64
+    }
+
     /// Answers from the listing store (takes its read lock for the call).
     fn has_defined_data_at(&self, addr: &Address) -> bool {
         self.listing.read().unwrap_or_else(|p| p.into_inner()).defined_data_at(addr).is_some()

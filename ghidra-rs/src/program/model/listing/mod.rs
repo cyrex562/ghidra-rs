@@ -1,4 +1,5 @@
 pub mod address_change_set;
+pub mod analysis_changes;
 pub mod auto_parameter_impl;
 pub mod auto_parameter_type;
 pub mod bookmark;
@@ -75,6 +76,7 @@ pub mod variable_storage;
 pub mod variable_utilities;
 
 pub use address_change_set::AddressChangeSet;
+pub use analysis_changes::AnalysisChanges;
 pub use auto_parameter_type::AutoParameterType;
 pub use bookmark::Bookmark;
 pub use bookmark_comparator::BookmarkComparator;

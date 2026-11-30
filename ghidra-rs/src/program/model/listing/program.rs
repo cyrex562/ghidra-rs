@@ -6,7 +6,7 @@ use crate::program::model::data::data_type_manager::DataTypeManager;
 use crate::program::model::lang::compiler_spec::CompilerSpec;
 use crate::program::model::lang::{CompilerSpecID, RegisterRef};
 use crate::program::model::listing::{
-    BookmarkManager, FunctionManager, Listing, ManagerGuard, ProgramContext,
+    AnalysisChanges, BookmarkManager, FunctionManager, Listing, ManagerGuard, ProgramContext,
 };
 use crate::program::model::mem::Memory;
 use crate::program::model::reloc::relocation_table::RelocationTable;
@@ -349,6 +349,35 @@ pub trait Program: DomainObject + Send + Sync {
     /// genuine preferred-root-namespace setting should override this.
     fn get_preferred_root_namespace_category_path(&self) -> CategoryPath {
         ROOT.clone()
+    }
+
+    /// Drain the changes auto-analysis reacts to (see [`AnalysisChanges`]): what the program's
+    /// stores recorded since the last call.
+    ///
+    /// Grown (defaulted, so existing implementors keep compiling) for
+    /// [`AutoAnalysisManager`](crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager),
+    /// which replaces Java's `DomainObjectListener` with this explicit drain. A program with no
+    /// recording stores reports no changes.
+    fn take_analysis_changes(&self) -> AnalysisChanges {
+        AnalysisChanges::new()
+    }
+
+    /// The number of instructions: `getListing().getNumInstructions()`, for programs that
+    /// answer without a full [`Listing`]. Grown (defaulted) for `reAnalyzeAll`.
+    fn get_num_instructions(&self) -> i64 {
+        self.get_listing().map_or(0, |listing| listing.get_num_instructions())
+    }
+
+    /// The number of defined data: `getListing().getNumDefinedData()`, for programs that answer
+    /// without a full [`Listing`]. Grown (defaulted) for `reAnalyzeAll`.
+    fn get_num_defined_data(&self) -> i64 {
+        self.get_listing().map_or(0, |listing| listing.get_num_defined_data())
+    }
+
+    /// Whether the program has any function: `getFunctionManager().getFunctions(true).hasNext()`.
+    /// Grown (defaulted) for `reAnalyzeAll`; a program with no function storage has none.
+    fn has_functions(&self) -> bool {
+        false
     }
 
     /// Get the program context (register value ranges keyed by address) associated with this
