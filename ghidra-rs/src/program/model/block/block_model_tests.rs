@@ -406,3 +406,117 @@ fn a_computed_jump_through_a_pointer_table_flows_to_the_pointed_code() {
     let no_pointers = FollowFlow::new(&program, range(&program, 0x403000, 0x403000), &[RefType::Indirection]);
     assert!(!no_pointers.flow_address_set(&DummyMonitor).contains(&at(&program, 0x403007)));
 }
+
+/// Two subroutines, `a` at 0x1000 (calls `b`) and `b` at 0x1010:
+/// ```text
+/// 0x1000: mov r1, 0x2a    (a call reference to 0x1010 is added here)
+/// 0x1002: ret
+/// 0x1010: ret
+/// ```
+fn two_subroutines() -> ProgramDB {
+    let mut code = vec![0x11, 0x2a, 0x31, 0x00];
+    code.resize(0x10, 0);
+    code.extend([0x31, 0x00]);
+    let program = program_with(toy(), 0x1000, &code, &[0x1000, 0x1010]);
+    program
+        .get_reference_store()
+        .write()
+        .unwrap()
+        .add_memory_reference(at(&program, 0x1000), at(&program, 0x1010), RefType::UnconditionalCall, SourceType::Analysis, -1)
+        .unwrap();
+    program
+}
+
+fn span(block: &CodeBlockImpl) -> (i64, i64) {
+    (block.min_address().offset(), block.max_address().offset())
+}
+
+#[test]
+fn a_subroutine_gathers_the_blocks_joined_by_jumps_and_fall_throughs() {
+    use crate::program::model::block::MultEntModel;
+    let program = program_with(toy(), 0x1000, &TOY_FLOWS, &[0x1000]);
+    let model = MultEntModel::new(&program);
+    assert_eq!((model.name(), model.allows_block_overlap(), model.externals_included()), ("Multiple Entry", false, false));
+    // the branch, jump and join are one subroutine, whichever address finds it
+    let sub = model.first_code_block_containing(&at(&program, 0x1005), &DummyMonitor).unwrap().unwrap();
+    assert_eq!(span(&sub), (0x1000, 0x1009));
+    assert_eq!(sub.start_addresses(), [at(&program, 0x1000)]);
+    assert_eq!(model.code_blocks_containing(&at(&program, 0x1008), &DummyMonitor).unwrap(), vec![sub.clone()]);
+    assert_eq!(model.code_block_at(&at(&program, 0x1000), &DummyMonitor).unwrap(), Some(sub.clone()));
+    // an address that is not an entry point has no block *at* it
+    assert_eq!(model.code_block_at(&at(&program, 0x1006), &DummyMonitor).unwrap(), None);
+    // no instruction, no subroutine
+    assert_eq!(model.first_code_block_containing(&at(&program, 0x1fff), &DummyMonitor).unwrap(), None);
+    assert_eq!(model.code_blocks(&DummyMonitor).unwrap(), vec![sub.clone()]);
+    // unlabelled: named for its address; the flow is the generic one
+    assert_eq!(model.block_name(&sub), "SOURCE_SUBram:0x1000");
+    assert_eq!(model.flow_type(&sub), RefType::Flow);
+    assert_eq!(model.address_set(&sub), *sub.body());
+    assert!(model.sources(&sub, &DummyMonitor).unwrap().is_empty());
+    assert!(model.destinations(&sub, &DummyMonitor).unwrap().is_empty());
+}
+
+#[test]
+fn a_call_separates_subroutines_and_makes_the_callee_an_entry() {
+    use crate::program::model::block::MultEntModel;
+    let program = two_subroutines();
+    let model = MultEntModel::new(&program);
+    let spans: Vec<_> = model.code_blocks(&DummyMonitor).unwrap().iter().map(span).collect();
+    assert_eq!(spans, vec![(0x1000, 0x1003), (0x1010, 0x1011)]);
+
+    let a = model.code_block_at(&at(&program, 0x1000), &DummyMonitor).unwrap().unwrap();
+    let b = model.code_block_at(&at(&program, 0x1010), &DummyMonitor).unwrap().unwrap();
+    // `a` has no sources: its first block is the entry; `b` is called
+    assert_eq!(a.start_addresses(), [at(&program, 0x1000)]);
+    assert_eq!(b.start_addresses(), [at(&program, 0x1010)]);
+    assert_eq!(model.code_block_at(&at(&program, 0x1002), &DummyMonitor).unwrap(), None);
+
+    let out = model.destinations(&a, &DummyMonitor).unwrap();
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].flow_type, RefType::UnconditionalCall);
+    assert_eq!((out[0].referent.clone(), out[0].reference.clone()), (at(&program, 0x1000), at(&program, 0x1010)));
+    assert_eq!(out[0].source_block.as_ref(), Some(&a));
+    assert_eq!(out[0].destination_block.as_ref(), Some(&b));
+    assert_eq!(out[0].destination_address(), &at(&program, 0x1010));
+
+    let into = model.sources(&b, &DummyMonitor).unwrap();
+    assert_eq!(into.len(), 1);
+    assert_eq!(into[0].flow_type, RefType::UnconditionalCall);
+    assert_eq!(into[0].source_block.as_ref(), Some(&a));
+    assert_eq!(into[0].source_address(), &at(&program, 0x1000));
+    assert!(model.sources(&a, &DummyMonitor).unwrap().is_empty());
+    assert!(model.destinations(&b, &DummyMonitor).unwrap().is_empty());
+
+    // overlapping a set returns each subroutine once, in address order
+    let set = range(&program, 0x1001, 0x1010);
+    let spans: Vec<_> = model.code_blocks_overlapping(&set, &DummyMonitor).unwrap().iter().map(span).collect();
+    assert_eq!(spans, vec![(0x1000, 0x1003), (0x1010, 0x1011)]);
+    let only_b = range(&program, 0x1008, 0x1010);
+    let spans: Vec<_> = model.code_blocks_overlapping(&only_b, &DummyMonitor).unwrap().iter().map(span).collect();
+    assert_eq!(spans, vec![(0x1010, 0x1011)]);
+    assert!(model.code_blocks_overlapping(&range(&program, 0x1004, 0x100f), &DummyMonitor).unwrap().is_empty());
+}
+
+#[test]
+fn a_subroutine_called_in_its_middle_has_several_entry_points() {
+    use crate::program::model::block::MultEntModel;
+    let program = two_subroutines();
+    // `b` also calls into the middle of `a`
+    program
+        .get_reference_store()
+        .write()
+        .unwrap()
+        .add_memory_reference(at(&program, 0x1010), at(&program, 0x1002), RefType::UnconditionalCall, SourceType::Analysis, -1)
+        .unwrap();
+    let model = MultEntModel::new(&program);
+    let a = model.first_code_block_containing(&at(&program, 0x1003), &DummyMonitor).unwrap().unwrap();
+    assert_eq!(span(&a), (0x1000, 0x1003));
+    assert_eq!(a.start_addresses(), [at(&program, 0x1000), at(&program, 0x1002)]);
+    // each entry point finds the same subroutine
+    assert_eq!(model.code_block_at(&at(&program, 0x1002), &DummyMonitor).unwrap(), Some(a.clone()));
+    assert_eq!(model.code_block_at(&at(&program, 0x1000), &DummyMonitor).unwrap(), Some(a.clone()));
+    // the only flow into it from outside is the call from the other subroutine
+    let mut into: Vec<_> = model.sources(&a, &DummyMonitor).unwrap().iter().map(|r| r.referent.offset()).collect();
+    into.sort();
+    assert_eq!(into, vec![0x1010]);
+}

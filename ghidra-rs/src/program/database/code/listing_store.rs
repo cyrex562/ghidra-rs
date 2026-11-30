@@ -55,7 +55,7 @@ use crate::docking::settings::settings::Settings;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::listing::AnalysisChanges;
 use crate::program::model::data::pointer_data_type;
-use crate::program::model::symbol::{RefType, SourceType};
+use crate::program::model::symbol::{RefType, RefTypeFactory, Reference, SourceType};
 
 /// Names an instruction in a [`ListingStore`]: the record key, assigned in creation order and
 /// never reused.
@@ -164,6 +164,67 @@ impl ListingStore {
         self.changes.record_code_added(&address, &end);
         self.add_references_for_instruction(id, memory);
         Ok(id)
+    }
+
+    /// Sets instruction `id`'s flow override. Port of `InstructionDB.setFlowOverride`: returns
+    /// `false`, changing nothing, when `flow` is the instruction's current override; otherwise
+    /// stores it and retypes the instruction's flow references that were of the same kind
+    /// (call, jump or terminator) as its flow type before the change. Each is retyped to
+    /// `RefTypeFactory.getDefaultMemoryRefType` under the new override, unless that is not a
+    /// flow type or the reference already has it; the retyped reference keeps its source and
+    /// primary flag. The instruction's address is recorded as changed code, as
+    /// `AutoAnalysisManager.handleOverrides` reports `FLOW_OVERRIDE_CHANGED` to `codeDefined`.
+    ///
+    /// Takes the reference store's write lock (listing before references).
+    ///
+    /// # Panics
+    /// As [`ListingStore::record`].
+    pub fn set_flow_override(&mut self, id: InstructionId, flow: FlowOverride, memory: &dyn Memory) -> bool {
+        if self.record(id).flow_override() == flow {
+            return false;
+        }
+        let address = self.record(id).address().clone();
+        let snapshot = self.snapshot(id, memory);
+        let original_flow_type = InstructionView::new(self.record(id), &snapshot).flow_type();
+        self.records.get_mut(&id).expect("record exists").record.set_flow_override(flow);
+
+        let view = InstructionView::new(self.record(id), &snapshot);
+        let same_flow_type = |reference_type: RefType| {
+            (original_flow_type.is_call() && reference_type.is_call())
+                || (original_flow_type.is_jump() && reference_type.is_jump())
+                || (original_flow_type.is_terminal() && reference_type.is_terminal())
+        };
+        let mut references = self.references.write().unwrap_or_else(|p| p.into_inner());
+        for reference in references.flow_references_from(&address) {
+            let old_type = reference.reference_type();
+            if !same_flow_type(old_type) {
+                continue;
+            }
+            let Some(new_type) =
+                RefTypeFactory::get_default_memory_ref_type(&view, reference.operand_index(), &reference.to_address(), memory)
+            else {
+                continue;
+            };
+            if !new_type.is_flow() || new_type == old_type {
+                continue;
+            }
+            references.delete(reference.id());
+            let Ok(added) = references.add_memory_reference(
+                reference.from_address(),
+                reference.to_address(),
+                new_type,
+                reference.source(),
+                reference.operand_index(),
+            ) else {
+                continue;
+            };
+            if reference.is_primary() {
+                references.set_primary(added.id(), true);
+            }
+        }
+        drop(references);
+        self.changes.record_code_added(&address, &address);
+        true
     }
 
     /// Lays down instruction `id`'s default references (`CodeManager.addReferencesForInstruction`).

@@ -29,7 +29,7 @@ pub use code_block_reference::CodeBlockReference;
 pub use code_block_reference_impl::CodeBlockReferenceImpl;
 pub use code_block_reference_iterator::CodeBlockReferenceIterator;
 pub use isolated_entry_sub_model::IsolatedEntrySubModel;
-pub use mult_ent_sub_model::MultEntSubModel;
+pub use mult_ent_sub_model::{MultEntModel, MultEntSubModel, SubroutineReference};
 pub use overlap_code_sub_model::OverlapCodeSubModel;
 pub use partition_code_sub_model::PartitionCodeSubModel;
 pub use code_block_impl::CodeBlockImpl;

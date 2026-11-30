@@ -5,12 +5,13 @@ use crate::program::model::data::data_type::DataType;
 use crate::program::util::CodeUnitInsertionException;
 use crate::program::database::map::AddressMapDB;
 use crate::program::database::mem::MemoryMapDB;
+use crate::program::database::bookmark::BookmarkStore;
 use crate::program::database::function::{FunctionError, FunctionId, FunctionStore};
 use crate::program::database::references::{ReferenceRecord, ReferenceStore};
 use crate::program::database::symbol::namespace_manager::NamespaceManagerDB;
 use crate::program::database::symbol::SymbolManagerDB;
 use crate::program::model::lang::sleigh::SleighLanguage;
-use crate::program::model::listing::{ManagerGuard, Program};
+use crate::program::model::listing::{FlowOverride, ManagerGuard, Program};
 use crate::program::model::address::factory::AddressFactory;
 use crate::program::model::address::{Address, AddressSetView};
 use crate::program::model::symbol::SourceType;
@@ -24,6 +25,18 @@ use crate::program::model::symbol::{ReferenceManager, SymbolTable};
 use crate::program::seam_stubs::CodeUnitFormatOptions;
 use std::io;
 use std::sync::{Arc, RwLock};
+
+/// There is no instruction at the address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoInstructionError(pub Address);
+
+impl std::fmt::Display for NoInstructionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "No instruction at address {}", self.0)
+    }
+}
+
+impl std::error::Error for NoInstructionError {}
 
 pub struct ProgramDB {
     db_handle: Arc<RwLock<DBHandle>>,
@@ -41,6 +54,8 @@ pub struct ProgramDB {
     /// The program's functions (Java's `FunctionManagerDB` store); their names live in the
     /// symbol manager.
     functions: Arc<RwLock<FunctionStore>>,
+    /// The program's bookmarks (Java's `BookmarkDBManager` store).
+    bookmarks: Arc<RwLock<BookmarkStore>>,
     /// The program's image base (Java keeps it in `AddressMapDB` and the program's stored
     /// options). A new program's image base is address 0 of the default space.
     image_base: RwLock<Address>,
@@ -95,6 +110,7 @@ impl ProgramDB {
             listing,
             references,
             functions: Arc::new(RwLock::new(FunctionStore::new())),
+            bookmarks: Arc::new(RwLock::new(BookmarkStore::new())),
             image_base: RwLock::new(image_base),
             compiler_spec_id: RwLock::new(None),
             executable_format: RwLock::new(String::new()),
@@ -161,6 +177,26 @@ impl ProgramDB {
     /// symbol table's (never the other way round).
     pub fn get_function_store(&self) -> Arc<RwLock<FunctionStore>> {
         self.functions.clone()
+    }
+
+    /// The program's bookmark store, shared. Independent of the other stores: it holds no lock
+    /// while another is taken.
+    pub fn get_bookmark_store(&self) -> Arc<RwLock<BookmarkStore>> {
+        self.bookmarks.clone()
+    }
+
+    /// `InstructionDB.setFlowOverride` for the instruction at `addr` (see
+    /// [`ListingStore::set_flow_override`]): returns `Ok(true)` when the override changed, and
+    /// retypes the instruction's flow references in the reference store. Lock order: listing,
+    /// then references.
+    ///
+    /// # Errors
+    /// [`NoInstructionError`] when there is no instruction at `addr`.
+    pub fn set_flow_override(&self, addr: &Address, flow: FlowOverride) -> Result<bool, NoInstructionError> {
+        let memory = MemoryMapDB::as_memory(&self.memory);
+        let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
+        let id = listing.instruction_at(addr).ok_or_else(|| NoInstructionError(addr.clone()))?;
+        Ok(listing.set_flow_override(id, flow, memory.as_ref()))
     }
 
     /// `FunctionManagerDB.createFunction` (see [`FunctionStore::create_function`]) with
