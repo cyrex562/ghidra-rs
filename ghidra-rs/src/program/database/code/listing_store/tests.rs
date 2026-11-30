@@ -400,3 +400,71 @@ fn clearing_removes_data_and_its_references() {
     f.create(0x1000).unwrap();
     f.create_data(0x3000, pointer32()).unwrap();
 }
+
+/// The flow reference of the instruction at `from` (the jump at 0x1004 has exactly one).
+fn only_flow_reference(f: &Fixture, from: i64) -> crate::program::database::references::ReferenceRecord {
+    let references = f.store.references();
+    let refs = references.read().unwrap().flow_references_from(&f.at(from));
+    assert_eq!(refs.len(), 1, "{refs:?}");
+    refs.into_iter().next().unwrap()
+}
+
+#[test]
+fn a_flow_override_retypes_the_flow_reference_and_reverting_restores_it() {
+    use crate::program::model::symbol::Reference;
+    let mut f = Fixture::new();
+    f.create(0x1004).unwrap(); // jmp 0x100b
+    let id = f.store.instruction_at(&f.at(0x1004)).unwrap();
+    let before = only_flow_reference(&f, 0x1004);
+    assert_eq!(before.reference_type(), RefType::UnconditionalJump);
+    assert!(before.is_primary());
+    assert_eq!(before.to_address(), f.at(0x100b));
+    let _ = f.store.take_changes();
+
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    // CALL: the jump becomes a call
+    assert!(f.store.set_flow_override(id, FlowOverride::Call, &*mem));
+    assert_eq!(f.store.record(id).flow_override(), FlowOverride::Call);
+    let call = only_flow_reference(&f, 0x1004);
+    assert_eq!(call.reference_type(), RefType::UnconditionalCall);
+    assert!(call.is_primary(), "the retyped reference keeps its primary flag");
+    assert_eq!((call.to_address(), call.operand_index(), call.source()), (before.to_address(), before.operand_index(), before.source()));
+    let changes = f.store.take_changes();
+    assert!(changes.code_added.contains(&f.at(0x1004)), "the instruction is reported to analysis");
+
+    // the same value is a no-op: nothing retyped or reported
+    assert!(!f.store.set_flow_override(id, FlowOverride::Call, &*mem));
+    assert!(f.store.take_changes().is_empty());
+
+    // CALL_RETURN: a call that does not return loses its fall-through
+    assert!(f.store.set_flow_override(id, FlowOverride::CallReturn, &*mem));
+    assert_eq!(only_flow_reference(&f, 0x1004).reference_type(), RefType::CallTerminator);
+
+    // reverting restores the jump
+    assert!(f.store.set_flow_override(id, FlowOverride::None, &*mem));
+    let restored = only_flow_reference(&f, 0x1004);
+    assert_eq!(restored.reference_type(), RefType::UnconditionalJump);
+    assert!(restored.is_primary());
+}
+
+#[test]
+fn a_flow_override_leaves_an_unchanged_flow_type_and_other_references_alone() {
+    let mut f = Fixture::new();
+    f.create(0x1004).unwrap();
+    let id = f.store.instruction_at(&f.at(0x1004)).unwrap();
+    // a user data reference from the instruction is not a flow reference
+    f.store
+        .references()
+        .write()
+        .unwrap()
+        .add_memory_reference(f.at(0x1004), f.at(0x1000), RefType::Data, SourceType::UserDefined, 1)
+        .unwrap();
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    // BRANCH on a jump changes nothing about its flow type
+    assert!(f.store.set_flow_override(id, FlowOverride::Branch, &*mem));
+    assert_eq!(only_flow_reference(&f, 0x1004).reference_type(), RefType::UnconditionalJump);
+    let refs = f.store.references().read().unwrap().references_from(&f.at(0x1004));
+    assert!(refs.iter().any(|r| r.reference_type() == RefType::Data && r.to_address() == f.at(0x1000)));
+}

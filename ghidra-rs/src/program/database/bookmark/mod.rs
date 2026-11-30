@@ -6,6 +6,7 @@ pub mod bookmark_db_adapter_v2;
 pub mod bookmark_db_adapter_v3;
 pub mod bookmark_db_manager;
 pub mod bookmark_manager_db;
+pub mod bookmark_store;
 pub mod bookmark_type_db;
 pub mod bookmark_type_db_adapter;
 pub mod bookmark_type_db_adapter_no_table;
@@ -27,6 +28,7 @@ pub use bookmark_db_adapter_v3::BookmarkDbAdapterV3;
 pub use bookmark_db_manager::BookmarkDBManager;
 pub use crate::program::seam_stubs::BookmarkManagerProgram;
 pub use bookmark_manager_db::BookmarkManagerDb;
+pub use bookmark_store::{BookmarkId, BookmarkRecord, BookmarkStore, BookmarkTypeInfo, InvalidBookmarkType};
 pub use bookmark_type_db::BookmarkTypeDb;
 pub use bookmark_type_db_adapter::{
     get_adapter as get_bookmark_type_adapter, BookmarkTypeDbAdapter, BOOKMARK_TYPE_TABLE_NAME,
