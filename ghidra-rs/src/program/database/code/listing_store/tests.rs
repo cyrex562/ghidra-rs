@@ -437,9 +437,11 @@ fn a_flow_override_retypes_the_flow_reference_and_reverting_restores_it() {
     assert!(!f.store.set_flow_override(id, FlowOverride::Call, &*mem));
     assert!(f.store.take_changes().is_empty());
 
-    // CALL_RETURN: a call that does not return loses its fall-through
+    // CALL_RETURN: the instruction becomes a call terminator (no fall-through), but Java's
+    // RefTypeFactory.getDefaultJumpOrCallFlowType maps any non-computed unconditional call flow
+    // to UNCONDITIONAL_CALL, so the reference itself stays a call.
     assert!(f.store.set_flow_override(id, FlowOverride::CallReturn, &*mem));
-    assert_eq!(only_flow_reference(&f, 0x1004).reference_type(), RefType::CallTerminator);
+    assert_eq!(only_flow_reference(&f, 0x1004).reference_type(), RefType::UnconditionalCall);
 
     // reverting restores the jump
     assert!(f.store.set_flow_override(id, FlowOverride::None, &*mem));
