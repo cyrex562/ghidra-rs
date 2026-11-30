@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#
+# Generates parity goldens for the ELF fixtures from stock Ghidra: after default auto-analysis,
+# exports the function list and call/jump references to
+#   ghidra-rs/tests/fixtures/elf/<name>.ghidra-functions.tsv
+#   ghidra-rs/tests/fixtures/elf/<name>.ghidra-calls.tsv
+# (format documented in ExportFunctions.java). The outputs are committed; rerunning with the same
+# Ghidra and fixtures reproduces them byte for byte, so the script is idempotent.
+#
+# Requires tools/ghidra-dist/ghidra_*_PUBLIC (scripts/fixtures/setup_ghidra.sh) and the JDK that
+# Ghidra release demands (12.2 needs JDK 25+: its jars are Java 25 bytecode and the launcher
+# refuses anything older). The newest tools/jdk/jdk-* is used if present, else JAVA_HOME / PATH.
+#
+#   scripts/fixtures/gen_golden.sh [fixture-name ...]
+#
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+install="$(find "$REPO/tools/ghidra-dist" -maxdepth 1 -type d -name 'ghidra_*_PUBLIC' 2>/dev/null | head -1 || true)"
+[ -n "$install" ] || { echo "no Ghidra install -- run scripts/fixtures/setup_ghidra.sh first."; exit 1; }
+
+jdk="$(find "$REPO/tools/jdk" -maxdepth 1 -type d -name 'jdk-*' 2>/dev/null | sort -V | tail -1 || true)"
+if [ -n "$jdk" ]; then
+  export JAVA_HOME="$jdk"
+  export PATH="$jdk/bin:$PATH"
+fi
+
+min_java="$(sed -n 's/^application.java.min=//p' "$install/Ghidra/application.properties" | tr -d '\r')"
+have_java="$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)"
+if [ -n "$min_java" ] && [ "${have_java:-0}" -lt "$min_java" ]; then
+  echo "$(basename "$install") needs JDK $min_java+, found ${have_java:-none}. Put one under tools/jdk/ or on JAVA_HOME."
+  exit 1
+fi
+
+FIX="$REPO/ghidra-rs/tests/fixtures/elf"
+names=("$@")
+[ ${#names[@]} -gt 0 ] || names=(funcs-O0 funcs-O2 funcs-O0-pie funcs-O0-stripped)
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Windows paths for the .bat launcher; plain paths elsewhere.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    conv() { cygpath -m "$1"; }
+    run() { cmd //c "$(cygpath -w "$install/support/analyzeHeadless.bat")" "$@"; }
+    ;;
+  *)
+    conv() { printf '%s' "$1"; }
+    run() { "$install/support/analyzeHeadless" "$@"; }
+    ;;
+esac
+
+for name in "${names[@]}"; do
+  echo "== $name"
+  proj="$work/proj-$name"
+  mkdir -p "$proj"
+  run "$(conv "$proj")" gen -import "$(conv "$FIX/$name")" \
+      -scriptPath "$(conv "$REPO/scripts/fixtures")" \
+      -postScript ExportFunctions.java "$(conv "$work/$name.f.tsv")" "$(conv "$work/$name.c.tsv")" \
+      -deleteProject > "$work/$name.log" 2>&1 \
+    || { tail -40 "$work/$name.log"; echo "analyzeHeadless failed for $name"; exit 1; }
+  [ -s "$work/$name.f.tsv" ] || { tail -40 "$work/$name.log"; echo "no output for $name"; exit 1; }
+  # Normalise line endings so goldens are identical across platforms.
+  tr -d '\r' < "$work/$name.f.tsv" > "$FIX/$name.ghidra-functions.tsv"
+  tr -d '\r' < "$work/$name.c.tsv" > "$FIX/$name.ghidra-calls.tsv"
+  echo "   functions: $(grep -vc '^#' "$FIX/$name.ghidra-functions.tsv")," \
+       "thunks: $(awk -F'\t' '!/^#/ && $3=="true"' "$FIX/$name.ghidra-functions.tsv" | wc -l)," \
+       "call/jump refs: $(grep -vc '^#' "$FIX/$name.ghidra-calls.tsv")"
+done

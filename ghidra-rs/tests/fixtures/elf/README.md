@@ -28,3 +28,20 @@ Built with `gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0` and GNU binutils in WSL (`Ubun
 
 `build.sh` also builds `funcs-aarch64-O0` when `aarch64-linux-gnu-gcc` is installed; it was not
 available when these were generated, so there is no AArch64 fixture yet.
+
+## Ghidra parity goldens
+
+`<name>.ghidra-functions.tsv` and `<name>.ghidra-calls.tsv` are what stock Ghidra reports for each
+ELF fixture after default auto-analysis: one row per function (`entry name is_thunk thunk_target
+no_return body`) and one row per call/jump reference (`from to type`). Both start with a
+`# ghidra <version> <program>` comment line. Addresses are Ghidra's `Address.toString()`
+lowercased -- unprefixed zero-padded hex like `00401136` -- while ghidra-rs prints `ram:0x401136`,
+so `app::plugin::core::analysis::parity` parses both sides to plain offsets before comparing.
+
+Regenerate (idempotent; needs `tools/ghidra-dist` from `scripts/fixtures/setup_ghidra.sh` and the
+JDK that Ghidra release requires -- 12.2 needs JDK 25+, an older JDK is refused by the script):
+
+    scripts/fixtures/gen_golden.sh [fixture-name ...]
+
+The export itself is `scripts/fixtures/ExportFunctions.java`, run as an `analyzeHeadless`
+post-script.
