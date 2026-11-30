@@ -372,8 +372,9 @@ mod tests {
         let _ = thunk;
 
         let ours = rows_from_store(&store, &symbols);
+        // a thunk reads its target's no-return flag (`Function.hasNoReturn`), as Ghidra exports it
         let golden = parse_functions_tsv(
-            "00401000\tmain\tfalse\t\ttrue\t00401000-0040100f\n00401030\tputs\ttrue\t00401000\tfalse\t00401030-00401035\n",
+            "00401000\tmain\tfalse\t\ttrue\t00401000-0040100f\n00401030\tputs\ttrue\t00401000\ttrue\t00401030-00401035\n",
         )
         .unwrap();
         assert_eq!(diff_functions(&golden, &ours), FunctionDiff::default());
