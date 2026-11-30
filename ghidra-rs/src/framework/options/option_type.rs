@@ -856,13 +856,16 @@ mod tests {
         assert_eq!(p, Path::new("rel/x.txt"));
         let abs = to_str(OptionType::FileType, OptionValue::File(p));
         assert!(Path::new(&abs).is_absolute());
-        assert!(abs.ends_with("rel/x.txt"));
+        assert!(Path::new(&abs).ends_with(Path::new("rel").join("x.txt")));
+        // Java's `File.getAbsolutePath()`: "/a/b" is already absolute on Unix, but on Windows it
+        // is drive-relative and gains the current drive.
+        let expected = std::path::absolute("/a/b").unwrap().to_string_lossy().into_owned();
         assert_eq!(
             to_str(
                 OptionType::FileType,
                 OptionValue::File(PathBuf::from("/a/b"))
             ),
-            "/a/b"
+            expected
         );
         assert!(matches!(
             OptionType::FileType.convert_object_to_string(Some(&OptionValue::Int(1))),

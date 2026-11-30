@@ -16,6 +16,7 @@ use super::abstract_weak_value_navigable_map::AbstractWeakValueNavigableMap;
 /// ```
 /// use std::sync::Arc;
 /// # use ghidra_rs::util::WeakValueTreeMap;
+/// # use ghidra_rs::util::datastruct::AbstractWeakValueMap;
 /// let mut map: WeakValueTreeMap<i32, String> = WeakValueTreeMap::new();
 /// let value = Arc::new("hello".to_string());
 /// map.put(1, value.clone());

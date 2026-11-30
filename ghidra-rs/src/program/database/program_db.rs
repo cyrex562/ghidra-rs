@@ -5,13 +5,15 @@ use crate::program::model::data::data_type::DataType;
 use crate::program::util::CodeUnitInsertionException;
 use crate::program::database::map::AddressMapDB;
 use crate::program::database::mem::MemoryMapDB;
+use crate::program::database::function::{FunctionError, FunctionId, FunctionStore};
 use crate::program::database::references::{ReferenceRecord, ReferenceStore};
 use crate::program::database::symbol::namespace_manager::NamespaceManagerDB;
 use crate::program::database::symbol::SymbolManagerDB;
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::listing::{ManagerGuard, Program};
 use crate::program::model::address::factory::AddressFactory;
-use crate::program::model::address::Address;
+use crate::program::model::address::{Address, AddressSetView};
+use crate::program::model::symbol::SourceType;
 use crate::program::model::mem::Memory;
 use crate::program::database::symbol::DynamicSymbolSource;
 use crate::program::database::symbol::dynamic_symbol::{DataLabelPrefix, DynamicDataLabel};
@@ -36,6 +38,9 @@ pub struct ProgramDB {
     /// The program's references (Java's `ReferenceDBManager` store), shared with the listing,
     /// which maintains its instructions' default references in it.
     references: Arc<RwLock<ReferenceStore>>,
+    /// The program's functions (Java's `FunctionManagerDB` store); their names live in the
+    /// symbol manager.
+    functions: Arc<RwLock<FunctionStore>>,
     /// The program's image base (Java keeps it in `AddressMapDB` and the program's stored
     /// options). A new program's image base is address 0 of the default space.
     image_base: RwLock<Address>,
@@ -84,6 +89,7 @@ impl ProgramDB {
         Ok(Self {
             listing,
             references,
+            functions: Arc::new(RwLock::new(FunctionStore::new())),
             image_base: RwLock::new(image_base),
             db_handle,
             name,
@@ -118,6 +124,70 @@ impl ProgramDB {
     /// one (creating or clearing instructions takes the listing lock, then this one).
     pub fn get_reference_store(&self) -> Arc<RwLock<ReferenceStore>> {
         self.references.clone()
+    }
+
+    /// The program's function store, shared: lock it for reading to query functions, for writing
+    /// to change them. Operations that create, rename or remove a function also change its
+    /// symbol: use [`ProgramDB::create_function`] and friends, or take this lock before the
+    /// symbol table's (never the other way round).
+    pub fn get_function_store(&self) -> Arc<RwLock<FunctionStore>> {
+        self.functions.clone()
+    }
+
+    /// `FunctionManagerDB.createFunction` (see [`FunctionStore::create_function`]) with
+    /// the check that needs the listing: "Function entryPoint may not be created on defined
+    /// data". Takes the listing read lock (released), then the function and symbol write locks.
+    ///
+    /// # Errors
+    /// As [`FunctionStore::create_function`], and [`FunctionError::IllegalArgument`] for defined
+    /// data at `entry`.
+    pub fn create_function(
+        &self,
+        name: &str,
+        entry: &Address,
+        body: &dyn AddressSetView,
+        source: SourceType,
+    ) -> Result<FunctionId, FunctionError> {
+        self.check_entry_not_data(entry)?;
+        let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
+        let mut symbols = self.symbol_mgr.write().unwrap_or_else(|p| p.into_inner());
+        functions.create_function(name, entry, body, source, &mut symbols)
+    }
+
+    /// `FunctionManagerDB.createThunkFunction` (see [`FunctionStore::create_thunk_function`]),
+    /// with the same defined-data check and locking as [`ProgramDB::create_function`].
+    ///
+    /// # Errors
+    /// As [`FunctionStore::create_thunk_function`] and [`ProgramDB::create_function`].
+    pub fn create_thunk_function(
+        &self,
+        name: &str,
+        entry: &Address,
+        body: &dyn AddressSetView,
+        thunked: FunctionId,
+        source: SourceType,
+    ) -> Result<FunctionId, FunctionError> {
+        self.check_entry_not_data(entry)?;
+        let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
+        let mut symbols = self.symbol_mgr.write().unwrap_or_else(|p| p.into_inner());
+        functions.create_thunk_function(name, entry, body, thunked, source, &mut symbols)
+    }
+
+    /// `FunctionManagerDB.removeFunction` (see [`FunctionStore::remove_function`]). Takes the
+    /// function and symbol write locks.
+    pub fn remove_function(&self, entry: &Address) -> bool {
+        let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
+        let mut symbols = self.symbol_mgr.write().unwrap_or_else(|p| p.into_inner());
+        functions.remove_function(entry, &mut symbols)
+    }
+
+    fn check_entry_not_data(&self, entry: &Address) -> Result<(), FunctionError> {
+        if self.defined_data_at(entry).is_some() {
+            return Err(FunctionError::IllegalArgument(
+                "Function entryPoint may not be created on defined data".to_string(),
+            ));
+        }
+        Ok(())
     }
 
     /// The references from `from`, in the order added (see

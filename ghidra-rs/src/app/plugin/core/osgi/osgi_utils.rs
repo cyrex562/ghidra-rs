@@ -573,7 +573,8 @@ mod tests {
 
     #[test]
     fn get_classpath_elements_splits_and_normalizes() {
-        let elements = OSGiUtils::get_classpath_elements("/a/b:/a/./c:/a/b/../d");
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        let elements = OSGiUtils::get_classpath_elements(&format!("/a/b{sep}/a/./c{sep}/a/b/../d"));
         assert_eq!(
             elements,
             vec![PathBuf::from("/a/b"), PathBuf::from("/a/c"), PathBuf::from("/a/d")]
@@ -582,7 +583,8 @@ mod tests {
 
     #[test]
     fn get_classpath_elements_skips_empty_entries() {
-        let elements = OSGiUtils::get_classpath_elements("/a/b::/a/c:");
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        let elements = OSGiUtils::get_classpath_elements(&format!("/a/b{sep}{sep}/a/c{sep}"));
         assert_eq!(elements, vec![PathBuf::from("/a/b"), PathBuf::from("/a/c")]);
     }
 

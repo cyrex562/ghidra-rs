@@ -1,15 +1,22 @@
+pub mod basic_block_model;
 pub mod code_block;
+pub mod code_block_impl;
 pub mod code_block_iterator;
 pub mod code_block_model;
 pub mod code_block_reference;
 pub mod code_block_reference_impl;
 pub mod code_block_reference_iterator;
+pub(crate) mod flow_view;
+pub mod follow_flow;
 pub mod graph;
 pub mod isolated_entry_sub_model;
 pub mod mult_ent_sub_model;
 pub mod overlap_code_sub_model;
 pub mod partition_code_sub_model;
+pub mod simple_block_iterator;
 pub mod simple_block_model;
+pub mod simple_dest_reference_iterator;
+pub mod simple_source_reference_iterator;
 pub mod single_ent_sub_iterator;
 pub mod subroutine_block_model;
 pub mod subroutine_dest_reference_iterator;
@@ -25,8 +32,14 @@ pub use isolated_entry_sub_model::IsolatedEntrySubModel;
 pub use mult_ent_sub_model::MultEntSubModel;
 pub use overlap_code_sub_model::OverlapCodeSubModel;
 pub use partition_code_sub_model::PartitionCodeSubModel;
-pub use simple_block_model::SimpleBlockModel;
+pub use code_block_impl::CodeBlockImpl;
+pub use follow_flow::FollowFlow;
+pub use simple_block_iterator::SimpleBlockIterator;
+pub use simple_block_model::{BlockModelKind, BlockReference, SimpleBlockModel};
 pub use single_ent_sub_iterator::SingleEntSubIterator;
 pub use subroutine_block_model::SubroutineBlockModel;
 pub use subroutine_dest_reference_iterator::{get_num_destinations, SubroutineDestReferenceIterator};
 pub use subroutine_source_reference_iterator::{get_num_sources, SubroutineSourceReferenceIterator};
+
+#[cfg(test)]
+mod block_model_tests;

@@ -1,0 +1,489 @@
+//! The program's function store: the concrete half of Java's `FunctionManagerDB` that holds the
+//! functions of a `ProgramDB`, on an arena of [`FunctionRecord`]s named by `Copy` [`FunctionId`]s
+//! (assigned in creation order, never reused), indexed by entry point and by body range.
+//!
+//! A function's name lives in its `SymbolType::Function` symbol in the [`SymbolManagerDB`], as in
+//! Java (`FunctionDB.getName` reads `getSymbol().getName()`): the store-level operations that
+//! create, rename or remove a function take the symbol manager and keep the two in step. A
+//! function with a DEFAULT-source symbol is named `FUN_<addr>`; a DEFAULT thunk is named after
+//! the function it thunks (see [`FunctionStore::function_name`]).
+//!
+//! # What of `FunctionManagerDB` is here
+//!
+//! `createFunction` / `createThunkFunction` with their argument checks and messages, the
+//! DEFAULT-name rules (a blank name, the default name, or a thunk named as its target), body
+//! overlap detection (`OverlappingFunctionException`), `removeFunction` (`doRemoveFunction` and
+//! `FunctionSymbol.delete`: the symbol is removed, a non-DEFAULT name survives as a label),
+//! `setFunctionBody`, `setThunkedFunction`, `getFunctionAt`, `getFunctionContaining`,
+//! `getFunctions` in both directions (from the start or from an address), and
+//! `getFunctionCount`.
+//!
+//! # Deliberate differences from Java
+//!
+//! * Removing a function also removes **every** thunk of it (Java's `doRemoveFunction` removes
+//!   only the first and leaves the others' records pointing at the gone key; an arena ID must
+//!   not dangle).
+//! * Overlap is checked against the other functions' bodies in this store. Java checks the
+//!   namespace manager's whole address map, which here has no function bodies painted into it.
+//! * "Function entryPoint may not be created on defined data" needs the listing, which the
+//!   store does not own; `ProgramDB::create_function` makes that check.
+//!
+//! Not here yet: parameters, locals, stack frame, tags, call fixups, external functions,
+//! non-global namespaces, removal of variable references and function-scoped labels when a body
+//! shrinks, and the change events Java fires through the program.
+
+use std::collections::BTreeMap;
+
+use crate::program::database::function::overlapping_function_exception::OverlappingFunctionException;
+use crate::program::database::symbol::{OverlappingNamespaceException, SymbolManagerDB};
+use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
+use crate::program::model::symbol::{SetSymbolNameError, SourceType, SymbolTable};
+use crate::util::exception::InvalidInputException;
+
+/// Names a function in a [`FunctionStore`]: assigned in creation order and never reused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FunctionId(u64);
+
+/// One stored function. It is a value: the store hands out references into its arena, and a copy
+/// taken before a change does not see the change (re-query by [`FunctionRecord::id`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionRecord {
+    id: FunctionId,
+    entry: Address,
+    body: AddressSet,
+    thunk_target: Option<FunctionId>,
+    no_return: bool,
+    inline: bool,
+    calling_convention: Option<String>,
+    symbol_id: i64,
+}
+
+impl FunctionRecord {
+    /// The record's key in its store.
+    pub fn id(&self) -> FunctionId {
+        self.id
+    }
+
+    /// The entry point (`Function.getEntryPoint`).
+    pub fn entry(&self) -> &Address {
+        &self.entry
+    }
+
+    /// The body (`Function.getBody`); it contains the entry point.
+    pub fn body(&self) -> &AddressSet {
+        &self.body
+    }
+
+    /// The function this one thunks (`getThunkedFunction(false)`), if it is a thunk.
+    pub fn thunk_target(&self) -> Option<FunctionId> {
+        self.thunk_target
+    }
+
+    /// `Function.isThunk`.
+    pub fn is_thunk(&self) -> bool {
+        self.thunk_target.is_some()
+    }
+
+    /// `Function.hasNoReturn`.
+    pub fn is_no_return(&self) -> bool {
+        self.no_return
+    }
+
+    /// `Function.isInline`.
+    pub fn is_inline(&self) -> bool {
+        self.inline
+    }
+
+    /// The name of the function's calling convention, if one is set
+    /// (`Function.getCallingConventionName` without the default convention fallback).
+    pub fn calling_convention(&self) -> Option<&str> {
+        self.calling_convention.as_deref()
+    }
+
+    /// The ID of the function's `SymbolType::Function` symbol in the symbol manager.
+    pub fn symbol_id(&self) -> i64 {
+        self.symbol_id
+    }
+}
+
+/// Why a function could not be created or changed.
+#[derive(thiserror::Error, Debug)]
+pub enum FunctionError {
+    /// Java's `IllegalArgumentException`s, with Java's messages.
+    #[error("{0}")]
+    IllegalArgument(String),
+    /// `OverlappingFunctionException`.
+    #[error(transparent)]
+    Overlap(#[from] OverlappingFunctionException),
+    /// `InvalidInputException` from the symbol layer (an invalid name, a function already at the
+    /// entry point).
+    #[error(transparent)]
+    InvalidInput(#[from] InvalidInputException),
+}
+
+fn illegal(msg: &str) -> FunctionError {
+    FunctionError::IllegalArgument(msg.to_string())
+}
+
+/// The program's functions.
+#[derive(Debug, Default)]
+pub struct FunctionStore {
+    next_id: u64,
+    records: BTreeMap<FunctionId, FunctionRecord>,
+    by_entry: BTreeMap<Address, FunctionId>,
+    /// Each body range by its minimum address: `(maximum, owner)`. Ranges never overlap.
+    ranges: BTreeMap<Address, (Address, FunctionId)>,
+}
+
+impl FunctionStore {
+    /// An empty store.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `getFunctionCount`.
+    pub fn function_count(&self) -> usize {
+        self.records.len()
+    }
+
+    /// The function with this ID, if it has not been removed.
+    pub fn function(&self, id: FunctionId) -> Option<&FunctionRecord> {
+        self.records.get(&id)
+    }
+
+    /// `getFunctionAt`: the function whose entry point is `entry`.
+    pub fn function_at(&self, entry: &Address) -> Option<&FunctionRecord> {
+        self.by_entry.get(entry).and_then(|id| self.records.get(id))
+    }
+
+    /// `getFunctionContaining`: the function whose body contains `addr`.
+    pub fn function_containing(&self, addr: &Address) -> Option<&FunctionRecord> {
+        let (_, (max, id)) = self.ranges.range(..=addr).next_back()?;
+        if max >= addr {
+            self.records.get(id)
+        } else {
+            None
+        }
+    }
+
+    /// `getFunctions(true)`: every function in entry-point order; `.rev()` is
+    /// `getFunctions(false)`.
+    pub fn functions(&self) -> impl DoubleEndedIterator<Item = &FunctionRecord> + '_ {
+        self.by_entry.values().map(|id| &self.records[id])
+    }
+
+    /// `getFunctions(start, true)`: the functions whose entry point is at or after `start`, in
+    /// entry-point order.
+    pub fn functions_at_or_after<'a>(
+        &'a self,
+        start: &Address,
+    ) -> impl DoubleEndedIterator<Item = &'a FunctionRecord> + 'a {
+        self.by_entry.range(start..).map(|(_, id)| &self.records[id])
+    }
+
+    /// `getFunctions(start, false)`: the functions whose entry point is at or before `start`,
+    /// from the nearest down.
+    pub fn functions_at_or_before<'a>(
+        &'a self,
+        start: &Address,
+    ) -> impl DoubleEndedIterator<Item = &'a FunctionRecord> + 'a {
+        self.by_entry.range(..=start).rev().map(|(_, id)| &self.records[id])
+    }
+
+    /// `FunctionManagerDB.createFunction(name, entryPoint, body, source)` in the global
+    /// namespace, with its function symbol made in `symbols`.
+    ///
+    /// A blank `name`, or the default name `FUN_<addr>`, makes the function DEFAULT-named
+    /// whatever `source` says. The new function symbol takes over the symbol at `entry` as
+    /// `createMemoryFunctionSymbol` does, so a DEFAULT function adopts the label already there.
+    ///
+    /// # Errors
+    /// [`FunctionError::IllegalArgument`] for a non-memory entry point ("Function entryPoint must
+    /// be a memory address"), a body without it ("Function body must contain the entrypoint"),
+    /// a body over 0x7fffffff addresses, or one spanning address spaces ("Function body must
+    /// contain single address space only"); [`FunctionError::Overlap`] when the body overlaps
+    /// another function's ("Unable to create function at .. due to overlap with another
+    /// namespace"); [`FunctionError::InvalidInput`] for an invalid name.
+    pub fn create_function(
+        &mut self,
+        name: &str,
+        entry: &Address,
+        body: &dyn AddressSetView,
+        source: SourceType,
+        symbols: &mut SymbolManagerDB,
+    ) -> Result<FunctionId, FunctionError> {
+        self.create(name, entry, body, None, source, symbols)
+    }
+
+    /// `FunctionManagerDB.createThunkFunction`: as [`FunctionStore::create_function`], for a
+    /// function that thunks `thunked`. A thunk named as its target takes a DEFAULT name (and so
+    /// reads `thunk_` + the target's default name, or the target's name).
+    ///
+    /// # Errors
+    /// As [`FunctionStore::create_function`], and [`FunctionError::IllegalArgument`]
+    /// "thunkedFunction not found within program" when `thunked` is not in the store.
+    pub fn create_thunk_function(
+        &mut self,
+        name: &str,
+        entry: &Address,
+        body: &dyn AddressSetView,
+        thunked: FunctionId,
+        source: SourceType,
+        symbols: &mut SymbolManagerDB,
+    ) -> Result<FunctionId, FunctionError> {
+        self.create(name, entry, body, Some(thunked), source, symbols)
+    }
+
+    fn create(
+        &mut self,
+        name: &str,
+        entry: &Address,
+        body: &dyn AddressSetView,
+        thunked: Option<FunctionId>,
+        mut source: SourceType,
+        symbols: &mut SymbolManagerDB,
+    ) -> Result<FunctionId, FunctionError> {
+        if !entry.is_memory_address() {
+            return Err(illegal("Function entryPoint must be a memory address"));
+        }
+        if !body.contains(entry) {
+            return Err(illegal("Function body must contain the entrypoint"));
+        }
+        Self::check_body(body)?;
+        if self.first_overlap(body, None).is_some() {
+            // Java: `new OverlappingFunctionException(entryPoint)` for a create
+            return Err(OverlappingFunctionException::from_entry_point(entry.clone()).into());
+        }
+
+        let mut name = name;
+        if name.trim().is_empty() || name == SymbolManagerDB::default_function_name(entry) {
+            source = SourceType::Default;
+            name = "";
+        }
+        if let Some(target) = thunked {
+            let Some(target_name) = self.function_name(target, symbols) else {
+                return Err(illegal("thunkedFunction not found within program"));
+            };
+            if target_name == name {
+                source = SourceType::Default;
+                name = "";
+            }
+        }
+
+        let symbol = symbols.create_memory_function_symbol(entry, name, source)?;
+        let id = FunctionId(self.next_id);
+        self.next_id += 1;
+        self.insert_ranges(id, body);
+        self.by_entry.insert(entry.clone(), id);
+        self.records.insert(
+            id,
+            FunctionRecord {
+                id,
+                entry: entry.clone(),
+                body: AddressSet::from_set(body),
+                thunk_target: thunked,
+                no_return: false,
+                inline: false,
+                calling_convention: None,
+                symbol_id: symbol.get_id(),
+            },
+        );
+        Ok(id)
+    }
+
+    /// `FunctionManagerDB.removeFunction`: removes the function at `entry`, and every thunk of
+    /// it; each function's symbol goes with it, and a name that was not DEFAULT stays as a label
+    /// (`FunctionSymbol.delete`). False when no function is at `entry`.
+    pub fn remove_function(&mut self, entry: &Address, symbols: &mut SymbolManagerDB) -> bool {
+        match self.by_entry.get(entry).copied() {
+            Some(id) => self.remove(id, symbols),
+            None => false,
+        }
+    }
+
+    fn remove(&mut self, id: FunctionId, symbols: &mut SymbolManagerDB) -> bool {
+        let thunks: Vec<FunctionId> =
+            self.records.values().filter(|r| r.thunk_target == Some(id)).map(|r| r.id).collect();
+        for thunk in thunks {
+            self.remove(thunk, symbols);
+        }
+        let Some(record) = self.records.remove(&id) else { return false };
+        self.by_entry.remove(&record.entry);
+        self.remove_ranges(&record.body);
+        symbols.delete_function_symbol(record.symbol_id).unwrap_or(false);
+        true
+    }
+
+    /// `FunctionManagerDB.setFunctionBody`: replaces the body of `id`.
+    ///
+    /// # Errors
+    /// [`FunctionError::IllegalArgument`] ("body must contain the entry point", the size and
+    /// address-space limits of creation, or "function not found"); [`FunctionError::Overlap`]
+    /// when the new body overlaps another function's ("Unable to create function at .. due to
+    /// overlap with range [..,..]"). On error the body is unchanged.
+    pub fn set_body(&mut self, id: FunctionId, body: &dyn AddressSetView) -> Result<(), FunctionError> {
+        let Some(record) = self.records.get(&id) else { return Err(illegal("function not found")) };
+        let entry = record.entry.clone();
+        if !body.contains(&entry) {
+            return Err(illegal("body must contain the entry point"));
+        }
+        Self::check_body(body)?;
+        if let Some(range) = self.first_overlap(body, Some(id)) {
+            let e = OverlappingNamespaceException::new(range.min_address().clone(), range.max_address().clone());
+            return Err(OverlappingFunctionException::from_namespace_exception(entry, &e).into());
+        }
+        let old = std::mem::replace(
+            &mut self.records.get_mut(&id).expect("record checked above").body,
+            AddressSet::from_set(body),
+        );
+        self.remove_ranges(&old);
+        self.insert_ranges(id, body);
+        Ok(())
+    }
+
+    /// `FunctionManagerDB.setThunkedFunction`: makes `id` a thunk of `target`, or with `None`
+    /// a regular function again.
+    ///
+    /// # Errors
+    /// [`FunctionError::IllegalArgument`] when either function is not in the store
+    /// ("thunkedFunction not found within program") or the thunk chain would loop back to `id`
+    /// ("Cannot create a thunk function which results in loop to itself").
+    pub fn set_thunked_function(&mut self, id: FunctionId, target: Option<FunctionId>) -> Result<(), FunctionError> {
+        if !self.records.contains_key(&id) {
+            return Err(illegal("function not found"));
+        }
+        if let Some(target) = target {
+            if !self.records.contains_key(&target) {
+                return Err(illegal("thunkedFunction not found within program"));
+            }
+            let mut end = target;
+            while end != id {
+                match self.records[&end].thunk_target {
+                    Some(next) => end = next,
+                    None => break,
+                }
+            }
+            if end == id {
+                return Err(illegal("Cannot create a thunk function which results in loop to itself"));
+            }
+        }
+        self.records.get_mut(&id).expect("record checked above").thunk_target = target;
+        Ok(())
+    }
+
+    /// `Function.setNoReturn`. False when `id` is not in the store.
+    pub fn set_no_return(&mut self, id: FunctionId, no_return: bool) -> bool {
+        self.records.get_mut(&id).map(|r| r.no_return = no_return).is_some()
+    }
+
+    /// `Function.setInline`. False when `id` is not in the store.
+    pub fn set_inline(&mut self, id: FunctionId, inline: bool) -> bool {
+        self.records.get_mut(&id).map(|r| r.inline = inline).is_some()
+    }
+
+    /// Sets the calling convention by name (`None` clears it). False when `id` is not in the
+    /// store.
+    pub fn set_calling_convention(&mut self, id: FunctionId, name: Option<&str>) -> bool {
+        self.records.get_mut(&id).map(|r| r.calling_convention = name.map(str::to_string)).is_some()
+    }
+
+    /// `Function.getName` (`FunctionSymbol.doGetName`): the function symbol's name when it is
+    /// not DEFAULT; a DEFAULT thunk reads as the function it thunks -- `thunk_` + its name when
+    /// that is a DEFAULT non-thunk, else its name as is; any other DEFAULT function is
+    /// `FUN_<addr>`. `None` when `id` is not in the store.
+    pub fn function_name(&self, id: FunctionId, symbols: &SymbolManagerDB) -> Option<String> {
+        let record = self.records.get(&id)?;
+        let symbol = symbols.get_symbol(record.symbol_id).ok().flatten()?;
+        if symbol.get_source() != SourceType::Default {
+            return Some(symbol.get_name().to_string());
+        }
+        let Some(target_id) = record.thunk_target else { return Some(symbol.get_name().to_string()) };
+        let target = self.records.get(&target_id)?;
+        let target_name = self.function_name(target_id, symbols)?;
+        let target_default = symbols
+            .get_symbol(target.symbol_id)
+            .ok()
+            .flatten()
+            .is_some_and(|s| s.get_source() == SourceType::Default);
+        if target_default && target.thunk_target.is_none() {
+            Some(format!("thunk_{target_name}"))
+        } else {
+            Some(target_name)
+        }
+    }
+
+    /// `Function.setName(name, source)`: renames through the function's symbol (see
+    /// [`SymbolTable::set_symbol_name`]); an empty name or the default name makes it DEFAULT.
+    ///
+    /// # Errors
+    /// The symbol layer's invalid-input and duplicate-name errors; invalid input too when `id`
+    /// is not in the store.
+    pub fn rename_function(
+        &self,
+        id: FunctionId,
+        name: &str,
+        source: SourceType,
+        symbols: &mut SymbolManagerDB,
+    ) -> Result<(), SetSymbolNameError> {
+        let Some(record) = self.records.get(&id) else {
+            return Err(SetSymbolNameError::InvalidInput(InvalidInputException::with_message("function not found")));
+        };
+        symbols.set_symbol_name(record.symbol_id, name, source)
+    }
+
+    fn check_body(body: &dyn AddressSetView) -> Result<(), FunctionError> {
+        if body.num_addresses() > i32::MAX as u64 {
+            return Err(illegal("Function body size must be <= 0x7fffffff byte addresses"));
+        }
+        let Some(min) = body.min_address() else { return Err(illegal("Function body must contain the entrypoint")) };
+        let mut ranges = body.address_ranges();
+        while let Some(range) = ranges.next() {
+            if range.min_address().space() != min.space() {
+                return Err(illegal("Function body must contain single address space only"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The lowest part of another function's body (not `exclude`'s) that `set` overlaps, as
+    /// the intersection with the existing range.
+    fn first_overlap(&self, set: &dyn AddressSetView, exclude: Option<FunctionId>) -> Option<AddressRange> {
+        let mut ranges = set.address_ranges();
+        while let Some(range) = ranges.next() {
+            let (min, max) = (range.min_address(), range.max_address());
+            let mut found: Option<AddressRange> = None;
+            for (existing_min, (existing_max, owner)) in self.ranges.range(..=max).rev() {
+                if existing_max < min {
+                    break;
+                }
+                if Some(*owner) == exclude {
+                    continue;
+                }
+                let low = existing_min.clone().max(min.clone());
+                let high = existing_max.clone().min(max.clone());
+                found = Some(AddressRange::new(low, high));
+            }
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
+    fn insert_ranges(&mut self, id: FunctionId, body: &dyn AddressSetView) {
+        let mut ranges = body.address_ranges();
+        while let Some(range) = ranges.next() {
+            self.ranges.insert(range.min_address().clone(), (range.max_address().clone(), id));
+        }
+    }
+
+    fn remove_ranges(&mut self, body: &AddressSet) {
+        let mut ranges = body.address_ranges();
+        while let Some(range) = ranges.next() {
+            self.ranges.remove(range.min_address());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

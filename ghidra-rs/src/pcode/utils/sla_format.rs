@@ -172,9 +172,10 @@ pub(crate) mod tests {
 
     /// A `.sla` from the local (git-ignored) Ghidra distribution, when present.
     pub(crate) fn dist_sla(processor: &str, file: &str) -> Option<std::path::PathBuf> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "../tools/ghidra-dist/ghidra_12.1.2_PUBLIC/Ghidra/Processors/{processor}/data/languages/{file}"
-        ));
+        let path = crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            &format!("sla_format::dist_sla({processor}/{file})"),
+        )?
+        .join(format!("Ghidra/Processors/{processor}/data/languages/{file}"));
         path.exists().then_some(path)
     }
 

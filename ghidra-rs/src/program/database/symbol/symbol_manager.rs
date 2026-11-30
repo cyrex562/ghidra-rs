@@ -8,6 +8,7 @@ use crate::program::database::symbol::dynamic_symbol::{
     POINTER_LABEL_PREFIX, POINTER_LOOP_LABEL,
 };
 use crate::program::model::symbol::Reference;
+use crate::program::model::symbol::{symbol_utilities::DEFAULT_FUNCTION_PREFIX, GLOBAL_NAMESPACE_ID};
 use crate::program::database::symbol::variable_storage_manager::VariableStorageManager;
 use crate::program::database::ManagerDB;
 use crate::program::model::address::{Address, AddressSpace};
@@ -258,8 +259,17 @@ impl SymbolManagerDB {
         Ok(format!("{POINTER_LABEL_PREFIX}_{}", name.replace(crate::program::model::symbol::DELIMITER, "_")))
     }
 
-    /// The stored (non-dynamic) primary symbol at the memory address `addr`.
-    fn stored_primary_symbol(&self, addr: &Address) -> io::Result<Option<Arc<dyn Symbol>>> {
+    /// Whether a stored (non-dynamic) symbol exists at `addr`: `SymbolManager`'s
+    /// `adapter.hasSymbol(addr)`, answered from the address index.
+    pub fn has_stored_symbol(&self, addr: &Address) -> bool {
+        let addr_key = self.addr_map.read().unwrap().get_key(addr, false);
+        !self.symbol_ids_at_key(addr_key).is_empty()
+    }
+
+    /// The stored (non-dynamic) primary symbol at the memory address `addr`. Unlike
+    /// [`SymbolTable::get_primary_symbol`] it never consults the dynamic symbol source, so it
+    /// takes no program locks beyond the symbol table's own.
+    pub fn stored_primary_symbol(&self, addr: &Address) -> io::Result<Option<Arc<dyn Symbol>>> {
         for rec in self.records_at(addr)? {
             if rec.get_long(Self::SYMBOL_PRIMARY_COL).unwrap_or(0) != 0 {
                 return Ok(Some(self.record_to_symbol(rec)?));
@@ -333,6 +343,14 @@ impl SymbolManagerDB {
         let is_primary = primary_key != 0;
 
         let address = self.addr_map.read().unwrap().decode_address(addr_key);
+        // FunctionSymbol.doGetName: a DEFAULT-source function is named from its address (its
+        // record stores no name); a default thunk's name follows its target and is computed by
+        // the function store.
+        let name = if symbol_type == SymbolType::Function && source == SourceType::Default {
+            Self::default_function_name(&address)
+        } else {
+            name
+        };
 
         let mut symbol = SymbolDB::new(id, name, address, symbol_type, parent_id, is_primary, source);
         symbol.pinned = flags & Self::SYMBOL_PINNED_FLAG != 0;
@@ -495,6 +513,157 @@ impl SymbolManagerDB {
         let mut storage_id = flags & 0x3;
         storage_id |= (flags & 0x8) >> 1;
         SourceType::from_storage_id(storage_id as i32).unwrap_or(SourceType::Default)
+    }
+}
+
+/// Function symbols: what `FunctionManagerDB` asks of `SymbolManager`.
+impl SymbolManagerDB {
+    /// `SymbolUtilities.getDefaultFunctionName(Address)`: `FUN_` and the address as dynamic
+    /// labels show it (`FUN_00101234`).
+    pub fn default_function_name(addr: &Address) -> String {
+        format!("{DEFAULT_FUNCTION_PREFIX}{}", label_address_string(addr))
+    }
+
+    /// `doRemoveSymbol`'s record removal for a stored symbol: the record goes, and when it
+    /// was primary and the first remaining symbol at its memory address is not DEFAULT, the last
+    /// remaining one becomes primary. False when the symbol is dynamic or already gone.
+    fn remove_record_and_repromote(&mut self, symbol_id: i64) -> bool {
+        if symbol_id < 0 {
+            return false;
+        }
+        let Ok(Some(removed)) = self.get_symbol(symbol_id) else { return false };
+        if !matches!(self.delete_record(symbol_id), Ok(true)) {
+            return false;
+        }
+        let address = removed.get_address();
+        if removed.is_primary() && address.is_memory_address() {
+            if let Ok(remaining) = self.get_symbols(&address) {
+                if let (Some(first), Some(last)) = (remaining.first(), remaining.last()) {
+                    if first.get_source() != SourceType::Default {
+                        let _ = self.set_primary_symbol(last.get_id());
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Port of `SymbolManager.createMemoryFunctionSymbol(Address, String, Namespace,
+    /// SourceType)` for the global namespace.
+    ///
+    /// A DEFAULT source keeps no name (the symbol reads `FUN_<addr>`, see
+    /// [`SymbolManagerDB::default_function_name`]). A function symbol already at `addr` with
+    /// this name is returned as is. Another function there is an error ("Function already exists
+    /// at"). Otherwise the symbol to promote is chosen as `findSymbolToPromote` does -- a DEFAULT
+    /// function takes over the primary symbol at the address, a named one the label of the same
+    /// name -- and the function symbol assumes its name and source (and pinning); every other
+    /// symbol at the address stops being primary and the new function symbol is the primary.
+    ///
+    /// # Errors
+    /// `InvalidInputException` for a non-memory address, an invalid name ("Symbol name ..."), or
+    /// a function already at `addr`.
+    ///
+    /// Not ported: namespaces other than global, the symbol-added event.
+    pub fn create_memory_function_symbol(
+        &mut self,
+        addr: &Address,
+        name: &str,
+        source: SourceType,
+    ) -> Result<Arc<dyn Symbol>, InvalidInputException> {
+        struct Utils;
+        impl SymbolUtilities for Utils {}
+        let io_err = |e: io::Error| InvalidInputException::with_message(e.to_string());
+        if !addr.is_memory_address() {
+            return Err(InvalidInputException::with_message("memory address required"));
+        }
+        let namespace_id = GLOBAL_NAMESPACE_ID;
+        let name = if source == SourceType::Default {
+            ""
+        } else {
+            Utils.validate_name(Some(name))?;
+            name
+        };
+
+        let at_addr = self.get_symbols(addr).map_err(io_err)?;
+        let matching = at_addr.iter().find(|s| {
+            s.get_parent_id() == namespace_id
+                && if source == SourceType::Default {
+                    s.get_symbol_type() == SymbolType::Function && s.get_source() == SourceType::Default
+                } else {
+                    s.get_name() == name
+                }
+        });
+        if let Some(existing) = matching {
+            if existing.get_symbol_type() == SymbolType::Function {
+                return Ok(existing.clone());
+            }
+        }
+        let primary = at_addr.iter().find(|s| s.is_primary());
+        if primary.is_some_and(|p| p.get_symbol_type() == SymbolType::Function) {
+            return Err(InvalidInputException::with_message(format!("Function already exists at: {addr}")));
+        }
+
+        // findSymbolToPromote
+        let promoted = if source == SourceType::Default { primary } else { matching };
+        let (name, namespace_id, source, pinned) = match promoted {
+            Some(p) => (
+                if p.get_source() == SourceType::Default { String::new() } else { p.get_name().to_string() },
+                p.get_parent_id(),
+                p.get_source(),
+                p.is_pinned(),
+            ),
+            None => (name.to_string(), namespace_id, source, false),
+        };
+
+        // cleanUpSymbols: the promoted symbol goes; no other symbol at the address stays primary
+        if let Some(p) = promoted {
+            self.delete_record(p.get_id()).map_err(io_err)?;
+        }
+        for mut rec in self.records_at(addr).map_err(io_err)? {
+            if rec.get_long(Self::SYMBOL_PRIMARY_COL).unwrap_or(0) != 0 {
+                rec.set_long(Self::SYMBOL_PRIMARY_COL, 0);
+                self.put_record(rec).map_err(io_err)?;
+            }
+        }
+
+        let rec = self
+            .create_symbol_record(&name, namespace_id, addr, SymbolType::Function, true, source)
+            .map_err(io_err)?;
+        let symbol = self.record_to_symbol(rec).map_err(io_err)?;
+        if pinned {
+            self.set_symbol_pinned(symbol.get_id(), true).map_err(io_err)?;
+        }
+        self.get_symbol(symbol.get_id()).map_err(io_err)?.ok_or_else(|| {
+            InvalidInputException::with_message(format!("Function symbol {} was not stored", symbol.get_id()))
+        })
+    }
+
+    /// The symbol half of `FunctionSymbol.delete()` (after `doRemoveFunction`): the function
+    /// symbol's record is removed -- the first non-DEFAULT symbol left at the address becoming
+    /// primary as for any primary symbol -- and a function that was not DEFAULT keeps its name:
+    /// a label with the function's name, namespace and source is created there, made primary and
+    /// pinned if the function was. A DEFAULT function leaves no symbol behind. False when
+    /// `symbol_id` is not a stored function symbol.
+    ///
+    /// Not ported: child symbols (`removeChildren`), external functions, the removal events.
+    pub fn delete_function_symbol(&mut self, symbol_id: i64) -> io::Result<bool> {
+        let Some(symbol) = self.get_symbol(symbol_id)? else { return Ok(false) };
+        if symbol.get_symbol_type() != SymbolType::Function {
+            return Ok(false);
+        }
+        let (address, name, namespace_id) = (symbol.get_address(), symbol.get_name().to_string(), symbol.get_parent_id());
+        let (source, pinned) = (symbol.get_source(), symbol.is_pinned());
+        if !self.remove_record_and_repromote(symbol_id) {
+            return Ok(false);
+        }
+        if source != SourceType::Default {
+            let label = self.create_label_with_namespace_id(&address, &name, namespace_id, source)?;
+            self.set_primary_symbol(label.get_id())?;
+            if pinned {
+                self.set_symbol_pinned(label.get_id(), true)?;
+            }
+        }
+        Ok(true)
     }
 }
 
@@ -681,23 +850,49 @@ impl SymbolTable for SymbolManagerDB {
         let old_name = rec.get_string(Self::SYMBOL_NAME_COL).unwrap_or("").to_string();
         let addr_key = rec.get_long(Self::SYMBOL_ADDR_COL).unwrap_or(0);
         let address = self.addr_map.read().unwrap().decode_address(addr_key);
-        if symbol_type != SymbolType::Label || !address.is_memory_address() {
+        let is_function = symbol_type == SymbolType::Function;
+        if !(symbol_type == SymbolType::Label || is_function) || !address.is_memory_address() {
             return Err(invalid(format!("Renaming {symbol_type:?} symbol {old_name} is not supported")));
         }
-        // CodeSymbol.validateNameSource
-        let source = if source == SourceType::Default { SourceType::Analysis } else { source };
+        let old_source = Self::get_source_type_from_flags(rec.get_byte(Self::SYMBOL_FLAGS_COL).unwrap_or(0) as u8);
+        let default_function_name = Self::default_function_name(&address);
+        // the name the symbol shows now: a DEFAULT function's record holds none
+        let shown_name = if is_function && old_source == SourceType::Default {
+            default_function_name.clone()
+        } else {
+            old_name.clone()
+        };
+        let source = if is_function {
+            // FunctionSymbol.validateNameSource: an empty name or the default name is DEFAULT
+            if new_name.is_empty() || new_name == default_function_name {
+                SourceType::Default
+            } else {
+                source
+            }
+        } else if source == SourceType::Default {
+            // CodeSymbol.validateNameSource
+            SourceType::Analysis
+        } else {
+            source
+        };
         if !symbol_type.is_valid_source_type(source, &address) {
             return Err(invalid(format!(
                 "Can't set source to {source:?} for symbol '{new_name}' since it is a {symbol_type:?} symbol type."
             )));
         }
-        Utils.validate_name(Some(new_name)).map_err(SetSymbolNameError::InvalidInput)?;
-        if old_name == new_name {
+        let default_function = is_function && source == SourceType::Default;
+        // a DEFAULT function keeps no stored name
+        let new_name = if default_function { "" } else { new_name };
+        if !default_function {
+            Utils.validate_name(Some(new_name)).map_err(SetSymbolNameError::InvalidInput)?;
+        }
+        let new_shown = if default_function { default_function_name } else { new_name.to_string() };
+        if shown_name == new_shown {
             return Ok(());
         }
         let parent_id = rec.get_long(Self::SYMBOL_PARENT_ID_COL).unwrap_or(0);
         let records = self.records_at(&address).map_err(|e| invalid(e.to_string()))?;
-        if records.iter().any(|other| {
+        if !default_function && records.iter().any(|other| {
             other.get_string(Self::SYMBOL_NAME_COL) == Some(new_name)
                 && other.get_long(Self::SYMBOL_PARENT_ID_COL) == Some(parent_id)
         }) {
@@ -729,21 +924,7 @@ impl SymbolTable for SymbolManagerDB {
         if symbol.get_symbol_type() == SymbolType::Function || symbol.get_id() < 0 {
             return false;
         }
-        let Ok(Some(removed)) = self.get_symbol(symbol.get_id()) else { return false };
-        if !matches!(self.delete_record(symbol.get_id()), Ok(true)) {
-            return false;
-        }
-        let address = removed.get_address();
-        if removed.is_primary() && address.is_memory_address() {
-            if let Ok(remaining) = self.get_symbols(&address) {
-                if let (Some(first), Some(last)) = (remaining.first(), remaining.last()) {
-                    if first.get_source() != SourceType::Default {
-                        let _ = self.set_primary_symbol(last.get_id());
-                    }
-                }
-            }
-        }
-        true
+        self.remove_record_and_repromote(symbol.get_id())
     }
 
     fn set_symbol_pinned(&mut self, symbol_id: i64, pinned: bool) -> io::Result<()> {

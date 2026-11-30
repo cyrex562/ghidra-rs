@@ -1,537 +1,404 @@
-use std::sync::Arc;
+//! The simple block model over a program's code and reference stores.
 
-use crate::program::model::address::{Address, AddressSetView};
-use crate::program::model::block::code_block::CodeBlock;
-use crate::program::model::block::code_block_iterator::CodeBlockIterator;
-use crate::program::model::block::code_block_reference_iterator::CodeBlockReferenceIterator;
-use crate::program::model::listing::instruction::Instruction;
-use crate::program::model::listing::program::Program;
-use crate::program::model::symbol::RefType;
+use crate::program::database::program_db::ProgramDB;
+use crate::program::model::address::{Address, AddressSet, AddressSetView};
+use crate::program::model::block::code_block_impl::CodeBlockImpl;
+use crate::program::model::block::flow_view::{FlowView, Instr, ProgramHandles};
+use crate::program::model::block::simple_block_iterator::SimpleBlockIterator;
+use crate::program::model::block::{simple_dest_reference_iterator, simple_source_reference_iterator};
+use crate::program::model::symbol::{RefType, Symbol, SymbolTable};
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
 
-/// Display name for this block model.
-///
-/// Stands in for `SimpleBlockModel.NAME`.
+/// Display name of the simple block model. Port of `SimpleBlockModel.NAME`.
 pub const NAME: &str = "Simple Block";
 
-/// Implements the simple block model.
-///
-/// Each `CodeBlock` is made up of contiguous instructions in address order. Blocks satisfy the
-/// following:
-/// 1. Any instruction with a label starts a block.
-/// 2. Each instruction that could cause program control flow to change is the last instruction of
-///    a `CodeBlock`.
-/// 3. All other instructions are "NOP" fallthroughs, meaning after execution the program counter
-///    will be at the instruction immediately following.
-/// 4. Any instruction that is unreachable and has no label is also considered the start of a
-///    block.
-///
-/// This model does not implement the pure simple block model because unreachable code is still
-/// considered a block.
-///
-/// Port of `ghidra.program.model.block.SimpleBlockModel` to a trait: this type was selected as a
-/// dependency-cycle cut-point (its private helper methods construct `CodeBlockImpl`/
-/// `ExtCodeBlockImpl`/`SimpleBlockIterator`/`SimpleSourceReferenceIterator`/
-/// `SimpleDestReferenceIterator`, which in turn hold a reference back to the model that created
-/// them). Only the type's public API -- plus the one `protected` method
-/// ([`has_end_of_block_flow`](Self::has_end_of_block_flow)) that `BasicBlockModel` overrides -- is
-/// captured here; the private helpers (`getCodeBlockAt(Instruction, TaskMonitor)`,
-/// `createSimpleBlock`, `createSimpleDataBlock`, `createSimpleExtBlock`, the `foundBlockMap`
-/// cache, ...) are implementation details of a concrete implementor, not part of the trait
-/// contract.
-///
-/// Also stands in for the `ghidra.program.model.block.CodeBlockModel` interface that
-/// `SimpleBlockModel` implements: `CodeBlockModel` itself has not been ported yet (it is a
-/// separate Java type), so its method surface is folded directly into this trait rather than
-/// pulled in as a supertrait. Java's overloaded `getCodeBlocksContaining` (by `Address` vs. by
-/// `AddressSetView`) and `getName` (no-arg vs. by `CodeBlock`) become distinctly-named methods
-/// here since Rust traits cannot overload by parameter type/arity.
-pub trait SimpleBlockModel {
-    /// Get the code/data block starting at this address.
-    ///
-    /// Stands in for `SimpleBlockModel.getCodeBlockAt(Address, TaskMonitor)`.
-    ///
-    /// Returns `None` if there is no codeblock starting at the address.
-    fn get_code_block_at(
-        &self,
-        addr: &Address,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<Option<Box<dyn CodeBlock>>, CancelledException>;
+/// Which of the two block-end rules a [`SimpleBlockModel`] applies (Java's `BasicBlockModel`
+/// is a `SimpleBlockModel` overriding only `hasEndOfBlockFlow`: a closed set, so an enum).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockModelKind {
+    /// `SimpleBlockModel`: any non-fallthrough instruction, or one with a flow reference, ends
+    /// a block (calls included).
+    Simple,
+    /// `BasicBlockModel`: only jumps and terminators end a block (calls do not).
+    Basic,
+}
 
-    /// Get the first code block that contains the given address.
-    ///
-    /// Stands in for `CodeBlockModel.getFirstCodeBlockContaining(Address, TaskMonitor)`.
-    fn get_first_code_block_containing(
-        &self,
-        addr: &Address,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<Option<Box<dyn CodeBlock>>, CancelledException>;
+/// The simple block model.
+///
+/// Each block is made of contiguous instructions in address order:
+/// 1. any instruction with a label (or any reference to it) starts a block;
+/// 2. an instruction that can change control flow ends one;
+/// 3. all other instructions fall through to the next;
+/// 4. unreachable, unlabeled code starts a block too.
+///
+/// Port of `ghidra.program.model.block.SimpleBlockModel` (and, with
+/// [`BlockModelKind::Basic`], `BasicBlockModel`). It reads the program's [`ListingStore`],
+/// [`ReferenceStore`] and symbol table through shared handles, locking them per query, and
+/// returns owned [`CodeBlockImpl`] values; blocks are recomputed from the stores on each query
+/// (Java's `foundBlockMap` is only a cache of that computation).
+///
+/// Left out: `includeExternals` and `ExtCodeBlockImpl` (external blocks), the deprecated
+/// `getNumSources`/`getNumDestinations` (use the length of [`sources`](Self::sources) /
+/// [`destinations`](Self::destinations)), and the `CodeBlockModel`/`CodeBlock` trait surface, which
+/// this model does not implement: the other block models still use those traits.
+///
+/// [`ListingStore`]: crate::program::database::code::listing_store::ListingStore
+/// [`ReferenceStore`]: crate::program::database::references::reference_store::ReferenceStore
+#[derive(Clone)]
+pub struct SimpleBlockModel {
+    handles: ProgramHandles,
+    kind: BlockModelKind,
+}
 
-    /// Get all the code blocks containing the address.
-    ///
-    /// Stands in for `CodeBlockModel.getCodeBlocksContaining(Address, TaskMonitor)`. Defaults to
-    /// wrapping [`get_first_code_block_containing`](Self::get_first_code_block_containing),
-    /// mirroring `SimpleBlockModel`'s own implementation (this model never returns more than one
-    /// containing block since [`allows_block_overlap`](Self::allows_block_overlap) is `false`).
-    fn get_code_blocks_containing_addr(
-        &self,
-        addr: &Address,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<Vec<Box<dyn CodeBlock>>, CancelledException> {
-        Ok(self
-            .get_first_code_block_containing(addr, monitor)?
-            .into_iter()
-            .collect())
+/// A flow between two blocks. Port of `CodeBlockReferenceImpl`, with both blocks resolved.
+///
+/// A flow whose far end has no code or data block there gets the artificial one-address data
+/// block Java creates (`createSimpleDataBlock`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockReference {
+    /// The block flowed from.
+    pub source_block: CodeBlockImpl,
+    /// The block flowed to.
+    pub destination_block: CodeBlockImpl,
+    /// How control flows.
+    pub flow_type: RefType,
+    /// The address in the destination block that is referenced (`getReference`).
+    pub reference: Address,
+    /// The address in the source block that causes the flow (`getReferent`).
+    pub referent: Address,
+}
+
+impl BlockReference {
+    /// The source block's first entry point. Port of `getSourceAddress`.
+    pub fn source_address(&self) -> &Address {
+        self.source_block.first_start_address()
     }
 
-    /// Get an iterator over the code blocks in the entire program.
-    ///
-    /// Stands in for `CodeBlockModel.getCodeBlocks(TaskMonitor)`.
-    fn get_code_blocks(
-        &self,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<Box<dyn CodeBlockIterator>, CancelledException>;
+    /// The destination block's first entry point. Port of `getDestinationAddress`.
+    pub fn destination_address(&self) -> &Address {
+        self.destination_block.first_start_address()
+    }
+}
 
-    /// Get an iterator over code blocks which overlap the specified address set.
-    ///
-    /// Stands in for `CodeBlockModel.getCodeBlocksContaining(AddressSetView, TaskMonitor)`.
-    fn get_code_blocks_overlapping(
-        &self,
-        addr_set: &dyn AddressSetView,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<Box<dyn CodeBlockIterator>, CancelledException>;
-
-    /// Returns the program object associated with this model instance.
-    ///
-    /// Stands in for `CodeBlockModel.getProgram()`.
-    fn get_program(&self) -> Arc<dyn Program>;
-
-    /// Get a name for the given block.
-    ///
-    /// Stands in for `CodeBlockModel.getName(CodeBlock)`. Usually the label at the block's start
-    /// address, falling back to the address itself if unlabeled.
-    fn get_block_name(&self, block: &dyn CodeBlock) -> String;
-
-    /// Return in general how things flow out of the given block.
-    ///
-    /// Stands in for `CodeBlockModel.getFlowType(CodeBlock)`. `RefType` stands in for Java's
-    /// `FlowType` here (see [`RefType`]'s own docs: it already mirrors `RefType`, `DataRefType`,
-    /// and `FlowType` together).
-    fn get_flow_type(&self, block: &dyn CodeBlock) -> RefType;
-
-    /// Get an iterator over source blocks flowing into this block.
-    ///
-    /// Stands in for `CodeBlockModel.getSources(CodeBlock, TaskMonitor)`.
-    fn get_sources(
-        &self,
-        block: &dyn CodeBlock,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException>;
-
-    /// Get number of source blocks flowing into this block.
-    ///
-    /// Stands in for `CodeBlockModel.getNumSources(CodeBlock, TaskMonitor)`. Deprecated in Java
-    /// since it repeats the work of the [`get_sources`](Self::get_sources) iterator.
-    fn get_num_sources(
-        &self,
-        block: &dyn CodeBlock,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<i32, CancelledException>;
-
-    /// Get an iterator over destination blocks flowing from this block.
-    ///
-    /// Stands in for `CodeBlockModel.getDestinations(CodeBlock, TaskMonitor)`.
-    fn get_destinations(
-        &self,
-        block: &dyn CodeBlock,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException>;
-
-    /// Get number of destination blocks flowing out of this block.
-    ///
-    /// Stands in for `CodeBlockModel.getNumDestinations(CodeBlock, TaskMonitor)`. Deprecated in
-    /// Java since it repeats the work of the [`get_destinations`](Self::get_destinations)
-    /// iterator.
-    fn get_num_destinations(
-        &self,
-        block: &dyn CodeBlock,
-        monitor: &dyn TaskMonitor,
-    ) -> Result<i32, CancelledException>;
-
-    /// Get the basic block model used by this model.
-    ///
-    /// Stands in for `CodeBlockModel.getBasicBlockModel()`. `SimpleBlockModel` just returns
-    /// `this`; as with
-    /// [`SubroutineBlockModel::get_base_subroutine_model`](crate::program::model::block::subroutine_block_model::SubroutineBlockModel::get_base_subroutine_model),
-    /// there is no blanket default that can honor Java's reference-identity "return this" from
-    /// behind `&self` without a `Self: Clone` bound (which would break object-safety), so
-    /// implementors construct whatever boxed handle to themselves is appropriate.
-    fn get_basic_block_model(&self) -> Box<dyn SimpleBlockModel>;
-
-    /// Returns the model name.
-    ///
-    /// Stands in for `CodeBlockModel.getName()`. Defaults to [`NAME`], matching
-    /// `SimpleBlockModel.getName()`.
-    fn get_name(&self) -> String {
-        NAME.to_string()
+impl SimpleBlockModel {
+    /// The simple block model of `program`. Port of `new SimpleBlockModel(program)`.
+    pub fn new(program: &ProgramDB) -> Self {
+        SimpleBlockModel { handles: ProgramHandles::of(program), kind: BlockModelKind::Simple }
     }
 
-    /// Return true if this model allows overlapping of address sets for the blocks it returns.
-    ///
-    /// Stands in for `CodeBlockModel.allowsBlockOverlap()`. Defaults to `false`, matching
-    /// `SimpleBlockModel.allowsBlockOverlap()` (which is not overridden by any known subclass).
-    fn allows_block_overlap(&self) -> bool {
+    /// The basic block model of `program`. Port of `new BasicBlockModel(program)`.
+    pub fn new_basic(program: &ProgramDB) -> Self {
+        SimpleBlockModel { handles: ProgramHandles::of(program), kind: BlockModelKind::Basic }
+    }
+
+    /// Which block-end rule this model applies.
+    pub fn kind(&self) -> BlockModelKind {
+        self.kind
+    }
+
+    /// The model's name: [`NAME`], or `"Basic Block"`. Port of `getName()`.
+    pub fn name(&self) -> &'static str {
+        match self.kind {
+            BlockModelKind::Simple => NAME,
+            BlockModelKind::Basic => crate::program::model::block::basic_block_model::NAME,
+        }
+    }
+
+    /// Port of `allowsBlockOverlap`: never.
+    pub fn allows_block_overlap(&self) -> bool {
         false
     }
 
-    /// Returns true if externals are handled by the model, false if externals are ignored.
-    ///
-    /// Stands in for `CodeBlockModel.externalsIncluded()`. When handled, externals are
-    /// represented by an `ExtCodeBlockImpl`.
-    fn externals_included(&self) -> bool;
+    /// Port of `externalsIncluded`: external blocks are not modelled, so never.
+    pub fn externals_included(&self) -> bool {
+        false
+    }
 
-    /// Check if the given instruction is the start of a Simple block.
-    ///
-    /// Stands in for `SimpleBlockModel.isBlockStart(Instruction)`.
-    fn is_block_start(&self, instruction: &dyn Instruction) -> bool;
+    pub(super) fn handles(&self) -> &ProgramHandles {
+        &self.handles
+    }
 
-    /// Examine an instruction for out-bound flows which qualify it as an end-of-block.
+    /// The block starting at `addr`, or `None`. Port of `getCodeBlockAt`.
     ///
-    /// Stands in for `SimpleBlockModel.hasEndOfBlockFlow(Instruction)`. This is the one
-    /// `protected` extension point `BasicBlockModel` overrides (to also treat local
-    /// jump/terminator flows -- as opposed to just non-fallthrough flow-type -- as ending a
-    /// block), so it is captured here as a required method rather than folded into
-    /// [`get_code_block_at`](Self::get_code_block_at)'s (unmodeled) private algorithm.
-    fn has_end_of_block_flow(&self, instr: &dyn Instruction) -> bool;
+    /// # Errors
+    /// [`CancelledException`] if the monitor is cancelled while walking the block.
+    pub fn code_block_at(&self, addr: &Address, monitor: &dyn TaskMonitor) -> Result<Option<CodeBlockImpl>, CancelledException> {
+        code_block_at(&self.handles.lock(), self.kind, addr, monitor)
+    }
+
+    /// The first block containing `addr`. Port of `getFirstCodeBlockContaining`.
+    pub fn first_code_block_containing(
+        &self,
+        addr: &Address,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<Option<CodeBlockImpl>, CancelledException> {
+        first_code_block_containing(&self.handles.lock(), self.kind, addr, monitor)
+    }
+
+    /// All blocks containing `addr` (at most one). Port of `getCodeBlocksContaining(Address)`.
+    pub fn code_blocks_containing(&self, addr: &Address, monitor: &dyn TaskMonitor) -> Result<Vec<CodeBlockImpl>, CancelledException> {
+        Ok(self.first_code_block_containing(addr, monitor)?.into_iter().collect())
+    }
+
+    /// The instruction blocks of the program's memory, in address order. Port of
+    /// `getCodeBlocks(TaskMonitor)`.
+    pub fn code_blocks<'m>(&'m self, monitor: &'m dyn TaskMonitor) -> SimpleBlockIterator<'m> {
+        SimpleBlockIterator::over_memory(self, monitor)
+    }
+
+    /// The instruction blocks overlapping `set`, in address order. Port of
+    /// `getCodeBlocksContaining(AddressSetView, TaskMonitor)`.
+    pub fn code_blocks_overlapping<'m>(&'m self, set: &dyn AddressSetView, monitor: &'m dyn TaskMonitor) -> SimpleBlockIterator<'m> {
+        SimpleBlockIterator::new(self, AddressSet::from_set(set), monitor)
+    }
+
+    /// Whether the instruction at `addr` starts a block (a block cached at `addr` in Java is
+    /// always one of these). Port of the public `isBlockStart(Instruction)` and protected
+    /// `isBlockStart(Address)` (defined data starts a block too).
+    pub fn is_block_start(&self, addr: &Address) -> bool {
+        let view = self.handles.lock();
+        match view.instruction_at(addr) {
+            Some(instr) => is_block_start(&view, self.kind, &instr),
+            None => view.data_at(addr).is_some(),
+        }
+    }
+
+    /// The block's label at its first entry point, else the address. Port of `getName(CodeBlock)`.
+    pub fn block_name(&self, block: &CodeBlockImpl) -> String {
+        let start = block.first_start_address();
+        let symbols = self.handles.symbols().read().unwrap_or_else(|p| p.into_inner());
+        match symbols.get_primary_symbol(start) {
+            Ok(Some(symbol)) => symbol.get_name().to_string(),
+            _ => start.to_string(),
+        }
+    }
+
+    /// In general how control flows out of `block`. Port of `getFlowType(CodeBlock)`.
+    pub fn flow_type(&self, block: &CodeBlockImpl) -> RefType {
+        flow_type(&self.handles.lock(), block)
+    }
+
+    /// The flows into `block`. Port of `getSources(CodeBlock, TaskMonitor)`.
+    pub fn sources(&self, block: &CodeBlockImpl, monitor: &dyn TaskMonitor) -> Result<Vec<BlockReference>, CancelledException> {
+        simple_source_reference_iterator::sources(self, block, monitor)
+    }
+
+    /// The flows out of `block`. Port of `getDestinations(CodeBlock, TaskMonitor)`.
+    pub fn destinations(&self, block: &CodeBlockImpl, monitor: &dyn TaskMonitor) -> Result<Vec<BlockReference>, CancelledException> {
+        simple_dest_reference_iterator::destinations(self, block, monitor)
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::program::model::listing::instruction_stub::InstructionStub;
-    use crate::program::model::symbol::Reference;
-    use std::sync::Arc as StdArc;
-
-    crate::impl_empty_address_set_view!(MockCodeBlock);
-
-    /// A `CodeBlock` whose only meaningfully-implemented member is
-    /// [`CodeBlock::get_model`](crate::program::model::block::code_block::CodeBlock::get_model),
-    /// unused by the tests below (which only exercise the block model's own methods).
-    struct MockCodeBlock;
-
-    impl CodeBlock for MockCodeBlock {
-        fn get_model(&self) -> Box<dyn crate::program::model::block::CodeBlockModel> {
-            unimplemented!()
-        }
-        fn get_destinations(
-            &self,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-            unimplemented!()
-        }
-    }
-
-    /// A minimal instruction whose flow type is fixed at construction, standing in for a real
-    /// disassembled `Instruction`.
-    struct FixedFlowInstruction {
-        flow_type: RefType,
-    }
-
-    impl InstructionStub for FixedFlowInstruction {
-        fn get_flow_type(&self) -> RefType {
-            self.flow_type
-        }
-
-        fn get_references_from(&self) -> Vec<StdArc<dyn Reference>> {
-            Vec::new()
-        }
-    }
-
-    /// A model that only ever finds a single fixed block (or nothing), proving
-    /// [`SimpleBlockModel::get_code_blocks_containing_addr`]'s default correctly wraps
-    /// [`SimpleBlockModel::get_first_code_block_containing`] and that the trait is object-safe.
-    struct FixedLookupModel {
-        found: bool,
-        include_externals: bool,
-    }
-
-    impl SimpleBlockModel for FixedLookupModel {
-        fn get_code_block_at(
-            &self,
-            _addr: &Address,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-            unimplemented!()
-        }
-
-        fn get_first_code_block_containing(
-            &self,
-            _addr: &Address,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-            Ok(if self.found {
-                Some(Box::new(MockCodeBlock))
-            } else {
-                None
-            })
-        }
-
-        fn get_code_blocks(
-            &self,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockIterator>, CancelledException> {
-            unimplemented!()
-        }
-
-        fn get_code_blocks_overlapping(
-            &self,
-            _addr_set: &dyn AddressSetView,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockIterator>, CancelledException> {
-            unimplemented!()
-        }
-
-        fn get_program(&self) -> Arc<dyn Program> {
-            unimplemented!()
-        }
-
-        fn get_block_name(&self, _block: &dyn CodeBlock) -> String {
-            unimplemented!()
-        }
-
-        fn get_flow_type(&self, _block: &dyn CodeBlock) -> RefType {
-            unimplemented!()
-        }
-
-        fn get_sources(
-            &self,
-            _block: &dyn CodeBlock,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-            unimplemented!()
-        }
-
-        fn get_num_sources(
-            &self,
-            _block: &dyn CodeBlock,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<i32, CancelledException> {
-            unimplemented!()
-        }
-
-        fn get_destinations(
-            &self,
-            _block: &dyn CodeBlock,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-            unimplemented!()
-        }
-
-        fn get_num_destinations(
-            &self,
-            _block: &dyn CodeBlock,
-            _monitor: &dyn TaskMonitor,
-        ) -> Result<i32, CancelledException> {
-            unimplemented!()
-        }
-
-        fn get_basic_block_model(&self) -> Box<dyn SimpleBlockModel> {
-            Box::new(FixedLookupModel {
-                found: self.found,
-                include_externals: self.include_externals,
-            })
-        }
-
-        fn externals_included(&self) -> bool {
-            self.include_externals
-        }
-
-        fn is_block_start(&self, _instruction: &dyn Instruction) -> bool {
-            unimplemented!()
-        }
-
-        fn has_end_of_block_flow(&self, instr: &dyn Instruction) -> bool {
-            instr.get_flow_type() != RefType::FallThrough
-        }
-    }
-
-    /// A model standing in for `BasicBlockModel`, which overrides
-    /// [`SimpleBlockModel::has_end_of_block_flow`] to only end a block on local (jump/terminal)
-    /// flow, treating calls as ordinary fallthroughs (since a call doesn't leave the containing
-    /// function). Every other member delegates to a wrapped [`FixedLookupModel`], mirroring how
-    /// `BasicBlockModel extends SimpleBlockModel` and overrides exactly one method.
-    struct BasicLikeModel {
-        inner: FixedLookupModel,
-    }
-
-    impl SimpleBlockModel for BasicLikeModel {
-        fn get_code_block_at(
-            &self,
-            addr: &Address,
-            monitor: &dyn TaskMonitor,
-        ) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-            self.inner.get_code_block_at(addr, monitor)
-        }
-
-        fn get_first_code_block_containing(
-            &self,
-            addr: &Address,
-            monitor: &dyn TaskMonitor,
-        ) -> Result<Option<Box<dyn CodeBlock>>, CancelledException> {
-            self.inner.get_first_code_block_containing(addr, monitor)
-        }
-
-        fn get_code_blocks(
-            &self,
-            monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockIterator>, CancelledException> {
-            self.inner.get_code_blocks(monitor)
-        }
-
-        fn get_code_blocks_overlapping(
-            &self,
-            addr_set: &dyn AddressSetView,
-            monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockIterator>, CancelledException> {
-            self.inner.get_code_blocks_overlapping(addr_set, monitor)
-        }
-
-        fn get_program(&self) -> Arc<dyn Program> {
-            self.inner.get_program()
-        }
-
-        fn get_block_name(&self, block: &dyn CodeBlock) -> String {
-            self.inner.get_block_name(block)
-        }
-
-        fn get_flow_type(&self, block: &dyn CodeBlock) -> RefType {
-            self.inner.get_flow_type(block)
-        }
-
-        fn get_sources(
-            &self,
-            block: &dyn CodeBlock,
-            monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-            self.inner.get_sources(block, monitor)
-        }
-
-        fn get_num_sources(
-            &self,
-            block: &dyn CodeBlock,
-            monitor: &dyn TaskMonitor,
-        ) -> Result<i32, CancelledException> {
-            self.inner.get_num_sources(block, monitor)
-        }
-
-        fn get_destinations(
-            &self,
-            block: &dyn CodeBlock,
-            monitor: &dyn TaskMonitor,
-        ) -> Result<Box<dyn CodeBlockReferenceIterator>, CancelledException> {
-            self.inner.get_destinations(block, monitor)
-        }
-
-        fn get_num_destinations(
-            &self,
-            block: &dyn CodeBlock,
-            monitor: &dyn TaskMonitor,
-        ) -> Result<i32, CancelledException> {
-            self.inner.get_num_destinations(block, monitor)
-        }
-
-        fn get_basic_block_model(&self) -> Box<dyn SimpleBlockModel> {
-            self.inner.get_basic_block_model()
-        }
-
-        fn externals_included(&self) -> bool {
-            self.inner.externals_included()
-        }
-
-        fn is_block_start(&self, instruction: &dyn Instruction) -> bool {
-            self.inner.is_block_start(instruction)
-        }
-
-        fn has_end_of_block_flow(&self, instr: &dyn Instruction) -> bool {
-            let flow_type = instr.get_flow_type();
-            if flow_type.is_jump() || flow_type.is_terminal() {
+/// Port of `hasEndOfBlockFlow` (the one method `BasicBlockModel` overrides).
+pub(super) fn has_end_of_block_flow(view: &FlowView<'_>, kind: BlockModelKind, instr: &Instr) -> bool {
+    match kind {
+        BlockModelKind::Simple => instr.flow_type != RefType::FallThrough || view.has_flow_references_from(&instr.min),
+        BlockModelKind::Basic => {
+            if instr.flow_type.is_jump() || instr.flow_type.is_terminal() {
                 return true;
             }
-            instr
-                .get_references_from()
-                .iter()
-                .any(|r| r.reference_type().is_jump() || r.reference_type().is_terminal())
+            view.references_from(&instr.min).iter().any(|r| {
+                let t = crate::program::model::symbol::Reference::reference_type(r);
+                t.is_jump() || t.is_terminal()
+            })
+        }
+    }
+}
+
+/// The artificial block at one address that Java makes for flows to nowhere
+/// (`createSimpleDataBlock(addr, addr)`).
+pub(super) fn data_block(start: &Address, end: &Address) -> CodeBlockImpl {
+    CodeBlockImpl::new(vec![start.clone()], AddressSet::from_start_end(start.clone(), end.clone()))
+}
+
+/// The block containing `addr`, else the artificial block at `addr` (what
+/// `CodeBlockReferenceImpl.getBlock` resolves a missing end to).
+pub(super) fn block_or_data_block(
+    view: &FlowView<'_>,
+    kind: BlockModelKind,
+    addr: &Address,
+    monitor: &dyn TaskMonitor,
+) -> Result<CodeBlockImpl, CancelledException> {
+    Ok(first_code_block_containing(view, kind, addr, monitor)?.unwrap_or_else(|| data_block(addr, addr)))
+}
+
+fn is_block_start(view: &FlowView<'_>, kind: BlockModelKind, instr: &Instr) -> bool {
+    let fall_from = view.fall_from(instr);
+    is_block_start_after(view, kind, instr, fall_from.as_ref())
+}
+
+/// Port of the private `isBlockStart(Instruction, Address fallFrom)`.
+fn is_block_start_after(view: &FlowView<'_>, kind: BlockModelKind, instr: &Instr, fall_from: Option<&Address>) -> bool {
+    let offcut_before = |addr: &Address| {
+        addr.subtract_no_wrap(1)
+            .ok()
+            .and_then(|before| view.instruction_containing(&before))
+            .is_some_and(|chk| chk.max >= *addr)
+    };
+    let Some(fall_from) = fall_from else {
+        // no fall-from: an instruction inside another is not a start
+        return !offcut_before(&instr.min);
+    };
+    let Some(previous) = view.instruction_containing(fall_from) else { return true };
+    // blocks never start on a delay-slot instruction that has a fall-from
+    if instr.in_delay_slot {
+        return false;
+    }
+    if offcut_before(&previous.min) {
+        return true;
+    }
+    if view.has_symbol(&instr.min) {
+        return true;
+    }
+    !previous.has_fallthrough || has_end_of_block_flow(view, kind, &previous)
+}
+
+/// Port of the private `getCodeBlockAt(Instruction, TaskMonitor)`: the block whose first
+/// instruction is `instr` (a block start).
+fn block_at_instruction(
+    view: &FlowView<'_>,
+    kind: BlockModelKind,
+    instr: Instr,
+    monitor: &dyn TaskMonitor,
+) -> Result<CodeBlockImpl, CancelledException> {
+    let begin = instr.min.clone();
+    let mut end = instr.max.clone();
+    let mut additional: Vec<Address> = Vec::new();
+    let mut cur = instr;
+
+    // skip past fall-through instructions until a block start or a flow
+    while cur.has_fallthrough && !has_end_of_block_flow(view, kind, &cur) {
+        monitor.check_cancelled()?;
+        let Some(fall_thru) = cur.fall_through.clone() else { break };
+        let Some(next) = view.instruction_at(&fall_thru) else { break };
+        if view.has_symbol(&fall_thru) {
+            break;
+        }
+        end = next.max.clone();
+        cur = next;
+    }
+    let exit_pt = cur.min.clone();
+
+    if cur.delay_slot_depth != 0 {
+        // delay slots belong to the block; a label on one adds an entry point
+        let mut slots = cur.delay_slot_depth;
+        while slots > 0 {
+            let Some(next) = view.next_instruction(&cur) else { break };
+            slots -= 1;
+            end = next.max.clone();
+            if view.has_symbol(&next.min) {
+                additional.push(next.min.clone());
+            }
+            cur = next;
+        }
+    } else if let Ok(mut addr) = exit_pt.add_no_wrap(1) {
+        // labeled offcut instructions within the last instruction
+        while addr <= end {
+            if view.symbols.has_stored_symbol(&addr) {
+                if let Some(oc) = view.instruction_at(&addr) {
+                    if oc.max > end {
+                        additional.push(addr.clone());
+                        end = oc.max;
+                    }
+                }
+            }
+            match addr.add_no_wrap(1) {
+                Ok(next) => addr = next,
+                Err(_) => break,
+            }
         }
     }
 
-    #[test]
-    fn code_blocks_containing_addr_default_wraps_first_containing_block() {
-        use crate::program::model::address::{Address, AddressSpace, AddressSpaceType};
-        use crate::util::task::DummyMonitor;
+    let mut starts = vec![begin.clone()];
+    starts.extend(additional);
+    Ok(CodeBlockImpl::new(starts, AddressSet::from_start_end(begin, end)))
+}
 
-        let space = AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 0);
-        let addr = Address::new(space, 0x400);
-
-        let hit = FixedLookupModel {
-            found: true,
-            include_externals: false,
-        };
-        let blocks = hit.get_code_blocks_containing_addr(&addr, &DummyMonitor).unwrap();
-        assert_eq!(blocks.len(), 1);
-
-        let miss = FixedLookupModel {
-            found: false,
-            include_externals: false,
-        };
-        let blocks = miss.get_code_blocks_containing_addr(&addr, &DummyMonitor).unwrap();
-        assert!(blocks.is_empty());
+pub(super) fn code_block_at(
+    view: &FlowView<'_>,
+    kind: BlockModelKind,
+    addr: &Address,
+    monitor: &dyn TaskMonitor,
+) -> Result<Option<CodeBlockImpl>, CancelledException> {
+    if addr.is_external_address() {
+        return Ok(None);
     }
-
-    #[test]
-    fn get_name_and_overlap_defaults_match_java_simple_block_model() {
-        let model = FixedLookupModel {
-            found: false,
-            include_externals: true,
-        };
-        assert_eq!(model.get_name(), NAME);
-        assert!(!model.allows_block_overlap());
-        assert!(model.externals_included());
+    if let Some(instr) = view.instruction_at(addr) {
+        if is_block_start(view, kind, &instr) {
+            return Ok(Some(block_at_instruction(view, kind, instr, monitor)?));
+        }
+        // a secondary entry point
+        if view.symbols.has_stored_symbol(addr) {
+            return first_code_block_containing(view, kind, addr, monitor);
+        }
+        return Ok(None);
     }
+    Ok(view.data_at(addr).map(|data| data_block(addr, &data.max_address())))
+}
 
-    #[test]
-    fn basic_block_model_style_override_treats_call_as_fallthrough_unlike_simple_model() {
-        let boxed_simple: Box<dyn SimpleBlockModel> = Box::new(FixedLookupModel {
-            found: false,
-            include_externals: false,
-        });
-        let boxed_basic: Box<dyn SimpleBlockModel> = Box::new(BasicLikeModel {
-            inner: FixedLookupModel {
-                found: false,
-                include_externals: false,
-            },
-        });
-
-        let call_instr = FixedFlowInstruction {
-            flow_type: RefType::UnconditionalCall,
-        };
-        let jump_instr = FixedFlowInstruction {
-            flow_type: RefType::UnconditionalJump,
-        };
-        let fallthrough_instr = FixedFlowInstruction {
-            flow_type: RefType::FallThrough,
-        };
-
-        // SimpleBlockModel's default treats any non-fallthrough flow type (including calls) as
-        // ending the block.
-        assert!(boxed_simple.has_end_of_block_flow(&call_instr));
-        assert!(boxed_simple.has_end_of_block_flow(&jump_instr));
-        assert!(!boxed_simple.has_end_of_block_flow(&fallthrough_instr));
-
-        // BasicBlockModel's override only ends the block on local jump/terminal flow, so a call
-        // (which doesn't leave the containing function) is treated like a fallthrough.
-        assert!(!boxed_basic.has_end_of_block_flow(&call_instr));
-        assert!(boxed_basic.has_end_of_block_flow(&jump_instr));
-        assert!(!boxed_basic.has_end_of_block_flow(&fallthrough_instr));
+pub(super) fn first_code_block_containing(
+    view: &FlowView<'_>,
+    kind: BlockModelKind,
+    addr: &Address,
+    monitor: &dyn TaskMonitor,
+) -> Result<Option<CodeBlockImpl>, CancelledException> {
+    if addr.is_external_address() {
+        return Ok(None);
     }
+    if let Some(mut instr) = view.instruction_containing(addr) {
+        // search backwards until the instruction that starts the block
+        let mut fall_from = view.fall_from(&instr);
+        while !is_block_start_after(view, kind, &instr, fall_from.as_ref()) {
+            monitor.check_cancelled()?;
+            // an invalid delay-slot or offcut instruction (Java warns): step back one address
+            let from = match fall_from.take() {
+                Some(from) => from,
+                None => match instr.min.subtract_no_wrap(1) {
+                    Ok(before) => before,
+                    Err(_) => break,
+                },
+            };
+            let Some(prev) = view.instruction_containing(&from) else { break };
+            fall_from = view.fall_from(&prev);
+            instr = prev;
+        }
+        return Ok(Some(block_at_instruction(view, kind, instr, monitor)?));
+    }
+    if let Some(data) = view.data_containing(addr) {
+        let start = data.address().clone();
+        return code_block_at(view, kind, &start, monitor);
+    }
+    Ok(None)
+}
+
+pub(super) fn flow_type(view: &FlowView<'_>, block: &CodeBlockImpl) -> RefType {
+    if let Some(instr) = view.instruction_containing(&block.max_address()) {
+        let instr = view.skip_back_over_delay_slots(instr);
+        let mut flow = instr.flow_type;
+        if block.start_addresses().len() > 1 {
+            // a second entry point makes the flow conditional
+            flow = match flow {
+                RefType::UnconditionalCall => RefType::ConditionalCall,
+                RefType::UnconditionalJump => RefType::ConditionalJump,
+                f if f.is_terminal() => RefType::ConditionalTerminator,
+                f => f,
+            };
+        } else if flow.is_fallthrough() {
+            // the type of the first flow reference
+            if let Some(r) = view
+                .references_from(&instr.min)
+                .iter()
+                .map(crate::program::model::symbol::Reference::reference_type)
+                .find(|t| t.is_flow())
+            {
+                flow = r;
+            }
+        }
+        return flow;
+    }
+    if view.data_containing(&block.min_address()).is_some() {
+        return RefType::Indirection;
+    }
+    RefType::Invalid
 }

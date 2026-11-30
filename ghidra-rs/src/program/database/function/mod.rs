@@ -5,6 +5,7 @@ pub mod function_adapter_v2;
 pub mod function_adapter_v3;
 pub mod function_db;
 pub mod function_manager_db;
+pub mod function_store;
 pub mod function_stack_frame;
 pub mod function_variables;
 pub mod function_tag_adapter;
@@ -35,6 +36,7 @@ pub use function_adapter_v2::FunctionAdapterV2;
 pub use function_adapter_v3::FunctionAdapterV3;
 pub use function_db::FunctionDb;
 pub use function_manager_db::{FunctionManagerDb, SignatureUpgradeError};
+pub use function_store::{FunctionError, FunctionId, FunctionRecord, FunctionStore};
 pub use function_stack_frame::FunctionStackFrame;
 pub use function_variables::{
     check_for_parameter_name_conflict, find_explicit_return_storage_ptr_parameter,

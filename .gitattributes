@@ -1,0 +1,5 @@
+# Shell scripts run under bash (Linux, WSL, Git Bash): keep LF on every checkout.
+*.sh text eol=lf
+# Test binaries are byte-exact fixtures.
+ghidra-rs/tests/fixtures/elf/funcs-* binary
+ghidra-rs/tests/fixtures/elf/*.txt text eol=lf
