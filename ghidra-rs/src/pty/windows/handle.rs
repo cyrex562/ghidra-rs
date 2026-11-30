@@ -14,6 +14,10 @@ extern "system" {
 
 #[cfg(target_os = "windows")]
 unsafe fn close_raw(h: RawHandle) -> io::Result<()> {
+    // A null handle owns no kernel object; there is nothing to close.
+    if h.is_null() {
+        return Ok(());
+    }
     if CloseHandle(h) == 0 {
         let err = GetLastError();
         Err(io::Error::from_raw_os_error(err as i32))

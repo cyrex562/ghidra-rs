@@ -145,12 +145,17 @@ impl FileUtilities {
     /// same file). Java walks `f2`'s parents comparing them to `f1`; comparing absolute paths is
     /// equivalent and, like Java's `ResourceFile` overload, does not resolve symbolic links.
     pub fn relativize_path(f1: &ResourceFile, f2: &ResourceFile) -> Option<String> {
-        let mut parent_path = f1.absolute_path();
+        // Component-wise, so `/` and `\` separators compare equal on Windows, as Java's
+        // `File` normalizes them.
+        let parent_path = f1.absolute_path();
         let other_path = f2.absolute_path();
-        if !parent_path.ends_with(std::path::MAIN_SEPARATOR) {
-            parent_path.push(std::path::MAIN_SEPARATOR);
+        let relative = std::path::Path::new(&other_path)
+            .strip_prefix(std::path::Path::new(&parent_path))
+            .ok()?;
+        if relative.as_os_str().is_empty() {
+            return None;
         }
-        other_path.strip_prefix(&parent_path).map(str::to_string)
+        Some(relative.to_string_lossy().into_owned())
     }
 }
 

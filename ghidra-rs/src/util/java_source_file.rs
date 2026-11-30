@@ -599,7 +599,8 @@ mod tests {
         let mut source = JavaSourceFile::new(path.to_str().unwrap());
         let original_copy = source.get_original_source_file_copy();
         source.get_line_mut(1).set_text("int x = 2;\n");
-        assert_eq!(original_copy.get_line(1).text(), "int x = 1;\n");
+        let newline = if cfg!(windows) { "\r\n" } else { "\n" };
+        assert_eq!(original_copy.get_line(1).text(), format!("int x = 1;{newline}"));
         assert!(source.has_changes());
         assert!(!original_copy.has_changes());
         std::fs::remove_file(path).ok();

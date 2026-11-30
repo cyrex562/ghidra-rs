@@ -343,8 +343,8 @@ mod tests {
         let gz = dir.path().join("x.gz");
         write_gzip(&gz, Some("hello.txt"), PAYLOAD);
         let svc = service(dir.path());
-        let fsrl =
-            Fsrl::from_string(&format!("file://{}|gzip:///hello.txt", gz.display())).unwrap();
+        let fsrl = Fsrl::from_string(&format!("{}|gzip:///hello.txt", svc.get_local_fsrl(&gz)))
+            .unwrap();
         let bp = svc.get_byte_provider(&fsrl, false, &DummyMonitor).unwrap();
         assert_eq!(bp.read_bytes(0, bp.length()).unwrap(), PAYLOAD);
         // The returned FSRL is fully qualified with the payload's MD5.

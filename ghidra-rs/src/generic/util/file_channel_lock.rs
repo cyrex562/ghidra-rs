@@ -1,9 +1,6 @@
 use std::fs::{File, OpenOptions};
 use std::path::PathBuf;
 
-#[cfg(unix)]
-use std::os::unix::io::AsRawFd;
-
 /// Acquires and holds an exclusive OS-level advisory lock on a file.
 ///
 /// Mirrors `generic.util.FileChannelLock` from Ghidra. The lock file path
@@ -52,12 +49,9 @@ impl FileChannelLock {
 
     /// Release the lock and delete the lock file (only if the lock was held).
     pub fn release(&mut self) {
-        #[cfg(unix)]
         if self.is_locked {
             if let Some(ref f) = self.file {
-                unsafe {
-                    libc::flock(f.as_raw_fd(), libc::LOCK_UN);
-                }
+                let _ = f.unlock();
             }
         }
         self.file = None;
@@ -67,34 +61,28 @@ impl FileChannelLock {
         }
     }
 
-    #[cfg(unix)]
+    /// Opens the lock file and takes a non-blocking exclusive lock on it.
+    ///
+    /// `File::try_lock` is `flock(LOCK_EX | LOCK_NB)` on Unix and `LockFileEx` with
+    /// `LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY` on Windows, matching Java's
+    /// `FileChannel.tryLock()`: a second channel on the same file conflicts even within one
+    /// process.
     fn try_acquire(&mut self) -> std::io::Result<bool> {
+        // Read+write access (not append-only): `LockFileEx` on Windows needs a handle with
+        // GENERIC_READ or GENERIC_WRITE, which an append-only handle does not grant.
         let file = OpenOptions::new()
-            .append(true)
+            .read(true)
+            .write(true)
             .create(true)
+            .truncate(false)
             .open(&self.lock_file)?;
-        let fd = file.as_raw_fd();
+        let result = file.try_lock();
         self.file = Some(file);
-        let rc = unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) };
-        if rc == 0 {
-            return Ok(true);
+        match result {
+            Ok(()) => Ok(true),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(false),
+            Err(std::fs::TryLockError::Error(e)) => Err(e),
         }
-        let err = std::io::Error::last_os_error();
-        if err.kind() == std::io::ErrorKind::WouldBlock {
-            Ok(false)
-        } else {
-            Err(err)
-        }
-    }
-
-    #[cfg(not(unix))]
-    fn try_acquire(&mut self) -> std::io::Result<bool> {
-        let file = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(&self.lock_file)?;
-        self.file = Some(file);
-        Ok(true)
     }
 }
 
@@ -191,7 +179,6 @@ mod tests {
         fcl.release();
     }
 
-    #[cfg(unix)]
     #[test]
     fn second_lock_attempt_returns_false_while_first_held() {
         let base = tmp_path("ghidra_fcl_t7.lock");
@@ -202,8 +189,7 @@ mod tests {
         let mut fcl2 = FileChannelLock::new(&base);
 
         assert!(fcl1.lock(), "first lock should succeed");
-        // Linux flock: independent open-file-descriptions from the same process
-        // conflict, so the second non-blocking attempt must fail.
+        // Independent open files in the same process conflict (flock / LockFileEx), so the second non-blocking attempt must fail.
         assert!(!fcl2.lock(), "second lock on held file should fail");
         // lock file must not be deleted when the second attempt fails
         assert!(t.exists(), "lock file should still exist while first lock is held");

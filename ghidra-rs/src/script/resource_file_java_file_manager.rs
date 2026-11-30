@@ -107,7 +107,10 @@ impl ResourceFileJavaFileManager {
     fn is_avoided(&self, file: &ResourceFile) -> bool {
         self.files_to_avoid
             .iter()
-            .any(|avoided| avoided.absolute_path() == file.absolute_path())
+            .any(|avoided| {
+                std::path::Path::new(&avoided.absolute_path())
+                    == std::path::Path::new(&file.absolute_path())
+            })
     }
 
     fn create_file_object(
@@ -210,7 +213,8 @@ mod tests {
         let manager = ResourceFileJavaFileManager::new(vec![source_dir], vec![skip]);
 
         let found = manager.list(Location::SourcePath, "com.example", &[FileKind::Source], true);
-        let mut names: Vec<&str> = found.iter().map(|f| f.get_name()).collect();
+        // Names are relative to the source root with the platform's separator, as in Java.
+        let mut names: Vec<String> = found.iter().map(|f| f.get_name().replace('\\', "/")).collect();
         names.sort();
 
         assert_eq!(names, vec!["com/example/Foo.java", "com/example/nested/Baz.java"]);

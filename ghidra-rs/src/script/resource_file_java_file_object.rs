@@ -57,9 +57,9 @@ impl ResourceFileJavaFileObject {
     pub fn new(source_root: &ResourceFile, file: ResourceFile, kind: FileKind) -> Self {
         let source_root_path = source_root.absolute_path();
         let file_path = file.absolute_path();
-        let path_name = file_path
-            .strip_prefix(&source_root_path)
-            .map(|s| s.trim_start_matches(std::path::MAIN_SEPARATOR).to_string())
+        let path_name = std::path::Path::new(&file_path)
+            .strip_prefix(std::path::Path::new(&source_root_path))
+            .map(|rel| rel.to_string_lossy().into_owned())
             .unwrap_or(file_path);
         Self { file, path_name, kind }
     }

@@ -113,18 +113,53 @@ fn file_length(p: &Path) -> u64 {
     std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)
 }
 
-fn absolute(p: &Path) -> PathBuf {
-    std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf())
+/// Drops the `\\?\` verbatim prefix that `std::fs::canonicalize` adds on Windows, giving the
+/// plain `C:\x` / `\\server\share` form Java's `File.getCanonicalPath()` returns. Other
+/// platforms (and non-verbatim paths) pass through unchanged.
+fn strip_verbatim_prefix(p: PathBuf) -> PathBuf {
+    if cfg!(windows) {
+        let s = p.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            if rest.as_bytes().get(1) == Some(&b':') {
+                return PathBuf::from(rest);
+            }
+        }
+    }
+    p
 }
 
-fn local_fsrl(handle: &LocalFsHandle, f: &Path) -> Fsrl {
+fn absolute(p: &Path) -> PathBuf {
+    strip_verbatim_prefix(std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()))
+}
+
+/// The FSRL path of the local file `f`: its absolute path with `/` separators, rooted at `/`
+/// (so a Windows `C:\x` becomes `/C:/x`), as computed by Java's `getLocalFSRL(File)`.
+pub(crate) fn local_fsrl_path(f: &Path) -> String {
     let mut abs_path = absolute(f).to_string_lossy().into_owned();
     if cfg!(windows) {
         abs_path = abs_path.replace('\\', "/");
     }
-    let fsrl_path = fs_utilities::append_path(&[Some("/"), Some(&abs_path)])
-        .unwrap_or_else(|| "/".to_string());
-    handle.0.with_path_md5(Some(&fsrl_path), None)
+    fs_utilities::append_path(&[Some("/"), Some(&abs_path)]).unwrap_or_else(|| "/".to_string())
+}
+
+fn local_fsrl(handle: &LocalFsHandle, f: &Path) -> Fsrl {
+    handle.0.with_path_md5(Some(&local_fsrl_path(f)), None)
+}
+
+/// The local file named by an FSRL (or GFile) path. Java's `new File(path)` on Windows drops the
+/// leading `/` of a drive-qualified path, so `/C:/x/y` names `C:\x\y`; on other platforms the
+/// path is used as is.
+pub(crate) fn local_path_of(path: &str) -> PathBuf {
+    if cfg!(windows) {
+        let b = path.as_bytes();
+        if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
+            return PathBuf::from(&path[1..]);
+        }
+    }
+    PathBuf::from(path)
 }
 
 /// `f` and its ancestors, most specific first: `/a/b` -> `[/a/b, /a, /]`.
@@ -164,7 +199,7 @@ fn get_gfile(handle: &LocalFsHandle, f: &Path) -> LocalGFile {
 }
 
 fn list_dir(handle: &LocalFsHandle, directory: &dyn GFile<LocalFsHandle>) -> Vec<Box<dyn GFile<LocalFsHandle>>> {
-    let local_dir = PathBuf::from(directory.get_path());
+    let local_dir = local_path_of(&directory.get_path());
     if !local_dir.is_dir() || fs_utilities::is_symlink(&local_dir) {
         return Vec::new();
     }
@@ -195,7 +230,7 @@ fn list_dir(handle: &LocalFsHandle, directory: &dyn GFile<LocalFsHandle>) -> Vec
 fn update_case_insensitive_file_path(f: PathBuf) -> io::Result<PathBuf> {
     // On Windows, the canonical path carries the on-disk case of each element.
     if cfg!(windows) {
-        std::fs::canonicalize(&f)
+        std::fs::canonicalize(&f).map(strip_verbatim_prefix)
     } else {
         Ok(f)
     }
@@ -262,7 +297,7 @@ impl LocalFileSystem {
 
     /// Returns `true` if `fsrl` is a local directory. Mirrors `isLocalSubdir(FSRL)`.
     pub fn is_local_subdir(&self, fsrl: &Fsrl) -> bool {
-        self.is_same_fs(fsrl) && Path::new(fsrl.path().unwrap_or("")).is_dir()
+        self.is_same_fs(fsrl) && local_path_of(fsrl.path().unwrap_or("")).is_dir()
     }
 
     /// The local file `fsrl` names. Mirrors `getLocalFile(FSRL)`.
@@ -276,7 +311,7 @@ impl LocalFileSystem {
                 format!("FSRL does not specify local file: {fsrl}"),
             ));
         }
-        Ok(PathBuf::from(fsrl.path().unwrap_or("")))
+        Ok(local_path_of(fsrl.path().unwrap_or("")))
     }
 
     /// The FSRL of the local file `f`. Mirrors `getLocalFSRL(File)`.
@@ -357,8 +392,8 @@ impl LocalFileSystem {
     ) -> Option<PathBuf> {
         let path = path.unwrap_or("/");
         let mut f = match base_dir {
-            Some(b) => b.join(path),
-            None => PathBuf::from(path),
+            Some(b) => b.join(local_path_of(path)),
+            None => local_path_of(path),
         };
         if !f.is_absolute() {
             Msg::debug(
@@ -481,11 +516,11 @@ impl GFileSystem for LocalFileSystem {
         file: &dyn GFile<LocalFsHandle>,
         _monitor: &dyn TaskMonitor,
     ) -> FileAttributes {
-        self.get_local_file_attributes(Path::new(file.get_path()))
+        self.get_local_file_attributes(&local_path_of(&file.get_path()))
     }
 
     fn get_file_type(&self, file: &dyn GFile<LocalFsHandle>, _monitor: &dyn TaskMonitor) -> FileType {
-        fs_utilities::get_file_type(Path::new(file.get_path()))
+        fs_utilities::get_file_type(&local_path_of(&file.get_path()))
     }
 
     fn resolve_symlinks(
@@ -493,7 +528,7 @@ impl GFileSystem for LocalFileSystem {
         file: &dyn GFile<LocalFsHandle>,
     ) -> io::Result<Option<Box<dyn GFile<LocalFsHandle>>>> {
         let f = self.get_local_file(file.get_fsrl())?;
-        let canonical = std::fs::canonicalize(&f)?;
+        let canonical = strip_verbatim_prefix(std::fs::canonicalize(&f)?);
         // Java returns `file` itself when already canonical; GFiles are owned here, so an
         // equivalent file is rebuilt.
         Ok(Some(Box::new(self.get_gfile(&canonical))))
@@ -538,7 +573,7 @@ mod tests {
         let f = dir.path().join("a.bin");
         std::fs::write(&f, b"abc").unwrap();
         let fsrl = lfs.get_local_fsrl(&f);
-        assert_eq!(fsrl.to_string(), format!("file://{}", f.display()));
+        assert_eq!(fsrl.to_string(), format!("file://{}", local_fsrl_path(&f)));
         assert!(lfs.is_same_fs(&fsrl));
         assert_eq!(lfs.get_local_file(&fsrl).unwrap(), f);
         let other = Fsrl::from_string("file:///x.zip|zip:///y").unwrap();
@@ -554,7 +589,7 @@ mod tests {
         std::fs::create_dir(dir.path().join("sub")).unwrap();
         let d = GFileSystem::lookup(&lfs, dir.path().to_str()).unwrap().unwrap();
         assert!(d.is_directory());
-        assert_eq!(d.get_parent_file().unwrap().get_path(), dir.path().parent().unwrap().to_str().unwrap());
+        assert_eq!(d.get_parent_file().unwrap().get_path(), local_fsrl_path(dir.path().parent().unwrap()));
         let mut names: Vec<String> =
             GFileSystem::get_listing(&lfs, Some(d.as_ref())).unwrap().iter().map(|f| f.get_name().to_string()).collect();
         names.sort();
