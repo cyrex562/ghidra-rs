@@ -161,8 +161,10 @@ impl AddressSet {
     }
 
     pub fn delete_from_min(&mut self, to_address: &Address) {
-        if let Some(max) = self.max_address() {
-            self.delete_range(&max.min(to_address.clone()), to_address);
+        if let Some(min) = self.min_address() {
+            if min <= *to_address {
+                self.delete_range(&min, to_address);
+            }
         }
     }
 

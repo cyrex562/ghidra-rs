@@ -9,6 +9,8 @@ pub mod auto_analysis_manager;
 pub mod auto_analysis_manager_listener;
 pub mod auto_analysis_plugin;
 pub mod find_no_return_functions_analyzer;
+pub mod constant_propagation_analyzer;
+pub mod constant_propagation_context_evaluator;
 pub mod no_return_function_analyzer;
 pub mod parity;
 pub mod non_returning_function_names;
@@ -17,6 +19,7 @@ pub mod scalar_operand_analyzer;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod rust;
+pub mod x86_analyzer;
 
 pub use auto_analysis_manager_listener::AutoAnalysisManagerListener;
 pub use auto_analysis_plugin::{
