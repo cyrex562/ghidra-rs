@@ -8,7 +8,7 @@
 //! | node | id | arena | defined in |
 //! |---|---|---|---|
 //! | varnode | [`VarnodeId`] | [`VarnodeBank`] (`SlotMap<VarnodeId, Varnode>` + sorted indexes) | this module (D5) |
-//! | p-code op | [`OpId`] | op arena + `PcodeOpBank` | D6 |
+//! | p-code op | [`OpId`] | [`PcodeOpBank`] (`SlotMap<OpId, PcodeOp>` + sorted/alive/dead/op-code indexes) | D6a |
 //! | flow block | [`BlockId`] | block arena | D7 |
 //!
 //! Edges are ids: a varnode holds `def: Option<OpId>` and `descend: Vec<OpId>`; an op (D6) holds
@@ -35,22 +35,39 @@
 //! | [`varnode_bank`] | [`VarnodeBank`], [`LocKey`]/[`DefKey`], [`LocPos`]/[`DefPos`] |
 //! | [`varnode_graph`] | shadow/contiguity queries over varnodes and their defining ops |
 //! | [`cover`] | [`Cover`], [`CoverBlock`], [`CoverPoint`], [`PcodeOpSet`] |
+//! | [`op_flags`] | the `PcodeOp` flag constants and [`opcode_flags`] (`TypeOp::opflags`) |
+//! | [`pcode_op`] | [`PcodeOp`], [`Chain`], [`BlockOps`] |
+//! | [`op_bank`] | [`PcodeOpBank`], [`OpList`], [`OpBlocks`] (the `OpView`/`OpLinks` of the arena), the `iop` encoding |
+//! | [`piece_node`] | [`PieceNode`] |
+//! | [`op_graph`] | [`IrGraph`]: both arenas plus the `funcdata_op.cc` edit primitives |
 //!
 //! Design decisions are recorded in `docs/decompiler-shapes.md` (D5).
 
 pub mod cover;
 pub mod ids;
+pub mod op_bank;
+pub mod op_flags;
+pub mod op_graph;
 pub mod op_view;
+pub mod pcode_op;
+pub mod piece_node;
 pub mod varnode;
 pub mod varnode_bank;
 pub mod varnode_graph;
 
 #[cfg(test)]
+mod op_tests;
+#[cfg(test)]
 mod tests;
 
 pub use cover::{Cover, CoverBlock, CoverPoint, PcodeOpSet};
 pub use ids::{BlockId, OpId, VarnodeId};
+pub use op_bank::{iop_offset, op_from_iop_offset, ChainIter, OpBlocks, OpList, PcodeOpBank};
+pub use op_flags::{op_addl_flags, op_flags as pcode_op_flags, opcode_flags};
+pub use op_graph::{IrGraph, IOP_SIZE};
 pub use op_view::{BlockView, CoverContext, OpLinks, OpView};
+pub use pcode_op::{BlockOps, Chain, NoBlocks, PcodeOp};
+pub use piece_node::PieceNode;
 pub use varnode::{addl_flags, varnode_flags, Varnode};
 pub use varnode_bank::{DefClass, DefKey, DefPos, LocKey, LocPos, VarnodeBank};
 pub use varnode_graph::{

@@ -374,3 +374,58 @@ only after `calc_cover()` (called by `Merge`, as in C++) and is refreshed by
 (Funcdata address, D13), `replaceInHigh`/`clearSymbolLinks`/`setHigh` (D11b), `printRaw*`,
 `printCover`/`printInfo`, `encode` (need register names / encoders; D13+), `findContiguousWhole`'s
 `Funcdata` parameter is dropped (it was unused).
+
+## D6a: p-code ops and the op bank (`core/ir/pcode_op.rs`, `op_bank.rs`, `op_flags.rs`, `op_graph.rs`, `piece_node.rs`)
+
+### `PcodeOp` -> `struct PcodeOp` in a `SlotMap<OpId, PcodeOp>` owned by `PcodeOpBank`
+Flags are `u32` constant modules (`op_flags`, `op_addl_flags`) with the C++ values. `TypeOp *opcode` is
+stored as the `OpCode` (`DoNotUseMeIAmEnumElementZero` = the null `TypeOp`); D6b's `TypeOp` table is looked
+up by it. The flag word `TypeOp::opflags` contributes is a pure function of the op-code, so
+`opcode_flags(OpCode)` lives here (copied from every `TypeOp*` constructor in `typeop.cc`); D6b's
+`TypeOp::get_flags` must return the same value. Identity state (op-code, `SeqNum` key, list links) is private
+and changes only through the bank; attribute flags have public setters.
+
+### `list<PcodeOp*>::iterator` members -> intrusive prev/next links, `Chain::{Basic, Insert, Code}`
+`basiciter` (block), `insertiter` (alive/dead list), `codeiter` (per-op-code list) are three link pairs
+inside the op, so a position is an `OpId` and splice/erase stay O(1). Lists are `OpList { head, tail, len }`.
+The block's op list is an `OpList` owned by the block (D7) threaded through `Chain::Basic`; the bank offers
+`chain_insert/chain_remove/chain_iter/chain_next/chain_prev`. Iterate-while-mutating becomes
+collect-ids-then-mutate.
+
+### `deadandgone` -> ops stay in the arena, `is_retired()`
+Retired ops are removed from every index but not from the slotmap, so ids that C++ code keeps using after
+`destroy` still resolve (as the C++ object stays alive).
+
+### Positions needing blocks -> `trait BlockOps`
+`nextOp`, `compareOrder`, `fallthru`, the `MULTIEQUAL` case of `getNZMaskLocal` need block queries (out-edges,
+first op, `isLoopIn`, `findCommonBlock`, index). Generic `&impl BlockOps`, implemented by D7; `NoBlocks` for
+graphs without blocks. `PcodeOpBank` alone is not an `OpView` (block *index* is not stored on the op, it
+changes on renumbering); `OpBlocks<&PcodeOpBank | &mut PcodeOpBank, B: BlockOps>` is the `OpView`
+(`OpLinks` when exclusive, `BlockView` when `B` is too). `bank.view(&blocks)` / `view_mut`.
+
+### iop space offsets -> `iop_offset(OpId) = key.data().as_ffi()`
+Never zero, stable, decoded by `op_from_iop_offset` (= `getOpFromConst`). `OpView::indirect_target` cannot
+read the bank's varnodes, so the decoded target is cached on the op (`indirect_target_of`), refreshed by
+`IrGraph` whenever input slot 1 changes. Setting slot 1 through `OpLinks::set_input_raw` does not refresh
+(only `VarnodeBank::replace` does that, and it never touches iop varnodes).
+
+### `Funcdata` op primitives -> `IrGraph { vbank, obank }`
+`newOp`, `opSetOpcode`, `opMarkHalt`, `opSetOutput/UnsetOutput`, `opSetInput/UnsetInput/SwapInput/
+SetAllInput/RemoveInput/InsertInput`, `destroyVarnode`, `opDestroyRaw`, `newConstant`, `newVarnodeIop`.
+Constants are not shared (a constant with a reader is cloned in `op_set_input`, size/offset kept, type
+`getBase(size, Unknown)`). `destroy_varnode` makes the varnode free before destroying it because the bank's
+indexes are keyed by varnode state, not by stored iterators. Added `IrGraph::verify_integrity`
+(descend/def/output cross-check).
+
+### Deviations
+* `create(inputs, SeqNum)` errors on a duplicate sequence number (C++ silently overwrites `optree`).
+* `mark_alive/mark_dead/insert_after_dead/move_sequence_dead` return errors on wrong-list ops (C++ UB).
+* `target()` stops at the list head if no op carries `startmark`.
+* `collapse`/`executeSimple` take the `OpBehavior` and (collapse) a `has_symbol` closure instead of `TypeOp`
+  and `getSymbolEntry`; `PieceNode::is_leaf_vn` takes `entry_of` for the symbol-entry identity.
+
+### Left for later
+`printRaw/printDebug/encode` and `outputTypeLocal/inputTypeLocal` (TypeOp, D6b; `ELEM_IOP` is not defined
+yet), `setCopyImmed/hasCopyImmed` (predecessor block flags, D7), `collapseConstantSymbol` (D11),
+`opInsert/opUninsert/opUnlink/opDestroy/opInsertBefore/After/Begin/End` (blocks, D7/D14),
+`setVarnodeProperties` in `opSetOutput` and `copySymbol`/`assignHigh` (D11/D13).
