@@ -467,19 +467,24 @@ impl DecompilerProgram for ProgramDbDecompilerProgram<'_> {
 
     fn code_label(&self, addr: &Address, current_function: Option<&Address>) -> Option<String> {
         let model = self.to_model_address(addr)?;
-        let symbols = self.program.get_symbol_table();
-        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
-        let sym = symbols.get_primary_symbol(&model).ok()??;
         let current = current_function.and_then(|a| self.to_model_address(a));
-        let parent = if sym.get_parent_id() == GLOBAL_NAMESPACE_ID {
-            None
-        } else {
-            symbols.get_namespace_by_id(sym.get_parent_id()).ok().flatten()
+        let (sym, prefix) = {
+            let symbols = self.program.get_symbol_table();
+            let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+            let sym = symbols.get_primary_symbol(&model).ok()??;
+            let parent = if sym.get_parent_id() == GLOBAL_NAMESPACE_ID {
+                None
+            } else {
+                symbols.get_namespace_by_id(sym.get_parent_id()).ok().flatten()
+            };
+            let prefix = parent.and_then(|ns| self.namespace_prefix(&ns, current.as_ref()));
+            (sym, prefix)
         };
-        let prefix = parent.and_then(|ns| self.namespace_prefix(&ns, current.as_ref()));
+        // `Symbol.getName()`: a default-named function symbol reads as the function's name
+        let name = self.program.symbol_display_name(&*sym);
         Some(match prefix {
-            Some(prefix) => format!("{prefix}_{}", sym.get_name()),
-            None => sym.get_name().to_string(),
+            Some(prefix) => format!("{prefix}_{name}"),
+            None => name,
         })
     }
 
@@ -553,10 +558,13 @@ impl DecompilerProgram for ProgramDbDecompilerProgram<'_> {
             Some((to, _)) => to,
             None => model,
         };
-        let f = {
+        let (f, no_return) = {
             let functions = self.program.get_function_store();
             let functions = functions.read().unwrap_or_else(|p| p.into_inner());
-            functions.function_at(&target)?.clone()
+            let f = functions.function_at(&target)?.clone();
+            // `Function.hasNoReturn`: a thunk is no-return if the function it thunks is
+            let no_return = functions.has_no_return(f.id());
+            (f, no_return)
         };
         let mut body = Vec::new();
         for r in f.body().to_list() {
@@ -569,7 +577,7 @@ impl DecompilerProgram for ProgramDbDecompilerProgram<'_> {
             body,
             is_thunk: f.is_thunk(),
             is_external: f.is_external(),
-            is_no_return: f.is_no_return(),
+            is_no_return: no_return,
             calling_convention: f.calling_convention().map(str::to_string),
         })
     }
@@ -732,10 +740,11 @@ impl ProgramDbDecompilerProgram<'_> {
             let symbols = self.program.get_symbol_table();
             let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
             match symbols.get_primary_symbol(model) {
-                Ok(Some(sym)) if sym.get_parent_id() == GLOBAL_NAMESPACE_ID => Some(sym.get_name().to_string()),
+                Ok(Some(sym)) if sym.get_parent_id() == GLOBAL_NAMESPACE_ID => Some(sym),
                 _ => None,
             }
         };
+        let label = label.map(|sym| self.program.symbol_display_name(&*sym));
         match label {
             Some(name) => SymbolQuery::Symbol(MappedSymbol {
                 namespace: 0,
