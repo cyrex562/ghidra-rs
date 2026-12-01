@@ -12,7 +12,9 @@ use std::fmt;
 
 use crate::program::database::external::ExternalStore;
 use crate::program::database::function::function_store::FunctionStore;
+use crate::program::database::references::ReferenceStore;
 use crate::program::database::symbol::SymbolManagerDB;
+use crate::program::model::symbol::Reference;
 use crate::program::model::address::Address;
 
 /// A function reduced to the properties the parity check compares.
@@ -166,6 +168,26 @@ pub fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB, externa
         })
         .collect();
     rows.sort_by_key(|r| r.entry);
+    rows
+}
+
+/// Snapshots every call or jump reference in `references` as [`CallRow`]s sorted by
+/// `(from, to, type)`: the rows `scripts/fixtures/ExportFunctions.java` writes (references whose
+/// type `isCall()` or `isJump()`, named by `RefType.getName()`).
+pub fn calls_from_store(references: &ReferenceStore) -> Vec<CallRow> {
+    let mut rows: Vec<CallRow> = references
+        .iter()
+        .filter(|r| {
+            let t = r.reference_type();
+            t.is_call() || t.is_jump()
+        })
+        .map(|r| CallRow {
+            from: r.from_address().offset() as u64,
+            to: r.to_address().offset() as u64,
+            ref_type: r.reference_type().name().to_string(),
+        })
+        .collect();
+    rows.sort();
     rows
 }
 

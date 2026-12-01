@@ -307,6 +307,12 @@ impl ReferenceStore {
         self.to.range(start.clone()..=end.clone()).map(|(a, _)| a)
     }
 
+    /// Every reference, by ascending from address and, per address, in the order added. Port of
+    /// `getReferenceIterator(program.getMinAddress())`.
+    pub fn iter(&self) -> impl Iterator<Item = &ReferenceRecord> + '_ {
+        self.from.values().flat_map(move |ids| ids.iter().filter_map(move |id| self.records.get(id)))
+    }
+
     /// The number of stored references.
     pub fn len(&self) -> usize {
         self.records.len()

@@ -883,6 +883,35 @@ mod tests {
         }
     }
 
+    /// Our default analysis of `fixture` as call/jump reference rows.
+    fn parity_calls(test: &str, fixture: &str) -> Option<Vec<ghidra_rs::app::plugin::core::analysis::parity::CallRow>> {
+        let p = analyzed(test, fixture)?;
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let references = db.get_reference_store();
+        let references = references.read().unwrap();
+        Some(ghidra_rs::app::plugin::core::analysis::parity::calls_from_store(&references))
+    }
+
+    /// Prints the call/jump reference diff against stock Ghidra for every fixture (run with
+    /// `--nocapture`).
+    #[test]
+    fn calls_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, parse_calls_tsv};
+        for fixture in ["funcs-O0", "funcs-O2", "funcs-O0-pie", "funcs-O0-stripped"] {
+            let Some(ours) = parity_calls("calls_parity_report_against_stock_ghidra", fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-calls.tsv"));
+            let golden = parse_calls_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            let (missing, extra) = diff_calls(&golden, &ours);
+            eprintln!("==== {fixture} calls: golden {} ours {}", golden.len(), ours.len());
+            for r in &missing {
+                eprintln!("missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            for r in &extra {
+                eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+        }
+    }
+
     /// Prints the full diff against stock Ghidra for every fixture (run with `--nocapture`); the
     /// known gaps are listed in docs/superpowers/plans/2026-11-29-slice1-function-analysis.md.
     #[test]
