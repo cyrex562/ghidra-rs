@@ -266,6 +266,35 @@ impl ProgramDB {
         language.get_basic_compiler_spec_by_id(&id).ok()
     }
 
+    /// The program's compiler spec (Java's `getCompilerSpec()`), `None` when the language does
+    /// not offer the one the program names.
+    pub fn basic_compiler_spec(&self) -> Option<Arc<crate::program::model::lang::BasicCompilerSpec>> {
+        let id = Program::get_compiler_spec_id(self)?;
+        self.language.get_basic_compiler_spec_by_id(&id).ok()
+    }
+
+    /// The compiler-spec and calling-convention facts a function's stack frame is measured with
+    /// ([`FrameGeometry`](crate::program::database::function::FrameGeometry)):
+    /// the stack's growth direction and `VariableUtilities.getBaseStackParamOffset` for a
+    /// function whose calling convention is named `calling_convention` (`None`: unknown, so the
+    /// compiler spec's default convention). The base offset is the convention's first stack
+    /// parameter offset, else its stack shift, and unknown when the spec has no such convention.
+    pub fn frame_geometry(&self, calling_convention: Option<&str>) -> crate::program::database::function::FrameGeometry {
+        use crate::program::model::lang::CompilerSpec;
+        let spec = self.basic_compiler_spec();
+        let grows_negative = spec.as_ref().is_some_and(|spec| spec.stack_grows_negative());
+        let convention = spec.as_ref().and_then(|spec| {
+            calling_convention
+                .and_then(|name| spec.get_calling_convention(name))
+                .or_else(|| spec.get_default_calling_convention())
+        });
+        let base_param_offset = convention.map(|model| match model.get_stack_parameter_offset() {
+            Some(offset) => offset as i32,
+            None => model.get_stackshift(),
+        });
+        crate::program::database::function::FrameGeometry { grows_negative, base_param_offset }
+    }
+
     /// The program's register context store (Java's `getProgramContext()`), shared with the
     /// listing, which saves the context each instruction was decoded under into it.
     pub fn get_program_context_store(&self) -> Arc<RwLock<ProgramRegisterContextDB>> {

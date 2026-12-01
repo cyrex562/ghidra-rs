@@ -522,6 +522,7 @@ mod tests {
                 "Non-Returning Functions - Known",
                 "Reference",
                 "Shared Return Calls",
+                "Stack",
                 "Subroutine References",
                 "x86 Constant Reference Analyzer",
             ]
@@ -967,6 +968,62 @@ mod tests {
             let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
             eprintln!("==== {fixture}
 {}", diff_functions(&golden, &ours));
+        }
+    }
+
+    /// Our default analysis of `fixture` as frame rows (see `analysis::parity::frames_from_store`).
+    fn parity_frames(test: &str, fixture: &str) -> Option<Vec<ghidra_rs::app::plugin::core::analysis::parity::FrameRow>> {
+        let p = analyzed(test, fixture)?;
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        Some(ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db))
+    }
+
+    /// Stack frames (calling convention, purge, local size, stack variables with their sizes and
+    /// default names) match stock Ghidra 12.2 exactly on the stripped build and on every function
+    /// of the unstripped builds but one: `_init`, whose `__stdcall` convention and purge of 0
+    /// stock Ghidra gets from applying a function signature to the named symbol (the stripped
+    /// build has no name, and has no such difference). Applying archive signatures is not ported,
+    /// so the difference is pinned: if it closes or anything else opens, this test fails.
+    #[test]
+    fn default_analysis_frames_match_stock_ghidra_except_the_init_signature() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
+        let test = "default_analysis_frames_match_stock_ghidra_except_the_init_signature";
+        for (fixture, init_entry) in
+            [("funcs-O0", Some(0x401000u64)), ("funcs-O2", Some(0x401000)), ("funcs-O0-pie", Some(0x101000)), ("funcs-O0-stripped", None)]
+        {
+            let Some(ours) = parity_frames(test, fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-frames.tsv"));
+            let golden = parse_frames_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            let diff = diff_frames(&golden, &ours);
+            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
+            match init_entry {
+                Some(entry) => {
+                    assert_eq!(diff.mismatched.len(), 1, "{fixture}:\n{diff}");
+                    assert_eq!(
+                        diff.mismatched[&entry],
+                        vec![
+                            FrameMismatch::CallingConvention { golden: "__stdcall".into(), ours: "unknown".into() },
+                            FrameMismatch::StackPurge { golden: 0, ours: i32::MAX },
+                        ],
+                        "{fixture}"
+                    );
+                }
+                None => assert!(diff.is_empty(), "{fixture}:\n{diff}"),
+            }
+        }
+    }
+
+    /// Prints the stack-frame diff against stock Ghidra for every fixture (run with
+    /// `--nocapture`).
+    #[test]
+    fn frames_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv};
+        for fixture in ["funcs-O0", "funcs-O2", "funcs-O0-pie", "funcs-O0-stripped"] {
+            let Some(ours) = parity_frames("frames_parity_report_against_stock_ghidra", fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-frames.tsv"));
+            let golden = parse_frames_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            eprintln!("==== {fixture} frames: golden {} ours {}", golden.len(), ours.len());
+            eprintln!("{}", diff_frames(&golden, &ours));
         }
     }
 }

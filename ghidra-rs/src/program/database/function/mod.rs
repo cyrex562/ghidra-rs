@@ -4,6 +4,7 @@ pub mod function_adapter_v1;
 pub mod function_adapter_v2;
 pub mod function_adapter_v3;
 pub mod function_db;
+pub mod function_frame;
 pub mod function_manager_db;
 pub mod function_store;
 pub mod function_stack_frame;
@@ -35,6 +36,9 @@ pub use function_adapter_v1::FunctionAdapterV1;
 pub use function_adapter_v2::FunctionAdapterV2;
 pub use function_adapter_v3::FunctionAdapterV3;
 pub use function_db::FunctionDb;
+pub use function_frame::{
+    FrameDataType, FrameError, FrameGeometry, FrameStackReference, FunctionFrame, StackVariable, StackVariableKind,
+};
 pub use function_manager_db::{FunctionManagerDb, SignatureUpgradeError};
 pub use function_store::{FunctionError, FunctionId, FunctionRecord, FunctionStore};
 pub use function_stack_frame::FunctionStackFrame;
