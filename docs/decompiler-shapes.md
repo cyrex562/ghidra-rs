@@ -459,7 +459,6 @@ See the table in its rustdoc: types (D3a/b), symbols/scopes/`buildSymbols` (D11)
 `<default_proto>`/`<prototype>` (D8-D10), userops/segment ops/inject library/callfixups (D15), the action
 database (D17), `<volatile>`/`<incidentalcopy>`/`<register_data>`/`<returnaddress>`/`<funcptr>`/
 `<prefersplit>`/`<aggressivetrim>`/`<data_organization>`/`<enum>` (the task that consumes each).
-<<<<<<< HEAD
 ## D6a: p-code ops and the op bank (`core/ir/pcode_op.rs`, `op_bank.rs`, `op_flags.rs`, `op_graph.rs`, `piece_node.rs`)
 
 ### `PcodeOp` -> `struct PcodeOp` in a `SlotMap<OpId, PcodeOp>` owned by `PcodeOpBank`
@@ -514,9 +513,7 @@ indexes are keyed by varnode state, not by stored iterators. Added `IrGraph::ver
 yet), `setCopyImmed/hasCopyImmed` (predecessor block flags, D7), `collapseConstantSymbol` (D11),
 `opInsert/opUninsert/opUnlink/opDestroy/opInsertBefore/After/Begin/End` (blocks, D7/D14),
 `setVarnodeProperties` in `opSetOutput` and `copySymbol`/`assignHigh` (D11/D13).
-=======
 
->>>>>>> port/s3-d8-decomp-fspec1
 ## D3b: composite data-types, relative pointers, cast (`core/types/composite.rs`, `cast.rs`)
 
 C++ source: the rest of `type.hh` / `type.cc` (`TypeField`, `TypeBitField`, `BitFieldTriple`,
@@ -608,7 +605,6 @@ strategy owns only `promote_size`). Deferred to the IR tasks (they take `PcodeOp
 - `decodeTypedef` handles the recursive struct/union stub as C++ does; `resolveIncompleteTypedefs`
   now has its struct and union branches.
 
-<<<<<<< HEAD
 ## D7: flow blocks, block graphs, basic blocks (`core/ir/flow_block.rs`, `block_arena.rs`, `block_basic.rs`, `func_graph.rs`)
 
 ### `FlowBlock` hierarchy -> `struct FlowBlock { common state, kind: BlockKind }` in `BlockArena`
@@ -673,7 +669,6 @@ the C++ answer for graphs with several roots (a root's dominator becomes `None`,
 Structured kinds and the collapse rules (blockaction, C-series); `flipInPlaceTest`/`finalTransform`
 (`Funcdata::opFlipInPlaceTest`/`opNormalizeFlip`); `opDestroyRecursive`; `getJumptable`; `printHeader/printTree/
 printRaw/emit`; `encode/decode` and `BlockMap`; `LoopBody` (blockaction.cc, not block.cc).
-<<<<<<< HEAD
 ## D11a: the symbol table (`core/database/`)
 
 ### `Database` / `Scope` / `Symbol` / `SymbolEntry` -> three arenas owned by `Database`, `Copy` ids (convention 1/4)
@@ -747,7 +742,6 @@ which walk backwards, prefer the oldest. Checked against a brute-force model und
 that read a `Varnode`/`HighVariable` (the caller builds a `VarnodeNameInfo`), `FunctionSymbol::getFunction`,
 `Funcdata`-owned scope clean-up in `Database::deleteScope` (D13), `ScopeLocal`/`ScopeGhidra*` (D12, D11b),
 `printEntries` debug output, the `testtypes.cc` fixture that needs `addFunction(...)->getFunction()` (D13).
-=======
 ## D8: prototype models, parameter lists, model rules (`core/fspec/`)
 
 Covers the first half of `fspec.hh/.cc` (`ParamEntry`, `ParamEntryRange`, `ParamTrial`, `ParamActive`,
@@ -886,8 +880,6 @@ encoding. Decoding real specifications showed three things about that stream.
 Also: a MIPS specification cannot be encoded at all, because the Java model restores a
 `<datatype_at>` qualifier without its data-type filter (`DatatypeMatchFilter.type_filter not set`
 on encode). The MIPS cases of `testparamstore` skip with that message.
->>>>>>> port/s3-d8-decomp-fspec1
-=======
 
 ## D22: range analysis (`core/range/`)
 
@@ -953,4 +945,3 @@ re-reads `vn.descend()` each call.
   `if (!sextrange.isEmpty()) return false` shape; the unittest `circlerange_pullbacksext*` passes with it.
 * `INT_AND` has no case in `pushForwardBinary`, so the solver gives the full range for `x & 7`; masks reach a
   jump-table guard through `pull_back(.., use_nzmask = true)`.
->>>>>>> port/s3-d22-decomp-rangeutil

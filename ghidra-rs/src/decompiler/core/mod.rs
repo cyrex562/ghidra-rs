@@ -24,11 +24,8 @@
 //! | [`range`] | `rangeutil.hh/.cc` | [`range::CircleRange`], [`range::ValueSet`], [`range::ValueSetSolver`] |
 //! | [`load_image`] | `loadimage.hh/.cc` | [`LoadImage`], [`RawLoadImage`], [`DataUnavailError`] |
 //! | [`types`] | `type.hh/.cc` (core half) | [`TypeFactory`](types::TypeFactory), [`Datatype`](types::Datatype), [`TypeId`](types::TypeId), [`Metatype`](types::Metatype) |
-<<<<<<< HEAD
 //! | [`database`] | `database.hh/.cc`, `rangemap.hh` | [`database::Database`] (the symbol table), [`database::Scope`], [`database::Symbol`], [`database::SymbolEntry`], [`database::RangeMap`] |
-=======
 //! | [`fspec`] | `fspec.hh/.cc` (first half), `modelrules.hh/.cc` | [`fspec::ProtoModel`], [`fspec::ParamList`], [`fspec::ParamEntry`], [`fspec::ModelRule`] |
->>>>>>> port/s3-d8-decomp-fspec1
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
