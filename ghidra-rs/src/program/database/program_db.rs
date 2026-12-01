@@ -25,8 +25,25 @@ use crate::program::model::listing::Instruction;
 use crate::program::disassemble::DisassembledInstruction;
 use crate::program::model::symbol::{ReferenceManager, SymbolTable};
 use crate::program::seam_stubs::CodeUnitFormatOptions;
+use std::collections::HashMap;
 use std::io;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
+
+/// An analysis an analyzer asked for while it ran, to be queued by the analysis manager after
+/// the analyzer returns (Java's `AutoAnalysisManager.scheduleOneTimeAnalysis` and
+/// `createFunction`/`disassemble`, which an analyzer calls on the manager it looks up; here
+/// analyzers are not handed the manager, so the request travels on the program).
+#[derive(Clone)]
+pub struct DeferredAnalysis {
+    /// The task's name, as `getTimedTasks` lists it.
+    pub name: String,
+    /// The queue priority: lower runs sooner.
+    pub priority: i32,
+    /// The addresses the analysis is for.
+    pub set: AddressSet,
+    /// Runs the analysis; its answer is the command's success.
+    pub run: Arc<dyn Fn(&ProgramDB, &AddressSet, &dyn crate::util::task::TaskMonitor) -> bool + Send + Sync>,
+}
 
 /// There is no instruction at the address.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +90,10 @@ pub struct ProgramDB {
     /// (`AutoAnalysisManager.getProtectedLocations`). The analysis manager owns the set and
     /// publishes it here before each analyzer runs, as analyzers are not handed the manager.
     analysis_protected_locations: Arc<RwLock<AddressSet>>,
+    /// Named address-set properties (Java's `AddressSetPropertyMap`s), by name.
+    address_set_properties: Arc<RwLock<HashMap<String, AddressSet>>>,
+    /// Analyses analyzers asked for that the manager has not queued yet.
+    deferred_analyses: Arc<Mutex<Vec<DeferredAnalysis>>>,
 }
 
 impl ProgramDB {
@@ -125,6 +146,8 @@ impl ProgramDB {
             compiler_spec_id: Arc::new(RwLock::new(None)),
             executable_format: Arc::new(RwLock::new(String::new())),
             analysis_protected_locations: Arc::new(RwLock::new(AddressSet::new())),
+            address_set_properties: Arc::new(RwLock::new(HashMap::new())),
+            deferred_analyses: Arc::new(Mutex::new(Vec::new())),
             db_handle,
             name,
             language,
@@ -159,6 +182,8 @@ impl ProgramDB {
             compiler_spec_id: self.compiler_spec_id.clone(),
             executable_format: self.executable_format.clone(),
             analysis_protected_locations: self.analysis_protected_locations.clone(),
+            address_set_properties: self.address_set_properties.clone(),
+            deferred_analyses: self.deferred_analyses.clone(),
         }
     }
 
@@ -191,6 +216,41 @@ impl ProgramDB {
     /// analyzer, replacing what was published before.
     pub fn set_analysis_protected_locations(&self, locations: &AddressSet) {
         *self.analysis_protected_locations.write().unwrap_or_else(|p| p.into_inner()) = locations.clone();
+    }
+
+    /// The addresses of the address-set property `name` (empty when it was never set): Java's
+    /// `Program.getAddressSetPropertyMap(name).getAddressSet()`.
+    pub fn address_set_property(&self, name: &str) -> AddressSet {
+        self.address_set_properties.read().unwrap_or_else(|p| p.into_inner()).get(name).cloned().unwrap_or_default()
+    }
+
+    /// Adds `addr` to the address-set property `name`, creating the property if need be
+    /// (`AddressSetPropertyMap.add(addr, addr)`).
+    pub fn add_to_address_set_property(&self, name: &str, addr: &Address) {
+        self.address_set_properties
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .entry(name.to_string())
+            .or_default()
+            .add_address(addr);
+    }
+
+    /// Removes the addresses of `set` from the address-set property `name`
+    /// (`AddressSetPropertyMap.remove(AddressSetView)`).
+    pub fn remove_from_address_set_property(&self, name: &str, set: &dyn AddressSetView) {
+        if let Some(property) = self.address_set_properties.write().unwrap_or_else(|p| p.into_inner()).get_mut(name) {
+            property.delete_set(set);
+        }
+    }
+
+    /// Records an analysis for the analysis manager to queue once the running analyzer returns.
+    pub fn request_analysis(&self, request: DeferredAnalysis) {
+        self.deferred_analyses.lock().unwrap_or_else(|p| p.into_inner()).push(request);
+    }
+
+    /// Takes the analyses requested since the last call, in request order.
+    pub fn take_deferred_analyses(&self) -> Vec<DeferredAnalysis> {
+        std::mem::take(&mut *self.deferred_analyses.lock().unwrap_or_else(|p| p.into_inner()))
     }
 
     /// The protected locations the analysis manager last published (see

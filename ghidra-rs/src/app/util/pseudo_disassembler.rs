@@ -117,8 +117,11 @@ impl Settings for DefaultSettings {}
 /// Disassembles and analyzes code without altering the underlying program.
 ///
 /// Port of `ghidra.app.util.PseudoDisassembler`; see the module docs.
-pub struct PseudoDisassembler {
-    program: Arc<ProgramDB>,
+///
+/// `P` is how the program is held: an `Arc<ProgramDB>` (the default) for a caller that owns the
+/// program, or a `&ProgramDB` for an analyzer, which is only lent the program it analyzes.
+pub struct PseudoDisassembler<P: std::ops::Deref<Target = ProgramDB> = Arc<ProgramDB>> {
+    program: P,
     /// The program's memory, for block queries, bytes and instruction buffers.
     memory: Arc<dyn Memory>,
     language: Arc<SleighLanguage>,
@@ -133,9 +136,9 @@ pub struct PseudoDisassembler {
     pseudo_disassembler: Option<Disassembler>,
 }
 
-impl PseudoDisassembler {
+impl<P: std::ops::Deref<Target = ProgramDB>> PseudoDisassembler<P> {
     /// Creates a pseudo disassembler for `program`. Port of `PseudoDisassembler(Program)`.
-    pub fn new(program: Arc<ProgramDB>) -> Self {
+    pub fn new(program: P) -> Self {
         let language = Arc::clone(program.get_language());
         let memory = MemoryMapDB::as_memory(&program.get_memory());
         let pointer_size = language.get_default_space().pointer_size();
@@ -156,7 +159,7 @@ impl PseudoDisassembler {
     }
 
     /// The program this disassembler checks.
-    pub fn program(&self) -> &Arc<ProgramDB> {
+    pub fn program(&self) -> &P {
         &self.program
     }
 

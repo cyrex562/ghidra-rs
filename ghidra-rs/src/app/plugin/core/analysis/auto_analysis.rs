@@ -1,6 +1,10 @@
 //! Running auto-analysis on a program without a tool: the headless path of
 //! `AutoAnalysisManager` (`new` + `reAnalyzeAll` + `startAnalysis`), as `HeadlessAnalyzer` and
 //! `AnalyzeHeadless` drive it after an import.
+use crate::app::analyzers::{
+    FunctionStartAnalyzer, FunctionStartDataPostAnalyzer, FunctionStartFuncAnalyzer, FunctionStartPostAnalyzer,
+    FunctionStartPreFuncAnalyzer,
+};
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
@@ -33,6 +37,11 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(GccExceptionAnalyzer::new()),
         Box::new(ConstantPropagationAnalyzer::new()),
         Box::new(X86Analyzer::new()),
+        Box::new(FunctionStartPreFuncAnalyzer::new()),
+        Box::new(FunctionStartAnalyzer::new()),
+        Box::new(FunctionStartFuncAnalyzer::new()),
+        Box::new(FunctionStartPostAnalyzer::new()),
+        Box::new(FunctionStartDataPostAnalyzer::new()),
     ]
 }
 
@@ -240,6 +249,11 @@ mod tests {
                 ("GCC Exception Handlers".to_string(), listed[8].1),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
+                ("Function Start Pre Search".to_string(), 199),
+                ("Function Start Search".to_string(), 402),
+                ("Function Start Search".to_string(), 498),
+                ("Function Start Search After Code".to_string(), 898),
+                ("Function Start Search After Data".to_string(), 898),
             ]
         );
 
@@ -303,6 +317,7 @@ mod tests {
             [
                 "Disassemble Entry Points",
                 "External Entry References",
+                "Function Start Search",
                 "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",
                 "Shared Return Calls",
