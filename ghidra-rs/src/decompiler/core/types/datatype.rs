@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::decompiler::core::address::Address;
+use crate::decompiler::core::address::{Address, BitRange};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::space::{AddrSpace, SpaceId};
 use crate::program::model::pcode::decoder::Decoder;
@@ -168,12 +168,155 @@ pub struct SpacebaseData {
     pub localframe: Address,
 }
 
+/// A field within a structure or union (`TypeField`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeField {
+    /// Identifier of the field within its containing structure or union.
+    pub ident: i32,
+    /// Offset (into the containing structure or union) of the subfield.
+    pub offset: i32,
+    /// Name of the subfield.
+    pub name: String,
+    /// Data-type of the subfield.
+    pub ty: TypeId,
+}
+
+impl TypeField {
+    /// Construct from components (`TypeField(id,off,nm,ct)`).
+    pub fn new(ident: i32, offset: i32, name: &str, ty: TypeId) -> TypeField {
+        TypeField { ident, offset, name: name.to_string(), ty }
+    }
+
+    /// Compare structure of the two fields for use with the structure and union
+    /// `compareDependency` (`TypeField::compareDependency`): -1, 0 or 1. Data-types are compared
+    /// by identity.
+    pub fn compare_dependency(&self, op2: &TypeField) -> i32 {
+        if self.offset != op2.offset {
+            return cmp3(self.offset, op2.offset);
+        }
+        if self.name != op2.name {
+            return cmp3(&self.name, &op2.name);
+        }
+        if self.ty != op2.ty {
+            return cmp3(self.ty, op2.ty); // compare the pointers directly
+        }
+        0
+    }
+}
+
+/// A field within a structure that is not aligned or sized on byte boundaries (`TypeBitField`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeBitField {
+    /// Name of the bitfield.
+    pub name: String,
+    /// Underlying (integer) data-type.
+    pub ty: TypeId,
+    /// Description of the bitfield within its structure.
+    pub bits: BitRange,
+    /// Identifier of the bitfield within its containing structure.
+    pub ident: i32,
+}
+
+impl TypeBitField {
+    /// Create the bitfield knowing only the number of bits and the position of the field within
+    /// the declaration (`TypeBitField(id,numBits,isBigEndian,nm,ct)`). The bit offset and byte
+    /// offset are calculated later by [`TypeFactory::assign_raw_struct_fields`].
+    ///
+    /// [`TypeFactory::assign_raw_struct_fields`]: super::factory::TypeFactory::assign_raw_struct_fields
+    pub fn new(ident: i32, num_bits: i32, is_big_endian: bool, name: &str, ty: TypeId) -> TypeBitField {
+        TypeBitField {
+            name: name.to_string(),
+            ty,
+            bits: BitRange::new(0, (num_bits + 7) / 8, 0, num_bits, is_big_endian),
+            ident,
+        }
+    }
+
+    /// Compare structure of the two bit-fields for use with the structure `compareDependency`
+    /// (`TypeBitField::compareDependency`): -1, 0 or 1.
+    pub fn compare_dependency(&self, op2: &TypeBitField) -> i32 {
+        let res = self.bits.compare(&op2.bits);
+        if res != 0 {
+            return res;
+        }
+        if self.name != op2.name {
+            return cmp3(&self.name, &op2.name);
+        }
+        if self.ty != op2.ty {
+            return cmp3(self.ty, op2.ty); // compare the pointers directly
+        }
+        0
+    }
+}
+
+/// Fields of `TypeStruct`.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct StructData {
+    /// The fields, sorted by offset.
+    pub fields: Vec<TypeField>,
+    /// Fields that are not aligned or sized on byte boundaries, in order.
+    pub bitfields: Vec<TypeBitField>,
+}
+
+/// Fields of `TypeUnion`.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct UnionData {
+    /// The fields; all overlap at offset 0.
+    pub fields: Vec<TypeField>,
+}
+
+/// Fields of `TypePartialStruct`: part of a structure or array stored separately from the whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartialStructData {
+    /// The `undefined` data-type to use if a formal data-type is required.
+    pub stripped: TypeId,
+    /// Parent structure or array of which this is a part.
+    pub container: TypeId,
+    /// Byte offset within the parent where this starts.
+    pub offset: i32,
+}
+
+/// Fields of `TypePartialUnion`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartialUnionData {
+    /// The `undefined` data-type to use if a formal data-type is required.
+    pub stripped: TypeId,
+    /// Union data-type containing this partial data-type.
+    pub container: TypeId,
+    /// Offset (in bytes) into the container union.
+    pub offset: i32,
+}
+
+/// Fields of `TypePartialEnum`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartialEnumData {
+    /// The `undefined` data-type to use if a formal data-type is required.
+    pub stripped: TypeId,
+    /// The enumeration data-type this is based on.
+    pub parent: TypeId,
+    /// Byte offset within the parent enumeration where this starts.
+    pub offset: i32,
+}
+
+/// Fields of `TypePointerRel`: a pointer with a fixed offset into a specific structure or other
+/// data-type. The base pointer state is `ptr`, as `TypePointerRel` extends `TypePointer`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PointerRelData {
+    /// The `TypePointer` part.
+    pub ptr: PointerData,
+    /// The same pointer with the container information stripped, for ephemeral relative pointers.
+    pub stripped: Option<TypeId>,
+    /// Parent structure or array which this is pointing into.
+    pub parent: TypeId,
+    /// Byte offset within the parent where this points to.
+    pub offset: i32,
+}
+
 /// What a data-type is, beyond its common state. Replaces the C++ subclass hierarchy: the set of
 /// subclasses is closed and constructed only by the type factory.
 ///
-/// Composite kinds (`Struct`, `Union`, the partial types, relative pointers) are added by task
-/// D3b; every `match` over a kind in this module tree lists the variants explicitly so the
-/// compiler points at each site that needs a new arm.
+/// Every `match` over a kind in this module tree lists the variants explicitly so the compiler
+/// points at each site that needs a new arm.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DatatypeKind {
     /// `TypeBase`: an atomic type known only by name, size and metatype.
@@ -194,6 +337,18 @@ pub enum DatatypeKind {
     Code(CodeData),
     /// `TypeSpacebase`.
     Spacebase(SpacebaseData),
+    /// `TypeStruct`.
+    Struct(StructData),
+    /// `TypeUnion`.
+    Union(UnionData),
+    /// `TypePartialStruct`.
+    PartialStruct(PartialStructData),
+    /// `TypePartialUnion`.
+    PartialUnion(PartialUnionData),
+    /// `TypePartialEnum`.
+    PartialEnum(PartialEnumData),
+    /// `TypePointerRel`.
+    PointerRel(PointerRelData),
 }
 
 /// A data-type: common state plus the kind-specific data.
@@ -406,6 +561,46 @@ impl Datatype {
             DatatypeKind::Spacebase(SpacebaseData { space, localframe }),
         )
         .expect("size 0 is a valid size")
+    }
+
+    /// An incomplete, empty structure (`TypeStruct()`).
+    pub fn new_struct() -> Datatype {
+        let mut dt = Datatype::raw(0, -1, Metatype::Struct, DatatypeKind::Struct(StructData::default()))
+            .expect("size 0 is a valid size");
+        dt.flags |= fl::TYPE_INCOMPLETE;
+        dt
+    }
+
+    /// An incomplete, empty union (`TypeUnion()`).
+    pub fn new_union() -> Datatype {
+        let mut dt = Datatype::raw(0, -1, Metatype::Union, DatatypeKind::Union(UnionData::default()))
+            .expect("size 0 is a valid size");
+        dt.flags |= fl::TYPE_INCOMPLETE | fl::NEEDS_RESOLUTION;
+        dt
+    }
+
+    /// A relative pointer (`TypePointerRel(sz,pt,ws,par,off)`): a pointer of `size` bytes to
+    /// `ptrto`, where the pointed-to object lives `off` bytes into the data-type `parent`.
+    /// `target` is the data-type `ptrto` identifies.
+    ///
+    /// # Errors
+    /// A negative size.
+    pub fn new_pointer_rel(
+        size: i32,
+        ptrto: TypeId,
+        target: &Datatype,
+        wordsize: u32,
+        parent: TypeId,
+        off: i32,
+    ) -> CoreResult<Datatype> {
+        let mut dt = Datatype::new_pointer(size, ptrto, target, wordsize)?;
+        let DatatypeKind::Pointer(ptr) = std::mem::replace(&mut dt.kind, DatatypeKind::Base) else {
+            unreachable!("new_pointer builds a pointer");
+        };
+        dt.kind = DatatypeKind::PointerRel(PointerRelData { ptr, stripped: None, parent, offset: off });
+        dt.flags |= fl::IS_PTRREL;
+        dt.submeta = SubMetatype::PtrRel;
+        Ok(dt)
     }
 
     /// Set the UTF flags implied by the size of a wide character (`TypeUnicode::setflags`).
@@ -629,10 +824,19 @@ impl Datatype {
         self.metatype <= Metatype::Array
     }
 
-    /// The pointer data, if this is a plain pointer.
+    /// The pointer data, if this is a pointer (a plain pointer or a relative pointer, which
+    /// extends it).
     pub fn as_pointer(&self) -> Option<&PointerData> {
         match &self.kind {
             DatatypeKind::Pointer(p) => Some(p),
+            DatatypeKind::PointerRel(r) => Some(&r.ptr),
+            _ => None,
+        }
+    }
+    /// The relative pointer data, if this is a relative pointer.
+    pub fn as_pointer_rel(&self) -> Option<&PointerRelData> {
+        match &self.kind {
+            DatatypeKind::PointerRel(r) => Some(r),
             _ => None,
         }
     }
@@ -643,7 +847,7 @@ impl Datatype {
             _ => None,
         }
     }
-    /// The enumeration data, if this is an enumeration.
+    /// The enumeration data, if this is an enumeration (not a partial enumeration).
     pub fn as_enum(&self) -> Option<&EnumData> {
         match &self.kind {
             DatatypeKind::Enum(e) => Some(e),
@@ -664,43 +868,60 @@ impl Datatype {
             _ => None,
         }
     }
+    /// The structure data, if this is a structure.
+    pub fn as_struct(&self) -> Option<&StructData> {
+        match &self.kind {
+            DatatypeKind::Struct(s) => Some(s),
+            _ => None,
+        }
+    }
+    /// The union data, if this is a union.
+    pub fn as_union(&self) -> Option<&UnionData> {
+        match &self.kind {
+            DatatypeKind::Union(u) => Some(u),
+            _ => None,
+        }
+    }
+    /// The partial structure data, if this is a partial structure.
+    pub fn as_partial_struct(&self) -> Option<&PartialStructData> {
+        match &self.kind {
+            DatatypeKind::PartialStruct(p) => Some(p),
+            _ => None,
+        }
+    }
+    /// The partial union data, if this is a partial union.
+    pub fn as_partial_union(&self) -> Option<&PartialUnionData> {
+        match &self.kind {
+            DatatypeKind::PartialUnion(p) => Some(p),
+            _ => None,
+        }
+    }
+    /// The partial enumeration data, if this is a partial enumeration.
+    pub fn as_partial_enum(&self) -> Option<&PartialEnumData> {
+        match &self.kind {
+            DatatypeKind::PartialEnum(p) => Some(p),
+            _ => None,
+        }
+    }
 
-    /// If this is a partial data-type, the whole data-type (`getPartialBase`). No kind added in
-    /// this slice is a partial, so the answer is always `None` until the partial kinds exist.
+    /// If this is a partial data-type, the whole data-type (`getPartialBase`).
     pub fn partial_base(&self) -> Option<TypeId> {
         match &self.kind {
+            DatatypeKind::PartialStruct(p) => Some(p.container),
+            DatatypeKind::PartialUnion(p) => Some(p.container),
+            DatatypeKind::PartialEnum(p) => Some(p.parent),
             DatatypeKind::Base
             | DatatypeKind::Char
             | DatatypeKind::Unicode
             | DatatypeKind::Void
             | DatatypeKind::Pointer(_)
+            | DatatypeKind::PointerRel(_)
             | DatatypeKind::Array(_)
             | DatatypeKind::Enum(_)
             | DatatypeKind::Code(_)
-            | DatatypeKind::Spacebase(_) => None,
-        }
-    }
-
-    /// The number of component sub-types making up this data-type (`numDepend`).
-    pub fn num_depend(&self) -> usize {
-        match &self.kind {
-            DatatypeKind::Pointer(_) | DatatypeKind::Array(_) => 1,
-            DatatypeKind::Base
-            | DatatypeKind::Char
-            | DatatypeKind::Unicode
-            | DatatypeKind::Void
-            | DatatypeKind::Enum(_)
-            | DatatypeKind::Code(_)
-            | DatatypeKind::Spacebase(_) => 0,
-        }
-    }
-
-    /// A specific component sub-type by index (`getDepend`), `None` if out of range.
-    pub fn depend(&self, index: usize) -> Option<TypeId> {
-        match &self.kind {
-            DatatypeKind::Pointer(p) if index == 0 => Some(p.ptrto),
-            DatatypeKind::Array(a) if index == 0 => Some(a.arrayof),
-            _ => None,
+            | DatatypeKind::Spacebase(_)
+            | DatatypeKind::Struct(_)
+            | DatatypeKind::Union(_) => None,
         }
     }
 
@@ -968,6 +1189,77 @@ pub fn compare_dependency(a: &Datatype, b: &Datatype) -> i32 {
                 }
             }
         }
+        (DatatypeKind::PointerRel(x), DatatypeKind::PointerRel(y)) => {
+            if a.submeta != b.submeta {
+                return cmp3(a.submeta, b.submeta);
+            }
+            if x.ptr.ptrto != y.ptr.ptrto {
+                return cmp3(x.ptr.ptrto, y.ptr.ptrto); // Compare absolute pointers
+            }
+            if x.offset != y.offset {
+                return cmp3(x.offset, y.offset);
+            }
+            if x.parent != y.parent {
+                return cmp3(x.parent, y.parent);
+            }
+            if x.ptr.wordsize != y.ptr.wordsize {
+                return cmp3(x.ptr.wordsize, y.ptr.wordsize);
+            }
+            b.size.wrapping_sub(a.size)
+        }
+        (DatatypeKind::Struct(x), DatatypeKind::Struct(y)) => {
+            let res = compare_dependency_base(a, b);
+            if res != 0 {
+                return res;
+            }
+            if x.fields.len() != y.fields.len() {
+                return (y.fields.len() as i32).wrapping_sub(x.fields.len() as i32);
+            }
+            // Test only the name and first level metatype first
+            for (f1, f2) in x.fields.iter().zip(y.fields.iter()) {
+                let cmp = f1.compare_dependency(f2);
+                if cmp != 0 {
+                    return cmp;
+                }
+            }
+            if x.bitfields.len() != y.bitfields.len() {
+                return (y.bitfields.len() as i32).wrapping_sub(x.bitfields.len() as i32);
+            }
+            for (b1, b2) in x.bitfields.iter().zip(y.bitfields.iter()) {
+                let cmp = b1.compare_dependency(b2);
+                if cmp != 0 {
+                    return cmp;
+                }
+            }
+            0
+        }
+        (DatatypeKind::Union(x), DatatypeKind::Union(y)) => {
+            let res = compare_dependency_base(a, b);
+            if res != 0 {
+                return res;
+            }
+            if x.fields.len() != y.fields.len() {
+                return (y.fields.len() as i32).wrapping_sub(x.fields.len() as i32);
+            }
+            for (f1, f2) in x.fields.iter().zip(y.fields.iter()) {
+                if f1.name != f2.name {
+                    return cmp3(&f1.name, &f2.name);
+                }
+                if f1.ty != f2.ty {
+                    return cmp3(f1.ty, f2.ty); // compare the pointers directly
+                }
+            }
+            0
+        }
+        (DatatypeKind::PartialStruct(x), DatatypeKind::PartialStruct(y)) => {
+            compare_partial_dependency(a, b, x.container, y.container, x.offset, y.offset)
+        }
+        (DatatypeKind::PartialUnion(x), DatatypeKind::PartialUnion(y)) => {
+            compare_partial_dependency(a, b, x.container, y.container, x.offset, y.offset)
+        }
+        (DatatypeKind::PartialEnum(x), DatatypeKind::PartialEnum(y)) => {
+            compare_partial_dependency(a, b, x.parent, y.parent, x.offset, y.offset)
+        }
         (DatatypeKind::Spacebase(x), DatatypeKind::Spacebase(y)) => {
             let res = compare_dependency_base(a, b);
             if res != 0 {
@@ -986,6 +1278,28 @@ pub fn compare_dependency(a: &Datatype, b: &Datatype) -> i32 {
         }
         _ => compare_dependency_base(a, b),
     }
+}
+
+/// `compareDependency` of the three partial data-types: sub-metatype, container identity, offset,
+/// then bigger sizes first.
+fn compare_partial_dependency(
+    a: &Datatype,
+    b: &Datatype,
+    cont_a: TypeId,
+    cont_b: TypeId,
+    off_a: i32,
+    off_b: i32,
+) -> i32 {
+    if a.submeta != b.submeta {
+        return cmp3(a.submeta, b.submeta);
+    }
+    if cont_a != cont_b {
+        return cmp3(cont_a, cont_b); // Compare absolute pointers
+    }
+    if off_a != off_b {
+        return cmp3(off_a, off_b);
+    }
+    b.size.wrapping_sub(a.size)
 }
 
 /// Pointers with an address space come earlier than those without; otherwise by space index.
