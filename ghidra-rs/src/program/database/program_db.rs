@@ -105,6 +105,8 @@ pub struct ProgramDB {
     address_set_properties: Arc<RwLock<HashMap<String, AddressSet>>>,
     /// Analyses analyzers asked for that the manager has not queued yet.
     deferred_analyses: Arc<Mutex<Vec<DeferredAnalysis>>>,
+    /// The comments set on code units (Java's `CommentsDBAdapter` rows), by address and type.
+    comments: Arc<RwLock<HashMap<(Address, crate::program::model::listing::CommentType), String>>>,
 }
 
 impl ProgramDB {
@@ -180,6 +182,7 @@ impl ProgramDB {
             analysis_protected_locations: Arc::new(RwLock::new(AddressSet::new())),
             address_set_properties: Arc::new(RwLock::new(HashMap::new())),
             deferred_analyses: Arc::new(Mutex::new(Vec::new())),
+            comments: Arc::new(RwLock::new(HashMap::new())),
             db_handle,
             name,
             language,
@@ -218,11 +221,34 @@ impl ProgramDB {
             analysis_protected_locations: self.analysis_protected_locations.clone(),
             address_set_properties: self.address_set_properties.clone(),
             deferred_analyses: self.deferred_analyses.clone(),
+            comments: self.comments.clone(),
         }
     }
 
     pub fn get_memory(&self) -> Arc<RwLock<MemoryMapDB>> {
         self.memory.clone()
+    }
+
+    /// Sets (`Some`) or clears (`None`) the comment of `comment_type` at `address`: Java's
+    /// `Listing.setComment(Address, CommentType, String)`. The store keeps the text by address,
+    /// so it outlives the code units there (Java drops a comment with its code unit's range when
+    /// the code is cleared with `clearComments`; nothing here clears them).
+    pub fn set_comment(&self, address: &Address, comment_type: crate::program::model::listing::CommentType, comment: Option<&str>) {
+        let mut comments = self.comments.write().unwrap_or_else(|p| p.into_inner());
+        match comment {
+            Some(text) => {
+                comments.insert((address.clone(), comment_type), text.to_string());
+            }
+            None => {
+                comments.remove(&(address.clone(), comment_type));
+            }
+        }
+    }
+
+    /// The comment of `comment_type` at `address`, if one is set: Java's
+    /// `Listing.getComment(CommentType, Address)`.
+    pub fn get_comment(&self, comment_type: crate::program::model::listing::CommentType, address: &Address) -> Option<String> {
+        self.comments.read().unwrap_or_else(|p| p.into_inner()).get(&(address.clone(), comment_type)).cloned()
     }
 
     pub fn get_symbol_table(&self) -> Arc<RwLock<SymbolManagerDB>> {

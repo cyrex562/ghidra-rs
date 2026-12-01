@@ -1156,69 +1156,24 @@ mod tests {
     /// the golden we lack are exactly the pinned ones:
     ///
     /// * `overlay *`: the ELF section headers, `.symtab` and the `.strtab`/`.shstrtab`/`.comment`
-    ///   strings Java lays in OTHER-space overlay blocks, which `MemoryMapDB` cannot create yet;
-    /// * the rest: the `.eh_frame_hdr`/`.eh_frame` structures of Ghidra's GCC exception handler
-    ///   analyzer (`EhFrameHeaderSection`, `EhFrameSection`, `Cie`, `FrameDescriptionEntry`), which
-    ///   are not ported.
+    ///   strings Java lays in OTHER-space overlay blocks, which `MemoryMapDB` cannot create yet.
+    ///
+    /// The `.eh_frame_hdr`/`.eh_frame` structures of Ghidra's GCC exception handler analyzer
+    /// (`EhFrameHeaderSection`, `EhFrameSection`, `Cie`, `FrameDescriptionEntry`) are no longer a
+    /// gap: the analyzer lays them down and every row matches.
     ///
     /// An improvement or a regression changes a count and fails this test.
     #[test]
     fn defined_data_matches_stock_ghidra_but_for_the_pinned_gaps() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
-        let eh_frame = |dwords: usize, uleb: usize, bytes: &[(&str, usize)], qwords: usize| {
-            let mut gap: Vec<(String, usize)> = bytes.iter().map(|(t, n)| (t.to_string(), *n)).collect();
-            gap.extend([
-                ("dwfenc".to_string(), 1),
-                ("dword".to_string(), dwords),
-                ("eh_frame_hdr".to_string(), 1),
-                ("fde_table_entry".to_string(), 11),
-                ("sleb128".to_string(), 1),
-                ("string".to_string(), 1),
-                ("uleb128".to_string(), uleb),
-            ]);
-            if qwords > 0 {
-                gap.push(("qword".to_string(), qwords));
-            }
-            gap.sort();
-            gap
-        };
         let overlay = |entries: &[(&str, usize)]| -> Vec<(String, usize)> {
             entries.iter().map(|(t, n)| (format!("overlay {t}"), *n)).collect()
         };
-        let sorted = |mut a: Vec<(String, usize)>, b: Vec<(String, usize)>| {
-            a.extend(b);
-            a.sort();
-            a
-        };
         let expected = [
-            (
-                "funcs-O0",
-                sorted(
-                    eh_frame(47, 12, &[("byte", 2), ("byte[11]", 1), ("byte[15]", 5), ("byte[19]", 1), ("byte[23]", 1), ("byte[3]", 2), ("byte[7]", 1)], 2),
-                    overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[41]", 1), ("string-utf8", 65)]),
-                ),
-            ),
-            (
-                "funcs-O2",
-                sorted(
-                    eh_frame(42, 7, &[("byte", 2), ("byte[23]", 1), ("byte[27]", 1), ("byte[3]", 2), ("byte[7]", 2)], 7),
-                    overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[41]", 1), ("string-utf8", 65)]),
-                ),
-            ),
-            (
-                "funcs-O0-pie",
-                sorted(
-                    eh_frame(47, 13, &[("byte", 2), ("byte[11]", 1), ("byte[15]", 5), ("byte[19]", 1), ("byte[23]", 1), ("byte[3]", 2), ("byte[7]", 2)], 2),
-                    overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[43]", 1), ("string-utf8", 66)]),
-                ),
-            ),
-            (
-                "funcs-O0-stripped",
-                sorted(
-                    eh_frame(47, 12, &[("byte", 2), ("byte[11]", 1), ("byte[15]", 5), ("byte[19]", 1), ("byte[23]", 1), ("byte[3]", 2), ("byte[7]", 1)], 2),
-                    overlay(&[("Elf64_Shdr[29]", 1), ("string-utf8", 28)]),
-                ),
-            ),
+            ("funcs-O0", overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[41]", 1), ("string-utf8", 65)])),
+            ("funcs-O2", overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[41]", 1), ("string-utf8", 65)])),
+            ("funcs-O0-pie", overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[43]", 1), ("string-utf8", 66)])),
+            ("funcs-O0-stripped", overlay(&[("Elf64_Shdr[29]", 1), ("string-utf8", 28)])),
         ];
         for (fixture, gap) in expected {
             let Some(p) = analyzed("defined_data_matches_stock_ghidra_but_for_the_pinned_gaps", fixture) else { return };
