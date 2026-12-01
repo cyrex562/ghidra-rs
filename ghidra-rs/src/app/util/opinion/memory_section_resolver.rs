@@ -15,10 +15,8 @@
 //!
 //! * Java's `fileAllocationMap` (`AddressRangeObjectMap<AllocatedFileSectionRange>`) is written
 //!   during `allocateSectionMemory` but never read; it is not reproduced.
-//! * This port's address model has no overlay spaces, so a block's "physical" address is the
-//!   address itself and `physicalLoadedOverlaySet` only ever holds blocks a
-//!   [`MemoryBlock::is_overlay`](crate::program::model::mem::MemoryBlock::is_overlay)
-//!   implementation reports. Requests to create overlay blocks are passed to the hooks unchanged.
+//! * Requests to create overlay blocks are passed to the hooks unchanged; the memory map
+//!   creates the overlay space (see `MemoryMapDB`).
 //! * `Msg.error` on a failed section is a `log::error!`-free [`Msg::error`] call, as elsewhere.
 
 use std::collections::{HashMap, HashSet};
@@ -366,7 +364,8 @@ impl<K: Clone + Eq + Hash> MemorySectionResolverBase<K> {
                 let b = block.read().unwrap();
                 let min_addr = b.get_start();
                 if min_addr.is_loaded_memory_address() && b.is_overlay() {
-                    self.physical_loaded_overlay_set.add_range(&min_addr, &b.get_end());
+                    self.physical_loaded_overlay_set
+                        .add_range(&min_addr.get_physical_address(), &b.get_end().get_physical_address());
                 }
             }
         }
@@ -517,7 +516,8 @@ impl<K: Clone + Eq + Hash> MemorySectionResolverBase<K> {
                         let (min_addr, max_addr) = (b.get_start(), b.get_end());
                         self.used_block_names.insert(block_name.clone());
                         if b.is_overlay() && min_addr.is_loaded_memory_address() {
-                            self.physical_loaded_overlay_set.add_range(&min_addr, &max_addr);
+                            self.physical_loaded_overlay_set
+                                .add_range(&min_addr.get_physical_address(), &max_addr.get_physical_address());
                         }
                         (min_addr, max_addr)
                     }

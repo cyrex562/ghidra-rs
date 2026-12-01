@@ -116,12 +116,10 @@ pub trait MemoryBlock: Send + Sync {
         let _ = source_name;
     }
 
-    /// Returns whether this block lives in an overlay address space. Stands in for
-    /// `MemoryBlock.isOverlay()`, which is `getStart().getAddressSpace().isOverlaySpace()`; this
-    /// port's [`AddressSpace`](crate::program::model::address::AddressSpace) has no overlay
-    /// variant yet, so the default is `false`.
+    /// Returns whether this block lives in an overlay address space (`MemoryBlock.isOverlay()`:
+    /// `getStart().getAddressSpace().isOverlaySpace()`).
     fn is_overlay(&self) -> bool {
-        false
+        self.get_start().space().is_overlay_space()
     }
 
     /// Downcast hook for the memory map that owns this block (e.g. `MemoryMapDB.join` needs its

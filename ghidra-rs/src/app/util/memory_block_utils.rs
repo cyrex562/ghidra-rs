@@ -134,9 +134,8 @@ fn finish_logged(
 /// String, String, boolean, boolean, boolean, MessageLog)`: creates a block backed by `length`
 /// bytes of `file_bytes` at `offset`.
 ///
-/// If the block conflicts with an existing one, Java retries it in a new overlay space and logs
-/// that it did; overlay creation is not ported (`MemoryMapDB` rejects it), so the retry's
-/// failure is what comes back.
+/// If the block conflicts with an existing one, it is retried in a new overlay space and the
+/// conflict is logged.
 ///
 /// # Errors
 /// Whatever Java lets escape: the conflict retry's failure (Java wraps it in a

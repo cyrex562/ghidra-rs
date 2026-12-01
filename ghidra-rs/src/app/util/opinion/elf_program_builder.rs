@@ -35,10 +35,6 @@
 //!
 //! # Divergences
 //!
-//! * Overlay blocks: `MemoryMapDB` cannot create overlay spaces yet, so every block Java would
-//!   place in an overlay -- all non-loaded (OTHER-space) segments/sections, including
-//!   `unallocated_N`, and loaded chunks displaced by a conflict -- is logged as not created
-//!   instead of aborting the load.
 //! * `joinProgramTreeFragments` is skipped: `ProgramDB` has no program tree.
 //! * There is no program transaction to start/end.
 

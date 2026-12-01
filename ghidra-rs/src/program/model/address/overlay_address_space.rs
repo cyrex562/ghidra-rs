@@ -27,17 +27,12 @@ impl OverlayAddressSpace {
         ordered_key: impl Into<String>,
         overlay_set: AddressSet,
     ) -> Self {
-        let space = AddressSpace::new(
-            name,
-            base_space.size(),
-            base_space.unit_size(),
-            base_space.space_type(),
-            unique,
-        );
+        let ordered_key = ordered_key.into();
+        let space = AddressSpace::new_overlay(name, base_space.clone(), unique, ordered_key.clone());
         Self {
             space,
             base_space,
-            ordered_key: ordered_key.into(),
+            ordered_key,
             overlay_set,
         }
     }
@@ -261,8 +256,7 @@ mod tests {
     }
 
     fn overlay(base: &Arc<AddressSpace>, name: &str, start: i64, end: i64) -> OverlayAddressSpace {
-        let overlay_space =
-            AddressSpace::new(name, base.size(), base.unit_size(), base.space_type(), 2);
+        let overlay_space = AddressSpace::new_overlay(name, base.clone(), 2, name);
         let set = AddressSet::from_start_end(
             Address::new(overlay_space.clone(), start),
             Address::new(overlay_space, end),

@@ -1151,36 +1151,21 @@ mod tests {
         counts.into_iter().collect()
     }
 
-    /// Every defined data item our import has is one stock Ghidra 12.2 has, at the same address
-    /// with the same length and data type name (no extra and no mismatched rows), and the rows of
-    /// the golden we lack are exactly the pinned ones:
-    ///
-    /// * `overlay *`: the ELF section headers, `.symtab` and the `.strtab`/`.shstrtab`/`.comment`
-    ///   strings Java lays in OTHER-space overlay blocks, which `MemoryMapDB` cannot create yet.
-    ///
-    /// The `.eh_frame_hdr`/`.eh_frame` structures of Ghidra's GCC exception handler analyzer
-    /// (`EhFrameHeaderSection`, `EhFrameSection`, `Cie`, `FrameDescriptionEntry`) are no longer a
-    /// gap: the analyzer lays them down and every row matches.
-    ///
-    /// An improvement or a regression changes a count and fails this test.
+    /// Every defined data item stock Ghidra 12.2 has is one our import has, at the same address
+    /// with the same length and data type name, and we have no other: the rows in the ELF
+    /// loader's OTHER-space overlay blocks (an address like `.strtab::000000f5`: the section
+    /// headers in `_elfSectionHeaders`, `.symtab`, and the `.strtab`/`.shstrtab`/`.comment`
+    /// strings) and the `.eh_frame_hdr`/`.eh_frame` structures of the GCC exception handler
+    /// analyzer included.
     #[test]
-    fn defined_data_matches_stock_ghidra_but_for_the_pinned_gaps() {
+    fn defined_data_matches_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
-        let overlay = |entries: &[(&str, usize)]| -> Vec<(String, usize)> {
-            entries.iter().map(|(t, n)| (format!("overlay {t}"), *n)).collect()
-        };
-        let expected = [
-            ("funcs-O0", overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[41]", 1), ("string-utf8", 65)])),
-            ("funcs-O2", overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[41]", 1), ("string-utf8", 65)])),
-            ("funcs-O0-pie", overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[43]", 1), ("string-utf8", 66)])),
-            ("funcs-O0-stripped", overlay(&[("Elf64_Shdr[29]", 1), ("string-utf8", 28)])),
-        ];
-        for (fixture, gap) in expected {
-            let Some(p) = analyzed("defined_data_matches_stock_ghidra_but_for_the_pinned_gaps", fixture) else { return };
+        for fixture in ["funcs-O0", "funcs-O2", "funcs-O0-pie", "funcs-O0-stripped"] {
+            let Some(p) = analyzed("defined_data_matches_stock_ghidra", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
             let diff = diff_data(&golden, &parity_data_of(&p));
-            assert!(diff.extra.is_empty() && diff.mismatched.is_empty(), "{fixture}: {diff}");
-            assert_eq!(data_gap_summary(&diff), gap, "{fixture}");
+            assert!(diff.is_empty(), "{fixture}: {diff}");
+            assert!(golden.iter().any(|r| r.address.contains("::")), "{fixture}: the golden has overlay rows");
         }
     }
 

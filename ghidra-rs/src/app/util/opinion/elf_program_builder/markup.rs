@@ -13,9 +13,6 @@
 //! * The end-of-line comments Java puts on the created data and its components, and the DATA
 //!   operand references from the header components (`e_phoff`, `e_shoff`, `p_vaddr`, `sh_addr`):
 //!   the ported listing has no comment store and no component view of defined data.
-//! * Markup of a structure that is not loaded into memory (the `_elfsectionheaders`,
-//!   `.strtab`, `.symtab`, `.shstrtab` and `.comment` OTHER blocks): it needs an overlay block,
-//!   which `MemoryMapDB` cannot create yet.
 
 use std::sync::Arc;
 
@@ -37,10 +34,17 @@ use crate::program::model::data::string_utf8_data_type::StringUTF8DataType;
 use crate::program::model::data::terminated_string_data_type::TerminatedStringDataType;
 use crate::program::model::data::word_data_type::WordDataType;
 use crate::program::model::symbol::{RefType, SourceType};
-use crate::util::task::TaskMonitor;
+use crate::util::task::{DummyMonitor, TaskMonitor};
+use crate::app::util::opinion::memory_section_resolver::MemorySectionResolver;
+use crate::program::model::mem::MemoryBlock;
+use super::ElfLoadable;
 
-/// What the header markup cannot do for a structure that is not loaded into memory.
-const NO_OVERLAY: &str = "markup of structures that are not loaded into memory";
+/// `ELF_HEADER_BLOCK_NAME`.
+const ELF_HEADER_BLOCK_NAME: &str = "_elfHeader";
+/// `ELF_PROGRAM_HEADERS_BLOCK_NAME`.
+const ELF_PROGRAM_HEADERS_BLOCK_NAME: &str = "_elfProgramHeaders";
+/// `ELF_SECTION_HEADERS_BLOCK_NAME`.
+const ELF_SECTION_HEADERS_BLOCK_NAME: &str = "_elfSectionHeaders";
 
 impl ElfProgramBuilder<'_> {
     /// Mirrors `findLoadAddress(long fileOffset, long headerSize)`: the load address of the file
@@ -119,6 +123,32 @@ impl ElfProgramBuilder<'_> {
         Some(memory.get_block(address)?.get_end())
     }
 
+    /// The "create block for header if failed to locate load" step of the three header markups:
+    /// an initialized, unpermissioned overlay block in the OTHER space (named `name`, holding
+    /// `length` bytes of the file from `file_offset`), returning its start address.
+    fn create_header_block(&self, name: &str, file_offset: i64, length: i64, comment: &str) -> Result<Address, String> {
+        let header_addr = super::other_space().address(0);
+        let block = <Self as MemorySectionResolver<ElfLoadable>>::create_initialized_block(
+            self,
+            None,
+            true,
+            name,
+            &header_addr,
+            file_offset,
+            length,
+            Some(comment),
+            false,
+            false,
+            false,
+            &DummyMonitor,
+        )
+        .map_err(|e| e.to_string())?;
+        match block {
+            Some(block) => Ok(block.read().unwrap().get_start()),
+            None => Err(format!("no memory block was created for {name}")),
+        }
+    }
+
     /// Mirrors `markupElfHeader`.
     pub(super) fn markup_elf_header(&self) {
         let dt = match self.elf.to_data_type() {
@@ -128,16 +158,22 @@ impl ElfProgramBuilder<'_> {
                 return;
             }
         };
-        match self.find_load_address_at_offset(0, i64::from(dt.get_length())) {
-            Some(addr) => {
-                self.create_markup_data(&addr, Arc::from(dt));
-            }
+        let addr = match self.find_load_address_at_offset(0, i64::from(dt.get_length())) {
+            Some(addr) => addr,
             None => {
-                if options_factory::include_other_blocks(self.options) {
-                    self.phase2_unavailable(NO_OVERLAY);
+                if !options_factory::include_other_blocks(self.options) {
+                    return;
+                }
+                match self.create_header_block(ELF_HEADER_BLOCK_NAME, 0, i64::from(self.elf.e_ehsize()), "Elf File Header") {
+                    Ok(addr) => addr,
+                    Err(e) => {
+                        self.log(&format!("Failed to markup Elf header: {e}"));
+                        return;
+                    }
                 }
             }
-        }
+        };
+        self.create_markup_data(&addr, Arc::from(dt));
     }
 
     /// Mirrors `markupProgramHeaders`.
@@ -159,16 +195,22 @@ impl ElfProgramBuilder<'_> {
                 return;
             }
         };
-        match self.find_load_address_at_offset(self.elf.e_phoff(), size) {
-            Some(addr) => {
-                self.create_markup_data(&addr, Arc::new(array));
-            }
+        let addr = match self.find_load_address_at_offset(self.elf.e_phoff(), size) {
+            Some(addr) => addr,
             None => {
-                if options_factory::include_other_blocks(self.options) {
-                    self.phase2_unavailable(NO_OVERLAY);
+                if !options_factory::include_other_blocks(self.options) {
+                    return;
+                }
+                match self.create_header_block(ELF_PROGRAM_HEADERS_BLOCK_NAME, self.elf.e_phoff(), size, "Elf Program Headers") {
+                    Ok(addr) => addr,
+                    Err(e) => {
+                        self.log(&format!("Failed to markup Elf program/segment headers: {e}"));
+                        return;
+                    }
                 }
             }
-        }
+        };
+        self.create_markup_data(&addr, Arc::new(array));
     }
 
     /// Mirrors `markupSectionHeaders`.
@@ -190,11 +232,20 @@ impl ElfProgramBuilder<'_> {
                 return;
             }
         };
-        let Some(addr) = self.find_load_address_at_offset(self.elf.e_shoff(), size) else {
-            if options_factory::include_other_blocks(self.options) {
-                self.phase2_unavailable(NO_OVERLAY);
+        let addr = match self.find_load_address_at_offset(self.elf.e_shoff(), size) {
+            Some(addr) => addr,
+            None => {
+                if !options_factory::include_other_blocks(self.options) {
+                    return;
+                }
+                match self.create_header_block(ELF_SECTION_HEADERS_BLOCK_NAME, self.elf.e_shoff(), size, "Elf Section Headers") {
+                    Ok(addr) => addr,
+                    Err(e) => {
+                        self.log(&format!("Failed to markup Elf section headers: {e}"));
+                        return;
+                    }
+                }
             }
-            return;
         };
         if self.create_markup_data(&addr, Arc::new(array)) {
             for section in self.elf.get_sections() {
