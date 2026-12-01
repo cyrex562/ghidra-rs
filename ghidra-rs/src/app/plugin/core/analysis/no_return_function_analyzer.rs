@@ -235,7 +235,7 @@ impl AbstractAnalyzer for NoReturnFunctionAnalyzer {
         let Some(program) = program.as_program_db() else { return Ok(false) };
 
         // the primary symbols in the set, in address order
-        let matching: Vec<(Address, String, bool)> = {
+        let candidates: Vec<_> = {
             let symbols = program.get_symbol_table();
             let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
             let mut found = Vec::new();
@@ -248,14 +248,21 @@ impl AbstractAnalyzer for NoReturnFunctionAnalyzer {
                     || !matches!(symbol.get_symbol_type(), SymbolType::Label | SymbolType::Function)
                     || symbol.get_parent_id() != GLOBAL_NAMESPACE_ID
                     || !set.contains(&symbol.get_address())
-                    || !names.is_no_return_name(symbol.get_name())
                 {
                     continue;
                 }
-                found.push((symbol.get_address(), symbol.get_name().to_string(), symbol.get_symbol_type() == SymbolType::Label));
+                found.push(symbol);
             }
             found
         };
+        // the name a symbol reads as: a DEFAULT thunk is named after the function it thunks
+        // (resolved with the symbol lock released)
+        let matching: Vec<(Address, String, bool)> = candidates
+            .iter()
+            .map(|symbol| (symbol, program.symbol_display_name(symbol.as_ref())))
+            .filter(|(_, name)| names.is_no_return_name(name))
+            .map(|(symbol, name)| (symbol.get_address(), name, symbol.get_symbol_type() == SymbolType::Label))
+            .collect();
         for (address, name, is_label) in matching {
             monitor.check_cancelled()?;
             Self::make_no_return_function(program, &address, &name, is_label, monitor, log);

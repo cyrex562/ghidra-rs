@@ -756,8 +756,9 @@ mod tests {
         assert_eq!((functions[&0x401050].0.as_str(), functions[&0x401050].2), ("printf", true));
         assert_eq!((functions[&0x401060].0.as_str(), functions[&0x401060].2), ("exit", true));
         assert_eq!(functions[&0x401050].1, 10, "endbr64; bnd jmp [rip+x]");
-        // `exit`'s linkage function is flagged; the stub follows it, and printf's is not
-        assert!(functions.values().any(|f| f.0 == "exit" && !f.2 && f.3), "{functions:?}");
+        // `exit`'s linkage function (in the EXTERNAL block) is a thunk of the external `exit`,
+        // which is flagged; the stub follows it, and printf's is not
+        assert_eq!(functions[&0x405018], ("exit".to_string(), 1, true, true), "{functions:?}");
         assert!(!functions.values().any(|f| f.0 == "printf" && f.3));
         // die: 0x401263..0x401295 (readelf: size 50), the last instruction the call at 0x401290
         assert_eq!(functions[&0x401263].1, 50);

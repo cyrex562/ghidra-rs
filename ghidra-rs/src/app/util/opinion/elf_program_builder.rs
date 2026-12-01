@@ -1465,12 +1465,11 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
 
     fn create_external_function_linkage(
         &self,
-        _name: &str,
-        _function_addr: Address,
-        _indirect_pointer_addr: std::option::Option<Address>,
+        name: &str,
+        function_addr: Address,
+        indirect_pointer_addr: std::option::Option<Address>,
     ) -> std::option::Option<Arc<dyn Function>> {
-        self.phase2_unavailable("external function linkage");
-        None
+        self.create_external_function_linkage_impl(name, function_addr, indirect_pointer_addr)
     }
 
     fn create_undefined_data(&self, _address: Address, _length: i32) -> std::option::Option<Arc<dyn Data>> {

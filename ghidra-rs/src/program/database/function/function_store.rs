@@ -610,6 +610,37 @@ impl FunctionStore {
         symbols.set_symbol_name(symbol_id, name, source)
     }
 
+    /// `SymbolManager.removeSymbolSpecial` applied to function `id`'s symbol: the symbol reverts
+    /// to DEFAULT -- or, when another (non-primary) symbol is at the entry point, absorbs the
+    /// first one, taking its name and source and deleting it. A DEFAULT function with nothing to
+    /// absorb is left alone. False (as in Java) when nothing changed, including when the
+    /// symbol to absorb is in a non-global namespace (function namespaces are not stored here)
+    /// or `id` is not a memory function in the store.
+    pub fn remove_function_symbol_special(&self, id: FunctionId, symbols: &mut SymbolManagerDB) -> bool {
+        let Some(record) = self.records.get(&id) else { return false };
+        let Some(symbol_id) = record.symbol_id else { return false };
+        let Ok(Some(symbol)) = symbols.get_symbol(symbol_id) else { return false };
+        let at_entry = symbols.get_symbols(&record.entry).unwrap_or_default();
+        match at_entry.into_iter().find(|s| !s.is_primary()) {
+            None => {
+                if symbol.get_source() == SourceType::Default {
+                    return false; // can't remove a default function symbol
+                }
+                self.rename_function(id, "", SourceType::Default, symbols).is_ok()
+            }
+            Some(next) => {
+                if next.get_parent_id() != crate::program::model::symbol::GLOBAL_NAMESPACE_ID {
+                    return false;
+                }
+                let (name, source) = (next.get_name().to_string(), next.get_source());
+                if !symbols.remove_symbol_special(next.as_ref()) {
+                    return false;
+                }
+                self.rename_function(id, &name, source, symbols).is_ok()
+            }
+        }
+    }
+
     fn check_body(body: &dyn AddressSetView) -> Result<(), FunctionError> {
         if body.num_addresses() > i32::MAX as u64 {
             return Err(illegal("Function body size must be <= 0x7fffffff byte addresses"));
