@@ -1,0 +1,21 @@
+# ghidra 12.2 funcs-aarch64-O0
+# entry	name	is_thunk	thunk_target	no_return	body
+01010628	_start	false		false	01010628-0101065f
+01010660	leaf_add	false		false	01010660-01010683
+01010684	fact	false		false	01010684-010106e3
+010106e4	apply	false		false	010106e4-0101070f
+01010710	classify	false		false	01010710-010107f3
+010107f4	die	false		false	010107f4-0101081b
+0101081c	main	false		false	0101081c-010108cf
+010108d0	triple	false		false	010108d0-010108eb
+010108ec	__libc_csu_init	false		false	010108ec-0101095f
+01010960	__libc_csu_fini	false		false	01010960-01010963
+01010970	FUN_01010970	false		false	01010970-01010983
+01010990	__libc_start_main	true	01031000	false	01010990-0101099f
+010109a0	abort	true	01031008	true	010109a0-010109af
+010109b0	printf	true	01031010	false	010109b0-010109bf
+010109c0	exit	true	01031018	true	010109c0-010109cf
+01031000	__libc_start_main	true	external:00000001	false	01031000-01031000
+01031008	abort	true	external:00000002	true	01031008-01031008
+01031010	printf	true	external:00000003	false	01031010-01031010
+01031018	exit	true	external:00000004	true	01031018-01031018

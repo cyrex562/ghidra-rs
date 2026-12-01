@@ -2,7 +2,7 @@
 # Rebuilds the checked-in x86-64 ELF fixtures from funcs.c with the local gcc (WSL/Linux).
 # From Windows:  wsl.exe -d Ubuntu-26.04 -- bash -lc 'cd /mnt/c/<repo>/ghidra-rs/tests/fixtures/elf && ./build.sh'
 # Output: funcs-O0, funcs-O2 (non-PIE), funcs-O0-pie, funcs-O0-stripped (funcs-O0 with symbols removed).
-# The AArch64 variant is built only when aarch64-linux-gnu-gcc is installed.
+# The AArch64 variants (funcs-aarch64-O0, -O2) are built with zig cc when zig is installed.
 set -euo pipefail
 cd "$(dirname "$0")"
 gcc --version | head -1
@@ -10,10 +10,13 @@ gcc -O0 -no-pie -o funcs-O0 funcs.c
 gcc -O2 -no-pie -o funcs-O2 funcs.c
 gcc -O0 -pie -fPIE -o funcs-O0-pie funcs.c
 strip -o funcs-O0-stripped funcs-O0
-if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
-    aarch64-linux-gnu-gcc -O0 -no-pie -o funcs-aarch64-O0 funcs.c
+# AArch64: built with Zig's bundled clang (any OS; the checked-in binaries were built this way,
+# zig 0.17.0), no debug info so stock Ghidra's DWARF analyzer has nothing to add.
+if command -v zig >/dev/null 2>&1; then
+    zig cc -target aarch64-linux-gnu -O0 -g0 -fno-sanitize=all -o funcs-aarch64-O0 funcs.c
+    zig cc -target aarch64-linux-gnu -O2 -g0 -fno-sanitize=all -o funcs-aarch64-O2 funcs.c
 else
-    echo "aarch64-linux-gnu-gcc not found: skipping the AArch64 variant"
+    echo "zig not found: skipping the AArch64 variants"
 fi
 
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):
