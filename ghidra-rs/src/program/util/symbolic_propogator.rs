@@ -213,8 +213,9 @@ pub struct SymbolicPropogator {
     read_executable_address: bool,
     /// Body of processed instructions.
     visited_body: AddressSet,
-    /// No branching so far.
-    hit_code_flow: bool,
+    /// No branching so far; shared with evaluators that ask `encounteredBranch()` while the
+    /// propagator is running them.
+    hit_code_flow: Arc<std::sync::atomic::AtomicBool>,
 
     pointer_mask: i64,
     pointer_size: i32,
@@ -285,7 +286,7 @@ impl SymbolicPropogator {
             canceled: false,
             read_executable_address: false,
             visited_body: AddressSet::new(),
-            hit_code_flow: false,
+            hit_code_flow: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             pointer_mask,
             pointer_size,
             last_full_hash_code: 0,
@@ -666,7 +667,9 @@ impl SymbolicPropogator {
                 let simple_flow = Self::is_simple_fall_through(instr_flow);
                 // once we encounter any flow, must set the hitCodeFlow flag. This should be set
                 // after the current instruction has been processed.
-                self.hit_code_flow |= !simple_flow;
+                if !simple_flow {
+                    self.hit_code_flow.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
 
                 // go to the fall thru address, unless this instruction had flow then add it's flow
                 // to the end of the list and process other flows
@@ -1109,7 +1112,13 @@ impl SymbolicPropogator {
     ///
     /// Port of `encounteredBranch()`.
     pub fn encountered_branch(&self) -> bool {
-        self.hit_code_flow
+        self.hit_code_flow.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The flag [`encountered_branch`](Self::encountered_branch) reads, for an evaluator the
+    /// propagator is running (which cannot borrow the propagator to ask).
+    pub fn encountered_branch_handle(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        Arc::clone(&self.hit_code_flow)
     }
 
     /// True if the code ever read from an executable location.

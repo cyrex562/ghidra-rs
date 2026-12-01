@@ -61,6 +61,19 @@ const AARCH64_PATTERN_FILES: [(&str, &str); 5] = [
     ("aarch64-pltThunks.xml", include_str!("../../../data/patterns/AARCH64/aarch64-pltThunks.xml")),
 ];
 
+/// The vendored ARM pattern files, by file name; the module's two constraint files carry the
+/// directory name, since they share their names with the other modules'.
+const ARM_PATTERN_FILES: [(&str, &str); 5] = [
+    ("ARM/patternconstraints.xml", include_str!("../../../data/patterns/ARM/patternconstraints.xml")),
+    ("ARM/prepatternconstraints.xml", include_str!("../../../data/patterns/ARM/prepatternconstraints.xml")),
+    ("ARM_LE_patterns.xml", include_str!("../../../data/patterns/ARM/ARM_LE_patterns.xml")),
+    ("ARM_BE_patterns.xml", include_str!("../../../data/patterns/ARM/ARM_BE_patterns.xml")),
+    ("ARM_switch_patterns.xml", include_str!("../../../data/patterns/ARM/ARM_switch_patterns.xml")),
+];
+
+/// The directories of the vendored modules whose constraint files are merged with the x86 ones.
+const MERGED_MODULE_DIRS: [&str; 2] = ["AARCH64", "ARM"];
+
 /// Why a pattern file could not be found or read.
 #[derive(Debug, thiserror::Error)]
 pub enum PatternsError {
@@ -398,6 +411,7 @@ impl Patterns {
         X86_PATTERN_FILES
             .iter()
             .chain(AARCH64_PATTERN_FILES.iter())
+            .chain(ARM_PATTERN_FILES.iter())
             .find(|(n, _)| *n == name)
             .map(|(n, t)| PatternFile { name: n, text: t })
     }
@@ -425,7 +439,9 @@ impl Patterns {
     ) -> Result<PatternDecisionTree, PatternsError> {
         // Java merges the `patternconstraints.xml` of every module into one tree
         let mut tree: Option<PatternDecisionTree> = None;
-        for name in [pattern_constraints_file_name.to_string(), format!("AARCH64/{pattern_constraints_file_name}")] {
+        let names = std::iter::once(pattern_constraints_file_name.to_string())
+            .chain(MERGED_MODULE_DIRS.iter().map(|dir| format!("{dir}/{pattern_constraints_file_name}")));
+        for name in names {
             let Some(file) = Self::vendored_file(&name) else { continue };
             let parsed = PatternDecisionTree::parse(file.text, file.name)?;
             match tree.as_mut() {
@@ -555,9 +571,41 @@ mod tests {
     }
 
     #[test]
+    fn arm_programs_resolve_to_the_arm_pattern_files() {
+        let tree = Patterns::get_pattern_decision_tree();
+        let names = |lang: &str, spec: &str| tree.get_pattern_file_names(&PatternProgramFacts::for_language(lang, spec));
+        assert_eq!(names("ARM:LE:32:v8", "default"), vec!["ARM_LE_patterns.xml"]);
+        assert_eq!(names("ARM:LE:32:v7", "default"), vec!["ARM_LE_patterns.xml"]);
+        assert_eq!(names("ARM:BE:32:v8", "default"), vec!["ARM_BE_patterns.xml"]);
+        assert_eq!(names("ARM:LEBE:32:v8LEInstruction", "default"), vec!["ARM_LE_patterns.xml"]);
+        // the switch patterns are pre-pattern constraints for every ARM language
+        let pre = Patterns::get_pattern_decision_tree_for("prepatternconstraints.xml").unwrap();
+        let pre_names = pre.get_pattern_file_names(&PatternProgramFacts::for_language("ARM:LE:32:v8", "default"));
+        assert_eq!(pre_names, vec!["ARM_switch_patterns.xml"]);
+        // the other modules' programs are untouched
+        assert_eq!(names("x86:LE:64:default", "gcc"), vec!["x86-64gcc_patterns.xml"]);
+        assert_eq!(names("AARCH64:LE:64:v8A", "default"), vec!["AARCH64_LE_patterns.xml"]);
+    }
+
+    #[test]
+    fn the_arm_pattern_files_read_into_function_start_patterns() {
+        let facts = PatternProgramFacts::for_language("ARM:LE:32:v8", "default");
+        let patterns = load_patterns_for(&facts, &RecordingPatternFactory).unwrap();
+        assert!(!patterns.is_empty());
+        // `bx lr` (0xe12fff1e) followed by `stmdb sp!,{r4,lr}` (0xe92d4010) is a function start
+        let bytes = [0x1e, 0xff, 0x2f, 0xe1, 0x10, 0x40, 0x2d, 0xe9];
+        let searcher = crate::util::bytesearch::BulkPatternSearcher::new(patterns);
+        let mut found = Vec::new();
+        searcher.search(&bytes, &mut found);
+        assert!(!found.is_empty(), "the bx lr; push prologue pair matches");
+    }
+
+    #[test]
     fn programs_with_no_pattern_files_get_none() {
         let tree = Patterns::get_pattern_decision_tree();
-        for (lang, spec) in [("ARM:LE:32:v8", "default"), ("x86:LE:64:default", "golang"), ("x86:LE:32:default", "default")] {
+        for (lang, spec) in
+            [("PowerPC:BE:32:default", "default"), ("x86:LE:64:default", "golang"), ("x86:LE:32:default", "default")]
+        {
             let facts = PatternProgramFacts::for_language(lang, spec);
             assert!(!Patterns::has_pattern_files(&facts, tree), "{lang}/{spec}");
             assert!(Patterns::find_pattern_files(&facts, tree).unwrap().is_empty());
@@ -845,7 +893,7 @@ mod tests {
 
     #[test]
     fn a_program_with_no_pattern_files_loads_no_patterns() {
-        let facts = PatternProgramFacts::for_language("ARM:LE:32:v8", "default");
+        let facts = PatternProgramFacts::for_language("PowerPC:BE:32:default", "default");
         assert!(load_patterns_for(&facts, &RecordingPatternFactory).unwrap().is_empty());
     }
 }

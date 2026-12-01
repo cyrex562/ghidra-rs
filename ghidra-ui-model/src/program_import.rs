@@ -214,14 +214,26 @@ fn source_display(source: ghidra_rs::program::model::symbol::SourceType) -> Stri
 
 /// (processor dir, .sla file, language id) for an ELF's class
 /// (`EI_CLASS`: 1 = 32-bit, 2 = 64-bit), data encoding (`EI_DATA`: 1 = LE,
-/// 2 = BE) and `e_machine`.
-fn language_for(class: u8, data: u8, machine: u16) -> Result<(&'static str, &'static str, &'static str), String> {
+/// 2 = BE), `e_machine` and `e_flags` (ARM's `EF_ARM_BE8` bit selects the little-endian
+/// instruction variant, as `ARM.opinion`'s secondary attribute does).
+fn language_for(
+    class: u8,
+    data: u8,
+    machine: u16,
+    flags: u32,
+) -> Result<(&'static str, &'static str, &'static str), String> {
+    /// `EF_ARM_BE8`.
+    const EF_ARM_BE8: u32 = 0x0080_0000;
     match (machine, class, data) {
+        // ARM.opinion: ELF primary 40, size 32, variant v8, the default compiler spec
+        (40, 1, 1) => Ok(("ARM", "ARM8_le.sla", "ARM:LE:32:v8")),
+        (40, 1, 2) if flags & EF_ARM_BE8 != 0 => Ok(("ARM", "ARM8_le.sla", "ARM:LEBE:32:v8LEInstruction")),
+        (40, 1, 2) => Ok(("ARM", "ARM8_be.sla", "ARM:BE:32:v8")),
         (62, 2, 1) => Ok(("x86", "x86-64.sla", "x86:LE:64:default")),
         (62, 1, _) => Err("unsupported ELF: 32-bit x86-64 (x32)".into()),
         (183, 2, 1) => Ok(("AARCH64", "AARCH64.sla", "AARCH64:LE:64:v8A")),
         (183, 2, 2) => Ok(("AARCH64", "AARCH64BE.sla", "AARCH64:BE:64:v8A")),
-        (m @ (62 | 183), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        (m @ (40 | 62 | 183), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -279,7 +291,13 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
         return Err(format!("not an ELF file: {}", path.display()));
     }
     let machine = if bytes[5] == 2 { u16::from_be_bytes([bytes[18], bytes[19]]) } else { u16::from_le_bytes([bytes[18], bytes[19]]) };
-    let (processor, sla_file, language) = language_for(bytes[4], bytes[5], machine)?;
+    // e_flags: after e_entry/e_phoff/e_shoff, at 36 (ELF32) or 48 (ELF64)
+    let flags_at = if bytes[4] == 2 { 48 } else { 36 };
+    let flags = bytes.get(flags_at..flags_at + 4).map_or(0, |f| {
+        let raw = [f[0], f[1], f[2], f[3]];
+        if bytes[5] == 2 { u32::from_be_bytes(raw) } else { u32::from_le_bytes(raw) }
+    });
+    let (processor, sla_file, language) = language_for(bytes[4], bytes[5], machine, flags)?;
     let sla = dist.join("Ghidra/Processors").join(processor).join("data/languages").join(sla_file);
     if !sla.is_file() {
         return Err(format!(
@@ -577,9 +595,30 @@ mod tests {
         h[..4].copy_from_slice(b"\x7fELF");
         h[4] = 1; // ELFCLASS32
         h[5] = 1; // little-endian
-        h[18] = 40; // EM_ARM
-        let err = import_elf(&scratch("arm.elf", &h), Path::new("/nonexistent"), AnalysisMode::None).unwrap_err();
-        assert!(err.contains("unsupported ELF machine 40"), "{err}");
+        h[18] = 8; // EM_MIPS
+        let err = import_elf(&scratch("mips.elf", &h), Path::new("/nonexistent"), AnalysisMode::None).unwrap_err();
+        assert!(err.contains("unsupported ELF machine 8"), "{err}");
+    }
+
+    #[test]
+    fn arm_elfs_need_the_arm_language_matching_their_endianness_and_be8_flag() {
+        for (name, data, flags, sla) in [
+            ("arm-le.elf", 1u8, 0u32, "ARM8_le.sla"),
+            ("arm-be.elf", 2, 0, "ARM8_be.sla"),
+            // EF_ARM_BE8: big-endian data with little-endian instructions (v8LEInstruction)
+            ("arm-be8.elf", 2, 0x0080_0000, "ARM8_le.sla"),
+        ] {
+            let mut h = vec![0u8; 64];
+            h[..4].copy_from_slice(b"\x7fELF");
+            h[4] = 1; // ELFCLASS32
+            h[5] = data;
+            let machine = if data == 2 { 40u16.to_be_bytes() } else { 40u16.to_le_bytes() };
+            h[18..20].copy_from_slice(&machine);
+            let raw = if data == 2 { flags.to_be_bytes() } else { flags.to_le_bytes() };
+            h[36..40].copy_from_slice(&raw);
+            let err = import_elf(&scratch(name, &h), Path::new("/nonexistent-dist"), AnalysisMode::None).unwrap_err();
+            assert!(err.contains(sla), "{name}: {err}");
+        }
     }
 
     #[test]
@@ -1228,6 +1267,300 @@ mod tests {
                 eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
             }
         }
+    }
+
+    /// Prints the function and call diffs against stock Ghidra for the 32-bit ARM fixtures (run
+    /// with `--nocapture`).
+    #[test]
+    fn thumb_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv};
+        for fixture in ["funcs-thumb-O2", "funcs-thumb-O0"] {
+            let test = "thumb_parity_report_against_stock_ghidra";
+            let Some(ours) = parity_rows(test, fixture) else { return };
+            let golden = parse_functions_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap()).unwrap();
+            eprintln!("==== {fixture} functions: golden {} ours {}\n{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            let Some(ours) = parity_calls(test, fixture) else { return };
+            let golden = parse_calls_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+            let (missing, extra) = diff_calls(&golden, &ours);
+            eprintln!("==== {fixture} calls: golden {} ours {}", golden.len(), ours.len());
+            for r in &missing {
+                eprintln!("missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            for r in &extra {
+                eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+        }
+    }
+
+    /// What stock Ghidra 12.2 does to the 32-bit ARM builds that ours does not (every other
+    /// function, thunk, no-return flag, body and call/jump reference matches). The differences are
+    /// pinned exactly so an improvement and a regression both fail:
+    ///
+    /// * **DWARF** (`DWARFAnalyzer`, `DWARFProgram`, `DWARFFunctionImporter`: not ported): zig's
+    ///   statically linked compiler runtime carries debug info, which stock Ghidra applies, naming
+    ///   a function with its DWARF name -- the last `.`-separated component of the mangled symbol
+    ///   (`compiler_rt.count0bits.__clzsi2_arm32` is `__clzsi2_arm32`). Ours keeps a loader
+    ///   symbol; the name differences are exactly those, and the DWARF no-return attribute is why
+    ///   the `__chk_fail` and `__gnu_thumb1_case_*` functions are no-return only in stock.
+    /// * **`DecompilerSwitchAnalyzer`** (needs the native decompiler): the `add pc,r0,r1` jump
+    ///   tables of `-O0` code are resolved only by stock, so the code reached through them (and
+    ///   its calls and jumps) is missing from the bodies and references of the functions that
+    ///   hold them.
+    /// * The `-O2` `die` is a no-return function in stock only, and the PLT stubs' computed
+    ///   jump to the import is typed `COMPUTED_CALL` there but `COMPUTED_CALL_TERMINATOR` here.
+    struct ThumbGap<'a> {
+        golden_functions: Vec<ghidra_rs::app::plugin::core::analysis::parity::FunctionRow>,
+        diff: ghidra_rs::app::plugin::core::analysis::parity::FunctionDiff,
+        missing_calls: Vec<ghidra_rs::app::plugin::core::analysis::parity::CallRow>,
+        extra_calls: Vec<ghidra_rs::app::plugin::core::analysis::parity::CallRow>,
+        program: &'a ImportedProgram,
+    }
+
+    fn thumb_gap<'a>(p: &'a ImportedProgram, fixture: &str) -> ThumbGap<'a> {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            calls_from_store, diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv, rows_from_store,
+        };
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let ours = {
+            let functions = db.get_function_store();
+            let functions = functions.read().unwrap();
+            let symbols = db.get_symbol_table();
+            let symbols = symbols.read().unwrap();
+            let externals = db.get_external_store();
+            let externals = externals.read().unwrap();
+            rows_from_store(&functions, &symbols, &externals)
+        };
+        let golden_functions =
+            parse_functions_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap()).unwrap();
+        let diff = diff_functions(&golden_functions, &ours);
+        let our_calls = calls_from_store(&db.get_reference_store().read().unwrap());
+        let golden_calls =
+            parse_calls_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+        let (missing_calls, extra_calls) = diff_calls(&golden_calls, &our_calls);
+        ThumbGap { golden_functions, diff, missing_calls, extra_calls, program: p }
+    }
+
+    impl ThumbGap<'_> {
+        /// The mismatches of one kind, as `(entry, mismatch)`.
+        fn mismatches<T>(
+            &self,
+            pick: impl Fn(&ghidra_rs::app::plugin::core::analysis::parity::Mismatch) -> Option<T>,
+        ) -> Vec<(u64, T)> {
+            self.diff.mismatched.iter().flat_map(|(entry, ms)| ms.iter().filter_map(&pick).map(|m| (*entry, m))).collect()
+        }
+
+        /// Asserts that every name mismatch is a DWARF name: the golden name is the last
+        /// `.`-separated component of a loader symbol at the function's entry, and ours is a
+        /// loader symbol there too. Returns how many there are.
+        fn assert_names_are_dwarf_names(&self) -> usize {
+            use ghidra_rs::app::plugin::core::analysis::parity::Mismatch;
+            let names = self.mismatches(|m| match m {
+                Mismatch::Name { golden, ours } => Some((golden.clone(), ours.clone())),
+                _ => None,
+            });
+            for (entry, (golden, ours)) in &names {
+                let at: Vec<&str> =
+                    self.program.symbols.iter().filter(|s| s.address == *entry).map(|s| s.name.as_str()).collect();
+                assert!(at.contains(&ours.as_str()), "{entry:x}: our name {ours} is not a symbol there: {at:?}");
+                assert!(
+                    at.iter().any(|n| n.rsplit('.').next() == Some(golden.as_str())),
+                    "{entry:x}: golden name {golden} is not the DWARF name of a symbol there: {at:?}"
+                );
+            }
+            names.len()
+        }
+
+        /// Asserts that, for the body mismatches, ours is a strict part of the golden body (the
+        /// code that is missing is the code behind a jump table), and returns their entries.
+        fn assert_bodies_are_missing_code_only(&self) -> Vec<u64> {
+            use ghidra_rs::app::plugin::core::analysis::parity::Mismatch;
+            let bodies = self.mismatches(|m| match m {
+                Mismatch::Body { golden, ours } => Some((golden.clone(), ours.clone())),
+                _ => None,
+            });
+            let inside = |(lo, hi): (u64, u64), ranges: &[(u64, u64)]| ranges.iter().any(|&(a, b)| a <= lo && hi <= b);
+            for (entry, (golden, ours)) in &bodies {
+                assert!(ours.iter().all(|r| inside(*r, golden)), "{entry:x}: our body {ours:x?} is not inside {golden:x?}");
+                assert_ne!(golden, ours);
+            }
+            bodies.into_iter().map(|(entry, _)| entry).collect()
+        }
+
+        /// The entry of the golden function whose body holds `address`.
+        fn golden_function_containing(&self, address: u64) -> Option<u64> {
+            self.golden_functions.iter().find(|f| f.body.iter().any(|&(lo, hi)| lo <= address && address <= hi)).map(|f| f.entry)
+        }
+    }
+
+    /// `funcs-thumb-O2` (zig cc, ARM code): the functions, thunks, bodies and references stock
+    /// Ghidra finds are all found; the three differences are pinned (see [`ThumbGap`]).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_thumb_o2_build_except_pinned_gaps() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{CallRow, Mismatch};
+        let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_thumb_o2_build_except_pinned_gaps", "funcs-thumb-O2")
+        else {
+            return;
+        };
+        let gap = thumb_gap(&p, "funcs-thumb-O2");
+        assert_eq!(gap.golden_functions.len(), 17, "9 functions of the program, 4 PLT thunks, 4 external thunks");
+        assert!(gap.diff.missing.is_empty() && gap.diff.extra.is_empty(), "{}", gap.diff);
+        // `die` ends in a call to the no-return `exit`: stock marks it no-return
+        assert_eq!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { golden: true, ours: false }).then_some(())).len(), 1);
+        assert_eq!(gap.diff.mismatched[&0x204ac], vec![Mismatch::NoReturn { golden: true, ours: false }]);
+        // `__aeabi_unwind_cpp_pr0` is named by its DWARF name
+        assert_eq!(gap.assert_names_are_dwarf_names(), 1);
+        assert_eq!(
+            gap.diff.mismatched[&0x20564],
+            vec![Mismatch::Name {
+                golden: "__aeabi_unwind_cpp_pr0".into(),
+                ours: "compiler_rt.arm.__aeabi_unwind_cpp_pr0".into()
+            }]
+        );
+        assert_eq!(gap.diff.mismatched.len(), 2, "{}", gap.diff);
+        // the PLT stubs' `ldr pc,[ip,#..]!` through the import's GOT slot
+        let row = |from, to, ty: &str| CallRow { from, to, ref_type: ty.to_string() };
+        let stubs = [(0x20598, 0x31000), (0x205a8, 0x31004), (0x205b8, 0x31008), (0x205c8, 0x3100c)];
+        assert_eq!(gap.missing_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL")).to_vec());
+        assert_eq!(gap.extra_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL_TERMINATOR")).to_vec());
+    }
+
+    /// `funcs-thumb-O0`: 448 functions (zig's compiler runtime included); every one is found with
+    /// its thunk flag, thunk target and external id; the differences are pinned (see [`ThumbGap`]).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_thumb_o0_build_except_pinned_gaps() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{CallRow, Mismatch};
+        // the functions whose body stock extends through a jump table (`add pc,r0,r1`)
+        const JUMP_TABLE_FUNCTIONS: [u64; 32] = [
+            0x27c70, 0x349a8, 0x34c90, 0x351d0, 0x35570, 0x372c8, 0x37890, 0x37bc0, 0x46b18, 0x46e10, 0x470a0, 0x47340, 0x51ea0,
+            0x52a70, 0x53630, 0x53b10, 0x53f90, 0x5447c, 0x5514c, 0x55eb0, 0x563f0, 0x568d0, 0x56de4, 0x57808, 0x58100, 0x585d4,
+            0x5898c, 0x58de0, 0x59ae0, 0x5a5b4, 0x5ab6c, 0x5afc8,
+        ];
+        // `__chk_fail` and the `__gnu_thumb1_case_*` switch helpers: DWARF no-return
+        const DWARF_NO_RETURN: [u64; 6] = [0x289d8, 0x28d60, 0x28d90, 0x28db8, 0x28de0, 0x28e04];
+        let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_thumb_o0_build_except_pinned_gaps", "funcs-thumb-O0")
+        else {
+            return;
+        };
+        let gap = thumb_gap(&p, "funcs-thumb-O0");
+        assert_eq!(gap.golden_functions.len(), 448);
+        assert!(gap.diff.missing.is_empty() && gap.diff.extra.is_empty(), "{}", gap.diff);
+        // no thunk flag, thunk target or external id differs
+        assert!(
+            gap.diff
+                .mismatched
+                .values()
+                .flatten()
+                .all(|m| matches!(m, Mismatch::Name { .. } | Mismatch::NoReturn { .. } | Mismatch::Body { .. })),
+            "{}",
+            gap.diff
+        );
+        assert_eq!(gap.assert_names_are_dwarf_names(), 399, "the functions stock names from DWARF");
+        let no_return: Vec<u64> =
+            gap.mismatches(|m| matches!(m, Mismatch::NoReturn { golden: true, ours: false }).then_some(())).into_iter().map(|(e, _)| e).collect();
+        assert_eq!(no_return, DWARF_NO_RETURN);
+        assert_eq!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { .. }).then_some(())).len(), DWARF_NO_RETURN.len());
+        assert_eq!(gap.assert_bodies_are_missing_code_only(), JUMP_TABLE_FUNCTIONS);
+
+        // the PLT stubs: as at -O2
+        let row = |from, to, ty: &str| CallRow { from, to, ref_type: ty.to_string() };
+        let stubs = [(0x5eab8, 0x7f000), (0x5eac8, 0x7f004), (0x5ead8, 0x7f008), (0x5eae8, 0x7f00c)];
+        assert_eq!(gap.extra_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL_TERMINATOR")).to_vec());
+        let stub_calls: Vec<CallRow> = stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL")).to_vec();
+        assert!(stub_calls.iter().all(|r| gap.missing_calls.contains(r)), "{:x?}", gap.missing_calls);
+        // every other missing reference is behind a jump table: the table's computed jumps (some
+        // of them in functions whose body ours matches, as the targets are reached otherwise),
+        // and the calls and jumps of the code only the table reaches, in a function whose body
+        // stock extends
+        let behind_tables: Vec<&CallRow> = gap.missing_calls.iter().filter(|r| !stub_calls.contains(r)).collect();
+        assert_eq!(behind_tables.len(), 313, "the references behind the jump tables");
+        let (table_jumps, code_behind): (Vec<_>, Vec<_>) = behind_tables.into_iter().partition(|r| r.ref_type == "COMPUTED_JUMP");
+        assert_eq!(table_jumps.len(), 155);
+        for r in &code_behind {
+            let entry = gap.golden_function_containing(r.from).unwrap_or_else(|| panic!("{r:x?} is in no golden function"));
+            assert!(JUMP_TABLE_FUNCTIONS.contains(&entry), "{r:x?} is in {entry:x}, whose body matches");
+        }
+        assert_eq!(code_behind.len(), 158);
+    }
+
+    /// `funcs-thumb-O2` (zig cc, `readelf -S`/`-r`) imports as `ARM:LE:32:v8` with its sections as
+    /// blocks, the entry point disassembled, the `$a`/`$d` mapping symbols dropped (the extension
+    /// keeps no program symbol for them but marks the `$a` addresses as code and sets `TMode` to
+    /// ARM mode there), and its four `R_ARM_JUMP_SLOT` relocations applied: each `.got.plt` slot
+    /// holds the address of the import's function in the EXTERNAL block.
+    #[test]
+    fn thumb_o2_imports_with_the_arm_language_its_blocks_symbols_and_relocations() {
+        use ghidra_rs::program::model::address::AddressSetView;
+        use ghidra_rs::program::model::listing::{Program, ProgramContext};
+        let test = "thumb_o2_imports_with_the_arm_language_its_blocks_symbols_and_relocations";
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test) else {
+            return;
+        };
+        let p = import_elf(&funcs_fixture("funcs-thumb-O2"), &dist, AnalysisMode::None).unwrap();
+        assert_eq!((p.language.as_str(), p.address_bits), ("ARM:LE:32:v8", 32));
+        // readelf -S
+        for (name, start) in [(".interp", 0x10174), (".dynsym", 0x101b0), (".rel.plt", 0x10310), (".text", 0x20360), (".plt", 0x20570), (".dynamic", 0x305d0), (".got", 0x30660), (".got.plt", 0x30664)] {
+            let i = p.block_names.iter().position(|n| n == name).unwrap_or_else(|| panic!("no {name}: {:?}", p.block_names));
+            assert_eq!(p.block_starts[i], start, "{name}");
+        }
+        // the entry point (readelf -h: 0x20360) is code
+        assert!(p.instructions.iter().any(|i| i.start == 0x20360), "_start is disassembled");
+        // readelf -s: `triple` is a local FUNC; the `$a`/`$d` mapping symbols are not kept
+        assert!(p.symbols.iter().any(|s| s.name == "triple" && s.address == 0x20554));
+        assert!(p.symbols.iter().any(|s| s.name == "main" && s.address == 0x204d4));
+        assert!(!p.symbols.iter().any(|s| s.name.starts_with("$a") || s.name.starts_with("$d")), "{:?}", p.symbols);
+        let db = p.live.as_ref().unwrap().program();
+        // the 11 `$a` markers of the symbol table are in the importer's CodeMap
+        let code_map = db.address_set_property("CodeMap");
+        assert_eq!(code_map.num_addresses(), 11);
+        assert!(code_map.contains(&f_addr(db, 0x20360)) && code_map.contains(&f_addr(db, 0x205c0)));
+        // ... and each is ARM mode (TMode 0)
+        {
+            let context = db.get_program_context_store();
+            let context = context.read().unwrap();
+            let tmode = context.get_register("TMode").expect("the ARM language has TMode");
+            for at in [0x20360, 0x203b0, 0x20570, 0x20590] {
+                assert_eq!(context.get_value(&tmode, &f_addr(db, at), false), Some(0), "TMode at {at:x}");
+            }
+        }
+        // readelf -r: .rel.plt entries at 0x30670..0x3067c are JUMP_SLOTs; each slot holds the
+        // import's address in the EXTERNAL block (golden: external thunks at 0x31000..)
+        let memory = Program::get_memory(db.as_ref()).unwrap();
+        let slots: Vec<u32> = (0..4i64)
+            .map(|n| {
+                let mut bytes = [0u8; 4];
+                assert_eq!(memory.get_bytes(&f_addr(db, 0x30670 + 4 * n), &mut bytes), 4);
+                u32::from_le_bytes(bytes)
+            })
+            .collect();
+        assert_eq!(slots, vec![0x31000, 0x31004, 0x31008, 0x3100c]);
+        // the loader's markup typed the slots as pointers
+        for n in 0..4u64 {
+            let row = p.instructions.iter().find(|i| i.start == 0x30670 + 4 * n).expect("a row for the slot");
+            assert_eq!((row.mnemonic.as_str(), row.len), ("addr", 4), "{row:?}");
+        }
+    }
+
+    /// The `.plt` stubs are thunk functions named for the import they reach (the section's first
+    /// entry, `PLT0`, is reached by no call and is no function), and a call to the no-return
+    /// `exit`/`abort` thunks ends the function that makes it; the ARM constant reference analyzer
+    /// (not the generic one) runs.
+    #[test]
+    fn thumb_plt_entries_are_thunks_to_the_imports() {
+        let test = "thumb_plt_entries_are_thunks_to_the_imports";
+        let Some(p) = analyzed(test, "funcs-thumb-O2") else { return };
+        let functions = functions_of(&p);
+        // golden: 0x20590 __libc_start_main, 0x205a0 abort (no-return), 0x205b0 printf, 0x205c0
+        // exit (no-return); each is 12 bytes and thunks the import's EXTERNAL function
+        for (addr, name, no_return) in
+            [(0x20590, "__libc_start_main", false), (0x205a0, "abort", true), (0x205b0, "printf", false), (0x205c0, "exit", true)]
+        {
+            assert_eq!(functions[&addr], (name.to_string(), 12, true, no_return), "{addr:x}");
+        }
+        assert!(!functions.contains_key(&0x20570), "PLT0 is no function");
+        assert!(p.analysis_tasks.iter().any(|t| t == "ARM Constant Reference Analyzer"), "{:?}", p.analysis_tasks);
+        assert!(!p.analysis_tasks.iter().any(|t| t == "Basic Constant Reference Analyzer"), "{:?}", p.analysis_tasks);
+        // `die` (0x204ac..0x204cf) ends at its call to `exit`
+        assert_eq!((functions[&0x204ac].0.as_str(), functions[&0x204ac].1), ("die", 0x24));
     }
 
     /// Prints the full diff against stock Ghidra for every fixture (run with `--nocapture`); the

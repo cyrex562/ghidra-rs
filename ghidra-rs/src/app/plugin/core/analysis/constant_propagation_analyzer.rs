@@ -74,6 +74,8 @@ pub enum ProcessorFlavor {
     Basic,
     /// `X86Analyzer`.
     X86,
+    /// `ArmAnalyzer`.
+    Arm,
 }
 
 impl ProcessorFlavor {
@@ -82,6 +84,7 @@ impl ProcessorFlavor {
         match self {
             ProcessorFlavor::Basic => "Basic",
             ProcessorFlavor::X86 => "x86",
+            ProcessorFlavor::Arm => "ARM",
         }
     }
 
@@ -89,6 +92,7 @@ impl ProcessorFlavor {
         match self {
             ProcessorFlavor::Basic => ProcessorChecks::Generic,
             ProcessorFlavor::X86 => ProcessorChecks::X86,
+            ProcessorFlavor::Arm => ProcessorChecks::Arm,
         }
     }
 }
@@ -233,7 +237,18 @@ impl ConstantPropagationAnalyzer {
         self.flavor
     }
 
+    /// Whether `canAnalyze` of this flavor derives the option defaults from the program, by
+    /// calling `super.canAnalyze`: `ArmAnalyzer.canAnalyze` does not, so its options keep the
+    /// class defaults.
+    fn derives_program_defaults(&self) -> bool {
+        self.flavor != ProcessorFlavor::Arm
+    }
+
     fn apply_program_defaults(&mut self, defaults: ProgramDefaults) {
+        if !self.derives_program_defaults() {
+            self.program_defaults_applied = true;
+            return;
+        }
         self.check_pointer_param_refs_option = defaults.check_pointer_param_refs;
         self.check_stored_refs_option = defaults.check_stored_refs;
         self.min_speculative_ref_address = defaults.min_speculative_ref_address;
@@ -400,8 +415,12 @@ impl ConstantPropagationAnalyzer {
         sym_eval: &mut SymbolicPropogator,
         monitor: &dyn TaskMonitor,
     ) -> Result<AddressSet, CancelledException> {
-        let mut eval = ConstantPropagationContextEvaluator::new(program.clone(), monitor)
-            .with_checks(self.flavor.checks())
+        let mut eval = ConstantPropagationContextEvaluator::new(program.clone(), monitor);
+        eval = if self.flavor == ProcessorFlavor::Arm {
+            eval.with_arm(sym_eval.encountered_branch_handle())
+        } else {
+            eval.with_checks(self.flavor.checks())
+        }
             .set_trust_writable_memory(self.trust_write_mem_option)
             .set_min_speculative_offset(self.min_speculative_ref_address)
             .set_max_speculative_offset(self.max_speculative_ref_address)
@@ -413,6 +432,11 @@ impl ConstantPropagationAnalyzer {
     /// `createData`: undefined data of `size` bytes at `address`, unless something is already
     /// there that is more than that.
     pub fn create_data(&self, program: &ProgramDB, address: &Address, size: i32) {
+        Self::create_data_at(program, address, size);
+    }
+
+    /// `createData` without the analyzer: the method uses none of its state.
+    pub fn create_data_at(program: &ProgramDB, address: &Address, size: i32) {
         if !(1..=8).contains(&size) {
             return;
         }
@@ -465,7 +489,7 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
     fn register_options(&self, options: &mut dyn Options, program: &dyn Program) {
         // the values canAnalyze would have left in the fields
         let mut fields = self.snapshot();
-        if !self.program_defaults_applied {
+        if !self.program_defaults_applied && self.derives_program_defaults() {
             if let Some(db) = program.as_program_db() {
                 fields.apply(ProgramDefaults::of(db));
             }

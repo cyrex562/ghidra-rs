@@ -31,6 +31,16 @@ aarch64-linux-gnu`, no debug info); their `.ghidra-functions.tsv` / `.ghidra-cal
 stock Ghidra 12.2's export, and `ghidra-ui-model`'s `default_analysis_*_on_the_aarch64_builds` tests
 pin our analysis to them exactly.
 
+`funcs-thumb-O0` and `funcs-thumb-O2` are 32-bit ARM builds (`zig cc -target arm-linux-gnueabihf
+-mthumb`, no debug info of ours; zig's statically linked compiler runtime carries its own). Despite
+`-mthumb` the code zig emitted is **ARM (A32) mode**: the symbol table has `$a`/`$d` mapping symbols
+only (no `$t`), no function symbol has its low bit set, and the PLT is ARM code. They therefore
+exercise the ARM language selection (`ARM:LE:32:v8`), the mapping symbols, the `.rel.plt` dynamic
+relocations, the ARM pattern files and the ARM constant propagation analyzer, but not Thumb-mode
+decoding; the Thumb paths of `ARM_ElfExtension` are covered by the synthetic images in
+`elf_program_builder/tests.rs`. `ghidra-ui-model`'s `thumb_*` tests pin our analysis to their
+goldens, including the exact set of differences that remain (see `program_import.rs`).
+
 ## Ghidra parity goldens
 
 `<name>.ghidra-functions.tsv` and `<name>.ghidra-calls.tsv` are what stock Ghidra reports for each
