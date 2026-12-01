@@ -603,3 +603,77 @@ strategy owns only `promote_size`). Deferred to the IR tasks (they take `PcodeOp
   the pair cannot round-trip (the same kind of asymmetry as the enum value, see D3a).
 - `decodeTypedef` handles the recursive struct/union stub as C++ does; `resolveIncompleteTypedefs`
   now has its struct and union branches.
+
+## D11a: the symbol table (`core/database/`)
+
+### `Database` / `Scope` / `Symbol` / `SymbolEntry` -> three arenas owned by `Database`, `Copy` ids (convention 1/4)
+Scopes, symbols and storage entries form a graph (symbol -> scope, scope -> parent/children, entry -> symbol,
+symbol -> entries, and later `Varnode`/`HighVariable` -> symbol/entry). `Database` owns
+`SlotMap<ScopeId, Scope>`, `SlotMap<SymbolId, Symbol>` and `SlotMap<EntryId, SymbolEntry>`. The three arenas are
+`Database`-wide on purpose, not per scope: an `EntryId` or `SymbolId` resolves with only the database, which is
+what a `Varnode.mapentry` or `HighSymbol` needs, and a symbol's entries may sit in a scope other than the symbol's
+`scope` (a `ScopeGhidra` cache holds entries of symbols that report the owning scope). No `Rc`, `RefCell` or `dyn`.
+`FuncId` is a slotmap key defined here only so that a function symbol and a function-local scope can say which
+`Funcdata` they belong to; D13 owns the `SlotMap<FuncId, Funcdata>`.
+
+### `Scope`, `ScopeInternal`, `ScopeLocal`, `ScopeGhidra` -> one `struct Scope` + `enum ScopeBacking`
+The scope classes are a closed set (the roadmap's suggestion). `Scope` carries the common fields *and* the
+`ScopeInternal` tables (`nametree`, one rangemap per address space, `category`, `dynamicentry`, `multiEntrySet`),
+because `ScopeLocal` extends `ScopeInternal` and `ScopeGhidra` embeds one as its cache. `ScopeBacking` is
+`#[non_exhaustive]` with only `Internal`; D11b adds `Program(..)`, D12 `Local(..)` (their extra state), and the
+`match self.scopes[s].backing` arms in `Database::in_scope`, `Database::build_sub_scope` and the `find*` entry
+points where behaviour differs. Scope operations that need other scopes or the symbols are methods of
+`Database` taking a `ScopeId` (`Scope::addSymbol` -> `Database::add_symbol(scope, ..)`); `Scope.owner` is the
+cache back-pointer (`None` = itself, `Database::owner_of`).
+*For D11b:* the `find*`/`query*` methods are `&self`. A lazily filling `ScopeGhidra` either fills before the
+query (an `ensure_*(&mut db, &dyn DecompilerProgram, scope, addr)` step) or keeps its cache behind interior
+mutability inside the `Program` variant; that choice is D11b's.
+
+### `Symbol` + 5 subclasses -> `struct Symbol` + `enum SymbolKind`
+`FunctionSymbol`, `EquateSymbol`, `UnionFacetSymbol`, `LabSymbol`, `ExternRefSymbol` only add a field or two and
+the set is closed, so `SymbolKind::{Plain, Function{consume_size, function: Option<FuncId>}, Equate{value},
+UnionFacet{field_num, addr_based}, Label, ExternRef{ref_addr}}`. `dynamic_cast<FunctionSymbol *>` is
+`matches!(kind, Function{..})`. `Symbol.type` is a required `TypeId` (C++ allows null only while decoding; the
+decoder builds the whole symbol). Constructors: `Symbol::{new, function, equate, union_facet, label, extern_ref}`.
+`FunctionSymbol::getFunction()` (lazy `Funcdata` creation) is D13: `find_function`/`query_function` return the
+function *symbol* (`SymbolId`), `Database::function_of(sym)` is its `Option<FuncId>`, and
+`Database::set_symbol_function` attaches it. `HighSymbol` (variable.hh) is D11b, not here.
+
+### `rangemap<SymbolEntry>` -> `RangeMap<L, S, K>` in `range_map.rs`
+A faithful port of the sub-range multiset (`zip`/`unzip`/`insert`/`erase`/`find`/`find_overlap`) that stores only
+`(interval, sub-sort)` per record id `K`; the records live in the arenas. Linear domain `u64` (offsets) for
+entries, `u128` (space index << 64 | offset) for the address -> namespace map (`ScopeMapper`, with `K =
+(ScopeId, first)` since a scope has several ranges). Tie order, which C++ leaves to `std::multiset`, is defined:
+among equal `(last, subsort)` the most recently inserted record sorts first, so `findAddr`/`findContainer`,
+which walk backwards, prefer the oldest. Checked against a brute-force model under random inserts/erases.
+`MapIterator` -> `Scope::entries()` (spaces in index order, each map's records in list order).
+
+### Deviations
+* `rangemap::insert` with a record ending exactly at an existing sub-range end inserts that sub-range twice in
+  C++ (the `break` is followed by the `if (f <= b)` tail); the port returns, one sub-range per partition.
+* `Symbol::getResolutionDepth` caches `(depthScope, depthResolution)` in the symbol; recomputed here.
+* `ScopeInternal::decode` of a scope with no symbols: C++ `openElement(ELEM_SYMBOLLIST)` throws although
+  `encode` omits an empty `<symbollist>`; the port treats it as optional.
+* A `<functionshell>` symbol gets `displayName = name` (C++ leaves it empty unless a `label` attribute is given).
+* `RecovError` (retype failure, duplicate scope id) and `LowlevelError` are both `CoreError::LowLevel`;
+  `DuplicateFunctionError` is not needed until `<function>` decoding exists (D13).
+* `Architecture` is not a field: `numSpaces` is the lazily grown `maptable` (`adjust_caches(n)` still resizes),
+  `printWarning` is `Database::warnings()`, `getScopeDelimiter` and `min_funcsymbol_size` are `Database`
+  configuration, `translate->getRegisterName` is a `&dyn RegisterLookup` in `NameEnv`, and `findJoin`/space
+  arithmetic take the `&AddrSpaceManager`.
+* `UnionFacetSymbol::encode` writes `addrtied=true` whatever `addrBased` is (as C++); override facets are
+  skipped by `ScopeInternal::encode`, so the value is never read back from a scope encoding.
+
+### Marshalling
+`Database::encode`/`decode`, `encode_scope`/`decode_scope_contents`/`decode_scope`/`decode_scope_path`,
+`encode_symbol`/`decode_symbol`/`add_map_sym`, `encode_entry`/`decode_entry`. Contexts mirror D3a:
+`DbEncodeContext{spaces, types, protos, functions}` and `DbDecodeContext{spaces, regs, types, protos}`.
+`FunctionEncoder` is the one hook: a function symbol that owns a `Funcdata` encodes its `<function>` through it
+(`NoFunctions` errors); decoding a `<function>` element is an error until D13 (a `<functionshell>` decodes).
+`ATTRIB_SCOPEIDBYNAME` and `ATTRIB_INDIRECTSTORAGE` are numbered locally in `database/ids.rs`.
+
+### Left for later
+`SymbolEntry::updateType(Varnode *)` (D13: `Varnode::updateType`), `Scope::buildDefaultName`'s call sites
+that read a `Varnode`/`HighVariable` (the caller builds a `VarnodeNameInfo`), `FunctionSymbol::getFunction`,
+`Funcdata`-owned scope clean-up in `Database::deleteScope` (D13), `ScopeLocal`/`ScopeGhidra*` (D12, D11b),
+`printEntries` debug output, the `testtypes.cc` fixture that needs `addFunction(...)->getFunction()` (D13).
