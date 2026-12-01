@@ -476,13 +476,44 @@ mod phase2 {
     }
 
     /// Every symbol in the program's symbol table, in address order.
+    ///
+    /// An import's linkage function in the EXTERNAL block is a DEFAULT-source function symbol
+    /// (`evaluateElfSymbol` reverts it so the thunk reads as its target), which reads as the
+    /// external function it thunks; every other symbol is IMPORTED.
     fn symbols(program: &dyn Program) -> Vec<S> {
-        let table = program.get_symbol_table().unwrap();
-        let mut it = table.get_all_symbols(true);
+        let mut raw = Vec::new();
+        {
+            let table = program.get_symbol_table().unwrap();
+            let mut it = table.get_all_symbols(true);
+            while let Some(sym) = it.next_symbol() {
+                raw.push((
+                    sym.get_name().to_string(),
+                    sym.get_source(),
+                    sym.get_symbol_type(),
+                    sym.get_address(),
+                    sym.is_primary(),
+                    sym.is_pinned(),
+                ));
+            }
+        }
         let mut out = Vec::new();
-        while let Some(sym) = it.next_symbol() {
-            assert_eq!(sym.get_source(), SourceType::Imported, "{}", sym.get_name());
-            out.push(s(sym.get_name(), sym.get_address().offset(), sym.is_primary(), sym.is_pinned()));
+        for (name, source, symbol_type, addr, primary, pinned) in raw {
+            let name = if source == SourceType::Default && symbol_type == crate::program::model::symbol::SymbolType::Function {
+                let db = program.as_program_db().expect("ProgramDB");
+                let functions = db.get_function_store();
+                let functions = functions.read().unwrap();
+                let externals = db.get_external_store();
+                let externals = externals.read().unwrap();
+                let symbols = db.get_symbol_table();
+                let symbols = symbols.read().unwrap();
+                let function = functions.function_at(&addr).unwrap_or_else(|| panic!("no function at {addr}"));
+                assert!(function.is_thunk() && db.is_external_block_address(&addr), "{name} at {addr}");
+                functions.function_name(function.id(), &symbols, &externals).unwrap()
+            } else {
+                assert_eq!(source, SourceType::Imported, "{name}");
+                name
+            };
+            out.push(s(&name, addr.offset(), primary, pinned));
         }
         out
     }
@@ -814,5 +845,123 @@ mod phase2 {
         }
         let entries = entry_points(program.as_ref());
         assert!(entries.contains(&0x401070), "entry not in {entries:x?}");
+    }
+}
+
+/// `evaluateElfSymbol`'s fake-external step and `processImports` on the checked-in `funcs-*`
+/// fixtures, against stock Ghidra 12.2's export of them (`*.ghidra-functions.tsv`): each undefined
+/// `STT_FUNC` import is a one-byte function in the EXTERNAL block that thunks an external function
+/// of `<EXTERNAL>` and reads as that function's name, and each `DT_NEEDED` library is recorded.
+mod external_thunks {
+    use super::*;
+    use crate::program::disassemble::disassembler::listing_tests::load_funcs_fixture;
+    use crate::program::model::symbol::SourceType;
+
+    /// The golden rows in the EXTERNAL block: `(entry, name, thunk target as printed)`.
+    fn golden(fixture: &str) -> Vec<(u64, String, String)> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/elf")
+            .join(format!("{fixture}.ghidra-functions.tsv"));
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .map(|l| l.split('\t').collect::<Vec<_>>())
+            .filter(|f| u64::from_str_radix(f[0], 16).unwrap() >= 0x405000 && f[3].starts_with("external:"))
+            .map(|f| (u64::from_str_radix(f[0], 16).unwrap(), f[1].to_string(), f[3].to_string()))
+            .collect()
+    }
+
+    /// Block function row: `(entry, name, is_thunk, target's ext addr, symbol source is DEFAULT)`.
+    type BlockRow = (u64, String, bool, std::option::Option<u32>, bool);
+
+    /// What the loader leaves for the imports of `fixture`: the block functions, and every external
+    /// location as `(ext addr, label, library name)`.
+    fn loaded(
+        fixture: &str,
+        test: &str,
+    ) -> std::option::Option<(Vec<BlockRow>, Vec<(u32, String, String)>, Arc<ProgramDB>)> {
+        let (program, _, _) = load_funcs_fixture(fixture, test)?;
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap();
+        let externals = program.get_external_store();
+        let externals = externals.read().unwrap();
+        let symbols = program.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        let mut block = Vec::new();
+        for f in functions.functions().filter(|f| program.is_external_block_address(f.entry())) {
+            let target = f
+                .thunk_target()
+                .and_then(|t| functions.function(t))
+                .and_then(|t| t.external())
+                .and_then(|l| externals.location(l))
+                .map(|l| l.ext_addr());
+            let default_symbol = f
+                .symbol_id()
+                .and_then(|id| crate::program::model::symbol::SymbolTable::get_symbol(&*symbols, id).ok().flatten())
+                .is_some_and(|s| s.get_source() == SourceType::Default);
+            block.push((
+                f.entry().offset() as u64,
+                functions.function_name(f.id(), &symbols, &externals).unwrap(),
+                f.is_thunk(),
+                target,
+                default_symbol,
+            ));
+        }
+        let mut ext: Vec<(u32, String, String)> = externals
+            .locations()
+            .map(|l| (l.ext_addr(), l.label().unwrap().to_string(), externals.library(l.library()).unwrap().name().to_string()))
+            .collect();
+        ext.sort();
+        drop((functions, externals, symbols));
+        Some((block, ext, program))
+    }
+
+    #[test]
+    fn funcs_o0_imports_are_block_thunks_to_external_functions() {
+        let Some((block, ext, program)) = loaded("funcs-O0", "funcs_o0_imports_are_block_thunks_to_external_functions") else {
+            return;
+        };
+        // processSymbols order: __libc_start_main, printf, exit (__gmon_start__ is NOTYPE: a label)
+        assert_eq!(
+            ext,
+            vec![
+                (1, "__libc_start_main".to_string(), "<EXTERNAL>".to_string()),
+                (2, "printf".to_string(), "<EXTERNAL>".to_string()),
+                (3, "exit".to_string(), "<EXTERNAL>".to_string()),
+            ]
+        );
+        assert_eq!(
+            block,
+            vec![
+                (0x405000, "__libc_start_main".to_string(), true, Some(1), true),
+                (0x405008, "printf".to_string(), true, Some(2), true),
+                (0x405018, "exit".to_string(), true, Some(3), true),
+            ]
+        );
+        for (entry, name, target) in golden("funcs-O0") {
+            if let Some(b) = block.iter().find(|b| b.0 == entry) {
+                assert_eq!((&b.1, format!("external:{:08x}", b.3.unwrap())), (&name, target), "{entry:x}");
+            }
+        }
+        // the loader records the DT_NEEDED library, without a path
+        let externals = program.get_external_store();
+        let externals = externals.read().unwrap();
+        let libc = externals.library_named("libc.so.6").expect("DT_NEEDED libc.so.6");
+        assert_eq!(libc.path(), None);
+    }
+
+    #[test]
+    fn funcs_o2_import_ids_follow_symbol_order() {
+        let Some((block, ext, _)) = loaded("funcs-O2", "funcs_o2_import_ids_follow_symbol_order") else { return };
+        let names: Vec<(u32, &str)> = ext.iter().map(|e| (e.0, e.1.as_str())).collect();
+        assert_eq!(names, vec![(1, "__libc_start_main"), (2, "__printf_chk"), (3, "exit")]);
+        assert!(block.iter().all(|b| b.2 && b.4), "{block:?}");
+        for (entry, name, target) in golden("funcs-O2") {
+            // __gmon_start__ (a NOTYPE weak import) is created later, during analysis
+            if let Some(b) = block.iter().find(|b| b.0 == entry) {
+                assert_eq!((&b.1, format!("external:{:08x}", b.3.unwrap())), (&name, target), "{entry:x}");
+            }
+        }
     }
 }

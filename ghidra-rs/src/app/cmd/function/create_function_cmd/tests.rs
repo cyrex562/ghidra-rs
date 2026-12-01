@@ -599,8 +599,9 @@ fn funcs_o0_functions_get_the_bodies_objdump_shows() {
         assert_eq!(*record(&program, id).body(), *body, "{name}");
     }
     // the loader made a function of every function symbol in the file (15, crt ones included) and
-    // a linkage function for each import (__libc_start_main, printf, exit)
-    assert_eq!(function_count(&program), 15 + 3);
+    // a linkage function for each import (__libc_start_main, printf, exit), which thunks the
+    // import's external function (`getFunctionCount` counts external functions too)
+    assert_eq!(function_count(&program), 15 + 3 + 3);
 }
 
 // ---- thunks to the external functions of the EXTERNAL block -----------------------------------

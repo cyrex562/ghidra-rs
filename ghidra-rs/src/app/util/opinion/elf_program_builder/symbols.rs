@@ -32,6 +32,8 @@ use crate::format::elf::elf_section_header_constants::{SHN_ABS, SHN_COMMON, SHN_
 use crate::format::elf::elf_symbol::{ElfSymbol, STT_FUNC, STT_OBJECT};
 use crate::format::elf::elf_symbol_name_utils;
 use crate::format::elf::elf_symbol_table::ElfSymbolTable;
+use crate::program::model::data::data_type::DataType;
+use crate::program::model::data::pointer_data_type::PointerDataType;
 use crate::program::model::address::range::AddressRange;
 use crate::program::model::address::{Address, AddressSet, AddressSpace};
 use crate::program::model::listing::function::Function;
@@ -41,6 +43,13 @@ use crate::program::model::symbol::{Namespace, SourceType, Symbol, SymbolType};
 use crate::util::exception::InvalidInputException;
 use crate::util::seam_stubs::NumericUtilities;
 use crate::util::task::TaskMonitor;
+
+/// Why the indirect-pointer half of `createExternalFunctionLinkage` failed (each Java log message).
+enum LinkageError {
+    NoBlock,
+    PointerSize,
+    Failed(String),
+}
 
 /// Java's `nextExternalBlockEntryAddress`: `null` until the EXTERNAL block range is allocated,
 /// `Address.NO_ADDRESS` once it is exhausted (or could not be allocated).
@@ -504,7 +513,9 @@ impl ElfProgramBuilder<'_> {
                 return Some(s);
             }
         }
-        // iterate over all symbols in the block to find a match
+        // Since we can't do a direct lookup of default thunk names we must iterate over all
+        // symbols in the block to find a match
+        let mut default_functions = Vec::new();
         let mut it = symbol_table.get_symbol_iterator_from(ext_min, true);
         while let Some(s) = it.next_symbol() {
             if !in_range(&s) {
@@ -513,8 +524,26 @@ impl ElfProgramBuilder<'_> {
             if s.get_name() == name {
                 return Some(s);
             }
+            if s.get_symbol_type() == SymbolType::Function && s.get_source() == SourceType::Default {
+                default_functions.push(s);
+            }
         }
-        None
+        drop(it);
+        drop(symbol_table);
+        // A DEFAULT function symbol reads as the function it thunks (`FunctionSymbol.getName`).
+        let db = self.program.as_program_db()?;
+        let functions = db.get_function_store();
+        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+        let externals = db.get_external_store();
+        let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+        let symbols = db.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        default_functions.into_iter().find(|s| {
+            functions
+                .function_at(&s.get_address())
+                .and_then(|f| functions.function_name(f.id(), &symbols, &externals))
+                .is_some_and(|n| n == name)
+        })
     }
 
     /// Mirrors `evaluateElfSymbol(ElfSymbol, Address, boolean)`.
@@ -580,14 +609,39 @@ impl ElfProgramBuilder<'_> {
             self.add_external_entry_point(&address);
         }
 
-        if sym_type == STT_FUNC && self.function_at(&address).is_none() {
-            if let Some(f) = self.create_one_byte_function(None, address, false) {
-                if is_fake_external && !f.is_thunk() {
-                    self.phase2_unavailable("external function thunks");
+        if sym_type == STT_FUNC && !self.function_exists_at(&address) {
+            let f = self.create_one_byte_function(None, address.clone(), false);
+            if is_fake_external {
+                match self.program.as_program_db() {
+                    // ProgramDB keeps functions in a store: the function there is the new one
+                    Some(db) => {
+                        match db.thunk_function_to_external(&address, None, &name, SourceType::Imported) {
+                            // revert thunk function symbol to default source
+                            Ok(()) => {
+                                db.remove_function_symbol_special_at(&address);
+                            }
+                            Err(e) => {
+                                self.log(&format!("Failed to thunk function at {address} to external {name}: {e}"));
+                            }
+                        }
+                    }
+                    None => {
+                        if f.is_some_and(|f| !f.is_thunk()) {
+                            self.phase2_unavailable("external function thunks");
+                        }
+                    }
                 }
             }
         }
         Ok(())
+    }
+
+    /// Whether a function starts at `addr`, in the program's function manager or its function store.
+    fn function_exists_at(&self, addr: &Address) -> bool {
+        if let Some(db) = self.program.as_program_db() {
+            return db.get_function_store().read().unwrap_or_else(|p| p.into_inner()).function_at(addr).is_some();
+        }
+        self.function_at(addr).is_some()
     }
 
     /// `program.getSymbolTable().getPrimarySymbol(addr)`.
@@ -742,6 +796,134 @@ impl ElfProgramBuilder<'_> {
                 Some(f)
             }
         }
+    }
+
+    /// Mirrors `createExternalFunctionLinkage(String, Address, Address)`: the function at
+    /// `function_addr` (created as a one-byte function if there is none) becomes a thunk of the
+    /// external function `name` in `<EXTERNAL>`, with a constant-pointer slot written at
+    /// `indirect_pointer_addr` when given, and its original symbol removed so the thunk reads
+    /// as its target.
+    ///
+    /// `ProgramDB` keeps functions in a store and hands out no [`Function`] object, so (as for
+    /// [`create_one_byte_function_impl`](Self::create_one_byte_function_impl)) the result is
+    /// `None` there even when the linkage was made; a failure is logged as in Java.
+    pub(super) fn create_external_function_linkage_impl(
+        &self,
+        name: &str,
+        function_addr: Address,
+        indirect_pointer_addr: std::option::Option<Address>,
+    ) -> std::option::Option<Arc<dyn Function>> {
+        let Some(db) = self.program.as_program_db() else {
+            self.phase2_unavailable("external function linkage");
+            return None;
+        };
+        let (exists, is_thunk) = {
+            let functions = db.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            match functions.function_at(&function_addr) {
+                Some(f) => (true, f.is_thunk()),
+                None => (false, false),
+            }
+        };
+        if is_thunk {
+            return None; // linkage already exists
+        }
+        if !exists {
+            self.create_one_byte_function_impl(None, function_addr.clone(), false);
+            let created = db.get_function_store().read().unwrap_or_else(|p| p.into_inner()).function_at(&function_addr).is_some();
+            if !created {
+                return None;
+            }
+        }
+
+        if let Err(e) = db.add_ext_function(None, name, SourceType::Imported) {
+            self.log(&format!("Failed to create external function '{name}': {e}"));
+            return None;
+        }
+
+        if let Some(pointer_addr) = indirect_pointer_addr.as_ref() {
+            if let Err(msg) = self.write_indirect_linkage_pointer(&function_addr, pointer_addr) {
+                match msg {
+                    LinkageError::NoBlock => self.log(&format!("Indirect linkage memory not found at: {pointer_addr}")),
+                    LinkageError::PointerSize => {
+                        self.log(&format!("Unsupported pointer size for indirect linkage at: {pointer_addr}"))
+                    }
+                    LinkageError::Failed(e) => {
+                        self.log(&format!("Failed to establish linkage to external function '{name}': {e}"))
+                    }
+                }
+                return None;
+            }
+        }
+
+        // Create thunk function
+        if let Err(e) = db.thunk_function_to_external(&function_addr, None, name, SourceType::Imported) {
+            self.log(&format!("Failed to create external function '{name}': {e}"));
+            return None;
+        }
+
+        // Remove original matching symbol to ensure that demangling only occurs within library
+        // namespace. If more than one symbol resides at the linkage location, symbols must
+        // remain intact.
+        let removed_at_pointer = indirect_pointer_addr.as_ref().is_some_and(|a| self.remove_old_symbol(a, name));
+        if indirect_pointer_addr.is_none() || !removed_at_pointer {
+            self.remove_old_symbol(&function_addr, name);
+        }
+        None
+    }
+
+    /// The indirect-pointer half of `createExternalFunctionLinkage`: stores `function_addr`'s
+    /// word offset in the slot at `pointer_addr` and types the slot as a pointer.
+    fn write_indirect_linkage_pointer(&self, function_addr: &Address, pointer_addr: &Address) -> Result<(), LinkageError> {
+        let initialized = self
+            .program
+            .get_memory()
+            .and_then(|m| m.get_block(pointer_addr))
+            .map(|b| b.is_initialized())
+            .ok_or(LinkageError::NoBlock)?;
+        if !initialized {
+            // Memory.convertToInitialized is not part of the memory seam
+            return Err(LinkageError::Failed(format!("block at {pointer_addr} is not initialized")));
+        }
+        let pointer_size = self.program.get_default_pointer_size();
+        if pointer_size != if self.elf.is64_bit() { 8 } else { 4 } {
+            return Err(LinkageError::PointerSize);
+        }
+        let word_offset = function_addr.addressable_word_offset();
+        let bytes: Vec<u8> = match (self.elf.is64_bit(), self.elf.is_big_endian()) {
+            (true, false) => word_offset.to_le_bytes().to_vec(),
+            (true, true) => word_offset.to_be_bytes().to_vec(),
+            (false, false) => (word_offset as i32).to_le_bytes().to_vec(),
+            (false, true) => (word_offset as i32).to_be_bytes().to_vec(),
+        };
+        let mut memory = self.program.get_memory_mut().ok_or_else(|| LinkageError::Failed("program has no memory".into()))?;
+        memory.set_bytes(pointer_addr, &bytes).map_err(|e| LinkageError::Failed(e.to_string()))?;
+        drop(memory);
+        // Create pointer data (the constant-mutability setting has no settings store to land in)
+        let pointer = PointerDataType::new_with(None::<Arc<dyn DataType>>, pointer_size, None)
+            .map_err(|e| LinkageError::Failed(e.to_string()))?;
+        self.program
+            .create_data(pointer_addr, Arc::new(pointer))
+            .map_err(|e| LinkageError::Failed(e.message().to_string()))
+    }
+
+    /// Mirrors `removeOldSymbol(Address, String)`: removes the symbol at `address` when it is
+    /// the only one there and is called `name`.
+    fn remove_old_symbol(&self, address: &Address, name: &str) -> bool {
+        let Some(mut symbol_table) = self.program.get_symbol_table() else { return false };
+        let Ok(symbols) = symbol_table.get_symbols(address) else { return false };
+        if symbols.len() == 1 && name == symbols[0].get_name() {
+            if symbols[0].get_symbol_type() == SymbolType::Function {
+                drop(symbol_table);
+                return match self.program.as_program_db() {
+                    Some(db) => db.remove_function_symbol_special_at(address),
+                    None => false,
+                };
+            }
+            symbol_table.remove_symbol_special(symbols[0].as_ref());
+            return true;
+        }
+        false
     }
 
     /// Mirrors `allocateLinkageBlock(int, int, String)`: the largest (or, preferably, the last
@@ -941,8 +1123,15 @@ impl ElfProgramBuilder<'_> {
         if needed_libs.is_empty() {
             return Ok(());
         }
-        // ProgramDB has no ExternalManager (and the trait has no setExternalPath) yet.
-        self.phase2_unavailable("external library paths");
+        let Some(db) = self.program.as_program_db() else {
+            self.phase2_unavailable("external library paths");
+            return Ok(());
+        };
+        for needed_lib in needed_libs {
+            if let Err(e) = db.set_external_path(&needed_lib, None, false) {
+                self.log(&format!("Bad library name: {needed_lib} ({e})"));
+            }
+        }
         Ok(())
     }
 }

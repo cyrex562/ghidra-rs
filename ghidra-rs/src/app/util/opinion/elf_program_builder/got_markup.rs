@@ -30,11 +30,11 @@ use std::sync::Arc;
 
 use super::{ElfLoadError, ElfProgramBuilder};
 use crate::app::util::opinion::elf_loader_options_factory as options_factory;
-use crate::format::elf::elf_constants::EM_X86_64;
+use crate::format::elf::elf_constants::{EM_AARCH64, EM_ARM, EM_X86_64};
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::elf_relocation::ElfRelocation;
 use crate::format::elf::elf_relocation_table::ElfRelocationTable;
-use crate::format::elf::elf_section_header_constants::DOT_GOT;
+use crate::format::elf::elf_section_header_constants::{DOT_GOT, DOT_PLT};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::pointer_data_type::PointerDataType;
@@ -190,8 +190,87 @@ impl ElfProgramBuilder<'_> {
             monitor.check_cancelled()?;
             self.process_got(&start, &end);
         }
-        self.phase2_unavailable("PLT section markup");
+        self.process_plt_section(monitor)
+    }
+
+    /// Port of `ElfDefaultGotPltMarkup.processPLTSection`.
+    fn process_plt_section(&self, monitor: &dyn TaskMonitor) -> Result<(), ElfLoadError> {
+        // bad assumption about PLT head size (e.g., 16), as in Java
+        const ASSUMED_PLT_HEAD_SIZE: u64 = 16;
+        if self.elf.is_relocatable() {
+            return Ok(()); // relocatable files do not have .PLT sections
+        }
+        let Some(memory) = self.program.get_memory() else { return Ok(()) };
+        let Some(plt_block) = memory.get_block_by_name(DOT_PLT) else { return Ok(()) };
+        if !plt_block.is_execute() || !plt_block.is_initialized() || plt_block.get_size() <= ASSUMED_PLT_HEAD_SIZE {
+            return Ok(());
+        }
+        // ARM, AARCH64 and others may not store pointers at start of .plt
+        let machine = self.elf.e_machine() as u16;
+        let skip_pointers = if machine == EM_ARM || machine == EM_AARCH64 { 0 } else { ASSUMED_PLT_HEAD_SIZE };
+        let Ok(min_address) = plt_block.get_start().add_no_wrap(skip_pointers as i64) else { return Ok(()) };
+        let max_address = plt_block.get_end();
+        drop(memory);
+        self.process_linkage_table(DOT_PLT, &min_address, &max_address, monitor)
+    }
+
+    /// Port of `ElfDefaultGotPltMarkup.processLinkageTable`: symbols defined within the linkage
+    /// table become thunks to external functions. Java first disassembles the table; that needs
+    /// the disassembler, which the loader has no handle on (analysis disassembles the PLT).
+    fn process_linkage_table(
+        &self,
+        plt_name: &str,
+        min_address: &Address,
+        max_address: &Address,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<(), ElfLoadError> {
+        monitor.check_cancelled()?;
+        self.phase2_unavailable("PLT disassembly");
+        let count = self.convert_symbols_to_external_functions(min_address, max_address);
+        if count > 0 {
+            self.log(&format!("Converted {count} {plt_name} section symbols to external thunks"));
+        }
         Ok(())
+    }
+
+    /// Port of `ElfDefaultGotPltMarkup.convertSymbolsToExternalFunctions`: every non-DEFAULT
+    /// primary symbol over `[min_address, max_address]` that has no data becomes a thunk to an
+    /// external function. Returns the number of addresses converted.
+    fn convert_symbols_to_external_functions(&self, min_address: &Address, max_address: &Address) -> usize {
+        // collect addresses first to avoid iterating while making changes
+        let mut addresses: Vec<Address> = Vec::new();
+        if let Some(symbol_table) = self.program.get_symbol_table() {
+            let mut it = symbol_table.get_symbol_iterator_from(min_address, true);
+            while let Some(s) = it.next_symbol() {
+                if !s.is_primary() {
+                    continue;
+                }
+                let sym_addr = s.get_address();
+                if sym_addr > *max_address {
+                    break;
+                }
+                if s.get_source() == SourceType::Default {
+                    continue; // skip dynamic labels and default thunk functions
+                }
+                if self.program.has_defined_data_at(&sym_addr) {
+                    continue; // skip PLT locations with data
+                }
+                if addresses.last() != Some(&sym_addr) {
+                    addresses.push(sym_addr);
+                }
+            }
+        }
+        for addr in &addresses {
+            let name = self
+                .program
+                .get_symbol_table()
+                .and_then(|table| table.get_primary_symbol(addr).ok().flatten())
+                .map(|s| s.get_name().to_string());
+            if let Some(name) = name {
+                self.create_external_function_linkage_impl(&name, addr.clone(), None);
+            }
+        }
+        addresses.len()
     }
 
     /// Port of `ElfDefaultGotPltMarkup.processGOT(Address, Address, TaskMonitor)`.

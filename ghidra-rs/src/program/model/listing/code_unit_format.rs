@@ -1403,7 +1403,9 @@ fn get_symbol_label_string(
             }
         }
     }
-    let name = symbol.get_name().to_string();
+    // a DEFAULT function symbol reads as the function it names (a thunk, as its target)
+    let name = with_program(ctx_cu, |p| p.as_program_db().map(|db| db.symbol_display_name(symbol)))
+        .unwrap_or_else(|| symbol.get_name().to_string());
     let display_name = add_namespace(options, ctx_cu, symbol.get_parent_namespace(), &name, markup_address);
     options.simplify_template(&display_name)
 }

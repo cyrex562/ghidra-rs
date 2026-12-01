@@ -338,6 +338,73 @@ impl ProgramDB {
         self.externals.write().unwrap_or_else(|p| p.into_inner()).set_external_path(library, path, user_defined)
     }
 
+    /// The loader step of `ElfProgramBuilder.evaluateElfSymbol` for a fake-external import: the
+    /// (one-byte) function at `entry` becomes a thunk of the external function `name` in
+    /// `library` (`None` is `<EXTERNAL>`), created if need be with `source`
+    /// (`addExtFunction` + `setThunkedFunction`). Nothing happens when the function at `entry`
+    /// is already a thunk. Callers revert the thunk's symbol with
+    /// [`ProgramDB::remove_function_symbol_special_at`].
+    ///
+    /// # Errors
+    /// The message of the external or function store when `name` cannot be added or the thunk
+    /// cannot be made; `Err` too when no function starts at `entry`.
+    pub fn thunk_function_to_external(
+        &self,
+        entry: &Address,
+        library: Option<&str>,
+        name: &str,
+        source: SourceType,
+    ) -> Result<(), String> {
+        let function = {
+            let functions = self.functions.read().unwrap_or_else(|p| p.into_inner());
+            let record = functions.function_at(entry).ok_or_else(|| format!("no function at {entry}"))?;
+            if record.is_thunk() {
+                return Ok(());
+            }
+            record.id()
+        };
+        let (_, external) = self.add_ext_function(library, name, source).map_err(|e| e.to_string())?;
+        let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
+        functions.set_thunked_function(function, Some(external)).map_err(|e| e.to_string())
+    }
+
+    /// `SymbolTable.removeSymbolSpecial` on the symbol of the function at `entry` (see
+    /// [`FunctionStore::remove_function_symbol_special`]): the symbol reverts to DEFAULT, so a
+    /// thunk reads as its target's name, or absorbs another symbol there. False when there is
+    /// no function at `entry` or nothing changed.
+    pub fn remove_function_symbol_special_at(&self, entry: &Address) -> bool {
+        let functions = self.functions.read().unwrap_or_else(|p| p.into_inner());
+        let Some(id) = functions.function_at(entry).map(|r| r.id()) else { return false };
+        let mut symbols = self.symbol_mgr.write().unwrap_or_else(|p| p.into_inner());
+        functions.remove_function_symbol_special(id, &mut symbols)
+    }
+
+    /// `Symbol.getName()` for a symbol of this program: a DEFAULT-source function symbol reads as
+    /// the function's name (`FunctionSymbol.getName`), which for a thunk is its target's, so an
+    /// import's linkage function in the EXTERNAL block is named after the import. Every other
+    /// symbol is its own name. Takes the function, external and symbol read locks in turn, so
+    /// do not call it while holding any of them.
+    pub fn symbol_display_name(&self, symbol: &dyn crate::program::model::symbol::Symbol) -> String {
+        if symbol.get_symbol_type() == crate::program::model::symbol::SymbolType::Function
+            && symbol.get_source() == SourceType::Default
+        {
+            if let Some(name) = self.function_name_at(&symbol.get_address()) {
+                return name;
+            }
+        }
+        symbol.get_name().to_string()
+    }
+
+    /// `Function.getName` of the function starting at `entry` (see [`FunctionStore::function_name`]);
+    /// `None` when there is none. Takes the function, external and symbol read locks.
+    pub fn function_name_at(&self, entry: &Address) -> Option<String> {
+        let functions = self.functions.read().unwrap_or_else(|p| p.into_inner());
+        let externals = self.externals.read().unwrap_or_else(|p| p.into_inner());
+        let symbols = self.symbol_mgr.read().unwrap_or_else(|p| p.into_inner());
+        let function = functions.function_at(entry)?;
+        functions.function_name(function.id(), &symbols, &externals)
+    }
+
     /// Whether `addr` is in the memory block the loaders name `EXTERNAL`
     /// (`MemoryBlock.EXTERNAL_BLOCK_NAME`), where imported symbols get their pointer slots.
     pub fn is_external_block_address(&self, addr: &Address) -> bool {
@@ -577,10 +644,11 @@ impl ProgramDB {
             .read()
             .unwrap_or_else(|p| p.into_inner())
             .primary_reference_from(&summary.address, 0);
-        let label = reference.and_then(|reference| {
+        let symbol = reference.and_then(|reference| {
             let symbols = self.symbol_mgr.read().unwrap_or_else(|p| p.into_inner());
-            symbols.get_symbol_for_reference(&reference).ok().flatten().map(|s| s.get_name().to_string())
+            symbols.get_symbol_for_reference(&reference).ok().flatten()
         });
+        let label = symbol.map(|s| self.symbol_display_name(s.as_ref()));
         let operand = label.unwrap_or(summary.operand_text);
         OperandDisplay { mnemonic: summary.mnemonic, operands: vec![operand.clone()], operand_field: operand }
     }
