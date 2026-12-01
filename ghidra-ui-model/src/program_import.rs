@@ -900,8 +900,6 @@ mod tests {
     /// * `_FINI_0` (0x401120), `_INIT_0` (0x401150, a thunk of 0x4010e0) and the function it
     ///   jumps to (0x4010e0): stock Ghidra's ELF loader makes these from the `.init_array` and
     ///   `.fini_array` pointers; ours does not;
-    /// * the weak import `__gmon_start__` (0x405010), which needs constant propagation (see
-    ///   `default_analysis_matches_stock_ghidra_on_unstripped_builds`);
     /// * the body of `FUN_00401263`, which ends at its call to `exit` in stock Ghidra. Stock
     ///   Ghidra's ELF loader creates the `.plt.sec` thunks (here `exit`'s, no-return through the
     ///   import it thunks) before any analysis; ours creates them only after the patterns have
@@ -916,7 +914,7 @@ mod tests {
         let golden_path = funcs_fixture("funcs-O0-stripped.ghidra-functions.tsv");
         let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
         let diff = diff_functions(&golden, &ours);
-        assert_eq!(diff.missing, vec![0x4010e0u64, 0x401120, 0x401150, 0x405010], "missing functions changed:
+        assert_eq!(diff.missing, vec![0x4010e0u64, 0x401120, 0x401150], "missing functions changed:
 {diff}");
         assert!(diff.extra.is_empty(), "functions stock Ghidra does not have:
 {diff}");
