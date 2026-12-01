@@ -5,14 +5,15 @@ use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::format::dwarf::dwarf_exception::DWARFException;
 use crate::format::dwarf::dwarf_length_value::DWARFLengthValue;
 use crate::format::dwarf::dwarf_unit_type::DWARFUnitType;
-use crate::format::seam_stubs::{self, DIEContainer, DWARFCompilationUnit, DWARFProgram};
+use crate::format::dwarf::dwarf_compilation_unit::DWARFCompilationUnit;
+use crate::format::seam_stubs::{self, DIEContainer, DWARFProgram};
 
 /// The base set of fields shared by every DWARF unit header.
 ///
 /// Mirrors `ghidra.app.util.bin.format.dwarf.DWARFUnitHeader`. In Java this is the base class of
 /// a single-subclass hierarchy (`DWARFCompilationUnit` is its only subclass). Rust has no class
-/// inheritance, so the future `DWARFCompilationUnit` port embeds this struct as a field rather
-/// than extending it.
+/// inheritance, so [`DWARFCompilationUnit`] embeds this struct as a field rather than extending
+/// it.
 #[derive(Clone)]
 pub struct DWARFUnitHeader {
     /// Reference to the owning [`DWARFProgram`].
@@ -62,7 +63,7 @@ impl DWARFUnitHeader {
         die_container: Arc<dyn DIEContainer>,
         reader: &mut BinaryReader,
         unit_number: i32,
-    ) -> io::Result<Option<Box<dyn DWARFCompilationUnit>>> {
+    ) -> io::Result<Option<DWARFCompilationUnit>> {
         // unit_length : dwarf_length
         // version : 2 bytes
         // unit type : 1 byte [ version >= 5 ]
@@ -95,12 +96,12 @@ impl DWARFUnitHeader {
         );
 
         if (2..=4).contains(&version) {
-            return seam_stubs::dwarf_compilation_unit_read_v4(partial, reader).map(Some);
+            return DWARFCompilationUnit::read_v4(partial, reader);
         }
 
         let unit_type = reader.read_next_unsigned_byte()? as u8;
         if unit_type == DWARFUnitType::Compile as u8 {
-            return seam_stubs::dwarf_compilation_unit_read_v5(partial, reader).map(Some);
+            return DWARFCompilationUnit::read_v5(partial, reader);
         }
 
         Err(io::Error::new(
@@ -220,7 +221,7 @@ mod tests {
     }
 
     /// `Result::unwrap_err` requires the `Ok` type to implement `Debug`, which
-    /// `Option<Box<dyn DWARFCompilationUnit>>` doesn't. This does the same job without that bound.
+    /// `Option<DWARFCompilationUnit>` doesn't. This does the same job without that bound.
     fn expect_err<T>(result: io::Result<T>) -> io::Error {
         match result {
             Ok(_) => panic!("expected an error"),
@@ -246,26 +247,26 @@ mod tests {
     }
 
     #[test]
-    fn read_dispatches_v2_through_v4_to_the_unported_compilation_unit_reader() {
-        // DWARFCompilationUnit hasn't been ported yet, so the forward-cycle stub always errors;
-        // what matters here is that read() actually reached that dispatch point instead of
-        // erroring earlier on version validation.
+    fn read_dispatches_v2_through_v4_to_the_compilation_unit_reader() {
+        // The test bytes end right after the version, so the unit reader fails reading the
+        // abbreviation offset: what matters is that read() reached that dispatch point instead
+        // of erroring earlier on version validation.
         for version in [2u16, 3, 4] {
             let bytes = build_v4_header_bytes(version);
             let mut reader = BinaryReader::from_bytes(bytes, true);
             let container: Arc<dyn DIEContainer> = Arc::new(MockDIEContainer::new());
             let err = expect_err(DWARFUnitHeader::read(container, &mut reader, 0));
-            assert!(err.to_string().contains("DWARFCompilationUnit.readV4"));
+            assert!(!err.to_string().contains("Unsupported DWARF version"), "{err}");
         }
     }
 
     #[test]
-    fn read_dispatches_v5_compile_unit_to_the_unported_compilation_unit_reader() {
+    fn read_dispatches_v5_compile_unit_to_the_compilation_unit_reader() {
         let bytes = build_v5_header_bytes(DWARFUnitType::Compile as u8);
         let mut reader = BinaryReader::from_bytes(bytes, true);
         let container: Arc<dyn DIEContainer> = Arc::new(MockDIEContainer::new());
         let err = expect_err(DWARFUnitHeader::read(container, &mut reader, 0));
-        assert!(err.to_string().contains("DWARFCompilationUnit.readV5"));
+        assert!(!err.to_string().contains("Unsupported unitType"), "{err}");
     }
 
     #[test]

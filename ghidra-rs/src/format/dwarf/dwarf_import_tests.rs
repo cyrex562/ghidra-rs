@@ -1,0 +1,366 @@
+//! Tests of the DWARF import over real compiler output: the `gcc -g` fixtures
+//! `funcs-O0-g` and `funcs-O2-g` (DWARF 5, x86-64), read from their sections.
+//!
+//! They need the local Ghidra distribution for the x86-64 language; a test that cannot find one
+//! says so and returns.
+
+use std::sync::Arc;
+
+use crate::app::plugin::core::analysis::dwarf_analyzer::{DWARFAnalyzer, DWARF_LOADED_OPTION_NAME};
+use crate::app::plugin::core::analysis::parity::{frames_from_store, signatures_from_program, FrameVariableRow};
+use crate::app::services::abstract_analyzer::AbstractAnalyzer;
+use crate::app::services::analyzer::Analyzer;
+use crate::app::util::importer::message_log::MessageLog;
+use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
+use crate::format::dwarf::dwarf_data_type_manager::DWARFType;
+use crate::format::dwarf::dwarf_function::DWARFFunction;
+use crate::format::dwarf::dwarf_import_options::DWARFImportOptions;
+use crate::format::dwarf::dwarf_program::DWARFProgram;
+use crate::format::dwarf::dwarf_tag::DWARFTag;
+use crate::format::dwarf::dwarf_test_support::{fixture_program, FUNCS_O0_G, FUNCS_O2_G};
+use crate::format::dwarf::expression::dwarf_expression::DWARFExpression;
+use crate::format::dwarf::expression::dwarf_expression_opcode::DWARFExpressionOpCode;
+use crate::format::dwarf::sectionprovider::base_section_provider::BaseSectionProvider;
+use crate::program::database::program_db::ProgramDB;
+use crate::program::model::address::{AddressSet, AddressSetView};
+use crate::program::model::data::function_definition_value::SignatureDataType;
+use crate::util::task::DummyMonitor;
+
+/// The program of a fixture, its DWARF read but nothing imported.
+fn indexed(test: &str, elf: &[u8]) -> Option<(ProgramDB, Arc<DWARFProgram>)> {
+    let db = fixture_program(test, elf)?;
+    let provider = BaseSectionProvider::new(Arc::new(db.shared_handle()));
+    let prog = DWARFProgram::new(&db, DWARFImportOptions::new(), Box::new(provider)).unwrap();
+    prog.init(&DummyMonitor).unwrap();
+    Some((db, prog))
+}
+
+/// The program of a fixture, with the DWARF analyzer's import done.
+fn imported(test: &str, elf: &[u8]) -> Option<ProgramDB> {
+    let mut db = fixture_program(test, elf)?;
+    let mut analyzer = DWARFAnalyzer::new();
+    assert!(Analyzer::can_analyze(&analyzer, &db));
+    let mut log = MessageLog::new();
+    let imported = AbstractAnalyzer::added(&mut analyzer, &mut db, &AddressSet::new(), &DummyMonitor, &mut log).unwrap();
+    assert!(imported, "{}", log);
+    Some(db)
+}
+
+fn subprograms<'a>(prog: &'a DWARFProgram) -> Vec<(String, crate::format::dwarf::die_aggregate::DIEAggregate<'a>)> {
+    prog.get_die_container()
+        .all_aggregates()
+        .filter(|diea| diea.get_tag() == Some(DWARFTag::DwTagSubprogram))
+        .map(|diea| (diea.get_name().unwrap_or_default(), diea))
+        .collect()
+}
+
+#[test]
+fn the_compilation_unit_header_and_root_die_are_read() {
+    let Some((_db, prog)) = indexed("the_compilation_unit_header_and_root_die_are_read", FUNCS_O0_G) else { return };
+    let units = prog.get_die_container().get_compilation_units();
+    assert_eq!(units.len(), 1);
+    let cu = &units[0];
+    assert_eq!(cu.get_dwarf_version(), 5);
+    assert_eq!(cu.get_pointer_size(), 8);
+    assert_eq!(cu.get_int_size(), 4);
+    assert_eq!(cu.get_unit_number(), 0);
+    assert!(cu.get_name().is_some_and(|n| n.ends_with("funcs.c")), "{:?}", cu.get_name());
+    assert!(cu.get_producer().is_some_and(|p| p.starts_with("GNU C")), "{:?}", cu.get_producer());
+    assert!(cu.get_language() > 0, "{}", cu.get_language());
+    assert!(cu.get_compile_directory().is_some());
+    // the unit covers the program's code: its low_pc is the first function's
+    assert_eq!(cu.get_pc_range().from(), 0x401156);
+    assert!(cu.get_line().is_some_and(|line| line.get_end_offset() > 0), "the .debug_line table was read");
+    assert!(cu.get_abbreviation(1).is_some());
+    assert!(cu.get_abbreviation(0).is_none(), "code 0 ends the DIE list and is no abbreviation");
+    assert!(prog.get_import_summary().get_die_count() > 20);
+    assert_eq!(prog.get_import_summary().get_comp_unit_count(), 1);
+    assert_eq!(prog.get_import_summary().get_dwarf_versions(), vec![5]);
+}
+
+#[test]
+fn the_dies_form_a_tree_whose_subprograms_are_the_programs_functions() {
+    let Some((_db, prog)) = indexed("the_dies_form_a_tree_whose_subprograms_are_the_programs_functions", FUNCS_O0_G) else {
+        return;
+    };
+    let container = prog.get_die_container();
+    let root = container.get_die_by_index(0).unwrap();
+    assert_eq!(root.get_tag(), Some(DWARFTag::DwTagCompileUnit));
+    assert_eq!(root.get_depth(), 0);
+    assert!(root.get_parent().is_none());
+    let names: Vec<String> = subprograms(&prog).into_iter().map(|(n, _)| n).collect();
+    for expected in ["leaf_add", "fact", "triple", "apply", "classify", "die", "main"] {
+        assert!(names.iter().any(|n| n == expected), "{expected} in {names:?}");
+    }
+    // every subprogram DIE is a child of the compile unit, and its parameters are its children
+    let leaf_add = subprograms(&prog).into_iter().find(|(n, _)| n == "leaf_add").unwrap().1;
+    assert_eq!(leaf_add.get_head_fragment().get_parent().map(|p| p.get_index()), Some(0));
+    let params = leaf_add.get_function_param_list();
+    assert_eq!(params.iter().map(|p| p.get_name().unwrap()).collect::<Vec<_>>(), vec!["a", "b"]);
+    assert!(params.iter().all(|p| p.get_tag() == Some(DWARFTag::DwTagFormalParameter)));
+    assert_eq!(leaf_add.get_head_fragment().get_children().len(), 2);
+    // a parameter's type reference leads to the base type "int"
+    let int = params[0].get_type_ref().unwrap();
+    assert_eq!(int.get_tag(), Some(DWARFTag::DwTagBaseType));
+    assert_eq!(int.get_name().as_deref(), Some("int"));
+    assert_eq!(int.get_unsigned_long(DWARFAttributeId::DwAtByteSize, -1), 4);
+}
+
+#[test]
+fn a_subprograms_attributes_are_read_with_their_forms() {
+    let Some((_db, prog)) = indexed("a_subprograms_attributes_are_read_with_their_forms", FUNCS_O0_G) else { return };
+    let all = subprograms(&prog);
+    let find = |name: &str| all.iter().find(|(n, _)| n == name).unwrap().1.clone();
+    let leaf_add = find("leaf_add");
+    let range = leaf_add.get_pc_range();
+    assert_eq!((range.from(), range.to()), (0x401156, 0x401171));
+    assert!(leaf_add.get_bool(DWARFAttributeId::DwAtExternal, false));
+    assert!(!find("triple").get_bool(DWARFAttributeId::DwAtExternal, false), "triple is static");
+    assert!(find("die").get_bool(DWARFAttributeId::DwAtNoreturn, false));
+    assert!(!leaf_add.get_bool(DWARFAttributeId::DwAtNoreturn, false));
+    // the frame base is the call frame CFA
+    let frame_base = leaf_add.get_location_list(DWARFAttributeId::DwAtFrameBase).unwrap();
+    let location = frame_base.get_location_containing(0x401156).unwrap();
+    let cu = leaf_add.get_head_fragment().get_compilation_unit_arc();
+    let expression = DWARFExpression::read(location.get_expr(), cu.as_ref()).unwrap();
+    assert_eq!(expression.get_instruction_count(), 1);
+    assert_eq!(expression.get_instruction(0).unwrap().opcode, DWARFExpressionOpCode::DW_OP_call_frame_cfa);
+    // a parameter's location is frame base relative: DW_OP_fbreg -20
+    let a = leaf_add.get_function_param_list().into_iter().next().unwrap();
+    let location = a.get_location(DWARFAttributeId::DwAtLocation, 0x401156).unwrap().unwrap();
+    let expression = DWARFExpression::read(location.get_expr(), cu.as_ref()).unwrap();
+    assert_eq!(expression.get_instruction(0).unwrap().opcode, DWARFExpressionOpCode::DW_OP_fbreg);
+    assert_eq!(expression.get_instruction(0).unwrap().get_operand_value(0), -20);
+    // the declarations of the called library functions have no body
+    assert!(all.iter().any(|(n, d)| n == "printf" && d.is_dangling_declaration()));
+}
+
+#[test]
+fn names_come_from_the_dies_with_the_uncategorized_root_for_types() {
+    let Some((_db, prog)) = indexed("names_come_from_the_dies_with_the_uncategorized_root_for_types", FUNCS_O0_G) else {
+        return;
+    };
+    let leaf_add = subprograms(&prog).into_iter().find(|(n, _)| n == "leaf_add").unwrap().1;
+    let name = prog.get_name(&leaf_add);
+    assert_eq!(name.get_name(), "leaf_add");
+    assert!(!name.is_anon());
+    assert!(!name.is_name_modified());
+    assert!(name.get_namespace_path().get_parts().len() == 1, "no namespace: {}", name.get_namespace_path());
+    let apply = subprograms(&prog).into_iter().find(|(n, _)| n == "apply").unwrap().1;
+    let f = apply.get_function_param_list().into_iter().next().unwrap();
+    // the parameter's type is a pointer to an anonymous subroutine type
+    let pointer = f.get_type_ref().unwrap();
+    assert_eq!(pointer.get_tag(), Some(DWARFTag::DwTagPointerType));
+    let subroutine = pointer.get_type_ref().unwrap();
+    assert_eq!(subroutine.get_tag(), Some(DWARFTag::DwTagSubroutineType));
+    let subroutine_name = prog.get_name(&subroutine);
+    assert!(subroutine_name.is_anon());
+    assert_eq!(subroutine_name.get_name(), "anon_subr");
+    assert_eq!(subroutine_name.get_parent_cp().get_path(), "/DWARF/_UNCATEGORIZED_");
+}
+
+#[test]
+fn the_data_types_of_the_signatures_are_converted() {
+    let Some((_db, prog)) = indexed("the_data_types_of_the_signatures_are_converted", FUNCS_O0_G) else { return };
+    let dtm = prog.get_dwarf_dtm();
+    let all = subprograms(&prog);
+    let find = |name: &str| all.iter().find(|(n, _)| n == name).unwrap().1.clone();
+    // int
+    let leaf_add = find("leaf_add");
+    let int = dtm.get_data_type_for_variable(&prog, leaf_add.get_type_ref().as_ref());
+    assert_eq!(int, DWARFType::built_in("int", 4));
+    // a function with no return type returns void
+    let die = find("die");
+    let void = dtm.get_data_type_for_variable(&prog, die.get_type_ref().as_ref());
+    assert!(void.is_void());
+    // char **
+    let main = find("main");
+    let argv = main.get_function_param_list().into_iter().nth(1).unwrap();
+    let char_ptr_ptr = dtm.get_data_type_for_variable(&prog, argv.get_type_ref().as_ref());
+    assert_eq!(char_ptr_ptr.display_name(), "char * *");
+    assert_eq!(char_ptr_ptr.length, 8);
+    // a function pointer parameter is a pointer to a function definition named for its signature
+    let apply = find("apply");
+    let f = apply.get_function_param_list().into_iter().next().unwrap();
+    let function_pointer = dtm.get_data_type_for_variable(&prog, f.get_type_ref().as_ref());
+    assert_eq!(function_pointer.display_name(), "_func_int_int *");
+    assert!(matches!(
+        &function_pointer.data_type,
+        SignatureDataType::Pointer { target: Some(target), length: 8 } if target.display_name() == "_func_int_int"
+    ));
+    // converting again finds the same type
+    assert_eq!(dtm.get_data_type_for_variable(&prog, f.get_type_ref().as_ref()), function_pointer);
+}
+
+#[test]
+fn a_dwarf_function_is_read_with_its_parameters_and_stack_storage() {
+    let Some((_db, prog)) = indexed("a_dwarf_function_is_read_with_its_parameters_and_stack_storage", FUNCS_O0_G) else {
+        return;
+    };
+    let all = subprograms(&prog);
+    let leaf_add = all.iter().find(|(n, _)| n == "leaf_add").unwrap().1.clone();
+    let dfunc = DWARFFunction::read(&prog, leaf_add).unwrap().unwrap();
+    assert_eq!(dfunc.address.offset(), 0x401156);
+    assert_eq!(dfunc.get_entry_pc(), 0x401156);
+    assert_eq!(dfunc.get_descriptive_name(), format!("leaf_add@{}", dfunc.address));
+    assert!(dfunc.is_external && !dfunc.no_return && !dfunc.var_arg);
+    assert_eq!(dfunc.retval.data_type.display_name(), "int");
+    assert_eq!(dfunc.params.len(), 2);
+    let (a, b) = (&dfunc.params[0], &dfunc.params[1]);
+    assert_eq!((a.name.get_name().as_str(), b.name.get_name().as_str()), ("a", "b"));
+    // fbreg -20 and -24 off a CFA that is 8 above the stack pointer on entry
+    assert!(a.is_stack_storage() && b.is_stack_storage());
+    assert_eq!((a.get_stack_offset(), a.get_stack_length()), (-12, Some(4)));
+    assert_eq!((b.get_stack_offset(), b.get_stack_length()), (-16, Some(4)));
+    assert!(dfunc.func_entry_frame_base_loc.as_ref().is_some_and(|l| l.get_resolved_value().is_some()));
+    let body = dfunc.get_body(&prog);
+    assert_eq!(body.num_addresses(), 0x1b);
+
+    let die = all.iter().find(|(n, _)| n == "die").unwrap().1.clone();
+    assert!(DWARFFunction::read(&prog, die).unwrap().unwrap().no_return);
+    let printf = all.iter().find(|(n, _)| n == "printf").unwrap().1.clone();
+    assert!(DWARFFunction::read(&prog, printf).unwrap().is_none(), "a declaration has no function");
+}
+
+#[test]
+fn the_analyzer_imports_the_functions_with_their_signatures_and_names() {
+    let Some(db) = imported("the_analyzer_imports_the_functions_with_their_signatures_and_names", FUNCS_O0_G) else {
+        return;
+    };
+    assert!(DWARFAnalyzer::is_already_imported(&db));
+    assert!(db.is_program_info_flag_set(DWARF_LOADED_OPTION_NAME));
+    let rows: Vec<(String, String, String, String)> =
+        signatures_from_program(&db).into_iter().map(|r| (r.entry, r.name, r.source, r.prototype)).collect();
+    let row = |entry: &str, name: &str, prototype: &str| {
+        (entry.to_string(), name.to_string(), "IMPORTED".to_string(), prototype.to_string())
+    };
+    assert_eq!(
+        rows,
+        vec![
+            row("00401156", "leaf_add", "int leaf_add(int a, int b)"),
+            row("00401171", "fact", "int fact(int n)"),
+            row("004011a0", "triple", "int triple(int x)"),
+            row("004011b6", "apply", "int apply(_func_int_int * f, int v)"),
+            row("004011d6", "classify", "int classify(int n)"),
+            row("00401263", "die", "noreturn void die(int code)"),
+            row("00401295", "main", "int main(int argc, char * * argv)"),
+        ]
+    );
+}
+
+#[test]
+fn the_analyzer_imports_spilled_parameters_as_named_locals_and_locals_by_name() {
+    let Some(db) = imported("the_analyzer_imports_spilled_parameters_as_named_locals_and_locals_by_name", FUNCS_O0_G) else {
+        return;
+    };
+    let rows = frames_from_store(&db);
+    let frame = |entry: u64| rows.iter().find(|r| r.entry == entry).unwrap_or_else(|| panic!("{entry:x}: {rows:?}"));
+    let var = |offset: i32, length: i32, name: &str| FrameVariableRow { offset, length, name: name.to_string() };
+    assert_eq!(frame(0x401156).variables, vec![var(-16, 4, "b_local"), var(-12, 4, "a_local")]);
+    assert_eq!(frame(0x401171).variables, vec![var(-12, 4, "n_local")]);
+    assert_eq!(frame(0x4011b6).variables, vec![var(-20, 4, "v_local"), var(-16, 8, "f_local")]);
+    assert_eq!(
+        frame(0x401295).variables,
+        vec![var(-56, 8, "argv_local"), var(-44, 4, "argc_local"), var(-28, 4, "sum")]
+    );
+    // the DWARF calling convention is not set (stock Ghidra's decompiler-based analysis adds one)
+    assert!(rows.iter().all(|r| r.calling_convention == "unknown"));
+}
+
+#[test]
+fn the_analyzer_marks_the_noreturn_function() {
+    let Some(db) = imported("the_analyzer_marks_the_noreturn_function", FUNCS_O0_G) else { return };
+    let functions = db.get_function_store();
+    let functions = functions.read().unwrap();
+    let no_return: Vec<i64> = functions.functions().filter(|f| f.is_no_return()).map(|f| f.entry().offset()).collect();
+    assert_eq!(no_return, vec![0x401263]);
+}
+
+#[test]
+fn the_analyzer_imports_the_optimized_build_without_frame_variables() {
+    let Some(db) = imported("the_analyzer_imports_the_optimized_build_without_frame_variables", FUNCS_O2_G) else {
+        return;
+    };
+    let rows: Vec<(String, String)> = signatures_from_program(&db).into_iter().map(|r| (r.name, r.prototype)).collect();
+    let expected = [
+        ("triple", "int triple(int x)"),
+        ("leaf_add", "int leaf_add(int a, int b)"),
+        ("fact", "int fact(int n)"),
+        ("apply", "int apply(_func_int_int * f, int v)"),
+        ("classify", "int classify(int n)"),
+        ("die", "noreturn void die(int code)"),
+        ("main", "int main(int argc, char * * argv)"),
+    ];
+    for (name, prototype) in expected {
+        assert!(rows.iter().any(|(n, p)| n == name && p == prototype), "{name}: {rows:?}");
+    }
+    assert_eq!(rows.len(), expected.len());
+    // parameters live in registers (and location lists), so the frames hold no variables
+    assert!(frames_from_store(&db).iter().all(|r| r.variables.is_empty()), "{:?}", frames_from_store(&db));
+}
+
+#[test]
+fn a_program_with_dwarf_imports_only_once_and_one_without_is_declined() {
+    let Some(mut db) = imported("a_program_with_dwarf_imports_only_once_and_one_without_is_declined", FUNCS_O0_G) else {
+        return;
+    };
+    let mut analyzer = DWARFAnalyzer::new();
+    let mut log = MessageLog::new();
+    assert!(!AbstractAnalyzer::added(&mut analyzer, &mut db, &AddressSet::new(), &DummyMonitor, &mut log).unwrap(), "already imported");
+
+    let Some(text_only) = crate::app::plugin::core::analysis::test_support::x86_program(
+        "a_program_with_dwarf_imports_only_once_and_one_without_is_declined",
+        &[crate::app::plugin::core::analysis::test_support::Block { name: ".text", start: 0x1000, bytes: &[0xc3], execute: true }],
+    ) else {
+        return;
+    };
+    text_only.set_executable_format(crate::app::util::opinion::elf_loader::ELF_NAME);
+    assert!(!Analyzer::can_analyze(&analyzer, &text_only), "no DWARF sections");
+    assert!(!DWARFProgram::is_dwarf(&text_only));
+}
+
+/// The names of the symbols at an address, primary first, and the function's name.
+fn names_at(db: &ProgramDB, offset: i64) -> (Option<String>, Vec<String>) {
+    use crate::program::model::symbol::SymbolTable;
+    let at = crate::app::plugin::core::analysis::test_support::at(db, offset);
+    let symbols = db.get_symbol_table();
+    let symbols = symbols.read().unwrap();
+    let mut found = symbols.get_symbols(&at).unwrap();
+    found.sort_by_key(|s| !s.is_primary());
+    (db.function_name_at(&at), found.iter().map(|s| s.get_name().to_string()).collect())
+}
+
+#[test]
+fn a_label_of_the_dwarf_name_becomes_the_function_name_and_the_old_name_stays_a_label() {
+    use crate::program::model::symbol::{SourceType, SymbolTable};
+    let test = "a_label_of_the_dwarf_name_becomes_the_function_name_and_the_old_name_stays_a_label";
+    let Some(mut db) = fixture_program(test, FUNCS_O0_G) else { return };
+    let at = crate::app::plugin::core::analysis::test_support::at(&db, 0x401156);
+    // a function named for an ELF symbol, with the DWARF name as another label
+    db.create_function("elf.leaf_add", &at, &AddressSet::from_address(at.clone()), SourceType::Imported).unwrap();
+    db.get_symbol_table().write().unwrap().create_label(&at, "leaf_add", SourceType::Imported).unwrap();
+    assert_eq!(names_at(&db, 0x401156), (Some("elf.leaf_add".to_string()), vec!["elf.leaf_add".to_string(), "leaf_add".to_string()]));
+    let mut analyzer = DWARFAnalyzer::new();
+    assert!(AbstractAnalyzer::added(&mut analyzer, &mut db, &AddressSet::new(), &DummyMonitor, &mut MessageLog::new()).unwrap());
+    assert_eq!(names_at(&db, 0x401156), (Some("leaf_add".to_string()), vec!["leaf_add".to_string(), "elf.leaf_add".to_string()]));
+    // the function keeps its address and gets its signature
+    let rows = signatures_from_program(&db);
+    let row = rows.iter().find(|r| r.entry == "00401156").unwrap();
+    assert_eq!((row.name.as_str(), row.prototype.as_str()), ("leaf_add", "int leaf_add(int a, int b)"));
+}
+
+#[test]
+fn a_function_with_another_name_is_renamed_and_its_old_name_kept_as_a_label() {
+    use crate::program::model::symbol::SourceType;
+    let test = "a_function_with_another_name_is_renamed_and_its_old_name_kept_as_a_label";
+    let Some(mut db) = fixture_program(test, FUNCS_O0_G) else { return };
+    let at = crate::app::plugin::core::analysis::test_support::at(&db, 0x401171);
+    db.create_function("elf_fact", &at, &AddressSet::from_address(at.clone()), SourceType::Imported).unwrap();
+    // and a function with a default name has no old name to keep
+    let default_at = crate::app::plugin::core::analysis::test_support::at(&db, 0x4011a0);
+    db.create_function("", &default_at, &AddressSet::from_address(default_at.clone()), SourceType::Default).unwrap();
+    let mut analyzer = DWARFAnalyzer::new();
+    assert!(AbstractAnalyzer::added(&mut analyzer, &mut db, &AddressSet::new(), &DummyMonitor, &mut MessageLog::new()).unwrap());
+    assert_eq!(names_at(&db, 0x401171), (Some("fact".to_string()), vec!["fact".to_string(), "elf_fact".to_string()]));
+    assert_eq!(names_at(&db, 0x4011a0), (Some("triple".to_string()), vec!["triple".to_string()]));
+}

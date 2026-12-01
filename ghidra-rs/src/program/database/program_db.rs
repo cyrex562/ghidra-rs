@@ -107,6 +107,9 @@ pub struct ProgramDB {
     deferred_analyses: Arc<Mutex<Vec<DeferredAnalysis>>>,
     /// The comments set on code units (Java's `CommentsDBAdapter` rows), by address and type.
     comments: Arc<RwLock<HashMap<(Address, crate::program::model::listing::CommentType), String>>>,
+    /// The boolean entries of the program's `Program.PROGRAM_INFO` options that are set
+    /// (`DWARF Loaded`, ...).
+    program_info_flags: Arc<RwLock<std::collections::HashSet<String>>>,
 }
 
 impl ProgramDB {
@@ -183,6 +186,7 @@ impl ProgramDB {
             address_set_properties: Arc::new(RwLock::new(HashMap::new())),
             deferred_analyses: Arc::new(Mutex::new(Vec::new())),
             comments: Arc::new(RwLock::new(HashMap::new())),
+            program_info_flags: Arc::new(RwLock::new(std::collections::HashSet::new())),
             db_handle,
             name,
             language,
@@ -222,7 +226,19 @@ impl ProgramDB {
             address_set_properties: self.address_set_properties.clone(),
             deferred_analyses: self.deferred_analyses.clone(),
             comments: self.comments.clone(),
+            program_info_flags: self.program_info_flags.clone(),
         }
+    }
+
+    /// Whether the boolean `Program.PROGRAM_INFO` option `name` is set (`options.getBoolean(name,
+    /// false)`), as the DWARF analyzer's `DWARF Loaded` is once the DWARF has been imported.
+    pub fn is_program_info_flag_set(&self, name: &str) -> bool {
+        self.program_info_flags.read().unwrap_or_else(|p| p.into_inner()).contains(name)
+    }
+
+    /// Sets the boolean `Program.PROGRAM_INFO` option `name` (`options.setBoolean(name, true)`).
+    pub fn set_program_info_flag(&self, name: &str) {
+        self.program_info_flags.write().unwrap_or_else(|p| p.into_inner()).insert(name.to_string());
     }
 
     pub fn get_memory(&self) -> Arc<RwLock<MemoryMapDB>> {

@@ -1375,12 +1375,13 @@ mod tests {
     /// function, thunk, no-return flag, body and call/jump reference matches). The differences are
     /// pinned exactly so an improvement and a regression both fail:
     ///
-    /// * **DWARF** (`DWARFAnalyzer`, `DWARFProgram`, `DWARFFunctionImporter`: not ported): zig's
-    ///   statically linked compiler runtime carries debug info, which stock Ghidra applies, naming
-    ///   a function with its DWARF name -- the last `.`-separated component of the mangled symbol
-    ///   (`compiler_rt.count0bits.__clzsi2_arm32` is `__clzsi2_arm32`). Ours keeps a loader
-    ///   symbol; the name differences are exactly those, and the DWARF no-return attribute is why
-    ///   the `__chk_fail` and `__gnu_thumb1_case_*` functions are no-return only in stock.
+    /// * **DWARF** (`DWARFAnalyzer`): zig's statically linked compiler runtime carries debug
+    ///   info, which stock Ghidra applies, naming a function with its DWARF name -- the last
+    ///   `.`-separated component of the mangled symbol (`compiler_rt.count0bits.__clzsi2_arm32`
+    ///   is `__clzsi2_arm32`). Ours does the same except for the functions the loader gave a
+    ///   namespaced name and the DWARF name could not replace (the `-O0` name differences are
+    ///   exactly those); the DWARF no-return attribute marks the `__chk_fail` and
+    ///   `__gnu_thumb1_case_*` functions.
     /// * **`DecompilerSwitchAnalyzer`** (needs the native decompiler): the `add pc,r0,r1` jump
     ///   tables of `-O0` code are resolved only by stock, so the code reached through them (and
     ///   its calls and jumps) is missing from the bodies and references of the functions that
@@ -1490,16 +1491,9 @@ mod tests {
         assert!(gap.diff.missing.is_empty() && gap.diff.extra.is_empty(), "{}", gap.diff);
         // `die` ends in a call to the no-return `exit`: it is no-return here as in stock
         assert!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { .. }).then_some(())).is_empty(), "{}", gap.diff);
-        // `__aeabi_unwind_cpp_pr0` is named by its DWARF name
-        assert_eq!(gap.assert_names_are_dwarf_names(), 1);
-        assert_eq!(
-            gap.diff.mismatched[&0x20564],
-            vec![Mismatch::Name {
-                golden: "__aeabi_unwind_cpp_pr0".into(),
-                ours: "compiler_rt.arm.__aeabi_unwind_cpp_pr0".into()
-            }]
-        );
-        assert_eq!(gap.diff.mismatched.len(), 1, "{}", gap.diff);
+        // the DWARF import names every function as stock does
+        assert_eq!(gap.assert_names_are_dwarf_names(), 0);
+        assert!(gap.diff.mismatched.is_empty(), "{}", gap.diff);
         // every call/jump reference matches, including the PLT stubs' `ldr pc,[ip,#..]!` through
         // the import's GOT slot (`COMPUTED_CALL`: the thunk analysis places it before the
         // constant propagation, whose rerun then leaves it alone)
@@ -1518,8 +1512,6 @@ mod tests {
             0x52a70, 0x53630, 0x53b10, 0x53f90, 0x5447c, 0x5514c, 0x55eb0, 0x563f0, 0x568d0, 0x56de4, 0x57808, 0x58100, 0x585d4,
             0x5898c, 0x58de0, 0x59ae0, 0x5a5b4, 0x5ab6c, 0x5afc8,
         ];
-        // `__chk_fail` and the `__gnu_thumb1_case_*` switch helpers: DWARF no-return
-        const DWARF_NO_RETURN: [u64; 6] = [0x289d8, 0x28d60, 0x28d90, 0x28db8, 0x28de0, 0x28e04];
         let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_thumb_o0_build_except_pinned_gaps", "funcs-thumb-O0")
         else {
             return;
@@ -1537,11 +1529,9 @@ mod tests {
             "{}",
             gap.diff
         );
-        assert_eq!(gap.assert_names_are_dwarf_names(), 399, "the functions stock names from DWARF");
-        let no_return: Vec<u64> =
-            gap.mismatches(|m| matches!(m, Mismatch::NoReturn { golden: true, ours: false }).then_some(())).into_iter().map(|(e, _)| e).collect();
-        assert_eq!(no_return, DWARF_NO_RETURN);
-        assert_eq!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { .. }).then_some(())).len(), DWARF_NO_RETURN.len());
+        assert_eq!(gap.assert_names_are_dwarf_names(), 47, "the functions the DWARF import leaves with their loader name");
+        // the DWARF no-return attribute (`__chk_fail`, the `__gnu_thumb1_case_*` helpers) is imported
+        assert!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { .. }).then_some(())).is_empty());
         assert_eq!(gap.assert_bodies_are_missing_code_only(), JUMP_TABLE_FUNCTIONS);
 
         // the PLT stubs' references (0x5eab8.. to 0x7f000..) match: as at -O2, no extra ones
@@ -1709,6 +1699,140 @@ mod tests {
             let golden = parse_frames_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
             eprintln!("==== {fixture} frames: golden {} ours {}", golden.len(), ours.len());
             eprintln!("{}", diff_frames(&golden, &ours));
+        }
+    }
+
+    // ---- DWARF (the `gcc -g` builds) ----
+
+    /// The ELF loader cannot make memory blocks of the non-loaded `.debug_*` sections of a
+    /// `gcc -g` build (that needs overlay spaces), but the program keeps the file's bytes, in
+    /// which the DWARF analyzer finds them.
+    #[test]
+    fn the_imported_dwarf_build_is_recognized_as_having_dwarf_in_its_file_bytes() {
+        use ghidra_rs::format::dwarf::dwarf_program::DWARFProgram;
+        let test = "the_imported_dwarf_build_is_recognized_as_having_dwarf_in_its_file_bytes";
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test) else {
+            return;
+        };
+        let p = import_elf(&funcs_fixture("funcs-O0-g"), &dist, AnalysisMode::None).unwrap();
+        let db: &ProgramDB = p.live.as_ref().expect("the live program stays open").program();
+        assert!(DWARFProgram::is_dwarf(db));
+        let plain = import_elf(&funcs_fixture("funcs-O0"), &dist, AnalysisMode::None).unwrap();
+        let plain_db: &ProgramDB = plain.live.as_ref().expect("the live program stays open").program();
+        assert!(!DWARFProgram::is_dwarf(plain_db), "the build without -g has no DWARF");
+    }
+
+    /// The functions that stock Ghidra's frames and prototypes give a calling convention that
+    /// ours lack: the ones with a `.debug_info` signature, and `_init` (whose archive signature
+    /// stock Ghidra gives `__stdcall`). Per fixture: `(fixture, entries)`.
+    const DWARF_BUILDS: [(&str, [u64; 8]); 2] = [
+        ("funcs-O0-g", [0x401000, 0x401156, 0x401171, 0x4011a0, 0x4011b6, 0x4011d6, 0x401263, 0x401295]),
+        ("funcs-O2-g", [0x401000, 0x401070, 0x4011d0, 0x4011e0, 0x4011f0, 0x401220, 0x401230, 0x401250]),
+    ];
+
+    /// With the DWARF analyzer, functions (entry, name, thunk target, no-return flag, body) and
+    /// call/jump references match stock Ghidra 12.2 exactly on both `gcc -g` builds -- including
+    /// `die` being no-return from its `DW_AT_noreturn` at `-O0`, where the build without debug
+    /// information has it returning.
+    #[test]
+    fn default_analysis_functions_and_calls_match_stock_ghidra_on_the_dwarf_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv};
+        let test = "default_analysis_functions_and_calls_match_stock_ghidra_on_the_dwarf_builds";
+        for (fixture, _) in DWARF_BUILDS {
+            let Some(p) = analyzed(test, fixture) else { return };
+            assert!(p.analysis_tasks.iter().any(|t| t == "DWARF"), "{fixture}: {:?}", p.analysis_tasks);
+            let golden = parse_functions_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap())
+                .unwrap();
+            let ours: Vec<_> = parity_rows_of(&p).into_iter().filter(|f| golden.iter().any(|g| g.entry == f.entry)).collect();
+            let diff = diff_functions(&golden, &ours);
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
+            let golden_calls =
+                parse_calls_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+            let (missing, extra) = diff_calls(&golden_calls, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+        }
+    }
+
+    /// Function signatures (name, `IMPORTED` source, prototype) of the `gcc -g` builds -- the
+    /// parameter names and types, `char * *`, the `_func_int_int *` of a function pointer and the
+    /// `noreturn` of `die` -- match stock Ghidra 12.2 on every function but for one thing: stock
+    /// Ghidra also gives each of the DWARF functions (and `_init`) the `__stdcall` calling
+    /// convention, which comes from its decompiler-based calling convention analysis (the DWARF
+    /// import itself leaves the convention unset) and is not ported. Pinned to exactly those
+    /// entries: if the convention comes in, or anything else differs, this fails.
+    #[test]
+    fn default_analysis_signatures_match_stock_ghidra_on_the_dwarf_builds_except_the_calling_convention() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv, SignatureMismatch};
+        let test = "default_analysis_signatures_match_stock_ghidra_on_the_dwarf_builds_except_the_calling_convention";
+        for (fixture, convention_entries) in DWARF_BUILDS {
+            let Some(ours) = parity_signatures(test, fixture) else { return };
+            let golden = parse_signatures_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-signatures.tsv"))).unwrap())
+                .unwrap();
+            let diff = diff_signatures(&golden, &ours);
+            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
+            let expected: std::collections::BTreeMap<String, Vec<SignatureMismatch>> = golden
+                .iter()
+                .filter(|row| convention_entries.contains(&u64::from_str_radix(&row.entry, 16).unwrap_or(u64::MAX)))
+                .map(|row| {
+                    assert!(row.prototype.contains(" __stdcall "), "{fixture}: {row:?}");
+                    (
+                        row.entry.clone(),
+                        vec![SignatureMismatch::Prototype {
+                            golden: row.prototype.clone(),
+                            ours: row.prototype.replacen(" __stdcall ", " ", 1),
+                        }],
+                    )
+                })
+                .collect();
+            assert_eq!(expected.len(), 8, "{fixture}");
+            assert_eq!(diff.mismatched, expected, "{fixture}:\n{diff}");
+        }
+    }
+
+    /// Stack frames (purge, local size, and the stack variables: the spilled parameters as
+    /// `<name>_local`, and `sum`) of the `gcc -g` builds match stock Ghidra 12.2 on every function,
+    /// but for the `__stdcall` convention stock Ghidra also sets on the DWARF functions and `_init`
+    /// (see the signatures test). Pinned to exactly those entries.
+    #[test]
+    fn default_analysis_frames_match_stock_ghidra_on_the_dwarf_builds_except_the_calling_convention() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
+        let test = "default_analysis_frames_match_stock_ghidra_on_the_dwarf_builds_except_the_calling_convention";
+        for (fixture, convention_entries) in DWARF_BUILDS {
+            let Some(ours) = parity_frames(test, fixture) else { return };
+            let golden = parse_frames_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-frames.tsv"))).unwrap()).unwrap();
+            let diff = diff_frames(&golden, &ours);
+            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
+            let expected: std::collections::BTreeMap<u64, Vec<FrameMismatch>> = convention_entries
+                .iter()
+                .filter(|entry| golden.iter().any(|g| g.entry == **entry && g.calling_convention == "__stdcall"))
+                .map(|entry| (*entry, vec![FrameMismatch::CallingConvention { golden: "__stdcall".into(), ours: "unknown".into() }]))
+                .collect();
+            assert_eq!(expected.len(), 8, "{fixture}");
+            assert_eq!(diff.mismatched, expected, "{fixture}:\n{diff}");
+        }
+    }
+
+    /// Prints the function, signature and frame diffs against stock Ghidra for the `gcc -g`
+    /// builds (run with `--nocapture`).
+    #[test]
+    fn dwarf_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_frames, diff_functions, diff_signatures, frames_from_store, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv, signatures_from_program,
+        };
+        for (fixture, _) in DWARF_BUILDS {
+            let Some(p) = analyzed("dwarf_parity_report_against_stock_ghidra", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.{ext}"))).unwrap();
+            let db = p.live.as_ref().unwrap().program();
+            eprintln!("==== {fixture} functions");
+            let golden = parse_functions_tsv(&read("ghidra-functions.tsv")).unwrap();
+            eprintln!("{}", diff_functions(&golden, &parity_rows_of(&p)));
+            eprintln!("==== {fixture} signatures");
+            let golden = parse_signatures_tsv(&read("ghidra-signatures.tsv")).unwrap();
+            eprintln!("{}", diff_signatures(&golden, &signatures_from_program(db)));
+            eprintln!("==== {fixture} frames");
+            let golden = parse_frames_tsv(&read("ghidra-frames.tsv")).unwrap();
+            eprintln!("{}", diff_frames(&golden, &frames_from_store(db)));
         }
     }
 
@@ -2018,11 +2142,10 @@ mod tests {
         }
     }
 
-    /// The AArch64 builds: every signature of the data type archive matches (`printf`, `exit`,
-    /// `abort` and their thunks and externals), but stock Ghidra also gives `__libc_csu_init` and
-    /// `__libc_csu_fini` signatures (`void __cdecl __libc_csu_init(int argc, char * * argv, char *
-    /// * envp)`, `void __libc_csu_fini(void)`, source IMPORTED) that no archive of the distribution
-    /// holds a definition for. Pinned: if they close or anything else opens, this test fails.
+    /// The AArch64 builds: every signature matches (the data type archive's `printf`, `exit`,
+    /// `abort` and their thunks and externals; the DWARF import's `__libc_csu_init` and
+    /// `__libc_csu_fini`) but for the `__cdecl` calling convention stock gives `__libc_csu_init`
+    /// (the decompiler-based analysis sets it; the DWARF import does not). Pinned.
     #[test]
     fn default_analysis_signatures_match_stock_ghidra_on_the_aarch64_builds_except_the_csu_functions() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv, SignatureMismatch};
@@ -2035,29 +2158,16 @@ mod tests {
             let golden = parse_signatures_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
             let diff = diff_signatures(&golden, &ours);
             assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
-            assert_eq!(diff.mismatched.len(), 2, "{fixture}:\n{diff}");
+            assert_eq!(diff.mismatched.len(), 1, "{fixture}:\n{diff}");
             assert_eq!(
                 diff.mismatched[csu_init],
-                vec![
-                    SignatureMismatch::Source { golden: "IMPORTED".into(), ours: "DEFAULT".into() },
-                    SignatureMismatch::Prototype {
-                        golden: "void __cdecl __libc_csu_init(int argc, char * * argv, char * * envp)".into(),
-                        ours: "undefined __libc_csu_init(void)".into(),
-                    },
-                ],
+                vec![SignatureMismatch::Prototype {
+                    golden: "void __cdecl __libc_csu_init(int argc, char * * argv, char * * envp)".into(),
+                    ours: "void __libc_csu_init(int argc, char * * argv, char * * envp)".into(),
+                }],
                 "{fixture}"
             );
-            assert_eq!(
-                diff.mismatched[csu_fini],
-                vec![
-                    SignatureMismatch::Source { golden: "IMPORTED".into(), ours: "DEFAULT".into() },
-                    SignatureMismatch::Prototype {
-                        golden: "void __libc_csu_fini(void)".into(),
-                        ours: "undefined __libc_csu_fini(void)".into(),
-                    },
-                ],
-                "{fixture}"
-            );
+            assert!(!diff.mismatched.contains_key(csu_fini), "{fixture}: the DWARF import gives __libc_csu_fini its signature");
         }
     }
 

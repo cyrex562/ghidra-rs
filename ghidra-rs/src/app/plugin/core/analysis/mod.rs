@@ -1,5 +1,6 @@
 pub mod aarch64_plt_thunk_analyzer;
 pub mod apply_data_archive_analyzer;
+pub mod dwarf_analyzer;
 pub mod analysis_options_updater;
 pub mod analysis_scheduler;
 pub mod analysis_task;

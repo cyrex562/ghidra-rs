@@ -6,15 +6,15 @@
 //!
 //! # Departures from the Java class
 //!
-//! * `DIEContainer` isn't ported yet (it sits on the far side of the `DebugInfoEntry` /
-//!   `DWARFCompilationUnit` / `DWARFAbbreviation` cycle), so [`DWARFAbbreviation::read`] and
+//! * `DIEContainer` sits on the far side of the `DebugInfoEntry` / `DWARFCompilationUnit` /
+//!   `DWARFAbbreviation` cycle, so [`DWARFAbbreviation::read`] and
 //!   [`DWARFAbbreviation::read_abbreviations`] take a
-//!   [`&dyn DIEContainer`](crate::format::seam_stubs::DIEContainer) from
-//!   [`crate::format::seam_stubs`] to keep the parameter list. Java's own methods never actually
-//!   use the parameter either -- it is threaded through for signature parity only.
-//! * `DWARFTag` isn't ported yet either (same cycle); `tag` is resolved through the stub's
-//!   `DWARFTag::of` the same way the Java constructor resolves it via `DWARFTag.of(tagId)`, and
-//!   `get_tag_name` renders through the stub's `DWARFTag::name`.
+//!   [`&dyn DIEContainer`](crate::format::seam_stubs::DIEContainer) (the trait interface that
+//!   breaks the cycle) to keep the parameter list. Java's own methods never actually use the
+//!   parameter either -- it is threaded through for signature parity only.
+//! * `tag` is resolved through [`DWARFTag::of`](crate::format::dwarf::dwarf_tag::DWARFTag::of)
+//!   the same way the Java constructor resolves it via `DWARFTag.of(tagId)`, and `get_tag_name`
+//!   renders through [`DWARFTag::name`](crate::format::dwarf::dwarf_tag::DWARFTag::name).
 
 use std::collections::HashMap;
 use std::fmt;

@@ -72,7 +72,7 @@ fn old_value_replacer(old_value: Box<dyn Any>) -> Box<dyn Any> {
 /// A function that maps an old option's value to the new option's value.
 ///
 /// Stands in for Java's `Function<Object, Object>`.
-pub type Replacer = Box<dyn Fn(Box<dyn Any>) -> Box<dyn Any>>;
+pub type Replacer = Box<dyn Fn(Box<dyn Any>) -> Box<dyn Any> + Send + Sync>;
 
 /// A simple object that contains the new and old option name along with the replacer function
 /// that will handle the option replacement.

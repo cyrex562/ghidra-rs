@@ -10,6 +10,7 @@ use crate::app::plugin::core::analysis::apply_data_archive_analyzer::ApplyDataAr
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
+use crate::app::plugin::core::analysis::dwarf_analyzer::DWARFAnalyzer;
 use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAnalyzer;
@@ -36,6 +37,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
     vec![
         Box::new(NoReturnFunctionAnalyzer::new()),
         Box::new(AArch64PltThunkAnalyzer::new()),
+        Box::new(DWARFAnalyzer::new()),
         Box::new(EntryPointAnalyzer::new()),
         Box::new(CreateThunkAnalyzer::new()),
         Box::new(CallFixupAnalyzer::new()),
@@ -257,6 +259,7 @@ mod tests {
             [
                 ("Non-Returning Functions - Known".to_string(), 97),
                 ("AARCH64 ELF PLT Thunks".to_string(), AnalysisPriority::format_analysis().priority()),
+                ("DWARF".to_string(), AnalysisPriority::format_analysis().after().priority()),
                 ("Disassemble Entry Points".to_string(), 200),
                 ("Subroutine References".to_string(), 202),
                 ("Call-Fixup Installer".to_string(), 301),
@@ -265,7 +268,7 @@ mod tests {
                 ("Shared Return Calls".to_string(), 398),
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
-                ("GCC Exception Handlers".to_string(), listed[10].1),
+                ("GCC Exception Handlers".to_string(), listed[11].1),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
                 ("ARM Constant Reference Analyzer".to_string(), 596),

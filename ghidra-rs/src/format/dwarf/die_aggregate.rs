@@ -5,11 +5,12 @@
 //! * The fragments are `&DebugInfoEntry` borrows rather than owned values: in Java the
 //!   `DIEContainer` owns every DIE and an aggregate just points at a few of them. That gives the
 //!   struct a lifetime parameter, `DIEAggregate<'a>`, where `'a` is the container's DIE storage.
-//! * `DWARFCompilationUnit`, `DIEContainer`, `DWARFProgram`, `DWARFTag`, `DWARFRangeList` and the
-//!   `DWARFAttributeValue` implementations aren't ported yet, so they come from
-//!   [`crate::format::seam_stubs`]. `DIEAggregate` sits on a dependency cycle with all of them
-//!   (the container hands out aggregates, and every aggregate reaches back through its DIEs'
-//!   compilation unit to that container), which the stubs break.
+//! * `DIEAggregate` sits on a dependency cycle with `DWARFCompilationUnit`, `DIEContainer` and
+//!   `DWARFProgram` (the container hands out aggregates, and every aggregate reaches back through
+//!   its DIEs' compilation unit to that container), so it reads them through the trait interfaces
+//!   in [`crate::format::seam_stubs`] that break the cycle; the real classes
+//!   ([`crate::format::dwarf::dwarf_compilation_unit`], [`crate::format::dwarf::die_container`],
+//!   [`crate::format::dwarf::dwarf_program`]) implement them.
 //! * Java's `getValue(Class<T>)`-style lookups become turbofished generic methods
 //!   ([`DIEAggregate::find_value`], [`DIEAggregate::find_attribute_in_children`]) that downcast
 //!   through [`DWARFAttributeValue::as_any`] instead of taking a `Class` token.

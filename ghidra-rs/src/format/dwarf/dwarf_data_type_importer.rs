@@ -1,0 +1,472 @@
+//! Port of `ghidra.app.util.bin.format.dwarf.DWARFDataTypeImporter`: converts DWARF debug entries
+//! to data types.
+//!
+//! The result of a conversion is a [`DWARFType`]: the type as a function signature holds it (see
+//! [`DWARFDataTypeManager`]'s docs) and its length. A new importer is made for each type the
+//! manager is asked for; the types it converts on the way are recorded in the manager, so a
+//! DIE converts once.
+//!
+//! # Supported DIEs
+//!
+//! Pointers and references, base types, typedefs (including the elision of a typedef that has the
+//! name of its target, and the folding of a typedef of a base type into the base type's
+//! conversion), the `const`/`volatile`/`restrict`/`shared`/`atomic` qualifiers (which convert
+//! to the type they qualify), unspecified types, arrays (a nested array per dimension), and
+//! subroutine types (function definitions, named `_func_<return>_<parameters>` when anonymous).
+//!
+//! # Not ported
+//!
+//! A structure, class, union or enumeration converts to the *named type* only: its members,
+//! packing, enumerators and the merging of same-named enums (`finishStruct`, `populateStub*`,
+//! `mergeEnumValues`) are not read, as the data type manager here holds no composites for them
+//! to be members of, and a function signature needs only the type's name and length. The same
+//! goes for pointers to members' offset typedefs' targets and the `DW_LANG_Go` function pointer
+//! special cases.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
+use crate::format::dwarf::die_aggregate::DIEAggregate;
+use crate::format::dwarf::dwarf_data_type_manager::{DWARFDataTypeManager, DWARFType};
+use crate::format::dwarf::dwarf_name::DWARFName;
+use crate::format::dwarf::dwarf_program::DWARFProgram;
+use crate::format::dwarf::dwarf_tag::DWARFTag;
+use crate::format::dwarf::dwarf_util;
+use crate::program::model::data::function_definition_value::{NamedTypeKind, SignatureDataType, NORETURN_DISPLAY_STRING};
+use crate::util::msg::Msg;
+
+/// `DataTypeNamingUtil.ANONYMOUS_FUNCTION_DEF_PREFIX`.
+const ANONYMOUS_FUNCTION_DEF_PREFIX: &str = "_func";
+/// `CompilerSpec.CALLING_CONVENTION_thiscall`.
+const CALLING_CONVENTION_THISCALL: &str = "__thiscall";
+
+/// `DataTypeNamingUtil.mangleDTName`: the type's name with spaces as underscores and `*` as `ptr`.
+fn mangle_dt_name(data_type: &SignatureDataType) -> String {
+    data_type.display_name().replace(' ', "_").replace('*', "ptr")
+}
+
+/// `DataTypeNamingUtil.generateMangledSignature`: a simple mangled function signature, starting
+/// with `_func`.
+pub fn generate_mangled_signature(
+    return_type: &SignatureDataType,
+    parameters: &[SignatureDataType],
+    has_no_return: bool,
+    calling_convention: Option<&str>,
+    has_var_args: bool,
+) -> String {
+    let mut sb = String::from(ANONYMOUS_FUNCTION_DEF_PREFIX);
+    if has_no_return {
+        sb.push('_');
+        sb.push_str(NORETURN_DISPLAY_STRING);
+    }
+    if let Some(convention) = calling_convention.filter(|c| *c != "unknown") {
+        sb.push('_');
+        sb.push_str(convention);
+    }
+    sb.push('_');
+    sb.push_str(&mangle_dt_name(return_type));
+    for parameter in parameters {
+        sb.push('_');
+        sb.push_str(&mangle_dt_name(parameter));
+    }
+    if has_var_args {
+        sb.push_str("_varargs");
+    }
+    sb
+}
+
+/// `fixupDataTypeInconsistencies`: a function definition as a parameter type is a pointer to it.
+fn fixup_data_type_inconsistencies(dwarf_dtm: &DWARFDataTypeManager, data_type: Option<DWARFType>) -> Option<DWARFType> {
+    let data_type = data_type?;
+    Some(if data_type.is_function_definition() { dwarf_dtm.get_ptr_to(&data_type, -1) } else { data_type })
+}
+
+/// Converts DWARF debug entries to data types. See the module docs.
+pub struct DWARFDataTypeImporter<'p> {
+    prog: &'p DWARFProgram,
+    dwarf_dtm: &'p DWARFDataTypeManager,
+    /// Offsets of the DIEs being converted, to stop loops in the types.
+    recursion_tracking_offset_to_loop_count: RefCell<HashMap<u64, i32>>,
+}
+
+impl<'p> DWARFDataTypeImporter<'p> {
+    /// `DWARFDataTypeImporter(DWARFProgram, DWARFDataTypeManager)`.
+    pub fn new(prog: &'p DWARFProgram, dwarf_dtm: &'p DWARFDataTypeManager) -> Self {
+        DWARFDataTypeImporter { prog, dwarf_dtm, recursion_tracking_offset_to_loop_count: RefCell::new(HashMap::new()) }
+    }
+
+    fn track_recursion(&self, id: u64, delta: i32) -> bool {
+        let mut counts = self.recursion_tracking_offset_to_loop_count.borrow_mut();
+        let count = counts.get(&id).copied().unwrap_or(0) + delta;
+        if count == 3 {
+            Msg::error("DWARFDataTypeImporter", &format!("Recursive loop in datatype detected at {id:x}"));
+            return false;
+        }
+        counts.insert(id, count);
+        true
+    }
+
+    /// `getDataType(DIEAggregate, DWARFDataType)`: converts the DIE to a type, `None` (the
+    /// caller's default) if there is a problem with the DWARF data. A DIE already converted by
+    /// this program converts to the same type.
+    pub fn get_data_type(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        // a datatype that has already been constructed for this DIEA is reused
+        if let Some(result) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+            return Some(result);
+        }
+        if !self.track_recursion(diea.get_offset(), 1) {
+            return None;
+        }
+        let tag = diea.get_tag().unwrap_or(DWARFTag::DwTagUnknown);
+        let result = match tag {
+            DWARFTag::DwTagPointerType | DWARFTag::DwTagReferenceType | DWARFTag::DwTagRvalueReferenceType => {
+                self.make_data_type_for_pointer(diea)
+            }
+            DWARFTag::DwTagPtrToMemberType => self.make_data_type_for_ptr_to_member_type(diea),
+            DWARFTag::DwTagBaseType => self.make_data_type_for_base_type(diea),
+            DWARFTag::DwTagTypedef => self.make_data_type_for_typedef(diea),
+            DWARFTag::DwTagUnspecifiedType => Some(self.make_data_type_for_unspecified_type(diea)),
+            DWARFTag::DwTagConstType
+            | DWARFTag::DwTagVolatileType
+            | DWARFTag::DwTagRestrictType
+            | DWARFTag::DwTagSharedType
+            | DWARFTag::DwTagApplePtrauthType
+            | DWARFTag::DwTagAtomicType => self.make_data_type_for_const(diea),
+            DWARFTag::DwTagEnumerationType => Some(self.make_data_type_for_enum(diea)),
+            DWARFTag::DwTagArrayType => self.make_data_type_for_array(diea),
+            DWARFTag::DwTagStructureType | DWARFTag::DwTagClassType | DWARFTag::DwTagUnionType => {
+                Some(self.make_data_type_for_struct(diea))
+            }
+            DWARFTag::DwTagSubroutineType => self.make_data_type_for_function_definition(diea),
+            _ => {
+                Msg::warn("DWARFDataTypeImporter", &format!("Unsupported datatype in die: {diea}"));
+                None
+            }
+        };
+        self.track_recursion(diea.get_offset(), -1);
+        if let Some(result) = &result {
+            // store mapping info for this datatype
+            self.dwarf_dtm.add_data_type(diea.get_offset(), result.clone());
+        }
+        result
+    }
+
+    fn get_type_or_void(&self, diea: Option<DIEAggregate<'_>>) -> DWARFType {
+        diea.and_then(|d| self.get_data_type(&d)).unwrap_or_else(|| self.dwarf_dtm.get_void_type())
+    }
+
+    /// A named type of the category the DWARF name files it under.
+    fn named(kind: NamedTypeKind, dni: &DWARFName, length: i32) -> DWARFType {
+        let category = dni
+            .as_data_type_path()
+            .map(|(category, _)| category.get_path())
+            .unwrap_or_else(|| dni.as_category_path().get_path());
+        DWARFType::new(SignatureDataType::Named { kind, category, name: dni.get_name() }, length)
+    }
+
+    /// `makeDataTypeForFunctionDefinition`: a function definition built from a
+    /// `DW_TAG_subroutine_type`; an anonymous one is named for its signature.
+    fn make_data_type_for_function_definition(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        let mut dni = self.prog.get_name(diea);
+        let return_type = self.get_type_or_void(diea.get_type_ref());
+        let mut found_this_param = false;
+        let mut params = Vec::new();
+        for param_diea in diea.get_function_param_list() {
+            let param_dt = self.get_data_type_opt(param_diea.get_type_ref());
+            let dt = fixup_data_type_inconsistencies(self.dwarf_dtm, param_dt);
+            let Some(dt) = dt.filter(|dt| dt.length > 0) else {
+                Msg::error(
+                    "DWARFDataTypeImporter",
+                    &format!("Bad function parameter type for {}", dni.as_category_path().get_path()),
+                );
+                return None;
+            };
+            params.push(dt.data_type);
+            found_this_param |= dwarf_util::is_this_param(&param_diea);
+        }
+        let has_no_return = diea.get_bool(DWARFAttributeId::DwAtNoreturn, false);
+        let has_var_args = !diea.get_children(DWARFTag::DwTagUnspecifiedParameters).is_empty();
+        let calling_convention = found_this_param.then_some(CALLING_CONVENTION_THISCALL);
+        if dni.is_anon() {
+            let mangled_name = generate_mangled_signature(&return_type.data_type, &params, has_no_return, calling_convention, has_var_args);
+            dni = dni.replace_name(&mangled_name, dni.get_original_name());
+        }
+        // a function definition has no length of its own: a pointer to one is what is used
+        Some(Self::named(NamedTypeKind::FunctionDefinition, &dni, 1))
+    }
+
+    fn get_data_type_opt(&self, diea: Option<DIEAggregate<'_>>) -> Option<DWARFType> {
+        diea.and_then(|d| self.get_data_type(&d))
+    }
+
+    /// `makeDataTypeForBaseType`.
+    fn make_data_type_for_base_type(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        let dni = self.prog.get_name(diea);
+        self.make_named_base_type(&dni, diea)
+    }
+
+    fn make_named_base_type(&self, dni: &DWARFName, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        let dwarf_size = diea.parse_int(DWARFAttributeId::DwAtByteSize, 0).ok()?;
+        let dwarf_encoding = diea.get_unsigned_long(DWARFAttributeId::DwAtEncoding, -1) as i32;
+        let is_big_endian = self.prog.is_big_endian();
+        if diea.has_attribute(DWARFAttributeId::DwAtBitSize) {
+            Msg::warn(
+                "DWARFDataTypeImporter",
+                &format!(
+                    "Warning: Base type bit size and bit offset not currently handled for data type {dni}, DIE {}",
+                    diea.get_hex_offset()
+                ),
+            );
+        }
+        let explicit_size = false;
+        Some(self.dwarf_dtm.get_base_type(
+            dni.get_original_name(),
+            dwarf_size,
+            dwarf_encoding,
+            is_big_endian,
+            explicit_size,
+            self.prog.get_import_options().special_case_sized_base_types,
+        ))
+    }
+
+    /// `makeDataTypeForConst`: a simple passthru; the type this qualifier applies to.
+    fn make_data_type_for_const(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        Some(self.get_type_or_void(diea.get_type_ref()))
+    }
+
+    /// `makeDataTypeForEnum`: the named enum type (see the module docs).
+    fn make_data_type_for_enum(&self, diea: &DIEAggregate<'_>) -> DWARFType {
+        let dni = self.prog.get_name(diea);
+        let mut enum_size = diea.get_unsigned_long(DWARFAttributeId::DwAtByteSize, -1);
+        if enum_size == 0 {
+            Msg::warn(
+                "DWARFDataTypeImporter",
+                &format!("Enum {}[DWARF DIE {}] has a size of 0, forcing to 1", dni.get_namespace_path(), diea.get_hex_offset()),
+            );
+            enum_size = 1;
+        }
+        if enum_size == -1 {
+            Msg::warn(
+                "DWARFDataTypeImporter",
+                &format!(
+                    "Enum {}[DWARF DIE {}] does not have a size specified, forcing to 1",
+                    dni.get_namespace_path(),
+                    diea.get_hex_offset()
+                ),
+            );
+            enum_size = 1;
+        }
+        Self::named(NamedTypeKind::Enum, &dni, enum_size as i32)
+    }
+
+    /// `makeDataTypeForStruct`: the named structure or union type (see the module docs).
+    fn make_data_type_for_struct(&self, diea: &DIEAggregate<'_>) -> DWARFType {
+        let dni = self.prog.get_name(diea);
+        let mut struct_size = diea.get_unsigned_long(DWARFAttributeId::DwAtByteSize, 0);
+        if struct_size > i32::MAX as i64 || struct_size < 0 {
+            Msg::error(
+                "DWARFDataTypeImporter",
+                &format!(
+                    "Large DWARF structure encountered, substituting empty struct for {dni}, size: {struct_size} at DIE {}",
+                    diea.get_hex_offset()
+                ),
+            );
+            struct_size = 0;
+        }
+        let kind = if diea.get_tag() == Some(DWARFTag::DwTagUnionType) { NamedTypeKind::Union } else { NamedTypeKind::Structure };
+        Self::named(kind, &dni, struct_size as i32)
+    }
+
+    /// `makeDataTypeForArray`: an array type; a multi-dimension DWARF array is nested arrays.
+    fn make_data_type_for_array(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        let element_diea = diea.get_type_ref();
+        let had_element_type = element_diea.is_some();
+        let element_type = self.get_type_or_void(element_diea);
+        if let Some(cached) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+            return Some(cached);
+        }
+        if !had_element_type || element_type.is_void() {
+            // there was no info about the array's element: a zero length array of undefined
+            return Some(DWARFType::new(
+                SignatureDataType::Array { element: Box::new(SignatureDataType::Default), count: 0 },
+                0,
+            ));
+        }
+        let element = fixup_data_type_inconsistencies(self.dwarf_dtm, Some(element_type))?;
+        let explicit_array_size = diea.get_unsigned_long(DWARFAttributeId::DwAtByteSize, -1);
+        if element.is_zero_byte() || explicit_array_size == 0 {
+            // don't bother checking range info, force a zero-element array
+            return Some(DWARFType::new(SignatureDataType::Array { element: Box::new(element.data_type), count: 0 }, 0));
+        }
+
+        // Build a list of the defined dimensions for this array type.
+        let mut dimensions: Vec<i32> = Vec::new();
+        for subrange_die in diea.get_children(DWARFTag::DwTagSubrangeType) {
+            let subrange = self.prog.get_die_container().get_aggregate_at(subrange_die.get_offset())?;
+            let mut num_elements: i64 = -1;
+            if subrange.has_attribute(DWARFAttributeId::DwAtCount) {
+                num_elements = subrange.parse_unsigned_long(DWARFAttributeId::DwAtCount, 0xbadbeef).unwrap_or(-1);
+            } else if subrange.has_attribute(DWARFAttributeId::DwAtUpperBound) {
+                // special flag values used by DWARF to indicate that the array dimension is unknown
+                // (64bit 0xffffff...s and 32bit 0xffff..s) are forced to 0.
+                if let Ok(upper_bound) = subrange.parse_unsigned_long(DWARFAttributeId::DwAtUpperBound, 0xbadbeef) {
+                    if upper_bound != 0xFFFF_FFFF && upper_bound != -1 {
+                        num_elements = upper_bound + 1;
+                    }
+                }
+            }
+            if num_elements == -1 {
+                num_elements = 0;
+            } else if num_elements > i32::MAX as i64 {
+                Msg::error(
+                    "DWARFDataTypeImporter",
+                    &format!("Bad value [{num_elements}] for array's size in DIE: {}, forcing to 1", diea.get_hex_offset()),
+                );
+                num_elements = 1;
+            }
+            dimensions.push(num_elements as i32);
+        }
+        let mut data_type = element;
+        for num_elements in dimensions.iter().rev() {
+            let length = data_type.length.saturating_mul(*num_elements);
+            data_type = DWARFType::new(
+                SignatureDataType::Array { element: Box::new(data_type.data_type), count: *num_elements },
+                length,
+            );
+        }
+        Some(data_type)
+    }
+
+    /// `makeDataTypeForPointer`: a pointer, of the DIE's byte size (the unit's pointer size if it
+    /// has none; a size equal to the program's default pointer size is the default).
+    fn make_data_type_for_pointer(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        let refd = self.get_type_or_void(diea.get_type_ref());
+        let byte_size = diea.parse_int(DWARFAttributeId::DwAtByteSize, diea.get_compilation_unit().get_pointer_size() as i32).ok()?;
+        if let Some(cached) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+            return Some(cached);
+        }
+        let byte_size = if byte_size == self.dwarf_dtm.sizes().pointer { -1 } else { byte_size };
+        Some(self.dwarf_dtm.get_ptr_to(&refd, byte_size))
+    }
+
+    /// `makeDataTypeForPtrToMemberType`: a typedef that names the containing type and the member
+    /// type, over the offset type of the pointer's size.
+    fn make_data_type_for_ptr_to_member_type(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        let dni = self.prog.get_name(diea);
+        let type_diea = diea.get_type_ref();
+        let containing_type = diea.get_containing_type_ref();
+        let (Some(type_diea), Some(containing_type)) = (type_diea, containing_type) else {
+            Msg::error("DWARFDataTypeImporter", &format!("No type info for ptr_to_member: {diea}"));
+            return None;
+        };
+        let byte_size = diea.parse_int(DWARFAttributeId::DwAtByteSize, diea.get_compilation_unit().get_pointer_size() as i32).ok()?;
+        let target_name = type_diea
+            .get_name()
+            .unwrap_or_else(|| type_diea.get_tag().map_or("unknown", |t| t.get_container_type_name()).to_string());
+        let name = format!("offset_in_{}_to_{}", containing_type.get_name().unwrap_or_default(), target_name);
+        let category = dni.as_data_type_path().map(|(c, _)| c.get_path()).unwrap_or_default();
+        let result_name = if dni.is_anon() { name } else { dni.get_name() };
+        Some(DWARFType::new(
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name: result_name },
+            byte_size,
+        ))
+    }
+
+    /// `makeDataTypeForTypedef`: a typedef. A typedef of a base type is the base type converted
+    /// under the typedef's name; one that has the name of its target is that target.
+    fn make_data_type_for_typedef(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        let mut typedef_dni = self.prog.get_name(diea);
+        let refd_diea = diea.get_type_ref();
+        if let Some(refd) = &refd_diea {
+            if refd.get_tag() == Some(DWARFTag::DwTagBaseType) {
+                // a typedef to a base type: the base type factory can create a better typedef
+                // than we can
+                return self.make_named_base_type(&typedef_dni, refd);
+            }
+        }
+        let refd_dt = self.get_type_or_void(refd_diea);
+        if let Some(cached) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+            return Some(cached);
+        }
+
+        let typedef_path = typedef_dni.as_data_type_path().map(|(category, name)| format!("{}/{}", category.get_path().trim_end_matches('/'), name));
+        let path_of = |data_type: &SignatureDataType| match data_type {
+            SignatureDataType::Named { category, name, .. } => Some(format!("{}/{}", category.trim_end_matches('/'), name)),
+            SignatureDataType::BuiltIn(name) => Some(format!("/{name}")),
+            _ => None,
+        };
+        let mut typedef_with_same_name = typedef_path.is_some() && typedef_path == path_of(&refd_dt.data_type);
+        if !typedef_with_same_name {
+            // a function definition pointed to has a name to compare, which is the typedef's when
+            // the typedef gives a function pointer type its name
+            if let SignatureDataType::Pointer { target: Some(target), .. } = &refd_dt.data_type {
+                let target = match target.as_ref() {
+                    SignatureDataType::Pointer { target: Some(inner), .. } => inner.as_ref(),
+                    other => other,
+                };
+                if let SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, .. } = target {
+                    typedef_with_same_name = typedef_path.is_some() && typedef_path == path_of(target);
+                }
+            }
+        }
+        if typedef_with_same_name {
+            if self.prog.get_import_options().elide_typedefs_with_same_name {
+                // this typedef points to something that has the exact same name: skip it
+                return Some(refd_dt);
+            }
+            // tweak the typedef's name so there isn't a gratuitous conflict
+            let new_name = format!("{}_typedef", typedef_dni.get_name());
+            typedef_dni = typedef_dni.replace_name(&new_name, Some(&new_name));
+        }
+        Some(Self::named(NamedTypeKind::Typedef, &typedef_dni, refd_dt.length))
+    }
+
+    /// `makeDataTypeForUnspecifiedType`: the base type the unspecified type is named for, most
+    /// likely `void`.
+    fn make_data_type_for_unspecified_type(&self, diea: &DIEAggregate<'_>) -> DWARFType {
+        let dni = self.prog.get_name(diea);
+        dni.get_original_name()
+            .and_then(|name| self.dwarf_dtm.get_base_type_by_name(name))
+            .unwrap_or_else(|| self.dwarf_dtm.get_void_type())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn anonymous_function_definitions_are_named_for_their_signature() {
+        let int = SignatureDataType::BuiltIn("int".into());
+        assert_eq!(generate_mangled_signature(&int, &[int.clone()], false, None, false), "_func_int_int");
+        let char_ptr_ptr = SignatureDataType::Pointer {
+            target: Some(Box::new(SignatureDataType::Pointer {
+                target: Some(Box::new(SignatureDataType::BuiltIn("char".into()))),
+                length: 8,
+            })),
+            length: 8,
+        };
+        let void = SignatureDataType::BuiltIn("void".into());
+        assert_eq!(
+            generate_mangled_signature(&void, &[int.clone(), char_ptr_ptr], true, Some("__stdcall"), true),
+            "_func_noreturn___stdcall_void_int_char_ptr_ptr_varargs"
+        );
+        assert_eq!(generate_mangled_signature(&void, &[], false, Some("unknown"), false), "_func_void");
+    }
+
+    #[test]
+    fn a_function_definition_parameter_becomes_a_pointer_to_it() {
+        let dtm = DWARFDataTypeManager::new(None, 8, false);
+        let funcdef = DWARFType::new(
+            SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, category: "/".into(), name: "_func_int_int".into() },
+            1,
+        );
+        let fixed = fixup_data_type_inconsistencies(&dtm, Some(funcdef)).unwrap();
+        assert_eq!(fixed.display_name(), "_func_int_int *");
+        assert_eq!(fixed.length, 8);
+        assert!(fixup_data_type_inconsistencies(&dtm, None).is_none());
+        let int = fixup_data_type_inconsistencies(&dtm, Some(DWARFType::built_in("int", 4))).unwrap();
+        assert_eq!(int.display_name(), "int");
+    }
+}

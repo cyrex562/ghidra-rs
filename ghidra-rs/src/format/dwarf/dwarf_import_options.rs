@@ -273,6 +273,38 @@ impl DWARFImportOptions {
         }
     }
 
+    /// A new instance holding the same settings. (Java hands the one options object to every
+    /// `DWARFProgram`; the options own a one-of-a-kind updater, so an importing program gets a
+    /// copy of the settings and its own updater.)
+    pub fn copy_settings(&self) -> Self {
+        DWARFImportOptions {
+            output_dwarf_location_info: self.output_dwarf_location_info,
+            output_dwarf_die_info: self.output_dwarf_die_info,
+            elide_typedefs_with_same_name: self.elide_typedefs_with_same_name,
+            import_data_types: self.import_data_types,
+            import_funcs: self.import_funcs,
+            output_inline_func_comments: self.output_inline_func_comments,
+            output_lexical_block_comments: self.output_lexical_block_comments,
+            copy_rename_anon_types: self.copy_rename_anon_types,
+            create_func_signatures: self.create_func_signatures,
+            organize_types_by_source_file: self.organize_types_by_source_file,
+            try_pack_structs: self.try_pack_structs,
+            special_case_sized_base_types: self.special_case_sized_base_types,
+            import_local_variables: self.import_local_variables,
+            use_bookmarks: self.use_bookmarks,
+            output_source_line_info: self.output_source_line_info,
+            ignore_param_storage: self.ignore_param_storage,
+            default_cc: self.default_cc.clone(),
+            max_source_map_entry_length: self.max_source_map_entry_length,
+            copy_external_debug_file_symbols: self.copy_external_debug_file_symbols,
+            charset_name: self.charset_name.clone(),
+            show_variable_storage_info: self.show_variable_storage_info,
+            use_static_stack_frame_register_value: self.use_static_stack_frame_register_value,
+            macro_enum_setting: self.macro_enum_setting,
+            ..DWARFImportOptions::new()
+        }
+    }
+
     /// Sets the maximum length of a source map entry, clamping negative lengths to 0.
     ///
     /// Mirrors `DWARFImportOptions.setMaxSourceMapEntryLength(long)`.
