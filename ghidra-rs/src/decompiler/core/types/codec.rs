@@ -4,8 +4,8 @@
 //! marshalled through the [`PrototypeCodec`] supplied by the caller. [`NoPrototypes`] is the
 //! codec for streams that contain none.
 //!
-//! Composite data-types (`struct`, `union`, relative pointers) are decoded by task D3b; an element
-//! describing one is rejected with an error naming it.
+//! The partial data-types (`partstruct`, `partunion`) are encoded but, as in C++, never decoded
+//! back into their own kind: `decodeTypeNoRef` reads them as atomic data-types.
 
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::error::{CoreError, CoreResult};
@@ -13,17 +13,19 @@ use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::encoder::Encoder;
 use crate::program::model::pcode::ids::{
-    ATTRIB_ARRAYSIZE, ATTRIB_CHAR, ATTRIB_FORMAT, ATTRIB_ID, ATTRIB_METATYPE, ATTRIB_NAME,
-    ATTRIB_SIGNED, ATTRIB_SIZE, ATTRIB_SPACE, ATTRIB_UTF, ATTRIB_VALUE, ATTRIB_WORDSIZE,
-    ATTRIB_ALIGNMENT, ATTRIB_OPAQUESTRING, ATTRIB_VARLENGTH, ELEM_CHAR_SIZE, ELEM_CORETYPES,
-    ELEM_DATA_ORGANIZATION, ELEM_DEF, ELEM_ENTRY, ELEM_ENUM, ELEM_INTEGER_SIZE, ELEM_LONG_SIZE,
+    ATTRIB_ARRAYSIZE, ATTRIB_CHAR, ATTRIB_CONTENT, ATTRIB_FIRST, ATTRIB_FORMAT, ATTRIB_ID,
+    ATTRIB_METATYPE, ATTRIB_NAME, ATTRIB_OFFSET, ATTRIB_SIGNED, ATTRIB_SIZE, ATTRIB_SPACE,
+    ATTRIB_UTF, ATTRIB_VALUE, ATTRIB_WORDSIZE, ATTRIB_ALIGNMENT, ATTRIB_OPAQUESTRING,
+    ATTRIB_VARLENGTH, ELEM_BITFIELD, ELEM_CHAR_SIZE, ELEM_CORETYPES, ELEM_DATA_ORGANIZATION,
+    ELEM_DEF, ELEM_ENTRY, ELEM_ENUM, ELEM_FIELD, ELEM_INTEGER_SIZE, ELEM_LONG_SIZE, ELEM_OFF,
     ELEM_POINTER_SIZE, ELEM_SIZE_ALIGNMENT_MAP, ELEM_TYPE, ELEM_TYPEGRP, ELEM_TYPEREF, ELEM_VAL,
     ELEM_VOID, ELEM_WCHAR_SIZE,
 };
 
 use super::datatype::{
-    compare_dependency, decode_integer_format, encode_integer_format, hash_name, hash_size,
-    type_flags as fl, Datatype, DatatypeKind, ProtoId, ProtoRef, SpacebaseData, TypeId,
+    calc_align_size, compare_dependency, decode_integer_format, encode_integer_format, hash_name,
+    hash_size, type_flags as fl, Datatype, DatatypeKind, PointerData, PointerRelData, ProtoId,
+    ProtoRef, SpacebaseData, TypeBitField, TypeField, TypeId,
 };
 use super::factory::TypeFactory;
 use super::ids::ATTRIB_CORE;
@@ -111,6 +113,19 @@ pub struct DecodeContext<'a, P: PrototypeCodec + ?Sized> {
     pub regs: &'a dyn RegisterLookup,
     /// Unmarshals code-type prototypes.
     pub protos: &'a mut P,
+}
+
+/// Accumulates the size and alignment seen over the fields of a structure being decoded
+/// (`TypeStruct::FieldAccum`).
+struct FieldAccum {
+    /// Offset of the last field.
+    last_off: i32,
+    /// Current accumulated size of the structure.
+    calc_size: i32,
+    /// Maximum alignment seen so far.
+    calc_align: i32,
+    /// Warning(s) produced during decode.
+    warning: String,
 }
 
 impl TypeFactory {
@@ -210,7 +225,17 @@ impl TypeFactory {
         ctx: &EncodeContext<'_, P>,
     ) -> CoreResult<()> {
         let dt = self.get(id);
-        if let (Some(target), true) = (dt.typedef_imm, !matches!(dt.kind, DatatypeKind::Base)) {
+        // `TypeBase`, the partial data-types and `TypePointerRel` do not override the typedef
+        // check of the other encoders
+        let encodes_typedef = !matches!(
+            dt.kind,
+            DatatypeKind::Base
+                | DatatypeKind::PointerRel(_)
+                | DatatypeKind::PartialStruct(_)
+                | DatatypeKind::PartialUnion(_)
+                | DatatypeKind::PartialEnum(_)
+        );
+        if let (Some(target), true) = (dt.typedef_imm, encodes_typedef) {
             return self.encode_typedef(dt, target, encoder, ctx);
         }
         match &dt.kind {
@@ -289,7 +314,108 @@ impl TypeFactory {
                 s.localframe.encode(encoder, ctx.spaces)?;
                 encoder.close_element(ELEM_TYPE)?;
             }
+            DatatypeKind::Struct(s) => {
+                encoder.open_element(ELEM_TYPE)?;
+                self.encode_basic(dt, dt.metatype, dt.alignment, encoder)?;
+                let (mut i1, mut i2) = (0, 0);
+                while i1 < s.fields.len() && i2 < s.bitfields.len() {
+                    if s.fields[i1].offset < s.bitfields[i2].bits.byte_offset {
+                        self.encode_field(&s.fields[i1], encoder, ctx)?;
+                        i1 += 1;
+                    } else {
+                        self.encode_bitfield(&s.bitfields[i2], encoder, ctx)?;
+                        i2 += 1;
+                    }
+                }
+                for f in &s.fields[i1..] {
+                    self.encode_field(f, encoder, ctx)?;
+                }
+                for b in &s.bitfields[i2..] {
+                    self.encode_bitfield(b, encoder, ctx)?;
+                }
+                encoder.close_element(ELEM_TYPE)?;
+            }
+            DatatypeKind::Union(u) => {
+                encoder.open_element(ELEM_TYPE)?;
+                self.encode_basic(dt, dt.metatype, dt.alignment, encoder)?;
+                for f in &u.fields {
+                    self.encode_field(f, encoder, ctx)?;
+                }
+                encoder.close_element(ELEM_TYPE)?;
+            }
+            DatatypeKind::PartialStruct(_) => {
+                // No override in C++: the generic description with just the basic properties
+                encoder.open_element(ELEM_TYPE)?;
+                self.encode_basic(dt, dt.metatype, -1, encoder)?;
+                encoder.close_element(ELEM_TYPE)?;
+            }
+            DatatypeKind::PartialUnion(p) => {
+                encoder.open_element(ELEM_TYPE)?;
+                self.encode_basic(dt, dt.metatype, -1, encoder)?;
+                encoder.write_signed_integer(ATTRIB_OFFSET, p.offset as i64)?;
+                self.encode_ref(p.container, encoder, ctx)?;
+                encoder.close_element(ELEM_TYPE)?;
+            }
+            DatatypeKind::PartialEnum(p) => {
+                encoder.open_element(ELEM_TYPE)?;
+                self.encode_basic(dt, Metatype::PartialEnum, -1, encoder)?;
+                encoder.write_signed_integer(ATTRIB_OFFSET, p.offset as i64)?;
+                self.encode_ref(p.parent, encoder, ctx)?;
+                encoder.close_element(ELEM_TYPE)?;
+            }
+            DatatypeKind::PointerRel(r) => {
+                encoder.open_element(ELEM_TYPE)?;
+                // Override the metatype for the marshalled form
+                self.encode_basic(dt, Metatype::PtrRel, -1, encoder)?;
+                if r.ptr.wordsize != 1 {
+                    encoder.write_unsigned_integer(ATTRIB_WORDSIZE, r.ptr.wordsize as u64)?;
+                }
+                self.encode_type(r.ptr.ptrto, encoder, ctx)?;
+                self.encode_ref(r.parent, encoder, ctx)?;
+                encoder.open_element(ELEM_OFF)?;
+                encoder.write_signed_integer(ATTRIB_CONTENT, r.offset as i64)?;
+                encoder.close_element(ELEM_OFF)?;
+                encoder.close_element(ELEM_TYPE)?;
+            }
         }
+        Ok(())
+    }
+
+    /// Encode a structure or union field as a `<field>` element (`TypeField::encode`).
+    fn encode_field<P: PrototypeCodec + ?Sized>(
+        &self,
+        field: &TypeField,
+        encoder: &mut dyn Encoder,
+        ctx: &EncodeContext<'_, P>,
+    ) -> CoreResult<()> {
+        encoder.open_element(ELEM_FIELD)?;
+        encoder.write_string(ATTRIB_NAME, &field.name)?;
+        encoder.write_signed_integer(ATTRIB_OFFSET, field.offset as i64)?;
+        if field.ident != field.offset {
+            encoder.write_signed_integer(ATTRIB_ID, field.ident as i64)?;
+        }
+        self.encode_ref(field.ty, encoder, ctx)?;
+        encoder.close_element(ELEM_FIELD)?;
+        Ok(())
+    }
+
+    /// Encode a structure bitfield as a `<bitfield>` element (`TypeBitField::encode`).
+    fn encode_bitfield<P: PrototypeCodec + ?Sized>(
+        &self,
+        bitfield: &TypeBitField,
+        encoder: &mut dyn Encoder,
+        ctx: &EncodeContext<'_, P>,
+    ) -> CoreResult<()> {
+        encoder.open_element(ELEM_BITFIELD)?;
+        encoder.write_string(ATTRIB_NAME, &bitfield.name)?;
+        encoder.write_signed_integer(ATTRIB_OFFSET, bitfield.bits.byte_offset as i64)?;
+        encoder.write_signed_integer(ATTRIB_SIZE, bitfield.bits.num_bits as i64)?;
+        encoder.write_signed_integer(ATTRIB_FIRST, bitfield.bits.least_sig_bit as i64)?;
+        // Not written by C++ `TypeBitField::encode`, whose `decode` then rejects the element
+        // ("<bitfield> id attribute must not be empty"): written here so the pair round trips.
+        encoder.write_signed_integer(ATTRIB_ID, bitfield.ident as i64)?;
+        self.encode_ref(bitfield.ty, encoder, ctx)?;
+        encoder.close_element(ELEM_BITFIELD)?;
         Ok(())
     }
 
@@ -358,8 +484,7 @@ impl TypeFactory {
     /// (`decodeType`).
     ///
     /// # Errors
-    /// A decoder failure, an unresolvable `<typeref>`, or an element describing a composite
-    /// data-type (handled by task D3b).
+    /// A decoder failure or an unresolvable `<typeref>`.
     pub fn decode_type<P: PrototypeCodec + ?Sized>(
         &mut self,
         decoder: &dyn Decoder,
@@ -425,7 +550,425 @@ impl TypeFactory {
         if self.get(defed).is_variable_length() {
             id = hash_size(id, self.get(defed).size);
         }
+        let meta = self.get(defed).metatype;
+        if meta == Metatype::Struct || meta == Metatype::Union {
+            // Its possible that a typedef of a struct/union is recursively defined, in which
+            // case an incomplete version may already be in the container
+            if let Some(prev) = self.find_by_id_local(&nm, id) {
+                if Some(defed) != self.get(prev).typedef_imm {
+                    return Err(CoreError::low(format!(
+                        "Trying to create typedef of existing type: {}",
+                        self.get(prev).name
+                    )));
+                }
+                let (size, alignment, flags) = {
+                    let d = self.get(defed);
+                    (d.size, d.alignment, d.flags)
+                };
+                match (self.get(prev).as_struct(), self.get(defed).as_struct()) {
+                    (Some(ps), Some(ds)) => {
+                        if ps.fields.len() != ds.fields.len() {
+                            let (f, b) = (ds.fields.clone(), ds.bitfields.clone());
+                            self.set_fields_struct(f, b, prev, size, alignment, flags)?;
+                        }
+                    }
+                    _ => {
+                        if let (Some(pu), Some(du)) =
+                            (self.get(prev).as_union(), self.get(defed).as_union())
+                        {
+                            if pu.fields.len() != du.fields.len() {
+                                let f = du.fields.clone();
+                                self.set_fields_union(f, prev, size, alignment, flags)?;
+                            }
+                        }
+                    }
+                }
+                return Ok(prev);
+            }
+        }
         self.get_typedef(defed, &nm, id, format)
+    }
+
+    /// Restore a structure or union field from a `<field>` element (`TypeField(decoder,typegrp)`).
+    fn decode_field<P: PrototypeCodec + ?Sized>(
+        &mut self,
+        decoder: &dyn Decoder,
+        ctx: &mut DecodeContext<'_, P>,
+    ) -> CoreResult<TypeField> {
+        let elem = decoder.open_element_with_id(ELEM_FIELD)?;
+        let mut ident: i32 = -1;
+        let mut offset: i32 = -1;
+        let mut name = String::new();
+        loop {
+            let attrib = decoder.get_next_attribute_id()?;
+            if attrib == 0 {
+                break;
+            }
+            if attrib == ATTRIB_NAME.id {
+                name = decoder.read_string()?;
+            } else if attrib == ATTRIB_OFFSET.id {
+                offset = decoder.read_signed_integer()? as i32;
+            } else if attrib == ATTRIB_ID.id {
+                ident = decoder.read_signed_integer()? as i32;
+            }
+        }
+        let ty = self.decode_type(decoder, ctx)?;
+        if name.is_empty() {
+            return Err(CoreError::low("name attribute must not be empty in <field> tag"));
+        }
+        if offset < 0 {
+            return Err(CoreError::low("offset attribute invalid for <field> tag"));
+        }
+        if ident < 0 {
+            ident = offset; // By default the id is the offset
+        }
+        decoder.close_element(elem)?;
+        Ok(TypeField { ident, offset, name, ty })
+    }
+
+    /// Restore a structure bitfield from a `<bitfield>` element (`TypeBitField(decoder,
+    /// typegrp)`).
+    fn decode_bitfield_element<P: PrototypeCodec + ?Sized>(
+        &mut self,
+        decoder: &dyn Decoder,
+        ctx: &mut DecodeContext<'_, P>,
+    ) -> CoreResult<TypeBitField> {
+        let mut ident: i32 = -1;
+        let mut name = String::new();
+        let mut bits = crate::decompiler::core::address::BitRange::default();
+        let elem = decoder.open_element_with_id(ELEM_BITFIELD)?;
+        loop {
+            let attrib = decoder.get_next_attribute_id()?;
+            if attrib == 0 {
+                break;
+            }
+            if attrib == ATTRIB_NAME.id {
+                name = decoder.read_string()?;
+            } else if attrib == ATTRIB_ID.id {
+                ident = decoder.read_signed_integer()? as i32;
+            } else if attrib == ATTRIB_OFFSET.id {
+                bits.byte_offset = decoder.read_signed_integer()? as i32;
+            } else if attrib == ATTRIB_SIZE.id {
+                bits.num_bits = decoder.read_signed_integer()? as i32;
+            } else if attrib == ATTRIB_FIRST.id {
+                bits.least_sig_bit = decoder.read_signed_integer()? as i32;
+            }
+        }
+        let ty = self.decode_type(decoder, ctx)?;
+        if name.is_empty() {
+            return Err(CoreError::low("<bitfield> name attribute must not be empty"));
+        }
+        if ident < 0 {
+            return Err(CoreError::low("<bitfield> id attribute must not be empty"));
+        }
+        if bits.byte_offset < 0 || bits.least_sig_bit < 0 || bits.num_bits < 0 {
+            return Err(CoreError::low("<bitfield> missing offset/size/first attributes"));
+        }
+        bits.byte_size = (bits.least_sig_bit + bits.num_bits + 7) / 8;
+        decoder.close_element(elem)?;
+        bits.is_big_endian = self.environment().big_endian;
+        Ok(TypeBitField { name, ty, bits, ident })
+    }
+
+    /// Decode a single field of the structure `ts` being built, check for errors, and accumulate
+    /// size and alignment (`TypeStruct::decodeField`). An overlapping field is thrown out with a
+    /// warning.
+    fn decode_struct_field<P: PrototypeCodec + ?Sized>(
+        &mut self,
+        ts: &mut Datatype,
+        decoder: &dyn Decoder,
+        ctx: &mut DecodeContext<'_, P>,
+        accum: &mut FieldAccum,
+    ) -> CoreResult<()> {
+        let cur = self.decode_field(decoder, ctx)?;
+        let fty = self.get(cur.ty);
+        if fty.metatype() == Metatype::Void {
+            return Err(CoreError::low(format!("Bad field data-type for structure: {}", ts.name)));
+        }
+        if cur.offset < accum.last_off {
+            return Err(CoreError::low("Fields are out of order"));
+        }
+        if cur.offset < accum.calc_size {
+            accum.warning = if accum.warning.is_empty() {
+                format!("Struct \"{}\": ignoring overlapping field \"{}\"", ts.name, cur.name)
+            } else {
+                format!("Struct \"{}\": ignoring multiple overlapping fields", ts.name)
+            };
+            return Ok(()); // Throw out the overlapping field
+        }
+        if fty.has_bitfields() {
+            ts.flags |= fl::HAS_BITFIELDS;
+        }
+        accum.last_off = cur.offset;
+        accum.calc_size = cur.offset.wrapping_add(fty.size());
+        if accum.calc_size > ts.size {
+            return Err(CoreError::low(format!(
+                "Field {} does not fit in structure {}",
+                cur.name, ts.name
+            )));
+        }
+        let cur_align = fty.alignment();
+        if cur_align > accum.calc_align {
+            accum.calc_align = cur_align;
+        }
+        if let DatatypeKind::Struct(s) = &mut ts.kind {
+            s.fields.push(cur);
+        }
+        Ok(())
+    }
+
+    /// Decode a single bit-field of the structure `ts` being built, check for errors, and
+    /// accumulate size and alignment (`TypeStruct::decodeBitField`). A bit-field that is a whole
+    /// number of bytes becomes an ordinary field.
+    fn decode_struct_bitfield<P: PrototypeCodec + ?Sized>(
+        &mut self,
+        ts: &mut Datatype,
+        decoder: &dyn Decoder,
+        ctx: &mut DecodeContext<'_, P>,
+        accum: &mut FieldAccum,
+    ) -> CoreResult<()> {
+        let mut cur = self.decode_bitfield_element(decoder, ctx)?;
+        if cur.name.is_empty() {
+            return Err(CoreError::low(format!("Bad bitfield name for structure: {}", ts.name)));
+        }
+        let meta = self.get(cur.ty).metatype();
+        if meta != Metatype::Int
+            && meta != Metatype::Uint
+            && meta != Metatype::Bool
+            && meta != Metatype::EnumInt
+            && meta != Metatype::EnumUint
+        {
+            return Err(CoreError::low(format!(
+                "Non integer data-type for bitfield \"{}\" in structure: {}",
+                cur.name, ts.name
+            )));
+        }
+        if cur.bits.byte_offset < accum.last_off {
+            return Err(CoreError::low(format!(
+                "Bitfields are out of order in structure: {}",
+                ts.name
+            )));
+        }
+        let DatatypeKind::Struct(sdata) = &mut ts.kind else {
+            return Err(CoreError::low("Decoding bitfields of a non-structure"));
+        };
+        if cur.bits.byte_offset < accum.calc_size {
+            let overlaps = match sdata.bitfields.last() {
+                None => true,
+                Some(prev) => prev.bits.overlap_test(&cur.bits) != -1,
+            };
+            if overlaps {
+                accum.warning = if accum.warning.is_empty() {
+                    format!(
+                        "Struct \"{}\": ignoring overlapping bit field \"{}\"",
+                        ts.name, cur.name
+                    )
+                } else {
+                    format!("Struct \"{}\": ignoring multiple overlapping fields", ts.name)
+                };
+                return Ok(()); // Throw out the overlapping field
+            }
+        }
+        accum.last_off = cur.bits.byte_offset;
+        accum.calc_size = cur.bits.byte_offset + cur.bits.byte_size;
+        if accum.calc_size > ts.size {
+            return Err(CoreError::low(format!(
+                "Bitfield {} does not fit in structure {}",
+                cur.name, ts.name
+            )));
+        }
+        if cur.bits.is_byte_range() {
+            cur.bits.minimize_container();
+            let mut dt = cur.ty;
+            if self.get(dt).size() != cur.bits.byte_size {
+                let mut meta = self.get(dt).metatype();
+                if meta != Metatype::Int && meta != Metatype::Uint {
+                    meta = Metatype::Unknown;
+                }
+                dt = self.get_base(cur.bits.byte_size, meta)?;
+            }
+            let DatatypeKind::Struct(sdata) = &mut ts.kind else { unreachable!() };
+            sdata.fields.push(TypeField {
+                ident: cur.bits.byte_offset,
+                offset: cur.bits.byte_offset,
+                name: cur.name,
+                ty: dt,
+            });
+        } else {
+            sdata.bitfields.push(cur);
+        }
+        Ok(())
+    }
+
+    /// Read the children of the structure element describing each field (`TypeStruct::
+    /// decodeFields`). Alignment is calculated from the fields unless already positive. The
+    /// fields must be in order, fit within the size, have a valid name, and have a valid
+    /// data-type, or an error is returned. Any fields that overlap their previous field are
+    /// thrown out and a warning message is returned.
+    fn decode_struct_fields<P: PrototypeCodec + ?Sized>(
+        &mut self,
+        ts: &mut Datatype,
+        decoder: &dyn Decoder,
+        ctx: &mut DecodeContext<'_, P>,
+    ) -> CoreResult<String> {
+        let mut accum =
+            FieldAccum { last_off: -1, calc_size: 0, calc_align: 1, warning: String::new() };
+        loop {
+            let el = decoder.peek_element()?;
+            if el == 0 {
+                break;
+            }
+            if el == ELEM_FIELD.id {
+                self.decode_struct_field(ts, decoder, ctx, &mut accum)?;
+            } else if el == ELEM_BITFIELD.id {
+                self.decode_struct_bitfield(ts, decoder, ctx, &mut accum)?;
+            } else {
+                return Err(CoreError::low("Expecting <field> or <bitfield>"));
+            }
+        }
+        if ts.size == 0 {
+            // Old way to indicate an incomplete structure
+            ts.flags |= fl::TYPE_INCOMPLETE;
+        }
+        let (nfields, nbits, single) = {
+            let s = ts.as_struct().expect("a structure being decoded");
+            (s.fields.len(), s.bitfields.len(), s.fields.first().map(|f| f.ty))
+        };
+        if nfields > 0 || nbits > 0 {
+            ts.mark_complete(); // If we have fields, mark as complete
+        }
+        if nbits > 0 {
+            ts.flags |= fl::HAS_BITFIELDS;
+        }
+        if nfields == 1 {
+            // A single field that fills the whole structure needs special resolution
+            if single.is_some_and(|t| self.get(t).size() == ts.size) {
+                ts.flags |= fl::NEEDS_RESOLUTION;
+            }
+        }
+        if ts.alignment < 1 {
+            ts.alignment = accum.calc_align;
+        }
+        ts.align_size = calc_align_size(ts.size, ts.alignment);
+        Ok(accum.warning)
+    }
+
+    /// Read the children of a union element describing each field (`TypeUnion::decodeFields`).
+    fn decode_union_fields<P: PrototypeCodec + ?Sized>(
+        &mut self,
+        tu: &mut Datatype,
+        decoder: &dyn Decoder,
+        ctx: &mut DecodeContext<'_, P>,
+    ) -> CoreResult<()> {
+        let mut calc_align = 1;
+        while decoder.peek_element()? != 0 {
+            let field = self.decode_field(decoder, ctx)?;
+            let fty = self.get(field.ty);
+            if field.offset.wrapping_add(fty.size()) > tu.size {
+                return Err(CoreError::low(format!(
+                    "Field {} does not fit in union {}",
+                    field.name, tu.name
+                )));
+            }
+            let cur_align = fty.alignment();
+            if cur_align > calc_align {
+                calc_align = cur_align;
+            }
+            if let DatatypeKind::Union(u) = &mut tu.kind {
+                u.fields.push(field);
+            }
+        }
+        if tu.size == 0 {
+            // Old way to indicate union is incomplete
+            tu.flags |= fl::TYPE_INCOMPLETE;
+        }
+        if tu.as_union().is_some_and(|u| !u.fields.is_empty()) {
+            tu.mark_complete(); // If we have fields, the union is complete
+        }
+        if tu.alignment < 1 {
+            tu.alignment = calc_align;
+        }
+        tu.align_size = calc_align_size(tu.size, tu.alignment);
+        Ok(())
+    }
+
+    /// Restore a structure from a `<type>` element, creating a stub first if necessary to deal
+    /// with recursive definitions (`decodeStruct`).
+    fn decode_struct<P: PrototypeCodec + ?Sized>(
+        &mut self,
+        decoder: &dyn Decoder,
+        forcecore: bool,
+        ctx: &mut DecodeContext<'_, P>,
+    ) -> CoreResult<TypeId> {
+        let mut ts = Datatype::new_struct();
+        ts.decode_basic(decoder)?;
+        if forcecore {
+            ts.flags |= fl::CORETYPE;
+        }
+        let ct = match self.find_by_id_local(&ts.name, ts.id) {
+            None => self.find_add(ts.clone())?, // Create stub to allow recursive definitions
+            Some(ct) => {
+                if self.get(ct).metatype != Metatype::Struct {
+                    return Err(CoreError::low(format!("Trying to redefine type: {}", ts.name)));
+                }
+                ct
+            }
+        };
+        let warning = self.decode_struct_fields(&mut ts, decoder, ctx)?;
+        if !self.get(ct).is_incomplete() {
+            // Structure of this name was already present
+            if compare_dependency(self.get(ct), &ts) != 0 {
+                return Err(CoreError::low(format!("Redefinition of structure: {}", ts.name)));
+            }
+        } else {
+            // If structure is a placeholder stub, define it now by copying fields
+            let (fields, bitfields) = match ts.as_struct() {
+                Some(s) => (s.fields.clone(), s.bitfields.clone()),
+                None => (Vec::new(), Vec::new()),
+            };
+            self.set_fields_struct(fields, bitfields, ct, ts.size, ts.alignment, ts.flags)?;
+        }
+        if !warning.is_empty() {
+            self.insert_warning(ct, warning)?;
+        }
+        self.resolve_incomplete_typedefs()?;
+        Ok(ct)
+    }
+
+    /// Restore a union from a `<type>` element, creating a stub first if necessary to deal with
+    /// recursive definitions (`decodeUnion`).
+    fn decode_union<P: PrototypeCodec + ?Sized>(
+        &mut self,
+        decoder: &dyn Decoder,
+        forcecore: bool,
+        ctx: &mut DecodeContext<'_, P>,
+    ) -> CoreResult<TypeId> {
+        let mut tu = Datatype::new_union();
+        tu.decode_basic(decoder)?;
+        if forcecore {
+            tu.flags |= fl::CORETYPE;
+        }
+        let ct = match self.find_by_id_local(&tu.name, tu.id) {
+            None => self.find_add(tu.clone())?, // Create stub to allow recursive definitions
+            Some(ct) => {
+                if self.get(ct).metatype != Metatype::Union {
+                    return Err(CoreError::low(format!("Trying to redefine type: {}", tu.name)));
+                }
+                ct
+            }
+        };
+        self.decode_union_fields(&mut tu, decoder, ctx)?;
+        if !self.get(ct).is_incomplete() {
+            // Union of this name was already present
+            if compare_dependency(self.get(ct), &tu) != 0 {
+                return Err(CoreError::low(format!("Redefinition of union: {}", tu.name)));
+            }
+        } else {
+            let fields = tu.as_union().map(|u| u.fields.clone()).unwrap_or_default();
+            self.set_fields_union(fields, ct, tu.size, tu.alignment, tu.flags)?;
+        }
+        self.resolve_incomplete_typedefs()?;
+        Ok(ct)
     }
 
     /// Restore an enumeration from a `<type>` element (`decodeEnum`).
@@ -549,8 +1092,8 @@ impl TypeFactory {
     }
 
     /// Run through typedefs that were initially defined on incomplete data-types. If the
-    /// data-type is now complete, copy the prototype into the typedef and remove it from the list
-    /// (`resolveIncompleteTypedefs`).
+    /// data-type is now complete, copy the fields or prototype into the typedef and remove it
+    /// from the list (`resolveIncompleteTypedefs`).
     pub(super) fn resolve_incomplete_typedefs(&mut self) -> CoreResult<()> {
         let mut i = 0;
         while i < self.incomplete_typedefs().len() {
@@ -559,13 +1102,37 @@ impl TypeFactory {
                 i += 1;
                 continue;
             };
-            if !self.get(defed).is_incomplete() && self.get(dt).metatype == Metatype::Code {
-                let proto = self.get(defed).as_code().and_then(|c| c.proto.clone());
-                let flags = self.get(defed).flags;
-                self.set_prototype(proto, dt, flags)?;
-                self.incomplete_typedefs_mut().remove(i);
-            } else {
+            if self.get(defed).is_incomplete() {
                 i += 1;
+                continue;
+            }
+            let (size, alignment, flags) = {
+                let d = self.get(defed);
+                (d.size, d.alignment, d.flags)
+            };
+            match self.get(dt).metatype {
+                Metatype::Struct => {
+                    let (f, b) = match self.get(defed).as_struct() {
+                        Some(s) => (s.fields.clone(), s.bitfields.clone()),
+                        None => return Err(CoreError::low("Typedef of a non-structure structure")),
+                    };
+                    self.set_fields_struct(f, b, dt, size, alignment, flags)?;
+                    self.incomplete_typedefs_mut().remove(i);
+                }
+                Metatype::Union => {
+                    let f = match self.get(defed).as_union() {
+                        Some(u) => u.fields.clone(),
+                        None => return Err(CoreError::low("Typedef of a non-union union")),
+                    };
+                    self.set_fields_union(f, dt, size, alignment, flags)?;
+                    self.incomplete_typedefs_mut().remove(i);
+                }
+                Metatype::Code => {
+                    let proto = self.get(defed).as_code().and_then(|c| c.proto.clone());
+                    self.set_prototype(proto, dt, flags)?;
+                    self.incomplete_typedefs_mut().remove(i);
+                }
+                _ => i += 1,
             }
         }
         Ok(())
@@ -575,8 +1142,7 @@ impl TypeFactory {
     /// The new data-type is added to this factory. `forcecore` labels it a core type.
     ///
     /// # Errors
-    /// A decoder failure; an element describing a `struct`, `union` or relative pointer (decoded
-    /// by task D3b).
+    /// A decoder failure, or a malformed or inconsistent description.
     pub fn decode_type_no_ref<P: PrototypeCodec + ?Sized>(
         &mut self,
         decoder: &dyn Decoder,
@@ -687,11 +1253,52 @@ impl TypeFactory {
                 }
                 self.find_add(tv)?
             }
-            Metatype::Struct | Metatype::Union | Metatype::PtrRel => {
-                return Err(CoreError::low(format!(
-                    "Decoding a {} data-type is not supported by the core type layer",
-                    meta.name()
-                )));
+            Metatype::Struct => self.decode_struct(decoder, forcecore, ctx)?,
+            Metatype::Union => self.decode_union(decoder, forcecore, ctx)?,
+            Metatype::PtrRel => {
+                let mut tp = Datatype::raw(0, -1, Metatype::Ptr, DatatypeKind::Base)?;
+                tp.flags |= fl::IS_PTRREL;
+                tp.decode_basic(decoder)?;
+                tp.metatype = Metatype::Ptr; // Don't use PtrRel internally
+                decoder.rewind_attributes();
+                let mut wordsize = 1u32;
+                let mut space = None;
+                loop {
+                    let attrib = decoder.get_next_attribute_id()?;
+                    if attrib == 0 {
+                        break;
+                    }
+                    if attrib == ATTRIB_WORDSIZE.id {
+                        wordsize = decoder.read_unsigned_integer()? as u32;
+                    } else if attrib == ATTRIB_SPACE.id {
+                        space = Some(ctx.spaces.decode_space_ref(decoder)?);
+                    }
+                }
+                let ptrto = self.decode_type(decoder, ctx)?;
+                let parent = self.decode_type(decoder, ctx)?;
+                let sub_id = decoder.open_element_with_id(ELEM_OFF)?;
+                let offset = decoder.read_signed_integer_with_id(ATTRIB_CONTENT)? as i32;
+                decoder.close_element(sub_id)?;
+                if offset == 0 {
+                    return Err(CoreError::low(
+                        "For metatype=\"ptrstruct\", <off> tag must not be zero",
+                    ));
+                }
+                tp.submeta = super::metatype::SubMetatype::PtrRel;
+                tp.kind = DatatypeKind::PointerRel(PointerRelData {
+                    ptr: PointerData { ptrto, space, truncate: None, wordsize },
+                    stripped: None,
+                    parent,
+                    offset,
+                });
+                if tp.name.is_empty() {
+                    // If the data-type is not named it is considered ephemeral
+                    self.mark_ephemeral(&mut tp)?;
+                }
+                if forcecore {
+                    tp.flags |= fl::CORETYPE;
+                }
+                self.find_add(tp)?
             }
             Metatype::PartialUnion
             | Metatype::PartialStruct

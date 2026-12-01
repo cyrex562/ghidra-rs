@@ -459,3 +459,94 @@ See the table in its rustdoc: types (D3a/b), symbols/scopes/`buildSymbols` (D11)
 `<default_proto>`/`<prototype>` (D8-D10), userops/segment ops/inject library/callfixups (D15), the action
 database (D17), `<volatile>`/`<incidentalcopy>`/`<register_data>`/`<returnaddress>`/`<funcptr>`/
 `<prefersplit>`/`<aggressivetrim>`/`<data_organization>`/`<enum>` (the task that consumes each).
+
+## D3b: composite data-types, relative pointers, cast (`core/types/composite.rs`, `cast.rs`)
+
+C++ source: the rest of `type.hh` / `type.cc` (`TypeField`, `TypeBitField`, `BitFieldTriple`,
+`TypeStruct`, `TypeUnion`, `TypePartial{Struct,Union,Enum}`, `TypePointerRel`, the matching
+`TypeFactory` entry points) and `cast.hh` / `cast.cc`.
+
+### `TypeStruct`, `TypeUnion`, `TypePartial*`, `TypePointerRel` -> more `DatatypeKind` variants
+`Struct(StructData)`, `Union(UnionData)`, `PartialStruct`, `PartialUnion`, `PartialEnum`,
+`PointerRel(PointerRelData)`. The data of each is exactly the C++ member list with `Datatype *`
+replaced by `TypeId`. The members that look *through* a component (`compare`, `getSubType`,
+`getHoleSize`, `nearestArrayedComponent*`, `findTruncation`, `getExactPiece`, `downChain`,
+`isPtrsubMatching`, `getDepend`) are `TypeFactory` methods, as in D3a.
+
+### C++ inheritance between kinds -> composition
+`TypePointerRel extends TypePointer` is `PointerRelData { ptr: PointerData, stripped, parent, offset }`.
+`Datatype::as_pointer()` returns the `PointerData` of *both* kinds, so everything C++ does through the
+`TypePointer` base (`getPtrTo`, `getSubType` through the truncated form, `findWarning`, `resizePointer`,
+`printNameBase`, `numDepend`) is unchanged; code that must tell them apart matches on the kind.
+`TypePartialEnum extends TypeEnum` is `PartialEnumData` *without* a name map (the base class's map is
+always empty for a partial): `as_enum()` is `None` for it, and the value queries go through
+`TypeFactory::enum_has_named_value` / `enum_get_matches`, which shift into the parent as C++ does.
+The internal metatype of a relative pointer stays `Ptr` (`TYPE_PTRREL` is only the marshalled name),
+its sub-metatype is `PtrRel`, or `PtrRelUnk` when ephemeral and pointing at unknown data.
+
+### `numDepend` / `getDepend` -> `TypeFactory::num_depend(id)` / `depend(id, i)`
+`TypePartialUnion::numDepend` forwards to its container, so the question needs the factory. The two
+`Datatype` methods D3a had were removed (their only callers were in the factory).
+
+### `TypeField` / `TypeBitField` -> plain structs, `compare` on the factory
+`TypeField { ident, offset, name, ty }` and `TypeBitField { name, ty, bits: BitRange, ident }`.
+`compareDependency` compares component identity (`TypeId` order standing in for pointer order, as in
+D3a), so it is a pure method on the field; `compare` reads each field type's metatype and is
+`TypeFactory::compare_field` / `compare_bitfield`. `BitFieldTriple` names its bitfield by
+(container `TypeId`, index) instead of holding pointers; `TypeFactory::bit_field(&triple)` reads it.
+
+### `setFields` / `assignRawFields`
+`set_fields_struct(fd, bit, id, size, align, flags)` and `set_fields_union(...)` are the two C++ overloads
+(erase from the tree, replace the fields, clear `type_incomplete`, transfer the selected flags,
+reinsert; the struct one then runs `recalcPointerSubmeta` for `SUB_PTR` and `SUB_PTR_STRUCT`).
+`recalc_pointer_submeta` finds the affected pointers with a lower bound on a probe pointer exactly as
+C++ does and re-keys them after collecting them (C++ advances the iterator before erasing; collecting
+first is the borrow-safe equivalent). `assignRawFields` is `assign_raw_struct_fields` /
+`assign_raw_union_fields`, which assign offsets in place in the caller's vectors (as the C++ reference
+parameters do) and then call `set_fields_*`; the offset algorithms are `assign_struct_field_offsets` /
+`assign_union_field_offsets`, which return `(size, align, flags)` rather than three out-parameters.
+
+### In/out parameters
+`downChain(off, par, parOff, ...)` keeps its three reference parameters as `&mut i64`,
+`&mut Option<TypeId>`, `&mut i64`: C++ modifies them on some failure paths, and callers read them
+afterwards, so a returned struct would change behaviour. `getSubType` and the `nearestArrayedComponent*`
+pair keep D3a's `Option` returns; `None` means "no component", and, unlike C++ (which writes back the
+unchanged offset), the offset value is then unspecified.
+
+### Unions and the p-code IR: what is *not* here
+`resolveInFlow`, `findResolve` (all kinds), `resolveTruncation`, `TypeStruct::scoreSingleComponent`
+and the union branch of `findTruncation` read and write the function's union-resolution cache
+(`Funcdata::getUnionField`, `ResolvedUnion`, `ScoreUnionFields`) and take a `PcodeOp`. They are
+deferred to the tasks that port `Funcdata` and the union scoring (D13/D14, D19). Pieces that do not
+need the IR are here: `find_compatible_resolve` (every kind), `union_truncation_in_field` (the part of
+`TypeUnion::findTruncation` after the cache lookup), and `find_truncation` for structures.
+`TypeFactory::find_truncation` on a union or partial union returns an error rather than a wrong answer.
+`isPtrsubMatching` on a pointer into a spacebase needs `getSubType` of a spacebase and so the symbol
+table (D11); it returns that error.
+
+### `CastStrategy` -> `enum CastLanguage { C, Java }` + `struct CastStrategy`
+`CastStrategy` is abstract with two concrete subclasses (`CastStrategyJava` overrides two methods of
+`CastStrategyC`): a closed, engine-constructed set, so a selector, not a trait object. Ported:
+`castStandard`, `isSubpieceCast`, `isSubpieceCastEndian`, `isSextCast`, `isZextCast`,
+`setTypeFactory`, `IntPromotionCode`. They are functions of data-types only and take
+`&TypeFactory` explicitly (the C++ object stores `TypeFactory *tlst`; here it is a parameter, so the
+strategy owns only `promote_size`). Deferred to the IR tasks (they take `PcodeOp`/`Varnode`):
+`localExtensionType`, `intPromotionType`, `checkIntPromotionForCompare`,
+`checkIntPromotionForExtension`, `isExtensionCastImplied`, `arithmeticOutputStandard`,
+`markExplicitUnsigned`, `markExplicitLongSize`, `caresAboutCharRepresentation`.
+
+### Deliberate deviations from C++
+- `set_fields_struct` / `set_fields_union` reject an alignment below 1 (C++ divides by it in
+  `calcAlignSize`); `getTypePartialUnion` / `getTypePartialEnum` reject a container of the wrong kind
+  (C++ casts unchecked); `getTypePartialStruct` omits the `CPUI_DEBUG`-only container check.
+- A partial data-type is encoded but, exactly as in C++, never decoded back into its own kind:
+  `decodeTypeNoRef` has no `case` for `partstruct`/`partunion` (and `string2metatype` rejects
+  `partenum`), so they fall into the atomic-type `default` arm. `TypePartialStruct` has no `encode`
+  override, so it is written as a bare `<type>` with only the basic properties.
+- `TypeStruct::getFieldIter` / `getLowerBoundField` take an `int4`, so an `int8` offset is truncated
+  to 32 bits before the lookup, as C++ does.
+- `TypeBitField::encode` also writes the `id` attribute: the C++ encoder omits it, and
+  `TypeBitField::decode` then rejects the element ("<bitfield> id attribute must not be empty"), so
+  the pair cannot round-trip (the same kind of asymmetry as the enum value, see D3a).
+- `decodeTypedef` handles the recursive struct/union stub as C++ does; `resolveIncompleteTypedefs`
+  now has its struct and union branches.
