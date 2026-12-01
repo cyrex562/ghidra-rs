@@ -20,6 +20,7 @@
 //! * external library paths (`processImports`) -- no external manager.
 
 use crate::format::elf::extend::aarch64_elf_extension::Aarch64ElfExtension;
+use crate::format::elf::extend::arm_elf_extension::ArmElfExtension;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -559,8 +560,11 @@ impl ElfProgramBuilder<'_> {
         // allow extension to either modify symbol address or fully handle it
         let address = if address.is_memory_address() {
             let aarch64 = Aarch64ElfExtension::new();
+            let arm = ArmElfExtension::new();
             if aarch64.can_handle_load_helper(self) {
                 aarch64.evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
+            } else if arm.can_handle_load_helper(self) {
+                arm.evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
             } else {
                 self.elf.get_load_adapter().evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
             }
@@ -739,8 +743,10 @@ impl ElfProgramBuilder<'_> {
             return sym;
         };
         if old_symbol.get_symbol_type() == SymbolType::Function {
-            self.phase2_unavailable("function symbol renaming");
-            return sym;
+            if old_symbol.get_id() == sym.get_id() {
+                return sym; // function symbol is already primary
+            }
+            return self.rename_function_symbol_to(sym, &old_symbol);
         }
         let Some(mut symbol_table) = self.program.get_symbol_table() else {
             return sym;
@@ -753,6 +759,45 @@ impl ElfProgramBuilder<'_> {
                 sym
             }
         }
+    }
+
+    /// The function-symbol branch of `SetLabelPrimaryCmd.applyTo`: keep the function symbol and
+    /// rename it to the new label's name (first deleting the new label), then put the function's
+    /// old name back as a label with its old source -- so the last primary-eligible symbol at a
+    /// function's entry names the function while the earlier names stay as labels. Labels in a
+    /// namespace other than the global one need the function's own namespace, which is not stored
+    /// here.
+    fn rename_function_symbol_to(&self, sym: Arc<dyn Symbol>, old_symbol: &Arc<dyn Symbol>) -> Arc<dyn Symbol> {
+        use crate::program::model::symbol::GLOBAL_NAMESPACE_ID;
+        let name = sym.get_name().to_string();
+        if sym.get_parent_id() != GLOBAL_NAMESPACE_ID || old_symbol.get_parent_id() != GLOBAL_NAMESPACE_ID {
+            self.phase2_unavailable("function symbol renaming in a namespace");
+            return sym;
+        }
+        let addr = sym.get_address();
+        let old_name = old_symbol.get_name().to_string();
+        let old_source = old_symbol.get_source();
+        let symbol_source = sym.get_source();
+        let Some(mut symbol_table) = self.program.get_symbol_table() else {
+            return sym;
+        };
+        if !symbol_table.remove_symbol_special(sym.as_ref()) {
+            drop(symbol_table);
+            self.log(&format!("Set primary not permitted for {name}"));
+            return sym;
+        }
+        if let Err(e) = symbol_table.set_symbol_name(old_symbol.get_id(), &name, symbol_source) {
+            drop(symbol_table);
+            self.log(&format!("Duplicate name should not have happened for {name}: {e:?}"));
+            return sym;
+        }
+        let renamed = symbol_table.get_symbol(old_symbol.get_id()).ok().flatten();
+        // If renamed oldSymbol is now Default source don't keep old name
+        if old_source != SourceType::Default && renamed.as_ref().is_some_and(|r| r.get_source() != SourceType::Default) {
+            // put the other symbol back using the old source
+            let _ = symbol_table.create_label(&addr, &old_name, old_source);
+        }
+        renamed.unwrap_or_else(|| Arc::clone(old_symbol))
     }
 
     /// Mirrors `createOneByteFunction(String, Address, boolean)`.
@@ -1195,8 +1240,13 @@ impl ElfProgramBuilder<'_> {
         if !is_execute {
             return;
         }
-        let entry_address = self.elf.get_load_adapter().creating_function(self, entry_address);
-        if self.function_at(&entry_address).is_some() {
+        let arm = ArmElfExtension::new();
+        let entry_address = if arm.can_handle_load_helper(self) {
+            arm.creating_function(self, entry_address)
+        } else {
+            self.elf.get_load_adapter().creating_function(self, entry_address)
+        };
+        if self.function_exists_at(&entry_address) {
             self.add_external_entry_point(&entry_address);
             return; // symbol-based function already created
         }

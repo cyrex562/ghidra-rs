@@ -1261,3 +1261,315 @@ mod aarch64_relocations {
         assert!(text.contains("AArch64 relocation type 263 is not applied by this loader yet (2 relocations)"), "{text}");
     }
 }
+
+/// `ARM_ElfExtension` and `ARM_ElfRelocationHandler` for a linked 32-bit ARM image: a synthetic
+/// executable whose `.symtab` carries the ABI's mapping symbols and a Thumb function symbol, and
+/// whose `.rel.plt` fills a `.got.plt` the way `ld.so` would, checked against the formulas in
+/// `ARM_ElfExtension.java` and `ARM_ElfRelocationHandler.java`.
+mod arm_loading {
+    use super::*;
+    use crate::format::elf::elf_section_header_constants::{SHT_DYNSYM, SHT_REL, SHT_STRTAB, SHT_SYMTAB};
+    use crate::format::elf::elf_symbol::{STB_GLOBAL, STB_LOCAL, STT_FUNC, STT_NOTYPE};
+    use crate::format::elf::elf_test_image::StrTab;
+    use crate::program::model::address::AddressSetView;
+    use crate::program::model::listing::ProgramContext;
+
+    const BASE: u64 = 0x10000;
+    const GOT: u64 = BASE + 0x2000;
+    const R_ARM_ABS32: u32 = 2;
+    const R_ARM_REL32: u32 = 3;
+    const R_ARM_CALL: u32 = 28;
+    const R_ARM_GLOB_DAT: u32 = 21;
+    const R_ARM_JUMP_SLOT: u32 = 22;
+    const R_ARM_RELATIVE: u32 = 23;
+
+    fn info(bind: u8, ty: u8) -> u8 {
+        (bind << 4) | ty
+    }
+
+    /// `(slot offset into .got.plt, type, symbol index)` for each REL entry.
+    type Entry = (u64, u32, u32);
+
+    fn rel(entries: &[Entry]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for &(slot, ty, sym) in entries {
+            out.extend(((GOT + slot) as u32).to_le_bytes());
+            out.extend(((sym << 8) | ty).to_le_bytes());
+        }
+        out
+    }
+
+    /// An ARM executable importing `puts` (dynsym 1), with `$a`/`$t`/`$d` mapping symbols, an ARM
+    /// function and a Thumb function (odd value) in `.text`, an odd (Thumb) entry point, and a
+    /// `.got.plt` of 8 words holding `initial` that `entries` relocate.
+    fn image(entries: &[Entry], initial: [u32; 8]) -> Vec<u8> {
+        let mut img = ElfImage::new(false, true);
+        img.e_machine = 40;
+        img.e_entry = BASE + 0x31;
+        let e = img.enc;
+        let t = img.add_section(".text", 1, (SHF_ALLOC | SHF_EXECINSTR) as u64, BASE, &[0; 0x40]);
+        let got_bytes: Vec<u8> = initial.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let got = img.add_section(".got.plt", 1, (SHF_ALLOC | SHF_WRITE) as u64, GOT, &got_bytes);
+
+        let mut dynstr = StrTab::new();
+        let puts = dynstr.add("puts");
+        let dynstr_idx = img.add_section(".dynstr", SHT_STRTAB, 0, 0, &dynstr.bytes());
+        let mut dsyms = e.sym(0, 0, 0, 0, 0, 0);
+        dsyms.extend(e.sym(puts, 0, 0, info(STB_GLOBAL, STT_FUNC), 0, 0));
+        let dynsym = img.add_section(".dynsym", SHT_DYNSYM, 0, 0, &dsyms);
+        img.section_mut(dynsym).sh_link = dynstr_idx;
+        img.section_mut(dynsym).sh_info = 1;
+        img.section_mut(dynsym).sh_entsize = e.sym_size();
+
+        let relocs = img.add_section(".rel.plt", SHT_REL, SHF_ALLOC as u64, 0, &rel(entries));
+        img.section_mut(relocs).sh_link = dynsym;
+        img.section_mut(relocs).sh_info = got;
+        img.section_mut(relocs).sh_entsize = 8;
+
+        let mut strtab = StrTab::new();
+        let dollar_a = strtab.add("$a");
+        let dollar_t = strtab.add("$t");
+        let dollar_d = strtab.add("$d");
+        let dollar_t1 = strtab.add("$t.1");
+        let arm_fn = strtab.add("arm_fn");
+        let thumb_fn = strtab.add("thumb_fn");
+        let strtab_idx = img.add_section(".strtab", SHT_STRTAB, 0, 0, &strtab.bytes());
+        let mut syms = e.sym(0, 0, 0, 0, 0, 0);
+        let local = info(STB_LOCAL, STT_NOTYPE);
+        syms.extend(e.sym(dollar_a, BASE, 0, local, 0, t as u16));
+        syms.extend(e.sym(dollar_t, BASE + 0x10, 0, local, 0, t as u16));
+        syms.extend(e.sym(dollar_d, BASE + 0x20, 4, local, 0, t as u16));
+        syms.extend(e.sym(dollar_t1, BASE + 0x28, 0, local, 0, t as u16));
+        syms.extend(e.sym(arm_fn, BASE, 0x10, info(STB_GLOBAL, STT_FUNC), 0, t as u16));
+        // a Thumb function: the symbol value carries the Thumb bit
+        syms.extend(e.sym(thumb_fn, BASE + 0x11, 8, info(STB_GLOBAL, STT_FUNC), 0, t as u16));
+        let symtab = img.add_section(".symtab", SHT_SYMTAB, 0, 0, &syms);
+        img.section_mut(symtab).sh_link = strtab_idx;
+        img.section_mut(symtab).sh_info = 1;
+        img.section_mut(symtab).sh_entsize = e.sym_size();
+
+        let (t_off, g_off) = (img.section_mut(t).sh_offset, img.section_mut(got).sh_offset);
+        img.add_segment(1, PF_R | PF_X, t_off, BASE, 0x40, 0x40);
+        img.add_segment(1, PF_R | PF_W, g_off, GOT, 0x20, 0x20);
+        img.build()
+    }
+
+    /// The loaded program, the address of `puts` in the EXTERNAL block, and the log.
+    fn loaded(
+        test: &str,
+        entries: &[Entry],
+        initial: [u32; 8],
+    ) -> std::option::Option<(Arc<dyn Program>, u64, Arc<MessageLog>)> {
+        use crate::app::plugin::processors::sleigh::sleigh_language_provider::{
+            require_ghidra_distribution, SleighLanguageProvider,
+        };
+        use crate::program::model::lang::LanguageID;
+        use crate::program::util::default_language_service::DefaultLanguageService;
+        let dist = require_ghidra_distribution(test)?;
+        let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+        let language = service.get_sleigh_language(&LanguageID::new("ARM:LE:32:v8").unwrap()).unwrap();
+        let program: Arc<dyn Program> = Arc::new(ProgramDB::new("elf".into(), language).unwrap());
+        let log = Arc::new(MessageLog::new());
+        let elf = ElfHeader::new(provider(image(entries, initial)), None).unwrap();
+        let options = image_base_option("10000");
+        let mut builder = ElfProgramBuilder::new(elf, Arc::clone(&program), &options, Arc::clone(&log)).unwrap();
+        builder.load(&DummyMonitor).unwrap();
+        let tables = builder.get_elf_header().get_symbol_tables().to_vec();
+        let sym = tables
+            .iter()
+            .flat_map(|t| t.get_symbols().iter())
+            .find(|s| s.get_name_as_string() == Some("puts"))
+            .unwrap()
+            .clone();
+        let external = builder.get_elf_symbol_address(&sym).expect("puts is placed in the EXTERNAL block").offset();
+        Some((program, external as u64, log))
+    }
+
+    /// Every program symbol as `(name, address offset)`.
+    fn symbol_names(program: &dyn Program) -> Vec<(String, i64)> {
+        let table = program.get_symbol_table().unwrap();
+        let mut it = table.get_all_symbols(false);
+        let mut out = Vec::new();
+        while let Some(sym) = it.next_symbol() {
+            out.push((sym.get_name().to_string(), sym.get_address().offset()));
+        }
+        out
+    }
+
+    fn tmode(program: &dyn Program, offset: u64) -> std::option::Option<i128> {
+        let context = program.get_program_context().expect("a program context");
+        let tmode = context.get_register("TMode").expect("the ARM language has TMode");
+        let ram = program.get_image_base().unwrap().space().clone();
+        context.get_value(&tmode, &ram.address(offset as i64), false)
+    }
+
+    fn word(program: &dyn Program, slot: u64) -> u32 {
+        let memory = program.get_memory().unwrap();
+        let ram = program.get_image_base().unwrap().space().clone();
+        let mut bytes = [0u8; 4];
+        assert_eq!(memory.get_bytes(&ram.address((GOT + slot) as i64), &mut bytes), 4);
+        u32::from_le_bytes(bytes)
+    }
+
+    #[test]
+    fn mapping_symbols_set_tmode_mark_code_and_are_not_kept() {
+        let Some((program, _, log)) = loaded("arm_mapping_symbols", &[], [0; 8]) else { return };
+        // `$a` is ARM mode at its address, `$t` and `$t.suffix` Thumb mode at theirs
+        assert_eq!(tmode(program.as_ref(), BASE), Some(0), "$a");
+        assert_eq!(tmode(program.as_ref(), BASE + 0x10), Some(1), "$t");
+        assert_eq!(tmode(program.as_ref(), BASE + 0x28), Some(1), "$t.1");
+        // the mode is set at the symbol's address only; the next address has the language's
+        // default, ARM mode
+        assert_eq!(tmode(program.as_ref(), BASE + 0x11), Some(0));
+        // `$a` and `$t` addresses are marked as code for EntryPointAnalyzer
+        let db = program.as_program_db().unwrap();
+        let code_map = db.address_set_property("CodeMap");
+        let ram = program.get_image_base().unwrap().space().clone();
+        for offset in [BASE, BASE + 0x10, BASE + 0x28] {
+            assert!(code_map.contains(&ram.address(offset as i64)), "{offset:#x} is code");
+        }
+        // `$d` is not code, and none of the mapping symbols is a program symbol
+        assert!(!code_map.contains(&ram.address((BASE + 0x20) as i64)));
+        let names: Vec<String> = symbol_names(program.as_ref()).into_iter().map(|(name, _)| name).collect();
+        assert!(!names.iter().any(|n| n.starts_with('$')), "{names:?}");
+        // `$d` (4 bytes) protects its bytes as undefined data
+        assert!(db.defined_data_at(&ram.address((BASE + 0x20) as i64)).is_some(), "{log}");
+    }
+
+    #[test]
+    fn a_function_symbol_with_the_thumb_bit_is_aligned_and_thumb() {
+        let Some((program, _, _)) = loaded("arm_thumb_function", &[], [0; 8]) else { return };
+        let names: Vec<(String, i64)> = symbol_names(program.as_ref());
+        // the symbol is at the even address ...
+        assert!(names.contains(&("thumb_fn".to_string(), (BASE + 0x10) as i64)), "{names:?}");
+        assert!(!names.iter().any(|(_, a)| *a == (BASE + 0x11) as i64), "{names:?}");
+        // ... which is Thumb, while an even function symbol sets nothing itself
+        assert_eq!(tmode(program.as_ref(), BASE + 0x10), Some(1));
+        assert!(names.contains(&("arm_fn".to_string(), BASE as i64)), "{names:?}");
+    }
+
+    #[test]
+    fn a_thumb_entry_point_is_aligned_and_thumb() {
+        let Some((program, _, log)) = loaded("arm_thumb_entry", &[], [0; 8]) else { return };
+        // e_entry = BASE + 0x31: the entry function is at the even address, in Thumb mode
+        let entries: Vec<i64> =
+            program.get_symbol_table().unwrap().get_external_entry_point_iterator().map(|a| a.offset()).collect();
+        assert!(entries.contains(&((BASE + 0x30) as i64)), "{entries:?}\n{log}");
+        assert!(!entries.contains(&((BASE + 0x31) as i64)), "{entries:?}");
+        assert_eq!(tmode(program.as_ref(), BASE + 0x30), Some(1));
+    }
+
+    #[test]
+    fn rel_relocations_extract_their_addend_from_the_slot() {
+        let entries = [
+            (0, R_ARM_JUMP_SLOT, 1),
+            (4, R_ARM_GLOB_DAT, 1),
+            (8, R_ARM_RELATIVE, 0),
+            (12, R_ARM_ABS32, 1),
+            (16, R_ARM_REL32, 1),
+        ];
+        let initial = [0, 0x10, 0x1234, 4, 0x20, 0, 0, 0];
+        let Some((program, external, log)) = loaded("arm_rel_relocations", &entries, initial) else { return };
+        let external = external as u32;
+        // JUMP_SLOT: S (the slot is not read); GLOB_DAT: S + A; RELATIVE: image base adjustment
+        // + A (the image is at its preferred base); ABS32: S + A; REL32: S + A - P
+        assert_eq!(word(program.as_ref(), 0), external, "{log}");
+        assert_eq!(word(program.as_ref(), 4), external + 0x10);
+        assert_eq!(word(program.as_ref(), 8), 0x1234);
+        assert_eq!(word(program.as_ref(), 12), external + 4);
+        assert_eq!(word(program.as_ref(), 16), (external + 0x20).wrapping_sub((GOT + 16) as u32));
+        // slots without a relocation are untouched
+        assert_eq!(word(program.as_ref(), 20), 0);
+    }
+
+    #[test]
+    fn object_file_relocations_are_not_applied_and_are_reported() {
+        let entries = [(0, R_ARM_CALL, 1), (4, R_ARM_CALL, 1)];
+        let Some((program, _, log)) = loaded("arm_object_relocations", &entries, [0x5555_5555; 8]) else { return };
+        assert_eq!(word(program.as_ref(), 0), 0x5555_5555);
+        let text = log.to_string();
+        assert!(text.contains("ARM relocation type 28 is not applied by this loader yet (2 relocations)"), "{text}");
+    }
+}
+
+/// `checkPrimary` / `SetLabelPrimaryCmd` when several function symbols share an address: a later
+/// symbol that starts with a letter takes over the function symbol (the function is renamed and
+/// the old name stays a label), one that does not never does.
+mod same_address_function_symbols {
+    use super::*;
+    use crate::format::elf::elf_section_header_constants::{SHT_STRTAB, SHT_SYMTAB};
+    use crate::format::elf::elf_symbol::{STB_LOCAL, STT_FUNC};
+    use crate::format::elf::elf_test_image::StrTab;
+    use crate::program::model::address::Address;
+
+    const BASE: u64 = 0x400000;
+
+    fn image(names: &[&str]) -> Vec<u8> {
+        let mut img = ElfImage::new(true, true);
+        let e = img.enc;
+        let t = img.add_section(".text", 1, (SHF_ALLOC | SHF_EXECINSTR) as u64, BASE + 0x1000, &[0x90; 0x40]);
+        let mut strtab = StrTab::new();
+        let offsets: Vec<u32> = names.iter().map(|n| strtab.add(n)).collect();
+        let strtab_idx = img.add_section(".strtab", SHT_STRTAB, 0, 0, &strtab.bytes());
+        let mut syms = e.sym(0, 0, 0, 0, 0, 0);
+        for off in offsets {
+            syms.extend(e.sym(off, BASE + 0x1010, 8, (STB_LOCAL << 4) | STT_FUNC, 0, t as u16));
+        }
+        let symtab = img.add_section(".symtab", SHT_SYMTAB, 0, 0, &syms);
+        img.section_mut(symtab).sh_link = strtab_idx;
+        img.section_mut(symtab).sh_info = 1;
+        img.section_mut(symtab).sh_entsize = e.sym_size();
+        let t_off = img.section_mut(t).sh_offset;
+        img.add_segment(1, PF_R | PF_X, t_off, BASE + 0x1000, 0x40, 0x40);
+        img.build()
+    }
+
+    /// The name of the function at `BASE + 0x1010`, and every symbol there as `(name, primary)`.
+    fn loaded(names: &[&str]) -> (String, Vec<(String, bool)>) {
+        let (program, _) = load(image(names), 8, &image_base_option("401000"));
+        let db = program.as_program_db().unwrap();
+        let entry = Address::new(program.get_image_base().unwrap().space().clone(), (BASE + 0x1010) as i64);
+        let name = {
+            let functions = db.get_function_store();
+            let functions = functions.read().unwrap();
+            let externals = db.get_external_store();
+            let externals = externals.read().unwrap();
+            let symbols = db.get_symbol_table();
+            let symbols = symbols.read().unwrap();
+            let f = functions.function_at(&entry).expect("a function at the symbols' address");
+            functions.function_name(f.id(), &symbols, &externals).unwrap()
+        };
+        let table = program.get_symbol_table().unwrap();
+        let mut symbols: Vec<(String, bool)> =
+            table.get_symbols(&entry).unwrap().iter().map(|s| (s.get_name().to_string(), s.is_primary())).collect();
+        symbols.sort();
+        (name, symbols)
+    }
+
+    #[test]
+    fn the_last_symbol_that_starts_with_a_letter_names_the_function() {
+        let (name, symbols) = loaded(&["alpha", "beta", "gamma"]);
+        assert_eq!(name, "gamma");
+        // the function symbol is the only primary one; the earlier names stay labels
+        assert_eq!(
+            symbols,
+            vec![("alpha".to_string(), false), ("beta".to_string(), false), ("gamma".to_string(), true)]
+        );
+    }
+
+    #[test]
+    fn a_symbol_that_starts_with_a_non_letter_does_not_take_the_name_over() {
+        let (name, symbols) = loaded(&["alpha", "_beta", ".gamma"]);
+        assert_eq!(name, "alpha");
+        assert_eq!(
+            symbols,
+            vec![(".gamma".to_string(), false), ("_beta".to_string(), false), ("alpha".to_string(), true)]
+        );
+    }
+
+    #[test]
+    fn a_non_letter_symbol_named_first_gives_way_to_a_letter_one() {
+        let (name, _) = loaded(&["_alpha", "beta"]);
+        assert_eq!(name, "beta");
+    }
+}

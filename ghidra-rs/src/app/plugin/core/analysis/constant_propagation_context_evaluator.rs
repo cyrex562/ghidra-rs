@@ -30,7 +30,11 @@
 //!   serve that path. The `createDataFromPointers` option is kept and settable.
 //! * Java's `evaluateReference` reaches the program through the instruction; this evaluator holds
 //!   the program it was made for.
+//!
+//! The ARM subclass (`ArmAnalyzer.flowConstants`) is [`ProcessorChecks::Arm`]; its overrides live
+//! in the `arm` module.
 
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use crate::app::cmd::disassemble::disassemble_command::DisassembleCommand;
@@ -57,6 +61,8 @@ pub enum ProcessorChecks {
     /// memory address get a data reference, and flows to addresses outside memory are refused
     /// unless external.
     X86,
+    /// The evaluator `ArmAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_arm`]).
+    Arm,
 }
 
 /// The evaluator [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
@@ -80,6 +86,8 @@ pub struct ConstantPropagationContextEvaluator<'m> {
     /// From the end of memory.
     max_speculative_offset: i64,
     checks: ProcessorChecks,
+    /// The `ARM` analyzer's registers and propagator flag, for [`ProcessorChecks::Arm`].
+    arm: Option<arm::ArmState>,
 }
 
 impl<'m> ConstantPropagationContextEvaluator<'m> {
@@ -97,6 +105,7 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             min_speculative_offset: 1024,
             max_speculative_offset: 256,
             checks: ProcessorChecks::Generic,
+            arm: None,
         }
     }
 
@@ -126,6 +135,16 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
     /// The processor-specific checks to add (see [`ProcessorChecks`]).
     pub fn with_checks(mut self, checks: ProcessorChecks) -> Self {
         self.checks = checks;
+        self
+    }
+
+    /// The evaluator `ArmAnalyzer.flowConstants` builds: the ARM overrides of `evaluateContext`,
+    /// `evaluateReference`, `evaluateDestination` and `evaluateReturn`. `encountered_branch` is
+    /// the running propagator's
+    /// [`encountered_branch_handle`](crate::program::util::symbolic_propogator::SymbolicPropogator::encountered_branch_handle).
+    pub fn with_arm(mut self, encountered_branch: Arc<AtomicBool>) -> Self {
+        self.arm = Some(arm::ArmState::new(&self.program, encountered_branch));
+        self.checks = ProcessorChecks::Arm;
         self
     }
 
@@ -381,15 +400,17 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
     }
 
     fn evaluate_context(&mut self, context: &mut VarnodeContext, instr: &dyn Instruction) -> bool {
-        if self.checks == ProcessorChecks::X86 {
-            self.x86_evaluate_context(context, instr);
+        match self.checks {
+            ProcessorChecks::X86 => self.x86_evaluate_context(context, instr),
+            ProcessorChecks::Arm => return self.arm_evaluate_context(context, instr),
+            ProcessorChecks::Generic => {}
         }
         false
     }
 
     fn evaluate_reference(
         &mut self,
-        _context: &mut VarnodeContext,
+        context: &mut VarnodeContext,
         instr: &dyn Instruction,
         pcodeop: i32,
         address: &Address,
@@ -397,6 +418,11 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         _data_type: Option<&dyn DataType>,
         ref_type: RefType,
     ) -> bool {
+        if self.checks == ProcessorChecks::Arm {
+            if let Some(decided) = self.arm_evaluate_reference(context, instr, pcodeop, address, size, ref_type) {
+                return decided;
+            }
+        }
         if self.checks == ProcessorChecks::X86 {
             // don't allow flow references to locations not in memory if the location is not external.
             let in_memory = {
@@ -427,6 +453,10 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
     /// Adds instructions to the destination set for unknown computed branches: a jump with no
     /// reference (or only a data reference) is a potential switch.
     fn evaluate_destination(&mut self, _context: &mut VarnodeContext, instruction: &dyn Instruction) -> bool {
+        if self.checks == ProcessorChecks::Arm {
+            self.arm_evaluate_destination(instruction);
+            return false;
+        }
         if !instruction.get_flow_type().is_jump() {
             return false;
         }
@@ -438,7 +468,10 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         false
     }
 
-    fn evaluate_return(&mut self, _ret_vn: &Varnode, _context: &mut VarnodeContext, _instruction: &dyn Instruction) -> bool {
+    fn evaluate_return(&mut self, ret_vn: &Varnode, context: &mut VarnodeContext, instruction: &dyn Instruction) -> bool {
+        if self.checks == ProcessorChecks::Arm {
+            self.arm_evaluate_return(ret_vn, context, instruction);
+        }
         false
     }
 
@@ -460,6 +493,8 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         self.trust_memory_write
     }
 }
+
+mod arm;
 
 #[cfg(test)]
 mod tests;

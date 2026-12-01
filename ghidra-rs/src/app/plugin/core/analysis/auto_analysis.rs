@@ -7,6 +7,7 @@ use crate::app::analyzers::{
 };
 use crate::app::plugin::core::analysis::aarch64_plt_thunk_analyzer::AArch64PltThunkAnalyzer;
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
+use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
 use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
@@ -44,6 +45,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(GccExceptionAnalyzer::new()),
         Box::new(ConstantPropagationAnalyzer::new()),
         Box::new(X86Analyzer::new()),
+        Box::new(ArmAnalyzer::new()),
         Box::new(FunctionStartPreFuncAnalyzer::new()),
         Box::new(FunctionStartAnalyzer::new()),
         Box::new(FunctionStartFuncAnalyzer::new()),
@@ -262,6 +264,7 @@ mod tests {
                 ("GCC Exception Handlers".to_string(), listed[10].1),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
+                ("ARM Constant Reference Analyzer".to_string(), 596),
                 ("Function Start Pre Search".to_string(), 199),
                 ("Function Start Search".to_string(), 402),
                 ("Function Start Search".to_string(), 498),
@@ -276,7 +279,7 @@ mod tests {
         let mut db = ProgramDB::new("toy".into(), decode_tests::language()).unwrap();
         // no executable format and no .eh_frame: the known-no-return and GCC analyzers decline, as
         // does the AArch64 PLT thunk analyzer on a processor that is not AARCH64;
-        // the x86 constant analyzer declines a toy program, the generic constant propagation
+        // the x86 and ARM constant analyzers decline a toy program, the generic constant propagation
         // analyzer runs on a processor no specific analyzer claimed
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
         assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 2);
