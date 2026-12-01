@@ -4,7 +4,9 @@
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
+use crate::app::plugin::core::analysis::constant_propagation_analyzer::ConstantPropagationAnalyzer;
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
+use crate::app::plugin::core::analysis::x86_analyzer::X86Analyzer;
 use crate::app::plugin::core::disassembler::entry_point_analyzer::EntryPointAnalyzer;
 use crate::app::plugin::core::function::create_thunk_analyzer::CreateThunkAnalyzer;
 use crate::app::plugin::core::function::external_entry_function_analyzer::ExternalEntryFunctionAnalyzer;
@@ -29,6 +31,8 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ExternalEntryFunctionAnalyzer::new()),
         Box::new(FunctionAnalyzer::new()),
         Box::new(GccExceptionAnalyzer::new()),
+        Box::new(ConstantPropagationAnalyzer::new()),
+        Box::new(X86Analyzer::new()),
     ]
 }
 
@@ -234,14 +238,18 @@ mod tests {
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
                 ("GCC Exception Handlers".to_string(), listed[8].1),
+                ("Basic Constant Reference Analyzer".to_string(), 596),
+                ("x86 Constant Reference Analyzer".to_string(), 596),
             ]
         );
 
         let mut db = ProgramDB::new("toy".into(), decode_tests::language()).unwrap();
-        // no executable format and no .eh_frame: the known-no-return and GCC analyzers decline
+        // no executable format and no .eh_frame: the known-no-return and GCC analyzers decline;
+        // the x86 constant analyzer declines a toy program, the generic constant propagation
+        // analyzer runs on a processor no specific analyzer claimed
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
         assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 2);
-        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 4);
+        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 5);
     }
 
     /// An ELF-like program: `_start` (an external entry) calls a thunk and then `exit`, which
@@ -298,7 +306,8 @@ mod tests {
                 "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",
                 "Shared Return Calls",
-                "Subroutine References"
+                "Subroutine References",
+                "x86 Constant Reference Analyzer"
             ]
         );
     }

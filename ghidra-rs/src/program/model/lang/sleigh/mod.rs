@@ -208,6 +208,13 @@ impl fmt::Display for SleighLanguage {
 }
 
 impl SleighLanguage {
+    /// The name of this language's processor (`getProcessor().toString()`), or `None` when the
+    /// language was decoded without a description, where
+    /// [`Language::get_processor`] would panic.
+    pub fn processor_name(&self) -> Option<String> {
+        self.description.as_ref().map(|d| d.get_processor().name())
+    }
+
     pub fn get_id(&self) -> &str {
         &self._id
     }

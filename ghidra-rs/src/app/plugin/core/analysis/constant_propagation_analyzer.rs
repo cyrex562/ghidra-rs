@@ -1,0 +1,682 @@
+//! Port of `ghidra.app.plugin.core.analysis.ConstantPropagationAnalyzer`.
+//!
+//! Flows constants through every function (and every stretch of code that is not in one) and lets
+//! the propagator lay references down for the computed addresses it finds: the constant a
+//! `mov rax,[rip+got]; call rax` loads, the pointer passed to a call, a pointer stored to memory.
+//!
+//! # Rust shape
+//!
+//! Java's class is the generic ("Basic") analyzer and the base of one subclass per processor
+//! (`X86Analyzer`, `ArmAnalyzer`, ...) which override `canAnalyze` and `flowConstants` and register
+//! themselves with `claimProcessor` so the generic analyzer steps aside for their processor. Here
+//! the analyzer holds a [`ProcessorFlavor`] naming the processor it is for; the processor-specific
+//! `flowConstants` is chosen from it, and the subclass types
+//! ([`X86Analyzer`](crate::app::plugin::core::analysis::x86_analyzer::X86Analyzer)) wrap it.
+//!
+//! # Differences from Java
+//!
+//! * **Single-threaded.** Java runs the per-function flows on up to `Max Threads` worker threads
+//!   (default 2); the flows here run one after another in address order. The `Max Threads` option
+//!   is registered and read, and has no further effect.
+//! * **`canAnalyze` and the options.** Java's `canAnalyze` also stores program-dependent option
+//!   defaults in the analyzer's fields. `canAnalyze` takes `&self` here, so those defaults are
+//!   worked out by [`ProgramDefaults`] when the options are registered, and applied by
+//!   `optionsChanged` or, if that was never called, at the start of `added`.
+//! * The default address space is never a `SegmentedAddressSpace` in this crate's address model,
+//!   so "Function parameter/return Pointer analysis" defaults to on.
+//! * `markDataAsConstant` is not ported: it sets a mutability setting on a `Data`, and defined
+//!   data here carries no settings. `runAddressAnalysis` (an unused parallel variant of
+//!   `analyzeLocation` over a set of locations) is not ported either.
+
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
+
+use crate::app::plugin::core::analysis::constant_propagation_context_evaluator::{
+    ConstantPropagationContextEvaluator, ProcessorChecks,
+};
+use crate::app::services::abstract_analyzer::{AbstractAnalyzer, AbstractAnalyzerBase};
+use crate::app::services::analysis_priority::AnalysisPriority;
+use crate::app::services::analyzer_type::AnalyzerType;
+use crate::app::util::importer::message_log::MessageLog;
+use crate::framework::options::Options;
+use crate::program::database::program_db::ProgramDB;
+use crate::program::model::address::{Address, AddressSet, AddressSetView};
+use crate::program::model::data::undefined::get_undefined_data_type;
+use crate::program::model::lang::Language;
+use crate::program::model::listing::Program;
+use crate::program::model::mem::Memory;
+use crate::program::model::symbol::Reference;
+use crate::program::util::symbolic_propogator::SymbolicPropogator;
+use crate::util::exception::CancelledException;
+use crate::util::task::TaskMonitor;
+
+/// The processors a more specific analyzer has claimed (`handledProcessors`).
+fn handled_processors() -> &'static Mutex<HashSet<String>> {
+    static HANDLED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    HANDLED.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// `claimProcessor`: registers a more specific analyzer, so the generic analyzer does not also
+/// run on programs of that processor.
+pub fn claim_processor(processor_name: &str) {
+    handled_processors().lock().unwrap_or_else(|p| p.into_inner()).insert(processor_name.to_string());
+}
+
+/// `isClaimedProcessor`.
+pub fn is_claimed_processor(processor_name: &str) -> bool {
+    handled_processors().lock().unwrap_or_else(|p| p.into_inner()).contains(processor_name)
+}
+
+/// Which processor-specific behavior an analyzer has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProcessorFlavor {
+    /// The generic analyzer, named `Basic`.
+    Basic,
+    /// `X86Analyzer`.
+    X86,
+}
+
+impl ProcessorFlavor {
+    /// The processor name the analyzer claims (`"Basic"` for the generic analyzer).
+    pub fn processor_name(self) -> &'static str {
+        match self {
+            ProcessorFlavor::Basic => "Basic",
+            ProcessorFlavor::X86 => "x86",
+        }
+    }
+
+    fn checks(self) -> ProcessorChecks {
+        match self {
+            ProcessorFlavor::Basic => ProcessorChecks::Generic,
+            ProcessorFlavor::X86 => ProcessorChecks::X86,
+        }
+    }
+}
+
+/// The option values `canAnalyze` derives from the program being analyzed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProgramDefaults {
+    /// `checkPointerParamRefsOption`: for a small address space or a Harvard architecture, only
+    /// trust a parameter whose data type is a known pointer.
+    pub check_pointer_param_refs: bool,
+    /// `checkStoredRefsOption`.
+    pub check_stored_refs: bool,
+    /// `minSpeculativeRefAddress`: sixteen times the default space's size in bits.
+    pub min_speculative_ref_address: i64,
+    /// `maxSpeculativeRefAddress`: eight times the default space's size in bits.
+    pub max_speculative_ref_address: i64,
+    /// `checkParamRefsOption`: off for a segmented default space.
+    pub check_param_refs: bool,
+}
+
+impl ProgramDefaults {
+    /// The defaults for `program` (the body of Java's `canAnalyze` before its processor test).
+    pub fn of(program: &ProgramDB) -> ProgramDefaults {
+        let language = program.get_language();
+        // don't look for constant passing in things that have a small address space, or is
+        // segmented unless there is a good data type at the location
+        let is_harvard = language.get_default_space().space_id() != language.get_default_data_space().space_id();
+        let pointer_size = Program::get_default_pointer_size(program);
+        let size = i64::from(language.get_default_space().size());
+        ProgramDefaults {
+            check_pointer_param_refs: pointer_size <= 2 || is_harvard,
+            check_stored_refs: pointer_size > 2 && !is_harvard,
+            min_speculative_ref_address: size * 16,
+            max_speculative_ref_address: size * 8,
+            check_param_refs: true,
+        }
+    }
+}
+
+/// The constant propagation analyzer.
+///
+/// Port of `ConstantPropagationAnalyzer` (with the flavors of its processor subclasses).
+pub struct ConstantPropagationAnalyzer {
+    base: AbstractAnalyzerBase,
+    flavor: ProcessorFlavor,
+    check_param_refs_option: bool,
+    check_pointer_param_refs_option: bool,
+    check_stored_refs_option: bool,
+    trust_write_mem_option: bool,
+    create_complex_data_from_pointers: bool,
+    max_thread_count: i32,
+    min_store_load_ref_address: i64,
+    min_speculative_ref_address: i64,
+    max_speculative_ref_address: i64,
+    /// Whether the program-dependent defaults have been applied to the option fields.
+    program_defaults_applied: bool,
+}
+
+impl ConstantPropagationAnalyzer {
+    const NAME: &'static str = " Constant Reference Analyzer";
+    const DESCRIPTION: &'static str =
+        " Constant Propagation Analyzer for constant references computed with multiple instructions.";
+
+    /// `OPTION_NAME`.
+    pub const OPTION_NAME: &'static str = "Function parameter/return Pointer analysis";
+    const OPTION_DESCRIPTION: &'static str =
+        "Turn on to check if values passed as parameters or returned could be pointer references";
+    /// `POINTER_PARAM_OPTION_NAME`.
+    pub const POINTER_PARAM_OPTION_NAME: &'static str = "Require pointer param data type";
+    const POINTER_PARAM_OPTION_DESCRIPTION: &'static str =
+        "Turn on to require values passed as parameters or returned to be a known pointer data type";
+    /// `STORED_OPTION_NAME`.
+    pub const STORED_OPTION_NAME: &'static str = "Stored Value Pointer analysis";
+    const STORED_OPTION_DESCRIPTION: &'static str =
+        "Turn on to check if values stored into memory or the stack could be pointer references";
+    /// `TRUST_WRITEMEM_OPTION_NAME`.
+    pub const TRUST_WRITEMEM_OPTION_NAME: &'static str = "Trust values read from writable memory";
+    const TRUST_WRITEMEM_OPTION_DESCRIPTION: &'static str = "Turn on to trust values read from writable memory";
+    /// `MAX_THREAD_COUNT_OPTION_NAME`.
+    pub const MAX_THREAD_COUNT_OPTION_NAME: &'static str = "Max Threads";
+    const MAX_THREAD_COUNT_OPTION_DESCRIPTION: &'static str =
+        "Maximum threads for constant propagation.  Too many threads causes thrashing in DB.";
+    /// `MIN_KNOWN_REFADDRESS_OPTION_NAME`.
+    pub const MIN_KNOWN_REFADDRESS_OPTION_NAME: &'static str = "Min absolute reference";
+    const MIN_KNOWN_REFADDRESS_OPTION_DESCRIPTION: &'static str =
+        "Minimum address for calcuated constant store/load references";
+    /// `MIN_SPECULATIVE_REFADDRESS_OPTION_NAME`.
+    pub const MIN_SPECULATIVE_REFADDRESS_OPTION_NAME: &'static str = "Speculative reference min";
+    const MIN_SPECULATIVE_REFADDRESS_OPTION_DESCRIPTION: &'static str =
+        "Minimum speculative reference address for offsets and parameters";
+    /// `MAX_SPECULATIVE_REFADDRESS_OPTION_NAME`.
+    pub const MAX_SPECULATIVE_REFADDRESS_OPTION_NAME: &'static str = "Speculative reference max";
+    const MAX_SPECULATIVE_REFADDRESS_OPTION_DESCRIPTION: &'static str =
+        "Prototype - Maxmimum speculative reference address offset from the end of memory for offsets and parameters";
+    /// `CREATE_COMPLEX_DATA_FROM_POINTERS_OPTION_NAME`.
+    pub const CREATE_COMPLEX_DATA_FROM_POINTERS_OPTION_NAME: &'static str = "Create Data from pointer";
+    const CREATE_COMPLEX_DATA_FROM_POINTERS_OPTION_DESCRIPTION: &'static str =
+        "Create complex data types from pointers if the data type is known, currently from function parameters.";
+
+    /// `NOTIFICATION_INTERVAL`.
+    const NOTIFICATION_INTERVAL: i64 = 100;
+
+    /// `ConstantPropagationAnalyzer()`: the generic analyzer.
+    pub fn new() -> Self {
+        Self::for_flavor(ProcessorFlavor::Basic)
+    }
+
+    /// `ConstantPropagationAnalyzer(String processorName)` for the processors with a flavor:
+    /// claims the processor, named `"<processor> Constant Reference Analyzer"`, an instruction
+    /// analyzer that runs just before reference analysis (`REFERENCE_ANALYSIS.before()` four
+    /// times), enabled by default.
+    pub fn for_flavor(flavor: ProcessorFlavor) -> Self {
+        let processor_name = flavor.processor_name();
+        claim_processor(processor_name);
+        let mut base = AbstractAnalyzerBase::new(
+            format!("{processor_name}{}", Self::NAME),
+            format!("{processor_name}{}", Self::DESCRIPTION),
+            AnalyzerType::InstructionAnalyzer,
+        );
+        base.set_priority(AnalysisPriority::reference_analysis().before().before().before().before());
+        // always enabled, will be disabled if another analyzer has claimed/registered for a real
+        // processor in the canAnalyze() function.
+        base.set_default_enablement(true);
+        ConstantPropagationAnalyzer {
+            base,
+            flavor,
+            check_param_refs_option: true,
+            check_pointer_param_refs_option: false,
+            check_stored_refs_option: true,
+            trust_write_mem_option: true,
+            create_complex_data_from_pointers: false,
+            max_thread_count: 2,
+            min_store_load_ref_address: 4,
+            min_speculative_ref_address: 1024,
+            max_speculative_ref_address: 256,
+            program_defaults_applied: false,
+        }
+    }
+
+    /// The processor flavor.
+    pub fn flavor(&self) -> ProcessorFlavor {
+        self.flavor
+    }
+
+    fn apply_program_defaults(&mut self, defaults: ProgramDefaults) {
+        self.check_pointer_param_refs_option = defaults.check_pointer_param_refs;
+        self.check_stored_refs_option = defaults.check_stored_refs;
+        self.min_speculative_ref_address = defaults.min_speculative_ref_address;
+        self.max_speculative_ref_address = defaults.max_speculative_ref_address;
+        self.check_param_refs_option = defaults.check_param_refs;
+        self.program_defaults_applied = true;
+    }
+
+    /// `removeUninitializedBlocks`: uninitialized memory can't have instructions with no bytes.
+    /// (Byte-mapped blocks are uninitialized too, but are kept.)
+    pub fn remove_uninitialized_blocks(&self, program: &ProgramDB, set: &mut AddressSet) {
+        let memory = program.get_memory();
+        let memory = memory.read().unwrap_or_else(|p| p.into_inner());
+        for handle in memory.get_block_handles() {
+            let block = handle.read().unwrap_or_else(|p| p.into_inner());
+            if block.is_initialized() || block.get_type().is_mapped() {
+                continue;
+            }
+            set.delete_range(&block.get_start(), &block.get_end());
+        }
+    }
+
+    /// `findLocationsRemoveFunctionBodies`: the entry point of each function overlapping `set`
+    /// goes to `locations` and its body leaves `set`; so do the addresses in `set` that are the
+    /// destination of a call, and the start of each range left.
+    ///
+    /// # Errors
+    /// [`CancelledException`] when the monitor is cancelled.
+    pub fn find_locations_remove_function_bodies(
+        &self,
+        program: &ProgramDB,
+        set: &mut AddressSet,
+        locations: &mut Vec<Address>,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<(), CancelledException> {
+        monitor.set_message("Finding function locations...");
+        let total = set.num_addresses() as i64;
+        monitor.initialize(total);
+
+        // iterate over functions in program: add each defined function start to the list, and
+        // remove the bodies from the given set of addresses
+        let mut in_body_set = AddressSet::new();
+        {
+            let functions = program.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            for id in functions.functions_overlapping(&*set) {
+                monitor.check_cancelled()?;
+                if let Some(function) = functions.function(id) {
+                    locations.push(function.entry().clone());
+                    in_body_set.add_set(function.body());
+                }
+            }
+        }
+        monitor.set_progress(total - in_body_set.num_addresses() as i64);
+        set.delete_set(&in_body_set);
+
+        // set now has stuff in it that isn't in a recorded function body
+        let mut out_of_body_set = AddressSet::new();
+        {
+            let references = program.get_reference_store();
+            let references = references.read().unwrap_or_else(|p| p.into_inner());
+            for range in set.address_ranges() {
+                for address in references.destination_addresses(range.min_address(), range.max_address()) {
+                    monitor.check_cancelled()?;
+                    if references.references_to(address).iter().any(|reference| reference.reference_type().is_call()) {
+                        locations.push(address.clone());
+                        out_of_body_set.add_address(address);
+                        // could subtract all local non-call flows from the set, but might be
+                        // extra work...
+                    }
+                }
+            }
+        }
+        monitor.increment_progress(out_of_body_set.num_addresses() as i64);
+        set.delete_set(&out_of_body_set);
+
+        // now iterate over individual address ranges, and use first address as a start
+        let mut out_of_body_set = AddressSet::new();
+        for range in set.address_ranges() {
+            monitor.check_cancelled()?;
+            locations.push(range.min_address().clone());
+            out_of_body_set.add_address(range.min_address());
+        }
+        monitor.increment_progress(out_of_body_set.num_addresses() as i64);
+        set.delete_set(&out_of_body_set);
+        Ok(())
+    }
+
+    /// `analyzeSet`: analyze all addresses in `todo_set`, the addresses that are not in
+    /// functions, starting at the instruction at or after the lowest address each time.
+    ///
+    /// # Errors
+    /// [`CancelledException`] when the monitor is cancelled.
+    pub fn analyze_set(
+        &self,
+        program: &dyn Program,
+        todo_set: &mut AddressSet,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<(), CancelledException> {
+        let Some(db) = program.as_program_db() else { return Ok(()) };
+        let total_num_addresses = todo_set.num_addresses() as i64;
+        monitor.initialize(total_num_addresses);
+
+        // iterate over all new instructions, evaluating each operand
+        let mut count: i64 = 0;
+        while let Some(min) = todo_set.min_address() {
+            monitor.check_cancelled()?;
+            if count % Self::NOTIFICATION_INTERVAL == 0 {
+                monitor.set_progress(total_num_addresses - todo_set.num_addresses() as i64);
+            }
+            count += 1;
+
+            // find the next instruction starting at the minimum addr in the set
+            let (instruction_at, instruction_after) = {
+                let listing = db.get_listing_store();
+                let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+                let at = listing.instruction_at(&min).map(|id| listing.record(id).address().clone());
+                let after = listing.instruction_after(&min).map(|id| listing.record(id).address().clone());
+                (at, after)
+            };
+            let start = match instruction_at {
+                Some(start) => start,
+                None => {
+                    // no instr at min address, find the next after
+                    let Some(next) = instruction_after else { break }; // no more to do
+                    // the instruction after could land outside the set, but that will only
+                    // happen once, then the search will start again inside the set
+                    if !todo_set.contains(&next) {
+                        todo_set.delete_from_min(&next);
+                        continue;
+                    }
+                    next
+                }
+            };
+
+            let result_set = self.analyze_location(program, &start, Some(&*todo_set), monitor)?;
+            // if the first instruction found in todoSet was past the beginning of the todoSet,
+            // there will be no instructions before start
+            if Some(&start) != todo_set.min_address().as_ref() {
+                // delete all addresses up to the start from the todo set
+                todo_set.delete_from_min(&start);
+            }
+            // now get rid of all the instructions that were analyzed
+            todo_set.delete_set(&result_set);
+
+            // make sure todoSet removes start address if no results
+            if result_set.is_empty() {
+                todo_set.delete_range(&start, &start);
+            }
+        }
+        Ok(())
+    }
+
+    /// `flowConstants`: actually use the evaluator to flow the constants from `flow_start`,
+    /// restricted to `flow_set`. Returns the instructions that were followed.
+    ///
+    /// # Errors
+    /// [`CancelledException`] when the monitor is cancelled.
+    pub fn flow_constants(
+        &self,
+        program: &std::sync::Arc<ProgramDB>,
+        flow_start: &Address,
+        flow_set: Option<&dyn AddressSetView>,
+        sym_eval: &mut SymbolicPropogator,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<AddressSet, CancelledException> {
+        let mut eval = ConstantPropagationContextEvaluator::new(program.clone(), monitor)
+            .with_checks(self.flavor.checks())
+            .set_trust_writable_memory(self.trust_write_mem_option)
+            .set_min_speculative_offset(self.min_speculative_ref_address)
+            .set_max_speculative_offset(self.max_speculative_ref_address)
+            .set_min_store_load_offset(self.min_store_load_ref_address)
+            .set_create_complex_data_from_pointers(self.create_complex_data_from_pointers);
+        sym_eval.flow_constants(flow_start, flow_set, &mut eval, true, monitor)
+    }
+
+    /// `createData`: undefined data of `size` bytes at `address`, unless something is already
+    /// there that is more than that.
+    pub fn create_data(&self, program: &ProgramDB, address: &Address, size: i32) {
+        if !(1..=8).contains(&size) {
+            return;
+        }
+        let listing = program.get_listing_store();
+        let mut listing = listing.write().unwrap_or_else(|p| p.into_inner());
+        if !listing.is_undefined(address, address) {
+            let Some(data) = listing.defined_data_at(address) else { return };
+            if !(data.data_type().is_default_data_type() || data.data_type().is_undefined_type()) {
+                return;
+            }
+            if data.length() as i32 >= size {
+                return;
+            }
+            listing.clear_code_units(address, address);
+        }
+        let memory = program.get_memory();
+        let memory = memory.read().unwrap_or_else(|p| p.into_inner());
+        // don't care if it fails; we tried
+        let _ = listing.create_data(&*memory, address.clone(), get_undefined_data_type(size), -1);
+    }
+}
+
+impl Default for ConstantPropagationAnalyzer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AbstractAnalyzer for ConstantPropagationAnalyzer {
+    fn base(&self) -> &AbstractAnalyzerBase {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut AbstractAnalyzerBase {
+        &mut self.base
+    }
+
+    /// `canAnalyze`: the generic analyzer runs on every processor no specific analyzer claimed;
+    /// a specific one on its own processor.
+    fn can_analyze(&self, program: &dyn Program) -> bool {
+        let Some(db) = program.as_program_db() else { return false };
+        // a language decoded without a description has no processor to have been claimed
+        let processor = db.get_language().processor_name();
+        match (self.flavor, processor) {
+            (ProcessorFlavor::Basic, processor) => !processor.is_some_and(|name| is_claimed_processor(&name)),
+            (other, processor) => processor.is_some_and(|name| name == other.processor_name()),
+        }
+    }
+
+    fn register_options(&self, options: &mut dyn Options, program: &dyn Program) {
+        // the values canAnalyze would have left in the fields
+        let mut fields = self.snapshot();
+        if !self.program_defaults_applied {
+            if let Some(db) = program.as_program_db() {
+                fields.apply(ProgramDefaults::of(db));
+            }
+        }
+        options.register_option(Self::OPTION_NAME, Box::new(fields.check_param_refs), None, Self::OPTION_DESCRIPTION);
+        options.register_option(
+            Self::STORED_OPTION_NAME,
+            Box::new(fields.check_stored_refs),
+            None,
+            Self::STORED_OPTION_DESCRIPTION,
+        );
+        options.register_option(
+            Self::TRUST_WRITEMEM_OPTION_NAME,
+            Box::new(self.trust_write_mem_option),
+            None,
+            Self::TRUST_WRITEMEM_OPTION_DESCRIPTION,
+        );
+        options.register_option(
+            Self::CREATE_COMPLEX_DATA_FROM_POINTERS_OPTION_NAME,
+            Box::new(self.create_complex_data_from_pointers),
+            None,
+            Self::CREATE_COMPLEX_DATA_FROM_POINTERS_OPTION_DESCRIPTION,
+        );
+        options.register_option(
+            Self::POINTER_PARAM_OPTION_NAME,
+            Box::new(fields.check_pointer_param_refs),
+            None,
+            Self::POINTER_PARAM_OPTION_DESCRIPTION,
+        );
+        options.register_option(
+            Self::MAX_THREAD_COUNT_OPTION_NAME,
+            Box::new(self.max_thread_count),
+            None,
+            Self::MAX_THREAD_COUNT_OPTION_DESCRIPTION,
+        );
+        options.register_option(
+            Self::MIN_KNOWN_REFADDRESS_OPTION_NAME,
+            Box::new(self.min_store_load_ref_address),
+            None,
+            Self::MIN_KNOWN_REFADDRESS_OPTION_DESCRIPTION,
+        );
+        options.register_option(
+            Self::MIN_SPECULATIVE_REFADDRESS_OPTION_NAME,
+            Box::new(fields.min_speculative_ref_address),
+            None,
+            Self::MIN_SPECULATIVE_REFADDRESS_OPTION_DESCRIPTION,
+        );
+        options.register_option(
+            Self::MAX_SPECULATIVE_REFADDRESS_OPTION_NAME,
+            Box::new(fields.max_speculative_ref_address),
+            None,
+            Self::MAX_SPECULATIVE_REFADDRESS_OPTION_DESCRIPTION,
+        );
+    }
+
+    fn options_changed(&mut self, options: &dyn Options, program: &dyn Program) {
+        if !self.program_defaults_applied {
+            if let Some(db) = program.as_program_db() {
+                self.apply_program_defaults(ProgramDefaults::of(db));
+            }
+        }
+        self.check_param_refs_option = options.get_boolean(Self::OPTION_NAME, self.check_param_refs_option);
+        self.check_pointer_param_refs_option =
+            options.get_boolean(Self::POINTER_PARAM_OPTION_NAME, self.check_pointer_param_refs_option);
+        self.check_stored_refs_option = options.get_boolean(Self::STORED_OPTION_NAME, self.check_stored_refs_option);
+        self.trust_write_mem_option = options.get_boolean(Self::TRUST_WRITEMEM_OPTION_NAME, self.trust_write_mem_option);
+        self.create_complex_data_from_pointers = options.get_boolean(
+            Self::CREATE_COMPLEX_DATA_FROM_POINTERS_OPTION_NAME,
+            self.create_complex_data_from_pointers,
+        );
+        self.max_thread_count = options.get_int(Self::MAX_THREAD_COUNT_OPTION_NAME, self.max_thread_count);
+        self.min_store_load_ref_address =
+            options.get_long(Self::MIN_KNOWN_REFADDRESS_OPTION_NAME, self.min_store_load_ref_address);
+        self.min_speculative_ref_address =
+            options.get_long(Self::MIN_SPECULATIVE_REFADDRESS_OPTION_NAME, self.min_speculative_ref_address);
+        self.max_speculative_ref_address =
+            options.get_long(Self::MAX_SPECULATIVE_REFADDRESS_OPTION_NAME, self.max_speculative_ref_address);
+    }
+
+    /// `added`: flow constants from every function entry point in `set` (and from the call
+    /// destinations and range starts of the code in `set` that is in no function), then through
+    /// whatever is left.
+    fn added(
+        &mut self,
+        program: &mut dyn Program,
+        set: &dyn AddressSetView,
+        monitor: &dyn TaskMonitor,
+        _log: &mut MessageLog,
+    ) -> Result<bool, CancelledException> {
+        let Some(db) = program.as_program_db() else { return Ok(false) };
+        if !self.program_defaults_applied {
+            self.apply_program_defaults(ProgramDefaults::of(db));
+        }
+
+        let mut unanalyzed_set = AddressSet::from_set(set);
+        self.remove_uninitialized_blocks(db, &mut unanalyzed_set);
+
+        // first split out all the function locations, make those the starts; remove those from
+        // the bodies from the given set of addresses
+        let mut locations = Vec::new();
+        self.find_locations_remove_function_bodies(db, &mut unanalyzed_set, &mut locations, monitor)?;
+        locations.sort();
+        locations.dedup();
+
+        monitor.initialize(locations.len() as i64);
+        if !locations.is_empty() {
+            monitor.set_message(&self.base.get_name().to_string());
+            // runParallelAddressAnalysis, one location at a time
+            let mut analyzed = AddressSet::new();
+            for location in &locations {
+                monitor.check_cancelled()?;
+                if analyzed.contains(location) {
+                    monitor.increment_progress(1);
+                    continue;
+                }
+                let result = self.analyze_location(db, location, None, monitor)?;
+                analyzed.add_set(&result);
+                monitor.increment_progress(1);
+            }
+            // get rid of any reached addresses
+            unanalyzed_set.delete_set(&analyzed);
+        }
+
+        // now slog through the rest single threaded
+        if !unanalyzed_set.is_empty() {
+            self.analyze_set(db, &mut unanalyzed_set, monitor)?;
+        }
+        Ok(true)
+    }
+
+    /// `analyzeLocation`: flow constants from `start` (from the entry point of the function that
+    /// contains it), restricted to the function's body if it has more than one address, else to
+    /// `set`. Returns the addresses actually flowed to.
+    fn analyze_location(
+        &self,
+        program: &dyn Program,
+        start: &Address,
+        set: Option<&AddressSet>,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<AddressSet, CancelledException> {
+        monitor.check_cancelled()?;
+        let Some(db) = program.as_program_db() else { return Ok(AddressSet::new()) };
+
+        // get the function body
+        let has_instruction = {
+            let listing = db.get_listing_store();
+            let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+            listing.instruction_at(start).is_some()
+        };
+        if !has_instruction {
+            return Ok(AddressSet::new());
+        }
+
+        let mut flow_start = start.clone();
+        let mut flow_set: Option<AddressSet> = set.cloned();
+        {
+            let functions = db.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            if let Some(function) = functions.function_containing(start) {
+                // don't override flow set if only one address
+                if function.body().num_addresses() > 1 {
+                    flow_set = Some(function.body().clone());
+                }
+                flow_start = function.entry().clone();
+            }
+        }
+
+        let shared = std::sync::Arc::new(db.shared_handle());
+        let mut sym_eval = SymbolicPropogator::with_options(shared.clone(), false);
+        sym_eval.set_param_ref_check(self.check_param_refs_option);
+        sym_eval.set_param_pointer_ref_check(self.check_pointer_param_refs_option);
+        sym_eval.set_return_ref_check(self.check_param_refs_option);
+        sym_eval.set_stored_ref_check(self.check_stored_refs_option);
+
+        // follow all flows building up context; use context to fill out addresses on certain
+        // instructions
+        self.flow_constants(&shared, &flow_start, flow_set.as_ref().map(|s| s as &dyn AddressSetView), &mut sym_eval, monitor)
+    }
+}
+
+/// The option fields `canAnalyze` and `registerOptions` work on, copied so `registerOptions`
+/// (which takes `&self`) can apply the program's defaults to a copy.
+struct OptionFields {
+    check_param_refs: bool,
+    check_pointer_param_refs: bool,
+    check_stored_refs: bool,
+    min_speculative_ref_address: i64,
+    max_speculative_ref_address: i64,
+}
+
+impl OptionFields {
+    fn apply(&mut self, defaults: ProgramDefaults) {
+        self.check_param_refs = defaults.check_param_refs;
+        self.check_pointer_param_refs = defaults.check_pointer_param_refs;
+        self.check_stored_refs = defaults.check_stored_refs;
+        self.min_speculative_ref_address = defaults.min_speculative_ref_address;
+        self.max_speculative_ref_address = defaults.max_speculative_ref_address;
+    }
+}
+
+impl ConstantPropagationAnalyzer {
+    fn snapshot(&self) -> OptionFields {
+        OptionFields {
+            check_param_refs: self.check_param_refs_option,
+            check_pointer_param_refs: self.check_pointer_param_refs_option,
+            check_stored_refs: self.check_stored_refs_option,
+            min_speculative_ref_address: self.min_speculative_ref_address,
+            max_speculative_ref_address: self.max_speculative_ref_address,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
