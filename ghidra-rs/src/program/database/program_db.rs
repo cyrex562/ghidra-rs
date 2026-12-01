@@ -282,6 +282,54 @@ impl ProgramDB {
         Ok((location, function))
     }
 
+    /// `ExternalLocationDB.createFunction`: the function of the external location `location`,
+    /// created if it has none. Takes the function and external write locks.
+    ///
+    /// # Errors
+    /// [`ExternalError::IllegalArgument`] when the location does not exist.
+    pub fn create_ext_location_function(&self, location: ExtLocId) -> Result<FunctionId, ExternalError> {
+        let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
+        let mut externals = self.externals.write().unwrap_or_else(|p| p.into_inner());
+        let Some(existing) = externals.location(location) else {
+            return Err(ExternalError::IllegalArgument("external location not found".to_string()));
+        };
+        if let Some(function) = existing.function() {
+            return Ok(function);
+        }
+        let function = functions
+            .create_external_function(location, &externals)
+            .map_err(|e| ExternalError::IllegalArgument(e.to_string()))?;
+        externals.set_function(location, function);
+        Ok(function)
+    }
+
+    /// The external function standing for the address `addr` outside the program's memory, as
+    /// `CreateThunkFunctionCmd.getExternalFunction` finds it: a location of the external store at
+    /// that memory address (the first one) gets a function if it has none; with none, an
+    /// address-only location is added to `<EXTERNAL>` with a DEFAULT source.
+    ///
+    /// # Errors
+    /// As [`ExternalStore::add_location`].
+    pub fn external_function_for_address(&self, addr: &Address) -> Result<FunctionId, ExternalError> {
+        let existing = {
+            let externals = self.externals.read().unwrap_or_else(|p| p.into_inner());
+            let found = externals.locations_at_memory_address(addr).next().map(|l| l.id());
+            found
+        };
+        let location = match existing {
+            Some(location) => location,
+            None => {
+                let factory = self.language.get_address_factory();
+                self.externals
+                    .write()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .add_location(None, None, Some(addr), SourceType::Default, &*factory)?
+                    .0
+            }
+        };
+        self.create_ext_location_function(location)
+    }
+
     /// `ExternalManagerDB.setExternalPath` (see [`ExternalStore::set_external_path`]).
     ///
     /// # Errors

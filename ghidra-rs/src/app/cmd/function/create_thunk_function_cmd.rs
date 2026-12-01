@@ -15,13 +15,18 @@
 //! [`FunctionStore`](crate::program::database::function::FunctionStore) rather than held as
 //! objects.
 //!
+//! # External functions
+//!
+//! A thunk can end at an external function. [`get_thunked_external_function_address`] is Java's
+//! `getThunkedExternalFunctionAddress`: a lone global label in the EXTERNAL memory block (an
+//! imported symbol that did not identify itself as a function) becomes an external function in
+//! `<EXTERNAL>` -- or reuses the one of that name -- and the label is removed. A target in the
+//! EXTERNAL block with no function gets a one-address thunk of its own (recursively), a target in
+//! the `EXTERNAL` address space gets its location's function, and one outside program memory gets
+//! the external function for that memory address (`getExternalFunction`).
+//!
 //! # Not ported
 //!
-//! * External functions: `getThunkedExternalFunctionAddress`, thunks to external locations
-//!   (`getExternalFunction`, an external `referencedFunctionAddr`), and thunks created for an
-//!   EXTERNAL-block address. The function store has no external functions, and the program has no
-//!   external manager or EXTERNAL block. A target outside program memory fails the command with a
-//!   status message instead.
 //! * The `Symbol`-taking constructor (`referencedSymbol`): it only matters for external
 //!   locations; a thunk to a function is made from its address.
 //! * `resolveComputableFlow`, which constant-propagates (`SymbolicPropogator`, not ported) to find
@@ -47,7 +52,8 @@ use crate::program::model::listing::instruction_record::InstructionView;
 use crate::program::model::listing::FlowOverride;
 use crate::program::model::mem::Memory;
 use crate::program::model::pcode::{OpCode, PcodeOp, Varnode};
-use crate::program::model::symbol::{RefType, Reference, SourceType};
+use crate::program::database::external::ExternalStore;
+use crate::program::model::symbol::{RefType, Reference, SourceType, SymbolTable, SymbolType};
 use crate::util::task::TaskMonitor;
 
 /// `CreateThunkFunctionCmd.MAX_NUMBER_OF_THUNKING_INSTRUCTIONS`.
@@ -210,8 +216,12 @@ impl CreateThunkFunctionCmd {
         }
     }
 
-    /// `computeThunkBody`: the single instruction at the entry, when it is a jump or call-return.
+    /// `computeThunkBody`: the entry address itself in the EXTERNAL block, else the single instruction
+    /// at the entry, when it is a jump or call-return.
     fn compute_thunk_body(&mut self, program: &ProgramDB) -> Option<AddressSet> {
+        if program.is_external_block_address(&self.entry) {
+            return Some(AddressSet::from_start_end(self.entry.clone(), self.entry.clone()));
+        }
         let handles = ProgramHandles::of(program);
         let view = handles.lock();
         let Some(instr) = view.instruction_at(&self.entry) else { return None };
@@ -231,10 +241,13 @@ impl CreateThunkFunctionCmd {
         let language = program.get_language();
         if self.referenced_function_addr.is_none() && auto_thunk_ok {
             // first try to get the address that is already there
-            let mut addr = match get_thunked_addr(program, &self.entry, self.check_for_side_effects) {
-                Some(ThunkTarget::Address(a)) => Some(a),
-                _ => None,
-            };
+            let mut addr = get_thunked_external_function_address(program, &self.entry);
+            if addr.is_none() {
+                addr = match get_thunked_addr(program, &self.entry, self.check_for_side_effects) {
+                    Some(ThunkTarget::Address(a)) => Some(a),
+                    _ => None,
+                };
+            }
             // if still no thunk address, grab the first basic block and the call/jump at its end
             if addr.is_none() {
                 addr = self.first_block_jump_call(program, monitor);
@@ -250,18 +263,31 @@ impl CreateThunkFunctionCmd {
             return None;
         };
 
-        if let Some(f) = function_at(program, &target) {
+        let mut existing = function_at(program, &target).map(|f| f.id());
+        if existing.is_none() && program.is_external_block_address(&target) {
+            // a target in the EXTERNAL block: attempt to create a thunk function for it
+            let mut external_thunk = CreateThunkFunctionCmd::for_entry(target.clone(), false);
+            if external_thunk.apply(program, monitor) {
+                existing = external_thunk.get_thunk_function();
+            }
+        }
+        if let Some(id) = existing {
             // no circular thunking allowed
-            if *f.entry() == self.entry {
+            if function_entry(program, id) == self.entry {
                 self.base.set_status_msg("Invalid referenced function: circular reference");
                 return None;
             }
-            return Some(f.id());
+            return Some(id);
         }
 
         if target.is_external_address() {
-            self.base.set_status_msg("Referenced address is external: external functions are not supported");
-            return None;
+            // convert the external location to a function
+            let location = {
+                let externals = program.get_external_store();
+                let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+                externals.location_at(&target).ok().flatten().map(|l| l.id())
+            };
+            return location.and_then(|location| program.create_ext_location_function(location).ok());
         }
         if !target.is_memory_address() {
             self.base.set_status_msg("Referenced address/symbol is not a valid memory location");
@@ -269,11 +295,13 @@ impl CreateThunkFunctionCmd {
         }
         let in_memory = program.get_memory().read().unwrap_or_else(|p| p.into_inner()).contains(&target);
         if !in_memory {
-            self.base.set_status_msg(format!(
-                "Failed to create thunk at {}: {} is outside program memory and external functions are not supported",
-                self.entry, target
-            ));
-            return None;
+            return match program.external_function_for_address(&target) {
+                Ok(id) => Some(id),
+                Err(e) => {
+                    self.base.set_status_msg(format!("Failed to create thunk at {}: {e}", self.entry));
+                    None
+                }
+            };
         }
 
         let has_instruction = program.get_listing_store().read().unwrap_or_else(|p| p.into_inner()).instruction_at(&target).is_some();
@@ -322,6 +350,60 @@ impl BackgroundCommand<ProgramDB> for CreateThunkFunctionCmd {
     fn apply_to(&mut self, obj: &mut ProgramDB, monitor: &dyn TaskMonitor) -> bool {
         self.apply(obj, monitor)
     }
+}
+
+/// Port of `CreateThunkFunctionCmd.getThunkedExternalFunctionAddress`: converts a lone global
+/// label in the reserved EXTERNAL block to an external function that can be thunked. This may be
+/// necessary when a loaded symbol failed to identify itself as a function.
+///
+/// When a suitable external symbol is found or created the original label at `entry` is removed.
+/// The external symbol is the one of the label's name in a library (an `<EXTERNAL>` function is
+/// created when there is none); several such symbols are ambiguous and give `None`. Returns the
+/// external function's address, or `None` when `entry` is not in the EXTERNAL block, holds
+/// anything but one non-dynamic global label, or the external function cannot be made.
+pub fn get_thunked_external_function_address(program: &ProgramDB, entry: &Address) -> Option<Address> {
+    if !program.is_external_block_address(entry) {
+        return None;
+    }
+    let (name, source) = {
+        let symbols = program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        let found = symbols.get_symbols(entry).ok()?;
+        let [symbol] = found.as_slice() else { return None };
+        if symbol.is_dynamic() || symbol.get_symbol_type() != SymbolType::Label || !symbol.is_global() {
+            return None;
+        }
+        (symbol.get_name().to_string(), symbol.get_source())
+    };
+
+    // only external symbols directly in a library are considered
+    let existing: Vec<u32> = {
+        let externals = program.get_external_store();
+        let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+        externals
+            .locations()
+            .filter(|l| externals.display_name(l.id()).as_deref() == Some(name.as_str()))
+            .map(|l| l.ext_addr())
+            .collect()
+    };
+    let ext_addr = match existing.as_slice() {
+        [] => {
+            let (location, _) = program.add_ext_function(None, &name, source).ok()?;
+            let externals = program.get_external_store();
+            let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+            externals.location(location)?.ext_addr()
+        }
+        [only] => *only,
+        // multiple ambiguous external symbols - can't decide
+        _ => return None,
+    };
+
+    // remove the original symbol from the EXTERNAL block
+    let symbols = program.get_symbol_table();
+    let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+    let label = symbols.get_symbols(entry).ok()?.into_iter().next()?;
+    symbols.remove_symbol_special(&*label);
+    Some(ExternalStore::external_address(ext_addr))
 }
 
 /// `PseudoDisassembler.getNormalizedDisassemblyAddress`: the low bit of a code address is a mode

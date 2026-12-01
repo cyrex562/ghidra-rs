@@ -303,10 +303,14 @@ fn a_thunk_command_without_a_jump_needs_a_body() {
     assert!(cmd.get_status_msg().unwrap().starts_with("Failed to create thunk at"));
     assert!(cmd.get_thunk_function().is_none());
     assert_eq!(function_count(&program), 0);
-    // a thunk to an address outside memory cannot be made (external functions are not supported)
+    // a thunk to an address outside memory thunks the external function for that address
     let mut external = CreateThunkFunctionCmd::new(at(&program, 0x1004), Some(range(&program, 0x1004, 0x1005)), Some(at(&program, 0x9000)), &[]);
-    assert!(!external.apply(&program, &DummyMonitor));
-    assert!(external.get_status_msg().unwrap().contains("outside program memory"));
+    assert!(external.apply(&program, &DummyMonitor), "{:?}", external.get_status_msg());
+    let target = external.get_referenced_function().unwrap();
+    let functions = program.get_function_store();
+    assert!(functions.read().unwrap().is_external(target));
+    assert_eq!(record(&program, external.get_thunk_function().unwrap()).thunk_target(), Some(target));
+    assert_eq!(program.external_function_for_address(&at(&program, 0x9000)).unwrap(), target, "the same address is the same function");
 }
 
 #[test]
@@ -597,4 +601,166 @@ fn funcs_o0_functions_get_the_bodies_objdump_shows() {
     // the loader made a function of every function symbol in the file (15, crt ones included) and
     // a linkage function for each import (__libc_start_main, printf, exit)
     assert_eq!(function_count(&program), 15 + 3);
+}
+
+// ---- thunks to the external functions of the EXTERNAL block -----------------------------------
+
+/// Two GOT-style stubs and the pointers they jump through, with an EXTERNAL block of 0x20 bytes
+/// at 0x500000:
+///
+/// ```text
+/// 0x405000: jmp qword ptr [0x405010]     0x405010: pointer to 0x500000
+/// 0x405008: jmp qword ptr [0x405018]     0x405018: pointer to `second`
+/// ```
+fn x86_external_program(language: Arc<SleighLanguage>, second: i64) -> ProgramDB {
+    use crate::program::model::data::data_type::DataType;
+    use crate::program::model::mem::memory_block::EXTERNAL_BLOCK_NAME;
+    let mut code = vec![0xff, 0x24, 0x25, 0x10, 0x50, 0x40, 0x00, 0xc3, 0xff, 0x24, 0x25, 0x18, 0x50, 0x40, 0x00, 0xc3];
+    code.extend_from_slice(&0x500000u64.to_le_bytes());
+    code.extend_from_slice(&(second as u64).to_le_bytes());
+    let program = program_with(language, 0x405000, &code, &[0x405000, 0x405008]);
+    program
+        .get_memory()
+        .write()
+        .unwrap()
+        .create_uninitialized_block(EXTERNAL_BLOCK_NAME, &at(&program, 0x500000), 0x20, false)
+        .unwrap();
+    let pointer = crate::program::model::data::pointer_data_type::PointerDataType::new_with(None::<Arc<dyn DataType>>, 8, None).unwrap();
+    let pointer: Arc<dyn DataType> = Arc::new(pointer);
+    let mut references = Vec::new();
+    for (stub, got, to) in [(0x405000, 0x405010, 0x500000), (0x405008, 0x405018, second)] {
+        program.create_data(&at(&program, got), pointer.clone()).unwrap();
+        references.push((stub, got, RefType::Data));
+        references.push((got, to, RefType::Data));
+    }
+    let store = program.get_reference_store();
+    let mut store = store.write().unwrap();
+    for (from, to, ref_type) in references {
+        store.add_memory_reference(at(&program, from), at(&program, to), ref_type, SourceType::Analysis, 0).unwrap();
+    }
+    drop(store);
+    program
+}
+
+use crate::program::model::symbol::SymbolTable;
+
+fn labels_at(program: &ProgramDB, offset: i64) -> Vec<String> {
+    let symbols = program.get_symbol_table();
+    let symbols = symbols.read().unwrap();
+    symbols
+        .get_symbols(&at(program, offset))
+        .unwrap()
+        .iter()
+        .filter(|s| s.get_symbol_type() == crate::program::model::symbol::SymbolType::Label)
+        .map(|s| s.get_name().to_string())
+        .collect()
+}
+
+fn label(program: &ProgramDB, offset: i64, name: &str) {
+    program.get_symbol_table().write().unwrap().create_label(&at(program, offset), name, SourceType::Imported).unwrap();
+}
+
+fn external_function_count(program: &ProgramDB) -> usize {
+    program.get_function_store().read().unwrap().external_functions().count()
+}
+
+#[test]
+fn a_stub_thunks_the_existing_thunk_in_the_external_block() {
+    let Some(language) = x86() else { return };
+    let program = x86_external_program(language, 0x500008);
+    let (_, puts) = program.add_ext_function(None, "puts", SourceType::Imported).unwrap();
+    let in_block = program
+        .create_thunk_function("", &at(&program, 0x500000), &AddressSet::from_start_end(at(&program, 0x500000), at(&program, 0x500000)), puts, SourceType::Default)
+        .unwrap();
+    let stub = create(&program, 0x405000).unwrap();
+    let stub_record = record(&program, stub);
+    assert_eq!(stub_record.thunk_target(), Some(in_block));
+    assert_eq!(*stub_record.body(), range(&program, 0x405000, 0x405006));
+    assert_eq!(external_function_count(&program), 1);
+    assert_eq!(name_of(&program, stub), "puts");
+}
+
+#[test]
+fn a_lone_label_in_the_external_block_becomes_an_external_function_with_a_thunk_chain() {
+    let Some(language) = x86() else { return };
+    let program = x86_external_program(language, 0x500008);
+    label(&program, 0x500000, "__gmon_start__");
+    let stub = create(&program, 0x405000).unwrap();
+
+    // the label became an external function in <EXTERNAL>
+    assert_eq!(external_function_count(&program), 1);
+    let externals = program.get_external_store();
+    let (ext_addr, external) = {
+        let externals = externals.read().unwrap();
+        let location = externals.unique_location(None, "__gmon_start__").expect("one location");
+        (location.ext_addr(), location.function().expect("it is a function"))
+    };
+    assert_eq!(ext_addr, 1);
+    assert_eq!(externals.read().unwrap().library_names(), vec!["<EXTERNAL>"]);
+    // the label is gone from the block, where a one-address thunk to the external function stands
+    assert!(labels_at(&program, 0x500000).is_empty());
+    let in_block = function_at(&program, &at(&program, 0x500000)).expect("a thunk in the EXTERNAL block");
+    assert_eq!(in_block.thunk_target(), Some(external));
+    assert_eq!(*in_block.body(), range(&program, 0x500000, 0x500000));
+    // and the stub thunks that
+    assert_eq!(record(&program, stub).thunk_target(), Some(in_block.id()));
+    assert_eq!(name_of(&program, stub), "__gmon_start__");
+    assert_eq!(name_of(&program, in_block.id()), "__gmon_start__");
+    assert!(program.get_function_store().read().unwrap().is_external(external));
+}
+
+#[test]
+fn a_second_reference_reuses_the_external_location() {
+    let Some(language) = x86() else { return };
+    let program = x86_external_program(language, 0x500008);
+    label(&program, 0x500000, "puts");
+    label(&program, 0x500008, "puts");
+    let first = create(&program, 0x405000).unwrap();
+    let second = create(&program, 0x405008).unwrap();
+    assert_eq!(external_function_count(&program), 1, "one external function for both labels");
+    let external = program.get_external_store().read().unwrap().unique_location(None, "puts").unwrap().function().unwrap();
+    for offset in [0x500000, 0x500008] {
+        assert!(labels_at(&program, offset).is_empty());
+        let in_block = function_at(&program, &at(&program, offset)).unwrap();
+        assert_eq!(in_block.thunk_target(), Some(external), "{offset:#x}");
+    }
+    assert_ne!(first, second);
+    assert_eq!(name_of(&program, first), "puts");
+    assert_eq!(name_of(&program, second), "puts");
+}
+
+#[test]
+fn an_ambiguous_or_non_lone_label_is_left_alone() {
+    use crate::app::cmd::function::create_thunk_function_cmd::get_thunked_external_function_address;
+    let Some(language) = x86() else { return };
+    let program = x86_external_program(language, 0x500008);
+    // not in the EXTERNAL block
+    label(&program, 0x405020, "puts");
+    assert_eq!(get_thunked_external_function_address(&program, &at(&program, 0x405020)), None);
+    // two labels at one address
+    label(&program, 0x500000, "a");
+    label(&program, 0x500000, "b");
+    assert_eq!(get_thunked_external_function_address(&program, &at(&program, 0x500000)), None);
+    assert_eq!(labels_at(&program, 0x500000).len(), 2);
+    // a name two libraries already have
+    program.add_ext_function(Some("liba.so"), "dup", SourceType::Imported).unwrap();
+    program.add_ext_function(Some("libb.so"), "dup", SourceType::Imported).unwrap();
+    label(&program, 0x500008, "dup");
+    assert_eq!(get_thunked_external_function_address(&program, &at(&program, 0x500008)), None);
+    assert_eq!(labels_at(&program, 0x500008), vec!["dup"]);
+    assert_eq!(external_function_count(&program), 2);
+}
+
+#[test]
+fn creating_a_function_at_a_lone_external_block_label_makes_an_external_thunk() {
+    let Some(language) = x86() else { return };
+    let program = x86_external_program(language, 0x500008);
+    label(&program, 0x500010, "exit");
+    let function = create(&program, 0x500010).unwrap();
+    let thunk = record(&program, function);
+    assert_eq!(*thunk.entry(), at(&program, 0x500010));
+    let external = program.get_external_store().read().unwrap().unique_location(None, "exit").unwrap().function().unwrap();
+    assert_eq!(thunk.thunk_target(), Some(external));
+    assert!(labels_at(&program, 0x500010).is_empty());
+    assert_eq!(name_of(&program, function), "exit");
 }
