@@ -16,4 +16,6 @@ slotmap::new_key_type! {
     pub struct OpId;
     /// Handle to a flow block in the block arena owned by `Funcdata` (task D7).
     pub struct BlockId;
+    /// Handle to a high-level variable in the [`HighBank`](super::high_variable::HighBank) of a function (task D11b).
+    pub struct HighId;
 }

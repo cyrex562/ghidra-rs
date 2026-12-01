@@ -24,7 +24,9 @@ use crate::decompiler::core::SeqNum;
 use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::cover::Cover;
-use super::ids::{OpId, VarnodeId};
+use crate::decompiler::core::database::EntryId;
+
+use super::ids::{HighId, OpId, VarnodeId};
 use super::op_view::OpView;
 use super::varnode_bank::{DefClass, DefKey, LocKey, VarnodeBank};
 
@@ -149,6 +151,14 @@ pub struct Varnode {
     ty: TypeId,
     descend: Vec<OpId>,
     pub(crate) cover: Option<Cover>,
+    /// The high-level variable this is a member of (`high`); set and cleared only by the
+    /// [`HighBank`](super::high_variable::HighBank), which keeps the member lists consistent.
+    pub(crate) high: Option<HighId>,
+    /// The speculative-merge class within the high-level variable (`mergegroup`).
+    pub(crate) mergegroup: i16,
+    /// The symbol storage entry that maps this varnode (`mapentry`); set by the function's
+    /// symbol-mapping code (D12/D13).
+    pub(crate) mapentry: Option<EntryId>,
     temp_type: Option<TypeId>,
     consumed: u64,
     nzm: u64,
@@ -173,6 +183,9 @@ impl Varnode {
             ty,
             descend: Vec::new(),
             cover: None,
+            high: None,
+            mergegroup: 0,
+            mapentry: None,
             temp_type: None,
             consumed: !0,
             nzm: !0,
@@ -191,6 +204,25 @@ impl Varnode {
     }
 
     // ---- identity ------------------------------------------------------------------------
+
+    /// The high-level variable this is a member of (`getHigh`), if one has been built.
+    pub const fn high(&self) -> Option<HighId> {
+        self.high
+    }
+    /// The speculative-merge class within the high-level variable (`getMergeGroup`).
+    pub const fn merge_group(&self) -> i16 {
+        self.mergegroup
+    }
+    /// The symbol storage entry mapped to this varnode (`getSymbolEntry`).
+    pub const fn symbol_entry(&self) -> Option<EntryId> {
+        self.mapentry
+    }
+    /// Map the varnode to a symbol storage entry (`setSymbolEntry`, without the flag updates the
+    /// symbol code applies); the owning high-level variable must be told the symbol changed
+    /// ([`HighBank::symbol_dirty`](super::high_variable::HighBank::symbol_dirty)).
+    pub fn set_symbol_entry(&mut self, entry: Option<EntryId>) {
+        self.mapentry = entry;
+    }
 
     /// The storage address (`getAddr`).
     pub const fn addr(&self) -> Address {

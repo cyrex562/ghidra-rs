@@ -234,6 +234,11 @@ impl Database {
         let global = self.global.ok_or_else(|| CoreError::low("There is no global scope"))?;
         match self.scopes[global].backing {
             ScopeBacking::Internal => Ok(Scope::new_internal(id, name)),
+            ScopeBacking::Program(_) | ScopeBacking::ProgramNamespace => {
+                let mut scope = Scope::new_internal(id, name);
+                scope.backing = ScopeBacking::ProgramNamespace;
+                Ok(scope)
+            }
         }
     }
 
@@ -315,6 +320,9 @@ impl Database {
             self.free_scope(c);
         }
         let Some(sc) = self.scopes.remove(scope) else { return };
+        if let ScopeBacking::Program(ps) = &sc.backing {
+            self.free_scope(ps.cache); // the hidden cache goes with its scope
+        }
         for sym in sc.nametree.values() {
             if let Some(s) = self.symbols.remove(*sym) {
                 for e in s.mapentry {
@@ -371,6 +379,9 @@ impl Database {
     pub fn add_range(&mut self, scope: ScopeId, spc: SpaceId, first: u64, last: u64) {
         self.clear_resolve(scope);
         self.scopes[scope].rangetree.insert_range(spc, first, last);
+        if let ScopeBacking::Program(ps) = &mut self.scopes[scope].backing {
+            ps.mark_space(spc); // `ScopeGhidra::addRange`: this space is in the global range
+        }
         self.fill_resolve(scope);
     }
 

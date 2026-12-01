@@ -47,7 +47,14 @@ use crate::program::model::pcode::packed::PackedEncode;
 use crate::program::model::pcode::{OpCode as ModelOpCode, PcodeOp};
 
 use super::architecture::UniqueLayout;
+use crate::program::database::function::FunctionRecord;
+use crate::program::database::symbol::dynamic_symbol::label_address_string;
+use crate::program::model::symbol::{Namespace, Reference, SymbolTable, GLOBAL_NAMESPACE_ID};
+
 use super::program::{DecompilerProgram, InstrPcode, InstrPcodeError};
+use super::symbol_query::{
+    DataTypeRef, Hole, MappedSymbol, NamespaceNode, ProgramFunction, SymbolBody, SymbolQuery,
+};
 
 /// The model's index for the constant space (`SpaceNames.CONSTANT_SPACE_INDEX`).
 const CONSTANT_INDEX: u8 = 0;
@@ -413,5 +420,417 @@ impl DecompilerProgram for ProgramDbDecompilerProgram<'_> {
 
     fn user_op_name(&self, index: i32) -> Option<String> {
         Language::get_user_defined_op_name(&*self.language, index)
+    }
+
+    fn mapped_symbols(&self, addr: &Address) -> CoreResult<Option<SymbolQuery>> {
+        let Some(model) = self.to_model_address(addr) else { return Ok(None) };
+        Ok(Some(self.lookup_symbol(addr, &model)))
+    }
+
+    fn external_ref(&self, addr: &Address) -> CoreResult<Option<MappedSymbol>> {
+        let Some(model) = self.to_model_address(addr) else { return Ok(None) };
+        let (func, shell) = match self.external_reference_at(&model) {
+            Some((to, label)) => {
+                let functions = self.program.get_function_store();
+                let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+                match functions.function_at(&to) {
+                    Some(f) => (Some(f.clone()), None),
+                    None => (None, Some((to, label))),
+                }
+            }
+            None => {
+                let functions = self.program.get_function_store();
+                let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+                (functions.function_at(&model).cloned(), None)
+            }
+        };
+        if let Some((to, label)) = shell {
+            // An external location with no function: a shell symbol named for the location
+            let id = self.external_symbol_id(&to, &model);
+            return Ok(Some(MappedSymbol {
+                namespace: 0,
+                body: SymbolBody::FunctionShell { name: label, id, addr: *addr },
+            }));
+        }
+        let Some(func) = func else { return Ok(None) };
+        // `HighFunctionSymbol(addr, 2, hfunc)`: the symbol sits at the queried address
+        Ok(Some(MappedSymbol {
+            namespace: self.function_namespace(&func),
+            body: SymbolBody::Function {
+                name: self.program.function_name_at(func.entry()).unwrap_or_default(),
+                id: func.symbol_id().unwrap_or(0) as u64,
+                entry: *addr,
+                size: 2,
+            },
+        }))
+    }
+
+    fn code_label(&self, addr: &Address, current_function: Option<&Address>) -> Option<String> {
+        let model = self.to_model_address(addr)?;
+        let current = current_function.and_then(|a| self.to_model_address(a));
+        let (sym, prefix) = {
+            let symbols = self.program.get_symbol_table();
+            let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+            let sym = symbols.get_primary_symbol(&model).ok()??;
+            let parent = if sym.get_parent_id() == GLOBAL_NAMESPACE_ID {
+                None
+            } else {
+                symbols.get_namespace_by_id(sym.get_parent_id()).ok().flatten()
+            };
+            let prefix = parent.and_then(|ns| self.namespace_prefix(&ns, current.as_ref()));
+            (sym, prefix)
+        };
+        // `Symbol.getName()`: a default-named function symbol reads as the function's name
+        let name = self.program.symbol_display_name(&*sym);
+        Some(match prefix {
+            Some(prefix) => format!("{prefix}_{name}"),
+            None => name,
+        })
+    }
+
+    fn namespace_path(&self, id: u64) -> Option<Vec<NamespaceNode>> {
+        let symbols = self.program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        let mut chain: Vec<Arc<dyn Namespace>> = Vec::new();
+        let mut cur = symbols.get_namespace_by_id(id as i64).ok()??;
+        loop {
+            let library = cur.is_library();
+            let parent = cur.get_parent_namespace();
+            chain.push(cur);
+            if library {
+                break; // a library namespace is the root
+            }
+            match parent {
+                Some(p) => cur = p,
+                None => break,
+            }
+        }
+        chain.reverse();
+        // chain[0] is the root (global or library namespace); the path is what follows it
+        Some(
+            chain
+                .iter()
+                .skip(1)
+                .map(|ns| NamespaceNode { id: ns.get_id() as u64, name: ns.get_name() })
+                .collect(),
+        )
+    }
+
+    fn is_name_used(&self, name: &str, start_id: u64, stop_id: u64) -> bool {
+        const MAX_SYMBOL_COUNT: usize = 16;
+        let symbols = self.program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        let Some(start) = symbols.get_namespace_by_id(start_id as i64).ok().flatten() else {
+            return false;
+        };
+        let mut path: Vec<i64> = Vec::new();
+        let mut cur = Some(start);
+        while let Some(ns) = cur {
+            let id = ns.get_id();
+            if id as u64 == stop_id || id == GLOBAL_NAMESPACE_ID || ns.is_library() {
+                break;
+            }
+            path.push(id);
+            cur = ns.get_parent_namespace();
+        }
+        let mut count = 0;
+        let Ok(found) = symbols.get_symbols_by_name(name) else { return false };
+        for sym in found {
+            count += 1;
+            if count > MAX_SYMBOL_COUNT {
+                break;
+            }
+            let parent = sym.get_parent_id();
+            if parent == GLOBAL_NAMESPACE_ID {
+                continue; // common case that cannot match anything in the path
+            }
+            if path.contains(&parent) {
+                return true;
+            }
+        }
+        count > MAX_SYMBOL_COUNT
+    }
+
+    fn function_at(&self, addr: &Address) -> Option<ProgramFunction> {
+        let model = self.to_model_address(addr)?;
+        // `getFunctionAt`: through an external reference at the address, to the function there
+        let target = match self.external_reference_at(&model) {
+            Some((to, _)) => to,
+            None => model,
+        };
+        let (f, no_return) = {
+            let functions = self.program.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            let f = functions.function_at(&target)?.clone();
+            // `Function.hasNoReturn`: a thunk is no-return if the function it thunks is
+            let no_return = functions.has_no_return(f.id());
+            (f, no_return)
+        };
+        let mut body = Vec::new();
+        for r in f.body().to_list() {
+            body.push((self.to_address(r.min_address())?, self.offset_of(r.max_address())));
+        }
+        Some(ProgramFunction {
+            name: self.program.function_name_at(f.entry()).unwrap_or_default(),
+            id: f.symbol_id().unwrap_or(0) as u64,
+            entry: self.to_address(f.entry())?,
+            body,
+            is_thunk: f.is_thunk(),
+            is_external: f.is_external(),
+            is_no_return: no_return,
+            calling_convention: f.calling_convention().map(str::to_string),
+        })
+    }
+}
+
+/// The distance from a function's entry within which a query still returns the function symbol
+/// (`DecompileCallback.MAX_FUNCTION_OFFCUT`).
+const MAX_FUNCTION_OFFCUT: u64 = 8;
+
+/// The mutability of memory (`MutabilitySettingsDefinition`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mutability {
+    Normal,
+    Volatile,
+    Constant,
+}
+
+impl ProgramDbDecompilerProgram<'_> {
+    /// A pointer data item at exactly `addr` whose primary reference is external
+    /// (`getExternalReference`): the external address referred to and the external location's
+    /// label.
+    fn external_reference_at(&self, addr: &ModelAddress) -> Option<(ModelAddress, String)> {
+        {
+            let listing = self.program.get_listing_store();
+            let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+            let data = listing.defined_data_at(addr)?;
+            if !data.is_pointer() {
+                return None;
+            }
+        }
+        let reference = self.program.references_from(addr).into_iter().find(|r| r.is_primary())?;
+        let to = reference.to_address();
+        if !to.is_external_address() {
+            return None;
+        }
+        let externals = self.program.get_external_store();
+        let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+        let loc = externals.location_at(&to).ok().flatten()?;
+        let label = externals.display_name(loc.id())?;
+        Some((to, label))
+    }
+
+    /// The id of the symbol of an external location, else the dynamic symbol id of `addr`.
+    fn external_symbol_id(&self, to: &ModelAddress, addr: &ModelAddress) -> u64 {
+        let symbols = self.program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        if let Ok(syms) = symbols.get_symbols(to) {
+            if let Some(s) = syms.first() {
+                return s.get_id() as u64;
+            }
+        }
+        // `getDynamicSymbolID(addr)`: the id of the dynamic symbol the address has, if any
+        symbols.get_primary_symbol(addr).ok().flatten().map_or(0, |s| s.get_id() as u64)
+    }
+
+    /// The decompiler's namespace id of the namespace a symbol lives in: 0 for the global
+    /// namespace and for a library (`encodeResult`).
+    fn namespace_id_of(&self, parent_id: i64) -> u64 {
+        if parent_id == GLOBAL_NAMESPACE_ID {
+            return 0;
+        }
+        let symbols = self.program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        match symbols.get_namespace_by_id(parent_id).ok().flatten() {
+            Some(ns) if ns.is_library() => 0,
+            _ => parent_id as u64,
+        }
+    }
+
+    /// The namespace id of the symbol of a function.
+    fn function_namespace(&self, f: &FunctionRecord) -> u64 {
+        let Some(id) = f.symbol_id() else { return 0 };
+        let parent = {
+            let symbols = self.program.get_symbol_table();
+            let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+            symbols.get_symbol(id).ok().flatten().map(|s| s.get_parent_id())
+        };
+        parent.map_or(0, |p| self.namespace_id_of(p))
+    }
+
+    /// `getNamespacePrefix`: the names of the namespaces down to `ns` joined by `_`, nothing for
+    /// the global namespace or for the function being decompiled.
+    fn namespace_prefix(&self, ns: &Arc<dyn Namespace>, current: Option<&ModelAddress>) -> Option<String> {
+        if ns.get_id() == GLOBAL_NAMESPACE_ID {
+            return None;
+        }
+        if let (Some(f), Some(cur)) = (ns.as_function(), current) {
+            if f.get_entry_point() == *cur {
+                return None;
+            }
+        }
+        let name = ns.get_name();
+        match ns.get_parent_namespace().and_then(|p| self.namespace_prefix(&p, current)) {
+            Some(parent) => Some(format!("{parent}_{name}")),
+            None => Some(name),
+        }
+    }
+
+    /// The mutability of the memory at an address regardless of the data there
+    /// (`MappedEntry.getMutabilityOfAddress`).
+    fn mutability_of(&self, addr: &ModelAddress) -> Mutability {
+        if Language::is_volatile(&*self.language, addr) {
+            return Mutability::Volatile;
+        }
+        if let Some(block) = self.memory.get_block(addr) {
+            if block.is_volatile() {
+                return Mutability::Volatile;
+            }
+            if !block.is_write() {
+                // read-only block: any write reference to the address makes it normal memory
+                let refs = self.program.references_to(addr);
+                if refs.iter().take(100).any(|r| r.reference_type().is_write()) {
+                    return Mutability::Normal;
+                }
+                return Mutability::Constant;
+            }
+        }
+        Mutability::Normal
+    }
+
+    /// A one-byte hole at the address (`encodeHole(encoder, addr)`).
+    fn hole_at(&self, addr: &Address, model: &ModelAddress) -> SymbolQuery {
+        let m = self.mutability_of(model);
+        SymbolQuery::Hole(Hole {
+            first: *addr,
+            last: addr.offset,
+            read_only: m == Mutability::Constant,
+            volatile: m == Mutability::Volatile,
+        })
+    }
+
+    /// `DecompileCallback.getMappedSymbols`, with `lookupSymbol`'s order of preference.
+    fn lookup_symbol(&self, addr: &Address, model: &ModelAddress) -> SymbolQuery {
+        // 1. an external reference through a pointer
+        if let Some((_, label)) = self.external_reference_at(model) {
+            return SymbolQuery::Symbol(MappedSymbol {
+                namespace: 0,
+                body: SymbolBody::ExternRef { name: label, addr: *addr, ref_addr: *addr },
+            });
+        }
+        // 2. a function containing the address
+        let function = {
+            let functions = self.program.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            functions.function_containing(model).cloned()
+        };
+        if let Some(func) = function {
+            return self.function_query(addr, model, &func);
+        }
+        // 3. a register is not a symbol
+        if model.space().space_type() == AddressSpaceType::Register {
+            return self.hole_at(addr, model);
+        }
+        // 4. data
+        if let Some(q) = self.data_query(addr, model) {
+            return q;
+        }
+        // 5. a global label with no data-type
+        let label = {
+            let symbols = self.program.get_symbol_table();
+            let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+            match symbols.get_primary_symbol(model) {
+                Ok(Some(sym)) if sym.get_parent_id() == GLOBAL_NAMESPACE_ID => Some(sym),
+                _ => None,
+            }
+        };
+        let label = label.map(|sym| self.program.symbol_display_name(&*sym));
+        match label {
+            Some(name) => SymbolQuery::Symbol(MappedSymbol {
+                namespace: 0,
+                body: SymbolBody::Label { name, addr: *addr },
+            }),
+            None => self.hole_at(addr, model),
+        }
+    }
+
+    /// `encodeFunction`: the function symbol if the address is the entry point or just past it,
+    /// else the hole of the body range around the address.
+    fn function_query(&self, addr: &Address, model: &ModelAddress, func: &FunctionRecord) -> SymbolQuery {
+        let entry = func.entry();
+        let range = func.body().to_list().into_iter().find(|r| r.contains(model));
+        let hole = |last: u64| {
+            SymbolQuery::Hole(Hole { first: *addr, last, read_only: true, volatile: false })
+        };
+        let Some(range) = range else { return hole(addr.offset) };
+        if !range.contains(entry) {
+            return hole(self.offset_of(range.max_address()));
+        }
+        let entry_off = self.offset_of(entry);
+        if addr.offset < entry_off {
+            return hole(entry_off.wrapping_sub(1));
+        }
+        if addr.offset - entry_off < MAX_FUNCTION_OFFCUT {
+            let size = (self.offset_of(range.max_address()).wrapping_sub(entry_off) as i64 + 1)
+                .clamp(1, MAX_FUNCTION_OFFCUT as i64) as i32;
+            let Some(entry_addr) = self.to_address(entry) else { return hole(addr.offset) };
+            return SymbolQuery::Symbol(MappedSymbol {
+                namespace: self.function_namespace(func),
+                body: SymbolBody::Function {
+                    name: self.program.function_name_at(entry).unwrap_or_default(),
+                    id: func.symbol_id().unwrap_or(0) as u64,
+                    entry: entry_addr,
+                    size,
+                },
+            });
+        }
+        hole(self.offset_of(range.max_address()))
+    }
+
+    /// `encodeData`: the defined data containing the address, or an undefined byte of a memory
+    /// block that has a symbol or is constant. `None` if the address holds no data.
+    fn data_query(&self, addr: &Address, model: &ModelAddress) -> Option<SymbolQuery> {
+        let (data_addr, type_name, length) = {
+            let listing = self.program.get_listing_store();
+            let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+            match listing.defined_data_containing(model) {
+                Some(d) => (d.address().clone(), d.data_type().get_name(), d.length() as i32),
+                None => {
+                    // undefined data: a byte of memory that is not part of an instruction
+                    if self.memory.get_block(model).is_none() || listing.instruction_containing(model).is_some() {
+                        return None;
+                    }
+                    (model.clone(), "undefined".to_string(), 1)
+                }
+            }
+        };
+        let is_default = type_name == "undefined" && length == 1;
+        let symbol = {
+            let symbols = self.program.get_symbol_table();
+            let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+            symbols.get_primary_symbol(&data_addr).ok().flatten()
+        };
+        let mutability = self.mutability_of(&data_addr);
+        let (name, id, namespace) = match &symbol {
+            Some(sym) => (sym.get_name().to_string(), sym.get_id() as u64, self.namespace_id_of(sym.get_parent_id())),
+            None => {
+                if is_default && mutability == Mutability::Normal {
+                    return Some(self.hole_at(addr, model));
+                }
+                (format!("DAT_{}", label_address_string(&data_addr)), 0, 0)
+            }
+        };
+        let data = self.to_address(&data_addr)?;
+        Some(SymbolQuery::Symbol(MappedSymbol {
+            namespace,
+            body: SymbolBody::Data {
+                name,
+                id,
+                addr: data,
+                data_type: DataTypeRef { name: type_name, size: length },
+                read_only: mutability == Mutability::Constant,
+                volatile: mutability == Mutability::Volatile,
+            },
+        }))
     }
 }

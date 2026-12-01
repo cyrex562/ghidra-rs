@@ -30,6 +30,7 @@
 //! one [`Symbol`] with a [`SymbolKind`] enum.
 
 mod db;
+mod program_scope;
 mod queries;
 mod scope_ops;
 
@@ -42,6 +43,8 @@ pub mod symbol;
 pub mod symbol_entry;
 
 #[cfg(test)]
+mod program_scope_tests;
+#[cfg(test)]
 mod tests;
 
 pub use codec::{DbDecodeContext, DbEncodeContext, FunctionEncoder, NoFunctions};
@@ -50,6 +53,7 @@ pub use ids::{EntryId, FuncId, ScopeId, SymbolId, ATTRIB_INDIRECTSTORAGE, ATTRIB
 pub use names::{NameEnv, VarnodeNameInfo};
 pub use queries::ScopeFinding;
 pub use range_map::{LineType, RangeMap, Subsort};
+pub use program_scope::{GhidraEnv, ProgramScope};
 pub use scope::{EntryMap, NameTree, Scope, ScopeBacking};
 pub use symbol::{category, dispflags, Symbol, SymbolKind, SYMBOL_ID_BASE};
 pub use symbol_entry::{EntrySubsort, SymbolEntry};

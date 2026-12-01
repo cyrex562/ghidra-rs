@@ -62,13 +62,16 @@ impl Database {
     /// bytes must be owned.
     pub fn in_scope(&self, scope: ScopeId, addr: &Address, size: i32, _usepoint: &Address) -> bool {
         match self.scopes[scope].backing {
-            ScopeBacking::Internal => self.scopes[scope].rangetree.in_range(addr, size),
+            ScopeBacking::Internal | ScopeBacking::Program(_) | ScopeBacking::ProgramNamespace => {
+                self.scopes[scope].rangetree.in_range(addr, size)
+            }
         }
     }
 
     /// Find the entry at exactly this address that is valid at `usepoint`, in one scope
     /// (`findAddr`).
     pub fn find_addr(&self, scope: ScopeId, addr: &Address, usepoint: &Address) -> Option<EntryId> {
+        let scope = self.table_scope(scope);
         let map = self.scopes[scope].entry_map(addr.space.index())?;
         for eid in Self::entries_at(map, addr, usepoint).rev() {
             let e = &self.entries[eid];
@@ -88,6 +91,7 @@ impl Database {
         size: i32,
         usepoint: &Address,
     ) -> Option<EntryId> {
+        let scope = self.table_scope(scope);
         let map = self.scopes[scope].entry_map(addr.space.index())?;
         let mut best = None;
         let mut oldsize = -1;
@@ -120,6 +124,7 @@ impl Database {
         size: i32,
         usepoint: &Address,
     ) -> Option<EntryId> {
+        let scope = self.table_scope(scope);
         let map = self.scopes[scope].entry_map(addr.space.index())?;
         let mut best = None;
         let mut olddiff = -10000;
@@ -146,6 +151,7 @@ impl Database {
     /// `Funcdata` the C++ method returns is the symbol's function, see
     /// [`function_of`](Self::function_of).
     pub fn find_function(&self, scope: ScopeId, addr: &Address) -> Option<SymbolId> {
+        let scope = self.table_scope(scope);
         let map = self.scopes[scope].entry_map(addr.space.index())?;
         for eid in map.find(addr.offset) {
             let e = &self.entries[eid];
@@ -161,6 +167,7 @@ impl Database {
     /// Find the external reference symbol at an address, in one scope (`findExternalRef`).
     /// Only the first entry at the address is considered.
     pub fn find_external_ref(&self, scope: ScopeId, addr: &Address) -> Option<SymbolId> {
+        let scope = self.table_scope(scope);
         let map = self.scopes[scope].entry_map(addr.space.index())?;
         for eid in map.find(addr.offset) {
             let e = &self.entries[eid];
@@ -175,6 +182,7 @@ impl Database {
     /// Find the code label at an address, in one scope (`findCodeLabel`). Only the last entry
     /// at the address that is valid there is considered.
     pub fn find_code_label(&self, scope: ScopeId, addr: &Address) -> Option<SymbolId> {
+        let scope = self.table_scope(scope);
         let map = self.scopes[scope].entry_map(addr.space.index())?;
         let sub2 = EntrySubsort::from_addr(addr);
         for eid in map.find_between(addr.offset, EntrySubsort::MIN, sub2).rev() {
@@ -189,12 +197,14 @@ impl Database {
 
     /// Find an entry overlapping the memory range, in one scope (`findOverlap`).
     pub fn find_overlap(&self, scope: ScopeId, addr: &Address, size: i32) -> Option<EntryId> {
+        let scope = self.table_scope(scope);
         let map = self.scopes[scope].entry_map(addr.space.index())?;
         map.find_overlap(addr.offset, addr.offset.wrapping_add(size as i64 as u64).wrapping_sub(1))
     }
 
     /// Find the symbols with a name in one scope (`findByName`).
     pub fn find_by_name(&self, scope: ScopeId, nm: &str) -> Vec<SymbolId> {
+        let scope = self.table_scope(scope);
         self.scopes[scope]
             .nametree
             .range((nm.to_string(), 0)..=(nm.to_string(), u32::MAX))
