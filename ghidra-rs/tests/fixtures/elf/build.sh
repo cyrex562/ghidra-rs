@@ -2,7 +2,8 @@
 # Rebuilds the checked-in x86-64 ELF fixtures from funcs.c with the local gcc (WSL/Linux).
 # From Windows:  wsl.exe -d Ubuntu-26.04 -- bash -lc 'cd /mnt/c/<repo>/ghidra-rs/tests/fixtures/elf && ./build.sh'
 # Output: funcs-O0, funcs-O2 (non-PIE), funcs-O0-pie, funcs-O0-stripped (funcs-O0 with symbols removed).
-# The AArch64 variants (funcs-aarch64-O0, -O2) are built with zig cc when zig is installed.
+# The AArch64 (funcs-aarch64-O0, -O2) and ARM Thumb (funcs-thumb-O0, -O2) variants are built
+# with zig cc when zig is installed.
 set -euo pipefail
 cd "$(dirname "$0")"
 gcc --version | head -1
@@ -15,6 +16,10 @@ strip -o funcs-O0-stripped funcs-O0
 if command -v zig >/dev/null 2>&1; then
     zig cc -target aarch64-linux-gnu -O0 -g0 -fno-sanitize=all -o funcs-aarch64-O0 funcs.c
     zig cc -target aarch64-linux-gnu -O2 -g0 -fno-sanitize=all -o funcs-aarch64-O2 funcs.c
+    # 32-bit ARM, Thumb-2 code (exercises the TMode context register). zig links its compiler
+    # runtime statically, so these are ~1 MB and -O0 has ~450 (real, named) functions.
+    zig cc -target arm-linux-gnueabihf -mthumb -O0 -g0 -fno-sanitize=all -o funcs-thumb-O0 funcs.c
+    zig cc -target arm-linux-gnueabihf -mthumb -O2 -g0 -fno-sanitize=all -o funcs-thumb-O2 funcs.c
 else
     echo "zig not found: skipping the AArch64 variants"
 fi
