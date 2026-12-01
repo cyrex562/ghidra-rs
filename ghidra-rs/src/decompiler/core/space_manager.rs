@@ -17,7 +17,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::program::model::address::{
-    AddressSpace as MarshalSpace, AddressSpaceType as MarshalSpaceType, DefaultAddressFactory,
+    Address as ModelAddress, AddressFactory, AddressSet, AddressSpace as MarshalSpace,
+    AddressSpaceType as MarshalSpaceType, DefaultAddressFactory,
 };
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::encoder::Encoder;
@@ -1456,7 +1457,10 @@ impl AddrSpaceManager {
     ///
     /// The marshal layer only knows the program-model address-space kinds, so every space is
     /// presented as a plain constant/register/unique/other/RAM space of the right name and index;
-    /// only name and index matter for decoding.
+    /// only name and index matter for decoding. A reference to the
+    /// formal stack space is written by the packed encoder as the special `stack` code, which the
+    /// decoder resolves through `get_stack_space`; [`AddrSpaceManager::marshal_factory_with_stack`]
+    /// answers it.
     pub fn marshal_factory(&self) -> Arc<DefaultAddressFactory> {
         let spaces: Vec<Arc<MarshalSpace>> = self
             .spaces()
@@ -1477,6 +1481,96 @@ impl AddrSpaceManager {
             .and_then(|id| spaces.iter().find(|m| m.name() == self.space(id).name()))
             .cloned();
         Arc::new(DefaultAddressFactory::with_default_space(spaces, default))
+    }
+
+    /// As [`AddrSpaceManager::marshal_factory`], with the formal stack space (if the manager has
+    /// one) as the factory's stack space. A decoder using this factory resolves a reference
+    /// to the stack space, which the packed encoding writes as a special code rather than an
+    /// index; the references name it as `stack`, the name it has here.
+    pub fn marshal_factory_with_stack(&self) -> Arc<dyn AddressFactory> {
+        let stack = self.stack_space().map(|id| {
+            let s = self.space(id);
+            MarshalSpace::new(s.name(), (s.addr_size() * 8).clamp(8, 64) as i32, 1, MarshalSpaceType::Stack, s.index().0 as i32)
+        });
+        let inner = (*self.marshal_factory()).clone();
+        Arc::new(StackAwareFactory { inner, stack })
+    }
+}
+
+/// A marshal-layer address factory over the spaces of an [`AddrSpaceManager`] that, unlike
+/// [`DefaultAddressFactory`] (which rejects a stack space), also has a stack space: the packed
+/// decoder resolves the special `stack` code with [`AddressFactory::get_stack_space`].
+struct StackAwareFactory {
+    inner: DefaultAddressFactory,
+    stack: Option<Arc<MarshalSpace>>,
+}
+
+impl AddressFactory for StackAwareFactory {
+    fn get_address(&self, addr_string: &str) -> Option<ModelAddress> {
+        self.inner.get_address(addr_string)
+    }
+    fn get_all_addresses_case(&self, addr_string: &str, case_sensitive: bool) -> Vec<ModelAddress> {
+        self.inner.get_all_addresses_case(addr_string, case_sensitive)
+    }
+    fn get_default_address_space(&self) -> Option<Arc<MarshalSpace>> {
+        self.inner.get_default_address_space()
+    }
+    fn get_address_spaces(&self) -> Vec<Arc<MarshalSpace>> {
+        self.inner.get_address_spaces()
+    }
+    fn get_address_space_by_name(&self, name: &str) -> Option<Arc<MarshalSpace>> {
+        self.inner.get_address_space_by_name(name)
+    }
+    fn get_address_space_by_id(&self, id: i32) -> Option<Arc<MarshalSpace>> {
+        self.inner.get_address_space_by_id(id)
+    }
+    fn get_all_address_spaces(&self) -> Vec<Arc<MarshalSpace>> {
+        self.inner.get_all_address_spaces()
+    }
+    fn get_num_address_spaces(&self) -> usize {
+        self.inner.get_num_address_spaces()
+    }
+    fn is_valid_address(&self, address: &ModelAddress) -> bool {
+        self.inner.is_valid_address(address)
+    }
+    fn get_index(&self, address: &ModelAddress) -> i64 {
+        self.inner.get_index(address)
+    }
+    fn get_physical_space(&self, space: &Arc<MarshalSpace>) -> Arc<MarshalSpace> {
+        self.inner.get_physical_space(space)
+    }
+    fn get_physical_spaces(&self) -> Vec<Arc<MarshalSpace>> {
+        self.inner.get_physical_spaces()
+    }
+    fn address(&self, space_id: i32, offset: i64) -> Option<ModelAddress> {
+        self.inner.address(space_id, offset)
+    }
+    fn get_stack_space(&self) -> Option<Arc<MarshalSpace>> {
+        self.stack.clone()
+    }
+    fn get_constant_space(&self) -> Option<Arc<MarshalSpace>> {
+        self.inner.get_constant_space()
+    }
+    fn get_unique_space(&self) -> Option<Arc<MarshalSpace>> {
+        self.inner.get_unique_space()
+    }
+    fn get_register_space(&self) -> Option<Arc<MarshalSpace>> {
+        self.inner.get_register_space()
+    }
+    fn get_constant_address(&self, offset: i64) -> Option<ModelAddress> {
+        self.inner.get_constant_address(offset)
+    }
+    fn get_address_set_range(&self, min: &ModelAddress, max: &ModelAddress) -> AddressSet {
+        self.inner.get_address_set_range(min, max)
+    }
+    fn get_address_set(&self) -> AddressSet {
+        self.inner.get_address_set()
+    }
+    fn old_get_address_from_long(&self, value: i64) -> Option<ModelAddress> {
+        self.inner.old_get_address_from_long(value)
+    }
+    fn has_multiple_memory_spaces(&self) -> bool {
+        self.inner.has_multiple_memory_spaces()
     }
 }
 

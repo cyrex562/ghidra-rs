@@ -15,6 +15,11 @@ pub enum CoreError {
     /// A `LowlevelError`: a violated precondition or malformed configuration.
     #[error("{0}")]
     LowLevel(String),
+    /// A `ParamUnassignedError`: a prototype cannot be modelled by a prototype model's storage
+    /// rules (`fspec.hh`). Callers that tolerate this (`ProtoModel::assignParameterStorage` with
+    /// `ignoreOutputError`) match on this variant alone.
+    #[error("{0}")]
+    ParamUnassigned(String),
     /// A failure reported by a [`Decoder`](crate::program::model::pcode::decoder::Decoder).
     #[error(transparent)]
     Decoder(#[from] DecoderError),
