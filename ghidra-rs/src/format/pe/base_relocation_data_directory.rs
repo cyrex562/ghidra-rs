@@ -133,3 +133,50 @@ impl ByteArrayConverter for BaseRelocationDataDirectory {
         Ok(bytes)
     }
 }
+
+impl BaseRelocationDataDirectory {
+    /// Port of `BaseRelocationDataDirectory.markup(...)` with `BaseRelocation.markup(...)`: each
+    /// block's header and type/offset entries as listing data. **Not ported:** the directory
+    /// bookmark, which `Program` cannot set.
+    pub fn markup(
+        &self,
+        program: &dyn crate::program::model::listing::program::Program,
+        is_binary: bool,
+        monitor: &dyn crate::util::task::TaskMonitor,
+        log: &crate::app::util::importer::message_log::MessageLog,
+        nt: &NTHeader,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use crate::app::util::bin::struct_converter::StructConverter;
+        use crate::format::pe::pe_utils;
+        use std::sync::Arc;
+
+        monitor.set_message(&format!("{}: base relocation(s)...", crate::program::model::listing::program::Program::get_name(program)));
+        let Some(mut addr) = pe_utils::get_markup_address(program, is_binary, nt, self.base.virtual_address) else {
+            return Ok(());
+        };
+        if !program.get_memory().is_some_and(|m| m.contains(&addr)) {
+            return Ok(());
+        }
+        for reloc in &self.relocs {
+            if monitor.is_cancelled() {
+                return Ok(());
+            }
+            // BaseRelocation.markup
+            let header = reloc.to_data_type()?;
+            let header_length = i64::from(header.get_length());
+            pe_utils::create_data(program, &addr, Arc::from(header), log);
+            let mut entry_addr = addr.add_wrap(header_length);
+            for type_offset in reloc.get_type_offsets() {
+                if monitor.is_cancelled() {
+                    return Ok(());
+                }
+                let entry = type_offset.to_data_type()?;
+                let entry_length = i64::from(entry.get_length());
+                pe_utils::create_data(program, &entry_addr, Arc::from(entry), log);
+                entry_addr = entry_addr.add_wrap(entry_length);
+            }
+            addr = addr.add_wrap(i64::from(reloc.get_size_of_block()));
+        }
+        Ok(())
+    }
+}

@@ -55,7 +55,8 @@ use std::io;
 use std::rc::Rc;
 
 use crate::app::util::importer::message_log::MessageLog;
-use crate::app::seam_stubs::{LoadSpec, PeLoader};
+use crate::app::seam_stubs::LoadSpec;
+use crate::app::util::opinion::pe_loader::PeLoader;
 use crate::app::util::opinion::def_export_line::DefExportLine;
 use crate::app::util::opinion::query_opinion_service;
 use crate::filesystem::ghidra::g_binary_reader::GByteStore;

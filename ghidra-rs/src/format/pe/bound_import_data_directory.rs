@@ -3,9 +3,9 @@
 //! The bound-import directory's `VirtualAddress` is a *file offset* (Java overrides
 //! `rvaToPointer()` accordingly), and names inside it are relative to the directory start.
 //!
-//! **Markup not ported** (descriptors and name strings as listing data); **PE writing not
-//! ported** (`writeBytes`, `updatePointers`). `parse` and the descriptor-name table
-//! construction are complete.
+//! [`markup`](BoundImportDataDirectory::markup) lays the descriptors and the module-name strings
+//! down as listing data (not the directory bookmark, which `Program` cannot set); **PE writing is
+//! not ported** (`writeBytes`, `updatePointers`).
 
 use std::io;
 
@@ -251,5 +251,48 @@ mod tests {
         assert_eq!(d.get_name_offsets().len(), 1);
         assert_eq!(d.get_bound_import_descriptors()[0].get_offset_module_name(), 16);
         assert_eq!(d.rva_to_pointer(), 0x10);
+    }
+}
+
+impl BoundImportDataDirectory {
+    /// Port of `BoundImportDataDirectory.markup(...)`: each descriptor, its module name, and the
+    /// terminating empty descriptor.
+    pub fn markup(
+        &self,
+        program: &dyn crate::program::model::listing::program::Program,
+        is_binary: bool,
+        monitor: &dyn crate::util::task::TaskMonitor,
+        log: &crate::app::util::importer::message_log::MessageLog,
+        nt: &NTHeader,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use crate::app::util::bin::struct_converter::StructConverter;
+        use crate::format::pe::pe_utils;
+        use crate::program::model::address::Address;
+        use std::sync::Arc;
+
+        monitor.set_message(&format!("{}: bound import(s)...", crate::program::model::listing::program::Program::get_name(program)));
+        let Some(mut addr) = pe_utils::get_markup_address(program, is_binary, nt, self.base.virtual_address) else {
+            return Ok(());
+        };
+        if !program.get_memory().is_some_and(|m| m.contains(&addr)) {
+            return Ok(());
+        }
+        let Some(space) = pe_utils::default_space(program) else { return Ok(()) };
+        for descriptor in &self.descriptors {
+            if monitor.is_cancelled() {
+                return Ok(());
+            }
+            let data_type = descriptor.to_data_type()?;
+            let length = i64::from(data_type.get_length());
+            pe_utils::create_data(program, &addr, Arc::from(data_type), log);
+            addr = addr.add_wrap(length);
+
+            let name_ptr = i64::from(descriptor.get_offset_module_name()) + i64::from(self.base.virtual_address);
+            let name_address = Address::new(space.clone(), self.base.va(nt, name_ptr, is_binary));
+            pe_utils::create_terminated_string(program, &name_address, log);
+        }
+        let terminator = BoundImportDescriptor::new();
+        pe_utils::create_data(program, &addr, Arc::from(terminator.to_data_type()?), log);
+        Ok(())
     }
 }

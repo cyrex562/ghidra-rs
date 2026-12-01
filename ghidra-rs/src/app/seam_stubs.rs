@@ -3483,16 +3483,8 @@ pub mod abstract_program_loader {
     }
 }
 
-/// Placeholder for `ghidra.app.util.opinion.PeLoader`, referenced by
-/// [`library_lookup_table`](crate::app::util::opinion::library_lookup_table) before the real
-/// class is ported. `LibraryLookupTable` only ever compares a program's executable format against
-/// the loader's name constant, so that constant is the only member modeled.
-pub struct PeLoader;
-
-impl PeLoader {
-    /// `PeLoader.PE_NAME`.
-    pub const PE_NAME: &'static str = "Portable Executable (PE)";
-}
+// `ghidra.app.util.opinion.PeLoader` was a placeholder here; the real loader is
+// `crate::app::util::opinion::pe_loader::PeLoader`.
 
 /// Placeholder for `ghidra.app.util.opinion.LibrarySymbolTable`, referenced by
 /// [`library_lookup_table`](crate::app::util::opinion::library_lookup_table) before the real
@@ -6287,23 +6279,8 @@ impl BookmarkNavigator {
     }
 }
 
-/// Placeholder for `ghidra.app.util.opinion.AbstractProgramLoader`, referenced by
-/// [`ControlFlowGuard`](crate::format::pe::control_flow_guard) before the real (large) loader
-/// base class is ported. Only `markAsFunction(Program, Loader, Address)` is modeled, and only as
-/// a no-op: the real implementation creates (and, if needed, first disassembles at) a `Function`
-/// at `address`, which needs `Listing`/`FunctionManager` mutation machinery this crate does not
-/// have wired up for a bare `&mut dyn Program` yet. The `Loader` parameter (always passed as
-/// `null` by every current caller) is omitted entirely rather than modeled as `Option<()>`.
-pub struct AbstractProgramLoader;
-
-impl AbstractProgramLoader {
-    /// Port of `AbstractProgramLoader.markAsFunction(Program, Loader, Address)`, minus the
-    /// actual function creation.
-    pub fn mark_as_function(_program: &dyn Program, _address: &Address) {
-        // No-op until AbstractProgramLoader (and the Listing/FunctionManager mutation it needs)
-        // is ported.
-    }
-}
+// `ghidra.app.util.opinion.AbstractProgramLoader` was a placeholder here; its static
+// `markAsFunction` is `crate::app::util::opinion::abstract_program_loader::mark_as_function`.
 
 /// Placeholder for `ghidra.app.plugin.core.debug.gui.stack.vars.VariableValueHoverService`.
 ///

@@ -37,7 +37,12 @@ pub struct FunctionRow {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CallRow {
     pub from: u64,
+    /// The destination: an address offset, or -- when [`to_external`](Self::to_external) -- the id
+    /// of an external location (Ghidra exports an external destination as `external:<id>`, the id
+    /// in hex).
     pub to: u64,
+    /// Whether the destination is in the EXTERNAL address space (an imported function).
+    pub to_external: bool,
     pub ref_type: String,
 }
 
@@ -129,11 +134,11 @@ pub fn parse_calls_tsv(text: &str) -> Result<Vec<CallRow>, ParityParseError> {
         if cols.len() != 3 {
             return Err(err(line, format!("expected 3 columns, found {}", cols.len())));
         }
-        rows.push(CallRow {
-            from: parse_hex(cols[0], line)?,
-            to: parse_hex(cols[1], line)?,
-            ref_type: cols[2].to_string(),
-        });
+        let (to, to_external) = match cols[1].strip_prefix("external:") {
+            Some(id) => (parse_hex(id, line)?, true),
+            None => (parse_hex(cols[1], line)?, false),
+        };
+        rows.push(CallRow { from: parse_hex(cols[0], line)?, to, to_external, ref_type: cols[2].to_string() });
     }
     rows.sort();
     Ok(rows)
@@ -184,6 +189,7 @@ pub fn calls_from_store(references: &ReferenceStore) -> Vec<CallRow> {
         .map(|r| CallRow {
             from: r.from_address().offset() as u64,
             to: r.to_address().offset() as u64,
+            to_external: r.to_address().is_external_address(),
             ref_type: r.reference_type().name().to_string(),
         })
         .collect();
@@ -596,8 +602,17 @@ mod tests {
     }
 
     #[test]
+    fn parses_an_external_call_destination_as_its_hex_id() {
+        let rows = parse_calls_tsv("# h\n140001295\texternal:00000021\tCOMPUTED_CALL\n140001296\t140001300\tUNCONDITIONAL_CALL\n")
+            .unwrap();
+        assert_eq!((rows[0].from, rows[0].to, rows[0].to_external), (0x140001295, 0x21, true));
+        assert_eq!((rows[1].to, rows[1].to_external), (0x140001300, false));
+        assert!(parse_calls_tsv("1\texternal:zz\tCOMPUTED_CALL\n").is_err());
+    }
+
+    #[test]
     fn diffs_calls() {
-        let c = |f, t| CallRow { from: f, to: t, ref_type: "UNCONDITIONAL_CALL".into() };
+        let c = |f, t| CallRow { from: f, to: t, to_external: false, ref_type: "UNCONDITIONAL_CALL".into() };
         let (missing, extra) = diff_calls(&[c(1, 2), c(3, 4)], &[c(3, 4), c(5, 6)]);
         assert_eq!(missing, vec![c(1, 2)]);
         assert_eq!(extra, vec![c(5, 6)]);

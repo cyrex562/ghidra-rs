@@ -11,15 +11,15 @@
 //!
 //! **Markup is partial.** [`markup`](ImageRuntimeFunctionEntries::markup) creates the
 //! `_IMAGE_RUNTIME_FUNCTION_ENTRY` data for each entry and marks each (non-chained) begin
-//! address as a function through the loader seam
-//! [`AbstractProgramLoader::mark_as_function`](crate::app::seam_stubs::AbstractProgramLoader).
+//! address as a function with
+//! [`mark_as_function`](crate::app::util::opinion::abstract_program_loader::mark_as_function).
 //! Java also lays the `UNWIND_INFO` of each entry down as data; that needs
 //! `PEx64UnwindInfoDataType` (a `DynamicDataType`), which is not ported, so it is skipped.
 //! Because of those two gaps this class stays `TODO` in `PORT_MANIFEST.tsv`.
 
 use std::io;
 
-use crate::app::seam_stubs::AbstractProgramLoader;
+use crate::app::util::opinion::abstract_program_loader::mark_as_function;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::app::util::importer::message_log::MessageLog;
@@ -91,7 +91,7 @@ impl ImageRuntimeFunctionEntryX86 {
         if self.begin_address != 0 && !chained {
             if let Some(image_base) = program.get_image_base() {
                 if let Ok(addr) = image_base.add(self.begin_address as i64) {
-                    AbstractProgramLoader::mark_as_function(program, &addr);
+                    mark_as_function(program, None, &addr);
                 }
             }
         }

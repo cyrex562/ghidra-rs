@@ -55,7 +55,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use crate::app::util::importer::message_log::MessageLog;
-use crate::app::seam_stubs::{LibrarySymbolTable, PeLoader};
+use crate::app::seam_stubs::LibrarySymbolTable;
+use crate::app::util::opinion::pe_loader::PeLoader;
 use crate::format::seam_stubs::resource_data_directory;
 use crate::framework::application::Application;
 use crate::framework::options::Options;

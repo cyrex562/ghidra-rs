@@ -16,12 +16,22 @@
 //! } IMAGE_EXPORT_DIRECTORY, *PIMAGE_EXPORT_DIRECTORY;
 //! ```
 //!
-//! **Markup not ported.** Java's `markup(...)` creates the directory structure, the export
+//! [`markup`](ExportDataDirectory::markup) creates the directory structure, the export
 //! function/name/ordinal tables (with `IBO32` operand references) and the name strings in the
-//! listing. [`parse`](ExportDataDirectory::parse) is complete.
+//! listing. **Not ported:** the plate comments and the directory bookmark, which `Program`
+//! cannot set.
 
 use std::fmt;
 use std::io;
+use std::sync::Arc;
+
+use crate::app::util::importer::message_log::MessageLog;
+use crate::format::pe::pe_utils;
+use crate::program::model::address::Address;
+use crate::program::model::data::word_data_type::WordDataType;
+use crate::program::model::listing::program::Program;
+use crate::program::model::symbol::{RefType, SourceType};
+use crate::util::task::TaskMonitor;
 
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
@@ -325,5 +335,97 @@ impl StructConverter for ExportDataDirectory {
         tb::add(&mut s, tb::ibo32(), "AddressOfNames", None)?;
         tb::add(&mut s, tb::ibo32(), "AddressOfNameOrdinals", None)?;
         tb::finish_struct(s)
+    }
+}
+
+impl ExportDataDirectory {
+    /// Port of `ExportDataDirectory.markup(...)`: the `IMAGE_EXPORT_DIRECTORY`, the library name,
+    /// the function pointer table (`IBO32` data with a non-primary data reference to each
+    /// function), the ordinal table and the name pointer table (likewise referencing each name
+    /// string).
+    pub fn markup(
+        &self,
+        program: &dyn Program,
+        is_binary: bool,
+        monitor: &dyn TaskMonitor,
+        log: &MessageLog,
+        nt: &NTHeader,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        monitor.set_message(&format!("[{}]: exports...", Program::get_name(program)));
+        let Some(addr) = pe_utils::get_markup_address(program, is_binary, nt, self.base.virtual_address) else {
+            return Ok(());
+        };
+        if !program.get_memory().is_some_and(|m| m.contains(&addr)) {
+            return Ok(());
+        }
+        let Some(space) = pe_utils::default_space(program) else { return Ok(()) };
+        let at = |offset: i64| Address::new(space.clone(), offset);
+
+        // the export directory data structure
+        pe_utils::create_data(program, &addr, Arc::from(self.to_data_type()?), log);
+
+        // the export library name
+        if self.name > 0 {
+            let name_address = at(self.base.va(nt, i64::from(self.name), is_binary));
+            pe_utils::create_terminated_string(program, &name_address, log);
+        }
+
+        let mut func_addr = self.base.va(nt, i64::from(self.address_of_functions), is_binary);
+        let mut name_addr = self.base.va(nt, i64::from(self.address_of_names), is_binary);
+        let mut ordinal_addr = self.base.va(nt, i64::from(self.address_of_name_ordinals), is_binary);
+        let image_base = nt.get_optional_header().get_image_base();
+
+        for _ in 0..self.number_of_functions {
+            if monitor.is_cancelled() {
+                break;
+            }
+            let address = at(func_addr);
+            pe_utils::create_data(program, &address, Arc::from(tb::ibo32()), log);
+            let Some(rva) = pe_utils::read_unsigned(program, &address, 4) else {
+                Msg::warn("ExportDataDirectory", &format!("Invalid or missing function at {address}"));
+                break;
+            };
+            add_secondary_data_reference(program, &address, &at(image_base.wrapping_add(rva as i64)));
+            func_addr += 4;
+        }
+        for _ in 0..self.number_of_names {
+            if monitor.is_cancelled() {
+                break;
+            }
+            pe_utils::create_data(program, &at(ordinal_addr), WordDataType::data_type(), log);
+            ordinal_addr += 2;
+        }
+        for _ in 0..self.number_of_names {
+            if monitor.is_cancelled() {
+                break;
+            }
+            let address = at(name_addr);
+            pe_utils::create_data(program, &address, Arc::from(tb::ibo32()), log);
+            let Some(rva) = pe_utils::read_unsigned(program, &address, 4) else {
+                Msg::warn("ExportDataDirectory", &format!("Invalid or missing data at {address}"));
+                break;
+            };
+            let string_address = at(image_base.wrapping_add(rva as i64));
+            add_secondary_data_reference(program, &address, &string_address);
+            pe_utils::create_terminated_string(program, &string_address, log);
+            name_addr += 4;
+        }
+        Ok(())
+    }
+}
+
+/// `data.addOperandReference(0, to, RefType.DATA, SourceType.IMPORTED)` followed by
+/// `referenceManager.setPrimary(ref, false)` for each of the operand's references: a data
+/// reference from `from` that does not label `to`. A program without a reference store takes no
+/// references.
+fn add_secondary_data_reference(program: &dyn Program, from: &Address, to: &Address) {
+    let Some(db) = program.as_program_db() else { return };
+    let references = db.get_reference_store();
+    let mut references = references.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if references.add_memory_reference(from.clone(), to.clone(), RefType::Data, SourceType::Imported, 0).is_ok() {
+        let ids: Vec<_> = references.references_from_operand(from, 0).iter().map(|r| r.id()).collect();
+        for id in ids {
+            references.set_primary(id, false);
+        }
     }
 }
