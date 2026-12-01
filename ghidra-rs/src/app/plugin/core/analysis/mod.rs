@@ -13,6 +13,7 @@ pub mod no_return_function_analyzer;
 pub mod parity;
 pub mod non_returning_function_names;
 pub mod reference_address_pair;
+pub mod scalar_operand_analyzer;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod rust;

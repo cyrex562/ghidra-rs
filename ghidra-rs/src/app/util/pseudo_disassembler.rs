@@ -49,6 +49,7 @@
 
 use thiserror::Error;
 
+use std::ops::Deref;
 use std::sync::Arc;
 
 use crate::app::util::pseudo_disassembler_context::PseudoDisassemblerContext;
@@ -117,8 +118,8 @@ impl Settings for DefaultSettings {}
 /// Disassembles and analyzes code without altering the underlying program.
 ///
 /// Port of `ghidra.app.util.PseudoDisassembler`; see the module docs.
-pub struct PseudoDisassembler {
-    program: Arc<ProgramDB>,
+pub struct PseudoDisassembler<P: Deref<Target = ProgramDB> = Arc<ProgramDB>> {
+    program: P,
     /// The program's memory, for block queries, bytes and instruction buffers.
     memory: Arc<dyn Memory>,
     language: Arc<SleighLanguage>,
@@ -133,9 +134,13 @@ pub struct PseudoDisassembler {
     pseudo_disassembler: Option<Disassembler>,
 }
 
-impl PseudoDisassembler {
+impl<P: Deref<Target = ProgramDB>> PseudoDisassembler<P> {
     /// Creates a pseudo disassembler for `program`. Port of `PseudoDisassembler(Program)`.
-    pub fn new(program: Arc<ProgramDB>) -> Self {
+    ///
+    /// `program` is anything that dereferences to the [`ProgramDB`]: an `Arc` for a disassembler
+    /// that outlives its caller, or a plain `&ProgramDB` for an analyzer, which is only handed a
+    /// borrow of the program it runs on.
+    pub fn new(program: P) -> Self {
         let language = Arc::clone(program.get_language());
         let memory = MemoryMapDB::as_memory(&program.get_memory());
         let pointer_size = language.get_default_space().pointer_size();
@@ -156,7 +161,7 @@ impl PseudoDisassembler {
     }
 
     /// The program this disassembler checks.
-    pub fn program(&self) -> &Arc<ProgramDB> {
+    pub fn program(&self) -> &ProgramDB {
         &self.program
     }
 
@@ -249,7 +254,7 @@ impl PseudoDisassembler {
         let addr = set_target_context_for_disassembly_with_context(disassembler_context, addr.clone());
         let target_context = Self::target_start_context(&addr, disassembler_context);
 
-        let mut disassembler = Disassembler::get_program_disassembler(&self.program, Arc::new(DummyMonitor), None);
+        let mut disassembler = Disassembler::get_program_disassembler(self.program(), Arc::new(DummyMonitor), None);
         let mem_buffer = ByteMemBufferImpl::new(addr.clone(), bytes.to_vec(), self.language.is_big_endian());
         let block = disassembler.pseudo_disassemble_block(Box::new(mem_buffer), target_context.as_ref(), 1);
         self.pseudo_disassembler = Some(disassembler);
@@ -722,7 +727,7 @@ impl PseudoDisassembler {
         match &mut self.pseudo_disassembler {
             None => {
                 let mut disassembler =
-                    Disassembler::get_program_disassembler(&self.program, Arc::new(DummyMonitor), None);
+                    Disassembler::get_program_disassembler(self.program(), Arc::new(DummyMonitor), None);
                 disassembler.set_repeat_pattern_limit(MAX_REPEAT_BYTES_LIMIT);
                 self.pseudo_disassembler = Some(disassembler);
             }
@@ -748,7 +753,7 @@ impl PseudoDisassembler {
                     return Err(UnknownInstructionException::with_message(error.get_conflict_message()));
                 }
             }
-            if self.program.is_external_block_address(addr) {
+            if self.program().is_external_block_address(addr) {
                 return Err(UnknownInstructionException::with_message(format!(
                     "Unable to disassemble EXTERNAL block location: {addr}"
                 )));
@@ -765,7 +770,7 @@ impl PseudoDisassembler {
         }
 
         let flows = instr.get_flows().unwrap_or_default();
-        let functions = self.program.get_function_store();
+        let functions = self.program().get_function_store();
         let functions = functions.read().unwrap_or_else(|p| p.into_inner());
         let mut no_return = None;
         if let Some(first) = flows.first() {
@@ -792,7 +797,7 @@ impl PseudoDisassembler {
         if let Some(function) = functions.function_at(address) {
             return Some(functions.has_no_return(function.id()));
         }
-        let listing = self.program.get_listing_store();
+        let listing = self.program().get_listing_store();
         let listing = listing.read().unwrap_or_else(|p| p.into_inner());
         listing.defined_data_containing(address)?;
         let references = listing.references();
@@ -803,7 +808,7 @@ impl PseudoDisassembler {
 
     /// Whether the program has a function whose entry is `address`.
     fn function_exists_at(&self, address: &Address) -> bool {
-        let functions = self.program.get_function_store();
+        let functions = self.program().get_function_store();
         let exists = functions.read().unwrap_or_else(|p| p.into_inner()).function_at(address).is_some();
         exists
     }
@@ -834,7 +839,7 @@ impl PseudoDisassembler {
         // check that the body traversed to a terminal does not have any anomalies in it:
         // existing instructions/data
         {
-            let listing = self.program.get_listing_store();
+            let listing = self.program().get_listing_store();
             let listing = listing.read().unwrap_or_else(|p| p.into_inner());
             for range in body.address_ranges() {
                 if listing.defined_data_in(range.min_address(), range.max_address()).next().is_some() {
@@ -849,7 +854,7 @@ impl PseudoDisassembler {
             let after_entry = entry.add(1).unwrap_or_else(|_| entry.clone());
             strictly_body.delete_range(entry, &after_entry);
         }
-        let references = self.program.get_reference_store();
+        let references = self.program().get_reference_store();
         let references = references.read().unwrap_or_else(|p| p.into_inner());
         for range in strictly_body.address_ranges() {
             if references.destination_addresses(range.min_address(), range.max_address()).next().is_some() {
@@ -863,7 +868,7 @@ impl PseudoDisassembler {
         }
 
         {
-            let listing = self.program.get_listing_store();
+            let listing = self.program().get_listing_store();
             let listing = listing.read().unwrap_or_else(|p| p.into_inner());
             for range in body.address_ranges() {
                 if listing.instructions_in(range.min_address(), range.max_address()).next().is_some() {
@@ -1410,7 +1415,7 @@ mod tests {
         }
 
         fn num_instructions(pd: &PseudoDisassembler) -> i64 {
-            Program::get_num_instructions(&**pd.program())
+            Program::get_num_instructions(pd.program())
         }
 
         /// Records what `follow_sub_flows` hands a processor.
