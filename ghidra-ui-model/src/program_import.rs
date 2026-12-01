@@ -894,28 +894,22 @@ mod tests {
     }
 
     /// The stripped build has no symbols, so what stock Ghidra finds beyond the entry points it
-    /// finds with the function start patterns (`FunctionStartAnalyzer` and its subclasses) and the
-    /// ELF loader's markup of the dynamic table (`_FINI_0`, `_INIT_0` and the function it jumps to).
-    /// Ours finds every function stock Ghidra does and no other, with the same names, thunk targets,
-    /// no-return flags and bodies -- including `FUN_00401263`, whose body ends at its call to `exit`
-    /// because the `Call-Fixup Installer` repairs the calls to the no-return `.plt.sec` stub once
-    /// the stub is a function -- except the weak import `__gmon_start__` (0x405010), which needs
-    /// constant propagation (see `default_analysis_matches_stock_ghidra_on_unstripped_builds`).
-    ///
-    /// It is pinned exactly, so any other difference, or closing that one, fails.
+    /// finds with the function start patterns, the ELF loader's markup of the dynamic table
+    /// (`_FINI_0`, `_INIT_0`: the `DT_INIT_ARRAY`/`DT_FINI_ARRAY` entries) and operand references.
+    /// Ours finds exactly the same functions with the same names, thunk targets, no-return flags
+    /// and bodies -- including `FUN_00401263`, whose body ends at its call to `exit` because the
+    /// `Call-Fixup Installer` repairs the calls to the no-return `.plt.sec` stub once the stub is a
+    /// function.
     #[test]
-    fn default_analysis_matches_stock_ghidra_on_the_stripped_build_but_for_the_weak_import() {
+    fn default_analysis_matches_stock_ghidra_on_the_stripped_build() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv};
-        let test = "default_analysis_matches_stock_ghidra_on_the_stripped_build_but_for_the_weak_import";
+        let test = "default_analysis_matches_stock_ghidra_on_the_stripped_build";
         let Some(ours) = parity_rows(test, "funcs-O0-stripped") else { return };
         let golden_path = funcs_fixture("funcs-O0-stripped.ghidra-functions.tsv");
         let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
         let diff = diff_functions(&golden, &ours);
-        assert_eq!(diff.missing, vec![0x405010u64], "missing functions changed:
+        assert!(diff.is_empty(), "differs from stock Ghidra:
 {diff}");
-        assert!(diff.extra.is_empty(), "functions stock Ghidra does not have:
-{diff}");
-        assert!(diff.mismatched.is_empty(), "{diff}");
     }
 
     /// Our default analysis of `fixture` as call/jump reference rows.
