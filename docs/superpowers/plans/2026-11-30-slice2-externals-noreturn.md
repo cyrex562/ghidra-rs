@@ -83,3 +83,12 @@ protected set respected, 12-instruction fallthrough limit, function bodies repai
 - **D1** concrete `VarnodeContext` (`program/util`), **D2** concrete `SymbolicPropogator`,
   **D3** `ConstantPropagationAnalyzer` + `ConstantPropagationContextEvaluator`. Each split further if
   the agent reports it does not fit.
+
+## Wave E — stripped-binary function discovery (added 2026-11-30, work through 07:00 EST)
+- **E1** concrete `PseudoDisassembler` + `PseudoDisassemblerContext` (replaces the trait cut-point).
+- **E2** byte-pattern search: `AlignRule`, `GenericByteSequencePattern`, `PatternPairSet`,
+  `MemoryBytePatternSearcher`, `Patterns`; vendor `Processors/x86/data/patterns/*.xml`.
+- **E3** (after E1+E2) `FunctionStartAnalyzer` family (BytePatterns), registered by default.
+- **E4** (after E1, D3) `OperandReferenceAnalyzer` + `ScalarOperandAnalyzer`/`ElfScalarOperandAnalyzer`.
+- Then: calls-golden parity assertion (`*.ghidra-calls.tsv`), and `funcs-O0-stripped` /
+  `funcs-O2` parity pinned like the unstripped one.
