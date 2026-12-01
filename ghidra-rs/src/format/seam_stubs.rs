@@ -266,44 +266,9 @@ pub trait OptionalHeader: Send + Sync {
 // `ImageCor20Flags` data type). This placeholder is intentionally removed rather than kept as a
 // dead duplicate.
 
-/// Placeholder for `ghidra.app.util.bin.format.pe.PeUtils`, referenced by
-/// [`COMDescriptorDataDirectory`](crate::format::pe::com_descriptor_data_directory::COMDescriptorDataDirectory)
-/// before the real class is ported. `PeUtils` is a concrete Java class of static helpers (not an
-/// interface), so it is modeled here as a unit struct with associated functions.
-pub struct PeUtils;
-
-impl PeUtils {
-    /// Port of `PeUtils.getMarkupAddress`. Returns `None` if the program has no default address
-    /// space (Java assumes one always exists and would NPE instead).
-    pub fn get_markup_address(
-        program: &dyn crate::program::model::listing::program::Program,
-        is_binary: bool,
-        nt_header: &dyn NTHeader,
-        offset: i32,
-    ) -> Option<crate::program::model::address::Address> {
-        let space = program.get_address_factory()?.get_default_address_space()?;
-        if is_binary {
-            let ptr = nt_header.rva_to_pointer(offset);
-            if ptr < 0 && offset > 0 {
-                return Some(crate::program::model::address::Address::new(space, offset as i64));
-            }
-            return Some(crate::program::model::address::Address::new(space, ptr as i64));
-        }
-        Some(crate::program::model::address::Address::new(space, offset as i64))
-    }
-
-    /// Placeholder for `PeUtils.createData`; the real implementation looks up/creates listing
-    /// data at `addr`, which needs `Listing` markup support this crate does not have yet, so
-    /// this is a no-op that always succeeds.
-    pub fn create_data(
-        _program: &dyn crate::program::model::listing::program::Program,
-        _addr: &crate::program::model::address::Address,
-        _data_type: &dyn crate::program::model::data::data_type::DataType,
-        _log: &MessageLog,
-    ) -> std::io::Result<()> {
-        Ok(())
-    }
-}
+// `PeUtils` was a placeholder here; the real port is the module `crate::format::pe::pe_utils`.
+// `ImageRuntimeFunctionEntries_X86` and its `ImageRuntimeFunctionEntry_X86` record were
+// placeholders here; the real ports live in `crate::format::pe::image_runtime_function_entries_x86`.
 
 /// Placeholder for `ghidra.app.util.bin.format.ne.Resource`, referenced by
 /// [`ResourceType`](crate::format::ne::resource_type::ResourceType) and
@@ -508,36 +473,6 @@ impl PEx64UnwindInfoDataType {
 }
 
 impl crate::program::model::data::data_type::DataType for PEx64UnwindInfoDataType {}
-
-/// Placeholder for the nested record `ImageRuntimeFunctionEntries_X86.ImageRuntimeFunctionEntry_X86`,
-/// referenced by [`PEx64UnwindInfo::read_unwind_info`](crate::format::pe::pex64_unwind_info::PEx64UnwindInfo::read_unwind_info)
-/// when following a chained `UNWIND_INFO`. `ImageRuntimeFunctionEntries_X86` (the enclosing class)
-/// is a concrete Java class, so this nested record is modeled here as a concrete struct with only
-/// the fields `PEx64UnwindInfo` constructs; `markup`/`to_data_type` will be added when
-/// `ImageRuntimeFunctionEntries_X86` itself is ported.
-#[derive(Debug, Clone)]
-pub struct ImageRuntimeFunctionEntryX86 {
-    pub begin_address: u64,
-    pub end_address: u64,
-    pub unwind_info_address_or_data: u64,
-    pub unwind_info: Option<Box<crate::format::pe::pex64_unwind_info::PEx64UnwindInfo>>,
-}
-
-impl ImageRuntimeFunctionEntryX86 {
-    pub fn new(
-        begin_address: u64,
-        end_address: u64,
-        unwind_info_address_or_data: u64,
-        unwind_info: crate::format::pe::pex64_unwind_info::PEx64UnwindInfo,
-    ) -> Self {
-        ImageRuntimeFunctionEntryX86 {
-            begin_address,
-            end_address,
-            unwind_info_address_or_data,
-            unwind_info: Some(Box::new(unwind_info)),
-        }
-    }
-}
 
 /// Placeholder for the unported Java type `PdbInfoCodeView`, referenced by `PdbInfo`.
 /// Only defines the instance methods needed by PdbInfo. The static factory methods
@@ -4141,44 +4076,10 @@ impl SeparateDebugHeader {
     }
 }
 
-/// Placeholder for `ghidra.app.util.bin.format.pe.ImageRuntimeFunctionEntries_X86`, referenced by
-/// [`ExceptionDataDirectory`](crate::format::pe::exception_data_directory::ExceptionDataDirectory)
-/// before the real class is ported. `ImageRuntimeFunctionEntries_X86` is a concrete Java class
-/// (not an interface) implementing the already-ported
-/// [`ImageRuntimeFunctionEntries`](crate::format::pe::image_runtime_function_entries::ImageRuntimeFunctionEntries)
-/// trait, so it is modeled here as a concrete struct. Constructed the same way as the real Java
-/// class (`reader`, `size`, `ntHeader`) but does not parse the `.pdata` runtime function table
-/// yet; `markup` is a no-op until the real class is ported.
-pub struct ImageRuntimeFunctionEntriesX86;
-
-impl ImageRuntimeFunctionEntriesX86 {
-    /// Port of `ImageRuntimeFunctionEntries_X86(BinaryReader, int, NTHeader)`.
-    pub fn new(
-        _reader: &mut BinaryReader,
-        _size: i32,
-        _nt_header: &dyn NTHeader,
-    ) -> std::io::Result<Self> {
-        Ok(ImageRuntimeFunctionEntriesX86)
-    }
-}
-
-impl crate::format::pe::image_runtime_function_entries::ImageRuntimeFunctionEntries
-    for ImageRuntimeFunctionEntriesX86
-{
-    fn markup(
-        &self,
-        _program: &dyn ListingProgram,
-        _start: Address,
-        _log: &MessageLog,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        Ok(())
-    }
-}
-
 /// Placeholder for `ghidra.app.util.bin.format.pe.ImageRuntimeFunctionEntries_ARM`, referenced by
 /// [`ExceptionDataDirectory`](crate::format::pe::exception_data_directory::ExceptionDataDirectory)
 /// before the real class is ported. Same rationale as
-/// [`ImageRuntimeFunctionEntriesX86`]: a concrete Java class implementing the already-ported
+/// `ImageRuntimeFunctionEntries_X86`: a concrete Java class implementing the already-ported
 /// `ImageRuntimeFunctionEntries` trait, modeled here as a concrete struct with a no-op `markup`.
 pub struct ImageRuntimeFunctionEntriesArm;
 

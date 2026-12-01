@@ -9,7 +9,8 @@ use crate::app::util::bin::struct_converter::StructConverter;
 use crate::format::pe::image_cor20_header::ImageCor20Header;
 use crate::format::pe::pe_markupable::PeMarkupable;
 use crate::app::util::importer::message_log::MessageLog;
-use crate::format::seam_stubs::{NTHeader, PeUtils};
+use crate::format::pe::pe_utils;
+use crate::format::seam_stubs::NTHeader;
 use crate::program::model::address::Address;
 use crate::program::model::listing::program::Program;
 use crate::util::msg::Msg;
@@ -193,7 +194,7 @@ impl PeMarkupable for COMDescriptorDataDirectory {
             Program::get_name(program)
         ));
 
-        let addr = match PeUtils::get_markup_address(program, is_binary, nt_header, self.virtual_address) {
+        let addr = match pe_utils::get_markup_address(program, is_binary, nt_header, self.virtual_address) {
             Some(addr) => addr,
             None => return Ok(()),
         };
@@ -213,7 +214,7 @@ impl PeMarkupable for COMDescriptorDataDirectory {
             None => return Ok(()),
         };
         let dt = header.to_data_type()?;
-        PeUtils::create_data(program, &addr, dt.as_ref(), log)?;
+        pe_utils::create_data(program, &addr, std::sync::Arc::from(dt), log);
 
         if self.has_parsed {
             header.markup(program, is_binary, monitor, log, nt_header)?;

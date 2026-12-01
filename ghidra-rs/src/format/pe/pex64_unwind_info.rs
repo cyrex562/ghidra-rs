@@ -2,7 +2,8 @@ use std::io;
 
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
-use crate::format::seam_stubs::{ImageRuntimeFunctionEntryX86, NTHeader, PEx64UnwindInfoDataType};
+use crate::format::pe::image_runtime_function_entries_x86::ImageRuntimeFunctionEntryX86;
+use crate::format::seam_stubs::{NTHeader, PEx64UnwindInfoDataType};
 use crate::program::model::data::data_type::DataType;
 
 /// PE x86-64 exception unwind opcodes (`UNWIND_CODE.UnwindOp`).

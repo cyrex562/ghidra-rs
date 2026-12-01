@@ -105,6 +105,16 @@ impl DefaultDataDirectory {
     pub fn get_size(&self) -> i32 {
         self.size
     }
+
+    /// Port of `DataDirectory.setVirtualAddress(int)`.
+    pub fn set_virtual_address(&mut self, addr: i32) {
+        self.virtual_address = addr;
+    }
+
+    /// Port of `DataDirectory.setSize(int)`.
+    pub fn set_size(&mut self, size: i32) {
+        self.size = size;
+    }
 }
 
 impl PeMarkupable for DefaultDataDirectory {
