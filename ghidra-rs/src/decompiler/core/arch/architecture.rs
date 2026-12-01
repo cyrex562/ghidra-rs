@@ -1,20 +1,25 @@
 //! The decompiler's description of the machine being analysed (`architecture.hh/.cc`).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::decompiler::core::address::{Address, Range, RangeList, VarnodeData};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
+use crate::decompiler::core::fspec::{AssignContext, ModelId, ParameterPieces, PrototypePieces, ProtoModel};
 use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::space::{AddrSpace, SpaceId, SpaceKind, SpaceType};
 use crate::decompiler::core::space_manager::{AddrSpaceManager, TruncationTag};
+use crate::decompiler::core::types::TypeFactory;
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::ids::{
-    ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_REGISTER,
+    ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_PARENT, ATTRIB_REGISTER,
     ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
-    ELEM_GLOBAL, ELEM_INFERPTRBOUNDS, ELEM_NOHIGHPTR, ELEM_READONLY, ELEM_SLEIGH, ELEM_SPACEBASE,
-    ELEM_STACKPOINTER, ELEM_TRUNCATE_SPACE,
+    ELEM_DEFAULT_PROTO, ELEM_EVAL_CALLED_PROTOTYPE, ELEM_EVAL_CURRENT_PROTOTYPE, ELEM_GLOBAL,
+    ELEM_INFERPTRBOUNDS, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PROTOTYPE, ELEM_READONLY,
+    ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SLEIGH, ELEM_SPACEBASE, ELEM_STACKPOINTER,
+    ELEM_TRUNCATE_SPACE,
 };
 use crate::program::model::pcode::packed::PackedDecode;
 
@@ -76,6 +81,12 @@ pub struct Architecture<'a> {
     global_ranges: RangeList,
     readonly_ranges: RangeList,
     no_high_ptr: RangeList,
+    models: Vec<ProtoModel>,
+    model_names: BTreeMap<String, ModelId>,
+    default_model: Option<ModelId>,
+    eval_current: Option<ModelId>,
+    eval_called: Option<ModelId>,
+    default_return_addr: Option<VarnodeData>,
 }
 
 impl<'a> Architecture<'a> {
@@ -96,7 +107,7 @@ impl<'a> Architecture<'a> {
     /// | `restoreFromSpec`: `buildPcodeInjectLibrary` | D15 (`pcodeinject`) |
     /// | `parseProcessorConfig` | done for `<data_space>` (via [`DecompilerProgram::default_data_space`]); `<volatile>`, `<incidentalcopy>`, `<register_data>` and `<inferptrbounds>` of the processor specification wait for D11 (symbol properties), `<jumpassist>`/`<segmentop>` for D15/D24 |
     /// | `setDefaultFloatFormats` | done: [`DecompilerProgram::float_formats`] |
-    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<default_proto>`/`<prototype>`/`<resolveprototype>`/`<eval_*_prototype>`/`<modelalias>` wait for D8-D10, `<data_organization>`/`<enum>` for D3a, `<callfixup>`/`<callotherfixup>` for D15, `<returnaddress>`/`<funcptr>`/`<prefersplit>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
+    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<returnaddress>`, `<default_proto>`, `<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and `<modelalias>` (D8: the [`ProtoModel`] list, see [`models`](Self::models)); `<data_organization>`/`<enum>` wait for D3a, `<callfixup>`/`<callotherfixup>` for D15, `<funcptr>`/`<prefersplit>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
     /// | `buildAction` (`ActionDatabase`) | D17 |
     /// | `print->initializeFromArchitecture` | later (printc) |
     /// | `symboltab->adjustCaches`, `buildSymbols` | D11 |
@@ -125,6 +136,12 @@ impl<'a> Architecture<'a> {
             global_ranges: RangeList::new(),
             readonly_ranges: RangeList::new(),
             no_high_ptr: RangeList::new(),
+            models: Vec::new(),
+            model_names: BTreeMap::new(),
+            default_model: None,
+            eval_current: None,
+            eval_called: None,
+            default_return_addr: None,
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -253,6 +270,20 @@ impl<'a> Architecture<'a> {
                     self.spaces.set_infer_ptr_bounds(&r);
                 }
                 decoder.close_element(id)?;
+            } else if sub == ELEM_RETURNADDRESS.id {
+                self.decode_return_address(decoder)?;
+            } else if sub == ELEM_DEFAULT_PROTO.id {
+                self.decode_default_proto(decoder)?;
+            } else if sub == ELEM_PROTOTYPE.id || sub == ELEM_RESOLVEPROTOTYPE.id {
+                self.decode_proto(decoder)?;
+            } else if sub == ELEM_EVAL_CALLED_PROTOTYPE.id || sub == ELEM_EVAL_CURRENT_PROTOTYPE.id {
+                self.decode_proto_eval(decoder)?;
+            } else if sub == ELEM_MODELALIAS.id {
+                let id = decoder.open_element()?;
+                let alias_name = decoder.read_string_with_id(ATTRIB_NAME)?;
+                let parent_name = decoder.read_string_with_id(ATTRIB_PARENT)?;
+                decoder.close_element(id)?;
+                self.create_model_alias(&alias_name, &parent_name)?;
             } else {
                 let id = decoder.open_element()?;
                 decoder.close_element_skipping(id)?;
@@ -261,6 +292,206 @@ impl<'a> Architecture<'a> {
         decoder.close_element(elem)?;
 
         Ok(())
+    }
+
+    /// `decodeReturnAddress`: the default location of the return address, for models that do not
+    /// state their own.
+    fn decode_return_address(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let program = self.program;
+        let elem = decoder.open_element_with_id(ELEM_RETURNADDRESS)?;
+        if decoder.peek_element()? != 0 {
+            if self.default_return_addr.is_some() {
+                return Err(CoreError::low("Multiple <returnaddress> tags in .cspec"));
+            }
+            self.default_return_addr = Some(VarnodeData::decode(decoder, &mut self.spaces, program)?);
+        }
+        decoder.close_element(elem)?;
+        Ok(())
+    }
+
+    /// `decodeProto`: a `<prototype>` or `<resolveprototype>` element. The model is added to the
+    /// architecture.
+    fn decode_proto(&mut self, decoder: &dyn Decoder) -> CoreResult<ModelId> {
+        let program = self.program;
+        let elem_id = decoder.peek_element()?;
+        let model = if elem_id == ELEM_PROTOTYPE.id {
+            let mut model = ProtoModel::new(&self.spaces);
+            model.decode(decoder, &mut self.spaces, program, self.default_return_addr.as_ref())?;
+            model
+        } else if elem_id == ELEM_RESOLVEPROTOTYPE.id {
+            let mut model = ProtoModel::new_merged(&self.spaces);
+            let names = &self.model_names;
+            model.decode_merged(decoder, &self.spaces, &self.models, &|n: &str| names.get(n).copied())?;
+            model
+        } else {
+            return Err(CoreError::low("Expecting <prototype> or <resolveprototype> tag"));
+        };
+        if self.model_names.contains_key(model.name()) {
+            return Err(CoreError::low(format!("Duplicate ProtoModel name: {}", model.name())));
+        }
+        Ok(self.add_model(model))
+    }
+
+    /// `decodeProtoEval`: an `<eval_called_prototype>` or `<eval_current_prototype>` element.
+    fn decode_proto_eval(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let elem_id = decoder.open_element()?;
+        let model_name = decoder.read_string_with_id(ATTRIB_NAME)?;
+        let res = self
+            .model_by_name(&model_name)
+            .ok_or_else(|| CoreError::low(format!("Unknown prototype model name: {model_name}")))?;
+        if elem_id == ELEM_EVAL_CALLED_PROTOTYPE.id {
+            if self.eval_called.is_some() {
+                return Err(CoreError::low("Duplicate <eval_called_prototype> tag"));
+            }
+            self.eval_called = Some(res);
+        } else {
+            if self.eval_current.is_some() {
+                return Err(CoreError::low("Duplicate <eval_current_prototype> tag"));
+            }
+            self.eval_current = Some(res);
+        }
+        decoder.close_element(elem_id)?;
+        Ok(())
+    }
+
+    /// `decodeDefaultProto`: the `<default_proto>` element, holding the default model.
+    fn decode_default_proto(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let elem = decoder.open_element_with_id(ELEM_DEFAULT_PROTO)?;
+        while decoder.peek_element()? != 0 {
+            if self.default_model.is_some() {
+                return Err(CoreError::low("More than one default prototype model"));
+            }
+            let model = self.decode_proto(decoder)?;
+            self.set_default_model(model);
+        }
+        decoder.close_element(elem)?;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Prototype models
+    // ------------------------------------------------------------------------------------
+
+    /// All the prototype models, in the order they were decoded or created. A [`ModelId`] is an
+    /// index into this slice.
+    pub fn models(&self) -> &[ProtoModel] {
+        &self.models
+    }
+
+    /// The model with the given id.
+    pub fn model(&self, id: ModelId) -> &ProtoModel {
+        &self.models[id.index()]
+    }
+
+    /// The model with the given name, if the architecture has one (`getModel`).
+    pub fn model_by_name(&self, name: &str) -> Option<ModelId> {
+        self.model_names.get(name).copied()
+    }
+
+    /// `true` if the architecture supports a model with the given name (`hasModel`).
+    pub fn has_model(&self, name: &str) -> bool {
+        self.model_names.contains_key(name)
+    }
+
+    /// The model to assume when none is known (`defaultfp`).
+    pub fn default_model(&self) -> Option<ModelId> {
+        self.default_model
+    }
+
+    /// The model to assume when recovering the prototype of the function being decompiled
+    /// (`evalfp_current`).
+    pub fn eval_current_model(&self) -> Option<ModelId> {
+        self.eval_current
+    }
+
+    /// The model to assume when recovering the prototype of a called function
+    /// (`evalfp_called`).
+    pub fn eval_called_model(&self) -> Option<ModelId> {
+        self.eval_called
+    }
+
+    /// The location of the return address that models without one of their own use
+    /// (`defaultReturnAddr`).
+    pub fn default_return_addr(&self) -> Option<&VarnodeData> {
+        self.default_return_addr.as_ref()
+    }
+
+    /// Make `model` the default model (`setDefaultModel`); the default is not printed in
+    /// function declarations, the previous default is.
+    pub fn set_default_model(&mut self, model: ModelId) {
+        if let Some(old) = self.default_model {
+            self.models[old.index()].set_print_in_decl(true);
+        }
+        self.models[model.index()].set_print_in_decl(false);
+        self.default_model = Some(model);
+    }
+
+    /// Clone the named model, attaching it to another name (`createModelAlias`).
+    ///
+    /// # Errors
+    /// Fails if the parent does not exist, is merged, or is itself an alias, or the alias name is
+    /// taken.
+    pub fn create_model_alias(&mut self, alias_name: &str, parent_name: &str) -> CoreResult<ModelId> {
+        let parent = self
+            .model_by_name(parent_name)
+            .ok_or_else(|| CoreError::low(format!("Requesting non-existent prototype model: {parent_name}")))?;
+        let model = &self.models[parent.index()];
+        if model.is_merged() {
+            return Err(CoreError::low(format!("Cannot make alias of merged model: {parent_name}")));
+        }
+        if model.alias_parent().is_some() {
+            return Err(CoreError::low(format!("Cannot make alias of an alias: {parent_name}")));
+        }
+        if self.has_model(alias_name) {
+            return Err(CoreError::low(format!("Duplicate ProtoModel name: {alias_name}")));
+        }
+        let alias = ProtoModel::copy_with_name(alias_name, model, parent);
+        Ok(self.add_model(alias))
+    }
+
+    /// Create a model for an unrecognised name that clones the behavior of the default model
+    /// (`createUnknownModel`). Later queries of the name return the new model.
+    ///
+    /// # Errors
+    /// Fails if there is no default model, or the name is taken.
+    pub fn create_unknown_model(&mut self, model_name: &str) -> CoreResult<ModelId> {
+        let default = self
+            .default_model
+            .ok_or_else(|| CoreError::low("Cannot create an unknown prototype model without a default model"))?;
+        if self.has_model(model_name) {
+            return Err(CoreError::low(format!("Duplicate ProtoModel name: {model_name}")));
+        }
+        let mut model = ProtoModel::new_unknown(model_name, &self.models[default.index()], default);
+        if model_name == "unknown" {
+            // "unknown" is a reserved/internal name: don't print it in declarations
+            model.set_print_in_decl(false);
+        }
+        Ok(self.add_model(model))
+    }
+
+    fn add_model(&mut self, model: ProtoModel) -> ModelId {
+        let id = ModelId(self.models.len() as u32);
+        self.model_names.insert(model.name().to_string(), id);
+        self.models.push(model);
+        id
+    }
+
+    /// Calculate the storage locations of a function prototype under a model
+    /// (`ProtoModel::assignParameterStorage`, which reaches the address spaces and data-types
+    /// through the architecture). The output storage comes first in `res`.
+    ///
+    /// # Errors
+    /// [`CoreError::ParamUnassigned`] if a parameter cannot be given storage.
+    pub fn assign_parameter_storage(
+        &mut self,
+        model: ModelId,
+        types: &mut TypeFactory,
+        proto: &PrototypePieces,
+        res: &mut Vec<ParameterPieces>,
+        ignore_output_error: bool,
+    ) -> CoreResult<()> {
+        let mut ctx = AssignContext { spaces: &mut self.spaces, regs: self.program, types };
+        self.models[model.index()].assign_parameter_storage(proto, &mut ctx, res, ignore_output_error)
     }
 
     /// `decodeStackPointer`: create the stack space and its base register.
@@ -298,6 +529,9 @@ impl<'a> Architecture<'a> {
             point.size
         };
         self.add_spacebase(base_space, "stack", point, trunc_size, reverse_justify, stack_growth, true)?;
+        // The decoder resolves spaces against the table it was built with: refresh it so that
+        // later elements (prototype entries, `<returnaddress>`) can name the stack space.
+        decoder.set_address_factory(self.spaces.marshal_factory_with_stack());
         Ok(())
     }
 
@@ -310,6 +544,7 @@ impl<'a> Architecture<'a> {
         decoder.close_element(elem)?;
         let point = self.register(&register_name)?;
         self.add_spacebase(base_space, &name, point, point.size, false, false, false)?;
+        decoder.set_address_factory(self.spaces.marshal_factory_with_stack());
         Ok(())
     }
 

@@ -550,3 +550,142 @@ strategy owns only `promote_size`). Deferred to the IR tasks (they take `PcodeOp
   the pair cannot round-trip (the same kind of asymmetry as the enum value, see D3a).
 - `decodeTypedef` handles the recursive struct/union stub as C++ does; `resolveIncompleteTypedefs`
   now has its struct and union branches.
+
+## D8: prototype models, parameter lists, model rules (`core/fspec/`)
+
+Covers the first half of `fspec.hh/.cc` (`ParamEntry`, `ParamEntryRange`, `ParamTrial`, `ParamActive`,
+`ParameterPieces`, `PrototypePieces`, `EffectRecord`, `ParamList*`, `ProtoModel`, `ProtoModelMerged`,
+`UnknownProtoModel`, `ScoreProtoModel`) and, because `ParamListStandard::assignMap` needs them in this
+version, the whole of `modelrules.hh/.cc`. `FuncProto`, `FuncCallSpecs`, `ProtoParameter`, `ProtoStore`
+are D10 (`FspecSpace` is D1's `AddrSpace::fspec`).
+
+### Models are plain data named by `ModelId(u32)`
+`Architecture` owns `Vec<ProtoModel>` plus a `BTreeMap<String, ModelId>`; a model refers to another
+model (alias parent `compatModel`, merged constituents, unknown placeholder) by `ModelId`, and a
+prototype names its model the same way. `ProtoModel` has no back pointer (`Architecture *glb`):
+methods take the `AddrSpaceManager` (or an `AssignContext`) they need. `ProtoModel`, `ProtoModelMerged`
+and `UnknownProtoModel` are one struct with `ModelKind::{Standard, Merged(Vec<ModelId>),
+Unknown{placeholder}}` (a base plus two subclasses that add one field each). An alias is
+`ProtoModel::copy_with_name` (the C++ copy constructor) and keeps `compat_model = Some(parent)`;
+`isCompatible` is the associated function `ProtoModel::is_compatible(models, a, b)` because it compares
+identities. The injection names (`injectUponEntry/Return`) are `Option<String>`
+(`name@@inject_uponentry`), not ids: the injection library is D15; the `<pcode>` child is skipped
+after reading its `inject` attribute.
+
+### `ParamList` hierarchy -> one struct with `ListKind`
+`ParamListStandard`, `ParamListStandardOut`, `ParamListRegister`, `ParamListRegisterOut`,
+`ParamListMerged` differ by one or two overridden methods, so `struct ParamList { kind: ListKind, ... }`
+with a `match` in the overridden methods (`assignMap`, `fillinMap`, `possibleParam`, `decode`, and
+`initialize` for the out lists). `ParamListRegisterOut` inherits `StandardOut::fillinMap` and `decode`.
+The slicing copy in `ProtoModelMerged::foldIn`
+(`new ParamListStandardOut(*(ParamListStandardOut*)model->output)`) is `as_standard_out()`.
+The entries are a `Vec<ParamEntry>` (C++ `std::list`); everything that held a `const ParamEntry *`
+(`ParamEntryRange`, `ParamTrial`, the cached tiles and stack entry of the actions) holds an **index
+into that vector**. An index is valid for the list it was taken from and its clones, which is exactly
+how C++ uses the pointers (`AssignAction::clone(newResource)` re-derives them from the new list;
+entries are copied in order). `ParamEntry` caches `big_endian` and `space_type` of its space so its
+predicates need no manager; the join record is cloned into the entry (`Option<JoinRecord>`).
+
+### `ParamEntryResolver` (`rangemap<ParamEntryRange>`) is a plain `Vec`
+The rangemap splits records into disjoint pieces and iterates pieces. Every query of the lists depends
+only on which *records* intersect and, for `getBiggestContainedParam`, on which of equal-sized records
+comes first. `find(point)` returns the records containing the point ordered by position;
+`find_overlapping(first, last)` returns the records intersecting a span ordered by (start, position),
+the order in which a `find_begin`..`find_end` walk first meets each record. `characterizeAsParam`'s
+second loop (records beginning after the point) is `find_overlapping`: records containing the point
+were already tested.
+
+### Model rules: closed enums
+`DatatypeFilter` (`SizeRestricted`, `MetaType`, `Homogeneous`), `QualifierFilter` (`And`, `Varargs`,
+`PositionMatch`, `DatatypeMatch`) and `AssignAction` (`GotoStack`, `ConvertToPointer`, `MultiSlot`,
+`MultiMember`, `MultiSlotDual`, `ConsumeAs`, `HiddenReturn`, `ConsumeExtra`, `ExtraStack`,
+`ConsumeRemaining`) are fixed sets decoded from a fixed list of elements: enums with `match` dispatch,
+no `dyn` (nothing outside the decoder adds an action). The C++ actions hold `const ParamListStandard
+*resource`; here the list is an argument of every call (`assign_address(list, ...)`), so a rule needs
+no back reference and `ModelRule` is `Clone`. The `<rule>` of a `pointermax` attribute is added after
+the entries are decoded, as in C++. `fillinOutputActive` is `can_affect_fillin_output()` (true for
+GotoStack, MultiSlot, MultiMember, MultiSlotDual, ConsumeAs). `PrimitiveExtractor` borrows the
+`TypeFactory`; its `Datatype *` are `TypeId`.
+
+### Storage assignment context
+Assigning storage creates join records (`AddrSpaceManager::findAddJoin`), builds pointer data-types
+(`TypeFactory::getTypePointer`) and asks register names (`mergeSequence`): C++ reaches all three
+through `typefactory.getArch()`. Here they are `AssignContext { spaces: &mut AddrSpaceManager, regs:
+&dyn RegisterLookup, types: &mut TypeFactory }`; `Architecture::assign_parameter_storage(model, types,
+proto, res, ignore_output_error)` builds it (the `TypeFactory` is not an `Architecture` field yet: the
+data-type factory is not wired into `Architecture::from_program`, which waits for D11 and the
+`<data_organization>` decode). `ParameterPieces.ty` is `Option<TypeId>` (a default-constructed piece
+has no type until assigned); `PrototypePieces.model` is `Option<ModelId>`. `ParamUnassignedError` is
+the new `CoreError::ParamUnassigned(String)`: only `assignParameterStorage(ignoreOutputError)`
+catches it.
+
+### `getAddrBySlot` and floating-point extension
+`getAddrBySlot` may return a join address for a small float in a bigger register
+(`constructFloatExtensionAddress`), which mutates the space manager. `ParamEntry::slot_address*` is the
+pure part and returns `SlotAddress::{Invalid, Plain(addr), FloatExtension{..}}`; `addr_by_slot*` takes
+`&mut AddrSpaceManager` and resolves the extension. `buildTrialMap` has no mutable manager and never
+asks for an extension (it requests the full size of an exclusion entry), so it uses the pure form.
+
+### `ParamTrial` / `ParamActive` are here, not in D10
+`fillinMap` and the output `fillinOutputMap` actions take a `ParamActive`, so `ParamTrial` and
+`ParamActive` are ported with the lists (self-contained value types). Operations that read the matched
+entry take the list's entries as a slice: `sort_trials(entries)`, `slot_group(entries)`.
+`register_trial` takes the manager (it checks whether the space is a spacebase). D10 owns their use by
+`FuncCallSpecs`/`FuncProto`.
+
+### Architecture wiring
+`Architecture` decodes `<returnaddress>` (the default return-address effect), `<default_proto>`,
+`<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and
+`<modelalias>` in the order they appear (the Java encoder emits the return address first, then the
+default model, the other models, and the evals: the order C++ requires); it exposes `models()`,
+`model(id)`, `model_by_name`, `has_model`, `default_model`, `eval_current_model`, `eval_called_model`,
+`default_return_addr`, `set_default_model`, `create_model_alias`, `create_unknown_model`.
+
+### Overlap with `program/model/lang/{prototype_model,param_list_standard,param_entry,protorules/*}`
+Those are the Java classes (Java's view of the spec, used by the Java analyzers). They keep their own
+`ParamEntry`, rules and lists, built from XML with `Arc` entries. Nothing here shares code with them;
+the only link is the *encoded* form: the specification the decompiler reads is `CompilerSpec::encode`
+of the Java model, so the elements and attributes decoded here are the ones the Java encoder writes
+(e.g. the Java `pointermax` is already a `<rule>`, `killedbycall` is always written).
+
+### Deliberate deviations from C++
+- `separatefloat="false"` leaves `resourceStart` empty in C++ (only the final `numgroup` is pushed) and
+  `separateSections` then reads `resourceStart[1]` past the end. Here the first element is `0`, so
+  there is one section. No shipped cspec uses the attribute.
+- `ParamListMerged::finalize` also computes `maxdelay` (C++ leaves it uninitialized for a merged list).
+- A `<pentry>` or effect record with no storage, and a `<resolveprototype>` naming no model, are
+  errors (C++ dereferences a null space or pointer).
+- `ParamList::decode` rejects an element that is neither `<pentry>`, `<group>` nor `<rule>` (C++ loops
+  without consuming it).
+
+### Not in this port
+Injection payloads of `<pcode>` in a prototype (D15). `FuncProto` and friends (D10). Encoding of rules
+(the encoder side is the Java model). `unittests/testparamstore.cc` builds an `Architecture` from
+`<binaryimage arch=..>` and parses C with `parse_protopieces`; the test here builds prototypes with
+the `TypeFactory` directly.
+
+### Reading the Java-encoded specification (three findings)
+The specification reaches the decompiler as `CompilerSpec::encode` of the Java model, in the packed
+encoding. Decoding real specifications showed three things about that stream.
+- **The stack space is a special code.** The packed encoder writes a reference to the stack space as
+  `SPECIALSPACE_STACK`, not an index, and the decoder resolves it with `AddressFactory::get_stack_space`.
+  `DefaultAddressFactory` rejects a stack space, so `AddrSpaceManager::marshal_factory_with_stack()`
+  (D1's file) wraps the existing factory and answers `get_stack_space` with a marshal-layer
+  `Stack` space named `stack`. The stack space is created *while* `<compiler_spec>` is being decoded,
+  so `decode_stack_pointer` / `decode_spacebase` refresh the decoder's factory
+  (`decoder.set_address_factory`) after creating it. Without that every `<pentry>` on the stack and
+  every `<returnaddress>`/`<localrange>` on it fails with "Missing space".
+- **The join space is not decodable.** `PackedDecode::read_space` returns an error for
+  `SPECIALSPACE_JOIN` (a `TODO(port)` of the packed decoder: no join-space singleton), so a
+  `<pentry>` whose address is in the join space (in the shipped cspecs: ARM_v45, AARCH64_ilp32/golang,
+  68000, MIPS 64-bit variants, ...) cannot be decoded yet. `ParamEntry::decode` and the join logic
+  (`resolveJoin`, `populateResolver`, `justifiedContain`...) are ported and run (the rules create
+  join records and `assignMap` returns join addresses), but the entry can only be built from a
+  stream when `Decoder::read_space` can return the join space.
+- **`<join_dual_class>` is closed with the id of `<join>`.** Ghidra's Java `MultiSlotDualAssign.encode`
+  opens `ELEM_JOIN_DUAL_CLASS` and closes `ELEM_JOIN`; the packed decoder checks the id on close. The
+  action's decode accepts that one mismatch (`close_join_dual_class`), which the x86-64 System V
+  convention needs.
+Also: a MIPS specification cannot be encoded at all, because the Java model restores a
+`<datatype_at>` qualifier without its data-type filter (`DatatypeMatchFilter.type_filter not set`
+on encode). The MIPS cases of `testparamstore` skip with that message.
