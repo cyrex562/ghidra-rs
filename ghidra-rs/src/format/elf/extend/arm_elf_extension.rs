@@ -9,11 +9,9 @@
 //! # Shape
 //!
 //! Java's class extends `ElfExtension` (an `ElfLoadAdapter` subclass) and the loader finds it
-//! through `ClassSearcher`. The Rust load adapter is a stateless struct without a registry (see
-//! [`ElfLoadAdapter`](crate::format::elf::extend::elf_load_adapter::ElfLoadAdapter)), so this
-//! extension is a stateless struct the ELF program builder consults when
-//! [`can_handle_load_helper`](ArmElfExtension::can_handle_load_helper) says it applies, exactly as
-//! for [`Aarch64ElfExtension`](crate::format::elf::extend::aarch64_elf_extension::Aarch64ElfExtension).
+//! through `ClassSearcher`. Here it implements the
+//! [`ElfExtension`](crate::format::elf::extend::elf_extension::ElfExtension) trait and is listed in
+//! [`ElfExtensionFactory`](crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory).
 //!
 //! # Not ported
 //!
@@ -22,6 +20,7 @@
 //!   [`ArmElfRelocationContext`](crate::format::elf::relocation::arm_elf_relocation_context)
 //!   reads when none is given.
 
+use crate::format::elf::extend::elf_extension::ElfExtension;
 use crate::format::elf::elf_constants::EM_ARM;
 use crate::format::elf::elf_header::ElfHeader;
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
@@ -29,6 +28,8 @@ use crate::format::elf::elf_program_header_type::ElfProgramHeaderType;
 use crate::format::elf::elf_section_header_type::ElfSectionHeaderType;
 use crate::format::elf::elf_symbol::{ElfSymbol, STT_FUNC};
 use crate::program::model::address::Address;
+use crate::util::exception::CancelledException;
+use crate::util::task::TaskMonitor;
 
 /// `PT_ARM_EXIDX`: frame unwind information program header type value.
 pub const PT_ARM_EXIDX_VALUE: i32 = 0x7000_0000;
@@ -99,15 +100,17 @@ impl ArmElfExtension {
             "See Debugging Overlaid Programs (DBGOVL) for details",
         )
     }
+}
 
+impl ElfExtension for ArmElfExtension {
     /// `canHandle(ElfHeader)`: the image's machine is ARM.
-    pub fn can_handle_header(&self, elf: &ElfHeader) -> bool {
+    fn can_handle_header(&self, elf: &ElfHeader) -> bool {
         elf.e_machine() as u16 == EM_ARM
     }
 
     /// `canHandle(ElfLoadHelper)`: the image is ARM *and* the program's language is of the `ARM`
     /// processor (an ARM image may be loaded with another language).
-    pub fn can_handle_load_helper(&self, elf_load_helper: &dyn ElfLoadHelper) -> bool {
+    fn can_handle_load_helper(&self, elf_load_helper: &dyn ElfLoadHelper) -> bool {
         self.can_handle_header(elf_load_helper.get_elf_header())
             && elf_load_helper
                 .get_program()
@@ -117,22 +120,28 @@ impl ArmElfExtension {
     }
 
     /// `getDataTypeSuffix`.
-    pub fn get_data_type_suffix(&self) -> Option<&'static str> {
+    fn get_data_type_suffix(&self) -> Option<&'static str> {
         Some("_ARM")
     }
 
     /// `processElf`: warns when the language has no `TMode` register (Java's `markup PT_ARM_EXIDX`
     /// is a comment there, not behaviour).
-    pub fn process_elf(&self, elf_load_helper: &dyn ElfLoadHelper) {
+    fn process_elf(
+        &self,
+        elf_load_helper: &dyn ElfLoadHelper,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<(), CancelledException> {
+        let _ = monitor;
         if !has_tmode_register(elf_load_helper) {
             elf_load_helper.log("WARNING: TMode register not found - Thumb mode not supported");
         }
+        Ok(())
     }
 
     /// `creatingFunction`: a function address with its low bit set is a Thumb entry; the address
     /// is aligned down and `TMode` is set to 1 there. An address that is two-byte aligned but not
     /// four is reserved by the ARM manual and is logged.
-    pub fn creating_function(&self, elf_load_helper: &dyn ElfLoadHelper, function_address: Address) -> Address {
+    fn creating_function(&self, elf_load_helper: &dyn ElfLoadHelper, function_address: Address) -> Address {
         let mut function_address = function_address;
         if function_address.offset() & 1 != 0 {
             if !has_tmode_register(elf_load_helper) {
@@ -158,7 +167,7 @@ impl ArmElfExtension {
     /// retained as a program symbol (`None`), though the loader's symbol map still learns where
     /// they were placed. A function symbol whose value has its low bit set is Thumb: its address
     /// is aligned down and `TMode` set to 1 there. Everything else keeps `address`.
-    pub fn evaluate_elf_symbol(
+    fn evaluate_elf_symbol(
         &self,
         elf_load_helper: &dyn ElfLoadHelper,
         elf_symbol: &ElfSymbol,

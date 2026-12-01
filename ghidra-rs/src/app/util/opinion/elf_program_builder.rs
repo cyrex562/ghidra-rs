@@ -64,7 +64,7 @@ use crate::format::elf::elf_program_header_constants::{PT_LOAD, PT_NOTE, PT_NULL
 use crate::format::elf::elf_section_header::ElfSectionHeader;
 use crate::format::elf::elf_section_header_constants::{SHT_NOBITS, SHT_NULL, SHT_PROGBITS};
 use crate::format::elf::elf_symbol::ElfSymbol;
-use crate::format::elf::extend::arm_elf_extension::ArmElfExtension;
+use crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory;
 use crate::format::memory_loadable::MemoryLoadable;
 use crate::program::database::mem::file_bytes::FileBytes;
 use crate::program::database::mem::memory_map_db::{GBYTE, MAX_BINARY_SIZE, MAX_BINARY_SIZE_GB, MAX_BLOCK_SIZE, MAX_BLOCK_SIZE_GB};
@@ -287,11 +287,9 @@ impl<'a> ElfProgramBuilder<'a> {
         self.process_symbol_tables(monitor)?;
 
         monitor.set_indeterminate(true);
-        let arm = ArmElfExtension::new();
-        if arm.can_handle_load_helper(self) {
-            arm.process_elf(self);
-        } else {
-            self.elf.get_load_adapter().process_elf(self, monitor)?;
+        match ElfExtensionFactory::get_extension_for_load(self) {
+            Some(extension) => extension.process_elf(self, monitor)?,
+            None => self.elf.get_load_adapter().process_elf(self, monitor)?,
         }
         monitor.set_indeterminate(false);
 

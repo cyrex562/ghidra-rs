@@ -8,12 +8,11 @@
 //! # Shape
 //!
 //! Java's class extends `ElfExtension` (an `ElfLoadAdapter` subclass) and the loader finds it
-//! through `ClassSearcher`. The Rust load adapter is a stateless struct without a registry (see
-//! [`ElfLoadAdapter`](crate::format::elf::extend::elf_load_adapter::ElfLoadAdapter)), so this
-//! extension is a stateless struct the ELF program builder consults when
-//! [`can_handle_load_helper`](Aarch64ElfExtension::can_handle_load_helper) says it applies.
-//! Java's overloaded `canHandle` becomes `can_handle_header` / `can_handle_load_helper`.
+//! through `ClassSearcher`. Here it implements the
+//! [`ElfExtension`](crate::format::elf::extend::elf_extension::ElfExtension) trait and is listed in
+//! [`ElfExtensionFactory`](crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory).
 
+use crate::format::elf::extend::elf_extension::ElfExtension;
 use crate::format::elf::elf_constants::EM_AARCH64;
 use crate::format::elf::elf_header::ElfHeader;
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
@@ -50,15 +49,17 @@ impl Aarch64ElfExtension {
     pub fn sht_aarch64_attributes() -> ElfSectionHeaderType {
         ElfSectionHeaderType::new(SHT_AARCH64_ATTRIBUTES_VALUE, "SHT_AARCH64_ATTRIBUTES", "Attribute section")
     }
+}
 
+impl ElfExtension for Aarch64ElfExtension {
     /// `canHandle(ElfHeader)`: the image's machine is AArch64.
-    pub fn can_handle_header(&self, elf: &ElfHeader) -> bool {
+    fn can_handle_header(&self, elf: &ElfHeader) -> bool {
         elf.e_machine() as u16 == EM_AARCH64
     }
 
     /// `canHandle(ElfLoadHelper)`: the image is AArch64 *and* the program's language is of the
     /// `AARCH64` processor (an AArch64 image may be loaded with another language).
-    pub fn can_handle_load_helper(&self, elf_load_helper: &dyn ElfLoadHelper) -> bool {
+    fn can_handle_load_helper(&self, elf_load_helper: &dyn ElfLoadHelper) -> bool {
         self.can_handle_header(elf_load_helper.get_elf_header())
             && elf_load_helper
                 .get_program()
@@ -68,14 +69,14 @@ impl Aarch64ElfExtension {
     }
 
     /// `getDataTypeSuffix`.
-    pub fn get_data_type_suffix(&self) -> Option<&'static str> {
+    fn get_data_type_suffix(&self) -> Option<&'static str> {
         Some("_AARCH64")
     }
 
     /// `evaluateElfSymbol`: `$x` symbols mark their address as code and `$d` symbols protect their
     /// bytes as data; neither is retained as a program symbol (`None`), though the loader's symbol
     /// map still learns where they were placed. Everything else keeps `address`.
-    pub fn evaluate_elf_symbol(
+    fn evaluate_elf_symbol(
         &self,
         elf_load_helper: &dyn ElfLoadHelper,
         elf_symbol: &ElfSymbol,

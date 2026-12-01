@@ -19,8 +19,7 @@
 //!   the first element it cannot create data for,
 //! * external library paths (`processImports`) -- no external manager.
 
-use crate::format::elf::extend::aarch64_elf_extension::Aarch64ElfExtension;
-use crate::format::elf::extend::arm_elf_extension::ArmElfExtension;
+use crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -589,14 +588,9 @@ impl ElfProgramBuilder<'_> {
     ) -> Result<(), InvalidInputException> {
         // allow extension to either modify symbol address or fully handle it
         let address = if address.is_memory_address() {
-            let aarch64 = Aarch64ElfExtension::new();
-            let arm = ArmElfExtension::new();
-            if aarch64.can_handle_load_helper(self) {
-                aarch64.evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
-            } else if arm.can_handle_load_helper(self) {
-                arm.evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
-            } else {
-                self.elf.get_load_adapter().evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
+            match ElfExtensionFactory::get_extension_for_load(self) {
+                Some(extension) => extension.evaluate_elf_symbol(self, elf_symbol, address, is_fake_external),
+                None => self.elf.get_load_adapter().evaluate_elf_symbol(self, elf_symbol, address, is_fake_external),
             }
         } else {
             Some(address)
@@ -1290,11 +1284,9 @@ impl ElfProgramBuilder<'_> {
         if !is_execute {
             return;
         }
-        let arm = ArmElfExtension::new();
-        let entry_address = if arm.can_handle_load_helper(self) {
-            arm.creating_function(self, entry_address)
-        } else {
-            self.elf.get_load_adapter().creating_function(self, entry_address)
+        let entry_address = match ElfExtensionFactory::get_extension_for_load(self) {
+            Some(extension) => extension.creating_function(self, entry_address),
+            None => self.elf.get_load_adapter().creating_function(self, entry_address),
         };
         if self.function_exists_at(&entry_address) {
             self.add_external_entry_point(&entry_address);

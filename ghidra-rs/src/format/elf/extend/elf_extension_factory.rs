@@ -1,0 +1,55 @@
+//! Port of `ghidra.app.util.bin.format.elf.extend.ElfExtensionFactory`.
+//!
+//! Java's factory asks `ClassSearcher` for every `ElfExtension` on the classpath and returns the
+//! first whose `canHandle` accepts the image. Rust has no classpath scan, so the extensions that
+//! have been ported are listed explicitly in one static registry; the lookup semantics (first
+//! accepting extension wins, `None` meaning "use the default `ElfLoadAdapter`") are unchanged.
+//! Java has no x86 extension (x86-64 images load with the default adapter), so none is listed.
+
+use crate::format::elf::elf_header::ElfHeader;
+use crate::format::elf::elf_load_helper::ElfLoadHelper;
+use crate::format::elf::extend::aarch64_elf_extension::Aarch64ElfExtension;
+use crate::format::elf::extend::arm_elf_extension::ArmElfExtension;
+use crate::format::elf::extend::elf_extension::ElfExtension;
+
+static AARCH64: Aarch64ElfExtension = Aarch64ElfExtension;
+static ARM: ArmElfExtension = ArmElfExtension;
+
+/// Every ported `ElfExtension`, in lookup order.
+static EXTENSIONS: [&(dyn ElfExtension); 2] = [&AARCH64, &ARM];
+
+/// Lookup of the processor-specific ELF extension for an image.
+pub struct ElfExtensionFactory;
+
+impl ElfExtensionFactory {
+    /// All registered extensions.
+    pub fn get_all_extensions() -> &'static [&'static dyn ElfExtension] {
+        &EXTENSIONS
+    }
+
+    /// `getLoadAdapter(ElfHeader)`: the first extension whose `canHandle(ElfHeader)` accepts the
+    /// image, or `None` for the default adapter.
+    pub fn get_load_adapter(elf: &ElfHeader) -> Option<&'static dyn ElfExtension> {
+        EXTENSIONS.iter().copied().find(|ext| ext.can_handle_header(elf))
+    }
+
+    /// The first extension whose `canHandle(ElfLoadHelper)` accepts the image being loaded (which
+    /// also checks the program's language), or `None` for the default adapter.
+    pub fn get_extension_for_load(elf_load_helper: &dyn ElfLoadHelper) -> Option<&'static dyn ElfExtension> {
+        EXTENSIONS.iter().copied().find(|ext| ext.can_handle_load_helper(elf_load_helper))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_lists_the_ported_extensions_in_lookup_order() {
+        let suffixes: Vec<_> = ElfExtensionFactory::get_all_extensions()
+            .iter()
+            .map(|e| e.get_data_type_suffix())
+            .collect();
+        assert_eq!(suffixes, vec![Some("_AARCH64"), Some("_ARM")]);
+    }
+}
