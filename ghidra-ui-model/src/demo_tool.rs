@@ -874,6 +874,7 @@ mod tests {
             dynamic_labels: vec![],
             live: None,
             analysis_tasks: Vec::new(),
+            analysis_task_millis: Vec::new(),
         };
         let s = build_session_for(Some(&program));
         let (_, h) = listing(&s);
@@ -1528,6 +1529,7 @@ mod tests {
             dynamic_labels: vec![],
             live: None,
             analysis_tasks: Vec::new(),
+            analysis_task_millis: Vec::new(),
         };
         let session = UiSession::new();
         let listing = ListingController::handle(Box::new(code_unit_listing(&program, vec![])));
@@ -1611,6 +1613,7 @@ mod tests {
             dynamic_labels: vec![crate::code_unit_listing::LabelSnapshot { address: 0x401000, name: "DAT_00401000".into(), primary: true, id: 0 }],
             live: None,
             analysis_tasks: Vec::new(),
+            analysis_task_millis: Vec::new(),
         };
         let session = UiSession::new();
         let listing = ListingController::handle(Box::new(code_unit_listing(&program, vec![])));
