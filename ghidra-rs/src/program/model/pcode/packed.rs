@@ -480,16 +480,8 @@ impl Decoder for PackedDecode {
                 let addr_factory = self.get_address_factory();
                 spc = addr_factory.get_stack_space();
             } else if special_code == SPECIALSPACE_JOIN {
-                // TODO(port): Java returns the shared `AddressSpace.VARIABLE_SPACE` singleton
-                // here (see `PackedDecode.readSpace`, `case SPECIALSPACE_JOIN`). This crate's
-                // `program::model::address` module has no equivalent join/variable-space
-                // singleton reachable from an `AddressFactory` (no `get_variable_space()` or
-                // similar), so a real join-space `Arc<AddressSpace>` cannot be constructed here
-                // yet. Blocked on that singleton/accessor being ported first.
-                return Err(DecoderError::Generic(
-                    "Cannot marshal special address space: join space not yet supported (TODO(port): needs AddressSpace.VARIABLE_SPACE equivalent)"
-                        .to_string(),
-                ));
+                // `AddressSpace.VARIABLE_SPACE`
+                spc = Some(AddressSpace::variable_space().clone());
             } else if special_code == SPECIALSPACE_SPACEBASE {
                 // TODO(port): Java deliberately leaves `spc == null` and returns *successfully*
                 // for this code (see the comment in `PackedDecode.readSpace`: "We let the null
@@ -1113,10 +1105,8 @@ mod tests {
 
     #[test]
     fn write_space_variable_type_writes_join_special_space() {
-        // Encode side of the JOIN/TYPE_VARIABLE mapping (see `write_space`'s doc comment). The
-        // decode side is documented as a TODO(port) blocker (no VARIABLE_SPACE-equivalent
-        // singleton in this crate yet), so this test only checks the encoder emits the expected
-        // raw special-space byte, without attempting a full decode round trip.
+        // Encode side of the JOIN/TYPE_VARIABLE mapping (see `write_space`'s doc comment): the
+        // encoder emits the expected raw special-space byte.
         let variable = AddressSpace::new("join", 32, 1, AddressSpaceType::Variable, 0);
         let mut encoder = PackedEncode::new(Vec::<u8>::new());
         encoder.write_space(ATTRIB_SPACE, &variable).unwrap();
@@ -1127,6 +1117,24 @@ mod tests {
             bytes[1],
             (TYPECODE_SPECIALSPACE << TYPECODE_SHIFT) | SPECIALSPACE_JOIN
         );
+    }
+
+    #[test]
+    fn read_space_join_special_space_is_the_variable_space() {
+        // `PackedDecode.readSpace`, `case SPECIALSPACE_JOIN`: `AddressSpace.VARIABLE_SPACE`.
+        let variable = AddressSpace::variable_space().clone();
+        assert_eq!(variable.name(), "VARIABLE");
+        assert_eq!(variable.space_type(), AddressSpaceType::Variable);
+        let mut encoder = PackedEncode::new(Vec::<u8>::new());
+        encoder.open_element(ELEM_DATA).unwrap();
+        encoder.write_space(ATTRIB_SPACE, &variable).unwrap();
+        encoder.close_element(ELEM_DATA).unwrap();
+
+        let decoder = PackedDecode::new(factory_with_spaces(), encoder.into_inner());
+        let id = decoder.open_element().unwrap();
+        let decoded = decoder.read_space_with_id(ATTRIB_SPACE).unwrap();
+        assert!(Arc::ptr_eq(&decoded, &variable));
+        decoder.close_element(id).unwrap();
     }
 
     #[test]

@@ -1297,8 +1297,41 @@ mod aarch64_relocations {
         assert_eq!(word(program.as_ref(), 0), 0x5555_5555_5555_5555);
         assert_eq!(word(program.as_ref(), 8), 0x5555_5555_5555_5555);
         let text = log.to_string();
-        assert!(text.contains("Unsupported Copy relocation"), "{text}");
+        assert!(text.contains("Runtime copy not supported (0-bytes)"), "{text}");
         assert!(text.contains("AArch64 relocation type 263 is not applied by this loader yet (2 relocations)"), "{text}");
+    }
+
+    #[test]
+    fn every_relocation_is_recorded_with_its_status_type_symbol_and_original_bytes() {
+        use crate::program::model::reloc::RelocationStatus;
+        let entries = [
+            (0, R_AARCH64_JUMP_SLOT, 1, 0),
+            (8, R_AARCH64_RELATIVE, 0, 0x1234),
+            (16, R_AARCH64_COPY, 1, 0),
+            (24, R_AARCH64_ABS32, 1, 4),
+        ];
+        let initial = [0x1111_1111_1111_1111, 0x2222_2222_2222_2222, 0x3333_3333_3333_3333, 0x4444_4444_4444_4444, 0, 0, 0, 0];
+        let Some((program, _, _)) = loaded("every_relocation_is_recorded", &entries, initial) else { return };
+        let ram = program.get_image_base().unwrap().space().clone();
+        let table = program.get_relocation_table().unwrap();
+        assert_eq!(table.get_size(), 4);
+        let at = |slot: u64| table.get_relocations(&ram.address((GOT + slot) as i64));
+
+        // applied: the original (pre-relocation) bytes are kept, `values` is the symbol index
+        let jump = &at(0)[0];
+        assert_eq!((jump.status(), jump.type_(), jump.values()), (RelocationStatus::Applied, R_AARCH64_JUMP_SLOT as i32, &[1][..]));
+        assert_eq!(jump.symbol_name(), Some("puts"));
+        assert_eq!(jump.bytes(), Some(&0x1111_1111_1111_1111u64.to_le_bytes()[..]));
+        let relative = &at(8)[0];
+        assert_eq!((relative.status(), relative.symbol_name()), (RelocationStatus::Applied, Some("")));
+        assert_eq!(relative.bytes(), Some(&0x2222_2222_2222_2222u64.to_le_bytes()[..]));
+        // the 32-bit ABS32 keeps only the 4 bytes it modified
+        let abs32 = &at(24)[0];
+        assert_eq!(abs32.status(), RelocationStatus::Applied);
+        assert_eq!(abs32.bytes(), Some(&0x4444_4444u32.to_le_bytes()[..]));
+        // unsupported: no bytes
+        let copy = &at(16)[0];
+        assert_eq!((copy.status(), copy.bytes()), (RelocationStatus::Unsupported, None));
     }
 }
 
