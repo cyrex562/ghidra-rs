@@ -6,8 +6,12 @@
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-calls.tsv
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-frames.tsv
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-signatures.tsv
+#   ghidra-rs/tests/fixtures/elf/<name>.ghidra-data.tsv
 # (format documented in ExportFunctions.java). The outputs are committed; rerunning with the same
 # Ghidra and fixtures reproduces them byte for byte, so the script is idempotent.
+# Exception: the PE fixtures' *.ghidra-signatures.tsv rows with source ANALYSIS come from the
+# decompiler-based "Decompiler Parameter ID" analyzer, which is not deterministic run to run (a
+# few parameter types differ); keep the committed files rather than the regenerated ones.
 #
 # Requires tools/ghidra-dist/ghidra_*_PUBLIC (scripts/fixtures/setup_ghidra.sh) and the JDK that
 # Ghidra release demands (12.2 needs JDK 25+: its jars are Java 25 bytecode and the launcher
@@ -75,7 +79,7 @@ for name in "${names[@]}"; do
   mkdir -p "$proj"
   run "$(conv "$proj")" gen -import "$(conv "$FIX/$name")" \
       -scriptPath "$(conv "$REPO/scripts/fixtures")" \
-      -postScript ExportFunctions.java "$(conv "$work/$name.f.tsv")" "$(conv "$work/$name.c.tsv")" "$(conv "$work/$name.s.tsv")" "$(conv "$work/$name.g.tsv")" \
+      -postScript ExportFunctions.java "$(conv "$work/$name.f.tsv")" "$(conv "$work/$name.c.tsv")" "$(conv "$work/$name.s.tsv")" "$(conv "$work/$name.g.tsv")" "$(conv "$work/$name.d.tsv")" \
       -deleteProject > "$work/$name.log" 2>&1 \
     || { tail -40 "$work/$name.log"; echo "analyzeHeadless failed for $name"; exit 1; }
   [ -s "$work/$name.f.tsv" ] || { tail -40 "$work/$name.log"; echo "no output for $name"; exit 1; }
@@ -84,6 +88,7 @@ for name in "${names[@]}"; do
   tr -d '\r' < "$work/$name.c.tsv" > "$FIX/$name.ghidra-calls.tsv"
   tr -d '\r' < "$work/$name.s.tsv" > "$FIX/$name.ghidra-frames.tsv"
   tr -d '\r' < "$work/$name.g.tsv" > "$FIX/$name.ghidra-signatures.tsv"
+  tr -d '\r' < "$work/$name.d.tsv" > "$FIX/$name.ghidra-data.tsv"
   echo "   functions: $(grep -vc '^#' "$FIX/$name.ghidra-functions.tsv")," \
        "thunks: $(awk -F'\t' '!/^#/ && $3=="true"' "$FIX/$name.ghidra-functions.tsv" | wc -l)," \
        "call/jump refs: $(grep -vc '^#' "$FIX/$name.ghidra-calls.tsv")"

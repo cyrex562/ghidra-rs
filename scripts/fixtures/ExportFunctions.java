@@ -2,7 +2,7 @@
 // program as two TSV files, for the ghidra-rs parity goldens (see gen_golden.sh).
 //
 // Usage (script arguments):
-//   ExportFunctions.java <functions.tsv> <calls.tsv> [<frames.tsv> [<signatures.tsv>]]
+//   ExportFunctions.java <functions.tsv> <calls.tsv> [<frames.tsv> [<signatures.tsv> [<data.tsv>]]]
 //
 // functions.tsv columns:  entry  name  is_thunk  thunk_target  no_return  body
 //   entry / thunk_target  Address.toString() lowercased (no "0x"; Ghidra zero-pads to the space's
@@ -21,6 +21,9 @@
 //   one row per function including thunks and externals (externals keyed by their
 //   external:<id> entry), in entry order; signature_source is getSignatureSource().name();
 //   prototype is getSignature().getPrototypeString(true) (with calling convention).
+// data.tsv columns:       address  length  data_type
+//   one row per defined data item (Listing.getDefinedData, forward), data_type is
+//   getDataType().getName() (e.g. "string", "pointer64", "dword", "TerminatedCString").
 // All files start with a "# ghidra <version>" comment line.
 //
 // @category ghidra-rs
@@ -36,6 +39,8 @@ import ghidra.framework.Application;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressRange;
 import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Data;
+import ghidra.program.model.listing.DataIterator;
 import ghidra.program.model.listing.FunctionIterator;
 import ghidra.program.model.listing.StackFrame;
 import ghidra.program.model.listing.Variable;
@@ -51,9 +56,9 @@ public class ExportFunctions extends GhidraScript {
     @Override
     protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length < 2 || args.length > 4) {
+        if (args.length < 2 || args.length > 5) {
             throw new IllegalArgumentException("usage: ExportFunctions.java <functions.tsv> "
-                + "<calls.tsv> [<frames.tsv> [<signatures.tsv>]]");
+                + "<calls.tsv> [<frames.tsv> [<signatures.tsv> [<data.tsv>]]]");
         }
         String header = "# ghidra " + Application.getApplicationVersion() + " "
             + currentProgram.getName();
@@ -117,7 +122,7 @@ public class ExportFunctions extends GhidraScript {
                 "entry\tcalling_convention\tstack_purge\tlocal_size\tstack_variables", frameRows);
         }
 
-        if (args.length == 4) {
+        if (args.length >= 4) {
             List<String> sigRows = new ArrayList<>();
             List<Function> all = new ArrayList<>();
             currentProgram.getFunctionManager().getFunctions(true).forEach(all::add);
@@ -127,6 +132,17 @@ public class ExportFunctions extends GhidraScript {
                     f.getSignatureSource().name(), f.getSignature().getPrototypeString(true)));
             }
             write(args[3], header, "entry\tname\tsignature_source\tprototype", sigRows);
+        }
+
+        if (args.length == 5) {
+            List<String> dataRows = new ArrayList<>();
+            DataIterator dit = currentProgram.getListing().getDefinedData(true);
+            while (dit.hasNext()) {
+                Data d = dit.next();
+                dataRows.add(String.join("\t", addr(d.getAddress()), Integer.toString(d.getLength()),
+                    d.getDataType().getName()));
+            }
+            write(args[4], header, "address\tlength\tdata_type", dataRows);
         }
     }
 
