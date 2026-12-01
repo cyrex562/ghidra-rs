@@ -9,19 +9,25 @@
 //!   front -- [`BlockPieces`] applies Java's `createMemoryBlock` algorithm (split the outer
 //!   block(s) around the new range, then retag everything the range covers) to a list of pending
 //!   blocks -- and each piece becomes one block afterwards. The resulting blocks (ranges, names,
-//!   permissions, source names, comments, file-bytes backing) are the ones Java's splits leave.
+//!   permissions, source names, comments, file-bytes backing) are the ones Java's splits leave,
+//!   including that a section's block runs on to the next section (see [`BlockPieces::create`]).
 //! * **Overlay segments** (a segment with a file range but no VM size, seen in `.dSYM` files),
 //!   the `HEADER` block in the `OTHER` space for a header that lives in no segment (object
-//!   files), `Memory`-backed program-tree fixups, relocation-table entries and relocation-error
-//!   bookmarks are not produced: `ProgramDB` has no overlay spaces, program tree, relocation table
-//!   or bookmark manager for them yet. The relocations themselves are applied; a failure is logged.
-//! * **Markup** of the load commands' own data (`LoadCommand.markup`, which needs a mutable
-//!   `Program`), the lazy-pointer namespace labels (`processLazyPointerSection`), the
-//!   `__program_vars` structure (`markupProgramVars`), thumb pointer fix-ups
-//!   (`fixupThumbPointers`/`markAsThumb`) and the Go build-info markup are not done: they need
-//!   namespace creation, the ARM `TMode` context or Go support the program database lacks. The
+//!   files) and `Memory`-backed program-tree fixups are not produced: `ProgramDB` has no overlay
+//!   spaces or program tree for them yet.
+//! * **Relocation records and bookmarks.** Every performed relocation is recorded in the
+//!   program's relocation table (status, type, the five relocation-info values, the number of
+//!   original bytes it changed, the target's description) and a failed or unsupported one puts an
+//!   `Error` bookmark of category `Relocations` at its address, as Java does.
+//! * **Markup.** The load commands mark up their own data (`LoadCommand.markup`: dyld info
+//!   opcodes, the symbol and string tables, function starts, data-in-code entries, the code
+//!   signature, ...) through the program database (`markup_support`), the lazy-pointer
+//!   section's targets get labels in a namespace per block (`processLazyPointerSection`), and the
 //!   Mach-O header, load commands and sections, the pointer / string / float literal sections and
-//!   the chained-fixup pointers are marked up.
+//!   the chained-fixup pointers are marked up. Not done: the `__program_vars` structure
+//!   (`markupProgramVars`), thumb pointer fix-ups (`fixupThumbPointers`/`markAsThumb`) and the Go
+//!   build-info markup, which need the ARM `TMode` context or Go support the program database
+//!   lacks.
 //! * `Program.getOptions(PROGRAM_INFO)` strings go to [`ProgramDB::set_program_info`].
 
 use std::io;
@@ -89,8 +95,10 @@ use crate::program::model::data::terminated_string_data_type::TerminatedStringDa
 use crate::program::model::listing::library::UNKNOWN as UNKNOWN_LIBRARY;
 use crate::program::model::listing::{CommentType, Program};
 use crate::program::model::mem::MemoryBlockHandle;
-use crate::program::model::reloc::RelocationStatus;
-use crate::program::model::symbol::{DefaultSymbolUtilities, SourceType, SymbolUtilities};
+use crate::program::model::listing::bookmark_type;
+use crate::program::model::reloc::{RelocationResult, RelocationStatus};
+use crate::program::database::symbol::namespace_ref::global_namespace;
+use crate::program::model::symbol::{DefaultSymbolUtilities, Namespace, Reference, SourceType, SymbolUtilities};
 use crate::util::task::TaskMonitor;
 
 /// `MachoProgramBuilder.HEADER_SYMBOL`: the label of the Mach-O header in memory.
@@ -188,11 +196,19 @@ impl BlockPieces {
 
         // Split the ending block (if necessary), then the starting block. The pieces keep the
         // name, source and comment of the block they were split from.
+        //
+        // Java splits the starting block first, and then compares the new block's end with the
+        // end of the *ending block object* it fetched before splitting. When that is the same
+        // block as the starting one, the split has already truncated it to end just before
+        // `start`, so the ending split is skipped and the new block keeps everything from
+        // `start` to the end of the block it was cut from (a section's block runs on over the
+        // alignment padding up to the next section, or to the end of its segment).
+        let first = intersecting[0];
         let last = *intersecting.last().expect("not empty");
-        if end < self.pieces[last].end() {
+        let end_block_truncated_by_start_split = last == first && start > self.pieces[first].start;
+        if !end_block_truncated_by_start_split && end < self.pieces[last].end() {
             self.split(last, end + 1);
         }
-        let first = intersecting[0];
         if start > self.pieces[first].start {
             self.split(first, start);
         }
@@ -316,6 +332,7 @@ impl<'a> MachoProgramBuilder<'a> {
             self.markup_headers(&header_addr);
         }
         self.markup_sections();
+        self.markup_load_command_data(&source);
         self.markup_chained_fixups(&chained_fixups);
 
         // Set program info
@@ -1281,6 +1298,27 @@ impl<'a> MachoProgramBuilder<'a> {
                 {
                     self.markup_block(&start, &end, &PointerDataType::data_type, false);
                 }
+
+                if section_type == S_LAZY_SYMBOL_POINTERS {
+                    self.process_lazy_pointer_section(&start, &end);
+                }
+            }
+        }
+    }
+
+    /// Marks up the data of the load commands (dyld info opcodes, symbol tables, function starts,
+    /// code signature, ...).
+    ///
+    /// Java: `markupLoadCommandData(MachHeader, String)`.
+    fn markup_load_command_data(&self, source: &str) {
+        let load_commands = self.header.get_load_commands();
+        self.monitor.initialize(load_commands.len() as i64);
+        self.monitor.set_message("Marking up load command data...");
+        for kind in load_commands {
+            self.monitor.increment_progress(1);
+            if kind.as_load_command().markup(self.program, &self.header, Some(source), self.monitor, self.log).is_err() {
+                // Java's `CancelledException` out of `LoadCommand.markup` ends the markup.
+                return;
             }
         }
     }
@@ -1477,44 +1515,79 @@ impl<'a> MachoProgramBuilder<'a> {
 
         let mut iter = relocation_map.into_iter();
         while let Some((relocation_info, address)) = iter.next() {
-            let Some(handler) = handler.as_ref() else { continue };
-            let relocation = if handler.is_paired_relocation(&relocation_info) {
-                match iter.next() {
-                    Some((extra, _)) => {
-                        MachoRelocation::new_paired(self.program, &self.header, address.clone(), relocation_info, extra)
+            let mut result = RelocationResult::FAILURE;
+            let mut target_description = None;
+            if let Some(handler) = handler.as_ref() {
+                let relocation = if handler.is_paired_relocation(&relocation_info) {
+                    match iter.next() {
+                        Some((extra, _)) => MachoRelocation::new_paired(
+                            self.program,
+                            &self.header,
+                            address.clone(),
+                            relocation_info,
+                            extra,
+                        ),
+                        None => {
+                            self.handle_relocation_error(
+                                &address,
+                                &format!(
+                                    "Relocation failure at address {address}: missing the second part of a paired relocation"
+                                ),
+                            );
+                            continue;
+                        }
                     }
-                    None => {
-                        self.handle_relocation_error(
-                            &address,
-                            &format!("Relocation failure at address {address}: missing the second part of a paired relocation"),
-                        );
-                        continue;
+                } else {
+                    MachoRelocation::new(self.program, &self.header, address.clone(), relocation_info)
+                };
+                match handler.relocate(&relocation) {
+                    Ok(handled) => {
+                        result = handled;
+                        if result.status() == RelocationStatus::Unsupported {
+                            self.handle_relocation_error(
+                                &address,
+                                &format!(
+                                    "Relocation type 0x{:x} at address {address} is not supported",
+                                    relocation_info.get_type()
+                                ),
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        self.handle_relocation_error(&address, &format!("Relocation failure at address {address}: {e}"));
                     }
                 }
-            } else {
-                MachoRelocation::new(self.program, &self.header, address.clone(), relocation_info)
-            };
-            match handler.relocate(&relocation) {
-                Ok(result) => {
-                    if result.status() == RelocationStatus::Unsupported {
-                        self.handle_relocation_error(
-                            &address,
-                            &format!(
-                                "Relocation type 0x{:x} at address {address} is not supported",
-                                relocation_info.get_type()
-                            ),
-                        );
-                    }
-                }
-                Err(e) => self.handle_relocation_error(&address, &format!("Relocation failure at address {address}: {e}")),
+                target_description = Some(relocation.get_target_description());
+            }
+            if let Some(mut table) = self.program.get_relocation_table() {
+                table.add_with_byte_length(
+                    address,
+                    result.status(),
+                    relocation_info.get_type(),
+                    vec![
+                        i64::from(relocation_info.get_value()),
+                        i64::from(relocation_info.get_length()),
+                        i64::from(relocation_info.is_pc_relocated()),
+                        i64::from(relocation_info.is_external()),
+                        i64::from(relocation_info.is_scattered()),
+                    ],
+                    result.byte_length(),
+                    target_description,
+                );
             }
         }
     }
 
-    /// Handles a relocation error by writing to the log (Java also places an error bookmark).
+    /// Handles a relocation error by placing a bookmark and writing to the log.
     ///
     /// Java: `handleRelocationError(Address, String)`.
-    fn handle_relocation_error(&self, _address: &Address, message: &str) {
+    fn handle_relocation_error(&self, address: &Address, message: &str) {
+        self.db.get_bookmark_store().write().unwrap_or_else(std::sync::PoisonError::into_inner).set_bookmark(
+            address,
+            bookmark_type::ERROR,
+            "Relocations",
+            message,
+        );
         self.log.append_msg(message);
     }
 
@@ -1602,6 +1675,73 @@ impl<'a> MachoProgramBuilder<'a> {
                 &format!("Mach-O Sub-framework {i}"),
                 framework.get_umbrella_framework_name().get_string(),
             );
+        }
+    }
+
+    /// Names what the lazy pointers of the section `[start, end]` point to after the pointer's own
+    /// symbol: each reference from a data unit in the section gets a label at its destination, in
+    /// a namespace named for the memory block it points into. Failures (a pointer with no
+    /// symbol, a destination in no block, a duplicate) are ignored, as in Java.
+    ///
+    /// Java: private `processLazyPointerSection(AddressSetView)`.
+    fn process_lazy_pointer_section(&self, start: &Address, end: &Address) {
+        for data in self.db.data_summaries(start, end) {
+            if self.monitor.is_cancelled() {
+                break;
+            }
+            for reference in self.db.references_from(&data.address) {
+                if self.monitor.is_cancelled() {
+                    break;
+                }
+                let _ = self.create_lazy_pointer_label(&reference.from_address(), &reference.to_address());
+            }
+        }
+    }
+
+    /// The body of the `try` in `processLazyPointerSection`: the label at `to`, named for the
+    /// primary symbol at `from`, in the namespace named for the block holding `to`.
+    fn create_lazy_pointer_label(&self, from: &Address, to: &Address) -> Result<(), String> {
+        // the primary symbol of the pointer, a dynamic `PTR_...` data label included
+        let from_symbol = self
+            .program
+            .get_symbol_table()
+            .ok_or("program has no symbol table")?
+            .get_primary_symbol(from)
+            .map_err(|e| e.to_string())?
+            .ok_or("no symbol at the pointer")?;
+        let block_name = self
+            .program
+            .get_memory()
+            .and_then(|memory| memory.get_block(to))
+            .map(|block| block.get_name().to_string())
+            .ok_or("no block at the destination")?;
+        let namespace = self.create_namespace(&block_name);
+        let mut table = self.program.get_symbol_table().ok_or("program has no symbol table")?;
+        table
+            .create_label_in_namespace(to, from_symbol.get_name(), namespace, SourceType::Imported)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    /// The namespace named `name` in the global namespace, created if it does not exist; the
+    /// global namespace itself (after logging why) if it cannot be.
+    ///
+    /// Java: protected `createNamespace(String)`.
+    fn create_namespace(&self, name: &str) -> Arc<dyn Namespace> {
+        let global = self.program.get_global_namespace().unwrap_or_else(global_namespace);
+        let created = match self.program.get_symbol_table() {
+            Some(mut table) => table
+                .get_or_create_name_space(Arc::clone(&global), name, SourceType::Imported)
+                .map_err(|e| e.to_string()),
+            None => Err("program has no symbol table".to_string()),
+        };
+        match created {
+            Ok(namespace) => namespace,
+            Err(e) => {
+                self.log.append_msg(format!("Unable to create namespace: {name}"));
+                self.log.append_msg(e);
+                global
+            }
         }
     }
 
@@ -1723,3 +1863,5 @@ impl MachoProgramBuilderSeam for MachoProgramBuilderStatics {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod fixture_tests;

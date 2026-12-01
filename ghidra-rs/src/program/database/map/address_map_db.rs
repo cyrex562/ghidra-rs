@@ -54,13 +54,24 @@ impl AddressMapDB {
         Arc::clone(&self.addr_factory)
     }
 
+    /// The key of `Address.NO_ADDRESS` and the other special addresses
+    /// (`AddressMap.INVALID_ADDRESS_KEY`): what a namespace symbol, which has no memory address,
+    /// stores as its address.
+    pub const INVALID_ADDRESS_KEY: i64 = -1;
+
     pub fn get_key(&self, addr: &Address, _create: bool) -> i64 {
+        if addr.is_special_address() {
+            return Self::INVALID_ADDRESS_KEY;
+        }
         let space_id = addr.space().space_id() as i64;
         let offset = addr.offset() as i64;
         (space_id << 48) | (offset & 0x0000FFFFFFFFFFFF)
     }
 
     pub fn decode_address(&self, key: i64) -> Address {
+        if key == Self::INVALID_ADDRESS_KEY {
+            return crate::program::model::address::SpecialAddress::no_address();
+        }
         let space_id = (key >> 48) as i32;
         let offset = key & 0x0000FFFFFFFFFFFF;
         let space = self

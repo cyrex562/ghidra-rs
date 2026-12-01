@@ -12,12 +12,12 @@ use crate::format::macho::commands::dynamic_symbol_table_constants::{
 };
 use crate::format::macho::commands::load_command::{markup_raw_binary_base, LoadCommand, LoadCommandBase};
 use crate::format::macho::commands::n_list::NList;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::struct_builder::{fixed_string, MachStruct};
 use crate::format::seam_stubs::FlatProgramAPI;
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::data::structure_data_type::StructureDataType;
 use crate::program::model::listing::program::Program;
 use crate::program::model::listing::program_module::ProgramModule;
@@ -25,10 +25,6 @@ use crate::program::model::symbol::ref_type::RefType;
 use crate::program::model::symbol::SourceType;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
-
-/// `DataUtilities`' static methods are default methods on a trait in this crate.
-struct Du;
-impl DataUtilities for Du {}
 
 /// A Mach-O `symtab_command`, with its parsed symbols.
 ///
@@ -153,26 +149,20 @@ impl SymbolTableCommand {
             let nlist = &self.symbols[i as usize];
             let dt = nlist.to_data_type().map_err(|e| err(&e))?;
             let nlist_addr = symbol_table_addr.add(i * dt.get_length() as i64).map_err(|e| err(&e))?;
-            let d = Du
-                .create_data(program, &nlist_addr, dt, -1, ClearDataMode::CheckForSpace)
+            let d = markup_support::create_data(program, &nlist_addr, dt, -1)
                 .map_err(|e| err(&e))?;
             if let Some(string_table_addr) = string_table_addr {
                 if nlist.get_string_table_index() != 0 {
                     let str_addr = string_table_addr
                         .add(nlist.get_string_table_index() as i64)
                         .map_err(|e| err(&e))?;
-                    Du.create_data(
-                        program,
-                        &str_addr,
-                        fixed_string().map_err(|e| err(&e))?,
-                        -1,
-                        ClearDataMode::CheckForSpace,
-                    )
+                    markup_support::create_data(program, &str_addr,
+                        fixed_string().map_err(|e| err(&e))?, -1)
                     .map_err(|e| err(&e))?;
                     let mut reference_manager =
                         program.get_reference_manager().ok_or("no reference manager")?;
                     let reference = reference_manager.add_memory_reference(
-                        d.get_min_address(),
+                        d.address,
                         str_addr,
                         RefType::Data,
                         SourceType::Imported,
@@ -266,13 +256,12 @@ impl LoadCommand for SymbolTableCommand {
 
     fn markup(
         &self,
-        program: &mut dyn Program,
+        program: &dyn Program,
         header: &MachHeader,
         source: Option<&str>,
         _monitor: &dyn TaskMonitor,
         log: &MessageLog,
     ) -> Result<(), CancelledException> {
-        let program: &dyn Program = program;
         let Some(symbol_table_addr) = self.file_offset_to_address(program, header, self.symoff, self.nsyms)
         else {
             return Ok(());

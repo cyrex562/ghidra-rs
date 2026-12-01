@@ -22,6 +22,7 @@
 
 use crate::framework::db::DBRecord;
 use crate::program::database::map::AddressMapDB;
+use crate::program::database::mem::file_bytes_sub_memory_block::FileBytesSubMemoryBlock;
 use crate::program::database::mem::sub_memory_block::SubMemoryBlock;
 use crate::program::model::address::Address;
 use crate::program::model::mem::{MemoryAccessException, MemoryBlock};
@@ -253,6 +254,18 @@ impl MemoryBlock for MemoryBlockDB {
             .first()
             .map(|sb| sb.is_initialized())
             .unwrap_or(true)
+    }
+
+    /// The byte of the original file behind `addr` when a file-bytes sub block backs it
+    /// (`AddressSourceInfo.getOriginalValue()`), else 0; `None` outside this block.
+    fn get_original_value(&self, addr: &Address) -> Option<u8> {
+        let offset = self.block_offset(addr)?;
+        let original = self.sub_block_at(offset).and_then(|sub_block| {
+            let file_bytes_block = sub_block.as_any().downcast_ref::<FileBytesSubMemoryBlock>()?;
+            let in_sub_block = offset - sub_block.get_starting_offset();
+            file_bytes_block.get_file_bytes().get_original_byte(file_bytes_block.get_file_bytes_offset() + in_sub_block).ok()
+        });
+        Some(original.unwrap_or(0))
     }
 
     fn get_byte(&self, addr: &Address) -> Result<u8, MemoryAccessException> {

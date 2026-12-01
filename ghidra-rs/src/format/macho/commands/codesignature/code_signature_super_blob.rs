@@ -10,12 +10,12 @@ use crate::app::util::bin::struct_converter::{set_endian, StructConverter, ToDat
 use crate::app::util::importer::message_log::MessageLog;
 use crate::format::macho::commands::codesignature::code_signature_blob_index::CodeSignatureBlobIndex;
 use crate::format::macho::commands::codesignature::code_signature_blob_parser::{self, CodeSignatureBlob};
-use crate::format::macho::commands::codesignature::code_signature_generic_blob::{CodeSignatureGenericBlob, Du};
+use crate::format::macho::commands::codesignature::code_signature_generic_blob::CodeSignatureGenericBlob;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::struct_builder::{array, dword, MachStruct};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::data::structure_data_type::StructureDataType;
 use crate::program::model::listing::data::Data;
 use crate::program::model::listing::program::Program;
@@ -84,10 +84,11 @@ impl CodeSignatureSuperBlob {
             for (blob_index, blob) in self.index_list.iter().zip(&self.index_blobs) {
                 let blob_addr = addr.add(blob_index.get_offset()).map_err(|e| e.to_string())?;
                 let dt = blob.to_data_type().map_err(|e| e.to_string())?;
-                let d = Du
-                    .create_data(program, &blob_addr, dt, -1, ClearDataMode::CheckForSpace)
+                let d = markup_support::create_data(program, &blob_addr, dt, -1)
                     .map_err(|e| e.to_string())?;
-                set_big_endian(d)?;
+                if let Some(data) = d.data {
+                    set_big_endian(data)?;
+                }
                 blob.markup(program, &blob_addr, header, monitor, log);
             }
             Ok(())

@@ -9,19 +9,15 @@ use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::app::util::importer::message_log::MessageLog;
 use crate::format::macho::commands::chained::dyld_chained_starts_in_segment::DyldChainedStartsInSegment;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::struct_builder::{array_with_element_length, dword, MachStruct};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::data::structure_data_type::StructureDataType;
 use crate::program::model::listing::program::Program;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
-
-/// `DataUtilities`' static methods are default methods on a trait in this crate.
-struct Du;
-impl DataUtilities for Du {}
 
 /// A `dyld_chained_starts_in_image`.
 ///
@@ -83,7 +79,7 @@ impl DyldChainedStartsInImage {
                     .ok_or("chained starts index out of range")?;
                 let dt = starts_in_seg.to_data_type().map_err(|e| e.to_string())?;
                 let addr = address.add(offset as i64).map_err(|e| e.to_string())?;
-                Du.create_data(program, &addr, dt, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &addr, dt, -1)
                     .map_err(|e| e.to_string())?;
             }
             Ok(())

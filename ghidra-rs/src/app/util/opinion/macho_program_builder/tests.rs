@@ -25,7 +25,10 @@ fn zero_fill_blocks_are_uninitialized() {
 }
 
 #[test]
-fn a_section_in_the_middle_of_a_segment_splits_it_in_three_keeping_file_offsets() {
+fn a_section_in_the_middle_of_a_segment_keeps_the_rest_of_the_segment_block() {
+    // Java splits the starting block first, which truncates the very block object it then
+    // compares the new block's end against, so the ending split is skipped: the section's block
+    // runs on to the end of the block it was cut from.
     let mut pieces = BlockPieces::default();
     pieces.create("__TEXT", 0x1000, 0, 0x1000, "__TEXT", "f", RX, false);
     assert!(pieces.create("__text", 0x1100, 0x100, 0x200, "__TEXT", "f", RX, false));
@@ -33,8 +36,38 @@ fn a_section_in_the_middle_of_a_segment_splits_it_in_three_keeping_file_offsets(
         summary(&pieces),
         vec![
             (0x1000, 0x100, "__TEXT".to_owned(), PieceData::File(0)),
-            (0x1100, 0x200, "__text".to_owned(), PieceData::File(0x100)),
-            (0x1300, 0xd00, "__TEXT".to_owned(), PieceData::File(0x300)),
+            (0x1100, 0xf00, "__text".to_owned(), PieceData::File(0x100)),
+        ]
+    );
+}
+
+#[test]
+fn the_next_section_cuts_the_previous_sections_block_so_it_keeps_the_alignment_padding() {
+    let mut pieces = BlockPieces::default();
+    pieces.create("__TEXT", 0x1000, 0, 0x1000, "__TEXT", "f", RX, false);
+    pieces.create("__cstring", 0x1100, 0x100, 0x17, "__TEXT", "f", RX, false);
+    pieces.create("__unwind_info", 0x1118, 0x118, 0x48, "__TEXT", "f", RX, false);
+    assert_eq!(
+        summary(&pieces),
+        vec![
+            (0x1000, 0x100, "__TEXT".to_owned(), PieceData::File(0)),
+            // 0x17 bytes of section and the byte of padding before the next 8-byte boundary
+            (0x1100, 0x18, "__cstring".to_owned(), PieceData::File(0x100)),
+            (0x1118, 0xee8, "__unwind_info".to_owned(), PieceData::File(0x118)),
+        ]
+    );
+}
+
+#[test]
+fn a_section_that_ends_a_block_exactly_needs_no_ending_split() {
+    let mut pieces = BlockPieces::default();
+    pieces.create("__DATA", 0x3000, 0x2000, 0x20, "__DATA", "f", RW, false);
+    pieces.create("__data", 0x3010, 0x2010, 0x10, "__DATA", "f", RW, false);
+    assert_eq!(
+        summary(&pieces),
+        vec![
+            (0x3000, 0x10, "__DATA".to_owned(), PieceData::File(0x2000)),
+            (0x3010, 0x10, "__data".to_owned(), PieceData::File(0x2010)),
         ]
     );
 }
@@ -85,10 +118,16 @@ fn split_pieces_keep_the_name_comment_and_source_of_their_block() {
     let mut pieces = BlockPieces::default();
     pieces.create("__TEXT", 0x1000, 0, 0x100, "segment comment", "src", RX, false);
     pieces.create("__text", 0x1040, 0x40, 0x10, "section comment", "src2", RX, false);
+    let head = &pieces.pieces[0];
+    assert_eq!((head.name.as_str(), head.comment.as_str(), head.source.as_str()), ("__TEXT", "segment comment", "src"));
+    let section = &pieces.pieces[1];
+    assert_eq!((section.comment.as_str(), section.source.as_str()), ("section comment", "src2"));
+    // a section at the start of a block does get an ending split: the rest keeps the old tags
+    let mut pieces = BlockPieces::default();
+    pieces.create("__TEXT", 0x1000, 0, 0x100, "segment comment", "src", RX, false);
+    pieces.create("__text", 0x1000, 0, 0x10, "section comment", "src2", RX, false);
     let tail = pieces.pieces.last().unwrap();
     assert_eq!((tail.name.as_str(), tail.comment.as_str(), tail.source.as_str()), ("__TEXT", "segment comment", "src"));
-    let middle = &pieces.pieces[1];
-    assert_eq!((middle.comment.as_str(), middle.source.as_str()), ("section comment", "src2"));
 }
 
 #[test]

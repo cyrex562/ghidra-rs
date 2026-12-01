@@ -138,4 +138,15 @@ pub trait MemoryBlock: Send + Sync {
     fn get_source_infos(&self) -> Vec<Arc<dyn MemoryBlockSourceInfo>> {
         Vec::new()
     }
+
+    /// The original value of the byte at `addr`: what `Memory.getAddressSourceInfo(addr)
+    /// .getOriginalValue()` answers, i.e. the byte of the imported file the memory byte came
+    /// from, as it was before any change to memory; 0 when no file bytes back this address.
+    /// `None` when `addr` is not in this block.
+    ///
+    /// Grown (defaulted, so existing implementors keep compiling) for the relocation table,
+    /// which records the original bytes a relocation changed.
+    fn get_original_value(&self, addr: &Address) -> Option<u8> {
+        self.contains(addr).then_some(0)
+    }
 }

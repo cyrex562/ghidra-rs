@@ -6,6 +6,8 @@ use crate::program::util::CodeUnitInsertionException;
 use crate::program::database::map::AddressMapDB;
 use crate::program::database::mem::MemoryMapDB;
 use crate::program::database::bookmark::BookmarkStore;
+use crate::program::database::reloc::relocation_store::RelocationStore;
+use crate::program::model::reloc::RelocationTable;
 use crate::program::database::external::{ExtLocId, ExternalError, ExternalStore};
 use crate::program::database::function::{FunctionError, FunctionId, FunctionStore};
 use crate::program::model::mem::memory_block::EXTERNAL_BLOCK_NAME;
@@ -80,6 +82,8 @@ pub struct ProgramDB {
     functions: Arc<RwLock<FunctionStore>>,
     /// The program's bookmarks (Java's `BookmarkDBManager` store).
     bookmarks: Arc<RwLock<BookmarkStore>>,
+    /// The program's relocations (Java's `RelocationManager` store).
+    relocations: Arc<RwLock<RelocationStore>>,
     /// The program's external libraries and locations (Java's `ExternalManagerDB` store). Lock
     /// order: functions, then externals, then symbols.
     externals: Arc<RwLock<ExternalStore>>,
@@ -150,6 +154,8 @@ impl ProgramDB {
             .map(|space| space.address(0))
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "language has no default address space"))?;
 
+        let program_info = Arc::new(RwLock::new(std::collections::BTreeMap::new()));
+        let relocations = Arc::new(RwLock::new(RelocationStore::new(memory.clone(), program_info.clone())));
         let references = Arc::new(RwLock::new(ReferenceStore::new()));
         let listing = Arc::new(RwLock::new(ListingStore::with_references(language.clone(), references.clone())));
 
@@ -181,6 +187,7 @@ impl ProgramDB {
             references,
             functions: Arc::new(RwLock::new(FunctionStore::new())),
             bookmarks: Arc::new(RwLock::new(BookmarkStore::new())),
+            relocations,
             externals: Arc::new(RwLock::new(ExternalStore::new())),
             image_base: Arc::new(RwLock::new(image_base)),
             compiler_spec_id: Arc::new(RwLock::new(None)),
@@ -191,7 +198,7 @@ impl ProgramDB {
             deferred_analyses: Arc::new(Mutex::new(Vec::new())),
             comments: Arc::new(RwLock::new(HashMap::new())),
             program_info_flags: Arc::new(RwLock::new(std::collections::HashSet::new())),
-            program_info: Arc::new(RwLock::new(std::collections::BTreeMap::new())),
+            program_info,
             db_handle,
             name,
             language,
@@ -222,6 +229,7 @@ impl ProgramDB {
             references: self.references.clone(),
             functions: self.functions.clone(),
             bookmarks: self.bookmarks.clone(),
+            relocations: self.relocations.clone(),
             externals: self.externals.clone(),
             image_base: self.image_base.clone(),
             compiler_spec_id: self.compiler_spec_id.clone(),
@@ -494,6 +502,13 @@ impl ProgramDB {
     /// while another is taken.
     pub fn get_bookmark_store(&self) -> Arc<RwLock<BookmarkStore>> {
         self.bookmarks.clone()
+    }
+
+    /// The program's relocation store, shared (Java's `RelocationManager`). Independent of the
+    /// other stores, except that adding a relocation reads the memory map (so never hold the
+    /// memory write lock while adding one).
+    pub fn get_relocation_store(&self) -> Arc<RwLock<RelocationStore>> {
+        self.relocations.clone()
     }
 
     /// `InstructionDB.setFlowOverride` for the instruction at `addr` (see
@@ -1139,6 +1154,17 @@ impl Program for ProgramDB {
 
     fn as_program_db(&self) -> Option<&ProgramDB> {
         Some(self)
+    }
+
+    /// The root of the program's namespace tree (`ProgramDB.getGlobalNamespace()`).
+    fn get_global_namespace(&self) -> Option<Arc<dyn crate::program::model::symbol::Namespace>> {
+        Some(crate::program::database::symbol::namespace_ref::global_namespace())
+    }
+
+    /// The program's relocation table, write-locked for the life of the returned handle. Stands
+    /// in for `ProgramDB.getRelocationTable()`.
+    fn get_relocation_table(&self) -> Option<ManagerGuard<'_, dyn RelocationTable>> {
+        Some(ManagerGuard::write(&*self.relocations))
     }
 
     fn has_functions(&self) -> bool {

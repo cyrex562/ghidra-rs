@@ -12,19 +12,15 @@ use std::io;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::app::util::importer::message_log::MessageLog;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::struct_builder::{array, byte, dword, MachStruct};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::data::structure_data_type::StructureDataType;
 use crate::program::model::listing::comment_type::CommentType;
 use crate::program::model::listing::program::Program;
 use crate::util::task::TaskMonitor;
-
-/// `DataUtilities`' static methods are default methods on a trait in this crate.
-pub(crate) struct Du;
-impl DataUtilities for Du {}
 
 /// A `CS_GenericBlob`.
 ///
@@ -77,11 +73,9 @@ impl CodeSignatureGenericBlob {
             let dt = array(byte(), (self.length - 8) as i32).map_err(|e| e.to_string())?;
             let header_len = self.to_structure().map_err(|e| e.to_string())?.get_length();
             let hash_addr = address.add(header_len as i64).map_err(|e| e.to_string())?;
-            Du.create_data(program, &hash_addr, dt, -1, ClearDataMode::CheckForSpace)
+            markup_support::create_data(program, &hash_addr, dt, -1)
                 .map_err(|e| e.to_string())?;
-            let mut listing = program.get_listing().ok_or("no listing")?;
-            listing.set_comment(&hash_addr, CommentType::Pre, Some("CS_GenericBlob hash".to_string()));
-            Ok(())
+            markup_support::set_comment(program, &hash_addr, CommentType::Pre, "CS_GenericBlob hash")
         })();
         if result.is_err() {
             log.append_msg_from(Some("CodeSignatureGenericBlob"), "Failed to markup CS_GenericBlob");

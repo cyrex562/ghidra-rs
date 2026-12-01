@@ -22,6 +22,7 @@ pub mod library_symbol;
 pub mod memory_symbol;
 pub mod namespace_db;
 pub mod namespace_manager;
+pub mod namespace_ref;
 pub mod namespace_symbol;
 pub mod old_variable_storage_db_adapter_v0v1;
 pub mod old_variable_storage_manager_db;

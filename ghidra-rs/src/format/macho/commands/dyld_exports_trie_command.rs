@@ -11,20 +11,16 @@ use crate::app::util::importer::message_log::MessageLog;
 use crate::format::macho::commands::export_trie::ExportTrie;
 use crate::format::macho::commands::link_edit_data_command::LinkEditDataCommand;
 use crate::format::macho::commands::load_command::{LoadCommand, LoadCommandBase};
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::struct_builder::{fixed_string, uleb128};
 use crate::format::seam_stubs::FlatProgramAPI;
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::listing::program::Program;
 use crate::program::model::listing::program_module::ProgramModule;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
-
-/// `DataUtilities`' static methods are default methods on a trait in this crate.
-struct Du;
-impl DataUtilities for Du {}
 
 /// An `LC_DYLD_EXPORTS_TRIE` command.
 ///
@@ -62,12 +58,12 @@ impl DyldExportsTrieCommand {
         let err = |e: &dyn std::fmt::Display| e.to_string();
         for &offset in self.export_trie.uleb_offsets() {
             let a = addr.add(offset as i64).map_err(|e| err(&e))?;
-            Du.create_data(program, &a, uleb128().map_err(|e| err(&e))?, -1, ClearDataMode::CheckForSpace)
+            markup_support::create_data(program, &a, uleb128().map_err(|e| err(&e))?, -1)
                 .map_err(|e| err(&e))?;
         }
         for &offset in self.export_trie.string_offsets() {
             let a = addr.add(offset as i64).map_err(|e| err(&e))?;
-            Du.create_data(program, &a, fixed_string().map_err(|e| err(&e))?, -1, ClearDataMode::CheckForSpace)
+            markup_support::create_data(program, &a, fixed_string().map_err(|e| err(&e))?, -1)
                 .map_err(|e| err(&e))?;
         }
         Ok(())
@@ -100,7 +96,7 @@ impl LoadCommand for DyldExportsTrieCommand {
 
     fn markup(
         &self,
-        program: &mut dyn Program,
+        program: &dyn Program,
         header: &MachHeader,
         source: Option<&str>,
         monitor: &dyn TaskMonitor,
