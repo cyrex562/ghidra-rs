@@ -512,6 +512,7 @@ mod tests {
                 "Disassemble Entry Points",
                 "External Entry References",
                 "GCC Exception Handlers",
+                "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",
                 "Subroutine References",
             ]

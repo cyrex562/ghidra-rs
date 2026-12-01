@@ -16,8 +16,9 @@
 //!
 //! # Not ported
 //!
-//! * `makeNoReturnFunction`'s external parts: creating the external function of an external
-//!   location (the program has no external manager), the namespace checks beyond "global" (the
+//! * `makeNoReturnFunction`'s external locations are handled ([`NoReturnFunctionAnalyzer`] marks
+//!   the function of each external location with a known name, creating it if needed); not ported
+//!   is the pointer-to-external association check, the namespace checks beyond "global" (the
 //!   function store holds only global functions), `SymbolType.FUNCTION.isValidParent`, and the
 //!   "Non-Returning Function" analysis bookmark (`Create Analysis Bookmarks` is registered and read
 //!   but the program has no bookmark manager).
@@ -158,6 +159,38 @@ impl NoReturnFunctionAnalyzer {
         }
     }
 
+    /// `makeNoReturnFunction` for external symbols: an external location whose label is a known
+    /// no-return name gets its function (`ExternalLocation.createFunction`) marked no-return, so
+    /// the thunks that reach it (an import's linkage-block pointer and PLT stub) are no-return
+    /// too.
+    fn mark_external_functions(
+        program: &ProgramDB,
+        names: &NoReturnFunctionNames,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<(), CancelledException> {
+        let matching: Vec<_> = {
+            let externals = program.get_external_store();
+            let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+            let found = externals
+                .locations()
+                .filter(|l| l.label().is_some_and(|label| names.is_no_return_name(label)))
+                .map(|l| l.id())
+                .collect();
+            found
+        };
+        for location in matching {
+            monitor.check_cancelled()?;
+            if let Ok(function) = program.create_ext_location_function(location) {
+                program
+                    .get_function_store()
+                    .write()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .set_no_return(function, true);
+            }
+        }
+        Ok(())
+    }
+
     /// `makeNoReturnFunction`: marks the function at `address` no-return, creating it first when
     /// the symbol is a label.
     fn make_no_return_function(
@@ -267,6 +300,7 @@ impl AbstractAnalyzer for NoReturnFunctionAnalyzer {
             monitor.check_cancelled()?;
             Self::make_no_return_function(program, &address, &name, is_label, monitor, log);
         }
+        Self::mark_external_functions(program, names, monitor)?;
         Ok(true)
     }
 }
@@ -380,6 +414,22 @@ mod analyzer_tests {
         let functions = program.get_function_store();
         let functions = functions.read().unwrap();
         assert!(functions.has_no_return(function(&program, 0x1100).unwrap().id()));
+    }
+
+    #[test]
+    fn an_external_location_with_a_known_name_gets_a_no_return_function() {
+        let Some(mut program) = program("an_external_location_with_a_known_name_gets_a_no_return_function", ELF_NAME)
+        else {
+            return;
+        };
+        let (location, function) = program.add_ext_function(None, "exit", SourceType::Imported).unwrap();
+        let (_, other) = program.add_ext_function(None, "puts", SourceType::Imported).unwrap();
+        let mut analyzer = NoReturnFunctionAnalyzer::new();
+        run_added(&mut analyzer, &mut program, None);
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap();
+        assert!(functions.has_no_return(function), "external exit ({location:?}) does not return");
+        assert!(!functions.has_no_return(other));
     }
 
     #[test]
