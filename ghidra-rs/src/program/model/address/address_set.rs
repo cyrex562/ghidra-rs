@@ -88,9 +88,28 @@ impl AddressSet {
     }
 
     pub fn add_range(&mut self, start: &Address, end: &Address) {
-        let range = AddressRange::new(start.clone(), end.clone());
-        self.ranges.push(range);
-        self.normalize();
+        let new = AddressRange::new(start.clone(), end.clone());
+        // `ranges` is sorted and normalized: only the neighbours that overlap or touch the new
+        // range change, and they are found by binary search
+        let lo = self.ranges.partition_point(|r| r.max_address() < new.min_address() && !can_merge(r, &new));
+        let mut hi = lo;
+        let mut merged = new;
+        while let Some(r) = self.ranges.get(hi) {
+            // `can_merge` is for the earlier range first
+            let touches = if r.min_address() <= merged.min_address() {
+                can_merge(r, &merged)
+            } else {
+                can_merge(&merged, r)
+            };
+            if !touches {
+                break;
+            }
+            let min = merged.min_address().clone().min(r.min_address().clone());
+            let max = merged.max_address().clone().max(r.max_address().clone());
+            merged = AddressRange::new(min, max);
+            hi += 1;
+        }
+        self.ranges.splice(lo..hi, std::iter::once(merged));
     }
 
     /// Adds a range of addresses to this set, resolving spans across address spaces using
@@ -106,11 +125,20 @@ impl AddressSet {
     }
 
     pub fn add_set(&mut self, set: &dyn AddressSetView) {
+        let mut incoming = Vec::new();
         let mut iterator = set.address_ranges();
         while let Some(range) = iterator.next() {
-            self.ranges.push(range);
+            incoming.push(range);
         }
-        self.normalize();
+        if incoming.len() > 32 && incoming.len() * 8 > self.ranges.len() {
+            // a bulk merge: sort and merge once instead of splicing each range in
+            self.ranges.extend(incoming);
+            self.normalize();
+        } else {
+            for range in &incoming {
+                self.add_range(range.min_address(), range.max_address());
+            }
+        }
     }
 
     pub fn delete_range_object(&mut self, range: &AddressRange) {
@@ -119,8 +147,11 @@ impl AddressSet {
 
     pub fn delete_range(&mut self, start: &Address, end: &Address) {
         let delete = AddressRange::new(start.clone(), end.clone());
+        // only the ranges that reach into `delete` can change
+        let lo = self.ranges.partition_point(|r| r.max_address() < delete.min_address());
+        let hi = lo + self.ranges[lo..].partition_point(|r| r.min_address() <= delete.max_address());
         let mut new_ranges = Vec::new();
-        for range in &self.ranges {
+        for range in &self.ranges[lo..hi] {
             if !range.intersects(&delete) {
                 new_ranges.push(range.clone());
                 continue;
@@ -134,7 +165,7 @@ impl AddressSet {
                 new_ranges.push(AddressRange::new(right_start, range.max_address().clone()));
             }
         }
-        self.ranges = new_ranges;
+        self.ranges.splice(lo..hi, new_ranges);
     }
 
     pub fn delete_set(&mut self, set: &dyn AddressSetView) {
@@ -196,12 +227,14 @@ impl AddressSet {
 
 impl AddressSetView for AddressSet {
     fn contains(&self, address: &Address) -> bool {
-        self.ranges.iter().any(|range| range.contains(address))
+        let index = self.ranges.partition_point(|r| r.max_address() < address);
+        self.ranges.get(index).is_some_and(|range| range.contains(address))
     }
 
     fn contains_range(&self, start: &Address, end: &Address) -> bool {
         let range = AddressRange::new(start.clone(), end.clone());
-        self.ranges.iter().any(|existing| {
+        let index = self.ranges.partition_point(|r| r.max_address() < range.min_address());
+        self.ranges.get(index).is_some_and(|existing| {
             existing.contains(range.min_address()) && existing.contains(range.max_address())
         })
     }
@@ -248,18 +281,13 @@ impl AddressSetView for AddressSet {
     }
 
     fn address_ranges_from(&self, start: &Address, forward: bool) -> Box<dyn AddressRangeIterator> {
-        let mut ranges: Vec<_> = self
-            .ranges
-            .iter()
-            .filter(|range| {
-                if forward {
-                    range.max_address() >= start
-                } else {
-                    range.min_address() <= start
-                }
-            })
-            .cloned()
-            .collect();
+        let mut ranges: Vec<_> = if forward {
+            let first = self.ranges.partition_point(|r| r.max_address() < start);
+            self.ranges[first..].to_vec()
+        } else {
+            let end = self.ranges.partition_point(|r| r.min_address() <= start);
+            self.ranges[..end].to_vec()
+        };
         if !forward {
             ranges.reverse();
         }
@@ -287,8 +315,12 @@ impl AddressSetView for AddressSet {
     }
 
     fn addresses_from(&self, start: &Address, forward: bool) -> BoxedAddressIterator {
-        let mut addresses: Vec<_> = self
-            .ranges
+        let candidates = if forward {
+            &self.ranges[self.ranges.partition_point(|r| r.max_address() < start)..]
+        } else {
+            &self.ranges[..self.ranges.partition_point(|r| r.min_address() <= start)]
+        };
+        let mut addresses: Vec<_> = candidates
             .iter()
             .flat_map(|range| range.addresses())
             .filter(|address| {
@@ -321,8 +353,10 @@ impl AddressSetView for AddressSet {
 
     fn intersects_range(&self, start: &Address, end: &Address) -> bool {
         let range = AddressRange::new(start.clone(), end.clone());
-        self.ranges
+        let first = self.ranges.partition_point(|r| r.max_address() < range.min_address());
+        self.ranges[first..]
             .iter()
+            .take_while(|existing| existing.min_address() <= range.max_address())
             .any(|existing| existing.intersects(&range))
     }
 
@@ -338,9 +372,11 @@ impl AddressSetView for AddressSet {
     fn intersect_range(&self, start: &Address, end: &Address) -> AddressSet {
         let target = AddressRange::new(start.clone(), end.clone());
         let mut result = AddressSet::new();
-        for range in &self.ranges {
+        let first = self.ranges.partition_point(|r| r.max_address() < target.min_address());
+        for range in self.ranges[first..].iter().take_while(|r| r.min_address() <= target.max_address()) {
             if let Some(intersection) = range.intersect(&target) {
-                result.add_range_object(&intersection);
+                // the pieces of a normalized set stay sorted and apart
+                result.ranges.push(intersection);
             }
         }
         result
@@ -378,10 +414,8 @@ impl AddressSetView for AddressSet {
     }
 
     fn range_containing(&self, address: &Address) -> Option<AddressRange> {
-        self.ranges
-            .iter()
-            .find(|range| range.contains(address))
-            .cloned()
+        let index = self.ranges.partition_point(|r| r.max_address() < address);
+        self.ranges.get(index).filter(|range| range.contains(address)).cloned()
     }
 
     fn find_first_address_in_common(&self, set: &dyn AddressSetView) -> Option<Address> {
@@ -539,5 +573,73 @@ mod tests {
         same_space_set.add_range_for_program(&program, &start, &same_space_end);
         assert_eq!(same_space_set.num_address_ranges(), 1);
         assert!(same_space_set.contains_range(&start, &same_space_end));
+    }
+
+    /// Adds and deletes pseudo-random ranges in two spaces and checks every query against a
+    /// plain set of offsets (the binary-searched fast paths must agree with it).
+    #[test]
+    fn random_edits_agree_with_a_plain_set_of_offsets() {
+        use std::collections::BTreeSet;
+        let spaces = [
+            AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 1),
+            AddressSpace::new("other", 32, 1, AddressSpaceType::Ram, 2),
+        ];
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = move |bound: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % bound
+        };
+        let mut set = AddressSet::new();
+        let mut model: [BTreeSet<i64>; 2] = [BTreeSet::new(), BTreeSet::new()];
+        for step in 0..600 {
+            let which = next(2) as usize;
+            let a = next(200) as i64;
+            let b = a + next(12) as i64;
+            let (start, end) = (Address::new(spaces[which].clone(), a), Address::new(spaces[which].clone(), b));
+            if next(3) == 0 {
+                set.delete_range(&start, &end);
+                (a..=b).for_each(|o| {
+                    model[which].remove(&o);
+                });
+            } else {
+                set.add_range(&start, &end);
+                model[which].extend(a..=b);
+            }
+            // normalized: sorted, apart, and the same addresses as the model
+            let ranges = set.to_list();
+            for pair in ranges.windows(2) {
+                assert!(pair[0].max_address() < pair[1].min_address(), "step {step}: {ranges:?}");
+                assert!(!can_merge(&pair[0], &pair[1]), "step {step}: adjacent ranges stayed apart");
+            }
+            let total: usize = model.iter().map(BTreeSet::len).sum();
+            assert_eq!(set.num_addresses() as usize, total, "step {step}");
+            for (space_index, space) in spaces.iter().enumerate() {
+                for o in 0..215 {
+                    let address = Address::new(space.clone(), o);
+                    assert_eq!(set.contains(&address), model[space_index].contains(&o), "step {step} offset {o}");
+                    assert_eq!(set.range_containing(&address).is_some(), model[space_index].contains(&o));
+                }
+            }
+            let (q0, q1) = (next(200) as i64, next(20) as i64);
+            let query = (Address::new(spaces[which].clone(), q0), Address::new(spaces[which].clone(), q0 + q1));
+            assert_eq!(
+                set.intersects_range(&query.0, &query.1),
+                (q0..=q0 + q1).any(|o| model[which].contains(&o)),
+                "step {step}"
+            );
+            assert_eq!(
+                set.contains_range(&query.0, &query.1),
+                (q0..=q0 + q1).all(|o| model[which].contains(&o)),
+                "step {step}"
+            );
+            let clipped = set.intersect_range(&query.0, &query.1);
+            assert_eq!(
+                clipped.num_addresses() as usize,
+                (q0..=q0 + q1).filter(|o| model[which].contains(o)).count(),
+                "step {step}"
+            );
+        }
     }
 }

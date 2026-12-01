@@ -727,12 +727,15 @@ impl SymbolicPropogator {
         false
     }
 
-    /// A hash that is equal for instructions of the same prototype (see the module docs).
+    /// A hash that is equal for instructions of the same length and bytes. Java hashes the
+    /// instruction's prototype; the bytes stand in for it here: describing the instruction
+    /// (its mnemonic, operands) parses it afresh, which costs more than the rest of the check,
+    /// and only a run of instructions with the same bytes is what the check looks for.
     fn prototype_hash(instr: &dyn Instruction) -> i64 {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        instr.get_mnemonic_string().hash(&mut hasher);
-        for i in 0..instr.get_num_operands() {
-            instr.get_default_operand_representation(i).hash(&mut hasher);
+        match instr.get_parsed_bytes() {
+            Ok(bytes) => bytes.hash(&mut hasher),
+            Err(_) => instr.get_mnemonic_string().hash(&mut hasher),
         }
         instr.get_length().hash(&mut hasher);
         // never collide with the "no previous instruction" marker

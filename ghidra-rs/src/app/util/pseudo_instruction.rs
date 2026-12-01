@@ -134,6 +134,12 @@ pub struct PseudoInstruction<C> {
     record: InstructionRecord,
     context: C,
     addr_factory: Option<Arc<dyn AddressFactory>>,
+    /// The mnemonic, worked out on first use: asking the prototype parses the instruction each
+    /// time, and callers ask repeatedly.
+    mnemonic: std::sync::OnceLock<String>,
+    /// The flow type with the flow override applied, worked out on first use and again after
+    /// the override changes.
+    flow_type: std::sync::OnceLock<RefType>,
 }
 
 impl<C> PseudoInstruction<C> {
@@ -161,6 +167,8 @@ impl<C> PseudoInstruction<C> {
             record: InstructionRecord::new(addr, prototype),
             context,
             addr_factory: None,
+            mnemonic: std::sync::OnceLock::new(),
+            flow_type: std::sync::OnceLock::new(),
         })
     }
 
@@ -208,6 +216,8 @@ impl<C> PseudoInstruction<C> {
             record: InstructionRecord::new(addr, prototype),
             context,
             addr_factory: program.get_address_factory(),
+            mnemonic: std::sync::OnceLock::new(),
+            flow_type: std::sync::OnceLock::new(),
         })
     }
 
@@ -556,7 +566,7 @@ impl<C: ProcessorContext + Clone + 'static> CodeUnit for PseudoInstruction<C> {
 
     /// Port of `getMnemonicString()`.
     fn get_mnemonic_string(&self) -> String {
-        self.view().mnemonic()
+        self.mnemonic.get_or_init(|| self.view().mnemonic()).clone()
     }
 
     fn get_comment(&self, comment_type: CommentType) -> Option<String> {
@@ -795,7 +805,7 @@ impl<C: ProcessorContext + Clone + 'static> Instruction for PseudoInstruction<C>
     }
 
     fn get_flow_type(&self) -> RefType {
-        self.view().flow_type()
+        *self.flow_type.get_or_init(|| self.view().flow_type())
     }
 
     fn is_fallthrough(&self) -> bool {
@@ -812,6 +822,7 @@ impl<C: ProcessorContext + Clone + 'static> Instruction for PseudoInstruction<C>
 
     fn set_flow_override(&mut self, flow_override: FlowOverride) {
         self.record.set_flow_override(flow_override);
+        self.flow_type = std::sync::OnceLock::new();
     }
 
     /// Java throws `UnsupportedOperationException`: pseudo instructions have no length override.

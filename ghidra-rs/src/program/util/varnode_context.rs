@@ -58,7 +58,7 @@
 //! * Java NPEs (a missing current address, an empty `popMemState`) are, respectively, tolerated
 //!   (the checks that need the address are skipped) and a panic.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use crate::program::database::function::FunctionRecord;
@@ -139,22 +139,37 @@ fn sign_extend_bytes(value: i64, size: i32) -> i64 {
 #[derive(Clone, Debug)]
 struct RecencyMap {
     max: Option<usize>,
+    /// Each entry's value and the stamp of its latest access.
     entries: HashMap<Address, (Option<Varnode>, u64)>,
-    order: BTreeMap<u64, Address>,
+    /// Accesses in stamp order, for eviction of the least recently used entry. An access leaves
+    /// its earlier records behind: a record is live only if its stamp is still the entry's
+    /// (lazy deletion), which keeps `touch` O(1). Unused when unbounded.
+    order: VecDeque<(u64, Address)>,
     clock: u64,
 }
 
 impl RecencyMap {
     fn new(max: Option<usize>) -> Self {
-        Self { max, entries: HashMap::new(), order: BTreeMap::new(), clock: 0 }
+        Self { max, entries: HashMap::new(), order: VecDeque::new(), clock: 0 }
     }
 
     fn touch(&mut self, addr: &Address) {
         if let Some((_, stamp)) = self.entries.get_mut(addr) {
-            self.order.remove(stamp);
             self.clock += 1;
             *stamp = self.clock;
-            self.order.insert(self.clock, addr.clone());
+            if self.max.is_some() {
+                self.order.push_back((self.clock, addr.clone()));
+                self.compact();
+            }
+        }
+    }
+
+    /// Drops the stale access records once they outnumber the live ones.
+    fn compact(&mut self) {
+        let Some(max) = self.max else { return };
+        if self.order.len() > 4 * max.max(16) {
+            let entries = &self.entries;
+            self.order.retain(|(stamp, addr)| entries.get(addr).is_some_and(|(_, s)| s == stamp));
         }
     }
 
@@ -165,17 +180,19 @@ impl RecencyMap {
     }
 
     fn put(&mut self, addr: Address, value: Option<Varnode>) {
-        if let Some((_, stamp)) = self.entries.get(&addr) {
-            self.order.remove(stamp);
-        }
         self.clock += 1;
-        self.order.insert(self.clock, addr.clone());
-        self.entries.insert(addr, (value, self.clock));
         if let Some(max) = self.max {
+            self.order.push_back((self.clock, addr.clone()));
+            self.entries.insert(addr, (value, self.clock));
             while self.entries.len() > max {
-                let Some((_, eldest)) = self.order.pop_first() else { break };
-                self.entries.remove(&eldest);
+                let Some((stamp, eldest)) = self.order.pop_front() else { break };
+                if self.entries.get(&eldest).is_some_and(|(_, s)| *s == stamp) {
+                    self.entries.remove(&eldest);
+                }
             }
+            self.compact();
+        } else {
+            self.entries.insert(addr, (value, self.clock));
         }
     }
 }
@@ -350,8 +367,10 @@ pub struct VarnodeContext {
     clear_vals: Vec<Varnode>,
     /// Locations where registers were last set.
     last_set: HashMap<Varnode, Address>,
-    /// All locations where a register was last explicitly set.
-    all_last_set: HashMap<Varnode, AddressSet>,
+    /// All locations where a register was last explicitly set: appended per set, in no order
+    /// and possibly repeating, and read through
+    /// [`Self::get_last_set_location`], which sorts and dedups them.
+    all_last_set: HashMap<Varnode, Vec<Address>>,
 
     ret_varnodes: Option<Vec<Varnode>>,
     killed_varnodes: Option<Vec<Varnode>>,
@@ -1078,22 +1097,30 @@ impl VarnodeContext {
     }
 
     fn put_memory_value(&self, top: &mut ValueMap, out: &Varnode, value: Option<&Varnode>) {
-        // put the value in the top memory value state
+        self.for_each_byte_value(out, value, |addr, byte| {
+            top.insert(addr, byte);
+        });
+    }
+
+    /// Hands `sink` the value of each byte of `out` that storing `value` there sets: the value
+    /// itself for each byte of a symbolic one, the byte constants of a constant (each bad if it
+    /// can't be split), `None` for each byte when there is no value.
+    fn for_each_byte_value(&self, out: &Varnode, value: Option<&Varnode>, mut sink: impl FnMut(Address, Option<Varnode>)) {
         let len = out.get_size();
         let addr = out.get_address();
         if len == 1 {
-            top.insert(addr.clone(), value.cloned());
+            sink(addr.clone(), value.cloned());
             return;
         }
         let Some(value) = value else {
             for node_off in 0..len {
-                top.insert(addr.add_wrap(i64::from(node_off)), None);
+                sink(addr.add_wrap(i64::from(node_off)), None);
             }
             return;
         };
         if !value.is_constant() {
             for node_off in 0..len {
-                top.insert(addr.add_wrap(i64::from(node_off)), Some(value.clone()));
+                sink(addr.add_wrap(i64::from(node_off)), Some(value.clone()));
             }
             return;
         }
@@ -1105,14 +1132,14 @@ impl VarnodeContext {
                 None => self.bad_varnode.clone(),
                 Some(split) => split[node_off as usize].clone(),
             };
-            top.insert(addr.add_wrap(i64::from(node_off)), Some(byte));
+            sink(addr.add_wrap(i64::from(node_off)), Some(byte));
         }
     }
 
     fn put_unique_value(&mut self, out: &Varnode, value: Option<&Varnode>) {
-        let mut layer = ValueMap::new();
-        self.put_memory_value(&mut layer, out, value);
-        for (addr, value) in layer {
+        let mut stores: Vec<(Address, Option<Varnode>)> = Vec::with_capacity(out.get_size().max(1) as usize);
+        self.for_each_byte_value(out, value, |addr, byte| stores.push((addr, byte)));
+        for (addr, value) in stores {
             self.temp_unique_vals.put(addr, value);
         }
     }
@@ -1379,8 +1406,22 @@ impl VarnodeContext {
 
     fn add_set_varnode_to_last_set_locations(&mut self, node: &Varnode, address: Option<Address>) {
         let Some(address) = address else { return };
-        self.last_set.insert(node.clone(), address.clone());
-        self.all_last_set.entry(node.clone()).or_default().add_address(&address);
+        match self.last_set.get_mut(node) {
+            Some(last) => *last = address.clone(),
+            None => {
+                self.last_set.insert(node.clone(), address.clone());
+            }
+        }
+        match self.all_last_set.get_mut(node) {
+            Some(all) => {
+                if all.last() != Some(&address) {
+                    all.push(address.clone());
+                }
+            }
+            None => {
+                self.all_last_set.insert(node.clone(), vec![address.clone()]);
+            }
+        }
 
         // For registers with a parent larger register, record that they were last set at this
         // address as well. Really large overlapping registers don't matter.
@@ -1410,8 +1451,11 @@ impl VarnodeContext {
 
         // allLastSet is all the locations set for a given variable, so that if the value isn't
         // found in the lastSet, it can be quickly found
-        let address_set = self.all_last_set.get(&rvar)?;
-        for address in address_set.addresses(true) {
+        let all = self.all_last_set.get(&rvar)?;
+        let mut locations = all.clone();
+        locations.sort();
+        locations.dedup();
+        for address in locations {
             let Some(rval) = self.get_register_value_from_to(reg, &SpecialAddress::no_address(), &address)
             else {
                 continue;

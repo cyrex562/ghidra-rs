@@ -490,8 +490,8 @@ impl Eq for AddressSpace {}
 
 impl std::hash::Hash for AddressSpace {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // equal spaces have equal ids, so the id alone is a valid (and much cheaper) hash
         self.space_id.hash(state);
-        self.name.hash(state);
     }
 }
 

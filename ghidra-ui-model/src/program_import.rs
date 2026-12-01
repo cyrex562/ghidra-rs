@@ -41,6 +41,9 @@ pub struct ImportedProgram {
     /// The names of the analysis tasks the import ran, sorted (empty without
     /// analysis).
     pub analysis_tasks: Vec<String>,
+    /// Wall-clock milliseconds each analysis task took in the import's run (the manager's
+    /// per-task timing, `AutoAnalysisManager::get_task_time`), in `analysis_tasks` order.
+    pub analysis_task_millis: Vec<(String, i64)>,
 }
 
 /// The open program an [`ImportedProgram`] was taken from. Equal only to
@@ -374,6 +377,7 @@ fn finish_import(
     drop(loaded);
 
     let mut analysis_tasks = Vec::new();
+    let mut analysis_task_millis = Vec::new();
     if analysis == AnalysisMode::Default {
         use ghidra_rs::app::plugin::core::analysis::auto_analysis::{analyze_program, default_analyzers};
         // the program is ours alone until the snapshot below: no loader or disassembler
@@ -382,6 +386,7 @@ fn finish_import(
         let manager =
             analyze_program(exclusive, default_analyzers(), &DummyMonitor).map_err(|e| e.to_string())?;
         analysis_tasks = manager.get_timed_tasks();
+        analysis_task_millis = analysis_tasks.iter().map(|t| (t.clone(), manager.get_task_time(t))).collect();
     }
     let program: Arc<dyn Program> = db.clone();
 
@@ -453,6 +458,7 @@ fn finish_import(
         dynamic_labels: dynamic_labels(&db),
         live: Some(LiveProgram::new(db.clone())),
         analysis_tasks,
+        analysis_task_millis,
     })
 }
 
