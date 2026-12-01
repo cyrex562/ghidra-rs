@@ -27,6 +27,7 @@ use crate::app::plugin::core::function::shared_return_analyzer::SharedReturnAnal
 use crate::app::plugin::core::function::shared_return_jump_analyzer::SharedReturnJumpAnalyzer;
 use crate::app::plugin::core::function::stack_variable_analyzer::StackVariableAnalyzer;
 use crate::app::plugin::exceptionhandlers::gcc::gcc_exception_analyzer::GccExceptionAnalyzer;
+use crate::app::plugin::prototype::microsoft_code_analyzer_plugin::teb_analyzer::TebAnalyzer;
 use crate::app::services::analyzer::Analyzer;
 use crate::program::model::listing::Program;
 use crate::util::task::TaskMonitor;
@@ -47,6 +48,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ExternalEntryFunctionAnalyzer::new()),
         Box::new(FunctionAnalyzer::new()),
         Box::new(GccExceptionAnalyzer::new()),
+        Box::new(TebAnalyzer::new()),
         Box::new(ConstantPropagationAnalyzer::new()),
         Box::new(X86Analyzer::new()),
         Box::new(ArmAnalyzer::new()),
@@ -269,6 +271,10 @@ mod tests {
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
                 ("GCC Exception Handlers".to_string(), listed[11].1),
+                (
+                    "Windows x86 Thread Environment Block (TEB) Analyzer".to_string(),
+                    AnalysisPriority::format_analysis().after().after().priority(),
+                ),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
                 ("ARM Constant Reference Analyzer".to_string(), 596),

@@ -9,13 +9,10 @@
 //! } RUNTIME_FUNCTION, *PRUNTIME_FUNCTION;
 //! ```
 //!
-//! **Markup is partial.** [`markup`](ImageRuntimeFunctionEntries::markup) creates the
-//! `_IMAGE_RUNTIME_FUNCTION_ENTRY` data for each entry and marks each (non-chained) begin
-//! address as a function with
-//! [`mark_as_function`](crate::app::util::opinion::abstract_program_loader::mark_as_function).
-//! Java also lays the `UNWIND_INFO` of each entry down as data; that needs
-//! `PEx64UnwindInfoDataType` (a `DynamicDataType`), which is not ported, so it is skipped.
-//! Because of those two gaps this class stays `TODO` in `PORT_MANIFEST.tsv`.
+//! [`markup`](ImageRuntimeFunctionEntries::markup) creates the `_IMAGE_RUNTIME_FUNCTION_ENTRY`
+//! data for each entry, marks each (non-chained) begin address as a function with
+//! [`mark_as_function`](crate::app::util::opinion::abstract_program_loader::mark_as_function) and
+//! lays the entry's `UNWIND_INFO` down as `PEx64_UnwindInfo` data.
 
 use std::io;
 
@@ -80,19 +77,26 @@ impl ImageRuntimeFunctionEntryX86 {
         }
     }
 
-    /// Port of the record's `markup(Program, MessageLog)`, minus the `UNWIND_INFO` data (see the
-    /// module documentation). Java dereferences `unwindInfo` unconditionally in the function
-    /// check; a missing `UNWIND_INFO` is treated as "not chained" here instead of an NPE.
-    pub fn markup(&self, program: &dyn Program, _log: &MessageLog) {
+    /// Port of the record's `markup(Program, MessageLog)`: marks the begin address as a function
+    /// (unless the entry is chained) and lays the `UNWIND_INFO` down as data. Java dereferences
+    /// `unwindInfo` unconditionally in the function check; a missing `UNWIND_INFO` is treated as
+    /// "not chained" here instead of an NPE.
+    pub fn markup(&self, program: &dyn Program, log: &MessageLog) {
         let chained = self
             .unwind_info
             .as_ref()
             .is_some_and(|info| info.has_chained_unwind_info());
+        let Some(image_base) = program.get_image_base() else { return };
         if self.begin_address != 0 && !chained {
-            if let Some(image_base) = program.get_image_base() {
-                if let Ok(addr) = image_base.add(self.begin_address as i64) {
-                    mark_as_function(program, None, &addr);
-                }
+            if let Ok(addr) = image_base.add(self.begin_address as i64) {
+                mark_as_function(program, None, &addr);
+            }
+        }
+        if let Some(unwind_info) = &self.unwind_info {
+            if let (Ok(start), Ok(data_type)) =
+                (image_base.add(self.unwind_info_address_or_data as i64), unwind_info.to_data_type())
+            {
+                pe_utils::create_data(program, &start, Arc::from(data_type), log);
             }
         }
     }

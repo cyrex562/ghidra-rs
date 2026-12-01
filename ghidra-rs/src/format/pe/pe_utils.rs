@@ -141,11 +141,14 @@ pub fn create_terminated_string(program: &dyn Program, addr: &Address, log: &Mes
     create_data_with_length(program, addr, string, length, log)
 }
 
-/// `new PointerDataType(null, -1, program.getDataTypeManager())`: an untyped pointer of the
-/// program's default pointer size, or `None` for a size no pointer can have.
+/// `new PointerDataType(null, -1, program.getDataTypeManager())`: an untyped pointer whose size
+/// is the program's (the unsized `pointer` data type, not a `pointer64`), or `None` for a program
+/// with no pointer size.
 pub fn default_pointer_data_type(program: &dyn Program) -> Option<Arc<dyn DataType>> {
-    let pointer = PointerDataType::new_with(None::<Arc<dyn DataType>>, program.get_default_pointer_size(), None).ok()?;
-    Some(Arc::new(pointer))
+    if program.get_default_pointer_size() <= 0 {
+        return None;
+    }
+    Some(Arc::new(PointerDataType::new(None)))
 }
 
 /// The default address space of `program`, where PE structures live.

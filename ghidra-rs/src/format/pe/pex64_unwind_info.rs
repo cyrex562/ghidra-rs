@@ -3,7 +3,8 @@ use std::io;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::format::pe::image_runtime_function_entries_x86::ImageRuntimeFunctionEntryX86;
-use crate::format::seam_stubs::{NTHeader, PEx64UnwindInfoDataType};
+use crate::format::pe::pex64_unwind_info_data_type::PEx64UnwindInfoDataType;
+use crate::format::seam_stubs::NTHeader;
 use crate::program::model::data::data_type::DataType;
 
 /// PE x86-64 exception unwind opcodes (`UNWIND_CODE.UnwindOp`).
@@ -55,6 +56,24 @@ impl UnwindCodeOpcode {
             UnwindCodeOpcode::UwopSaveXmm128Far => 0x09,
             UnwindCodeOpcode::UwopPushMachframe => 0x0A,
         }
+    }
+
+    /// Java's `name()`: the constant's name in `UNWIND_CODE_OPCODE`.
+    pub fn name(self) -> String {
+        match self {
+            UnwindCodeOpcode::UwopPushNonvol => "UWOP_PUSH_NONVOL",
+            UnwindCodeOpcode::UwopAllocLarge => "UWOP_ALLOC_LARGE",
+            UnwindCodeOpcode::UwopAllocSmall => "UWOP_ALLOC_SMALL",
+            UnwindCodeOpcode::UwopSetFpreg => "UWOP_SET_FPREG",
+            UnwindCodeOpcode::UwopSaveNonvol => "UWOP_SAVE_NONVOL",
+            UnwindCodeOpcode::UwopSaveNonvolFar => "UWOP_SAVE_NONVOL_FAR",
+            UnwindCodeOpcode::UwopSaveXmm => "UWOP_SAVE_XMM",
+            UnwindCodeOpcode::UwopSaveXmmFar => "UWOP_SAVE_XMM_FAR",
+            UnwindCodeOpcode::UwopSaveXmm128 => "UWOP_SAVE_XMM128",
+            UnwindCodeOpcode::UwopSaveXmm128Far => "UWOP_SAVE_XMM128_FAR",
+            UnwindCodeOpcode::UwopPushMachframe => "UWOP_PUSH_MACHFRAME",
+        }
+        .to_string()
     }
 
     /// Returns the [`UnwindCodeOpcode`] for the given numeric id, or `None` if it does not

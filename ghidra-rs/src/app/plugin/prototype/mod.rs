@@ -1,0 +1,1 @@
+pub mod microsoft_code_analyzer_plugin;

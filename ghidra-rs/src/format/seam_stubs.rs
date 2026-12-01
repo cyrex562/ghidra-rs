@@ -456,23 +456,8 @@ impl PERichTableDataType {
 
 impl crate::program::model::data::data_type::DataType for PERichTableDataType {}
 
-/// Placeholder for `ghidra.app.util.bin.format.pe.PEx64UnwindInfoDataType`, referenced by
-/// [`PEx64UnwindInfo::to_data_type`](crate::format::pe::pex64_unwind_info::PEx64UnwindInfo)
-/// before the real (`DynamicDataType`-derived) class is ported. `PEx64UnwindInfoDataType` is a
-/// concrete Java class (not an interface), so it is modeled here as a concrete struct.
-/// `PEx64UnwindInfo` only ever returns the shared `INSTANCE` opaquely, so no members are needed
-/// yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct PEx64UnwindInfoDataType;
-
-impl PEx64UnwindInfoDataType {
-    /// Mirrors the Java `PEx64UnwindInfoDataType.INSTANCE` static field.
-    pub fn instance() -> Self {
-        PEx64UnwindInfoDataType
-    }
-}
-
-impl crate::program::model::data::data_type::DataType for PEx64UnwindInfoDataType {}
+// `PEx64UnwindInfoDataType` was a placeholder here; the real port lives at
+// `format::pe::pex64_unwind_info_data_type`.
 
 /// Placeholder for the unported Java type `PdbInfoCodeView`, referenced by `PdbInfo`.
 /// Only defines the instance methods needed by PdbInfo. The static factory methods
