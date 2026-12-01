@@ -15,6 +15,7 @@ pub mod auto_analysis_manager_listener;
 pub mod deferred_analysis_command;
 pub mod auto_analysis_plugin;
 pub mod find_no_return_functions_analyzer;
+pub mod macho_function_starts_analyzer;
 pub mod constant_propagation_analyzer;
 pub mod constant_propagation_context_evaluator;
 pub mod no_return_function_analyzer;

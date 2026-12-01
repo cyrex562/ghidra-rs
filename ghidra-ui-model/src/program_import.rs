@@ -568,6 +568,72 @@ pub fn import_pe_with_compiler_spec(
     finish_import(db, loaded, name, language, analysis)
 }
 
+/// (processor dir, .sla file) of a language `import_macho` imports.
+fn macho_sla_for(language: &str) -> Result<(&'static str, &'static str), String> {
+    match language {
+        "x86:LE:32:default" => Ok(("x86", "x86.sla")),
+        "x86:LE:64:default" => Ok(("x86", "x86-64.sla")),
+        "AARCH64:LE:64:AppleSilicon" => Ok(("AARCH64", "AARCH64_AppleSilicon.sla")),
+        "AARCH64:LE:32:ilp32" => Ok(("AARCH64", "AARCH64_ilp32.sla")),
+        other => Err(format!("unsupported Mach-O language {other}")),
+    }
+}
+
+/// Imports the Mach-O at `path` using the compiled languages under `dist`, then analyzes it as
+/// `analysis` says: the language and compiler spec are the ones the processors' `.opinion` files
+/// give the Mach-O's CPU type (`x86:LE:64:default` with `gcc`, `AARCH64:LE:64:AppleSilicon` with
+/// `default`, ...), `MachoLoader` builds the program -- segment and section blocks, the entry
+/// point, symbols, exports, stubs and their external thunks, binds and relocations -- and the rest
+/// is as for [`import_elf`].
+pub fn import_macho(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<ImportedProgram, String> {
+    use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
+    use ghidra_rs::app::util::bin::byte_array_provider::ByteArrayProvider;
+    use ghidra_rs::app::util::bin::byte_provider::ByteProvider;
+    use ghidra_rs::app::util::importer::message_log::MessageLog;
+    use ghidra_rs::app::util::opinion::macho_loader::{MachoLoader, MACH_O_NAME};
+    use ghidra_rs::program::model::lang::{CompilerSpecID, LanguageID};
+    use ghidra_rs::program::model::listing::Program;
+    use ghidra_rs::program::util::default_language_service::DefaultLanguageService;
+    use ghidra_rs::util::task::DummyMonitor;
+    use std::rc::Rc;
+
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let provider: Rc<dyn ByteProvider> = Rc::new(ByteArrayProvider::new(bytes));
+    let loader = MachoLoader::new();
+    let specs = loader.find_supported_load_specs(Rc::clone(&provider)).map_err(|e| format!("bad Mach-O header: {e}"))?;
+    let spec = specs.first().ok_or_else(|| format!("not a supported Mach-O file: {}", path.display()))?;
+    let language = spec.language;
+    let (processor, sla_file) = macho_sla_for(language)?;
+    let sla = dist.join("Ghidra/Processors").join(processor).join("data/languages").join(sla_file);
+    if !sla.is_file() {
+        return Err(format!(
+            "no compiled language {} (set GHIDRA_RS_GHIDRA_DIST to a Ghidra install)",
+            sla.display()
+        ));
+    }
+
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(dist));
+    let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
+    let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
+    let compiler_spec_ids = db.compatible_compiler_spec_ids();
+    let chosen = compiler_spec_ids
+        .iter()
+        .find(|id| id.get_id_as_string() == spec.compiler_spec)
+        .cloned()
+        .unwrap_or_else(|| CompilerSpecID::new(Some(spec.compiler_spec)));
+    db.set_compiler_spec_id(chosen);
+    db.set_executable_format(MACH_O_NAME);
+    let loaded: Arc<dyn Program> = db.clone();
+
+    let log = Arc::new(MessageLog::new());
+    loader
+        .load(provider, &loaded, &[], &log, &DummyMonitor)
+        .map_err(|e| format!("Mach-O load failed: {e}"))?;
+    finish_import(db, loaded, name, language, analysis)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2169,6 +2235,130 @@ mod tests {
             let golden = parse_signatures_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
             eprintln!("==== {fixture} signatures: golden {} ours {}", golden.len(), ours.len());
             eprintln!("{}", diff_signatures(&golden, &ours));
+        }
+    }
+
+    fn macho_fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/macho").join(name)
+    }
+
+    fn analyzed_macho(test: &str, fixture: &str, analysis: AnalysisMode) -> Option<ImportedProgram> {
+        let dist = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)?;
+        Some(import_macho(&macho_fixture(fixture), &dist, analysis).unwrap())
+    }
+
+    /// Prints the function and call/jump diffs against stock Ghidra for the Mach-O fixtures (run
+    /// with `--nocapture`).
+    #[test]
+    fn macho_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv};
+        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+            let Some(p) = analyzed_macho("macho_parity_report_against_stock_ghidra", fixture, AnalysisMode::Default) else { return };
+            let golden = parse_functions_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap()).unwrap();
+            let ours = parity_rows_of(&p);
+            eprintln!("==== {fixture}: golden {} functions, ours {}
+{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            let golden_calls = parse_calls_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+            let our_calls = parity_calls_of(&p);
+            let (missing, extra) = diff_calls(&golden_calls, &our_calls);
+            eprintln!("==== {fixture} calls: golden {} ours {}, missing {} extra {}", golden_calls.len(), our_calls.len(), missing.len(), extra.len());
+            for r in &missing {
+                eprintln!("missing {:08x} -> {}{:08x} {}", r.from, if r.to_external { "external:" } else { "" }, r.to, r.ref_type);
+            }
+            for r in &extra {
+                eprintln!("extra   {:08x} -> {}{:08x} {}", r.from, if r.to_external { "external:" } else { "" }, r.to, r.ref_type);
+            }
+        }
+    }
+
+    /// The default analysis of the four Mach-O fixtures (`funcs.c` built by `zig cc` for x86-64 and
+    /// arm64 at `-O0`/`-O2`) against the stock Ghidra 12.2 goldens (`*.ghidra-functions.tsv`,
+    /// `*.ghidra-calls.tsv`): every function (the `entry` main, the program's functions, and the
+    /// `_exit`/`_printf` stub thunks to their external functions with the same `external:N` ids),
+    /// body, no-return flag and call/jump reference matches exactly, except
+    ///
+    /// * `funcs-x86_64-O0`'s `_classify` (0x100001650): its `switch` goes through a jump table, whose
+    ///   cases stock Ghidra reaches with the decompiler-based switch analysis (not ported). Our body
+    ///   lacks the case blocks (`0x100001678..0x1000016b6`) and so do the 14 references out of them:
+    ///   the 7 `COMPUTED_JUMP`s of the table jump and the 7 jumps from the cases to the join.
+    ///
+    /// They are pinned exactly, so any other difference, or closing this one, fails.
+    #[test]
+    fn macho_default_analysis_matches_stock_ghidra_but_for_the_x86_o0_switch() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv, Mismatch,
+        };
+        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+            let Some(p) = analyzed_macho(
+                "macho_default_analysis_matches_stock_ghidra_but_for_the_x86_o0_switch",
+                fixture,
+                AnalysisMode::Default,
+            ) else {
+                return;
+            };
+            let golden = parse_functions_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap()).unwrap();
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.missing.is_empty(), "{fixture}: functions only stock Ghidra has:
+{diff}");
+            assert!(diff.extra.is_empty(), "{fixture}: functions stock Ghidra does not have:
+{diff}");
+
+            let golden_calls = parse_calls_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+            let (missing, extra) = diff_calls(&golden_calls, &parity_calls_of(&p));
+            assert!(extra.is_empty(), "{fixture}: references stock Ghidra does not have: {extra:x?}");
+
+            if fixture != "funcs-x86_64-O0" {
+                assert!(diff.mismatched.is_empty(), "{fixture}: functions that differ:
+{diff}");
+                assert!(missing.is_empty(), "{fixture}: references only stock Ghidra has: {missing:x?}");
+                continue;
+            }
+            assert_eq!(diff.mismatched.len(), 1, "{fixture}:
+{diff}");
+            let mismatches = &diff.mismatched[&0x1_0000_1650];
+            assert_eq!(mismatches.len(), 1, "{fixture}: {mismatches:?}");
+            match &mismatches[0] {
+                Mismatch::Body { golden, ours } => {
+                    assert_eq!(golden, &[(0x1_0000_1650, 0x1_0000_16c2)]);
+                    assert_eq!(ours, &[(0x1_0000_1650, 0x1_0000_1677), (0x1_0000_16b7, 0x1_0000_16c2)]);
+                }
+                other => panic!("{fixture}: unexpected difference {other:?}"),
+            }
+            let mut by_type: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+            for row in &missing {
+                *by_type.entry(row.ref_type.as_str()).or_default() += 1;
+                assert!((0x1_0000_1650..=0x1_0000_16c2).contains(&row.from), "{fixture}: {row:x?} is outside _classify");
+            }
+            assert_eq!(by_type.into_iter().collect::<Vec<_>>(), [("COMPUTED_JUMP", 7), ("UNCONDITIONAL_JUMP", 7)]);
+        }
+    }
+
+    /// Prints the defined-data diff against stock Ghidra for the Mach-O fixtures (run with
+    /// `--nocapture`): the load commands' own markup (`LoadCommand.markup`) is not done, so
+    /// those rows are the gap.
+    #[test]
+    fn macho_data_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+            let Some(p) = analyzed_macho("macho_data_parity_report_against_stock_ghidra", fixture, AnalysisMode::Default) else {
+                return;
+            };
+            let golden = parse_data_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            eprintln!(
+                "==== {fixture} data: golden {}, missing {} extra {} mismatched {}",
+                golden.len(),
+                diff.missing.len(),
+                diff.extra.len(),
+                diff.mismatched.len()
+            );
+            eprintln!("gap by type: {:?}", data_gap_summary(&diff));
+            for r in diff.extra.iter().take(10) {
+                eprintln!("extra {r:?}");
+            }
+            for r in diff.missing.iter().take(12) {
+                eprintln!("missing {r:?}");
+            }
         }
     }
 }

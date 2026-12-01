@@ -1,0 +1,13 @@
+# ghidra 12.2 funcs-x86_64-O0
+# entry	name	signature_source	prototype
+1000015d0	_leaf_add	DEFAULT	undefined _leaf_add(void)
+1000015f0	_fact	DEFAULT	undefined _fact(void)
+100001630	_apply	DEFAULT	undefined _apply(void)
+100001650	_classify	DEFAULT	undefined _classify(void)
+1000016e0	_die	DEFAULT	undefined _die(void)
+100001710	entry	DEFAULT	undefined entry(void)
+1000017b0	_triple	DEFAULT	undefined _triple(void)
+1000017c0	_exit	IMPORTED	noreturn void _exit(int param_1)
+1000017c6	_printf	IMPORTED	int _printf(char * param_1, ...)
+external:00000001	_exit	IMPORTED	noreturn void _exit(int param_1)
+external:00000002	_printf	IMPORTED	int _printf(char * param_1, ...)

@@ -1,0 +1,8 @@
+# ghidra 12.2 funcs-x86_64-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+100001620	unknown	2147483647	8	
+100001630	unknown	2147483647	8	
+100001730	unknown	2147483647	8	
+100001740	unknown	2147483647	8	
+100001760	unknown	2147483647	8	
+100001780	unknown	2147483647	8	

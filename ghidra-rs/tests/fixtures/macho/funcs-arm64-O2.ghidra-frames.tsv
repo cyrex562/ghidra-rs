@@ -1,0 +1,8 @@
+# ghidra 12.2 funcs-arm64-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+100001628	unknown	2147483647	0	
+100001634	unknown	2147483647	0	
+100001774	unknown	2147483647	0	
+100001780	unknown	2147483647	0	
+100001798	unknown	2147483647	48	-48:8:local_30,-32:8:local_20,-16:8:local_10
+1000017c4	unknown	2147483647	48	-48:8:local_30,-32:8:local_20,-16:8:local_10

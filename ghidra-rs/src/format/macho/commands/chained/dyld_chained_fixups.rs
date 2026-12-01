@@ -5,7 +5,6 @@
 //! type, since Rust needs no class to hang statics off of.
 
 use std::io;
-use std::sync::Arc;
 
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::format::macho::dyld::dyld_chained_ptr::DyldChainType;
@@ -15,7 +14,6 @@ use crate::format::macho::commands::chained::dyld_chained_imports::DyldChainedIm
 use crate::app::util::memory_block_utils;
 use crate::format::seam_stubs::MachoProgramBuilder;
 use crate::program::model::address::Address;
-use crate::program::model::listing::library;
 use crate::program::model::listing::Program;
 use crate::program::model::reloc::relocation::RelocationStatus;
 use crate::program::model::symbol::symbol_utilities::{DefaultSymbolUtilities, SymbolUtilities};
@@ -181,7 +179,7 @@ pub fn get_chained_fixups(
 /// * `library_paths` - library paths
 /// * `log` - the log
 /// * `monitor` - a cancellable monitor
-/// * `macho_program_builder` - seam for the not-yet-ported `MachoProgramBuilder`
+/// * `macho_program_builder` - the static helpers of `MachoProgramBuilder`
 ///
 /// Returns the list of fixed-up addresses.
 #[allow(clippy::too_many_arguments)]
@@ -241,21 +239,11 @@ pub fn fixup_chained_pointers(
                             st.create_label(&addr, sym, SourceType::Imported)?;
                         }
                         fixup_value = Some(addr.offset());
-                        if let Some(mut stub_func) =
-                            macho_program_builder.create_one_byte_function(program, sym, &addr)
-                        {
-                            if let Some(mut ext_mgr) = program.get_external_manager() {
-                                if let Ok(mut loc) = ext_mgr.add_ext_location_in_library(
-                                    library::UNKNOWN,
-                                    Some(sym),
-                                    None,
-                                    SourceType::Imported,
-                                ) {
-                                    let created = Arc::get_mut(&mut loc)
-                                        .expect("freshly created external location is uniquely owned")
-                                        .create_function();
-                                    let _ = stub_func.set_thunked_function(Some(created));
-                                }
+                        if macho_program_builder.create_one_byte_function(program, sym, &addr) {
+                            // addExtLocation(Library.UNKNOWN, sym, null, IMPORTED).createFunction()
+                            // as the stub's thunked function
+                            if let Some(db) = program.as_program_db() {
+                                let _ = db.thunk_function_to_external(&addr, None, sym, SourceType::Imported);
                             }
                         }
                         Ok(())
@@ -395,6 +383,7 @@ pub fn process_pointer_chain(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use super::*;
     use crate::format::macho::commands::dyld::binding_table::Binding;
     use crate::program::model::symbol::Symbol;

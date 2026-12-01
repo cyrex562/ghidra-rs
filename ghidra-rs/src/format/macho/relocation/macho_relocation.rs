@@ -4,11 +4,11 @@
 //! ported) will use to perform the relocation. In Mach-O, some relocations may be "paired," so
 //! an instance of this type may carry two [`RelocationInfo`]s.
 //!
-//! Java's constructor calls `program.getSymbolTable()` (a mutable accessor on the ported
-//! [`Program`] trait) while resolving the initial target, then keeps `program` around for
-//! [`MachoRelocation::get_program`]. This port borrows `program`/`macho_header` for the
-//! relocation's lifetime (`'p`) rather than introducing shared-mutability wrappers neither the
-//! Java source nor any caller in this crate needs yet.
+//! Java's constructor calls `program.getSymbolTable()` while resolving the initial target, then
+//! keeps `program` around for [`MachoRelocation::get_program`]. The ported [`Program`] hands out
+//! its managers through `&self`, so this port borrows `program`/`macho_header` shared for the
+//! relocation's lifetime (`'p`); the relocation handlers write memory through
+//! [`Program::get_memory_mut`].
 
 use std::sync::Arc;
 
@@ -26,7 +26,7 @@ use crate::program::model::symbol::{DefaultSymbolUtilities, Symbol, SymbolUtilit
 ///
 /// Java: `MachoRelocation`.
 pub struct MachoRelocation<'p> {
-    program: &'p mut dyn Program,
+    program: &'p dyn Program,
     space: Arc<AddressSpace>,
     macho_header: &'p MachHeader,
 
@@ -47,7 +47,7 @@ impl<'p> MachoRelocation<'p> {
     ///
     /// Java: `MachoRelocation(Program, MachHeader, Address, RelocationInfo)`.
     pub fn new(
-        program: &'p mut dyn Program,
+        program: &'p dyn Program,
         macho_header: &'p MachHeader,
         relocation_address: Address,
         relocation_info: RelocationInfo,
@@ -58,7 +58,7 @@ impl<'p> MachoRelocation<'p> {
             .expect("program has no default address space");
 
         let (target_pointer, target_symbol, target_section) =
-            Self::resolve_target(macho_header, &mut *program, &space, &relocation_info);
+            Self::resolve_target(macho_header, program, &space, &relocation_info);
 
         MachoRelocation {
             program,
@@ -80,7 +80,7 @@ impl<'p> MachoRelocation<'p> {
     ///
     /// Java: `MachoRelocation(Program, MachHeader, Address, RelocationInfo, RelocationInfo)`.
     pub fn new_paired(
-        program: &'p mut dyn Program,
+        program: &'p dyn Program,
         macho_header: &'p MachHeader,
         relocation_address: Address,
         relocation_info: RelocationInfo,
@@ -90,7 +90,7 @@ impl<'p> MachoRelocation<'p> {
 
         let (target_pointer_extra, target_symbol_extra, target_section_extra) = Self::resolve_target(
             relocation.macho_header,
-            &mut *relocation.program,
+            relocation.program,
             &relocation.space,
             &relocation_info_extra,
         );
@@ -106,7 +106,7 @@ impl<'p> MachoRelocation<'p> {
     ///
     /// Java: `getProgram()`.
     pub fn get_program(&self) -> &dyn Program {
-        &*self.program
+        self.program
     }
 
     /// Gets the [`Address`] the relocation takes place at.
@@ -394,7 +394,7 @@ mod tests {
         let space = program.get_address_factory().unwrap().get_default_address_space().unwrap();
         let addr = space.address(0x2000);
 
-        let relocation = MachoRelocation::new(&mut program, &header, addr, info);
+        let relocation = MachoRelocation::new(&program, &header, addr, info);
 
         assert_eq!(relocation.get_target_address().unwrap(), space.address(0x1000));
         assert!(!relocation.requires_relocation());
@@ -409,7 +409,7 @@ mod tests {
         let space = program.get_address_factory().unwrap().get_default_address_space().unwrap();
         let addr = space.address(0x2000);
 
-        let relocation = MachoRelocation::new(&mut program, &header, addr, info);
+        let relocation = MachoRelocation::new(&program, &header, addr, info);
 
         assert_eq!(relocation.get_target_address().unwrap(), space.address(0x5000));
         assert_eq!(relocation.get_target_description(), "__data");
@@ -425,7 +425,7 @@ mod tests {
         let space = program.get_address_factory().unwrap().get_default_address_space().unwrap();
         let addr = space.address(0x2000);
 
-        let relocation = MachoRelocation::new(&mut program, &header, addr, info);
+        let relocation = MachoRelocation::new(&program, &header, addr, info);
 
         assert!(relocation.get_target_address().is_err());
         assert!(relocation.requires_relocation());
@@ -443,7 +443,7 @@ mod tests {
         let space = program.get_address_factory().unwrap().get_default_address_space().unwrap();
         let addr = space.address(0x2000);
 
-        let relocation = MachoRelocation::new_paired(&mut program, &header, addr, info, info_extra);
+        let relocation = MachoRelocation::new_paired(&program, &header, addr, info, info_extra);
 
         assert_eq!(relocation.get_relocation_info_extra(), Some(info_extra));
         assert_eq!(relocation.get_target_address().unwrap(), space.address(0x4000));
