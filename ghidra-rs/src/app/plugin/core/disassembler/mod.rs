@@ -1,3 +1,4 @@
+pub mod call_fixup_analyzer;
 pub mod disassembler_plugin;
 pub mod entry_point_analyzer;
 

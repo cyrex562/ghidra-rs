@@ -509,6 +509,7 @@ mod tests {
         assert_eq!(
             analyzed.analysis_tasks,
             [
+                "Call-Fixup Installer",
                 "Disassemble Entry Points",
                 "External Entry References",
                 "Function Start Pre Search",
@@ -898,43 +899,28 @@ mod tests {
     }
 
     /// The stripped build has no symbols, so what stock Ghidra finds beyond the entry points it
-    /// finds with the function start patterns (`FunctionStartAnalyzer` and its subclasses). Ours
-    /// finds every function stock Ghidra does and no other, with the same names, thunk targets and
-    /// no-return flags, except
+    /// finds with the function start patterns (`FunctionStartAnalyzer` and its subclasses) and the
+    /// ELF loader's markup of the dynamic table (`_FINI_0`, `_INIT_0` and the function it jumps to).
+    /// Ours finds every function stock Ghidra does and no other, with the same names, thunk targets,
+    /// no-return flags and bodies -- including `FUN_00401263`, whose body ends at its call to `exit`
+    /// because the `Call-Fixup Installer` repairs the calls to the no-return `.plt.sec` stub once
+    /// the stub is a function -- except the weak import `__gmon_start__` (0x405010), which needs
+    /// constant propagation (see `default_analysis_matches_stock_ghidra_on_unstripped_builds`).
     ///
-    /// * `_FINI_0` (0x401120), `_INIT_0` (0x401150, a thunk of 0x4010e0) and the function it
-    ///   jumps to (0x4010e0): stock Ghidra's ELF loader makes these from the `.init_array` and
-    ///   `.fini_array` pointers; ours does not;
-    /// * the weak import `__gmon_start__` (0x405010), which needs constant propagation (see
-    ///   `default_analysis_matches_stock_ghidra_on_unstripped_builds`);
-    /// * the body of `FUN_00401263`, which ends at its call to `exit` in stock Ghidra. Stock
-    ///   Ghidra's ELF loader creates the `.plt.sec` thunks (here `exit`'s, no-return through the
-    ///   import it thunks) before any analysis; ours creates them only after the patterns have
-    ///   disassembled `FUN_00401263`, whose flow therefore runs on past the call into `main`.
-    ///
-    /// They are pinned exactly, so any other difference, or closing one of these, fails.
+    /// It is pinned exactly, so any other difference, or closing that one, fails.
     #[test]
-    fn default_analysis_matches_stock_ghidra_on_the_stripped_build_but_for_what_the_loader_does() {
-        use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv, Mismatch};
-        let test = "default_analysis_matches_stock_ghidra_on_the_stripped_build_but_for_what_the_loader_does";
+    fn default_analysis_matches_stock_ghidra_on_the_stripped_build_but_for_the_weak_import() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv};
+        let test = "default_analysis_matches_stock_ghidra_on_the_stripped_build_but_for_the_weak_import";
         let Some(ours) = parity_rows(test, "funcs-O0-stripped") else { return };
         let golden_path = funcs_fixture("funcs-O0-stripped.ghidra-functions.tsv");
         let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
         let diff = diff_functions(&golden, &ours);
-        assert_eq!(diff.missing, vec![0x4010e0u64, 0x401120, 0x401150, 0x405010], "missing functions changed:
+        assert_eq!(diff.missing, vec![0x405010u64], "missing functions changed:
 {diff}");
         assert!(diff.extra.is_empty(), "functions stock Ghidra does not have:
 {diff}");
-        let mismatched: Vec<u64> = diff.mismatched.keys().copied().collect();
-        assert_eq!(mismatched, vec![0x401263u64], "{diff}");
-        assert!(
-            matches!(
-                diff.mismatched[&0x401263].as_slice(),
-                [Mismatch::Body { golden, ours }]
-                    if golden == &[(0x401263, 0x401294)] && ours.first().map(|r| r.0) == Some(0x401263)
-            ),
-            "{diff}"
-        );
+        assert!(diff.mismatched.is_empty(), "{diff}");
     }
 
     /// Our default analysis of `fixture` as call/jump reference rows.

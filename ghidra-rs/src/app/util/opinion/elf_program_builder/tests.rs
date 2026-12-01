@@ -1035,3 +1035,78 @@ mod plt_got_markup {
         }
     }
 }
+
+/// `createDynamicEntryPoints` on the checked-in `funcs-O0` fixtures: the `DT_INIT_ARRAY` and
+/// `DT_FINI_ARRAY` slots become pointer data, and the functions they point at exist with the names
+/// stock Ghidra 12.2 gives them (`_INIT_0`/`_FINI_0` when no symbol names them).
+mod init_fini_arrays {
+    use crate::program::database::program_db::ProgramDB;
+    use crate::program::disassemble::disassembler::listing_tests::load_funcs_fixture;
+    use crate::program::model::address::Address;
+    use crate::program::model::lang::Language;
+    use crate::program::model::mem::memory::Memory;
+    use crate::program::model::symbol::Reference;
+
+    fn addr(program: &ProgramDB, offset: u64) -> Address {
+        Address::new(program.get_language().get_default_space(), offset as i64)
+    }
+
+    /// The name of the function at `entry`, if there is one.
+    fn function_name(program: &ProgramDB, entry: u64) -> Option<String> {
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap();
+        let externals = program.get_external_store();
+        let externals = externals.read().unwrap();
+        let symbols = program.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        let f = functions.functions().find(|f| f.entry().offset() as u64 == entry)?;
+        functions.function_name(f.id(), &symbols, &externals)
+    }
+
+    /// The start of the block called `name`.
+    fn block_start(program: &ProgramDB, name: &str) -> u64 {
+        let memory = program.get_memory();
+        let memory = memory.read().unwrap();
+        let block = memory
+            .get_block_handles()
+            .into_iter()
+            .find(|b| b.read().unwrap().get_name() == name)
+            .unwrap_or_else(|| panic!("no {name} block"));
+        let start = block.read().unwrap().get_start().offset() as u64;
+        start
+    }
+
+    fn check(fixture: &str, init_name: &str, fini_name: &str) {
+        let test = format!("init_fini_arrays_{fixture}");
+        let Some((program, _, _)) = load_funcs_fixture(fixture, &test) else { return };
+        let init_array = block_start(&program, ".init_array");
+        let fini_array = block_start(&program, ".fini_array");
+        for (slot, target, name) in [(init_array, 0x401150u64, init_name), (fini_array, 0x401120, fini_name)] {
+            let data = program.defined_data_at(&addr(&program, slot)).unwrap_or_else(|| panic!("no data at {slot:#x}"));
+            assert_eq!(data.length(), 8, "{slot:#x}");
+            assert!(data.data_type().get_name().starts_with("pointer"), "{}", data.data_type().get_name());
+            let refs: Vec<u64> = program
+                .references_from(&addr(&program, slot))
+                .iter()
+                .map(|r| r.to_address().offset() as u64)
+                .collect();
+            assert_eq!(refs, vec![target], "references from {slot:#x}");
+            assert_eq!(function_name(&program, target).as_deref(), Some(name), "function at {target:#x}");
+        }
+    }
+
+    #[test]
+    fn funcs_o0_arrays_are_pointers_to_functions_named_by_their_symbols() {
+        check("funcs-O0", "frame_dummy", "__do_global_dtors_aux");
+    }
+
+    #[test]
+    fn funcs_o0_stripped_arrays_are_pointers_to_init_and_fini_functions() {
+        check("funcs-O0-stripped", "_INIT_0", "_FINI_0");
+        let Some((program, _, _)) = load_funcs_fixture("funcs-O0-stripped", "init_fini_arrays_stripped_only") else {
+            return;
+        };
+        // register_tm_clones is only reached by analysis (frame_dummy's jump), not by the loader
+        assert_eq!(function_name(&program, 0x4010e0), None);
+    }
+}
