@@ -513,3 +513,68 @@ indexes are keyed by varnode state, not by stored iterators. Added `IrGraph::ver
 yet), `setCopyImmed/hasCopyImmed` (predecessor block flags, D7), `collapseConstantSymbol` (D11),
 `opInsert/opUninsert/opUnlink/opDestroy/opInsertBefore/After/Begin/End` (blocks, D7/D14),
 `setVarnodeProperties` in `opSetOutput` and `copySymbol`/`assignHigh` (D11/D13).
+
+## D7: flow blocks, block graphs, basic blocks (`core/ir/flow_block.rs`, `block_arena.rs`, `block_basic.rs`, `func_graph.rs`)
+
+### `FlowBlock` hierarchy -> `struct FlowBlock { common state, kind: BlockKind }` in `BlockArena`
+C++ `BlockGraph`, `BlockBasic`, `BlockCopy` (and the structured subclasses) are an inheritance tree; the
+shared state (flags, `parent`, `immed_dom`, `copymap`, `index`, `visitcount`, `numdesc`, the two edge lists) is
+one struct and the kind is `enum BlockKind { Plain, Basic(BlockBasic), Graph(Vec<BlockId>), Copy(BlockId) }`.
+The structured kinds (goto, list, if, while, ...) join the enum in the structuring task; `BlockType` already
+names all thirteen. `FlowBlock *` fields are `Option<BlockId>`. `BlockGraph::list` is the `Vec<BlockId>` inside
+`Graph`; every component names the graph as `parent`. A structured kind that extends `BlockGraph` must answer
+`FlowBlock::components()` so the graph algorithms apply to it unchanged.
+
+### Anything touching two blocks is a `BlockArena` method
+Edge editing (`addInEdge`, `removeInEdge`, `replaceOutEdge`, `swapEdges`, `setOutEdgeFlag`, ...) writes both
+halves of an edge, so receiver-first methods take the `BlockId` (`arena.swap_edges(bl)`); `BlockGraph` methods
+take the graph id first (`arena.add_edge(g, a, b)`, `arena.remove_block(g, bl)`). Edges are
+`BlockEdge { label, point: BlockId, reverse_index: usize }`, `Copy`. A self loop is one in-edge and one
+out-edge of the same block and works with every edit.
+
+### `BlockBasic::op` -> `OpList` on `Chain::Basic`; block methods that read ops take the bank
+The block holds the `OpList` ends and a `RangeList cover`; `BlockBasic::data` (the `Funcdata *`) is dropped.
+Methods that need the op arena take `&PcodeOpBank` (`has_only_markers`, `is_do_nothing`, `next_in_flow`,
+`compare_final_order`, `has_no_immediate_copy`), those that need varnodes too take `&IrGraph`
+(`is_complex`, `unblocked_multi`, `no_intervening_statement`, `find_multiequal`, `earliest_use`).
+`isComplex` reads `data->getArch()->max_implied_ref`: it is a parameter.
+
+### Block index vs. arena position
+`FlowBlock::index` is stored (reverse post order after `structure_loops`), as in C++, because `Cover` and
+`SeqNum` comparisons key on it. `BlockOps` is implemented for `BlockArena` (id based). `BlockView`/`BlockOps`
+for a *graph* (`GraphView<'a> { arena, graph }`) resolves an index to `components(graph)[index]`, so
+`OpBlocks<&PcodeOpBank, GraphView>` is the `CoverContext`. The invariant (index == position in `bblocks`) is
+established by `structure_loops` and must be re-established by whoever removes or reorders components.
+
+### `FuncGraph { ir: IrGraph, blocks: BlockArena, bblocks: BlockId }`
+D13's `Funcdata` embeds it. `bblocks` is a `Graph` block in the arena; `sblocks` is another graph block.
+Holds the op-to-block primitives of `funcdata_op.cc`: `op_insert/op_uninsert/op_unlink/op_destroy/
+op_insert_before/after/begin/end`, `set_copy_immed/has_copy_immed`. `BlockBasic::insert`/`setOrder`
+(order numbers: midpoint between neighbours, or `set_order` re-spacing when there is no room) are
+`BlockArena::insert_op/set_order`. `split_mut()` gives the varnode bank together with a mutable `OpBlocks`
+view for the bank operations that rewrite op inputs.
+
+### `findCommonBlock`, `dedup`: marks -> local sets
+Both set and clear `f_mark`/`f_mark2` on blocks. Using local `HashSet`s gives the same answer and lets
+`find_common_block` take `&self` (which `BlockOps` needs). `calc_loop`, `collect_reachable` and `identify_internal`
+still use the flags, as they are visible to no other algorithm while they run.
+
+### `createVirtualRoot` -> a plain block allocated and freed inside `calc_forward_dominator`
+It stays out of every graph. Its `index` is `0` as in C++, and the intersection step reads it, which reproduces
+the C++ answer for graphs with several roots (a root's dominator becomes `None`, as C++ nulls it).
+
+### Deviations
+* `find_spanning_tree`/`structure_loops` error type is `CoreError::low` where C++ throws `LowlevelError`.
+* `compare_final_order` is the C++ pairwise predicate; `order_blocks` sorts by an equivalent key (entry, then
+  everything else by index, return blocks last) with a stable sort, because the C++ predicate is not a strict
+  weak ordering over two entry blocks and Rust's sort may panic on one. Return blocks keep list order.
+* `BlockBasic::negateCondition` on a block with no ops swaps the edges only (C++ dereferences `op.back()`).
+* `noInterveningStatement` answers `false` for a non-marker, non-branch op with no output that is not special
+  (C++ dereferences the null output).
+* `BlockGraph::removeBlock` frees the block (and, for a graph, everything below it). Ops stay in the op arena.
+* `getInIndex`/`getOutIndex` return `Option<usize>`, not `-1`; `FlowBlock::getParent` etc. are `Option`.
+
+### Left for later
+Structured kinds and the collapse rules (blockaction, C-series); `flipInPlaceTest`/`finalTransform`
+(`Funcdata::opFlipInPlaceTest`/`opNormalizeFlip`); `opDestroyRecursive`; `getJumptable`; `printHeader/printTree/
+printRaw/emit`; `encode/decode` and `BlockMap`; `LoopBody` (blockaction.cc, not block.cc).
