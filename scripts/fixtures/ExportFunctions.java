@@ -1,7 +1,8 @@
 // Ghidra headless post-script: exports the functions and call/jump references of the current
 // program as two TSV files, for the ghidra-rs parity goldens (see gen_golden.sh).
 //
-// Usage (script arguments):  ExportFunctions.java <functions.tsv> <calls.tsv> [<frames.tsv>]
+// Usage (script arguments):
+//   ExportFunctions.java <functions.tsv> <calls.tsv> [<frames.tsv> [<signatures.tsv>]]
 //
 // functions.tsv columns:  entry  name  is_thunk  thunk_target  no_return  body
 //   entry / thunk_target  Address.toString() lowercased (no "0x"; Ghidra zero-pads to the space's
@@ -16,6 +17,10 @@
 //   getCallingConventionName(); stack_purge getStackPurgeSize(); local_size
 //   getStackFrame().getLocalSize(); stack_variables the frame's stack variables as
 //   "offset:length:name" (offset signed decimal), sorted by offset, joined by ",".
+// signatures.tsv columns: entry  name  signature_source  prototype
+//   one row per function including thunks and externals (externals keyed by their
+//   external:<id> entry), in entry order; signature_source is getSignatureSource().name();
+//   prototype is getSignature().getPrototypeString(true) (with calling convention).
 // All files start with a "# ghidra <version>" comment line.
 //
 // @category ghidra-rs
@@ -46,9 +51,9 @@ public class ExportFunctions extends GhidraScript {
     @Override
     protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 2 && args.length != 3) {
-            throw new IllegalArgumentException(
-                "usage: ExportFunctions.java <functions.tsv> <calls.tsv> [<frames.tsv>]");
+        if (args.length < 2 || args.length > 4) {
+            throw new IllegalArgumentException("usage: ExportFunctions.java <functions.tsv> "
+                + "<calls.tsv> [<frames.tsv> [<signatures.tsv>]]");
         }
         String header = "# ghidra " + Application.getApplicationVersion() + " "
             + currentProgram.getName();
@@ -84,7 +89,7 @@ public class ExportFunctions extends GhidraScript {
         Collections.sort(refRows);
         write(args[1], header, "from\tto\ttype", refRows);
 
-        if (args.length == 3) {
+        if (args.length >= 3) {
             List<String> frameRows = new ArrayList<>();
             FunctionIterator frames = currentProgram.getFunctionManager().getFunctions(true);
             while (frames.hasNext()) {
@@ -110,6 +115,18 @@ public class ExportFunctions extends GhidraScript {
             }
             write(args[2], header,
                 "entry\tcalling_convention\tstack_purge\tlocal_size\tstack_variables", frameRows);
+        }
+
+        if (args.length == 4) {
+            List<String> sigRows = new ArrayList<>();
+            List<Function> all = new ArrayList<>();
+            currentProgram.getFunctionManager().getFunctions(true).forEach(all::add);
+            currentProgram.getFunctionManager().getExternalFunctions().forEach(all::add);
+            for (Function f : all) {
+                sigRows.add(String.join("\t", addr(f.getEntryPoint()), f.getName(),
+                    f.getSignatureSource().name(), f.getSignature().getPrototypeString(true)));
+            }
+            write(args[3], header, "entry\tname\tsignature_source\tprototype", sigRows);
         }
     }
 
