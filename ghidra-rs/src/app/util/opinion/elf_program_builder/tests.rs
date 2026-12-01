@@ -1110,3 +1110,154 @@ mod init_fini_arrays {
         assert_eq!(function_name(&program, 0x4010e0), None);
     }
 }
+
+/// `AARCH64_ElfRelocationHandler.relocate` for the dynamic relocations of a linked image
+/// (`got_markup`): a synthetic AArch64 executable whose `.rela.plt` entries fill a `.got.plt` the
+/// way `ld.so` would, checked against the handler's formulas in `AARCH64_ElfRelocationHandler.java`.
+mod aarch64_relocations {
+    use super::*;
+    use crate::format::elf::elf_section_header_constants::{SHT_DYNSYM, SHT_RELA, SHT_STRTAB};
+    use crate::format::elf::elf_symbol::{STB_GLOBAL, STT_FUNC};
+    use crate::format::elf::elf_test_image::StrTab;
+
+    const BASE: u64 = 0x400000;
+    const R_AARCH64_ABS64: u64 = 257;
+    const R_AARCH64_ABS32: u64 = 258;
+    const R_AARCH64_PREL32: u64 = 261;
+    const R_AARCH64_COPY: u64 = 1024;
+    const R_AARCH64_GLOB_DAT: u64 = 1025;
+    const R_AARCH64_JUMP_SLOT: u64 = 1026;
+    const R_AARCH64_RELATIVE: u64 = 1027;
+    const R_AARCH64_MOVW_UABS_G0: u64 = 263;
+    const GOT: u64 = BASE + 0x3000;
+
+    /// `(slot offset into .got.plt, type, symbol index, addend)` for each RELA entry.
+    type Entry = (u64, u64, u64, i64);
+
+    fn rela(entries: &[Entry]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for &(slot, ty, sym, addend) in entries {
+            out.extend((GOT + slot).to_le_bytes());
+            out.extend(((sym << 32) | ty).to_le_bytes());
+            out.extend(addend.to_le_bytes());
+        }
+        out
+    }
+
+    /// An AArch64 executable importing `puts` (dynsym 1) with a `.got.plt` of 8 words that
+    /// holds `initial` and is relocated by `entries`.
+    fn image(entries: &[Entry], initial: [u64; 8]) -> Vec<u8> {
+        let mut img = ElfImage::new(true, true);
+        img.e_machine = 183;
+        img.e_entry = BASE + 0x1000;
+        let e = img.enc;
+        let t = img.add_section(".text", 1, (SHF_ALLOC | SHF_EXECINSTR) as u64, BASE + 0x1000, &[0; 0x40]);
+        let got_bytes: Vec<u8> = initial.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let got = img.add_section(".got.plt", 1, (SHF_ALLOC | SHF_WRITE) as u64, GOT, &got_bytes);
+
+        let mut dynstr = StrTab::new();
+        let puts = dynstr.add("puts");
+        let dynstr_idx = img.add_section(".dynstr", SHT_STRTAB, 0, 0, &dynstr.bytes());
+        let mut dsyms = e.sym(0, 0, 0, 0, 0, 0);
+        dsyms.extend(e.sym(puts, 0, 0, (STB_GLOBAL << 4) | STT_FUNC, 0, 0));
+        let dynsym = img.add_section(".dynsym", SHT_DYNSYM, 0, 0, &dsyms);
+        img.section_mut(dynsym).sh_link = dynstr_idx;
+        img.section_mut(dynsym).sh_info = 1;
+        img.section_mut(dynsym).sh_entsize = e.sym_size();
+
+        let relocs = img.add_section(".rela.plt", SHT_RELA, SHF_ALLOC as u64, 0, &rela(entries));
+        img.section_mut(relocs).sh_link = dynsym;
+        img.section_mut(relocs).sh_info = got;
+        img.section_mut(relocs).sh_entsize = 24;
+
+        let (t_off, g_off) = (img.section_mut(t).sh_offset, img.section_mut(got).sh_offset);
+        img.add_segment(1, PF_R | PF_X, t_off, BASE + 0x1000, 0x40, 0x40);
+        img.add_segment(1, PF_R | PF_W, g_off, GOT, 0x40, 0x40);
+        img.build()
+    }
+
+    /// The loaded program, the address of `puts` in the EXTERNAL block, and the log.
+    fn loaded(test: &str, entries: &[Entry], initial: [u64; 8]) -> std::option::Option<(Arc<dyn Program>, u64, Arc<MessageLog>)> {
+        use crate::app::plugin::processors::sleigh::sleigh_language_provider::{
+            require_ghidra_distribution, SleighLanguageProvider,
+        };
+        use crate::program::model::lang::LanguageID;
+        use crate::program::util::default_language_service::DefaultLanguageService;
+        let dist = require_ghidra_distribution(test)?;
+        let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+        let language = service.get_sleigh_language(&LanguageID::new("AARCH64:LE:64:v8A").unwrap()).unwrap();
+        let program: Arc<dyn Program> = Arc::new(ProgramDB::new("elf".into(), language).unwrap());
+        let log = Arc::new(MessageLog::new());
+        let elf = ElfHeader::new(provider(image(entries, initial)), None).unwrap();
+        let options = image_base_option("401000");
+        let mut builder = ElfProgramBuilder::new(elf, Arc::clone(&program), &options, Arc::clone(&log)).unwrap();
+        builder.load(&DummyMonitor).unwrap();
+        let tables = builder.get_elf_header().get_symbol_tables().to_vec();
+        let sym = tables[0].get_symbols().iter().find(|s| s.get_name_as_string() == Some("puts")).unwrap().clone();
+        let external = builder.get_elf_symbol_address(&sym).expect("puts is placed in the EXTERNAL block").offset();
+        Some((program, external as u64, log))
+    }
+
+    fn bytes_at<const N: usize>(program: &dyn Program, slot: u64) -> [u8; N] {
+        let memory = program.get_memory().unwrap();
+        let ram = program.get_image_base().unwrap().space().clone();
+        let mut bytes = [0u8; N];
+        assert_eq!(memory.get_bytes(&ram.address((GOT + slot) as i64), &mut bytes), N);
+        bytes
+    }
+
+    fn word(program: &dyn Program, slot: u64) -> u64 {
+        u64::from_le_bytes(bytes_at::<8>(program, slot))
+    }
+
+    fn half(program: &dyn Program, slot: u64) -> u32 {
+        u32::from_le_bytes(bytes_at::<4>(program, slot))
+    }
+
+    #[test]
+    fn jump_slots_and_glob_dats_hold_the_imports_address_and_relatives_the_adjusted_addend() {
+        let entries = [
+            (0, R_AARCH64_JUMP_SLOT, 1, 0),
+            (8, R_AARCH64_GLOB_DAT, 1, 0x10),
+            (16, R_AARCH64_RELATIVE, 0, 0x1234),
+            (24, R_AARCH64_ABS64, 1, 8),
+        ];
+        let Some((program, external, log)) = loaded("jump_slots_and_glob_dats", &entries, [0; 8]) else { return };
+        // JUMP_SLOT: S (the addend is not added); GLOB_DAT: S+A; RELATIVE: image base adjustment
+        // + A (no adjustment: the image is loaded at its preferred base); ABS64: S+A
+        assert_eq!(word(program.as_ref(), 0), external, "{log}");
+        assert_eq!(word(program.as_ref(), 8), external + 0x10);
+        assert_eq!(word(program.as_ref(), 16), 0x1234);
+        assert_eq!(word(program.as_ref(), 24), external + 8);
+    }
+
+    #[test]
+    fn slots_without_relocations_are_untouched() {
+        let entries = [(0, R_AARCH64_RELATIVE, 0, 0x40)];
+        let Some((program, _, _)) = loaded("slots_without_relocations", &entries, [0x7777_7777_7777_7777; 8]) else { return };
+        assert_eq!(word(program.as_ref(), 0), 0x40);
+        assert_eq!(word(program.as_ref(), 8), 0x7777_7777_7777_7777);
+    }
+
+    #[test]
+    fn narrow_and_pc_relative_data_relocations_store_their_width() {
+        let entries = [(0, R_AARCH64_ABS32, 1, 4), (8, R_AARCH64_PREL32, 1, 0)];
+        let Some((program, external, _)) = loaded("narrow_and_pc_relative", &entries, [0xffff_ffff_ffff_ffff; 8]) else { return };
+        assert_eq!(half(program.as_ref(), 0), (external + 4) as u32);
+        // S + A - P, with P the relocation address
+        assert_eq!(half(program.as_ref(), 8), (external as i64 - (GOT as i64 + 8)) as u32);
+        // only the 4 bytes are written
+        assert_eq!(half(program.as_ref(), 4), 0xffff_ffff);
+    }
+
+    #[test]
+    fn copy_and_object_file_relocations_are_not_applied_and_are_reported() {
+        let entries = [(0, R_AARCH64_COPY, 1, 0), (8, R_AARCH64_MOVW_UABS_G0, 1, 0), (16, R_AARCH64_MOVW_UABS_G0, 1, 0)];
+        let Some((program, _, log)) = loaded("copy_and_object_file", &entries, [0x5555_5555_5555_5555; 8]) else { return };
+        assert_eq!(word(program.as_ref(), 0), 0x5555_5555_5555_5555);
+        assert_eq!(word(program.as_ref(), 8), 0x5555_5555_5555_5555);
+        let text = log.to_string();
+        assert!(text.contains("Unsupported Copy relocation"), "{text}");
+        assert!(text.contains("AArch64 relocation type 263 is not applied by this loader yet (2 relocations)"), "{text}");
+    }
+}

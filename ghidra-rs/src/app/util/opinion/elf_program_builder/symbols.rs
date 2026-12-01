@@ -19,6 +19,7 @@
 //!   the first element it cannot create data for,
 //! * external library paths (`processImports`) -- no external manager.
 
+use crate::format::elf::extend::aarch64_elf_extension::Aarch64ElfExtension;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -557,7 +558,12 @@ impl ElfProgramBuilder<'_> {
     ) -> Result<(), InvalidInputException> {
         // allow extension to either modify symbol address or fully handle it
         let address = if address.is_memory_address() {
-            self.elf.get_load_adapter().evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
+            let aarch64 = Aarch64ElfExtension::new();
+            if aarch64.can_handle_load_helper(self) {
+                aarch64.evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
+            } else {
+                self.elf.get_load_adapter().evaluate_elf_symbol(self, elf_symbol, address, is_fake_external)
+            }
         } else {
             Some(address)
         };
