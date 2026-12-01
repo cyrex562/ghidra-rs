@@ -673,6 +673,7 @@ the C++ answer for graphs with several roots (a root's dominator becomes `None`,
 Structured kinds and the collapse rules (blockaction, C-series); `flipInPlaceTest`/`finalTransform`
 (`Funcdata::opFlipInPlaceTest`/`opNormalizeFlip`); `opDestroyRecursive`; `getJumptable`; `printHeader/printTree/
 printRaw/emit`; `encode/decode` and `BlockMap`; `LoopBody` (blockaction.cc, not block.cc).
+<<<<<<< HEAD
 ## D11a: the symbol table (`core/database/`)
 
 ### `Database` / `Scope` / `Symbol` / `SymbolEntry` -> three arenas owned by `Database`, `Copy` ids (convention 1/4)
@@ -886,3 +887,70 @@ Also: a MIPS specification cannot be encoded at all, because the Java model rest
 `<datatype_at>` qualifier without its data-type filter (`DatatypeMatchFilter.type_filter not set`
 on encode). The MIPS cases of `testparamstore` skip with that message.
 >>>>>>> port/s3-d8-decomp-fspec1
+=======
+
+## D22: range analysis (`core/range/`)
+
+`rangeutil.hh/.cc`: `CircleRange` (pure integer arithmetic), then `ValueSet`, `ValueSetRead`, `Partition`,
+`Widener`/`WidenerFull`/`WidenerNone` and `ValueSetSolver`. Modules `circle_range`, `value_set`, `solver`.
+
+### `CircleRange` -> `struct CircleRange { left, right, mask, is_empty, step }`, `Copy`
+A value type, all arithmetic wrapping (the C++ is unsigned 64-bit). `Default` is the empty range; `PartialEq`
+treats any two empty ranges as equal (as `operator==` does). Constructors: `new(lft,rgt,size,stp)`,
+`from_bool`, `single(val,size)`, `empty()`. Getters keep the C++ names (`get_min/get_max/get_end/get_mask/
+get_step/get_size/get_max_info`) because D24 and the jump-table code read them as a unit; `isEmpty/isFull/
+isSingle` are `is_empty/is_full/is_single`. `contains(CircleRange)`/`contains(uintb)` are `contains` and
+`contains_val`.
+
+### Integer result codes -> `bool` and one enum
+`intersect` and `circleUnion` return `0` (one interval, `self` updated) or `2` (two pieces, `self` untouched);
+both are `bool` here, `true` being code `0`. Every C++ caller only ever compares with `0`. `invert` keeps its
+return (the original step). `translate2Op`'s four outcomes with three out-parameters are
+`enum RangeComparison { Op { opcode, constant, slot }, All, Impossible, None }`, in the C++ code order
+`0, 1, 2, 3`.
+
+### `pullBack(PcodeOp *, Varnode **constMarkup, bool)` -> `pull_back(&IrGraph, OpId, bool) -> Option<PullBack>`
+`PullBack { vn, const_markup: Option<VarnodeId> }`: the unknown input, plus the constant operand when it carried
+symbol markup. `Varnode` has no `SymbolEntry` pointer yet (`mapentry` is D11), so "has markup" is the `mapped`
+flag, which `setSymbolEntry` sets in C++. A missing input or output (null dereference in C++) gives `None`.
+
+### Shift amounts
+C++ shifts by an out-of-range count are undefined and compile to x86's modulo-64. These use `wrapping_shl/shr`,
+which mask the same way, rather than panicking.
+
+### `ValueSet` / `ValueSetRead` / `Partition` -> structs of indexes, owned by the solver
+C++ threads `ValueSet *next`, `Partition *partHead`, `Partition::startNode/stopNode` through `list<ValueSet>` and
+`list<Partition>`. Here the solver owns `value_nodes: Vec<ValueSet>` and `record_storage: Vec<Partition>` and
+every link is an index (`Option<usize>`). The simulated root node of the ordering is appended to the vector for
+the duration of `establishTopologicalOrder` and popped again.
+
+### `Varnode::temp` (the `ValueSet *` half) and `isMark` -> `vn_index: HashMap<VarnodeId, usize>`
+D5 left this half of the `temp` union to D22. It is **not** a field on `Varnode`: the solver holds the side table
+`vn_index`, which is both `getValueSet()` and the `isMark()` membership test (`establishValueSets` marks exactly
+the varnodes it gives a set). Read ops marked for equation generation are a local `HashSet<OpId>` (`marked_reads`),
+blocks marked while collecting split points are local `HashSet<BlockId>`s. Consequence: the solver never mutates
+the graph; `establish_value_sets` takes `&FuncGraph` and `solve` takes `&IrGraph`. The table outlives
+`establish_value_sets` (C++ clears the marks but keeps `temp`), so results are read with
+`value_set_of(VarnodeId)`.
+
+### `Widener` -> `trait Widener` (generic parameter, not `dyn`)
+Two implementers in C++ (`WidenerFull`, `WidenerNone`) and no extension point; `solve<W: Widener + ?Sized>` takes
+it by reference, so `&dyn Widener` still works if a caller wants it. Methods take `&self` (both are stateless).
+`doWidening(valueSet, range, newRange)` is called in C++ with `range` aliasing `valueSet.range`; here the solver
+copies the range out (`CircleRange` is `Copy`), passes `&ValueSet` and `&mut CircleRange`, and writes it back.
+
+### `ValueSetEdge` -> `Edge { vn, pos }` cursor advanced by `ValueSetSolver::edge_next`
+The cursor holds no references (the solver mutates itself between steps); `edge_next(&self, ir, &mut edge)`
+re-reads `vn.descend()` each call.
+
+### Deviations
+* A set whose defining op has an input outside the system (an annotation input; C++ dereferences a null
+  `ValueSet *`) is set to the full range.
+* `ValueSet::printRaw`/`ValueSetRead::printRaw`/`dumpValueSets` (debug, `CPUI_DEBUG`) are not ported;
+  `CircleRange::printRaw` is `impl Display`.
+* `ValueSetSolver::getValueSetRead` returns `Option` (C++ dereferences `end()` for an unknown `SeqNum`).
+* `pullBackUnary(CPUI_INT_SEXT)` is ported verbatim, including its `rem = left & step` and the
+  `if (!sextrange.isEmpty()) return false` shape; the unittest `circlerange_pullbacksext*` passes with it.
+* `INT_AND` has no case in `pushForwardBinary`, so the solver gives the full range for `x & 7`; masks reach a
+  jump-table guard through `pull_back(.., use_nzmask = true)`.
+>>>>>>> port/s3-d22-decomp-rangeutil
