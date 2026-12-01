@@ -1611,6 +1611,7 @@ mod tests {
     #[test]
     fn thumb_o2_imports_with_the_arm_language_its_blocks_symbols_and_relocations() {
         use ghidra_rs::program::model::address::AddressSetView;
+        use ghidra_rs::program::model::lang::Language;
         use ghidra_rs::program::model::listing::{Program, ProgramContext};
         let test = "thumb_o2_imports_with_the_arm_language_its_blocks_symbols_and_relocations";
         let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test) else {
@@ -1921,6 +1922,38 @@ mod tests {
         }
     }
 
+    /// Prints the defined-data and stack-frame diffs against stock Ghidra for the PE fixtures (run
+    /// with `--nocapture`).
+    #[test]
+    fn pe_data_and_frames_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_data, diff_frames, frames_from_store, parse_data_tsv, parse_frames_tsv,
+        };
+        for fixture in ["funcs-O0.exe", "funcs-O2.exe"] {
+            let Some(p) = analyzed_pe("pe_data_and_frames_parity_report_against_stock_ghidra", fixture, AnalysisMode::Default) else {
+                return;
+            };
+            let golden = parse_data_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            let ours = parity_data_of(&p);
+            let diff = diff_data(&golden, &ours);
+            eprintln!(
+                "==== {fixture} data: golden {} ours {} missing {} extra {} mismatched {}
+{diff}",
+                golden.len(),
+                ours.len(),
+                diff.missing.len(),
+                diff.extra.len(),
+                diff.mismatched.len()
+            );
+            eprintln!("---- {fixture} data gap summary: {:?}", data_gap_summary(&diff));
+            let db = p.live.as_ref().unwrap().program();
+            let golden = parse_frames_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-frames.tsv"))).unwrap()).unwrap();
+            let ours = frames_from_store(db);
+            eprintln!("==== {fixture} frames: golden {} ours {}
+{}", golden.len(), ours.len(), diff_frames(&golden, &ours));
+        }
+    }
+
     /// `funcs-O0.exe` (x86-64 PE32+, zig cc / MinGW-w64) imports with the blocks of its headers
     /// (`funcs-O0.exe.headers.txt`), the loader's `.pdata` functions, the labels the loader gives the
     /// entry point and the TLS callbacks, and code disassembled from those entry points.
@@ -1972,6 +2005,27 @@ mod tests {
         assert_eq!((slot.mnemonic.as_str(), slot.len), ("addr", 8), "{slot:?}");
     }
 
+    /// The functions of `funcs-O0.exe` with a `switch` through a jump table (a `JMP reg` the
+    /// decompiler-based switch analysis resolves): our body lacks the case blocks.
+    const PE_SWITCH_FUNCTIONS_O0: [u64; 34] = [
+                    0x1_4000_10a0, 0x1_4000_1a60, 0x1_4000_cf80, 0x1_4000_d200, 0x1_4000_d7c0, 0x1_4000_da20,
+                    0x1_4000_e780, 0x1_4000_ece0, 0x1_4000_ef20, 0x1_4001_72f0, 0x1_4001_7580, 0x1_4001_7850,
+                    0x1_4001_7a20, 0x1_4001_fc00, 0x1_4002_0020, 0x1_4002_0510, 0x1_4002_08f0, 0x1_4002_0c90,
+                    0x1_4002_10c0, 0x1_4002_1560, 0x1_4002_1b00, 0x1_4002_1f30, 0x1_4002_2320, 0x1_4002_2720,
+                    0x1_4002_2d10, 0x1_4002_31a0, 0x1_4002_3630, 0x1_4002_3a00, 0x1_4002_3e20, 0x1_4002_4520,
+                    0x1_4002_4b50, 0x1_4002_5080, 0x1_4002_54d0, 0x1_4002_8900,
+    ];
+
+    /// The same for `funcs-O2.exe`.
+    const PE_SWITCH_FUNCTIONS_O2: [u64; 33] = [
+                    0x1_4000_1a60, 0x1_4000_cf40, 0x1_4000_d1c0, 0x1_4000_d780, 0x1_4000_d9e0, 0x1_4000_e740,
+                    0x1_4000_eca0, 0x1_4000_eee0, 0x1_4001_72b0, 0x1_4001_7540, 0x1_4001_7810, 0x1_4001_79e0,
+                    0x1_4001_fbc0, 0x1_4001_ffe0, 0x1_4002_04d0, 0x1_4002_08b0, 0x1_4002_0c50, 0x1_4002_1080,
+                    0x1_4002_1520, 0x1_4002_1ac0, 0x1_4002_1ef0, 0x1_4002_22e0, 0x1_4002_26e0, 0x1_4002_2cd0,
+                    0x1_4002_3160, 0x1_4002_35f0, 0x1_4002_39c0, 0x1_4002_3de0, 0x1_4002_44e0, 0x1_4002_4b10,
+                    0x1_4002_5040, 0x1_4002_5490, 0x1_4002_88c0,
+    ];
+
     /// The default analysis of `funcs-O0.exe`/`funcs-O2.exe` against the stock Ghidra 12.2 goldens
     /// (`*.ghidra-functions.tsv`, `*.ghidra-calls.tsv`): every one of the 532 functions (502 `.pdata`
     /// functions, 29 import thunks and the `entry`... one) is found, none other, with the same names,
@@ -2006,14 +2060,7 @@ mod tests {
                 "funcs-O0.exe",
                 vec![],
                 vec![],
-                vec![
-                    0x1_4000_10a0, 0x1_4000_1a60, 0x1_4000_cf80, 0x1_4000_d200, 0x1_4000_d7c0, 0x1_4000_da20,
-                    0x1_4000_e780, 0x1_4000_ece0, 0x1_4000_ef20, 0x1_4001_72f0, 0x1_4001_7580, 0x1_4001_7850,
-                    0x1_4001_7a20, 0x1_4001_fc00, 0x1_4002_0020, 0x1_4002_0510, 0x1_4002_08f0, 0x1_4002_0c90,
-                    0x1_4002_10c0, 0x1_4002_1560, 0x1_4002_1b00, 0x1_4002_1f30, 0x1_4002_2320, 0x1_4002_2720,
-                    0x1_4002_2d10, 0x1_4002_31a0, 0x1_4002_3630, 0x1_4002_3a00, 0x1_4002_3e20, 0x1_4002_4520,
-                    0x1_4002_4b50, 0x1_4002_5080, 0x1_4002_54d0, 0x1_4002_8900,
-                ],
+                PE_SWITCH_FUNCTIONS_O0.to_vec(),
                 vec![],
                 vec![
                     ("COMPUTED_CALL", 10),
@@ -2027,14 +2074,7 @@ mod tests {
                 "funcs-O2.exe",
                 vec![],
                 vec![],
-                vec![
-                    0x1_4000_1a60, 0x1_4000_cf40, 0x1_4000_d1c0, 0x1_4000_d780, 0x1_4000_d9e0, 0x1_4000_e740,
-                    0x1_4000_eca0, 0x1_4000_eee0, 0x1_4001_72b0, 0x1_4001_7540, 0x1_4001_7810, 0x1_4001_79e0,
-                    0x1_4001_fbc0, 0x1_4001_ffe0, 0x1_4002_04d0, 0x1_4002_08b0, 0x1_4002_0c50, 0x1_4002_1080,
-                    0x1_4002_1520, 0x1_4002_1ac0, 0x1_4002_1ef0, 0x1_4002_22e0, 0x1_4002_26e0, 0x1_4002_2cd0,
-                    0x1_4002_3160, 0x1_4002_35f0, 0x1_4002_39c0, 0x1_4002_3de0, 0x1_4002_44e0, 0x1_4002_4b10,
-                    0x1_4002_5040, 0x1_4002_5490, 0x1_4002_88c0,
-                ],
+                PE_SWITCH_FUNCTIONS_O2.to_vec(),
                 vec![],
                 vec![
                     ("COMPUTED_CALL", 10),
@@ -2117,6 +2157,245 @@ mod tests {
             }
             assert_eq!(by_type.into_iter().collect::<Vec<_>>(), missing_calls, "{fixture}: missing references by type");
         }
+    }
+
+    /// The stack frames of `funcs-O0.exe`/`funcs-O2.exe` against the stock Ghidra 12.2 goldens
+    /// (`*.ghidra-frames.tsv`): the same 503 functions, and every purge, local size and stack
+    /// variable matches except
+    ///
+    /// * the calling convention of every function: stock Ghidra's decompiler-based "Call
+    ///   Convention ID" analysis (`DecompilerParallelConventionAnalysisCmd`) gives each
+    ///   `__fastcall`, where the convention stays unknown here (the decompiler is not ported);
+    /// * the stack parameter `param_5` (offset 40, 8 bytes, from a `[RBP + 0x60]` read of the
+    ///   fifth argument) that stock Ghidra's decompiler-based parameter analysis adds to ten
+    ///   functions; ours has every other variable of those;
+    /// * the functions with a `switch` through a jump table, whose case blocks (and the stack
+    ///   variables and frame size they imply) are reached only by the decompiler-based switch
+    ///   analysis: sixteen functions miss variables, and thirteen of them a smaller local size.
+    ///
+    /// They are pinned exactly, so any other difference, or closing one of these, fails.
+    #[test]
+    fn pe_frames_match_stock_ghidra_but_for_decompiler_results() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
+        // (fixture, switch functions, switch functions with a smaller local size, param_5 functions)
+        type Pinned = (&'static str, &'static [u64], Vec<(u64, i32, i32)>, Vec<u64>);
+        let pinned: Vec<Pinned> = vec![
+            (
+                "funcs-O0.exe",
+                &PE_SWITCH_FUNCTIONS_O0,
+                vec![
+                    (0x1_4002_0020, 256, 208),
+                    (0x1_4002_0510, 96, 64),
+                    (0x1_4002_08f0, 96, 64),
+                    (0x1_4002_0c90, 96, 64),
+                    (0x1_4002_10c0, 144, 128),
+                    (0x1_4002_1560, 272, 224),
+                    (0x1_4002_1b00, 96, 64),
+                    (0x1_4002_1f30, 96, 64),
+                    (0x1_4002_2320, 96, 64),
+                    (0x1_4002_2720, 336, 272),
+                    (0x1_4002_2d10, 192, 136),
+                    (0x1_4002_3e20, 320, 256),
+                    (0x1_4002_4520, 288, 256),
+                ],
+                vec![
+                    0x1_4000_1720, 0x1_4000_1930, 0x1_4000_8a80, 0x1_4001_8450, 0x1_4001_8e70, 0x1_4001_9c50,
+                    0x1_4001_a7d0, 0x1_4001_ae90, 0x1_4001_b2d0, 0x1_4002_7040,
+                ],
+            ),
+            (
+                "funcs-O2.exe",
+                &PE_SWITCH_FUNCTIONS_O2,
+                vec![
+                    (0x1_4001_ffe0, 256, 208),
+                    (0x1_4002_04d0, 96, 64),
+                    (0x1_4002_08b0, 96, 64),
+                    (0x1_4002_0c50, 96, 64),
+                    (0x1_4002_1080, 144, 128),
+                    (0x1_4002_1520, 272, 224),
+                    (0x1_4002_1ac0, 96, 64),
+                    (0x1_4002_1ef0, 96, 64),
+                    (0x1_4002_22e0, 96, 64),
+                    (0x1_4002_26e0, 336, 272),
+                    (0x1_4002_2cd0, 192, 136),
+                    (0x1_4002_3de0, 320, 256),
+                    (0x1_4002_44e0, 288, 256),
+                ],
+                vec![
+                    0x1_4000_1720, 0x1_4000_1930, 0x1_4000_8a40, 0x1_4001_8410, 0x1_4001_8e30, 0x1_4001_9c10,
+                    0x1_4001_a790, 0x1_4001_ae50, 0x1_4001_b290, 0x1_4002_7000,
+                ],
+            ),
+        ];
+        let param_5 = ghidra_rs::app::plugin::core::analysis::parity::FrameVariableRow {
+            offset: 40,
+            length: 8,
+            name: "param_5".to_string(),
+        };
+        for (fixture, switch_functions, local_sizes, param_5_functions) in pinned {
+            let Some(p) = analyzed_pe("pe_frames_match_stock_ghidra_but_for_decompiler_results", fixture, AnalysisMode::Default)
+            else {
+                return;
+            };
+            let golden =
+                parse_frames_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-frames.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), 503, "{fixture}");
+            let ours = ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(p.live.as_ref().unwrap().program());
+            let diff = diff_frames(&golden, &ours);
+            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:
+{diff}");
+
+            let (mut conventions, mut sizes, mut switch_variables, mut params) = (0, Vec::new(), Vec::new(), Vec::new());
+            for (entry, mismatches) in &diff.mismatched {
+                for mismatch in mismatches {
+                    match mismatch {
+                        FrameMismatch::CallingConvention { golden, ours } if golden == "__fastcall" && ours == "unknown" => {
+                            conventions += 1
+                        }
+                        FrameMismatch::LocalSize { golden, ours } => sizes.push((*entry, *golden, *ours)),
+                        FrameMismatch::Variables { golden, ours } => {
+                            let only_param_5 = golden.iter().filter(|v| !ours.contains(v)).eq([&param_5])
+                                && ours.iter().all(|v| golden.contains(v));
+                            if only_param_5 {
+                                params.push(*entry);
+                            } else {
+                                switch_variables.push(*entry);
+                            }
+                        }
+                        other => panic!("{fixture}: unexplained difference at {entry:x}: {other:?}"),
+                    }
+                }
+            }
+            assert_eq!(conventions, golden.len(), "{fixture}: every function's calling convention");
+            assert_eq!(sizes, local_sizes, "{fixture}: smaller local sizes");
+            assert_eq!(params, param_5_functions, "{fixture}: functions missing param_5");
+            // the other variable differences are in switch functions, all of which have the
+            // smaller-size ones among them
+            assert_eq!(switch_variables.len(), 16, "{fixture}: switch functions missing variables");
+            assert!(switch_variables.iter().all(|f| switch_functions.contains(f)), "{fixture}: {switch_variables:x?}");
+            assert!(sizes.iter().all(|(f, ..)| switch_variables.contains(f)), "{fixture}");
+        }
+    }
+
+    /// The defined data of `funcs-O0.exe`/`funcs-O2.exe` against the stock Ghidra 12.2 goldens
+    /// (`*.ghidra-data.tsv`): we define nothing stock Ghidra does not, and every row of the
+    /// golden is ours with the same length and data type (the PE headers, `.pdata` entries and
+    /// their `PEx64_UnwindInfo`, the import tables, the TLS directory, and the Thread Environment
+    /// Block the `TEBAnalyzer` lays down at `0xff00000000`) except
+    ///
+    /// * `uint`: the 4-byte entries of the jump tables of the `switch` functions, which stock
+    ///   Ghidra's decompiler-based switch analysis finds (the decompiler is not ported; the
+    ///   same functions are pinned in `pe_default_analysis_matches_stock_ghidra_but_for_...`);
+    /// * `string`: seven error messages of the C runtime that nothing references directly, which
+    ///   the "ASCII Strings" analyzer (`StringsAnalyzer`, not ported) finds; where it also
+    ///   defines a string that code references (`14002a373`) the golden's is one pad byte longer;
+    /// * `undefined8`, `undefined4` and `undefined *` rows (and the `undefined4`/`undefined1` that
+    ///   stock Ghidra splits `1400334b0`'s `undefined8` into): data that only code in the `switch`
+    ///   case blocks references, and two pointers in the table at `14002a0f0`/`140037048` that
+    ///   stock Ghidra types as `pointer` where we leave the `undefined8` the constant
+    ///   propagation made;
+    /// * `DotNetPdbInfo`: the CodeView record of the debug directory (`DebugCodeView`'s markup,
+    ///   which needs `PdbInfoDotNet`, is not ported).
+    ///
+    /// They are pinned exactly, so any other difference, or closing one of these, fails.
+    #[test]
+    fn pe_defined_data_matches_stock_ghidra_but_for_the_pinned_gaps() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (fixture, rows with another length or type: address, golden, ours; missing rows by type)
+        type Pinned = (&'static str, [(&'static str, &'static str, &'static str); 5], Vec<(String, usize)>);
+        let gaps = |uint: usize| -> Vec<(String, usize)> {
+            [
+                ("DotNetPdbInfo", 1),
+                ("string", 7),
+                ("uint", uint),
+                ("undefined *", 2),
+                ("undefined4", 1),
+                ("undefined8", 6),
+            ]
+            .iter()
+            .map(|(t, n)| (t.to_string(), *n))
+            .collect()
+        };
+        let pinned: Vec<Pinned> = vec![
+            (
+                "funcs-O0.exe",
+                [
+                    ("14002a0f0", "8 pointer", "8 undefined8"),
+                    ("14002a373", "29 string", "28 string"),
+                    ("1400334b0", "4 undefined4", "8 undefined8"),
+                    ("1400334b8", "1 undefined1", "8 undefined8"),
+                    ("140037048", "8 pointer", "8 undefined8"),
+                ],
+                gaps(163),
+            ),
+            (
+                "funcs-O2.exe",
+                [
+                    ("14002a110", "8 pointer", "8 undefined8"),
+                    ("14002a393", "29 string", "28 string"),
+                    ("1400334d0", "4 undefined4", "8 undefined8"),
+                    ("1400334d8", "1 undefined1", "8 undefined8"),
+                    ("140037048", "8 pointer", "8 undefined8"),
+                ],
+                gaps(156),
+            ),
+        ];
+        for (fixture, mismatched, missing) in pinned {
+            let Some(p) = analyzed_pe("pe_defined_data_matches_stock_ghidra_but_for_the_pinned_gaps", fixture, AnalysisMode::Default)
+            else {
+                return;
+            };
+            let golden =
+                parse_data_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert!(diff.extra.is_empty(), "{fixture}: {diff}");
+            let ours: Vec<(String, String, String)> = diff
+                .mismatched
+                .iter()
+                .map(|(address, (g, o))| {
+                    (address.clone(), format!("{} {}", g.length, g.data_type), format!("{} {}", o.length, o.data_type))
+                })
+                .collect();
+            let expected: Vec<(String, String, String)> =
+                mismatched.iter().map(|(a, g, o)| (a.to_string(), g.to_string(), o.to_string())).collect();
+            assert_eq!(ours, expected, "{fixture}: rows with another length or type");
+            assert_eq!(data_gap_summary(&diff), missing, "{fixture}: rows only stock Ghidra has");
+        }
+    }
+
+    /// The default analysis of a Clang PE runs the `TEBAnalyzer`: a `tdb` block of `0x1850` bytes
+    /// at `0xff00000000` (the 64-bit default), read/write and artificial, holding its own address
+    /// in the `Self` field, with a label and data for each field of the Windows 7 layout, and
+    /// `GS_OFFSET` set to the block's address over the executable blocks.
+    #[test]
+    fn the_default_analysis_of_a_clang_pe_lays_down_the_thread_environment_block() {
+        use ghidra_rs::program::model::lang::Language;
+        use ghidra_rs::program::model::listing::{Program, ProgramContext};
+        let test = "the_default_analysis_of_a_clang_pe_lays_down_the_thread_environment_block";
+        let Some(p) = analyzed_pe(test, "funcs-O0.exe", AnalysisMode::Default) else { return };
+        let db = p.live.as_ref().unwrap().program();
+        let memory = Program::get_memory(db.as_ref()).unwrap();
+        let block = memory.get_block_by_name("tdb").expect("the tdb block");
+        assert_eq!((block.get_start().offset(), block.get_size()), (0xff_0000_0000, 0x1850));
+        assert!(block.is_write() && block.is_artificial() && block.is_initialized());
+        // `Self` (offset 0x30) holds the block's address
+        let mut bytes = [0u8; 8];
+        assert_eq!(memory.get_bytes(&f_addr(db, 0xff_0000_0030), &mut bytes), 8);
+        assert_eq!(u64::from_le_bytes(bytes), 0xff_0000_0000);
+        // a typed field with a label
+        let row = parity_data_of(&p);
+        let field = |offset: &str| row.iter().find(|r| r.address == offset).map(|r| (r.length, r.data_type.clone()));
+        assert_eq!(field("ff00000030"), Some((8, "void *64".to_string())));
+        assert_eq!(field("ff00000040"), Some((16, "CLIENT_ID".to_string())));
+        assert_eq!(field("ff00001480"), Some((512, "void *64[64]".to_string())));
+        for (address, name) in [(0xff_0000_0030, "Self"), (0xff_0000_0060, "ProcessEnvironmentBlock")] {
+            assert!(p.symbols.iter().any(|s| s.address == address && s.name == name), "no {name}");
+        }
+        // the segment base is the TEB over the executable blocks (`.text`)
+        let gs = Program::get_language(db.as_ref()).and_then(|l| l.get_register_by_name("GS_OFFSET")).expect("GS_OFFSET");
+        let context = db.get_program_context_store();
+        let context = context.read().unwrap();
+        assert_eq!(context.get_value(&gs, &f_addr(db, 0x1_4000_1000), false), Some(0xff_0000_0000));
     }
 
     /// The `windows` compiler spec (what `x86.opinion` gives a Visual Studio or GCC build; the

@@ -134,6 +134,12 @@ impl DataType for IBO32DataType {
         self.base.get_aligned_length()
     }
 
+    /// `DataTypeImpl.getAlignment()`: the data organization's alignment for this 4-byte type
+    /// (what lets a packed structure place an `ibo32` on a 4-byte boundary).
+    fn get_alignment(&self) -> i32 {
+        self.get_data_organization().get_alignment(self)
+    }
+
     /// Narrowed to just the pointer-type setting, matching `IBO32DataType.getBuiltInSettingsDefinitions()`
     /// -- see the module docs.
     fn get_settings_definitions(&self) -> Vec<Box<dyn SettingsDefinition>> {
@@ -237,6 +243,11 @@ mod tests {
         assert_eq!(DataType::get_name(&ibo), IBO32_NAME);
         assert_eq!(ibo.get_length(), IBO32_LENGTH);
         assert_eq!(DataType::get_description(&ibo), "32-bit Image Base Offset Relative Pointer-Typedef");
+    }
+
+    #[test]
+    fn is_aligned_to_its_four_bytes_in_a_packed_structure() {
+        assert_eq!(DataType::get_alignment(&IBO32DataType::new()), 4);
     }
 
     #[test]

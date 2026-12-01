@@ -1556,6 +1556,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("no external location {dll}::{name}"));
             let data = db.defined_data_at(&iat).unwrap_or_else(|| panic!("no data at the IAT slot of {name}"));
             assert!(data.is_pointer(), "{name}'s IAT slot is a pointer");
+            // `new PointerDataType(null, -1, dtm)`: the unsized `pointer`, not a `pointer64`
+            assert_eq!(data.data_type().get_name(), "pointer", "{name}'s IAT slot");
             let references: Vec<_> = db.references_from(&iat);
             assert_eq!(references.len(), 1, "{name}: only the external reference");
             assert!(references[0].to_address().is_external_address());
@@ -1577,5 +1579,18 @@ mod tests {
         assert_eq!(db.function_name_at(&entry).as_deref(), Some("entry"));
         assert_eq!(db.function_name_at(&at(0x1400_01670)).as_deref(), Some("tls_callback_0"));
         assert_eq!(db.function_name_at(&at(0x1400_01000)).as_deref(), Some("FUN_140001000"));
+
+        // every entry's `UNWIND_INFO` is laid down as `PEx64_UnwindInfo` data as long as its
+        // header, unwind codes and handler (4 + 2 * codes bytes, then a 4-byte aligned handler
+        // address): 10 bytes for three codes, 28 for the one with a handler
+        for entry in &runtime_functions {
+            let unwind = db
+                .defined_data_at(&at(image_base + hex(&entry[4])))
+                .unwrap_or_else(|| panic!("no UNWIND_INFO for {entry:?}"));
+            assert_eq!(unwind.data_type().get_name(), "PEx64_UnwindInfo", "{entry:?}");
+        }
+        let length_at = |address: i64| db.defined_data_at(&at(address)).map(|d| d.length());
+        assert_eq!(length_at(0x1_4003_3c30), Some(10));
+        assert_eq!(length_at(0x1_4003_3c8c), Some(28));
     }
 }

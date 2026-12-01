@@ -6,3 +6,4 @@ pub mod languages;
 pub mod r#match;
 pub mod plugin_category_names;
 pub mod processors;
+pub mod prototype;
