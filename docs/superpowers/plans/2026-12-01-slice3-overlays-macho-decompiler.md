@@ -51,3 +51,15 @@ comments: leave an unported Java method out and report it.
 ## Progress
 
 (updated as tasks merge)
+
+- D0 roadmap → `2026-12-01-decompiler-roadmap.md` (~30 runs to switch parity).
+- D1 merged (f2db3d13): `decompiler/core` address/space/AddrSpaceManager, 95 tests.
+- O1 merged (33b91160): overlay spaces (`ProgramAddressFactoryDB`), overlay blocks, ELF OTHER
+  overlays + `.comment` markup → x86-64 ELF defined data **exact** on all four builds.
+  Not ported: overlay persistence/rename, block delete.
+- D2 merged (8d6c2043): pcoderaw, OpBehavior (C++ semantics; differential test vs the Java port),
+  float.cc, multiprecision, crc32, PartMap, ContextDatabase/ContextInternal, LoadImage.
+- M1 merged (e4c5106b): MachoLoader/MachoProgramBuilder, x86-64/AArch64 Mach-O relocation
+  handlers, MachoFunctionStartsAnalyzer; zig fixtures `tests/fixtures/macho/` + goldens.
+  Functions/calls exact on x86_64-O2, arm64-O0/-O2; x86_64-O0 exact but the `_classify` switch.
+- Running: P1 (PE calls/data/frames), D3a (types), D4 (DecompilerProgram seam), M2 (Mach-O markup).
