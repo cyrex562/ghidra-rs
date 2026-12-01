@@ -29,7 +29,7 @@ use crate::decompiler::core::space_manager::AddrSpaceManager;
 use super::datatype::{
     compare_dependency, compare_pointer_space, compare_proto_basic, hash_name,
     hash_size, name_order, tree_order, type_flags as fl, Datatype, DatatypeKind,
-    PointerData, ProtoRef, TypeId,
+    PointerData, ProtoRef, TypeBitField, TypeField, TypeId,
 };
 use super::metatype::Metatype;
 
@@ -368,6 +368,17 @@ impl TypeFactory {
         self.tree_search(ct).ok().map(|pos| self.tree[pos])
     }
 
+    /// Index of the first data-type in the tree that is not ordered before `key`
+    /// (`tree.lower_bound(key)`).
+    pub(super) fn tree_lower_bound(&self, key: &Datatype) -> usize {
+        self.tree.partition_point(|&t| tree_order(self.get(t), key) == std::cmp::Ordering::Less)
+    }
+
+    /// The data-type at position `pos` of the tree, if any.
+    pub(super) fn tree_at(&self, pos: usize) -> Option<TypeId> {
+        self.tree.get(pos).copied()
+    }
+
     /// Insert an arena slot into the tree. On a duplicate the earlier entry is returned.
     pub(super) fn tree_insert(&mut self, id: TypeId) -> Result<(), TypeId> {
         match self.tree_search(self.get(id)) {
@@ -519,21 +530,110 @@ impl TypeFactory {
         let (da, db) = (self.get(a), self.get(b));
         match (&da.kind, &db.kind) {
             (DatatypeKind::Pointer(p), DatatypeKind::Pointer(q)) => {
+                self.compare_pointer(da, db, p, q, level)
+            }
+            (DatatypeKind::PointerRel(x), DatatypeKind::PointerRel(y)) => {
+                let res = self.compare_pointer(da, db, &x.ptr, &y.ptr, level); // As plain pointers first
+                if res != 0 {
+                    return res;
+                }
+                // Its possible a formal relative pointer gets compared to its equivalent
+                // ephemeral version. In which case, we prefer the formal version.
+                match (x.stripped, y.stripped) {
+                    (None, Some(_)) => -1,
+                    (Some(_), None) => 1,
+                    _ => 0,
+                }
+            }
+            (DatatypeKind::Struct(x), DatatypeKind::Struct(y)) => {
                 let res = compare_base(da, db);
                 if res != 0 {
                     return res;
                 }
-                if p.wordsize != q.wordsize {
-                    return if p.wordsize < q.wordsize { -1 } else { 1 };
+                if x.fields.len() != y.fields.len() {
+                    return (y.fields.len() as i32).wrapping_sub(x.fields.len() as i32);
                 }
-                if p.space != q.space {
-                    return compare_pointer_space(p.space, q.space);
+                // Test only the name and first level metatype first
+                for (f1, f2) in x.fields.iter().zip(y.fields.iter()) {
+                    let cmp = self.compare_field(f1, f2);
+                    if cmp != 0 {
+                        return cmp;
+                    }
+                }
+                if x.bitfields.len() != y.bitfields.len() {
+                    return (y.bitfields.len() as i32).wrapping_sub(x.bitfields.len() as i32);
+                }
+                for (b1, b2) in x.bitfields.iter().zip(y.bitfields.iter()) {
+                    let cmp = self.compare_bitfield(b1, b2);
+                    if cmp != 0 {
+                        return cmp;
+                    }
                 }
                 let level = level - 1;
                 if level < 0 {
                     return compare_by_id(da, db);
                 }
-                self.compare(p.ptrto, q.ptrto, level) // Compare whats pointed to
+                // If we are still equal, now go down deep into each field type
+                for (f1, f2) in x.fields.iter().zip(y.fields.iter()) {
+                    if f1.ty != f2.ty {
+                        // Short circuit recursive loops
+                        let c = self.compare(f1.ty, f2.ty, level);
+                        if c != 0 {
+                            return c;
+                        }
+                    }
+                }
+                for (b1, b2) in x.bitfields.iter().zip(y.bitfields.iter()) {
+                    if b1.ty != b2.ty {
+                        let c = self.compare(b1.ty, b2.ty, level);
+                        if c != 0 {
+                            return c;
+                        }
+                    }
+                }
+                0
+            }
+            (DatatypeKind::Union(x), DatatypeKind::Union(y)) => {
+                let res = compare_base(da, db);
+                if res != 0 {
+                    return res;
+                }
+                if x.fields.len() != y.fields.len() {
+                    return (y.fields.len() as i32).wrapping_sub(x.fields.len() as i32);
+                }
+                // Test only the name and first level metatype first
+                for (f1, f2) in x.fields.iter().zip(y.fields.iter()) {
+                    if f1.name != f2.name {
+                        return if f1.name < f2.name { -1 } else { 1 };
+                    }
+                    let (m1, m2) = (self.get(f1.ty).metatype, self.get(f2.ty).metatype);
+                    if m1 != m2 {
+                        return if m1 < m2 { -1 } else { 1 };
+                    }
+                }
+                let level = level - 1;
+                if level < 0 {
+                    return compare_by_id(da, db);
+                }
+                // If we are still equal, now go down deep into each field type
+                for (f1, f2) in x.fields.iter().zip(y.fields.iter()) {
+                    if f1.ty != f2.ty {
+                        let c = self.compare(f1.ty, f2.ty, level);
+                        if c != 0 {
+                            return c;
+                        }
+                    }
+                }
+                0
+            }
+            (DatatypeKind::PartialStruct(x), DatatypeKind::PartialStruct(y)) => {
+                self.compare_partial(da, db, x.container, y.container, x.offset, y.offset, level)
+            }
+            (DatatypeKind::PartialUnion(x), DatatypeKind::PartialUnion(y)) => {
+                self.compare_partial(da, db, x.container, y.container, x.offset, y.offset, level)
+            }
+            (DatatypeKind::PartialEnum(x), DatatypeKind::PartialEnum(y)) => {
+                self.compare_partial(da, db, x.parent, y.parent, x.offset, y.offset, level)
             }
             (DatatypeKind::Array(x), DatatypeKind::Array(y)) => {
                 let res = compare_base(da, db);
@@ -622,9 +722,14 @@ impl TypeFactory {
     // ---- components ---------------------------------------------------------------------
 
     /// The stripped form of a data-type for use in formal declarations (`getStripped`), if it has
-    /// one. None of the kinds defined so far has a stripped form.
+    /// one: the plain pointer of an ephemeral relative pointer, or the `undefined` data-type of a
+    /// partial data-type.
     pub fn stripped(&self, id: TypeId) -> Option<TypeId> {
         match &self.get(id).kind {
+            DatatypeKind::PointerRel(r) => r.stripped,
+            DatatypeKind::PartialStruct(p) => Some(p.stripped),
+            DatatypeKind::PartialUnion(p) => Some(p.stripped),
+            DatatypeKind::PartialEnum(p) => Some(p.stripped),
             DatatypeKind::Base
             | DatatypeKind::Char
             | DatatypeKind::Unicode
@@ -633,12 +738,59 @@ impl TypeFactory {
             | DatatypeKind::Array(_)
             | DatatypeKind::Enum(_)
             | DatatypeKind::Code(_)
-            | DatatypeKind::Spacebase(_) => None,
+            | DatatypeKind::Spacebase(_)
+            | DatatypeKind::Struct(_)
+            | DatatypeKind::Union(_) => None,
+        }
+    }
+
+    /// The number of component sub-types making up a data-type (`numDepend`). A partial union
+    /// takes its components from the underlying union.
+    pub fn num_depend(&self, id: TypeId) -> usize {
+        match &self.get(id).kind {
+            DatatypeKind::Pointer(_) | DatatypeKind::PointerRel(_) | DatatypeKind::Array(_) => 1,
+            DatatypeKind::Struct(s) => s.fields.len(),
+            DatatypeKind::Union(u) => u.fields.len(),
+            DatatypeKind::PartialUnion(p) => self.num_depend(p.container),
+            DatatypeKind::Base
+            | DatatypeKind::Char
+            | DatatypeKind::Unicode
+            | DatatypeKind::Void
+            | DatatypeKind::Enum(_)
+            | DatatypeKind::Code(_)
+            | DatatypeKind::Spacebase(_)
+            | DatatypeKind::PartialStruct(_)
+            | DatatypeKind::PartialEnum(_) => 0,
+        }
+    }
+
+    /// A specific component sub-type of a data-type by index (`getDepend`), `None` if out of
+    /// range. For a partial union, a component of the underlying union whose size does not match
+    /// the partial is replaced by the stripped data-type.
+    pub fn depend(&self, id: TypeId, index: usize) -> Option<TypeId> {
+        let dt = self.get(id);
+        match &dt.kind {
+            DatatypeKind::Pointer(p) if index == 0 => Some(p.ptrto),
+            DatatypeKind::PointerRel(r) if index == 0 => Some(r.ptr.ptrto),
+            DatatypeKind::Array(a) if index == 0 => Some(a.arrayof),
+            DatatypeKind::Struct(s) => s.fields.get(index).map(|f| f.ty),
+            DatatypeKind::Union(u) => u.fields.get(index).map(|f| f.ty),
+            DatatypeKind::PartialUnion(p) => {
+                // Treat dependents as coming from the underlying union
+                let res = self.depend(p.container, index)?;
+                if self.get(res).size != dt.size {
+                    // But if the size doesn't match, return the stripped data-type
+                    Some(p.stripped)
+                } else {
+                    Some(res)
+                }
+            }
+            _ => None,
         }
     }
 
     /// `if (pt->hasStripped()) pt = pt->getStripped();`
-    fn formal(&self, id: TypeId) -> TypeId {
+    pub(super) fn formal(&self, id: TypeId) -> TypeId {
         if self.get(id).has_stripped() {
             self.stripped(id).unwrap_or(id)
         } else {
@@ -656,7 +808,8 @@ impl TypeFactory {
     pub fn get_sub_type(&mut self, id: TypeId, off: i64) -> CoreResult<Option<(TypeId, i64)>> {
         let dt = self.get(id);
         match &dt.kind {
-            DatatypeKind::Pointer(p) => {
+            DatatypeKind::Pointer(_) | DatatypeKind::PointerRel(_) => {
+                let p = dt.as_pointer().expect("pointer kinds carry pointer data");
                 if let Some(trunc) = p.truncate {
                     let tsize = self.get(trunc).size as i64;
                     let min = if dt.flags & fl::TRUNCATE_BIGENDIAN != 0 {
@@ -690,11 +843,39 @@ impl TypeFactory {
             DatatypeKind::Spacebase(_) => Err(CoreError::low(
                 "Sub-type of a spacebase data-type requires the symbol table",
             )),
+            DatatypeKind::Struct(s) => {
+                // Go down one level to field that contains offset
+                // `getFieldIter` takes an `int4`, so the offset is truncated as in C++
+                Ok(self.struct_field_index(&s.fields, off as i32).map(|i| {
+                    let f = &s.fields[i];
+                    (f.ty, off - f.offset as i64)
+                }))
+            }
+            DatatypeKind::PartialStruct(p) => {
+                let size_left = dt.size as i64 - off;
+                let mut off = off + p.offset as i64;
+                let mut ct = p.container;
+                loop {
+                    let Some((sub, newoff)) = self.get_sub_type(ct, off)? else {
+                        return Ok(None);
+                    };
+                    ct = sub;
+                    off = newoff;
+                    // Component can extend beyond range of this partial, in which case we go
+                    // down another level
+                    if self.get(ct).size as i64 - off <= size_left {
+                        return Ok(Some((ct, off)));
+                    }
+                }
+            }
             DatatypeKind::Base
             | DatatypeKind::Char
             | DatatypeKind::Unicode
             | DatatypeKind::Void
-            | DatatypeKind::Enum(_) => Ok(None),
+            | DatatypeKind::Enum(_)
+            | DatatypeKind::Union(_)
+            | DatatypeKind::PartialUnion(_)
+            | DatatypeKind::PartialEnum(_) => Ok(None),
         }
     }
 
@@ -705,7 +886,7 @@ impl TypeFactory {
         &self,
         id: TypeId,
         off: i64,
-        _max: i64,
+        max: i64,
     ) -> Option<(i64, i64, i64)> {
         let dt = self.get(id);
         match &dt.kind {
@@ -714,6 +895,37 @@ impl TypeFactory {
                     return None; // Skip if we are in the middle of array
                 }
                 Some((-off, off, self.get(a.arrayof).align_size as i64))
+            }
+            DatatypeKind::Struct(s) => {
+                let mut i = self.struct_lower_bound_field(&s.fields, off as i32);
+                let mut remain;
+                if i < 0 {
+                    // No component starting before off
+                    i += 1; // First component starting after
+                    remain = 0;
+                } else {
+                    remain = off - s.fields[i as usize].offset as i64;
+                }
+                while (i as usize) < s.fields.len() {
+                    let subfield = &s.fields[i as usize];
+                    // The first struct field examined may have a negative diff
+                    let diff = subfield.offset as i64 - off;
+                    if diff + remain > max {
+                        break;
+                    }
+                    if let Some((distance, _suboff, el_size)) =
+                        self.nearest_arrayed_component_forward(subfield.ty, remain, max)
+                    {
+                        let distance = diff + remain + distance;
+                        if distance > max {
+                            break;
+                        }
+                        return Some((distance, -diff, el_size));
+                    }
+                    i += 1;
+                    remain = 0;
+                }
+                None
             }
             _ => None,
         }
@@ -726,7 +938,7 @@ impl TypeFactory {
         &self,
         id: TypeId,
         off: i64,
-        _max: i64,
+        max: i64,
     ) -> Option<(i64, i64, i64)> {
         let dt = self.get(id);
         match &dt.kind {
@@ -739,6 +951,29 @@ impl TypeFactory {
                 let dist = if off <= size { size - off } else { off - size };
                 Some((dist, off, el))
             }
+            DatatypeKind::Struct(s) => {
+                let first_index = self.struct_lower_bound_field(&s.fields, off as i32);
+                let mut i = first_index;
+                while i >= 0 {
+                    let subfield = &s.fields[i as usize];
+                    let diff = off - subfield.offset as i64;
+                    let remain = if i == first_index { diff } else { self.get(subfield.ty).size as i64 };
+                    if diff - remain > max {
+                        break;
+                    }
+                    if let Some((distance, _suboff, el_size)) =
+                        self.nearest_arrayed_component_backward(subfield.ty, remain, max)
+                    {
+                        let distance = (diff - remain) + distance;
+                        if distance > max {
+                            break;
+                        }
+                        return Some((distance, diff, el_size));
+                    }
+                    i -= 1;
+                }
+                None
+            }
             _ => None,
         }
     }
@@ -750,6 +985,27 @@ impl TypeFactory {
                 let el = a.arrayof;
                 let new_off = off % self.get(el).align_size;
                 self.get_hole_size(el, new_off)
+            }
+            DatatypeKind::Struct(s) => {
+                let mut i = self.struct_lower_bound_field(&s.fields, off);
+                if i >= 0 {
+                    let curfield = &s.fields[i as usize];
+                    let new_off = off - curfield.offset;
+                    if new_off < self.get(curfield.ty).size {
+                        return self.get_hole_size(curfield.ty, new_off);
+                    }
+                }
+                i += 1; // advance to first field following off
+                if (i as usize) < s.fields.len() {
+                    return s.fields[i as usize].offset - off; // Distance to following field
+                }
+                self.get(id).size - off // Distance to end of structure
+            }
+            DatatypeKind::PartialStruct(p) => {
+                let size_left = self.get(id).size - off;
+                let off = off + p.offset;
+                let res = self.get_hole_size(p.container, off);
+                res.min(size_left)
             }
             _ => 0,
         }
@@ -783,8 +1039,8 @@ impl TypeFactory {
             return true;
         }
         if dt.metatype == Metatype::Array || dt.metatype == Metatype::Struct {
-            if dt.num_depend() > 0 {
-                if let Some(c) = dt.depend(0) {
+            if self.num_depend(id) > 0 {
+                if let Some(c) = self.depend(id, 0) {
                     let comp = self.get(c);
                     if comp.size == dt.size {
                         return self.is_primitive_whole(c);
@@ -814,6 +1070,24 @@ impl TypeFactory {
                 }
                 Ok(())
             }
+            DatatypeKind::PointerRel(r) => {
+                self.print_raw(r.ptr.ptrto, spaces, w)?;
+                write!(w, " *+{}[", r.offset)?;
+                self.print_raw(r.parent, spaces, w)?;
+                w.write_char(']')
+            }
+            DatatypeKind::PartialStruct(p) => {
+                self.print_raw(p.container, spaces, w)?;
+                write!(w, "[off={},sz={}]", p.offset, dt.size)
+            }
+            DatatypeKind::PartialUnion(p) => {
+                self.print_raw(p.container, spaces, w)?;
+                write!(w, "[off={},sz={}]", p.offset, dt.size)
+            }
+            DatatypeKind::PartialEnum(p) => {
+                self.print_raw(p.parent, spaces, w)?;
+                write!(w, "[off={},sz={}]", p.offset, dt.size)
+            }
             DatatypeKind::Array(a) => {
                 self.print_raw(a.arrayof, spaces, w)?;
                 write!(w, " [{}]", a.arraysize)
@@ -831,6 +1105,8 @@ impl TypeFactory {
             | DatatypeKind::Unicode
             | DatatypeKind::Void
             | DatatypeKind::Enum(_)
+            | DatatypeKind::Struct(_)
+            | DatatypeKind::Union(_)
             | DatatypeKind::Spacebase(_) => {
                 if dt.name.is_empty() {
                     write!(w, "unkbyte{}", dt.size)
@@ -853,8 +1129,9 @@ impl TypeFactory {
     pub fn print_name_base(&self, id: TypeId, w: &mut dyn fmt::Write) -> fmt::Result {
         let dt = self.get(id);
         match &dt.kind {
-            DatatypeKind::Pointer(p) => {
+            DatatypeKind::Pointer(_) | DatatypeKind::PointerRel(_) => {
                 w.write_char('p')?;
+                let p = dt.as_pointer().expect("pointer kinds carry pointer data");
                 self.print_name_base(p.ptrto, w)
             }
             DatatypeKind::Array(a) => {
@@ -1560,8 +1837,8 @@ impl TypeFactory {
         if let Some(t) = dt.typedef_imm {
             self.order_recurse(deporder, mark, t);
         }
-        for i in 0..dt.num_depend() {
-            if let Some(d) = dt.depend(i) {
+        for i in 0..self.num_depend(ct) {
+            if let Some(d) = self.depend(ct, i) {
                 self.order_recurse(deporder, mark, d);
             }
         }
@@ -1577,6 +1854,95 @@ impl TypeFactory {
             self.order_recurse(&mut deporder, &mut mark, t);
         }
         deporder
+    }
+}
+
+impl TypeFactory {
+    /// `TypePointer::compare` of two pointers `da`, `db` with pointer data `p`, `q`.
+    fn compare_pointer(
+        &self,
+        da: &Datatype,
+        db: &Datatype,
+        p: &PointerData,
+        q: &PointerData,
+        level: i32,
+    ) -> i32 {
+        let res = compare_base(da, db);
+        if res != 0 {
+            return res;
+        }
+        if p.wordsize != q.wordsize {
+            return if p.wordsize < q.wordsize { -1 } else { 1 };
+        }
+        if p.space != q.space {
+            return compare_pointer_space(p.space, q.space);
+        }
+        let level = level - 1;
+        if level < 0 {
+            return compare_by_id(da, db);
+        }
+        self.compare(p.ptrto, q.ptrto, level) // Compare whats pointed to
+    }
+
+    /// `compare` of the three partial data-types: the common order, then the offset, then the
+    /// containing data-types.
+    #[allow(clippy::too_many_arguments)]
+    fn compare_partial(
+        &self,
+        da: &Datatype,
+        db: &Datatype,
+        cont_a: TypeId,
+        cont_b: TypeId,
+        off_a: i32,
+        off_b: i32,
+        level: i32,
+    ) -> i32 {
+        let res = compare_base(da, db);
+        if res != 0 {
+            return res;
+        }
+        // Both must be partial
+        if off_a != off_b {
+            return if off_a < off_b { -1 } else { 1 };
+        }
+        let level = level - 1;
+        if level < 0 {
+            return compare_by_id(da, db);
+        }
+        self.compare(cont_a, cont_b, level) // Compare the underlying container
+    }
+
+    /// Compare meta-data of two fields for use with the structure `compare`
+    /// (`TypeField::compare`): offset, name, then the metatype of the field data-type.
+    pub fn compare_field(&self, a: &TypeField, b: &TypeField) -> i32 {
+        if a.offset != b.offset {
+            return if a.offset < b.offset { -1 } else { 1 };
+        }
+        if a.name != b.name {
+            return if a.name < b.name { -1 } else { 1 };
+        }
+        let (m1, m2) = (self.get(a.ty).metatype, self.get(b.ty).metatype);
+        if m1 != m2 {
+            return if m1 < m2 { -1 } else { 1 };
+        }
+        0
+    }
+
+    /// Compare meta-data of two bit-fields for use with the structure `compare`
+    /// (`TypeBitField::compare`).
+    pub fn compare_bitfield(&self, a: &TypeBitField, b: &TypeBitField) -> i32 {
+        let res = a.bits.compare(&b.bits);
+        if res != 0 {
+            return res;
+        }
+        if a.name != b.name {
+            return if a.name < b.name { -1 } else { 1 };
+        }
+        let (m1, m2) = (self.get(a.ty).metatype, self.get(b.ty).metatype);
+        if m1 != m2 {
+            return if m1 < m2 { -1 } else { 1 };
+        }
+        0
     }
 }
 

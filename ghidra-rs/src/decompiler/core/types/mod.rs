@@ -23,7 +23,9 @@
 //! [`TypeId`] indices into the owning factory; the C++ `std::set<Datatype *, DatatypeCompare>` is
 //! a sorted index over the arena.
 
+pub mod cast;
 pub mod codec;
+pub mod composite;
 pub mod datatype;
 pub mod enumtype;
 pub mod factory;
@@ -33,11 +35,15 @@ pub mod metatype;
 #[cfg(test)]
 mod tests;
 
+pub use cast::{CastLanguage, CastStrategy, IntPromotionCode};
 pub use codec::{DecodeContext, EncodeContext, NoPrototypes, PrototypeCodec};
+pub use composite::BitFieldTriple;
 pub use datatype::{
     calc_align_size, compare_dependency, decode_integer_format, encode_integer_format, hash_name,
     hash_size, name_order, tree_order, type_flags, ArrayData, CodeData, Datatype, DatatypeKind,
-    EnumData, PointerData, ProtoId, ProtoRef, ProtoSummary, SpacebaseData, TypeId,
+    EnumData, PartialEnumData, PartialStructData, PartialUnionData, PointerData, PointerRelData,
+    ProtoId, ProtoRef, ProtoSummary, SpacebaseData, StructData, TypeBitField, TypeField, TypeId,
+    UnionData,
 };
 pub use enumtype::{assign_enum_values, Representation};
 pub use factory::{CoreTypeSet, FarPointer, TypeEnvironment, TypeFactory};

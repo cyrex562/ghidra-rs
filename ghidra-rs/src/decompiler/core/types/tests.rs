@@ -29,6 +29,8 @@ use super::enumtype::{assign_enum_values, Representation};
 use super::factory::{CoreTypeSet, FarPointer, TypeEnvironment, TypeFactory};
 use super::metatype::{Metatype, SubMetatype, TypeClass};
 
+mod composite;
+
 const RAM: SpaceId = SpaceId(2);
 const REG: SpaceId = SpaceId(3);
 const UNIQ: SpaceId = SpaceId(4);
@@ -1628,7 +1630,7 @@ fn decode_errors() {
             .unwrap_err();
         assert_eq!(err.to_string(), "Unable to resolve type: int4");
     }
-    // an element describing a struct is not decoded by this layer
+    // a structure without fields is an incomplete stub, not an error
     let bytes = encode_with(|e| {
         use crate::program::model::pcode::ids::{ATTRIB_METATYPE, ATTRIB_NAME, ELEM_TYPE};
         e.open_element(ELEM_TYPE).unwrap();
@@ -1638,13 +1640,13 @@ fn decode_errors() {
         e.close_element(ELEM_TYPE).unwrap();
     });
     let dec = PackedDecode::new(m2.marshal_factory(), bytes);
-    let err = f
+    let stub = f
         .decode_type(
             &dec,
             &mut DecodeContext { spaces: &mut m2, regs: &regs, protos: &mut NoPrototypes },
         )
-        .unwrap_err();
-    assert!(err.to_string().contains("struct"), "{err}");
+        .unwrap();
+    assert!(f.get(stub).is_incomplete());
     // an unknown metatype
     let bytes = encode_with(|e| {
         use crate::program::model::pcode::ids::{ATTRIB_METATYPE, ATTRIB_NAME, ELEM_TYPE};
@@ -1909,10 +1911,13 @@ fn display_format_marshals() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Composite cases of testtypes.cc, left for D3b
+// Composite cases of testtypes.cc
 // ---------------------------------------------------------------------------------------------
 //
+// The `type_ordering` assertions on `struct1`/`struct2` are `composite::type_ordering_structs`,
+// and the composite data-types, `getExactPiece` and the cast strategy are tested in
+// `composite.rs` (this directory's `tests/`).
+//
 // * `cast_basic`, `cast_pointer`, `cast_enum`, `cast_compare`, `cast_integertoken` need the C
-//   parser, `Funcdata` and `CastStrategy` (the cast logic is D3b).
-// * `type_ordering` assertions on `struct1`/`struct2` (`ASSERT_NOT_EQUALS`,
-//   `compareDependency == 0`) need `TypeStruct`.
+//   parser and `Funcdata`; their data-type-only content (`castStandard`, the subpiece and
+//   extension casts) is exercised directly in `composite::cast_*`.
