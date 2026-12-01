@@ -2333,9 +2333,62 @@ mod tests {
         }
     }
 
+    /// Every defined data item stock Ghidra 12.2 has is one our Mach-O import has, at the same
+    /// address with the same length and data type name, and we have no other, on all four
+    /// fixtures -- the load commands' own markup (`LoadCommand.markup`: the dyld info rebase,
+    /// bind and export opcodes and strings, the `nlist` symbol table and its strings, the
+    /// indirect symbol table, the function starts' `uleb128`s, the data-in-code entry, the code
+    /// signature's `CS_SuperBlob`, `CS_CodeDirectory` and hash array), the header, the sections,
+    /// the `__cstring` strings (and the one-byte string in the alignment padding that Java's
+    /// block splits leave inside the `__cstring` block), the pointer sections and the chained
+    /// fixups all included -- but for one difference, which is pinned exactly (so closing it, or
+    /// any other difference, fails):
+    ///
+    /// * `funcs-x86_64-O0`'s `_classify` (0x100001650) `switch` goes through a jump table at
+    ///   0x1000016c4, whose seven 4-byte entries stock Ghidra turns into `uint` data with the
+    ///   decompiler-based switch analysis (not ported); the same switch is why the function body
+    ///   differs in `macho_default_analysis_matches_stock_ghidra_but_for_the_x86_o0_switch`.
+    #[test]
+    fn macho_defined_data_matches_stock_ghidra_but_for_the_x86_o0_switch_table() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+            let Some(p) = analyzed_macho(
+                "macho_defined_data_matches_stock_ghidra_but_for_the_x86_o0_switch_table",
+                fixture,
+                AnalysisMode::Default,
+            ) else {
+                return;
+            };
+            let golden = parse_data_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert!(golden.iter().any(|r| r.data_type == "nlist"), "{fixture}: the golden has the load commands' markup");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert!(diff.extra.is_empty(), "{fixture}: data stock Ghidra does not have: {:?}", diff.extra);
+            assert!(diff.mismatched.is_empty(), "{fixture}: data that differs: {:?}", diff.mismatched);
+            if fixture != "funcs-x86_64-O0" {
+                assert!(diff.missing.is_empty(), "{fixture}: data only stock Ghidra has: {:?}", diff.missing);
+                continue;
+            }
+            let missing: Vec<(&str, u32, &str)> =
+                diff.missing.iter().map(|r| (r.address.as_str(), r.length, r.data_type.as_str())).collect();
+            assert_eq!(
+                missing,
+                [
+                    ("1000016c4", 4, "uint"),
+                    ("1000016c8", 4, "uint"),
+                    ("1000016cc", 4, "uint"),
+                    ("1000016d0", 4, "uint"),
+                    ("1000016d4", 4, "uint"),
+                    ("1000016d8", 4, "uint"),
+                    ("1000016dc", 4, "uint"),
+                ],
+                "{fixture}"
+            );
+        }
+    }
+
     /// Prints the defined-data diff against stock Ghidra for the Mach-O fixtures (run with
-    /// `--nocapture`): the load commands' own markup (`LoadCommand.markup`) is not done, so
-    /// those rows are the gap.
+    /// `--nocapture`); `macho_defined_data_matches_stock_ghidra_but_for_the_x86_o0_switch_table`
+    /// pins it.
     #[test]
     fn macho_data_parity_report_against_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};

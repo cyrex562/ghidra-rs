@@ -12,7 +12,8 @@ use crate::app::util::bin::byte_array_provider::ByteArrayProvider;
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::lang::LanguageID;
 use crate::program::model::mem::memory_block::EXTERNAL_BLOCK_NAME;
-use crate::program::model::symbol::SymbolType;
+use crate::program::model::listing::CommentType;
+use crate::program::model::symbol::{Reference, Symbol, SymbolType};
 use crate::program::util::default_language_service::DefaultLanguageService;
 use crate::app::util::opinion::macho_program_builder::UNDEFINED_SYMBOL_SPACING;
 use crate::util::task::DummyMonitor;
@@ -110,10 +111,10 @@ fn x86_64_segments_split_into_the_blocks_of_their_sections() {
         ("__text", 0x1_0000_15d0, 0x1f0),
         ("__stubs", 0x1_0000_17c0, 0xc),
         ("__stub_helper", 0x1_0000_17cc, 0x24),
-        ("__cstring", 0x1_0000_17f0, 0x17),
-        ("__TEXT", 0x1_0000_1807, 1),
+        // Java's splits leave a section's block running on to the next section: this one's 0x17
+        // bytes plus the padding byte before __unwind_info
+        ("__cstring", 0x1_0000_17f0, 0x18),
         ("__unwind_info", 0x1_0000_1808, 0x48),
-        ("__TEXT", 0x1_0000_1850 - 8, 8),
         ("__eh_frame", 0x1_0000_1850, 0x18),
         ("__got", 0x1_0000_2000, 8),
         ("__la_symbol_ptr", 0x1_0000_3000, 0x10),
@@ -121,7 +122,7 @@ fn x86_64_segments_split_into_the_blocks_of_their_sections() {
         ("__LINKEDIT", 0x1_0000_4000, 0x564),
         ("__LINKEDIT", 0x1_0000_4564, 0x1000 - 0x564),
     ];
-    // the gaps between sections keep the segment's name; compare the named sections exactly
+    // compare the named blocks exactly
     for (name, start, size) in expected.iter().filter(|b| b.0 != "__TEXT") {
         assert!(got.contains(&(name.to_string(), *start, *size)), "no block {name} at {start:#x}: {got:x?}\n{log}");
     }
@@ -235,4 +236,87 @@ fn arm64_loads_with_the_apple_silicon_language() {
         let f = functions.function_at(&space.address(addr)).unwrap_or_else(|| panic!("no stub at {addr:#x}"));
         assert!(f.is_thunk());
     }
+}
+
+fn space_of(db: &ProgramDB) -> Arc<crate::program::model::address::AddressSpace> {
+    db.get_language().get_address_factory().get_default_address_space().unwrap()
+}
+
+/// The name and length of the defined data at `addr`.
+fn data_at(db: &ProgramDB, addr: i64) -> Option<(String, usize)> {
+    db.defined_data_at(&space_of(db).address(addr)).map(|d| (d.data_type().get_name().to_string(), d.length()))
+}
+
+fn plate_comment(db: &ProgramDB, addr: i64) -> Option<String> {
+    db.get_comment(CommentType::Plate, &space_of(db).address(addr))
+}
+
+#[test]
+fn the_load_commands_mark_up_the_dyld_info_opcodes() {
+    let Some((db, log)) = load("the_load_commands_mark_up_the_dyld_info_opcodes", "funcs-x86_64-O0", "x86:LE:64:default", "gcc")
+    else {
+        return;
+    };
+    assert!(!log.to_string().contains("Failed to markup"), "{log}");
+    // rebase info: opcodes, with the uleb128 of the one that carries an operand
+    assert_eq!(data_at(&db, 0x1_0000_4000), Some(("rebase_opcode".into(), 1)));
+    assert_eq!(data_at(&db, 0x1_0000_4002), Some(("uleb128".into(), 1)));
+    // bind info: an opcode, its uleb128 operand, the symbol-name string
+    assert_eq!(data_at(&db, 0x1_0000_4008), Some(("bind_opcode".into(), 1)));
+    assert_eq!(data_at(&db, 0x1_0000_4009), Some(("uleb128".into(), 1)));
+    assert_eq!(data_at(&db, 0x1_0000_400b), Some(("string".into(), 17)));
+    // each table gets a plate comment naming the load command and what the table is
+    assert_eq!(plate_comment(&db, 0x1_0000_4000).as_deref(), Some("LC_DYLD_INFO_ONLY (rebase)"));
+    assert_eq!(plate_comment(&db, 0x1_0000_4008).as_deref(), Some("LC_DYLD_INFO_ONLY (bind)"));
+}
+
+#[test]
+fn the_load_commands_mark_up_the_symbol_table_with_references_to_the_strings() {
+    let Some((db, log)) = load("the_load_commands_mark_up_the_symbol_table", "funcs-x86_64-O0", "x86:LE:64:default", "gcc") else {
+        return;
+    };
+    assert!(!log.to_string().contains("Failed to markup"), "{log}");
+    assert_eq!(plate_comment(&db, 0x1_0000_40c8).as_deref(), Some("LC_SYMTAB (symbols)"));
+    assert!(plate_comment(&db, 0x1_0000_43b1 - 1).as_deref().is_some_and(|c| c.starts_with("LC_SYMTAB (strings)")));
+    assert_eq!(data_at(&db, 0x1_0000_40c8), Some(("nlist".into(), 16)));
+    assert_eq!(data_at(&db, 0x1_0000_4388), Some(("nlist".into(), 16)));
+    // the first nlist names a string of the string table, which is laid down as a string and
+    // referenced from it as primary
+    let references = db.references_from(&space_of(&db).address(0x1_0000_40c8));
+    assert_eq!(references.len(), 1);
+    assert!(references[0].is_primary());
+    let target = references[0].to_address();
+    assert!(target.offset() >= 0x1_0000_43b0 && target.offset() < 0x1_0000_4570, "{target}");
+    assert_eq!(data_at(&db, target.offset()).map(|d| d.0), Some("string".to_string()));
+    // the indirect symbol table: dwords referencing the nlists they index
+    assert_eq!(data_at(&db, 0x1_0000_4398), Some(("dword".into(), 4)));
+    assert!(plate_comment(&db, 0x1_0000_4398).as_deref().is_some_and(|c| c.starts_with("LC_DYSYMTAB (indirect)")));
+    let refs = db.references_from(&space_of(&db).address(0x1_0000_4398));
+    assert!(!refs.is_empty());
+    assert!(refs.iter().any(|r| (0x1_0000_40c8..0x1_0000_43a0).contains(&r.to_address().offset())), "{refs:?}");
+}
+
+#[test]
+fn the_linkedit_data_commands_mark_up_data_in_code_and_leave_empty_ones_alone() {
+    let Some((db, log)) = load("the_linkedit_data_commands_mark_up_data_in_code", "funcs-x86_64-O0", "x86:LE:64:default", "gcc") else {
+        return;
+    };
+    assert!(!log.to_string().contains("Failed to markup"), "{log}");
+    assert_eq!(data_at(&db, 0x1_0000_40c0), Some(("data_in_code_entry".into(), 8)));
+    assert_eq!(plate_comment(&db, 0x1_0000_40c0).as_deref(), Some("LC_DATA_IN_CODE"));
+}
+
+#[test]
+fn the_code_signature_is_marked_up_as_a_super_blob_with_a_code_directory() {
+    let Some((db, log)) = load("the_code_signature_is_marked_up", "funcs-arm64-O0", "AARCH64:LE:64:AppleSilicon", "default") else {
+        return;
+    };
+    assert!(!log.to_string().contains("Failed to markup"), "{log}");
+    assert_eq!(data_at(&db, 0x1_0000_c5a0), Some(("CS_SuperBlob".into(), 20)));
+    assert_eq!(data_at(&db, 0x1_0000_c5b4), Some(("CS_CodeDirectory".into(), 88)));
+    assert_eq!(data_at(&db, 0x1_0000_c60c).map(|d| d.0), Some("string".to_string()), "the identifier");
+    assert_eq!(data_at(&db, 0x1_0000_c61b), Some(("byte[4][32]".into(), 128)), "the code hashes");
+    assert_eq!(plate_comment(&db, 0x1_0000_c5a0).as_deref(), Some("LC_CODE_SIGNATURE"));
+    let comment = db.get_comment(CommentType::Pre, &space_of(&db).address(0x1_0000_c61b));
+    assert_eq!(comment.as_deref(), Some("CS_CodeDirectory hashes"));
 }

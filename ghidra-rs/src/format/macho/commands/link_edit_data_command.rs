@@ -93,13 +93,12 @@ impl LoadCommand for LinkEditDataCommand {
 
     fn markup(
         &self,
-        program: &mut dyn Program,
+        program: &dyn Program,
         header: &MachHeader,
         source: Option<&str>,
         _monitor: &dyn TaskMonitor,
         _log: &MessageLog,
     ) -> Result<(), CancelledException> {
-        let program: &dyn Program = program;
         let addr = self.file_offset_to_address(program, header, self.dataoff, self.datasize);
         self.markup_plate_comment(program, addr.as_ref(), source, None);
         Ok(())

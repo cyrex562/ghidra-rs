@@ -364,6 +364,9 @@ impl MemoryBlock for SharedMemoryBlock {
     fn get_source_infos(&self) -> Vec<Arc<dyn crate::program::model::mem::MemoryBlockSourceInfo>> {
         self.handle.read().unwrap().get_source_infos()
     }
+    fn get_original_value(&self, addr: &Address) -> Option<u8> {
+        self.handle.read().unwrap().get_original_value(addr)
+    }
 }
 
 /// `getAllInitializedAddressSet()` / `getLoadedAndInitializedAddressSet()` over `blocks`: the

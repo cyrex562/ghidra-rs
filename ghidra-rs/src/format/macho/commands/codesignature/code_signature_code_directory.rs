@@ -8,12 +8,12 @@ use std::io;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::app::util::importer::message_log::MessageLog;
-use crate::format::macho::commands::codesignature::code_signature_generic_blob::{CodeSignatureGenericBlob, Du};
+use crate::format::macho::commands::codesignature::code_signature_generic_blob::CodeSignatureGenericBlob;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::struct_builder::{array, byte, dword, fixed_string, qword, word, MachStruct};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::data::structure_data_type::StructureDataType;
 use crate::program::model::listing::comment_type::CommentType;
 use crate::program::model::listing::program::Program;
@@ -260,19 +260,17 @@ impl CodeSignatureCodeDirectory {
         let result: Result<(), String> = (|| {
             let err = |e: &dyn std::fmt::Display| e.to_string();
             let comment = |a: &Address, text: &str| -> Result<(), String> {
-                let mut listing = program.get_listing().ok_or("no listing")?;
-                listing.set_comment(a, CommentType::Pre, Some(text.to_string()));
-                Ok(())
+                markup_support::set_comment(program, a, CommentType::Pre, text)
             };
             if self.ident_offset != 0 {
                 let ident_addr = addr.add(self.ident_offset as i64).map_err(|e| err(&e))?;
-                Du.create_data(program, &ident_addr, fixed_string().map_err(|e| err(&e))?, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &ident_addr, fixed_string().map_err(|e| err(&e))?, -1)
                     .map_err(|e| err(&e))?;
                 comment(&ident_addr, "CS_CodeDirectory identifer")?;
             }
             if self.team_offset != 0 {
                 let team_addr = addr.add(self.team_offset as i64).map_err(|e| err(&e))?;
-                Du.create_data(program, &team_addr, fixed_string().map_err(|e| err(&e))?, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &team_addr, fixed_string().map_err(|e| err(&e))?, -1)
                     .map_err(|e| err(&e))?;
                 comment(&team_addr, "CS_CodeDirectory team identifier")?;
             }
@@ -281,7 +279,7 @@ impl CodeSignatureCodeDirectory {
                 let hash_array = array(byte(), self.hash_size).map_err(|e| err(&e))?;
                 let hashes = crate::format::macho::struct_builder::array_with_element_length(hash_array, self.n_code_slots, 1)
                     .map_err(|e| err(&e))?;
-                Du.create_data(program, &hash_addr, hashes, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &hash_addr, hashes, -1)
                     .map_err(|e| err(&e))?;
                 comment(&hash_addr, "CS_CodeDirectory hashes")?;
             }

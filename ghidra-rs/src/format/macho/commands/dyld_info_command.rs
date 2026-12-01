@@ -18,6 +18,7 @@ use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::format::macho::commands::export_trie::ExportTrie;
 use crate::format::macho::commands::load_command::{LoadCommand, LoadCommandBase};
 use crate::app::util::importer::message_log::MessageLog;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::commands::dyld::bind_opcode::BindOpcode;
 use crate::format::macho::commands::dyld::binding_table::BindingTable;
@@ -26,17 +27,12 @@ use crate::format::macho::commands::dyld::rebase_opcode::RebaseOpcode;
 use crate::format::macho::commands::dyld::rebase_table::RebaseTable;
 use crate::format::macho::struct_builder::{fixed_string, sleb128, uleb128, MachStruct};
 use crate::format::seam_stubs::FlatProgramAPI;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::listing::program::Program;
 use crate::program::model::listing::program_module::ProgramModule;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
-
-/// `DataUtilities`' static methods are default methods on a trait in this crate.
-struct Du;
-impl DataUtilities for Du {}
 
 /// A `dyld_info_command` structure.
 ///
@@ -246,19 +242,19 @@ impl DyldInfoCommand {
         let result: Result<(), String> = (|| {
             let at = |offset: u64| addr.add(offset as i64).map_err(|e| e.to_string());
             for &offset in table.opcode_offsets() {
-                Du.create_data(program, &at(offset)?, opcode_data_type(), -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &at(offset)?, opcode_data_type(), -1)
                     .map_err(|e| e.to_string())?;
             }
             for &offset in table.uleb_offsets() {
-                Du.create_data(program, &at(offset)?, uleb128().map_err(|e| e.to_string())?, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &at(offset)?, uleb128().map_err(|e| e.to_string())?, -1)
                     .map_err(|e| e.to_string())?;
             }
             for &offset in table.sleb_offsets() {
-                Du.create_data(program, &at(offset)?, sleb128().map_err(|e| e.to_string())?, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &at(offset)?, sleb128().map_err(|e| e.to_string())?, -1)
                     .map_err(|e| e.to_string())?;
             }
             for &offset in table.string_offsets() {
-                Du.create_data(program, &at(offset)?, fixed_string().map_err(|e| e.to_string())?, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &at(offset)?, fixed_string().map_err(|e| e.to_string())?, -1)
                     .map_err(|e| e.to_string())?;
             }
             Ok(())
@@ -281,12 +277,12 @@ impl DyldInfoCommand {
         let result: Result<(), String> = (|| {
             for &offset in self.export_trie.uleb_offsets() {
                 let a = addr.add(offset as i64).map_err(|e| e.to_string())?;
-                Du.create_data(program, &a, uleb128().map_err(|e| e.to_string())?, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &a, uleb128().map_err(|e| e.to_string())?, -1)
                     .map_err(|e| e.to_string())?;
             }
             for &offset in self.export_trie.string_offsets() {
                 let a = addr.add(offset as i64).map_err(|e| e.to_string())?;
-                Du.create_data(program, &a, fixed_string().map_err(|e| e.to_string())?, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &a, fixed_string().map_err(|e| e.to_string())?, -1)
                     .map_err(|e| e.to_string())?;
             }
             Ok(())
@@ -335,7 +331,7 @@ impl LoadCommand for DyldInfoCommand {
 
     fn markup(
         &self,
-        program: &mut dyn Program,
+        program: &dyn Program,
         header: &MachHeader,
         source: Option<&str>,
         _monitor: &dyn TaskMonitor,

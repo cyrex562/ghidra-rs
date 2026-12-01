@@ -10,21 +10,17 @@ use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::app::util::importer::message_log::MessageLog;
 use crate::format::macho::commands::chained::dyld_chained_imports::DyldChainedImports;
 use crate::format::macho::commands::chained::dyld_chained_starts_in_image::DyldChainedStartsInImage;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::struct_builder::{dword, fixed_string, MachStruct};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::data::structure_data_type::StructureDataType;
 use crate::program::model::listing::program::Program;
 use crate::program::model::symbol::ref_type::RefType;
 use crate::program::model::symbol::SourceType;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
-
-/// `DataUtilities`' static methods are default methods on a trait in this crate.
-struct Du;
-impl DataUtilities for Du {}
 
 /// A `dyld_chained_fixups_header`.
 ///
@@ -95,7 +91,7 @@ impl DyldChainedFixupHeader {
             if self.starts_offset != 0 {
                 let starts_addr = address.add(self.starts_offset).map_err(|e| err(&e))?;
                 let dt = self.chained_starts_in_image.to_data_type().map_err(|e| err(&e))?;
-                Du.create_data(program, &starts_addr, dt, -1, ClearDataMode::CheckForSpace)
+                markup_support::create_data(program, &starts_addr, dt, -1)
                     .map_err(|e| err(&e))?;
                 self.chained_starts_in_image
                     .markup(program, &starts_addr, header, monitor, log)
@@ -110,27 +106,16 @@ impl DyldChainedFixupHeader {
                     let chained_import = imports.get(i as usize).ok_or("import index out of range")?;
                     let dt = chained_import.to_data_type().map_err(|e| err(&e))?;
                     let len = dt.get_length() as i64;
-                    let d = Du
-                        .create_data(
-                            program,
-                            &imports_addr.add(i * len).map_err(|e| err(&e))?,
-                            dt,
-                            -1,
-                            ClearDataMode::CheckForSpace,
-                        )
+                    let d = markup_support::create_data(program, &imports_addr.add(i * len).map_err(|e| err(&e))?,
+                            dt, -1)
                         .map_err(|e| err(&e))?;
                     let str_addr =
                         symbols_addr.add(chained_import.get_name_offset()).map_err(|e| err(&e))?;
-                    Du.create_data(
-                        program,
-                        &str_addr,
-                        fixed_string().map_err(|e| err(&e))?,
-                        -1,
-                        ClearDataMode::CheckForSpace,
-                    )
+                    markup_support::create_data(program, &str_addr,
+                        fixed_string().map_err(|e| err(&e))?, -1)
                     .map_err(|e| err(&e))?;
                     let mut rm = program.get_reference_manager().ok_or("no reference manager")?;
-                    rm.add_memory_reference(d.get_min_address(), str_addr, RefType::Data, SourceType::Imported, 0);
+                    rm.add_memory_reference(d.address, str_addr, RefType::Data, SourceType::Imported, 0);
                 }
             }
             Ok(())

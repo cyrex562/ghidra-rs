@@ -7,6 +7,7 @@ pub mod relocation_db_adapter_v4;
 pub mod relocation_db_adapter_v5;
 pub mod relocation_db_adapter_v6;
 pub mod relocation_manager;
+pub mod relocation_store;
 #[cfg(test)]
 mod test_support;
 
@@ -23,3 +24,4 @@ pub use relocation_db_adapter_v4::RelocationDbAdapterV4;
 pub use relocation_db_adapter_v5::RelocationDbAdapterV5;
 pub use relocation_db_adapter_v6::RelocationDbAdapterV6;
 pub use relocation_manager::RelocationManager;
+pub use relocation_store::RelocationStore;

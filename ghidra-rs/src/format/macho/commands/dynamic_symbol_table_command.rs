@@ -12,13 +12,13 @@ use crate::format::macho::commands::dynamic_library_reference::DynamicLibraryRef
 use crate::format::macho::commands::load_command::{markup_raw_binary_base, LoadCommand, LoadCommandBase};
 use crate::format::macho::commands::symbol_table_command::SymbolTableCommand;
 use crate::format::macho::commands::table_of_contents::TableOfContents;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::relocation_info::RelocationInfo;
 use crate::format::macho::struct_builder::{dword, MachStruct};
 use crate::format::seam_stubs::FlatProgramAPI;
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::data::structure_data_type::StructureDataType;
 use crate::program::model::listing::program::Program;
 use crate::program::model::listing::program_module::ProgramModule;
@@ -26,10 +26,6 @@ use crate::program::model::symbol::ref_type::RefType;
 use crate::program::model::symbol::SourceType;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
-
-/// `DataUtilities`' static methods are default methods on a trait in this crate.
-struct Du;
-impl DataUtilities for Du {}
 
 type MarkupResult = Result<(), String>;
 
@@ -303,7 +299,7 @@ impl DynamicSymbolTableCommand {
             for i in 0..self.nindirectsyms {
                 let nlist_index = self.indirect_symbols[i as usize];
                 let data_addr = indirect_addr.add(i * 4).map_err(err)?;
-                Du.create_data(program, &data_addr, dword(), -1, ClearDataMode::CheckForSpace).map_err(err)?;
+                markup_support::create_data(program, &data_addr, dword(), -1).map_err(err)?;
                 let (Some(symbol_table_addr), Some(st)) = (&symbol_table_addr, symbol_table) else {
                     continue;
                 };
@@ -539,7 +535,7 @@ impl LoadCommand for DynamicSymbolTableCommand {
 
     fn markup(
         &self,
-        program: &mut dyn Program,
+        program: &dyn Program,
         header: &MachHeader,
         source: Option<&str>,
         _monitor: &dyn TaskMonitor,

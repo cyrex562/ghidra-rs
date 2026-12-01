@@ -28,24 +28,18 @@ use crate::format::macho::commands::load_command_types::get_load_command_name;
 use crate::format::macho::dyld::dyld_chained_ptr::{DyldChainType, DYLD_CHAINED_PTR_START_NONE};
 use crate::format::macho::dyld::dyld_fixup::DyldFixup;
 use crate::app::util::importer::message_log::MessageLog;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::commands::link_edit_data_command::LinkEditDataCommand;
 use crate::format::macho::commands::chained::dyld_chained_fixup_header::DyldChainedFixupHeader;
 use crate::format::seam_stubs::FlatProgramAPI;
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::listing::program::Program;
 use crate::program::model::listing::program_module::ProgramModule;
 use crate::program::model::symbol::SymbolTable;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
-
-/// Bare, state-free implementor used to reach [`DataUtilities`]'s default-implemented methods,
-/// mirroring the "a bare `impl DataUtilities for Foo {}` is enough" convention documented on that
-/// trait.
-struct Du;
-impl DataUtilities for Du {}
 
 /// Opaque marker handed to [`MessageLog::append_exception`], standing in for the Java
 /// `Exception`/`Throwable` instance caught in `markupRawBinary`'s catch block. No error detail is
@@ -199,7 +193,7 @@ impl LoadCommand for DyldChainedFixupsCommand {
 
     fn markup(
         &self,
-        program: &mut dyn Program,
+        program: &dyn Program,
         header: &MachHeader,
         source: Option<&str>,
         monitor: &dyn TaskMonitor,
@@ -217,7 +211,7 @@ impl LoadCommand for DyldChainedFixupsCommand {
 
         let result: Result<(), String> = (|| {
             let data_type = self.chain_header.to_data_type().map_err(|e| e.to_string())?;
-            Du.create_data(program, &addr, data_type, -1, ClearDataMode::CheckForSpace)
+            markup_support::create_data(program, &addr, data_type, -1)
                 .map_err(|e| e.to_string())?;
             self.chain_header
                 .markup(program, &addr, header, monitor, log)

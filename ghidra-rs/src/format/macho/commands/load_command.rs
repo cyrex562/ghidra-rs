@@ -14,6 +14,7 @@ use std::io;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::StructConverter;
 use crate::format::macho::commands::load_command_types::get_load_command_name;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::commands::segment_names;
 use crate::app::util::importer::message_log::MessageLog;
 use crate::format::macho::commands::segment_command::SegmentCommand;
@@ -101,7 +102,7 @@ pub trait LoadCommand: StructConverter + Send + Sync {
     /// Mach-O. Default is no markup, overridable.
     fn markup(
         &self,
-        program: &mut dyn Program,
+        program: &dyn Program,
         header: &MachHeader,
         source: Option<&str>,
         monitor: &dyn TaskMonitor,
@@ -124,9 +125,8 @@ pub trait LoadCommand: StructConverter + Send + Sync {
             return;
         };
         let comment = self.get_contextual_name(source, additional_description);
-        if let Some(mut listing) = program.get_listing() {
-            listing.set_comment(address, CommentType::Plate, Some(comment));
-        }
+        // A program with neither a listing nor a program database has nowhere to put it.
+        let _ = markup_support::set_comment(program, address, CommentType::Plate, &comment);
     }
 
     /// Java: `getContextualName(String, String)`. The name of this load command, including

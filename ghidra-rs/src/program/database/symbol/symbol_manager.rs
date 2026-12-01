@@ -13,6 +13,9 @@ use crate::program::database::symbol::variable_storage_manager::VariableStorageM
 use crate::program::database::ManagerDB;
 use crate::program::model::address::{Address, AddressSpace};
 use crate::program::model::listing::Library;
+use crate::program::database::symbol::namespace_ref::{global_namespace, SymbolNamespace};
+use crate::program::model::address::SpecialAddress;
+use crate::program::model::symbol::GetOrCreateNamespaceError;
 use crate::program::model::symbol::{SetSymbolNameError, SourceType, Symbol, SymbolIterator, SymbolTable, SymbolType};
 use crate::program::model::symbol::symbol_utilities::SymbolUtilities;
 use crate::util::exception::{DuplicateNameException, InvalidInputException};
@@ -443,6 +446,33 @@ impl SymbolManagerDB {
         Ok(symbols)
     }
 
+    /// The namespace whose symbol has `id` (Java's `Symbol.getObject()` of a namespace symbol),
+    /// with its parent chain up to the global namespace; `None` when there is no such symbol or
+    /// it is not a namespace, class or library.
+    pub fn get_namespace_by_id(&self, id: i64) -> io::Result<Option<Arc<dyn Namespace>>> {
+        if id == GLOBAL_NAMESPACE_ID {
+            return Ok(Some(global_namespace()));
+        }
+        let Some(symbol) = SymbolTable::get_symbol(self, id)? else { return Ok(None) };
+        if !matches!(symbol.get_symbol_type(), SymbolType::Namespace | SymbolType::Class | SymbolType::Library) {
+            return Ok(None);
+        }
+        let Some(parent) = self.get_namespace_by_id(symbol.get_parent_id())? else { return Ok(None) };
+        Ok(Some(Arc::new(SymbolNamespace::new(symbol, parent))))
+    }
+
+    /// The symbol records named `name` directly inside the namespace `namespace_id`.
+    fn records_named_in(&self, namespace_id: i64, name: &str) -> io::Result<Vec<DBRecord>> {
+        Ok(self
+            .all_records()?
+            .into_iter()
+            .filter(|rec| {
+                rec.get_long(Self::SYMBOL_PARENT_ID_COL) == Some(namespace_id)
+                    && rec.get_string(Self::SYMBOL_NAME_COL) == Some(name)
+            })
+            .collect())
+    }
+
     /// Mirrors `SymbolManager.createLabel(Address, String, Namespace, SourceType)` for a
     /// resolved namespace ID: an existing symbol with the same name and namespace at `addr` is
     /// returned as is; otherwise the new label is primary only when no primary symbol is at
@@ -741,6 +771,51 @@ impl SymbolTable for SymbolManagerDB {
         source: SourceType,
     ) -> io::Result<Arc<dyn Symbol>> {
         self.create_label_with_namespace_id(addr, name, namespace.get_id(), source)
+    }
+
+    /// Mirrors `SymbolManager.getOrCreateNameSpace(Namespace, String, SourceType)`: the namespace
+    /// or class named `name` inside `parent` if there is one; otherwise a new namespace symbol
+    /// (which has no memory address: it is stored at the no-address key), unless some other
+    /// symbol of that name is already in `parent`.
+    fn get_or_create_name_space(
+        &mut self,
+        parent: Arc<dyn Namespace>,
+        name: &str,
+        source: SourceType,
+    ) -> Result<Arc<dyn Namespace>, GetOrCreateNamespaceError> {
+        let io_error = |e: io::Error| InvalidInputException::with_message(e.to_string());
+        let parent_id = parent.get_id();
+        if self.get_namespace_by_id(parent_id).map_err(io_error)?.is_none() {
+            return Err(InvalidInputException::with_message("Namespace is not a valid parent namespace").into());
+        }
+        let existing = self.records_named_in(parent_id, name).map_err(io_error)?;
+        for rec in &existing {
+            let type_id = rec.get_byte(Self::SYMBOL_TYPE_COL).unwrap_or(0) as i32;
+            if matches!(SymbolType::get_symbol_type(type_id), Some(SymbolType::Namespace | SymbolType::Class)) {
+                let id = rec.get_key().get_long_value();
+                if let Some(namespace) = self.get_namespace_by_id(id).map_err(io_error)? {
+                    return Ok(namespace);
+                }
+            }
+        }
+        if !existing.is_empty() {
+            return Err(DuplicateNameException::with_message(format!(
+                "A symbol named {name} already exists in {}",
+                parent.get_name()
+            ))
+            .into());
+        }
+        if name.is_empty() {
+            return Err(InvalidInputException::with_message("Namespace name must not be empty").into());
+        }
+        let rec = self
+            .create_symbol_record(name, parent_id, &SpecialAddress::no_address(), SymbolType::Namespace, true, source)
+            .map_err(io_error)?;
+        let id = rec.get_key().get_long_value();
+        match self.get_namespace_by_id(id).map_err(io_error)? {
+            Some(namespace) => Ok(namespace),
+            None => Err(InvalidInputException::with_message("The new namespace could not be read back").into()),
+        }
     }
 
     /// Mirrors `SymbolManager.getAllSymbols(boolean)`. This symbol manager creates no dynamic
@@ -1738,5 +1813,67 @@ mod symbol_manager_db_tests {
         let large = record_visits_for_one_address(10_000);
         assert_eq!(small, 3);
         assert_eq!(large, small);
+    }
+
+    #[test]
+    fn a_namespace_is_created_once_under_its_parent_and_labels_can_live_in_it() {
+        let (mut mgr, space) = manager();
+        let global = global_namespace();
+        let data = mgr.get_or_create_name_space(global.clone(), "__DATA", SourceType::Imported).unwrap();
+        assert_eq!(data.get_name(), "__DATA");
+        assert!(!data.is_global());
+        assert_eq!(data.get_parent_namespace().unwrap().get_id(), GLOBAL_NAMESPACE_ID);
+        assert_eq!(data.get_symbol().get_symbol_type(), SymbolType::Namespace);
+        assert_eq!(data.get_symbol().get_source(), SourceType::Imported);
+
+        // asking again finds it
+        let again = mgr.get_or_create_name_space(global, "__DATA", SourceType::Imported).unwrap();
+        assert_eq!(again.get_id(), data.get_id());
+
+        // a namespace nests, and its path names every level
+        let nested = mgr.get_or_create_name_space(data.clone(), "inner", SourceType::Imported).unwrap();
+        assert_eq!(nested.get_path_list(false), ["__DATA", "inner"]);
+        assert_eq!(nested.get_parent_namespace().unwrap().get_id(), data.get_id());
+
+        // a label created in it has it as its parent
+        let addr = Address::new(space, 0x1000);
+        let label = mgr.create_label_in_namespace(&addr, "lbl", nested.clone(), SourceType::Imported).unwrap();
+        assert_eq!(label.get_parent_id(), nested.get_id());
+        assert_eq!(mgr.get_namespace_by_id(label.get_parent_id()).unwrap().unwrap().get_name(), "inner");
+    }
+
+    #[test]
+    fn namespace_symbols_have_no_memory_address_and_do_not_break_symbol_iteration() {
+        let (mut mgr, space) = manager();
+        let ns = mgr.get_or_create_name_space(global_namespace(), "ns", SourceType::Imported).unwrap();
+        mgr.create_label(&Address::new(space, 0x20), "real", SourceType::Imported).unwrap();
+        assert_eq!(ns.get_symbol().get_address(), SpecialAddress::no_address());
+        let mut all = names(mgr.get_all_symbols(false));
+        all.sort();
+        assert_eq!(all, ["ns", "real"]);
+    }
+
+    #[test]
+    fn a_namespace_cannot_take_the_name_of_another_symbol_or_be_empty() {
+        let (mut mgr, space) = manager();
+        mgr.create_label(&Address::new(space, 0x30), "taken", SourceType::Imported).unwrap();
+        let global = global_namespace();
+        // the label is in the global namespace, so the name is in use there
+        assert!(matches!(
+            mgr.get_or_create_name_space(global.clone(), "taken", SourceType::Imported),
+            Err(GetOrCreateNamespaceError::Duplicate(_))
+        ));
+        assert!(matches!(
+            mgr.get_or_create_name_space(global.clone(), "", SourceType::Imported),
+            Err(GetOrCreateNamespaceError::InvalidInput(_))
+        ));
+        // a parent that is not in the program is refused
+        assert!(matches!(
+            mgr.get_or_create_name_space(Arc::new(TestNamespace(9999)), "x", SourceType::Imported),
+            Err(GetOrCreateNamespaceError::InvalidInput(_))
+        ));
+        // the same name is fine in another namespace
+        let other = mgr.get_or_create_name_space(global, "other", SourceType::Imported).unwrap();
+        assert!(mgr.get_or_create_name_space(other, "taken", SourceType::Imported).is_ok());
     }
 }

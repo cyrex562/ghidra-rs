@@ -27,6 +27,7 @@ pub mod ident_command;
 pub mod link_edit_data_command;
 pub mod linker_option_command;
 pub mod load_command;
+pub(crate) mod markup_support;
 pub mod load_command_factory;
 pub mod load_command_kind;
 pub mod load_command_string;

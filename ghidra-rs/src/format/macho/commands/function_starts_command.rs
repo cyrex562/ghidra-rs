@@ -13,23 +13,19 @@ use crate::app::util::importer::message_log::MessageLog;
 use crate::format::macho::commands::link_edit_data_command::LinkEditDataCommand;
 use crate::format::macho::commands::load_command::{LoadCommand, LoadCommandBase};
 use crate::format::macho::commands::segment_names;
+use crate::format::macho::commands::markup_support;
 use crate::format::macho::mach_header::MachHeader;
 use crate::format::macho::struct_builder::uleb128;
 use crate::format::seam_stubs::FlatProgramAPI;
 use crate::program::model::address::Address;
 use crate::program::model::address::address_overflow_exception::AddressOverflowException;
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
 use crate::program::model::listing::program::Program;
 use crate::program::model::listing::program_module::ProgramModule;
 use crate::program::model::symbol::ref_type::RefType;
 use crate::program::model::symbol::SourceType;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
-
-/// `DataUtilities`' static methods are default methods on a trait in this crate.
-struct Du;
-impl DataUtilities for Du {}
 
 /// An `LC_FUNCTION_STARTS` command.
 ///
@@ -92,15 +88,14 @@ impl FunctionStartsCommand {
             .address(text_segment_vm_address);
         let mut current_func_offset = 0i64;
         for leb in &self.lebs {
-            let d = Du
-                .create_data(program, &addr, uleb128().map_err(|e| err(&e))?, -1, ClearDataMode::CheckForSpace)
+            let d = markup_support::create_data(program, &addr, uleb128().map_err(|e| err(&e))?, -1)
                 .map_err(|e| err(&e))?;
             addr = addr.add(leb.get_length() as i64).map_err(|e| err(&e))?;
             current_func_offset = current_func_offset.wrapping_add(leb.as_long());
             let target = text_segment_addr.add(current_func_offset).map_err(|e| err(&e))?;
             let mut reference_manager = program.get_reference_manager().ok_or("no reference manager")?;
             let reference = reference_manager.add_memory_reference(
-                d.get_min_address(),
+                d.address,
                 target,
                 RefType::Data,
                 SourceType::Imported,
@@ -138,7 +133,7 @@ impl LoadCommand for FunctionStartsCommand {
 
     fn markup(
         &self,
-        program: &mut dyn Program,
+        program: &dyn Program,
         header: &MachHeader,
         source: Option<&str>,
         monitor: &dyn TaskMonitor,
@@ -195,6 +190,36 @@ mod tests {
         let offs: Vec<i64> = addrs.iter().map(|a| a.offset()).collect();
         assert_eq!(offs, [0x1_0000_3f40, 0x1_0000_3f60, 0x1_0000_4060]);
         assert_eq!(cmd.get_linker_data_size(), 8);
+    }
+
+    #[test]
+    fn markup_lays_down_uleb128s_each_referencing_the_function_start_it_names() {
+        use crate::format::macho::commands::markup_support::test_support::program_with_bytes;
+        use crate::program::model::symbol::Reference;
+
+        let bytes = [0xc0u8, 0x7e, 0x20, 0x80, 0x02, 0x00, 0x00, 0x00];
+        let mut b = link_edit_bytes(LC_FUNCTION_STARTS, 16, 8);
+        b.raw(&bytes);
+        let mut lc = BinaryReader::from_bytes(b.buf, true);
+        let mut data = lc.clone_reader();
+        let cmd = FunctionStartsCommand::new(&mut lc, &mut data).unwrap();
+
+        let (program, space) = program_with_bytes(bytes.to_vec(), 0x1000);
+        cmd.markup_starts(&program, space.address(0x1000), 0x4000).unwrap();
+
+        let length_at = |a: i64| program.defined_data_at(&space.address(a)).map(|d| (d.data_type().get_name().to_string(), d.length()));
+        assert_eq!(length_at(0x1000), Some(("uleb128".to_string(), 2)));
+        assert_eq!(length_at(0x1002), Some(("uleb128".to_string(), 1)));
+        assert_eq!(length_at(0x1003), Some(("uleb128".to_string(), 2)));
+        assert_eq!(length_at(0x1005), None, "the terminating 0 is not part of the table");
+        // each one references the start it adds up to, as the primary reference
+        let target = |a: i64| {
+            let refs = program.references_from(&space.address(a));
+            assert_eq!(refs.len(), 1, "{a:#x}");
+            assert!(refs[0].is_primary());
+            refs[0].to_address().offset()
+        };
+        assert_eq!([target(0x1000), target(0x1002), target(0x1003)], [0x7f40, 0x7f60, 0x8060]);
     }
 
     #[test]
