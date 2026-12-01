@@ -1,0 +1,506 @@
+//! The decompiler's description of the machine being analysed (`architecture.hh/.cc`).
+
+use std::sync::Arc;
+
+use crate::decompiler::core::address::{Address, Range, RangeList, VarnodeData};
+use crate::decompiler::core::error::{CoreError, CoreResult};
+use crate::decompiler::core::float_format::FloatFormatSet;
+use crate::decompiler::core::op_behavior::OpBehavior;
+use crate::decompiler::core::space::{AddrSpace, SpaceId, SpaceKind, SpaceType};
+use crate::decompiler::core::space_manager::{AddrSpaceManager, TruncationTag};
+use crate::decompiler::opcodes::op_code::OpCode;
+use crate::program::model::pcode::decoder::Decoder;
+use crate::program::model::pcode::ids::{
+    ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_REGISTER,
+    ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
+    ELEM_GLOBAL, ELEM_INFERPTRBOUNDS, ELEM_NOHIGHPTR, ELEM_READONLY, ELEM_SLEIGH, ELEM_SPACEBASE,
+    ELEM_STACKPOINTER, ELEM_TRUNCATE_SPACE,
+};
+use crate::program::model::pcode::packed::PackedDecode;
+
+use super::context_ghidra::ContextGhidra;
+use super::load_image_program::ProgramLoadImage;
+use super::program::{DecompilerProgram, InstrPcode, InstrPcodeError};
+
+/// Tagged regions of the *unique* space (`Translate::UniqueLayout`).
+///
+/// Everything below [`UniqueLayout::Analysis`] is claimed by SLEIGH's static temporaries, the
+/// run-time temporaries of the p-code generator, and p-code injection; decompiler analysis
+/// allocates its own temporaries from `Analysis` up. The two never overlap as long as the
+/// language's unique base stays below `Analysis`, which [`Architecture::from_program`] checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UniqueLayout {
+    /// The run-time temporary for boolean inversion.
+    RuntimeBooleanInvert,
+    /// The run-time temporary storing the return value.
+    RuntimeReturnLocation,
+    /// The run-time temporary storing an effective address.
+    RuntimeBitrangeEa,
+    /// Temporaries for compiling p-code snippets.
+    Inject,
+    /// Temporaries for decompiler analysis (an absolute offset).
+    Analysis,
+}
+
+impl UniqueLayout {
+    /// The offset constant of the C++ enum.
+    pub const fn offset(self) -> u64 {
+        match self {
+            UniqueLayout::RuntimeBooleanInvert => 0,
+            UniqueLayout::RuntimeReturnLocation => 0x80,
+            UniqueLayout::RuntimeBitrangeEa => 0x100,
+            UniqueLayout::Inject => 0x200,
+            UniqueLayout::Analysis => 0x1000_0000,
+        }
+    }
+}
+
+/// The machine a function is decompiled for, built from a [`DecompilerProgram`].
+///
+/// This is the part of C++ `Architecture` (with `ArchitectureGhidra`, `GhidraTranslate`,
+/// `ContextGhidra` and `LoadImageGhidra` folded in) that does not need data types, symbols,
+/// prototypes or p-code injection. Those arrive with the tasks that port them; see
+/// [`Architecture::from_program`] for what is and is not initialised.
+pub struct Architecture<'a> {
+    program: &'a dyn DecompilerProgram,
+    archid: String,
+    spaces: AddrSpaceManager,
+    big_endian: bool,
+    unique_base: u64,
+    floats: Arc<FloatFormatSet>,
+    inst: Vec<Option<OpBehavior>>,
+    context: ContextGhidra<'a>,
+    loader: ProgramLoadImage<'a>,
+    pointer_size: u32,
+    infer_ptr_spaces: Vec<SpaceId>,
+    global_ranges: RangeList,
+    readonly_ranges: RangeList,
+    no_high_ptr: RangeList,
+}
+
+impl<'a> Architecture<'a> {
+    /// Build the architecture of `program` (`Architecture::init`).
+    ///
+    /// The steps of `init`, in C++ order, and what became of them:
+    ///
+    /// | `init` step | here |
+    /// |---|---|
+    /// | `buildLoader`, `resolveArchitecture` (`archid` = `ghidra`) | done: [`ProgramLoadImage`] |
+    /// | `buildSpecFile` | the program hands over its `<sleigh>` and `<compiler_spec>` documents |
+    /// | `buildContext` | done: [`ContextGhidra`] |
+    /// | `buildTypegrp`, `buildCoreTypes` | D3a/D3b (`TypeFactory`) |
+    /// | `buildCommentDB`, `buildStringManager`, `buildConstantPool` | D15 (comments, strings, cpool seams) |
+    /// | `buildDatabase` (global `Scope`) | D11a |
+    /// | `restoreFromSpec`: translator decode, `copySpaces`, `fspec`/`iop`/`join` spaces | done |
+    /// | `restoreFromSpec`: `userops.initialize` | D15 (`userop`) |
+    /// | `restoreFromSpec`: `buildPcodeInjectLibrary` | D15 (`pcodeinject`) |
+    /// | `parseProcessorConfig` | done for `<data_space>` (via [`DecompilerProgram::default_data_space`]); `<volatile>`, `<incidentalcopy>`, `<register_data>` and `<inferptrbounds>` of the processor specification wait for D11 (symbol properties), `<jumpassist>`/`<segmentop>` for D15/D24 |
+    /// | `setDefaultFloatFormats` | done: [`DecompilerProgram::float_formats`] |
+    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<default_proto>`/`<prototype>`/`<resolveprototype>`/`<eval_*_prototype>`/`<modelalias>` wait for D8-D10, `<data_organization>`/`<enum>` for D3a, `<callfixup>`/`<callotherfixup>` for D15, `<returnaddress>`/`<funcptr>`/`<prefersplit>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
+    /// | `buildAction` (`ActionDatabase`) | D17 |
+    /// | `print->initializeFromArchitecture` | later (printc) |
+    /// | `symboltab->adjustCaches`, `buildSymbols` | D11 |
+    /// | `postSpecFile` (`cacheAddrSpaceProperties`) | done, without segment operations (D15) |
+    /// | `buildInstructions` (`TypeOp::registerInstructions`) | the `OpBehavior` half is done ([`behavior`](Self::behavior)); the `TypeOp` half is D6b |
+    /// | `fillinReadOnlyFromLoader` | the read-only ranges are collected in [`readonly_ranges`](Self::readonly_ranges) (loader and `<readonly>`); entering them into the symbol table is D11 |
+    ///
+    /// # Errors
+    /// Fails if the specification documents are malformed, name an unknown space or register,
+    /// or if the language's unique space overlaps the range reserved for analysis temporaries
+    /// ([`UniqueLayout::Analysis`]).
+    pub fn from_program(program: &'a dyn DecompilerProgram) -> CoreResult<Self> {
+        let floats = Arc::new(program.float_formats());
+        let mut arch = Architecture {
+            program,
+            archid: "ghidra".to_string(),
+            spaces: AddrSpaceManager::new(),
+            big_endian: false,
+            unique_base: 0,
+            inst: OpBehavior::register_instructions(Some(Arc::clone(&floats))),
+            floats,
+            context: ContextGhidra::new(program),
+            loader: ProgramLoadImage::new(program),
+            pointer_size: 0,
+            infer_ptr_spaces: Vec::new(),
+            global_ranges: RangeList::new(),
+            readonly_ranges: RangeList::new(),
+            no_high_ptr: RangeList::new(),
+        };
+        arch.restore_from_spec()?;
+        arch.cache_addr_space_properties();
+        use crate::decompiler::core::load_image::LoadImage;
+        arch.loader.get_readonly(&mut arch.readonly_ranges);
+        Ok(arch)
+    }
+
+    /// `restoreFromSpec`, without the parts that wait for later tasks.
+    fn restore_from_spec(&mut self) -> CoreResult<()> {
+        let program = self.program;
+
+        // GhidraTranslate::initialize / decode: the <sleigh> document.
+        let tspec = program.translator_spec()?;
+        let empty = AddrSpaceManager::new();
+        let decoder = PackedDecode::new(empty.marshal_factory(), tspec);
+        self.decode_translator(&decoder)?;
+
+        // modifySpaces/copySpaces are the identity here: the manager was decoded in place.
+        let n = self.spaces.num_spaces();
+        let fspec = AddrSpace::fspec(self.next_index(n)?);
+        self.spaces.insert_space(fspec)?;
+        let n = self.spaces.num_spaces();
+        let iop = AddrSpace::iop(self.next_index(n)?);
+        self.spaces.insert_space(iop)?;
+        let n = self.spaces.num_spaces();
+        let join = AddrSpace::join(self.next_index(n)?, self.big_endian);
+        self.spaces.insert_space(join)?;
+
+        // parseProcessorConfig: <data_space>
+        let data_space = program.default_data_space()?;
+        self.spaces.set_default_data_space(data_space)?;
+
+        // parseCompilerConfig
+        let cspec = program.compiler_spec()?;
+        let decoder = PackedDecode::new(self.spaces.marshal_factory(), cspec);
+        self.decode_compiler_spec(&decoder)?;
+
+        // Translate::setDefaultFloatFormats and TypeFactory::setupSizes (pointer size)
+        let data = self.spaces.default_data_space().ok_or_else(|| CoreError::low("No default data space"))?;
+        self.pointer_size = self.spaces.space(data).addr_size();
+        Ok(())
+    }
+
+    fn next_index(&self, n: usize) -> CoreResult<SpaceId> {
+        if n > SpaceId::MAX_INDEX as usize {
+            return Err(CoreError::low("Too many address spaces"));
+        }
+        Ok(SpaceId(n as u8))
+    }
+
+    /// `GhidraTranslate::decode`: the `<sleigh>` element.
+    fn decode_translator(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let elem = decoder.open_element_with_id(ELEM_SLEIGH)?;
+        self.big_endian = decoder.read_bool_with_id(ATTRIB_BIGENDIAN)?;
+        let uniq = decoder.read_unsigned_integer_with_id(ATTRIB_UNIQBASE)?;
+        if uniq >= UniqueLayout::Analysis.offset() {
+            return Err(CoreError::low(format!(
+                "The unique space base 0x{uniq:x} reaches the range reserved for decompiler analysis (0x{:x})",
+                UniqueLayout::Analysis.offset()
+            )));
+        }
+        self.unique_base = uniq;
+        self.spaces.decode_spaces(decoder)?;
+        while decoder.peek_element()? == ELEM_TRUNCATE_SPACE.id {
+            let tag = TruncationTag::decode(decoder)?;
+            self.spaces.truncate_space(&tag)?;
+        }
+        decoder.close_element(elem)?;
+        Ok(())
+    }
+
+    /// `parseCompilerConfig`, for the elements this task owns.
+    fn decode_compiler_spec(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let program = self.program;
+        let elem = decoder.open_element_with_id(ELEM_COMPILER_SPEC)?;
+        loop {
+            let sub = decoder.peek_element()?;
+            if sub == 0 {
+                break;
+            }
+            if sub == ELEM_STACKPOINTER.id {
+                self.decode_stack_pointer(decoder)?;
+            } else if sub == ELEM_SPACEBASE.id {
+                self.decode_spacebase(decoder)?;
+            } else if sub == ELEM_READONLY.id {
+                let id = decoder.open_element()?;
+                while decoder.peek_element()? != 0 {
+                    let r = Range::decode(decoder, &self.spaces, program)?;
+                    self.readonly_ranges.insert_range(r.space, r.first, r.last);
+                }
+                decoder.close_element(id)?;
+            } else if sub == ELEM_GLOBAL.id {
+                // C++ keeps the ranges as `RangeProperties` until every space exists. Here the
+                // compiler specification arrives packed, where a range's space is a typed
+                // address-space attribute that `RangeProperties` (which reads the space as a
+                // string, as the XML form allows) cannot read, so the ranges are decoded at once.
+                // A range in the `stack` space created below is therefore not supported.
+                let id = decoder.open_element()?;
+                while decoder.peek_element()? != 0 {
+                    let r = Range::decode(decoder, &self.spaces, program)?;
+                    self.infer_ptr_spaces.push(r.space);
+                    self.global_ranges.insert_range(r.space, r.first, r.last);
+                }
+                decoder.close_element(id)?;
+            } else if sub == ELEM_NOHIGHPTR.id {
+                let id = decoder.open_element()?;
+                while decoder.peek_element()? != 0 {
+                    let r = Range::decode(decoder, &self.spaces, program)?;
+                    self.no_high_ptr.insert_range(r.space, r.first, r.last);
+                }
+                decoder.close_element(id)?;
+            } else if sub == ELEM_DEADCODEDELAY.id {
+                let id = decoder.open_element()?;
+                let spc = self.spaces.decode_space_ref_with_id(decoder, ATTRIB_SPACE)?;
+                let delay = decoder.read_signed_integer_with_id(ATTRIB_DELAY)?;
+                decoder.close_element(id)?;
+                if delay < 0 {
+                    return Err(CoreError::low("Bad <deadcodedelay> tag"));
+                }
+                self.spaces.set_deadcode_delay(spc, delay as i32);
+            } else if sub == ELEM_INFERPTRBOUNDS.id {
+                let id = decoder.open_element()?;
+                while decoder.peek_element()? != 0 {
+                    let r = Range::decode(decoder, &self.spaces, program)?;
+                    self.spaces.set_infer_ptr_bounds(&r);
+                }
+                decoder.close_element(id)?;
+            } else {
+                let id = decoder.open_element()?;
+                decoder.close_element_skipping(id)?;
+            }
+        }
+        decoder.close_element(elem)?;
+
+        Ok(())
+    }
+
+    /// `decodeStackPointer`: create the stack space and its base register.
+    fn decode_stack_pointer(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let elem = decoder.open_element_with_id(ELEM_STACKPOINTER)?;
+        let mut register_name = String::new();
+        let mut stack_growth = true; // default stack growth is in the negative direction
+        let mut reverse_justify = false;
+        let mut base_space: Option<SpaceId> = None;
+        loop {
+            let attrib = decoder.get_next_attribute_id()?;
+            if attrib == 0 {
+                break;
+            }
+            if attrib == ATTRIB_REVERSEJUSTIFY.id {
+                reverse_justify = decoder.read_bool()?;
+            } else if attrib == ATTRIB_GROWTH.id {
+                stack_growth = decoder.read_string()? == "negative";
+            } else if attrib == ATTRIB_SPACE.id {
+                base_space = Some(self.spaces.decode_space_ref(decoder)?);
+            } else if attrib == ATTRIB_REGISTER.id {
+                register_name = decoder.read_string()?;
+            }
+        }
+        let base_space = base_space
+            .ok_or_else(|| CoreError::low("stackpointer element missing \"space\" attribute"))?;
+        let point = self.register(&register_name)?;
+        decoder.close_element(elem)?;
+
+        // If creating a stackpointer to a truncated space, make sure to truncate the stackpointer
+        let base = self.spaces.space(base_space);
+        let trunc_size = if base.is_truncated() && point.size > base.addr_size() {
+            base.addr_size()
+        } else {
+            point.size
+        };
+        self.add_spacebase(base_space, "stack", point, trunc_size, reverse_justify, stack_growth, true)?;
+        Ok(())
+    }
+
+    /// `decodeSpacebase`: a new index register and the space associated with it.
+    fn decode_spacebase(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let elem = decoder.open_element_with_id(ELEM_SPACEBASE)?;
+        let name = decoder.read_string_with_id(ATTRIB_NAME)?;
+        let register_name = decoder.read_string_with_id(ATTRIB_REGISTER)?;
+        let base_space = self.spaces.decode_space_ref_with_id(decoder, ATTRIB_SPACE)?;
+        decoder.close_element(elem)?;
+        let point = self.register(&register_name)?;
+        self.add_spacebase(base_space, &name, point, point.size, false, false, false)?;
+        Ok(())
+    }
+
+    fn register(&self, name: &str) -> CoreResult<VarnodeData> {
+        self.program
+            .get_register(name)
+            .ok_or_else(|| CoreError::low(format!("No register named {name}")))
+    }
+
+    /// Create a new virtual space whose addresses are offsets from a base register
+    /// (`addSpacebase`).
+    ///
+    /// * `base_space` is the space underlying the new one
+    /// * `ptr_data` is the register acting as the pointer into it, `trunc_size` the (possibly
+    ///   truncated) number of its bytes that fit the space
+    /// * `is_formal` marks the *formal* stack space
+    ///
+    /// Only meant for initialisation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_spacebase(
+        &mut self,
+        base_space: SpaceId,
+        name: &str,
+        ptr_data: VarnodeData,
+        trunc_size: u32,
+        reverse_justified: bool,
+        stack_growth: bool,
+        is_formal: bool,
+    ) -> CoreResult<SpaceId> {
+        let index = self.next_index(self.spaces.num_spaces())?;
+        let delay = self.spaces.space(ptr_data.space).delay() + 1;
+        let spc = AddrSpace::space_base(
+            name,
+            index,
+            trunc_size,
+            self.spaces.space(base_space),
+            delay,
+            is_formal,
+            self.big_endian,
+        );
+        let id = self.spaces.insert_space(spc)?;
+        if reverse_justified {
+            self.spaces.set_reverse_justified(id);
+        }
+        self.spaces.add_spacebase_pointer(id, ptr_data, trunc_size, stack_growth)?;
+        Ok(id)
+    }
+
+    /// Determine the spaces in which constant pointers can be inferred
+    /// (`cacheAddrSpaceProperties`): the default code and data spaces and every space named by
+    /// a `<global>` range, minus register-like, spacebase, other and overlay spaces, the default
+    /// data space first. The `SegmentOp` part (marking near pointers) waits for D15.
+    fn cache_addr_space_properties(&mut self) {
+        let mut copy: Vec<SpaceId> = std::mem::take(&mut self.infer_ptr_spaces);
+        copy.extend(self.spaces.default_code_space());
+        copy.extend(self.spaces.default_data_space());
+        copy.sort();
+        copy.dedup();
+        for spc in copy {
+            let s = self.spaces.space(spc);
+            if s.delay() == 0 || s.space_type() == SpaceType::SpaceBase {
+                continue; // don't put in a register space or a spacebase space
+            }
+            if s.is_other_space() || s.is_overlay() {
+                continue;
+            }
+            self.infer_ptr_spaces.push(spc);
+        }
+        if let Some(def) = self.spaces.default_data_space() {
+            if let Some(pos) = self.infer_ptr_spaces.iter().position(|&s| s == def) {
+                if pos > 0 {
+                    self.infer_ptr_spaces.swap(0, pos);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Accessors
+    // ------------------------------------------------------------------------------------
+
+    /// The program this architecture was built from.
+    pub fn program(&self) -> &'a dyn DecompilerProgram {
+        self.program
+    }
+
+    /// The architecture identifier, always `ghidra` (`archid`).
+    pub fn arch_id(&self) -> &str {
+        &self.archid
+    }
+
+    /// The address spaces (`Architecture` is an `AddrSpaceManager` in C++).
+    pub fn spaces(&self) -> &AddrSpaceManager {
+        &self.spaces
+    }
+
+    /// The address spaces, mutably (join records are created while decompiling).
+    pub fn spaces_mut(&mut self) -> &mut AddrSpaceManager {
+        &mut self.spaces
+    }
+
+    /// `true` if the processor is big endian (`Translate::isBigEndian`).
+    pub fn is_big_endian(&self) -> bool {
+        self.big_endian
+    }
+
+    /// The first free offset of the unique space after SLEIGH's static temporaries
+    /// (`Translate::getUniqueBase`).
+    pub fn unique_base(&self) -> u64 {
+        self.unique_base
+    }
+
+    /// The absolute offset of a tagged region of the unique space (`getUniqueStart`).
+    pub fn unique_start(&self, layout: UniqueLayout) -> u64 {
+        if layout == UniqueLayout::Analysis {
+            layout.offset()
+        } else {
+            layout.offset() + self.unique_base
+        }
+    }
+
+    /// The default space for code (`getDefaultCodeSpace`).
+    pub fn default_code_space(&self) -> SpaceId {
+        self.spaces.default_code_space().expect("built with a default code space")
+    }
+
+    /// The default space for data (`getDefaultDataSpace`).
+    pub fn default_data_space(&self) -> SpaceId {
+        self.spaces.default_data_space().expect("built with a default data space")
+    }
+
+    /// The formal stack space created from the compiler specification's `<stackpointer>`
+    /// (`getStackSpace`), if it has one.
+    pub fn stack_space(&self) -> Option<SpaceId> {
+        self.spaces.stack_space()
+    }
+
+    /// The number of bytes of a pointer to the default data space.
+    pub fn pointer_size(&self) -> u32 {
+        self.pointer_size
+    }
+
+    /// The spaces in which constant pointers can be inferred, the default data space first
+    /// (`inferPtrSpaces`).
+    pub fn infer_ptr_spaces(&self) -> &[SpaceId] {
+        &self.infer_ptr_spaces
+    }
+
+    /// The ranges named by `<global>` elements; D11 puts them in the global scope.
+    pub fn global_ranges(&self) -> &RangeList {
+        &self.global_ranges
+    }
+
+    /// The ranges known to be read-only (`<readonly>` and the load image).
+    pub fn readonly_ranges(&self) -> &RangeList {
+        &self.readonly_ranges
+    }
+
+    /// The ranges no pointer into which is ever seen (`<nohighptr>`).
+    pub fn no_high_ptr(&self) -> &RangeList {
+        &self.no_high_ptr
+    }
+
+    /// The floating-point formats (`Translate::getFloatFormat`).
+    pub fn float_formats(&self) -> &Arc<FloatFormatSet> {
+        &self.floats
+    }
+
+    /// The behavior object evaluating `opc` on constants (the `inst` table), if there is one.
+    pub fn behavior(&self, opc: OpCode) -> Option<&OpBehavior> {
+        self.inst.get(opc.ordinal()).and_then(Option::as_ref)
+    }
+
+    /// The tracked-register context database (`context`).
+    pub fn context(&self) -> &ContextGhidra<'a> {
+        &self.context
+    }
+
+    /// The load image (`loader`).
+    pub fn loader(&self) -> &ProgramLoadImage<'a> {
+        &self.loader
+    }
+
+    /// The p-code of the instruction at `addr` (`Translate::oneInstruction`'s source).
+    pub fn instruction_pcode(&self, addr: &Address) -> Result<InstrPcode, InstrPcodeError> {
+        self.program.instruction_pcode(addr)
+    }
+
+    /// `true` if `spc` is the stack space created from `<stackpointer>`.
+    pub fn is_stack_space(&self, spc: SpaceId) -> bool {
+        matches!(self.spaces.space(spc).kind(), SpaceKind::SpaceBase { .. })
+            && self.spaces.space(spc).is_formal_stack_space()
+    }
+}

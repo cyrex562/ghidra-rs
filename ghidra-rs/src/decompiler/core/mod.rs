@@ -23,6 +23,7 @@
 //! | [`ir`] | `varnode.hh/.cc`, `cover.hh/.cc` | the IR id scaffolding ([`ir::VarnodeId`], [`ir::OpId`], [`ir::BlockId`]), [`ir::Varnode`], [`ir::VarnodeBank`], [`ir::Cover`] |
 //! | [`load_image`] | `loadimage.hh/.cc` | [`LoadImage`], [`RawLoadImage`], [`DataUnavailError`] |
 //! | [`types`] | `type.hh/.cc` (core half) | [`TypeFactory`](types::TypeFactory), [`Datatype`](types::Datatype), [`TypeId`](types::TypeId), [`Metatype`](types::Metatype) |
+//! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
 //!
@@ -34,6 +35,7 @@
 //! space types.
 
 pub mod address;
+pub mod arch;
 pub mod crc32;
 pub mod error;
 pub mod float_format;
@@ -67,6 +69,7 @@ pub use crc32::{crc_update, CRC32_TAB};
 pub use float_format::{FloatClass, FloatFormat, FloatFormatSet};
 pub use global_context::{
     ContextBitRange, ContextCache, ContextDatabase, ContextInternal, TrackedContext, TrackedSet,
+    tracked_value_in,
 };
 pub use load_image::{
     section_flags, DataUnavailError, LoadImage, LoadImageFunc, LoadImageSection, RawLoadImage,

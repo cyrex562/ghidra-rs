@@ -374,35 +374,45 @@ pub trait ContextDatabase {
     /// If `mem` is tracked, the value at `point` is returned; if it lies inside a tracked
     /// region the value is trimmed to the contained bytes. An untracked region yields 0.
     fn tracked_value(&self, mgr: &AddrSpaceManager, mem: &VarnodeData, point: &Address) -> u64 {
-        let tset = self.tracked_set(point);
-        let endoff = mem.offset.wrapping_add(mem.size as u64).wrapping_sub(1);
-        for tcont in tset {
-            // tcont must contain -mem-
-            if tcont.loc.space != mem.space || tcont.loc.offset > mem.offset {
-                continue;
-            }
-            let tendoff = tcont
-                .loc
-                .offset
-                .wrapping_add(tcont.loc.size as u64)
-                .wrapping_sub(1);
-            if tendoff < endoff {
-                continue;
-            }
-            let mut res = tcont.val;
-            // With proper containment, trim the value based on endianness
-            if mgr.space(tcont.loc.space).is_big_endian() {
-                if endoff != tendoff {
-                    res = shift_right(res, 8 * tendoff.wrapping_sub(mem.offset));
-                }
-            } else if mem.offset != tcont.loc.offset {
-                res = shift_right(res, 8 * (mem.offset - tcont.loc.offset));
-            }
-            res &= calc_mask(mem.size as i32); // Final trim based on size
-            return res;
-        }
-        0
+        tracked_value_in(self.tracked_set(point), mgr, mem)
     }
+}
+
+/// The value of a tracked register within an already fetched [`TrackedSet`]
+/// (the body of `ContextDatabase::getTrackedValue`).
+///
+/// If `mem` lies inside a tracked region the value is trimmed to the contained bytes. A region
+/// that is not tracked yields 0. This is the part of [`ContextDatabase::tracked_value`] that
+/// does not depend on where the set came from, so a context that cannot hand out a borrowed
+/// set (the program-backed `ContextGhidra`) can share it.
+pub fn tracked_value_in(tset: &TrackedSet, mgr: &AddrSpaceManager, mem: &VarnodeData) -> u64 {
+    let endoff = mem.offset.wrapping_add(mem.size as u64).wrapping_sub(1);
+    for tcont in tset {
+        // tcont must contain -mem-
+        if tcont.loc.space != mem.space || tcont.loc.offset > mem.offset {
+            continue;
+        }
+        let tendoff = tcont
+            .loc
+            .offset
+            .wrapping_add(tcont.loc.size as u64)
+            .wrapping_sub(1);
+        if tendoff < endoff {
+            continue;
+        }
+        let mut res = tcont.val;
+        // With proper containment, trim the value based on endianness
+        if mgr.space(tcont.loc.space).is_big_endian() {
+            if endoff != tendoff {
+                res = shift_right(res, 8 * tendoff.wrapping_sub(mem.offset));
+            }
+        } else if mem.offset != tcont.loc.offset {
+            res = shift_right(res, 8 * (mem.offset - tcont.loc.offset));
+        }
+        res &= calc_mask(mem.size as i32); // Final trim based on size
+        return res;
+    }
+    0
 }
 
 fn shift_right(val: u64, sa: u64) -> u64 {
