@@ -1,0 +1,234 @@
+//! Port of `ghidra.app.util.bin.format.dwarf.DWARFFunctionImporter`: iterates through all the
+//! aggregates in a [`DWARFProgram`] and creates Ghidra functions and variables.
+//!
+//! What it writes to the program: for each `DW_TAG_subprogram` with a body, the function (made if
+//! it was not found) named as the DWARF names it, with the signature (return type, parameter names
+//! and types, varargs, no-return) at the `IMPORTED` source, its stack parameters and its stack
+//! local variables; and a label for each `DW_TAG_label`.
+//!
+//! # Not ported
+//!
+//! * Global and static variables (`outputGlobal`, `DWARFVariable.readGlobalVariable`): creating
+//!   their labels and data.
+//! * The plate and end-of-line comments (`decorateFunctionWithDWARFInfo`, "alternate signature",
+//!   unresolved local variables, lexical block and inline function comments), the program tree
+//!   fragments the functions are moved into, external entry points, and storing each function's
+//!   definition as a data type (`createFuncSignatures`).
+//! * Namespaces: a function the DWARF puts in a namespace is imported into the global namespace
+//!   (see [`DWARFFunction`]).
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use crate::format::dwarf::die_aggregate::DIEAggregate;
+use crate::format::dwarf::dwarf_function::{CommitMode, DWARFFunction};
+use crate::format::dwarf::dwarf_program::DWARFProgram;
+use crate::format::dwarf::dwarf_tag::DWARFTag;
+use crate::format::dwarf::dwarf_variable::DWARFVariable;
+use crate::program::database::program_db::ProgramDB;
+use crate::program::model::symbol::{SourceType, SymbolTable};
+use crate::util::exception::CancelledException;
+use crate::util::msg::Msg;
+use crate::util::task::TaskMonitor;
+
+/// Creates Ghidra functions and variables from the aggregates of a DWARF program. See the module
+/// docs.
+pub struct DWARFFunctionImporter<'p> {
+    prog: Arc<DWARFProgram>,
+    current_program: &'p ProgramDB,
+    processed_offsets: HashSet<u64>,
+    functions_processed: HashSet<i64>,
+}
+
+impl<'p> DWARFFunctionImporter<'p> {
+    /// `DWARFFunctionImporter(DWARFProgram, TaskMonitor)`, over the Ghidra program the DWARF was
+    /// read from.
+    pub fn new(prog: Arc<DWARFProgram>, current_program: &'p ProgramDB) -> Self {
+        DWARFFunctionImporter {
+            prog,
+            current_program,
+            processed_offsets: HashSet::new(),
+            functions_processed: HashSet::new(),
+        }
+    }
+
+    fn should_process(&mut self, diea: &DIEAggregate<'_>) -> bool {
+        self.processed_offsets.insert(diea.get_offset())
+    }
+
+    /// `importFunctions()`: creates the functions and labels of all the aggregates.
+    ///
+    /// # Errors
+    /// [`CancelledException`] if the monitor is cancelled.
+    pub fn import_functions(&mut self, monitor: &dyn TaskMonitor) -> Result<(), CancelledException> {
+        let container = Arc::clone(self.prog.get_die_container());
+        monitor.initialize(container.get_total_aggregate_count() as i64);
+        monitor.set_message("DWARF - Create Funcs & Symbols");
+        for diea in container.all_aggregates() {
+            monitor.increment_progress(1);
+            monitor.check_cancelled()?;
+            match diea.get_tag() {
+                Some(DWARFTag::DwTagGnuCallSite) | Some(DWARFTag::DwTagCallSite) => {
+                    if let Some(skipped) = DIEAggregate::create_skip_head(&diea) {
+                        self.process_subprogram(Some(skipped));
+                    }
+                }
+                Some(DWARFTag::DwTagSubprogram) => self.process_subprogram(Some(diea)),
+                Some(DWARFTag::DwTagVariable) => {
+                    // Global static variables are not imported (see the module docs); a static
+                    // variable scoped inside a function is a child of its subprogram DIE.
+                }
+                Some(DWARFTag::DwTagLabel) => self.process_label(&diea),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn mark_all_children_as_processed(&mut self, die: &crate::format::dwarf::debug_info_entry::DebugInfoEntry) {
+        for child in die.get_children() {
+            self.processed_offsets.insert(child.get_offset());
+            self.mark_all_children_as_processed(child);
+        }
+    }
+
+    fn process_subprogram(&mut self, diea: Option<DIEAggregate<'_>>) {
+        let Some(diea) = diea else { return };
+        if !self.should_process(&diea) {
+            return;
+        }
+        let prog = Arc::clone(&self.prog);
+        let program = self.current_program;
+
+        // read the dwarf function info (name, addr, params)
+        let dfunc = match DWARFFunction::read(&prog, diea.clone()) {
+            Ok(dfunc) => dfunc,
+            Err(error) => {
+                Msg::error("DWARFFunctionImporter", &format!("Failed to process subprog {}: {error}", diea.get_hex_offset()));
+                return;
+            }
+        };
+        let Some(mut dfunc) = dfunc else {
+            self.mark_all_children_as_processed(diea.get_head_fragment());
+            return;
+        };
+
+        if self.functions_processed.contains(&dfunc.address.offset()) {
+            self.mark_all_children_as_processed(dfunc.diea.get_head_fragment());
+            return;
+        }
+        self.functions_processed.insert(dfunc.address.offset());
+
+        // only process the children (lexical blocks, local vars, etc) if we are going to emit a
+        // new ghidra function, otherwise if 2 dwarf function defs point to same location, we
+        // will get multiple side-effect output from processFuncChildren
+        let diea_for_children = diea.clone();
+        self.process_func_children(&diea_for_children, &mut dfunc, 0);
+
+        if !dfunc.sync_with_existing_ghidra_function(&prog, program, true) {
+            // if false, the stub ghidra function could not be found or created
+            return;
+        }
+
+        dfunc.run_fixups(&prog, program);
+
+        let default_cc = prog.get_import_options().default_cc.clone();
+        if dfunc.calling_convention_name.is_none() && !default_cc.trim().is_empty() {
+            dfunc.calling_convention_name = Some(default_cc);
+        }
+
+        if dfunc.signature_commit_mode != CommitMode::Skip {
+            dfunc.update_function_signature(&prog, program);
+            prog.get_import_summary().increment_func_signatures_added();
+        } else {
+            let function_name = dfunc.name.get_name();
+            prog.log_warning_at(
+                program,
+                &dfunc.address,
+                &function_name,
+                "Failed to get DWARF function signature information, leaving undefined",
+            );
+        }
+
+        let local_vars: Vec<DWARFVariable> = dfunc.local_vars.clone();
+        for local_var in &local_vars {
+            if local_var.is_ram_storage() {
+                // a static variable scoped to the function: global variables are not imported
+                continue;
+            }
+            dfunc.commit_local_variable(&prog, program, local_var);
+        }
+        prog.get_import_summary().increment_funcs_added();
+    }
+
+    fn process_func_children(&mut self, diea: &DIEAggregate<'_>, dfunc: &mut DWARFFunction<'_>, offset_from_func_start: i64) {
+        // offsetFromFuncStart will be -1 if the containing block didn't have location info
+        let prog = Arc::clone(&self.prog);
+        let container = Arc::clone(prog.get_die_container());
+        for child_entry in diea.get_head_fragment().get_children() {
+            let child = container.get_aggregate_at(child_entry.get_offset());
+            let Some(child_diea) = child else { continue };
+            match child_diea.get_tag() {
+                Some(DWARFTag::DwTagVariable) => {
+                    if offset_from_func_start >= 0 {
+                        let local_var = DWARFVariable::read_local_variable(&prog, &child_diea, dfunc, offset_from_func_start);
+                        if !local_var.is_missing_storage()
+                            && (prog.get_import_options().import_local_variables || local_var.is_ram_storage())
+                        {
+                            // only retain the local var if option is turned on, or global/static variable
+                            dfunc.local_vars.push(local_var);
+                        }
+                    }
+                }
+                Some(DWARFTag::DwTagLexicalBlock) => self.process_lexical_block(&child_diea, dfunc),
+                Some(DWARFTag::DwTagLabel) => self.process_label(&child_diea),
+                Some(DWARFTag::DwTagInlinedSubroutine) => self.process_inlined_subroutine(&child_diea, dfunc),
+                Some(DWARFTag::DwTagGnuCallSite) | Some(DWARFTag::DwTagCallSite) => {
+                    let part_diea = DIEAggregate::create_skip_head(diea);
+                    self.process_subprogram(part_diea);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Processes the lexical block entries inside of a function, and recursively their children.
+    fn process_lexical_block(&mut self, diea: &DIEAggregate<'_>, dfunc: &mut DWARFFunction<'_>) {
+        if !self.should_process(diea) {
+            return;
+        }
+        let block_start = match DWARFFunction::get_func_body_ranges(diea) {
+            Ok(ranges) if !ranges.is_empty() => Some(self.prog.get_code_address(ranges.get_first_address() as i64)),
+            _ => None,
+        };
+        let offset = block_start.map_or(-1, |start| start.offset() - dfunc.address.offset());
+        self.process_func_children(diea, dfunc, offset);
+    }
+
+    fn process_inlined_subroutine(&mut self, diea: &DIEAggregate<'_>, dfunc: &mut DWARFFunction<'_>) {
+        if !self.should_process(diea) {
+            return;
+        }
+        if let Ok(Some((min, _max))) = DWARFFunction::get_func_body(&self.prog, diea, true) {
+            self.process_func_children(diea, dfunc, min.offset() - dfunc.address.offset());
+        }
+    }
+
+    fn process_label(&mut self, diea: &DIEAggregate<'_>) {
+        if !self.should_process(diea) {
+            return;
+        }
+        let name = self.prog.get_entry_name(diea);
+        let label_pc = diea.get_pc_range();
+        let Some(name) = name else { return };
+        if label_pc.is_empty() || label_pc.from() == 0 {
+            return;
+        }
+        let address = self.prog.get_code_address(label_pc.from() as i64);
+        let symbols = self.current_program.get_symbol_table();
+        let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+        if let Err(error) = symbols.create_label(&address, &name, SourceType::Imported) {
+            Msg::error("DWARFFunctionImporter", &format!("Problem creating label at {address} with name {name}: {error}"));
+        }
+    }
+}

@@ -1,5 +1,5 @@
 /// The different types of operands that a DWARF expression opcode can take.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DWARFExpressionOperandType {
     /// Unsigned LEB128 (variable length).
     ULeb128,

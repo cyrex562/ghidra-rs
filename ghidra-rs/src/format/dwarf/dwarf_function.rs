@@ -1,0 +1,646 @@
+//! Port of `ghidra.app.util.bin.format.dwarf.DWARFFunction`: a function that was read from DWARF
+//! information, and the code that writes it to the program.
+//!
+//! # Rust shape
+//!
+//! * Java's `DWARFFunction` holds its program and the Ghidra `Function`; here the functions that
+//!   need them take the [`DWARFProgram`] and the [`ProgramDB`] as arguments, and the Ghidra
+//!   function is its [`FunctionId`].
+//! * The function store holds a function's signature as formal parameter types and names
+//!   ([`StoredSignature`]) and its stack frame as stack variables, with no variable storage and
+//!   no register variables. [`DWARFFunction::update_function_signature`] therefore stores the
+//!   return type, the parameter names and types and the varargs flag, and puts a parameter that
+//!   is stored on the stack into the frame; a parameter's register storage and a local variable
+//!   that is not on the stack are not kept. The commit mode only decides whether the stack
+//!   parameters are placed.
+//! * A function inside a namespace (a C++ method, a Zig or Rust module function) has no namespace
+//!   to be in -- the symbol table has none to create -- so [`DWARFFunction::sync_with_existing_ghidra_function`]
+//!   gives it the DWARF name (the last component, as `Function.getName()` answers it) in the global
+//!   namespace.
+//!
+//! # Not ported
+//!
+//! `asFunctionDefinition`/`getParameterDefinitions`/`getParameters` (Java's `FunctionDefinition`,
+//! `Parameter` objects, used for the "alternate signature" comments and for storing the
+//! function's definition as a data type), and the plate comments and program tree fragments the
+//! function importer adds.
+
+use std::io;
+use std::sync::Arc;
+
+use crate::app::cmd::function::create_function_cmd::function_at;
+use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
+use crate::format::dwarf::die_aggregate::DIEAggregate;
+use crate::format::dwarf::dwarf_location::DWARFLocation;
+use crate::format::dwarf::dwarf_name::DWARFName;
+use crate::format::dwarf::dwarf_program::DWARFProgram;
+use crate::format::dwarf::dwarf_range::DWARFRange;
+use crate::format::dwarf::dwarf_range_list::DWARFRangeList;
+use crate::format::dwarf::dwarf_source_info::DWARFSourceInfo;
+use crate::format::dwarf::dwarf_tag::DWARFTag;
+use crate::format::dwarf::dwarf_variable::DWARFVariable;
+use crate::format::dwarf::expression::dwarf_expression::DWARFExpression;
+use crate::format::dwarf::expression::dwarf_expression_evaluator::DWARFExpressionEvaluator;
+use crate::format::dwarf::funcfixup;
+use crate::format::dwarf::name_deduper::NameDeduper;
+use crate::program::database::function::function_frame::{FrameDataType, StackVariable, StackVariableKind};
+use crate::program::database::function::{FunctionId, StoredSignature};
+use crate::program::database::program_db::ProgramDB;
+use crate::program::model::address::{Address, AddressSet};
+use crate::program::model::data::function_definition_value::ParameterValue;
+use crate::program::model::symbol::{SourceType, SymbolTable};
+use crate::util::msg::Msg;
+
+/// `DWARFFunction.CommitMode`: how much of the function's signature to write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitMode {
+    /// Don't write the signature.
+    Skip,
+    /// Write the formal parameters: names and types.
+    Formal,
+    /// Write the formal parameters and their storage.
+    Storage,
+    /// Write only the calling convention.
+    NoParams,
+}
+
+impl std::fmt::Display for CommitMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            CommitMode::Skip => "SKIP",
+            CommitMode::Formal => "FORMAL",
+            CommitMode::Storage => "STORAGE",
+            CommitMode::NoParams => "NO_PARAMS",
+        })
+    }
+}
+
+/// A function read from DWARF information. See the module docs.
+pub struct DWARFFunction<'a> {
+    /// The aggregate of the `DW_TAG_subprogram` the function was read from.
+    pub diea: DIEAggregate<'a>,
+    /// The function's naming information.
+    pub name: Arc<DWARFName>,
+    dwarf_body: DWARFRangeList,
+    /// The function's entry address.
+    pub address: Address,
+    /// The Ghidra function, once there is one ([`Self::sync_with_existing_ghidra_function`]).
+    pub function: Option<FunctionId>,
+    /// The location of the frame base at function entry, with its value resolved.
+    pub func_entry_frame_base_loc: Option<DWARFLocation>,
+    /// The calling convention's name, if the DWARF or a fixup gives one.
+    pub calling_convention_name: Option<String>,
+    /// The return value.
+    pub retval: DWARFVariable,
+    /// The parameters, in order.
+    pub params: Vec<DWARFVariable>,
+    /// Whether the function takes a variable number of arguments.
+    pub var_arg: bool,
+    /// The local variables.
+    pub local_vars: Vec<DWARFVariable>,
+    /// Whether local variables had errors (they are not added to the list if problematic).
+    pub local_var_errors: bool,
+    /// How much of the signature to write.
+    pub signature_commit_mode: CommitMode,
+    /// Whether the function does not return.
+    pub no_return: bool,
+    /// Where the function was declared in the source.
+    pub source_info: Option<DWARFSourceInfo>,
+    /// Whether the function is declared `external`.
+    pub is_external: bool,
+}
+
+impl<'a> DWARFFunction<'a> {
+    /// `DWARFFunction.read(DIEAggregate)`: creates a function from the information in the
+    /// `DW_TAG_subprogram` aggregate; `None` for invalid DWARF information (a declaration with no
+    /// definition, or a function with no body).
+    ///
+    /// # Errors
+    /// An error reading the aggregate's attributes.
+    pub fn read(prog: &DWARFProgram, diea: DIEAggregate<'a>) -> io::Result<Option<DWARFFunction<'a>>> {
+        if diea.is_dangling_declaration() {
+            return Ok(None);
+        }
+        let body_ranges = Self::get_func_body_ranges(&diea)?;
+        if body_ranges.is_empty() {
+            return Ok(None);
+        }
+
+        let dwarf_dtm = prog.get_dwarf_dtm();
+        let name = prog.get_name(&diea);
+        let address = prog.get_code_address(body_ranges.get_first_address() as i64);
+        let retval = DWARFVariable::from_data_type(
+            Arc::clone(&name),
+            dwarf_dtm.get_data_type_for_variable(prog, diea.get_type_ref().as_ref()),
+        );
+        let mut dfunc = DWARFFunction {
+            name: Arc::clone(&name),
+            dwarf_body: body_ranges,
+            address,
+            function: None,
+            func_entry_frame_base_loc: None,
+            calling_convention_name: None,
+            retval,
+            params: Vec::new(),
+            var_arg: false,
+            local_vars: Vec::new(),
+            local_var_errors: false,
+            signature_commit_mode: CommitMode::Storage,
+            no_return: diea.get_bool(DWARFAttributeId::DwAtNoreturn, false),
+            source_info: DWARFSourceInfo::create(&diea),
+            // Check if the function is an external function
+            is_external: diea.get_bool(DWARFAttributeId::DwAtExternal, false),
+            diea,
+        };
+
+        // Retrieve the frame base if it exists
+        let frame_base_locs = dfunc.diea.get_location_list(DWARFAttributeId::DwAtFrameBase)?;
+        if !frame_base_locs.is_empty() {
+            // get the framebase register, find where the frame is finally setup.
+            if let Some(frame_loc) = frame_base_locs.get_location_containing(dfunc.get_entry_pc()).cloned() {
+                let cu = dfunc.diea.get_head_fragment().get_compilation_unit_arc();
+                let mut frame_loc = frame_loc;
+                let mut evaluator = DWARFExpressionEvaluator::new(Arc::clone(&cu));
+                if prog.get_import_options().use_static_stack_frame_register_value {
+                    if let Some(mappings) = prog.get_register_mappings() {
+                        let reader = evaluator.with_static_stack_register_values(None, Some(mappings.stack_frame_register_offset()));
+                        evaluator.set_val_reader(reader);
+                    }
+                }
+                let evaluated = DWARFExpression::read(frame_loc.get_expr(), cu.as_ref())
+                    .and_then(|expr| evaluator.evaluate(expr))
+                    .and_then(|()| evaluator.pop_varnode());
+                match evaluated {
+                    Ok(frame_base) => {
+                        frame_loc.set_resolved_value(Some(frame_base));
+                        dfunc.func_entry_frame_base_loc = Some(frame_loc);
+                    }
+                    // ignore, any location expressions that use DW_OP_fbreg will fail
+                    Err(e) => prog.get_import_summary().add_problematic_dwarf_expression(e.get_expression()),
+                }
+            }
+        }
+
+        let mut params = Vec::new();
+        for (param_ordinal, param_diea) in dfunc.diea.get_function_param_list().into_iter().enumerate() {
+            params.push(DWARFVariable::read_parameter(prog, &param_diea, &dfunc, param_ordinal));
+        }
+        dfunc.params = params;
+        dfunc.var_arg = !dfunc.diea.get_children(DWARFTag::DwTagUnspecifiedParameters).is_empty();
+        Ok(Some(dfunc))
+    }
+
+    /// `getFuncBody(DIEAggregate, boolean)`: the function's body as one address range; with
+    /// `flatten_disjoint` the span of all its ranges, otherwise its first. `None` for no body.
+    ///
+    /// # Errors
+    /// An error reading the aggregate's range list.
+    pub fn get_func_body(
+        prog: &DWARFProgram,
+        diea: &DIEAggregate<'_>,
+        flatten_disjoint: bool,
+    ) -> io::Result<Option<(Address, Address)>> {
+        let body_range_list = Self::get_func_body_ranges(diea)?;
+        if body_range_list.is_empty() {
+            return Ok(None);
+        }
+        let body_range = if flatten_disjoint {
+            body_range_list.get_flattened_range()
+        } else {
+            body_range_list.get_first().copied()
+        };
+        Ok(body_range.map(|range| prog.get_address_range(&range)))
+    }
+
+    /// `getFuncBodyRanges(DIEAggregate)`: the ranges the aggregate covers, from its `low_pc` and
+    /// `high_pc`, or its `DW_AT_ranges`; empty if it has neither.
+    ///
+    /// # Errors
+    /// An error reading the range list.
+    pub fn get_func_body_ranges(diea: &DIEAggregate<'_>) -> io::Result<DWARFRangeList> {
+        let body: DWARFRange = diea.get_pc_range();
+        if !body.is_empty() {
+            return Ok(DWARFRangeList::from_range(body));
+        }
+        if diea.has_attribute(DWARFAttributeId::DwAtRanges) {
+            return diea.get_range_list(DWARFAttributeId::DwAtRanges);
+        }
+        Ok(DWARFRangeList::empty())
+    }
+
+    /// `getDescriptiveName()`.
+    pub fn get_descriptive_name(&self) -> String {
+        format!("{}@{}", self.name.get_name(), self.address)
+    }
+
+    /// `getRangeList()`: the ranges of the function's body.
+    pub fn get_range_list(&self) -> &DWARFRangeList {
+        &self.dwarf_body
+    }
+
+    /// `getCallingConventionName()`.
+    pub fn get_calling_convention_name(&self) -> Option<&str> {
+        self.calling_convention_name.as_deref()
+    }
+
+    /// `getBody()`: the function's body as a set of addresses.
+    pub fn get_body(&self, prog: &DWARFProgram) -> AddressSet {
+        let mut result = AddressSet::new();
+        for drange in self.dwarf_body.ranges() {
+            if drange.is_empty() {
+                continue;
+            }
+            let start = prog.get_code_address(drange.from() as i64);
+            let end = prog.get_code_address(drange.to() as i64 - 1);
+            result.add_range(&start, &end);
+        }
+        result
+    }
+
+    /// `getEntryPc()`: the function's first DWARF address.
+    pub fn get_entry_pc(&self) -> u64 {
+        self.dwarf_body.get_first_address()
+    }
+
+    /// `getLocalVarByOffset(long)`: the local variable that starts at the stack offset.
+    pub fn get_local_var_by_offset(&self, offset: i64) -> Option<&DWARFVariable> {
+        self.local_vars.iter().find(|v| v.is_stack_storage() && v.get_stack_offset() == offset)
+    }
+
+    /// `isInLocalVarStorageArea(long)`: whether the stack offset is within the function's local
+    /// variable area.
+    pub fn is_in_local_var_storage_area(&self, prog: &DWARFProgram, offset: i64) -> bool {
+        let params_have_positive_offset = prog.stack_grows_negative();
+        (params_have_positive_offset && offset < 0) || (!params_have_positive_offset && offset >= 0)
+    }
+
+    /// `hasConflictWithParamStorage(DWARFVariable)`: whether the variable's storage overlaps a
+    /// parameter's (a variable that becomes valid after entry cannot conflict).
+    pub fn has_conflict_with_param_storage(&self, dvar: &DWARFVariable) -> bool {
+        if dvar.lexical_offset != 0 {
+            return false;
+        }
+        let Some(range) = stack_range_of(dvar) else { return false };
+        self.params.iter().filter_map(stack_range_of).any(|param_range| ranges_intersect(range, param_range))
+    }
+
+    /// `getAllParamNames()`: the names of the parameters that have one.
+    pub fn get_all_param_names(&self) -> Vec<String> {
+        self.params.iter().filter(|v| !v.name.is_anon()).map(|v| v.name.get_name()).collect()
+    }
+
+    /// `getAllLocalVariableNames()`: the names of the local variables that have one.
+    pub fn get_all_local_variable_names(&self) -> Vec<String> {
+        self.local_vars.iter().filter(|v| !v.name.is_anon()).map(|v| v.name.get_name()).collect()
+    }
+
+    /// `getExistingLocalVariableNames()`: the names of the Ghidra function's local variables with
+    /// a defined data type.
+    pub fn get_existing_local_variable_names(&self, program: &ProgramDB) -> Vec<String> {
+        let Some(id) = self.function else { return Vec::new() };
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+        let Some(frame) = functions.stack_frame(id) else { return Vec::new() };
+        let geometry = program.frame_geometry(functions.calling_convention_of(id));
+        frame
+            .locals()
+            .filter(|v| !v.is_undefined())
+            .map(|v| frame.variable_name(v, &geometry))
+            .collect()
+    }
+
+    /// `getNonParamSymbolNames()`: the names of the symbols of the function that are not
+    /// parameters. (The store keeps no function scoped symbols, so this is the function's own
+    /// names.)
+    pub fn get_non_param_symbol_names(&self, program: &ProgramDB) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        let symbols = program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        if let Ok(at_entry) = symbols.get_symbols(&self.address) {
+            names.extend(at_entry.iter().map(|s| s.get_name().to_string()));
+        }
+        names
+    }
+
+    /// `syncWithExistingGhidraFunction(boolean)`: finds the Ghidra function at the entry address
+    /// and gives it this function's name, or creates it (a one byte function) when
+    /// `create_if_missing`. False if the function could not be found or created.
+    pub fn sync_with_existing_ghidra_function(
+        &mut self,
+        prog: &DWARFProgram,
+        program: &ProgramDB,
+        create_if_missing: bool,
+    ) -> bool {
+        if !prog.is_executable_address(&self.address) {
+            // NOTE: if func's DIE specifies a lowpc == 0, the calculated address will be the
+            // program's imagebase. This typically can only be valid in .o files. If this binary
+            // is not a .o, and doesn't have executable segment at '0', then the addr = 0 is
+            // probably just bad data that the toolchain put into the dwarf info.
+            return false;
+        }
+        let existing = function_at(program, &self.address);
+        if let Some(function) = &existing {
+            if function.is_no_return() && !self.no_return {
+                // preserve the noReturn flag if set by earlier analyzer
+                self.no_return = true;
+            }
+        }
+        if !create_if_missing && existing.is_none() {
+            return false;
+        }
+
+        let name = self.name.get_name();
+        let id = match existing {
+            Some(function) => function.id(),
+            None => {
+                let loaded = program.get_memory().read().unwrap_or_else(|p| p.into_inner()).contains(&self.address);
+                if !loaded {
+                    Msg::warn(
+                        "DWARFFunction",
+                        &format!("DWARF: unable to create function not contained within loaded memory: {name}@{}", self.address),
+                    );
+                    return false;
+                }
+                if program.defined_data_at(&self.address).is_some() {
+                    prog.log_warning_at(
+                        program,
+                        &self.address,
+                        &name,
+                        &format!("DWARF: unable to create function at location that is marked as data: {name}"),
+                    );
+                    return false;
+                }
+                // create 1-byte function if one does not exist
+                let body = AddressSet::from_address(self.address.clone());
+                match program.create_function(&name, &self.address, &body, SourceType::Imported) {
+                    Ok(id) => id,
+                    Err(e) => {
+                        Msg::error("DWARFFunction", &format!("Failed to create function {name}: {e}"));
+                        return false;
+                    }
+                }
+            }
+        };
+        self.function = Some(id);
+        self.give_function_its_name(program, id, &name);
+        true
+    }
+
+    /// The function takes the DWARF name: Java creates a label of that name (or finds the one
+    /// that is there) and makes it the primary symbol, which is the function's name, and the
+    /// label that was primary stays as another label. The store names a function by its function
+    /// symbol, so the function symbol and the label take each other's names (a name that was
+    /// the function's default one is not kept as a label).
+    fn give_function_its_name(&self, program: &ProgramDB, id: FunctionId, name: &str) {
+        use crate::app::cmd::function::create_function_cmd::function_name;
+        const TEMPORARY_NAME: &str = "__dwarf_function_rename_in_progress";
+        let Some(current) = function_name(program, id) else { return };
+        if current == name {
+            return;
+        }
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+        let Some(function_symbol_id) = functions.function(id).and_then(|f| f.symbol_id()) else { return };
+        let symbols = program.get_symbol_table();
+        let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+        let function_symbol = symbols.get_symbol(function_symbol_id).ok().flatten();
+        let function_source = function_symbol.as_ref().map_or(SourceType::Default, |s| s.get_source());
+        let existing_label = symbols
+            .get_symbols(&self.address)
+            .unwrap_or_default()
+            .into_iter()
+            .find(|s| s.get_id() != function_symbol_id && s.get_name() == name);
+        let warn = |what: &str, e: &dyn std::fmt::Debug| {
+            Msg::warn("DWARFFunction", &format!("Failed to {what} at {} {name}: {e:?}", self.address));
+        };
+        match existing_label {
+            Some(label) => {
+                // swap the names of the function symbol and the label
+                let label_source = label.get_source();
+                let swapped = symbols
+                    .set_symbol_name(function_symbol_id, TEMPORARY_NAME, SourceType::Imported)
+                    .and_then(|()| symbols.set_symbol_name(label.get_id(), &current, function_source))
+                    .and_then(|()| symbols.set_symbol_name(function_symbol_id, name, label_source));
+                if let Err(e) = swapped {
+                    warn("name function", &e);
+                }
+            }
+            None => {
+                if let Err(e) = functions.rename_function(id, name, SourceType::Imported, &mut symbols) {
+                    warn("name function", &e);
+                    return;
+                }
+                if function_source != SourceType::Default {
+                    if let Err(e) = symbols.create_label(&self.address, &current, function_source) {
+                        warn("keep the old name of function", &e);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `runFixups()`: runs the function fixups (see [`funcfixup`]); a fixup that gives up makes
+    /// the signature commit mode `Skip`.
+    pub fn run_fixups(&mut self, prog: &DWARFProgram, program: &ProgramDB) {
+        funcfixup::run_fixups(self, prog, program);
+    }
+
+    /// `updateFunctionSignature()`: writes the signature to the Ghidra function.
+    pub fn update_function_signature(&self, prog: &DWARFProgram, program: &ProgramDB) {
+        let Some(id) = self.function else { return };
+        {
+            let functions = program.get_function_store();
+            let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+            if self.signature_commit_mode != CommitMode::NoParams {
+                let parameters: Vec<ParameterValue> = self
+                    .params
+                    .iter()
+                    .enumerate()
+                    .map(|(i, dvar)| ParameterValue {
+                        // try to allow ghidra to autoname param instead of using our autogenerated version
+                        name: if dvar.name.is_anon() { format!("param_{}", i + 1) } else { dvar.name.get_name() },
+                        data_type: dvar.data_type.data_type.clone(),
+                        comment: None,
+                    })
+                    .collect();
+                if let Some(convention) = &self.calling_convention_name {
+                    functions.set_calling_convention(id, Some(convention.as_str()));
+                }
+                functions.set_signature(
+                    id,
+                    StoredSignature {
+                        return_type: self.retval.data_type.data_type.clone(),
+                        parameters,
+                        has_var_args: self.var_arg,
+                    },
+                    SourceType::Imported,
+                );
+            } else {
+                // omit setting the signature source to allow other analyzers to provide param info
+                functions.set_calling_convention(id, self.calling_convention_name.as_deref());
+            }
+            functions.set_no_return(id, self.no_return);
+        }
+        if self.signature_commit_mode != CommitMode::NoParams {
+            self.place_stack_parameters(prog, program, id);
+        }
+    }
+
+    /// The parameters that are stored on the stack take their place in the function's frame, as
+    /// stack parameters (a parameter whose storage was cleared, or is a register, has none).
+    fn place_stack_parameters(&self, prog: &DWARFProgram, program: &ProgramDB, id: FunctionId) {
+        let mut stack_params = Vec::new();
+        for dvar in &self.params {
+            if !dvar.is_stack_storage() || self.is_in_local_var_storage_area(prog, dvar.get_stack_offset()) {
+                continue;
+            }
+            let length = dvar.get_stack_length().unwrap_or(dvar.data_type.length).max(1);
+            let mut variable = StackVariable::new(
+                StackVariableKind::Parameter,
+                dvar.get_stack_offset() as i32,
+                length,
+                FrameDataType::Defined(dvar.data_type.display_name()),
+                SourceType::Imported,
+            );
+            if !dvar.name.is_anon() {
+                variable.set_name(Some(dvar.name.get_name()), SourceType::Imported);
+            }
+            stack_params.push(variable);
+        }
+        if stack_params.is_empty() {
+            return;
+        }
+        let functions = program.get_function_store();
+        let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+        if let Some(frame) = functions.frame_mut(id) {
+            frame.replace_parameters(stack_params);
+        }
+    }
+
+    /// `commitLocalVariable(DWARFVariable)`: adds the local variable to the Ghidra function's
+    /// frame, if it is stored on the stack and does not conflict with a parameter or with a
+    /// variable that has a defined type; an existing variable that has only an undefined type is
+    /// replaced.
+    pub fn commit_local_variable(&self, prog: &DWARFProgram, program: &ProgramDB, dvar: &DWARFVariable) {
+        let Some(id) = self.function else { return };
+        let Some((offset, length)) = stack_range_of(dvar) else {
+            // a variable that is not on the stack has no place in the function's frame
+            return;
+        };
+        let decl_info = dvar.get_decl_info_string();
+        let function_name = crate::app::cmd::function::create_function_cmd::function_name(program, id).unwrap_or_default();
+        if self.has_conflict_with_param_storage(dvar) {
+            prog.log_warning_at(
+                program,
+                &self.address,
+                &function_name,
+                &format!("Local variable {decl_info}[stack[{offset}]] conflicts with parameter, skipped."),
+            );
+            return;
+        }
+
+        let mut name_deduper = NameDeduper::new();
+        name_deduper.add_reserved_names(self.get_all_local_variable_names());
+        name_deduper.add_used_names(self.get_all_param_names());
+        name_deduper.add_used_names(self.get_existing_local_variable_names(program));
+        let orig_name = dvar.name.get_name();
+        let new_name = name_deduper.get_unique_name(Some(&orig_name));
+        let name = new_name.unwrap_or(orig_name);
+
+        let functions = program.get_function_store();
+        let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+        let Some(frame) = functions.frame_mut(id) else { return };
+        // an existing variable with an undefined type is replaced; one with a defined type is
+        // kept, and the new variable skipped
+        let conflicting: Vec<i32> = frame
+            .variables()
+            .iter()
+            .filter(|v| {
+                let (existing_offset, existing_length) = (v.offset() as i64, v.length() as i64);
+                ranges_intersect((offset, length), (existing_offset, existing_length))
+            })
+            .map(|v| v.offset())
+            .collect();
+        for existing_offset in &conflicting {
+            let existing = frame.variables().iter().find(|v| v.offset() == *existing_offset);
+            if existing.is_some_and(|v| v.is_parameter() || !v.is_undefined()) {
+                drop(functions);
+                prog.log_warning_at(
+                    program,
+                    &self.address.add(dvar.lexical_offset).unwrap_or_else(|_| self.address.clone()),
+                    &function_name,
+                    &format!("Local omitted variable {decl_info}[stack[{offset}]] scope starts here"),
+                );
+                return;
+            }
+        }
+        for existing_offset in conflicting {
+            frame.remove_variable(existing_offset);
+        }
+        let mut variable = StackVariable::new(
+            StackVariableKind::Local,
+            offset as i32,
+            length as i32,
+            FrameDataType::Defined(dvar.data_type.display_name()),
+            SourceType::Imported,
+        );
+        variable.set_name(Some(name), SourceType::Imported);
+        if let Err(e) = frame.add_variable(variable) {
+            drop(functions);
+            prog.log_warning_at(
+                program,
+                &self.address,
+                &function_name,
+                &format!("Local omitted variable {decl_info}[stack[{offset}]] scope starts here: {e:?}"),
+            );
+        }
+    }
+}
+
+/// The stack range (offset, length) a variable is stored at, if it is a stack variable.
+fn stack_range_of(dvar: &DWARFVariable) -> Option<(i64, i64)> {
+    dvar.is_stack_storage()
+        .then(|| (dvar.get_stack_offset(), dvar.get_stack_length().unwrap_or(dvar.data_type.length) as i64))
+}
+
+fn ranges_intersect(a: (i64, i64), b: (i64, i64)) -> bool {
+    a.0 < b.0 + b.1 && b.0 < a.0 + a.1
+}
+
+impl std::fmt::Display for DWARFFunction<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "DWARFFunction [name={}, address={}, sourceInfo={:?}, retval={}, params={}, function={:?}, signatureCommitMode={}]",
+            self.name,
+            self.address,
+            self.source_info,
+            self.retval,
+            self.params.len(),
+            self.function,
+            self.signature_commit_mode
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stack_ranges_overlap_when_they_share_a_byte() {
+        assert!(ranges_intersect((-12, 4), (-10, 4)));
+        assert!(ranges_intersect((-12, 4), (-12, 4)));
+        assert!(!ranges_intersect((-12, 4), (-8, 4)));
+        assert!(!ranges_intersect((-8, 4), (-12, 4)));
+        assert!(ranges_intersect((-16, 8), (-9, 1)));
+    }
+
+    #[test]
+    fn commit_modes_print_as_their_java_names() {
+        assert_eq!(CommitMode::Skip.to_string(), "SKIP");
+        assert_eq!(CommitMode::Formal.to_string(), "FORMAL");
+        assert_eq!(CommitMode::Storage.to_string(), "STORAGE");
+        assert_eq!(CommitMode::NoParams.to_string(), "NO_PARAMS");
+    }
+}

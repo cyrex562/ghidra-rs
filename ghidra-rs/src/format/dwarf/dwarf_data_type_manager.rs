@@ -1,0 +1,604 @@
+//! Port of `ghidra.app.util.bin.format.dwarf.DWARFDataTypeManager`: the mappings between DWARF
+//! DIEs and data types, and the base data types DWARF names (`int`, `long unsigned int`, ...) map
+//! to.
+//!
+//! # Rust shape
+//!
+//! A [`DWARFType`] stands for the Ghidra `DataType` a DIE converts to: the type as a
+//! [`SignatureDataType`] -- the value a function's signature holds for a parameter or return type
+//! -- and its length in bytes. The program's data type manager does not hold composite types, so
+//! this manager keeps no `DataType` objects of its own: it caches the [`DWARFType`] of each DIE
+//! by offset, and the base types by name.
+//!
+//! Java's `DWARFDataTypeManager` borrows the program's data organization for the sizes of
+//! `int`, `long`, `float`, ...: here they are read once, when the program's DWARF data is set up,
+//! into [`DataSizes`].
+//!
+//! # Not ported
+//!
+//! * `importAllDataTypes` and the committing of types to the program's data type manager
+//!   (`doGetDataType`'s `resolve`, the source info and category bookkeeping): there is no data
+//!   type manager here to commit to.
+//! * `getUnspecifiedArrayType` (a structure) and `getOffsetType`.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use crate::format::dwarf::die_aggregate::DIEAggregate;
+use crate::format::dwarf::dwarf_encoding::DWARFEncoding;
+use crate::format::dwarf::dwarf_program::DWARFProgram;
+use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
+use crate::program::model::data::function_definition_value::{NamedTypeKind, SignatureDataType};
+
+const BASETYPE_MANGLE_PREFIX: &str = "__MANGLE__";
+
+/// The data type a DWARF DIE converts to. See the module docs.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DWARFType {
+    /// The type, as a function signature holds it.
+    pub data_type: SignatureDataType,
+    /// The type's length in bytes (`DataType.getLength()`): 0 for `void`.
+    pub length: i32,
+}
+
+impl DWARFType {
+    /// A type of the given length.
+    pub fn new(data_type: SignatureDataType, length: i32) -> Self {
+        DWARFType { data_type, length }
+    }
+
+    /// The built-in type of that name and length.
+    pub fn built_in(name: &str, length: i32) -> Self {
+        DWARFType::new(SignatureDataType::BuiltIn(name.to_string()), length)
+    }
+
+    /// `void`.
+    pub fn void() -> Self {
+        DWARFType::built_in("void", 0)
+    }
+
+    /// `DWARFUtil.isVoid(DataType)`.
+    pub fn is_void(&self) -> bool {
+        self.data_type.is_void()
+    }
+
+    /// `DWARFUtil.isZeroByteDataType(DataType)`: `void`, or a type with no bytes (a zero length
+    /// type, or an array of them).
+    pub fn is_zero_byte(&self) -> bool {
+        self.is_void() || self.length <= 0
+    }
+
+    /// `DWARFUtil.isEmptyArray(DataType)`.
+    pub fn is_empty_array(&self) -> bool {
+        matches!(self.data_type, SignatureDataType::Array { count: 0, .. })
+    }
+
+    /// Whether this is a function definition (what a subroutine type is), which a variable of is
+    /// a pointer to.
+    pub fn is_function_definition(&self) -> bool {
+        matches!(&self.data_type, SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, .. })
+    }
+
+    /// `DataType.getDisplayName()`.
+    pub fn display_name(&self) -> String {
+        self.data_type.display_name()
+    }
+}
+
+/// The sizes the program's data organization gives the C types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DataSizes {
+    /// `getPointerSize()`.
+    pub pointer: i32,
+    /// `getCharSize()`.
+    pub char_size: i32,
+    /// `getWideCharSize()`.
+    pub wide_char: i32,
+    /// `getShortSize()`.
+    pub short: i32,
+    /// `getIntegerSize()`.
+    pub int: i32,
+    /// `getLongSize()`.
+    pub long: i32,
+    /// `getLongLongSize()`.
+    pub long_long: i32,
+    /// `getFloatSize()`.
+    pub float: i32,
+    /// `getDoubleSize()`.
+    pub double: i32,
+    /// `getLongDoubleSize()`.
+    pub long_double: i32,
+    /// `isSignedChar()`.
+    pub signed_char: bool,
+}
+
+impl DataSizes {
+    /// The sizes of a data organization.
+    pub fn of(organization: &DataOrganizationImpl) -> Self {
+        DataSizes {
+            pointer: organization.get_pointer_size(),
+            char_size: organization.get_char_size(),
+            wide_char: organization.get_wide_char_size(),
+            short: organization.get_short_size(),
+            int: organization.get_integer_size(),
+            long: organization.get_long_size(),
+            long_long: organization.get_long_long_size(),
+            float: organization.get_float_size(),
+            double: organization.get_double_size(),
+            long_double: organization.get_long_double_size(),
+            signed_char: organization.is_signed_char(),
+        }
+    }
+
+    /// The sizes used when a program has no compiler spec: those of a 32 bit ILP32 target, or
+    /// LP64 for 8 byte pointers.
+    pub fn defaults(pointer_size: i32) -> Self {
+        DataSizes {
+            pointer: pointer_size,
+            char_size: 1,
+            wide_char: 2,
+            short: 2,
+            int: 4,
+            long: if pointer_size == 8 { 8 } else { 4 },
+            long_long: 8,
+            float: 4,
+            double: 8,
+            long_double: 8,
+            signed_char: true,
+        }
+    }
+}
+
+/// The base type table entry: the type, and whether it is a signed (`Some(true)`) or unsigned
+/// integer, `None` for the types that are not `AbstractIntegerDataType`s.
+#[derive(Debug, Clone)]
+struct BaseType {
+    data_type: DWARFType,
+    signed: Option<bool>,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    offset_to_type: HashMap<u64, DWARFType>,
+    base_data_types: HashMap<String, BaseType>,
+}
+
+/// Manages mappings between DWARF DIEs and data types. See the module docs.
+pub struct DWARFDataTypeManager {
+    sizes: DataSizes,
+    big_endian: bool,
+    state: Mutex<State>,
+}
+
+/// `\D+(8|16|32|64|128)\D*`: the bit size embedded in a fixed-size type name such as `int64_t`.
+fn explicit_size_from_type_name(name: Option<&str>) -> Option<i32> {
+    let name = name?;
+    let chars: Vec<char> = name.chars().collect();
+    // \D+ : one or more non-digits first
+    let first_digit = chars.iter().position(|c| c.is_ascii_digit())?;
+    if first_digit == 0 {
+        return None;
+    }
+    let digits_end = chars[first_digit..]
+        .iter()
+        .position(|c| !c.is_ascii_digit())
+        .map_or(chars.len(), |i| first_digit + i);
+    // \D* : the rest must be free of digits
+    if chars[digits_end..].iter().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let size: String = chars[first_digit..digits_end].iter().collect();
+    match size.as_str() {
+        "8" | "16" | "32" | "64" | "128" => size.parse().ok(),
+        _ => None,
+    }
+}
+
+impl DWARFDataTypeManager {
+    /// `DWARFDataTypeManager(DWARFProgram, DataTypeManager)`: a manager over a program whose
+    /// compiler spec has the given data organization (if it has one).
+    pub fn new(organization: Option<&DataOrganizationImpl>, pointer_size: i32, big_endian: bool) -> Self {
+        let sizes = organization.map_or_else(|| DataSizes::defaults(pointer_size), DataSizes::of);
+        let manager = DWARFDataTypeManager { sizes, big_endian, state: Mutex::new(State::default()) };
+        manager.init_base_data_types();
+        manager
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The sizes of the C types in this program.
+    pub fn sizes(&self) -> &DataSizes {
+        &self.sizes
+    }
+
+    /// Whether the program is big endian.
+    pub fn is_big_endian(&self) -> bool {
+        self.big_endian
+    }
+
+    fn init_base_data_types(&self) {
+        let s = self.sizes;
+        let mut state = self.lock();
+        let mut put = |names: &[&str], builtin: &str, length: i32, signed: Option<bool>| {
+            for name in names {
+                state.base_data_types.insert(
+                    name.to_string(),
+                    BaseType { data_type: DWARFType::built_in(builtin, length), signed },
+                );
+            }
+        };
+        put(&["void"], "void", 0, None);
+        put(&["undefined1"], "undefined1", 1, None);
+        put(&["char", "signed char"], "char", s.char_size, Some(s.signed_char));
+        put(&["unsigned char"], "uchar", s.char_size, Some(false));
+        put(&["short", "short int", "signed short int"], "short", s.short, Some(true));
+        put(&["unsigned short int", "short unsigned int"], "ushort", s.short, Some(false));
+        put(&["int", "signed int"], "int", s.int, Some(true));
+        put(&["unsigned int"], "uint", s.int, Some(false));
+        put(&["long", "long int", "signed long int"], "long", s.long, Some(true));
+        put(&["unsigned long int", "long unsigned int"], "ulong", s.long, Some(false));
+        put(&["long long", "long long int", "signed long long int"], "longlong", s.long_long, Some(true));
+        put(&["unsigned long long int", "long long unsigned int"], "ulonglong", s.long_long, Some(false));
+        put(&["double"], "double", s.double, None);
+        put(&["long double"], "longdouble", s.long_double, None);
+        put(&["float"], "float", s.float, None);
+        put(&["bool"], "bool", 1, Some(false));
+        put(&["wchar_t"], "wchar_t", s.wide_char, None);
+        let nullptr = BaseType {
+            data_type: DWARFType::new(
+                SignatureDataType::Pointer { target: Some(Box::new(SignatureDataType::BuiltIn("void".into()))), length: s.pointer },
+                s.pointer,
+            ),
+            signed: None,
+        };
+        state.base_data_types.insert("nullptr".to_string(), nullptr.clone());
+        state.base_data_types.insert("decltype(nullptr)".to_string(), nullptr);
+    }
+
+    /// `getVoidType()`.
+    pub fn get_void_type(&self) -> DWARFType {
+        DWARFType::void()
+    }
+
+    /// `getPtrTo(DataType)` / `getPtrTo(DataType, int)`: a pointer to the type, of the given
+    /// length (`-1` or the program's pointer size for the default).
+    pub fn get_ptr_to(&self, target: &DWARFType, ptr_size: i32) -> DWARFType {
+        let length = if ptr_size <= 0 { self.sizes.pointer } else { ptr_size };
+        DWARFType::new(SignatureDataType::Pointer { target: Some(Box::new(target.data_type.clone())), length }, length)
+    }
+
+    /// `getBaseType(String)`: the base type with the name, `None` if there is none.
+    pub fn get_base_type_by_name(&self, name: &str) -> Option<DWARFType> {
+        self.lock().base_data_types.get(name).map(|b| b.data_type.clone())
+    }
+
+    fn is_encoding_compatible(requested_dwarf_encoding: i32, signed: Option<bool>) -> bool {
+        match requested_dwarf_encoding {
+            e if e == DWARFEncoding::Signed.value() as i32 => signed.is_none_or(|s| s),
+            e if e == DWARFEncoding::Unsigned.value() as i32 => signed.is_none_or(|s| !s),
+            _ => true,
+        }
+    }
+
+    fn signed_integer(&self, size: i32, fixed_size: bool) -> DWARFType {
+        if size < 1 {
+            return DWARFType::new(SignatureDataType::Default, 0);
+        }
+        if size == 16 {
+            return DWARFType::built_in("int16", 16);
+        }
+        if size > 8 {
+            return DWARFType::new(
+                SignatureDataType::Array { element: Box::new(SignatureDataType::BuiltIn("sbyte".into())), count: size },
+                size,
+            );
+        }
+        if !fixed_size {
+            let s = &self.sizes;
+            for (n, name) in [(s.int, "int"), (s.short, "short"), (s.long, "long"), (s.long_long, "longlong")] {
+                if size == n {
+                    return DWARFType::built_in(name, size);
+                }
+            }
+        }
+        DWARFType::built_in(["sbyte", "sword", "int3", "sdword", "int5", "int6", "int7", "sqword"][size as usize - 1], size)
+    }
+
+    fn unsigned_integer(&self, size: i32, fixed_size: bool) -> DWARFType {
+        if size < 1 {
+            return DWARFType::new(SignatureDataType::Default, 0);
+        }
+        if size == 16 {
+            return DWARFType::built_in("uint16", 16);
+        }
+        if size > 8 {
+            return DWARFType::built_in(&format!("undefined{size}"), size);
+        }
+        if !fixed_size {
+            let s = &self.sizes;
+            for (n, name) in [(s.int, "uint"), (s.short, "ushort"), (s.long, "ulong"), (s.long_long, "ulonglong")] {
+                if size == n {
+                    return DWARFType::built_in(name, size);
+                }
+            }
+        }
+        DWARFType::built_in(["byte", "word", "uint3", "dword", "uint5", "uint6", "uint7", "qword"][size as usize - 1], size)
+    }
+
+    fn float_type(&self, raw_format_byte_size: i32, fixed_size: bool) -> DWARFType {
+        if raw_format_byte_size < 1 {
+            return DWARFType::new(SignatureDataType::Default, 0);
+        }
+        if !fixed_size {
+            let s = &self.sizes;
+            for (n, name) in [(s.float, "float"), (s.double, "double"), (s.long_double, "longdouble")] {
+                if raw_format_byte_size == n {
+                    return DWARFType::built_in(name, n);
+                }
+            }
+        }
+        match raw_format_byte_size {
+            2 => DWARFType::built_in("float2", 2),
+            4 => DWARFType::built_in("float", 4),
+            8 => DWARFType::built_in("double", 8),
+            10 => DWARFType::built_in("float10", 10),
+            16 => DWARFType::built_in("float16", 16),
+            n => DWARFType::built_in(&format!("undefined{n}"), n),
+        }
+    }
+
+    fn untyped_of_size(&self, size: i32) -> Option<DWARFType> {
+        match size {
+            0 => Some(DWARFType::void()),
+            1 => Some(DWARFType::built_in("byte", 1)),
+            2 => Some(DWARFType::built_in("word", 2)),
+            4 => Some(DWARFType::built_in("dword", 4)),
+            8 => Some(DWARFType::built_in("qword", 8)),
+            _ => None,
+        }
+    }
+
+    /// `getBaseType(String name, int dwarfSize, int dwarfEncoding, boolean isBigEndian, boolean
+    /// isExplictSize)`: the data type that corresponds to the DWARF named base type.
+    ///
+    /// If there is no matching named type, a generic type of matching size is returned for the
+    /// integer, floating point, boolean and character encodings, failing that a generic storage
+    /// type of matching size (`word`, `dword`, ...), and failing that an array of `undefined`
+    /// bytes. A type that is not a direct named match is wrapped in a typedef carrying the DWARF
+    /// type's name; the result is cached, so the same DWARF named base type is the same type.
+    pub fn get_base_type(
+        &self,
+        name: Option<&str>,
+        dwarf_size: i32,
+        dwarf_encoding: i32,
+        _is_big_endian: bool,
+        is_explicit_size: bool,
+        special_case_sized_base_types: bool,
+    ) -> DWARFType {
+        let mangled_name = name.map(|n| format!("{n}{}", Self::mangle_data_type_info(dwarf_size, dwarf_encoding)));
+        if let Some(name) = name {
+            let state = self.lock();
+            if let Some(found) = state.base_data_types.get(name) {
+                if found.data_type.length == dwarf_size && Self::is_encoding_compatible(dwarf_encoding, found.signed) {
+                    return found.data_type.clone();
+                }
+            }
+            if let Some(found) = state.base_data_types.get(mangled_name.as_deref().unwrap_or_default()) {
+                return found.data_type.clone();
+            }
+        }
+
+        // names with a bitsize in them give compiler independent (fixed size) types
+        let fixed_size = is_explicit_size
+            || (special_case_sized_base_types
+                && explicit_size_from_type_name(name).is_some_and(|bits| bits / 8 == dwarf_size));
+        let encoding = u32::try_from(dwarf_encoding).ok().and_then(|e| DWARFEncoding::find(e).ok());
+        let mut data_type = match encoding {
+            Some(DWARFEncoding::Address) => Some(DWARFType::void()),
+            Some(DWARFEncoding::Boolean) => (dwarf_size == 1).then(|| DWARFType::built_in("bool", 1)),
+            Some(DWARFEncoding::Float) => Some(self.float_type(dwarf_size, fixed_size)),
+            Some(DWARFEncoding::Signed) => Some(self.signed_integer(dwarf_size, fixed_size)),
+            Some(DWARFEncoding::Unsigned) => Some(self.unsigned_integer(dwarf_size, fixed_size)),
+            Some(DWARFEncoding::SignedChar) => Some(DWARFType::built_in("char", self.sizes.char_size)),
+            Some(DWARFEncoding::UnsignedChar) => Some(DWARFType::built_in("uchar", self.sizes.char_size)),
+            Some(DWARFEncoding::Utf) => [
+                DWARFType::built_in("char", self.sizes.char_size),
+                DWARFType::built_in("wchar16", 2),
+                DWARFType::built_in("wchar32", 4),
+            ]
+            .into_iter()
+            .find(|t| t.length == dwarf_size),
+            _ => None,
+        };
+        if data_type.is_none() {
+            data_type = self.untyped_of_size(dwarf_size);
+        }
+        let mut data_type = data_type.unwrap_or_else(|| {
+            DWARFType::new(
+                SignatureDataType::Array { element: Box::new(SignatureDataType::Default), count: dwarf_size },
+                dwarf_size,
+            )
+        });
+
+        if let Some(name) = name {
+            // a typedef named for the DWARF type (a typedef that a built-in of the same name
+            // replaces displays the same)
+            data_type = DWARFType::new(
+                SignatureDataType::Named {
+                    kind: NamedTypeKind::Typedef,
+                    category: "/DWARF".to_string(),
+                    name: name.to_string(),
+                },
+                data_type.length,
+            );
+            let signed = match encoding {
+                Some(DWARFEncoding::Signed) | Some(DWARFEncoding::SignedChar) => Some(true),
+                Some(DWARFEncoding::Unsigned) | Some(DWARFEncoding::UnsignedChar) => Some(false),
+                _ => None,
+            };
+            self.lock().base_data_types.insert(
+                mangled_name.unwrap_or_default(),
+                BaseType { data_type: data_type.clone(), signed },
+            );
+        }
+        data_type
+    }
+
+    /// Creates a string with the data type's size and type info so that the data type can be
+    /// stored in the same map as the regular named base types without conflicting.
+    fn mangle_data_type_info(dwarf_length: i32, dwarf_encoding: i32) -> String {
+        format!("{BASETYPE_MANGLE_PREFIX}_{dwarf_length}_{dwarf_encoding}")
+    }
+
+    /// `addDataType(long, DataType, DWARFSourceInfo)`: records the type a DIE converted to.
+    pub fn add_data_type(&self, offset: u64, data_type: DWARFType) {
+        self.lock().offset_to_type.insert(offset, data_type);
+    }
+
+    /// `getDataType(long, DataType)`: the type a DIE offset was recorded to convert to.
+    pub fn get_cached_data_type(&self, offset: u64) -> Option<DWARFType> {
+        self.lock().offset_to_type.get(&offset).cloned()
+    }
+
+    /// `getDataType(DIEAggregate, DataType)`: the type the aggregate converts to, or `default`
+    /// if the aggregate is `None` or cannot be converted.
+    pub fn get_data_type(
+        &self,
+        prog: &DWARFProgram,
+        diea: Option<&DIEAggregate<'_>>,
+        default: Option<DWARFType>,
+    ) -> Option<DWARFType> {
+        let Some(diea) = diea else { return default };
+        if let Some(cached) = self.get_cached_data_type(diea.get_offset()) {
+            return Some(cached);
+        }
+        crate::format::dwarf::dwarf_data_type_importer::DWARFDataTypeImporter::new(prog, self)
+            .get_data_type(diea)
+            .or(default)
+    }
+
+    /// `getDataTypeForVariable(DIEAggregate)`: the type of a variable declared with the
+    /// aggregate's type: `void` when there is none, and a pointer to a function definition for a
+    /// function definition.
+    pub fn get_data_type_for_variable(&self, prog: &DWARFProgram, diea: Option<&DIEAggregate<'_>>) -> DWARFType {
+        let data_type = self.get_data_type(prog, diea, Some(self.get_void_type())).unwrap_or_else(DWARFType::void);
+        if data_type.is_function_definition() {
+            self.get_ptr_to(&data_type, -1)
+        } else {
+            data_type
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lp64() -> DWARFDataTypeManager {
+        DWARFDataTypeManager::new(None, 8, false)
+    }
+
+    #[test]
+    fn the_named_c_base_types_map_to_the_programs_sized_built_ins() {
+        let dtm = lp64();
+        let int = dtm.get_base_type(Some("int"), 4, DWARFEncoding::Signed.value() as i32, false, false, true);
+        assert_eq!(int, DWARFType::built_in("int", 4));
+        let ulong = dtm.get_base_type(Some("long unsigned int"), 8, DWARFEncoding::Unsigned.value() as i32, false, false, true);
+        assert_eq!(ulong, DWARFType::built_in("ulong", 8));
+        let char_t = dtm.get_base_type(Some("char"), 1, DWARFEncoding::SignedChar.value() as i32, false, false, true);
+        assert_eq!(char_t.display_name(), "char");
+        let uchar = dtm.get_base_type(Some("unsigned char"), 1, DWARFEncoding::UnsignedChar.value() as i32, false, false, true);
+        assert_eq!(uchar.display_name(), "uchar");
+        assert_eq!(dtm.get_base_type_by_name("double"), Some(DWARFType::built_in("double", 8)));
+        assert_eq!(dtm.get_base_type_by_name("nope"), None);
+    }
+
+    #[test]
+    fn a_name_that_does_not_match_the_size_or_signedness_makes_a_typedef() {
+        let dtm = lp64();
+        // "int" with the wrong encoding is not the built-in int
+        let odd = dtm.get_base_type(Some("int"), 4, DWARFEncoding::Unsigned.value() as i32, false, false, true);
+        assert_eq!(odd.display_name(), "int");
+        assert!(matches!(odd.data_type, SignatureDataType::Named { kind: NamedTypeKind::Typedef, .. }));
+        assert_eq!(odd.length, 4);
+        // and the result is cached under the mangled name
+        let again = dtm.get_base_type(Some("int"), 4, DWARFEncoding::Unsigned.value() as i32, false, false, true);
+        assert_eq!(again, odd);
+        let bool_t = dtm.get_base_type(Some("_Bool"), 1, DWARFEncoding::Boolean.value() as i32, false, false, true);
+        assert_eq!(bool_t.display_name(), "_Bool");
+        assert_eq!(bool_t.length, 1);
+    }
+
+    #[test]
+    fn unnamed_base_types_pick_a_generic_type_by_encoding_and_size() {
+        let dtm = lp64();
+        let signed = |size| dtm.get_base_type(None, size, DWARFEncoding::Signed.value() as i32, false, false, true).display_name();
+        assert_eq!(signed(4), "int");
+        assert_eq!(signed(8), "long");
+        assert_eq!(signed(2), "short");
+        assert_eq!(signed(3), "int3");
+        assert_eq!(signed(16), "int16");
+        let unsigned = |size| dtm.get_base_type(None, size, DWARFEncoding::Unsigned.value() as i32, false, false, true).display_name();
+        assert_eq!(unsigned(4), "uint");
+        assert_eq!(unsigned(1), "byte");
+        let float = |size| dtm.get_base_type(None, size, DWARFEncoding::Float.value() as i32, false, false, true).display_name();
+        assert_eq!(float(4), "float");
+        assert_eq!(float(8), "double");
+        let by_size = |size| dtm.get_base_type(None, size, 0x80, false, false, true).display_name();
+        assert_eq!(by_size(4), "dword");
+        assert_eq!(by_size(3), "undefined[3]");
+    }
+
+    #[test]
+    fn fixed_size_type_names_give_compiler_independent_types() {
+        let dtm = lp64();
+        // `int32_t`-style names embed their size, so the type does not follow the data organization
+        let t = dtm.get_base_type(Some("__int64"), 8, DWARFEncoding::Signed.value() as i32, false, false, true);
+        assert_eq!(t.display_name(), "__int64");
+        assert_eq!(explicit_size_from_type_name(Some("int64_t")), Some(64));
+        assert_eq!(explicit_size_from_type_name(Some("uint8")), Some(8));
+        assert_eq!(explicit_size_from_type_name(Some("int")), None);
+        assert_eq!(explicit_size_from_type_name(Some("int24")), None);
+        assert_eq!(explicit_size_from_type_name(Some("64int")), None);
+        assert_eq!(explicit_size_from_type_name(Some("int8_t2")), None);
+        let fixed = dtm.get_base_type(Some("uint32_t"), 4, DWARFEncoding::Unsigned.value() as i32, false, false, true);
+        assert_eq!(fixed.display_name(), "uint32_t");
+        // without the special casing, a generic type is wrapped just the same, but not a fixed one
+        assert_eq!(dtm.unsigned_integer(4, true).display_name(), "dword");
+        assert_eq!(dtm.signed_integer(4, true).display_name(), "sdword");
+        assert_eq!(dtm.float_type(4, true).display_name(), "float");
+    }
+
+    #[test]
+    fn pointers_and_function_definitions_follow_the_variable_rules() {
+        let dtm = lp64();
+        let int = DWARFType::built_in("int", 4);
+        let pointer = dtm.get_ptr_to(&int, -1);
+        assert_eq!(pointer.display_name(), "int *");
+        assert_eq!(pointer.length, 8);
+        assert_eq!(dtm.get_ptr_to(&int, 4).length, 4);
+        let funcdef = DWARFType::new(
+            SignatureDataType::Named {
+                kind: NamedTypeKind::FunctionDefinition,
+                category: "/DWARF/_UNCATEGORIZED_".into(),
+                name: "_func_int_int".into(),
+            },
+            1,
+        );
+        assert!(funcdef.is_function_definition());
+        assert!(!pointer.is_function_definition());
+        assert_eq!(dtm.get_ptr_to(&funcdef, -1).display_name(), "_func_int_int *");
+        assert!(DWARFType::void().is_void());
+        assert!(DWARFType::new(SignatureDataType::Array { element: Box::new(SignatureDataType::Default), count: 0 }, 0).is_empty_array());
+    }
+
+    #[test]
+    fn recorded_types_are_found_by_offset() {
+        let dtm = lp64();
+        assert_eq!(dtm.get_cached_data_type(0x2d), None);
+        dtm.add_data_type(0x2d, DWARFType::built_in("int", 4));
+        assert_eq!(dtm.get_cached_data_type(0x2d), Some(DWARFType::built_in("int", 4)));
+    }
+}

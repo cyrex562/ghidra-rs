@@ -5,6 +5,7 @@
 //! [`DWARFExpressionEvaluator`](crate::format::dwarf::expression::dwarf_expression_evaluator::DWARFExpressionEvaluator)
 //! to execute a `DWARFExpression`.
 
+use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::format::dwarf::expression::dwarf_expression_exception::DWARFExpressionException;
 use crate::format::dwarf::expression::dwarf_expression_opcode::DWARFExpressionOpCode;
 use crate::format::seam_stubs::{DWARFCompilationUnit, DWARFExpressionInstruction};
@@ -29,25 +30,51 @@ impl DWARFExpression {
 
     /// Deserializes a [`DWARFExpression`] from its raw bytes.
     ///
-    /// Mirrors `DWARFExpression.read(byte[], DWARFCompilationUnit)`, which builds a
-    /// `ByteArrayProvider`/`BinaryReader` over `expr_bytes` and loops
-    /// `DWARFExpressionInstruction.read(reader, cu.getPointerSize(), cu.getIntSize())` until the
-    /// reader is exhausted, wrapping any I/O error (including an unknown opcode, which Java
-    /// reports by throwing `IOException`) in a [`DWARFExpressionException`] that carries the
-    /// partially-read expression.
-    ///
-    /// Blocked on forward dependencies that have not been ported yet: a concrete production
-    /// `BinaryReader` implementation and `DWARFExpressionInstruction::read` (both still
-    /// placeholders in [`crate::format::seam_stubs`]). Until those land this always fails; build
-    /// expressions from already-parsed instructions with [`Self::of`] instead.
+    /// Mirrors `DWARFExpression.read(byte[], DWARFCompilationUnit)`: reads instructions with
+    /// the unit's pointer and int sizes, in the program's byte order, until the bytes are
+    /// exhausted. A read error, or an unknown opcode (which Java reports by throwing
+    /// `IOException`), is a [`DWARFExpressionException`] that carries the partially-read
+    /// expression.
     pub fn read(
-        _expr_bytes: &[u8],
-        _cu: &dyn DWARFCompilationUnit,
+        expr_bytes: &[u8],
+        cu: &dyn DWARFCompilationUnit,
     ) -> Result<DWARFExpression, DWARFExpressionException> {
-        Err(DWARFExpressionException::new(
-            "DWARFExpression.read is not yet implemented (DWARFExpressionInstruction::read and a \
-             concrete BinaryReader have not been ported)",
-        ))
+        let little_endian = cu.get_program().is_none_or(|p| p.is_little_endian());
+        Self::read_with(expr_bytes, cu.get_pointer_size(), little_endian, cu.get_int_size())
+    }
+
+    /// The private `read(byte[], byte, boolean, int)` Java overload.
+    pub fn read_with(
+        expr_bytes: &[u8],
+        addr_size: i8,
+        is_little_endian: bool,
+        int_size: i32,
+    ) -> Result<DWARFExpression, DWARFExpressionException> {
+        let mut reader = BinaryReader::from_bytes(expr_bytes.to_vec(), is_little_endian);
+        let mut instructions = Vec::new();
+        let result: std::io::Result<()> = (|| {
+            while reader.has_next() {
+                let instr = DWARFExpressionInstruction::read(&mut reader, addr_size, int_size)?;
+                let unknown = instr.opcode == DWARFExpressionOpCode::DW_OP_unknown_opcode;
+                instructions.push(instr);
+                if unknown {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "Unknown DWARF opcode(s) encountered",
+                    ));
+                }
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => Ok(DWARFExpression::of(instructions)),
+            Err(ioe) => Err(DWARFExpressionException::with_expr_and_cause(
+                "Error reading DWARF expression, partial expression is: ",
+                DWARFExpression::of(instructions),
+                -1,
+                ioe,
+            )),
+        }
     }
 
     /// Converts this expression into a generic form, lacking any operand values.
@@ -253,14 +280,26 @@ mod tests {
     }
 
     #[test]
-    fn read_reports_not_yet_implemented() {
+    fn read_parses_instructions_with_the_units_sizes_and_reports_partial_results_on_error() {
         struct MockCu;
         impl DWARFCompilationUnit for MockCu {
             fn get_dwarf_version(&self) -> i16 {
                 5
             }
+            fn get_pointer_size(&self) -> i8 {
+                8
+            }
         }
-        let err = DWARFExpression::read(&[0x30], &MockCu).unwrap_err();
-        assert!(err.to_string().contains("not yet implemented"), "{err}");
+        // DW_OP_call_frame_cfa; DW_OP_fbreg -20
+        let expr = DWARFExpression::read(&[0x9c, 0x91, 0x6c], &MockCu).unwrap();
+        assert_eq!(expr.get_instruction_count(), 2);
+        assert_eq!(expr.get_instruction(1).unwrap().get_operand_value(0), -20);
+        assert_eq!(expr.find_instruction_by_offset(1), 1);
+        assert!(DWARFExpression::read(&[], &MockCu).unwrap().is_empty());
+
+        // an unknown opcode stops the read, and the instructions before it are kept
+        let err = DWARFExpression::read(&[0x9c, 0x01], &MockCu).unwrap_err();
+        assert!(err.to_string().contains("Error reading DWARF expression"), "{err}");
+        assert_eq!(err.get_expression().unwrap().get_instruction_count(), 2);
     }
 }

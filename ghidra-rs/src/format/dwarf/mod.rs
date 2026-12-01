@@ -36,3 +36,24 @@ pub mod dwarf_unit_header;
 pub mod dwarf_unit_type;
 pub mod dwarf_data_type_conflict_handler;
 pub mod dwarf_data_instance_helper;
+pub mod dwarf_tag;
+pub mod dwarf_range_list;
+pub mod dwarf_range_list_header;
+pub mod dwarf_indirect_table;
+pub mod namespace_path;
+pub mod dwarf_name;
+pub mod dwarf_import_summary;
+pub mod dwarf_register_mappings_manager;
+pub mod dwarf_compilation_unit;
+pub mod die_container;
+pub mod dwarf_program;
+pub mod dwarf_data_type_manager;
+pub mod dwarf_data_type_importer;
+pub mod dwarf_variable;
+pub mod dwarf_function;
+pub mod dwarf_function_importer;
+pub mod dwarf_importer;
+#[cfg(test)]
+pub(crate) mod dwarf_test_support;
+#[cfg(test)]
+mod dwarf_import_tests;

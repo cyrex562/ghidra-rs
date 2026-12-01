@@ -2,12 +2,11 @@
 //!
 //! # Departures from the Java class
 //!
-//! * `DWARFCompilationUnit`, `DIEContainer`, `DWARFTag` and `DWARFMissingAttributeValue` aren't
-//!   ported yet, so they come from [`crate::format::seam_stubs`]. `DebugInfoEntry` sits on a
-//!   dependency cycle with all of them (a container owns DIEs and every DIE reaches back through
-//!   its compilation unit to that container), which the stubs break. The compilation unit and
-//!   abbreviation are shared by many DIEs, so they are held as [`Arc`]s where Java holds plain
-//!   references.
+//! * `DebugInfoEntry` sits on a dependency cycle with `DWARFCompilationUnit` and `DIEContainer`
+//!   (a container owns DIEs and every DIE reaches back through its compilation unit to that
+//!   container), so it reads them through the trait interfaces in
+//!   [`crate::format::seam_stubs`] that break the cycle. The compilation unit and abbreviation
+//!   are shared by many DIEs, so they are held as [`Arc`]s where Java holds plain references.
 //! * Java lazily caches each deserialized attribute value in a mutable `DWARFAttributeValue[]`
 //!   read through a non-mutating getter. Here each slot is a [`OnceLock`], which gives the same
 //!   read-through-`&self` caching. One consequence: where Java returns a fresh
@@ -528,7 +527,7 @@ mod tests {
         let byte_size = die.get_attribute_value(1);
         let byte_size =
             byte_size.as_any().downcast_ref::<DWARFNumericAttribute>().expect("DW_FORM_data1");
-        assert_eq!(byte_size.value, 42);
+        assert_eq!(byte_size.get_value(), 42);
     }
 
     #[test]
@@ -559,13 +558,13 @@ mod tests {
     #[test]
     fn set_attribute_value_replaces_the_cached_value() {
         let mut die = read_die(0, 0);
-        assert_eq!(die.get_attribute_value(1).get_value_string(die.get_compilation_unit(), &die.get_attribute_def(1).unwrap()), "42");
+        assert_eq!(die.get_attribute_value(1).get_value_string(die.get_compilation_unit(), &die.get_attribute_def(1).unwrap()), "42 [2a]");
 
         die.set_attribute_value(1, Box::new(DWARFNumericAttribute::new(99)));
 
         let replaced = die.get_attribute_value(1);
         let replaced = replaced.as_any().downcast_ref::<DWARFNumericAttribute>().unwrap();
-        assert_eq!(replaced.value, 99);
+        assert_eq!(replaced.get_value(), 99);
     }
 
     #[test]
@@ -621,9 +620,9 @@ mod tests {
 
         assert_eq!(
             die.to_string(),
-            "<1><0>: DW_TAG_0x2e [abbrev 1, tag 46, index 5, children 0]\n\
+            "<1><0>: DW_TAG_subprogram [abbrev 1, tag 46, index 5, children 0]\n\
              \t\tDW_AT_name : DW_FORM_string = \"hi\"\n\
-             \t\tDW_AT_byte_size : DW_FORM_data1 = 42\n"
+             \t\tDW_AT_byte_size : DW_FORM_data1 = 42 [2a]\n"
         );
     }
 

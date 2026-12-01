@@ -5,3 +5,8 @@ pub mod dwarf_attribute_id;
 pub mod dwarf_attribute_value;
 pub mod dwarf_form;
 pub mod dwarf_form_context;
+pub mod dwarf_blob_attribute;
+pub mod dwarf_boolean_attribute;
+pub mod dwarf_missing_attribute_value;
+pub mod dwarf_numeric_attribute;
+pub mod dwarf_string_attribute;

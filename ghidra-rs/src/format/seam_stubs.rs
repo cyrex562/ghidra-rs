@@ -2074,36 +2074,41 @@ pub trait DWARFCompilationUnit: Send + Sync {
     fn get_start_offset(&self) -> u64 {
         0
     }
-}
 
-/// Placeholder for `DWARFCompilationUnit.readV4(DWARFUnitHeader, BinaryReader)`, the forward
-/// cycle edge from
-/// [`DWARFUnitHeader::read`](crate::format::dwarf::dwarf_unit_header::DWARFUnitHeader::read):
-/// `DWARFCompilationUnit` is `DWARFUnitHeader`'s single subclass and has not been ported yet, so
-/// there is no real implementation to dispatch to. Returns an "unsupported" error until
-/// `DWARFCompilationUnit` is ported and this call site is updated to its real factory method.
-pub fn dwarf_compilation_unit_read_v4(
-    partial: crate::format::dwarf::dwarf_unit_header::DWARFUnitHeader,
-    _reader: &mut crate::app::util::bin::binary_reader::BinaryReader,
-) -> std::io::Result<Box<dyn DWARFCompilationUnit>> {
-    let _ = partial;
-    Err(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        "DWARFCompilationUnit.readV4 is not yet implemented (DWARFCompilationUnit has not been ported)",
-    ))
-}
+    /// Mirrors `DWARFCompilationUnit.getName()`: the filename that produced the unit.
+    fn get_name(&self) -> Option<String> {
+        None
+    }
 
-/// Placeholder for `DWARFCompilationUnit.readV5(DWARFUnitHeader, BinaryReader)`, the DWARF5
-/// counterpart of [`dwarf_compilation_unit_read_v4`].
-pub fn dwarf_compilation_unit_read_v5(
-    partial: crate::format::dwarf::dwarf_unit_header::DWARFUnitHeader,
-    _reader: &mut crate::app::util::bin::binary_reader::BinaryReader,
-) -> std::io::Result<Box<dyn DWARFCompilationUnit>> {
-    let _ = partial;
-    Err(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        "DWARFCompilationUnit.readV5 is not yet implemented (DWARFCompilationUnit has not been ported)",
-    ))
+    /// Mirrors `DWARFCompilationUnit.getProducer()`.
+    fn get_producer(&self) -> Option<String> {
+        None
+    }
+
+    /// Mirrors `DWARFCompilationUnit.getLanguage()`: a `DW_LANG_*` value, or -1 if not set.
+    fn get_language(&self) -> i32 {
+        -1
+    }
+
+    /// Mirrors `DWARFCompilationUnit.getAddrTableBase()` (`DW_AT_addr_base`).
+    fn get_addr_table_base(&self) -> u64 {
+        0
+    }
+
+    /// Mirrors `DWARFCompilationUnit.getRangeListsBase()` (`DW_AT_rnglists_base`).
+    fn get_range_lists_base(&self) -> u64 {
+        0
+    }
+
+    /// Mirrors `DWARFCompilationUnit.getLocListsBase()` (`DW_AT_loclists_base`).
+    fn get_loc_lists_base(&self) -> u64 {
+        0
+    }
+
+    /// Mirrors `DWARFCompilationUnit.getStrOffsetsBase()` (`DW_AT_str_offsets_base`).
+    fn get_str_offsets_base(&self) -> u64 {
+        0
+    }
 }
 
 /// Placeholder for the unported Java type `DWARFProgram`, referenced by `DWARFLine` and
@@ -2149,6 +2154,12 @@ pub trait DWARFProgram: Send + Sync {
         None
     }
 
+    /// Mirrors `DWARFProgram.isLittleEndian()`, the byte order of the program's data (referenced by
+    /// `DWARFExpression::read`). Defaults to little-endian, the common case.
+    fn is_little_endian(&self) -> bool {
+        true
+    }
+
     /// Mirrors `DWARFProgram.getDefaultIntSize()`, referenced by `DWARFUnitHeader::read`.
     /// Defaults to 4 (DWARF_32), the common case, so existing test doubles that don't model
     /// 64-bit DWARF keep compiling.
@@ -2157,41 +2168,7 @@ pub trait DWARFProgram: Send + Sync {
     }
 }
 
-/// Placeholder for the unported Java type `DWARFImportSummary`, referenced by `DWARFLine`. The
-/// Java class is a concrete class whose counters are public mutable `int` fields that callers
-/// increment in place; they are modeled here as atomics so they can be bumped through a shared
-/// reference. Only the two counters `DWARFLine` touches are modeled.
-#[derive(Debug, Default)]
-pub struct DWARFImportSummary {
-    tombstoned_source_line_entry_skipped_count: std::sync::atomic::AtomicI32,
-    bad_source_file_count: std::sync::atomic::AtomicI32,
-}
-
-impl DWARFImportSummary {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Mirrors `summary.tombstonedSourceLineEntrySkippedCount++`.
-    pub fn increment_tombstoned_source_line_entry_skipped_count(&self) {
-        self.tombstoned_source_line_entry_skipped_count
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    pub fn get_tombstoned_source_line_entry_skipped_count(&self) -> i32 {
-        self.tombstoned_source_line_entry_skipped_count
-            .load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// Mirrors `summary.badSourceFileCount++`.
-    pub fn increment_bad_source_file_count(&self) {
-        self.bad_source_file_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    pub fn get_bad_source_file_count(&self) -> i32 {
-        self.bad_source_file_count.load(std::sync::atomic::Ordering::Relaxed)
-    }
-}
+pub use crate::format::dwarf::dwarf_import_summary::DWARFImportSummary;
 
 /// Placeholder for the unported Java type `DIEContainer`, referenced by `DWARFLine` and
 /// `DWARFMacroHeader`. `getLine` and `getMacroEntries` default to reporting themselves
@@ -2310,6 +2287,34 @@ pub trait DIEContainer: Send + Sync {
         ))
     }
 
+    /// Mirrors `DIEContainer.getAbbrevs(long)`: the abbreviations (the DIE schemas) found at an
+    /// offset of `.debug_abbrev`, by abbreviation code. Referenced by the compilation unit
+    /// readers.
+    fn get_abbreviations(
+        &self,
+        _abbreviation_offset: u64,
+    ) -> std::io::Result<std::collections::HashMap<i32, std::sync::Arc<DWARFAbbreviation>>> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "DIEContainer.getAbbrevs is not supported by this container",
+        ))
+    }
+
+    /// Mirrors `DIEContainer.getOffsetOfIndexedElement(DWARFForm, int, DWARFCompilationUnit)`,
+    /// the raw offset of an item of one of the indirect tables (`.debug_addr`, `.debug_rnglists`,
+    /// `.debug_loclists`, `.debug_str_offsets`); referenced by the indirect attribute values.
+    fn get_offset_of_indexed_element(
+        &self,
+        _form: DWARFForm,
+        _index: i32,
+        _cu: &dyn DWARFCompilationUnit,
+    ) -> std::io::Result<i64> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "DIEContainer.getOffsetOfIndexedElement is not supported by this container",
+        ))
+    }
+
     /// Mirrors `DIEContainer.getProgram()`, referenced by `DWARFUnitHeader::read`/`new`. The real
     /// method never returns `null`; the `Option` here only exists so stub test doubles that don't
     /// model a `DWARFProgram` can return `None`.
@@ -2373,107 +2378,9 @@ pub trait DIEContainer: Send + Sync {
     }
 }
 
-/// Placeholder for the unported `ghidra.app.util.bin.format.dwarf.DWARFTag`, referenced by
-/// `DebugInfoEntry` and `DWARFAbbreviation`. The real type is a Java enum of ~70 named constants
-/// plus `DW_TAG_UNKNOWN`; this stub keeps only the raw tag id, which is all `DebugInfoEntry` needs
-/// (it compares tags for equality and formats their id). Consequently [`fmt::Display`] renders the
-/// raw id rather than the enum constant name Java's `%s` would print.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DWARFTag {
-    raw_tag_id: i32,
-}
+pub use crate::format::dwarf::dwarf_tag::DWARFTag;
 
-impl DWARFTag {
-    /// Mirrors `DWARFTag.of(int)`. Java maps an unrecognized id to `DW_TAG_UNKNOWN`, collapsing
-    /// all unknown ids together; this stub keeps them distinct.
-    pub fn of(tag_id: i32) -> DWARFTag {
-        DWARFTag { raw_tag_id: tag_id }
-    }
-
-    /// Mirrors `DWARFTag.getId()`.
-    pub fn get_id(&self) -> i32 {
-        self.raw_tag_id
-    }
-
-    /// Mirrors `DWARFTag.name(int)`. The real enum returns its constant name for a recognized tag
-    /// and falls back to `"DW_TAG_??? %d (0x%x)"` only for `DW_TAG_UNKNOWN`; since this stub has
-    /// no catalog of known tag constants, every tag renders through that fallback format.
-    pub fn name(&self, raw_tag_id: i32) -> String {
-        format!("DW_TAG_??? {0} (0x{0:x})", raw_tag_id)
-    }
-
-    /// Mirrors `DWARFTag.isNamedType()`, referenced by `DWARFUtil`. Ported by raw id rather than
-    /// enum variant since this stub only carries the raw id (see the type doc); the ids are taken
-    /// verbatim from the real `DWARFTag` enum's declared values.
-    pub fn is_named_type(&self) -> bool {
-        matches!(
-            self.raw_tag_id,
-            0x24 // DW_TAG_base_type
-                | 0x16 // DW_TAG_typedef
-                | 0x39 // DW_TAG_namespace
-                | 0x2e // DW_TAG_subprogram
-                | 0x2 // DW_TAG_class_type
-                | 0x38 // DW_TAG_interface_type
-                | 0x13 // DW_TAG_structure_type
-                | 0x17 // DW_TAG_union_type
-                | 0x4 // DW_TAG_enumeration_type
-                | 0x15 // DW_TAG_subroutine_type
-                | 0x3b // DW_TAG_unspecified_type
-        )
-    }
-
-    /// Mirrors `DWARFTag.isStructureType()`, referenced by `DWARFUtil`. See
-    /// [`is_named_type`](Self::is_named_type) for why this compares raw ids.
-    pub fn is_structure_type(&self) -> bool {
-        matches!(
-            self.raw_tag_id,
-            0x2 // DW_TAG_class_type
-                | 0x38 // DW_TAG_interface_type
-                | 0x13 // DW_TAG_structure_type
-                | 0x17 // DW_TAG_union_type
-        )
-    }
-
-    /// Mirrors `DWARFTag.getContainerTypeName()`, referenced by `DWARFUtil`. See
-    /// [`is_named_type`](Self::is_named_type) for why this compares raw ids.
-    pub fn get_container_type_name(&self) -> &'static str {
-        match self.raw_tag_id {
-            0x13 => "struct",  // DW_TAG_structure_type
-            0x2 => "class",    // DW_TAG_class_type
-            0x4 => "enum",     // DW_TAG_enumeration_type
-            0x17 => "union",   // DW_TAG_union_type
-            0xb => "lexical_block", // DW_TAG_lexical_block
-            0x2e => "subprogram",   // DW_TAG_subprogram
-            0x15 => "subr",    // DW_TAG_subroutine_type
-            0x34 => "var",     // DW_TAG_variable
-            _ => "unknown",
-        }
-    }
-}
-
-impl std::fmt::Display for DWARFTag {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "DW_TAG_0x{:x}", self.raw_tag_id)
-    }
-}
-
-/// Placeholder for the unported
-/// `ghidra.app.util.bin.format.dwarf.attribs.DWARFMissingAttributeValue`: the value
-/// `DebugInfoEntry::get_attribute_value` substitutes when deserializing an attribute fails.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct DWARFMissingAttributeValue;
-
-impl crate::format::dwarf::attribs::dwarf_attribute_value::DWARFAttributeValue
-    for DWARFMissingAttributeValue
-{
-    fn get_value_string(&self, _cu: &dyn DWARFCompilationUnit, _def: &dyn DWARFAttributeDef) -> String {
-        "<missing>".to_string()
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
+pub use crate::format::dwarf::attribs::dwarf_missing_attribute_value::DWARFMissingAttributeValue;
 
 /// Placeholder for `ghidra.app.util.bin.format.dwarf.line.DWARFLineProgramExecutor`, referenced by
 /// `DWARFLine::get_line_program_executor`. The real class is a concrete class that steps the DWARF
@@ -2615,202 +2522,10 @@ impl DWARFAttributeDef for DWARFLineContentTypeDef {
     }
 }
 
-/// Placeholder for `ghidra.app.util.bin.format.dwarf.attribs.DWARFStringAttribute`, referenced by
-/// `DWARFFile::read_v5`. `DWARFStringAttribute` is a concrete Java class implementing
-/// `DWARFAttributeValue`, so it is modeled here as a concrete struct rather than a trait object.
-pub struct DWARFStringAttribute {
-    pub value: String,
-}
-
-impl DWARFStringAttribute {
-    pub fn new(value: impl Into<String>) -> Self {
-        DWARFStringAttribute { value: value.into() }
-    }
-
-    pub fn get_value(&self, _cu: &dyn DWARFCompilationUnit) -> String {
-        self.value.clone()
-    }
-}
-
-impl crate::format::dwarf::attribs::dwarf_attribute_value::DWARFAttributeValue for DWARFStringAttribute {
-    fn get_value_string(&self, cu: &dyn DWARFCompilationUnit, _def: &dyn DWARFAttributeDef) -> String {
-        format!("\"{}\"", self.get_value(cu))
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
-/// Placeholder for `ghidra.app.util.bin.format.dwarf.attribs.DWARFNumericAttribute`, referenced by
-/// `DWARFFile::read_v5` and `DWARFForm::read_value`. `DWARFNumericAttribute` is a concrete Java
-/// class implementing `DWARFAttributeValue`, so it is modeled here as a concrete struct rather
-/// than a trait object. The real class backs its value with a `Scalar` that masks the value to
-/// `bit_length` and applies `signed`; this stub records those three alongside the ambiguity flag
-/// but stores the value verbatim, so `get_value`/`get_unsigned_value` both read the same `i64`.
-pub struct DWARFNumericAttribute {
-    pub value: i64,
-    pub bit_length: i32,
-    pub signed: bool,
-    pub ambiguous: bool,
-}
-
-impl DWARFNumericAttribute {
-    /// Mirrors `DWARFNumericAttribute(long)`: 64 bits, signed, unambiguous.
-    pub fn new(value: i64) -> Self {
-        Self::with_ambiguous_signedness(64, value, true, false)
-    }
-
-    /// Mirrors `DWARFNumericAttribute(int, long, boolean)`.
-    pub fn with_bit_length(bit_length: i32, value: i64, signed: bool) -> Self {
-        Self::with_ambiguous_signedness(bit_length, value, signed, false)
-    }
-
-    /// Mirrors `DWARFNumericAttribute(int, long, boolean, boolean)`.
-    pub fn with_ambiguous_signedness(
-        bit_length: i32,
-        value: i64,
-        signed: bool,
-        ambiguous: bool,
-    ) -> Self {
-        DWARFNumericAttribute { value, bit_length, signed, ambiguous }
-    }
-
-    /// Mirrors `DWARFNumericAttribute.isAmbiguousSignedness()`.
-    pub fn is_ambiguous_signedness(&self) -> bool {
-        self.ambiguous
-    }
-
-    pub fn get_value(&self) -> i64 {
-        self.value
-    }
-
-    pub fn get_unsigned_value(&self) -> i64 {
-        self.value
-    }
-
-    /// Mirrors `DWARFNumericAttribute.getUnsignedIntExact()`, which throws `InvalidDataException`
-    /// for a value outside `0..=Integer.MAX_VALUE`.
-    pub fn get_unsigned_int_exact(&self) -> std::io::Result<i32> {
-        if self.value < 0 || self.value > i32::MAX as i64 {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!(
-                    "Value out of range for positive java 32 bit unsigned int: {}",
-                    self.value
-                ),
-            ));
-        }
-        Ok(self.value as i32)
-    }
-}
-
-impl crate::format::dwarf::attribs::dwarf_attribute_value::DWARFAttributeValue for DWARFNumericAttribute {
-    fn get_value_string(&self, _cu: &dyn DWARFCompilationUnit, _def: &dyn DWARFAttributeDef) -> String {
-        format!("{}", self.value)
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
-/// Placeholder for `ghidra.app.util.bin.format.dwarf.attribs.DWARFIndirectAttribute`, referenced
-/// by `DWARFForm::read_value`. The Java class extends `DWARFNumericAttribute` (its value is an
-/// index into a lookup table rather than the final value); Rust has no inheritance, so this stub
-/// repeats the one accessor `DWARFForm` and its callers need instead of embedding the base class.
-pub struct DWARFIndirectAttribute {
-    pub index: i64,
-}
-
-impl DWARFIndirectAttribute {
-    pub fn new(index: i64) -> Self {
-        DWARFIndirectAttribute { index }
-    }
-
-    /// Mirrors `DWARFIndirectAttribute.getIndex()`, which goes through
-    /// `DWARFNumericAttribute.getUnsignedIntExact()` and so rejects out-of-range values.
-    pub fn get_index(&self) -> std::io::Result<i32> {
-        if self.index < 0 || self.index > i32::MAX as i64 {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!("Value out of range for positive java 32 bit unsigned int: {}", self.index),
-            ));
-        }
-        Ok(self.index as i32)
-    }
-}
-
-impl crate::format::dwarf::attribs::dwarf_attribute_value::DWARFAttributeValue for DWARFIndirectAttribute {
-    /// The real `getValueString` resolves the index through the DIE container to describe the
-    /// element it points at; that lookup isn't ported, so this falls through to the same plain
-    /// number Java prints when the lookup fails.
-    fn get_value_string(&self, _cu: &dyn DWARFCompilationUnit, _def: &dyn DWARFAttributeDef) -> String {
-        format!("{}", self.index)
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
-/// Placeholder for `ghidra.app.util.bin.format.dwarf.attribs.DWARFBooleanAttribute`, referenced by
-/// `DWARFForm::read_value`. `DWARFBooleanAttribute` is a concrete Java class implementing
-/// `DWARFAttributeValue`, so it is modeled here as a concrete struct rather than a trait object.
-pub struct DWARFBooleanAttribute {
-    pub value: bool,
-}
-
-impl DWARFBooleanAttribute {
-    pub fn new(value: bool) -> Self {
-        DWARFBooleanAttribute { value }
-    }
-
-    pub fn get_value(&self) -> bool {
-        self.value
-    }
-}
-
-impl crate::format::dwarf::attribs::dwarf_attribute_value::DWARFAttributeValue for DWARFBooleanAttribute {
-    fn get_value_string(&self, _cu: &dyn DWARFCompilationUnit, _def: &dyn DWARFAttributeDef) -> String {
-        format!("{}", self.value)
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
-/// Placeholder for `ghidra.app.util.bin.format.dwarf.attribs.DWARFBlobAttribute`, referenced by
-/// `DWARFFile::read_v5`. `DWARFBlobAttribute` is a concrete Java class implementing
-/// `DWARFAttributeValue`, so it is modeled here as a concrete struct rather than a trait object.
-pub struct DWARFBlobAttribute {
-    pub bytes: Vec<u8>,
-}
-
-impl DWARFBlobAttribute {
-    pub fn new(bytes: Vec<u8>) -> Self {
-        DWARFBlobAttribute { bytes }
-    }
-
-    pub fn get_bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-
-    pub fn get_length(&self) -> i32 {
-        self.bytes.len() as i32
-    }
-}
-
-impl crate::format::dwarf::attribs::dwarf_attribute_value::DWARFAttributeValue for DWARFBlobAttribute {
-    fn get_value_string(&self, _cu: &dyn DWARFCompilationUnit, _def: &dyn DWARFAttributeDef) -> String {
-        format!("[{}]{:02x?}", self.bytes.len(), self.bytes)
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
+pub use crate::format::dwarf::attribs::dwarf_blob_attribute::DWARFBlobAttribute;
+pub use crate::format::dwarf::attribs::dwarf_boolean_attribute::DWARFBooleanAttribute;
+pub use crate::format::dwarf::attribs::dwarf_numeric_attribute::{DWARFIndirectAttribute, DWARFNumericAttribute};
+pub use crate::format::dwarf::attribs::dwarf_string_attribute::DWARFStringAttribute;
 
 /// Placeholder for `ghidra.formats.gfilesystem.FSUtilities`, referenced by
 /// `DWARFFile::get_path_name`. `FSUtilities` is a concrete Java class (a utility class of only
@@ -2890,104 +2605,7 @@ macro_info_entry_placeholder!(DWARFMacroUndef);
 macro_info_entry_placeholder!(DWARFMacroStartFile);
 macro_info_entry_placeholder!(DWARFMacroImport);
 
-/// Placeholder for the unported Java type `DWARFFunction`, referenced by `DWARFFunctionFixup`.
-/// Generated stub: only a shape hint. Receivers default to `&self` (some may need `&mut self`);
-/// unknown in-repo types map to trait objects. Replace with the real port when available.
-pub trait DWARFFunction: Send + Sync {
-    fn read(&self, diea: &crate::format::dwarf::die_aggregate::DIEAggregate<'_>) -> std::io::Result<Box<dyn DWARFFunction>>;
-    fn get_program(&self) -> Box<dyn DWARFProgram>;
-    fn get_descriptive_name(&self) -> String;
-    fn get_range_list(&self) -> DWARFRangeList;
-    fn get_calling_convention_name(&self) -> String;
-    fn get_body(&self) -> Box<dyn AddressSetView>;
-    fn get_entry_pc(&self) -> i64;
-    fn get_local_var_by_offset(&self, offset: i64) -> Box<dyn DWARFVariable>;
-    fn is_in_local_var_storage_area(&self, offset: i64) -> bool;
-    fn has_conflict_with_param_storage(&self, dvar: &dyn DWARFVariable) -> std::io::Result<bool>;
-    fn has_conflict_with_existing_local_variable_storage(&self, dvar: &dyn DWARFVariable) -> std::io::Result<bool>;
-    fn get_all_param_names(&self) -> Vec<String>;
-    fn get_all_local_variable_names(&self) -> Vec<String>;
-    fn get_existing_local_variable_names(&self) -> Vec<String>;
-    fn get_non_param_symbol_names(&self) -> Vec<String>;
-    fn get_parameters(&self, include_storage_detail: bool) -> std::io::Result<Vec<Box<dyn Parameter>>>;
-    fn get_parameter_definitions(&self) -> Vec<Box<dyn ParameterDefinition>>;
-    fn commit_local_variable(&self, dvar: &dyn DWARFVariable);
-    fn get_func_body(&self, diea: &crate::format::dwarf::die_aggregate::DIEAggregate<'_>, flatten_disjoint: bool) -> std::io::Result<Box<dyn AddressRange>>;
-    fn get_func_body_ranges(&self, diea: &crate::format::dwarf::die_aggregate::DIEAggregate<'_>) -> std::io::Result<DWARFRangeList>;
-    fn sync_with_existing_ghidra_function(&self, create_if_missing: bool) -> bool;
-    fn run_fixups(&self);
-    fn update_function_signature(&self);
-    fn as_function_definition(&self, include_cc: bool) -> Box<dyn FunctionDefinition>;
-    fn to_string(&self) -> String;
-}
-
-/// Placeholder for `ghidra.app.util.bin.format.dwarf.DWARFRangeList`, referenced by
-/// `DWARFFunction` and by
-/// [`DIEAggregate::get_range_list`](crate::format::dwarf::die_aggregate::DIEAggregate::get_range_list).
-/// `DWARFRangeList` is a concrete Java class (not an interface), so it is modeled as a struct
-/// rather than a trait object. The real class also knows how to read itself from `.debug_ranges` /
-/// `.debug_rnglists`; only the accessors over an already-built list are modeled here.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct DWARFRangeList {
-    ranges: Vec<DWARFRange>,
-}
-
-impl DWARFRangeList {
-    /// Mirrors `DWARFRangeList(List<DWARFRange>)`.
-    pub fn new(ranges: Vec<DWARFRange>) -> Self {
-        DWARFRangeList { ranges }
-    }
-
-    /// Mirrors `DWARFRangeList.isEmpty()`.
-    pub fn is_empty(&self) -> bool {
-        self.ranges.is_empty()
-    }
-
-    /// Mirrors `DWARFRangeList.get(int)`, which throws `IndexOutOfBoundsException` where this
-    /// returns `None`.
-    pub fn get(&self, index: usize) -> Option<&DWARFRange> {
-        self.ranges.get(index)
-    }
-
-    /// Mirrors `DWARFRangeList.ranges()`.
-    pub fn ranges(&self) -> &[DWARFRange] {
-        &self.ranges
-    }
-
-    /// Mirrors `DWARFRangeList.getListCount()`.
-    pub fn get_list_count(&self) -> usize {
-        self.ranges.len()
-    }
-
-    /// Mirrors `DWARFRangeList.getFirst()`, which returns `null` for an empty list.
-    pub fn get_first(&self) -> Option<&DWARFRange> {
-        self.ranges.first()
-    }
-
-    /// Mirrors `DWARFRangeList.getLast()`, which returns `null` for an empty list.
-    pub fn get_last(&self) -> Option<&DWARFRange> {
-        self.ranges.last()
-    }
-
-    /// Mirrors `DWARFRangeList.getFlattenedRange()`, the span from the first range's start to the
-    /// last range's end, or `null` (here `None`) for an empty list.
-    pub fn get_flattened_range(&self) -> Option<DWARFRange> {
-        Some(DWARFRange::new(self.get_first()?.from(), self.get_last()?.to()))
-    }
-}
-
-impl std::fmt::Display for DWARFRangeList {
-    /// Mirrors `DWARFRangeList.toString()`.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "DWARFRangeList [ranges={:?}]", self.ranges)
-    }
-}
-
-/// Placeholder for `ghidra.program.model.address.AddressSetView`, referenced by `DWARFFunction`.
-pub trait AddressSetView: Send + Sync {}
-
-/// Placeholder for `ghidra.app.util.bin.format.dwarf.DWARFVariable`, referenced by `DWARFFunction`.
-pub trait DWARFVariable: Send + Sync {}
+pub use crate::format::dwarf::dwarf_range_list::DWARFRangeList;
 
 /// Placeholder for `ghidra.app.util.bin.format.dwarf.external.ExternalDebugInfo`, referenced by `DebugStreamProvider`.
 pub trait ExternalDebugInfo: Send + Sync {
@@ -3026,18 +2644,6 @@ pub trait DWARFSectionProviderFactory: Send + Sync {
     ) -> Box<dyn crate::format::dwarf::sectionprovider::dwarf_section_provider::DWARFSectionProvider>;
 }
 
-/// Placeholder for `ghidra.program.model.listing.Parameter`, referenced by `DWARFFunction`.
-pub trait Parameter: Send + Sync {}
-
-/// Placeholder for `ghidra.app.util.bin.format.dwarf.ParameterDefinition`, referenced by `DWARFFunction`.
-pub trait ParameterDefinition: Send + Sync {}
-
-/// Placeholder for `ghidra.program.model.address.AddressRange`, referenced by `DWARFFunction`.
-pub trait AddressRange: Send + Sync {}
-
-/// Placeholder for `ghidra.program.model.listing.FunctionDefinition`, referenced by `DWARFFunction`.
-pub trait FunctionDefinition: Send + Sync {}
-
 /// Placeholder for `ghidra.app.util.bin.format.dwarf.DWARFUtil`, referenced by
 /// [`DWARFExpressionEvaluator`](crate::format::dwarf::expression::dwarf_expression_evaluator::DWARFExpressionEvaluator).
 /// The Java class is a utility class of only static members, so it is modeled here as a zero-sized
@@ -3059,71 +2665,7 @@ impl DWARFUtil {
 }
 
 
-/// Placeholder for the unported
-/// `ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionInstruction`, referenced by
-/// [`DWARFExpressionEvaluator`](crate::format::dwarf::expression::dwarf_expression_evaluator::DWARFExpressionEvaluator).
-/// `DWARFExpressionInstruction` is a concrete Java class, so it is modeled as a struct; only the
-/// opcode, operand values and expression-relative offset the evaluator reads are kept. The blob
-/// operand, the `read` parser and the readelf-style operand formatting are left to the real port.
-/// [`DWARFExpressionOpCode`](crate::format::dwarf::expression::dwarf_expression_opcode::DWARFExpressionOpCode)
-/// itself (referenced by the `opcode` field below) is the real port, including its operand-type
-/// table.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct DWARFExpressionInstruction {
-    /// Mirrors the `protected final` field the evaluator reads directly as `instr.opcode`.
-    pub opcode: crate::format::dwarf::expression::dwarf_expression_opcode::DWARFExpressionOpCode,
-    offset: i32,
-    operands: Vec<i64>,
-}
-
-impl DWARFExpressionInstruction {
-    /// Mirrors `DWARFExpressionInstruction(op, operandTypes, operands, blob, offset)`, minus the
-    /// operand types and blob this stub does not model.
-    pub fn new(
-        opcode: crate::format::dwarf::expression::dwarf_expression_opcode::DWARFExpressionOpCode,
-        operands: Vec<i64>,
-        offset: i32,
-    ) -> Self {
-        DWARFExpressionInstruction { opcode, offset, operands }
-    }
-
-    /// Mirrors `DWARFExpressionInstruction.getOperandValue(int)`, which throws
-    /// `ArrayIndexOutOfBoundsException` for an operand the instruction does not have.
-    ///
-    /// # Panics
-    /// Panics if `opindex` is out of range, as the Java array access does.
-    pub fn get_operand_value(&self, opindex: usize) -> i64 {
-        self.operands[opindex]
-    }
-
-    /// Mirrors `DWARFExpressionInstruction.getOperandCount()`.
-    pub fn get_operand_count(&self) -> usize {
-        self.operands.len()
-    }
-
-    /// Mirrors `DWARFExpressionInstruction.getOffset()`: the byte offset of this instruction from
-    /// the start of the expression.
-    pub fn get_offset(&self) -> i32 {
-        self.offset
-    }
-
-    /// Mirrors `DWARFExpressionInstruction.toGenericForm()`: a copy of this instruction with all
-    /// its operands removed (and, per the Java implementation, its offset reset to 0).
-    pub fn to_generic_form(&self) -> Self {
-        DWARFExpressionInstruction { opcode: self.opcode, offset: 0, operands: Vec::new() }
-    }
-}
-
-impl std::fmt::Display for DWARFExpressionInstruction {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.opcode)?;
-        if !self.operands.is_empty() {
-            let operands: Vec<String> = self.operands.iter().map(|o| o.to_string()).collect();
-            write!(f, " [{}]", operands.join(", "))?;
-        }
-        Ok(())
-    }
-}
+pub use crate::format::dwarf::expression::dwarf_expression_instruction::DWARFExpressionInstruction;
 
 /// Placeholder for `ghidra.app.util.bin.format.dwarf.external.DebugInfoProviderRegistry`,
 /// referenced by `DebugInfoProviderCreatorContext` before the real class is ported.

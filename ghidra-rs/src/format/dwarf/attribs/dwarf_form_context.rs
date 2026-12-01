@@ -8,8 +8,8 @@
 //! own int size, but callers such as `DWARFFile::read_v5` and `DWARFMacroInfoEntryBase::read` may
 //! pass a different size when reading from a section governed by an independent unit header).
 //!
-//! `DWARFCompilationUnit` is still stubbed in [`crate::format::seam_stubs`]; `DWARFAttributeDef`
-//! is ported at
+//! `DWARFCompilationUnit` is read through the trait interface in [`crate::format::seam_stubs`]
+//! that breaks its dependency cycle with the DIE classes; `DWARFAttributeDef` is ported at
 //! [`dwarf_attribute_def`](crate::format::dwarf::attribs::dwarf_attribute_def::DWARFAttributeDef).
 //! Both are borrowed here as trait objects rather than concrete Java-side types, since a form
 //! context doesn't know which attribute-id enum `E` backs its def. `dprog` and `die_container`
