@@ -11,6 +11,9 @@ gcc -O0 -no-pie -o funcs-O0 funcs.c
 gcc -O2 -no-pie -o funcs-O2 funcs.c
 gcc -O0 -pie -fPIE -o funcs-O0-pie funcs.c
 strip -o funcs-O0-stripped funcs-O0
+# With DWARF debug info (stock Ghidra's DWARF analyzer applies names, signatures, types):
+gcc -O0 -g -no-pie -o funcs-O0-g funcs.c
+gcc -O2 -g -no-pie -o funcs-O2-g funcs.c
 # AArch64: built with Zig's bundled clang (any OS; the checked-in binaries were built this way,
 # zig 0.17.0), no debug info so stock Ghidra's DWARF analyzer has nothing to add.
 if command -v zig >/dev/null 2>&1; then

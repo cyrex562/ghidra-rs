@@ -1,0 +1,23 @@
+# ghidra 12.2 funcs-O0-g
+# entry	name	is_thunk	thunk_target	no_return	body
+00401000	_init	false		false	00401000-0040101a
+00401050	printf	true	00405008	false	00401050-00401059
+00401060	exit	true	00405018	true	00401060-00401069
+00401070	_start	false		false	00401070-00401095
+004010a0	_dl_relocate_static_pie	false		false	004010a0-004010a4
+004010b0	deregister_tm_clones	false		false	004010b0-004010cd,004010d0-004010d0
+004010e0	register_tm_clones	false		false	004010e0-00401110
+00401120	__do_global_dtors_aux	false		false	00401120-0040113e,00401140-00401140
+00401150	frame_dummy	true	004010e0	false	00401150-00401155
+00401156	leaf_add	false		false	00401156-00401170
+00401171	fact	false		false	00401171-0040119f
+004011a0	triple	false		false	004011a0-004011b5
+004011b6	apply	false		false	004011b6-004011d5
+004011d6	classify	false		false	004011d6-00401262
+00401263	die	false		true	00401263-00401294
+00401295	main	false		false	00401295-00401327
+00401328	_fini	false		false	00401328-00401334
+00405000	__libc_start_main	true	external:00000001	false	00405000-00405000
+00405008	printf	true	external:00000002	false	00405008-00405008
+00405010	__gmon_start__	true	external:00000004	false	00405010-00405010
+00405018	exit	true	external:00000003	true	00405018-00405018
