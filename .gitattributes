@@ -3,3 +3,5 @@
 # Test binaries are byte-exact fixtures.
 ghidra-rs/tests/fixtures/elf/funcs-* binary
 ghidra-rs/tests/fixtures/elf/*.txt text eol=lf
+ghidra-rs/tests/fixtures/pe/*.exe binary
+ghidra-rs/tests/fixtures/pe/*.tsv text eol=lf

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Rebuilds the checked-in x86-64 PE fixtures from ../elf/funcs.c (the same program as the ELF
+# fixtures) with Zig's bundled clang + MinGW-w64 (any OS): `zig cc -target x86_64-windows-gnu`.
+# Output: funcs-O0.exe, funcs-O2.exe. Goldens: scripts/fixtures/gen_golden.sh on these files.
+set -euo pipefail
+cd "$(dirname "$0")"
+zig version
+zig cc -target x86_64-windows-gnu -O0 -fno-sanitize=all -o funcs-O0.exe ../elf/funcs.c
+zig cc -target x86_64-windows-gnu -O2 -fno-sanitize=all -o funcs-O2.exe ../elf/funcs.c
+rm -f funcs-O0.pdb funcs-O2.pdb funcs-O0.lib funcs-O2.lib

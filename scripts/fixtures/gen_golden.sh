@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Generates parity goldens for the ELF fixtures from stock Ghidra: after default auto-analysis,
+# Generates parity goldens for the ELF (and PE) fixtures from stock Ghidra: after default auto-analysis,
 # exports the function list and call/jump references to
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-functions.tsv
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-calls.tsv
@@ -32,9 +32,16 @@ if [ -n "$min_java" ] && [ "${have_java:-0}" -lt "$min_java" ]; then
   exit 1
 fi
 
-FIX="$REPO/ghidra-rs/tests/fixtures/elf"
+# FIXTURE_DIR selects the fixture family (default: elf). For the PE fixtures:
+#   FIXTURE_DIR=pe scripts/fixtures/gen_golden.sh funcs-O0.exe funcs-O2.exe
+FIX="$REPO/ghidra-rs/tests/fixtures/${FIXTURE_DIR:-elf}"
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=(funcs-O0 funcs-O2 funcs-O0-pie funcs-O0-stripped)
+if [ ${#names[@]} -eq 0 ]; then
+  case "${FIXTURE_DIR:-elf}" in
+    pe) names=(funcs-O0.exe funcs-O2.exe) ;;
+    *) names=(funcs-O0 funcs-O2 funcs-O0-pie funcs-O0-stripped) ;;
+  esac
+fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
