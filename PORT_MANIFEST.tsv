@@ -5817,7 +5817,7 @@ orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/script/GhidraScriptT
 orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/tablechooser/TableChooserDialogTest.java	TODO	orig_src Ghidra Features Base src test.slow java ghidra app tablechooser 
 orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/AddressInputTest.java	TODO	orig_src Ghidra Features Base src test.slow java ghidra app util 
 orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/MemoryBlockUtilTest.java	TODO	orig_src Ghidra Features Base src test.slow java ghidra app util 
-orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/PseudoDisassemblerTest.java	TODO	orig_src Ghidra Features Base src test.slow java ghidra app util 
+orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/PseudoDisassemblerTest.java	DONE	orig_src Ghidra Features Base src test.slow java ghidra app util 
 orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/bin/format/dwarf/DWARFConflictHandlerTest.java	TODO	orig_src Ghidra Features Base src test.slow java ghidra app util bin format dwarf 
 orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/bin/format/dwarf/DWARFDataTypeImporterTest.java	TODO	orig_src Ghidra Features Base src test.slow java ghidra app util bin format dwarf 
 orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/bin/format/dwarf/DWARFFunctionImporterTest.java	TODO	orig_src Ghidra Features Base src test.slow java ghidra app util bin format dwarf 
@@ -13182,7 +13182,7 @@ orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoC
 orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoData.java	TODO	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
 orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoDataComponent.java	TODO	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
 orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoDisassembler.java	TODO	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoDisassemblerContext.java	TODO	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoDisassemblerContext.java	DONE	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
 orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoFlowProcessor.java	DONE	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
 orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoInstruction.java	DONE	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
 orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/RepeatInstructionByteTracker.java	DONE	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
