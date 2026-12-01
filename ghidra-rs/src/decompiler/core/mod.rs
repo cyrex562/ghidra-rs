@@ -13,6 +13,7 @@
 //! | [`space`] | `space.hh/.cc`, the `SpacebaseSpace`, `FspecSpace` and `IopSpace` classes | [`SpaceId`], [`AddrSpace`], [`SpaceKind`], [`SpaceType`], the [`space_flags`] constants |
 //! | [`space_manager`] | the `AddrSpaceManager`, `JoinRecord` and `TruncationTag` parts of `translate.hh/.cc` | [`AddrSpaceManager`], [`JoinRecord`], [`RegisterLookup`], [`AddressResolver`] |
 //! | [`error`] | `error.hh` | [`CoreError`] |
+//! | [`types`] | `type.hh/.cc` (core half) | [`TypeFactory`](types::TypeFactory), [`Datatype`](types::Datatype), [`TypeId`](types::TypeId), [`Metatype`](types::Metatype) |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
 //!
@@ -27,6 +28,7 @@ pub mod address;
 pub mod error;
 pub mod space;
 pub mod space_manager;
+pub mod types;
 
 pub use address::{
     byte_swap, byte_swap_signed, calc_int_max, calc_int_min, calc_mask, calc_uint_max,

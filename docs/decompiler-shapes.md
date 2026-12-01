@@ -103,3 +103,93 @@ and is declared in `core/space.rs`. Space attributes are written with `write_spa
 (index + name) and read back by name; join addresses use indexed `piece` string attributes as in C++.
 Space *definitions* (`<space_base contain=..>`, `<space_overlay base=..>`) read the referenced space
 as a name string, since the space table does not exist yet while it is being decoded.
+
+## D3a: data-types, core half (`core/types/`)
+
+C++ source: `type.hh` / `type.cc`. Composite types (`TypeStruct`, `TypeUnion`, `TypePartial*`,
+`TypePointerRel`, `TypeField`, `TypeBitField`), `downChain`, `isPtrsubMatching`, union resolution
+(`resolveInFlow`, `findResolve`, `findCompatibleResolve`, `resolveTruncation`), `getExactPiece`,
+`recalcPointerSubmeta` and the spacebase `getSubType` family are task D3b (or later, where they need
+`Funcdata`/`Scope`).
+
+### `type_metatype`, `sub_metatype`, `type_class` -> `enum Metatype`, `SubMetatype`, `TypeClass`
+Closed C enums -> Rust enums with explicit discriminants and derived `Ord` equal to the C++ numeric
+order (propagation order and `isPieceStructured` = `metatype <= Array` depend on it). All 18
+metatypes exist now, composite ones included, so the layout never changes. `base2sub` is
+`Metatype::base_submeta`. `string2metatype` rejects `partenum` exactly as C++ does.
+
+### `Datatype` + its subclasses -> `struct Datatype { common fields, kind: DatatypeKind }`
+The C++ hierarchy (`TypeBase`, `TypeChar`, `TypeUnicode`, `TypeVoid`, `TypePointer`, `TypeArray`,
+`TypeEnum`, `TypeCode`, `TypeSpacebase`, and D3b's struct/union/partials/ptrrel) is closed and only
+the factory constructs it, so it is one struct with a `DatatypeKind` enum (rule R2 in spirit: a
+closed, engine-constructed set). `clone()` is `Clone`. Virtual methods become `match` on the kind;
+those that look *through* a component are methods on the factory because a component is a `TypeId`.
+D3b adds variants; every `match` over the kind in `core/types` names all variants, so the compiler
+lists the sites to update.
+
+### `Datatype *` -> `TypeId(u32)`, `Copy`
+Index into the factory's arena (`Vec<Option<Datatype>>`; no `slotmap`: types are never freed except
+`destroyType`/`clearNoncore`, whose slots simply become empty and are never reused). Where C++
+orders components by *pointer* (`ptrto < tp->ptrto` in `compareDependency`) the order is `TypeId`
+(creation order). That is a stand-in for allocation order, which in C++ is unspecified anyway; no
+rule depends on which of two distinct components sorts first, only that the order is total and
+stable. A `TypeId` dangles after `TypeFactory::clear`.
+
+### `set<Datatype *, DatatypeCompare>` / `DatatypeNameSet` -> sorted `Vec<TypeId>` indices
+`tree` is ordered by `tree_order` = `compareDependency` then id; `nametree` by (name, id).
+`compareDependency` descends one level only (component identities), so a type's key is a function
+of its own value and `compare_dependency(&Datatype, &Datatype)` is a pure free function usable on
+a candidate that is not yet in the arena. Binary search over the `Vec` replaces `std::set`
+(`lower_bound` for `findByIdLocal` with id 0). Mutating a key (`setName`, `setEnumValues`,
+`setPrototype`, D3b's `setFields`) is erase / change / reinsert as in C++.
+`Datatype::compare` (the level-limited *propagation* order, recursive through `ptrto`/`arrayof`/
+parameters) is `TypeFactory::compare(a, b, level)`; `typeOrder` / `typeOrderFormal` likewise.
+
+### `Architecture *glb` -> `TypeEnvironment`
+The factory used `glb` for four facts: default-data-space endianness, stack-pointer size (size of
+`int`), far-pointer support, and `max_basetype_size`. They are a plain value
+(`TypeEnvironment`, built by `from_spaces(&AddrSpaceManager)` plus caller-supplied far-pointer sizes)
+so the factory does not depend on the architecture port (D4).
+
+### `TypeCode::proto` (`FuncProto *`) -> `Option<ProtoRef { id: ProtoId, summary: ProtoSummary }>`
+`ProtoId` is an opaque newtype the owner of the prototype arena (D10) allocates. The type layer
+only *compares* prototypes (`compareBasic`, `compare`, `compareDependency`) and marshals them, so it
+holds `ProtoSummary` (model name or none, comparable flags, parameter `TypeId`s, output `TypeId`)
+- exactly what those comparisons read - instead of a stub `FuncProto`. D10 sets it with
+`TypeFactory::set_prototype` / `get_type_code_with_prototype` (the latter replaces
+`getTypeCode(PrototypePieces)`; D10 turns the pieces into a `ProtoRef`). A `TypeCode` clone (typedef)
+shares the `ProtoId`. `TypeCode::factory` is dropped (the factory is the caller);
+`TypeCode::getSubType` returns the code byte iff a prototype is attached, as C++ does with
+`factory != null`.
+
+### Prototype marshalling -> `trait PrototypeCodec` (generic parameter, not `dyn`)
+`FuncProto::encode/decode` cannot live here. `PrototypeCodec` is implemented by D10 and passed in
+`EncodeContext` / `DecodeContext` as a generic `P: PrototypeCodec + ?Sized` (one implementer, so no
+trait object). `NoPrototypes` is the codec for streams without prototypes. The contexts also carry
+the `AddrSpaceManager` (space references; mutable on decode because the spacebase frame address
+may create join records) and a `RegisterLookup`.
+
+### `TypeSpacebase::glb` / `getMap` / `getSubType` -> deferred
+The data (space, frame `Address`), ordering, interning and marshalling are ported. `getMap`,
+`getSubType`, `nearestArrayedComponent*` and `getAddress` need the symbol table (`Scope`, D11) and
+`resolveConstant` (D4); `TypeFactory::get_sub_type` on a spacebase returns an error rather than a
+wrong answer, and D11 supplies the lookup.
+
+### `TypeEnum::Representation`, `getMatches`, `assignValues`
+`namemap` is a `BTreeMap<u64, String>`; `upper_bound(t); --it` is `range(..=t).next_back()`.
+`assignValues` is the free function `assign_enum_values`.
+
+### Deliberate deviations from C++
+- `TypeEnum::encode` writes each `<val>` with `writeSignedInteger`, not `writeUnsignedInteger`:
+  `decodeEnum` reads it with `readSignedInteger`, which the packed decoder rejects for an unsigned
+  attribute, so the C++ pair cannot round-trip in the packed format. XML text is identical except
+  for values at or above 2^63.
+- `getBase(10|16, float)` with an empty cache falls through to creating the type rather than
+  returning a null pointer.
+- `decodeTypeWithCodeFlags` is not ported: it reads attributes `decodeBasic` has already consumed
+  (the `wordsize` loop never sees one) and then calls `decodeCode` without opening the child
+  element, so it cannot succeed on a well formed stream; nothing in the ported scope calls it.
+- `print_data` (hex dump helper at the top of `type.cc`) is unrelated to data-types and is not
+  ported here.
+- Marshal ids: `ATTRIB_CORE` is missing from `program::model::pcode::ids` and is declared in
+  `core/types/ids.rs` (id 1100, local numbering as for `ATTRIB_DEADCODEDELAY`).
