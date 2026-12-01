@@ -62,4 +62,26 @@ comments: leave an unported Java method out and report it.
 - M1 merged (e4c5106b): MachoLoader/MachoProgramBuilder, x86-64/AArch64 Mach-O relocation
   handlers, MachoFunctionStartsAnalyzer; zig fixtures `tests/fixtures/macho/` + goldens.
   Functions/calls exact on x86_64-O2, arm64-O0/-O2; x86_64-O0 exact but the `_classify` switch.
-- Running: P1 (PE calls/data/frames), D3a (types), D4 (DecompilerProgram seam), M2 (Mach-O markup).
+- D3a merged (9156d4f5): decompiler datatypes core (`TypeFactory` arena + interning, codec).
+- P1 merged (2059bcc7): PE calls/data/frames pinned. PEx64 unwind info, TEB analyzer, unsized
+  `pointer`, IBO32 alignment. PE data missing 771→180 (O0); remaining = switch tables, CodeView,
+  RIP-relative refs in undecoded switch cases; frames differ only by decompiler results.
+- D5 merged (531b4fbe): IR ids, `Varnode`, `VarnodeBank`, `Cover`.
+- D4 merged (6d63aa04): `DecompilerProgram` seam, `Architecture`, `ProgramDbDecompilerProgram`;
+  seam p-code == sleigh p-code on every `.text` instruction of PE -O0 and ARM -O0.
+- D6a merged (6f640f2a): `PcodeOp`, `PcodeOpBank` (intrusive op chains), `IrGraph` primitives.
+- D3b merged (7a08541b): composite types, pointer-rel, bitfields, getSubType, CastStrategy.
+- M2 merged (cd7a5866): Mach-O load-command markup, lazy pointers, `RelocationStore` +
+  relocation bookmarks, namespaces; block-split fix. **Mach-O data exact** but the x86 -O0
+  switch-table dwords.
+- D7 merged (3cfd42fd): `FlowBlock`/`BlockArena`/`BlockBasic`, dominators, loops, `FuncGraph`.
+- S1 merged: "ASCII Strings" analyzer (+ NGram model from the dist), `ProgramDB::get_register`,
+  `AddressRange::intersects` 64-bit fix. PE `string` gap closed; ELF still exact; Mach-O exact.
+- D11a merged (25277c0f): symbol `Database` (scope/symbol/entry arenas, `RangeMap`).
+- D8 merged (4af34489): `ProtoModel`/`ParamList`/`ParamEntry`, all of modelrules (so D9 is
+  done), `ParamActive`; cspec prototypes decoded into `Architecture`.
+- D22 merged (4ba51695): `CircleRange` (all 117 testcirclerange cases), `ValueSetSolver`.
+- Running at close: D11b (`ScopeGhidra` + HighVariable).
+- Process notes: the disk filled twice (worktree `target/`s, ~15–25 GB each) — clear each
+  worktree's target as soon as it merges; a full disk looks like a rustc crash
+  (STATUS_STACK_BUFFER_OVERRUN). RAM: 4 concurrent agent builds + a suite is the limit.
