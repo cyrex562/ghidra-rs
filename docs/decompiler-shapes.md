@@ -103,3 +103,96 @@ and is declared in `core/space.rs`. Space attributes are written with `write_spa
 (index + name) and read back by name; join addresses use indexed `piece` string attributes as in C++.
 Space *definitions* (`<space_base contain=..>`, `<space_overlay base=..>`) read the referenced space
 as a name string, since the space table does not exist yet while it is being decoded.
+
+## D2: raw p-code and numerics (`core/pcode_raw.rs`, `op_behavior.rs`, `float_format.rs`, `multiprecision.rs`, `crc32.rs`, `part_map.rs`, `global_context.rs`, `load_image.rs`)
+
+### `VarnodeData` -> unchanged (D1)
+Everything in `pcoderaw.cc` for `VarnodeData` (`decode`, `decodeFromAttributes`, `contains`,
+`isContiguous`) was already ported with the type in D1; D2 adds nothing to it.
+
+### `PcodeOpRaw` -> `struct PcodeOpRaw` owning its varnodes
+C++ stores `VarnodeData *` for the output and each input (owned by the translation). The Rust op owns
+copies (`VarnodeData` is `Copy`): `out: Option<VarnodeData>`, `inputs: Vec<VarnodeData>`; the behavior
+link is an owned `OpBehavior` (cheap clone). `PcodeOpRaw::decode` is `decode_raw`, returning
+`(OpCode, Option<VarnodeData>, Vec<VarnodeData>)` instead of filling out-parameters. The `Decoder`
+trait has no `readOpcode` (only the concrete `PackedDecode` does), so the `code` attribute is read as a
+signed integer and validated with `OpCode::from_ordinal`, which is what `readOpcode` does. A
+`<spaceid>` input becomes `VarnodeData(CONSTANT, space index, 8)` (C++ stores the pointer, size
+`sizeof(void *)`).
+
+### `OpBehavior` and its 60-odd subclasses -> one `struct OpBehavior` + `match` on `OpCode`
+The set is closed, keyed by the opcode and never extended by a plugin -> struct of `{opcode, is_unary,
+is_special, base_only, floats}` with `evaluate_unary/binary/ternary` and `recover_input_unary/binary`
+matching on the opcode. `base_only` marks instances of the C++ *base class* (the "dummy" behaviors of
+`LOAD`, `STORE`, `PTRADD` in the registration table, ...): they evaluate nothing. `OpBehavior::for_opcode`
+returns the per-opcode class (including the real `OpBehaviorPtradd`/`Ptrsub` that `TypeOpPtradd`/
+`TypeOpPtrsub` own); `register_instructions` mirrors `OpBehavior::registerInstructions`, which
+registers the *base* class for those two. `Translate*` held by the float behaviors becomes
+`Option<Arc<FloatFormatSet>>` (immutable, shared); a missing format falls back to the base-class
+"unimplemented" error like C++. `EvaluationError` (a `LowlevelError` subclass in C++) is one error type,
+also used for the base-class "unimplemented"/"cannot recover" errors, and converts into `CoreError`.
+Differences from C++, all of which turned a crash/UB into an `EvaluationError` or a defined value:
+`INT_SDIV`/`INT_SREM` whose divisor is non-zero but zero within the input size (hardware fault in C++),
+`i64::MIN / -1` (wraps). Shifts use x86 semantics (count mod 64) where C++ does not test the count first.
+
+### Java `pcode::opbehavior` port: differential result (`op_behavior_parity.rs`)
+The Java port (`ghidra.pcode.opbehavior`, `i64`/`i128` evaluators) and the C++ implementation agree on
+every in-range input at sizes 1, 2, 4, 8 for ADD, SUB, MULT, EQUAL, NOTEQUAL, LESS, LESSEQUAL, SLESS,
+SLESSEQUAL, XOR, AND, OR, CARRY, SCARRY, SBORROW, LEFT, RIGHT, SRIGHT, DIV, REM, SDIV, SREM, 2COMP,
+NEGATE, POPCOUNT, LZCOUNT, SEXT, ZEXT and SUBPIECE inside the word. They differ - intentionally, C++
+decides - in: `PIECE` (C++ `sizein` is the size of the *high* piece, Java the low piece), `INT_LEFT`/
+`INT_RIGHT` (C++ bounds the shift by the output size and masks the value to it, Java uses the input
+size), `INT_DIV` (Java masks the quotient), `SUBPIECE` with byte offset >= 8 (C++ 0, Java mod 64) and
+division by zero (C++ `EvaluationError`; Java panics, or returns 0 for `INT_DIV`).
+The two implementations are not shared: the Java evaluators are `i64`/`i128` trait impls on per-opcode
+structs and the C++ ones need `u64` with different size roles.
+
+### `FloatFormat` -> `struct FloatFormat` (port of `float.cc`, *not* the Java `FloatFormat`)
+The Java `FloatFormat` is a `BigFloat` engine for any size; the C++ one converts to the host `f64`,
+operates and re-encodes (round-to-nearest-even), supports sizes 4 and 8 only, and defines the exact
+results the decompiler's constant folding must reproduce. Ported directly. `floatclass` -> `FloatClass`;
+`getHostFloat` returns `(f64, FloatClass)` instead of an out-parameter; `FloatFormat::new(size)` is
+fallible (C++ leaves the fields uninitialised for other sizes). `ldexp`/`frexp` are exact ports of the
+musl `scalbn`/`frexp` (Rust std has neither). `opTrunc` follows x86 `cvttsd2si` (out of range and NaN
+give `i64::MIN`; the C++ cast is UB). `printDecimal` emulates `iostream` `%g`/`%e` formatting
+(`format_general`/`format_scientific`) and, as `libstdc++`'s `num_get` does, reads an overflowing
+round-trip string back as the largest finite value (needed for `1.79769313486232e+308`). The
+`Translate::floatformats` table is `FloatFormatSet` (`with_defaults` = `setDefaultFloatFormats`).
+
+### `multiprecision` -> `[u64; 2]` words backed by `u128`
+Only the 128-bit instantiations are used in the C++ tree (`ruleaction.cc`), so there is no N-word API.
+Same word layout (`[lo, hi]`) at the boundary, `u128` arithmetic inside (exact for shift, compare, add,
+subtract, divide; Knuth D is not reimplemented). `leftshift128` with a shift >= 128 returns 0 (C++
+reads out of bounds); `udiv128` by zero is an error in all cases.
+
+### `crc32` -> `static CRC32_TAB: [u32; 256]` + `crc_update`
+Table copied from `crc32.cc` (verified against the computed standard polynomial in a test).
+
+### `partmap<>` -> `PartMap<K, V>` over `BTreeMap`
+`split` clones the value in effect (so `V::clone` carries the C++ copy-assignment semantics), `bounds`
+returns `Bounds { value, before: Option<&K>, after: Option<&K> }` instead of the `valid` bit mask,
+`begin(pnt)` is `iter_from`, plus `iter_range_mut` for the mutable region walk.
+
+### `ContextDatabase` -> trait + `ContextInternal`; `ContextBitRange`, `TrackedContext` plain structs
+A trait because the decompiler holds exactly one database chosen at start-up (`ContextInternal`, and
+`ContextGhidra` in task D4) - a genuine extension point. The C++ protected `getRegionForSet`/
+`getRegionToChangePoint` return `vector<uintm *>` blob pointers; Rust uses visitor hooks
+`for_region_set`/`for_region_to_change_point` over `&mut [u32]`. `getDefaultValue()` is
+`default_blob[_mut]`, `getVariable(nm)` the protected hook `variable(nm)` (the public by-address
+`getVariable(nm, addr)` is `variable_value`). `uintm` -> `u32`; `TrackedSet` -> `Vec<TrackedContext>`.
+`FreeArray` (blob + "explicitly set" mask) implements `Clone` as the C++ assignment operator: values
+copied, mask zeroed. Anything that encodes or decodes addresses takes the `AddrSpaceManager`
+(and `RegisterLookup`). `ContextCache` does not hold the database; the owner passes it to each call,
+and the cache keeps a copy of the blob (call `invalidate` after changing the database directly).
+Quirks kept: an invalid end address in `for_region_set` paints every later split point (the C++ comment
+says "up to the next split point" but the code uses `end()`); decoding a default `<context_pointset>`
+clears the whole default blob for each `<set>` child.
+
+### `LoadImage` -> trait; `LoadImageFunc`/`LoadImageSection` structs; `RawLoadImage`
+Implementations are supplied by the embedding program (program database, raw file, fixtures) - an open
+extension point, so `dyn`. `loadFill(uint1 *, size, addr)` is `load_fill(&self, &mut [u8], &Address) ->
+Result<(), DataUnavailError>`; `&self` because C++ reaches the loader through a `const` architecture, so
+`RawLoadImage` keeps its file behind a `Mutex`. The `openSymbols`/`getNextSymbol`/`closeSymbols` and
+section cursors become iterator-returning methods (empty by default, as in C++). `adjustVma` on a
+`RawLoadImage` needs the word size of the attached space, so `attach_to_space` clones the `AddrSpace`.
+`DataUnavailError` is its own error type (a `LowlevelError` subclass in C++) converting into `CoreError`.
