@@ -23,6 +23,7 @@ const DEFAULT_BUFFER_SIZE: usize = 4096;
 ///  - Searching a byte buffer with the results being added to a given list.
 ///  - Searching an input stream with the results being added to a given list.
 ///  - Searching an [`ExtendedByteSequence`] with the results being added to a given list.
+#[derive(Clone)]
 pub struct BulkPatternSearcher<T: BytePattern> {
     states: Vec<SearchState<T>>,
     start_state: usize,
@@ -331,6 +332,7 @@ impl<T: BytePattern + Clone + Eq + Hash> BulkPatternSearcher<T> {
 
 /// A single state in the state machine that represents one or more active patterns that have
 /// matched the sequence of bytes so far.
+#[derive(Clone)]
 struct SearchState<T> {
     active_patterns: Vec<T>,    // patterns that have matched the input bytes so far
     completed_patterns: Option<Vec<T>>, // the active patterns that have completely matched

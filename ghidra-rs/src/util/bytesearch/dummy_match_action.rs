@@ -3,7 +3,9 @@ use crate::program::model::listing::program::Program;
 use crate::util::bytesearch::match_action::MatchAction;
 use crate::util::bytesearch::pattern::Pattern;
 use crate::util::bytesearch::Match;
-use crate::util::seam_stubs::XmlPullParser;
+use crate::util::bytesearch::PatternXmlParser;
+use crate::util::xml::xml_exception::XmlException;
+use crate::util::xml::xml_pull_parser::XmlPullParser;
 
 /// Dummy action attached to a match sequence. Action is not restored from XML.
 ///
@@ -25,8 +27,9 @@ impl MatchAction for DummyMatchAction {
 
     /// Java: `restoreXml(XmlPullParser)`, which discards the (nonexistent) subtree since this
     /// action carries no XML-configurable state.
-    fn restore_xml(&self, parser: &dyn XmlPullParser) {
+    fn restore_xml(&mut self, parser: &mut PatternXmlParser) -> Result<(), XmlException> {
         parser.discard_sub_tree();
+        Ok(())
     }
 }
 
@@ -37,7 +40,8 @@ mod tests {
     use crate::program::model::address::{
         AddressFactory, AddressSpace, AddressSpaceType, DefaultAddressFactory,
     };
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
+    use crate::util::xml::xml_element::XmlElement;
 
     struct MockProgram {
         factory: Arc<dyn AddressFactory>,
@@ -71,17 +75,11 @@ mod tests {
         Match::new(Pattern::new(), 0, 1)
     }
 
-    #[derive(Default)]
-    struct RecordingParser {
-        discard_calls: Mutex<usize>,
-    }
-
-    impl XmlPullParser for RecordingParser {
-        fn start(&self, _name: &str) {}
-        fn end(&self) {}
-        fn discard_sub_tree(&self) {
-            *self.discard_calls.lock().unwrap() += 1;
-        }
+    /// A parser positioned just inside `<root>` whose remaining content is `body`.
+    fn parser_inside_root(body: &str) -> crate::util::xml::non_threaded_xml_pull_parser_impl::NonThreadedXmlPullParserImpl {
+        let mut parser = crate::util::bytesearch::test_parser(&format!("<root>{body}</root>"));
+        parser.start(&["root"]).unwrap();
+        parser
     }
 
     #[test]
@@ -101,31 +99,32 @@ mod tests {
     fn restore_xml_discards_subtree() {
         // Java: `restoreXml(XmlPullParser parser)` calls `parser.discardSubTree()` and nothing
         // else -- action state is never populated from XML.
-        let action = DummyMatchAction::new();
-        let parser = RecordingParser::default();
-        action.restore_xml(&parser);
-        assert_eq!(*parser.discard_calls.lock().unwrap(), 1);
+        let mut action = DummyMatchAction::new();
+        let mut parser = parser_inside_root("<a><b/></a><c/>");
+        action.restore_xml(&mut parser).unwrap();
+        // the whole `<a>` subtree is gone; `<c/>` is what remains
+        assert_eq!(parser.peek().get_name(), "c");
     }
 
     #[test]
     fn restore_xml_discards_subtree_exactly_once_per_call() {
-        let action = DummyMatchAction::new();
-        let parser = RecordingParser::default();
-        action.restore_xml(&parser);
-        action.restore_xml(&parser);
-        assert_eq!(*parser.discard_calls.lock().unwrap(), 2);
+        let mut action = DummyMatchAction::new();
+        let mut parser = parser_inside_root("<a/><b/><c/>");
+        action.restore_xml(&mut parser).unwrap();
+        action.restore_xml(&mut parser).unwrap();
+        assert_eq!(parser.peek().get_name(), "c");
     }
 
     #[test]
     fn implements_match_action_trait_object() {
-        let action: Box<dyn MatchAction> = Box::new(DummyMatchAction::new());
+        let mut action: Box<dyn MatchAction> = Box::new(DummyMatchAction::new());
         let program = mock_program();
         let addr = some_address();
         let m = some_match();
         action.apply(&program, &addr, &m);
-        let parser = RecordingParser::default();
-        action.restore_xml(&parser);
-        assert_eq!(*parser.discard_calls.lock().unwrap(), 1);
+        let mut parser = parser_inside_root("<a/><b/>");
+        action.restore_xml(&mut parser).unwrap();
+        assert_eq!(parser.peek().get_name(), "b");
     }
 
     #[test]

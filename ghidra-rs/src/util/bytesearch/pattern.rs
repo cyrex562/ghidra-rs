@@ -1,9 +1,19 @@
+use std::hash::Hash;
 use std::io;
+use std::sync::Arc;
 
 use crate::util::bytesearch::byte_pattern::BytePattern;
 use crate::util::bytesearch::ditted_bit_sequence::DittedBitSequence;
 use crate::util::bytesearch::match_action::MatchAction;
+use crate::util::bytesearch::pattern_factory::PatternFactory;
+use crate::util::bytesearch::pattern_pair_set::PatternPairSet;
 use crate::util::bytesearch::post_rule::PostRule;
+use crate::util::bytesearch::PatternXmlParser;
+use crate::util::xml::non_threaded_xml_pull_parser_impl::NonThreadedXmlPullParserImpl;
+use crate::util::xml::spec_xml_utils;
+use crate::util::xml::xml_element::XmlElement;
+use crate::util::xml::xml_exception::XmlException;
+use crate::util::xml::xml_pull_parser::XmlPullParser;
 
 /// An association of a [`DittedBitSequence`] to match, a set of post rules checked after a
 /// match is found, and a set of actions to take if the pattern matches.
@@ -24,27 +34,51 @@ use crate::util::bytesearch::post_rule::PostRule;
 /// (a concrete reference/value) instead of `&dyn Pattern`/`Match<Box<dyn Pattern>>`, since
 /// nothing in this crate actually needs `Pattern` as a trait object.
 ///
-/// # XML restoration is not fully portable yet
+/// # Sharing and equality
 ///
-/// Java's `restoreXml`/`restoreXmlAttributes`/`readPatterns`/`readPostPatterns` all drive an
-/// `XmlPullParser` by calling `parser.peek()` to inspect the next sibling tag's name before
-/// deciding whether it is a `<postrule>` or a match-action tag. This crate has two incompatible
-/// `XmlPullParser`s (mirroring the documented `ByteProvider` split): the real one
-/// (`crate::util::xml::xml_pull_parser::XmlPullParser`, generic and `pub(crate)`, used by
-/// `DittedBitSequence::restore_xml_data`) has no object-safe form, while the dyn-compatible one
-/// this type's callers are built against (`crate::util::seam_stubs::XmlPullParser`) only offers
-/// `start`/`end`/`discard_sub_tree` -- no `peek()` or element inspection. Reconciling the two is
-/// out of scope here (as with `ByteProvider`), so [`Pattern::restore_xml`] can restore the mark
-/// offset from a `mark` attribute value passed in directly, but cannot walk the XML tree to
-/// restore `postrule`/`actions`; `read_patterns`/`read_post_patterns` (which also need
-/// `PatternPairSet` and a concrete `XmlPullParser` implementation, neither ported) are omitted
-/// entirely rather than stubbed with invented behavior.
-#[derive(Default)]
+/// Post rules and match actions are held behind `Arc`, so a `Pattern` is cheap to `Clone` --
+/// [`BulkPatternSearcher`](super::BulkPatternSearcher) and
+/// [`ProgramMemorySearcher`](super::ProgramMemorySearcher) copy patterns into their match
+/// results. Two patterns are equal when their sequences, mark offsets and the identity of their
+/// rules and actions are equal. (Java compares only the sequence; the searcher caches states by
+/// pattern equality, so two patterns that differ only in their actions would be merged there and
+/// one set of actions silently lost.)
+///
+/// # XML
+///
+/// [`Pattern::restore_xml`], [`Pattern::restore_xml_attributes`] and
+/// [`Pattern::read_patterns`] drive the crate's real XML pull parser through the dyn-compatible
+/// [`PatternXmlParser`]. [`PostRule::restore_xml`] and [`MatchAction::restore_xml`] take it too.
+#[derive(Default, Clone)]
 pub struct Pattern {
     sequence: DittedBitSequence,
     mark_offset: i32,
-    postrule: Vec<Box<dyn PostRule>>,
-    actions: Vec<Box<dyn MatchAction>>,
+    postrule: Vec<Arc<dyn PostRule>>,
+    actions: Vec<Arc<dyn MatchAction>>,
+}
+
+impl PartialEq for Pattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.sequence == other.sequence
+            && self.mark_offset == other.mark_offset
+            && same_arcs(&self.postrule, &other.postrule)
+            && same_arcs(&self.actions, &other.actions)
+    }
+}
+
+impl Eq for Pattern {}
+
+impl std::hash::Hash for Pattern {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.sequence.hash(state);
+        self.mark_offset.hash(state);
+        self.postrule.len().hash(state);
+        self.actions.len().hash(state);
+    }
+}
+
+fn same_arcs<T: ?Sized>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y))
 }
 
 impl Pattern {
@@ -66,6 +100,22 @@ impl Pattern {
         post_rules: Vec<Box<dyn PostRule>>,
         actions: Vec<Box<dyn MatchAction>>,
     ) -> Self {
+        Pattern {
+            sequence: seq,
+            mark_offset: offset,
+            postrule: post_rules.into_iter().map(Arc::from).collect(),
+            actions: actions.into_iter().map(Arc::from).collect(),
+        }
+    }
+
+    /// [`Pattern::from_parts`] for rules and actions that already live behind `Arc`, so patterns
+    /// built from one `<postpatterns>` block share them (Java shares the array).
+    pub fn from_shared_parts(
+        seq: DittedBitSequence,
+        offset: i32,
+        post_rules: Vec<Arc<dyn PostRule>>,
+        actions: Vec<Arc<dyn MatchAction>>,
+    ) -> Self {
         Pattern { sequence: seq, mark_offset: offset, postrule: post_rules, actions }
     }
 
@@ -75,18 +125,18 @@ impl Pattern {
     }
 
     /// Port of `getPostRules()`.
-    pub fn get_post_rules(&self) -> &[Box<dyn PostRule>] {
+    pub fn get_post_rules(&self) -> &[Arc<dyn PostRule>] {
         &self.postrule
     }
 
     /// Port of `getMatchActions()`.
-    pub fn get_match_actions(&self) -> &[Box<dyn MatchAction>] {
+    pub fn get_match_actions(&self) -> &[Arc<dyn MatchAction>] {
         &self.actions
     }
 
     /// Port of `setMatchActions(MatchAction[])`.
     pub fn set_match_actions(&mut self, actions: Vec<Box<dyn MatchAction>>) {
-        self.actions = actions;
+        self.actions = actions.into_iter().map(Arc::from).collect();
     }
 
     /// Port of `getMarkOffset()`.
@@ -115,6 +165,98 @@ impl Pattern {
         }
         Ok(())
     }
+
+    /// Port of `restoreXmlAttributes(ArrayList<PostRule>, ArrayList<MatchAction>, XmlPullParser,
+    /// PatternFactory)`: reads the run of post-rule and match-action child tags at the parser's
+    /// position, asking `factory` for each tag's object by name.
+    ///
+    /// # Errors
+    /// An [`XmlException`] for a tag the factory knows neither as a post rule nor as a match
+    /// action (`Bad <pattern> subtag`), or whatever a rule or action reports restoring itself.
+    pub fn restore_xml_attributes(
+        postrulelist: &mut Vec<Box<dyn PostRule>>,
+        actionlist: &mut Vec<Box<dyn MatchAction>>,
+        parser: &mut PatternXmlParser,
+        factory: &dyn PatternFactory,
+    ) -> Result<(), XmlException> {
+        while parser.has_next() && parser.peek().is_start() {
+            let name = parser.peek().get_name().to_string();
+            if let Some(mut rule) = factory.get_post_rule_by_name(&name) {
+                rule.restore_xml(parser)?;
+                postrulelist.push(rule);
+            } else if let Some(mut action) = factory.get_match_action_by_name(&name) {
+                action.restore_xml(parser)?;
+                actionlist.push(action);
+            } else {
+                return Err(XmlException::with_message("Bad <pattern> subtag"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Port of `restoreXml(XmlPullParser, PatternFactory)`: restores this pattern from a
+    /// `<pattern mark="..."> <data>...</data> rules/actions </pattern>` element. With no
+    /// `factory` the rule and action tags are not read (Java's `pfactory != null` check).
+    ///
+    /// # Errors
+    /// An [`XmlException`] when the element is not `<pattern>`, its `<data>` is malformed, or a
+    /// child tag cannot be restored.
+    pub fn restore_xml(
+        &mut self,
+        parser: &mut PatternXmlParser,
+        factory: Option<&dyn PatternFactory>,
+    ) -> Result<(), XmlException> {
+        self.mark_offset = 0;
+        let mut postrulelist: Vec<Box<dyn PostRule>> = Vec::new();
+        let mut actionlist: Vec<Box<dyn MatchAction>> = Vec::new();
+        let element = parser.start(&["pattern"])?;
+        if let Some(mark) = element.get_attribute("mark") {
+            self.mark_offset = spec_xml_utils::decode_int(Some(&mark));
+        }
+        let moff = self.sequence.restore_xml_data(parser)?;
+        if moff >= 0 {
+            self.mark_offset = moff;
+        }
+        if let Some(factory) = factory {
+            Self::restore_xml_attributes(&mut postrulelist, &mut actionlist, parser, factory)?;
+        }
+        parser.end()?;
+        self.actions = actionlist.into_iter().map(Arc::from).collect();
+        self.postrule = postrulelist.into_iter().map(Arc::from).collect();
+        Ok(())
+    }
+
+    /// Port of `readPatterns(ResourceFile, ArrayList<Pattern>, PatternFactory)` for a pattern
+    /// file whose text is already in hand: reads a `<patternlist>` and appends every pattern to
+    /// `patlist`. A `<patternpairs>` entry contributes the final patterns its pre/post
+    /// combinations make ([`PatternPairSet::create_final_patterns`]); any other entry is read as
+    /// a `<pattern>`. `name` identifies the file in parse errors.
+    ///
+    /// # Errors
+    /// An [`XmlException`] for malformed XML or a malformed pattern.
+    pub fn read_patterns(
+        xml: &str,
+        name: &str,
+        patlist: &mut Vec<Pattern>,
+        factory: &dyn PatternFactory,
+    ) -> Result<(), XmlException> {
+        let mut parser = NonThreadedXmlPullParserImpl::from_str(xml, name, None, false)
+            .map_err(|e| XmlException::with_message(format!("{name}: {e}")))?;
+        parser.start(&["patternlist"])?;
+        while parser.has_next() && parser.peek().is_start() {
+            if parser.peek().get_name() == "patternpairs" {
+                let mut pairset = PatternPairSet::new();
+                pairset.restore_xml(&mut parser, Some(factory))?;
+                pairset.create_final_patterns(patlist);
+            } else {
+                let mut pat = Pattern::new();
+                pat.restore_xml(&mut parser, Some(factory))?;
+                patlist.push(pat);
+            }
+        }
+        parser.end()?;
+        Ok(())
+    }
 }
 
 impl BytePattern for Pattern {
@@ -139,7 +281,7 @@ impl BytePattern for Pattern {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::seam_stubs::XmlPullParser;
+    use crate::util::bytesearch::test_parser;
 
     struct RecordingPostRule {
         satisfied: bool,
@@ -150,7 +292,9 @@ mod tests {
             self.satisfied
         }
 
-        fn restore_xml(&self, _parser: &dyn XmlPullParser) {}
+        fn restore_xml(&mut self, _parser: &mut PatternXmlParser) -> Result<(), XmlException> {
+            Ok(())
+        }
     }
 
     #[test]
@@ -250,5 +394,93 @@ mod tests {
     fn restore_xml_mark_attribute_errors_on_bad_value() {
         let mut pattern = Pattern::new();
         assert!(pattern.restore_xml_mark_attribute(Some("not-a-number")).is_err());
+    }
+}
+
+#[cfg(test)]
+mod xml_tests {
+    use super::*;
+    use crate::util::bytesearch::{test_parser, AlignRule, DummyMatchAction};
+
+    struct Factory;
+
+    impl PatternFactory for Factory {
+        fn get_match_action_by_name(&self, nm: &str) -> Option<Box<dyn MatchAction>> {
+            (nm == "dummy").then(|| Box::new(DummyMatchAction::new()) as Box<dyn MatchAction>)
+        }
+
+        fn get_post_rule_by_name(&self, nm: &str) -> Option<Box<dyn PostRule>> {
+            (nm == "align").then(|| Box::new(AlignRule::new()) as Box<dyn PostRule>)
+        }
+    }
+
+    #[test]
+    fn restore_xml_reads_mark_data_rules_and_actions() {
+        let xml = "<pattern mark=\"1\"><data>0x55 0x48 0x89</data><align mark=\"0\" bits=\"2\"/><dummy/></pattern>";
+        let mut pattern = Pattern::new();
+        pattern.restore_xml(&mut test_parser(xml), Some(&Factory)).unwrap();
+        assert_eq!(pattern.get_mark_offset(), 1);
+        assert_eq!(pattern.size(), 3);
+        assert_eq!(pattern.get_post_rules().len(), 1);
+        assert_eq!(pattern.get_match_actions().len(), 1);
+        assert!(pattern.check_post_rules(8));
+        assert!(!pattern.check_post_rules(9));
+    }
+
+    #[test]
+    fn a_star_in_the_data_overrides_the_mark_attribute() {
+        let xml = "<pattern mark=\"1\"><data>0x55 * 0x48</data></pattern>";
+        let mut pattern = Pattern::new();
+        pattern.restore_xml(&mut test_parser(xml), Some(&Factory)).unwrap();
+        assert_eq!(pattern.get_mark_offset(), 1);
+        let xml = "<pattern><data>0x55 0x48 * 0x89</data></pattern>";
+        pattern.restore_xml(&mut test_parser(xml), Some(&Factory)).unwrap();
+        assert_eq!(pattern.get_mark_offset(), 2);
+    }
+
+    #[test]
+    fn an_unknown_subtag_is_bad() {
+        let xml = "<pattern><data>0x55</data><bogus/></pattern>";
+        let err = Pattern::new().restore_xml(&mut test_parser(xml), Some(&Factory)).unwrap_err();
+        assert_eq!(err.message(), "Bad <pattern> subtag");
+    }
+
+    #[test]
+    fn without_a_factory_the_child_tags_are_left_alone() {
+        let xml = "<pattern><data>0x55</data></pattern>";
+        let mut pattern = Pattern::new();
+        pattern.restore_xml(&mut test_parser(xml), None).unwrap();
+        assert!(pattern.get_match_actions().is_empty());
+    }
+
+    #[test]
+    fn read_patterns_reads_plain_patterns_and_pairs_in_order() {
+        let xml = "<patternlist>            <patternpairs totalbits=\"8\" postbits=\"8\"><prepatterns><data>0xc3</data><data>0x90</data></prepatterns>              <postpatterns><data>0x55</data><dummy/></postpatterns></patternpairs>            <pattern><data>0xcc</data><dummy/></pattern></patternlist>";
+        let mut list = Vec::new();
+        Pattern::read_patterns(xml, "t", &mut list, &Factory).unwrap();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].size(), 2);
+        assert_eq!(list[0].get_mark_offset(), 1);
+        assert_eq!(list[2].size(), 1);
+        assert_eq!(list[2].get_mark_offset(), 0);
+    }
+
+    #[test]
+    fn read_patterns_reports_malformed_xml_and_the_wrong_root() {
+        let mut list = Vec::new();
+        assert!(Pattern::read_patterns("<patternlist>", "bad.xml", &mut list, &Factory).is_err());
+        assert!(Pattern::read_patterns("<pattern/>", "root.xml", &mut list, &Factory).is_err());
+    }
+
+    #[test]
+    fn clones_share_their_actions_and_compare_equal_but_distinct_actions_differ() {
+        let xml = "<pattern><data>0x55</data><dummy/></pattern>";
+        let mut a = Pattern::new();
+        a.restore_xml(&mut test_parser(xml), Some(&Factory)).unwrap();
+        let b = a.clone();
+        assert!(a == b);
+        let mut c = Pattern::new();
+        c.restore_xml(&mut test_parser(xml), Some(&Factory)).unwrap();
+        assert!(a != c, "same bytes, different action objects");
     }
 }

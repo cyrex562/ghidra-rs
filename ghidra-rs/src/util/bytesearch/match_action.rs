@@ -2,7 +2,8 @@ use crate::program::model::address::Address;
 use crate::program::model::listing::program::Program;
 use crate::util::bytesearch::Match;
 use crate::util::bytesearch::pattern::Pattern;
-use crate::util::seam_stubs::XmlPullParser;
+use crate::util::bytesearch::PatternXmlParser;
+use crate::util::xml::xml_exception::XmlException;
 
 /// Interface for a match action to be taken for the Program at Address for a ditted bit sequence pattern.
 ///
@@ -21,7 +22,7 @@ pub trait MatchAction: Send + Sync {
     ///
     /// # Arguments
     /// * `parser` - XML pull parser to restore action from XML
-    fn restore_xml(&self, parser: &dyn XmlPullParser);
+    fn restore_xml(&mut self, parser: &mut PatternXmlParser) -> Result<(), XmlException>;
 }
 
 #[cfg(test)]
@@ -49,8 +50,9 @@ mod tests {
             *self.apply_called.lock().unwrap() += 1;
         }
 
-        fn restore_xml(&self, _parser: &dyn XmlPullParser) {
+        fn restore_xml(&mut self, _parser: &mut PatternXmlParser) -> Result<(), XmlException> {
             *self.restore_xml_called.lock().unwrap() += 1;
+            Ok(())
         }
     }
 
