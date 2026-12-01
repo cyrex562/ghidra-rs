@@ -3,6 +3,9 @@
 //! `AnalyzeHeadless` drive it after an import.
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
+use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
+use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
+use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
 use crate::app::plugin::core::analysis::constant_propagation_analyzer::ConstantPropagationAnalyzer;
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
@@ -33,6 +36,9 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(GccExceptionAnalyzer::new()),
         Box::new(ConstantPropagationAnalyzer::new()),
         Box::new(X86Analyzer::new()),
+        Box::new(ScalarOperandAnalyzer::new()),
+        Box::new(ElfScalarOperandAnalyzer::new()),
+        Box::new(OperandReferenceAnalyzer::new()),
     ]
 }
 
@@ -226,6 +232,7 @@ mod tests {
     fn the_default_analyzers_are_registered_in_priority_order_and_skipped_when_they_cannot_analyze() {
         let analyzers = default_analyzers();
         let listed: Vec<(String, i32)> = analyzers.iter().map(|a| (a.get_name(), a.get_priority().priority())).collect();
+        let reference = AnalysisPriority::reference_analysis().priority();
         assert_eq!(
             listed,
             [
@@ -240,6 +247,9 @@ mod tests {
                 ("GCC Exception Handlers".to_string(), listed[8].1),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
+                ("Scalar Operand References".to_string(), reference - 2),
+                ("ELF Scalar Operand References".to_string(), reference - 2),
+                ("Reference".to_string(), reference),
             ]
         );
 
@@ -249,7 +259,7 @@ mod tests {
         // analyzer runs on a processor no specific analyzer claimed
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
         assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 2);
-        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 5);
+        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 7);
     }
 
     /// An ELF-like program: `_start` (an external entry) calls a thunk and then `exit`, which
@@ -302,9 +312,11 @@ mod tests {
             manager.get_timed_tasks(),
             [
                 "Disassemble Entry Points",
+                "ELF Scalar Operand References",
                 "External Entry References",
                 "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",
+                "Reference",
                 "Shared Return Calls",
                 "Subroutine References",
                 "x86 Constant Reference Analyzer"

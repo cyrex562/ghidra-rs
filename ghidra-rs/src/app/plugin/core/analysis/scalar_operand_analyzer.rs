@@ -284,11 +284,12 @@ impl ScalarOperandAnalyzer {
         }) else {
             return false;
         };
-        references
+        let added = references
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .add_memory_reference(instr.min.clone(), addr, ref_type, SourceType::Analysis, op_index)
-            .is_ok()
+            .is_ok();
+        added
     }
 
     /// `ElfScalarOperandAnalyzer.addReference`'s two rejections: an `add` of a scalar that lands in
@@ -341,7 +342,15 @@ impl ScalarOperandAnalyzer {
         }
 
         // don't analyze programs starting at 0
-        match program.get_min_address() {
+        let min_address = db
+            .get_memory()
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .get_block_handles()
+            .iter()
+            .map(|b| b.read().unwrap_or_else(|p| p.into_inner()).get_start())
+            .min();
+        match min_address {
             None => return false,
             Some(min) if min.offset() == 0 => return false,
             Some(_) => {}

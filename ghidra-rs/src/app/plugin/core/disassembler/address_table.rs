@@ -801,7 +801,8 @@ mod tests {
         }
         let symbols = db.get_symbol_table();
         let symbols = symbols.read().unwrap();
-        let name = symbols.get_primary_symbol(&at(&db, 0x2000)).unwrap().unwrap().get_name();
+        let primary = symbols.get_primary_symbol(&at(&db, 0x2000)).unwrap().unwrap();
+        let name = primary.get_name();
         assert_eq!(name, table.get_table_name(0));
         drop(symbols);
     }
@@ -812,9 +813,10 @@ mod tests {
         else {
             return;
         };
-        // ~100 bytes in a 2^64 space: 1 in a billion is two pointers
-        let run = AddressTable::get_threshold_run_of_valid_pointers(&db, BILLION_CASES);
-        assert_eq!(run, 2);
+        // ~100 bytes in a 2^64 space: one in a billion is a single pointer's chance, ceil(0.52)
+        assert_eq!(AddressTable::get_threshold_run_of_valid_pointers(&db, BILLION_CASES), 1);
+        // fewer cases need fewer pointers, never more
+        assert!(AddressTable::get_threshold_run_of_valid_pointers(&db, 4) <= 1);
     }
 
     #[test]
