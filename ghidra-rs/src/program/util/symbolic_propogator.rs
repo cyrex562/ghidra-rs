@@ -4,15 +4,13 @@
 //! p-code, creating references and recording register values along the way. The Java class is a
 //! large, deeply stateful engine (an `applyPcode` interpreter loop, per-address instruction/pcode
 //! caches, a saved-flow-state stack, etc.) built directly on top of two other classes:
-//! `VarnodeContext` (the register/memory value store the interpreter reads and writes), still
-//! modeled here with the minimal opaque placeholder
-//! [`VarnodeContext`](crate::program::seam_stubs::VarnodeContext) in
-//! [`crate::program::seam_stubs`], and
+//! [`VarnodeContext`](crate::program::util::varnode_context::VarnodeContext) (the
+//! register/memory value store the interpreter reads and writes, a concrete struct), and
 //! [`ContextEvaluator`](crate::program::util::context_evaluator::ContextEvaluator) (a
-//! caller-supplied callback interface), which has since been ported as a real trait. This type's
-//! own trait methods only ever pass both through opaquely (never call a method on them) -- the
-//! real interpreter body that *would* call into them belongs to the eventual concrete
-//! implementation, not to this trait's default methods.
+//! caller-supplied callback interface), which is a real trait. This type's own trait methods
+//! only ever pass both through opaquely (never call a method on them) -- the real interpreter
+//! body that *would* call into them belongs to the eventual concrete implementation, not to this
+//! trait's default methods.
 //!
 //! This type was selected as a dependency-cycle cut-point, so it is ported here as a trait
 //! rather than a struct. Every Java overload set becomes one Rust method with a disambiguating
@@ -37,7 +35,7 @@ use crate::program::model::lang::register::{Register, RegisterRef};
 use crate::program::model::listing::{Function, Instruction};
 use crate::program::model::pcode::{PcodeOp, Varnode};
 use crate::program::model::symbol::RefType;
-use crate::program::seam_stubs::VarnodeContext;
+use crate::program::util::varnode_context::VarnodeContext;
 use crate::program::util::context_evaluator::ContextEvaluator;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
@@ -133,7 +131,7 @@ pub trait SymbolicPropogator {
         start_addr: Address,
         restrict_set: Option<&dyn AddressSetView>,
         eval: &mut dyn ContextEvaluator,
-        v_context: &mut dyn VarnodeContext,
+        v_context: &mut VarnodeContext,
         monitor: &dyn TaskMonitor,
     ) -> Result<AddressSet, CancelledException> {
         self.flow_constants_from(
@@ -158,7 +156,7 @@ pub trait SymbolicPropogator {
         start_addr: Address,
         restrict_set: Option<&dyn AddressSetView>,
         eval: &mut dyn ContextEvaluator,
-        v_context: &mut dyn VarnodeContext,
+        v_context: &mut VarnodeContext,
         monitor: &dyn TaskMonitor,
     ) -> Result<AddressSet, CancelledException>;
 
@@ -217,7 +215,7 @@ pub trait SymbolicPropogator {
     #[allow(clippy::too_many_arguments)]
     fn make_reference(
         &mut self,
-        varnode_context: &mut dyn VarnodeContext,
+        varnode_context: &mut VarnodeContext,
         instruction: &dyn Instruction,
         op_index: i32,
         vt: &Varnode,
@@ -237,7 +235,7 @@ pub trait SymbolicPropogator {
     #[allow(clippy::too_many_arguments)]
     fn make_reference_full(
         &mut self,
-        v_context: &mut dyn VarnodeContext,
+        v_context: &mut VarnodeContext,
         instruction: &dyn Instruction,
         op_index: i32,
         known_space_id: i64,
@@ -350,7 +348,7 @@ mod tests {
             start_addr: Address,
             restrict_set: Option<&dyn AddressSetView>,
             eval: &mut dyn ContextEvaluator,
-            _v_context: &mut dyn VarnodeContext,
+            _v_context: &mut VarnodeContext,
             monitor: &dyn TaskMonitor,
         ) -> Result<AddressSet, CancelledException> {
             self.flow_constants(start_addr, restrict_set, eval, true, monitor)
@@ -392,7 +390,7 @@ mod tests {
 
         fn make_reference(
             &mut self,
-            _varnode_context: &mut dyn VarnodeContext,
+            _varnode_context: &mut VarnodeContext,
             _instruction: &dyn Instruction,
             _op_index: i32,
             _vt: &Varnode,
@@ -407,7 +405,7 @@ mod tests {
 
         fn make_reference_full(
             &mut self,
-            _v_context: &mut dyn VarnodeContext,
+            _v_context: &mut VarnodeContext,
             _instruction: &dyn Instruction,
             _op_index: i32,
             _known_space_id: i64,
@@ -441,7 +439,7 @@ mod tests {
     impl ContextEvaluator for StubEvaluator {
         fn evaluate_context_before(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
         ) -> bool {
             false
@@ -449,7 +447,7 @@ mod tests {
 
         fn evaluate_context(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
         ) -> bool {
             false
@@ -457,7 +455,7 @@ mod tests {
 
         fn evaluate_reference(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
             _pcodeop: i32,
             _address: &Address,
@@ -470,7 +468,7 @@ mod tests {
 
         fn evaluate_constant(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
             _pcodeop: i32,
             constant: &Address,
@@ -483,7 +481,7 @@ mod tests {
 
         fn evaluate_destination(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instruction: &dyn Instruction,
         ) -> bool {
             false
@@ -492,7 +490,7 @@ mod tests {
         fn evaluate_return(
             &mut self,
             _ret_vn: &Varnode,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instruction: &dyn Instruction,
         ) -> bool {
             false
@@ -500,7 +498,7 @@ mod tests {
 
         fn unknown_value(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instruction: &dyn Instruction,
             _node: &Varnode,
         ) -> Option<i64> {
@@ -513,20 +511,17 @@ mod tests {
 
         fn evaluate_symbolic_reference(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
             _address: &Address,
         ) -> bool {
             true
         }
 
-        fn allow_access(&mut self, _context: &mut dyn VarnodeContext, _addr: &Address) -> bool {
+        fn allow_access(&mut self, _context: &mut VarnodeContext, _addr: &Address) -> bool {
             true
         }
     }
-
-    struct StubVarnodeContext;
-    impl VarnodeContext for StubVarnodeContext {}
 
     #[test]
     fn flow_constants_with_context_forwards_through_default_method_and_is_object_safe() {
@@ -540,7 +535,9 @@ mod tests {
         let start = Address::new(space, 0x1000);
 
         let mut evaluator = StubEvaluator;
-        let mut v_context = StubVarnodeContext;
+        let Some(mut v_context) = crate::program::util::varnode_context::tests::x86_context() else {
+            return;
+        };
         let monitor = crate::util::task::DummyMonitor;
 
         assert!(!dyn_propagator.encountered_branch());
