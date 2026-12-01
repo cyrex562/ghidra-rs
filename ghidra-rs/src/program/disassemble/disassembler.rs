@@ -26,8 +26,15 @@
 //! [`FunctionStore`] marks no-return (`isNoReturnCall`), or through a pointer to one
 //! (`checkForIndirectCallFlow`), gets the `CALL_RETURN` flow override, which is stored on the
 //! instruction. Still missing there: call fixups that do not fall through (the store has none),
-//! `InstructionSet` building and its size limit, prototype-equality checks against existing instructions, defined-data conflicts,
-//! the program's stored context and disassembler options.
+//! `InstructionSet` building and its size limit, prototype-equality checks against existing
+//! instructions, defined-data conflicts, and the program's disassembler options.
+//!
+//! A disassembler made for a program ([`Disassembler::get_program_disassembler`]) reads the
+//! program's register context as `realProgramContext`: a flow's context comes from what is stored
+//! there (an analyzer's `setcontext`, the context an earlier instruction was decoded under) and,
+//! behind it, the language and compiler spec defaults. Each created instruction saves the context
+//! it was decoded under back into the context ([`ListingStore::create_instruction`]), and a parse
+//! failure retains its context at the failing address.
 //!
 //! # What is not (the rest of the program-mutating paths)
 //!
@@ -37,8 +44,10 @@
 //! `DisassemblerQueue`), flow following (`processInstructionFlows`), the conflict checks against an `InstructionSet` and the listing inside the
 //! block loop, memory-block restrictions (`initializedAddressSet`, `restrictedAddressSet`,
 //! `setMemoryConstraintError`), bookmarks (`markInstructionError`, `markUnimplementedPcode`,
-//! `clearUnimplementedPcodeWarnings`, `clearBadInstructionErrors`), and the proxy context's
-//! delegation to a real program context. In the language-only disassembler those are all
+//! `clearUnimplementedPcodeWarnings`, `clearBadInstructionErrors`; the half of
+//! `markInstructionError` that retains a parse failure's context in the program is ported). The
+//! proxy context delegates to the program's register context when the disassembler is made for a
+//! program. In the language-only disassembler those are all
 //! unreachable (`program`, `instructionSet`, `initializedAddressSet` and `restrictedAddressSet`
 //! are `null` and `followFlow` is `false`), so what is here behaves as Java's does for that
 //! disassembler; the rest lands with the program arena, and `PORT_MANIFEST.tsv` keeps this class
@@ -97,9 +106,10 @@ use crate::program::model::listing::flow_override::FlowOverride;
 use crate::program::model::symbol::Reference as _;
 use crate::program::model::listing::instruction::Instruction;
 use crate::program::model::listing::instruction_record::SharedPrototype;
+use crate::program::database::register::SharedProgramContext;
 use crate::program::model::listing::program_context::ProgramContext;
 use crate::program::model::address::AddressSet;
-use crate::program::model::lang::instruction_error::InstructionErrorType;
+use crate::program::model::lang::instruction_error::{InstructionError, InstructionErrorType};
 use crate::program::model::mem::memory_block::EXTERNAL_BLOCK_NAME;
 use crate::program::model::mem::memory_buffer_impl::MemoryBufferImpl;
 use crate::program::model::mem::{MemBuffer, Memory, MemoryAccessException, WrappedMemBuffer};
@@ -257,9 +267,11 @@ pub struct Disassembler {
     seed_context: Option<Box<dyn SeedContext>>,
     listener: Option<Arc<dyn DisassemblerMessageListener>>,
     monitor: Arc<dyn TaskMonitor>,
-    /// Java's `defaultLanguageContext`: the language's default context, since there is no
-    /// program.
-    default_language_context: Rc<ProgramContextImpl>,
+    /// Java's `defaultLanguageContext`: the language's default context, used only when there is
+    /// no program (`None` for a disassembler over a program, whose own context answers).
+    default_language_context: Option<Rc<ProgramContextImpl>>,
+    /// Java's `realProgramContext`: the program's register context, `None` without a program.
+    real_program_context: Option<SharedProgramContext>,
     /// Proxy context, which contains in-progress disassembly context
     /// (`disassemblerProgramContext`), owned by the disassembler context.
     disassembler_context: DisassemblerContextImpl<DisassemblerProgramContext>,
@@ -302,19 +314,24 @@ impl Disassembler {
         monitor: Arc<dyn TaskMonitor>,
         listener: Option<Arc<dyn DisassemblerMessageListener>>,
     ) -> Disassembler {
+        Disassembler::check_custom_disassembler(&language);
+        Disassembler::new(language, addr_factory, monitor, listener)
+    }
+
+    fn check_custom_disassembler(language: &SleighLanguage) {
         if let Some(class_name) = language.get_property(CUSTOM_DISASSEMBLER_CLASS) {
             panic!(
                 "Invalid Class specified for {CUSTOM_DISASSEMBLER_CLASS} ({class_name}): {}",
                 language.get_language_id()
             );
         }
-        Disassembler::new(language, addr_factory, monitor, listener)
     }
 
-    /// A disassembler for `program`: its language and address factory. Stands in for
+    /// A disassembler for `program`: its language, address factory and register context (Java's
+    /// `realProgramContext`: flows are seeded from the context stored in the program, and
+    /// writes by the analyzers before disassembly are honoured). Stands in for
     /// `getDisassembler(Program, TaskMonitor, DisassemblerMessageListener)`; the program's
-    /// disassembler options and stored program context are not consulted (they are not ported
-    /// on `ProgramDB`), so the language's default context seeds every flow.
+    /// disassembler options are not consulted (they are not ported on `ProgramDB`).
     ///
     /// # Panics
     /// As [`Disassembler::get_disassembler`].
@@ -325,7 +342,8 @@ impl Disassembler {
     ) -> Disassembler {
         let language = Arc::clone(program.get_language());
         let addr_factory: Arc<dyn AddressFactory> = SleighLanguage::get_address_factory(&language);
-        Disassembler::get_disassembler(language, addr_factory, monitor, listener)
+        Disassembler::check_custom_disassembler(&language);
+        Disassembler::construct(language, addr_factory, monitor, listener, Some(program.program_context_handle()))
     }
 
     /// [`Disassembler::disassemble_into`] `program`'s listing and memory, holding the function
@@ -372,15 +390,32 @@ impl Disassembler {
         monitor: Arc<dyn TaskMonitor>,
         listener: Option<Arc<dyn DisassemblerMessageListener>>,
     ) -> Disassembler {
-        let dyn_language: Arc<dyn Language> = language.clone();
-        let mut default_language_context = ProgramContextImpl::new(dyn_language.clone());
-        language.apply_context_settings(&mut default_language_context);
-        let default_language_context = Rc::new(default_language_context);
+        Disassembler::construct(language, addr_factory, monitor, listener, None)
+    }
+
+    /// The constructor both Java constructors end in: with a program's context
+    /// (`realProgramContext`) or, without one, the language's default context.
+    fn construct(
+        language: Arc<SleighLanguage>,
+        addr_factory: Arc<dyn AddressFactory>,
+        monitor: Arc<dyn TaskMonitor>,
+        listener: Option<Arc<dyn DisassemblerMessageListener>>,
+        real_program_context: Option<SharedProgramContext>,
+    ) -> Disassembler {
+        let default_language_context = if real_program_context.is_none() {
+            let dyn_language: Arc<dyn Language> = language.clone();
+            let mut default_language_context = ProgramContextImpl::new(dyn_language);
+            language.apply_context_settings(&mut default_language_context);
+            Some(Rc::new(default_language_context))
+        } else {
+            None
+        };
         let base_context_register = language.get_context_base_register();
         let disassembler_context = DisassemblerContextImpl::new(DisassemblerProgramContext::new(
             Arc::clone(&language),
             base_context_register.clone(),
-            Rc::clone(&default_language_context),
+            default_language_context.clone(),
+            real_program_context.clone(),
         ));
         Disassembler {
             parallel_helper: language.get_parallel_instruction_helper(),
@@ -392,6 +427,7 @@ impl Disassembler {
             listener,
             monitor,
             default_language_context,
+            real_program_context,
             disassembler_context,
             repeat_instruction_byte_tracker: RepeatInstructionByteTracker::new(
                 Self::MAX_REPEAT_PATTERN_LENGTH,
@@ -454,7 +490,8 @@ impl Disassembler {
         self.disassembler_context = DisassemblerContextImpl::new(DisassemblerProgramContext::new(
             Arc::clone(&self.language),
             self.base_context_register.clone(),
-            Rc::clone(&self.default_language_context),
+            self.default_language_context.clone(),
+            self.real_program_context.clone(),
         ));
     }
 
@@ -1265,6 +1302,7 @@ impl Disassembler {
             self.disassembler_context.program_context_mut().clear_temporary_context();
 
             if let Some(error) = block.get_instruction_conflict() {
+                self.retain_parse_context(error);
                 let message = error.get_conflict_message().to_string();
                 self.report_message(&message);
                 result.errors.push((error.get_instruction_address(), message));
@@ -1286,6 +1324,26 @@ impl Disassembler {
         result
     }
 
+    /// The context-retaining half of `markInstructionError`: a parse failure keeps the context
+    /// register value it was parsed under at the failing address, to facilitate parse debugging
+    /// -- only if it differs from what is already there, which could be a default value. A write
+    /// the program's code refuses (an instruction already there) is ignored.
+    pub(crate) fn retain_parse_context(&mut self, error: &InstructionError) {
+        if error.get_instruction_error_type() != InstructionErrorType::Parse {
+            return;
+        }
+        let (Some(context_value), Some(program_context)) =
+            (error.get_parse_context_value(), self.real_program_context.as_mut())
+        else {
+            return;
+        };
+        let address = error.get_instruction_address();
+        let register = context_value.register();
+        if program_context.get_register_value(&register, &address).as_ref() != Some(context_value) {
+            let _ = program_context.set_register_value(&address, &address, context_value.clone());
+        }
+    }
+
     fn report_message(&self, msg: &str) {
         if let Some(listener) = &self.listener {
             listener.disassemble_message_reported(msg);
@@ -1297,17 +1355,19 @@ impl Disassembler {
 /// context: it tracks context not yet committed, for use by the disassembler context in place of
 /// the true program context.
 ///
-/// Port of the inner class `Disassembler.DisassemblerProgramContext` for the program-less
-/// disassembler: its reads fall back to the language's default context (Java's
-/// `defaultLanguageContext`); the `realProgramContext` branches land with the program path. The
-/// methods Java leaves unsupported ("not used during disassembly") panic as its
-/// `UnsupportedOperationException` does.
+/// Port of the inner class `Disassembler.DisassemblerProgramContext`: its reads fall back to the
+/// program's own context (Java's `realProgramContext`) or, for a disassembler without a program,
+/// to the language's default context (`defaultLanguageContext`). The methods Java leaves
+/// unsupported ("not used during disassembly") panic as its `UnsupportedOperationException`
+/// does.
 pub struct DisassemblerProgramContext {
     base: AbstractProgramContext,
     language: Arc<SleighLanguage>,
     /// The disassembler's context register; `None` for `NO_CONTEXT`.
     base_context_register: Option<RegisterRef>,
-    default_language_context: Rc<ProgramContextImpl>,
+    /// Used when there is no program: exactly one of this and `real_program_context` is set.
+    default_language_context: Option<Rc<ProgramContextImpl>>,
+    real_program_context: Option<SharedProgramContext>,
     temporary_context_map: AddressRangeObjectMap<RegisterValue>,
     /// An immutable context which may be shared by multiple instructions.
     instruction_context_cache: Option<DisassemblerInstructionContext>,
@@ -1321,13 +1381,19 @@ impl DisassemblerProgramContext {
     fn new(
         language: Arc<SleighLanguage>,
         base_context_register: Option<RegisterRef>,
-        default_language_context: Rc<ProgramContextImpl>,
+        default_language_context: Option<Rc<ProgramContextImpl>>,
+        real_program_context: Option<SharedProgramContext>,
     ) -> Self {
+        let mut base = AbstractProgramContext::new(language.clone());
+        if let Some(real) = &real_program_context {
+            base.set_default_disassembly_context(real.get_default_disassembly_context());
+        }
         DisassemblerProgramContext {
-            base: AbstractProgramContext::new(language.clone()),
+            base,
             language,
             base_context_register,
             default_language_context,
+            real_program_context,
             temporary_context_map: AddressRangeObjectMap::new(),
             instruction_context_cache: None,
         }
@@ -1371,11 +1437,15 @@ impl DisassemblerProgramContext {
         self.temporary_context_map.clear_all();
     }
 
-    /// The language default for `register`; none for a register the language does not have
-    /// (Java's `NO_CONTEXT`), which has no default store.
+    /// The default for `register`: the program's, or without a program the language's; none for
+    /// a register the language does not have (Java's `NO_CONTEXT`), which has no default store.
     fn language_default(&self, register: &Register, address: &Address) -> Option<RegisterValue> {
         self.base.get_register(register.name())?;
-        ProgramContext::get_default_value(self.default_language_context.as_ref(), register, address)
+        match (&self.real_program_context, &self.default_language_context) {
+            (Some(real), _) => ProgramContext::get_default_value(real, register, address),
+            (None, Some(default)) => ProgramContext::get_default_value(default.as_ref(), register, address),
+            (None, None) => None,
+        }
     }
 }
 
@@ -1412,7 +1482,10 @@ impl ProgramContext for DisassemblerProgramContext {
     fn get_register_value(&self, register: &Register, address: &Address) -> Option<RegisterValue> {
         match self.temporary_context_map.get_object(address) {
             Some(value) => Some(value),
-            None => self.language_default(register, address),
+            None => match &self.real_program_context {
+                Some(real) => real.get_register_value(register, address),
+                None => self.language_default(register, address),
+            },
         }
     }
 
@@ -1426,10 +1499,10 @@ impl ProgramContext for DisassemblerProgramContext {
     }
 
     /// The register is assumed to be the context register during disassembly.
-    fn get_non_default_value(&self, _register: &Register, address: &Address) -> Option<RegisterValue> {
-        self.temporary_context_map
-            .get_object(address)
-            
+    fn get_non_default_value(&self, register: &Register, address: &Address) -> Option<RegisterValue> {
+        self.temporary_context_map.get_object(address).or_else(|| {
+            self.real_program_context.as_ref().and_then(|real| real.get_non_default_value(register, address))
+        })
     }
 
     fn set_value(
@@ -1456,8 +1529,23 @@ impl ProgramContext for DisassemblerProgramContext {
     }
 
     /// The register is assumed to be the context register during disassembly.
-    fn get_register_value_range_containing(&self, _register: &Register, addr: &Address) -> AddressRange {
-        self.temporary_context_map.get_address_range_containing(addr)
+    ///
+    /// With a program, the range stored there is cut short by a changed context already laid
+    /// down in this disassembly: the nearer of the two ends answers.
+    fn get_register_value_range_containing(&self, register: &Register, addr: &Address) -> AddressRange {
+        let temp_value_range = self.temporary_context_map.get_address_range_containing(addr);
+        let Some(real) = &self.real_program_context else {
+            return temp_value_range;
+        };
+        // context range stored within program - need to check if we have already disassembled
+        // within this range and changed context
+        let real_value_range = real.get_register_value_range_containing(register, addr);
+
+        // we don't really care about the min address of the range since this is not used
+        if temp_value_range.max_address() < real_value_range.max_address() {
+            return temp_value_range;
+        }
+        real_value_range
     }
 
     fn get_default_register_value_address_ranges(&self, _register: &Register) -> Box<dyn AddressRangeIterator> {
@@ -1511,6 +1599,9 @@ impl ProgramContext for DisassemblerProgramContext {
     fn get_disassembly_context(&self, address: &Address) -> RegisterValue {
         if let Some(value) = self.temporary_context_map.get_object(address) {
             return value;
+        }
+        if let Some(real) = &self.real_program_context {
+            return real.get_disassembly_context(address);
         }
         self.base_context_register
             .as_ref()

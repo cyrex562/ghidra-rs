@@ -33,8 +33,9 @@
 //! (`pseudo_disassemble_block`, no listing writes). Existing code and data, references, functions
 //! and memory blocks are read from the program's stores, each store locked only for the one
 //! query (the global lock order is functions, symbols, listing, references, and no two are held
-//! at once). The context a flow starts from is the language's default context, because a
-//! `ProgramDB` does not yet keep a stored program context.
+//! at once). The context a flow starts from is the program's own register context
+//! ([`PseudoDisassemblerContext::for_program`]): the values stored in it and, behind them, the
+//! language's and compiler spec's defaults.
 //!
 //! # Not ported
 //!
@@ -188,10 +189,10 @@ impl<P: Deref<Target = ProgramDB>> PseudoDisassembler<P> {
         self.respect_execute_flag = respect;
     }
 
-    /// A fresh context over the language's defaults (Java's
+    /// A fresh context over the program's register context (Java's
     /// `new PseudoDisassemblerContext(programContext)`).
     fn new_context(&self) -> PseudoDisassemblerContext {
-        PseudoDisassemblerContext::for_language(&self.language)
+        PseudoDisassemblerContext::for_program(self.program())
     }
 
     /// Disassembles a single instruction. The program is not affected. `None` if the bytes do

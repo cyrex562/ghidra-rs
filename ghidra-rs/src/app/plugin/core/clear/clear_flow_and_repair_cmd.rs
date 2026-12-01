@@ -32,8 +32,9 @@
 //!
 //! * Context repair: `repairFlowContextFrom` and `repairFallThroughContextFrom` re-parse an
 //!   instruction to seed the disassembler's context. The listing keeps the context an
-//!   instruction was decoded under with the instruction (there is no program-wide context to
-//!   write the fall-through's context into), and Java never uses the seed context built from
+//!   instruction was decoded under with the instruction and, since the program has a register
+//!   context, in that context too (the disassembler seeds from it); the repair that writes a
+//!   fall-through's context back is not ported, and Java never uses the seed context built from
 //!   flow references (its own comment says so). The re-disassembly starts from the context the
 //!   disassembler derives.
 //! * Re-analysis of the data references (`AutoAnalysisManager.codeDefined`/`startAnalysis`):

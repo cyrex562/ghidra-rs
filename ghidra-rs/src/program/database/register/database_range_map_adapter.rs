@@ -25,7 +25,7 @@ use crate::util::task::TaskMonitor;
 /// same "no concurrent mutation" guarantee the Java `Lock` existed to enforce at runtime.
 pub struct DatabaseRangeMapAdapter {
     map_name: String,
-    error_handler: Arc<dyn ErrorHandler>,
+    error_handler: Arc<dyn ErrorHandler + Send + Sync>,
     range_map: AddressRangeMapDB,
 }
 
@@ -39,7 +39,7 @@ impl DatabaseRangeMapAdapter {
         register: &RegisterRef,
         db_handle: Arc<RwLock<DBHandle>>,
         addr_map: Arc<RwLock<AddressMapDB>>,
-        error_handler: Arc<dyn ErrorHandler>,
+        error_handler: Arc<dyn ErrorHandler + Send + Sync>,
     ) -> io::Result<Self> {
         let map_name = format!("{}{}", Self::NAME_PREFIX, register.name());
         let table_name = Self::table_name(&map_name);

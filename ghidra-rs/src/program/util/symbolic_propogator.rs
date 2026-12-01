@@ -37,9 +37,10 @@
 //!   the whole flow, including call side effects (Java's `handleFunctionSideEffects` reads the
 //!   field `context` even when an external one was given).
 //! * **`programContext`/`spaceContext`**: Java swaps two `ProgramContextImpl`s around the flow;
-//!   nothing in this port reads them, so they are not kept. The program's register values at the
-//!   start address are taken from the context value the listing recorded for the instruction
-//!   there.
+//!   only `programContext` is ever read (by `VarnodeContext`'s `getRegisterValueAddressRanges` /
+//!   `hasValueOverRange`, and nothing writes it), so each `VarnodeContext` gets a fresh, empty one
+//!   and `spaceContext` is not kept. The program's own register values at the start address are
+//!   copied into the flow from the program's context, as `flowConstants` does.
 //! * **Overlay spaces** do not exist in this crate's address model, so `memorySpaces` only holds
 //!   the default code/data spaces and `getOverlayAddress` is the identity.
 //! * **Functions** are [`FunctionRecord`]s, which carry no parameters, signature, call fixup,
@@ -71,10 +72,11 @@ use crate::program::model::lang::register::{Register, RegisterRef};
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::lang::{BasicCompilerSpec, Language, ProcessorContextView, PrototypeModel};
 use crate::program::model::listing::function::{INVALID_STACK_DEPTH_CHANGE, UNKNOWN_STACK_DEPTH_CHANGE};
-use crate::program::model::listing::{Instruction, Program};
+use crate::program::model::listing::{Instruction, Program, ProgramContext};
 use crate::program::model::pcode::OpCode;
 use crate::program::model::symbol::RefType;
 use crate::program::util::context_evaluator::ContextEvaluator;
+use crate::program::util::program_context_impl::ProgramContextImpl;
 use crate::program::util::varnode_context::VarnodeContext;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
@@ -268,7 +270,8 @@ impl SymbolicPropogator {
         }
         let pointer_mask = MASK_SIZE[pointer_size.clamp(0, 8) as usize];
 
-        let mut context = VarnodeContext::new(program.clone(), None, record_start_end_state);
+        let mut context =
+            VarnodeContext::new(program.clone(), Some(Self::new_program_context(&language)), record_start_end_state);
         context.set_debug(false);
         SymbolicPropogator {
             program,
@@ -348,7 +351,11 @@ impl SymbolicPropogator {
         } else {
             // Save off the current context and set the current context to a copy. This is done
             // so that the values in the context are not changed, but can be used for computation.
-            let mut fresh = VarnodeContext::new(self.program.clone(), None, self.record_start_end_state);
+            let mut fresh = VarnodeContext::new(
+                self.program.clone(),
+                Some(Self::new_program_context(&self.language)),
+                self.record_start_end_state,
+            );
             fresh.set_debug(self.debug);
             fresh
         };
@@ -374,23 +381,30 @@ impl SymbolicPropogator {
         result
     }
 
-    /// The context register value the listing recorded for the instruction at `start_addr` is
-    /// the program's register value there; it becomes a constant in the flow.
+    /// A fresh, empty `ProgramContextImpl(language)`: what Java's propagator hands its
+    /// `VarnodeContext` as `programContext`.
+    fn new_program_context(language: &Arc<SleighLanguage>) -> Box<dyn ProgramContext> {
+        let language: Arc<dyn Language> = language.clone();
+        Box::new(ProgramContextImpl::new(language))
+    }
+
+    /// Every register the program's context holds a value for becomes a constant in the flow at
+    /// `start_addr`, when the value is complete.
     fn copy_program_register_values(&self, v_context: &mut VarnodeContext, start_addr: &Address) {
-        let value = {
-            let listing = self.program.get_listing_store();
-            let listing = listing.read().unwrap_or_else(|p| p.into_inner());
-            listing.instruction_at(start_addr).and_then(|id| listing.context_value(id).cloned())
-        };
-        let Some(reg_val) = value else { return };
-        if !reg_val.has_value() {
-            return;
+        let program_context = self.program.program_context_handle();
+        for reg_with_val in program_context.get_registers_with_values() {
+            let Some(reg_val) = program_context.get_register_value(&reg_with_val, start_addr) else {
+                continue;
+            };
+            if !reg_val.has_value() {
+                continue;
+            }
+            let Some(unsigned) = reg_val.unsigned_value() else { continue };
+            let reg = reg_val.register();
+            let register_varnode = v_context.get_register_varnode(&reg);
+            let constant = v_context.create_constant_varnode(unsigned as i64, reg.minimum_byte_size());
+            v_context.put_value(Some(&register_varnode), Some(constant), false);
         }
-        let Some(unsigned) = reg_val.unsigned_value() else { return };
-        let reg = reg_val.register();
-        let register_varnode = v_context.get_register_varnode(&reg);
-        let constant = v_context.create_constant_varnode(unsigned as i64, reg.minimum_byte_size());
-        v_context.put_value(Some(&register_varnode), Some(constant), false);
     }
 
     /// Initialize address spaces to be used for a potential reference with an unknown space.

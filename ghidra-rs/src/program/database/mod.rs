@@ -21,6 +21,8 @@ pub mod overlay_space_db_adapter;
 pub mod program_address_factory;
 pub mod program_compiler_spec;
 pub mod program_db;
+#[cfg(test)]
+mod program_context_tests;
 pub mod program_modifier_listener;
 pub mod properties;
 pub mod references;

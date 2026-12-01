@@ -53,6 +53,7 @@ use crate::program::model::mem::{ByteMemBufferImpl, MemBuffer, Memory, MemoryAcc
 use crate::program::util::CodeUnitInsertionException;
 use crate::docking::settings::settings::Settings;
 use crate::program::model::data::data_type::DataType;
+use crate::program::database::register::SharedProgramContext;
 use crate::program::model::listing::AnalysisChanges;
 use crate::program::model::data::pointer_data_type;
 use crate::program::model::symbol::{RefType, RefTypeFactory, Reference, SourceType};
@@ -86,6 +87,10 @@ pub struct ListingStore {
     /// Code and data created since the last [`take_changes`](Self::take_changes), for
     /// auto-analysis.
     changes: AnalysisChanges,
+    /// The program's register context, which each created instruction's context register value
+    /// is saved into (Java's `CodeManager.contextMgr`). Lock order: the listing before the
+    /// context.
+    program_context: Option<SharedProgramContext>,
 }
 
 impl ListingStore {
@@ -105,7 +110,15 @@ impl ListingStore {
             data: BTreeMap::new(),
             references,
             changes: AnalysisChanges::new(),
+            program_context: None,
         }
+    }
+
+    /// Gives the listing the program's register context: from here on every created instruction
+    /// saves the context register value it was decoded under over its range
+    /// (`CodeManager.saveInstructionContext`).
+    pub fn set_program_context(&mut self, context: SharedProgramContext) {
+        self.program_context = Some(context);
     }
 
     /// Drains the code and data created since the last call (Java reports these to
@@ -159,6 +172,15 @@ impl ListingStore {
         record.set_flow_override(flow_override);
         let id = InstructionId(self.next_id);
         self.next_id += 1;
+        if let (Some(program_context), Some(value)) = (&self.program_context, &context) {
+            if value.has_any_value() {
+                program_context
+                    .context()
+                    .write()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .save_instruction_context(&address, &end, value);
+            }
+        }
         self.records.insert(id, StoredInstruction { record, context });
         self.by_address.insert(address.clone(), id);
         self.changes.record_code_added(&address, &end);

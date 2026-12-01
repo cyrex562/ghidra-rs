@@ -960,6 +960,28 @@ fn a_function_with_its_own_calling_convention_uses_it() {
 // ---------------------------------------------------------------------- program context
 
 #[test]
+fn a_program_context_gives_the_register_value_ranges_it_holds() {
+    let Some(program) = program() else { return };
+    let rax = program.get_language().get_register_by_name("RAX").unwrap();
+    {
+        let mut context = program.get_program_context().expect("a program context");
+        context.set_value(&rax, &at(&program, TEXT), &at(&program, TEXT + 0xf), Some(5)).unwrap();
+    }
+    let c = VarnodeContext::new(program.clone(), Some(Box::new(program.program_context_handle())), false);
+
+    let ranges: Vec<_> = c
+        .get_register_value_address_ranges(&rax)
+        .expect("a program context was given")
+        .map(|r| (r.min_address().offset(), r.max_address().offset()))
+        .collect();
+    assert_eq!(ranges, vec![(TEXT, TEXT + 0xf)]);
+    let mut set = AddressSet::new();
+    set.add_range(&at(&program, TEXT), &at(&program, TEXT + 0xf));
+    assert!(c.has_value_over_range(&rax, 5, &set));
+    assert!(!c.has_value_over_range(&rax, 6, &set));
+}
+
+#[test]
 fn without_a_program_context_there_are_no_register_value_ranges() {
     let Some(c) = x86_context() else { return };
     let rax = reg_of(&c, "RAX");
