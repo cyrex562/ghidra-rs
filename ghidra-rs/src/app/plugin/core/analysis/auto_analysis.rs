@@ -27,6 +27,7 @@ use crate::app::plugin::core::function::function_analyzer::FunctionAnalyzer;
 use crate::app::plugin::core::function::shared_return_analyzer::SharedReturnAnalyzer;
 use crate::app::plugin::core::function::shared_return_jump_analyzer::SharedReturnJumpAnalyzer;
 use crate::app::plugin::core::function::stack_variable_analyzer::StackVariableAnalyzer;
+use crate::app::plugin::core::string::strings_analyzer::StringsAnalyzer;
 use crate::app::plugin::exceptionhandlers::gcc::gcc_exception_analyzer::GccExceptionAnalyzer;
 use crate::app::plugin::prototype::microsoft_code_analyzer_plugin::teb_analyzer::TebAnalyzer;
 use crate::app::services::analyzer::Analyzer;
@@ -64,6 +65,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(OperandReferenceAnalyzer::new()),
         Box::new(ApplyDataArchiveAnalyzer::new()),
         Box::new(StackVariableAnalyzer::new()),
+        Box::new(StringsAnalyzer::new()),
     ]
 }
 
@@ -291,6 +293,10 @@ mod tests {
                 ("Reference".to_string(), reference),
                 ("Apply Data Archives".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 ("Stack".to_string(), AnalysisPriority::data_type_propagation().after().after().after().priority()),
+                (
+                    "ASCII Strings".to_string(),
+                    AnalysisPriority::data_type_propagation().after().after().after().after().after().priority(),
+                ),
             ]
         );
 
@@ -353,6 +359,7 @@ mod tests {
         assert_eq!(
             manager.get_timed_tasks(),
             [
+                "ASCII Strings",
                 "Apply Data Archives",
                 "Call-Fixup Installer",
                 "Disassemble Entry Points",

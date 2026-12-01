@@ -123,7 +123,7 @@ impl AbstractAnalyzer for AArch64PltThunkAnalyzer {
     ) -> Result<bool, CancelledException> {
         let Some(db) = program.as_program_db() else { return Ok(false) };
         let Some(patterns) = thunk_patterns() else { return Ok(false) };
-        let Some(x17) = program.get_language().and_then(|l| l.get_register_by_name("x17")) else { return Ok(false) };
+        let Some(x17) = program.get_register("x17") else { return Ok(false) };
 
         let (block_start, block_end) = {
             let Some(memory) = program.get_memory() else { return Ok(true) };

@@ -91,7 +91,9 @@ impl AddressRange {
         if self.min.space() != other.min.space() {
             return false;
         }
-        self.min.offset() <= other.max.offset() && self.max.offset() >= other.min.offset()
+        // by address, which compares the offsets of an unsigned space as unsigned: a range that
+        // reaches the top of a 64 bit space has a negative `i64` offset for its end
+        self.min <= other.max && self.max >= other.min
     }
 
     pub fn intersects_range(&self, start: &Address, end: &Address) -> bool {
@@ -189,6 +191,20 @@ mod tests {
         let intersection = range.intersect_range(&addr(0x10f0), &addr(0x1100)).unwrap();
         assert_eq!(intersection.min_address(), &addr(0x10f0));
         assert_eq!(intersection.max_address(), &addr(0x10ff));
+    }
+
+    #[test]
+    fn a_range_to_the_top_of_a_64_bit_space_intersects_by_unsigned_offsets() {
+        let space = AddressSpace::new("ram", 64, 1, AddressSpaceType::Ram, 1);
+        let at = |offset: i64| Address::new(space.clone(), offset);
+        let whole = AddressRange::new(at(0), at(-1));
+        let block = AddressRange::new(at(0x1000), at(0x10ff));
+        assert!(whole.intersects(&block) && block.intersects(&whole));
+        let both = whole.intersect(&block).unwrap();
+        assert_eq!((both.min_address(), both.max_address()), (&at(0x1000), &at(0x10ff)));
+        let high = AddressRange::new(at(-0x100), at(-1));
+        assert!(!high.intersects(&block));
+        assert!(high.intersects(&whole));
     }
 
     #[test]

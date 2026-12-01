@@ -743,6 +743,7 @@ mod tests {
         assert_eq!(
             analyzed.analysis_tasks,
             [
+                "ASCII Strings",
                 "Apply Data Archives",
                 "Call-Fixup Installer",
                 "Disassemble Entry Points",
@@ -2286,27 +2287,36 @@ mod tests {
     /// * `uint`: the 4-byte entries of the jump tables of the `switch` functions, which stock
     ///   Ghidra's decompiler-based switch analysis finds (the decompiler is not ported; the
     ///   same functions are pinned in `pe_default_analysis_matches_stock_ghidra_but_for_...`);
-    /// * `string`: seven error messages of the C runtime that nothing references directly, which
-    ///   the "ASCII Strings" analyzer (`StringsAnalyzer`, not ported) finds; where it also
-    ///   defines a string that code references (`14002a373`) the golden's is one pad byte longer;
+    /// * `string`: the seven error messages of the C runtime that nothing references directly are
+    ///   defined by the "ASCII Strings" analyzer (`StringsAnalyzer`), as stock Ghidra does;
+    ///   what remains is a string that code references (`14002a373`), which the golden has one
+    ///   pad byte longer (the analyzer leaves a string that exists as it is);
     /// * `undefined8`, `undefined4` and `undefined *` rows (and the `undefined4`/`undefined1` that
     ///   stock Ghidra splits `1400334b0`'s `undefined8` into): data that only code in the `switch`
     ///   case blocks references, and two pointers in the table at `14002a0f0`/`140037048` that
     ///   stock Ghidra types as `pointer` where we leave the `undefined8` the constant
     ///   propagation made;
     /// * `DotNetPdbInfo`: the CodeView record of the debug directory (`DebugCodeView`'s markup,
-    ///   which needs `PdbInfoDotNet`, is not ported).
+    ///   which needs `PdbInfoDotNet`, is not ported); and with it unmarked, the "ASCII Strings"
+    ///   analyzer defines the 16 bytes of its PDB path (`funcs-O2.pdb`, which the string model
+    ///   scores -4.81 against a threshold of -4.88; `funcs-O0.pdb` scores -4.98, so is not
+    ///   defined) as a `string`, the one row we have that stock Ghidra does not.
     ///
     /// They are pinned exactly, so any other difference, or closing one of these, fails.
     #[test]
     fn pe_defined_data_matches_stock_ghidra_but_for_the_pinned_gaps() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
-        // (fixture, rows with another length or type: address, golden, ours; missing rows by type)
-        type Pinned = (&'static str, [(&'static str, &'static str, &'static str); 5], Vec<(String, usize)>);
+        // (fixture, rows with another length or type: address, golden, ours; missing rows by type;
+        // rows only we have: address, length and type)
+        type Pinned = (
+            &'static str,
+            [(&'static str, &'static str, &'static str); 5],
+            Vec<(String, usize)>,
+            &'static [(&'static str, &'static str)],
+        );
         let gaps = |uint: usize| -> Vec<(String, usize)> {
             [
                 ("DotNetPdbInfo", 1),
-                ("string", 7),
                 ("uint", uint),
                 ("undefined *", 2),
                 ("undefined4", 1),
@@ -2327,6 +2337,7 @@ mod tests {
                     ("140037048", "8 pointer", "8 undefined8"),
                 ],
                 gaps(163),
+                &[],
             ),
             (
                 "funcs-O2.exe",
@@ -2338,9 +2349,10 @@ mod tests {
                     ("140037048", "8 pointer", "8 undefined8"),
                 ],
                 gaps(156),
+                &[("140036050", "16 string")],
             ),
         ];
-        for (fixture, mismatched, missing) in pinned {
+        for (fixture, mismatched, missing, extra) in pinned {
             let Some(p) = analyzed_pe("pe_defined_data_matches_stock_ghidra_but_for_the_pinned_gaps", fixture, AnalysisMode::Default)
             else {
                 return;
@@ -2348,7 +2360,11 @@ mod tests {
             let golden =
                 parse_data_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
             let diff = diff_data(&golden, &parity_data_of(&p));
-            assert!(diff.extra.is_empty(), "{fixture}: {diff}");
+            let extra_rows: Vec<(String, String)> =
+                diff.extra.iter().map(|r| (r.address.clone(), format!("{} {}", r.length, r.data_type))).collect();
+            let expected_extra: Vec<(String, String)> =
+                extra.iter().map(|(a, t)| (a.to_string(), t.to_string())).collect();
+            assert_eq!(extra_rows, expected_extra, "{fixture}: rows only we have");
             let ours: Vec<(String, String, String)> = diff
                 .mismatched
                 .iter()
@@ -2635,8 +2651,36 @@ mod tests {
             for r in diff.extra.iter().take(10) {
                 eprintln!("extra {r:?}");
             }
+            for (address, (golden, ours)) in &diff.mismatched {
+                eprintln!("mismatched {address}: golden {} {} / ours {} {}", golden.length, golden.data_type, ours.length, ours.data_type);
+            }
             for r in diff.missing.iter().take(12) {
                 eprintln!("missing {r:?}");
+            }
+        }
+    }
+
+    /// The "ASCII Strings" analyzer defines nothing in the Mach-O fixtures that stock Ghidra does
+    /// not: it matches the golden's strings that are in the program's string sections, and the
+    /// six rows where it differs are `string`s over one-byte `bind_opcode`/`uleb128` rows of the
+    /// dyld info (the symbol names inside its bind opcodes), whose own markup
+    /// (`LoadCommand.markup`) is not done here, so the bytes are free for it.
+    #[test]
+    fn macho_strings_analyzer_adds_only_strings_over_the_unmarked_dyld_info() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+            let Some(p) = analyzed_macho("macho_strings_analyzer_adds_only_strings_over_the_unmarked_dyld_info", fixture, AnalysisMode::Default)
+            else {
+                return;
+            };
+            let golden = parse_data_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert!(diff.extra.is_empty(), "{fixture}: {diff}");
+            assert_eq!(diff.mismatched.len(), 6, "{fixture}");
+            for (address, (g, o)) in &diff.mismatched {
+                assert_eq!(o.data_type, "string", "{fixture} {address}");
+                assert_eq!(g.length, 1, "{fixture} {address}");
+                assert!(["bind_opcode", "uleb128"].contains(&g.data_type.as_str()), "{fixture} {address}: {g:?}");
             }
         }
     }

@@ -743,7 +743,7 @@ impl ThreadEnvironmentBlock {
     pub fn set_register_value(&self, program: &dyn Program) {
         let (Some(address), Some(db)) = (self.teb_address.as_ref(), program.as_program_db()) else { return };
         let name = if self.is_64_bit { "GS_OFFSET" } else { "FS_OFFSET" };
-        let Some(register) = program.get_language().and_then(|l| l.get_register_by_name(name)) else { return };
+        let Some(register) = program.get_register(name) else { return };
         let value = i128::from(address.offset());
         let Some(memory) = program.get_memory() else { return };
         for block in memory.get_block_handles() {
