@@ -476,6 +476,11 @@ impl AutoAnalysisManager {
         monitor: &dyn TaskMonitor,
     ) {
         let start = Instant::now();
+        // analyzers are not handed the manager (Java's `getAnalysisManager(program)`): what they
+        // may ask of it is published on the program, here the protected locations
+        if let Some(db) = program.as_program_db() {
+            db.set_analysis_protected_locations(&self.protected_locations);
+        }
         match cmd {
             ScheduledCommand::Analysis(task) => {
                 if let Some(scheduler) = self.schedulers.get_mut(task.scheduler()) {
@@ -536,6 +541,9 @@ impl AutoAnalysisManager {
         self.analyzing = false;
         self.active_task_priority = None;
         self.protected_locations = AddressSet::new();
+        if let Some(db) = program.as_program_db() {
+            db.set_analysis_protected_locations(&self.protected_locations);
+        }
     }
 
     /// Mirrors `notifyAnalysisEnded(boolean)`.

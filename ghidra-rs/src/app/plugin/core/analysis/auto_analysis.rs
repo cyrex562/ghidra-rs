@@ -3,6 +3,7 @@
 //! `AnalyzeHeadless` drive it after an import.
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
+use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
 use crate::app::plugin::core::disassembler::entry_point_analyzer::EntryPointAnalyzer;
 use crate::app::plugin::core::function::create_thunk_analyzer::CreateThunkAnalyzer;
@@ -20,6 +21,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(NoReturnFunctionAnalyzer::new()),
         Box::new(EntryPointAnalyzer::new()),
         Box::new(CreateThunkAnalyzer::new()),
+        Box::new(FindNoReturnFunctionsAnalyzer::new()),
         Box::new(ExternalEntryFunctionAnalyzer::new()),
         Box::new(FunctionAnalyzer::new()),
         Box::new(GccExceptionAnalyzer::new()),
@@ -222,17 +224,18 @@ mod tests {
                 ("Non-Returning Functions - Known".to_string(), 97),
                 ("Disassemble Entry Points".to_string(), 200),
                 ("Subroutine References".to_string(), 202),
+                ("Non-Returning Functions - Discovered".to_string(), 302),
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
-                ("GCC Exception Handlers".to_string(), listed[5].1),
+                ("GCC Exception Handlers".to_string(), listed[6].1),
             ]
         );
 
         let mut db = ProgramDB::new("toy".into(), decode_tests::language()).unwrap();
-        // no executable format and no .eh_frame: the no-return and GCC analyzers decline
+        // no executable format and no .eh_frame: the known-no-return and GCC analyzers decline
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
         assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 2);
-        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 2);
+        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 3);
     }
 
     /// An ELF-like program: `_start` (an external entry) calls a thunk and then `exit`, which
@@ -286,6 +289,7 @@ mod tests {
             [
                 "Disassemble Entry Points",
                 "External Entry References",
+                "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",
                 "Subroutine References"
             ]

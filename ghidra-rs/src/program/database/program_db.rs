@@ -15,7 +15,7 @@ use crate::program::database::symbol::SymbolManagerDB;
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::listing::{FlowOverride, ManagerGuard, Program};
 use crate::program::model::address::factory::AddressFactory;
-use crate::program::model::address::{Address, AddressSetView};
+use crate::program::model::address::{Address, AddressSet, AddressSetView};
 use crate::program::model::symbol::SourceType;
 use crate::program::model::mem::Memory;
 use crate::program::database::symbol::DynamicSymbolSource;
@@ -69,6 +69,10 @@ pub struct ProgramDB {
     compiler_spec_id: RwLock<Option<crate::program::model::lang::CompilerSpecID>>,
     /// The loader's name (`Program.getExecutableFormat`); empty until set.
     executable_format: RwLock<String>,
+    /// The locations auto-analysis protects from clearing
+    /// (`AutoAnalysisManager.getProtectedLocations`). The analysis manager owns the set and
+    /// publishes it here before each analyzer runs, as analyzers are not handed the manager.
+    analysis_protected_locations: RwLock<AddressSet>,
 }
 
 impl ProgramDB {
@@ -120,6 +124,7 @@ impl ProgramDB {
             image_base: RwLock::new(image_base),
             compiler_spec_id: RwLock::new(None),
             executable_format: RwLock::new(String::new()),
+            analysis_protected_locations: RwLock::new(AddressSet::new()),
             db_handle,
             name,
             language,
@@ -152,6 +157,19 @@ impl ProgramDB {
     /// Not validated against the language's list.
     pub fn set_compiler_spec_id(&self, id: crate::program::model::lang::CompilerSpecID) {
         *self.compiler_spec_id.write().unwrap_or_else(|p| p.into_inner()) = Some(id);
+    }
+
+    /// Publishes the analysis manager's protected locations
+    /// (`AutoAnalysisManager.getProtectedLocations`): the manager calls this before it runs an
+    /// analyzer, replacing what was published before.
+    pub fn set_analysis_protected_locations(&self, locations: &AddressSet) {
+        *self.analysis_protected_locations.write().unwrap_or_else(|p| p.into_inner()) = locations.clone();
+    }
+
+    /// The protected locations the analysis manager last published (see
+    /// [`ProgramDB::set_analysis_protected_locations`]); empty outside analysis.
+    pub fn analysis_protected_locations(&self) -> AddressSet {
+        self.analysis_protected_locations.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
     /// Records the executable format the loader read (`Program.setExecutableFormat`), e.g. the
