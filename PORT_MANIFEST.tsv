@@ -2057,7 +2057,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/analyzers/ElfAnalyzer.jav
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/analyzers/MachoAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app analyzers 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/analyzers/PefAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app analyzers 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/analyzers/PortableExecutableAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app analyzers 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/analysis/SharedReturnAnalysisCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd analysis 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/analysis/SharedReturnAnalysisCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/comments/AppendCommentCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd comments 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/comments/CodeUnitInfoPasteCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd comments 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/comments/SetCommentCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd comments 
@@ -2829,8 +2829,8 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/Rece
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/RemoveStackDepthChangeAction.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/RevertThunkFunctionAction.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/SetStackDepthChangeAction.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/SharedReturnAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/SharedReturnJumpAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/SharedReturnAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core function 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/SharedReturnJumpAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/StackDepthChangeEvent.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/StackDepthChangeListener.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/StackDepthFieldFactory.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 

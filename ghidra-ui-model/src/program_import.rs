@@ -514,6 +514,7 @@ mod tests {
                 "GCC Exception Handlers",
                 "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",
+                "Shared Return Calls",
                 "Subroutine References",
             ]
         );
