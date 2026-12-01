@@ -191,6 +191,170 @@ pub fn calls_from_store(references: &ReferenceStore) -> Vec<CallRow> {
     rows
 }
 
+/// A stack variable as the frames golden lists it: `offset:length:name`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FrameVariableRow {
+    pub offset: i32,
+    pub length: i32,
+    pub name: String,
+}
+
+/// A function's calling convention, stack purge and stack frame, the properties of
+/// `*.ghidra-frames.tsv`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameRow {
+    pub entry: u64,
+    /// `Function.getCallingConventionName` (`unknown` when none is set).
+    pub calling_convention: String,
+    /// `Function.getStackPurgeSize` (`2147483647` is `UNKNOWN_STACK_DEPTH_CHANGE`).
+    pub stack_purge: i32,
+    /// `StackFrame.getLocalSize`.
+    pub local_size: i32,
+    /// The frame's stack variables by ascending offset.
+    pub variables: Vec<FrameVariableRow>,
+}
+
+/// Parses a `*.ghidra-frames.tsv` golden.
+pub fn parse_frames_tsv(text: &str) -> Result<Vec<FrameRow>, ParityParseError> {
+    let mut rows = Vec::new();
+    for (line, l) in data_lines(text) {
+        let cols: Vec<&str> = l.split('\t').collect();
+        if cols.len() != 5 {
+            return Err(err(line, format!("expected 5 columns, found {}", cols.len())));
+        }
+        let int = |s: &str| s.parse::<i32>().map_err(|_| err(line, format!("bad integer {s:?}")));
+        let mut variables = Vec::new();
+        for part in cols[4].split(',').filter(|p| !p.is_empty()) {
+            let mut fields = part.splitn(3, ':');
+            let (Some(offset), Some(length), Some(name)) = (fields.next(), fields.next(), fields.next()) else {
+                return Err(err(line, format!("bad stack variable {part:?}")));
+            };
+            variables.push(FrameVariableRow { offset: int(offset)?, length: int(length)?, name: name.to_string() });
+        }
+        variables.sort();
+        rows.push(FrameRow {
+            entry: parse_hex(cols[0], line)?,
+            calling_convention: cols[1].to_string(),
+            stack_purge: int(cols[2])?,
+            local_size: int(cols[3])?,
+            variables,
+        });
+    }
+    rows.sort_by_key(|r| r.entry);
+    Ok(rows)
+}
+
+/// Snapshots the frame of every non-thunk, non-external function of `program` as [`FrameRow`]s
+/// ordered by entry: the rows `scripts/fixtures/ExportFunctions.java` writes.
+pub fn frames_from_store(program: &crate::program::database::program_db::ProgramDB) -> Vec<FrameRow> {
+    let functions = program.get_function_store();
+    let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+    let mut rows: Vec<FrameRow> = functions
+        .functions()
+        .filter(|f| !f.is_thunk() && !f.is_external())
+        .map(|f| {
+            let geometry = program.frame_geometry(f.calling_convention());
+            let frame = f.frame();
+            FrameRow {
+                entry: f.entry().offset() as u64,
+                calling_convention: f.calling_convention().unwrap_or("unknown").to_string(),
+                stack_purge: functions.stack_purge_size(f.id()).unwrap_or(i32::MAX),
+                local_size: frame.local_size(&geometry),
+                variables: frame
+                    .variables()
+                    .iter()
+                    .map(|v| FrameVariableRow {
+                        offset: v.offset(),
+                        length: v.length(),
+                        name: frame.variable_name(v, &geometry),
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    rows.sort_by_key(|r| r.entry);
+    rows
+}
+
+/// A property that differs between a golden function's frame and ours at the same entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FrameMismatch {
+    CallingConvention { golden: String, ours: String },
+    StackPurge { golden: i32, ours: i32 },
+    LocalSize { golden: i32, ours: i32 },
+    Variables { golden: Vec<FrameVariableRow>, ours: Vec<FrameVariableRow> },
+}
+
+/// Structured result of [`diff_frames`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FrameDiff {
+    /// Entries in the golden but not ours.
+    pub missing: Vec<u64>,
+    /// Entries in ours but not the golden.
+    pub extra: Vec<u64>,
+    /// Per-entry property mismatches for functions present on both sides.
+    pub mismatched: BTreeMap<u64, Vec<FrameMismatch>>,
+}
+
+impl FrameDiff {
+    /// True when the two frame lists agree exactly.
+    pub fn is_empty(&self) -> bool {
+        self.missing.is_empty() && self.extra.is_empty() && self.mismatched.is_empty()
+    }
+}
+
+impl fmt::Display for FrameDiff {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for a in &self.missing {
+            writeln!(f, "missing frame {a:08x}")?;
+        }
+        for a in &self.extra {
+            writeln!(f, "extra frame {a:08x}")?;
+        }
+        for (a, ms) in &self.mismatched {
+            for m in ms {
+                writeln!(f, "{a:08x}: {m:?}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Compares golden frames with ours: entries are matched by offset, then calling convention,
+/// purge, local size and the stack variables are compared.
+pub fn diff_frames(golden: &[FrameRow], ours: &[FrameRow]) -> FrameDiff {
+    let g: BTreeMap<u64, &FrameRow> = golden.iter().map(|r| (r.entry, r)).collect();
+    let o: BTreeMap<u64, &FrameRow> = ours.iter().map(|r| (r.entry, r)).collect();
+    let mut diff = FrameDiff::default();
+    for (entry, gr) in &g {
+        let Some(or) = o.get(entry) else {
+            diff.missing.push(*entry);
+            continue;
+        };
+        let mut ms = Vec::new();
+        if gr.calling_convention != or.calling_convention {
+            ms.push(FrameMismatch::CallingConvention {
+                golden: gr.calling_convention.clone(),
+                ours: or.calling_convention.clone(),
+            });
+        }
+        if gr.stack_purge != or.stack_purge {
+            ms.push(FrameMismatch::StackPurge { golden: gr.stack_purge, ours: or.stack_purge });
+        }
+        if gr.local_size != or.local_size {
+            ms.push(FrameMismatch::LocalSize { golden: gr.local_size, ours: or.local_size });
+        }
+        if gr.variables != or.variables {
+            ms.push(FrameMismatch::Variables { golden: gr.variables.clone(), ours: or.variables.clone() });
+        }
+        if !ms.is_empty() {
+            diff.mismatched.insert(*entry, ms);
+        }
+    }
+    diff.extra = o.keys().filter(|k| !g.contains_key(k)).copied().collect();
+    diff
+}
+
 /// A property that differs between a golden function and ours at the same entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mismatch {
@@ -400,6 +564,35 @@ mod tests {
         assert!(ms.contains(&Mismatch::ThunkTarget { golden: None, ours: Some(0x40) }));
         assert!(ms.contains(&Mismatch::NoReturn { golden: false, ours: true }));
         assert!(ms.contains(&Mismatch::Body { golden: vec![(0x10, 0x13)], ours: vec![(0x10, 0x20)] }));
+    }
+
+    #[test]
+    fn parses_and_diffs_frames() {
+        let rows = parse_frames_tsv(
+            "# h\n# cols\n00401295\tunknown\t2147483647\t64\t-56:8:local_38,-16:8:local_10\n00401000\t__stdcall\t0\t8\t\n",
+        )
+        .unwrap();
+        assert_eq!(rows[0].entry, 0x401000);
+        assert_eq!(rows[0].stack_purge, 0);
+        assert!(rows[0].variables.is_empty());
+        assert_eq!(rows[1].local_size, 64);
+        assert_eq!(rows[1].variables[0], FrameVariableRow { offset: -56, length: 8, name: "local_38".into() });
+        assert!(parse_frames_tsv("1\tunknown\t1\t2\n").is_err());
+        assert!(parse_frames_tsv("1\tunknown\tx\t2\t\n").is_err());
+        assert!(parse_frames_tsv("1\tunknown\t1\t2\t-8:4\n").is_err());
+
+        assert!(diff_frames(&rows, &rows.clone()).is_empty());
+        let mut ours = rows.clone();
+        ours[1].local_size = 56;
+        ours[1].variables.pop();
+        ours[0].calling_convention = "unknown".into();
+        ours.push(FrameRow { entry: 0x500000, ..ours[0].clone() });
+        ours.remove(0);
+        let diff = diff_frames(&rows, &ours);
+        assert_eq!(diff.missing, vec![0x401000]);
+        assert_eq!(diff.extra, vec![0x500000]);
+        assert_eq!(diff.mismatched[&0x401295].len(), 2);
+        assert!(diff.to_string().contains("missing frame 00401000"));
     }
 
     #[test]

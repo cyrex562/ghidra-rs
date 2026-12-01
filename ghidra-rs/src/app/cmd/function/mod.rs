@@ -1,8 +1,10 @@
 pub mod add_memory_parameter_command;
 pub mod add_parameter_command;
+pub mod call_depth_change_info;
 pub mod capture_function_data_types_listener;
 pub mod create_function_cmd;
 pub mod create_thunk_function_cmd;
+pub mod new_function_stack_analysis_cmd;
 pub mod set_function_name_cmd;
 pub mod set_function_purge_command;
 pub mod set_function_repeatable_comment_cmd;
@@ -12,9 +14,11 @@ pub mod set_variable_comment_cmd;
 
 pub use add_memory_parameter_command::AddMemoryParameterCommand;
 pub use add_parameter_command::{AddParameterCommand, AddParameterCommandBase};
+pub use call_depth_change_info::CallDepthChangeInfo;
 pub use capture_function_data_types_listener::CaptureFunctionDataTypesListener;
 pub use create_function_cmd::CreateFunctionCmd;
 pub use create_thunk_function_cmd::CreateThunkFunctionCmd;
+pub use new_function_stack_analysis_cmd::NewFunctionStackAnalysisCmd;
 pub use set_function_name_cmd::SetFunctionNameCmd;
 pub use set_function_purge_command::SetFunctionPurgeCommand;
 pub use set_function_repeatable_comment_cmd::SetFunctionRepeatableCommentCmd;

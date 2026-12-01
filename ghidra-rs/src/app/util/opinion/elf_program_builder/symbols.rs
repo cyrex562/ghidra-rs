@@ -25,8 +25,11 @@ use std::sync::Arc;
 
 use super::{addr_str, truncated_word_address, ElfLoadError, ElfLoadable, ElfProgramBuilder, BLOCK_SOURCE_NAME};
 use crate::app::util::opinion::elf_loader::ELF_ENTRY_FUNCTION_NAME;
+
+/// `ElfProgramBuilder.PROCESS_ENTRY_CALLING_CONVENTION_NAME`.
+pub const PROCESS_ENTRY_CALLING_CONVENTION_NAME: &str = "processEntry";
 use crate::app::util::opinion::elf_loader_options_factory as options_factory;
-use crate::format::elf::elf_constants::GOT_SYMBOL_NAME;
+use crate::format::elf::elf_constants::{ELFOSABI_LINUX, ELFOSABI_NONE, GOT_SYMBOL_NAME};
 use crate::format::elf::elf_dynamic_type::{self, ElfDynamicType};
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::elf_section_header_constants::{SHN_ABS, SHN_COMMON, SHN_LORESERVE, SHN_UNDEF, SHN_XINDEX};
@@ -1031,10 +1034,14 @@ impl ElfProgramBuilder<'_> {
         let entry = self.elf.e_entry(); // already adjusted for pre-link
         if entry != 0 && (self.elf.is_executable() || self.elf.is_shared_object()) {
             let entry_addr = self.create_entry_function_at_offset(ELF_ENTRY_FUNCTION_NAME, entry);
-            // addElfHeaderReferenceMarkup needs a listing; the process-entry calling convention
-            // needs a function, which needs a function manager.
-            if entry_addr.is_some_and(|a| self.function_at(&a).is_some()) {
-                self.phase2_unavailable("process entry calling convention");
+            // addElfHeaderReferenceMarkup needs a listing
+            if let Some(entry_addr) = entry_addr {
+                // note: ELFOSABI_NONE is used when there are no os/abi-specific elf extensions,
+                // i.e., plain vanilla elf; this value can also represent "unspecified"
+                let osabi = self.elf.e_ident_osabi();
+                if osabi == ELFOSABI_LINUX || osabi == ELFOSABI_NONE {
+                    self.set_process_entry_calling_convention(&entry_addr);
+                }
             }
         }
 
@@ -1060,6 +1067,25 @@ impl ElfProgramBuilder<'_> {
             monitor,
         )?;
         Ok(())
+    }
+
+    /// `entryFunc.setCallingConvention(PROCESS_ENTRY_CALLING_CONVENTION_NAME)`: gives the function
+    /// at the ELF entry point the `processEntry` convention. Java skips it when the compiler spec
+    /// does not define the convention (`InvalidInputException`), and so does this.
+    fn set_process_entry_calling_convention(&self, entry_addr: &Address) {
+        use crate::program::model::lang::CompilerSpec;
+        let Some(db) = self.program.as_program_db() else { return };
+        let defined = db
+            .basic_compiler_spec()
+            .is_some_and(|spec| spec.get_calling_convention(PROCESS_ENTRY_CALLING_CONVENTION_NAME).is_some());
+        if !defined {
+            return;
+        }
+        let functions = db.get_function_store();
+        let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+        if let Some(id) = functions.function_at(entry_addr).map(|f| f.id()) {
+            functions.set_calling_convention(id, Some(PROCESS_ENTRY_CALLING_CONVENTION_NAME));
+        }
     }
 
     /// Mirrors `createDynamicEntryPoints(ElfDynamicType, ElfDynamicType, String, TaskMonitor)`.

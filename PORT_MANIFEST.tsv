@@ -2117,7 +2117,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/FunctionPurg
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/FunctionRenameOption.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/FunctionResultStateStackAnalysisCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/FunctionStackAnalysisCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/NewFunctionStackAnalysisCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/NewFunctionStackAnalysisCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/RemoveFunctionTagCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/RemoveStackDepthChangeCommand.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/SetFunctionNameCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd function 
@@ -2834,7 +2834,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/Shar
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/StackDepthChangeEvent.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/StackDepthChangeListener.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/StackDepthFieldFactory.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/StackVariableAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/StackVariableAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/ThunkReferenceAddressDialog.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/VariableCommentAction.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/VariableCommentDeleteAction.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core function 

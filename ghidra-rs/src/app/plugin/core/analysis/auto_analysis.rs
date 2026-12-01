@@ -22,6 +22,7 @@ use crate::app::plugin::core::function::external_entry_function_analyzer::Extern
 use crate::app::plugin::core::function::function_analyzer::FunctionAnalyzer;
 use crate::app::plugin::core::function::shared_return_analyzer::SharedReturnAnalyzer;
 use crate::app::plugin::core::function::shared_return_jump_analyzer::SharedReturnJumpAnalyzer;
+use crate::app::plugin::core::function::stack_variable_analyzer::StackVariableAnalyzer;
 use crate::app::plugin::exceptionhandlers::gcc::gcc_exception_analyzer::GccExceptionAnalyzer;
 use crate::app::services::analyzer::Analyzer;
 use crate::program::model::listing::Program;
@@ -52,6 +53,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ScalarOperandAnalyzer::new()),
         Box::new(ElfScalarOperandAnalyzer::new()),
         Box::new(OperandReferenceAnalyzer::new()),
+        Box::new(StackVariableAnalyzer::new()),
     ]
 }
 
@@ -270,6 +272,7 @@ mod tests {
                 ("Scalar Operand References".to_string(), reference - 2),
                 ("ELF Scalar Operand References".to_string(), reference - 2),
                 ("Reference".to_string(), reference),
+                ("Stack".to_string(), AnalysisPriority::data_type_propagation().after().after().after().priority()),
             ]
         );
 
@@ -341,6 +344,7 @@ mod tests {
                 "Non-Returning Functions - Known",
                 "Reference",
                 "Shared Return Calls",
+                "Stack",
                 "Subroutine References",
                 "x86 Constant Reference Analyzer"
             ]

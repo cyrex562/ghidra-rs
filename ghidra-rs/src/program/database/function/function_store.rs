@@ -36,16 +36,22 @@
 //! follows a thunk chain into it), and an external function is never inline. No analysis change
 //! is recorded for one: the change sets are of memory addresses.
 //!
-//! Not here yet: parameters, locals, stack frame, tags, call fixups,
+//! Stack: each record carries its stack purge size and its [`FunctionFrame`] (stack variables
+//! and the stack references that use them); see [`FunctionStore::stack_frame`],
+//! [`FunctionStore::stack_purge_size`] and [`FunctionStore::frame_mut`].
+//!
+//! Not here yet: register parameters and locals, tags, call fixups,
 //! non-global namespaces, removal of variable references and function-scoped labels when a body
 //! shrinks, and the change events Java fires through the program.
 
 use std::collections::BTreeMap;
 
 use crate::program::database::external::{ExtLocId, ExternalStore};
+use crate::program::database::function::function_frame::FunctionFrame;
 use crate::program::database::function::overlapping_function_exception::OverlappingFunctionException;
 use crate::program::database::symbol::{OverlappingNamespaceException, SymbolManagerDB};
 use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
+use crate::program::model::listing::function::UNKNOWN_STACK_DEPTH_CHANGE;
 use crate::program::model::listing::AnalysisChanges;
 use crate::program::model::symbol::{SetSymbolNameError, SourceType, SymbolTable};
 use crate::util::exception::InvalidInputException;
@@ -65,6 +71,8 @@ pub struct FunctionRecord {
     no_return: bool,
     inline: bool,
     calling_convention: Option<String>,
+    stack_purge: i32,
+    frame: FunctionFrame,
     symbol_id: Option<i64>,
     external: Option<ExtLocId>,
 }
@@ -111,6 +119,19 @@ impl FunctionRecord {
     /// (`Function.getCallingConventionName` without the default convention fallback).
     pub fn calling_convention(&self) -> Option<&str> {
         self.calling_convention.as_deref()
+    }
+
+    /// The function's own stack purge size (`Function.getStackPurgeSize` for a function that is
+    /// not a thunk; [`UNKNOWN_STACK_DEPTH_CHANGE`] until something sets it).
+    /// [`FunctionStore::stack_purge_size`] follows a thunk to its target.
+    pub fn stack_purge(&self) -> i32 {
+        self.stack_purge
+    }
+
+    /// The function's own stack frame (see [`FunctionFrame`]); a thunk's own frame is empty, and
+    /// [`FunctionStore::stack_frame`] reads the frame of the function it thunks.
+    pub fn frame(&self) -> &FunctionFrame {
+        &self.frame
     }
 
     /// The ID of the function's `SymbolType::Function` symbol in the symbol manager. `None` for
@@ -363,6 +384,8 @@ impl FunctionStore {
                 no_return: false,
                 inline: false,
                 calling_convention: None,
+                stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
+                frame: FunctionFrame::new(),
                 symbol_id: Some(symbol.get_id()),
                 external: None,
             },
@@ -404,6 +427,8 @@ impl FunctionStore {
                 no_return: false,
                 inline: false,
                 calling_convention: None,
+                stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
+                frame: FunctionFrame::new(),
                 symbol_id: None,
                 external: Some(loc),
             },
@@ -551,6 +576,62 @@ impl FunctionStore {
     /// store.
     pub fn set_calling_convention(&mut self, id: FunctionId, name: Option<&str>) -> bool {
         self.records.get_mut(&id).map(|r| r.calling_convention = name.map(str::to_string)).is_some()
+    }
+
+    /// `Function.getStackPurgeSize`: the number of bytes the function pops from the stack beyond
+    /// its return address, [`UNKNOWN_STACK_DEPTH_CHANGE`] when not known. A thunk answers with
+    /// the purge of the function it thunks. `None` when `id` is not in the store.
+    pub fn stack_purge_size(&self, id: FunctionId) -> Option<i32> {
+        let mut record = self.records.get(&id)?;
+        // a thunk chain is finite (a thunk may not thunk itself), the bound only guards a cycle
+        for _ in 0..self.records.len() {
+            match record.thunk_target.and_then(|target| self.records.get(&target)) {
+                Some(target) => record = target,
+                None => break,
+            }
+        }
+        Some(record.stack_purge)
+    }
+
+    /// `Function.setStackPurgeSize`: sets the purge of the function, or of the function a thunk
+    /// ultimately thunks. False when `id` is not in the store. No analysis change is recorded:
+    /// the purge is not an address-set event.
+    pub fn set_stack_purge_size(&mut self, id: FunctionId, purge: i32) -> bool {
+        let Some(mut target) = self.records.get(&id).map(|r| r.id) else { return false };
+        for _ in 0..self.records.len() {
+            match self.records.get(&target).and_then(|r| r.thunk_target) {
+                Some(next) if self.records.contains_key(&next) => target = next,
+                _ => break,
+            }
+        }
+        match self.records.get_mut(&target) {
+            Some(record) => {
+                record.stack_purge = purge;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// `Function.getStackFrame`: the stack frame of the function, or of the function a thunk
+    /// ultimately thunks (a thunk has no variables of its own). `None` when `id` is not in the
+    /// store.
+    pub fn stack_frame(&self, id: FunctionId) -> Option<&FunctionFrame> {
+        let mut record = self.records.get(&id)?;
+        for _ in 0..self.records.len() {
+            match record.thunk_target.and_then(|target| self.records.get(&target)) {
+                Some(target) => record = target,
+                None => break,
+            }
+        }
+        Some(&record.frame)
+    }
+
+    /// The frame of the function `id` itself, for changing its variables (a thunk's own frame:
+    /// callers do not edit a thunk's variables). No analysis change is recorded. `None` when `id`
+    /// is not in the store.
+    pub fn frame_mut(&mut self, id: FunctionId) -> Option<&mut FunctionFrame> {
+        self.records.get_mut(&id).map(|r| &mut r.frame)
     }
 
     /// `Function.getName` (`FunctionSymbol.doGetName`): the function symbol's name when it is
