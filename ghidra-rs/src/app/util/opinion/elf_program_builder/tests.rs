@@ -965,3 +965,73 @@ mod external_thunks {
         }
     }
 }
+
+/// `ElfDefaultGotPltMarkup.processPLTSection` -> `processLinkageTable` -> `disassemble` and
+/// `processGOT` on the checked-in `funcs-*` fixtures, against stock Ghidra 12.2's calls export:
+/// the PLT past its head is disassembled with flows followed (so each entry's jump back to the
+/// PLT head is seen), and the `.got` slots are pointer data.
+mod plt_got_markup {
+    use crate::program::database::code::listing_store::CodeUnitKind;
+    use crate::program::database::program_db::ProgramDB;
+    use crate::program::disassemble::disassembler::listing_tests::load_funcs_fixture;
+    use crate::program::model::address::Address;
+    use crate::program::model::lang::Language;
+    use crate::program::model::symbol::Reference;
+
+    fn addr(program: &ProgramDB, offset: u64) -> Address {
+        Address::new(program.get_language().get_default_space(), offset as i64)
+    }
+
+    fn refs_from(program: &ProgramDB, from: u64) -> Vec<(u64, String)> {
+        program
+            .references_from(&addr(program, from))
+            .iter()
+            .map(|r| (r.to_address().offset() as u64, r.reference_type().name().to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn funcs_o0_plt_is_disassembled_and_jumps_to_the_plt_head() {
+        let Some((program, _, _)) = load_funcs_fixture("funcs-O0", "funcs_o0_plt_is_disassembled_and_jumps_to_the_plt_head") else {
+            return;
+        };
+        // the PLT head (0x401020) lies before the scanned range: it is reached by flow only
+        let head = program.instruction_summaries(&addr(&program, 0x401020), &addr(&program, 0x401020));
+        assert_eq!(head.len(), 1, "PLT head not disassembled");
+        let entries = program.instruction_summaries(&addr(&program, 0x401030), &addr(&program, 0x40106f));
+        assert!(entries.iter().any(|u| u.address.offset() == 0x401030), "{entries:?}");
+        assert_eq!(refs_from(&program, 0x401039), vec![(0x401020, "UNCONDITIONAL_JUMP".to_string())]);
+        assert_eq!(refs_from(&program, 0x401049), vec![(0x401020, "UNCONDITIONAL_JUMP".to_string())]);
+    }
+
+    #[test]
+    fn funcs_o0_got_slots_are_pointers_with_references_into_the_external_block() {
+        let Some((program, _, _)) =
+            load_funcs_fixture("funcs-O0", "funcs_o0_got_slots_are_pointers_with_references_into_the_external_block")
+        else {
+            return;
+        };
+        let data = program.data_summaries(&addr(&program, 0x404000), &addr(&program, 0x404fff));
+        assert!(!data.is_empty());
+        assert!(data.iter().all(|d| matches!(d.kind, CodeUnitKind::Data) && d.length == 8), "{data:?}");
+        let slot_refs: Vec<u64> = data
+            .iter()
+            .flat_map(|d| program.references_from(&d.address))
+            .map(|r| r.to_address().offset() as u64)
+            .filter(|o| (0x405000..0x405020).contains(o))
+            .collect();
+        assert!(!slot_refs.is_empty(), "no GOT slot refers to the EXTERNAL block");
+    }
+
+    #[test]
+    fn plt_entries_in_all_images_jump_to_the_head() {
+        for (fixture, head) in [("funcs-O2", 0x401020u64), ("funcs-O0-stripped", 0x401020), ("funcs-O0-pie", 0x101020)] {
+            let Some((program, _, _)) = load_funcs_fixture(fixture, "plt_entries_in_all_images_jump_to_the_head") else { return };
+            let jumps = (0..4u64)
+                .map(|i| head + 0x10 + i * 0x10 + 9)
+                .filter(|from| refs_from(&program, *from).iter().any(|r| r.0 == head))
+                .count();
+            assert!(jumps >= 2, "{fixture}: only {jumps} entries jump to the PLT head");
+        }
+    }
+}

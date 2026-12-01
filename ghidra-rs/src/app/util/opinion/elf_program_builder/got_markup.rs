@@ -39,7 +39,11 @@ use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::pointer_data_type::PointerDataType;
 use crate::program::model::symbol::SourceType;
-use crate::util::task::TaskMonitor;
+use crate::app::util::pseudo_disassembler::has_low_bit_code_mode_in_addr_values;
+use crate::program::disassemble::disassembler::Disassembler;
+use crate::program::model::address::{AddressSet, AddressSetView};
+use crate::program::model::listing::bookmark_type;
+use crate::util::task::{DummyMonitor, TaskMonitor};
 
 // X86_64_ElfRelocationType ids applied here.
 const R_X86_64_64: i32 = 1;
@@ -214,9 +218,10 @@ impl ElfProgramBuilder<'_> {
         self.process_linkage_table(DOT_PLT, &min_address, &max_address, monitor)
     }
 
-    /// Port of `ElfDefaultGotPltMarkup.processLinkageTable`: symbols defined within the linkage
-    /// table become thunks to external functions. Java first disassembles the table; that needs
-    /// the disassembler, which the loader has no handle on (analysis disassembles the PLT).
+    /// Port of `ElfDefaultGotPltMarkup.processLinkageTable`: the table is disassembled (flows
+    /// are followed, so a PLT entry's jump back to the PLT head is disassembled too), then
+    /// symbols defined within it become thunks to external functions. Disassembly is skipped
+    /// for processors whose addresses carry an instruction-set mode in the low bit.
     fn process_linkage_table(
         &self,
         plt_name: &str,
@@ -225,10 +230,42 @@ impl ElfProgramBuilder<'_> {
         monitor: &dyn TaskMonitor,
     ) -> Result<(), ElfLoadError> {
         monitor.check_cancelled()?;
-        self.phase2_unavailable("PLT disassembly");
+        if !has_low_bit_code_mode_in_addr_values(self.program.as_ref()) {
+            self.disassemble_linkage_table(min_address, max_address, monitor)?;
+        }
         let count = self.convert_symbols_to_external_functions(min_address, max_address);
         if count > 0 {
             self.log(&format!("Converted {count} {plt_name} section symbols to external thunks"));
+        }
+        Ok(())
+    }
+
+    /// Port of `ElfDefaultGotPltMarkup.disassemble`: disassembles from the lowest undisassembled
+    /// address of `[start, end]` until a start yields nothing, then discards the error bookmark
+    /// of that failure (some PLT sections are partly empty and rely on flow disassembly during
+    /// analysis).
+    fn disassemble_linkage_table(
+        &self,
+        start: &Address,
+        end: &Address,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<(), ElfLoadError> {
+        let Some(db) = self.program.as_program_db() else { return Ok(()) };
+        let mut set = AddressSet::from_start_end(start.clone(), end.clone());
+        let mut disassembler = Disassembler::get_program_disassembler(db, Arc::new(DummyMonitor), None);
+        while let Some(min) = set.min_address() {
+            monitor.check_cancelled()?;
+            let result = disassembler.disassemble_program(db, &min, None, true);
+            if result.disassembled.is_empty() {
+                db.get_bookmark_store().write().unwrap_or_else(|p| p.into_inner()).remove_bookmarks_in_set(
+                    &set,
+                    Some(bookmark_type::ERROR),
+                    Some(Disassembler::ERROR_BOOKMARK_CATEGORY),
+                    monitor,
+                )?;
+                break; // we did not disassemble anything
+            }
+            set.delete_set(&result.disassembled);
         }
         Ok(())
     }
