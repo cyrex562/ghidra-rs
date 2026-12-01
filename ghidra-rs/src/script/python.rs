@@ -377,8 +377,13 @@ assert symbols[0].name == "python_label"
         assert_eq!(PYDEV_REMOTE_DEBUGGER_PORT, 5678);
     }
 
+    /// Serialises the tests that set and clear the process-wide `eclipse.pysrc.dir` variable;
+    /// run in parallel they observe each other's values.
+    static PYDEV_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn test_get_pydev_src_dir_unset() {
+        let _guard = PYDEV_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // When the env var is absent the function returns None.
         std::env::remove_var("eclipse.pysrc.dir");
         assert!(get_pydev_src_dir().is_none());
@@ -386,6 +391,7 @@ assert symbols[0].name == "python_label"
 
     #[test]
     fn test_get_pydev_src_dir_blank() {
+        let _guard = PYDEV_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // A whitespace-only value is treated as absent.
         std::env::set_var("eclipse.pysrc.dir", "   ");
         let result = get_pydev_src_dir();
@@ -395,6 +401,7 @@ assert symbols[0].name == "python_label"
 
     #[test]
     fn test_get_pydev_src_dir_set() {
+        let _guard = PYDEV_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("eclipse.pysrc.dir", "/opt/pydev/src");
         let result = get_pydev_src_dir();
         std::env::remove_var("eclipse.pysrc.dir");
