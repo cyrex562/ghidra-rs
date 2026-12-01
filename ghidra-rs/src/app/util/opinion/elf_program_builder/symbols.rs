@@ -33,13 +33,15 @@ use crate::format::elf::elf_symbol::{ElfSymbol, STT_FUNC, STT_OBJECT};
 use crate::format::elf::elf_symbol_name_utils;
 use crate::format::elf::elf_symbol_table::ElfSymbolTable;
 use crate::program::model::data::data_type::DataType;
+use crate::program::model::data::dword_data_type::DWordDataType;
 use crate::program::model::data::pointer_data_type::PointerDataType;
+use crate::program::model::data::qword_data_type::QWordDataType;
 use crate::program::model::address::range::AddressRange;
 use crate::program::model::address::{Address, AddressSet, AddressSpace};
 use crate::program::model::listing::function::Function;
 use crate::program::model::listing::program::Program;
 use crate::program::model::mem::memory_block::EXTERNAL_BLOCK_NAME;
-use crate::program::model::symbol::{Namespace, SourceType, Symbol, SymbolType};
+use crate::program::model::symbol::{Namespace, RefType, SourceType, Symbol, SymbolType};
 use crate::util::exception::InvalidInputException;
 use crate::util::seam_stubs::NumericUtilities;
 use crate::util::task::TaskMonitor;
@@ -1074,16 +1076,99 @@ impl ElfProgramBuilder<'_> {
             self.create_entry_function_at_offset(&format!("_{}", dynamic_entry_type.name), entry_addr_offset);
             return Ok(());
         };
-        if dynamic_table.get_dynamic_value_of_type(size_type).is_err() {
+        let Some(space) = self.get_default_address_space() else {
             return Ok(());
-        }
-        monitor.check_cancelled()?;
-        // entryAddrOffset points to an array of entry addresses: each element is applied as
-        // DWORD/QWORD/pointer data and read back through the listing, which ProgramDB lacks --
-        // Java's loop ends at the first element createData fails for.
+        };
+        // entryAddrOffset points to an array of entry addresses
+        let entry_array_addr = self.get_default_address(entry_addr_offset);
+        let is_32_bit = self.elf.is32_bit();
+        let has_relocation = self
+            .program
+            .get_relocation_table()
+            .is_some_and(|table| table.has_relocation(&entry_array_addr));
+        // apply pointers if relocations applied to array entries or no scalar adjustment
+        let use_pointer = has_relocation
+            || (self.get_image_base_word_adjustment_offset() == 0 && self.elf.adjust_address_for_prelink(0) == 0);
+        let data_type: Arc<dyn DataType> = if use_pointer {
+            match PointerDataType::new_with(None::<Arc<dyn DataType>>, self.program.get_default_pointer_size(), None) {
+                Ok(p) => Arc::new(p),
+                Err(e) => {
+                    self.log(&format!("Failed to apply pointer data type for {base_name} array: {e}"));
+                    return Ok(());
+                }
+            }
+        } else if is_32_bit {
+            Arc::new(DWordDataType::new(None))
+        } else {
+            Arc::new(QWordDataType::new(None))
+        };
+        let element_length = i64::from(data_type.get_length());
+        let Ok(array_size) = dynamic_table.get_dynamic_value_of_type(size_type) else {
+            return Ok(());
+        };
+        let element_count = array_size / element_length;
+
         monitor.set_message(&format!("Processing {base_name} array..."));
-        self.phase2_unavailable("dynamic entry point arrays");
+        monitor.initialize(element_count);
+        for i in 0..element_count {
+            monitor.check_cancelled()?;
+            monitor.increment_progress(1);
+
+            let Ok(addr) = entry_array_addr.add_no_wrap(i * element_length) else { break };
+            if !self.create_array_element_data(&addr, &data_type) {
+                break;
+            }
+            let mut bytes = vec![0u8; element_length as usize];
+            let read = self.program.get_memory().map_or(0, |m| m.get_bytes(&addr, &mut bytes));
+            if read != bytes.len() {
+                continue;
+            }
+            let raw = if self.elf.is_big_endian() {
+                bytes.iter().fold(0u64, |acc, b| (acc << 8) | u64::from(*b))
+            } else {
+                bytes.iter().rev().fold(0u64, |acc, b| (acc << 8) | u64::from(*b))
+            } as i64;
+            let func_addr = if use_pointer {
+                truncated_word_address(&space, raw)
+            } else {
+                if raw == 0 {
+                    continue;
+                }
+                let func_addr = self.get_default_address(self.elf.adjust_address_for_prelink(raw));
+                if let Some(mut references) = self.program.get_reference_manager() {
+                    references.add_memory_reference(
+                        addr.clone(),
+                        func_addr.clone(),
+                        RefType::Data,
+                        SourceType::Analysis,
+                        0,
+                    );
+                }
+                func_addr
+            };
+            self.create_entry_function(&format!("{base_name}{i}"), func_addr);
+        }
         Ok(())
+    }
+
+    /// Mirrors `createData(Address, DataType)`: keeps the data at `addr` when it already has
+    /// `dt`, else creates `dt` there. A conflict is logged and `false` returned (Java's `null`).
+    fn create_array_element_data(&self, addr: &Address, dt: &Arc<dyn DataType>) -> bool {
+        let existing_matches = self
+            .program
+            .as_program_db()
+            .and_then(|db| db.defined_data_at(addr))
+            .is_some_and(|d| dt.is_equivalent(d.data_type().as_ref()));
+        if existing_matches {
+            return true;
+        }
+        match self.program.create_data(addr, Arc::clone(dt)) {
+            Ok(()) => true,
+            Err(_) => {
+                self.log(&format!("ELF data markup conflict while applying {} at {addr}", dt.get_name()));
+                false
+            }
+        }
     }
 
     /// Mirrors `createEntryFunction(String, long)`.

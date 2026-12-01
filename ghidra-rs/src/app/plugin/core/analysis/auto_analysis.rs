@@ -14,6 +14,7 @@ use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindN
 use crate::app::plugin::core::analysis::constant_propagation_analyzer::ConstantPropagationAnalyzer;
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
 use crate::app::plugin::core::analysis::x86_analyzer::X86Analyzer;
+use crate::app::plugin::core::disassembler::call_fixup_analyzer::CallFixupAnalyzer;
 use crate::app::plugin::core::disassembler::entry_point_analyzer::EntryPointAnalyzer;
 use crate::app::plugin::core::function::create_thunk_analyzer::CreateThunkAnalyzer;
 use crate::app::plugin::core::function::external_entry_function_analyzer::ExternalEntryFunctionAnalyzer;
@@ -32,6 +33,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(NoReturnFunctionAnalyzer::new()),
         Box::new(EntryPointAnalyzer::new()),
         Box::new(CreateThunkAnalyzer::new()),
+        Box::new(CallFixupAnalyzer::new()),
         Box::new(FindNoReturnFunctionsAnalyzer::new()),
         Box::new(SharedReturnAnalyzer::new()),
         Box::new(SharedReturnJumpAnalyzer::new()),
@@ -248,12 +250,13 @@ mod tests {
                 ("Non-Returning Functions - Known".to_string(), 97),
                 ("Disassemble Entry Points".to_string(), 200),
                 ("Subroutine References".to_string(), 202),
+                ("Call-Fixup Installer".to_string(), 301),
                 ("Non-Returning Functions - Discovered".to_string(), 302),
                 ("Shared Return Calls".to_string(), 398),
                 ("Shared Return Calls".to_string(), 398),
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
-                ("GCC Exception Handlers".to_string(), listed[8].1),
+                ("GCC Exception Handlers".to_string(), listed[9].1),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
                 ("Function Start Pre Search".to_string(), 199),
@@ -325,6 +328,7 @@ mod tests {
         assert_eq!(
             manager.get_timed_tasks(),
             [
+                "Call-Fixup Installer",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",
