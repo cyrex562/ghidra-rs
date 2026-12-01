@@ -2714,27 +2714,25 @@ mod tests {
     }
 
     /// The "ASCII Strings" analyzer defines nothing in the Mach-O fixtures that stock Ghidra does
-    /// not: it matches the golden's strings that are in the program's string sections, and the
-    /// six rows where it differs are `string`s over one-byte `bind_opcode`/`uleb128` rows of the
-    /// dyld info (the symbol names inside its bind opcodes), whose own markup
-    /// (`LoadCommand.markup`) is not done here, so the bytes are free for it.
+    /// not, and leaves the marked-up load commands alone: before the dyld info was marked up it
+    /// laid `string`s over the symbol names inside the bind opcodes; now that `LoadCommand.markup`
+    /// claims those bytes (`bind_opcode`/`uleb128`), no row is extra or mismatched.
     #[test]
-    fn macho_strings_analyzer_adds_only_strings_over_the_unmarked_dyld_info() {
+    fn macho_strings_analyzer_leaves_the_marked_up_dyld_info_alone() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
         for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
-            let Some(p) = analyzed_macho("macho_strings_analyzer_adds_only_strings_over_the_unmarked_dyld_info", fixture, AnalysisMode::Default)
+            let Some(p) = analyzed_macho("macho_strings_analyzer_leaves_the_marked_up_dyld_info_alone", fixture, AnalysisMode::Default)
             else {
                 return;
             };
             let golden = parse_data_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
             let diff = diff_data(&golden, &parity_data_of(&p));
             assert!(diff.extra.is_empty(), "{fixture}: {diff}");
-            assert_eq!(diff.mismatched.len(), 6, "{fixture}");
-            for (address, (g, o)) in &diff.mismatched {
-                assert_eq!(o.data_type, "string", "{fixture} {address}");
-                assert_eq!(g.length, 1, "{fixture} {address}");
-                assert!(["bind_opcode", "uleb128"].contains(&g.data_type.as_str()), "{fixture} {address}: {g:?}");
-            }
+            assert!(diff.mismatched.is_empty(), "{fixture}: {diff}");
+            assert!(
+                diff.missing.iter().all(|r| r.data_type != "string"),
+                "{fixture}: every golden string is found: {diff}"
+            );
         }
     }
 }
