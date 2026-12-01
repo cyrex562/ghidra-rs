@@ -40,8 +40,8 @@
 //! * The computed `purge` (the stack pointer's constant value at a terminal instruction) is
 //!   returned by [`NewFunctionStackAnalysisCmd::create_stack_pointer_variables`] as in Java, which
 //!   does not apply it to the function either.
-//! * Java checks "a user-defined or imported signature" before adding stack parameters; the store
-//!   keeps no signature source, so a function always counts as having a default one.
+//! * Stack parameters are added only when the function's signature source is neither IMPORTED nor
+//!   USER_DEFINED, as in Java (the store records the source an applied signature came from).
 
 use std::sync::Arc;
 
@@ -242,6 +242,7 @@ impl NewFunctionStackAnalysisCmd {
         let store = program.get_function_store();
         let mut store = store.write().unwrap_or_else(|p| p.into_inner());
         let signature_cc = calling_convention.as_deref();
+        let signature_source = store.signature_source(id);
         let Some(frame) = store.frame_mut(id) else { return Ok(purge) };
         for reference in new_references {
             frame.add_reference(reference);
@@ -250,8 +251,9 @@ impl NewFunctionStackAnalysisCmd {
             let protected: Vec<StackVariable> =
                 frame.variables().iter().filter(|v| is_protected_variable(v)).cloned().collect();
             let conflicts = stack_conflicts(&sorted, &protected);
-            // signatureSource is never IMPORTED/USER_DEFINED here (see the module docs)
-            add_stack_parameters(frame, &sorted, &conflicts, &geometry, program, signature_cc);
+            if signature_source != SourceType::Imported && signature_source != SourceType::UserDefined {
+                add_stack_parameters(frame, &sorted, &conflicts, &geometry, program, signature_cc);
+            }
             add_stack_local_variables(frame, &sorted, &conflicts);
         }
         Ok(purge)

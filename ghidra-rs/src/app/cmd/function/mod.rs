@@ -1,4 +1,6 @@
 pub mod add_memory_parameter_command;
+pub mod apply_function_data_types_cmd;
+pub mod apply_function_signature_cmd;
 pub mod add_parameter_command;
 pub mod call_depth_change_info;
 pub mod capture_function_data_types_listener;
@@ -14,6 +16,8 @@ pub mod set_variable_comment_cmd;
 
 pub use add_memory_parameter_command::AddMemoryParameterCommand;
 pub use add_parameter_command::{AddParameterCommand, AddParameterCommandBase};
+pub use apply_function_data_types_cmd::ApplyFunctionDataTypesCmd;
+pub use apply_function_signature_cmd::{ApplyFunctionSignatureCmd, FunctionRenameOption};
 pub use call_depth_change_info::CallDepthChangeInfo;
 pub use capture_function_data_types_listener::CaptureFunctionDataTypesListener;
 pub use create_function_cmd::CreateFunctionCmd;

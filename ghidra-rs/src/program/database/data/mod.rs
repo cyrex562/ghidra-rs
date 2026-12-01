@@ -25,6 +25,7 @@ pub mod data_type_db;
 pub mod data_type_proxy_component_db;
 pub mod data_type_manager_db;
 pub mod data_type_settings_db;
+pub mod data_type_archive_reader;
 pub mod data_type_utilities;
 pub mod enum_db;
 pub mod enum_db_adapter;
