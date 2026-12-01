@@ -15,3 +15,15 @@ rustflags = [
     "-L", "/usr/lib/python3.14/config-3.14-x86_64-linux-gnu",
     "-C", "link-arg=-Wl,--defsym=__rust_probestack=_RNvCsGIExRX8pES_7___rustc17___rust_probestack",
 ]
+
+# Windows (MSVC): embed a manifest declaring `asInvoker` in every linked executable (test
+# binaries, build scripts). Without a manifest, Windows' UAC "installer detection" heuristics
+# inspect the binary, and the ghidra-rs test executable -- which contains installer-format
+# signatures and strings from Ghidra's file-format code -- raised an elevation prompt on every
+# test run. asInvoker opts out of that detection; nothing here needs elevation.
+# Doctests are linked by rustdoc, which ignores these rustflags; see scripts/test_windows.sh.
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-C", "link-arg=/MANIFEST:EMBED",
+    "-C", "link-arg=/MANIFESTUAC:level='asInvoker'",
+]
