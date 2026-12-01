@@ -92,3 +92,19 @@ protected set respected, 12-instruction fallthrough limit, function bodies repai
 - **E4** (after E1, D3) `OperandReferenceAnalyzer` + `ScalarOperandAnalyzer`/`ElfScalarOperandAnalyzer`.
 - Then: calls-golden parity assertion (`*.ghidra-calls.tsv`), and `funcs-O0-stripped` /
   `funcs-O2` parity pinned like the unstripped one.
+
+## Progress (2026-12-01 01:10 EST, main @ 9bce0d21)
+
+Merged: A1 A2 A3 B1 B2 B3 D1 D2 D3 E1 E2 E3 E4 F1 F2 G1 (+ calls parity, PE fixtures/goldens).
+- **Unstripped ELF (`funcs-O0`, `funcs-O0-pie`, `funcs-O2`): exact parity with stock Ghidra 12.2** —
+  every function (entry, name, thunk target incl. `external:N`, no-return, body) and every call/jump
+  reference (`default_analysis_matches_stock_ghidra_on_unstripped_builds`,
+  `default_analysis_calls_match_stock_ghidra_on_unstripped_builds`).
+- **Stripped ELF**: 13 → 3 missing functions (`_INIT_0`/`_FINI_0`/0x4010e0 from `.init_array`/
+  `.fini_array`, H1) + one body (FUN_00401263 runs past `exit`, H1 investigating); calls 1 → 44/46.
+- Windows: `.cargo/config.toml` embeds an asInvoker manifest (UAC prompts); `scripts/test_windows.sh`.
+- Running: H1 (ELF init/fini arrays), G2 (`PeLoader` + `import_pe` + PE parity), I1 (program
+  register context store on ProgramDB, wired into Disassembler/PseudoDisassembler/VarnodeContext).
+- Known debt: `ProgramDB::shared_handle()` (analyzers that need `Arc<ProgramDB>`); analyzers run
+  one-time follow-ups inline because they can't reach the AutoAnalysisManager; switch tables need
+  offset references in ReferenceStore; FunctionRecord lacks call-fixup/signature/stack data.
