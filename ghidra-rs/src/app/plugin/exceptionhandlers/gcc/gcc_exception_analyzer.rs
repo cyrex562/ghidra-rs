@@ -27,36 +27,46 @@
 //!   the registration call itself, because
 //!   [`auto_analysis_manager::get_analysis_manager`](crate::app::seam_stubs::auto_analysis_manager::get_analysis_manager)
 //!   is an unimplemented placeholder, and panicking there would take the whole analysis pass down
-//!   with it. `setProtectedLocation` in `disassembleIfNeeded` is skipped for the same reason.
+//!   with it.
+//! * **The marked-up program is the database program.** The sections create data, references,
+//!   labels, comments and functions in a [`ProgramDB`]; a program that is not one (`as_program_db`
+//!   answers `None`) has nothing to mark up, and `added` answers `false`.
+//! * **`setProtectedLocation` in `disassembleIfNeeded` is skipped.** The database program's
+//!   protected locations are a set the analysis manager publishes whole before each analyzer
+//!   runs; there is no way to add one address to it.
 //! * **`Address.NO_ADDRESS`.** `getCatchParamInfo` compares a type-info address against the
 //!   `Address.NO_ADDRESS` sentinel; the ported [`Address`] has no such sentinel (the divergence
-//!   [`AbstractFrameSectionBase`](crate::app::plugin::exceptionhandlers::gcc::sections::abstract_frame_section::AbstractFrameSectionBase)
-//!   documents), so [`TypeInfo::type_info_address`] is `None` there instead.
+//!   [`RegionDescriptor`] documents), so [`TypeInfo::type_info_address`] is `None` there instead.
 //! * **`monitor.initialize(max, message)`.** The ported [`TaskMonitor`] splits that overload into
 //!   `initialize` + `set_message`, so `handleStandardSections` calls both.
+//! * **Errors Java lets escape are logged.** `AddressOutOfBoundsException` is a runtime
+//!   exception Java does not catch in the handlers; here it is one of the errors of the section
+//!   parsers, and is logged with the others.
 //! * **The commented-out ARM support is left commented out.** `hasARMSection` returns a hard
 //!   `false` in the Java, with the `ARMExIdxSection`/`ARMExTabSection` checks and
 //!   `handleArmSections` commented out pending review; that state is preserved rather than
 //!   revived.
-//! * **Sections and commands are stubs.** `EhFrameSection`, `EhFrameHeaderSection`,
-//!   `DebugFrameSection`, `SetCommentCmd` and `DisassembleCommand` are not ported yet; the
-//!   placeholders in [`seam_stubs`](crate::app::seam_stubs) no-op, so `added` walks its whole
-//!   structure but finds no regions to mark up until they land.
 
 use std::collections::HashSet;
 
+use crate::app::cmd::comments::SetCommentCmd;
+use crate::app::cmd::disassemble::disassemble_command::DisassembleCommand;
 use crate::app::plugin::core::analysis::AutoAnalysisManagerListener;
+use crate::app::plugin::exceptionhandlers::gcc::gcc_analysis_class::address_to_string;
+use crate::app::plugin::exceptionhandlers::gcc::sections::{CieSourceError, DebugFrameSection, EhFrameHeaderSection, EhFrameSection};
+use crate::app::plugin::exceptionhandlers::gcc::structures::{ExceptionHandlerFrameException, LSDACallSiteRecord};
 use crate::app::plugin::exceptionhandlers::gcc::RegionDescriptor;
-use crate::app::util::importer::message_log::MessageLog;
-use crate::app::seam_stubs::{self, disassemble_command, AutoAnalysisManager, DebugFrameSection, EhFrameHeaderSection, EhFrameSection, SetCommentCmd};
+use crate::app::seam_stubs::AutoAnalysisManager;
 use crate::app::services::{AnalysisPriority, Analyzer, AnalyzerType};
+use crate::app::util::importer::message_log::MessageLog;
 use crate::framework::options::Options;
+use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
 use crate::program::model::listing::{CommentType, Program};
 use crate::util::exception::CancelledException;
 use crate::util::msg::Msg;
 use crate::util::string_utilities::StringUtilities;
-use crate::util::task::TaskMonitor;
+use crate::util::task::{DummyMonitor, TaskMonitor};
 
 /// A type info associates the address of a type information record with the filter value that is
 /// used to handle a catch action for that type.
@@ -155,7 +165,7 @@ impl GccExceptionAnalyzer {
     /// Port of `handleStandardSections(Program, TaskMonitor, MessageLog)`.
     fn handle_standard_sections(
         &self,
-        program: &dyn Program,
+        program: &ProgramDB,
         monitor: &dyn TaskMonitor,
         log: &mut MessageLog,
     ) -> Result<(), CancelledException> {
@@ -166,7 +176,7 @@ impl GccExceptionAnalyzer {
 
         // If the .eh_frame section exists, build the structures contained within this program
         // section.
-        let ehframe_section = EhFrameSection::new(monitor, program);
+        let mut ehframe_section = EhFrameSection::new(monitor, program);
         let regions = match ehframe_section.analyze(fde_table_count) {
             Ok(regions) => regions,
             Err(e) => {
@@ -188,7 +198,11 @@ impl GccExceptionAnalyzer {
                 // Process this table's call site records.
                 for cs in call_site_table.get_call_site_records() {
                     monitor.increment_progress(1);
-                    self.process_call_site_record(program, &mut eh_protected, region.as_ref(), cs);
+                    if let Err(e) = self.process_call_site_record(program, &mut eh_protected, region, cs) {
+                        log.append_msg("Error analyzing GCC exception tables");
+                        log.append_exception(&e, &[]);
+                        return Ok(());
+                    }
                 }
             }
         }
@@ -197,7 +211,7 @@ impl GccExceptionAnalyzer {
     }
 
     /// Port of `getCallSiteRecordCount(List<RegionDescriptor>)`.
-    fn get_call_site_record_count(regions: &[std::sync::Arc<RegionDescriptor>]) -> usize {
+    fn get_call_site_record_count(regions: &[RegionDescriptor]) -> usize {
         regions
             .iter()
             .filter_map(|region| region.get_call_site_table())
@@ -207,56 +221,52 @@ impl GccExceptionAnalyzer {
 
     /// Port of
     /// `processCallSiteRecord(Program, AddressSet, RegionDescriptor, LSDACallSiteRecord)`.
+    ///
+    /// # Errors
+    /// The error of an action record whose next action is not in the action table (Java's
+    /// `IllegalArgumentException`).
     fn process_call_site_record(
         &self,
-        program: &dyn Program,
+        program: &ProgramDB,
         eh_protected: &mut AddressSet,
         region: &RegionDescriptor,
-        cs: &seam_stubs::LSDACallSiteRecord,
-    ) {
-        let call_site = cs.get_call_site().clone();
+        cs: &LSDACallSiteRecord,
+    ) -> Result<(), ExceptionHandlerFrameException> {
+        let (Some(call_site), Some(lp_addr)) = (cs.get_call_site().cloned(), cs.get_landing_pad().cloned()) else {
+            return Ok(());
+        };
         eh_protected.add_range_object(&call_site);
 
         let cs_addr = call_site.min_address().clone();
         let lp_offset = cs.get_landing_pad_offset();
 
-        if lp_offset == 0 {
-            return;
+        if lp_offset != 0 {
+            eh_protected.add_address(&lp_addr);
+
+            let type_infos = Self::get_type_infos(region, cs)?;
+
+            Self::disassemble_if_needed(program, &cs_addr);
+            if self.create_try_catch_comments_enabled {
+                Self::mark_start_of_try(program, &call_site, &lp_addr);
+                Self::mark_end_of_try(program, &call_site);
+            }
+
+            Self::disassemble_if_needed(program, &lp_addr);
+            if self.create_try_catch_comments_enabled {
+                Self::mark_start_of_catch(program, &cs_addr, &lp_addr, &type_infos);
+                Self::mark_end_of_catch(program, &call_site, &lp_addr);
+            }
         }
-
-        let Some(lp_addr) = cs.get_landing_pad().cloned() else {
-            return;
-        };
-
-        eh_protected.add_address(&lp_addr);
-
-        let type_infos = Self::get_type_infos(region, cs);
-
-        Self::disassemble_if_needed(program, &cs_addr);
-        if self.create_try_catch_comments_enabled {
-            Self::mark_start_of_try(program, &call_site, &lp_addr);
-            Self::mark_end_of_try(program, &call_site);
-        }
-
-        Self::disassemble_if_needed(program, &lp_addr);
-        if self.create_try_catch_comments_enabled {
-            Self::mark_start_of_catch(program, &cs_addr, &lp_addr, &type_infos);
-            Self::mark_end_of_catch(program, &call_site, &lp_addr);
-        }
+        Ok(())
     }
 
     /// Port of `getTypeInfos(RegionDescriptor, LSDACallSiteRecord)`.
-    fn get_type_infos(
-        region: &RegionDescriptor,
-        cs: &seam_stubs::LSDACallSiteRecord,
-    ) -> Vec<TypeInfo> {
+    fn get_type_infos(region: &RegionDescriptor, cs: &LSDACallSiteRecord) -> Result<Vec<TypeInfo>, ExceptionHandlerFrameException> {
         let mut type_infos = Vec::new();
 
         // Either table can be absent (Java: null).
-        let (Some(action_table), Some(type_table)) =
-            (region.get_action_table(), region.get_type_table())
-        else {
-            return type_infos; // No action records.
+        let (Some(action_table), Some(type_table)) = (region.get_action_table(), region.get_type_table()) else {
+            return Ok(type_infos); // No action records.
         };
 
         // If we have a valid offset then get that action record.
@@ -264,13 +274,13 @@ impl GccExceptionAnalyzer {
 
         while let Some(record) = action {
             let action_filter = record.get_action_type_filter();
-            let type_info_address = type_table.get_type_info_address(action_filter);
+            let type_info_address = type_table.get_type_info_address(action_filter).cloned();
             type_infos.push(TypeInfo { type_info_address, action_filter });
 
-            action = record.get_next_action();
+            action = action_table.get_next_action(record)?;
         }
 
-        type_infos
+        Ok(type_infos)
     }
 
     /// Port of `shouldDisassemble()`.
@@ -280,26 +290,28 @@ impl GccExceptionAnalyzer {
 
     /// Port of `disassembleIfNeeded(Program, Address)`: `true` when this call disassembled the
     /// address, `false` when it was already code or could not be disassembled.
-    fn disassemble_if_needed(program: &dyn Program, address: &Address) -> bool {
+    fn disassemble_if_needed(program: &ProgramDB, address: &Address) -> bool {
         if !Self::should_disassemble() {
             return false;
         }
 
         let already_code = program
-            .get_listing()
-            .and_then(|listing| listing.get_instruction_at(address))
+            .get_listing_store()
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .instruction_at(address)
             .is_some();
 
         // Java also asks the AutoAnalysisManager to protect this location from clearing; see the
-        // module docs for why that call has no counterpart yet.
+        // module docs for why that call has no counterpart.
 
         if already_code {
             return false; // already disassembled
         }
 
-        let cmd = disassemble_command::new(address.clone(), None, true);
-        if !cmd.apply_to(program) || cmd.get_disassembled_address_set().is_empty() {
-            let message = format!("Failed to disassemble at {address}");
+        let mut cmd = DisassembleCommand::new(address.clone(), None, true);
+        if !cmd.apply(program, &DummyMonitor) || cmd.get_disassembled_address_set().is_empty() {
+            let message = format!("Failed to disassemble at {}", address_to_string(program, address));
             Msg::error(Self::NAME, &message);
             return false;
         }
@@ -307,136 +319,110 @@ impl GccExceptionAnalyzer {
     }
 
     /// The `try {` comment `markStartOfTry` writes.
-    fn start_of_try_comment(cs_min_addr: &Address, cs_max_addr: &Address, lp_addr: &Address) -> String {
+    fn start_of_try_comment(cs_min_addr: &str, cs_max_addr: &str, lp_addr: &str) -> String {
         format!(
             "try {{ // try from {cs_min_addr} to {cs_max_addr} has its CatchHandler @ {lp_addr}"
         )
     }
 
     /// The `} // end try` comment `markEndOfTry` writes.
-    fn end_of_try_comment(cs_min_addr: &Address, cs_max_addr: &Address) -> String {
+    fn end_of_try_comment(cs_min_addr: &str, cs_max_addr: &str) -> String {
         format!("}} // end try from {cs_min_addr} to {cs_max_addr}")
     }
 
     /// The `catch(...) { ... }` comment `markStartOfCatch` writes.
-    fn start_of_catch_comment(type_string: &str, cs_addr: &Address, lp_addr: &Address) -> String {
+    fn start_of_catch_comment(type_string: &str, cs_addr: &str, lp_addr: &str) -> String {
         format!("catch({type_string}) {{ ... }} // from try @ {cs_addr} with catch @ {lp_addr}")
     }
 
     /// Port of `markStartOfTry(Program, AddressRange, Address)`.
-    fn mark_start_of_try(program: &dyn Program, call_site: &AddressRange, lp_addr: &Address) {
+    fn mark_start_of_try(program: &ProgramDB, call_site: &AddressRange, lp_addr: &Address) {
         let cs_min_addr = call_site.min_address().clone();
         let cs_max_addr = call_site.max_address().clone();
-        let start_try_comment = Self::start_of_try_comment(&cs_min_addr, &cs_max_addr, lp_addr);
-        let existing_comment = program
-            .get_listing()
-            .and_then(|listing| listing.get_comment(CommentType::Pre, &cs_min_addr));
-        Self::merge_comment_into(
-            program,
-            cs_min_addr,
-            CommentType::Pre,
-            existing_comment,
-            &start_try_comment,
+        let start_try_comment = Self::start_of_try_comment(
+            &address_to_string(program, &cs_min_addr),
+            &address_to_string(program, &cs_max_addr),
+            &address_to_string(program, lp_addr),
         );
+        Self::merge_comment_into(program, &cs_min_addr, CommentType::Pre, &start_try_comment);
     }
 
     /// Port of `markEndOfTry(Program, AddressRange)`.
-    fn mark_end_of_try(program: &dyn Program, call_site: &AddressRange) {
+    fn mark_end_of_try(program: &ProgramDB, call_site: &AddressRange) {
         let cs_min_addr = call_site.min_address().clone();
         let cs_max_addr = call_site.max_address().clone();
-        let comment_addr = program
-            .get_listing()
-            .and_then(|listing| listing.get_code_unit_containing(&cs_max_addr))
-            .map(|code_unit| code_unit.get_min_address());
-        let Some(comment_addr) = comment_addr else {
+        let Some(comment_addr) = Self::code_unit_min_address(program, &cs_max_addr) else {
             return;
         };
 
-        let end_try_comment = Self::end_of_try_comment(&cs_min_addr, &cs_max_addr);
-        let existing_comment = program
-            .get_listing()
-            .and_then(|listing| listing.get_comment(CommentType::Post, &comment_addr));
-        Self::merge_comment_into(
-            program,
-            comment_addr,
-            CommentType::Post,
-            existing_comment,
-            &end_try_comment,
-        );
+        let end_try_comment = Self::end_of_try_comment(&address_to_string(program, &cs_min_addr), &address_to_string(program, &cs_max_addr));
+        Self::merge_comment_into(program, &comment_addr, CommentType::Post, &end_try_comment);
+    }
+
+    /// The minimum address of the code unit containing `address` (`getCodeUnitContaining(...)
+    /// .getMinAddress()`): the instruction or defined data holding it, or the address itself where
+    /// it is in memory with neither (an undefined code unit); `None` outside memory.
+    fn code_unit_min_address(program: &ProgramDB, address: &Address) -> Option<Address> {
+        if !Program::get_memory(program).is_some_and(|memory| memory.contains(address)) {
+            return None;
+        }
+        let listing = program.get_listing_store();
+        let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+        if let Some(id) = listing.instruction_containing(address) {
+            return Some(listing.record(id).address().clone());
+        }
+        if let Some(data) = listing.defined_data_containing(address) {
+            return Some(data.address().clone());
+        }
+        Some(address.clone())
     }
 
     /// Port of `markStartOfCatch(Program, Address, Address, List<TypeInfo>)`.
-    fn mark_start_of_catch(
-        program: &dyn Program,
-        cs_addr: &Address,
-        lp_addr: &Address,
-        type_infos: &[TypeInfo],
-    ) {
+    fn mark_start_of_catch(program: &ProgramDB, cs_addr: &Address, lp_addr: &Address, type_infos: &[TypeInfo]) {
         let type_string = type_infos
             .iter()
-            .map(Self::get_catch_param_info)
+            .map(|type_info| Self::get_catch_param_info(program, type_info))
             .collect::<Vec<_>>()
             .join(", ");
-        let start_catch_comment = Self::start_of_catch_comment(&type_string, cs_addr, lp_addr);
-        let existing_comment = program
-            .get_listing()
-            .and_then(|listing| listing.get_comment(CommentType::Pre, lp_addr));
-        Self::merge_comment_into(
-            program,
-            lp_addr.clone(),
-            CommentType::Pre,
-            existing_comment,
-            &start_catch_comment,
-        );
+        let start_catch_comment =
+            Self::start_of_catch_comment(&type_string, &address_to_string(program, cs_addr), &address_to_string(program, lp_addr));
+        Self::merge_comment_into(program, lp_addr, CommentType::Pre, &start_catch_comment);
     }
 
     /// The "leave an existing comment alone if it already says this, otherwise merge" step the
     /// three `markStartOf`/`markEndOf` methods share verbatim in the Java.
-    fn merge_comment_into(
-        program: &dyn Program,
-        address: Address,
-        comment_type: CommentType,
-        existing_comment: Option<String>,
-        comment: &str,
-    ) {
-        let existing = existing_comment.unwrap_or_default();
-        if existing.contains(comment) {
+    fn merge_comment_into(program: &ProgramDB, address: &Address, comment_type: CommentType, comment: &str) {
+        let existing_comment = program.get_comment(comment_type, address);
+        if existing_comment.as_deref().is_some_and(|existing| existing.contains(comment)) {
             return;
         }
-        let merged_comment = existing.merge_strings(comment);
-        SetCommentCmd::new(address, comment_type, merged_comment).apply_to(program);
+        let merged_comment = existing_comment.unwrap_or_default().merge_strings(comment);
+        SetCommentCmd::new(address.clone(), comment_type, Some(&merged_comment)).apply(program);
     }
 
     /// Port of `getCatchParamInfo(TypeInfo)`.
-    fn get_catch_param_info(a: &TypeInfo) -> String {
+    fn get_catch_param_info(program: &ProgramDB, a: &TypeInfo) -> String {
         let action_filter = a.action_filter;
         match &a.type_info_address {
             // Java's guard is `actionFilter == 0 || typeInfoAddress == Address.NO_ADDRESS`.
             Some(type_info_address) if action_filter != 0 => {
-                format!("type#{action_filter} @ {type_info_address}")
+                format!("type#{action_filter} @ {}", address_to_string(program, type_info_address))
             }
             _ => String::new(),
         }
     }
 
     /// Port of `markEndOfCatch(Program, AddressRange, Address)`.
-    fn mark_end_of_catch(program: &dyn Program, call_site: &AddressRange, lp_addr: &Address) {
+    fn mark_end_of_catch(program: &ProgramDB, call_site: &AddressRange, lp_addr: &Address) {
         let _ = (program, call_site, lp_addr);
 
-        // TODO Need to figure out way to indicate this that won't get wiped out by other analysis.
-        // *** The following is commented out until we figure out how to determine end of catch. ***
-        //  // TODO If we can determine the length of the catch handler we could mark its end too.
-        //  let lp_max_addr = ?;
-        //  let end_catch_comment = "} // end catchHandler()";
-        //  ... merge_comment_into(program, lp_max_addr, CommentType::Post, existing, end_catch_comment)
+        // Java does nothing here either: its body is commented out "until we figure out how to
+        // determine end of catch" (no way to tell where a catch handler ends that other analysis
+        // would not wipe out).
     }
 
     /// Port of `analyzeEhFrameHeaderSection(Program, TaskMonitor, MessageLog)`.
-    fn analyze_eh_frame_header_section(
-        program: &dyn Program,
-        monitor: &dyn TaskMonitor,
-        log: &mut MessageLog,
-    ) -> i32 {
+    fn analyze_eh_frame_header_section(program: &ProgramDB, monitor: &dyn TaskMonitor, log: &mut MessageLog) -> i32 {
         let ehframehdr_section = EhFrameHeaderSection::new(program);
         match ehframehdr_section.analyze(monitor) {
             Ok(fde_table_count) => fde_table_count,
@@ -453,14 +439,19 @@ impl GccExceptionAnalyzer {
 
     /// Port of `handleDebugFrameSection(Program, TaskMonitor, MessageLog)`.
     fn handle_debug_frame_section(
-        program: &dyn Program,
+        program: &ProgramDB,
         monitor: &dyn TaskMonitor,
         log: &mut MessageLog,
-    ) {
-        let debug_frame_section = DebugFrameSection::new(monitor, program);
-        if let Err(e) = debug_frame_section.analyze() {
-            log.append_msg("Error analyzing GCC DebugFrame exception tables");
-            log.append_exception(&e, &[]);
+    ) -> Result<(), CancelledException> {
+        let mut debug_frame_section = DebugFrameSection::new(monitor, program);
+        match debug_frame_section.analyze() {
+            Ok(_) => Ok(()),
+            Err(CieSourceError::Cancelled(cancelled)) => Err(cancelled),
+            Err(e) => {
+                log.append_msg("Error analyzing GCC DebugFrame exception tables");
+                log.append_exception(&e, &[]);
+                Ok(())
+            }
         }
     }
 }
@@ -532,7 +523,10 @@ impl Analyzer for GccExceptionAnalyzer {
         monitor: &dyn TaskMonitor,
         log: &mut MessageLog,
     ) -> Result<bool, CancelledException> {
-        let program_key = Program::get_name(program);
+        let Some(db) = program.as_program_db() else {
+            return Ok(false);
+        };
+        let program_key = Program::get_name(db);
         if self.visited_programs.contains(&program_key) {
             return Ok(true);
         }
@@ -544,9 +538,9 @@ impl Analyzer for GccExceptionAnalyzer {
         monitor.set_indeterminate(true);
         monitor.set_show_progress_value(false);
 
-        self.handle_standard_sections(program, monitor, log)?;
+        self.handle_standard_sections(db, monitor, log)?;
 
-        Self::handle_debug_frame_section(program, monitor, log);
+        Self::handle_debug_frame_section(db, monitor, log)?;
 
         // handle_arm_sections(program, monitor, log);
 
@@ -608,13 +602,11 @@ impl AutoAnalysisManagerListener<dyn AutoAnalysisManager> for GccExceptionAnalyz
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::seam_stubs::{
-        LSDAActionTable, LSDACallSiteRecord, LSDACallSiteTable, LSDATable, LSDATypeTable,
-    };
+    use crate::app::plugin::core::analysis::test_support::{at, run_added, x86_program, Block, ZR_CIE};
     use crate::framework::model::DomainObject;
+    use crate::program::model::symbol::{Reference, Symbol};
     use crate::program::model::address::{AddressSpace, AddressSpaceType};
     use crate::program::model::lang::CompilerSpecID;
-    use crate::program::model::mem::memory_block_stub::MemoryBlockStub;
     use crate::program::model::mem::{Memory, MemoryAccessException, MemoryBlock};
     use std::sync::Arc;
 
@@ -713,49 +705,6 @@ mod tests {
         MockProgram { compiler_spec_id, memory: Arc::new(FakeMemory { blocks }) }
     }
 
-    /// An [`LSDATable`] stub holding a fixed call-site/action/type table triple, so
-    /// [`region_with`] can build a [`RegionDescriptor`] whose tables `get_type_infos` has
-    /// something to walk.
-    struct StubLsdaTable {
-        call_site_table: Option<Arc<LSDACallSiteTable>>,
-        action_table: Option<Arc<LSDAActionTable>>,
-        type_table: Option<Arc<LSDATypeTable>>,
-    }
-
-    impl LSDATable for StubLsdaTable {
-        fn get_call_site_table(&self) -> Option<Arc<LSDACallSiteTable>> {
-            self.call_site_table.clone()
-        }
-        fn get_action_table(&self) -> Option<Arc<LSDAActionTable>> {
-            self.action_table.clone()
-        }
-        fn get_type_table(&self) -> Option<Arc<LSDATypeTable>> {
-            self.type_table.clone()
-        }
-    }
-
-    /// A region with the given IP range and LSDA call-site/type tables; the LSDA table is left
-    /// unset (so `get_call_site_table`/`get_type_table` answer `None`, as for a Java `null`
-    /// `LSDATable`) when both are absent.
-    fn region_with(
-        range: Option<AddressRange>,
-        call_site_table: Option<Arc<LSDACallSiteTable>>,
-        type_table: Option<Arc<LSDATypeTable>>,
-    ) -> RegionDescriptor {
-        let mut region = RegionDescriptor::new(Arc::new(MemoryBlockStub::no_address()));
-        if let Some(range) = range {
-            region.set_ip_range(range);
-        }
-        if call_site_table.is_some() || type_table.is_some() {
-            region.set_lsda_table(Arc::new(StubLsdaTable {
-                call_site_table,
-                action_table: None,
-                type_table,
-            }));
-        }
-        region
-    }
-
     #[test]
     fn identity_matches_the_java_constants() {
         let analyzer = GccExceptionAnalyzer::new();
@@ -809,92 +758,267 @@ mod tests {
 
     #[test]
     fn try_catch_comments_match_the_java_text() {
-        let cs_min = ram_address(0x400100);
-        let cs_max = ram_address(0x40011f);
-        let lp = ram_address(0x400200);
-
         assert_eq!(
-            GccExceptionAnalyzer::start_of_try_comment(&cs_min, &cs_max, &lp),
-            format!("try {{ // try from {cs_min} to {cs_max} has its CatchHandler @ {lp}")
+            GccExceptionAnalyzer::start_of_try_comment("00400100", "0040011f", "00400200"),
+            "try { // try from 00400100 to 0040011f has its CatchHandler @ 00400200"
         );
         assert_eq!(
-            GccExceptionAnalyzer::end_of_try_comment(&cs_min, &cs_max),
-            "} // end try from ram:0x400100 to ram:0x40011f"
+            GccExceptionAnalyzer::end_of_try_comment("00400100", "0040011f"),
+            "} // end try from 00400100 to 0040011f"
         );
         assert_eq!(
-            GccExceptionAnalyzer::start_of_catch_comment("type#1 @ ram:0x400300", &cs_min, &lp),
-            "catch(type#1 @ ram:0x400300) { ... } // from try @ ram:0x400100 with catch @ ram:0x400200"
+            GccExceptionAnalyzer::start_of_catch_comment("type#1 @ 00400300", "00400100", "00400200"),
+            "catch(type#1 @ 00400300) { ... } // from try @ 00400100 with catch @ 00400200"
         );
     }
 
     #[test]
     fn catch_param_info_is_empty_for_a_zero_filter_or_missing_type_address() {
+        let Some(p) = x86_program("catch_param_info", &[Block { name: ".text", start: 0x1000, bytes: &[0; 8], execute: true }]) else {
+            return;
+        };
         // A real type: "type#<filter> @ <address>".
-        let typed = TypeInfo { type_info_address: Some(ram_address(0x400300)), action_filter: 2 };
-        assert_eq!(
-            GccExceptionAnalyzer::get_catch_param_info(&typed),
-            "type#2 @ ram:0x400300"
-        );
+        let typed = TypeInfo { type_info_address: Some(at(&p, 0x400300)), action_filter: 2 };
+        assert_eq!(GccExceptionAnalyzer::get_catch_param_info(&p, &typed), "type#2 @ 00400300");
 
         // Filter 0 is the catch-all cleanup entry -- Java renders it as "".
-        let cleanup = TypeInfo { type_info_address: Some(ram_address(0x400300)), action_filter: 0 };
-        assert_eq!(GccExceptionAnalyzer::get_catch_param_info(&cleanup), "");
+        let cleanup = TypeInfo { type_info_address: Some(at(&p, 0x400300)), action_filter: 0 };
+        assert_eq!(GccExceptionAnalyzer::get_catch_param_info(&p, &cleanup), "");
 
         // Address.NO_ADDRESS (here: None) also renders as "".
         let no_address = TypeInfo { type_info_address: None, action_filter: 2 };
-        assert_eq!(GccExceptionAnalyzer::get_catch_param_info(&no_address), "");
+        assert_eq!(GccExceptionAnalyzer::get_catch_param_info(&p, &no_address), "");
+    }
+
+    /// An x86-64 program the way gcc lays out a C++ function with a `catch`: `.text` at 0x2000
+    /// (the function is 0x2000..0x203f, its try block 0x2010..0x2013 and its landing pad 0x2020),
+    /// `.eh_frame` at 0x1000 holding a `zPLR` CIE and the one FDE, whose augmentation data points
+    /// at the LSDA in `.gcc_except_table` at 0x1500, and `.data` at 0x3000 holding the `type_info`
+    /// the catch names.
+    fn cxx_program(test: &str) -> Option<ProgramDB> {
+        let mut eh_frame = Vec::new();
+        // CIE: length, id, version, "zPLR", code align 1, data align -8, return column 16,
+        // augmentation length 7: personality (udata4 0x2080), LSDA udata4, FDE pcrel|sdata4
+        eh_frame.extend(26u32.to_le_bytes());
+        eh_frame.extend(0u32.to_le_bytes());
+        eh_frame.extend([1, b'z', b'P', b'L', b'R', 0, 1, 0x78, 0x10, 7]);
+        eh_frame.push(0x03);
+        eh_frame.extend(0x2080u32.to_le_bytes());
+        eh_frame.extend([0x03, 0x1b]);
+        eh_frame.extend([0x0c, 0x07, 0x08, 0x90, 0x01]);
+        assert_eq!(eh_frame.len(), 30);
+        // FDE at 0x101e: length 20, CIE pointer (back to 0x1000 from 0x1022), pc begin
+        // (0x2000 - 0x1026), range 0x40, augmentation length 4, the LSDA pointer, instructions
+        eh_frame.extend(20u32.to_le_bytes());
+        eh_frame.extend(0x22u32.to_le_bytes());
+        eh_frame.extend((0x2000i32 - 0x1026).to_le_bytes());
+        eh_frame.extend(0x40u32.to_le_bytes());
+        eh_frame.push(4);
+        eh_frame.extend(0x1500u32.to_le_bytes());
+        eh_frame.extend([0x41, 0x0e, 0x10]);
+        // the end of the frame
+        eh_frame.extend([0u8; 4]);
+
+        // LSDA: LPStart omitted, TType udata4 at offset 0x0d (+2), call sites uleb128, 4 bytes of
+        // them (position 0x10, length 4, landing pad 0x20, action 1), the action record (filter
+        // 1, no next), a pad byte, and the type table's one entry (0x3000)
+        let mut lsda = vec![0xff, 0x03, 0x0d, 0x01, 0x04, 0x10, 0x04, 0x20, 0x01, 0x01, 0x00, 0x00];
+        lsda.extend(0x3000u32.to_le_bytes());
+
+        let mut text = vec![0x90u8; 0x100];
+        text[0x3f] = 0xc3;
+        x86_program(
+            test,
+            &[
+                Block { name: ".eh_frame", start: 0x1000, bytes: &eh_frame, execute: false },
+                Block { name: ".gcc_except_table", start: 0x1500, bytes: &lsda, execute: false },
+                Block { name: ".text", start: 0x2000, bytes: &text, execute: true },
+                Block { name: ".data", start: 0x3000, bytes: &[0; 0x10], execute: false },
+            ],
+        )
+    }
+
+    fn data_layout(p: &ProgramDB, from: i64, to: i64) -> Vec<(i64, usize, String)> {
+        (from..to)
+            .filter_map(|offset| p.defined_data_at(&at(p, offset)))
+            .map(|d| (d.address().offset(), d.length(), d.data_type().get_name()))
+            .collect()
+    }
+
+    fn layout(rows: &[(i64, usize, &str)]) -> Vec<(i64, usize, String)> {
+        rows.iter().map(|&(a, l, n)| (a, l, n.to_string())).collect()
     }
 
     #[test]
-    fn call_site_record_count_sums_every_regions_table() {
-        let call_site = AddressRange::new(ram_address(0x400100), ram_address(0x40011f));
-        let record = || LSDACallSiteRecord::new(call_site.clone(), None, 0, 0);
+    fn a_cxx_function_gets_its_frame_lsda_and_try_catch_marked_up() {
+        let Some(mut p) = cxx_program("a_cxx_function_gets_its_frame_lsda_and_try_catch_marked_up") else { return };
+        // the function's code is disassembled when the analyzer runs: a function is made at the
+        // FDE's start only over an instruction
+        crate::app::plugin::core::analysis::test_support::disassemble(&p, 0x2000);
+        let mut analyzer = GccExceptionAnalyzer::new();
+        assert!(run_added(&mut analyzer, &mut p, None));
 
-        let two_records = Arc::new(region_with(
-            None,
-            Some(Arc::new(LSDACallSiteTable::new(vec![record(), record()]))),
-            None,
-        ));
-        // Java's getCallSiteTable() can return null, which contributes nothing to the total.
-        let no_table = Arc::new(region_with(None, None, None));
-        let one_record = Arc::new(region_with(
-            None,
-            Some(Arc::new(LSDACallSiteTable::new(vec![record()]))),
-            None,
-        ));
-
+        // the CIE: length, id, version, augmentation string, alignments, return column,
+        // augmentation length, the personality encoding and pointer, the LSDA and FDE encodings,
+        // and the initial instructions
         assert_eq!(
-            GccExceptionAnalyzer::get_call_site_record_count(&[two_records, no_table, one_record]),
-            3
+            data_layout(&p, 0x1000, 0x101e),
+            layout(&[
+                (0x1000, 4, "dword"),
+                (0x1004, 4, "dword"),
+                (0x1008, 1, "byte"),
+                (0x1009, 5, "string"),
+                (0x100e, 1, "uleb128"),
+                (0x100f, 1, "sleb128"),
+                (0x1010, 1, "byte"),
+                (0x1011, 1, "uleb128"),
+                (0x1012, 1, "dwfenc"),
+                (0x1013, 4, "dword"),
+                (0x1017, 1, "dwfenc"),
+                (0x1018, 1, "dwfenc"),
+                (0x1019, 5, "byte[5]"),
+            ])
         );
+        // the FDE: length, CIE pointer, pc begin, pc range (a dword: what follows is not zero),
+        // augmentation length, the LSDA pointer, call frame instructions
+        assert_eq!(
+            data_layout(&p, 0x101e, 0x1036),
+            layout(&[
+                (0x101e, 4, "dword"),
+                (0x1022, 4, "dword"),
+                (0x1026, 4, "dword"),
+                (0x102a, 4, "dword"),
+                (0x102e, 1, "uleb128"),
+                (0x102f, 4, "dword"),
+                (0x1033, 3, "byte[3]"),
+            ])
+        );
+        // the LSDA: header, call site record, action record, the type table's pad and entry
+        assert_eq!(
+            data_layout(&p, 0x1500, 0x1510),
+            layout(&[
+                (0x1500, 1, "dwfenc"),
+                (0x1501, 1, "dwfenc"),
+                (0x1502, 1, "uleb128"),
+                (0x1503, 1, "dwfenc"),
+                (0x1504, 1, "uleb128"),
+                (0x1505, 1, "uleb128"),
+                (0x1506, 1, "uleb128"),
+                (0x1507, 1, "uleb128"),
+                (0x1508, 1, "uleb128"),
+                (0x1509, 1, "sleb128"),
+                (0x150a, 1, "sleb128"),
+                (0x150b, 1, "byte[1]"),
+                (0x150c, 4, "dword"),
+            ])
+        );
+
+        // labels, the CIE's personality function and the FDE's function
+        let symbols = p.get_symbol_table();
+        let name_at = |offset: i64| symbols.read().unwrap().stored_primary_symbol(&at(&p, offset)).unwrap().map(|s| s.get_name().to_string());
+        assert_eq!(name_at(0x1000).as_deref(), Some("cie_00001000"));
+        assert_eq!(name_at(0x101e).as_deref(), Some("fde_0000101e"));
+        assert_eq!(name_at(0x1500).as_deref(), Some("lsda_exception_table_00001500"));
+        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_some());
+        assert_eq!(p.references_from(&at(&p, 0x1013))[0].to_address(), at(&p, 0x2080));
+        assert_eq!(p.references_from(&at(&p, 0x102f))[0].to_address(), at(&p, 0x1500));
+        assert_eq!(p.references_from(&at(&p, 0x150c))[0].to_address(), at(&p, 0x3000));
+
+        // the try and catch comments, and the code they refer to is disassembled
+        assert_eq!(
+            p.get_comment(CommentType::Pre, &at(&p, 0x2010)).as_deref(),
+            Some("try { // try from 00002010 to 00002013 has its CatchHandler @ 00002020")
+        );
+        assert_eq!(p.get_comment(CommentType::Post, &at(&p, 0x2013)).as_deref(), Some("} // end try from 00002010 to 00002013"));
+        assert_eq!(
+            p.get_comment(CommentType::Pre, &at(&p, 0x2020)).as_deref(),
+            Some("catch(type#1 @ 00003000) { ... } // from try @ 00002010 with catch @ 00002020")
+        );
+        let instructions = p.get_listing_store();
+        assert!(instructions.read().unwrap().instruction_at(&at(&p, 0x2010)).is_some());
+        assert!(instructions.read().unwrap().instruction_at(&at(&p, 0x2020)).is_some());
+
+        // a second visit of the same program does nothing more
+        let before = p.get_listing_store().read().unwrap().num_defined_data();
+        assert!(run_added(&mut analyzer, &mut p, None));
+        assert_eq!(p.get_listing_store().read().unwrap().num_defined_data(), before);
     }
 
     #[test]
-    fn type_infos_is_empty_without_both_an_action_and_a_type_table() {
-        let call_site = AddressRange::new(ram_address(0x400100), ram_address(0x40011f));
-        let cs = LSDACallSiteRecord::new(call_site, Some(ram_address(0x400200)), 0x100, 0);
-
-        // Java returns an empty list when either table is null; only the type table is present
-        // here, so there are no action records to walk.
-        let region = region_with(
-            None,
-            None,
-            Some(Arc::new(LSDATypeTable::new(vec![ram_address(0x400300)]))),
-        );
-
-        assert!(GccExceptionAnalyzer::get_type_infos(&region, &cs).is_empty());
+    fn try_catch_comments_can_be_switched_off() {
+        let Some(mut p) = cxx_program("try_catch_comments_can_be_switched_off") else { return };
+        let mut analyzer = GccExceptionAnalyzer::new();
+        analyzer.create_try_catch_comments_enabled = false;
+        assert!(run_added(&mut analyzer, &mut p, None));
+        assert!(p.get_comment(CommentType::Pre, &at(&p, 0x2010)).is_none());
+        assert!(p.get_comment(CommentType::Post, &at(&p, 0x2013)).is_none());
+        assert!(p.get_comment(CommentType::Pre, &at(&p, 0x2020)).is_none());
+        // the sections are marked up all the same, and the code is disassembled
+        assert_eq!(p.defined_data_at(&at(&p, 0x1000)).unwrap().length(), 4);
+        assert!(p.get_listing_store().read().unwrap().instruction_at(&at(&p, 0x2020)).is_some());
     }
 
     #[test]
-    fn type_table_lookup_is_one_based_with_no_address_outside_the_table() {
-        // Mirrors LSDATypeTable.getTypeInfoAddress: index 0 and past-the-end are NO_ADDRESS.
-        let table = LSDATypeTable::new(vec![ram_address(0x400300), ram_address(0x400308)]);
+    fn a_program_that_is_not_a_database_program_is_left_alone() {
+        let mut analyzer = GccExceptionAnalyzer::new();
+        let mut program = program_with("gcc", &[".eh_frame"]);
+        let result = analyzer.added(&mut program, &AddressSet::new(), &DummyMonitor, &mut MessageLog::new()).unwrap();
+        assert!(!result);
+    }
 
-        assert_eq!(table.get_type_info_address(1), Some(ram_address(0x400300)));
-        assert_eq!(table.get_type_info_address(2), Some(ram_address(0x400308)));
-        assert_eq!(table.get_type_info_address(0), None);
-        assert_eq!(table.get_type_info_address(3), None);
-        assert_eq!(table.get_type_info_address(-1), None);
+    #[test]
+    fn an_error_in_a_section_is_logged_and_the_analysis_goes_on() {
+        // an .eh_frame whose first entry is a CIE with an extended length: Java reports "ExtLength
+        // is not completely implemented"
+        let mut bytes = vec![0xff, 0xff, 0xff, 0xff];
+        bytes.extend(0x20u64.to_le_bytes());
+        bytes.resize(0x40, 0);
+        let Some(mut p) = x86_program("an_error_in_a_section_is_logged", &[Block { name: ".eh_frame", start: 0x1000, bytes: &bytes, execute: false }]) else {
+            return;
+        };
+        let mut log = MessageLog::new();
+        let mut analyzer = GccExceptionAnalyzer::new();
+        let all = crate::app::plugin::core::analysis::test_support::all_memory(&p);
+        assert!(analyzer.added(&mut p, &all, &DummyMonitor, &mut log).unwrap());
+        assert!(log.to_string().contains("Error analyzing GCC exception tables"), "{log}");
+    }
+
+    #[test]
+    fn a_c_program_s_frame_has_functions_and_no_try_catch() {
+        // the zR CIE and an FDE, as gcc emits for C: no LSDA
+        let mut bytes = ZR_CIE.to_vec();
+        bytes.extend(0x14u32.to_le_bytes());
+        bytes.extend(0x1cu32.to_le_bytes());
+        bytes.extend(0x0fe0u32.to_le_bytes());
+        bytes.extend(0x10u32.to_le_bytes());
+        bytes.extend([0x00, 0x41, 0x0e, 0x10, 0x00, 0x00, 0x00, 0x00]);
+        bytes.extend([0u8; 4]);
+        let Some(mut p) = x86_program(
+            "a_c_program_s_frame_has_functions_and_no_try_catch",
+            &[
+                Block { name: ".eh_frame", start: 0x1000, bytes: &bytes, execute: false },
+                Block { name: ".text", start: 0x2000, bytes: &[0x90; 0x10], execute: true },
+            ],
+        ) else {
+            return;
+        };
+        crate::app::plugin::core::analysis::test_support::disassemble(&p, 0x2000);
+        assert!(run_added(&mut GccExceptionAnalyzer::new(), &mut p, None));
+        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_some());
+        assert!(p.get_comment(CommentType::Pre, &at(&p, 0x2000)).is_none());
+
+        // over bytes that are not code no function is made
+        let Some(mut q) = x86_program(
+            "a_c_program_s_frame_over_undisassembled_code",
+            &[
+                Block { name: ".eh_frame", start: 0x1000, bytes: &bytes, execute: false },
+                Block { name: ".text", start: 0x2000, bytes: &[0x90; 0x10], execute: true },
+            ],
+        ) else {
+            return;
+        };
+        assert!(run_added(&mut GccExceptionAnalyzer::new(), &mut q, None));
+        assert!(q.get_function_store().read().unwrap().function_at(&at(&q, 0x2000)).is_none());
     }
 
     #[test]

@@ -1,7 +1,11 @@
+pub mod datatype;
 pub mod dwarf_decode_context;
+pub mod dwarf_decoder_factory;
 pub mod dwarf_eh_data_application_mode;
 pub mod dwarf_eh_data_decode_format;
 pub mod dwarf_eh_decoder;
+pub mod gcc_analysis_class;
+pub mod gcc_analysis_utils;
 pub mod gcc_exception_analyzer;
 pub mod region_descriptor;
 pub mod sections;

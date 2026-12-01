@@ -118,3 +118,50 @@ pub(crate) fn instruction_offsets(program: &ProgramDB) -> Vec<i64> {
 pub(crate) fn analyze(program: &mut ProgramDB, analyzers: Vec<Box<dyn Analyzer>>) -> AutoAnalysisManager {
     crate::app::plugin::core::analysis::auto_analysis::analyze_program(program, analyzers, &DummyMonitor).unwrap()
 }
+
+/// A monitor that has already been cancelled: everything but cancellation is [`DummyMonitor`]'s.
+pub(crate) struct CancelledMonitor;
+
+impl crate::util::task::TaskMonitor for CancelledMonitor {
+    fn is_cancelled(&self) -> bool {
+        true
+    }
+    fn set_show_progress_value(&self, _show: bool) {}
+    fn set_message(&self, _message: &str) {}
+    fn get_message(&self) -> String {
+        String::new()
+    }
+    fn set_progress(&self, _value: i64) {}
+    fn initialize(&self, _max: i64) {}
+    fn set_maximum(&self, _max: i64) {}
+    fn get_maximum(&self) -> i64 {
+        0
+    }
+    fn set_indeterminate(&self, _indeterminate: bool) {}
+    fn is_indeterminate(&self) -> bool {
+        false
+    }
+    fn check_cancelled(&self) -> Result<(), crate::util::exception::CancelledException> {
+        Err(crate::util::exception::CancelledException::default())
+    }
+    fn increment_progress(&self, _amount: i64) {}
+    fn get_progress(&self) -> i64 {
+        -1
+    }
+    fn cancel(&self) {}
+    fn add_cancelled_listener(&self, _listener: Box<dyn crate::util::task::CancelledListener>) {}
+    fn remove_cancelled_listener(&self, _listener: &dyn crate::util::task::CancelledListener) {}
+    fn set_cancel_enabled(&self, _enabled: bool) {}
+    fn is_cancel_enabled(&self) -> bool {
+        true
+    }
+    fn clear_cancelled(&self) {}
+}
+
+/// A little-endian `.eh_frame` CIE with augmentation "zR" (the one gcc emits for x86-64): length
+/// 0x14, id 0, version 1, "zR", code align 1, data align -8, return column 16, augmentation
+/// length 1, FDE encoding 0x1b (`DW_EH_PE_pcrel | DW_EH_PE_sdata4`), and `DW_CFA_def_cfa r7 8;
+/// DW_CFA_offset r16 1; DW_CFA_nop*2`.
+pub(crate) const ZR_CIE: [u8; 24] = [
+    0x14, 0, 0, 0, 0, 0, 0, 0, 1, b'z', b'R', 0, 1, 0x78, 0x10, 1, 0x1b, 0x0c, 0x07, 0x08, 0x90, 0x01, 0, 0,
+];
