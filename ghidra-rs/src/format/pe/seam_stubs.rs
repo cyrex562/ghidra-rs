@@ -12,19 +12,8 @@
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::format::seam_stubs::NTHeader;
 
-/// Placeholder for `ghidra.app.util.bin.format.pe.SectionHeader`, referenced by
-/// [`LoadConfigDirectory`](crate::format::pe::load_config_directory::LoadConfigDirectory) before
-/// the real class is ported. Only the two accessors needed to locate the Dynamic Value
-/// Relocation Table from a section index.
-///
-/// Not to be confused with `ghidra.app.util.bin.format.pe.pef.SectionHeader`, which is the
-/// unrelated PEF-format placeholder `pub trait SectionHeader` in `crate::format::seam_stubs`.
-pub trait SectionHeader: Send + Sync {
-    /// `SectionHeader.getVirtualAddress()`.
-    fn get_virtual_address(&self) -> i32;
-    /// `SectionHeader.getPointerToRawData()`.
-    fn get_pointer_to_raw_data(&self) -> i32;
-}
+// `ghidra.app.util.bin.format.pe.SectionHeader` was a placeholder here; the real port lives at
+// `crate::format::pe::section_header::SectionHeader`.
 
 /// Placeholder for `ghidra.app.util.bin.format.pe.dvrt.ImageDynamicRelocationTable`, referenced
 /// by [`LoadConfigDirectory`](crate::format::pe::load_config_directory::LoadConfigDirectory)
