@@ -1,3 +1,4 @@
+pub mod analysis;
 pub mod comments;
 pub mod data;
 pub mod equate;
