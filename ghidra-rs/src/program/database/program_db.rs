@@ -592,6 +592,23 @@ impl ProgramDB {
         listing.create_data(&*memory, address.clone(), data_type, -1)
     }
 
+    /// As [`ProgramDB::create_data`] for a dynamic-length data type (a string): `length` is the
+    /// number of bytes it covers (`DataUtilities.createData(program, addr, dataType, length,
+    /// ...)`); a type with a length of its own ignores it.
+    ///
+    /// # Errors
+    /// As [`ListingStore::create_data`].
+    pub fn create_data_with_length(
+        &self,
+        address: &Address,
+        data_type: Arc<dyn DataType>,
+        length: i32,
+    ) -> Result<DefinedData, CodeUnitInsertionException> {
+        let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
+        let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+        listing.create_data(&*memory, address.clone(), data_type, length)
+    }
+
     /// The defined data starting at `address`, if any (a copy; see
     /// [`ListingStore::defined_data_at`]). Takes the listing read lock for the call.
     pub fn defined_data_at(&self, address: &Address) -> Option<DefinedData> {
