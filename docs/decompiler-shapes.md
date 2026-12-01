@@ -196,3 +196,88 @@ Result<(), DataUnavailError>`; `&self` because C++ reaches the loader through a 
 section cursors become iterator-returning methods (empty by default, as in C++). `adjustVma` on a
 `RawLoadImage` needs the word size of the attached space, so `attach_to_space` clones the `AddrSpace`.
 `DataUnavailError` is its own error type (a `LowlevelError` subclass in C++) converting into `CoreError`.
+
+## D4: program seam and architecture (`core/arch/`)
+
+### `ArchitectureGhidra` callback protocol -> `trait DecompilerProgram: RegisterLookup + Sync`
+The pipe protocol (`getBytes`, `getPcode`, `getRegister`, `getRegisterName`, `getTrackedRegisters`,
+`getUserOpName`, and the `<sleigh>`/`<compiler_spec>` documents sent at registration) becomes direct
+method calls. Genuine extension point (the ProgramDB implementation now, an XML test program for the
+datatests later), so `dyn`; `Architecture<'a>` borrows `&'a dyn DecompilerProgram` (one Architecture per
+worker thread, program shared, hence `Sync`). `RegisterLookup` is a supertrait so that
+`&dyn DecompilerProgram` is the `&dyn RegisterLookup` that `Range::decode`, `VarnodeData::decode` etc.
+take. Methods declared: `translator_spec`, `compiler_spec`, `default_data_space`, `float_formats`,
+`load_fill`, `readonly_ranges`, `instruction_pcode`, `tracked_registers`, `context_value`,
+`user_op_name`. Symbols, scopes, data types, injects, comments, cpool, strings are *not* declared; D11
+(symbols/scopes/data types), D15 (inject, comments, userops) add them.
+
+### Space indices cross the seam unchanged
+Every `Address`/`VarnodeData` the program returns uses the index the program gave the space in its
+`<sleigh>` document, which the Architecture decodes with D1's `decode_spaces`. For ProgramDB that
+index is `AddressSpace::unique()` (the index the `.sla` assigned; `SleighLanguage.encodeTranslator`
+writes the same value), with constant = 0 and `OTHER` = 1 forced as in Java's `SpaceNames`. So the
+conversion is a bounds check, not a table lookup, and offsets stay `u64` word offsets. The program
+model's `OTHER_SPACE` singleton has `unique() == 0` (Java: 1), which collides with the constant space;
+`encode_translator` writes 1 for it and `decompiler_index` special-cases the type. Not fixed in the
+model (changes `space_id()`).
+
+### Specs are handed over packed, not as XML
+Java sends `encodeTranslator`'s output and `CompilerSpec.encode`'s output as XML strings and the C++
+parses them with `XmlDecode`. This crate has no XML `Decoder`, but it does have the packed
+encoder/decoder and both specs already encode through `Encoder`, so the seam returns packed bytes and
+the Architecture decodes them with `PackedDecode` over `AddrSpaceManager::marshal_factory()`. The
+`parseCompilerConfig` loop is ported element for element for the elements D4 owns and *skips* the others
+(`open_element` + `close_element_skipping`), so later tasks add their branch to the same loop.
+`<global>` ranges are decoded at once with `Range::decode` instead of through `RangeProperties` (C++ parks
+them in that form until every space exists): `RangeProperties::decode` reads the space as a *string*,
+which XML permits for any attribute but the packed form does not for a typed address-space attribute,
+and the Java cspec encoder writes `<global>` ranges with `encodeAttributes` (typed). Consequence: a
+`<global>` range in the `stack` space created by `<stackpointer>` is not supported (none exists in the
+shipped specs). `SleighLanguage.encodeTranslator` had no Rust port: `encode_translator` is it (free function in
+`core/arch/program_db.rs`; spaces other than RAM/register/unique/OTHER are skipped as in Java).
+
+### `ContextGhidra` -> concrete struct, *not* an implementation of `ContextDatabase`
+C++ implements the whole interface and throws "should not be called for GHIDRA" from everything but
+`getTrackedSet`. Most trait methods cannot return an error, and `tracked_set` returns a borrow into a
+mutable cache that a `&self` method cannot keep, so an implementation could only lie. `ContextGhidra<'a>`
+has `tracked_set(addr) -> TrackedSet` (owned) and `tracked_value`. The body of
+`ContextDatabase::tracked_value` moved to the free function `tracked_value_in(&TrackedSet, ..)` (D2 file,
+behaviour unchanged) so both share it.
+
+### `LoadImageGhidra` -> `ProgramLoadImage<'a>` implementing `LoadImage`
+`adjust_vma` is a no-op (C++ throws; nothing calls it). `get_readonly` forwards to
+`DecompilerProgram::readonly_ranges`, which is empty for ProgramDB: Ghidra does not tell the decompiler
+read-only ranges through the loader but through `<readonly>` in the compiler spec, which the
+Architecture collects in `readonly_ranges()`. `load_fill` follows `DecompileCallback.getBytes`: a read
+that starts in memory but runs past it is zero-filled, a read with no available byte is
+`DataUnavailError`, the register space has no bytes.
+
+### `GhidraTranslate::oneInstruction` -> `instruction_pcode(addr) -> Result<InstrPcode, InstrPcodeError>`
+`InstrPcode { length, ops: Vec<PcodeOpRaw> }`; `length` is the `<inst offset>`, the fall-through offset
+*including delay-slot instructions* (`Instruction::get_default_fall_through_offset`), so no separate
+delay-slot field is needed. `UnimplError` (`<unimpl offset>`) and `BadDataError` are variants of
+`InstrPcodeError` rather than of `CoreError`, because flow generation must tell them apart and must
+not pick up the variants D3a may add to `CoreError`. P-code is taken from
+`Instruction::get_pcode_with_overrides(true)` (what `DecompileCallback.getPcode` does with
+`InstructionPcodeOverride`) as `Vec<PcodeOp>`, not through the packed wire format: the encode/decode round
+trip carries no information the objects lack, and D2's `PcodeOpRaw::decode_raw` stays for the XML test
+program. Differences from the packed form handled at the seam: LOAD/STORE's first operand (the model's
+`space_id()` as a constant) becomes the decompiler's space reference (constant-space varnode whose
+offset is the `SpaceId`, 8 bytes, like `<spaceid>`); op sequence numbers are `(instruction address, index)`.
+The listing's instruction is built with an owned `shared_handle()` of the program (its override
+code reads the program's references and panics without one). An address with no instruction in the
+listing is pseudo-disassembled in place, like
+`DecompileCallback.getInstruction`, without changing the program.
+
+### Unique space (roadmap risk 1)
+Decompiler temporaries start at `UniqueLayout::Analysis` (0x10000000, absolute); everything the language and
+the p-code generator use is `uniqbase + {0, 0x80, 0x100, 0x200}`. Checked twice: the Architecture rejects a
+`<sleigh uniqbase>` at or above `Analysis`, and the ProgramDB seam rejects a unique-space varnode at or
+above it in any instruction's p-code. `UniqueLayout` is a Rust enum with `offset()`; the Architecture
+has `unique_start(layout)` (`getUniqueStart`).
+
+### What `Architecture::from_program` leaves to later tasks
+See the table in its rustdoc: types (D3a/b), symbols/scopes/`buildSymbols` (D11), prototypes and
+`<default_proto>`/`<prototype>` (D8-D10), userops/segment ops/inject library/callfixups (D15), the action
+database (D17), `<volatile>`/`<incidentalcopy>`/`<register_data>`/`<returnaddress>`/`<funcptr>`/
+`<prefersplit>`/`<aggressivetrim>`/`<data_organization>`/`<enum>` (the task that consumes each).
