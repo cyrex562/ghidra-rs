@@ -52,6 +52,7 @@ pub mod block_basic;
 pub mod cover;
 pub mod flow_block;
 pub mod func_graph;
+pub mod high_variable;
 pub mod ids;
 pub mod op_bank;
 pub mod op_flags;
@@ -68,6 +69,8 @@ mod block_tests;
 #[cfg(test)]
 mod op_tests;
 #[cfg(test)]
+mod high_tests;
+#[cfg(test)]
 mod tests;
 
 pub use block_arena::BlockArena;
@@ -76,7 +79,7 @@ pub use flow_block::{
     block_flags, edge_flags, BlockBasic, BlockEdge, BlockKind, BlockType, FlowBlock,
 };
 pub use func_graph::{FuncGraph, GraphView};
-pub use ids::{BlockId, OpId, VarnodeId};
+pub use ids::{BlockId, HighId, OpId, VarnodeId};
 pub use op_bank::{iop_offset, op_from_iop_offset, ChainIter, OpBlocks, OpList, PcodeOpBank};
 pub use op_flags::{op_addl_flags, op_flags as pcode_op_flags, opcode_flags};
 pub use op_graph::{IrGraph, IOP_SIZE};

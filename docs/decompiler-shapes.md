@@ -742,3 +742,91 @@ which walk backwards, prefer the oldest. Checked against a brute-force model und
 that read a `Varnode`/`HighVariable` (the caller builds a `VarnodeNameInfo`), `FunctionSymbol::getFunction`,
 `Funcdata`-owned scope clean-up in `Database::deleteScope` (D13), `ScopeLocal`/`ScopeGhidra*` (D12, D11b),
 `printEntries` debug output, the `testtypes.cc` fixture that needs `addFunction(...)->getFunction()` (D13).
+
+## D11b: the program scope (`ScopeGhidra`) and high-level variables (`core/database/program_scope.rs`, `core/ir/high_variable.rs`)
+
+### `ScopeGhidra`/`ScopeGhidraNamespace` -> `ScopeBacking::{Program(ProgramScope), ProgramNamespace}`
+`ScopeGhidra` is the global scope of a program that lives elsewhere; `ScopeGhidraNamespace` the namespace scopes
+it builds below itself. Both are ordinary `Scope`s of the `Database` (the closed set D11a chose). `Program`
+carries what `ScopeGhidra` adds (the `holes` range list, `spacerange`, `flagbaseDefault`, `cacheDirty`, the
+current function, a query counter) and names its cache. The cache is a second, hidden `Scope` (`ScopeInternal(0,
+"", glb, this)`) that is in the arena but not in `idmap` or the scope tree, with `Scope.owner` = the program
+scope (D11a's `owner_of`). `Database::table_scope(scope)` is "the scope that holds the tables": the cache for a
+`Program` scope, the scope itself otherwise. The three funnels that put things into tables
+(`add_symbol_internal`, `add_map_internal`, `add_dynamic_map_internal`) and the `find*` family go through it, so
+everything C++ forwards to `cache->` (`addSymbol`, `findClosestFit`, `findOverlap`, `findByName`, ...) does so
+without per-method code. `ScopeGhidraNamespace::addMapInternal`'s `addRange` is a few lines in
+`add_map_internal`; `ScopeGhidra::addRange`'s `spacerange` marking is in `Database::add_range`.
+`build_sub_scope` makes `ProgramNamespace` scopes when the global scope is a `Program` scope.
+`new_program_scope()` is `ScopeGhidra(g)` + `attachScope(globalscope, NULL)`; deleting the scope frees its cache.
+
+### Lazy filling: an explicit step, not interior mutability
+The `&self` `find*`/`query*` on a `Program` scope read the cache only (the C++ `findClosestFit`, `findOverlap`
+and `findByName`, which throw "unimplemented", simply read the cache too). Fetching changes the database, so it
+is `&mut self` with a `GhidraEnv { program: &dyn DecompilerProgram, spaces, types: &mut TypeFactory }` (what the
+scope reached through `ArchitectureGhidra`): `ghidra_find_addr/container/function/external_ref/code_label` and
+`ghidra_resolve_external_ref_function` are the `ScopeGhidra` overrides step for step (cache lookup, the "already
+queried" test through `findContainer`, `removeQuery`, `dump2Cache`). The explicit step works because callers
+reach the scope through `Scope::query*`, so `ghidra_query_by_addr/container/function/code_label/
+external_ref_function` are those walks with the fetch built in: `map_scope`, then up through the parents, using
+the fetching form at a `Program` scope and `find*` elsewhere. After a `ghidra_query_*` the `&self` queries on
+the same address are answered from the cache. Interior mutability would have put a `RefCell` inside a `&self`
+method of a `Database` that has neither the program nor the type factory (new symbols need both).
+`ghidra_is_name_used(&self, program, ..)` is `ScopeGhidraNamespace::isNameUsed`; it takes the program because
+`Database::is_name_used` has none.
+
+### What the program answers: plain structs, not XML (`arch/symbol_query.rs`)
+`DecompilerProgram` gains `mapped_symbols(addr) -> Option<SymbolQuery>` (`getMappedSymbols`: `Symbol(MappedSymbol
+{ namespace, body })` or `Hole`), `external_ref`, `code_label(addr, current_function)`, `namespace_path(id)`,
+`is_name_used`, `function_at`. `SymbolBody` is the closed set `HighSymbol` encodes: `Function`, `FunctionShell`,
+`Data`, `Label`, `ExternRef`. The scope builds the symbols straight from them (`build_program_symbol`): no
+`<mapsym>` round trip, but the `Symbol`/`SymbolEntry` are what `addMapSym` of that XML would decode to (name and
+type locks, the `_exref` suffix, `readonly`/`volatile` flags, the id). Data-types are `name + size`: the type is
+`TypeFactory::find_by_name` if the size agrees, else an `unknown` of that size (full types: later).
+`DecompileCallback`'s state (`funcEntry`, `cachedFunction`) is not in the stateless `ProgramDbDecompilerProgram`:
+the entry point of the function being decompiled is a parameter of `code_label` and is kept in
+`ProgramScope::current_function` (`set_current_function`). Function symbols carry no `Funcdata` (D13): `find_function`
+returns the symbol, as D11a's does.
+
+### `ProgramDbDecompilerProgram` (`lookupSymbol` order)
+External reference (a pointer data item whose primary reference is external) -> function containing the address
+(the function symbol at the entry or within `MAX_FUNCTION_OFFCUT` = 8 bytes of it, else a read-only hole to the
+end of the body range) -> register (a hole) -> defined data (or an undefined byte of memory that has a symbol or
+is constant) -> global primary symbol (a label) -> a one-byte hole whose properties come from the memory block
+(`getMutabilityOfAddress`). Deviations: the mutability setting of the *data* item is not read (the address's is
+used); `getExtraPopOverride` and `includeDefaultNames` (the function's prototype) belong to the function
+symbol's full description, which is later; `getDynamicSymbolID` is the id of the address's dynamic primary
+symbol; the namespace name transformer (`label` attribute) is not applied.
+
+### Deviations
+* `DuplicateFunctionError` recovery in `dump2Cache` is not needed: function symbols do not create a `Funcdata`
+  here, and the arena allows two symbols with one name.
+* A namespace id the program cannot describe is an error ("Could not get namespace info"), as in C++.
+* `ScopeGhidra::clear` clears the cache, the holes and the fetched memory properties only; namespace scopes stay
+  (as in C++).
+
+### `HighVariable`, `VariableGroup`, `VariablePiece` -> `HighBank` with three arenas (`HighId`, `PieceId`, `GroupId`)
+Variables, pieces and groups refer to one another and to varnodes, so they are slotmap arenas in one `HighBank`
+(D13's `Funcdata` owns it next to the `VarnodeBank`); every link is a `Copy` id. `Varnode` gets
+`high: Option<HighId>`, `mergegroup` and `mapentry: Option<EntryId>` (the fields D5 left for D11b/D11) with
+accessors; the bank writes them. A group's `set<VariablePiece*, PieceCompareByOffset>` is a `Vec` kept sorted by
+`(offset, size)`, a duplicate key being an error. The C++ `mutable` caches (`updateType`, `updateFlags`,
+`updateSymbol`, `updateCover`, `getNameRepresentative`) are `&mut self` methods that take what they read: the
+`VarnodeBank`, a `HighEnv { db, types, spaces }` (symbol table, data-types, spaces) and, for covers, a
+`CoverContext`. The dirty bits are the C++ ones (`highflags`).
+* **Notification.** `Varnode::setFlags` etc. called `high->flagsDirty()`. The `VarnodeBank` does not know the
+  `HighBank`, so the owner calls `HighBank::set_varnode_flags/clear_varnode_flags/set_varnode_type/
+  set_varnode_symbol_entry` (change + notify), or the raw `flags_dirty/type_dirty/cover_dirty/symbol_dirty`.
+* **`merge`** takes a `moving: impl FnMut(HighId, HighId)` in place of `HighIntersectTest *testCache`: it is called
+  where C++ calls `moveIntersectTests` (before each merge, including the pairs a group merge forces), so the
+  cache can be a type of the merge code.
+* When both variables of `merge` are in groups, pieces of equal offset and size are matched, the freed variable
+  is detached from its piece and the pairs are merged through `merge_internal`, as `VariablePiece::mergeGroups`.
+* The type, name representative or `getTypeRepresentative` of a variable with no member is an error (C++:
+  undefined behaviour).
+
+### Left for later
+`HighIntersectTest` and `markExpression` (the merge/expression code that uses them), `HighVariable::encode` and
+`printInfo` (need the data-type reference encoder and `Varnode::printInfo`), `Funcdata::assignHigh` and the
+flag updates of `Varnode::setSymbolEntry` (D13), `Varnode::getHighType*`, the full `getDataType` description and
+function prototypes in `getMappedSymbols` (D8-D10 consumers), `ScopeLocal` (D12).
