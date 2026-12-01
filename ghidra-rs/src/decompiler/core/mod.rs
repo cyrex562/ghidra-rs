@@ -21,6 +21,7 @@
 //! | [`part_map`] | `partmap.hh` | [`PartMap`] |
 //! | [`global_context`] | `globalcontext.hh/.cc` | [`ContextDatabase`], [`ContextInternal`], [`ContextCache`], [`TrackedContext`] |
 //! | [`ir`] | `varnode.hh/.cc`, `cover.hh/.cc` | the IR id scaffolding ([`ir::VarnodeId`], [`ir::OpId`], [`ir::BlockId`]), [`ir::Varnode`], [`ir::VarnodeBank`], [`ir::Cover`] |
+//! | [`range`] | `rangeutil.hh/.cc` | [`range::CircleRange`], [`range::ValueSet`], [`range::ValueSetSolver`] |
 //! | [`load_image`] | `loadimage.hh/.cc` | [`LoadImage`], [`RawLoadImage`], [`DataUnavailError`] |
 //! | [`types`] | `type.hh/.cc` (core half) | [`TypeFactory`](types::TypeFactory), [`Datatype`](types::Datatype), [`TypeId`](types::TypeId), [`Metatype`](types::Metatype) |
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
@@ -48,6 +49,7 @@ pub mod op_behavior;
 mod op_behavior_parity;
 pub mod part_map;
 pub mod pcode_raw;
+pub mod range;
 pub mod space;
 pub mod space_manager;
 pub mod types;
