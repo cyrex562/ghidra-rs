@@ -1,0 +1,14 @@
+# ghidra 12.2 funcs-O0-stripped
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00401000	unknown	2147483647	8	
+00401070	processEntry	2147483647	16	-16:8:local_10
+004010b0	unknown	2147483647	8	
+004010e0	unknown	2147483647	8	
+00401120	unknown	2147483647	8	
+00401156	unknown	2147483647	24	-16:4:local_10,-12:4:local_c
+00401171	unknown	2147483647	20	-12:4:local_c
+004011a0	unknown	2147483647	20	-12:4:local_c
+004011b6	unknown	2147483647	28	-20:4:local_14,-16:8:local_10
+004011d6	unknown	2147483647	20	-12:4:local_c
+00401263	unknown	2147483647	20	-12:4:local_c
+00401328	unknown	2147483647	8	

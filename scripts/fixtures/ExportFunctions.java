@@ -1,7 +1,7 @@
 // Ghidra headless post-script: exports the functions and call/jump references of the current
 // program as two TSV files, for the ghidra-rs parity goldens (see gen_golden.sh).
 //
-// Usage (script arguments):  ExportFunctions.java <functions.tsv> <calls.tsv>
+// Usage (script arguments):  ExportFunctions.java <functions.tsv> <calls.tsv> [<frames.tsv>]
 //
 // functions.tsv columns:  entry  name  is_thunk  thunk_target  no_return  body
 //   entry / thunk_target  Address.toString() lowercased (no "0x"; Ghidra zero-pads to the space's
@@ -11,7 +11,12 @@
 // calls.tsv columns:      from  to  type
 //   one row per reference whose type isCall() or isJump() (type is the RefType name, e.g.
 //   UNCONDITIONAL_CALL, COMPUTED_CALL, UNCONDITIONAL_JUMP, CONDITIONAL_JUMP), sorted by (from, to).
-// Both files start with a "# ghidra <version>" comment line.
+// frames.tsv columns:     entry  calling_convention  stack_purge  local_size  stack_variables
+//   one row per non-thunk, non-external function, in entry order. calling_convention is
+//   getCallingConventionName(); stack_purge getStackPurgeSize(); local_size
+//   getStackFrame().getLocalSize(); stack_variables the frame's stack variables as
+//   "offset:length:name" (offset signed decimal), sorted by offset, joined by ",".
+// All files start with a "# ghidra <version>" comment line.
 //
 // @category ghidra-rs
 
@@ -27,6 +32,8 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressRange;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
+import ghidra.program.model.listing.StackFrame;
+import ghidra.program.model.listing.Variable;
 import ghidra.program.model.symbol.Reference;
 import ghidra.program.model.symbol.ReferenceIterator;
 
@@ -39,8 +46,9 @@ public class ExportFunctions extends GhidraScript {
     @Override
     protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 2) {
-            throw new IllegalArgumentException("usage: ExportFunctions.java <functions.tsv> <calls.tsv>");
+        if (args.length != 2 && args.length != 3) {
+            throw new IllegalArgumentException(
+                "usage: ExportFunctions.java <functions.tsv> <calls.tsv> [<frames.tsv>]");
         }
         String header = "# ghidra " + Application.getApplicationVersion() + " "
             + currentProgram.getName();
@@ -75,6 +83,34 @@ public class ExportFunctions extends GhidraScript {
         }
         Collections.sort(refRows);
         write(args[1], header, "from\tto\ttype", refRows);
+
+        if (args.length == 3) {
+            List<String> frameRows = new ArrayList<>();
+            FunctionIterator frames = currentProgram.getFunctionManager().getFunctions(true);
+            while (frames.hasNext()) {
+                Function f = frames.next();
+                if (f.isThunk() || f.isExternal()) {
+                    continue;
+                }
+                StackFrame frame = f.getStackFrame();
+                List<Variable> vars = new ArrayList<>(List.of(frame.getStackVariables()));
+                vars.sort((a, b) -> Integer.compare(a.getStackOffset(), b.getStackOffset()));
+                StringBuilder sv = new StringBuilder();
+                for (Variable v : vars) {
+                    if (sv.length() > 0) {
+                        sv.append(',');
+                    }
+                    sv.append(v.getStackOffset()).append(':').append(v.getLength()).append(':')
+                        .append(v.getName());
+                }
+                frameRows.add(String.join("\t", addr(f.getEntryPoint()),
+                    String.valueOf(f.getCallingConventionName()),
+                    Integer.toString(f.getStackPurgeSize()), Integer.toString(frame.getLocalSize()),
+                    sv.toString()));
+            }
+            write(args[2], header,
+                "entry\tcalling_convention\tstack_purge\tlocal_size\tstack_variables", frameRows);
+        }
     }
 
     private static void write(String path, String header, String columns, List<String> rows)

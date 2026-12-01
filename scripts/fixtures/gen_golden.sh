@@ -4,6 +4,7 @@
 # exports the function list and call/jump references to
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-functions.tsv
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-calls.tsv
+#   ghidra-rs/tests/fixtures/elf/<name>.ghidra-frames.tsv
 # (format documented in ExportFunctions.java). The outputs are committed; rerunning with the same
 # Ghidra and fixtures reproduces them byte for byte, so the script is idempotent.
 #
@@ -73,13 +74,14 @@ for name in "${names[@]}"; do
   mkdir -p "$proj"
   run "$(conv "$proj")" gen -import "$(conv "$FIX/$name")" \
       -scriptPath "$(conv "$REPO/scripts/fixtures")" \
-      -postScript ExportFunctions.java "$(conv "$work/$name.f.tsv")" "$(conv "$work/$name.c.tsv")" \
+      -postScript ExportFunctions.java "$(conv "$work/$name.f.tsv")" "$(conv "$work/$name.c.tsv")" "$(conv "$work/$name.s.tsv")" \
       -deleteProject > "$work/$name.log" 2>&1 \
     || { tail -40 "$work/$name.log"; echo "analyzeHeadless failed for $name"; exit 1; }
   [ -s "$work/$name.f.tsv" ] || { tail -40 "$work/$name.log"; echo "no output for $name"; exit 1; }
   # Normalise line endings so goldens are identical across platforms.
   tr -d '\r' < "$work/$name.f.tsv" > "$FIX/$name.ghidra-functions.tsv"
   tr -d '\r' < "$work/$name.c.tsv" > "$FIX/$name.ghidra-calls.tsv"
+  tr -d '\r' < "$work/$name.s.tsv" > "$FIX/$name.ghidra-frames.tsv"
   echo "   functions: $(grep -vc '^#' "$FIX/$name.ghidra-functions.tsv")," \
        "thunks: $(awk -F'\t' '!/^#/ && $3=="true"' "$FIX/$name.ghidra-functions.tsv" | wc -l)," \
        "call/jump refs: $(grep -vc '^#' "$FIX/$name.ghidra-calls.tsv")"
