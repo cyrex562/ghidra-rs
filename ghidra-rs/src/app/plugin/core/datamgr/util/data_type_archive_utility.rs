@@ -37,7 +37,7 @@ pub fn remapped_archive_name(archive_name: &str) -> Option<&'static str> {
 }
 
 /// The `data` directories of the modules of a distribution: `Ghidra/<group>/<module>/data`.
-fn module_data_directories(distribution: &Path) -> Vec<PathBuf> {
+pub(crate) fn module_data_directories(distribution: &Path) -> Vec<PathBuf> {
     let mut directories = Vec::new();
     let Ok(groups) = std::fs::read_dir(distribution.join("Ghidra")) else { return directories };
     let mut groups: Vec<PathBuf> = groups.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();

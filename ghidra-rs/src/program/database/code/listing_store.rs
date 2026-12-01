@@ -440,6 +440,75 @@ impl ListingStore {
         self.create_data(memory, address, data_type, length)
     }
 
+    /// Creates data as [`create_data`](Self::create_data) does, clearing the data that is in the
+    /// way when it cannot be created otherwise: Java's `DataUtilities.createData(...,
+    /// ClearDataMode.CLEAR_ALL_CONFLICT_DATA)` for an `address` that no data contains but may
+    /// start.
+    ///
+    /// When the data does not fit, `checkEnoughSpace` clears what is at `address` (the single
+    /// code unit there) if no defined data starts within the new data, and otherwise everything
+    /// the new data covers (data of any type; an instruction in the way is not cleared). Then it
+    /// is created.
+    ///
+    /// # Errors
+    /// A [`CodeUnitInsertionException`] when `address` is in an instruction, the data's length
+    /// cannot be resolved, an instruction starts within it, or it still cannot be created.
+    pub fn create_data_clearing_conflicts(
+        &mut self,
+        memory: &dyn Memory,
+        address: Address,
+        data_type: Arc<dyn DataType>,
+        length: i32,
+    ) -> Result<DefinedData, CodeUnitInsertionException> {
+        use std::ops::Bound::{Excluded, Unbounded};
+
+        if self.instruction_containing(&address).is_some() {
+            return Err(CodeUnitInsertionException::new(format!("Could not create Data at address {address}")));
+        }
+        // the data type's instance: its length cannot be had for a type that has none
+        let new_length = Self::resolve_data_length(memory, &address, &data_type, length)?;
+        if let Ok(created) = self.create_data(memory, address.clone(), data_type.clone(), length) {
+            return Ok(created);
+        }
+
+        // checkEnoughSpace
+        let not_enough_space =
+            || CodeUnitInsertionException::new(format!("Not enough space to create DataType {}", data_type.get_display_name()));
+        let existing_length = self.data.get(&address).map_or(1, |d| d.length() as i64);
+        let end = address.add_no_wrap(existing_length - 1).map_err(|_| not_enough_space())?;
+        let new_end = address.add_no_wrap(i64::from(new_length) - 1).map_err(|_| not_enough_space())?;
+
+        if let Some(id) = self.instruction_after(&end) {
+            if *self.records[&id].record.address() <= new_end {
+                return Err(not_enough_space());
+            }
+        }
+        let next_data_start =
+            self.data.range((Excluded(end), Unbounded)).next().map(|(start, _)| start.clone());
+        match next_data_start {
+            Some(start) if start <= new_end => self.clear_code_units(&address, &new_end),
+            _ => self.clear_code_units(&address, &address),
+        }
+        self.create_data(memory, address, data_type, length)
+    }
+
+    /// Whether `[start, end]` holds only undefined data: no instruction, and no defined data but
+    /// of an undefined type (an `undefined4`, an array of them). The listing half of
+    /// `DataUtilities.isUndefinedRange`, which first checks that both addresses are in the same
+    /// memory block.
+    pub fn is_undefined_range(&self, start: &Address, end: &Address) -> bool {
+        if start > end || self.instruction_containing(start).is_some() {
+            return false;
+        }
+        if self.by_address.range(start.clone()..=end.clone()).next().is_some() {
+            return false;
+        }
+        self.defined_data_containing(start)
+            .into_iter()
+            .chain(self.defined_data_in(start, end))
+            .all(|data| is_undefined_data_type(data.data_type().as_ref()))
+    }
+
     /// Port of `CodeManager.addDataReferences` / `createReference` for pointer data.
     fn add_data_references(&self, data: &DefinedData, memory: &dyn Memory) {
         let Some(to) = data.pointer_value(memory, self.language.is_big_endian()) else { return };

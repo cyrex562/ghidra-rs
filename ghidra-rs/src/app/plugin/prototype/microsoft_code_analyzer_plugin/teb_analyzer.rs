@@ -178,4 +178,16 @@ mod tests {
         assert_eq!(analyzer.win_version, WinVersion::Win7);
         assert!(analyzer.teb_address_string.is_empty());
     }
+
+    /// `Program.getRegister(String)` is the language's register of that name, so the TEB
+    /// analyzer finds `GS_OFFSET` (64 bit) and `FS_OFFSET` (32 bit) through the program.
+    #[test]
+    fn the_program_finds_the_segment_offset_registers_by_name() {
+        use crate::app::plugin::core::analysis::test_support::x86_program;
+        let Some(db) = x86_program("the_program_finds_the_segment_offset_registers_by_name", &[]) else { return };
+        let gs = Program::get_register(&db, "GS_OFFSET").expect("the x86-64 language has GS_OFFSET");
+        assert_eq!(gs.name(), "GS_OFFSET");
+        assert_eq!(Program::get_register(&db, "RAX").map(|r| r.name().to_string()).as_deref(), Some("RAX"));
+        assert!(Program::get_register(&db, "NO_SUCH_REGISTER").is_none());
+    }
 }

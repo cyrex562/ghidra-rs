@@ -856,6 +856,44 @@ impl ProgramDB {
         listing.create_data(&*memory, address.clone(), data_type, length)
     }
 
+    /// As [`ProgramDB::create_data_with_length`], first clearing the data in the way as
+    /// `DataUtilities.createData(program, addr, dataType, length, false,
+    /// ClearDataMode.CLEAR_ALL_CONFLICT_DATA)` does (see
+    /// [`ListingStore::create_data_clearing_conflicts`]).
+    ///
+    /// # Errors
+    /// As [`ListingStore::create_data_clearing_conflicts`].
+    pub fn create_data_clearing_conflicts_with_length(
+        &self,
+        address: &Address,
+        data_type: Arc<dyn DataType>,
+        length: i32,
+    ) -> Result<DefinedData, CodeUnitInsertionException> {
+        let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
+        let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+        listing.create_data_clearing_conflicts(&*memory, address.clone(), data_type, length)
+    }
+
+    /// The defined data containing `address`, if any (a copy; see
+    /// [`ListingStore::defined_data_containing`]). Takes the listing read lock for the call.
+    pub fn defined_data_containing(&self, address: &Address) -> Option<DefinedData> {
+        self.listing.read().unwrap_or_else(|p| p.into_inner()).defined_data_containing(address).cloned()
+    }
+
+    /// `DataUtilities.isUndefinedRange(program, start, end)`: whether `start` and `end` are in
+    /// one memory block and only undefined data lies between them (see
+    /// [`ListingStore::is_undefined_range`]).
+    pub fn is_undefined_range(&self, start: &Address, end: &Address) -> bool {
+        {
+            let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+            match Memory::get_block(&*memory, start) {
+                Some(block) if block.contains(end) => {}
+                _ => return false,
+            }
+        }
+        self.listing.read().unwrap_or_else(|p| p.into_inner()).is_undefined_range(start, end)
+    }
+
     /// The defined data starting at `address`, if any (a copy; see
     /// [`ListingStore::defined_data_at`]). Takes the listing read lock for the call.
     pub fn defined_data_at(&self, address: &Address) -> Option<DefinedData> {
@@ -1236,6 +1274,21 @@ impl Program for ProgramDB {
         Some(self.language.clone())
     }
 
+    /// `ProgramDB.getMinAddress()`: the lowest address of the program's memory blocks, `None`
+    /// when it has none.
+    fn get_min_address(&self) -> Option<Address> {
+        let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+        Memory::get_block_handles(&*memory)
+            .iter()
+            .map(|block| block.read().unwrap_or_else(|p| p.into_inner()).get_start())
+            .min()
+    }
+
+    /// `ProgramDB.getRegister(String)`: the language's register of that name.
+    fn get_register(&self, name: &str) -> Option<crate::program::model::lang::RegisterRef> {
+        crate::program::model::lang::Language::get_register_by_name(&*self.language, name)
+    }
+
     fn get_image_base(&self) -> Option<Address> {
         Some(self.image_base.read().unwrap_or_else(|p| p.into_inner()).clone())
     }
@@ -1359,6 +1412,33 @@ mod tests {
             .unwrap();
         let program = ProgramDB::new("test_prog".to_string(), language).unwrap();
         (program, Address::new(space, 0x1000))
+    }
+
+    #[test]
+    fn the_min_address_is_the_start_of_the_lowest_block_and_none_without_blocks() {
+        let (program, addr) = test_program();
+        assert_eq!(Program::get_min_address(&program), None);
+        program
+            .get_memory()
+            .write()
+            .unwrap()
+            .create_initialized_block("high", &addr.add_wrap(0x100), Some(&mut &[1u8, 2][..]), 2, None, false)
+            .unwrap();
+        assert_eq!(Program::get_min_address(&program), Some(addr.add_wrap(0x100)));
+        program.get_memory().write().unwrap().create_initialized_block("low", &addr, Some(&mut &[1u8][..]), 1, None, false).unwrap();
+        assert_eq!(Program::get_min_address(&program), Some(addr));
+    }
+
+    #[test]
+    fn a_register_is_looked_up_by_name_in_the_programs_language() {
+        // the toy language has no registers
+        let (program, _) = test_program();
+        assert!(Program::get_register(&program, "r0").is_none());
+        assert_eq!(
+            Program::get_register(&program, "r0").map(|r| r.name().to_string()),
+            crate::program::model::lang::Language::get_register_by_name(&**program.get_language(), "r0")
+                .map(|r| r.name().to_string())
+        );
     }
 
     #[test]

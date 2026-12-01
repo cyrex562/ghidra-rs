@@ -3266,7 +3266,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/FoundS
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/FoundStringToProgramLocationTableRowMapper.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/FoundStringWithWordStatus.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/MakeStringsTask.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/NGramUtils.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/NGramUtils.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/SearchStringDialog.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/StringAddedEvent.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/StringAndScores.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core string 
@@ -3277,7 +3277,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/String
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/StringTableOptions.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/StringTablePlugin.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/StringTableProvider.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/StringsAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/StringsAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/translate/AbstractTranslateAction.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string translate 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/translate/ClearTranslationAction.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string translate 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/string/translate/ManualStringTranslationService.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core string translate 
@@ -5261,12 +5261,12 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/ProgramSelection
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/SymbolMerge.java	TODO	orig_src Ghidra Features Base src main java ghidra program util 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/SymbolicPropogator.java	TODO	orig_src Ghidra Features Base src main java ghidra program util
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/VarnodeContext.java	TODO	orig_src Ghidra Features Base src main java ghidra program util 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/AbstractStringSearcher.java	TODO	orig_src Ghidra Features Base src main java ghidra program util string 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/FoundString.java	TODO	orig_src Ghidra Features Base src main java ghidra program util string 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/AbstractStringSearcher.java	DONE	orig_src Ghidra Features Base src main java ghidra program util string 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/FoundString.java	DONE	orig_src Ghidra Features Base src main java ghidra program util string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/FoundStringCallback.java	DONE	orig_src Ghidra Features Base src main java ghidra program util string
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/PascalStringSearcher.java	TODO	orig_src Ghidra Features Base src main java ghidra program util string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/PascalUtil.java	TODO	orig_src Ghidra Features Base src main java ghidra program util string 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/StringSearcher.java	TODO	orig_src Ghidra Features Base src main java ghidra program util string 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/string/StringSearcher.java	DONE	orig_src Ghidra Features Base src main java ghidra program util string 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/test/AbstractGhidraHeadedIntegrationTest.java	TODO	orig_src Ghidra Features Base src main java ghidra test 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/test/AbstractGhidraHeadlessIntegrationTest.java	TODO	orig_src Ghidra Features Base src main java ghidra test 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/test/AbstractProgramBasedTest.java	TODO	orig_src Ghidra Features Base src main java ghidra test 
@@ -5307,7 +5307,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/ascii/ByteStreamCharMatc
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/ascii/CharSetRecognizer.java	DONE	orig_src Ghidra Features Base src main java ghidra util ascii 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/ascii/CharWidth.java	DONE	orig_src Ghidra Features Base src main java ghidra util ascii
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/ascii/MinLengthCharSequenceMatcher.java	DONE	orig_src Ghidra Features Base src main java ghidra util ascii 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/ascii/MultiByteCharMatcher.java	TODO	orig_src Ghidra Features Base src main java ghidra util ascii 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/ascii/MultiByteCharMatcher.java	DONE	orig_src Ghidra Features Base src main java ghidra util ascii 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/ascii/Sequence.java	DONE	orig_src Ghidra Features Base src main java ghidra util ascii 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/bean/field/AnnotatedTextFieldElement.java	TODO	orig_src Ghidra Features Base src main java ghidra util bean field 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/util/bytesearch/AddressMatch.java	DONE	orig_src Ghidra Features Base src main java ghidra util bytesearch

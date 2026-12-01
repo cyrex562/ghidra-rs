@@ -91,8 +91,9 @@ impl StringAndScores {
     }
 
     fn normalize_spaces(str: &str) -> String {
-        // Remove leading and trailing spaces
-        let new_str = str.trim();
+        // Remove leading and trailing spaces: Java's `trim()` strips every character up to
+        // U+0020 (control characters too), not Unicode white space as Rust's does.
+        let new_str = str.trim_matches(|c: char| c <= ' ');
 
         // Collapse consecutive spaces into 1 space
         let new_str = MULTI_SPACE_RE.replace_all(new_str, " ");
@@ -209,6 +210,16 @@ mod tests {
     fn test_normalize_spaces_trims_and_collapses() {
         let sas = StringAndScores::new("  a   b  ", false);
         assert_eq!(sas.get_scored_string(), "a b");
+    }
+
+    #[test]
+    fn test_normalize_trims_control_characters_as_javas_trim_does() {
+        // Java's String.trim() removes everything <= ' ', control characters included
+        let sas = StringAndScores::new("\u{1}\u{2}ab\u{1f}\n", false);
+        assert_eq!(sas.get_scored_string(), "ab");
+        // ... and nothing above it (DEL stays)
+        let sas = StringAndScores::new("a\u{7f}", false);
+        assert_eq!(sas.get_scored_string(), "a\u{7f}");
     }
 
     #[test]
