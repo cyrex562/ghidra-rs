@@ -945,3 +945,59 @@ re-reads `vn.descend()` each call.
   `if (!sextrange.isEmpty()) return false` shape; the unittest `circlerange_pullbacksext*` passes with it.
 * `INT_AND` has no case in `pushForwardBinary`, so the solver gives the full range for `x & 7`; masks reach a
   jump-table guard through `pull_back(.., use_nzmask = true)`.
+
+## D23: memory state and emulation (`core/emulate/`)
+
+`memstate.hh/.cc`, the `Emulate` base of `emulate.hh/.cc`, `emulateutil.hh/.cc`, plus `EmulateFunction` and
+`LoadTable` from `jumptable.hh/.cc` (they derive from / sit beside the emulators, and D24 only has to use them).
+Modules `memstate`, `emulate`, `emulate_util`, `emulate_function`. `BreakTable`/`BreakCallBack`/`EmulateMemory`/
+`PcodeEmitCache` are not ported (stand-alone emulator only).
+
+### `MemoryBank` + `MemoryImage`/`MemoryPageOverlay`/`MemoryHashOverlay` -> one `struct MemoryBank<'a>` with a private kind enum
+Closed set of three, all in one header. The shared state (space id, endianness captured at construction, word and
+page size) and the algorithms over `find`/`insert`/`getPage`/`setPage` are on the struct; constructors
+`MemoryBank::image(spc, ws, ps, &dyn LoadImage)`, `page_overlay(.., Option<MemoryBank>)`,
+`hash_overlay(.., hashsize, Option<MemoryBank>)`. The overlay **owns** its underlying bank (C++ borrows a raw
+pointer; nothing shares one bank between overlays, and sharing bytes is what `LoadImage` is for). Constructors
+validate what C++ only documents (power-of-two sizes, word <= 8, word <= page, hash size > 0).
+### `MemoryState` -> `MemoryState<'a>` owning `Vec<Option<MemoryBank>>` indexed by space
+Holds `&AddrSpaceManager` (space names/types) instead of `Translate*`; register-name access takes a
+`&dyn RegisterLookup` per call. `getValue` on a constant space returns the offset, as in C++.
+
+### `Emulate` -> `trait Emulate` (hooks required, `execute_current_op` provided), no `dyn`
+Template-method base class with a closed set of derived classes. Hooks return `EmulateResult<T>`;
+`EmulateError { DataUnavail(DataUnavailError), LowLevel(String) }` keeps the one distinction C++ makes
+(`emulatePath` catches `DataUnavailError` to re-throw with an address).
+
+### `EmulatePcodeOp` -> `trait EmulatePcodeOp<'a>: Emulate` + `struct PcodeOpCore<'a>` + `PcodeOpEnv<'a>`
+Abstract class with virtual `get/setVarnodeValue` and shared operations. The data (`currentOp`, `lastOp`,
+`currentBehave`, halt flag) is `PcodeOpCore`, built from `PcodeOpEnv` (a `Copy` bundle of `&FuncGraph` (ops, varnodes
+*and* blocks, for MULTIEQUAL), `&AddrSpaceManager`, `&dyn LoadImage`, `&[Option<OpBehavior>]` indexed by opcode
+ordinal (`OpBehavior::register_instructions`; `TypeOp` is D14), and `Option<&dyn SegmentOps>`). The shared operations
+are provided methods named `emulate_unary/binary/load/store/cbranch/multiequal/indirect/segment_op/cpool_ref/new`;
+an implementer's `Emulate` impl calls them where C++ does not override. `SegmentOps` stands in for
+`Architecture::userops.getSegmentOp` (D15) - an extension point supplied by the processor spec.
+`get_load_image_value` requests 8 bytes whatever the size, as C++ does, so a load within 8 bytes of the end of
+an image that stops at the last byte depends on the image padding its read.
+
+### `EmulateFunction` -> `struct EmulateFunction<'a>` (composition over `PcodeOpCore`)
+`map<Varnode*,uintb>` is `HashMap<VarnodeId,u64>`. `vector<LoadTable> *loadpoints` (caller-owned, null = off) is an
+owned `Option<Vec<LoadTable>>`: `set_load_collect(bool)`, `load_points()`, `num_load_points()` (the
+`loadpoints->size()` that `JumpBasic::buildAddresses` samples into `loadcounts`), `take_load_points()`.
+`emulate_path(val, path: &[OpId], startop, startvn)` takes the melded op list (`PathMeld::getOp(i)` = `path[i]`,
+`numOps()` = `path.len()`; PathMeld itself is D24).
+`LoadTable` is a `Copy` struct with public fields; `collapse_table(&mut Vec, &AddrSpaceManager)` needs the manager for
+`Address + size`. `encode`/`decode` (the `<loadtable>` element) are D24's.
+
+### `EmulateSnippet` -> `struct EmulateSnippet<'a>` (raw ops, own temp-value map)
+`buildEmitter` (a `PcodeEmitCache`) is replaced by `push_op(PcodeOpRaw)`; the rest is ported as is
+(`check_for_legal_code`, `reset_memory`, `get_temp_value`).
+
+### Deviations
+* `setValue`/`getValue` are written over the bytes of the covering words, not the C++ shift/mask arithmetic, whose
+  masks assume an 8-byte word (a spanning write into a 4-byte word keeps stale bits). Identical for 8-byte words.
+  Sizes of 0 or above the word size are errors.
+* The default word-wise `getPage`/`setPage` (hash overlay) handle unaligned head/tail words; C++ copies whole words
+  for an unaligned request.
+* `EmulateFunction::emulatePath` with a MULTIEQUAL start op that is *not* in the path behaves as C++ (the index is
+  `numOps()`, the walk starts one before the end).
