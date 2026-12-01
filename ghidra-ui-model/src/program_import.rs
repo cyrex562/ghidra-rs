@@ -514,6 +514,7 @@ mod tests {
                 "GCC Exception Handlers",
                 "Non-Returning Functions - Known",
                 "Subroutine References",
+                "x86 Constant Reference Analyzer",
             ]
         );
         assert!(!plain.instructions.is_empty(), "the entry points were disassembled");
@@ -802,13 +803,19 @@ mod tests {
         assert_eq!(named[&0x401328], "_DT_FINI");
         assert!(!named.values().any(|n| *n == "main" || *n == "leaf_add"), "{named:?}");
 
-        // every direct call the disassembly found has a function at its destination
+        // every direct call the disassembly found has a function at its destination (the computed
+        // calls constant propagation resolves, such as `_init`'s call of `__gmon_start__` through
+        // the GOT, are not direct)
         use ghidra_rs::program::model::symbol::Reference;
         let db = p.live.as_ref().unwrap().program();
         let mut calls = 0;
         for instruction in p.instructions.iter().filter(|i| i.mnemonic == "CALL") {
             let from = f_addr(db, instruction.start as i64);
-            for reference in db.references_from(&from).iter().filter(|r| r.reference_type().is_call()) {
+            for reference in db
+                .references_from(&from)
+                .iter()
+                .filter(|r| r.reference_type().is_call() && !r.reference_type().is_computed())
+            {
                 calls += 1;
                 let to = reference.to_address().offset() as u64;
                 assert!(functions.contains_key(&to), "no function at the call destination {to:x}: {named:?}");

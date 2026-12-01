@@ -63,12 +63,12 @@ pub struct ProgramDB {
     externals: Arc<RwLock<ExternalStore>>,
     /// The program's image base (Java keeps it in `AddressMapDB` and the program's stored
     /// options). A new program's image base is address 0 of the default space.
-    image_base: RwLock<Address>,
+    image_base: Arc<RwLock<Address>>,
     /// The compiler spec the loader chose; `None` until set, when the language's default
     /// answers (see [`Program::get_compiler_spec_id`]).
-    compiler_spec_id: RwLock<Option<crate::program::model::lang::CompilerSpecID>>,
+    compiler_spec_id: Arc<RwLock<Option<crate::program::model::lang::CompilerSpecID>>>,
     /// The loader's name (`Program.getExecutableFormat`); empty until set.
-    executable_format: RwLock<String>,
+    executable_format: Arc<RwLock<String>>,
 }
 
 impl ProgramDB {
@@ -117,9 +117,9 @@ impl ProgramDB {
             functions: Arc::new(RwLock::new(FunctionStore::new())),
             bookmarks: Arc::new(RwLock::new(BookmarkStore::new())),
             externals: Arc::new(RwLock::new(ExternalStore::new())),
-            image_base: RwLock::new(image_base),
-            compiler_spec_id: RwLock::new(None),
-            executable_format: RwLock::new(String::new()),
+            image_base: Arc::new(RwLock::new(image_base)),
+            compiler_spec_id: Arc::new(RwLock::new(None)),
+            executable_format: Arc::new(RwLock::new(String::new())),
             db_handle,
             name,
             language,
@@ -128,6 +128,32 @@ impl ProgramDB {
             namespace_mgr,
             symbol_mgr,
         })
+    }
+
+    /// Another handle on this same program: every store, the image base, the compiler spec and
+    /// the executable format are shared with `self`, so a change through either handle is seen
+    /// through both (Java passes the one `Program` object around; this is that reference).
+    ///
+    /// For code that needs to own a `ProgramDB` (an `Arc<ProgramDB>` held by the constant
+    /// propagator) while the caller only has a borrow, as an analyzer does.
+    pub fn shared_handle(&self) -> ProgramDB {
+        ProgramDB {
+            db_handle: self.db_handle.clone(),
+            name: self.name.clone(),
+            language: self.language.clone(),
+            addr_map: self.addr_map.clone(),
+            memory: self.memory.clone(),
+            namespace_mgr: self.namespace_mgr.clone(),
+            symbol_mgr: self.symbol_mgr.clone(),
+            listing: self.listing.clone(),
+            references: self.references.clone(),
+            functions: self.functions.clone(),
+            bookmarks: self.bookmarks.clone(),
+            externals: self.externals.clone(),
+            image_base: self.image_base.clone(),
+            compiler_spec_id: self.compiler_spec_id.clone(),
+            executable_format: self.executable_format.clone(),
+        }
     }
 
     pub fn get_memory(&self) -> Arc<RwLock<MemoryMapDB>> {

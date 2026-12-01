@@ -15191,7 +15191,7 @@ orig_src/Ghidra/Processors/tricore/src/main/java/ghidra/program/emulation/Tricor
 orig_src/Ghidra/Processors/tricore/src/test.processors/java/ghidra/test/processors/TRICORE_BE_O0_EmulatorTest.java	TODO	orig_src Ghidra Processors tricore src test.processors java ghidra test processors 
 orig_src/Ghidra/Processors/tricore/src/test.processors/java/ghidra/test/processors/TRICORE_BE_O3_EmulatorTest.java	TODO	orig_src Ghidra Processors tricore src test.processors java ghidra test processors 
 orig_src/Ghidra/Processors/tricore/src/test/java/ghidra/program/emulation/TricorePcodeUseropLibraryTest.java	TODO	orig_src Ghidra Processors tricore src test java ghidra program emulation 
-orig_src/Ghidra/Processors/x86/src/main/java/ghidra/app/plugin/core/analysis/X86Analyzer.java	TODO	orig_src Ghidra Processors x86 src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Processors/x86/src/main/java/ghidra/app/plugin/core/analysis/X86Analyzer.java	DONE	orig_src Ghidra Processors x86 src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Processors/x86/src/main/java/ghidra/app/util/bin/format/coff/relocation/X86_32_CoffRelocationHandler.java	TODO	orig_src Ghidra Processors x86 src main java ghidra app util bin format coff relocation 
 orig_src/Ghidra/Processors/x86/src/main/java/ghidra/app/util/bin/format/coff/relocation/X86_64_CoffRelocationHandler.java	TODO	orig_src Ghidra Processors x86 src main java ghidra app util bin format coff relocation 
 orig_src/Ghidra/Processors/x86/src/main/java/ghidra/app/util/bin/format/elf/extend/X86_32_ElfExtension.java	TODO	orig_src Ghidra Processors x86 src main java ghidra app util bin format elf extend 
