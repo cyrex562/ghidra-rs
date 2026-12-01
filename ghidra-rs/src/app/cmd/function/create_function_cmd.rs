@@ -26,14 +26,15 @@
 //! * `getSignatureSource`: the function store keeps no signature, so a function always counts as
 //!   having a DEFAULT signature in [`fixup_function_body`] (as a function nobody has given a
 //!   signature does in Java).
-//! * `getThunkedExternalFunctionAddress` (EXTERNAL-block labels) when resolving thunks.
 //! * The overloads of `getFunctionBody` that only fix `includeOtherFunctions` or the monitor:
 //!   [`get_function_body`] takes both.
 
 use std::fmt;
 
 use crate::framework::cmd::background_command::{BackgroundCommand, BackgroundCommandBase};
-use crate::app::cmd::function::create_thunk_function_cmd::{get_thunked_addr, CreateThunkFunctionCmd, ThunkTarget};
+use crate::app::cmd::function::create_thunk_function_cmd::{
+    get_thunked_addr, get_thunked_external_function_address, CreateThunkFunctionCmd, ThunkTarget,
+};
 use crate::program::database::function::{
     FunctionError, FunctionId, FunctionRecord, OverlappingFunctionException,
 };
@@ -397,7 +398,7 @@ impl CreateFunctionCmd {
         body: Option<&AddressSet>,
         monitor: &dyn TaskMonitor,
     ) -> Result<bool, FunctionCmdError> {
-        let thunked = match get_thunked_addr(program, entry, true) {
+        let thunked = match thunked_address(program, entry) {
             None => return Ok(false),
             Some(ThunkTarget::Address(a)) if a == *entry => return Ok(false),
             Some(ThunkTarget::Address(a)) => Some(a),
@@ -650,10 +651,19 @@ pub fn fixup_function_body(
     }
 }
 
+/// The thunked address of `entry` as `resolveThunk` finds it: the external function a lone EXTERNAL
+/// block label becomes first (`getThunkedExternalFunctionAddress`), else `getThunkedAddr`.
+fn thunked_address(program: &ProgramDB, entry: &Address) -> Option<ThunkTarget> {
+    match get_thunked_external_function_address(program, entry) {
+        Some(external) => Some(ThunkTarget::Address(external)),
+        None => get_thunked_addr(program, entry, true),
+    }
+}
+
 /// The static `resolveThunk(Program, Address, AddressSetView, TaskMonitor)`: creates a thunk at
 /// `entry` if the code there is one. The body of a thunk to be is not known, so it is computed.
 fn resolve_thunk_at(program: &ProgramDB, entry: &Address, body: &AddressSet, monitor: &dyn TaskMonitor) -> bool {
-    let thunked = match get_thunked_addr(program, entry, true) {
+    let thunked = match thunked_address(program, entry) {
         None => return false,
         Some(ThunkTarget::Address(a)) if a == *entry => return false,
         Some(ThunkTarget::Address(a)) => Some(a),
