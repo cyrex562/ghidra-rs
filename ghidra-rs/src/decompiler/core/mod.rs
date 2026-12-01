@@ -20,6 +20,7 @@
 //! | [`crc32`] | `crc32.hh/.cc` | [`crc_update`], [`CRC32_TAB`] |
 //! | [`part_map`] | `partmap.hh` | [`PartMap`] |
 //! | [`global_context`] | `globalcontext.hh/.cc` | [`ContextDatabase`], [`ContextInternal`], [`ContextCache`], [`TrackedContext`] |
+//! | [`ir`] | `varnode.hh/.cc`, `cover.hh/.cc` | the IR id scaffolding ([`ir::VarnodeId`], [`ir::OpId`], [`ir::BlockId`]), [`ir::Varnode`], [`ir::VarnodeBank`], [`ir::Cover`] |
 //! | [`load_image`] | `loadimage.hh/.cc` | [`LoadImage`], [`RawLoadImage`], [`DataUnavailError`] |
 //! | [`types`] | `type.hh/.cc` (core half) | [`TypeFactory`](types::TypeFactory), [`Datatype`](types::Datatype), [`TypeId`](types::TypeId), [`Metatype`](types::Metatype) |
 //!
@@ -37,6 +38,7 @@ pub mod crc32;
 pub mod error;
 pub mod float_format;
 pub mod global_context;
+pub mod ir;
 pub mod load_image;
 pub mod multiprecision;
 pub mod op_behavior;

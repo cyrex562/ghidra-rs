@@ -285,3 +285,92 @@ wrong answer, and D11 supplies the lookup.
   ported here.
 - Marshal ids: `ATTRIB_CORE` is missing from `program::model::pcode::ids` and is declared in
   `core/types/ids.rs` (id 1100, local numbering as for `ATTRIB_DEADCODEDELAY`).
+
+## D5: varnodes, the varnode bank, covers, and the IR id scaffolding (`core/ir/`)
+
+### IR ids: `VarnodeId`, `OpId`, `BlockId` (`ir/ids.rs`)
+`slotmap::new_key_type!` generational keys (`slotmap` is already a dependency). `Funcdata` (D13)
+owns one `SlotMap` per kind; every graph edge is an id. `VarnodeBank` owns the varnode `SlotMap`
+now; D6 owns the op arena (`OpId`), D7 the block arena (`BlockId`). Rule for transforms: copy the ids
+out (`bank[vn].descend().to_vec()`) before mutating, never hold a borrow across a mutation.
+`HighId` is not defined yet (D11b).
+
+### `PcodeOp *` / `FlowBlock *` seen from varnode/cover code -> small generic traits (`ir/op_view.rs`)
+D6/D7 come after D5, so the dependency is inverted: `OpView` (code, `SeqNum`, output, inputs,
+parent block index, marker flag, `INDIRECT` target, calculated-bool, `getSlot`), `OpLinks: OpView`
+(raw input-slot write, used only by `replace`), `BlockView` (`sizeIn`, `getIn(j)->getIndex()`) and
+`CoverContext = OpView + BlockView`. They are generic parameters (`&impl OpView`), not `dyn`: one real
+implementer (`Funcdata`'s arenas). Blocks are addressed by their *index* (`i32`), which is what
+`Cover` is keyed by in C++, so `BlockView` does not need `BlockId`.
+
+### `Varnode` (`ir/varnode.rs`)
+Plain value. Flags are `u32` / `u16` constant modules (`varnode_flags`, `addl_flags`) with the C++
+values. Fields not ported yet: `high` + `mergegroup` (D11b), `mapentry` (D11), the `ValueSet` half of
+the `temp` union (D22; `temp_type: Option<TypeId>` is there). The dirty notification of
+`setFlags`/`clearFlags` (`high->flagsDirty()`) is therefore absent; D11b adds it at the bank level.
+Identity fields (`loc`, `size`, `def`, `def_seq`, create index, INPUT/WRITTEN bits) are private and
+change only through `VarnodeBank`, so the sorted indexes cannot be desynchronised by `IndexMut`.
+`set_flags` / `clear_flags` debug-assert they do not touch INPUT/WRITTEN.
+* `descend` is `Vec<OpId>` (no `SmallVec` dependency): insertion order kept, `erase_descend`
+  removes the first occurrence (an op reading a varnode twice appears twice, as in C++).
+* `ty: TypeId`, not `Option<TypeId>`: C++ requires a non-null data-type.
+* Methods taking other varnodes or ops are associated functions over `(VarnodeId, &VarnodeBank,
+  &impl OpView)` (`term_order`, `constant_extended`, `is_eventual_constant`, `is_boolean_value`,
+  `is_zero_extended`); the shadow/contiguity queries are free functions in `ir/varnode_graph.rs`.
+* Offsets of "no overlap" are `Option<i32>` (D1 convention); `contains`/`characterize_overlap`/
+  `termOrder` keep the C++ integer codes.
+
+### `VarnodeCompareLocDef` / `VarnodeCompareDefLoc` sets -> `BTreeMap<LocKey, VarnodeId>` / `BTreeMap<DefKey, VarnodeId>`
+The keys are snapshots of exactly the fields the comparators read:
+`LocKey = (addr, size, DefClass, SeqNum, create_index)`, `DefKey = (DefClass, SeqNum, addr, size,
+create_index)`, with derived `Ord`. `DefClass` = `Input < Written < Free` (C++ sorts `(f-1)` as
+unsigned); `SeqNum` is the defining op's for written varnodes and `minimal()` otherwise; the creation
+index is non-zero only for frees (C++ compares frees by creation index since 2011). `SeqNum` ordering
+is `(address, uniq)`; `order` is not part of it.
+* A map instead of the roadmap's `BTreeSet<(Key, VarnodeId)>`: the key is already unique (frees differ
+  by create index; an equal input/written key is merged away by `xref`), and a map allows range
+  queries with a bound key without needing min/max ids.
+* The key replaces the stored `lociter`/`defiter`. Every operation that changes a key field
+  (`set_input`, `set_def`, `make_free`, `rekey_def`) erases, mutates, re-inserts, as C++ does.
+* The bank learns an op's `SeqNum` when the varnode is defined (`OpView::seq_num`) and stores it in
+  `Varnode::def_seq`. If an op's `(address, time)` ever changes, `VarnodeBank::rekey_def(vn)` must be
+  called (no C++ equivalent: C++ would silently corrupt its `std::set`).
+* `xref`'s "an equal varnode already exists" path (`replace` + `delete vn`) is kept: `set_input`,
+  `set_def`, `create_def*` return the *surviving* id, which may differ from the argument.
+  `replace` rewrites op inputs through `OpLinks::set_input_raw` and the varnode `descend` lists.
+* Iterator pairs: `beginLoc/endLoc/beginDef/endDef` become `begin_*`/`end_*` returning a `LocPos` /
+  `DefPos` (a position: the element's key + id, or `END`), with `loc_iter(from, to)` /
+  `def_iter(from, to)` giving a `DoubleEndedIterator<Item = VarnodeId>` over `[from, to)`, and
+  `loc_next/loc_prev/def_next/def_prev` for `++`/`--`. The `uint4 fl` selector of the C++ overloads is the
+  `DefClass` enum; `beginDef(written, addr)` (which throws in C++) returns `Err`.
+  `searchvn` search templates are the `LocKey::search` / `DefKey::search` constructors; every
+  lower/upper-bound combination of the C++ was kept as such.
+* `AddrSpaceManager *manage` is not stored: methods that need it (space type at creation, `highest`,
+  `getNextSpaceInOrder`, address arithmetic) take `&AddrSpaceManager`. `uniq_space` / `uniqbase`
+  (`getUniqueStart(ANALYSIS)`) are `VarnodeBank::new` parameters (D4 supplies the base).
+* `destroy` returns the removed `Varnode` so the caller can detach its `HighVariable` (D11b).
+* `verifyIntegrity` (`VARBANK_DEBUG`) is `verify_integrity() -> CoreResult<()>`.
+
+### `Cover`, `CoverBlock`, `PcodeOpSet` (`ir/cover.rs`)
+`const PcodeOp *start/stop` hold either an op or the sentinels `0` (block begin), `1` (block end),
+`2` (function input): `enum CoverPoint { Begin, End, Input, Op(OpId) }`; `Begin` is the null pointer so
+the default block is empty. `map<int4, CoverBlock>` is `BTreeMap<i32, CoverBlock>` keyed by block
+index; the static `emptyBlock` is returned by value. `getUIndex` (MULTIEQUAL at 0, INDIRECT at its
+target's order) takes an `OpView`. `Cover::rebuild/addDefPoint/addRefPoint` take `(VarnodeId,
+&VarnodeBank, &impl CoverContext)`. A varnode's cover is `Option<Cover>` on the `Varnode`; it exists
+only after `calc_cover()` (called by `Merge`, as in C++) and is refreshed by
+`VarnodeBank::update_cover` / `cover`, which take the cover out of the arena while rebuilding.
+`PcodeOpSet`'s pure virtuals (`populate`, `affectsTest`) become caller duties: the owner populates
+(`add_op` + `finalize`) when `!is_populated()` and passes `affectsTest` as the closure of
+`Cover::intersect_op_set`.
+* `Cover::intersect_op_set` reproduces the C++ traversal exactly, including that after a block of the
+  set matched the cover, `setIndex` is not refreshed, so the next set block is skipped when the next
+  cover block is later than the matched one. This looks like a latent C++ bug; it is kept for
+  parity and pinned by a test (`cover_intersect_with_op_set`).
+
+### Left for later tasks
+`Varnode::getTypeDefFacing/ReadFacing`, `getHighType*` (union resolution, D3b/D13), `getLocalType`
+(`PcodeOp::outputTypeLocal`, D6b), `getStructuredType` and the symbol methods (D11), `getUsePoint`
+(Funcdata address, D13), `replaceInHigh`/`clearSymbolLinks`/`setHigh` (D11b), `printRaw*`,
+`printCover`/`printInfo`, `encode` (need register names / encoders; D13+), `findContiguousWhole`'s
+`Funcdata` parameter is dropped (it was unused).
