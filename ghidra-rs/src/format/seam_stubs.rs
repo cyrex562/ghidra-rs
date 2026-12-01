@@ -1128,19 +1128,21 @@ pub trait FlatProgramAPI: Send + Sync {
     }
 }
 
-/// Placeholder for `ghidra.app.util.opinion.MachoProgramBuilder`, referenced by
-/// [`dyld_chained_fixups`](crate::format::macho::commands::chained::dyld_chained_fixups) before
-/// the real class is ported. Only the two static helpers chained-pointer fixup needs; modeled as
-/// a trait object (rather than free functions) since the caller must be handed a seam for the
-/// not-yet-ported class.
+/// The static helpers of `ghidra.app.util.opinion.MachoProgramBuilder` that chained-pointer fixup
+/// calls (implemented by
+/// [`MachoProgramBuilderStatics`](crate::app::util::opinion::macho_program_builder::MachoProgramBuilderStatics)).
+/// A trait object stands in for the Java static calls because `format` is below `app` in the
+/// module tree.
 pub trait MachoProgramBuilder: Send + Sync {
-    /// `MachoProgramBuilder.createOneByteFunction(Program, String, Address)`.
+    /// `MachoProgramBuilder.createOneByteFunction(Program, String, Address)`: whether a function
+    /// starts at `address` afterwards (it already did, or it was created). Java returns the
+    /// `Function` (or `null` when there was a problem creating it).
     fn create_one_byte_function(
         &self,
         program: &dyn crate::program::model::listing::Program,
         name: &str,
         address: &crate::program::model::address::Address,
-    ) -> Option<Box<dyn crate::program::model::listing::Function>>;
+    ) -> bool;
 
     /// `MachoProgramBuilder.fixupExternalLibrary(Program, List<String>, int, String)`.
     fn fixup_external_library(

@@ -546,6 +546,23 @@ impl SymbolManagerDB {
         storage_id |= (flags & 0x8) >> 1;
         SourceType::from_storage_id(storage_id as i32).unwrap_or(SourceType::Default)
     }
+
+    /// The symbols named exactly `name` in the global namespace whose type satisfies `keep`.
+    fn global_symbols_named(&self, name: &str, keep: impl Fn(SymbolType) -> bool) -> io::Result<Vec<Arc<dyn Symbol>>> {
+        let mut found = Vec::new();
+        for rec in self.all_records()? {
+            if rec.get_string(Self::SYMBOL_NAME_COL) != Some(name)
+                || rec.get_long(Self::SYMBOL_PARENT_ID_COL) != Some(GLOBAL_NAMESPACE_ID)
+            {
+                continue;
+            }
+            let symbol = self.record_to_symbol(rec)?;
+            if keep(symbol.get_symbol_type()) {
+                found.push(symbol);
+            }
+        }
+        Ok(found)
+    }
 }
 
 /// Function symbols: what `FunctionManagerDB` asks of `SymbolManager`.
@@ -763,6 +780,18 @@ impl SymbolTable for SymbolManagerDB {
             .filter_map(|rec| self.record_to_symbol(rec).ok())
             .collect();
         Box::new(SymbolIteratorAdapter::new(symbols))
+    }
+
+    /// Mirrors `SymbolManager.getGlobalSymbols(String)`: the symbols named `name` (exactly, not as
+    /// a glob) in the global namespace.
+    fn get_global_symbols(&self, name: &str) -> io::Result<Vec<Arc<dyn Symbol>>> {
+        self.global_symbols_named(name, |_| true)
+    }
+
+    /// Mirrors `SymbolManager.getLabelOrFunctionSymbols(String, null)`: the label and function
+    /// symbols named `name` in the global namespace (a `null` namespace is the global one).
+    fn get_label_or_function_symbols(&self, name: &str) -> io::Result<Vec<Arc<dyn Symbol>>> {
+        self.global_symbols_named(name, |t| t == SymbolType::Label || t == SymbolType::Function)
     }
 
     /// Mirrors `SymbolManager.getPrimarySymbol(Address)` for memory addresses: the stored

@@ -473,6 +473,28 @@ impl ExternalStore {
         Ok(())
     }
 
+    /// `ExternalLocationDB.setName(library, label, source)`: moves the location into the library
+    /// called `library` (created with `source` if there is none) and gives it `label`, as the
+    /// Mach-O loader does when a bind says which dylib a symbol comes from.
+    ///
+    /// # Errors
+    /// [`ExternalError::InvalidInput`] for an unknown location, an invalid label or library name.
+    pub fn set_location_library(
+        &mut self,
+        id: ExtLocId,
+        library: &str,
+        label: &str,
+        source: SourceType,
+    ) -> Result<(), ExternalError> {
+        if !self.locations.contains_key(&id) {
+            return Err(invalid("external location not found"));
+        }
+        let library_id = self.add_library(library, source)?;
+        self.set_label(id, label, source)?;
+        self.locations.get_mut(&id).expect("checked above").library = library_id;
+        Ok(())
+    }
+
     /// Records the function created for a location (`ExternalLocationDB.createFunction`). The
     /// function store makes the function; this keeps the link.
     pub(crate) fn set_function(&mut self, id: ExtLocId, function: crate::program::database::function::FunctionId) {

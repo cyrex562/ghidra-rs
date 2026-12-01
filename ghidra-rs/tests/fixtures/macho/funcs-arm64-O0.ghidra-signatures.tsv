@@ -1,0 +1,13 @@
+# ghidra 12.2 funcs-arm64-O0
+# entry	name	signature_source	prototype
+1000015d8	_leaf_add	DEFAULT	undefined _leaf_add(void)
+1000015fc	_fact	DEFAULT	undefined _fact(void)
+10000165c	_apply	DEFAULT	undefined _apply(void)
+100001688	_classify	DEFAULT	undefined _classify(void)
+10000176c	_die	DEFAULT	undefined _die(void)
+10000179c	entry	DEFAULT	undefined entry(void)
+100001858	_triple	DEFAULT	undefined _triple(void)
+10000188c	_exit	IMPORTED	noreturn void _exit(int param_1)
+100001898	_printf	IMPORTED	int _printf(char * param_1, ...)
+external:00000001	_exit	IMPORTED	noreturn void _exit(int param_1)
+external:00000002	_printf	IMPORTED	int _printf(char * param_1, ...)

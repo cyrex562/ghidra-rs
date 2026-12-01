@@ -110,6 +110,10 @@ pub struct ProgramDB {
     /// The boolean entries of the program's `Program.PROGRAM_INFO` options that are set
     /// (`DWARF Loaded`, ...).
     program_info_flags: Arc<RwLock<std::collections::HashSet<String>>>,
+    /// The string and boolean entries loaders write to the program's `Program.PROGRAM_INFO`
+    /// options (`Mach-O File Type`, `Required Library [   0]`, `Relocatable`, ...), by name, in
+    /// the text `Options.getValueAsString` shows.
+    program_info: Arc<RwLock<std::collections::BTreeMap<String, String>>>,
 }
 
 impl ProgramDB {
@@ -187,6 +191,7 @@ impl ProgramDB {
             deferred_analyses: Arc::new(Mutex::new(Vec::new())),
             comments: Arc::new(RwLock::new(HashMap::new())),
             program_info_flags: Arc::new(RwLock::new(std::collections::HashSet::new())),
+            program_info: Arc::new(RwLock::new(std::collections::BTreeMap::new())),
             db_handle,
             name,
             language,
@@ -227,6 +232,7 @@ impl ProgramDB {
             deferred_analyses: self.deferred_analyses.clone(),
             comments: self.comments.clone(),
             program_info_flags: self.program_info_flags.clone(),
+            program_info: self.program_info.clone(),
         }
     }
 
@@ -239,6 +245,18 @@ impl ProgramDB {
     /// Sets the boolean `Program.PROGRAM_INFO` option `name` (`options.setBoolean(name, true)`).
     pub fn set_program_info_flag(&self, name: &str) {
         self.program_info_flags.write().unwrap_or_else(|p| p.into_inner()).insert(name.to_string());
+    }
+
+    /// Sets the `Program.PROGRAM_INFO` option `name` to `value` (`options.setString(name, value)`;
+    /// a boolean is stored as `true`/`false`, as `Options.getValueAsString` shows it).
+    pub fn set_program_info(&self, name: &str, value: &str) {
+        self.program_info.write().unwrap_or_else(|p| p.into_inner()).insert(name.to_string(), value.to_string());
+    }
+
+    /// The `Program.PROGRAM_INFO` option `name` as text (`options.getValueAsString(name)`), if set
+    /// through [`ProgramDB::set_program_info`].
+    pub fn get_program_info(&self, name: &str) -> Option<String> {
+        self.program_info.read().unwrap_or_else(|p| p.into_inner()).get(name).cloned()
     }
 
     pub fn get_memory(&self) -> Arc<RwLock<MemoryMapDB>> {

@@ -1,0 +1,10 @@
+# ghidra 12.2 funcs-arm64-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+100001628	_leaf_add	false		false	100001628-100001633
+100001634	_fact	false		false	100001634-100001773
+100001774	_apply	false		false	100001774-10000177f
+100001780	_classify	false		false	100001780-100001797
+100001798	_die	false		false	100001798-1000017c3
+1000017c4	entry	false		false	1000017c4-100001853
+10000186c	_exit	true	external:00000001	true	10000186c-100001877
+100001878	_printf	true	external:00000002	false	100001878-100001883

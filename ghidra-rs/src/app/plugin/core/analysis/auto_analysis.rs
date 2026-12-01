@@ -15,6 +15,7 @@ use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOp
 use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
+use crate::app::plugin::core::analysis::macho_function_starts_analyzer::MachoFunctionStartsAnalyzer;
 use crate::app::plugin::core::analysis::constant_propagation_analyzer::ConstantPropagationAnalyzer;
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
 use crate::app::plugin::core::analysis::x86_analyzer::X86Analyzer;
@@ -47,6 +48,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ExternalEntryFunctionAnalyzer::new()),
         Box::new(FunctionAnalyzer::new()),
         Box::new(GccExceptionAnalyzer::new()),
+        Box::new(MachoFunctionStartsAnalyzer::new()),
         Box::new(ConstantPropagationAnalyzer::new()),
         Box::new(X86Analyzer::new()),
         Box::new(ArmAnalyzer::new()),
@@ -269,6 +271,7 @@ mod tests {
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
                 ("GCC Exception Handlers".to_string(), listed[11].1),
+                ("Mach-O Function Starts".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
                 ("ARM Constant Reference Analyzer".to_string(), 596),

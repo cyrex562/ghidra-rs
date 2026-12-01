@@ -45,6 +45,7 @@ names=("$@")
 if [ ${#names[@]} -eq 0 ]; then
   case "${FIXTURE_DIR:-elf}" in
     pe) names=(funcs-O0.exe funcs-O2.exe) ;;
+    macho) names=(funcs-x86_64-O0 funcs-x86_64-O2 funcs-arm64-O0 funcs-arm64-O2) ;;
     *) names=(funcs-O0 funcs-O2 funcs-O0-pie funcs-O0-stripped) ;;
   esac
 fi
