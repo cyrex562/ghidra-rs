@@ -245,6 +245,39 @@ impl ProgramDB {
         self.memory.clone()
     }
 
+    /// `ProgramDB.createOverlaySpace`: a new overlay of `base_space` named `overlay_space_name`.
+    ///
+    /// # Errors
+    /// The name is not a valid space name, or another space already has it.
+    ///
+    /// # Panics
+    /// `base_space` is not a valid overlay base space (Java's `IllegalArgumentException`).
+    pub fn create_overlay_space(
+        &self,
+        overlay_space_name: &str,
+        base_space: &Arc<crate::program::model::address::AddressSpace>,
+    ) -> Result<Arc<crate::program::model::address::AddressSpace>, crate::program::database::program_address_factory::CheckOverlayNameError> {
+        let factory = self.addr_map.read().unwrap_or_else(|p| p.into_inner()).get_program_address_factory();
+        factory.create_overlay_space(overlay_space_name, base_space)
+    }
+
+    /// `ProgramDB.removeOverlaySpace`: removes the named overlay space if no memory block is
+    /// defined in it. `Ok(false)` when a block still is; `Err` when there is no such overlay.
+    pub fn remove_overlay_space(&self, overlay_space_name: &str) -> Result<bool, String> {
+        let factory = self.addr_map.read().unwrap_or_else(|p| p.into_inner()).get_program_address_factory();
+        let space = AddressFactory::get_address_space_by_name(&*factory, overlay_space_name)
+            .filter(|s| s.is_overlay_space())
+            .ok_or_else(|| format!("Overlay {overlay_space_name} not found"))?;
+        let in_use = {
+            let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+            memory.get_blocks().iter().any(|b| b.read().unwrap().get_start().space() == &space)
+        };
+        if in_use {
+            return Ok(false); // memory blocks are still defined
+        }
+        Ok(factory.remove_overlay_space(overlay_space_name))
+    }
+
     /// Sets (`Some`) or clears (`None`) the comment of `comment_type` at `address`: Java's
     /// `Listing.setComment(Address, CommentType, String)`. The store keeps the text by address,
     /// so it outlives the code units there (Java drops a comment with its code unit's range when
@@ -522,7 +555,7 @@ impl ProgramDB {
         name: &str,
         source: SourceType,
     ) -> Result<(ExtLocId, FunctionId), ExternalError> {
-        let factory = self.language.get_address_factory();
+        let factory = self.addr_map.read().unwrap_or_else(|p| p.into_inner()).get_address_factory();
         let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
         let mut externals = self.externals.write().unwrap_or_else(|p| p.into_inner());
         let (location, _) = externals.add_location(library, Some(name), None, source, &*factory)?;
@@ -573,7 +606,7 @@ impl ProgramDB {
         let location = match existing {
             Some(location) => location,
             None => {
-                let factory = self.language.get_address_factory();
+                let factory = self.addr_map.read().unwrap_or_else(|p| p.into_inner()).get_address_factory();
                 self.externals
                     .write()
                     .unwrap_or_else(|p| p.into_inner())
@@ -754,6 +787,23 @@ impl ProgramDB {
         let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
         listing.create_data_clearing_undefined(&*memory, address.clone(), data_type, -1)
+    }
+
+    /// As [`ProgramDB::create_data_clearing_undefined`] for a dynamic-length data type (a string):
+    /// `length` is the number of bytes it covers (`DataUtilities.createData(program, addr,
+    /// dataType, length, false, ClearDataMode.CLEAR_ALL_UNDEFINED_CONFLICT_DATA)`).
+    ///
+    /// # Errors
+    /// As [`ListingStore::create_data`].
+    pub fn create_data_clearing_undefined_with_length(
+        &self,
+        address: &Address,
+        data_type: Arc<dyn DataType>,
+        length: i32,
+    ) -> Result<DefinedData, CodeUnitInsertionException> {
+        let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
+        let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+        listing.create_data_clearing_undefined(&*memory, address.clone(), data_type, length)
     }
 
     /// As [`ProgramDB::create_data`] for a dynamic-length data type (a string): `length` is the
@@ -997,8 +1047,10 @@ impl Program for ProgramDB {
         self.language.get_id().to_string()
     }
 
+    /// The program's address factory: the language's spaces plus the program's overlay spaces
+    /// (`ProgramDB.getAddressFactory`).
     fn get_address_factory(&self) -> Option<std::sync::Arc<dyn crate::program::model::address::AddressFactory>> {
-        Some(self.language.get_address_factory())
+        Some(self.addr_map.read().unwrap_or_else(|p| p.into_inner()).get_address_factory())
     }
 
     /// Delegates to the memory map, as Java's `ProgramDB` does.

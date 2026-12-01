@@ -19,9 +19,9 @@
 //!
 //! # Not (yet) ported
 //!
-//! * Overlay blocks: `createOverlaySpace` needs `ProgramDB.createOverlaySpace` and a program
-//!   address factory; requesting `overlay` is rejected with
-//!   [`MemoryMapError::IllegalState`].
+//! * Overlay spaces are created in the address map's `ProgramAddressFactoryDB` (Java's
+//!   `ProgramDB.createOverlaySpace`, which also persists the space); block deletion, which is
+//!   where Java drops an emptied overlay space, is not ported.
 //! * `checkRange`'s image-base check: `AddressMapDB` has no image base yet, so the image base is
 //!   the default space's address 0, for which Java's "block may not span the image base" test can
 //!   never fire.
@@ -43,7 +43,7 @@ use crate::program::database::mem::memory_map_db_adapter::{
     self, MemoryMapDBAdapter, MemoryMapDBAdapterError,
 };
 use crate::program::model::address::address_set::AddressSetView;
-use crate::program::model::address::{Address, AddressOverflowException, AddressSet};
+use crate::program::model::address::{Address, AddressFactory, AddressOverflowException, AddressSet};
 use crate::program::model::mem::memory::CreateBlockError;
 use crate::program::database::mem::byte_mapping_scheme::{ByteMappingScheme, ByteMappingSchemeError};
 use crate::program::database::mem::memory_block_db::MemoryBlockDB;
@@ -128,6 +128,12 @@ impl From<MemoryMapError> for CreateBlockError {
 /// Java's `Address.toString()`: the offset zero-padded to the space's full width.
 fn java_str(addr: &Address) -> String {
     addr.format(false, 16)
+}
+
+/// `fixupOverlaySpaceName`: a block name as an address space name -- a colon, whitespace or
+/// control character becomes an underscore.
+fn fixup_overlay_space_name(block_name: &str) -> String {
+    block_name.chars().map(|c| if c == ':' || c <= ' ' { '_' } else { c }).collect()
 }
 
 fn is_io_cancelled(e: &io::Error) -> bool {
@@ -519,16 +525,81 @@ impl MemoryMapDB {
         Ok(())
     }
 
-    /// The concrete `AddressSpace` has no overlay variant yet, so `start` is never already in an
-    /// overlay space and an overlay request always needs a new overlay space.
-    fn reject_overlay(overlay: bool, _start: &Address) -> Result<(), MemoryMapError> {
-        if overlay {
-            return Err(MemoryMapError::IllegalState(
-                "overlay block creation requires ProgramDB.createOverlaySpace, which is not ported"
-                    .to_string(),
-            ));
+    /// `createOverlaySpace(String, Address, long)`: a new overlay space named after the block
+    /// (see [`fixup_overlay_space_name`] and the `.N` uniquifier), on `start`'s space. Returns
+    /// `start`'s offset in the new overlay space.
+    ///
+    /// # Errors
+    /// [`MemoryMapError::AddressOverflow`] if `start + data_length - 1` runs off the end of the
+    /// space.
+    fn create_overlay_space(
+        &self,
+        name: &str,
+        start: &Address,
+        data_length: i64,
+    ) -> Result<Address, MemoryMapError> {
+        start.add_no_wrap(data_length - 1)?; // just tests the AddressOverflow condition
+        let factory = self.addr_map.read().unwrap_or_else(|p| p.into_inner()).get_program_address_factory();
+        let base_name = fixup_overlay_space_name(name);
+        let mut space_name = base_name.clone();
+        let mut index = 1;
+        while factory.get_address_space_by_name(&space_name).is_some() {
+            space_name = format!("{base_name}.{index}");
+            index += 1;
         }
-        Ok(())
+        if !factory.is_valid_overlay_base_space(start.space()) {
+            return Err(MemoryMapError::IllegalArgument(format!(
+                "Invalid address space for overlay: {}",
+                start.space().name()
+            )));
+        }
+        let overlay = factory
+            .create_overlay_space(&space_name, start.space())
+            .map_err(|e| MemoryMapError::IllegalState(e.to_string()))?;
+        Ok(overlay.address(start.offset()))
+    }
+
+    /// `attemptOverlaySpaceRemoval`: drops `space` from the factory again once no block lives in
+    /// it. A space that is not an overlay, or still holds a block, is left alone.
+    fn attempt_overlay_space_removal(&self, space: &Arc<crate::program::model::address::AddressSpace>) {
+        if !space.is_overlay_space() || self.blocks.iter().any(|b| b.read().unwrap().get_start().space() == space) {
+            return;
+        }
+        let factory = self.addr_map.read().unwrap_or_else(|p| p.into_inner()).get_program_address_factory();
+        factory.remove_overlay_space(space.name());
+    }
+
+    /// The `if (overlay && !start.getAddressSpace().isOverlaySpace()) { start =
+    /// createOverlaySpace(...) } else { checkRange(...) }` prelude every block-creating method
+    /// shares: the address the block is to start at, and whether a new overlay space had to be
+    /// created for it.
+    fn prepare_block_start(
+        &self,
+        overlay: bool,
+        name: &str,
+        start: &Address,
+        length: i64,
+    ) -> Result<(Address, bool), MemoryMapError> {
+        if overlay && !start.space().is_overlay_space() {
+            Ok((self.create_overlay_space(name, start, length)?, true))
+        } else {
+            self.check_range(start, length)?;
+            Ok((start.clone(), false))
+        }
+    }
+
+    /// Takes back the overlay space [`prepare_block_start`](Self::prepare_block_start) created
+    /// when the block it was for could not be made.
+    fn undo_block_start<T>(
+        &self,
+        created_overlay: bool,
+        start: &Address,
+        result: Result<T, MemoryMapError>,
+    ) -> Result<T, MemoryMapError> {
+        if result.is_err() && created_overlay {
+            self.attempt_overlay_space_removal(start.space());
+        }
+        result
     }
 
     /// Creates an initialized block whose every byte is `initial_value`. Mirrors
@@ -567,10 +638,10 @@ impl MemoryMapDB {
     ) -> Result<Arc<RwLock<dyn MemoryBlock>>, MemoryMapError> {
         Self::check_block_name(name)?;
         self.check_block_size(length)?;
-        Self::reject_overlay(overlay, start)?;
-        self.check_range(start, length)?;
+        let (start, created_overlay) = self.prepare_block_start(overlay, name, start, length)?;
+        let start = &start;
 
-        let new_block = match (is, monitor) {
+        let created = match (is, monitor) {
             (Some(is), Some(monitor)) => {
                 let mut monitored = MonitoredInputStream::new(is, monitor);
                 self.adapter.write().unwrap().create_initialized_block_from_stream(
@@ -588,7 +659,8 @@ impl MemoryMapDB {
                 length,
                 READ,
             ),
-        }?;
+        };
+        let new_block = self.undo_block_start(created_overlay, start, created.map_err(Into::into))?;
         self.block_added(&new_block);
         Ok(new_block)
     }
@@ -608,17 +680,17 @@ impl MemoryMapDB {
         Self::check_block_name(name)?;
         self.check_block_size(length)?;
         Self::check_file_bytes_range(file_bytes.as_ref(), offset, length)?;
-        Self::reject_overlay(overlay, start)?;
-        self.check_range(start, length)?;
+        let (start, created_overlay) = self.prepare_block_start(overlay, name, start, length)?;
 
-        let new_block = self.adapter.write().unwrap().create_file_bytes_block(
+        let created = self.adapter.write().unwrap().create_file_bytes_block(
             name,
             start.clone(),
             length,
             file_bytes,
             offset,
             READ,
-        )?;
+        );
+        let new_block = self.undo_block_start(created_overlay, &start, created.map_err(Into::into))?;
         self.block_added(&new_block);
         Ok(new_block)
     }
@@ -659,10 +731,8 @@ impl MemoryMapDB {
     ) -> Result<Arc<RwLock<dyn MemoryBlock>>, MemoryMapError> {
         Self::check_block_name(name)?;
         self.check_block_size(size)?;
-        Self::reject_overlay(overlay, start)?;
-        self.check_range(start, size)?;
-
-        let new_block = self.adapter.write().unwrap().create_block(
+        let (start, created_overlay) = self.prepare_block_start(overlay, name, start, size)?;
+        let created = self.adapter.write().unwrap().create_block(
             MemoryBlockType::Default,
             name,
             start.clone(),
@@ -671,7 +741,8 @@ impl MemoryMapDB {
             false,
             READ,
             0,
-        )?;
+        );
+        let new_block = self.undo_block_start(created_overlay, &start, created.map_err(Into::into))?;
         self.block_added(&new_block);
         Ok(new_block)
     }
@@ -720,9 +791,8 @@ impl MemoryMapDB {
         self.check_block_size(length)?;
         // just to check if length fits in address space
         mapped_address.add_no_wrap((length - 1) / 8)?;
-        Self::reject_overlay(overlay, start)?;
-        self.check_range(start, length)?;
-        let new_block = self.adapter.write().unwrap().create_block(
+        let (start, created_overlay) = self.prepare_block_start(overlay, name, start, length)?;
+        let created = self.adapter.write().unwrap().create_block(
             MemoryBlockType::BitMapped,
             name,
             start.clone(),
@@ -731,7 +801,8 @@ impl MemoryMapDB {
             false,
             READ,
             0,
-        )?;
+        );
+        let new_block = self.undo_block_start(created_overlay, &start, created.map_err(Into::into))?;
         self.block_added(&new_block);
         Ok(new_block)
     }
@@ -766,9 +837,8 @@ impl MemoryMapDB {
             ByteMappingSchemeError::AddressOverflow(e) => MemoryMapError::AddressOverflow(e),
             other => MemoryMapError::IllegalArgument(other.to_string()),
         })?;
-        Self::reject_overlay(overlay, start)?;
-        self.check_range(start, length)?;
-        let new_block = self.adapter.write().unwrap().create_block(
+        let (start, created_overlay) = self.prepare_block_start(overlay, name, start, length)?;
+        let created = self.adapter.write().unwrap().create_block(
             MemoryBlockType::ByteMapped,
             name,
             start.clone(),
@@ -777,7 +847,8 @@ impl MemoryMapDB {
             false,
             READ,
             mapping_scheme,
-        )?;
+        );
+        let new_block = self.undo_block_start(created_overlay, &start, created.map_err(Into::into))?;
         self.block_added(&new_block);
         Ok(new_block)
     }
@@ -1218,6 +1289,130 @@ mod tests {
         fn clear_cancelled(&self) {}
     }
 
+    /// The program address factory of `map`.
+    fn factory_of(map: &Arc<RwLock<MemoryMapDB>>) -> Arc<crate::program::database::ProgramAddressFactoryDB> {
+        map.read().unwrap().addr_map.read().unwrap().get_program_address_factory()
+    }
+
+    #[test]
+    fn an_overlay_block_creates_an_overlay_space_named_after_the_block() {
+        let map = new_map(false);
+        let mut src: &[u8] = &[1, 2, 3, 4, 5, 6];
+        let block = map
+            .write()
+            .unwrap()
+            .create_initialized_block(".strtab", &addr(0x20), Some(&mut src), 6, None, true)
+            .unwrap();
+        let (start, end) = {
+            let b = block.read().unwrap();
+            assert!(b.is_overlay());
+            (b.get_start(), b.get_end())
+        };
+        let space = start.space().clone();
+        assert!(space.is_overlay_space());
+        assert_eq!(space.name(), ".strtab");
+        assert_eq!(space.overlayed_space(), Some(&ram()));
+        assert_eq!((start.offset(), end.offset()), (0x20, 0x25));
+        assert_eq!(start.format(true, 8), ".strtab::00000020");
+        // the factory knows the space, by name and by id (what the address map decodes keys with)
+        let factory = factory_of(&map);
+        assert_eq!(factory.get_address_space_by_name(".strtab"), Some(space.clone()));
+        assert_eq!(factory.get_address_space_by_id(space.space_id()), Some(space.clone()));
+        // the bytes read back through the overlay address, and the base space is untouched
+        let m = map.read().unwrap();
+        let mut buf = [0u8; 6];
+        assert_eq!(m.get_bytes(&start, &mut buf), 6);
+        assert_eq!(buf, [1, 2, 3, 4, 5, 6]);
+        assert!(m.contains(&start));
+        assert!(!m.contains(&addr(0x20)), "the block does not occupy the base space");
+        assert_eq!(m.get_block(&space.address(0x23)).map(|b| b.read().unwrap().get_name().to_string()).as_deref(), Some(".strtab"));
+    }
+
+    #[test]
+    fn overlay_blocks_never_conflict_with_the_base_space_or_each_other() {
+        let map = new_map(false);
+        let factory = factory_of(&map);
+        let mut m = map.write().unwrap();
+        m.create_uninitialized_block(".text", &addr(0x1000), 0x100, false).unwrap();
+        // the very same offsets, as an overlay: no conflict
+        let ov = m.create_uninitialized_block(".text", &addr(0x1000), 0x100, true).unwrap();
+        let ov_start = ov.read().unwrap().get_start();
+        assert_eq!(ov_start.space().name(), ".text", "a block's overlay may share its name with the block");
+        assert_eq!(ov_start.offset(), 0x1000);
+        assert_eq!(m.get_blocks().len(), 2);
+        // a block requested in an existing overlay space is an ordinary block there, and
+        // conflicts with what the overlay already holds
+        let in_overlay = m.create_uninitialized_block("more", &ov_start, 0x10, true);
+        assert!(matches!(in_overlay, Err(MemoryMapError::Conflict(_))), "conflict expected");
+        let beside = m.create_uninitialized_block("beside", &ov_start.add(0x100).unwrap(), 0x10, true).unwrap();
+        assert_eq!(beside.read().unwrap().get_start().space(), ov_start.space(), "no second space is made");
+        assert_eq!(factory.get_overlay_spaces().len(), 1);
+    }
+
+    #[test]
+    fn overlay_space_names_are_fixed_up_and_made_unique() {
+        let map = new_map(false);
+        let factory = factory_of(&map);
+        let mut m = map.write().unwrap();
+        let mut start = |name: &str, at: i64| {
+            let b = m.create_uninitialized_block(name, &addr(at), 1, true).unwrap();
+            let name = b.read().unwrap().get_start().space().name().to_string();
+            name
+        };
+        assert_eq!(start("a b:c", 0), "a_b_c", "whitespace and colons become underscores");
+        assert_eq!(start(".dup", 0), ".dup");
+        assert_eq!(start(".dup", 0), ".dup.1");
+        assert_eq!(start(".dup", 0), ".dup.2");
+        // a name the language's own spaces use is taken too
+        assert_eq!(start("ram", 0), "ram.1");
+        let keys: Vec<_> = factory.get_overlay_spaces().iter().map(|s| s.ordered_key().unwrap().to_string()).collect();
+        assert_eq!(keys, vec!["a_b_c", ".dup", ".dup.1", ".dup.2", "ram.1"]);
+    }
+
+    #[test]
+    fn overlay_blocks_of_every_kind_and_their_overflow_check() {
+        let map = new_map(false);
+        let factory = factory_of(&map);
+        let mut m = map.write().unwrap();
+        let mut src: &[u8] = &[7; 4];
+        let init = m.create_initialized_block("init", &addr(0x10), Some(&mut src), 4, None, true).unwrap();
+        assert!(init.read().unwrap().is_overlay() && init.read().unwrap().is_initialized());
+        let uninit = m.create_uninitialized_block("uninit", &addr(0x10), 4, true).unwrap();
+        assert!(uninit.read().unwrap().is_overlay() && !uninit.read().unwrap().is_initialized());
+        let filled = m.create_initialized_block_filled("filled", &addr(0x10), 4, 0xaa, None, true).unwrap();
+        let filled_start = filled.read().unwrap().get_start();
+        assert_eq!(m.get_byte(&filled_start).unwrap(), 0xaa);
+        let mapped = m.create_byte_mapped_block("mapped", &addr(0x10), &addr(0x10), 4, None, true).unwrap();
+        assert!(mapped.read().unwrap().is_overlay());
+        let bits = m.create_bit_mapped_block("bits", &addr(0x10), &addr(0x10), 8, true).unwrap();
+        assert!(bits.read().unwrap().is_overlay());
+        // runs off the end of the 32-bit space: refused before any space is created
+        let before = factory.get_overlay_spaces().len();
+        assert!(matches!(
+            m.create_uninitialized_block("big", &addr(0xffff_fff0), 0x20, true),
+            Err(MemoryMapError::AddressOverflow(_))
+        ));
+        assert_eq!(factory.get_overlay_spaces().len(), before);
+    }
+
+    #[test]
+    fn a_failed_overlay_block_gives_its_new_space_back() {
+        struct Failing;
+        impl io::Read for Failing {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("disk on fire"))
+            }
+        }
+        let map = new_map(false);
+        let mut m = map.write().unwrap();
+        let result = m.create_initialized_block("broken", &addr(0), Some(&mut Failing), 16, None, true);
+        assert!(result.is_err());
+        assert!(m.get_blocks().is_empty());
+        drop(m);
+        assert!(factory_of(&map).get_overlay_spaces().is_empty(), "the overlay made for the block is removed");
+        assert!(factory_of(&map).get_address_space_by_name("broken").is_none());
+    }
+
     #[test]
     fn initialized_block_from_stream_reads_back_through_memory_and_mem_buffer() {
         let map = new_map(false);
@@ -1358,10 +1553,6 @@ mod tests {
 
         assert!(matches!(
             m.create_uninitialized_block("huge", &addr(0), MAX_BLOCK_SIZE + 1, false),
-            Err(MemoryMapError::IllegalState(_))
-        ));
-        assert!(matches!(
-            m.create_uninitialized_block("ov", &addr(0x1000), 1, true),
             Err(MemoryMapError::IllegalState(_))
         ));
         assert!(m.get_blocks().is_empty());

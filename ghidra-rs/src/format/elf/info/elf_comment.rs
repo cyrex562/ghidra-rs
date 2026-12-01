@@ -104,14 +104,27 @@ impl ElfInfoItem for ElfComment {
                     )?;
                 }
 
-                let utils = Utils;
-                utils.create_data(
-                    program,
-                    &current_address,
-                    Box::new(FallbackStringUtf8DataType),
-                    str_len,
-                    ClearDataMode::ClearAllUndefinedConflictData,
-                )?;
+                if let Some(db) = program.as_program_db() {
+                    // `DataUtilities.createData(program, address, StringUTF8DataType.dataType,
+                    // strLen, false, CLEAR_ALL_UNDEFINED_CONFLICT_DATA)` on the real listing
+                    db.create_data_clearing_undefined_with_length(
+                        &current_address,
+                        std::sync::Arc::new(
+                            crate::program::model::data::string_utf8_data_type::StringUTF8DataType::new(None),
+                        ),
+                        str_len,
+                    )
+                    .map_err(|e| Box::<dyn std::error::Error>::from(e.message().to_string()))?;
+                } else {
+                    let utils = Utils;
+                    utils.create_data(
+                        program,
+                        &current_address,
+                        Box::new(FallbackStringUtf8DataType),
+                        str_len,
+                        ClearDataMode::ClearAllUndefinedConflictData,
+                    )?;
+                }
 
                 Ok(())
             })();

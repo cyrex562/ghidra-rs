@@ -37,12 +37,23 @@ fn rwx(r: bool, w: bool, x: bool) -> &'static str {
     }
 }
 
+/// The program's blocks in ordinary (non-overlay) address spaces.
 fn blocks(program: &dyn Program) -> Vec<B> {
+    blocks_where(program, false)
+}
+
+/// The program's blocks in overlay spaces (the OTHER-space blocks of non-loaded data).
+fn overlay_blocks(program: &dyn Program) -> Vec<B> {
+    blocks_where(program, true)
+}
+
+fn blocks_where(program: &dyn Program, overlay: bool) -> Vec<B> {
     program
         .get_memory()
         .unwrap()
         .get_block_handles()
         .iter()
+        .filter(|b| b.read().unwrap().is_overlay() == overlay)
         .map(|b| {
             let b = b.read().unwrap();
             B {
@@ -127,10 +138,38 @@ fn elf64_x86_64_sections_become_blocks() {
     assert!(memory.get_byte(&ram.address(0x403020)).is_err(), ".bss is uninitialized");
     let source = memory.get_block_handle(&ram.address(0x401000)).unwrap();
     assert_eq!(source.read().unwrap().get_source_name(), Some(BLOCK_SOURCE_NAME));
-    // the non-allocated sections would be OTHER overlays in Java; overlays are not ported
-    let text = log.to_string();
-    assert!(text.contains("Failed to create '.comment' memory block"), "{text}");
+    // the non-allocated sections, the file header and the headers that no segment loads are
+    // blocks of their own in OTHER-space overlays: no permissions, one overlay space each
+    let overlays: Vec<(String, u64, &str, bool)> =
+        overlay_blocks(program.as_ref()).into_iter().map(|b| (b.name, b.size, b.rwx, b.init)).collect();
+    let names: Vec<&str> = overlays.iter().map(|o| o.0.as_str()).collect();
+    for expected in [".comment", ".shstrtab", "_elfHeader", "_elfProgramHeaders", "_elfSectionHeaders"] {
+        assert!(names.contains(&expected), "{expected} in {names:?}\n{log}");
+    }
+    assert!(overlays.iter().all(|o| o.2 == "---" && o.3), "{overlays:?}");
+    let comment = overlay_blocks(program.as_ref()).into_iter().find(|b| b.name == ".comment").unwrap();
+    assert_eq!((comment.start, comment.size), (0, 10));
+    assert_eq!(comment.comment, "SHT_PROGBITS [not-loaded]");
+    let other = ghidra_rs_other_space();
+    let comment_block = program.get_memory().unwrap().get_block_by_name(".comment").unwrap();
+    let comment_start = comment_block.get_start();
+    assert!(comment_start.space().is_overlay_space());
+    assert_eq!(comment_start.space().overlayed_space(), Some(&other));
+    assert_eq!(comment_start.format(true, 8), ".comment::00000000");
+    // the block's bytes are the section's bytes, read through the overlay address
+    let mut bytes = [0u8; 10];
+    assert_eq!(program.get_memory().unwrap().get_bytes(&comment_start, &mut bytes), 10);
+    assert_eq!(&bytes, b"GCC: test\0");
+    // the `.comment` strings are marked up there, as `ElfComment` does for a loaded section
+    let rows = crate::app::plugin::core::analysis::parity::data_from_program(program.as_program_db().unwrap());
+    let comment_row = rows.iter().find(|r| r.address == ".comment::00000000").expect("ElfComment markup");
+    assert_eq!((comment_row.length, comment_row.data_type.as_str()), (10, "string-utf8"));
     assert!(program.get_memory().unwrap().has_file_bytes());
+}
+
+/// `AddressSpace.OTHER_SPACE`.
+fn ghidra_rs_other_space() -> Arc<AddressSpace> {
+    Arc::clone(AddressSpace::other_space())
 }
 
 #[test]

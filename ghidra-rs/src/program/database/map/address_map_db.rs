@@ -1,4 +1,5 @@
 use crate::framework::db::{DBHandle, FieldType, Schema, Table};
+use crate::program::database::program_address_factory_db::ProgramAddressFactoryDB;
 use crate::program::model::address::{Address, AddressFactory};
 use std::io;
 use std::sync::{Arc, RwLock};
@@ -7,7 +8,8 @@ pub const ADDR_MAP_TABLE_NAME: &str = "Address Map";
 
 pub struct AddressMapDB {
     db_handle: Arc<RwLock<DBHandle>>,
-    addr_factory: Arc<dyn AddressFactory>,
+    /// The language's address factory plus the program's overlay spaces.
+    addr_factory: Arc<ProgramAddressFactoryDB>,
     table: Arc<RwLock<Table>>,
 }
 
@@ -35,7 +37,7 @@ impl AddressMapDB {
 
         Ok(Self {
             db_handle,
-            addr_factory,
+            addr_factory: Arc::new(ProgramAddressFactoryDB::new(addr_factory)),
             table,
         })
     }
@@ -43,6 +45,12 @@ impl AddressMapDB {
     /// The address factory this map resolves address spaces against. Mirrors
     /// `AddressMapDB.getAddressFactory()`.
     pub fn get_address_factory(&self) -> Arc<dyn AddressFactory> {
+        Arc::clone(&self.addr_factory) as Arc<dyn AddressFactory>
+    }
+
+    /// The program's address factory with its overlay-space bookkeeping (Java's
+    /// `ProgramAddressFactory`, which `AddressMapDB.getAddressFactory()` returns).
+    pub fn get_program_address_factory(&self) -> Arc<ProgramAddressFactoryDB> {
         Arc::clone(&self.addr_factory)
     }
 

@@ -90,6 +90,19 @@ pub struct AddressSpace {
     signed: bool,
     _min_offset: i64,
     _max_offset: i64,
+    /// `Some` for an overlay space (Java's `OverlayAddressSpace`): the overlayed base space and
+    /// the ordered key. An overlay is a space of its own with the base's size, unit size and
+    /// type; it differs from an ordinary space only here.
+    overlay: Option<OverlayInfo>,
+}
+
+/// What makes an [`AddressSpace`] an overlay (Java's `OverlayAddressSpace` fields).
+#[derive(Clone, Debug)]
+struct OverlayInfo {
+    /// `getOverlayedSpace()`: the (non-overlay) space this one overlays.
+    base: Arc<AddressSpace>,
+    /// `getOrderedKey()`: unique ordered key, the overlay's identity for `equals`/`compareTo`.
+    ordered_key: String,
 }
 
 impl AddressSpace {
@@ -99,6 +112,32 @@ impl AddressSpace {
         unit_size: i32,
         space_type: AddressSpaceType,
         unique: i32,
+    ) -> Arc<Self> {
+        Self::build(name, size, unit_size, space_type, unique, None)
+    }
+
+    /// Creates an overlay of `base` (Java's `OverlayAddressSpace(baseSpace, unique,
+    /// orderedKey)`): a space named `name` with `base`'s size, unit size and type whose
+    /// addresses print as `name::offset`. `unique` must differ from every other space of the
+    /// factory the overlay joins, as it makes up the overlay's space id.
+    pub fn new_overlay(
+        name: &str,
+        base: Arc<AddressSpace>,
+        unique: i32,
+        ordered_key: impl Into<String>,
+    ) -> Arc<Self> {
+        let (size, unit_size, space_type) = (base.size, base.unit_size, base.space_type);
+        let info = OverlayInfo { base, ordered_key: ordered_key.into() };
+        Self::build(name, size, unit_size, space_type, unique, Some(info))
+    }
+
+    fn build(
+        name: &str,
+        size: i32,
+        unit_size: i32,
+        space_type: AddressSpaceType,
+        unique: i32,
+        overlay: Option<OverlayInfo>,
     ) -> Arc<Self> {
         let signed =
             space_type == AddressSpaceType::Constant || space_type == AddressSpaceType::Stack;
@@ -145,7 +184,38 @@ impl AddressSpace {
             signed,
             _min_offset: min_offset,
             _max_offset: max_offset,
+            overlay,
         })
+    }
+
+    /// `AddressSpace.isValidName`: a space name is non-empty and holds no colon, whitespace or
+    /// control character.
+    pub fn is_valid_name(name: &str) -> bool {
+        !name.is_empty() && name.chars().all(|c| c != ':' && c > ' ')
+    }
+
+    /// `AddressSpace.isOverlaySpace()`.
+    pub fn is_overlay_space(&self) -> bool {
+        self.overlay.is_some()
+    }
+
+    /// `OverlayAddressSpace.getOverlayedSpace()`: the space this overlay overlays, `None` for an
+    /// ordinary space.
+    pub fn overlayed_space(&self) -> Option<&Arc<AddressSpace>> {
+        self.overlay.as_ref().map(|o| &o.base)
+    }
+
+    /// `AddressSpace.getPhysicalSpace()`: the non-overlay space underlying this one.
+    pub fn physical_space(self: &Arc<Self>) -> Arc<AddressSpace> {
+        match &self.overlay {
+            Some(o) => o.base.physical_space(),
+            None => self.clone(),
+        }
+    }
+
+    /// `OverlayAddressSpace.getOrderedKey()`: `None` for an ordinary space.
+    pub fn ordered_key(&self) -> Option<&str> {
+        self.overlay.as_ref().map(|o| o.ordered_key.as_str())
     }
 
     /// `AddressSpace.OTHER_SPACE`: the shared space for non-loaded data (file headers,
@@ -245,7 +315,15 @@ impl AddressSpace {
         addr_string: &str,
         case_sensitive: bool,
     ) -> Result<Option<Address>, AddressFormatException> {
-        let text = addr_string.trim();
+        // `OverlayAddressSpace.getAddress(String, boolean)`: an overlay's text form is
+        // `name::offset`
+        let overlay_text;
+        let text = if self.is_overlay_space() {
+            overlay_text = addr_string.replace("::", ":");
+            overlay_text.trim()
+        } else {
+            addr_string.trim()
+        };
         if text.is_empty() {
             return Err(AddressFormatException::new("Address string is empty"));
         }
@@ -482,7 +560,18 @@ impl AddressSpace {
 
 impl PartialEq for AddressSpace {
     fn eq(&self, other: &Self) -> bool {
-        self.space_id == other.space_id && self.name == other.name
+        match (&self.overlay, &other.overlay) {
+            // `OverlayAddressSpace.equals`: the ordered key, type, size and overlayed space
+            // (not the name or the unique index)
+            (Some(a), Some(b)) => {
+                a.ordered_key == b.ordered_key
+                    && self.space_type == other.space_type
+                    && self.size == other.size
+                    && a.base == b.base
+            }
+            (None, None) => self.space_id == other.space_id && self.name == other.name,
+            _ => false,
+        }
     }
 }
 
@@ -490,8 +579,15 @@ impl Eq for AddressSpace {}
 
 impl std::hash::Hash for AddressSpace {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        // equal spaces have equal ids, so the id alone is a valid (and much cheaper) hash
-        self.space_id.hash(state);
+        match &self.overlay {
+            // equal overlays have equal keys and bases (`OverlayAddressSpace.computeHashCode`)
+            Some(o) => {
+                o.ordered_key.hash(state);
+                o.base.hash(state);
+            }
+            // equal spaces have equal ids, so the id alone is a valid (and much cheaper) hash
+            None => self.space_id.hash(state),
+        }
     }
 }
 
@@ -502,10 +598,22 @@ impl PartialOrd for AddressSpace {
 }
 
 impl Ord for AddressSpace {
+    /// `AbstractAddressSpace.compareTo`: every overlay sorts after every ordinary space, and
+    /// two overlays by overlayed space, type, then ordered key (`compareOverlay`).
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.space_id
-            .cmp(&other.space_id)
-            .then(self.name.cmp(&other.name))
+        match (&self.overlay, &other.overlay) {
+            (Some(a), Some(b)) => a
+                .base
+                .cmp(&b.base)
+                .then((self.space_type as i32).cmp(&(other.space_type as i32)))
+                .then_with(|| a.ordered_key.cmp(&b.ordered_key)),
+            (Some(_), None) => std::cmp::Ordering::Greater,
+            (None, Some(_)) => std::cmp::Ordering::Less,
+            (None, None) => self
+                .space_id
+                .cmp(&other.space_id)
+                .then(self.name.cmp(&other.name)),
+        }
     }
 }
 
@@ -600,6 +708,16 @@ impl Address {
         self.space() == other.space()
     }
 
+    /// `Address.getPhysicalAddress()`: the address with this offset in the non-overlay space
+    /// underneath this address's space (itself for an ordinary space).
+    pub fn get_physical_address(&self) -> Address {
+        if self.space.is_overlay_space() {
+            Address { space: self.space.physical_space(), offset: self.offset }
+        } else {
+            self.clone()
+        }
+    }
+
     pub fn is_memory_address(&self) -> bool {
         self.space.is_memory_space()
     }
@@ -656,6 +774,10 @@ impl Address {
         } else if show_address_space {
             result.push_str(self.space.name());
             result.push(':');
+            if self.space.is_overlay_space() {
+                // `OverlayAddressSpace.toString()` is `name + OV_SEPARATER`
+                result.push(':');
+            }
         }
 
         let unit_size = if stack { 1 } else { self.space.unit_size() };
@@ -697,7 +819,8 @@ impl fmt::Display for Address {
         if self.is_special_address() {
             return f.write_str(self.space.name());
         }
-        write!(f, "{}:0x{:x}", self.space.name(), self.offset)
+        let separator = if self.space.is_overlay_space() { "::" } else { ":" };
+        write!(f, "{}{}0x{:x}", self.space.name(), separator, self.offset)
     }
 }
 
