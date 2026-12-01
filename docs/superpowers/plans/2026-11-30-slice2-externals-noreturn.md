@@ -138,3 +138,19 @@ Remaining gaps and what they need:
 - **Debt**: `ProgramDB::shared_handle()`; analyzers can't reach the AutoAnalysisManager (one-time
   follow-ups run inline); ELF extensions dispatched ad hoc (S1 in flight); `read_only_database.rs`
   is a read-only reader of Ghidra's DB format, not a port of the DB classes (6 DB rows back to TODO).
+
+## Final (2026-12-01 07:00 EST, main after Q1 merge)
+
+Also merged after the ~06:00 outcome: **S1** (ElfExtension registry), **R2** (GCC exception-handler
+parsing/markup — `.eh_frame` data gap closed), **Q1** (DWARF analyzer + function/type import). Now:
+- x86-64 ELF `-g` builds: functions and calls exact; signatures/frames exact but the decompiler-only
+  `__stdcall` (pinned). ARM `-O2`: exact. ARM `-O0`: 47 name diffs (was 399), jump-table bodies.
+- Defined data (x86-64 ELF): only the OTHER-space overlay rows remain (overlay blocks unsupported).
+- Full suite: 35,943 lib + 220 ui-model + 10 doctests green.
+
+Review items: R2 guards FDE function creation (existing instruction, not `.plt*`) where Java calls
+`CreateFunctionCmd` unconditionally — matches the goldens but unexplained. Q1: the DWARF program
+and its container hold each other in `Arc`s, so an indexed program leaks. N2 branch not merged.
+Next slice candidates: overlay memory blocks; analyzer↔manager scheduling (remove
+`ProgramDB::shared_handle`, inline one-time follow-ups); a shareable `SleighParserContext` (perf);
+true Thumb fixture (musl static); the decompiler (switch recovery, parameter/convention ID).
