@@ -26,6 +26,7 @@ pub mod pdb;
 pub mod pseudo_code_unit;
 pub mod pseudo_data;
 pub mod pseudo_disassembler;
+pub mod pseudo_disassembler_context;
 pub mod pseudo_flow_processor;
 pub mod pseudo_instruction;
 pub mod query;

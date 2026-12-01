@@ -11,10 +11,11 @@ use crate::program::disassemble::disassembler::DisassembledInstruction;
 ///
 /// Port of `ghidra.app.util.PseudoFlowProcessor`.
 pub trait PseudoFlowProcessor {
-    /// Process this instruction; return false if instr terminates.
+    /// Process this instruction; return false if instr terminates. `None` is Java's `null`
+    /// instruction, which the pseudo disassembler passes when it hits a bad instruction.
     ///
     /// Port of `PseudoFlowProcessor.process(PseudoInstruction)`.
-    fn process(&mut self, instr: &DisassembledInstruction) -> bool;
+    fn process(&mut self, instr: Option<&DisassembledInstruction>) -> bool;
 
     /// Return true if the flows should be followed from this instruction.
     ///
@@ -52,7 +53,7 @@ mod tests {
     }
 
     impl PseudoFlowProcessor for StopAtThirdProcessor {
-        fn process(&mut self, _instr: &DisassembledInstruction) -> bool {
+        fn process(&mut self, _instr: Option<&DisassembledInstruction>) -> bool {
             self.calls += 1;
             self.calls < 3
         }
@@ -68,9 +69,9 @@ mod tests {
         let dyn_processor: &mut dyn PseudoFlowProcessor = &mut processor;
         let instr = instruction();
 
-        assert!(dyn_processor.process(&instr));
-        assert!(dyn_processor.process(&instr));
-        assert!(!dyn_processor.process(&instr));
+        assert!(dyn_processor.process(Some(&instr)));
+        assert!(dyn_processor.process(Some(&instr)));
+        assert!(!dyn_processor.process(Some(&instr)));
     }
 
     #[test]
