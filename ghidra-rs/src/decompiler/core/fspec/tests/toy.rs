@@ -11,7 +11,9 @@
 //! is passed by pointer; a return value of 9 bytes or more comes back through a hidden pointer.
 
 use crate::decompiler::core::address::{Address, VarnodeData};
-use crate::decompiler::core::arch::{Architecture, DecompilerProgram, InstrPcode, InstrPcodeError};
+use crate::decompiler::core::arch::{
+    Architecture, DecompilerProgram, InstrPcode, InstrPcodeError, MappedSymbol, NamespaceNode, ProgramFunction, SymbolQuery,
+};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::fspec::*;
 use crate::decompiler::core::global_context::TrackedSet;
@@ -137,6 +139,31 @@ impl DecompilerProgram for Toy {
     }
 
     fn user_op_name(&self, _index: i32) -> Option<String> {
+        None
+    }
+
+    // the toy machine has no symbols at all
+    fn mapped_symbols(&self, _addr: &Address) -> CoreResult<Option<SymbolQuery>> {
+        Ok(None)
+    }
+
+    fn external_ref(&self, _addr: &Address) -> CoreResult<Option<MappedSymbol>> {
+        Ok(None)
+    }
+
+    fn code_label(&self, _addr: &Address, _current_function: Option<&Address>) -> Option<String> {
+        None
+    }
+
+    fn namespace_path(&self, _id: u64) -> Option<Vec<NamespaceNode>> {
+        None
+    }
+
+    fn is_name_used(&self, _name: &str, _start_id: u64, _stop_id: u64) -> bool {
+        false
+    }
+
+    fn function_at(&self, _addr: &Address) -> Option<ProgramFunction> {
         None
     }
 }

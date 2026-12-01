@@ -81,7 +81,39 @@ comments: leave an unported Java method out and report it.
 - D8 merged (4af34489): `ProtoModel`/`ParamList`/`ParamEntry`, all of modelrules (so D9 is
   done), `ParamActive`; cspec prototypes decoded into `Architecture`.
 - D22 merged (4ba51695): `CircleRange` (all 117 testcirclerange cases), `ValueSetSolver`.
-- Running at close: D11b (`ScopeGhidra` + HighVariable).
+- D23 merged (8cb5a652): memstate, `Emulate`, `EmulatePcodeOp`, `EmulateFunction` + `LoadTable`
+  (from jumptable.cc), `EmulateSnippet`.
+- D11b merged (2f9961a1): `ScopeBacking::Program` (ScopeGhidra, explicit lazy-fill step,
+  holes, namespaces), six symbol queries on `DecompilerProgram` over ProgramDB, `HighBank`
+  (HighVariable core). Merge fix: the D8 test double got the six methods.
+
+## Final (16:35 EST)
+
+main = the D11b merge + fix, full suite green (36,899 lib, 229 + 2 + 8 ui-model, 10 doctests).
+
+| | functions | calls | data | frames |
+|---|---|---|---|---|
+| x86-64 ELF ×4 | exact | exact | **exact** (overlays) | exact but `_init` `__stdcall` |
+| Mach-O x86_64/arm64 ×4 (new) | exact but 1 switch | exact but 1 switch | **exact** but its table | — |
+| PE ×2 | switch bodies only | switch refs only | strings closed; switch tables, CodeView, 5 unexplained | decompiler-only |
+
+Decompiler: roadmap D1–D8 (D9 folded into D8), D11a/b, D22, D23 done (~35k lines of Rust,
+~700 tests). Critical path next: D10 (FuncProto/FuncCallSpecs) → D12 (ScopeLocal, varmap) →
+D13/D14 (Funcdata) → D15 (flow) → D16 (heritage) → D17/D18 (actions) → D19–D21 (rules) → D24
+(jumptable) → D25 (switch analyzer).
+
+For review:
+- D5 keeps a possible upstream C++ bug in `Cover::intersect(PcodeOpSet)` (setIndex not refreshed).
+- D11a tie order in `RangeMap` (newest first) may make `find_external_ref` miss an ExternRef that
+  shares an address with a function symbol (D11b flagged; C++ multiset order unverified).
+- D11b reported `Architecture::from_program` failing on the x86-64 gcc cspec on its pre-D8 base;
+  D8's cspec decoding (tested on that cspec) replaced the failing path — not re-verified through
+  D11b's ELF test, which still decodes spaces itself.
+- `PackedDecode::read_space` lacks the join-space code (pre-existing `TODO(port)` in
+  `program/model/pcode/packed.rs`): ARM_v45/AArch64-ilp32/golang cspec join `<pentry>`s won't decode.
+- M2 changed Mach-O section blocks to include alignment padding (Java's split quirk) — derived from
+  Java + goldens, not from a stock block dump.
+- ELF loader does not record relocations in the new `RelocationStore` (PE, a.out, Mach-O do).
 - Process notes: the disk filled twice (worktree `target/`s, ~15–25 GB each) — clear each
   worktree's target as soon as it merges; a full disk looks like a rustc crash
   (STATUS_STACK_BUFFER_OVERRUN). RAM: 4 concurrent agent builds + a suite is the limit.
