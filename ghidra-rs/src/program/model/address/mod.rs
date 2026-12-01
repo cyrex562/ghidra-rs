@@ -226,6 +226,15 @@ impl AddressSpace {
         OTHER_SPACE.get_or_init(|| AddressSpace::new("OTHER", 64, 1, AddressSpaceType::Other, 0))
     }
 
+    /// `AddressSpace.VARIABLE_SPACE`: the space holding all variables and parameters defined
+    /// within a namespace (`new GenericAddressSpace("VARIABLE", 32, TYPE_VARIABLE, 0)`). A
+    /// singleton, as the Java static is; the packed decoder returns it for the `join` special
+    /// space.
+    pub fn variable_space() -> &'static Arc<AddressSpace> {
+        static VARIABLE_SPACE: std::sync::OnceLock<Arc<AddressSpace>> = std::sync::OnceLock::new();
+        VARIABLE_SPACE.get_or_init(|| AddressSpace::new("VARIABLE", 32, 1, AddressSpaceType::Variable, 0))
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }

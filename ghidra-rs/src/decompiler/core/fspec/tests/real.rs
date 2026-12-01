@@ -369,6 +369,27 @@ fn arm_models() {
     assert_eq!(this.alias_parent(), arch.default_model());
 }
 
+/// `ARM_v45.cspec` writes the 5 to 8 byte return value as join storage
+/// (`<addr space="join" piece1="r1" piece2="r0"/>`), which the packed encoding carries as the
+/// special `join` space code: decoding it needs `PackedDecode.readSpace`'s join case.
+#[test]
+fn arm_v5_join_storage_decodes() {
+    let Some(program) = program_for("arm_v5_join_storage_decodes", "ARM:LE:32:v5", "default") else { return };
+    let decomp = ProgramDbDecompilerProgram::new(&program).unwrap();
+    let arch = Architecture::from_program(&decomp).unwrap();
+    let m = arch.model(arch.default_model().unwrap());
+    let output = m.output();
+    assert_eq!(output.entries().len(), 2);
+    assert!(!output.entries()[0].is_join());
+    let join = &output.entries()[1];
+    assert!(join.is_join());
+    assert_eq!((join.min_size(), join.size()), (5, 8));
+    let pieces = join.join_record().expect("a join entry has its record").pieces();
+    assert_eq!(pieces.len(), 2);
+    assert_eq!((pieces[0].offset, pieces[0].size), (reg(&decomp, "r1").offset, 4));
+    assert_eq!((pieces[1].offset, pieces[1].size), (reg(&decomp, "r0").offset, 4));
+}
+
 #[test]
 fn aarch64_and_arm_assignment() {
     with_model("ARM:LE:32:v8", "default", "__stdcall", |env| {

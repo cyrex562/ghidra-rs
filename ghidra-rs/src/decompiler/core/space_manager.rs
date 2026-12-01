@@ -1318,6 +1318,16 @@ impl AddrSpaceManager {
     /// must describe the same spaces: [`AddrSpaceManager::marshal_factory`] builds one.
     pub fn decode_space_ref(&self, decoder: &dyn Decoder) -> CoreResult<SpaceId> {
         let spc = decoder.read_space()?;
+        self.resolve_marshal_space(&spc)
+    }
+
+    /// The space of this manager a marshalled space refers to: by name, except that the model's
+    /// `VARIABLE_SPACE` (what the packed decoder returns for the special `join` code) stands
+    /// for the manager's join space.
+    fn resolve_marshal_space(&self, spc: &MarshalSpace) -> CoreResult<SpaceId> {
+        if spc.space_type() == MarshalSpaceType::Variable {
+            return self.join_space().ok_or_else(|| CoreError::low("Unknown address space: join"));
+        }
         self.space_by_name(spc.name())
             .ok_or_else(|| CoreError::low(format!("Unknown address space: {}", spc.name())))
     }
@@ -1329,8 +1339,7 @@ impl AddrSpaceManager {
         attrib: AttributeId,
     ) -> CoreResult<SpaceId> {
         let spc = decoder.read_space_with_id(attrib)?;
-        self.space_by_name(spc.name())
-            .ok_or_else(|| CoreError::low(format!("Unknown address space: {}", spc.name())))
+        self.resolve_marshal_space(&spc)
     }
 
     /// Recover the offset and size from the attributes of the open element that describes an

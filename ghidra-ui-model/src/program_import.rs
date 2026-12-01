@@ -899,6 +899,74 @@ mod tests {
         assert!(p.symbols.windows(2).all(|w| w[0].address <= w[1].address));
     }
 
+    /// The program's relocations as `(type, status, symbol-index value)` counts.
+    fn relocation_counts(p: &ImportedProgram) -> std::collections::BTreeMap<(i32, i32), usize> {
+        use ghidra_rs::program::model::reloc::RelocationTable;
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let store = db.get_relocation_store();
+        let store = store.read().unwrap();
+        let mut counts = std::collections::BTreeMap::new();
+        for r in store.relocation_iter() {
+            *counts.entry((r.type_(), r.status().value())).or_default() += 1;
+        }
+        counts
+    }
+
+    /// Every dynamic relocation of the x86-64 fixtures is recorded in the program's relocation
+    /// table, as `ElfProgramBuilder.processRelocationTableEntries` does: the entries per type are
+    /// those `readelf -r` lists (`.rela.dyn` + `.rela.plt`), all `APPLIED` (status value 5) --
+    /// the `RELATIVE` ones with their original 8 bytes kept, the symbol-named ones with their
+    /// symbol index and name.
+    #[test]
+    fn x86_64_dynamic_relocations_are_recorded_as_applied() {
+        use ghidra_rs::program::model::reloc::RelocationTable;
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            "x86_64_dynamic_relocations_are_recorded_as_applied",
+        ) else {
+            return;
+        };
+        // readelf -r: (R_X86_64_RELATIVE = 8, GLOB_DAT = 6, JUMP_SLOT = 7)
+        for (fixture, relative, glob_dat, jump_slot) in [("funcs-O0", 0, 2, 2), ("funcs-O0-pie", 3, 5, 2), ("funcs-O2", 0, 2, 2)] {
+            let p = import_elf(&funcs_fixture(fixture), &dist, AnalysisMode::None).unwrap();
+            let mut expected = std::collections::BTreeMap::new();
+            for (ty, n) in [(8, relative), (6, glob_dat), (7, jump_slot)] {
+                if n > 0 {
+                    expected.insert((ty, 5), n);
+                }
+            }
+            assert_eq!(relocation_counts(&p), expected, "{fixture}");
+        }
+        let p = import_elf(&funcs_fixture("funcs-O0-pie"), &dist, AnalysisMode::None).unwrap();
+        let db = p.live.as_ref().unwrap().program();
+        let store = db.get_relocation_store();
+        let store = store.read().unwrap();
+        for r in store.relocation_iter() {
+            assert_eq!(r.length(), 8, "{r:?}");
+            match r.type_() {
+                8 => assert_eq!((r.values(), r.symbol_name()), (&[0][..], Some("")), "{r:?}"),
+                _ => {
+                    assert_eq!(r.values().len(), 1);
+                    assert!(r.values()[0] > 0 && r.symbol_name().is_some_and(|n| !n.is_empty()), "{r:?}");
+                }
+            }
+        }
+    }
+
+    /// The AArch64 and Thumb fixtures' `.rela.plt`/`.rel.plt` jump slots are recorded as applied.
+    #[test]
+    fn arm_and_aarch64_jump_slots_are_recorded_as_applied() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            "arm_and_aarch64_jump_slots_are_recorded_as_applied",
+        ) else {
+            return;
+        };
+        // readelf -r: four JUMP_SLOT entries each (R_AARCH64_JUMP_SLOT = 1026, R_ARM_JUMP_SLOT = 22)
+        for (fixture, ty) in [("funcs-aarch64-O0", 1026), ("funcs-aarch64-O2", 1026), ("funcs-thumb-O0", 22), ("funcs-thumb-O2", 22)] {
+            let p = import_elf(&funcs_fixture(fixture), &dist, AnalysisMode::None).unwrap();
+            assert_eq!(relocation_counts(&p), std::collections::BTreeMap::from([((ty, 5), 4)]), "{fixture}");
+        }
+    }
+
     /// `funcs-O0` disassembled from its entry point (`readelf -h`: 0x401070): `_start`'s first
     /// instructions (`objdump -d`: endbr64; xor ebp,ebp; mov r9,rdx; pop rsi; ...) with the GOT call
     /// reading as Ghidra shows it.
