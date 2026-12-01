@@ -37,14 +37,10 @@
 //! Program) -> io::Result<T>` closure parameter on [`read_from_program_helper`] fills its role
 //! idiomatically.
 //!
-//! `toStructure`'s `StructureDataType` return type has no concrete production port yet in this
-//! crate (`Structure`/`Composite` are real traits, but the mutable *builder* class itself is still
-//! `TODO`); rather than adding a third/fourth sibling placeholder, this reuses the existing
-//! minimal placeholder at [`crate::sarif::seam_stubs::StructureDataType`] (built for
-//! `DataTypesSarifMgr`'s identical need: construct-then-`add()` a structure before the real
-//! builder exists). Its constructor drops the `DataTypeManager` parameter (never used for
-//! anything the crate can do yet), matching the same drop already established for
-//! `AndroidElfRelocationData`/`AndroidElfRelocationGroup`.
+//! `toStructure` returns the real [`StructureDataType`]; its `DataTypeManager` parameter is
+//! dropped (nothing here resolves into a manager yet). `markupProgram` lays the structure down
+//! through the [`Program::create_data`] seam (the program's listing store), since `ProgramDB`
+//! has no full `Listing` for `DataUtilities.createData` to work against.
 //!
 //! `createNoteStructure`'s field types are the real `DWordDataType` and `ArrayDataType` of
 //! `ByteDataType`, plus the real `StringDataType.dataType` singleton for the `name` field.
@@ -59,11 +55,12 @@ use crate::program::model::address::Address;
 use crate::program::model::data::array_data_type::ArrayDataType;
 use crate::program::model::data::byte_data_type::ByteDataType;
 use crate::program::model::data::category_path::CategoryPath;
-use crate::program::model::data::data_utilities::{ClearDataMode, DataUtilities};
+use crate::program::model::data::composite::Composite;
+use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::dword_data_type::DWordDataType;
 use crate::program::model::data::string_data_type::StringDataType;
 use crate::program::model::listing::{Program, PROGRAM_INFO};
-use crate::sarif::seam_stubs::StructureDataType;
+use crate::program::model::data::structure_data_type::StructureDataType;
 use crate::util::msg::Msg;
 use crate::util::seam_stubs::NumericUtilities;
 
@@ -72,16 +69,8 @@ const MAX_SANE_NAME_LEN: u32 = 1024;
 /// Port of `ElfNote.MAX_SANE_DESC_LEN`.
 const MAX_SANE_DESC_LEN: u32 = 1024 * 1024;
 
-/// Zero-sized marker used purely to call the defaulted trait methods of [`DataUtilities`],
-/// mirroring the identical marker in `elf_comment.rs`/`read_only_data_type_component.rs`.
-#[derive(Debug, Default, Clone, Copy)]
-struct Utils;
-impl DataUtilities for Utils {}
-
-/// Minimal stand-in for `StandardElfInfoProducer.ELF_CATEGORYPATH` (`new CategoryPath("/ELF")`).
-/// `StandardElfInfoProducer` itself is not yet ported; only this one constant value is needed
-/// here, so the whole class is not stubbed out for it.
-fn elf_category_path() -> CategoryPath {
+/// `StandardElfInfoProducer.ELF_CATEGORYPATH` (`new CategoryPath("/ELF")`).
+pub(crate) fn elf_category_path() -> CategoryPath {
     CategoryPath::parse("/ELF").expect("\"/ELF\" is a valid category path")
 }
 
@@ -104,42 +93,26 @@ pub(crate) fn create_note_structure(
     };
     let cp = cp.unwrap_or_else(elf_category_path);
 
-    let mut result = StructureDataType::new(cp, &name, 0);
-    result.add(
-        DWordDataType::data_type(),
-        4,
-        Some("namesz".to_string()),
-        Some("Length of name field".to_string()),
-    );
-    result.add(
-        DWordDataType::data_type(),
-        4,
-        Some("descsz".to_string()),
-        Some("Length of description field".to_string()),
-    );
-    result.add(
-        DWordDataType::data_type(),
-        4,
-        Some("type".to_string()),
-        Some("Vendor specific type".to_string()),
-    );
+    let mut result = StructureDataType::new_in_category(cp, name, 0);
+    let mut add = |dt: Box<dyn DataType>, length: i32, field: &str, comment: &str| {
+        Composite::add_with_length_and_name(&mut result, dt, length, Some(field.to_string()), Some(comment.to_string()))
+            .expect("a fixed-length note field fits a growing structure");
+    };
+    add(Box::new(DWordDataType::new(None)), 4, "namesz", "Length of name field");
+    add(Box::new(DWordDataType::new(None)), 4, "descsz", "Length of description field");
+    add(Box::new(DWordDataType::new(None)), 4, "type", "Vendor specific type");
     if note_name_len > 0 {
-        result.add(
-            StringDataType::data_type(),
-            note_name_len,
-            Some("name".to_string()),
-            Some("Vendor name".to_string()),
-        );
+        add(Box::new(StringDataType::new(None)), note_name_len, "name", "Vendor name");
     }
     if note_desc_len > 0 {
-        result.add(
-            Arc::new(
+        add(
+            Box::new(
                 ArrayDataType::with_element_length(Box::new(ByteDataType::new(None)), note_desc_len, 1)
                     .expect("byte is a fixed-length, non-factory element type"),
             ),
             note_desc_len,
-            Some("description".to_string()),
-            Some("Blob value".to_string()),
+            "description",
+            "Blob value",
         );
     }
     result
@@ -159,14 +132,7 @@ fn markup_elf_note(
     options.set_string(&program_info_key.replace('.', "_"), note_value_string);
 
     if let Some(dt) = structure {
-        let utils = Utils;
-        if let Err(e) = utils.create_data(
-            program,
-            address,
-            Box::new(dt),
-            -1,
-            ClearDataMode::ClearAllUndefinedConflictData,
-        ) {
+        if let Err(e) = program.create_data_clearing_undefined(address, Arc::new(dt)) {
             Msg::error("ElfNote", &format!("Failed to markup Elf Note at {address}: {e}"));
         }
     }
@@ -326,7 +292,7 @@ impl ElfNoteBase {
 }
 
 impl ElfInfoItem for ElfNoteBase {
-    fn markup_program(&self, program: &mut dyn Program, address: &Address) {
+    fn markup_program(&self, program: &dyn Program, address: &Address) {
         self.elf_note_markup_program(program, address);
     }
 }
@@ -372,7 +338,7 @@ pub trait ElfNote: ElfInfoItem {
     /// Port of `ElfNote.markupProgram(Program, Address)`. A concrete implementor's
     /// `ElfInfoItem::markup_program` should delegate to this (see the module docs for why it is
     /// not declared under that name directly).
-    fn elf_note_markup_program(&self, program: &mut dyn Program, address: &Address) {
+    fn elf_note_markup_program(&self, program: &dyn Program, address: &Address) {
         markup_elf_note(
             &self.get_program_info_key(),
             &self.get_note_value_string(),
@@ -380,6 +346,42 @@ pub trait ElfNote: ElfInfoItem {
             program,
             address,
         );
+    }
+}
+
+/// A program with no memory or listing, and options that record nothing: what the note readers'
+/// tests need.
+#[cfg(test)]
+pub(crate) mod test_support {
+    use crate::framework::model::domain_object::DomainObject;
+    use crate::framework::options::Options;
+    use crate::program::model::listing::Program;
+
+    struct DiscardingOptions;
+
+    impl Options for DiscardingOptions {
+        fn get_name(&self) -> String {
+            "test".to_string()
+        }
+        fn set_string(&mut self, _option_name: &str, _value: &str) {}
+    }
+
+    /// A [`Program`] that has nothing.
+    pub(crate) struct NoMemoryProgram;
+
+    impl DomainObject for NoMemoryProgram {
+        fn get_options(&self, _property_list_name: &str) -> Box<dyn Options> {
+            Box::new(DiscardingOptions)
+        }
+    }
+
+    impl Program for NoMemoryProgram {
+        fn get_name(&self) -> String {
+            "no-memory".to_string()
+        }
+        fn get_language_id(&self) -> String {
+            "none".to_string()
+        }
     }
 }
 
@@ -489,7 +491,7 @@ mod tests {
     struct OverridingNote(ElfNoteBase);
 
     impl ElfInfoItem for OverridingNote {
-        fn markup_program(&self, program: &mut dyn Program, address: &Address) {
+        fn markup_program(&self, program: &dyn Program, address: &Address) {
             self.elf_note_markup_program(program, address);
         }
     }

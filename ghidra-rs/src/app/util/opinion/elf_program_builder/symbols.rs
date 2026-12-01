@@ -110,7 +110,16 @@ impl ElfProgramBuilder<'_> {
 
         for elf_symbol_table in &symbol_tables {
             monitor.check_cancelled()?;
-            // markupSymbolTable needs a listing
+            let table_addr = match elf_symbol_table.get_table_section_header() {
+                Some(index) => self.find_load_address(&self.elf.get_sections()[index], 0),
+                None => self.find_load_address_at_offset(
+                    crate::format::elf::elf_file_section::ElfFileSection::get_file_offset(elf_symbol_table.as_ref()),
+                    crate::format::elf::elf_file_section::ElfFileSection::get_length(elf_symbol_table.as_ref()),
+                ),
+            };
+            if let Some(table_addr) = table_addr {
+                self.markup_symbol_table(&table_addr, elf_symbol_table);
+            }
             self.process_symbols(elf_symbol_table, &mut data_allocation_map, monitor)?;
         }
 
@@ -124,10 +133,28 @@ impl ElfProgramBuilder<'_> {
 
     /// Mirrors `allocateUndefinedSymbolData(HashMap)`.
     fn allocate_undefined_symbol_data(&self, data_allocation_map: &HashMap<Address, i32>) {
-        if !options_factory::apply_undefined_symbol_data(self.options) || data_allocation_map.is_empty() {
+        if !options_factory::apply_undefined_symbol_data(self.options) {
             return;
         }
-        self.phase2_unavailable("undefined symbol data");
+        let Some(memory) = self.program.get_memory() else { return };
+        let Some(db) = self.program.as_program_db() else {
+            if !data_allocation_map.is_empty() {
+                self.phase2_unavailable("undefined symbol data");
+            }
+            return;
+        };
+        // address order, so the data lands in the listing the same way on every load
+        let mut allocations: Vec<(&Address, i32)> = data_allocation_map.iter().map(|(a, s)| (a, *s)).collect();
+        allocations.sort();
+        for (addr, symbol_size) in allocations {
+            if memory.get_block(addr).is_none() {
+                continue;
+            }
+            // Create undefined data for each data/object symbol; conflicts caused by other
+            // markup are ignored
+            let undefined = crate::program::model::data::undefined::get_undefined_data_type(symbol_size);
+            let _ = db.create_data(addr, undefined);
+        }
     }
 
     /// Mirrors `processSymbols(ElfSymbol[], HashMap, TaskMonitor)`.
@@ -1159,27 +1186,24 @@ impl ElfProgramBuilder<'_> {
         // entryAddrOffset points to an array of entry addresses
         let entry_array_addr = self.get_default_address(entry_addr_offset);
         let is_32_bit = self.elf.is32_bit();
-        let has_relocation = self
-            .program
-            .get_relocation_table()
-            .is_some_and(|table| table.has_relocation(&entry_array_addr));
+        let has_relocation = self.relocated.borrow().contains(&entry_array_addr)
+            || self.program.get_relocation_table().is_some_and(|table| table.has_relocation(&entry_array_addr));
         // apply pointers if relocations applied to array entries or no scalar adjustment
         let use_pointer = has_relocation
             || (self.get_image_base_word_adjustment_offset() == 0 && self.elf.adjust_address_for_prelink(0) == 0);
         let data_type: Arc<dyn DataType> = if use_pointer {
-            match PointerDataType::new_with(None::<Arc<dyn DataType>>, self.program.get_default_pointer_size(), None) {
-                Ok(p) => Arc::new(p),
-                Err(e) => {
-                    self.log(&format!("Failed to apply pointer data type for {base_name} array: {e}"));
-                    return Ok(());
-                }
-            }
+            // `new PointerDataType(program.getDataTypeManager())`: unsized, so the listing sizes it
+            Arc::new(PointerDataType::new(None))
         } else if is_32_bit {
             Arc::new(DWordDataType::new(None))
         } else {
             Arc::new(QWordDataType::new(None))
         };
-        let element_length = i64::from(data_type.get_length());
+        let element_length = if use_pointer {
+            i64::from(self.program.get_default_pointer_size())
+        } else {
+            i64::from(data_type.get_length())
+        };
         let Ok(array_size) = dynamic_table.get_dynamic_value_of_type(size_type) else {
             return Ok(());
         };

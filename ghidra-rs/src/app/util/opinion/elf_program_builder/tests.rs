@@ -1011,7 +1011,8 @@ mod plt_got_markup {
         else {
             return;
         };
-        let data = program.data_summaries(&addr(&program, 0x404000), &addr(&program, 0x404fff));
+        // the GOT proper: the next data item, `completed.0` at 0x404020, is a one-byte variable
+        let data = program.data_summaries(&addr(&program, 0x404000), &addr(&program, 0x40401f));
         assert!(!data.is_empty());
         assert!(data.iter().all(|d| matches!(d.kind, CodeUnitKind::Data) && d.length == 8), "{data:?}");
         let slot_refs: Vec<u64> = data

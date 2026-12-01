@@ -22,12 +22,16 @@
 //!
 //! # Not yet ported
 //!
-//! ELF header/program header/section header/dynamic-table/interpreter markup, string tables,
-//! other machines' relocations and the relocation table, PLT markup, hash tables, GNU notes,
-//! read-only adjustments, info producers, `addProgramProperties` and `setExecutableFormat`: the
-//! ported `ProgramDB` has no full listing, function/external managers, program options or
-//! relocation table to write them into. Where phase 2 reaches one of those (functions, data, equates, comments, external
-//! library paths) it logs once per kind that it is unavailable -- see the `symbols` module docs.
+//! Other machines' relocations and the relocation table, PLT markup, read-only adjustments,
+//! `addProgramProperties` and `setExecutableFormat`: the ported `ProgramDB` has no full
+//! listing, function/external managers, program options or relocation table to write them into.
+//! Where phase 2 reaches one of those (functions, data, equates, comments, external library
+//! paths) it logs once per kind that it is unavailable -- see the `symbols` module docs.
+//!
+//! The listing markup of the ELF header, program/section headers, dynamic table, interpreter,
+//! string, symbol and relocation tables, hash tables, GNU versions and the standard info notes
+//! is in the `markup` submodule (and `StandardElfInfoProducer`); see its docs for what of it
+//! is not ported (comments, header-component references, structures in non-loaded blocks).
 //!
 //! # Divergences
 //!
@@ -196,6 +200,9 @@ pub struct ElfProgramBuilder<'a> {
     external_block: RefCell<symbols::ExternalBlockState>,
     /// The phase-2 features already logged as unavailable (each is logged once).
     unavailable_logged: RefCell<HashSet<String>>,
+    /// Where a relocation was processed: stands in for `Program.getRelocationTable()
+    /// .hasRelocation(addr)`, since the program's relocation table is not ported.
+    relocated: RefCell<HashSet<Address>>,
 }
 
 impl<'a> ElfProgramBuilder<'a> {
@@ -222,6 +229,7 @@ impl<'a> ElfProgramBuilder<'a> {
             allocated_regions: RefCell::new(Vec::new()),
             external_block: RefCell::new(symbols::ExternalBlockState::default()),
             unavailable_logged: RefCell::new(HashSet::new()),
+            relocated: RefCell::new(HashSet::new()),
         })
     }
 
@@ -263,7 +271,18 @@ impl<'a> ElfProgramBuilder<'a> {
             return Ok(());
         }
 
-        // header, dynamic table, interpreter and string table markup need a listing
+        self.markup_elf_header();
+        self.markup_program_headers();
+        self.markup_section_headers();
+
+        monitor.set_indeterminate(true);
+
+        self.markup_dynamic_table();
+        self.markup_interpreter();
+
+        monitor.set_indeterminate(false);
+
+        self.process_string_tables(monitor)?;
 
         self.process_symbol_tables(monitor)?;
 
@@ -285,7 +304,15 @@ impl<'a> ElfProgramBuilder<'a> {
         // the default GOT markup only (see the got_markup module)
         self.process_got_plt(monitor)?;
 
-        // hash table and GNU markup, read-only adjustments and info producers are not ported
+        self.markup_hash_table();
+        self.markup_gnu_hash_table();
+        self.markup_gnu_xhash_table();
+
+        self.process_gnu(monitor)?;
+
+        // read-only adjustments are not ported
+        crate::format::elf::info::standard_elf_info_producer::StandardElfInfoProducer
+            .markup_elf_info(&*self, monitor)?;
         Ok(())
     }
 
@@ -1501,8 +1528,10 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
         None
     }
 
-    fn create_data(&self, _address: Address, _dt: Box<dyn DataType>) -> std::option::Option<Arc<dyn Data>> {
-        self.phase2_unavailable("data creation");
+    /// Mirrors `createData`: the `Data` Java returns is not materialized here, so callers get
+    /// `None` whether or not the data was created (a conflict is logged).
+    fn create_data(&self, address: Address, dt: Box<dyn DataType>) -> std::option::Option<Arc<dyn Data>> {
+        self.create_markup_data(&address, Arc::from(dt));
         None
     }
 
@@ -1650,7 +1679,10 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
 }
 
 mod got_markup;
+mod markup;
 mod symbols;
 
+#[cfg(test)]
+mod markup_tests;
 #[cfg(test)]
 mod tests;

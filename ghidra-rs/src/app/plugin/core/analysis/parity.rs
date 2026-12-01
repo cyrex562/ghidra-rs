@@ -600,6 +600,110 @@ pub fn diff_signatures(golden: &[SignatureRow], ours: &[SignatureRow]) -> Signat
     diff
 }
 
+/// One defined data item from a `*.ghidra-data.tsv` golden (`Listing.getDefinedData`).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DataRow {
+    /// The address as Ghidra prints it: `00402004`, or `.strtab::000000f5` in an overlay block.
+    pub address: String,
+    pub length: u32,
+    /// `DataType.getName()`: `string`, `pointer`, `Elf64_Dyn[24]`, ...
+    pub data_type: String,
+}
+
+/// Parses a `*.ghidra-data.tsv` golden into rows in file order.
+pub fn parse_data_tsv(text: &str) -> Result<Vec<DataRow>, ParityParseError> {
+    let mut rows = Vec::new();
+    for (line, l) in data_lines(text) {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() != 3 {
+            return Err(err(line, format!("expected 3 columns, found {}", f.len())));
+        }
+        if f[0] == "address" {
+            continue;
+        }
+        let length = f[1].parse().map_err(|_| err(line, format!("bad length {:?}", f[1])))?;
+        rows.push(DataRow { address: f[0].to_string(), length, data_type: f[2].to_string() });
+    }
+    Ok(rows)
+}
+
+/// An address as Ghidra's `Address.toString()` prints it, lowercased: the default space bare
+/// (`00402004`), any other space as `name::offset`.
+pub fn ghidra_address_string(address: &Address) -> String {
+    let offset = address.format(false, 8);
+    if address.space().name() == "ram" {
+        offset
+    } else {
+        format!("{}::{}", address.space().name(), offset).to_lowercase()
+    }
+}
+
+/// The defined data of `program` as parity rows, in listing order.
+pub fn data_from_program(program: &crate::program::database::program_db::ProgramDB) -> Vec<DataRow> {
+    let listing = program.get_listing_store();
+    let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+    listing
+        .defined_data()
+        .map(|d| DataRow {
+            address: ghidra_address_string(d.address()),
+            length: d.length() as u32,
+            data_type: d.data_type().get_name(),
+        })
+        .collect()
+}
+
+/// Structured result of [`diff_data`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DataDiff {
+    /// Rows (by address) in the golden but not ours.
+    pub missing: Vec<DataRow>,
+    /// Rows in ours but not the golden.
+    pub extra: Vec<DataRow>,
+    /// Address -> (golden, ours) where both sides have data starting there but length or data
+    /// type differ.
+    pub mismatched: BTreeMap<String, (DataRow, DataRow)>,
+}
+
+impl DataDiff {
+    /// True when the two data lists agree exactly.
+    pub fn is_empty(&self) -> bool {
+        self.missing.is_empty() && self.extra.is_empty() && self.mismatched.is_empty()
+    }
+}
+
+impl fmt::Display for DataDiff {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for r in &self.missing {
+            writeln!(f, "missing data {} {} {}", r.address, r.length, r.data_type)?;
+        }
+        for r in &self.extra {
+            writeln!(f, "extra data {} {} {}", r.address, r.length, r.data_type)?;
+        }
+        for (g, o) in self.mismatched.values() {
+            writeln!(f, "data {}: golden {} {} ours {} {}", g.address, g.length, g.data_type, o.length, o.data_type)?;
+        }
+        Ok(())
+    }
+}
+
+/// Compares defined data by start address.
+pub fn diff_data(golden: &[DataRow], ours: &[DataRow]) -> DataDiff {
+    let g: BTreeMap<&str, &DataRow> = golden.iter().map(|r| (r.address.as_str(), r)).collect();
+    let o: BTreeMap<&str, &DataRow> = ours.iter().map(|r| (r.address.as_str(), r)).collect();
+    let mut diff = DataDiff::default();
+    for r in golden {
+        match o.get(r.address.as_str()) {
+            None => diff.missing.push(r.clone()),
+            Some(or) if **or != *r => {
+                diff.mismatched.insert(r.address.clone(), (r.clone(), (**or).clone()));
+            }
+            Some(_) => {}
+        }
+    }
+    diff.extra = ours.iter().filter(|r| !g.contains_key(r.address.as_str())).cloned().collect();
+    diff
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, RwLock};
@@ -815,5 +919,47 @@ mod tests {
             assert!(!funcs.is_empty(), "{name}: no functions");
             assert!(!calls.is_empty(), "{name}: no calls");
         }
+    }
+
+    const DATA: &str = "# ghidra 12.2 x
+# address	length	data_type
+00400000	64	Elf64_Ehdr
+00402004	15	string
+.strtab::000000f5	29	string-utf8
+";
+
+    fn drow(address: &str, length: u32, data_type: &str) -> DataRow {
+        DataRow { address: address.into(), length, data_type: data_type.into() }
+    }
+
+    #[test]
+    fn parses_data_tsv_including_overlay_addresses() {
+        let rows = parse_data_tsv(DATA).unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                drow("00400000", 64, "Elf64_Ehdr"),
+                drow("00402004", 15, "string"),
+                drow(".strtab::000000f5", 29, "string-utf8"),
+            ]
+        );
+        assert!(parse_data_tsv("00400000	64
+").is_err());
+        assert!(parse_data_tsv("00400000	x	byte
+").is_err());
+    }
+
+    #[test]
+    fn data_diff_separates_missing_extra_and_mismatched_rows() {
+        let golden = vec![drow("00400000", 64, "Elf64_Ehdr"), drow("00400040", 4, "dword"), drow("00400050", 8, "pointer")];
+        let ours = vec![drow("00400000", 64, "Elf64_Ehdr"), drow("00400050", 8, "pointer64"), drow("00400060", 1, "byte")];
+        let diff = diff_data(&golden, &ours);
+        assert_eq!(diff.missing, vec![drow("00400040", 4, "dword")]);
+        assert_eq!(diff.extra, vec![drow("00400060", 1, "byte")]);
+        assert_eq!(
+            diff.mismatched.into_iter().collect::<Vec<_>>(),
+            vec![("00400050".to_string(), (drow("00400050", 8, "pointer"), drow("00400050", 8, "pointer64")))]
+        );
+        assert!(diff_data(&golden, &golden).is_empty());
     }
 }

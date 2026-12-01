@@ -3891,9 +3891,9 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/GnuBuildAttributes.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/GnuDebugAltLink.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/GnuDebugLink.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/NoteAbiTag.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/NoteGnuBuildId.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/NoteGnuProperty.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/NoteAbiTag.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/NoteGnuBuildId.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/NoteGnuProperty.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/info/StandardElfInfoProducer.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format elf info 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/relocation/AbstractElfRelocationHandler.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format elf relocation
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/relocation/ElfGotRelocationContext.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format elf relocation 

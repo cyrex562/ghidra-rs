@@ -9,7 +9,8 @@ use crate::format::elf::info::elf_note::{create_note_structure, ElfNote, ElfNote
 use crate::program::model::address::Address;
 use crate::program::model::data::string_utf8_data_type::StringUTF8DataType;
 use crate::program::model::listing::Program;
-use crate::sarif::seam_stubs::StructureDataType;
+use crate::program::model::data::composite::Composite;
+use crate::program::model::data::structure_data_type::StructureDataType;
 
 /// `SECTION_NAME`.
 pub const SECTION_NAME: &str = ".note.go.buildid";
@@ -18,8 +19,7 @@ pub const PROGRAM_INFO_KEY: &str = "Golang BuildId";
 
 /// An ELF note that specifies the Go build-id.
 ///
-/// `toStructure` builds on [`create_note_structure`], which (like the rest of the `ElfNote`
-/// port) still produces the sarif `StructureDataType` stand-in.
+/// `toStructure` builds on [`create_note_structure`].
 pub struct NoteGoBuildId {
     base: ElfNoteBase,
 }
@@ -75,13 +75,20 @@ impl ElfNote for NoteGoBuildId {
             self.base.get_name_len(),
             0,
         );
-        structure.add(StringUTF8DataType::data_type(), desc_len, Some("BuildId".to_string()), None);
+        Composite::add_with_length_and_name(
+            &mut structure,
+            Box::new(StringUTF8DataType::new(None)),
+            desc_len,
+            Some("BuildId".to_string()),
+            None,
+        )
+        .expect("a string of the note's length fits a growing structure");
         Some(structure)
     }
 }
 
 impl ElfInfoItem for NoteGoBuildId {
-    fn markup_program(&self, program: &mut dyn Program, address: &Address) {
+    fn markup_program(&self, program: &dyn Program, address: &Address) {
         self.elf_note_markup_program(program, address);
     }
 }

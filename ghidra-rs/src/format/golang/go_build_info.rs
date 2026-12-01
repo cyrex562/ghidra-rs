@@ -328,7 +328,7 @@ impl GoBuildInfo {
 }
 
 impl ElfInfoItem for GoBuildInfo {
-    fn markup_program(&self, program: &mut dyn Program, address: &Address) {
+    fn markup_program(&self, program: &dyn Program, address: &Address) {
         self.decorate_program_info(program.get_options(PROGRAM_INFO).as_mut());
 
         if let Some(structure) = &self.structure {
