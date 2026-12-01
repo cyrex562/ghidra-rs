@@ -1758,13 +1758,6 @@ pub enum OffsetFieldType {
     MemoryBlock,
 }
 
-/// Placeholder for `ghidra.program.util.VarnodeContext`, referenced by
-/// [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
-/// before the real class is ported. `SymbolicPropogator`'s trait methods only ever pass this type
-/// through opaquely (as the varnode-level register/memory state accumulated while flowing
-/// constants), so no members are needed yet.
-pub trait VarnodeContext {}
-
 /// Placeholder for the `ghidra.program.util.OldLanguageFactory` singleton, referenced by
 /// [`LanguageVersionException::check`](crate::program::model::lang::language_version_exception::check)
 /// before the real factory is ported. The Java method reaches through

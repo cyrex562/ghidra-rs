@@ -7,15 +7,15 @@
 //! assumed value for an otherwise-unknown register.
 //!
 //! This type was itself selected as a dependency-cycle cut-point, so it is ported as a trait. Its
-//! `VarnodeContext` parameter is still only an opaque placeholder
-//! ([`crate::program::seam_stubs::VarnodeContext`]) since that type has not been ported yet.
+//! `VarnodeContext` parameter is the concrete
+//! [`VarnodeContext`](crate::program::util::varnode_context::VarnodeContext).
 
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::listing::Instruction;
 use crate::program::model::pcode::Varnode;
 use crate::program::model::symbol::RefType;
-use crate::program::seam_stubs::VarnodeContext;
+use crate::program::util::varnode_context::VarnodeContext;
 
 /// Callback mechanism for [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
 /// as code is evaluated.
@@ -29,7 +29,7 @@ pub trait ContextEvaluator {
     /// Returns true if evaluation should stop.
     fn evaluate_context_before(
         &mut self,
-        context: &mut dyn VarnodeContext,
+        context: &mut VarnodeContext,
         instr: &dyn Instruction,
     ) -> bool;
 
@@ -38,7 +38,7 @@ pub trait ContextEvaluator {
     /// Port of `ContextEvaluator.evaluateContext(VarnodeContext, Instruction)`.
     ///
     /// Returns true if evaluation should stop, false to continue evaluation.
-    fn evaluate_context(&mut self, context: &mut dyn VarnodeContext, instr: &dyn Instruction) -> bool;
+    fn evaluate_context(&mut self, context: &mut VarnodeContext, instr: &dyn Instruction) -> bool;
 
     /// Evaluate the reference that has been found on this instruction. Computed values that are
     /// used as an address will be passed to this function -- for example a value passed to a
@@ -52,7 +52,7 @@ pub trait ContextEvaluator {
     #[allow(clippy::too_many_arguments)]
     fn evaluate_reference(
         &mut self,
-        context: &mut dyn VarnodeContext,
+        context: &mut VarnodeContext,
         instr: &dyn Instruction,
         pcodeop: i32,
         address: &Address,
@@ -75,7 +75,7 @@ pub trait ContextEvaluator {
     #[allow(clippy::too_many_arguments)]
     fn evaluate_constant(
         &mut self,
-        context: &mut dyn VarnodeContext,
+        context: &mut VarnodeContext,
         instr: &dyn Instruction,
         pcodeop: i32,
         constant: &Address,
@@ -91,7 +91,7 @@ pub trait ContextEvaluator {
     /// Returns true if the evaluation should stop, false to continue evaluation.
     fn evaluate_destination(
         &mut self,
-        context: &mut dyn VarnodeContext,
+        context: &mut VarnodeContext,
         instruction: &dyn Instruction,
     ) -> bool;
 
@@ -103,7 +103,7 @@ pub trait ContextEvaluator {
     fn evaluate_return(
         &mut self,
         ret_vn: &Varnode,
-        context: &mut dyn VarnodeContext,
+        context: &mut VarnodeContext,
         instruction: &dyn Instruction,
     ) -> bool;
 
@@ -115,7 +115,7 @@ pub trait ContextEvaluator {
     /// varnode (such as a global register) should have an assumed constant value.
     fn unknown_value(
         &mut self,
-        context: &mut dyn VarnodeContext,
+        context: &mut VarnodeContext,
         instruction: &dyn Instruction,
         node: &Varnode,
     ) -> Option<i64>;
@@ -137,7 +137,7 @@ pub trait ContextEvaluator {
     /// routine), true to allow the reference to be created.
     fn evaluate_symbolic_reference(
         &mut self,
-        context: &mut dyn VarnodeContext,
+        context: &mut VarnodeContext,
         instr: &dyn Instruction,
         address: &Address,
     ) -> bool;
@@ -148,7 +148,7 @@ pub trait ContextEvaluator {
     /// Port of `ContextEvaluator.allowAccess(VarnodeContext, Address)`.
     ///
     /// Returns true if the access should be allowed.
-    fn allow_access(&mut self, context: &mut dyn VarnodeContext, addr: &Address) -> bool;
+    fn allow_access(&mut self, context: &mut VarnodeContext, addr: &Address) -> bool;
 }
 
 #[cfg(test)]
@@ -156,9 +156,6 @@ mod tests {
     use super::*;
     use crate::program::model::address::{AddressSpace, AddressSpaceType};
     use crate::program::model::listing::instruction::tests::mock_instruction;
-
-    struct StubVarnodeContext;
-    impl VarnodeContext for StubVarnodeContext {}
 
     fn mock_address(offset: i64) -> Address {
         let space = AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 1);
@@ -178,7 +175,7 @@ mod tests {
     impl ContextEvaluator for GuardedEvaluator {
         fn evaluate_context_before(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
         ) -> bool {
             false
@@ -186,7 +183,7 @@ mod tests {
 
         fn evaluate_context(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
         ) -> bool {
             false
@@ -194,7 +191,7 @@ mod tests {
 
         fn evaluate_reference(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
             _pcodeop: i32,
             address: &Address,
@@ -211,7 +208,7 @@ mod tests {
 
         fn evaluate_constant(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
             _pcodeop: i32,
             constant: &Address,
@@ -228,7 +225,7 @@ mod tests {
 
         fn evaluate_destination(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instruction: &dyn Instruction,
         ) -> bool {
             self.stopped
@@ -237,7 +234,7 @@ mod tests {
         fn evaluate_return(
             &mut self,
             _ret_vn: &Varnode,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instruction: &dyn Instruction,
         ) -> bool {
             self.stopped
@@ -245,7 +242,7 @@ mod tests {
 
         fn unknown_value(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instruction: &dyn Instruction,
             _node: &Varnode,
         ) -> Option<i64> {
@@ -258,14 +255,14 @@ mod tests {
 
         fn evaluate_symbolic_reference(
             &mut self,
-            _context: &mut dyn VarnodeContext,
+            _context: &mut VarnodeContext,
             _instr: &dyn Instruction,
             address: &Address,
         ) -> bool {
             address.offset() != self.forbidden_offset
         }
 
-        fn allow_access(&mut self, _context: &mut dyn VarnodeContext, addr: &Address) -> bool {
+        fn allow_access(&mut self, _context: &mut VarnodeContext, addr: &Address) -> bool {
             self.allowed_access_count += 1;
             addr.offset() != self.forbidden_offset
         }
@@ -281,7 +278,9 @@ mod tests {
         };
         let dyn_eval: &mut dyn ContextEvaluator = &mut evaluator;
 
-        let mut v_context = StubVarnodeContext;
+        let Some(mut v_context) = crate::program::util::varnode_context::tests::x86_context() else {
+            return;
+        };
         let instr = mock_instruction(mock_address(0x1000), mock_address(0x1000));
         let forbidden = mock_address(0xdead);
         let ok = mock_address(0x2000);
