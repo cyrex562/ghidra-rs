@@ -11,10 +11,11 @@
 //!
 //! # Deviations
 //!
-//! * The x86 pattern data is vendored under `ghidra-rs/data/patterns/x86` (source commit in its
-//!   `SOURCE_VERSION`) and compiled in, instead of being found in module `data/patterns`
-//!   directories at run time; the other processors' pattern files are not vendored, so a program
-//!   of another architecture has no pattern files. [`Patterns::get_pattern_decision_tree`] parses
+//! * The x86 and AArch64 pattern data is vendored under `ghidra-rs/data/patterns/{x86,AARCH64}`
+//!   (source commit in each `SOURCE_VERSION`) and compiled in, instead of being found in module
+//!   `data/patterns` directories at run time -- the two modules' constraint files are merged into
+//!   one tree, as Java merges every module's; the other processors' pattern files are not
+//!   vendored, so a program of another architecture has no pattern files. [`Patterns::get_pattern_decision_tree`] parses
 //!   the default `patternconstraints.xml` once.
 //! * Only the three constraints above are implemented; another element in a constraint file is a
 //!   load error, as Java's unregistered constraint type would be.
@@ -48,6 +49,16 @@ const X86_PATTERN_FILES: [(&str, &str); 10] = [
     ("x86gcc_prepatterns.xml", include_str!("../../../data/patterns/x86/x86gcc_prepatterns.xml")),
     ("x86win_patterns.xml", include_str!("../../../data/patterns/x86/x86win_patterns.xml")),
     ("x86win_prepatterns.xml", include_str!("../../../data/patterns/x86/x86win_prepatterns.xml")),
+];
+
+/// The vendored AArch64 pattern files, by file name; the module's two constraint files carry the
+/// directory name, since they share their names with the x86 module's.
+const AARCH64_PATTERN_FILES: [(&str, &str); 5] = [
+    ("AARCH64/patternconstraints.xml", include_str!("../../../data/patterns/AARCH64/patternconstraints.xml")),
+    ("AARCH64/prepatternconstraints.xml", include_str!("../../../data/patterns/AARCH64/prepatternconstraints.xml")),
+    ("AARCH64_LE_patterns.xml", include_str!("../../../data/patterns/AARCH64/AARCH64_LE_patterns.xml")),
+    ("AARCH64_win_patterns.xml", include_str!("../../../data/patterns/AARCH64/AARCH64_win_patterns.xml")),
+    ("aarch64-pltThunks.xml", include_str!("../../../data/patterns/AARCH64/aarch64-pltThunks.xml")),
 ];
 
 /// Why a pattern file could not be found or read.
@@ -384,7 +395,11 @@ impl Patterns {
 
     /// The vendored pattern file called `name`.
     pub fn vendored_file(name: &str) -> Option<PatternFile> {
-        X86_PATTERN_FILES.iter().find(|(n, _)| *n == name).map(|(n, t)| PatternFile { name: n, text: t })
+        X86_PATTERN_FILES
+            .iter()
+            .chain(AARCH64_PATTERN_FILES.iter())
+            .find(|(n, _)| *n == name)
+            .map(|(n, t)| PatternFile { name: n, text: t })
     }
 
     /// Port of `getPatternDecisionTree()`: the default constraint file's tree, parsed once.
@@ -408,9 +423,17 @@ impl Patterns {
     pub fn get_pattern_decision_tree_for(
         pattern_constraints_file_name: &str,
     ) -> Result<PatternDecisionTree, PatternsError> {
-        let file = Self::vendored_file(pattern_constraints_file_name)
-            .ok_or_else(|| PatternsError::MissingPatternFile(pattern_constraints_file_name.to_string()))?;
-        PatternDecisionTree::parse(file.text, file.name)
+        // Java merges the `patternconstraints.xml` of every module into one tree
+        let mut tree: Option<PatternDecisionTree> = None;
+        for name in [pattern_constraints_file_name.to_string(), format!("AARCH64/{pattern_constraints_file_name}")] {
+            let Some(file) = Self::vendored_file(&name) else { continue };
+            let parsed = PatternDecisionTree::parse(file.text, file.name)?;
+            match tree.as_mut() {
+                Some(merged) => merged.roots.extend(parsed.roots),
+                None => tree = Some(parsed),
+            }
+        }
+        tree.ok_or_else(|| PatternsError::MissingPatternFile(pattern_constraints_file_name.to_string()))
     }
 
     /// Port of `hasPatternFiles(Program, ProgramDecisionTree)`.
@@ -499,6 +522,36 @@ mod tests {
         assert_eq!(names("x86:LE:32:default", "windows"), vec!["x86win_patterns.xml"]);
         assert_eq!(names("x86:LE:32:default", "borlanddelphi"), vec!["x86delphi_patterns.xml"]);
         assert_eq!(names("x86:LE:16:Real Mode", "default"), vec!["x86-16_default_patterns.xml"]);
+    }
+
+    #[test]
+    fn aarch64_programs_resolve_to_the_aarch64_pattern_files() {
+        // both modules' constraint files are merged into the one tree
+        let tree = Patterns::get_pattern_decision_tree();
+        let names = |lang: &str, spec: &str| tree.get_pattern_file_names(&PatternProgramFacts::for_language(lang, spec));
+        assert_eq!(names("AARCH64:LE:64:v8A", "default"), vec!["AARCH64_LE_patterns.xml"]);
+        assert_eq!(names("AARCH64:BE:64:v8A", "default"), vec!["AARCH64_LE_patterns.xml"]);
+        // the Windows compiler spec's file is in the pre-pattern constraints
+        let pre = Patterns::get_pattern_decision_tree_for("prepatternconstraints.xml").unwrap();
+        let pre_names = pre.get_pattern_file_names(&PatternProgramFacts::for_language("AARCH64:LE:64:v8A", "windows"));
+        assert_eq!(pre_names, vec!["AARCH64_win_patterns.xml"]);
+        // x86 programs are untouched
+        assert_eq!(names("x86:LE:64:default", "gcc"), vec!["x86-64gcc_patterns.xml"]);
+    }
+
+    #[test]
+    fn the_aarch64_pattern_files_read_into_function_start_patterns() {
+        let facts = PatternProgramFacts::for_language("AARCH64:LE:64:v8A", "default");
+        let patterns = load_patterns_for(&facts, &RecordingPatternFactory).unwrap();
+        assert!(!patterns.is_empty());
+        // `ret` followed by `stp x29, x30, [sp, #-0x10]!` (0xa9bf7bfd) is a function start
+        let bytes = [0xc0, 0x03, 0x5f, 0xd6, 0xfd, 0x7b, 0xbf, 0xa9];
+        let searcher = crate::util::bytesearch::BulkPatternSearcher::new(patterns);
+        let mut found = Vec::new();
+        searcher.search(&bytes, &mut found);
+        assert!(!found.is_empty(), "the ret; stp prologue pair matches");
+        // the thunk patterns are vendored for AARCH64PltThunkAnalyzer
+        assert!(Patterns::vendored_file("aarch64-pltThunks.xml").is_some());
     }
 
     #[test]

@@ -956,6 +956,148 @@ mod tests {
         }
     }
 
+    /// `funcs-aarch64-O0` (zig cc, `readelf -S`/`-l`/`-r`) imports as `AARCH64:LE:64:v8A` with its
+    /// sections as blocks, the entry point disassembled, the `$x`/`$d` mapping symbols dropped
+    /// (the extension keeps no program symbol for them but marks the `$x` addresses as code), and
+    /// its four `R_AARCH64_JUMP_SLOT` relocations applied: each `.got.plt` slot holds the
+    /// address of the import's function in the EXTERNAL block.
+    #[test]
+    fn aarch64_o0_imports_with_its_blocks_symbols_and_relocations() {
+        use ghidra_rs::program::model::listing::Program;
+        let test = "aarch64_o0_imports_with_its_blocks_symbols_and_relocations";
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test) else {
+            return;
+        };
+        let p = import_elf(&funcs_fixture("funcs-aarch64-O0"), &dist, AnalysisMode::None).unwrap();
+        assert_eq!((p.language.as_str(), p.address_bits), ("AARCH64:LE:64:v8A", 64));
+        // readelf -S
+        for (name, start) in [
+            (".interp", 0x1000_2a8),
+            (".dynsym", 0x1000_2e8),
+            (".rela.plt", 0x1000_418),
+            (".rodata", 0x1000_478),
+            (".text", 0x1010_628),
+            (".plt", 0x1010_970),
+            (".dynamic", 0x1020_9d0),
+            (".got", 0x1020_af0),
+            (".got.plt", 0x1020_b08),
+            (".data", 0x1030_b40),
+        ] {
+            let i = p.block_names.iter().position(|n| n == name).unwrap_or_else(|| panic!("no {name}: {:?}", p.block_names));
+            assert_eq!(p.block_starts[i], start, "{name}");
+        }
+        // the entry point (readelf -h: 0x1010628) is code
+        assert!(p.instructions.iter().any(|i| i.start == 0x1010628), "_start is disassembled");
+        // readelf -s: `triple` is a local FUNC; the `$x`/`$d` mapping symbols are not kept
+        assert!(p.symbols.iter().any(|s| s.name == "triple" && s.address == 0x10108d0));
+        assert!(!p.symbols.iter().any(|s| s.name.starts_with("$x") || s.name.starts_with("$d")), "{:?}", p.symbols);
+        let db = p.live.as_ref().unwrap().program();
+        // the `$x` markers (.text at 0x1010628, 0x1010660, ...) are in the importer's CodeMap
+        let code_map = db.address_set_property("CodeMap");
+        use ghidra_rs::program::model::address::AddressSetView;
+        assert!(code_map.num_addresses() >= 3, "{}", code_map.num_addresses());
+        // readelf -r: .rela.plt entries at 0x1020b20..0x1020b38 are JUMP_SLOTs; each slot holds
+        // the import's address in the EXTERNAL block (golden: external thunks at 0x1031000..)
+        let memory = Program::get_memory(db.as_ref()).unwrap();
+        let slots: Vec<u64> = (0..4i64)
+            .map(|n| {
+                let mut bytes = [0u8; 8];
+                let at = f_addr(db, 0x1020b20 + 8 * n);
+                assert_eq!(memory.get_bytes(&at, &mut bytes), 8);
+                u64::from_le_bytes(bytes)
+            })
+            .collect();
+        assert_eq!(slots, vec![0x1031000, 0x1031008, 0x1031010, 0x1031018]);
+        // the loader's markup typed the slots as pointers
+        for n in 0..4u64 {
+            let row = p.instructions.iter().find(|i| i.start == 0x1020b20 + 8 * n).expect("a row for the slot");
+            assert_eq!((row.mnemonic.as_str(), row.len), ("addr", 8), "{row:?}");
+        }
+    }
+
+    /// Every function stock Ghidra 12.2 finds in the AArch64 builds is found by our default
+    /// analysis with the same entry, name, thunk target (including each import's `external:N`
+    /// id), no-return flag and body, and we find no other. The PLT entries are made thunks by
+    /// `AARCH64PltThunkAnalyzer` before the code is disassembled, so a call to the no-return
+    /// `exit` thunk does not fall through (which is what ends `die`'s body and, at -O2, marks
+    /// `die` no-return); the `$x` mapping symbols' `CodeMap` markers are disassembled by
+    /// `EntryPointAnalyzer`.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_aarch64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv};
+        for fixture in ["funcs-aarch64-O0", "funcs-aarch64-O2"] {
+            let Some(ours) = parity_rows("default_analysis_matches_stock_ghidra_on_the_aarch64_builds", fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-functions.tsv"));
+            let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            assert_eq!(golden.len(), 19, "{fixture}: 11 functions of the program (PLT0 included), 8 thunks");
+            let diff = diff_functions(&golden, &ours);
+            assert!(diff.is_empty(), "{fixture} differs from stock Ghidra:\n{diff}");
+        }
+    }
+
+    /// Every call and jump reference stock Ghidra 12.2 records in the AArch64 builds is recorded
+    /// by our default analysis with the same source, destination and type, and we record no
+    /// other -- the computed calls of the PLT stubs through their GOT slots and the junk target
+    /// constant propagation reads out of the ELF header in `__libc_csu_init` included.
+    #[test]
+    fn default_analysis_calls_match_stock_ghidra_on_the_aarch64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, parse_calls_tsv};
+        for fixture in ["funcs-aarch64-O0", "funcs-aarch64-O2"] {
+            let Some(ours) = parity_calls("default_analysis_calls_match_stock_ghidra_on_the_aarch64_builds", fixture) else {
+                return;
+            };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-calls.tsv"));
+            let golden = parse_calls_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            let (missing, extra) = diff_calls(&golden, &ours);
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+        }
+    }
+
+    /// The `.plt` entries are thunk functions named for the import they reach; the section's
+    /// first entry (`PLT0`, which jumps to the dynamic linker) is no import's thunk, and a call to the
+    /// no-return `exit`/`abort` thunks ends the function that makes it.
+    #[test]
+    fn aarch64_plt_entries_are_thunks_to_the_imports() {
+        let test = "aarch64_plt_entries_are_thunks_to_the_imports";
+        let Some(p) = analyzed(test, "funcs-aarch64-O0") else { return };
+        let functions = functions_of(&p);
+        // golden: 0x1010990 __libc_start_main, 0x10109a0 abort (no-return), 0x10109b0 printf,
+        // 0x10109c0 exit (no-return); each is 16 bytes and thunks the import's EXTERNAL function
+        for (addr, name, no_return) in
+            [(0x1010990, "__libc_start_main", false), (0x10109a0, "abort", true), (0x10109b0, "printf", false), (0x10109c0, "exit", true)]
+        {
+            assert_eq!(functions[&addr], (name.to_string(), 16, true, no_return), "{addr:x}");
+        }
+        // PLT0 is reached by no call: only the pattern analysis finds it
+        assert_eq!(functions[&0x1010970].0, "FUN_01010970");
+        assert!(!functions[&0x1010970].2);
+        // die (0x10107f4..0x101081b) ends at its call to exit
+        assert_eq!((functions[&0x10107f4].0.as_str(), functions[&0x10107f4].1), ("die", 0x28));
+    }
+
+    /// Prints the function and call diffs against stock Ghidra for the AArch64 fixtures (run
+    /// with `--nocapture`).
+    #[test]
+    fn aarch64_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv};
+        for fixture in ["funcs-aarch64-O0", "funcs-aarch64-O2"] {
+            let test = "aarch64_parity_report_against_stock_ghidra";
+            let Some(ours) = parity_rows(test, fixture) else { return };
+            let golden = parse_functions_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap()).unwrap();
+            eprintln!("==== {fixture} functions: golden {} ours {}\n{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            let Some(ours) = parity_calls(test, fixture) else { return };
+            let golden = parse_calls_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+            let (missing, extra) = diff_calls(&golden, &ours);
+            eprintln!("==== {fixture} calls: golden {} ours {}", golden.len(), ours.len());
+            for r in &missing {
+                eprintln!("missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            for r in &extra {
+                eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+        }
+    }
+
     /// Prints the full diff against stock Ghidra for every fixture (run with `--nocapture`); the
     /// known gaps are listed in docs/superpowers/plans/2026-11-29-slice1-function-analysis.md.
     #[test]

@@ -270,7 +270,7 @@ impl<'a> ElfProgramBuilder<'a> {
         self.elf.get_load_adapter().process_elf(self, monitor)?;
         monitor.set_indeterminate(false);
 
-        // x86-64 dynamic relocations only (see the got_markup module)
+        // x86-64 and AArch64 dynamic relocations only (see the got_markup module)
         self.process_relocations(monitor)?;
         self.process_entry_points(monitor)?;
         self.process_imports(monitor)?;
@@ -1450,8 +1450,13 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
         self.log.append_exception(t, &[]);
     }
 
-    fn mark_as_code(&self, _address: Address) {
-        self.phase2_unavailable("code markup");
+    /// Mirrors `markAsCode`: the address joins the program's `CodeMap` address-set property, which
+    /// `EntryPointAnalyzer` disassembles from.
+    fn mark_as_code(&self, address: Address) {
+        match self.program.as_program_db() {
+            Some(db) => db.add_to_address_set_property("CodeMap", &address),
+            None => self.phase2_unavailable("code markup"),
+        }
     }
 
     fn create_one_byte_function(
@@ -1472,8 +1477,21 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
         self.create_external_function_linkage_impl(name, function_addr, indirect_pointer_addr)
     }
 
-    fn create_undefined_data(&self, _address: Address, _length: i32) -> std::option::Option<Arc<dyn Data>> {
-        self.phase2_unavailable("data creation");
+    /// Mirrors `createUndefinedData`: undefined data of `length` bytes (1 when 0 or more than 8, so
+    /// no array of undefined gets in the way) unless the option is off or the data is already
+    /// there. The `Data` Java returns is not materialized here: callers get `None`.
+    fn create_undefined_data(&self, address: Address, length: i32) -> std::option::Option<Arc<dyn Data>> {
+        if !options_factory::apply_undefined_symbol_data(self.options) {
+            return None;
+        }
+        let length = if length > 8 || length == 0 { 1 } else { length };
+        let data_type = crate::program::model::data::undefined::get_undefined_data_type(length);
+        if self.program.has_defined_data_at(&address) {
+            return None;
+        }
+        if self.program.create_data(&address, data_type).is_err() {
+            self.log(&format!("ELF data markup conflict at {address}"));
+        }
         None
     }
 

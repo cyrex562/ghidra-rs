@@ -5,6 +5,7 @@ use crate::app::analyzers::{
     FunctionStartAnalyzer, FunctionStartDataPostAnalyzer, FunctionStartFuncAnalyzer, FunctionStartPostAnalyzer,
     FunctionStartPreFuncAnalyzer,
 };
+use crate::app::plugin::core::analysis::aarch64_plt_thunk_analyzer::AArch64PltThunkAnalyzer;
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
 use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
@@ -31,6 +32,7 @@ use crate::util::task::TaskMonitor;
 pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
     vec![
         Box::new(NoReturnFunctionAnalyzer::new()),
+        Box::new(AArch64PltThunkAnalyzer::new()),
         Box::new(EntryPointAnalyzer::new()),
         Box::new(CreateThunkAnalyzer::new()),
         Box::new(CallFixupAnalyzer::new()),
@@ -248,6 +250,7 @@ mod tests {
             listed,
             [
                 ("Non-Returning Functions - Known".to_string(), 97),
+                ("AARCH64 ELF PLT Thunks".to_string(), AnalysisPriority::format_analysis().priority()),
                 ("Disassemble Entry Points".to_string(), 200),
                 ("Subroutine References".to_string(), 202),
                 ("Call-Fixup Installer".to_string(), 301),
@@ -256,7 +259,7 @@ mod tests {
                 ("Shared Return Calls".to_string(), 398),
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
-                ("GCC Exception Handlers".to_string(), listed[9].1),
+                ("GCC Exception Handlers".to_string(), listed[10].1),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
                 ("Function Start Pre Search".to_string(), 199),
@@ -271,7 +274,8 @@ mod tests {
         );
 
         let mut db = ProgramDB::new("toy".into(), decode_tests::language()).unwrap();
-        // no executable format and no .eh_frame: the known-no-return and GCC analyzers decline;
+        // no executable format and no .eh_frame: the known-no-return and GCC analyzers decline, as
+        // does the AArch64 PLT thunk analyzer on a processor that is not AARCH64;
         // the x86 constant analyzer declines a toy program, the generic constant propagation
         // analyzer runs on a processor no specific analyzer claimed
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();

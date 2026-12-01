@@ -39,3 +39,8 @@ name lists, copied unmodified from `Ghidra/Features/Base/data` at the commit rec
 `ghidra-rs/data/patterns/x86/` holds `patternconstraints.xml`, `prepatternconstraints.xml` and the `x86*_patterns.xml`/`x86*_prepatterns.xml`
 pattern files, copied unmodified from `Ghidra/Processors/x86/data/patterns` at the commit recorded in
 `ghidra-rs/data/patterns/x86/SOURCE_VERSION`. Apache License 2.0 (`ghidra-ui-model/resources/ghidra-theme/licenses/GHIDRA_LICENSE`).
+
+## Ghidra AArch64 pattern files (https://github.com/NationalSecurityAgency/ghidra)
+`ghidra-rs/data/patterns/AARCH64/` holds the AARCH64 `patternconstraints.xml`, `prepatternconstraints.xml`, `AARCH64_*_patterns.xml` and
+`aarch64-pltThunks.xml` (the PLT thunk patterns of `AARCH64PltThunkAnalyzer`), copied unmodified from `Ghidra/Processors/AARCH64/data` at the
+commit recorded in `ghidra-rs/data/patterns/AARCH64/SOURCE_VERSION`. Apache License 2.0 (`ghidra-ui-model/resources/ghidra-theme/licenses/GHIDRA_LICENSE`).

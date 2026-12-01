@@ -26,8 +26,10 @@ Built with `gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0` and GNU binutils in WSL (`Ubun
 
     wsl.exe -d Ubuntu-26.04 -- bash -lc 'cd /mnt/c/<repo>/ghidra-rs/tests/fixtures/elf && ./build.sh'
 
-`build.sh` also builds `funcs-aarch64-O0` when `aarch64-linux-gnu-gcc` is installed; it was not
-available when these were generated, so there is no AArch64 fixture yet.
+`funcs-aarch64-O0` and `funcs-aarch64-O2` are AArch64 builds of the same `funcs.c` (`zig cc -target
+aarch64-linux-gnu`, no debug info); their `.ghidra-functions.tsv` / `.ghidra-calls.tsv` goldens are
+stock Ghidra 12.2's export, and `ghidra-ui-model`'s `default_analysis_*_on_the_aarch64_builds` tests
+pin our analysis to them exactly.
 
 ## Ghidra parity goldens
 

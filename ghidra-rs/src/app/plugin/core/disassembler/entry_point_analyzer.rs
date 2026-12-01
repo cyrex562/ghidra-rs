@@ -24,8 +24,7 @@
 //!
 //! # Not ported
 //!
-//! * The importer's `CodeMap` address-set property (`disassembleCodeMapMarkers`), the relocation
-//!   check of `checkDoLaterSet` (a program has no relocation table here), and the language-defined
+//! * The relocation check of `checkDoLaterSet` (a program has no relocation table here), and the language-defined
 //!   entry points of `isLanguageDefinedEntry`/`layDownCodePointer` (processors whose pspec lists
 //!   code pointers as default symbols).
 //! * Telling the manager what was disassembled (`codeDefined`): the program's store records the
@@ -253,6 +252,14 @@ impl EntryPointAnalyzer {
         Ok(())
     }
 
+    /// `disassembleCodeMapMarkers`: disassembles from every address the importer marked as code in
+    /// the `CodeMap` address-set property (the ELF loader marks AArch64's `$x` mapping symbols).
+    fn disassemble_code_map_markers(program: &ProgramDB) {
+        let marked = program.address_set_property("CodeMap");
+        let entries: BTreeSet<Address> = marked.addresses(true).collect();
+        Self::do_disassembly(program, &entries);
+    }
+
     /// `doDisassembly`: disassembles from `entries` (flowing from each), then creates a function at
     /// each entry that now holds an instruction, is an external entry point and is in no function.
     /// The disassembler keeps its monitor, which cannot borrow the analyzer's, so it runs under a
@@ -401,6 +408,11 @@ impl AbstractAnalyzer for EntryPointAnalyzer {
             &restricted
         };
 
+        // look at the codemap property laid down by the importer: it knows what was code, so
+        // disassemble it first
+        monitor.check_cancelled()?;
+        Self::disassemble_code_map_markers(program);
+
         // find any functions that are defined that have no code, and a single address body
         // someone created them as a placeholder: disassemble them, and remember them so the
         // function body can be fixed later
@@ -484,6 +496,22 @@ mod tests {
         );
         // only the external entry point becomes a function here
         assert_eq!(function_entries(&program), vec![0x1000]);
+    }
+
+    #[test]
+    fn code_the_importer_marked_in_the_code_map_is_disassembled_first() {
+        let Some(mut program) = call_graph_program("code_the_importer_marked_in_the_code_map_is_disassembled_first") else {
+            return;
+        };
+        // the ELF loader's `$x` mapping symbols mark their address as code (`markAsCode`)
+        let marked = at(&program, 0x1040);
+        program.add_to_address_set_property("CodeMap", &marked);
+        let mut analyzer = EntryPointAnalyzer::new();
+        assert!(run_added(&mut analyzer, &mut program, None));
+        // no label or entry point is there, yet the marked code is disassembled; it is not an
+        // external entry point, so it does not become a function
+        assert_eq!(instruction_offsets(&program), vec![0x1040, 0x1045]);
+        assert!(function_entries(&program).is_empty());
     }
 
     #[test]
