@@ -108,3 +108,33 @@ Merged: A1 A2 A3 B1 B2 B3 D1 D2 D3 E1 E2 E3 E4 F1 F2 G1 (+ calls parity, PE fixt
 - Known debt: `ProgramDB::shared_handle()` (analyzers that need `Arc<ProgramDB>`); analyzers run
   one-time follow-ups inline because they can't reach the AutoAnalysisManager; switch tables need
   offset references in ReferenceStore; FunctionRecord lacks call-fixup/signature/stack data.
+
+## Outcome (2026-12-01 ~06:00 EST)
+
+Merged and pushed (beyond the 01:10 list): H1, G2, I1, J1, K1, L1, M1, N1, P1, R1. Parity against stock
+Ghidra 12.2 (pinned tests in `ghidra-ui-model/src/program_import.rs`; goldens via
+`scripts/fixtures/gen_golden.sh`, now also `*.ghidra-{frames,signatures,data}.tsv`):
+
+| Fixture | Functions | Calls | Frames | Signatures | Data |
+|---|---|---|---|---|---|
+| x86-64 ELF -O0 / -O2 / PIE / stripped | exact | exact | exact but `_init` cc | exact but `_init` `__stdcall` | ~43/199 (ELF markup); pinned gaps |
+| AArch64 ELF -O0 / -O2 | exact | exact | — | archive sigs exact | — |
+| ARM (A32; "thumb" fixtures are A32) -O2 | exact but 1 DWARF name | exact | — | — | — |
+| ARM -O0 (448 fns) | names/no-return (DWARF), 32 jump-table bodies | jump tables | — | — | — |
+| x86-64 PE -O0 / -O2 (532 fns) | 532/532; only switch-table bodies differ | jump tables | — | — | — |
+
+Remaining gaps and what they need:
+- **Decompiler** (native in Java): switch/jump-table recovery (`DecompilerSwitchAnalyzer`), the
+  "Call Convention ID" analyzer (`_init`'s `__stdcall`), PE "Decompiler Parameter ID" signatures.
+- **DWARF** (Q1 in flight): names, no-return, signatures from debug info.
+- **Defined data**: `.eh_frame`/`.eh_frame_hdr` (R2 in flight); OTHER-space overlay blocks for
+  `.strtab`/`.shstrtab`/`.comment`/`.symtab` (memory-map overlay creation is a seam).
+- **Real Thumb fixture**: zig ignores `-mthumb` for glibc targets; `thumb-linux-musleabihf` works
+  but is a 1.5 MB static binary.
+- **Performance**: release import+analysis of the 532-function PE 16.3 s → 7.0 s (N1). Stack and
+  constant propagation dominate (~1.4–1.8 s each). N2 (`perf/s2-n2-decode-cache`, NOT merged) got
+  ~20% via a thread-local parser-context cache — a workaround for `SleighParserContext` not being
+  `Sync`; the right fix is making the parser context shareable, left for review.
+- **Debt**: `ProgramDB::shared_handle()`; analyzers can't reach the AutoAnalysisManager (one-time
+  follow-ups run inline); ELF extensions dispatched ad hoc (S1 in flight); `read_only_database.rs`
+  is a read-only reader of Ghidra's DB format, not a port of the DB classes (6 DB rows back to TODO).
