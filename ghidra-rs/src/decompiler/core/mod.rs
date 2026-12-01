@@ -13,6 +13,14 @@
 //! | [`space`] | `space.hh/.cc`, the `SpacebaseSpace`, `FspecSpace` and `IopSpace` classes | [`SpaceId`], [`AddrSpace`], [`SpaceKind`], [`SpaceType`], the [`space_flags`] constants |
 //! | [`space_manager`] | the `AddrSpaceManager`, `JoinRecord` and `TruncationTag` parts of `translate.hh/.cc` | [`AddrSpaceManager`], [`JoinRecord`], [`RegisterLookup`], [`AddressResolver`] |
 //! | [`error`] | `error.hh` | [`CoreError`] |
+//! | [`pcode_raw`] | `pcoderaw.hh/.cc` | [`PcodeOpRaw`] (the rest of `VarnodeData` is in [`address`]) |
+//! | [`op_behavior`] | `opbehavior.hh/.cc` | [`OpBehavior`], [`EvaluationError`] |
+//! | [`float_format`] | `float.hh/.cc` | [`FloatFormat`], [`FloatFormatSet`] |
+//! | [`multiprecision`] | `multiprecision.hh/.cc` | 128-bit helpers on `[u64; 2]` |
+//! | [`crc32`] | `crc32.hh/.cc` | [`crc_update`], [`CRC32_TAB`] |
+//! | [`part_map`] | `partmap.hh` | [`PartMap`] |
+//! | [`global_context`] | `globalcontext.hh/.cc` | [`ContextDatabase`], [`ContextInternal`], [`ContextCache`], [`TrackedContext`] |
+//! | [`load_image`] | `loadimage.hh/.cc` | [`LoadImage`], [`RawLoadImage`], [`DataUnavailError`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
 //!
@@ -24,7 +32,17 @@
 //! space types.
 
 pub mod address;
+pub mod crc32;
 pub mod error;
+pub mod float_format;
+pub mod global_context;
+pub mod load_image;
+pub mod multiprecision;
+pub mod op_behavior;
+#[cfg(test)]
+mod op_behavior_parity;
+pub mod part_map;
+pub mod pcode_raw;
 pub mod space;
 pub mod space_manager;
 
@@ -41,3 +59,14 @@ pub use space_manager::{
     AddrSpaceManager, AddressResolver, JoinRecord, NoRegisters, RegisterLookup, ResolvedAddress,
     TruncationTag,
 };
+pub use crc32::{crc_update, CRC32_TAB};
+pub use float_format::{FloatClass, FloatFormat, FloatFormatSet};
+pub use global_context::{
+    ContextBitRange, ContextCache, ContextDatabase, ContextInternal, TrackedContext, TrackedSet,
+};
+pub use load_image::{
+    section_flags, DataUnavailError, LoadImage, LoadImageFunc, LoadImageSection, RawLoadImage,
+};
+pub use op_behavior::{EvalResult, EvaluationError, OpBehavior};
+pub use part_map::PartMap;
+pub use pcode_raw::PcodeOpRaw;
