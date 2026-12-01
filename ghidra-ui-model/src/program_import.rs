@@ -1418,7 +1418,7 @@ mod tests {
         );
         assert_eq!(gap.diff.mismatched.len(), 2, "{}", gap.diff);
         // the PLT stubs' `ldr pc,[ip,#..]!` through the import's GOT slot
-        let row = |from, to, ty: &str| CallRow { from, to, ref_type: ty.to_string() };
+        let row = |from, to, ty: &str| CallRow { from, to, to_external: false, ref_type: ty.to_string() };
         let stubs = [(0x20598, 0x31000), (0x205a8, 0x31004), (0x205b8, 0x31008), (0x205c8, 0x3100c)];
         assert_eq!(gap.missing_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL")).to_vec());
         assert_eq!(gap.extra_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL_TERMINATOR")).to_vec());
@@ -1462,7 +1462,7 @@ mod tests {
         assert_eq!(gap.assert_bodies_are_missing_code_only(), JUMP_TABLE_FUNCTIONS);
 
         // the PLT stubs: as at -O2
-        let row = |from, to, ty: &str| CallRow { from, to, ref_type: ty.to_string() };
+        let row = |from, to, ty: &str| CallRow { from, to, to_external: false, ref_type: ty.to_string() };
         let stubs = [(0x5eab8, 0x7f000), (0x5eac8, 0x7f004), (0x5ead8, 0x7f008), (0x5eae8, 0x7f00c)];
         assert_eq!(gap.extra_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL_TERMINATOR")).to_vec());
         let stub_calls: Vec<CallRow> = stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL")).to_vec();
