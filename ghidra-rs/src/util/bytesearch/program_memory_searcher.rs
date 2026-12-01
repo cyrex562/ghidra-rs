@@ -163,7 +163,10 @@ impl<T: BytePattern + Clone + Eq + Hash> ProgramMemorySearcher<T> {
         );
         self.pattern_searcher.search_extended(&sequence, &mut self.intermediate_results);
         for m in &self.intermediate_results {
-            let start = m.get_start() + m.get_pattern().pre_sequence_length() as u64;
+            // a match whose pre-sequence begins before the main buffer has a negative start (stored
+            // wrapped), which adding the pre-sequence length brings back into the buffer, as Java's
+            // long arithmetic does
+            let start = m.get_start().wrapping_add(m.get_pattern().pre_sequence_length() as u64);
             let address = self.main.borrow().get_address(start as usize);
             let length = m.get_length();
             let pattern = m.get_pattern().clone();

@@ -12,15 +12,15 @@
 //! bottom out on forward references that are not fully ported yet:
 //! [`CreateArrayCmd`](crate::app::seam_stubs::CreateArrayCmd) (already stubbed for
 //! `AbstractFrameSectionBase`'s use, and reused here) drops its `DataType` argument and always
-//! reports success without touching the `Listing`, and
-//! [`AbstractProgramLoader`](crate::app::seam_stubs::AbstractProgramLoader)'s `mark_as_function`
-//! is a true no-op -- both pending `Listing`/`FunctionManager` mutation support for a bare `&mut
-//! dyn Program`. The padding half of the CFG table entry type additionally needs a concrete
+//! reports success without touching the `Listing`. Functions are created with
+//! [`mark_as_function`](crate::app::util::opinion::abstract_program_loader::mark_as_function).
+//! The padding half of the CFG table entry type additionally needs a concrete
 //! `ByteDataType` singleton, which does not exist yet (`ByteDataType` is still a trait -- see
 //! `crate::program::model::data::byte_data_type`'s module docs). Everything else (address/label
 //! computation, memory reads, symbol creation) is a faithful port.
 
-use crate::app::seam_stubs::{AbstractProgramLoader, CreateArrayCmd};
+use crate::app::seam_stubs::CreateArrayCmd;
+use crate::app::util::opinion::abstract_program_loader::mark_as_function;
 use crate::format::pe::load_config_directory::{GuardFlags, LoadConfigDirectory};
 use crate::app::util::importer::message_log::MessageLog;
 use crate::format::pe::pe_utils;
@@ -183,7 +183,7 @@ fn create_cfg_functions(program: &dyn Program, table_data: Option<&dyn Data>, lo
             .and_then(|listing| listing.get_defined_data_at(&target))
             .is_some();
         if !already_defined {
-            AbstractProgramLoader::mark_as_function(program, &target);
+            mark_as_function(program, None, &target);
         } else {
             log.append_msg(&format!(
                 "Unable to mark Control Flow Guard function at {target}. Data is already defined there."
@@ -304,7 +304,7 @@ fn markup_cfg_function(
     let already_defined =
         program.get_listing().and_then(|listing| listing.get_defined_data_at(&function_addr)).is_some();
     if !already_defined {
-        AbstractProgramLoader::mark_as_function(program, &function_addr);
+        mark_as_function(program, None, &function_addr);
     } else {
         log.append_msg(&format!(
             "Unable to mark {description} as function at {function_addr}. Data is already defined there."

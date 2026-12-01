@@ -471,8 +471,40 @@ impl SymbolManagerDB {
                 make_primary = false;
             }
         }
+        // If there is a default named function, rename it to the new symbol name
+        if let Some(function_symbol) = self.try_updating_default_function(addr, name, namespace_id, source)? {
+            return Ok(function_symbol);
+        }
         let rec = self.create_symbol_record(name, namespace_id, addr, SymbolType::Label, make_primary, source)?;
         self.record_to_symbol(rec)
+    }
+
+    /// Mirrors `SymbolManager.tryUpdatingDefaultFunction(Address, String, Namespace,
+    /// SourceType)`: when the function at `addr` has a DEFAULT-source symbol (`FUN_<addr>`), the
+    /// new label's name and source become the function's, and that function symbol is returned.
+    ///
+    /// Only for a label in the global namespace, the one namespace function symbols are created
+    /// in here (Java also moves the function into the label's namespace, unless that is itself a
+    /// function's); a label in any other namespace leaves the function alone.
+    fn try_updating_default_function(
+        &mut self,
+        addr: &Address,
+        name: &str,
+        namespace_id: i64,
+        source: SourceType,
+    ) -> io::Result<Option<Arc<dyn Symbol>>> {
+        if namespace_id != GLOBAL_NAMESPACE_ID {
+            return Ok(None);
+        }
+        let default_function = self.records_at(addr)?.into_iter().find(|rec| {
+            SymbolType::get_symbol_type(rec.get_byte(Self::SYMBOL_TYPE_COL).unwrap_or(0) as i32) == Some(SymbolType::Function)
+                && Self::get_source_type_from_flags(rec.get_byte(Self::SYMBOL_FLAGS_COL).unwrap_or(0) as u8)
+                    == SourceType::Default
+        });
+        let Some(record) = default_function else { return Ok(None) };
+        let id = record.get_key().get_long_value();
+        self.set_symbol_name(id, name, source).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("{e:?}")))?;
+        self.get_symbol(id)
     }
 
     /// Computes the java `String.hashCode()` equivalent for a string.

@@ -2,8 +2,10 @@
 //!
 //! `PeUtils` has only statics, so (rule R7 in `scripts/shape_rules.py`) it is a plain module.
 //!
-//! **Not ported:** the `createData(Program, Address, DataType, int, MessageLog)` overload that
-//! pins an explicit length (`Program` exposes no fixed-length-override `create_data`).
+//! The `createData(Program, Address, DataType, int, MessageLog)` overload that pins an explicit
+//! length is [`create_data_with_length`]; it needs the program to be a
+//! [`ProgramDB`](crate::program::database::program_db::ProgramDB) (the [`Program`] trait has no
+//! fixed-length-override `create_data`), and without one it creates nothing and logs.
 
 use std::sync::Arc;
 
@@ -11,6 +13,8 @@ use crate::app::util::importer::message_log::MessageLog;
 use crate::format::seam_stubs::NTHeader;
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
+use crate::program::model::data::pointer_data_type::PointerDataType;
+use crate::program::model::data::terminated_string_data_type::TerminatedStringDataType;
 use crate::program::model::listing::program::Program;
 use crate::util::msg::Msg;
 
@@ -67,4 +71,101 @@ pub fn create_data(program: &dyn Program, addr: &Address, data_type: Arc<dyn Dat
             false
         }
     }
+}
+
+/// Port of `PeUtils.createData(Program, Address, DataType, int, MessageLog)`: creates `data_type`
+/// data at `addr` covering `length` bytes -- what a dynamic-length type (a string) needs.
+///
+/// Returns whether data is now defined at `addr`, appending to `log` instead of failing when it
+/// cannot be created. A program that is not a `ProgramDB` cannot pin a length, so nothing is
+/// created there and the failure is logged.
+pub fn create_data_with_length(
+    program: &dyn Program,
+    addr: &Address,
+    data_type: Arc<dyn DataType>,
+    length: i32,
+    log: &MessageLog,
+) -> bool {
+    if program.has_defined_data_at(addr) {
+        return true;
+    }
+    let display_name = data_type.get_display_name();
+    let created = match program.as_program_db() {
+        Some(db) => db.create_data_with_length(addr, data_type, length).map(|_| ()).map_err(|e| e.to_string()),
+        None => Err("the program cannot create data of an explicit length".to_string()),
+    };
+    match created {
+        Ok(()) => true,
+        Err(e) => {
+            log.append_msg(format!(
+                "[{}]: failed to create {} at {}: {}",
+                Program::get_name(program),
+                display_name,
+                addr,
+                e
+            ));
+            false
+        }
+    }
+}
+
+/// Port of `DataDirectory.createTerminatedString(Program, Address, boolean, MessageLog)`: creates
+/// a NUL-terminated string at `addr`, `length` being the string and its terminator as the program's
+/// memory holds them. The `label` flag of the Java method is unused there as well.
+///
+/// Returns whether a string is now defined at `addr`.
+pub fn create_terminated_string(program: &dyn Program, addr: &Address, log: &MessageLog) -> bool {
+    let Some(memory) = program.get_memory() else { return false };
+    let mut length = 0i32;
+    let mut cursor = addr.clone();
+    loop {
+        match memory.get_byte(&cursor) {
+            Ok(0) => {
+                length += 1;
+                break;
+            }
+            Ok(_) => {
+                length += 1;
+                match cursor.add(1) {
+                    Ok(next) => cursor = next,
+                    Err(_) => break,
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    if length == 0 {
+        return false;
+    }
+    let string: Arc<dyn DataType> = TerminatedStringDataType::data_type();
+    create_data_with_length(program, addr, string, length, log)
+}
+
+/// `new PointerDataType(null, -1, program.getDataTypeManager())`: an untyped pointer of the
+/// program's default pointer size, or `None` for a size no pointer can have.
+pub fn default_pointer_data_type(program: &dyn Program) -> Option<Arc<dyn DataType>> {
+    let pointer = PointerDataType::new_with(None::<Arc<dyn DataType>>, program.get_default_pointer_size(), None).ok()?;
+    Some(Arc::new(pointer))
+}
+
+/// The default address space of `program`, where PE structures live.
+pub fn default_space(program: &dyn Program) -> Option<Arc<crate::program::model::address::AddressSpace>> {
+    program.get_address_factory()?.get_default_address_space()
+}
+
+/// Reads `length` (at most 8) bytes at `addr` as an unsigned little-endian or big-endian value
+/// (`Memory.getInt`/`getLong`), or `None` when they are not all in memory.
+pub fn read_unsigned(program: &dyn Program, addr: &Address, length: usize) -> Option<u64> {
+    let memory = program.get_memory()?;
+    let mut buf = [0u8; 8];
+    if length == 0 || length > 8 || memory.get_bytes(addr, &mut buf[..length]) != length {
+        return None;
+    }
+    let big_endian = program.get_language().is_some_and(|l| l.is_big_endian());
+    let mut value = 0u64;
+    for i in 0..length {
+        let byte = if big_endian { buf[i] } else { buf[length - 1 - i] };
+        value = (value << 8) | u64::from(byte);
+    }
+    Some(value)
 }

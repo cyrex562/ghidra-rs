@@ -270,7 +270,6 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
     use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use ghidra_rs::program::model::lang::LanguageID;
     use ghidra_rs::program::util::default_language_service::DefaultLanguageService;
-    use ghidra_rs::program::disassemble::disassembler::Disassembler;
     use ghidra_rs::program::model::listing::Program;
     use ghidra_rs::util::task::DummyMonitor;
     use std::rc::Rc;
@@ -294,7 +293,7 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
     let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
     let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
+    let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
     db.set_compiler_spec_id(elf_compiler_spec(&db.compatible_compiler_spec_ids()));
     db.set_executable_format(ghidra_rs::app::util::opinion::elf_loader::ELF_NAME);
     let loaded: Arc<dyn Program> = db.clone();
@@ -312,6 +311,24 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
     ElfLoader::new()
         .load(provider(), &loaded, &options, &log, &DummyMonitor)
         .map_err(|e| format!("ELF load failed: {e}"))?;
+
+    finish_import(db, loaded, name, language, analysis)
+}
+
+/// What `import_elf` and `import_pe` do once a loader has populated `db`: disassemble from the
+/// external entry points (the start of Ghidra's auto-analysis), analyze as `analysis` says, and
+/// snapshot the program for the shell. `loaded` is the loader's handle on the same program; it is
+/// dropped before analysis so the program is exclusively ours.
+fn finish_import(
+    mut db: Arc<ProgramDB>,
+    loaded: Arc<dyn ghidra_rs::program::model::listing::Program>,
+    name: String,
+    language: &str,
+    analysis: AnalysisMode,
+) -> Result<ImportedProgram, String> {
+    use ghidra_rs::program::disassemble::disassembler::Disassembler;
+    use ghidra_rs::program::model::listing::Program;
+    use ghidra_rs::util::task::DummyMonitor;
 
     // Disassemble from the entry points (the start of Ghidra's auto-analysis).
     let entries: Vec<_> = loaded
@@ -419,6 +436,112 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
         live: Some(LiveProgram::new(db.clone())),
         analysis_tasks,
     })
+}
+
+/// (processor dir, .sla file, language id) for a PE's `Machine` and optional-header magic
+/// (`pe64`: PE32+).
+fn pe_language_for(machine: u16, pe64: bool) -> Result<(&'static str, &'static str, &'static str), String> {
+    use ghidra_rs::format::pe::machine_constants::{IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386};
+    match (machine, pe64) {
+        (IMAGE_FILE_MACHINE_AMD64, true) => Ok(("x86", "x86-64.sla", "x86:LE:64:default")),
+        (IMAGE_FILE_MACHINE_I386, false) => Ok(("x86", "x86.sla", "x86:LE:32:default")),
+        (m, _) => Err(format!("unsupported PE machine {m:#x} (PE32+: {pe64})")),
+    }
+}
+
+/// The compiler spec a PE import uses among the language's, as `x86.opinion` picks for a
+/// `family` (`CompilerOpinion`'s secondary key): `clang` has its own, as do the Borland and Go
+/// families; any other family (Visual Studio, GCC, unknown) is matched by the opinion's
+/// family-less `windows` entry.
+fn pe_compiler_spec(
+    ids: &[ghidra_rs::program::model::lang::CompilerSpecID],
+    family: &str,
+) -> ghidra_rs::program::model::lang::CompilerSpecID {
+    let preferred = match family {
+        "clang" => "clangwindows",
+        "borlandcpp" => "borlandcpp",
+        "borlanddelphi" => "borlanddelphi",
+        "golang" => "golang",
+        _ => "windows",
+    };
+    [preferred, "windows"]
+        .iter()
+        .find_map(|want| ids.iter().find(|id| id.get_id_as_string() == *want))
+        .or(ids.first())
+        .cloned()
+        .unwrap_or_else(|| ghidra_rs::program::model::lang::CompilerSpecID::new(Some("windows")))
+}
+
+/// Imports the PE at `path` using the compiled languages under `dist`, then analyzes it as
+/// `analysis` says: the PE loader (`PeLoader`) builds the program -- header and section blocks,
+/// import references, exports, TLS callbacks, `.pdata` functions and the entry point -- and the
+/// rest is as for [`import_elf`].
+pub fn import_pe(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<ImportedProgram, String> {
+    import_pe_with_compiler_spec(path, dist, analysis, None)
+}
+
+/// As [`import_pe`], with the compiler spec of the language named by `compiler_spec` instead of the
+/// one `x86.opinion` gives the compiler `CompilerOpinion` recognises (`None`).
+pub fn import_pe_with_compiler_spec(
+    path: &Path,
+    dist: &Path,
+    analysis: AnalysisMode,
+    compiler_spec: Option<&str>,
+) -> Result<ImportedProgram, String> {
+    use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
+    use ghidra_rs::app::util::bin::byte_array_provider::ByteArrayProvider;
+    use ghidra_rs::app::util::bin::byte_provider::ByteProvider;
+    use ghidra_rs::app::util::importer::message_log::MessageLog;
+    use ghidra_rs::app::util::opinion::pe_loader::{CompilerOpinion, PeLoader, PE_NAME};
+    use ghidra_rs::format::pe::portable_executable::{PortableExecutable, SectionLayout};
+    use ghidra_rs::program::model::lang::LanguageID;
+    use ghidra_rs::program::model::listing::Program;
+    use ghidra_rs::program::util::default_language_service::DefaultLanguageService;
+    use ghidra_rs::util::task::DummyMonitor;
+    use std::rc::Rc;
+
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    if bytes.len() < 2 || bytes[..2] != *b"MZ" {
+        return Err(format!("not a PE file: {}", path.display()));
+    }
+    let provider: Rc<dyn ByteProvider> = Rc::new(ByteArrayProvider::new(bytes));
+    let pe = PortableExecutable::with_options(Rc::clone(&provider), SectionLayout::File, false, false)
+        .map_err(|e| format!("bad PE header: {e}"))?;
+    let nt = pe.get_nt_header().ok_or_else(|| format!("not a PE file: {}", path.display()))?;
+    let (processor, sla_file, language) =
+        pe_language_for(nt.get_file_header().get_machine() as u16, nt.get_optional_header().is64bit())?;
+    let sla = dist.join("Ghidra/Processors").join(processor).join("data/languages").join(sla_file);
+    if !sla.is_file() {
+        return Err(format!(
+            "no compiled language {} (set GHIDRA_RS_GHIDRA_DIST to a Ghidra install)",
+            sla.display()
+        ));
+    }
+    let family = CompilerOpinion::get_opinion(&pe, &provider).map_err(|e| format!("compiler opinion: {e}"))?.family();
+
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(dist));
+    let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
+    let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
+    let compiler_spec_ids = db.compatible_compiler_spec_ids();
+    let chosen = match compiler_spec {
+        Some(name) => compiler_spec_ids
+            .iter()
+            .find(|id| id.get_id_as_string() == name)
+            .cloned()
+            .ok_or_else(|| format!("{language} has no compiler spec {name}"))?,
+        None => pe_compiler_spec(&compiler_spec_ids, family),
+    };
+    db.set_compiler_spec_id(chosen);
+    db.set_executable_format(PE_NAME);
+    let loaded: Arc<dyn Program> = db.clone();
+
+    let log = Arc::new(MessageLog::new());
+    PeLoader::new()
+        .load(provider, &loaded, &[], &log, &DummyMonitor)
+        .map_err(|e| format!("PE load failed: {e}"))?;
+    finish_import(db, loaded, name, language, analysis)
 }
 
 #[cfg(test)]
@@ -860,7 +983,11 @@ mod tests {
 
     /// Our default analysis of `fixture` as parity rows (see `ghidra_rs::..::analysis::parity`).
     fn parity_rows(test: &str, fixture: &str) -> Option<Vec<ghidra_rs::app::plugin::core::analysis::parity::FunctionRow>> {
-        let p = analyzed(test, fixture)?;
+        Some(parity_rows_of(&analyzed(test, fixture)?))
+    }
+
+    /// An analyzed import's functions as parity rows.
+    fn parity_rows_of(p: &ImportedProgram) -> Vec<ghidra_rs::app::plugin::core::analysis::parity::FunctionRow> {
         let db = p.live.as_ref().expect("the live program stays open").program();
         let functions = db.get_function_store();
         let functions = functions.read().unwrap();
@@ -868,7 +995,7 @@ mod tests {
         let symbols = symbols.read().unwrap();
         let externals = db.get_external_store();
         let externals = externals.read().unwrap();
-        Some(ghidra_rs::app::plugin::core::analysis::parity::rows_from_store(&functions, &symbols, &externals))
+        ghidra_rs::app::plugin::core::analysis::parity::rows_from_store(&functions, &symbols, &externals)
     }
 
     /// Every function stock Ghidra 12.2 finds in the unstripped builds (`-O0` static and PIE, `-O2`) is
@@ -900,12 +1027,13 @@ mod tests {
     /// * `_FINI_0` (0x401120), `_INIT_0` (0x401150, a thunk of 0x4010e0) and the function it
     ///   jumps to (0x4010e0): stock Ghidra's ELF loader makes these from the `.init_array` and
     ///   `.fini_array` pointers; ours does not;
-    /// * the weak import `__gmon_start__` (0x405010), which needs constant propagation (see
-    ///   `default_analysis_matches_stock_ghidra_on_unstripped_builds`);
     /// * the body of `FUN_00401263`, which ends at its call to `exit` in stock Ghidra. Stock
     ///   Ghidra's ELF loader creates the `.plt.sec` thunks (here `exit`'s, no-return through the
     ///   import it thunks) before any analysis; ours creates them only after the patterns have
     ///   disassembled `FUN_00401263`, whose flow therefore runs on past the call into `main`.
+    ///
+    /// (The weak import `__gmon_start__` (0x405010) used to be missing as well; a label created at a
+    /// default-named function now renames it, as `SymbolManager.tryUpdatingDefaultFunction` does.)
     ///
     /// They are pinned exactly, so any other difference, or closing one of these, fails.
     #[test]
@@ -916,7 +1044,7 @@ mod tests {
         let golden_path = funcs_fixture("funcs-O0-stripped.ghidra-functions.tsv");
         let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
         let diff = diff_functions(&golden, &ours);
-        assert_eq!(diff.missing, vec![0x4010e0u64, 0x401120, 0x401150, 0x405010], "missing functions changed:
+        assert_eq!(diff.missing, vec![0x4010e0u64, 0x401120, 0x401150], "missing functions changed:
 {diff}");
         assert!(diff.extra.is_empty(), "functions stock Ghidra does not have:
 {diff}");
@@ -934,11 +1062,15 @@ mod tests {
 
     /// Our default analysis of `fixture` as call/jump reference rows.
     fn parity_calls(test: &str, fixture: &str) -> Option<Vec<ghidra_rs::app::plugin::core::analysis::parity::CallRow>> {
-        let p = analyzed(test, fixture)?;
+        Some(parity_calls_of(&analyzed(test, fixture)?))
+    }
+
+    /// An analyzed import's call/jump references as parity rows.
+    fn parity_calls_of(p: &ImportedProgram) -> Vec<ghidra_rs::app::plugin::core::analysis::parity::CallRow> {
         let db = p.live.as_ref().expect("the live program stays open").program();
         let references = db.get_reference_store();
         let references = references.read().unwrap();
-        Some(ghidra_rs::app::plugin::core::analysis::parity::calls_from_store(&references))
+        ghidra_rs::app::plugin::core::analysis::parity::calls_from_store(&references)
     }
 
     /// Prints the call/jump reference diff against stock Ghidra for every fixture (run with
@@ -973,5 +1105,262 @@ mod tests {
             eprintln!("==== {fixture}
 {}", diff_functions(&golden, &ours));
         }
+    }
+
+    // ---- PE ----
+
+    fn pe_fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/pe").join(name)
+    }
+
+    fn analyzed_pe(test: &str, fixture: &str, analysis: AnalysisMode) -> Option<ImportedProgram> {
+        let dist = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)?;
+        Some(import_pe(&pe_fixture(fixture), &dist, analysis).unwrap())
+    }
+
+    /// Prints the function and call/jump diffs against stock Ghidra for the PE fixtures (run with
+    /// `--nocapture`).
+    #[test]
+    fn pe_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv};
+        for fixture in ["funcs-O0.exe", "funcs-O2.exe"] {
+            let Some(p) = analyzed_pe("pe_parity_report_against_stock_ghidra", fixture, AnalysisMode::Default) else { return };
+            let golden = parse_functions_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap()).unwrap();
+            let ours = parity_rows_of(&p);
+            eprintln!("==== {fixture}: golden {} functions, ours {}\n{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            let golden_calls = parse_calls_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+            let our_calls = parity_calls_of(&p);
+            let (missing, extra) = diff_calls(&golden_calls, &our_calls);
+            eprintln!("==== {fixture} calls: golden {} ours {}, missing {} extra {}", golden_calls.len(), our_calls.len(), missing.len(), extra.len());
+            for r in &missing {
+                eprintln!("missing {:08x} -> {}{:08x} {}", r.from, if r.to_external { "external:" } else { "" }, r.to, r.ref_type);
+            }
+            for r in &extra {
+                eprintln!("extra   {:08x} -> {}{:08x} {}", r.from, if r.to_external { "external:" } else { "" }, r.to, r.ref_type);
+            }
+        }
+    }
+
+    /// `funcs-O0.exe` (x86-64 PE32+, zig cc / MinGW-w64) imports with the blocks of its headers
+    /// (`funcs-O0.exe.headers.txt`), the loader's `.pdata` functions, the labels the loader gives the
+    /// entry point and the TLS callbacks, and code disassembled from those entry points.
+    #[test]
+    fn funcs_o0_exe_imports_with_its_blocks_entry_point_and_pdata_functions() {
+        let Some(p) = analyzed_pe(
+            "funcs_o0_exe_imports_with_its_blocks_entry_point_and_pdata_functions",
+            "funcs-O0.exe",
+            AnalysisMode::None,
+        ) else {
+            return;
+        };
+        assert_eq!((p.name.as_str(), p.language.as_str(), p.address_bits), ("funcs-O0.exe", "x86:LE:64:default", 64));
+        // the headers block and the section table of the headers file
+        let expected = [
+            ("Headers", 0x1_4000_0000_u64),
+            (".text", 0x1_4000_1000),
+            (".rdata", 0x1_4002_a000),
+            (".buildid", 0x1_4003_6000),
+            (".data", 0x1_4003_7000),
+            (".pdata", 0x1_4003_9000),
+            (".tls", 0x1_4003_b000),
+            (".reloc", 0x1_4003_c000),
+        ];
+        let blocks: Vec<(&str, u64)> = p.block_names.iter().map(String::as_str).zip(p.block_starts.iter().copied()).collect();
+        assert_eq!(blocks, expected);
+        // the Program Tree reads the same
+        assert_eq!(p.blocks.len(), p.block_names.len());
+
+        // the entry point and the TLS callbacks are named by the loader (Imported), the other
+        // `.pdata` functions by address
+        for (address, name) in [(0x1_4000_15f0_u64, "entry"), (0x1_4000_1670, "tls_callback_0"), (0x1_4000_1700, "tls_callback_1")] {
+            let s = p.symbols.iter().find(|s| s.address == address && s.name == name).unwrap_or_else(|| panic!("no {name}"));
+            assert_eq!((s.kind.as_str(), s.source.as_str()), ("Function", "Imported"), "{name}");
+        }
+        let functions = functions_of(&p);
+        // `.pdata` has 502 entries (exception_entries in the headers file)
+        assert_eq!(functions.len(), 502);
+        assert_eq!(functions[&0x1_4000_1000].0, "FUN_140001000");
+        assert_eq!(functions[&0x1_4000_15f0].0, "entry");
+
+        // code was disassembled from the external entry points: the entry point and both callbacks
+        for address in [0x1_4000_15f0_u64, 0x1_4000_1670, 0x1_4000_1700] {
+            assert!(p.instructions.iter().any(|i| i.start == address), "no instruction at {address:x}");
+        }
+        // an import's IAT slot reads as the pointer to its external function: `_set_new_mode` is the
+        // first import, its slot the first entry of the import address table (0x33738)
+        let slot = p.instructions.iter().find(|u| u.start == 0x1_4003_3738).expect("the first IAT slot is defined data");
+        assert_eq!((slot.mnemonic.as_str(), slot.len), ("addr", 8), "{slot:?}");
+    }
+
+    /// The default analysis of `funcs-O0.exe`/`funcs-O2.exe` against the stock Ghidra 12.2 goldens
+    /// (`*.ghidra-functions.tsv`, `*.ghidra-calls.tsv`): every one of the 532 functions (502 `.pdata`
+    /// functions, 29 import thunks and the `entry`... one) is found, none other, with the same names,
+    /// thunk targets (the `external:N` ids of the imports) and no-return flags, except
+    ///
+    /// * the functions with a `switch` through a jump table, whose cases stock Ghidra reaches with
+    ///   the decompiler-based switch analysis (not ported): our body lacks the case blocks, and the
+    ///   `COMPUTED_JUMP`/jump/call references out of them are missing;
+    /// * the functions that end in a call of `exit`/`abort`/`_exit` (an import thunk): stock Ghidra
+    ///   stops the flow at the call, ours disassembles the `INT3` padding after it, so the body is
+    ///   one byte longer, and `FUN_1400019a0`, `FUN_140001f00` (and `FUN_140001160` at `-O2`), which
+    ///   only call no-return functions, are not discovered no-return.
+    ///
+    /// They are pinned exactly, so any other difference, or closing one of these, fails.
+    #[test]
+    fn pe_default_analysis_matches_stock_ghidra_but_for_switches_and_flow_after_no_return_calls() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv, Mismatch,
+        };
+        // (fixture, body one byte too long, body one byte too long and missing case blocks,
+        //  body missing case blocks, golden no-return, missing calls by type)
+        type Pinned = (
+            &'static str,
+            Vec<u64>,
+            Vec<u64>,
+            Vec<u64>,
+            Vec<u64>,
+            Vec<(&'static str, usize)>,
+        );
+        let pinned: Vec<Pinned> = vec![
+            (
+                "funcs-O0.exe",
+                vec![0x1_4000_1120, 0x1_4000_1240, 0x1_4000_18e0, 0x1_4000_19a0, 0x1_4000_1d60, 0x1_4000_1f00],
+                vec![0x1_4000_1a60],
+                vec![
+                    0x1_4000_10a0, 0x1_4000_cf80, 0x1_4000_d200, 0x1_4000_d7c0, 0x1_4000_da20, 0x1_4000_e780,
+                    0x1_4000_ece0, 0x1_4000_ef20, 0x1_4001_72f0, 0x1_4001_7580, 0x1_4001_7850, 0x1_4001_7a20,
+                    0x1_4001_fc00, 0x1_4002_0020, 0x1_4002_0510, 0x1_4002_08f0, 0x1_4002_0c90, 0x1_4002_10c0,
+                    0x1_4002_1560, 0x1_4002_1b00, 0x1_4002_1f30, 0x1_4002_2320, 0x1_4002_2720, 0x1_4002_2d10,
+                    0x1_4002_31a0, 0x1_4002_3630, 0x1_4002_3a00, 0x1_4002_3e20, 0x1_4002_4520, 0x1_4002_4b50,
+                    0x1_4002_5080, 0x1_4002_54d0, 0x1_4002_8900,
+                ],
+                vec![0x1_4000_19a0, 0x1_4000_1f00],
+                vec![
+                    ("COMPUTED_CALL", 10),
+                    ("COMPUTED_JUMP", 163),
+                    ("CONDITIONAL_JUMP", 20),
+                    ("UNCONDITIONAL_CALL", 64),
+                    ("UNCONDITIONAL_JUMP", 111),
+                ],
+            ),
+            (
+                "funcs-O2.exe",
+                vec![
+                    0x1_4000_1160, 0x1_4000_1190, 0x1_4000_1240, 0x1_4000_18e0, 0x1_4000_19a0, 0x1_4000_1d60,
+                    0x1_4000_1f00,
+                ],
+                vec![0x1_4000_1a60],
+                vec![
+                    0x1_4000_cf40, 0x1_4000_d1c0, 0x1_4000_d780, 0x1_4000_d9e0, 0x1_4000_e740, 0x1_4000_eca0,
+                    0x1_4000_eee0, 0x1_4001_72b0, 0x1_4001_7540, 0x1_4001_7810, 0x1_4001_79e0, 0x1_4001_fbc0,
+                    0x1_4001_ffe0, 0x1_4002_04d0, 0x1_4002_08b0, 0x1_4002_0c50, 0x1_4002_1080, 0x1_4002_1520,
+                    0x1_4002_1ac0, 0x1_4002_1ef0, 0x1_4002_22e0, 0x1_4002_26e0, 0x1_4002_2cd0, 0x1_4002_3160,
+                    0x1_4002_35f0, 0x1_4002_39c0, 0x1_4002_3de0, 0x1_4002_44e0, 0x1_4002_4b10, 0x1_4002_5040,
+                    0x1_4002_5490, 0x1_4002_88c0,
+                ],
+                vec![0x1_4000_1160, 0x1_4000_19a0, 0x1_4000_1f00],
+                vec![
+                    ("COMPUTED_CALL", 10),
+                    ("COMPUTED_JUMP", 156),
+                    ("CONDITIONAL_JUMP", 20),
+                    ("UNCONDITIONAL_CALL", 64),
+                    ("UNCONDITIONAL_JUMP", 104),
+                ],
+            ),
+        ];
+        for (fixture, one_byte_long, one_byte_long_and_blocks, blocks_only, golden_no_return, missing_calls) in pinned {
+            let Some(p) = analyzed_pe(
+                "pe_default_analysis_matches_stock_ghidra_but_for_switches_and_flow_after_no_return_calls",
+                fixture,
+                AnalysisMode::Default,
+            ) else {
+                return;
+            };
+            let golden = parse_functions_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap())
+                .unwrap();
+            let ours = parity_rows_of(&p);
+            let diff = diff_functions(&golden, &ours);
+            assert_eq!(golden.len(), 532, "{fixture}");
+            assert!(diff.missing.is_empty(), "{fixture}: functions only stock Ghidra has:\n{diff}");
+            assert!(diff.extra.is_empty(), "{fixture}: functions stock Ghidra does not have:\n{diff}");
+
+            let (mut long, mut long_and_blocks, mut blocks, mut no_return) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            for (entry, mismatches) in &diff.mismatched {
+                for mismatch in mismatches {
+                    match mismatch {
+                        Mismatch::NoReturn { golden: true, ours: false } => no_return.push(*entry),
+                        Mismatch::Body { golden, ours } => {
+                            let covered = |r: &(u64, u64)| golden.iter().any(|g| g.0 <= r.0 && r.1 <= g.1);
+                            let same_but_last = golden.len() == ours.len()
+                                && golden[..golden.len() - 1] == ours[..ours.len() - 1]
+                                && ours[ours.len() - 1] == (golden[golden.len() - 1].0, golden[golden.len() - 1].1 + 1);
+                            if same_but_last {
+                                long.push(*entry);
+                            } else if ours.iter().all(covered) {
+                                blocks.push(*entry);
+                            } else if ours.split_last().is_some_and(|(last, rest)| {
+                                rest.iter().all(covered) && last.0 >= golden[golden.len() - 1].0 && last.1 == golden[golden.len() - 1].1 + 1
+                            }) {
+                                long_and_blocks.push(*entry);
+                            } else {
+                                panic!("{fixture}: unexplained body difference at {entry:x}:\n{diff}");
+                            }
+                        }
+                        other => panic!("{fixture}: unexplained difference at {entry:x}: {other:?}\n{diff}"),
+                    }
+                }
+            }
+            assert_eq!(long, one_byte_long, "{fixture}: body one byte too long");
+            assert_eq!(long_and_blocks, one_byte_long_and_blocks, "{fixture}: body one byte too long and missing case blocks");
+            assert_eq!(blocks, blocks_only, "{fixture}: body missing case blocks");
+            assert_eq!(no_return, golden_no_return, "{fixture}: no-return functions not discovered");
+
+            // the references: nothing extra, and what is missing leaves the functions that differ
+            // or is a jump table's
+            let golden_calls =
+                parse_calls_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+            let (missing, extra) = diff_calls(&golden_calls, &parity_calls_of(&p));
+            assert!(extra.is_empty(), "{fixture}: references stock Ghidra does not have: {extra:x?}");
+            let mut by_type: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+            for row in &missing {
+                *by_type.entry(row.ref_type.as_str()).or_default() += 1;
+                let function = golden
+                    .iter()
+                    .find(|f| f.body.iter().any(|&(lo, hi)| lo <= row.from && row.from <= hi))
+                    .unwrap_or_else(|| panic!("{fixture}: missing reference from outside every function: {row:?}"));
+                // a switch whose cases the function's body reaches by other flows still lacks the
+                // jump table's references
+                assert!(
+                    diff.mismatched.contains_key(&function.entry) || row.ref_type == "COMPUTED_JUMP",
+                    "{fixture}: {:x} -> {:x} {} is missing from a function that matches",
+                    row.from,
+                    row.to,
+                    row.ref_type
+                );
+            }
+            assert_eq!(by_type.into_iter().collect::<Vec<_>>(), missing_calls, "{fixture}: missing references by type");
+        }
+    }
+
+    /// The `windows` compiler spec (what `x86.opinion` gives a Visual Studio or GCC build; the
+    /// fixtures' Clang family gets `clangwindows`) is the one with function-start patterns
+    /// (`patternconstraints.xml`: `x86-64win_patterns.xml`). With it the patterns run over the PE
+    /// image and, as the fixture's functions are all `.pdata`, find nothing the goldens lack.
+    #[test]
+    fn the_windows_compiler_spec_runs_the_pe_function_start_patterns_without_changing_the_functions() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv};
+        let test = "the_windows_compiler_spec_runs_the_pe_function_start_patterns_without_changing_the_functions";
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)
+        else {
+            return;
+        };
+        let p = import_pe_with_compiler_spec(&pe_fixture("funcs-O0.exe"), &dist, AnalysisMode::Default, Some("windows")).unwrap();
+        let db = p.live.as_ref().unwrap().program();
+        assert_eq!(ghidra_rs::program::model::listing::Program::get_compiler_spec_id(db.as_ref()).unwrap().get_id_as_string(), "windows");
+        assert!(p.analysis_tasks.iter().any(|t| t.contains("Function Start")), "{:?}", p.analysis_tasks);
+        let golden =
+            parse_functions_tsv(&std::fs::read_to_string(pe_fixture("funcs-O0.exe.ghidra-functions.tsv")).unwrap()).unwrap();
+        let diff = diff_functions(&golden, &parity_rows_of(&p));
+        assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{diff}");
     }
 }

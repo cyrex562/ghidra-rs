@@ -16,8 +16,8 @@
 //! `load`/`loadInto` (transactions, `LoadResults`), `createProgram` (needs a language service
 //! that hands out the concrete `SleighLanguage` a `ProgramDB` is built on, plus program
 //! properties `ProgramDB` cannot store yet), `setProgramProperties`, `createDefaultMemoryBlocks`,
-//! `applyProcessorLabels`, `markAsFunction` and the MD5/SHA-256 helpers. The manifest row stays
-//! TODO until they land.
+//! `applyProcessorLabels` and the MD5/SHA-256 helpers. The manifest row stays TODO until they
+//! land. The static [`mark_as_function`] is ported.
 
 use std::io;
 
@@ -25,8 +25,9 @@ use crate::app::seam_stubs::{new_boolean, Option};
 use crate::app::util::bin::byte_provider::ByteProvider;
 use crate::app::util::importer::message_log::MessageLog;
 use crate::app::util::opinion::loader::{COMMAND_LINE_ARG_PREFIX, LoadIntoError};
-use crate::program::model::address::AddressSpace;
+use crate::program::model::address::{Address, AddressSet, AddressSpace};
 use crate::program::model::listing::Program;
+use crate::program::model::symbol::SourceType;
 use crate::util::task::TaskMonitor;
 
 /// `AbstractProgramLoader.APPLY_LABELS_OPTION_NAME`.
@@ -104,6 +105,26 @@ pub trait AbstractProgramLoader {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
         format!("ov{millis}")
+    }
+}
+
+/// `AbstractProgramLoader.markAsFunction(Program, String, Address)` (and the `Loader`-taking
+/// overload, whose `Loader` is never used): creates a one-address function at `func_start`
+/// (`SourceType.IMPORTED`) unless one already starts there. `name` of `None` names it after the
+/// symbol there, else `FUN_<address>`. A function that cannot be created (an invalid input or an
+/// overlap with an existing function) is ignored, as Java's `catch` blocks do.
+pub fn mark_as_function(program: &dyn Program, name: std::option::Option<&str>, func_start: &Address) {
+    if let Some(result) = program.create_one_byte_function(name, func_start, SourceType::Imported) {
+        // Java ignores InvalidInputException and OverlappingFunctionException
+        let _ = result;
+        return;
+    }
+    if let Some(mut functions) = program.get_function_manager() {
+        if functions.get_function_at(func_start).is_some() {
+            return;
+        }
+        let body = AddressSet::from_address(func_start.clone());
+        let _ = functions.create_function(name, func_start.clone(), &body, SourceType::Imported);
     }
 }
 

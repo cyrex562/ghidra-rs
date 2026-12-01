@@ -10,7 +10,7 @@ use super::go_constants::GOLANG_CATEGORYPATH;
 use super::go_module_info::GoModuleInfo;
 use super::go_ver::GoVer;
 use super::rtti::go_rtti_mapper;
-use crate::app::seam_stubs::PeLoader;
+use crate::app::util::opinion::pe_loader::PeLoader;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::byte_provider::ByteProvider;
 use crate::app::util::bin::leb128_info::LEB128Info;

@@ -86,6 +86,8 @@ pub struct ProgramDB {
     compiler_spec_id: Arc<RwLock<Option<crate::program::model::lang::CompilerSpecID>>>,
     /// The loader's name (`Program.getExecutableFormat`); empty until set.
     executable_format: Arc<RwLock<String>>,
+    /// The compiler the loader recognised (`Program.getCompiler`); empty until set.
+    compiler: Arc<RwLock<String>>,
     /// The locations auto-analysis protects from clearing
     /// (`AutoAnalysisManager.getProtectedLocations`). The analysis manager owns the set and
     /// publishes it here before each analyzer runs, as analyzers are not handed the manager.
@@ -145,6 +147,7 @@ impl ProgramDB {
             image_base: Arc::new(RwLock::new(image_base)),
             compiler_spec_id: Arc::new(RwLock::new(None)),
             executable_format: Arc::new(RwLock::new(String::new())),
+            compiler: Arc::new(RwLock::new(String::new())),
             analysis_protected_locations: Arc::new(RwLock::new(AddressSet::new())),
             address_set_properties: Arc::new(RwLock::new(HashMap::new())),
             deferred_analyses: Arc::new(Mutex::new(Vec::new())),
@@ -181,6 +184,7 @@ impl ProgramDB {
             image_base: self.image_base.clone(),
             compiler_spec_id: self.compiler_spec_id.clone(),
             executable_format: self.executable_format.clone(),
+            compiler: self.compiler.clone(),
             analysis_protected_locations: self.analysis_protected_locations.clone(),
             address_set_properties: self.address_set_properties.clone(),
             deferred_analyses: self.deferred_analyses.clone(),
@@ -263,6 +267,12 @@ impl ProgramDB {
     /// ELF loader's name.
     pub fn set_executable_format(&self, format: &str) {
         *self.executable_format.write().unwrap_or_else(|p| p.into_inner()) = format.to_string();
+    }
+
+    /// Records the compiler the loader recognised (`Program.setCompiler`), e.g. the PE loader's
+    /// `clang:unknown`.
+    pub fn set_compiler(&self, compiler: &str) {
+        *self.compiler.write().unwrap_or_else(|p| p.into_inner()) = compiler.to_string();
     }
 
     pub fn get_language(&self) -> &Arc<SleighLanguage> {
@@ -901,6 +911,10 @@ impl Program for ProgramDB {
     /// another; no loader here picks one yet).
     fn get_executable_format(&self) -> String {
         self.executable_format.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    fn get_compiler(&self) -> String {
+        self.compiler.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
     fn get_compiler_spec_id(&self) -> Option<crate::program::model::lang::CompilerSpecID> {

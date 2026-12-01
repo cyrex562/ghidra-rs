@@ -79,3 +79,26 @@ impl StructConverter for ArchitectureDataDirectory {
         tb::finish_struct(s)
     }
 }
+
+impl ArchitectureDataDirectory {
+    /// Port of `ArchitectureDataDirectory.markup(...)`: the architecture data as listing data.
+    /// **Not ported:** the directory bookmark, which `Program` cannot set.
+    pub fn markup(
+        &self,
+        program: &dyn crate::program::model::listing::program::Program,
+        is_binary: bool,
+        monitor: &dyn crate::util::task::TaskMonitor,
+        log: &crate::app::util::importer::message_log::MessageLog,
+        nt: &NTHeader,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        monitor.set_message(&format!("{}: architecture...", crate::program::model::listing::program::Program::get_name(program)));
+        let Some(addr) = crate::format::pe::pe_utils::get_markup_address(program, is_binary, nt, self.base.virtual_address) else {
+            return Ok(());
+        };
+        if !program.get_memory().is_some_and(|m| m.contains(&addr)) {
+            return Ok(());
+        }
+        crate::format::pe::pe_utils::create_data(program, &addr, std::sync::Arc::from(self.to_data_type()?), log);
+        Ok(())
+    }
+}

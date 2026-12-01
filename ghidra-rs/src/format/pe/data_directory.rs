@@ -17,11 +17,14 @@
 //! own copy of the three fields; the enum simply forwards to them.
 //!
 //! **Markup.** `DataDirectory implements PeMarkupable`. [`DataDirectory::markup`] forwards to the
-//! variants whose `markup` is ported (the four leaves above). The remaining directories parse
-//! completely but their `markup` (listing data, plate comments, bookmarks, symbols and
-//! references) is not ported; for those variants `markup` does nothing. Not ported: export,
-//! import, resource, security, base-relocation, architecture, global-pointer, TLS, load-config,
-//! bound-import, IAT and delay-import markup.
+//! directory's own markup: the export, import, delay-import, bound-import, base-relocation,
+//! architecture, TLS, load-config (data, SE handler table, control-flow guard tables), exception
+//! (`.pdata`), debug and COM-descriptor directories lay their structures down as listing data and
+//! create their symbols, references and functions. Not ported: the plate/EOL comments and the
+//! directory bookmark each of them also sets (`Program` has no way to set either), the security
+//! directory (certificates exist only in a file, never in a loaded program), the resource
+//! directory, and the CHPE, ARM64EC and dynamic-relocation markup of the load-config directory.
+//! The global-pointer and import-address-table directories do nothing but set their bookmark.
 //!
 //! **Not ported**: `writeBytes` (PE writing), `rvaToPointer()`/`isContainedInSection()` (only
 //! used by PE writing) and the `createFragment`/`setPlateComment`/`setEolComment`/`setBookmark`
@@ -407,6 +410,14 @@ impl DataDirectory {
             DataDirectory::Debug(d) => d.markup(program, is_binary, monitor, log, nt_header),
             DataDirectory::ComDescriptor(d) => d.markup(program, is_binary, monitor, log, nt_header),
             DataDirectory::Default(d) => d.markup(program, is_binary, monitor, log, nt_header),
+            DataDirectory::Export(d) => d.markup(program, is_binary, monitor, log, nt_header),
+            DataDirectory::Import(d) => d.markup(program, is_binary, monitor, log, nt_header),
+            DataDirectory::Tls(d) => d.markup(program, is_binary, monitor, log, nt_header),
+            DataDirectory::DelayImport(d) => d.markup(program, is_binary, monitor, log, nt_header),
+            DataDirectory::Architecture(d) => d.markup(program, is_binary, monitor, log, nt_header),
+            DataDirectory::BoundImport(d) => d.markup(program, is_binary, monitor, log, nt_header),
+            DataDirectory::BaseRelocation(d) => d.markup(program, is_binary, monitor, log, nt_header),
+            DataDirectory::LoadConfig(d) => d.markup(program, is_binary, monitor, log, nt_header),
             _ => Ok(()),
         }
     }

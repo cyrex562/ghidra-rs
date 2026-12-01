@@ -3615,14 +3615,24 @@ impl DebugDirectoryEntry {
         self.description = Some(desc.into());
     }
 
-    /// Placeholder for `DebugDirectory.toDataType()`; see the struct-level doc comment.
+    /// Port of `DebugDirectory.toDataType()`: the `IMAGE_DEBUG_DIRECTORY` structure.
     pub fn to_data_type(
         &self,
     ) -> std::io::Result<Box<dyn crate::program::model::data::data_type::DataType>> {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "DebugDirectoryEntry::to_data_type is not yet ported",
-        ))
+        use crate::format::pe::pe_type_builder as tb;
+        let io_error = |e: crate::app::util::bin::struct_converter::ToDataTypeError| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string())
+        };
+        let mut s = tb::new_struct(Self::NAME);
+        tb::add(&mut s, tb::dword(), "Characteristics", None).map_err(io_error)?;
+        tb::add(&mut s, tb::dword(), "TimeDateStamp", None).map_err(io_error)?;
+        tb::add(&mut s, tb::word(), "MajorVersion", None).map_err(io_error)?;
+        tb::add(&mut s, tb::word(), "MinorVersion", None).map_err(io_error)?;
+        tb::add(&mut s, tb::dword(), "Type", None).map_err(io_error)?;
+        tb::add(&mut s, tb::dword(), "SizeOfData", None).map_err(io_error)?;
+        tb::add(&mut s, tb::dword(), "AddressOfRawData", None).map_err(io_error)?;
+        tb::add(&mut s, tb::dword(), "PointerToRawData", None).map_err(io_error)?;
+        tb::finish_struct(s).map_err(io_error)
     }
 
     /// Port of `DebugDirectory.writeHeader(RandomAccessFile, DataConverter)`.
