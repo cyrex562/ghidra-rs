@@ -671,6 +671,7 @@ mod tests {
         assert_eq!(
             analyzed.analysis_tasks,
             [
+                "Apply Data Archives",
                 "Call-Fixup Installer",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
@@ -1586,14 +1587,16 @@ mod tests {
 
     /// Stack frames (calling convention, purge, local size, stack variables with their sizes and
     /// default names) match stock Ghidra 12.2 exactly on the stripped build and on every function
-    /// of the unstripped builds but one: `_init`, whose `__stdcall` convention and purge of 0
-    /// stock Ghidra gets from applying a function signature to the named symbol (the stripped
-    /// build has no name, and has no such difference). Applying archive signatures is not ported,
-    /// so the difference is pinned: if it closes or anything else opens, this test fails.
+    /// of the unstripped builds but one: `_init`, which stock Ghidra gives the `__stdcall`
+    /// convention when it applies the archive signature of `init` to it (the stripped build has no
+    /// such name and no such difference). Applying the signature now sets `_init`'s stack purge of
+    /// 0 as stock Ghidra does; where the convention comes from is not known (the archive's
+    /// definition has an unknown calling convention), so that one difference is pinned: if it
+    /// closes or anything else opens, this test fails.
     #[test]
-    fn default_analysis_frames_match_stock_ghidra_except_the_init_signature() {
+    fn default_analysis_frames_match_stock_ghidra_except_the_init_calling_convention() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
-        let test = "default_analysis_frames_match_stock_ghidra_except_the_init_signature";
+        let test = "default_analysis_frames_match_stock_ghidra_except_the_init_calling_convention";
         for (fixture, init_entry) in
             [("funcs-O0", Some(0x401000u64)), ("funcs-O2", Some(0x401000)), ("funcs-O0-pie", Some(0x101000)), ("funcs-O0-stripped", None)]
         {
@@ -1607,10 +1610,7 @@ mod tests {
                     assert_eq!(diff.mismatched.len(), 1, "{fixture}:\n{diff}");
                     assert_eq!(
                         diff.mismatched[&entry],
-                        vec![
-                            FrameMismatch::CallingConvention { golden: "__stdcall".into(), ours: "unknown".into() },
-                            FrameMismatch::StackPurge { golden: 0, ours: i32::MAX },
-                        ],
+                        vec![FrameMismatch::CallingConvention { golden: "__stdcall".into(), ours: "unknown".into() }],
                         "{fixture}"
                     );
                 }
@@ -1885,5 +1885,116 @@ mod tests {
             parse_functions_tsv(&std::fs::read_to_string(pe_fixture("funcs-O0.exe.ghidra-functions.tsv")).unwrap()).unwrap();
         let diff = diff_functions(&golden, &parity_rows_of(&p));
         assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{diff}");
+    }
+
+    /// Our default analysis of `fixture` as signature rows (see
+    /// `analysis::parity::signatures_from_program`).
+    fn parity_signatures(
+        test: &str,
+        fixture: &str,
+    ) -> Option<Vec<ghidra_rs::app::plugin::core::analysis::parity::SignatureRow>> {
+        let p = analyzed(test, fixture)?;
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        Some(ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db))
+    }
+
+    /// Function signatures (name, signature source, prototype with calling convention) match
+    /// stock Ghidra 12.2 on every function of the x86-64 ELF builds -- `printf`, `exit` and the
+    /// other imports through their thunks, and `_init`'s `EVP_PKEY_CTX * ctx` -- except for one
+    /// thing: stock Ghidra also gives `_init` the `__stdcall` convention. Where that comes from is
+    /// not in the data type archive (its definition of `init` has an unknown calling convention)
+    /// nor in `ApplyFunctionSignatureCmd`, so it is pinned: if it closes or anything else opens,
+    /// this test fails. The stripped build has no `_init` symbol and matches exactly.
+    #[test]
+    fn default_analysis_signatures_match_stock_ghidra_on_the_x86_64_elf_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv, SignatureMismatch};
+        for (fixture, init_entry) in [
+            ("funcs-O0", Some("00401000")),
+            ("funcs-O2", Some("00401000")),
+            ("funcs-O0-pie", Some("00101000")),
+            ("funcs-O0-stripped", None),
+        ] {
+            let Some(ours) = parity_signatures("default_analysis_signatures_match_stock_ghidra_on_the_x86_64_elf_builds", fixture)
+            else {
+                return;
+            };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-signatures.tsv"));
+            let golden = parse_signatures_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            let diff = diff_signatures(&golden, &ours);
+            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
+            match init_entry {
+                Some(entry) => {
+                    assert_eq!(diff.mismatched.len(), 1, "{fixture}:\n{diff}");
+                    assert_eq!(
+                        diff.mismatched[entry],
+                        vec![SignatureMismatch::Prototype {
+                            golden: "int __stdcall _init(EVP_PKEY_CTX * ctx)".into(),
+                            ours: "int _init(EVP_PKEY_CTX * ctx)".into(),
+                        }],
+                        "{fixture}"
+                    );
+                }
+                None => assert!(diff.is_empty(), "{fixture}:\n{diff}"),
+            }
+        }
+    }
+
+    /// The AArch64 builds: every signature of the data type archive matches (`printf`, `exit`,
+    /// `abort` and their thunks and externals), but stock Ghidra also gives `__libc_csu_init` and
+    /// `__libc_csu_fini` signatures (`void __cdecl __libc_csu_init(int argc, char * * argv, char *
+    /// * envp)`, `void __libc_csu_fini(void)`, source IMPORTED) that no archive of the distribution
+    /// holds a definition for. Pinned: if they close or anything else opens, this test fails.
+    #[test]
+    fn default_analysis_signatures_match_stock_ghidra_on_the_aarch64_builds_except_the_csu_functions() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv, SignatureMismatch};
+        for (fixture, csu_init, csu_fini) in
+            [("funcs-aarch64-O0", "010108ec", "01010960"), ("funcs-aarch64-O2", "010107a4", "01010818")]
+        {
+            let test = "default_analysis_signatures_match_stock_ghidra_on_the_aarch64_builds_except_the_csu_functions";
+            let Some(ours) = parity_signatures(test, fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-signatures.tsv"));
+            let golden = parse_signatures_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            let diff = diff_signatures(&golden, &ours);
+            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
+            assert_eq!(diff.mismatched.len(), 2, "{fixture}:\n{diff}");
+            assert_eq!(
+                diff.mismatched[csu_init],
+                vec![
+                    SignatureMismatch::Source { golden: "IMPORTED".into(), ours: "DEFAULT".into() },
+                    SignatureMismatch::Prototype {
+                        golden: "void __cdecl __libc_csu_init(int argc, char * * argv, char * * envp)".into(),
+                        ours: "undefined __libc_csu_init(void)".into(),
+                    },
+                ],
+                "{fixture}"
+            );
+            assert_eq!(
+                diff.mismatched[csu_fini],
+                vec![
+                    SignatureMismatch::Source { golden: "IMPORTED".into(), ours: "DEFAULT".into() },
+                    SignatureMismatch::Prototype {
+                        golden: "void __libc_csu_fini(void)".into(),
+                        ours: "undefined __libc_csu_fini(void)".into(),
+                    },
+                ],
+                "{fixture}"
+            );
+        }
+    }
+
+    /// Prints the function-signature diff against stock Ghidra for every ELF fixture, x86-64 and
+    /// AArch64 (run with `--nocapture`).
+    #[test]
+    fn signatures_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv};
+        for fixture in
+            ["funcs-O0", "funcs-O2", "funcs-O0-pie", "funcs-O0-stripped", "funcs-aarch64-O0", "funcs-aarch64-O2"]
+        {
+            let Some(ours) = parity_signatures("signatures_parity_report_against_stock_ghidra", fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-signatures.tsv"));
+            let golden = parse_signatures_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            eprintln!("==== {fixture} signatures: golden {} ours {}", golden.len(), ours.len());
+            eprintln!("{}", diff_signatures(&golden, &ours));
+        }
     }
 }

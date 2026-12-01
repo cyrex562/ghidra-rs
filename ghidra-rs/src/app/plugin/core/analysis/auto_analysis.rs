@@ -6,6 +6,7 @@ use crate::app::analyzers::{
     FunctionStartPreFuncAnalyzer,
 };
 use crate::app::plugin::core::analysis::aarch64_plt_thunk_analyzer::AArch64PltThunkAnalyzer;
+use crate::app::plugin::core::analysis::apply_data_archive_analyzer::ApplyDataArchiveAnalyzer;
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
@@ -55,6 +56,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ScalarOperandAnalyzer::new()),
         Box::new(ElfScalarOperandAnalyzer::new()),
         Box::new(OperandReferenceAnalyzer::new()),
+        Box::new(ApplyDataArchiveAnalyzer::new()),
         Box::new(StackVariableAnalyzer::new()),
     ]
 }
@@ -275,6 +277,7 @@ mod tests {
                 ("Scalar Operand References".to_string(), reference - 2),
                 ("ELF Scalar Operand References".to_string(), reference - 2),
                 ("Reference".to_string(), reference),
+                ("Apply Data Archives".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 ("Stack".to_string(), AnalysisPriority::data_type_propagation().after().after().after().priority()),
             ]
         );
@@ -285,7 +288,7 @@ mod tests {
         // the x86 and ARM constant analyzers decline a toy program, the generic constant propagation
         // analyzer runs on a processor no specific analyzer claimed
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
-        assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 2);
+        assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 3);
         assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 7);
     }
 
@@ -338,6 +341,7 @@ mod tests {
         assert_eq!(
             manager.get_timed_tasks(),
             [
+                "Apply Data Archives",
                 "Call-Fixup Installer",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",

@@ -109,14 +109,12 @@ impl ItemDeserializer {
             .as_mut()
             .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "stream already disposed"))?;
 
-        let mut entry = zip::read::read_zipfile_from_stream(reader)?
-            .filter(|e| e.name() == ZIP_ENTRY_NAME)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Data error"))?;
+        let entry = open_zip_entry(reader)?;
 
         // Cap output at `length` bytes, mirroring the Java loop's explicit length-tracking (which
         // stops once `len` reaches zero, regardless of how much more data the zip entry stream
         // might otherwise yield).
-        let capped: Box<dyn Read> = Box::new((&mut entry).take(self.length as u64));
+        let capped: Box<dyn Read> = Box::new(entry.take(self.length as u64));
         let mut source: Box<dyn Read> = match monitor {
             Some(m) => {
                 m.initialize(self.length);
@@ -147,6 +145,48 @@ impl Drop for ItemDeserializer {
     /// Mirrors the Java class's `finalize()` safety net, which calls `dispose()`.
     fn drop(&mut self) {
         self.dispose();
+    }
+}
+
+/// `ZipInputStream.getNextEntry()` over the content of a packed file: the first entry of the zip
+/// stream, which must be named [`ZIP_ENTRY_NAME`], as a reader of its (inflated) content.
+///
+/// `ItemSerializer` (Java) writes the zip with a `ZipOutputStream` and never finishes it, so a
+/// packed file has *no central directory*, and a deflated entry's local header carries no sizes
+/// (general purpose flag bit 3: they follow the data). A stream reader that needs the sizes up
+/// front -- `zip::read::read_zipfile_from_stream` -- rejects such a file, so the local header is
+/// read here and the deflate stream is inflated until it ends on its own, which is all
+/// `ZipInputStream` does too.
+fn open_zip_entry<'a>(reader: &'a mut impl Read) -> io::Result<Box<dyn Read + 'a>> {
+    const LOCAL_FILE_HEADER_SIGNATURE: u32 = 0x0403_4b50;
+    const DATA_DESCRIPTOR_FLAG: u16 = 0x0008;
+    const METHOD_STORED: u16 = 0;
+    const METHOD_DEFLATED: u16 = 8;
+    let data_error = || io::Error::new(io::ErrorKind::InvalidData, "Data error");
+
+    let mut header = [0u8; 30];
+    reader.read_exact(&mut header)?;
+    if u32::from_le_bytes(header[0..4].try_into().expect("4 bytes")) != LOCAL_FILE_HEADER_SIGNATURE {
+        return Err(data_error());
+    }
+    let flags = u16::from_le_bytes(header[6..8].try_into().expect("2 bytes"));
+    let method = u16::from_le_bytes(header[8..10].try_into().expect("2 bytes"));
+    let compressed_size = u32::from_le_bytes(header[18..22].try_into().expect("4 bytes"));
+    let name_length = u16::from_le_bytes(header[26..28].try_into().expect("2 bytes")) as usize;
+    let extra_length = u16::from_le_bytes(header[28..30].try_into().expect("2 bytes")) as usize;
+
+    let mut name = vec![0u8; name_length];
+    reader.read_exact(&mut name)?;
+    if name != ZIP_ENTRY_NAME.as_bytes() {
+        return Err(data_error());
+    }
+    io::copy(&mut reader.by_ref().take(extra_length as u64), &mut io::sink())?;
+
+    match method {
+        METHOD_DEFLATED => Ok(Box::new(flate2::read::DeflateDecoder::new(reader))),
+        // a stored entry's end is known only from its header's size
+        METHOD_STORED if flags & DATA_DESCRIPTOR_FLAG == 0 => Ok(Box::new(reader.take(u64::from(compressed_size)))),
+        _ => Err(io::Error::new(io::ErrorKind::InvalidData, "Unsupported zip entry")),
     }
 }
 
@@ -391,6 +431,55 @@ mod tests {
         assert_eq!(d.get_item_name(), "item");
 
         std::fs::remove_file(&path).unwrap();
+    }
+
+    /// What Java's `ItemSerializer` writes: a deflated entry whose local header has no sizes (the
+    /// data descriptor after the data has them) and no central directory at all.
+    fn java_style_zip_entry(name: &str, content: &[u8]) -> Vec<u8> {
+        use flate2::write::DeflateEncoder;
+        use flate2::Compression;
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(content).unwrap();
+        let deflated = encoder.finish().unwrap();
+
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&0x0403_4b50u32.to_le_bytes()); // local file header
+        bytes.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        bytes.extend_from_slice(&0x0808u16.to_le_bytes()); // data descriptor + UTF-8 name
+        bytes.extend_from_slice(&8u16.to_le_bytes()); // deflated
+        bytes.extend_from_slice(&[0u8; 4]); // time and date
+        bytes.extend_from_slice(&[0u8; 12]); // crc and sizes: in the descriptor
+        bytes.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        bytes.extend_from_slice(&0u16.to_le_bytes()); // extra field length
+        bytes.extend_from_slice(name.as_bytes());
+        bytes.extend_from_slice(&deflated);
+        bytes.extend_from_slice(&0x0807_4b50u32.to_le_bytes()); // data descriptor
+        bytes.extend_from_slice(&[0u8; 12]);
+        bytes
+    }
+
+    #[test]
+    fn a_zip_entry_without_sizes_in_its_header_inflates_to_the_end_of_its_stream() {
+        let content = b"the content of a packed database, repeated, repeated, repeated";
+        let mut cursor = Cursor::new(java_style_zip_entry(ZIP_ENTRY_NAME, content));
+        let mut entry = open_zip_entry(&mut cursor).unwrap();
+        let mut inflated = Vec::new();
+        entry.read_to_end(&mut inflated).unwrap();
+        assert_eq!(inflated, content);
+    }
+
+    #[test]
+    fn a_zip_entry_with_another_name_is_refused() {
+        let mut cursor = Cursor::new(java_style_zip_entry("OTHER_ITEM", b"x"));
+        let err = open_zip_entry(&mut cursor).err().unwrap();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn something_that_is_not_a_zip_entry_is_refused() {
+        let mut cursor = Cursor::new(vec![0u8; 64]);
+        let err = open_zip_entry(&mut cursor).err().unwrap();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     }
 
     #[test]

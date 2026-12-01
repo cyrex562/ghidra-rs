@@ -452,6 +452,154 @@ pub fn diff_calls(golden: &[CallRow], ours: &[CallRow]) -> (Vec<CallRow>, Vec<Ca
     (missing, extra)
 }
 
+/// A function's signature as `*.ghidra-signatures.tsv` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SignatureRow {
+    /// The entry as Ghidra prints it: `00401000`, or `external:00000001` for an external function.
+    pub entry: String,
+    pub name: String,
+    /// `Function.getSignatureSource().name()`: `DEFAULT`, `IMPORTED`, ...
+    pub source: String,
+    /// `getSignature().getPrototypeString(true)`.
+    pub prototype: String,
+}
+
+/// Parses a `*.ghidra-signatures.tsv` golden into rows in file order (entry order).
+pub fn parse_signatures_tsv(text: &str) -> Result<Vec<SignatureRow>, ParityParseError> {
+    let mut rows = Vec::new();
+    for (line, l) in data_lines(text) {
+        let cols: Vec<&str> = l.split('\t').collect();
+        if cols.len() != 4 {
+            return Err(err(line, format!("expected 4 columns, found {}", cols.len())));
+        }
+        rows.push(SignatureRow {
+            entry: cols[0].to_string(),
+            name: cols[1].to_string(),
+            source: cols[2].to_string(),
+            prototype: cols[3].to_string(),
+        });
+    }
+    Ok(rows)
+}
+
+/// The name `SourceType.name()` gives a source.
+fn source_type_name(source: crate::program::model::symbol::SourceType) -> &'static str {
+    use crate::program::model::symbol::SourceType;
+    match source {
+        SourceType::Default => "DEFAULT",
+        SourceType::Analysis => "ANALYSIS",
+        SourceType::AI => "AI",
+        SourceType::Imported => "IMPORTED",
+        SourceType::UserDefined => "USER_DEFINED",
+    }
+}
+
+/// Snapshots the signature of every function of `program` as [`SignatureRow`]s in entry order
+/// (memory functions by address, then external functions by their `external:` id): the rows
+/// `scripts/fixtures/ExportFunctions.java` writes.
+pub fn signatures_from_program(program: &crate::program::database::program_db::ProgramDB) -> Vec<SignatureRow> {
+    let functions = program.get_function_store();
+    let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+    let symbols = program.get_symbol_table();
+    let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+    let externals = program.get_external_store();
+    let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+    let mut rows: Vec<SignatureRow> = functions
+        .functions()
+        .chain(functions.external_functions())
+        .map(|f| {
+            let entry = if f.is_external() {
+                format!("external:{:08x}", f.entry().offset())
+            } else {
+                format!("{:08x}", f.entry().offset())
+            };
+            SignatureRow {
+                entry,
+                name: functions.function_name(f.id(), &symbols, &externals).unwrap_or_default(),
+                source: source_type_name(functions.signature_source(f.id())).to_string(),
+                prototype: functions.prototype_string(f.id(), &symbols, &externals, true).unwrap_or_default(),
+            }
+        })
+        .collect();
+    rows.sort_by(|a, b| a.entry.cmp(&b.entry));
+    rows
+}
+
+#[cfg(test)]
+mod signature_tests;
+
+/// A property that differs between a golden signature and ours at the same entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignatureMismatch {
+    Name { golden: String, ours: String },
+    Source { golden: String, ours: String },
+    Prototype { golden: String, ours: String },
+}
+
+/// Structured result of [`diff_signatures`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SignatureDiff {
+    /// Entries in the golden but not ours.
+    pub missing: Vec<String>,
+    /// Entries in ours but not the golden.
+    pub extra: Vec<String>,
+    /// Per-entry property mismatches for functions present on both sides.
+    pub mismatched: BTreeMap<String, Vec<SignatureMismatch>>,
+}
+
+impl SignatureDiff {
+    /// True when the two signature lists agree exactly.
+    pub fn is_empty(&self) -> bool {
+        self.missing.is_empty() && self.extra.is_empty() && self.mismatched.is_empty()
+    }
+}
+
+impl fmt::Display for SignatureDiff {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for a in &self.missing {
+            writeln!(f, "missing signature {a}")?;
+        }
+        for a in &self.extra {
+            writeln!(f, "extra signature {a}")?;
+        }
+        for (a, ms) in &self.mismatched {
+            for m in ms {
+                writeln!(f, "{a}: {m:?}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Compares golden signatures with ours: entries are matched by their printed entry, then name,
+/// signature source and prototype string are compared.
+pub fn diff_signatures(golden: &[SignatureRow], ours: &[SignatureRow]) -> SignatureDiff {
+    let g: BTreeMap<&str, &SignatureRow> = golden.iter().map(|r| (r.entry.as_str(), r)).collect();
+    let o: BTreeMap<&str, &SignatureRow> = ours.iter().map(|r| (r.entry.as_str(), r)).collect();
+    let mut diff = SignatureDiff::default();
+    for (entry, gr) in &g {
+        let Some(or) = o.get(entry) else {
+            diff.missing.push(entry.to_string());
+            continue;
+        };
+        let mut ms = Vec::new();
+        if gr.name != or.name {
+            ms.push(SignatureMismatch::Name { golden: gr.name.clone(), ours: or.name.clone() });
+        }
+        if gr.source != or.source {
+            ms.push(SignatureMismatch::Source { golden: gr.source.clone(), ours: or.source.clone() });
+        }
+        if gr.prototype != or.prototype {
+            ms.push(SignatureMismatch::Prototype { golden: gr.prototype.clone(), ours: or.prototype.clone() });
+        }
+        if !ms.is_empty() {
+            diff.mismatched.insert(entry.to_string(), ms);
+        }
+    }
+    diff.extra = o.keys().filter(|k| !g.contains_key(*k)).map(|k| k.to_string()).collect();
+    diff
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, RwLock};

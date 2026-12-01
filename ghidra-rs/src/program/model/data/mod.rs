@@ -99,6 +99,7 @@ pub mod float_complex_data_type;
 pub mod float_data_type;
 pub mod function_definition;
 pub mod function_definition_data_type;
+pub mod function_definition_value;
 pub mod generic_calling_convention;
 pub mod generic_data_type;
 pub mod ibo32_data_type;

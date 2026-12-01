@@ -56,6 +56,7 @@ pub mod schema;
 pub mod short_field;
 pub mod sparse_record;
 pub mod string_field;
+pub mod read_only_database;
 pub mod table;
 pub mod table_record;
 pub mod table_statistics;

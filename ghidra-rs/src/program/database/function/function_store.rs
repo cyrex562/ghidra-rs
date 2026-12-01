@@ -51,6 +51,9 @@ use crate::program::database::function::function_frame::FunctionFrame;
 use crate::program::database::function::overlapping_function_exception::OverlappingFunctionException;
 use crate::program::database::symbol::{OverlappingNamespaceException, SymbolManagerDB};
 use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
+use crate::program::model::data::function_definition_value::{
+    format_prototype, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+};
 use crate::program::model::listing::function::UNKNOWN_STACK_DEPTH_CHANGE;
 use crate::program::model::listing::AnalysisChanges;
 use crate::program::model::symbol::{SetSymbolNameError, SourceType, SymbolTable};
@@ -59,6 +62,25 @@ use crate::util::exception::InvalidInputException;
 /// Names a function in a [`FunctionStore`]: assigned in creation order and never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FunctionId(u64);
+
+/// The signature a function carries once one has been applied to it: its return type, its
+/// formal parameters and whether it takes variable arguments (`Function.getReturn`,
+/// `getParameters`, `hasVarArgs`). The calling convention and the no-return flag are the
+/// record's own. A function nothing has applied a signature to has none, and reads as returning
+/// `undefined` with no parameters.
+///
+/// Parameter *storage* is not held: parameters here are the formal types and names a prototype
+/// string shows (Java's dynamic-storage parameters, whose storage the calling convention
+/// assigns).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredSignature {
+    /// `Function.getReturnType`.
+    pub return_type: SignatureDataType,
+    /// `Function.getParameters`, formal (no auto-parameters).
+    pub parameters: Vec<ParameterValue>,
+    /// `Function.hasVarArgs`.
+    pub has_var_args: bool,
+}
 
 /// One stored function. It is a value: the store hands out references into its arena, and a copy
 /// taken before a change does not see the change (re-query by [`FunctionRecord::id`]).
@@ -72,6 +94,8 @@ pub struct FunctionRecord {
     inline: bool,
     calling_convention: Option<String>,
     stack_purge: i32,
+    signature: Option<StoredSignature>,
+    signature_source: SourceType,
     frame: FunctionFrame,
     symbol_id: Option<i64>,
     external: Option<ExtLocId>,
@@ -119,6 +143,18 @@ impl FunctionRecord {
     /// (`Function.getCallingConventionName` without the default convention fallback).
     pub fn calling_convention(&self) -> Option<&str> {
         self.calling_convention.as_deref()
+    }
+
+    /// The signature applied to this function itself, if any (a thunk reads its target's: see
+    /// [`FunctionStore::signature`]).
+    pub fn own_signature(&self) -> Option<&StoredSignature> {
+        self.signature.as_ref()
+    }
+
+    /// The source of this function's own signature (`Function.getSignatureSource` of a function
+    /// that is not a thunk); [`SourceType::Default`] until one is applied.
+    pub fn own_signature_source(&self) -> SourceType {
+        self.signature_source
     }
 
     /// The function's own stack purge size (`Function.getStackPurgeSize` for a function that is
@@ -385,6 +421,8 @@ impl FunctionStore {
                 inline: false,
                 calling_convention: None,
                 stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
+                signature: None,
+                signature_source: SourceType::Default,
                 frame: FunctionFrame::new(),
                 symbol_id: Some(symbol.get_id()),
                 external: None,
@@ -428,6 +466,8 @@ impl FunctionStore {
                 inline: false,
                 calling_convention: None,
                 stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
+                signature: None,
+                signature_source: SourceType::Default,
                 frame: FunctionFrame::new(),
                 symbol_id: None,
                 external: Some(loc),
@@ -576,6 +616,78 @@ impl FunctionStore {
     /// store.
     pub fn set_calling_convention(&mut self, id: FunctionId, name: Option<&str>) -> bool {
         self.records.get_mut(&id).map(|r| r.calling_convention = name.map(str::to_string)).is_some()
+    }
+
+    /// `Function.getCallingConventionName` as the store holds it: the convention named on the
+    /// function `id` is, or ultimately thunks (a thunk reads its target's); `None` is Java's
+    /// `unknown`. `None` too when `id` is not in the store.
+    pub fn calling_convention_of(&self, id: FunctionId) -> Option<&str> {
+        self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.calling_convention.as_deref())
+    }
+
+    /// The signature applied to the function `id` is, or ultimately thunks (`Function.getReturn`,
+    /// `getParameters`, `hasVarArgs` of a thunk read its target's); `None` when none was applied.
+    pub fn signature(&self, id: FunctionId) -> Option<&StoredSignature> {
+        self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.signature.as_ref())
+    }
+
+    /// `Function.getSignatureSource`: the source of the signature of the function `id` is, or
+    /// ultimately thunks; [`SourceType::Default`] when none was applied or `id` is not in the
+    /// store.
+    pub fn signature_source(&self, id: FunctionId) -> SourceType {
+        self.flag_owner(id)
+            .and_then(|owner| self.records.get(&owner))
+            .map_or(SourceType::Default, |r| r.signature_source)
+    }
+
+    /// Applies `signature` to the function `id` with the given source (the effect of
+    /// `Function.updateFunction` followed by `setVarArgs`, with the storage left to the calling
+    /// convention). False when `id` is not in the store or is a thunk, which has no signature
+    /// of its own. No analysis change is recorded: a signature is not an address-set event.
+    pub fn set_signature(&mut self, id: FunctionId, signature: StoredSignature, source: SourceType) -> bool {
+        match self.records.get_mut(&id) {
+            Some(record) if record.thunk_target.is_none() => {
+                record.signature = Some(signature);
+                record.signature_source = source;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `Function.getSignature().getPrototypeString(includeCallingConvention)`: the function's
+    /// signature as C prototype text, by the function's current name. A function with no signature
+    /// applied returns `undefined` and takes no parameters; a thunk shows its target's
+    /// signature under its own name. `None` when `id` is not in the store.
+    pub fn prototype_string(
+        &self,
+        id: FunctionId,
+        symbols: &SymbolManagerDB,
+        externals: &ExternalStore,
+        include_calling_convention: bool,
+    ) -> Option<String> {
+        let name = self.function_name(id, symbols, externals)?;
+        let calling_convention = self.calling_convention_of(id).unwrap_or(UNKNOWN_CALLING_CONVENTION);
+        Some(match self.signature(id) {
+            Some(signature) => format_prototype(
+                &signature.return_type,
+                calling_convention,
+                &name,
+                &signature.parameters,
+                signature.has_var_args,
+                self.has_no_return(id),
+                include_calling_convention,
+            ),
+            None => format_prototype(
+                &SignatureDataType::Default,
+                calling_convention,
+                &name,
+                &[],
+                false,
+                self.has_no_return(id),
+                include_calling_convention,
+            ),
+        })
     }
 
     /// `Function.getStackPurgeSize`: the number of bytes the function pops from the stack beyond
