@@ -4,7 +4,8 @@ use crate::util::bytesearch::dummy_match_action::DummyMatchAction;
 use crate::util::bytesearch::match_action::MatchAction;
 use crate::util::bytesearch::pattern::Pattern;
 use crate::util::bytesearch::Match;
-use crate::util::seam_stubs::XmlPullParser;
+use crate::util::bytesearch::PatternXmlParser;
+use crate::util::xml::xml_exception::XmlException;
 
 /// Template for a generic match action attached to a match sequence. Used to store an
 /// associated value on the matching sequence; the associated value can be retrieved when the
@@ -53,8 +54,8 @@ impl<T: Send + Sync> MatchAction for GenericMatchAction<T> {
     /// Inherited unchanged from `DummyMatchAction.restoreXml` -- Java's `GenericMatchAction`
     /// does not override it either, so this still just discards the (nonexistent) subtree
     /// rather than restoring `matchValue` from XML.
-    fn restore_xml(&self, parser: &dyn XmlPullParser) {
-        self.inner.restore_xml(parser);
+    fn restore_xml(&mut self, parser: &mut PatternXmlParser) -> Result<(), XmlException> {
+        self.inner.restore_xml(parser)
     }
 }
 
@@ -65,7 +66,9 @@ mod tests {
     use crate::program::model::address::{
         AddressFactory, AddressSpace, AddressSpaceType, DefaultAddressFactory,
     };
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
+    use crate::util::xml::xml_element::XmlElement;
+    use crate::util::xml::xml_pull_parser::XmlPullParser;
 
     struct MockProgram {
         factory: Arc<dyn AddressFactory>,
@@ -101,17 +104,13 @@ mod tests {
         Match::new(Pattern::new(), 0, 1)
     }
 
-    #[derive(Default)]
-    struct RecordingParser {
-        discard_calls: Mutex<usize>,
-    }
-
-    impl XmlPullParser for RecordingParser {
-        fn start(&self, _name: &str) {}
-        fn end(&self) {}
-        fn discard_sub_tree(&self) {
-            *self.discard_calls.lock().unwrap() += 1;
-        }
+    /// A parser positioned just inside `<root>` whose remaining content is `body`.
+    fn parser_inside_root(
+        body: &str,
+    ) -> crate::util::xml::non_threaded_xml_pull_parser_impl::NonThreadedXmlPullParserImpl {
+        let mut parser = crate::util::bytesearch::test_parser(&format!("<root>{body}</root>"));
+        parser.start(&["root"]).unwrap();
+        parser
     }
 
     #[test]
@@ -143,23 +142,23 @@ mod tests {
         // Java: `GenericMatchAction` does not override `restoreXml` either, so
         // `DummyMatchAction.restoreXml`'s `parser.discardSubTree()` call runs, and
         // `matchValue` is never touched by XML restoration.
-        let action = GenericMatchAction::new(99);
-        let parser = RecordingParser::default();
-        action.restore_xml(&parser);
-        assert_eq!(*parser.discard_calls.lock().unwrap(), 1);
+        let mut action = GenericMatchAction::new(99);
+        let mut parser = parser_inside_root("<a><b/></a><c/>");
+        action.restore_xml(&mut parser).unwrap();
+        assert_eq!(parser.peek().get_name(), "c");
         assert_eq!(*action.get_match_value(), 99);
     }
 
     #[test]
     fn implements_match_action_trait_object() {
-        let action: Box<dyn MatchAction> = Box::new(GenericMatchAction::new(5i32));
+        let mut action: Box<dyn MatchAction> = Box::new(GenericMatchAction::new(5i32));
         let program = mock_program();
         let addr = some_address();
         let m = some_match();
         action.apply(&program, &addr, &m);
-        let parser = RecordingParser::default();
-        action.restore_xml(&parser);
-        assert_eq!(*parser.discard_calls.lock().unwrap(), 1);
+        let mut parser = parser_inside_root("<a/><b/>");
+        action.restore_xml(&mut parser).unwrap();
+        assert_eq!(parser.peek().get_name(), "b");
     }
 
     #[test]

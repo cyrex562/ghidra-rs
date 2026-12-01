@@ -1,5 +1,6 @@
 use crate::util::bytesearch::pattern::Pattern;
-use crate::util::seam_stubs::XmlPullParser;
+use crate::util::bytesearch::PatternXmlParser;
+use crate::util::xml::xml_exception::XmlException;
 
 /// Trait for post match rules that are checked after a match is identified.
 ///
@@ -21,7 +22,7 @@ pub trait PostRule: Send + Sync {
     ///
     /// # Arguments
     /// * `parser` - XML pull parser
-    fn restore_xml(&self, parser: &dyn XmlPullParser);
+    fn restore_xml(&mut self, parser: &mut PatternXmlParser) -> Result<(), XmlException>;
 }
 
 #[cfg(test)]
@@ -60,8 +61,9 @@ mod tests {
             *self.apply_result.lock().unwrap()
         }
 
-        fn restore_xml(&self, _parser: &dyn XmlPullParser) {
+        fn restore_xml(&mut self, _parser: &mut PatternXmlParser) -> Result<(), XmlException> {
             *self.restore_xml_called.lock().unwrap() += 1;
+            Ok(())
         }
     }
 
@@ -94,9 +96,9 @@ mod tests {
 
     #[test]
     fn restore_xml_can_be_called_through_trait_object() {
-        let rule: Box<dyn PostRule> = Box::new(TestPostRule::new());
-        rule.restore_xml(&MockXmlPullParser);
-        assert!(true);
+        let mut rule: Box<dyn PostRule> = Box::new(TestPostRule::new());
+        let mut parser = crate::util::bytesearch::test_parser("<r/>");
+        rule.restore_xml(&mut parser).unwrap();
     }
 
     #[test]
@@ -104,13 +106,5 @@ mod tests {
         let _rule1: Box<dyn PostRule> = Box::new(TestPostRule::new());
         let _rule2: Box<dyn PostRule> = Box::new(TestPostRule::with_result(false));
         assert!(true);
-    }
-
-    /// Mock implementation of XmlPullParser for testing.
-    struct MockXmlPullParser;
-
-    impl XmlPullParser for MockXmlPullParser {
-        fn start(&self, _name: &str) {}
-        fn end(&self) {}
     }
 }

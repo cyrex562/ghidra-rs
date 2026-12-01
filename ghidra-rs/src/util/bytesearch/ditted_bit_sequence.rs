@@ -194,7 +194,7 @@ impl DittedBitSequence {
     /// where `0x` starts a hex number and `.` is a don't care nibble (hex) or bit (binary).
     ///
     /// Returns the number of bytes read from the XML `<data>` tag.
-    pub(crate) fn restore_xml_data<P: XmlPullParser>(
+    pub(crate) fn restore_xml_data<P: XmlPullParser + ?Sized>(
         &mut self,
         parser: &mut P,
     ) -> Result<i32, XmlException> {
