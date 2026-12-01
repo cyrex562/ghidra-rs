@@ -12,38 +12,20 @@
 //! } IMAGE_FILE_HEADER, *PIMAGE_FILE_HEADER;
 //! ```
 //!
-//! **Section headers not yet modeled**: `ghidra.app.util.bin.format.pe.SectionHeader` (the
-//! per-section `IMAGE_SECTION_HEADER` type `FileHeader.processSections()` parses into
-//! `sectionHeaders`) is a separate, not-yet-ported 640-line class with its own large surface
-//! (name/characteristics/relocations/line numbers, `readSectionHeader` factory, ...). Faithfully
-//! porting it is out of scope for this class -- it is scheduled later in the recursive-descent
-//! order (`SectionHeader.java`, still `TODO`). `processSections`, `getSectionHeaders`,
-//! `getSectionHeader(int)`, `getSectionHeader(String)`, and `getSectionHeaderContaining` are
-//! therefore deferred: sections are never populated, and the accessors return empty/`None`,
-//! matching the `None`-returning default already used by every current caller of
-//! `FileHeader::get_section_header` (`LoadConfigDirectory`, via
-//! `crate::format::pe::seam_stubs::SectionHeader`, an unrelated *minimal* placeholder built only
-//! for that caller's two-field need -- not to be confused with the real, unported
-//! `ghidra.app.util.bin.format.pe.SectionHeader`).
+//! **Ownership.** Java's `FileHeader` keeps the `BinaryReader` and the owning `NTHeader` so that
+//! `processSymbols`/`processSections` can reach them. Here the header is a plain value:
+//! [`FileHeader::new`] only parses the fixed 20 bytes (as Java's constructor does), and
+//! [`process_symbols`](FileHeader::process_symbols) and
+//! [`process_sections`](FileHeader::process_sections) -- which
+//! [`NTHeader`](crate::format::pe::nt_header::NTHeader) calls once the optional header exists --
+//! take the reader (and the [`OptionalHeader`]) as arguments. The one fact the header consults
+//! on its `NTHeader`, whether RVAs resolve against a file or a memory layout, is the
+//! [`SectionLayout`] it is constructed with.
 //!
-//! **Symbol parsing wired into the constructor**: Java's constructor only reads the fixed 20-byte
-//! header (`parse()`); `processSymbols()`/`processSections()` are called afterward by `NTHeader`
-//! once the surrounding `OptionalHeader` exists. Since `NTHeader` itself is still only a seam
-//! placeholder trait in this crate (no real orchestration code exists to call these at the right
-//! time), [`FileHeader::new`] calls [`process_symbols`](FileHeader::process_symbols) itself right
-//! after reading the header, using the real
-//! [`DebugCOFFSymbol`](crate::format::pe::debug::debug_coff_symbol::DebugCOFFSymbol) port. This
-//! should be revisited once `NTHeader` gets a real, orchestrating port.
-//!
-//! **Write path not ported**: `writeHeader`/`addSection`/`computeAlignedNewPosition` (PE-file
-//! *mutation*, used by a PE builder feature, not the importer/analysis path) need
-//! `RandomAccessFile`/`DataConverter`/`MemoryBlock`/`DataDirectory`/`BoundImportDataDirectory`/
-//! `PortableExecutable`, none of which are ported. Omitted entirely rather than stubbed, since
-//! nothing in this crate calls them yet.
-//!
-//! **`to_data_type` not yet buildable**: same limitation as `ImageCor20Header`/
-//! `DefaultDataDirectory`/`LoadConfigDirectory` -- the `WORD`/`DWORD` singletons Java uses to
-//! build the structure are still traits without a concrete instantiable form.
+//! **Not ported:** the PE *writing* path (`writeHeader`, `addSection`,
+//! `computeAlignedNewPosition`, `setSectionHeaders`), which needs `RandomAccessFile`,
+//! `MemoryBlock` and `PortableExecutable` template support that nothing in the import/analysis
+//! path uses.
 
 use std::io;
 
@@ -55,7 +37,12 @@ use crate::format::pe::machine_constants::{
     IMAGE_FILE_MACHINE_ARMNT, IMAGE_FILE_MACHINE_I386,
 };
 use crate::format::pe::machine_name;
-use crate::format::seam_stubs::NTHeader;
+use crate::format::pe::nt_header::MAX_SANE_COUNT;
+use crate::format::pe::optional_header::OptionalHeader;
+use crate::format::pe::pe_type_builder as tb;
+use crate::format::pe::portable_executable::{compute_alignment, SectionLayout};
+use crate::format::pe::section_header::{self, SectionHeader};
+use crate::program::model::data::composite::Composite;
 use crate::program::model::data::data_type::DataType;
 use crate::util::msg::Msg;
 
@@ -115,14 +102,18 @@ pub struct FileHeader {
     pub number_of_symbols: i32,
     pub size_of_optional_header: i16,
     pub characteristics: i16,
+    section_headers: Vec<SectionHeader>,
     symbols: Vec<DebugCOFFSymbol>,
+    start_index: i64,
+    layout: SectionLayout,
 }
 
 impl FileHeader {
-    /// Port of `FileHeader(BinaryReader, int, NTHeader)` + `parse()`. See this module's docs for
-    /// why `process_symbols` is called here rather than externally by `NTHeader`.
-    pub fn new(reader: &mut BinaryReader, start_index: i64, nt_header: &dyn NTHeader) -> io::Result<Self> {
-        reader.set_pointer_index(start_index as u64);
+    /// Port of `FileHeader(BinaryReader, int, NTHeader)` and `parse()`: reads the fixed 20-byte
+    /// header at `start_index`. Symbols and sections are read later by
+    /// [`process_symbols`](Self::process_symbols) / [`process_sections`](Self::process_sections).
+    pub fn new(reader: &mut BinaryReader, start_index: u64, layout: SectionLayout) -> io::Result<Self> {
+        reader.set_pointer_index(start_index);
 
         let machine = reader.read_next_short()?;
         let number_of_sections = reader.read_next_unsigned_short()? as i32;
@@ -132,7 +123,7 @@ impl FileHeader {
         let size_of_optional_header = reader.read_next_short()?;
         let characteristics = reader.read_next_short()?;
 
-        let mut file_header = FileHeader {
+        Ok(FileHeader {
             machine,
             number_of_sections,
             time_date_stamp,
@@ -140,10 +131,11 @@ impl FileHeader {
             number_of_symbols,
             size_of_optional_header,
             characteristics,
+            section_headers: Vec::new(),
             symbols: Vec::new(),
-        };
-        file_header.process_symbols(nt_header, reader)?;
-        Ok(file_header)
+            start_index: start_index as i64,
+            layout,
+        })
     }
 
     /// Port of `FileHeader.getMachine()`.
@@ -177,9 +169,10 @@ impl FileHeader {
         self.number_of_sections
     }
 
-    /// Port of `FileHeader.getSectionHeaders()`. Always empty -- see this module's docs.
-    pub fn get_section_headers(&self) -> &[()] {
-        &[]
+    /// Port of `FileHeader.getSectionHeaders()`: empty until
+    /// [`process_sections`](Self::process_sections) has run (or if it skipped them).
+    pub fn get_section_headers(&self) -> &[SectionHeader] {
+        &self.section_headers
     }
 
     /// Port of `FileHeader.getSymbols()`.
@@ -187,29 +180,28 @@ impl FileHeader {
         &self.symbols
     }
 
-    /// Port of `FileHeader.getSectionHeaderContaining(int)`. Always `None` -- see this module's
-    /// docs.
-    pub fn get_section_header_containing(&self, _virtual_addr: i32) -> Option<()> {
-        None
+    /// Port of `FileHeader.getSectionHeaderContaining(int)`: the section whose virtual range
+    /// holds `virtual_addr`.
+    pub fn get_section_header_containing(&self, virtual_addr: i32) -> Option<&SectionHeader> {
+        self.section_headers.iter().find(|s| {
+            let start = s.get_virtual_address();
+            let end = s.get_virtual_address().wrapping_add(s.get_virtual_size()).wrapping_sub(1);
+            virtual_addr >= start && virtual_addr <= end
+        })
     }
 
-    /// Port of `FileHeader.getSectionHeader(int)`. Always `None` -- see this module's docs. This
-    /// is the one accessor an existing caller
-    /// ([`LoadConfigDirectory`](crate::format::pe::load_config_directory::LoadConfigDirectory))
-    /// already depends on through the `NTHeader`/`FileHeader` seam placeholders, so the return
-    /// type matches what that caller already expects: the *minimal*, unrelated
-    /// `crate::format::pe::seam_stubs::SectionHeader` two-field placeholder (not the real,
-    /// unported `ghidra.app.util.bin.format.pe.SectionHeader`).
-    pub fn get_section_header(
-        &self,
-        _index: i32,
-    ) -> Option<Box<dyn crate::format::pe::seam_stubs::SectionHeader>> {
-        None
+    /// Port of `FileHeader.getSectionHeader(int)`: `None` for an out-of-range index.
+    pub fn get_section_header(&self, index: i32) -> Option<&SectionHeader> {
+        if index >= 0 {
+            self.section_headers.get(index as usize)
+        } else {
+            None
+        }
     }
 
-    /// Port of `FileHeader.getSectionHeader(String)`. Always `None` -- see this module's docs.
-    pub fn get_section_header_by_name(&self, _name: &str) -> Option<()> {
-        None
+    /// Port of `FileHeader.getSectionHeader(String)`: the first section named `name`.
+    pub fn get_section_header_by_name(&self, name: &str) -> Option<&SectionHeader> {
+        self.section_headers.iter().find(|s| s.get_name() == name)
     }
 
     /// Port of `FileHeader.getTimeDateStamp()`.
@@ -237,37 +229,105 @@ impl FileHeader {
         self.characteristics
     }
 
-    /// Port of `FileHeader.getPointerToSections()`. Java reads
-    /// `ntHeader.getFileHeader().sizeOfOptionalHeader` rather than `this.sizeOfOptionalHeader`;
-    /// in every real usage `ntHeader.getFileHeader()` returns `this` itself, so this port reads
-    /// `self.size_of_optional_header` directly instead of round-tripping back out through
-    /// `nt_header` (which, now that `FileHeader` is a concrete struct rather than a `NTHeader`-
-    /// owned trait object, would require `nt_header` to already own a second, possibly-different
-    /// `FileHeader`).
-    pub fn get_pointer_to_sections(&self, start_index: i64, nt_header: &dyn NTHeader) -> i32 {
+    /// Port of `FileHeader.getPointerToSections()`: the file offset of the section table.
+    /// `is64bit` is `ntHeader.getOptionalHeader().is64bit()`.
+    pub fn get_pointer_to_sections(&self, is64bit: bool) -> i32 {
         let size_opt_hdr = self.size_of_optional_header;
-        let ptr_to_sections = start_index as i32 + IMAGE_SIZEOF_FILE_HEADER + size_opt_hdr as i32;
-        let test_size = if nt_header.get_optional_header().is64bit() {
+        let ptr_to_sections = (self.start_index as i32)
+            .wrapping_add(IMAGE_SIZEOF_FILE_HEADER)
+            .wrapping_add(size_opt_hdr as i32);
+        let test_size = if is64bit {
             crate::format::pe::constants::IMAGE_SIZEOF_NT_OPTIONAL64_HEADER
-        }
-        else {
+        } else {
             crate::format::pe::constants::IMAGE_SIZEOF_NT_OPTIONAL32_HEADER
         };
-        if size_opt_hdr as u32 != test_size {
+        if size_opt_hdr as i32 != test_size as i32 {
             Msg::warn("FileHeader", &format!("Non-standard optional header size: {size_opt_hdr} bytes"));
         }
         ptr_to_sections
     }
 
-    /// Port of `FileHeader.processSections(OptionalHeader, boolean)`. Deferred -- see this
-    /// module's docs. Always a no-op.
-    pub fn process_sections(&mut self) {
-        // Not yet supported: `SectionHeader` is not ported.
+    /// Port of `FileHeader.processSections(OptionalHeader, boolean)`: reads the section table
+    /// and normalizes each header against the file length and section alignment. The reader's
+    /// position is restored.
+    pub fn process_sections(
+        &mut self,
+        reader: &mut BinaryReader,
+        opt_header: &OptionalHeader,
+        symbols_processed: bool,
+    ) -> io::Result<()> {
+        let old_index = reader.get_pointer_index();
+
+        let mut tmp_index = self.get_pointer_to_sections(opt_header.is64bit());
+        if opt_header.get_file_alignment() == 0 {
+            Msg::error("FileHeader", &"File alignment == 0: section processing skipped");
+        } else {
+            let string_table_offset = if symbols_processed { self.get_string_table_offset(reader)? } else { -1 };
+            let length = reader.length()? as i64;
+            let mut sections = Vec::with_capacity(self.number_of_sections.max(0) as usize);
+            for _ in 0..self.number_of_sections {
+                let mut section = SectionHeader::read_section_header(
+                    reader,
+                    tmp_index as u32 as u64,
+                    string_table_offset,
+                )?;
+
+                let pointer_to_raw_data = section.get_pointer_to_raw_data();
+                let mut size_of_raw_data = section.get_size_of_raw_data();
+
+                // Ensure PointerToRawData + SizeOfRawData doesn't exceed the length of the file
+                if pointer_to_raw_data as i64 >= length {
+                    size_of_raw_data = 0;
+                    Msg::warn(
+                        "FileHeader",
+                        &format!("Section {} begins after end of file!", section.get_name()),
+                    );
+                } else if pointer_to_raw_data.wrapping_add(size_of_raw_data) as i64 > length {
+                    size_of_raw_data = (length - pointer_to_raw_data as i64) as i32;
+                    Msg::warn(
+                        "FileHeader",
+                        &format!(
+                            "Section {} exceeds file length...truncating from {} to {}",
+                            section.get_name(),
+                            section.get_size_of_raw_data(),
+                            size_of_raw_data
+                        ),
+                    );
+                }
+                section.set_size_of_raw_data(size_of_raw_data);
+
+                // Ensure VirtualSize is large enough to accommodate SizeOfRawData, but do not
+                // exceed the next alignment boundary. We can only do this if the VirtualAddress
+                // is already properly aligned, since we currently don't support moving sections
+                // to different addresses to enforce alignment.
+                let virtual_address = section.get_virtual_address();
+                let virtual_size = section.get_virtual_size();
+                let aligned_virtual_address =
+                    compute_alignment(virtual_address, opt_header.get_section_alignment());
+                let aligned_virtual_size = compute_alignment(virtual_size, opt_header.get_section_alignment());
+                if virtual_address == aligned_virtual_address {
+                    if size_of_raw_data > virtual_size {
+                        section.set_virtual_size(size_of_raw_data.min(aligned_virtual_size));
+                    }
+                } else {
+                    Msg::warn("FileHeader", &format!("Section {} is not aligned!", section.get_name()));
+                }
+
+                sections.push(section);
+                tmp_index = tmp_index.wrapping_add(section_header::IMAGE_SIZEOF_SECTION_HEADER);
+            }
+            self.section_headers = sections;
+        }
+
+        reader.set_pointer_index(old_index);
+        Ok(())
     }
 
-    /// Port of `FileHeader.processSymbols()`.
-    fn process_symbols(&mut self, nt_header: &dyn NTHeader, reader: &mut BinaryReader) -> io::Result<()> {
-        if nt_header.is_rva_resoltion_section_aligned() {
+    /// Port of `FileHeader.processSymbols()`: reads the COFF symbol table. Does nothing for a
+    /// memory-layout image (the symbol table is only valid in the file), or a LordPE-modified
+    /// header.
+    pub fn process_symbols(&mut self, reader: &mut BinaryReader) -> io::Result<()> {
+        if self.layout == SectionLayout::Memory {
             // Symbol table offsets are only valid when parsing from file, not memory.
             return Ok(());
         }
@@ -282,15 +342,12 @@ impl FileHeader {
         if symbol_table_offset == 0 {
             return Ok(());
         }
-        if self.number_of_symbols < 0 || self.number_of_symbols > crate::format::seam_stubs::NT_HEADER_MAX_SANE_COUNT {
-            Msg::error(
-                "FileHeader",
-                &format!("Invalid symbol count: {:x}", self.number_of_symbols),
-            );
+        if self.number_of_symbols < 0 || self.number_of_symbols > MAX_SANE_COUNT {
+            Msg::error("FileHeader", &format!("Invalid symbol count: {:x}", self.number_of_symbols));
             return Ok(());
         }
 
-        let string_table_offset = self.get_string_table_offset(nt_header, reader)?;
+        let string_table_offset = self.get_string_table_offset(reader)?;
 
         let mut symbol_table_offset = symbol_table_offset as i64;
         let mut i = 0;
@@ -330,20 +387,23 @@ impl FileHeader {
         Ok(())
     }
 
-    /// Port of `FileHeader.getStringTableOffset()`.
-    fn get_string_table_offset(&self, nt_header: &dyn NTHeader, reader: &BinaryReader) -> io::Result<i64> {
-        if nt_header.is_rva_resoltion_section_aligned() {
+    /// Port of `FileHeader.getStringTableOffset()`: the file offset of the COFF string table, or
+    /// `-1` if it is invalid or absent.
+    pub fn get_string_table_offset(&self, reader: &BinaryReader) -> io::Result<i64> {
+        if self.layout == SectionLayout::Memory {
             // String table offsets are only valid when parsing from file, not memory.
             return Ok(-1);
         }
         if self.pointer_to_symbol_table <= 0 || self.number_of_symbols < 0 {
             return Ok(-1);
         }
-        let symbol_table_len = self.number_of_symbols as i64 * DebugCOFFSymbol::IMAGE_SIZEOF_SYMBOL as i64;
-        if self.pointer_to_symbol_table as i64 + symbol_table_len > reader.length()? as i64 {
+        let symbol_table_len =
+            self.number_of_symbols.wrapping_mul(DebugCOFFSymbol::IMAGE_SIZEOF_SYMBOL as i32);
+        let end = self.pointer_to_symbol_table.wrapping_add(symbol_table_len);
+        if end as i64 > reader.length()? as i64 {
             return Ok(-1);
         }
-        Ok(self.pointer_to_symbol_table as i64 + symbol_table_len)
+        Ok(end as i64)
     }
 
     /// Port of `FileHeader.isLordPE()`.
@@ -354,57 +414,24 @@ impl FileHeader {
 }
 
 impl StructConverter for FileHeader {
-    /// Mirrors `toDataType()`. Not yet buildable -- see this module's docs.
+    /// Port of `toDataType()`.
     fn to_data_type(&self) -> Result<Box<dyn DataType>, ToDataTypeError> {
-        Err(ToDataTypeError::Io(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "FileHeader::to_data_type requires WORD/DWORD DataType singletons, which are not \
-             yet ported to a concrete instantiable form",
-        )))
+        let mut s = tb::new_struct(NAME);
+        s.add_with_length_and_name(tb::word(), 2, Some("Machine".to_string()), Some(self.get_machine_name()))
+            .map_err(tb::invalid)?;
+        tb::add(&mut s, tb::word(), "NumberOfSections", None)?;
+        tb::add(&mut s, tb::dword(), "TimeDateStamp", None)?;
+        tb::add(&mut s, tb::dword(), "PointerToSymbolTable", None)?;
+        tb::add(&mut s, tb::dword(), "NumberOfSymbols", None)?;
+        tb::add(&mut s, tb::word(), "SizeOfOptionalHeader", None)?;
+        tb::add(&mut s, tb::word(), "Characteristics", None)?;
+        tb::finish_struct(s)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-
-    pub(crate) struct FakeNtHeader {
-        pub(crate) rva_aligned: bool,
-    }
-
-    impl NTHeader for FakeNtHeader {
-        fn get_name(&self) -> String {
-            "NT".to_string()
-        }
-        fn is_rva_resoltion_section_aligned(&self) -> bool {
-            self.rva_aligned
-        }
-        fn get_file_header(&self) -> &FileHeader {
-            unimplemented!()
-        }
-        fn get_optional_header(&self) -> Box<dyn crate::format::seam_stubs::OptionalHeader> {
-            unimplemented!()
-        }
-        fn to_data_type(&self) -> io::Result<Box<dyn DataType>> {
-            unimplemented!()
-        }
-        fn rva_to_pointer(&self, rva: i32) -> i32 {
-            rva
-        }
-        fn rva_to_pointer_long(&self, rva: i64) -> i64 {
-            rva
-        }
-        fn check_pointer(&self, _ptr: i64) -> bool {
-            true
-        }
-        fn check_rva(&self, _rva: i64) -> bool {
-            true
-        }
-        fn va_to_pointer(&self, va: i32) -> i32 {
-            va
-        }
-    }
 
     fn header_bytes(machine: i16, number_of_sections: i16, size_of_optional_header: i16, characteristics: i16) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -422,9 +449,8 @@ mod tests {
     fn parses_fixed_20_byte_header() {
         let bytes = header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 3, 0xe0, IMAGE_FILE_EXECUTABLE_IMAGE);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let nt_header = FakeNtHeader { rva_aligned: true };
 
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
 
         assert_eq!(fh.get_machine(), IMAGE_FILE_MACHINE_I386 as i16);
         assert_eq!(fh.get_number_of_sections(), 3);
@@ -433,22 +459,30 @@ mod tests {
         assert_eq!(fh.get_pointer_to_symbol_table(), 0);
         assert_eq!(fh.get_number_of_symbols(), 0);
         assert!(fh.get_symbols().is_empty());
+        assert!(fh.get_section_headers().is_empty());
+    }
+
+    #[test]
+    fn truncated_header_is_an_io_error() {
+        let mut bytes = header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0);
+        bytes.truncate(19);
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        assert!(FileHeader::new(&mut reader, 0, SectionLayout::File).is_err());
     }
 
     #[test]
     fn is_x86_and_is_arm_classify_known_machines() {
         let mut reader = BinaryReader::from_bytes(header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0), true);
-        let nt_header = FakeNtHeader { rva_aligned: true };
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
         assert!(fh.is_x86());
         assert!(!fh.is_arm());
 
         let mut reader = BinaryReader::from_bytes(header_bytes(IMAGE_FILE_MACHINE_AMD64 as i16, 0, 0, 0), true);
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
         assert!(fh.is_x86());
 
         let mut reader = BinaryReader::from_bytes(header_bytes(IMAGE_FILE_MACHINE_ARM64 as i16, 0, 0, 0), true);
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
         assert!(fh.is_arm());
         assert!(!fh.is_x86());
     }
@@ -456,22 +490,33 @@ mod tests {
     #[test]
     fn get_machine_name_delegates_to_machine_name_module() {
         let mut reader = BinaryReader::from_bytes(header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0), true);
-        let nt_header = FakeNtHeader { rva_aligned: true };
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
         assert_eq!(fh.get_machine_name(), machine_name::get_name_i16(IMAGE_FILE_MACHINE_I386 as i16));
     }
 
     #[test]
-    fn symbols_are_not_parsed_when_rva_resolution_is_section_aligned() {
-        // Non-zero pointerToSymbolTable/numberOfSymbols, but RVA-resolution is section-aligned
-        // (i.e. parsing from memory, not file), so Java skips symbol table parsing entirely.
+    fn symbols_are_not_parsed_when_the_layout_is_memory() {
+        // Non-zero pointerToSymbolTable/numberOfSymbols, but the image is laid out as in memory,
+        // so Java skips symbol table parsing entirely.
         let mut bytes = header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0);
         bytes[8..12].copy_from_slice(&100i32.to_le_bytes()); // PointerToSymbolTable
         bytes[12..16].copy_from_slice(&1i32.to_le_bytes()); // NumberOfSymbols
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let nt_header = FakeNtHeader { rva_aligned: true };
 
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
+        let mut fh = FileHeader::new(&mut reader, 0, SectionLayout::Memory).unwrap();
+        fh.process_symbols(&mut reader).unwrap();
+        assert!(fh.get_symbols().is_empty());
+        assert_eq!(fh.get_string_table_offset(&reader).unwrap(), -1);
+    }
+
+    #[test]
+    fn insane_symbol_counts_are_ignored() {
+        let mut bytes = header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0);
+        bytes[8..12].copy_from_slice(&20i32.to_le_bytes());
+        bytes[12..16].copy_from_slice(&0x7fff_0000i32.to_le_bytes());
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        let mut fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
+        fh.process_symbols(&mut reader).unwrap();
         assert!(fh.get_symbols().is_empty());
     }
 
@@ -481,25 +526,51 @@ mod tests {
         bytes[8..12].copy_from_slice(&LORDPE_SYMBOL_TABLE.to_le_bytes());
         bytes[12..16].copy_from_slice(&LORDPE_NUMBER_OF_SYMBOLS.to_le_bytes());
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let nt_header = FakeNtHeader { rva_aligned: true };
 
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
         assert!(fh.is_lord_pe());
     }
 
     #[test]
-    fn to_data_type_is_not_yet_buildable() {
-        let mut reader = BinaryReader::from_bytes(header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0), true);
-        let nt_header = FakeNtHeader { rva_aligned: true };
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
-        assert!(fh.to_data_type().is_err());
+    fn string_table_follows_the_symbol_table_when_it_fits_in_the_file() {
+        let mut bytes = header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0);
+        bytes[8..12].copy_from_slice(&20i32.to_le_bytes());
+        bytes[12..16].copy_from_slice(&2i32.to_le_bytes());
+        bytes.resize(20 + 2 * 18 + 8, 0);
+        let mut reader = BinaryReader::from_bytes(bytes.clone(), true);
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
+        assert_eq!(fh.get_string_table_offset(&reader).unwrap(), 20 + 2 * 18);
+
+        // A symbol table running past the end of the file has no string table.
+        bytes.truncate(30);
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
+        assert_eq!(fh.get_string_table_offset(&reader).unwrap(), -1);
     }
 
     #[test]
-    fn get_section_header_is_always_none() {
+    fn pointer_to_sections_skips_the_optional_header() {
+        let mut reader = BinaryReader::from_bytes(header_bytes(IMAGE_FILE_MACHINE_AMD64 as i16, 1, 0xf0, 0), true);
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
+        assert_eq!(fh.get_pointer_to_sections(true), 20 + 0xf0);
+    }
+
+    #[test]
+    fn data_type_is_the_twenty_byte_structure() {
         let mut reader = BinaryReader::from_bytes(header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0), true);
-        let nt_header = FakeNtHeader { rva_aligned: true };
-        let fh = FileHeader::new(&mut reader, 0, &nt_header).unwrap();
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
+        let dt = fh.to_data_type().unwrap();
+        assert_eq!(dt.get_name(), NAME);
+        assert_eq!(dt.get_length(), IMAGE_SIZEOF_FILE_HEADER);
+    }
+
+    #[test]
+    fn section_lookups_are_empty_before_sections_are_processed() {
+        let mut reader = BinaryReader::from_bytes(header_bytes(IMAGE_FILE_MACHINE_I386 as i16, 0, 0, 0), true);
+        let fh = FileHeader::new(&mut reader, 0, SectionLayout::File).unwrap();
         assert!(fh.get_section_header(0).is_none());
+        assert!(fh.get_section_header(-1).is_none());
+        assert!(fh.get_section_header_by_name(".text").is_none());
+        assert!(fh.get_section_header_containing(0x1000).is_none());
     }
 }

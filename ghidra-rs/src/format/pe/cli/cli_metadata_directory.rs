@@ -14,7 +14,8 @@ use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::format::pe::cli::cli_metadata_root::CliMetadataRoot;
 use crate::format::pe::pe_markupable::PeMarkupable;
 use crate::app::util::importer::message_log::MessageLog;
-use crate::format::seam_stubs::{NTHeader, PeUtils};
+use crate::format::pe::pe_utils;
+use crate::format::seam_stubs::NTHeader;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::listing::program::Program;
 use crate::util::task::TaskMonitor;
@@ -109,7 +110,7 @@ impl PeMarkupable for CliMetadataDirectory {
 
         monitor.set_message(&format!("[{}]: CLI metadata...", Program::get_name(program)));
 
-        let Some(addr) = PeUtils::get_markup_address(program, is_binary, nt, self.virtual_address) else {
+        let Some(addr) = pe_utils::get_markup_address(program, is_binary, nt, self.virtual_address) else {
             return Ok(());
         };
         let contains = program.get_memory().map(|memory| memory.contains(&addr)).unwrap_or(false);
@@ -122,7 +123,7 @@ impl PeMarkupable for CliMetadataDirectory {
         // `COMDescriptorDataDirectory::markup` propagates the same not-yet-buildable error from
         // `ImageCor20Header::to_data_type`.
         let dt = metadata_root.to_data_type()?;
-        PeUtils::create_data(program, &addr, dt.as_ref(), log)?;
+        pe_utils::create_data(program, &addr, std::sync::Arc::from(dt), log);
 
         // Markup metadata header.
         metadata_root.markup(program, is_binary, monitor, log, nt)?;

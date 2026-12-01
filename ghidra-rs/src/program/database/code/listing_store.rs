@@ -312,14 +312,16 @@ impl ListingStore {
     }
 
     /// Creates data of `data_type` at `address`. Port of `CodeManager.createCodeUnit(Address,
-    /// DataType, int)` for fixed-length data types: the length is the data type's (`length` is
-    /// ignored, as Java ignores it for a fixed-length type); the default data type
+    /// DataType, int)`: the length is the data type's (`length` is ignored, as Java ignores it for
+    /// a fixed-length type), or for a dynamic type with no length of its own (a string) the
+    /// positive `length` given; the default data type
     /// (`DataType.DEFAULT`, undefined) stores nothing and answers an undefined 1-byte unit.
     /// Pointer data gets its default reference, as `addDataReferences` lays it down: a DATA
     /// reference (source DEFAULT, operand 0) from the data to the pointer's value, unless the
     /// value is not a loaded memory address, or is 0 or all ones.
     ///
-    /// Not here: factory, dynamic (strings), function-definition and bit-field data types,
+    /// Not here: factory, function-definition and bit-field data types, and a dynamic type's
+    /// length from its bytes (a string is only as long as the caller says),
     /// pointer-typedef offset references, and Java's 64-bit address-segment limit on pointer
     /// references.
     ///
@@ -334,8 +336,11 @@ impl ListingStore {
         data_type: Arc<dyn DataType>,
         length: i32,
     ) -> Result<DefinedData, CodeUnitInsertionException> {
-        let _ = length;
-        let length = data_type.get_length();
+        // a dynamic type (a string) has no length of its own: the caller's says how much it covers
+        let length = match data_type.get_length() {
+            own if own < 0 && length > 0 => length,
+            own => own,
+        };
         if length < 0 {
             return Err(CodeUnitInsertionException::new(format!(
                 "Failed to resolve data length for {}",

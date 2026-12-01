@@ -13,18 +13,21 @@
 //!    `doDisassembly`).
 //! 4. Creates a function at each disassembled external entry point not already inside a function.
 //!
+//! # Suspect entry points
+//!
+//! A label that is not an external entry point is disassembled only if
+//! [`PseudoDisassembler`] finds a valid subroutine there (`moveSuspectSymbolsToDoLaterSet`,
+//! `checkDoLaterSet`, `processDoLaterSet`); with a single external entry point there is nothing to
+//! doubt. Java puts the doubted labels off with a one-time analysis at
+//! `REFERENCE_ANALYSIS.before()`, after the function analyzers have run; an analyzer here is not
+//! handed the manager, so they are checked and disassembled at the end of `added`.
+//!
 //! # Not ported
 //!
-//! * **Validating suspect entry points.** Java disassembles a label that is not an external entry
-//!   point only when `PseudoDisassembler.isValidSubroutine` accepts the code at it, deferring those
-//!   it doubts to a one-time analysis (`moveSuspectSymbolsToDoLaterSet`, `checkDoLaterSet`,
-//!   `processDoLaterSet`); `PseudoDisassembler` is a trait with no implementation here, so every
-//!   undefined label in executable memory is disassembled, at once. The `Respect Execute Flag`
-//!   option, which only configures that validation, is registered and read but has no effect.
 //! * The importer's `CodeMap` address-set property (`disassembleCodeMapMarkers`), the relocation
-//!   check of `checkDoLaterSet`, and the language-defined entry points of
-//!   `isLanguageDefinedEntry`/`layDownCodePointer` (processors whose pspec lists code pointers as
-//!   default symbols).
+//!   check of `checkDoLaterSet` (a program has no relocation table here), and the language-defined
+//!   entry points of `isLanguageDefinedEntry`/`layDownCodePointer` (processors whose pspec lists
+//!   code pointers as default symbols).
 //! * Telling the manager what was disassembled (`codeDefined`): the program's store records the
 //!   code it creates and the manager reads that journal.
 
@@ -36,6 +39,7 @@ use crate::app::cmd::function::create_function_cmd::{
 use crate::app::services::abstract_analyzer::{AbstractAnalyzer, AbstractAnalyzerBase};
 use crate::app::services::analysis_priority::AnalysisPriority;
 use crate::app::services::analyzer_type::AnalyzerType;
+use crate::app::util::pseudo_disassembler::PseudoDisassembler;
 use crate::app::util::importer::message_log::MessageLog;
 use crate::framework::options::Options;
 use crate::program::database::program_db::ProgramDB;
@@ -153,16 +157,97 @@ impl EntryPointAnalyzer {
         set: &dyn AddressSetView,
         monitor: &dyn TaskMonitor,
         entries: &mut BTreeSet<Address>,
-    ) -> Result<(), CancelledException> {
+    ) -> Result<usize, CancelledException> {
+        let mut external_count = 0;
         let symbols = program.get_symbol_table();
         let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
         for entry in symbols.get_external_entry_point_iterator() {
+            external_count += 1;
             monitor.check_cancelled()?;
             let primary = symbols.get_primary_symbol(&entry).ok().flatten();
             // make sure to put on things that are external entry points, but not defined symbols
             // (Java's primary symbol there is a dynamic one, of DEFAULT source; here there is none)
             if set.contains(&entry) && primary.is_none_or(|s| s.get_source() == SourceType::Default) {
                 entries.insert(entry);
+            }
+        }
+        Ok(external_count)
+    }
+
+    /// `isSingleExternalEntryPoint`: whether the program has one external entry point and it is
+    /// the one thing to disassemble now.
+    fn is_single_external_entry_point(program: &ProgramDB, external_count: usize, do_now: &BTreeSet<Address>) -> bool {
+        if external_count != 1 || do_now.len() != 1 {
+            return false;
+        }
+        let only = do_now.iter().next().expect("one entry");
+        program.get_symbol_table().read().unwrap_or_else(|p| p.into_inner()).is_external_entry_point(only).unwrap_or(false)
+    }
+
+    /// `moveSuspectSymbolsToDoLaterSet`: drops what is disassembled already from `do_now`, and
+    /// moves to `do_later` the labels that are not external entry points and the external entry
+    /// points where no valid subroutine starts.
+    fn move_suspect_symbols_to_do_later_set(
+        program: &ProgramDB,
+        monitor: &dyn TaskMonitor,
+        do_now: &mut BTreeSet<Address>,
+        do_later: &mut BTreeSet<Address>,
+    ) -> Result<(), CancelledException> {
+        let mut pdis = PseudoDisassembler::new(program);
+        monitor.initialize(do_now.len() as i64);
+        let entries: Vec<Address> = do_now.iter().cloned().collect();
+        for (count, entry) in entries.into_iter().enumerate() {
+            monitor.set_progress(count as i64);
+            monitor.check_cancelled()?;
+
+            // already disassembled
+            let undefined = program
+                .get_listing_store()
+                .read()
+                .unwrap_or_else(|p| p.into_inner())
+                .is_undefined(&entry, &entry);
+            if !undefined {
+                do_now.remove(&entry);
+                continue;
+            }
+
+            //  It is not smart enough to pick up valid weird code. Need to look at things that are
+            //  marked as an entry point to see if we should disassemble...
+            //  Save the bad ones to do last.
+            let is_entry_point = program
+                .get_symbol_table()
+                .read()
+                .unwrap_or_else(|p| p.into_inner())
+                .is_external_entry_point(&entry)
+                .unwrap_or(false);
+            if !is_entry_point || !pdis.is_valid_subroutine(&entry) {
+                do_now.remove(&entry);
+                do_later.insert(entry);
+            }
+        }
+        Ok(())
+    }
+
+    /// `checkDoLaterSet`: keeps in `do_later` the undefined addresses where a subroutine is valid,
+    /// loosely (existing code allowed, termination not required).
+    fn check_do_later_set(
+        &self,
+        program: &ProgramDB,
+        monitor: &dyn TaskMonitor,
+        do_later: &mut BTreeSet<Address>,
+    ) -> Result<(), CancelledException> {
+        let mut pdis = PseudoDisassembler::new(program);
+        pdis.set_respect_execute_flag(self.respect_execute_flags);
+        let entries: Vec<Address> = do_later.iter().cloned().collect();
+        for entry in entries {
+            monitor.check_cancelled()?;
+            let undefined = program
+                .get_listing_store()
+                .read()
+                .unwrap_or_else(|p| p.into_inner())
+                .is_undefined(&entry, &entry);
+            if !undefined || !pdis.is_valid_subroutine_full(&entry, true, false) {
+                do_later.remove(&entry);
             }
         }
         Ok(())
@@ -327,8 +412,15 @@ impl AbstractAnalyzer for EntryPointAnalyzer {
 
         // add any symbols that are marked as code symbols, and the external entry points
         let mut do_now = BTreeSet::new();
+        let mut do_later = BTreeSet::new();
         Self::add_code_symbols_to_set(program, address_set, monitor, &mut do_now)?;
-        Self::add_external_symbols_to_set(program, address_set, monitor, &mut do_now)?;
+        let external_count = Self::add_external_symbols_to_set(program, address_set, monitor, &mut do_now)?;
+
+        // If there is more than one external entry point, check each one for suspect functions:
+        // the doubtful go on a do-later set
+        if !Self::is_single_external_entry_point(program, external_count, &do_now) {
+            Self::move_suspect_symbols_to_do_later_set(program, monitor, &mut do_now, &mut do_later)?;
+        }
 
         // anything already disassembled is not an entry to do
         {
@@ -338,6 +430,11 @@ impl AbstractAnalyzer for EntryPointAnalyzer {
         }
         monitor.check_cancelled()?;
         Self::do_disassembly(program, &do_now);
+
+        // Anything on the do-later set is checked, and what is valid is disassembled
+        self.check_do_later_set(program, monitor, &mut do_later)?;
+        monitor.check_cancelled()?;
+        Self::do_disassembly(program, &do_later);
 
         // look at the single function entry points, and see if they need to be re-created
         Self::fix_dummy_function_bodies(program, monitor, &redo_functions)?;
@@ -406,8 +503,8 @@ mod tests {
         let Some(mut program) = x86_program(
             "only_executable_memory_is_disassembled",
             &[
-                Block { name: "text", start: 0x1000, bytes: &[0xc3], execute: true },
-                Block { name: "data", start: 0x2000, bytes: &[0xc3], execute: false },
+                Block { name: "text", start: 0x1000, bytes: &PROLOGUE, execute: true },
+                Block { name: "data", start: 0x2000, bytes: &PROLOGUE, execute: false },
             ],
         ) else {
             return;
@@ -416,7 +513,40 @@ mod tests {
         label(&program, 0x2000, "not_code");
         let mut analyzer = EntryPointAnalyzer::new();
         run_added(&mut analyzer, &mut program, None);
-        assert_eq!(instruction_offsets(&program), vec![0x1000]);
+        assert_eq!(instruction_offsets(&program), vec![0x1000, 0x1001, 0x1004, 0x1006, 0x1007]);
+    }
+
+    /// `push rbp; mov rbp,rsp; xor eax,eax; pop rbp; ret`
+    const PROLOGUE: [u8; 8] = [0x55, 0x48, 0x89, 0xe5, 0x31, 0xc0, 0x5d, 0xc3];
+
+    #[test]
+    fn a_label_on_bytes_that_are_not_a_valid_subroutine_is_not_disassembled() {
+        let Some(mut program) = x86_program(
+            "a_label_on_bytes_that_are_not_a_valid_subroutine_is_not_disassembled",
+            &[Block { name: "text", start: 0x1000, bytes: &[0xff; 0x20], execute: true }],
+        ) else {
+            return;
+        };
+        label(&program, 0x1000, "garbage");
+        label(&program, 0x1010, "also_garbage");
+        let mut analyzer = EntryPointAnalyzer::new();
+        run_added(&mut analyzer, &mut program, None);
+        assert!(instruction_offsets(&program).is_empty());
+    }
+
+    #[test]
+    fn a_label_on_a_valid_subroutine_is_disassembled_but_not_made_a_function() {
+        let Some(mut program) = x86_program(
+            "a_label_on_a_valid_subroutine_is_disassembled_but_not_made_a_function",
+            &[Block { name: "text", start: 0x1000, bytes: &PROLOGUE, execute: true }],
+        ) else {
+            return;
+        };
+        label(&program, 0x1000, "helper");
+        let mut analyzer = EntryPointAnalyzer::new();
+        run_added(&mut analyzer, &mut program, None);
+        assert_eq!(instruction_offsets(&program).len(), 5);
+        assert!(function_entries(&program).is_empty());
     }
 
     #[test]

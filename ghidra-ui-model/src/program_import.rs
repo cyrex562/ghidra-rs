@@ -511,6 +511,7 @@ mod tests {
             [
                 "Call-Fixup Installer",
                 "Disassemble Entry Points",
+                "ELF Scalar Operand References",
                 "External Entry References",
                 "Function Start Pre Search",
                 "Function Start Search",
@@ -519,6 +520,7 @@ mod tests {
                 "GCC Exception Handlers",
                 "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",
+                "Reference",
                 "Shared Return Calls",
                 "Subroutine References",
                 "x86 Constant Reference Analyzer",
@@ -829,8 +831,10 @@ mod tests {
                 assert!(functions.contains_key(&to), "no function at the call destination {to:x}: {named:?}");
             }
         }
-        // the patterns found the program's own functions, and the code of those calls others
-        assert!(calls > 0, "no direct call found");
+        // the patterns found the program's own functions, and the reference analyzer found the code
+        // whose address is taken (`main`, passed to `__libc_start_main`); every direct call that
+        // code makes has a function at its destination (checked above)
+        assert!(calls >= 9, "expected at least the nine direct calls main's code makes, found {calls}");
         assert!(named.values().any(|n| n.starts_with("FUN_")), "{named:?}");
     }
 
@@ -870,31 +874,22 @@ mod tests {
 
     /// Every function stock Ghidra 12.2 finds in the unstripped builds (`-O0` static and PIE, `-O2`) is
     /// found by our default analysis with the same entry, name, thunk target (including the
-    /// `external:N` id of an import's EXTERNAL function), no-return flag and body -- except the
-    /// weak NOTYPE imports (`__gmon_start__`, `_ITM_*TMCloneTable`). Ghidra reaches those only
-    /// through constant propagation (`call rax` after a GOT load in `_init` / `*_tm_clones`),
-    /// which is not yet on the default analyzer list; they are pinned here as exactly the
-    /// missing set so any other difference, or closing the gap, fails this test.
+    /// `external:N` id of an import's EXTERNAL function), no-return flag and body. That includes
+    /// the weak NOTYPE imports (`__gmon_start__`, `_ITM_*TMCloneTable`), which Ghidra reaches only
+    /// through constant propagation (`call rax` after a GOT load in `_init` / `*_tm_clones`) and
+    /// the reference analyzer's computed-call handling.
     #[test]
     fn default_analysis_matches_stock_ghidra_on_unstripped_builds() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv};
-        for (fixture, known_missing) in [
-            ("funcs-O0", vec![0x405010u64]),
-            ("funcs-O0-pie", vec![0x105008, 0x105018, 0x105028]),
-            // -O2: `die` is inferred no-return (FindNoReturnFunctionsAnalyzer), so `main`'s body
-            // ends at the call, as in stock Ghidra.
-            ("funcs-O2", vec![0x405008]),
-        ] {
+        // -O2: `die` is inferred no-return (FindNoReturnFunctionsAnalyzer), so `main`'s body
+        // ends at the call, as in stock Ghidra.
+        for fixture in ["funcs-O0", "funcs-O0-pie", "funcs-O2"] {
             let Some(ours) = parity_rows("default_analysis_matches_stock_ghidra_on_unstripped_builds", fixture) else { return };
             let golden_path = funcs_fixture(&format!("{fixture}.ghidra-functions.tsv"));
             let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
             let ours: Vec<_> = ours.into_iter().filter(|f| golden.iter().any(|g| g.entry == f.entry)).collect();
-            let mut diff = diff_functions(&golden, &ours);
-            assert_eq!(diff.missing, known_missing, "{fixture}: missing functions changed:
-{diff}");
-            diff.missing.clear();
-            assert!(diff.is_empty(), "{fixture} differs from stock Ghidra:
-{diff}");
+            let diff = diff_functions(&golden, &ours);
+            assert!(diff.is_empty(), "{fixture} differs from stock Ghidra:\n{diff}");
         }
     }
 

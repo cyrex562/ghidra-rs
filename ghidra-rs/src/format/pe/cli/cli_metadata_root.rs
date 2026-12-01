@@ -347,47 +347,17 @@ mod tests {
     }
 
     /// Builds a real [`FileHeader`] for test fixtures (machine = `IMAGE_FILE_MACHINE_I386`,
-    /// everything else zeroed), parsed via a throwaway `NTHeader` that skips symbol table
-    /// parsing.
+    /// everything else zeroed), laid out as in memory (so no symbol table is read).
     fn build_file_header() -> FileHeader {
-        struct DummyNtForConstruction;
-        impl NTHeader for DummyNtForConstruction {
-            fn get_name(&self) -> String {
-                unimplemented!()
-            }
-            fn is_rva_resoltion_section_aligned(&self) -> bool {
-                true
-            }
-            fn get_file_header(&self) -> &FileHeader {
-                unimplemented!()
-            }
-            fn get_optional_header(&self) -> Box<dyn OptionalHeader> {
-                unimplemented!()
-            }
-            fn to_data_type(&self) -> io::Result<Box<dyn DataType>> {
-                unimplemented!()
-            }
-            fn rva_to_pointer(&self, _rva: i32) -> i32 {
-                unimplemented!()
-            }
-            fn rva_to_pointer_long(&self, _rva: i64) -> i64 {
-                unimplemented!()
-            }
-            fn check_pointer(&self, _ptr: i64) -> bool {
-                unimplemented!()
-            }
-            fn check_rva(&self, _rva: i64) -> bool {
-                unimplemented!()
-            }
-            fn va_to_pointer(&self, _va: i32) -> i32 {
-                unimplemented!()
-            }
-        }
-
         let mut bytes = 0x014ci16.to_le_bytes().to_vec();
         bytes.extend_from_slice(&[0u8; 18]);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        FileHeader::new(&mut reader, 0, &DummyNtForConstruction).unwrap()
+        FileHeader::new(
+            &mut reader,
+            0,
+            crate::format::pe::portable_executable::SectionLayout::Memory,
+        )
+        .unwrap()
     }
 
     struct FixtureNtHeader {

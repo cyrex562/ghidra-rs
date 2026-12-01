@@ -8,7 +8,8 @@ use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::ghidra_random_access_file::GhidraRandomAccessFile;
 use crate::format::pe::pe_markupable::PeMarkupable;
 use crate::app::util::importer::message_log::MessageLog;
-use crate::format::seam_stubs::{DebugCodeViewEntry, DebugDirectoryEntry, DebugDirectoryParser, DebugMiscEntry, NTHeader, PeUtils};
+use crate::format::seam_stubs::{DebugCodeViewEntry, DebugDirectoryEntry, DebugDirectoryParser, DebugMiscEntry, NTHeader};
+use crate::format::pe::pe_utils;
 use crate::program::model::address::{Address, AddressSpace};
 use crate::program::model::listing::program::Program;
 use crate::util::data_converter::DataConverter;
@@ -239,7 +240,7 @@ impl DebugDataDirectory {
                 self.get_data_address(dm.get_debug_directory(), is_binary, space, nt_header)
             {
                 let dt = dm.to_data_type()?;
-                PeUtils::create_data(program, &data_addr, dt.as_ref(), log)?;
+                pe_utils::create_data(program, &data_addr, std::sync::Arc::from(dt), log);
             }
         }
         Ok(())
@@ -337,7 +338,7 @@ impl PeMarkupable for DebugDataDirectory {
     ) -> Result<(), Box<dyn std::error::Error>> {
         monitor.set_message(&format!("{}: debug...", Program::get_name(program)));
 
-        let addr = match PeUtils::get_markup_address(program, is_binary, nt_header, self.virtual_address) {
+        let addr = match pe_utils::get_markup_address(program, is_binary, nt_header, self.virtual_address) {
             Some(addr) => addr,
             None => return Ok(()),
         };
@@ -364,7 +365,7 @@ impl PeMarkupable for DebugDataDirectory {
         if let Some(parser) = &self.parser {
             for dd in parser.get_debug_directories() {
                 let dt = dd.to_data_type()?;
-                PeUtils::create_data(program, &addr, dt.as_ref(), log)?;
+                pe_utils::create_data(program, &addr, std::sync::Arc::from(dt), log);
                 addr = addr.add(DebugDirectoryEntry::IMAGE_SIZEOF_DEBUG_DIRECTORY as i64)?;
 
                 if let Some(data_addr) = self.get_data_address(dd, is_binary, &space, nt_header) {

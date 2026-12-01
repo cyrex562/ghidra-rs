@@ -23,7 +23,8 @@
 use crate::app::seam_stubs::{AbstractProgramLoader, CreateArrayCmd};
 use crate::format::pe::load_config_directory::{GuardFlags, LoadConfigDirectory};
 use crate::app::util::importer::message_log::MessageLog;
-use crate::format::seam_stubs::{NTHeader, OptionalHeader, PeUtils};
+use crate::format::pe::pe_utils;
+use crate::format::seam_stubs::{NTHeader, OptionalHeader};
 use crate::program::model::address::Address;
 use crate::program::model::data::category_path::{CategoryPath, ROOT};
 use crate::program::model::data::composite::Composite;
@@ -236,7 +237,7 @@ fn markup_cfg_address_taken_iat_entry_table(lcd: &LoadConfigDirectory, program: 
         let Ok(entry_addr) = table_addr.add(i * ibo32_len) else {
             break;
         };
-        if PeUtils::create_data(program, &entry_addr, &ibo32, log).is_err() {
+        if !pe_utils::create_data(program, &entry_addr, std::sync::Arc::new(IBO32DataType::new()), log) {
             // If we failed to create data on a table entry, just assume the rest will fail.
             break;
         }
@@ -265,10 +266,9 @@ fn markup_cfg_function(
     let function_pointer_addr = Address::new(space.clone(), function_pointer);
     // Java: `PeUtils.createData(program, functionPointerAddr, PointerDataType.dataType, log)`.
     // `PointerDataType` has no concrete singleton yet (still a trait -- see
-    // `crate::program::model::data::pointer_data_type`), and `PeUtils::create_data` ignores its
-    // `data_type` argument entirely (see `crate::format::seam_stubs::PeUtils`) until `Listing`
-    // mutation is wired up, so any concrete stand-in has the same (currently no-op) effect.
-    let _ = PeUtils::create_data(program, &function_pointer_addr, &IBO32DataType::new(), log);
+    // `crate::program::model::data::pointer_data_type`), so an `IBO32` stand-in of the same width
+    // for a 32-bit image is created here.
+    let _ = pe_utils::create_data(program, &function_pointer_addr, std::sync::Arc::new(IBO32DataType::new()), log);
 
     let function_addr = {
         let Some(memory) = program.get_memory() else {
@@ -402,7 +402,7 @@ mod tests {
         let mut bytes = 0x014ci16.to_le_bytes().to_vec();
         bytes.extend_from_slice(&[0u8; 18]);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        FileHeader::new(&mut reader, 0, &DummyNtForConstruction).unwrap()
+        FileHeader::new(&mut reader, 0, crate::format::pe::portable_executable::SectionLayout::Memory).unwrap()
     }
 
     struct FixtureNtHeader {
@@ -552,6 +552,13 @@ mod tests {
         }
         fn get_listing(&self) -> Option<crate::program::model::listing::ManagerGuard<'_, dyn Listing>> {
             None
+        }
+        fn create_data(
+            &self,
+            _addr: &Address,
+            _data_type: Arc<dyn crate::program::model::data::data_type::DataType>,
+        ) -> Result<(), crate::program::util::CodeUnitInsertionException> {
+            Ok(())
         }
     }
 

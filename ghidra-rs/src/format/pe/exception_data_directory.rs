@@ -10,7 +10,9 @@ use crate::format::pe::image_runtime_function_entries::ImageRuntimeFunctionEntri
 use crate::format::pe::load_config_directory::LoadConfigDirectory;
 use crate::format::pe::pe_markupable::PeMarkupable;
 use crate::app::util::importer::message_log::MessageLog;
-use crate::format::seam_stubs::{ImageRuntimeFunctionEntriesArm, ImageRuntimeFunctionEntriesX86, NTHeader, PeUtils};
+use crate::format::pe::image_runtime_function_entries_x86::ImageRuntimeFunctionEntriesX86;
+use crate::format::pe::pe_utils;
+use crate::format::seam_stubs::{ImageRuntimeFunctionEntriesArm, NTHeader};
 use crate::program::model::address::Address;
 use crate::program::model::listing::program::Program;
 use crate::util::msg::Msg;
@@ -234,7 +236,7 @@ impl PeMarkupable for ExceptionDataDirectory {
         log: &MessageLog,
         nt_header: &dyn NTHeader,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let addr = match PeUtils::get_markup_address(program, is_binary, nt_header, self.virtual_address) {
+        let addr = match pe_utils::get_markup_address(program, is_binary, nt_header, self.virtual_address) {
             Some(addr) => addr,
             None => return Ok(()),
         };
@@ -307,7 +309,7 @@ mod tests {
         let mut bytes = machine.to_le_bytes().to_vec();
         bytes.extend_from_slice(&[0u8; 18]);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        FileHeader::new(&mut reader, 0, &DummyNtForConstruction).unwrap()
+        FileHeader::new(&mut reader, 0, crate::format::pe::portable_executable::SectionLayout::Memory).unwrap()
     }
 
     struct FixtureOptionalHeader;
@@ -408,7 +410,9 @@ mod tests {
 
     #[test]
     fn x86_machine_picks_x86_function_entries() {
-        let bytes = directory_bytes(8, 0x18);
+        // The directory entry, then the two zeroed 12-byte RUNTIME_FUNCTION records it points at.
+        let mut bytes = directory_bytes(8, 0x18);
+        bytes.extend_from_slice(&[0u8; 0x18]);
         let mut reader = BinaryReader::from_bytes(bytes, true);
         let nt_header = FixtureNtHeader::new(true, IMAGE_FILE_MACHINE_AMD64 as i16);
 
@@ -416,6 +420,19 @@ mod tests {
 
         assert!(directory.has_parsed_correctly());
         assert!(directory.get_function_entries().is_some());
+    }
+
+    #[test]
+    fn x86_machine_with_a_truncated_table_fails_to_parse() {
+        // Two entries are declared but no bytes follow the directory entry.
+        let bytes = directory_bytes(8, 0x18);
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        let nt_header = FixtureNtHeader::new(true, IMAGE_FILE_MACHINE_AMD64 as i16);
+
+        let directory = ExceptionDataDirectory::new(&nt_header, &mut reader, None).unwrap();
+
+        assert!(!directory.has_parsed_correctly());
+        assert!(directory.get_function_entries().is_none());
     }
 
     #[test]
