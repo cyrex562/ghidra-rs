@@ -293,6 +293,55 @@ fn dword() -> Arc<dyn DataType> {
 }
 
 #[test]
+fn an_unsized_pointer_takes_the_size_of_its_address_space() {
+    use crate::program::model::data::pointer_data_type::PointerDataType;
+    let mut f = Fixture::with_data();
+    let unsized_pointer: Arc<dyn DataType> = Arc::new(PointerDataType::new(None));
+    let data = f.create_data(0x3000, unsized_pointer).unwrap();
+    assert_eq!(data.data_type().get_name(), "pointer");
+    assert_eq!(data.length() as i32, f.at(0x3000).space().pointer_size());
+    assert!(data.is_pointer());
+}
+
+#[test]
+fn creating_data_can_clear_the_undefined_data_in_the_way_but_not_other_data() {
+    use crate::program::model::data::undefined::get_undefined_data_type;
+    let mut f = Fixture::with_data();
+    // an undefined4 at 0x3000 and an undefined8 at 0x3004
+    f.create_data(0x3000, get_undefined_data_type(4)).unwrap();
+    f.create_data(0x3004, get_undefined_data_type(8)).unwrap();
+    // a plain create conflicts with it ...
+    assert!(f.create_data(0x3002, dword()).is_err());
+    // ... a clearing one removes both undefined units it overlaps
+    {
+        let memory = Arc::clone(&f.memory);
+        let mem = memory.read().unwrap();
+        let at = f.at(0x3002);
+        f.store.create_data_clearing_undefined(&*mem, at, dword(), -1).unwrap();
+    }
+    assert!(f.store.defined_data_at(&f.at(0x3000)).is_none());
+    assert_eq!(f.store.defined_data_at(&f.at(0x3002)).map(|d| d.length()), Some(4));
+    assert_eq!(f.store.num_defined_data(), 1);
+    // data that is not undefined still conflicts, and is left alone
+    f.create_data(0x3006, pointer32()).unwrap();
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    let at = f.at(0x3008);
+    assert!(f.store.create_data_clearing_undefined(&*mem, at, dword(), -1).is_err());
+    assert!(f.store.defined_data_at(&f.at(0x3006)).is_some());
+}
+
+#[test]
+fn a_dynamic_data_type_measures_itself_from_the_bytes_at_the_address() {
+    use crate::program::model::data::terminated_string_data_type::TerminatedStringDataType;
+    let mut f = Fixture::with_data();
+    // 0x3002: 10 06 00 -- the string runs through its terminating NUL
+    let data = f.create_data(0x3002, Arc::new(TerminatedStringDataType::new(None))).unwrap();
+    assert_eq!((data.length(), data.data_type().get_name()), (3, "TerminatedCString".to_string()));
+    assert!(f.store.defined_data_at(&f.at(0x3002)).is_some());
+}
+
+#[test]
 fn created_data_is_found_at_and_within_its_range() {
     let mut f = Fixture::with_data();
     let data = f.create_data(0x3000, pointer32()).unwrap();

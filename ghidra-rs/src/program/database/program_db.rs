@@ -699,6 +699,21 @@ impl ProgramDB {
         listing.create_data(&*memory, address.clone(), data_type, -1)
     }
 
+    /// As [`ProgramDB::create_data`], first clearing the undefined data in the way (see
+    /// [`ListingStore::create_data_clearing_undefined`]).
+    ///
+    /// # Errors
+    /// As [`ListingStore::create_data`].
+    pub fn create_data_clearing_undefined(
+        &self,
+        address: &Address,
+        data_type: Arc<dyn DataType>,
+    ) -> Result<DefinedData, CodeUnitInsertionException> {
+        let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
+        let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+        listing.create_data_clearing_undefined(&*memory, address.clone(), data_type, -1)
+    }
+
     /// As [`ProgramDB::create_data`] for a dynamic-length data type (a string): `length` is the
     /// number of bytes it covers (`DataUtilities.createData(program, addr, dataType, length,
     /// ...)`); a type with a length of its own ignores it.
@@ -1034,6 +1049,15 @@ impl Program for ProgramDB {
     /// [`ProgramDB::create_data`] through the program seam.
     fn create_data(&self, addr: &Address, data_type: Arc<dyn DataType>) -> Result<(), CodeUnitInsertionException> {
         ProgramDB::create_data(self, addr, data_type).map(|_| ())
+    }
+
+    /// [`ProgramDB::create_data_clearing_undefined`] through the program seam.
+    fn create_data_clearing_undefined(
+        &self,
+        addr: &Address,
+        data_type: Arc<dyn DataType>,
+    ) -> Result<(), CodeUnitInsertionException> {
+        ProgramDB::create_data_clearing_undefined(self, addr, data_type).map(|_| ())
     }
 
     /// The program's memory, write-locked for the life of the returned handle. Stands in for

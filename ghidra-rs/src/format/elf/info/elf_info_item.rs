@@ -18,7 +18,7 @@ use crate::util::msg::Msg;
 /// Port of `ElfInfoItem`.
 pub trait ElfInfoItem {
     /// Markup a program's info and memory with this item.
-    fn markup_program(&self, program: &mut dyn Program, address: &Address);
+    fn markup_program(&self, program: &dyn Program, address: &Address);
 }
 
 /// Port of the Java record `ElfInfoItem.ItemWithAddress<T>`.
@@ -33,7 +33,7 @@ pub struct ItemWithAddress<T> {
 ///
 /// Port of `ElfInfoItem.markupElfInfoItemSection(Program, String, ReaderFunc)`.
 pub fn markup_elf_info_item_section<T: ElfInfoItem>(
-    program: &mut dyn Program,
+    program: &dyn Program,
     section_name: &str,
     read_func: impl FnOnce(&mut BinaryReader, &dyn Program) -> io::Result<T>,
 ) {
@@ -197,7 +197,7 @@ mod tests {
     }
 
     impl ElfInfoItem for TestItem {
-        fn markup_program(&self, _program: &mut dyn Program, address: &Address) {
+        fn markup_program(&self, _program: &dyn Program, address: &Address) {
             self.markup_calls.borrow_mut().push(address.offset());
         }
     }

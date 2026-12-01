@@ -813,10 +813,10 @@ impl Run<'_> {
 
         // Even if this smells like a pointer, Java notes it should go into a constant POOL for later
         if doit && self.clear_all_undefined(target, pointer_size) {
-            if let Ok(pointer) = PointerDataType::new_with(None::<Arc<dyn DataType>>, pointer_size, None) {
-                // CreateDataCmd: a failure is only a status message
-                let _ = program.create_data(target, Arc::new(pointer));
-            }
+            // `new PointerDataType()`: unsized, so the listing gives it the program's pointer size
+            let pointer = PointerDataType::new(None);
+            // CreateDataCmd: a failure is only a status message
+            let _ = program.create_data(target, Arc::new(pointer));
         }
         true
     }

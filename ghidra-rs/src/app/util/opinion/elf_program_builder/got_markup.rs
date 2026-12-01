@@ -107,6 +107,7 @@ impl ElfProgramBuilder<'_> {
             return Ok(());
         }
         monitor.set_message("Processing relocation tables...");
+        self.markup_relocation_tables();
         if !options_factory::perform_relocations(self.options) {
             return Ok(());
         }
@@ -154,6 +155,7 @@ impl ElfProgramBuilder<'_> {
                 continue; // R_X86_64_NONE / R_AARCH64_NONE
             }
             let reloc_addr = base.add_wrap(reloc.get_offset());
+            self.relocated.borrow_mut().insert(reloc_addr.clone());
             let symbol_index = reloc.get_symbol_index();
             let symbol = symbol_table.and_then(|t| t.get_symbol(symbol_index));
             let symbol_name = symbol.and_then(|s| s.get_name_as_string()).unwrap_or_default();
@@ -646,13 +648,8 @@ impl ElfProgramBuilder<'_> {
             }
         }
         let pointer_size = self.program.get_default_pointer_size();
-        let pointer: Arc<dyn DataType> = match PointerDataType::new_with(None::<Arc<dyn DataType>>, pointer_size, None) {
-            Ok(p) => Arc::new(p),
-            Err(e) => {
-                self.log(&format!("Failed to process GOT at {got_start}: {e}"));
-                return;
-            }
-        };
+        // `PointerDataType.dataType.clone(dtm)`: the unsized pointer, which the listing sizes
+        let pointer: Arc<dyn DataType> = Arc::new(PointerDataType::new(None));
         let mut remaining = got_end.subtract(got_start) + 1;
         let mut offset = 0i64;
         while remaining >= i64::from(pointer_size) {

@@ -335,15 +335,15 @@ impl ListingStore {
 
     /// Creates data of `data_type` at `address`. Port of `CodeManager.createCodeUnit(Address,
     /// DataType, int)`: the length is the data type's (`length` is ignored, as Java ignores it for
-    /// a fixed-length type), or for a dynamic type with no length of its own (a string) the
-    /// positive `length` given; the default data type
+    /// a fixed-length type), or for a dynamic type (a string) the length it measures from the
+    /// bytes at the address, bounded by the positive `length` given; an unsized pointer is the
+    /// pointer size of the address space; the default data type
     /// (`DataType.DEFAULT`, undefined) stores nothing and answers an undefined 1-byte unit.
     /// Pointer data gets its default reference, as `addDataReferences` lays it down: a DATA
     /// reference (source DEFAULT, operand 0) from the data to the pointer's value, unless the
     /// value is not a loaded memory address, or is 0 or all ones.
     ///
-    /// Not here: factory, function-definition and bit-field data types, and a dynamic type's
-    /// length from its bytes (a string is only as long as the caller says),
+    /// Not here: factory, function-definition and bit-field data types, and
     /// pointer-typedef offset references, and Java's 64-bit address-segment limit on pointer
     /// references.
     ///
@@ -358,10 +358,41 @@ impl ListingStore {
         data_type: Arc<dyn DataType>,
         length: i32,
     ) -> Result<DefinedData, CodeUnitInsertionException> {
-        // a dynamic type (a string) has no length of its own: the caller's says how much it covers
-        let length = match data_type.get_length() {
-            own if own < 0 && length > 0 => length,
-            own => own,
+        let length = Self::resolve_data_length(memory, &address, &data_type, length)?;
+        let end = address
+            .add_no_wrap(i64::from(length) - 1)
+            .map_err(|_| CodeUnitInsertionException::new("Code unit would extend beyond Address space"))?;
+        self.check_valid_address_range(memory, &address, &end)?;
+        let data = DefinedData { address: address.clone(), length: length as usize, data_type };
+        if data.data_type.is_default_data_type() {
+            return Ok(data);
+        }
+        self.changes.record_data_added(&address, &end);
+        self.data.insert(address, data.clone());
+        self.add_data_references(&data, memory);
+        Ok(data)
+    }
+
+    /// The length data of `data_type` at `address` would have: the type's own, or for a dynamic
+    /// type (a string) the length it measures from the bytes at the address, bounded by the
+    /// caller's `length` when given (Java: `Dynamic.getLength(buf, length)`), or for an unsized
+    /// pointer the size of the address space it is defined in (Java: the program data type
+    /// manager's data organization).
+    fn resolve_data_length(
+        memory: &dyn Memory,
+        address: &Address,
+        data_type: &Arc<dyn DataType>,
+        length: i32,
+    ) -> Result<i32, CodeUnitInsertionException> {
+        let length = match data_type.as_dynamic() {
+            None if data_type.as_pointer().is_some() && data_type.has_language_dependant_length() => {
+                address.space().pointer_size()
+            }
+            Some(dynamic) => {
+                let buffer = MemoryRefBuffer { memory, address: address.clone() };
+                dynamic.get_dynamic_length(&buffer, length)
+            }
+            None => data_type.get_length(),
         };
         if length < 0 {
             return Err(CodeUnitInsertionException::new(format!(
@@ -375,18 +406,38 @@ impl ListingStore {
                 data_type.get_name()
             )));
         }
+        Ok(length)
+    }
+
+    /// Creates data as [`create_data`](Self::create_data) does, first clearing the defined data
+    /// it would overlap whose type is undefined (an `undefined4`, an `undefined1[32]`): Java's
+    /// `DataUtilities.createData(..., ClearDataMode.CLEAR_ALL_UNDEFINED_CONFLICT_DATA)`. Data of
+    /// any other type, and instructions, still conflict.
+    ///
+    /// # Errors
+    /// As [`create_data`](Self::create_data).
+    pub fn create_data_clearing_undefined(
+        &mut self,
+        memory: &dyn Memory,
+        address: Address,
+        data_type: Arc<dyn DataType>,
+        length: i32,
+    ) -> Result<DefinedData, CodeUnitInsertionException> {
+        let resolved = Self::resolve_data_length(memory, &address, &data_type, length)?;
         let end = address
-            .add_no_wrap(i64::from(length) - 1)
+            .add_no_wrap(i64::from(resolved) - 1)
             .map_err(|_| CodeUnitInsertionException::new("Code unit would extend beyond Address space"))?;
-        self.check_valid_address_range(memory, &address, &end)?;
-        let data = DefinedData { address: address.clone(), length: length as usize, data_type };
-        if data.data_type.is_default_data_type() {
-            return Ok(data);
+        let mut overlapping: Vec<Address> =
+            self.data.range(address.clone()..=end.clone()).map(|(a, _)| a.clone()).collect();
+        if let Some(containing) = self.defined_data_containing(&address) {
+            overlapping.push(containing.address().clone());
         }
-        self.changes.record_data_added(&address, &end);
-        self.data.insert(address, data.clone());
-        self.add_data_references(&data, memory);
-        Ok(data)
+        for start in overlapping {
+            if self.data.get(&start).is_some_and(|d| is_undefined_data_type(d.data_type().as_ref())) {
+                self.data.remove(&start);
+            }
+        }
+        self.create_data(memory, address, data_type, length)
     }
 
     /// Port of `CodeManager.addDataReferences` / `createReference` for pointer data.
@@ -421,6 +472,11 @@ impl ListingStore {
     /// The defined data starting in `[start, end]`, in address order.
     pub fn defined_data_in<'a>(&'a self, start: &Address, end: &Address) -> impl Iterator<Item = &'a DefinedData> + 'a {
         self.data.range(start.clone()..=end.clone()).map(|(_, d)| d)
+    }
+
+    /// Every defined data unit, in address order. Port of `Listing.getDefinedData(true)`.
+    pub fn defined_data(&self) -> impl Iterator<Item = &DefinedData> + '_ {
+        self.data.values()
     }
 
     /// The number of defined data units. Port of `CodeManager.getNumDefinedDataUnits`.
@@ -702,6 +758,49 @@ impl ListingStore {
             operands,
             operand_text,
         }
+    }
+}
+
+/// `Undefined.isUndefined(DataType)`: the default data type, an `undefinedN`, or an array of them.
+fn is_undefined_data_type(data_type: &dyn DataType) -> bool {
+    if data_type.is_default_data_type() || data_type.is_undefined_type() {
+        return true;
+    }
+    data_type.as_array().is_some_and(|array| {
+        let element = array.get_data_type();
+        element.is_undefined_type() || element.is_default_data_type()
+    })
+}
+
+/// A [`MemBuffer`] over a borrowed [`Memory`], starting at `address`: what Java's
+/// `MemoryBufferImpl` gives a dynamic data type to size itself from.
+struct MemoryRefBuffer<'a> {
+    memory: &'a dyn Memory,
+    address: Address,
+}
+
+impl MemBuffer for MemoryRefBuffer<'_> {
+    fn get_address(&self) -> Address {
+        self.address.clone()
+    }
+
+    fn get_byte(&self, offset: i32) -> Result<u8, MemoryAccessException> {
+        let address = self
+            .address
+            .add_no_wrap(i64::from(offset))
+            .map_err(|e| MemoryAccessException::new(e.to_string()))?;
+        self.memory.get_byte(&address)
+    }
+
+    fn get_bytes(&self, buf: &mut [u8], offset: i32) -> usize {
+        match self.address.add_no_wrap(i64::from(offset)) {
+            Ok(address) => self.memory.get_bytes(&address, buf),
+            Err(_) => 0,
+        }
+    }
+
+    fn is_big_endian(&self) -> bool {
+        self.memory.is_big_endian()
     }
 }
 

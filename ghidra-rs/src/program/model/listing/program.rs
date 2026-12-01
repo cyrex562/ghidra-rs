@@ -110,6 +110,20 @@ pub trait Program: DomainObject + Send + Sync {
         Err(crate::program::util::CodeUnitInsertionException::new("program has no listing to create data in"))
     }
 
+    /// [`Program::create_data`] that first clears the undefined data in the way:
+    /// `DataUtilities.createData(program, addr, dataType, -1, false,
+    /// ClearDataMode.CLEAR_ALL_UNDEFINED_CONFLICT_DATA)`. Defaults to [`Program::create_data`].
+    ///
+    /// # Errors
+    /// As [`Program::create_data`].
+    fn create_data_clearing_undefined(
+        &self,
+        addr: &Address,
+        data_type: Arc<dyn crate::program::model::data::data_type::DataType>,
+    ) -> Result<(), crate::program::util::CodeUnitInsertionException> {
+        self.create_data(addr, data_type)
+    }
+
     /// The size, in bytes, of a pointer in this program's default address space.
     ///
     /// Stands in for `Program.getDefaultPointerSize()`. Grown (defaulted, so existing

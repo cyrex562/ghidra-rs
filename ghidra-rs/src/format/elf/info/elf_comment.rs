@@ -78,7 +78,7 @@ impl ElfInfoItem for ElfComment {
     /// exception on comment *N* skips comments *N+1..* entirely, while comments `0..N` (and the
     /// successfully-applied parts of comment *N* itself, such as its option) are left in place.
     /// This port preserves that quirk rather than continuing best-effort past a failure.
-    fn markup_program(&self, program: &mut dyn Program, address: &Address) {
+    fn markup_program(&self, program: &dyn Program, address: &Address) {
         let mut current_address = address.clone();
 
         for (comment_num, comment_str) in self.comment_strings.iter().enumerate() {

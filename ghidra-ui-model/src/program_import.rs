@@ -1128,6 +1128,123 @@ mod tests {
         }
     }
 
+    /// An analyzed import's defined data as parity rows.
+    fn parity_data_of(p: &ImportedProgram) -> Vec<ghidra_rs::app::plugin::core::analysis::parity::DataRow> {
+        ghidra_rs::app::plugin::core::analysis::parity::data_from_program(p.live.as_ref().expect("the live program stays open").program())
+    }
+
+    /// The golden rows our import lacks, counted by data type; a row in an overlay block (an
+    /// address like `.strtab::000000f5`, a block Java makes in the OTHER space) is counted as
+    /// `overlay <type>`.
+    fn data_gap_summary(diff: &ghidra_rs::app::plugin::core::analysis::parity::DataDiff) -> Vec<(String, usize)> {
+        let mut counts = std::collections::BTreeMap::new();
+        for row in &diff.missing {
+            let key = if row.address.contains("::") { format!("overlay {}", row.data_type) } else { row.data_type.clone() };
+            *counts.entry(key).or_insert(0usize) += 1;
+        }
+        counts.into_iter().collect()
+    }
+
+    /// Every defined data item our import has is one stock Ghidra 12.2 has, at the same address
+    /// with the same length and data type name (no extra and no mismatched rows), and the rows of
+    /// the golden we lack are exactly the pinned ones:
+    ///
+    /// * `overlay *`: the ELF section headers, `.symtab` and the `.strtab`/`.shstrtab`/`.comment`
+    ///   strings Java lays in OTHER-space overlay blocks, which `MemoryMapDB` cannot create yet;
+    /// * the rest: the `.eh_frame_hdr`/`.eh_frame` structures of Ghidra's GCC exception handler
+    ///   analyzer (`EhFrameHeaderSection`, `EhFrameSection`, `Cie`, `FrameDescriptionEntry`), which
+    ///   are not ported.
+    ///
+    /// An improvement or a regression changes a count and fails this test.
+    #[test]
+    fn defined_data_matches_stock_ghidra_but_for_the_pinned_gaps() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        let eh_frame = |dwords: usize, uleb: usize, bytes: &[(&str, usize)], qwords: usize| {
+            let mut gap: Vec<(String, usize)> = bytes.iter().map(|(t, n)| (t.to_string(), *n)).collect();
+            gap.extend([
+                ("dwfenc".to_string(), 1),
+                ("dword".to_string(), dwords),
+                ("eh_frame_hdr".to_string(), 1),
+                ("fde_table_entry".to_string(), 11),
+                ("sleb128".to_string(), 1),
+                ("string".to_string(), 1),
+                ("uleb128".to_string(), uleb),
+            ]);
+            if qwords > 0 {
+                gap.push(("qword".to_string(), qwords));
+            }
+            gap.sort();
+            gap
+        };
+        let overlay = |entries: &[(&str, usize)]| -> Vec<(String, usize)> {
+            entries.iter().map(|(t, n)| (format!("overlay {t}"), *n)).collect()
+        };
+        let sorted = |mut a: Vec<(String, usize)>, b: Vec<(String, usize)>| {
+            a.extend(b);
+            a.sort();
+            a
+        };
+        let expected = [
+            (
+                "funcs-O0",
+                sorted(
+                    eh_frame(47, 12, &[("byte", 2), ("byte[11]", 1), ("byte[15]", 5), ("byte[19]", 1), ("byte[23]", 1), ("byte[3]", 2), ("byte[7]", 1)], 2),
+                    overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[41]", 1), ("string-utf8", 65)]),
+                ),
+            ),
+            (
+                "funcs-O2",
+                sorted(
+                    eh_frame(42, 7, &[("byte", 2), ("byte[23]", 1), ("byte[27]", 1), ("byte[3]", 2), ("byte[7]", 2)], 7),
+                    overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[41]", 1), ("string-utf8", 65)]),
+                ),
+            ),
+            (
+                "funcs-O0-pie",
+                sorted(
+                    eh_frame(47, 13, &[("byte", 2), ("byte[11]", 1), ("byte[15]", 5), ("byte[19]", 1), ("byte[23]", 1), ("byte[3]", 2), ("byte[7]", 2)], 2),
+                    overlay(&[("Elf64_Shdr[31]", 1), ("Elf64_Sym[43]", 1), ("string-utf8", 66)]),
+                ),
+            ),
+            (
+                "funcs-O0-stripped",
+                sorted(
+                    eh_frame(47, 12, &[("byte", 2), ("byte[11]", 1), ("byte[15]", 5), ("byte[19]", 1), ("byte[23]", 1), ("byte[3]", 2), ("byte[7]", 1)], 2),
+                    overlay(&[("Elf64_Shdr[29]", 1), ("string-utf8", 28)]),
+                ),
+            ),
+        ];
+        for (fixture, gap) in expected {
+            let Some(p) = analyzed("defined_data_matches_stock_ghidra_but_for_the_pinned_gaps", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert!(diff.extra.is_empty() && diff.mismatched.is_empty(), "{fixture}: {diff}");
+            assert_eq!(data_gap_summary(&diff), gap, "{fixture}");
+        }
+    }
+
+    /// Prints the defined-data diff against stock Ghidra for the x86-64 ELF fixtures (run with
+    /// `--nocapture`).
+    #[test]
+    fn data_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        for fixture in ["funcs-O0", "funcs-O2", "funcs-O0-pie", "funcs-O0-stripped"] {
+            let Some(p) = analyzed("data_parity_report_against_stock_ghidra", fixture) else { return };
+            let ours = parity_data_of(&p);
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            let diff = diff_data(&golden, &ours);
+            eprintln!(
+                "==== {fixture} data: golden {} ours {} missing {} extra {} mismatched {}\n{diff}",
+                golden.len(),
+                ours.len(),
+                diff.missing.len(),
+                diff.extra.len(),
+                diff.mismatched.len()
+            );
+            eprintln!("---- {fixture} gap summary: {:?}", data_gap_summary(&diff));
+        }
+    }
+
     /// `funcs-aarch64-O0` (zig cc, `readelf -S`/`-l`/`-r`) imports as `AARCH64:LE:64:v8A` with its
     /// sections as blocks, the entry point disassembled, the `$x`/`$d` mapping symbols dropped
     /// (the extension keeps no program symbol for them but marks the `$x` addresses as code), and
