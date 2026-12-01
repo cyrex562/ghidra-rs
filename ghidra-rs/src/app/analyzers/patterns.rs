@@ -448,7 +448,20 @@ pub fn load_patterns_for(
     facts: &PatternProgramFacts,
     factory: &dyn PatternFactory,
 ) -> Result<Vec<Pattern>, PatternsError> {
-    let tree = Patterns::get_pattern_decision_tree();
+    load_patterns_with_tree(Patterns::get_pattern_decision_tree(), facts, factory)
+}
+
+/// [`load_patterns_for`] with the pattern files `tree` names for the program instead of the
+/// default constraint file's: `FunctionStartPreFuncAnalyzer` reads its own
+/// (`prepatternconstraints.xml`).
+///
+/// # Errors
+/// [`PatternsError`] when a file the constraints name is not vendored or does not read.
+pub fn load_patterns_with_tree(
+    tree: &PatternDecisionTree,
+    facts: &PatternProgramFacts,
+    factory: &dyn PatternFactory,
+) -> Result<Vec<Pattern>, PatternsError> {
     let mut patterns = Vec::new();
     for file in Patterns::find_pattern_files(facts, tree)? {
         Pattern::read_patterns(file.text, file.name, &mut patterns, factory)

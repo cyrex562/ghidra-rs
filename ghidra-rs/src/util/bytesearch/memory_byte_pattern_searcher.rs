@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
 use crate::program::model::listing::Program;
+use crate::program::model::mem::Memory;
 use crate::util::bytesearch::address_match::AddressMatch;
 use crate::util::bytesearch::bulk_pattern_searcher::BulkPatternSearcher;
 use crate::util::bytesearch::match_action::MatchAction;
@@ -29,6 +30,30 @@ pub trait MatchHooks {
 pub struct NoMatchHooks;
 
 impl MatchHooks for NoMatchHooks {}
+
+/// A program that answers only for its memory: what the byte source of a search over a borrowed
+/// program reads through.
+struct MemoryView {
+    name: String,
+    language_id: String,
+    memory: Arc<dyn Memory>,
+}
+
+impl crate::framework::model::DomainObject for MemoryView {}
+
+impl Program for MemoryView {
+    fn get_name(&self) -> String {
+        self.name.clone()
+    }
+
+    fn get_language_id(&self) -> String {
+        self.language_id.clone()
+    }
+
+    fn get_memory(&self) -> Option<Arc<dyn Memory>> {
+        Some(self.memory.clone())
+    }
+}
 
 /// Multi pattern/mask/action memory searcher.
 ///
@@ -134,14 +159,50 @@ impl MemoryBytePatternSearcher {
         monitor: &dyn TaskMonitor,
         hooks: &mut dyn MatchHooks,
     ) -> Result<(), CancelledException> {
+        let applied = program.clone();
+        self.search_impl(program, applied.as_ref(), search_set, monitor, hooks)
+    }
+
+    /// [`search_with_hooks`](Self::search_with_hooks) over a program the caller only borrows, as
+    /// an analyzer is lent the program it analyzes. Memory is read through the program's own
+    /// memory handle and the actions are applied to `program` itself.
+    ///
+    /// # Errors
+    /// [`CancelledException`] if canceled.
+    pub fn search_borrowed(
+        &mut self,
+        program: &dyn Program,
+        search_set: Option<&dyn AddressSetView>,
+        monitor: &dyn TaskMonitor,
+        hooks: &mut dyn MatchHooks,
+    ) -> Result<(), CancelledException> {
+        let memory = program.get_memory().expect("MemoryBytePatternSearcher requires a program with memory");
+        let bytes: Arc<dyn Program> =
+            Arc::new(MemoryView { name: Program::get_name(program), language_id: program.get_language_id(), memory });
+        self.search_impl(bytes, program, search_set, monitor, hooks)
+    }
+
+    /// The search itself: bytes are read through `byte_program`, and each match's actions are
+    /// applied to `applied_to`.
+    fn search_impl(
+        &mut self,
+        byte_program: Arc<dyn Program>,
+        applied_to: &dyn Program,
+        search_set: Option<&dyn AddressSetView>,
+        monitor: &dyn TaskMonitor,
+        hooks: &mut dyn MatchHooks,
+    ) -> Result<(), CancelledException> {
         if self.pattern_searcher.is_none() {
             self.pattern_searcher = Some(BulkPatternSearcher::new(self.pattern_list.clone()));
         }
         let searcher = self.pattern_searcher.clone().expect("built above");
-        let mut memory_searcher =
-            ProgramMemorySearcher::with_pattern_searcher(format!("{} Search", self.search_name), program.clone(), searcher);
+        let mut memory_searcher = ProgramMemorySearcher::with_pattern_searcher(
+            format!("{} Search", self.search_name),
+            byte_program.clone(),
+            searcher,
+        );
 
-        let memory = program.get_memory().expect("MemoryBytePatternSearcher requires a program with memory");
+        let memory = byte_program.get_memory().expect("MemoryBytePatternSearcher requires a program with memory");
         let mut set = match search_set {
             Some(set) => AddressSet::from_set(set),
             None => AddressSet::from_set(memory.get_all_initialized_address_set().as_ref()),
@@ -156,10 +217,9 @@ impl MemoryBytePatternSearcher {
             set = set.intersect(&execute_set);
         }
 
-        let program_ref: &dyn Program = program.as_ref();
         memory_searcher.search(
             &set,
-            &mut |m| Self::process_match(program_ref, hooks, m),
+            &mut |m| Self::process_match(applied_to, hooks, m),
             monitor,
         )
     }

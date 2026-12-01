@@ -39,6 +39,7 @@ use crate::app::plugin::core::analysis::analysis_task_list::{
     AnalysisTaskList, ScheduleRequests, SchedulerArena,
 };
 use crate::app::plugin::core::analysis::auto_analysis_manager_listener::AutoAnalysisManagerListener;
+use crate::app::plugin::core::analysis::deferred_analysis_command::DeferredAnalysisCommand;
 use crate::app::services::analysis_priority::AnalysisPriority;
 use crate::app::services::analyzer::Analyzer;
 use crate::app::services::analyzer_type::AnalyzerType;
@@ -489,6 +490,15 @@ impl AutoAnalysisManager {
             }
             ScheduledCommand::Command(c) => {
                 c.apply_to(program, monitor);
+            }
+        }
+        // what the task asked of the manager through the program: locations to protect, and
+        // analyses to queue (`setProtectedLocations`, `scheduleOneTimeAnalysis`, `createFunction`)
+        if let Some(db) = program.as_program_db() {
+            self.protected_locations.add_set(&db.analysis_protected_locations());
+            for request in db.take_deferred_analyses() {
+                let priority = request.priority;
+                self.queue.add(ScheduledCommand::Command(Box::new(DeferredAnalysisCommand::new(request))), priority);
             }
         }
         let time_diff = start.elapsed().as_millis() as i64;

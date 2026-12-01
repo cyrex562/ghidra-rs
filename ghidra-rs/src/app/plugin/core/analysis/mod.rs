@@ -7,6 +7,7 @@ pub mod auto_analysis;
 pub mod analyzer_enablement_state;
 pub mod auto_analysis_manager;
 pub mod auto_analysis_manager_listener;
+pub mod deferred_analysis_command;
 pub mod auto_analysis_plugin;
 pub mod find_no_return_functions_analyzer;
 pub mod no_return_function_analyzer;

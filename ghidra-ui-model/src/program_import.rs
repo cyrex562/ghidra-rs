@@ -511,6 +511,10 @@ mod tests {
             [
                 "Disassemble Entry Points",
                 "External Entry References",
+                "Function Start Pre Search",
+                "Function Start Search",
+                "Function Start Search After Code",
+                "Function Start Search After Data",
                 "GCC Exception Handlers",
                 "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",
@@ -789,7 +793,8 @@ mod tests {
     }
 
     /// With no symbols to name functions, analysis finds what the entry point and the sections'
-    /// own entries lead to: `entry` (`_start`), `_DT_INIT` and `_DT_FINI`, and the imports.
+    /// own entries lead to -- `entry` (`_start`), `_DT_INIT` and `_DT_FINI`, and the imports --
+    /// and the function start patterns find the rest, named by address.
     #[test]
     fn analysis_of_the_stripped_build_finds_the_functions_the_code_reaches() {
         let Some(p) = analyzed("analysis_of_the_stripped_build_finds_the_functions_the_code_reaches", "funcs-O0-stripped")
@@ -815,8 +820,9 @@ mod tests {
                 assert!(functions.contains_key(&to), "no function at the call destination {to:x}: {named:?}");
             }
         }
-        // _start's call goes through the GOT, so the stripped binary has no direct call to find
-        assert_eq!(calls, 0);
+        // the patterns found the program's own functions, and the code of those calls others
+        assert!(calls > 0, "no direct call found");
+        assert!(named.values().any(|n| n.starts_with("FUN_")), "{named:?}");
     }
 
     fn f_addr(db: &Arc<ProgramDB>, offset: i64) -> ghidra_rs::program::model::address::Address {
@@ -881,6 +887,46 @@ mod tests {
             assert!(diff.is_empty(), "{fixture} differs from stock Ghidra:
 {diff}");
         }
+    }
+
+    /// The stripped build has no symbols, so what stock Ghidra finds beyond the entry points it
+    /// finds with the function start patterns (`FunctionStartAnalyzer` and its subclasses). Ours
+    /// finds every function stock Ghidra does and no other, with the same names, thunk targets and
+    /// no-return flags, except
+    ///
+    /// * `_FINI_0` (0x401120), `_INIT_0` (0x401150, a thunk of 0x4010e0) and the function it
+    ///   jumps to (0x4010e0): stock Ghidra's ELF loader makes these from the `.init_array` and
+    ///   `.fini_array` pointers; ours does not;
+    /// * the weak import `__gmon_start__` (0x405010), which needs constant propagation (see
+    ///   `default_analysis_matches_stock_ghidra_on_unstripped_builds`);
+    /// * the body of `FUN_00401263`, which ends at its call to `exit` in stock Ghidra. Stock
+    ///   Ghidra's ELF loader creates the `.plt.sec` thunks (here `exit`'s, no-return through the
+    ///   import it thunks) before any analysis; ours creates them only after the patterns have
+    ///   disassembled `FUN_00401263`, whose flow therefore runs on past the call into `main`.
+    ///
+    /// They are pinned exactly, so any other difference, or closing one of these, fails.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_stripped_build_but_for_what_the_loader_does() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_functions, parse_functions_tsv, Mismatch};
+        let test = "default_analysis_matches_stock_ghidra_on_the_stripped_build_but_for_what_the_loader_does";
+        let Some(ours) = parity_rows(test, "funcs-O0-stripped") else { return };
+        let golden_path = funcs_fixture("funcs-O0-stripped.ghidra-functions.tsv");
+        let golden = parse_functions_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+        let diff = diff_functions(&golden, &ours);
+        assert_eq!(diff.missing, vec![0x4010e0u64, 0x401120, 0x401150, 0x405010], "missing functions changed:
+{diff}");
+        assert!(diff.extra.is_empty(), "functions stock Ghidra does not have:
+{diff}");
+        let mismatched: Vec<u64> = diff.mismatched.keys().copied().collect();
+        assert_eq!(mismatched, vec![0x401263u64], "{diff}");
+        assert!(
+            matches!(
+                diff.mismatched[&0x401263].as_slice(),
+                [Mismatch::Body { golden, ours }]
+                    if golden == &[(0x401263, 0x401294)] && ours.first().map(|r| r.0) == Some(0x401263)
+            ),
+            "{diff}"
+        );
     }
 
     /// Our default analysis of `fixture` as call/jump reference rows.
