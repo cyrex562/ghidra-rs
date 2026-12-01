@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::decompiler::core::address::RangeList;
 
 use super::ids::{EntryId, FuncId, ScopeId, SymbolId};
+use super::program_scope::ProgramScope;
 use super::range_map::RangeMap;
 use super::symbol_entry::EntrySubsort;
 
@@ -23,11 +24,19 @@ pub type NameTree = BTreeMap<(String, u32), SymbolId>;
 /// struct distinguished by this enum. The in-memory tables of `ScopeInternal` are present in
 /// every scope, because `ScopeLocal` extends it and `ScopeGhidra` embeds one as its cache;
 /// a variant adds only what the subclass adds, and the match arms where behaviour differs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum ScopeBacking {
     /// `ScopeInternal`: everything is held in memory.
     Internal,
+    /// `ScopeGhidra`: the global scope of a program whose symbols are fetched, on demand, from
+    /// the [`DecompilerProgram`](crate::decompiler::core::arch::DecompilerProgram) and cached in a
+    /// hidden `ScopeInternal`. See [`ProgramScope`].
+    Program(ProgramScope),
+    /// `ScopeGhidraNamespace`: a namespace scope below a [`Program`](Self::Program) scope. It is
+    /// a `ScopeInternal` whose ownership range grows with the symbols placed in it, and whose
+    /// `isNameUsed` asks the program.
+    ProgramNamespace,
 }
 
 /// A scope of symbols (`Scope` + `ScopeInternal`).

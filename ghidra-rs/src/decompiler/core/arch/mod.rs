@@ -22,11 +22,13 @@ mod context_ghidra;
 mod load_image_program;
 mod program;
 mod program_db;
+mod symbol_query;
 
 pub use architecture::{Architecture, UniqueLayout};
 pub use context_ghidra::ContextGhidra;
 pub use load_image_program::ProgramLoadImage;
 pub use program::{DecompilerProgram, InstrPcode, InstrPcodeError};
+pub use symbol_query::{DataTypeRef, Hole, MappedSymbol, NamespaceNode, ProgramFunction, SymbolBody, SymbolQuery};
 pub use program_db::{encode_translator, ProgramDbDecompilerProgram};
 
 #[cfg(test)]

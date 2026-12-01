@@ -11,6 +11,8 @@ use crate::decompiler::core::pcode_raw::PcodeOpRaw;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::space_manager::RegisterLookup;
 
+use super::symbol_query::{MappedSymbol, NamespaceNode, ProgramFunction, SymbolQuery};
+
 /// The p-code of one machine instruction (the `<inst>` element of the Ghidra protocol).
 #[derive(Clone, Debug)]
 pub struct InstrPcode {
@@ -58,8 +60,11 @@ pub enum InstrPcodeError {
 /// spaces the decompiler creates itself (`fspec`, `iop`, `join`) and the `stack` space come
 /// after them and the program never mentions them.
 ///
-/// Methods for symbols, scopes, data types, p-code injection and comments belong to the later
-/// tasks that consume them and are not declared yet.
+/// Methods for data types, p-code injection and comments belong to the later tasks that consume
+/// them and are not declared yet. The symbol queries (D11b) are the `DecompileCallback` ones that
+/// `ScopeGhidra` makes: [`mapped_symbols`](Self::mapped_symbols), [`external_ref`](Self::external_ref),
+/// [`code_label`](Self::code_label), [`namespace_path`](Self::namespace_path),
+/// [`is_name_used`](Self::is_name_used) and [`function_at`](Self::function_at).
 pub trait DecompilerProgram: RegisterLookup + Sync {
     /// The `<sleigh>` document describing the translator: endianness, the first free offset of
     /// the unique space, every address space and any truncated spaces, in the packed encoding
@@ -113,4 +118,34 @@ pub trait DecompilerProgram: RegisterLookup + Sync {
 
     /// The name of the user-defined op (`CALLOTHER` operand) with this index (`getUserOpName`).
     fn user_op_name(&self, index: i32) -> Option<String>;
+
+    /// What is mapped at an address (`getMappedSymbols`): a symbol (function, global data,
+    /// label, external reference), or the hole around the address. `None` when the program has
+    /// nothing to say (an address in no space the program knows).
+    fn mapped_symbols(&self, addr: &Address) -> CoreResult<Option<SymbolQuery>>;
+
+    /// The external function a pointer slot at `addr` refers to (`getExternalRef`): the function
+    /// symbol (with body, or a shell if the program has no body for it). `None` if `addr` is not
+    /// such a slot or no function is there.
+    fn external_ref(&self, addr: &Address) -> CoreResult<Option<MappedSymbol>>;
+
+    /// The name of the primary symbol at `addr`, qualified by its namespaces the way the
+    /// decompiler wants it (`getCodeLabel`), or `None` if there is no symbol there.
+    /// `current_function` is the entry point of the function being decompiled
+    /// (`DecompileCallback.setFunction`): its own namespace adds no prefix.
+    fn code_label(&self, addr: &Address, current_function: Option<&Address>) -> Option<String>;
+
+    /// The path of namespaces from the global one down to the namespace with the id
+    /// (`getNamespacePath`): outermost first, excluding the global namespace. A library
+    /// namespace is treated as the root. `None` if there is no such namespace.
+    fn namespace_path(&self, id: u64) -> Option<Vec<NamespaceNode>>;
+
+    /// Does `name` occur in a namespace between the one with id `start_id` and the one with
+    /// id `stop_id` (`isNameUsed`)? Like Java this is an approximation that may report a
+    /// collision that is not one, never the other way.
+    fn is_name_used(&self, name: &str, start_id: u64, stop_id: u64) -> bool;
+
+    /// The function starting at `addr` (`DecompileCallback.getFunctionAt`), following an
+    /// external reference at the address to the function it refers to.
+    fn function_at(&self, addr: &Address) -> Option<ProgramFunction>;
 }

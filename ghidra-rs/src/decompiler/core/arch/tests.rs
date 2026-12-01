@@ -12,8 +12,8 @@ use crate::app::plugin::processors::sleigh::sleigh_language_provider::{
 };
 use crate::decompiler::core::address::{Address, RangeList, VarnodeData};
 use crate::decompiler::core::arch::{
-    encode_translator, Architecture, DecompilerProgram, InstrPcode, InstrPcodeError, ProgramDbDecompilerProgram,
-    UniqueLayout,
+    encode_translator, Architecture, DecompilerProgram, InstrPcode, InstrPcodeError, MappedSymbol, NamespaceNode,
+    ProgramDbDecompilerProgram, ProgramFunction, SymbolQuery, UniqueLayout,
 };
 use crate::decompiler::core::error::CoreResult;
 use crate::decompiler::core::global_context::TrackedSet;
@@ -177,6 +177,31 @@ impl DecompilerProgram for Toy {
     }
 
     fn user_op_name(&self, _index: i32) -> Option<String> {
+        None
+    }
+
+    // the toy machine has no symbols at all
+    fn mapped_symbols(&self, _addr: &Address) -> CoreResult<Option<SymbolQuery>> {
+        Ok(None)
+    }
+
+    fn external_ref(&self, _addr: &Address) -> CoreResult<Option<MappedSymbol>> {
+        Ok(None)
+    }
+
+    fn code_label(&self, _addr: &Address, _current_function: Option<&Address>) -> Option<String> {
+        None
+    }
+
+    fn namespace_path(&self, _id: u64) -> Option<Vec<NamespaceNode>> {
+        None
+    }
+
+    fn is_name_used(&self, _name: &str, _start_id: u64, _stop_id: u64) -> bool {
+        false
+    }
+
+    fn function_at(&self, _addr: &Address) -> Option<ProgramFunction> {
         None
     }
 }

@@ -10,6 +10,7 @@ use crate::decompiler::core::types::{Metatype, TypeFactory, TypeId};
 use super::db::Database;
 use super::ids::{EntryId, FuncId, ScopeId, SymbolId};
 use super::scope::NameTree;
+use super::scope::ScopeBacking;
 use super::symbol::{category, Symbol, SymbolKind, SYMBOL_ID_BASE};
 use super::symbol_entry::SymbolEntry;
 
@@ -92,6 +93,7 @@ impl Database {
         mut sym: Symbol,
         types: &TypeFactory,
     ) -> CoreResult<SymbolId> {
+        let scope = self.table_scope(scope);
         let sc = &mut self.scopes[scope];
         if sym.symbol_id == 0 {
             sym.symbol_id = SYMBOL_ID_BASE + ((sc.unique_id & 0xffff) << 40) + sc.next_unique_id;
@@ -286,6 +288,7 @@ impl Database {
         spaces: &AddrSpaceManager,
         types: &TypeFactory,
     ) -> CoreResult<EntryId> {
+        let table = self.table_scope(scope);
         let lastaddress = addr.add(spaces, sz as i64 - 1);
         if lastaddress.offset < addr.offset {
             return Err(CoreError::low(format!(
@@ -296,10 +299,15 @@ impl Database {
         let entry = SymbolEntry::mapped(sym, exfl, *addr, off, sz, uselim);
         let subsort = entry.subsort(self.symbols[sym].flags)?;
         let eid = self.entries.insert(entry);
-        self.scopes[scope]
+        self.scopes[table]
             .entry_map_mut(addr.space.index())
             .insert(eid, addr.offset, lastaddress.offset, subsort);
-        self.note_new_entry(scope, sym, eid, sz, types);
+        self.note_new_entry(table, sym, eid, sz, types);
+        if matches!(self.scopes[scope].backing, ScopeBacking::ProgramNamespace) {
+            // `ScopeGhidraNamespace::addMapInternal`: the namespace owns what it maps, so that
+            // `mapScope` finds it again
+            self.add_range(scope, addr.space, addr.offset, lastaddress.offset);
+        }
         Ok(eid)
     }
 
@@ -316,6 +324,7 @@ impl Database {
         uselim: RangeList,
         types: &TypeFactory,
     ) -> CoreResult<EntryId> {
+        let scope = self.table_scope(scope);
         let eid = self.entries.insert(SymbolEntry::dynamic(sym, exfl, hash, off, sz, uselim));
         self.scopes[scope].dynamicentry.push(eid);
         self.note_new_entry(scope, sym, eid, sz, types);
