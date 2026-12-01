@@ -939,6 +939,21 @@ mod tests {
         Some(ghidra_rs::app::plugin::core::analysis::parity::calls_from_store(&references))
     }
 
+    /// Every call and jump reference stock Ghidra 12.2 records in the unstripped builds is
+    /// recorded by our default analysis with the same source, destination and reference type,
+    /// and we record no other.
+    #[test]
+    fn default_analysis_calls_match_stock_ghidra_on_unstripped_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, parse_calls_tsv};
+        for fixture in ["funcs-O0", "funcs-O0-pie", "funcs-O2"] {
+            let Some(ours) = parity_calls("default_analysis_calls_match_stock_ghidra_on_unstripped_builds", fixture) else { return };
+            let golden_path = funcs_fixture(&format!("{fixture}.ghidra-calls.tsv"));
+            let golden = parse_calls_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+            let (missing, extra) = diff_calls(&golden, &ours);
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+        }
+    }
+
     /// Prints the call/jump reference diff against stock Ghidra for every fixture (run with
     /// `--nocapture`).
     #[test]
