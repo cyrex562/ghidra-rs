@@ -1306,8 +1306,13 @@ mod tests {
     ///   tables of `-O0` code are resolved only by stock, so the code reached through them (and
     ///   its calls and jumps) is missing from the bodies and references of the functions that
     ///   hold them.
-    /// * The `-O2` `die` is a no-return function in stock only, and the PLT stubs' computed
-    ///   jump to the import is typed `COMPUTED_CALL` there but `COMPUTED_CALL_TERMINATOR` here.
+    ///
+    /// The `-O2` `die` (no-return) and the PLT stubs' computed jump to the import
+    /// (`COMPUTED_CALL`) once differed too; both come from `CreateThunkFunctionCmd`'s
+    /// `resolveComputableFlow`, which makes the stub's flow reference when the thunk is created,
+    /// ahead of the ARM constant propagation. The no-return `exit` thunk is then known when
+    /// `FindNoReturnFunctionsAnalyzer` looks at `die`, and the propagation rerun that the
+    /// `CALL_RETURN` override triggers finds the reference already there.
     struct ThumbGap<'a> {
         golden_functions: Vec<ghidra_rs::app::plugin::core::analysis::parity::FunctionRow>,
         diff: ghidra_rs::app::plugin::core::analysis::parity::FunctionDiff,
@@ -1393,7 +1398,7 @@ mod tests {
     }
 
     /// `funcs-thumb-O2` (zig cc, ARM code): the functions, thunks, bodies and references stock
-    /// Ghidra finds are all found; the three differences are pinned (see [`ThumbGap`]).
+    /// Ghidra finds are all found; the one difference is pinned (see [`ThumbGap`]).
     #[test]
     fn default_analysis_matches_stock_ghidra_on_the_thumb_o2_build_except_pinned_gaps() {
         use ghidra_rs::app::plugin::core::analysis::parity::{CallRow, Mismatch};
@@ -1404,9 +1409,8 @@ mod tests {
         let gap = thumb_gap(&p, "funcs-thumb-O2");
         assert_eq!(gap.golden_functions.len(), 17, "9 functions of the program, 4 PLT thunks, 4 external thunks");
         assert!(gap.diff.missing.is_empty() && gap.diff.extra.is_empty(), "{}", gap.diff);
-        // `die` ends in a call to the no-return `exit`: stock marks it no-return
-        assert_eq!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { golden: true, ours: false }).then_some(())).len(), 1);
-        assert_eq!(gap.diff.mismatched[&0x204ac], vec![Mismatch::NoReturn { golden: true, ours: false }]);
+        // `die` ends in a call to the no-return `exit`: it is no-return here as in stock
+        assert!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { .. }).then_some(())).is_empty(), "{}", gap.diff);
         // `__aeabi_unwind_cpp_pr0` is named by its DWARF name
         assert_eq!(gap.assert_names_are_dwarf_names(), 1);
         assert_eq!(
@@ -1416,12 +1420,12 @@ mod tests {
                 ours: "compiler_rt.arm.__aeabi_unwind_cpp_pr0".into()
             }]
         );
-        assert_eq!(gap.diff.mismatched.len(), 2, "{}", gap.diff);
-        // the PLT stubs' `ldr pc,[ip,#..]!` through the import's GOT slot
-        let row = |from, to, ty: &str| CallRow { from, to, ref_type: ty.to_string() };
-        let stubs = [(0x20598, 0x31000), (0x205a8, 0x31004), (0x205b8, 0x31008), (0x205c8, 0x3100c)];
-        assert_eq!(gap.missing_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL")).to_vec());
-        assert_eq!(gap.extra_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL_TERMINATOR")).to_vec());
+        assert_eq!(gap.diff.mismatched.len(), 1, "{}", gap.diff);
+        // every call/jump reference matches, including the PLT stubs' `ldr pc,[ip,#..]!` through
+        // the import's GOT slot (`COMPUTED_CALL`: the thunk analysis places it before the
+        // constant propagation, whose rerun then leaves it alone)
+        assert_eq!(gap.missing_calls, Vec::<CallRow>::new());
+        assert_eq!(gap.extra_calls, Vec::<CallRow>::new());
     }
 
     /// `funcs-thumb-O0`: 448 functions (zig's compiler runtime included); every one is found with
@@ -1461,12 +1465,9 @@ mod tests {
         assert_eq!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { .. }).then_some(())).len(), DWARF_NO_RETURN.len());
         assert_eq!(gap.assert_bodies_are_missing_code_only(), JUMP_TABLE_FUNCTIONS);
 
-        // the PLT stubs: as at -O2
-        let row = |from, to, ty: &str| CallRow { from, to, ref_type: ty.to_string() };
-        let stubs = [(0x5eab8, 0x7f000), (0x5eac8, 0x7f004), (0x5ead8, 0x7f008), (0x5eae8, 0x7f00c)];
-        assert_eq!(gap.extra_calls, stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL_TERMINATOR")).to_vec());
-        let stub_calls: Vec<CallRow> = stubs.map(|(f, t)| row(f, t, "COMPUTED_CALL")).to_vec();
-        assert!(stub_calls.iter().all(|r| gap.missing_calls.contains(r)), "{:x?}", gap.missing_calls);
+        // the PLT stubs' references (0x5eab8.. to 0x7f000..) match: as at -O2, no extra ones
+        assert_eq!(gap.extra_calls, Vec::<CallRow>::new());
+        let stub_calls: Vec<CallRow> = Vec::new();
         // every other missing reference is behind a jump table: the table's computed jumps (some
         // of them in functions whose body ours matches, as the targets are reached otherwise),
         // and the calls and jumps of the code only the table reaches, in a function whose body

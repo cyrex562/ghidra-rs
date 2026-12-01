@@ -29,14 +29,15 @@
 //!
 //! * The `Symbol`-taking constructor (`referencedSymbol`): it only matters for external
 //!   locations; a thunk to a function is made from its address.
-//! * `resolveComputableFlow`, which constant-propagates (`SymbolicPropogator`, not ported) to find
-//!   a computed jump's target; an unresolvable thunk falls back to the first block's jump or call
-//!   (`getFirstBlockJumpCall`), as Java does when propagation finds nothing.
+//! * `resolveComputableFlow` is ported (`resolve_computable_flow`): a computed jump's target is
+//!   found by constant propagation, which places the flow reference; an unresolvable thunk falls
+//!   back to the first block's jump or call (`getFirstBlockJumpCall`), as Java does.
 //! * `addSetRegisters`: registers holding a value at the entry point. Only processor-context
 //!   registers have stored values in a [`ProgramDB`], and Java skips those, so the set is empty.
 //! * The thunk function's default comment, never applied by Java's `applyTo` either.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use crate::app::cmd::function::create_function_cmd::{
     function_at, function_containing, function_name, CreateFunctionCmd,
@@ -46,7 +47,16 @@ use crate::program::database::function::{FunctionError, FunctionId};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
 use crate::program::model::block::flow_view::{FlowView, Instr, ProgramHandles};
+use crate::program::model::block::basic_block_model;
 use crate::program::model::block::SimpleBlockModel;
+use crate::program::model::data::data_type::DataType;
+use crate::program::model::lang::{ProcessorContextView, RegisterRef};
+use crate::program::model::listing::{Instruction, Program, ProgramContext};
+use crate::program::util::context_evaluator::ContextEvaluator;
+use crate::program::util::context_evaluator_adapter::ContextEvaluatorAdapter;
+use crate::program::util::symbolic_propogator::SymbolicPropogator;
+use crate::program::util::varnode_context::VarnodeContext;
+use crate::util::exception::CancelledException;
 use crate::program::model::lang::language::Language;
 use crate::program::model::listing::instruction_record::InstructionView;
 use crate::program::model::listing::FlowOverride;
@@ -58,6 +68,138 @@ use crate::util::task::TaskMonitor;
 
 /// `CreateThunkFunctionCmd.MAX_NUMBER_OF_THUNKING_INSTRUCTIONS`.
 const MAX_NUMBER_OF_THUNKING_INSTRUCTIONS: usize = 8;
+
+/// `CreateThunkFunctionCmd.resolveComputableFlow`: flows constants from the start of the basic
+/// block holding `location` and places the computed flow reference it finds (Java's
+/// `ContextEvaluatorAdapter` lets the propagator make it by answering true from
+/// `evaluateReference`), so that [`get_thunked_addr`] can read the target from it. The
+/// propagation does not save its context.
+///
+/// Returns whether exactly one computed flow reference was found: that recovered a good thunk.
+///
+/// # Errors
+/// [`CancelledException`] when the monitor is cancelled.
+fn resolve_computable_flow(program: &ProgramDB, location: &Address, monitor: &dyn TaskMonitor) -> Result<bool, CancelledException> {
+    let (isa_mode_switch, isa_mode) = {
+        let context = program.get_program_context_store();
+        let context = context.read().unwrap_or_else(|p| p.into_inner());
+        (context.get_register("ISAModeSwitch"), context.get_register("ISA_MODE"))
+    };
+
+    // NOTE: Assumption, target address must be computable in single flow, or else isn't a thunk
+    let model = basic_block_model::new(program);
+    let Some(jump_block) = model.first_code_block_containing(location, monitor)? else { return Ok(false) };
+
+    let mut propagator = SymbolicPropogator::with_options(Arc::new(program.shared_handle()), false);
+    let mut eval = ThunkFlowEvaluator {
+        adapter: ContextEvaluatorAdapter::new(),
+        program,
+        isa_mode_switch,
+        isa_mode,
+        found_count: 0,
+    };
+    // try to compute the thunk by flowing constants from the start of the block
+    propagator.flow_constants(jump_block.first_start_address(), Some(jump_block.body()), &mut eval, false, monitor)?;
+
+    // If added only one computed flow reference, then recovered a good thunk.
+    Ok(eval.found_count == 1)
+}
+
+/// The anonymous `ContextEvaluatorAdapter` of `resolveComputableFlow`.
+struct ThunkFlowEvaluator<'a> {
+    adapter: ContextEvaluatorAdapter,
+    program: &'a ProgramDB,
+    isa_mode_switch: Option<RegisterRef>,
+    isa_mode: Option<RegisterRef>,
+    found_count: usize,
+}
+
+impl ThunkFlowEvaluator<'_> {
+    /// `propogateCodeMode`: the `ISAModeSwitch` value, when the flow sets one, becomes the
+    /// `ISA_MODE` context of the destination if no instruction is there yet.
+    fn propogate_code_mode(&self, context: &mut VarnodeContext, addr: &Address) {
+        let (Some(switch), Some(mode)) = (self.isa_mode_switch.as_ref(), self.isa_mode.as_ref()) else { return };
+        let Some(value) = context.get_register_value(switch).and_then(|v| v.unsigned_value()) else { return };
+        let has_instruction =
+            self.program.get_listing_store().read().unwrap_or_else(|p| p.into_inner()).instruction_at(addr).is_some();
+        if has_instruction {
+            return;
+        }
+        // a ContextChangeException is ignored
+        let _ = self
+            .program
+            .get_program_context_store()
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .set_value(mode, addr, addr, Some(value as i128));
+    }
+}
+
+impl ContextEvaluator for ThunkFlowEvaluator<'_> {
+    fn evaluate_context_before(&mut self, context: &mut VarnodeContext, instr: &dyn Instruction) -> bool {
+        self.adapter.evaluate_context_before(context, instr)
+    }
+
+    fn evaluate_context(&mut self, context: &mut VarnodeContext, instr: &dyn Instruction) -> bool {
+        self.adapter.evaluate_context(context, instr)
+    }
+
+    fn evaluate_reference(
+        &mut self,
+        context: &mut VarnodeContext,
+        _instr: &dyn Instruction,
+        _pcodeop: i32,
+        address: &Address,
+        _size: i32,
+        _data_type: Option<&dyn DataType>,
+        ref_type: RefType,
+    ) -> bool {
+        // go ahead and place the reference, since it is a constant.
+        if ref_type.is_computed() && ref_type.is_flow() && Program::get_memory(self.program).is_some_and(|m| m.contains(address)) {
+            self.propogate_code_mode(context, address);
+            self.found_count += 1;
+            return true;
+        }
+        false
+    }
+
+    fn evaluate_constant(
+        &mut self,
+        context: &mut VarnodeContext,
+        instr: &dyn Instruction,
+        pcodeop: i32,
+        constant: &Address,
+        size: i32,
+        data_type: Option<&dyn DataType>,
+        ref_type: RefType,
+    ) -> Option<Address> {
+        self.adapter.evaluate_constant(context, instr, pcodeop, constant, size, data_type, ref_type)
+    }
+
+    fn evaluate_destination(&mut self, context: &mut VarnodeContext, instruction: &dyn Instruction) -> bool {
+        self.adapter.evaluate_destination(context, instruction)
+    }
+
+    fn evaluate_return(&mut self, ret_vn: &Varnode, context: &mut VarnodeContext, instruction: &dyn Instruction) -> bool {
+        self.adapter.evaluate_return(ret_vn, context, instruction)
+    }
+
+    fn unknown_value(&mut self, context: &mut VarnodeContext, instruction: &dyn Instruction, node: &Varnode) -> Option<i64> {
+        self.adapter.unknown_value(context, instruction, node)
+    }
+
+    fn follow_false_conditional_branches(&self) -> bool {
+        self.adapter.follow_false_conditional_branches()
+    }
+
+    fn evaluate_symbolic_reference(&mut self, context: &mut VarnodeContext, instr: &dyn Instruction, address: &Address) -> bool {
+        self.adapter.evaluate_symbolic_reference(context, instr, address)
+    }
+
+    fn allow_access(&mut self, _context: &mut VarnodeContext, _addr: &Address) -> bool {
+        true
+    }
+}
 
 /// Where a thunk goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,6 +389,20 @@ impl CreateThunkFunctionCmd {
                     Some(ThunkTarget::Address(a)) => Some(a),
                     _ => None,
                 };
+                // if can't get an address, try to calculate it
+                if addr.is_none() {
+                    match resolve_computable_flow(program, &self.entry, monitor) {
+                        Ok(true) => {
+                            addr = match get_thunked_addr(program, &self.entry, self.check_for_side_effects) {
+                                Some(ThunkTarget::Address(a)) => Some(a),
+                                _ => None,
+                            };
+                        }
+                        Ok(false) => {}
+                        // a cancel stops the command
+                        Err(_) => return None,
+                    }
+                }
             }
             // if still no thunk address, grab the first basic block and the call/jump at its end
             if addr.is_none() {
