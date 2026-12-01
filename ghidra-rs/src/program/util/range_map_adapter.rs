@@ -7,7 +7,7 @@ use crate::util::task::TaskMonitor;
 /// Storage of arbitrary byte-array values keyed by address range.
 ///
 /// Port of `ghidra.program.util.RangeMapAdapter`.
-pub trait RangeMapAdapter {
+pub trait RangeMapAdapter: Send {
     /// Returns the byte array that has been associated with the given index, or `None` if no
     /// such association exists.
     fn get_value(&self, address: &Address) -> Option<Vec<u8>>;

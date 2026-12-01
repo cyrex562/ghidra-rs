@@ -27,7 +27,12 @@ use crate::program::model::symbol::{ReferenceManager, SymbolTable};
 use crate::program::seam_stubs::CodeUnitFormatOptions;
 use std::collections::HashMap;
 use std::io;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock, TryLockError, Weak};
+use crate::program::database::register::{
+    ProgramRegisterContextDB, ProgramRegisterContextHost, SharedProgramContext,
+};
+use crate::program::model::listing::context_change_exception::ContextChangeException;
+use crate::program::model::listing::ProgramContext;
 
 /// An analysis an analyzer asked for while it ran, to be queued by the analysis manager after
 /// the analyzer returns (Java's `AutoAnalysisManager.scheduleOneTimeAnalysis` and
@@ -78,6 +83,10 @@ pub struct ProgramDB {
     /// The program's external libraries and locations (Java's `ExternalManagerDB` store). Lock
     /// order: functions, then externals, then symbols.
     externals: Arc<RwLock<ExternalStore>>,
+    /// The program's register context (Java's `ProgramRegisterContextDB`, the `ProgramContext`).
+    /// Lock order: the listing before the context; the context's own write guard looks the
+    /// listing up with `try_read` only (see [`ListingContextHost`]).
+    program_context: Arc<RwLock<ProgramRegisterContextDB>>,
     /// The program's image base (Java keeps it in `AddressMapDB` and the program's stored
     /// options). A new program's image base is address 0 of the default space.
     image_base: Arc<RwLock<Address>>,
@@ -132,12 +141,32 @@ impl ProgramDB {
 
         let references = Arc::new(RwLock::new(ReferenceStore::new()));
         let listing = Arc::new(RwLock::new(ListingStore::with_references(language.clone(), references.clone())));
+
+        // `ProgramDB` creation: the language's default context, then the compiler spec's (which
+        // takes precedence); context writes over instructions are refused from here on
+        // (`CodeManager.activateContextLocking`).
+        let compiler_spec = Self::default_compiler_spec(&language, None);
+        let mut context_db = ProgramRegisterContextDB::new_in_memory(
+            language.clone(),
+            compiler_spec.as_ref().map(|c| c.as_ref() as &dyn crate::program::model::lang::CompilerSpec),
+        );
+        context_db.set_program(Arc::new(ListingContextHost {
+            listing: Arc::downgrade(&listing),
+            memory: memory.clone(),
+        }));
+        let program_context = Arc::new(RwLock::new(context_db));
+        listing
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .set_program_context(SharedProgramContext::new(program_context.clone()));
+
         symbol_mgr.write().unwrap_or_else(|p| p.into_inner()).set_dynamic_symbol_source(Arc::new(ProgramDynamicSymbols {
             listing: listing.clone(),
             references: references.clone(),
         }));
         Ok(Self {
             listing,
+            program_context,
             references,
             functions: Arc::new(RwLock::new(FunctionStore::new())),
             bookmarks: Arc::new(RwLock::new(BookmarkStore::new())),
@@ -166,6 +195,7 @@ impl ProgramDB {
     /// propagator) while the caller only has a borrow, as an analyzer does.
     pub fn shared_handle(&self) -> ProgramDB {
         ProgramDB {
+            program_context: self.program_context.clone(),
             db_handle: self.db_handle.clone(),
             name: self.name.clone(),
             language: self.language.clone(),
@@ -207,8 +237,46 @@ impl ProgramDB {
 
     /// Records the compiler spec the loader chose (what `ProgramDB` stores at creation).
     /// Not validated against the language's list.
+    ///
+    /// The compiler spec's default context values are applied to the program context over those
+    /// already there (`ProgramRegisterContextDB.initializeDefaultValues` takes the spec at
+    /// creation; here it is chosen afterwards).
     pub fn set_compiler_spec_id(&self, id: crate::program::model::lang::CompilerSpecID) {
+        let compiler_spec = Self::default_compiler_spec(&self.language, Some(&id));
         *self.compiler_spec_id.write().unwrap_or_else(|p| p.into_inner()) = Some(id);
+        if let Some(compiler_spec) = compiler_spec {
+            self.program_context
+                .write()
+                .unwrap_or_else(|p| p.into_inner())
+                .apply_compiler_spec_defaults(compiler_spec.as_ref());
+        }
+    }
+
+    /// The compiler spec `id` names, or the language's default (its first compatible one) for
+    /// `None`; `None` when the language does not offer it.
+    fn default_compiler_spec(
+        language: &Arc<SleighLanguage>,
+        id: Option<&crate::program::model::lang::CompilerSpecID>,
+    ) -> Option<Arc<crate::program::model::lang::BasicCompilerSpec>> {
+        use crate::program::model::lang::Language;
+        let id = match id {
+            Some(id) => id.clone(),
+            None => Language::get_compatible_compiler_spec_descriptions(&**language).first()?.get_compiler_spec_id(),
+        };
+        language.get_basic_compiler_spec_by_id(&id).ok()
+    }
+
+    /// The program's register context store (Java's `getProgramContext()`), shared with the
+    /// listing, which saves the context each instruction was decoded under into it.
+    pub fn get_program_context_store(&self) -> Arc<RwLock<ProgramRegisterContextDB>> {
+        self.program_context.clone()
+    }
+
+    /// A cloneable [`ProgramContext`] over the program's register context, for code that keeps
+    /// the context beyond a call (the disassembler, a constant propagator): each of its calls
+    /// takes the context's lock for that call only.
+    pub fn program_context_handle(&self) -> SharedProgramContext {
+        SharedProgramContext::new(self.program_context.clone())
     }
 
     /// Publishes the analysis manager's protected locations
@@ -616,6 +684,45 @@ impl ProgramDB {
     }
 }
 
+/// The program's answer to [`ProgramRegisterContextDB`]'s context-write guard: Java's
+/// `CodeManager.checkContextWrite`, over the listing.
+///
+/// The listing is looked up with `try_read`. A write lock held there is the code manager laying
+/// instructions down (Java's `creatingInstruction` window, which `checkContextWrite` lets
+/// through) and the context writes it makes are not validated at all
+/// ([`ProgramRegisterContextDB::save_instruction_context`]); waiting for it from inside the
+/// context's own write lock would invert the lock order (listing before context). The listing is
+/// held weakly: it holds the context handle in turn.
+struct ListingContextHost {
+    listing: Weak<RwLock<ListingStore>>,
+    memory: Arc<RwLock<MemoryMapDB>>,
+}
+
+impl ProgramRegisterContextHost for ListingContextHost {
+    fn check_context_write(&self, start: &Address, end: &Address) -> Result<(), ContextChangeException> {
+        let in_memory = AddressSetView::contains_range(
+            self.memory.read().unwrap_or_else(|p| p.into_inner()).get_address_set(),
+            start,
+            end,
+        );
+        if !in_memory {
+            return Ok(());
+        }
+        let Some(listing) = self.listing.upgrade() else { return Ok(()) };
+        let listing = match listing.try_read() {
+            Ok(listing) => listing,
+            Err(TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(TryLockError::WouldBlock) => return Ok(()),
+        };
+        let fail = listing.instruction_containing(start).is_some()
+            || listing.instruction_after(start).is_some_and(|id| listing.record(id).address() <= end);
+        if fail {
+            return Err(ContextChangeException::new("Context register change conflicts with one or more instructions"));
+        }
+        Ok(())
+    }
+}
+
 /// A code unit's text as the listing shows it: the mnemonic and operands through
 /// `CodeUnitFormat` with the listing's default options, so operand addresses with a reference
 /// read as the destination's symbol (stored or dynamic). See [`ProgramDB::operand_display`].
@@ -855,6 +962,13 @@ impl Program for ProgramDB {
         };
         let body = crate::program::model::address::AddressSet::from_address(entry.clone());
         Some(self.create_function(&name, entry, &body, source).map(|_| ()).map_err(|e| e.to_string()))
+    }
+
+    /// The program's register context, write-locked for the life of the returned handle. Stands
+    /// in for `ProgramDB.getProgramContext()`. Take it for a short, self-contained piece of work:
+    /// a [`SharedProgramContext`] used while it is held would wait on it forever.
+    fn get_program_context(&self) -> Option<ManagerGuard<'_, dyn ProgramContext>> {
+        Some(ManagerGuard::write(&*self.program_context))
     }
 
     fn as_program_db(&self) -> Option<&ProgramDB> {

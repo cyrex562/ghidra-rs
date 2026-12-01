@@ -20,8 +20,9 @@
 //! flush a store's pending write-cache before iterating it, which
 //! [`RegisterValueStore`](crate::program::util::register_value_store::RegisterValueStore)'s own
 //! API expresses as `&mut self`. Each stored `RegisterValueStore` is therefore wrapped in a
-//! `RefCell` (this session's convention for exactly this shape) so those methods can still borrow
-//! mutably through a shared `&self`.
+//! `StoreCell` (a `Mutex`) so those methods can still mutate through a shared `&self`. A mutex,
+//! not a `RefCell`, so that a program's context (which lives in an `Arc<RwLock<_>>` on
+//! `ProgramDB`) is `Send + Sync`.
 //!
 //! ## Known gap: overlay address space redirection
 //!
@@ -38,7 +39,7 @@
 //! underlying physical space. The unrelated `AddressSpaceType::Unknown` branch in
 //! `getDefaultValue` *is* implemented, since that variant does exist in this crate's enum.
 
-use std::cell::RefCell;
+use std::sync::{Mutex, MutexGuard};
 use std::collections::{HashMap, HashSet};
 
 use crate::program::database::register::in_memory_range_map_adapter::InMemoryRangeMapAdapter;
@@ -58,16 +59,35 @@ use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
 use std::sync::Arc;
 
+/// Interior mutability for the value stores, usable from `&self` read paths and across threads.
+struct StoreCell<T>(Mutex<T>);
+
+impl<T> StoreCell<T> {
+    fn new(value: T) -> Self {
+        StoreCell(Mutex::new(value))
+    }
+
+    /// Locks the cell. A poisoned lock is recovered: a panic elsewhere cannot leave a store
+    /// half-written, because every store mutation is a single call.
+    fn lock(&self) -> MutexGuard<'_, T> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn get_mut(&mut self) -> &mut T {
+        self.0.get_mut().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
 /// Shared, real logic for a persistence-oriented processor register context.
 ///
 /// Port of `ghidra.program.util.AbstractStoredProgramContext`.
 pub struct AbstractStoredProgramContext {
     base: AbstractProgramContext,
-    create_range_map_adapter: Box<dyn Fn(&RegisterRef) -> Box<dyn RangeMapAdapter>>,
-    register_value_map: HashMap<String, RefCell<RegisterValueStore>>,
-    default_register_value_map: HashMap<String, RefCell<RegisterValueStore>>,
+    create_range_map_adapter: Box<dyn Fn(&RegisterRef) -> Box<dyn RangeMapAdapter> + Send + Sync>,
+    register_value_map: HashMap<String, StoreCell<RegisterValueStore>>,
+    default_register_value_map: HashMap<String, StoreCell<RegisterValueStore>>,
     /// Cached set of register names with at least one value; `None` means "needs recomputing".
-    registers_with_values: RefCell<Option<HashSet<String>>>,
+    registers_with_values: StoreCell<Option<HashSet<String>>>,
 }
 
 impl AbstractStoredProgramContext {
@@ -75,14 +95,14 @@ impl AbstractStoredProgramContext {
     /// backing store for a base register's "current value" map the first time it is needed.
     pub fn new(
         language: Arc<dyn Language>,
-        create_range_map_adapter: Box<dyn Fn(&RegisterRef) -> Box<dyn RangeMapAdapter>>,
+        create_range_map_adapter: Box<dyn Fn(&RegisterRef) -> Box<dyn RangeMapAdapter> + Send + Sync>,
     ) -> Self {
         Self {
             base: AbstractProgramContext::new(language),
             create_range_map_adapter,
             register_value_map: HashMap::new(),
             default_register_value_map: HashMap::new(),
-            registers_with_values: RefCell::new(None),
+            registers_with_values: StoreCell::new(None),
         }
     }
 
@@ -120,7 +140,7 @@ impl AbstractStoredProgramContext {
     pub fn flush_processor_context_write_cache(&mut self) {
         let key = Self::base_register_key(&self.base.get_base_context_register());
         if let Some(store) = self.register_value_map.get(&key) {
-            store.borrow_mut().flush_write_cache();
+            store.lock().flush_write_cache();
         }
     }
 
@@ -130,7 +150,7 @@ impl AbstractStoredProgramContext {
     pub fn invalidate_processor_context_write_cache(&mut self) {
         let key = Self::base_register_key(&self.base.get_base_context_register());
         if let Some(store) = self.register_value_map.get(&key) {
-            store.borrow_mut().invalidate_write_cache();
+            store.lock().invalidate_write_cache();
         }
     }
 
@@ -157,7 +177,7 @@ impl AbstractStoredProgramContext {
             let adapter = (self.create_range_map_adapter)(base_register);
             let enable_cache = base_register.is_processor_context();
             self.register_value_map
-                .insert(key.clone(), RefCell::new(RegisterValueStore::new(base_register, adapter, enable_cache)));
+                .insert(key.clone(), StoreCell::new(RegisterValueStore::new(base_register, adapter, enable_cache)));
         }
         key
     }
@@ -176,7 +196,7 @@ impl AbstractStoredProgramContext {
     /// real method never calls it either).
     pub fn delete_address_range(&mut self, start: &Address, end: &Address, _monitor: &dyn TaskMonitor) {
         for store in self.register_value_map.values() {
-            store.borrow_mut().clear_value(start, end, None);
+            store.lock().clear_value(start, end, None);
         }
         self.invalidate_read_cache();
     }
@@ -185,13 +205,13 @@ impl AbstractStoredProgramContext {
         &self,
         register: &RegisterRef,
         address: &Address,
-        map: &HashMap<String, RefCell<RegisterValueStore>>,
+        map: &HashMap<String, StoreCell<RegisterValueStore>>,
     ) -> Option<RegisterValue> {
         // NOTE: Java additionally redirects `address` for overlay-space lookups against the
         // *default* map here; not implemented, see this module's doc comment.
         let key = Self::base_register_key(register);
         let store = map.get(&key)?;
-        let store = store.borrow();
+        let store = store.lock();
         if store.is_empty() {
             return None;
         }
@@ -201,14 +221,14 @@ impl AbstractStoredProgramContext {
     fn filtered_range_iterator(
         &self,
         register: &RegisterRef,
-        map: &HashMap<String, RefCell<RegisterValueStore>>,
+        map: &HashMap<String, StoreCell<RegisterValueStore>>,
         window: Option<(&Address, &Address)>,
     ) -> Box<dyn AddressRangeIterator> {
         let key = Self::base_register_key(register);
         let Some(store_cell) = map.get(&key) else {
             return Box::new(AddressRangeIteratorAdapter::new(Vec::new()));
         };
-        let mut store = store_cell.borrow_mut();
+        let mut store = store_cell.lock();
         if store.is_empty() {
             return Box::new(AddressRangeIteratorAdapter::new(Vec::new()));
         }
@@ -217,7 +237,7 @@ impl AbstractStoredProgramContext {
             None => store.get_address_range_iterator().collect(),
         };
         drop(store);
-        let store = store_cell.borrow();
+        let store = store_cell.lock();
 
         let mut out = Vec::with_capacity(raw.len());
         for range in raw {
@@ -231,30 +251,30 @@ impl AbstractStoredProgramContext {
     }
 
     fn invalidate_read_cache(&mut self) {
-        *self.registers_with_values.borrow_mut() = None;
+        *self.registers_with_values.lock() = None;
     }
 
     fn invalidate_write_cache(&mut self) {
         let key = Self::base_register_key(&self.base.get_base_context_register());
         if let Some(store) = self.register_value_map.get(&key) {
-            store.borrow_mut().invalidate_write_cache();
+            store.lock().invalidate_write_cache();
         }
     }
 
     fn compute_registers_with_values(&self) -> HashSet<String> {
-        if let Some(existing) = self.registers_with_values.borrow().as_ref() {
+        if let Some(existing) = self.registers_with_values.lock().as_ref() {
             return existing.clone();
         }
         let mut set = HashSet::new();
         for register in self.base.get_registers() {
             let key = Self::base_register_key(&register);
-            let has_current = self.register_value_map.get(&key).is_some_and(|s| !s.borrow().is_empty());
-            let has_default = self.default_register_value_map.get(&key).is_some_and(|s| !s.borrow().is_empty());
+            let has_current = self.register_value_map.get(&key).is_some_and(|s| !s.lock().is_empty());
+            let has_default = self.default_register_value_map.get(&key).is_some_and(|s| !s.lock().is_empty());
             if has_current || has_default {
                 set.insert(register.name().to_string());
             }
         }
-        *self.registers_with_values.borrow_mut() = Some(set.clone());
+        *self.registers_with_values.lock() = Some(set.clone());
         set
     }
 
@@ -334,9 +354,9 @@ impl ProgramContext for AbstractStoredProgramContext {
         let concrete = value;
         let base_register = concrete.register().get_base_register();
         let key = self.ensure_register_value_store(&base_register);
-        self.register_value_map.get(&key).expect("just ensured").borrow_mut().set_value(start, end, &concrete);
+        self.register_value_map.get(&key).expect("just ensured").lock().set_value(start, end, &concrete);
 
-        let mut cache = self.registers_with_values.borrow_mut();
+        let mut cache = self.registers_with_values.lock();
         if let Some(set) = cache.as_mut() {
             if !set.contains(&key) {
                 Self::add_register_with_value(set, &base_register);
@@ -388,7 +408,7 @@ impl ProgramContext for AbstractStoredProgramContext {
         let Some(store) = self.register_value_map.get(&key) else {
             return AddressRange::new(addr.clone(), addr.clone());
         };
-        let mut store = store.borrow_mut();
+        let mut store = store.lock();
         if store.is_empty() {
             return AddressRange::new(addr.clone(), addr.clone());
         }
@@ -419,7 +439,7 @@ impl ProgramContext for AbstractStoredProgramContext {
         let reg = self.resolve(register);
         let key = Self::base_register_key(&reg);
         if let Some(store) = self.register_value_map.get(&key) {
-            store.borrow_mut().clear_value(start, end, Some(&reg));
+            store.lock().clear_value(start, end, Some(&reg));
         }
         self.invalidate_read_cache();
         Ok(())
@@ -494,9 +514,9 @@ impl DefaultProgramContext for AbstractStoredProgramContext {
         if !self.default_register_value_map.contains_key(&key) {
             let adapter: Box<dyn RangeMapAdapter> = Box::new(InMemoryRangeMapAdapter::new());
             self.default_register_value_map
-                .insert(key.clone(), RefCell::new(RegisterValueStore::new(&base_register, adapter, false)));
+                .insert(key.clone(), StoreCell::new(RegisterValueStore::new(&base_register, adapter, false)));
         }
-        self.default_register_value_map.get(&key).expect("just ensured").borrow_mut().set_value(start, end, &concrete);
+        self.default_register_value_map.get(&key).expect("just ensured").lock().set_value(start, end, &concrete);
         self.invalidate_read_cache();
     }
 

@@ -206,6 +206,30 @@ fn codeboundary_disassembles_undefined_bytes_and_protects_the_location_without_a
 }
 
 #[test]
+fn setcontext_is_applied_to_the_program_context_and_disassembly_honours_it() {
+    // `mov eax, imm32` is a 16 bit `mov ax, 1` followed by a `ret` once `opsize` is 0
+    let Some(mut program) = program(
+        "setcontext_is_applied_to_the_program_context_and_disassembly_honours_it",
+        &[(0x10, &[0xb8, 0x01, 0x00, 0xc3])],
+    ) else {
+        return;
+    };
+    let mut analyzer = analyzer_for("0xb8", r#"<setcontext name="opsize" value="0"/><codeboundary/>"#);
+
+    run_added(&mut analyzer, &mut program, None);
+
+    let opsize = program.get_language().get_register_by_name("opsize").unwrap();
+    {
+        let context = program.get_program_context().expect("a program context");
+        assert_eq!(context.get_value(&opsize, &at(&program, 0x1010), false), Some(0));
+        assert!(context.get_non_default_value(&opsize, &at(&program, 0x1010)).is_some());
+        // the value was set at the match only: a default elsewhere
+        assert_eq!(context.get_value(&opsize, &at(&program, 0x1020), false), Some(1));
+    }
+    assert_eq!(instruction_offsets(&program), vec![0x1010, 0x1013]);
+}
+
+#[test]
 fn possiblefuncstart_disassembles_now_and_creates_the_function_later() {
     let Some(mut program) = program(
         "possiblefuncstart_disassembles_now_and_creates_the_function_later",

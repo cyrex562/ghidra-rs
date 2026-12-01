@@ -509,6 +509,34 @@ Decided 2026-09-25 ("Program API" in the descent brief): `Program`'s manager acc
   `&mut dyn Program` parameters still compile against the `&self` accessors and are narrowed to
   `&dyn Program` only where they existed solely to reach a manager.
 
+## Program register context (2026-12-01)
+
+`ProgramDB` owns its `ProgramContext` -- Java's `ProgramRegisterContextDB` -- as an
+`Arc<RwLock<ProgramRegisterContextDB>>`, like its other stores, and `Program::get_program_context`
+hands out a `ManagerGuard` over it.
+
+- **In-memory backing.** The context is built with `ProgramRegisterContextDB::new_in_memory`:
+  `InMemoryRangeMapAdapter` stores, the adapter `ProgramContextImpl` uses, because the program
+  stores are in-memory (convention 3: the database layer is the importer). The `DBHandle`-backed
+  constructor and `DatabaseRangeMapAdapter` remain for a context that must persist.
+- **Send + Sync.** To live in the program the context had to be `Send + Sync`: `Language` is now
+  `Send + Sync` (a language is read-only once built; no implementer needed a change), the value
+  stores in `AbstractStoredProgramContext` sit behind mutexes instead of `RefCell`s,
+  `RangeMapAdapter` is `Send`, and the `Rc<RefCell<Host>>` to the owning program is an
+  `Arc<dyn ProgramRegisterContextHost + Send + Sync>`. The `ReentrantLock` that sat beside the
+  data is gone (lock around the data).
+- **Handle for holders that keep it.** `SharedProgramContext` is a cloneable `ProgramContext` over
+  the same `Arc<RwLock<_>>`, each call locking for that call: Java's "everyone holds the one
+  object" for the disassembler (`realProgramContext`), `PseudoDisassemblerContext::for_program`
+  and the constant propagator. Do not call through a handle while holding the guard
+  `get_program_context` returns.
+- **Lock order.** Listing, then context. The listing saves each created instruction's context
+  register value into the context (`CodeManager.saveInstructionContext`, unvalidated -- Java's
+  `creatingInstruction` window); the context's write guard (`CodeManager.checkContextWrite`) looks
+  the listing up with `try_read`, weakly, so it never waits for it.
+- **Not a port of `changed` events.** `setRegisterValuesChanged` accumulates the written ranges
+  for `take_changed_addresses`, as the listing's `take_changes` does for analysis.
+
 ## Evaluation: `scripts/pattern_audit.py`
 
 Heuristic (regex, no rustc AST — same tradeoff `sync_check.py` already makes)

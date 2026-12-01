@@ -10,13 +10,16 @@
 //! A concrete Java class that nothing extends, so a struct. It `implements DisassemblerContext`
 //! by delegating every method to the [`DisassemblerContextImpl`] it owns; the three context
 //! traits are implemented here the same way. The context owns the [`ProgramContextImpl`] it
-//! reads defaults from (`OWNERSHIP_MIGRATION.md`: the disassembler context owns its program
-//! context), which a `ProgramDB` does not yet store, so [`PseudoDisassemblerContext::for_language`]
-//! seeds it with the language's default context, as [`Disassembler`](crate::program::disassemble::disassembler::Disassembler)
-//! does for its own proxy.
+//! reads from (`OWNERSHIP_MIGRATION.md`: the disassembler context owns its program context): a
+//! [`SharedProgramContext`], which for [`PseudoDisassemblerContext::for_program`] is the program's
+//! own register context (Java's `new PseudoDisassemblerContext(program.getProgramContext())`),
+//! and for [`PseudoDisassemblerContext::for_language`] a private context holding only the
+//! language's defaults.
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
+use crate::program::database::program_db::ProgramDB;
+use crate::program::database::register::{ProgramRegisterContextDB, SharedProgramContext};
 use crate::program::disassemble::disassembler_context_impl::DisassemblerContextImpl;
 use crate::program::model::address::Address;
 use crate::program::model::lang::disassembler_context::DisassemblerContext;
@@ -27,28 +30,32 @@ use crate::program::model::lang::register::{Register, RegisterRef};
 use crate::program::model::lang::register_value::RegisterValue;
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::listing::context_change_exception::ContextChangeException;
-use crate::program::util::program_context_impl::ProgramContextImpl;
 
 /// A disassembler context for pseudo disassembly.
 ///
 /// Port of `ghidra.app.util.PseudoDisassemblerContext`.
 pub struct PseudoDisassemblerContext {
-    dis_context: DisassemblerContextImpl<ProgramContextImpl>,
+    dis_context: DisassemblerContextImpl<SharedProgramContext>,
 }
 
 impl PseudoDisassemblerContext {
     /// A context over `program_context`. Port of `PseudoDisassemblerContext(ProgramContext)`.
-    pub fn new(program_context: ProgramContextImpl) -> Self {
+    pub fn new(program_context: SharedProgramContext) -> Self {
         PseudoDisassemblerContext { dis_context: DisassemblerContextImpl::new(program_context) }
+    }
+
+    /// A context over `program`'s register context: its stored values and defaults seed the
+    /// flows. Port of `new PseudoDisassemblerContext(program.getProgramContext())`.
+    pub fn for_program(program: &ProgramDB) -> Self {
+        Self::new(program.program_context_handle())
     }
 
     /// A context over the default context of `language`: what a program with no stored context
     /// answers.
     pub fn for_language(language: &Arc<SleighLanguage>) -> Self {
         let dyn_language: Arc<dyn Language> = language.clone();
-        let mut program_context = ProgramContextImpl::new(dyn_language);
-        language.apply_context_settings(&mut program_context);
-        Self::new(program_context)
+        let program_context = ProgramRegisterContextDB::new_in_memory(dyn_language, None);
+        Self::new(SharedProgramContext::new(Arc::new(RwLock::new(program_context))))
     }
 
     /// Sets the value of `register` to be used when the flow advances to `addr`; a `None` value

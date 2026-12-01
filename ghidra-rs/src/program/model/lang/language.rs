@@ -40,7 +40,11 @@ pub enum ParseError {
 ///
 /// This trait was promoted from a minimal placeholder (see `seam_stubs.rs`) that declared only
 /// `get_language_id`; that method is retained here as part of the full trait.
-pub trait Language {
+///
+/// A language is shared by everything built over it -- a program owns its register context,
+/// which holds the language, in an `Arc<RwLock<_>>` -- so it is `Send + Sync`: a language is
+/// read-only once built.
+pub trait Language: Send + Sync {
     /// Returns the `LanguageID` of this language, which is used as a primary key to find the
     /// language when Ghidra loads it.
     fn get_language_id(&self) -> LanguageID;

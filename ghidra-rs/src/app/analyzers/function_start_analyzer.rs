@@ -43,11 +43,10 @@
 //!
 //! # Not ported
 //!
-//! * Applying context to the program: [`ProgramDB`] keeps no program-wide context, so
-//!   `ProgramContext.setRegisterValue` (`setCurrentContext`) has no store to write to and the
-//!   values a `setcontext` action collects are used only for the `validcode` pseudo disassembly
-//!   (`setDisassemblerContext`) -- they are applied to the program when the program has a
-//!   program context. None of the vendored x86 pattern files has a `setcontext` action.
+//! * None of the vendored x86 pattern files has a `setcontext` action. The values one collects
+//!   are used for the `validcode` pseudo disassembly (`setDisassemblerContext`) and applied to
+//!   the program's register context at the match (`setCurrentContext`), where the disassembly
+//!   that follows reads them.
 //! * `AutoAnalysisManager.functionDefined` after a `label` renames a function: the manager is not
 //!   reachable from an analyzer, so analyzers that react to function changes are not kicked by
 //!   the rename.
@@ -282,7 +281,7 @@ impl FunctionStartAction {
         // do we require some number of valid instructions
         if self.valid_code_min != 0 {
             let mut pseudo_disassembler = PseudoDisassembler::new(queries.program);
-            let mut pcont = PseudoDisassemblerContext::for_language(queries.program.get_language());
+            let mut pcont = PseudoDisassemblerContext::for_program(queries.program);
 
             self.set_disassembler_context(&mut pcont, addr);
             let mut is_valid;
