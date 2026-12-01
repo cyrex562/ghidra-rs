@@ -23,8 +23,9 @@ pub struct FunctionRow {
     pub is_thunk: bool,
     /// Entry of the thunked function; `None` for a non-thunk or a thunk of an external function.
     pub thunk_target: Option<u64>,
-    /// The thunk's target is an external function (Ghidra exports it as `external:<id>`).
-    pub thunk_to_external: bool,
+    /// When the thunk's target is an external function, its id in the EXTERNAL address space
+    /// (Ghidra exports it as `external:<id>`, the id in hex).
+    pub thunk_external: Option<u32>,
     pub no_return: bool,
     /// Inclusive `(start, end)` ranges, sorted and non-overlapping.
     pub body: Vec<(u64, u64)>,
@@ -97,15 +98,20 @@ pub fn parse_functions_tsv(text: &str) -> Result<Vec<FunctionRow>, ParityParseEr
         if cols.len() != 6 {
             return Err(err(line, format!("expected 6 columns, found {}", cols.len())));
         }
-        let thunk_to_external = cols[3].starts_with("external:");
+        let thunk_external = match cols[3].strip_prefix("external:") {
+            Some(id) => Some(
+                u32::from_str_radix(id, 16).map_err(|e| err(line, format!("bad external id {id:?}: {e}")))?,
+            ),
+            None => None,
+        };
         let thunk_target =
-            if cols[3].is_empty() || thunk_to_external { None } else { Some(parse_hex(cols[3], line)?) };
+            if cols[3].is_empty() || thunk_external.is_some() { None } else { Some(parse_hex(cols[3], line)?) };
         rows.push(FunctionRow {
             entry: parse_hex(cols[0], line)?,
             name: cols[1].to_string(),
             is_thunk: parse_bool(cols[2], line)?,
             thunk_target,
-            thunk_to_external,
+            thunk_external,
             no_return: parse_bool(cols[4], line)?,
             body: parse_body(cols[5], line)?,
         });
@@ -145,13 +151,14 @@ pub fn rows_from_store(store: &FunctionStore, symbols: &SymbolManagerDB, externa
                 .map(|r| (offset(r.min_address()), offset(r.max_address())))
                 .collect();
             body.sort_unstable();
+            let target = f.thunk_target().and_then(|t| store.function(t));
+            let target_external = target.and_then(|t| t.external()).and_then(|loc| externals.location(loc));
             FunctionRow {
                 entry: offset(f.entry()),
                 name: store.function_name(f.id(), symbols, externals).unwrap_or_default(),
                 is_thunk: f.is_thunk(),
-                thunk_target: f.thunk_target().and_then(|t| store.function(t)).map(|t| offset(t.entry())),
-                // the store has no external functions yet
-                thunk_to_external: false,
+                thunk_target: if target_external.is_some() { None } else { target.map(|t| offset(t.entry())) },
+                thunk_external: target_external.map(|loc| loc.ext_addr()),
                 // `Function.hasNoReturn`, which Ghidra's export uses: a thunk reads its target's flag
                 no_return: store.has_no_return(f.id()),
                 body,
@@ -168,6 +175,7 @@ pub enum Mismatch {
     Name { golden: String, ours: String },
     Thunk { golden: bool, ours: bool },
     ThunkTarget { golden: Option<u64>, ours: Option<u64> },
+    ThunkExternal { golden: Option<u32>, ours: Option<u32> },
     NoReturn { golden: bool, ours: bool },
     Body { golden: Vec<(u64, u64)>, ours: Vec<(u64, u64)> },
 }
@@ -228,6 +236,9 @@ pub fn diff_functions(golden: &[FunctionRow], ours: &[FunctionRow]) -> FunctionD
         if gr.thunk_target != or.thunk_target {
             ms.push(Mismatch::ThunkTarget { golden: gr.thunk_target, ours: or.thunk_target });
         }
+        if gr.thunk_external != or.thunk_external {
+            ms.push(Mismatch::ThunkExternal { golden: gr.thunk_external, ours: or.thunk_external });
+        }
         if gr.no_return != or.no_return {
             ms.push(Mismatch::NoReturn { golden: gr.no_return, ours: or.no_return });
         }
@@ -271,10 +282,36 @@ mod tests {
             name: name.into(),
             is_thunk: false,
             thunk_target: None,
-            thunk_to_external: false,
+            thunk_external: None,
             no_return: false,
             body: vec![(entry, entry + 3)],
         }
+    }
+
+    #[test]
+    fn parses_an_external_thunk_target_as_its_hex_id() {
+        let rows = parse_functions_tsv(
+            "00405018	exit	true	external:0000000a	true	00405018-00405018
+",
+        )
+        .unwrap();
+        assert_eq!(rows[0].thunk_external, Some(10));
+        assert_eq!(rows[0].thunk_target, None);
+        assert!(parse_functions_tsv("00405018	exit	true	external:zz	true	00405018-00405018
+").is_err());
+    }
+
+    #[test]
+    fn a_different_external_id_is_a_mismatch() {
+        let mut golden = row(0x405008, "printf");
+        golden.thunk_external = Some(2);
+        let mut ours = golden.clone();
+        ours.thunk_external = Some(3);
+        let diff = diff_functions(&[golden], &[ours]);
+        assert_eq!(
+            diff.mismatched[&0x405008],
+            vec![Mismatch::ThunkExternal { golden: Some(2), ours: Some(3) }]
+        );
     }
 
     #[test]
