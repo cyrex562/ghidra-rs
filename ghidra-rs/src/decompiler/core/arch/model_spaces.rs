@@ -75,6 +75,21 @@ impl ModelSpaces {
         Ok(ModelSpaces { spaces, by_model_id, behaviors })
     }
 
+    /// The model space at a decompiler index, if the language has one there.
+    pub(super) fn model_space(&self, id: SpaceId) -> Option<&Arc<ModelSpace>> {
+        self.spaces.get(id.index()).and_then(Option::as_ref)
+    }
+
+    /// Every model space with its decompiler index, in index order.
+    pub(super) fn model_spaces(&self) -> impl Iterator<Item = (SpaceId, &Arc<ModelSpace>)> {
+        self.spaces.iter().enumerate().filter_map(|(i, s)| s.as_ref().map(|s| (SpaceId(i as u8), s)))
+    }
+
+    /// The behavior registered for an op-code ordinal.
+    pub(super) fn behavior(&self, ordinal: usize) -> Option<&OpBehavior> {
+        self.behaviors.get(ordinal).and_then(Option::as_ref)
+    }
+
     /// The decompiler index of a model space.
     pub(super) fn space_id_of(&self, space: &ModelSpace) -> Option<SpaceId> {
         self.by_model_id.get(&space.space_id()).copied()

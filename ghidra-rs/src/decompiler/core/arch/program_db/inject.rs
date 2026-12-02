@@ -54,9 +54,8 @@ impl Walker<'_, '_> {
 
     fn addr_size(&self, space: SpaceId) -> u64 {
         self.program
-            .spaces
-            .get(space.index())
-            .and_then(Option::as_ref)
+            .convert
+            .model_space(space)
             .map_or(0, |s| (s.size().max(0) as u64 + 7) / 8)
     }
 
@@ -140,7 +139,7 @@ impl Walker<'_, '_> {
 impl ProgramDbDecompilerProgram<'_> {
     /// Wrap an offset to the extent of a space (`AddrSpace::wrapOffset`).
     fn wrap_offset(&self, space: SpaceId, offset: u64) -> u64 {
-        match self.spaces.get(space.index()).and_then(Option::as_ref) {
+        match self.convert.model_space(space) {
             Some(s) => {
                 let highest = (s.max_offset() as u64) / s.unit_size().max(1) as u64;
                 offset & highest
@@ -151,10 +150,9 @@ impl ProgramDbDecompilerProgram<'_> {
 
     /// The unique space's decompiler index.
     fn unique_space(&self) -> CoreResult<SpaceId> {
-        self.spaces
-            .iter()
-            .enumerate()
-            .find_map(|(i, s)| s.as_ref().filter(|s| s.space_type() == AddressSpaceType::Unique).map(|_| SpaceId(i as u8)))
+        self.convert
+            .model_spaces()
+            .find_map(|(id, s)| (s.space_type() == AddressSpaceType::Unique).then_some(id))
             .ok_or_else(|| CoreError::low("the language has no unique space"))
     }
 
@@ -277,9 +275,8 @@ impl ProgramDbDecompilerProgram<'_> {
                 }
                 opc => {
                     let behavior = self
-                        .behaviors
-                        .get(opc.ordinal())
-                        .and_then(Option::as_ref)
+                        .convert
+                        .behavior(opc.ordinal())
                         .ok_or_else(|| CoreError::low(format!("no behavior for p-code opcode {opc:?}")))?;
                     let mut raw = PcodeOpRaw::new(behavior.clone());
                     raw.set_seq_num(walker.base, ops.len() as u32);
