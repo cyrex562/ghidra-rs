@@ -484,6 +484,14 @@ impl FlowBlock {
         &self.kind
     }
 
+    /// The kind-specific part of the block, mutable: the printer's tests annotate a built block
+    /// with what the structuring actions would have recorded (the `for` loop candidates, the
+    /// formal `default` case of a switch).
+    #[cfg(test)]
+    pub(crate) fn kind_mut(&mut self) -> &mut BlockKind {
+        &mut self.kind
+    }
+
     /// The block type (`getType`).
     pub fn block_type(&self) -> BlockType {
         self.kind.block_type()

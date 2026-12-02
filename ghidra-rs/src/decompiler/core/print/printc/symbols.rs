@@ -24,7 +24,7 @@ use super::{PartialField, PartialSymbolEntry, PrintC};
 impl PrintC {
     /// The number of scope names that distinguish the symbol from the current scope
     /// (`getResolutionDepth` according to the namespace strategy).
-    fn scope_depth(&self, cx: &FuncOpContext<'_, '_, '_>, sym: SymbolId) -> i32 {
+    pub(super) fn scope_depth(&self, cx: &FuncOpContext<'_, '_, '_>, sym: SymbolId) -> i32 {
         let db = &*cx.env.db;
         match self.lang.namespc_strategy {
             NamespaceStrategy::Minimal => db.get_resolution_depth(sym, self.lang.curscope),

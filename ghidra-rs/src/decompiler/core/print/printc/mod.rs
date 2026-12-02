@@ -1,9 +1,9 @@
 //! The C-language printer (`printc.hh/.cc`), the expression half: the RPN driver, the operator
 //! printing of every p-code op, constants, symbols and data-type declarations.
 //!
-//! The statement and block half (`emitBlock*`, `docFunction`, declarations) is task P2 and builds on
-//! [`PrintC::emit_expression`] and [`PrintC::emit_statement`]. See the P1 section of
-//! `docs/decompiler-shapes.md`.
+//! The statement and block half (`emitBlock*`, `docFunction`, declarations, labels, comments) is task
+//! P2, built on [`PrintC::emit_expression`] and [`PrintC::emit_statement`]. See the P1 and P2 sections
+//! of `docs/decompiler-shapes.md`.
 //!
 //! | module | C++ |
 //! |---|---|
@@ -13,8 +13,14 @@
 //! | `symbols` | `pushSymbol`, `pushPartialSymbol`, `pushImpliedField`, `pushAnnotation`, `pushEquate` |
 //! | `types` | `pushType*`, `buildTypeStack`, `pushPrototypeInputs`, generic names |
 //! | `expr` | `emitExpression`, `emitStatement`, `emitInplaceOp`, bit-field statements |
+//! | `blocks` | `emitBlock*`, labels, `emitGotoStatement`, `emitSwitchCase` |
+//! | `decls` | `docFunction`, prototype, variable and type declarations, globals |
+//! | `comments` | `emitCommentGroup`/`BlockTree`/`FuncHeader`, `CommentContext` for `Funcdata` |
 
+mod blocks;
+mod comments;
 mod constants;
+mod decls;
 mod expr;
 mod ops;
 mod symbols;
@@ -22,11 +28,14 @@ pub mod tokens;
 mod types;
 
 #[cfg(test)]
+mod block_tests;
+#[cfg(test)]
 mod datatests;
 #[cfg(test)]
 mod tests;
 
 use crate::decompiler::core::arch::Architecture;
+use crate::decompiler::core::comment::{CommentDatabase, CommentSorter};
 use crate::decompiler::core::error::CoreResult;
 use crate::decompiler::core::funcdata::FuncOpContext;
 use crate::decompiler::core::ir::{OpId, VarnodeId};
@@ -93,6 +102,10 @@ pub struct PrintC {
     pub option_brace_loop: BraceStyle,
     /// How braces of switch blocks are formatted (`option_brace_switch`).
     pub option_brace_switch: BraceStyle,
+    /// The comments the function may print (`Architecture::commentdb`).
+    pub(crate) commentdb: CommentDatabase,
+    /// Hands the comments out in the order they print (`commsorter`).
+    pub(crate) commsorter: CommentSorter,
 }
 
 impl PrintC {
@@ -118,6 +131,8 @@ impl PrintC {
             option_brace_ifelse: BraceStyle::SameLine,
             option_brace_loop: BraceStyle::SameLine,
             option_brace_switch: BraceStyle::SameLine,
+            commentdb: CommentDatabase::new_internal(),
+            commsorter: CommentSorter::new(),
         };
         pc.reset_defaults_print_c();
         pc.initialize_from_architecture(types);
