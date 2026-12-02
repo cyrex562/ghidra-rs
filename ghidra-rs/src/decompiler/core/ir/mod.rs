@@ -43,7 +43,9 @@
 //! | [`op_graph`] | [`IrGraph`]: both arenas plus the `funcdata_op.cc` edit primitives |
 //! | [`flow_block`] | [`FlowBlock`], [`BlockKind`], [`BlockEdge`], [`BlockBasic`], the block and edge flag constants |
 //! | [`block_arena`] | [`BlockArena`]: edge editing, `BlockGraph` editing, dominators, spanning tree and loops |
-//! | [`block_basic`] | the `BlockBasic` operations (on [`BlockArena`]): op insertion, `isDoNothing`, `isComplex`, ... |
+//! | [`block_struct`] | the structured kinds (C2): `newBlockIf`/`newBlockWhileDo`/..., `flipInPlaceTest`, `preferComplement`, `finalTransform`, `finalizePrinting` |
+//! | [`block_codec`] | `printHeader`/`printTree` and `encode`/`decode` of block trees (C2) |
+//! | [`block_basic`] |the `BlockBasic` operations (on [`BlockArena`]): op insertion, `isDoNothing`, `isComplex`, ... |
 //! | [`expression`] | `expression.cc`: [`functional_equality`], [`BooleanMatch`], [`TermOrder`], [`AddExpression`] (DY) |
 //! | [`bitfield_expression`] | [`BitFieldExpression`], [`InsertExpression`], [`PullExpression`] (DY) |
 //! | [`union_resolve`] | [`ResolvedUnion`], [`UnionResolutionCache`] (what `Funcdata` owns), [`UnionContext`] (DY) |
@@ -56,6 +58,8 @@
 pub mod block_arena;
 pub mod bitfield_expression;
 pub mod block_basic;
+pub mod block_codec;
+pub mod block_struct;
 pub mod cover;
 pub mod dynamic_hash;
 pub mod expression;
@@ -78,6 +82,8 @@ pub mod varnode_graph;
 
 #[cfg(test)]
 mod block_tests;
+#[cfg(test)]
+mod block_struct_tests;
 #[cfg(test)]
 mod expression_tests;
 #[cfg(test)]
@@ -106,7 +112,9 @@ pub use expression::{
     BooleanMatchResult, EqualityLevel, PcodeOpNode, TermOrder, TraverseNode,
 };
 pub use flow_block::{
-    block_flags, edge_flags, BlockBasic, BlockEdge, BlockKind, BlockType, FlowBlock,
+    block_flags, edge_flags, BlockBasic, BlockEdge, BlockKind, BlockType, CaseOrder,
+    ConditionData, FlowBlock, GotoData, IfData, MultiGotoData, SwitchData, SwitchJump,
+    WhileDoData,
 };
 pub use func_graph::{FuncGraph, GraphView};
 pub use ids::{BlockId, HighId, OpId, VarnodeId};

@@ -1755,6 +1755,68 @@ op (a near constant takes its segment from the tracked `<constresolve>` register
 the manager's default resolution otherwise. Callers (the future `Funcdata`/`ActionConstantPtr`) use the
 Architecture's method where C++ calls `glb->resolveConstant`.
 
+## D15b: flow generation (`core/flow/`)
+
+C++ sources: `flow.hh/.cc` (`FlowInfo`), and from `funcdata_op.cc` the four `Funcdata` methods that drive it:
+`followFlow`, `truncatedFlow`, `overrideFlow` (+ `findPrimaryBranch`), and `PcodeEmitFd::dump` (`funcdata_varnode.cc`),
+which turns raw p-code into ops. `sleigh.cc` is not ported: instructions come from
+`DecompilerProgram::instruction_pcode` (D4). Files: `mod.rs` (options, flags, the function-lookup seam, the context
+bundle), `info.rs` (`FlowInfo`, generation of ops), `calls.rs` (call specs, indirect-jump truncation, contained calls),
+`inject.rs` (injection), `blocks.rs` (`generateBlocks`), `funcdata_flow.rs` (the `Funcdata` methods), `tests.rs`.
+
+### `FlowInfo` -> `struct FlowInfo` holding state only; every method takes a `FlowCx`
+C++ `FlowInfo` stores references to the pieces of its `Funcdata` (`obank`, `bblocks`, `qlst`, the `emitter`) and to the
+architecture. Rust stores none of them: `FlowInfo` is the traversal state (`unprocessed`, `addrlist`, `tablelist`,
+`injectlist`, `visited`, the two edge lists, counters, bounds, flags) and each method takes
+`cx: &mut FlowCx { fd: &mut Funcdata, env: &mut FuncEnvMut, funcs: &dyn FlowFunctions }`. The `PcodeEmitFd` is
+`Funcdata::dump_raw_op(env, &PcodeOpRaw)`. `list<PcodeOp *>` iterators over the dead list are `Option<OpId>` walked with
+`PcodeOpBank::chain_next(op, Chain::Insert)`; an iterator to "the end" is `None`. `PcodeOp *` is `OpId`,
+`FuncCallSpecs *` is `CallSpecId`. `map<Address,VisitStat>` is a `BTreeMap` (`upper_bound(a)` is
+`range((Excluded(a), Unbounded))`).
+
+### Architecture options the Rust `Architecture` lacks: `FlowOptions`
+`Architecture::flowoptions`, `max_instructions` (100000) and `max_baddata` (4) do not exist yet (D4 left them). They are
+a value, `FlowOptions { flags, max_instructions, max_baddata }`, whose `Default` is the `Architecture` constructor's
+(`error_toomanyinstructions`, 100000, 4), passed to `follow_flow`. The `FlowInfo::*` flag values are the C++ numbers.
+
+### The other functions of the program: the seam `trait FlowFunctions`
+`queryCall` asks the symbol table for the `Funcdata` of the callee (`queryFunction`) and reads its prototype. The
+`Funcdata` arena (`SlotMap<FuncId, Funcdata>`) is owned by the caller (D11a), and building a callee on demand is the
+caller's job, so flow asks through one narrow trait: `query_function(env, addr) -> Option<FlowCallee { id, address,
+display_name, proto }>`, with the prototype by value (`FuncProto: Clone`) because only `isInline`, `isNoReturn` and
+`copyFlowEffects` are read. Open extension point (the program-wide function arena; tests give a table), so `dyn`.
+`NoFunctions` is the implementer for a program that knows no other function.
+
+### Unrecovered jump tables: `recoverJumpTables` finds none
+`JumpTable` (D24) does not exist, so `Funcdata` has no `jumpvec` and `recoverJumpTable` cannot run. Every `BRANCHIND`
+on `tablelist` therefore takes C++'s path for "no table": `recoverJumpTable` answers null with `mode = success`, exactly
+what it does when `jumptablerecovery_dont` is set, and `truncateIndirectJump(op, success)` makes it a `CALLIND` with
+`setBadJumpTable`, "Treating indirect jump as call", and an artificial halt. A flow made `flow_forinline` leaves the
+`BRANCHIND` alone, as C++. `checkMultistageJumptables`, `findJumpTable` in `collectEdges` (no table: no out-edges, as
+C++ says for "partial flow analysis"), `switchOverJumpTables`, and the jump-table cloning of `truncatedFlow` have no
+tables to act on and are not present; D24 adds them where C++ calls them.
+
+### Injection
+`doInjection` is the same walk with the raw ops from `Architecture::inject(id, &InjectContext)` (D15a) instead of the
+`InjectPayload::inject(context, emitter)` callback: each `PcodeOpRaw` is emitted by `dump_raw_op`, the new ops are the
+tail of the dead list after the op that was last before the call, and `xrefControlFlow` runs over them. Call fixups
+(`injectSubFunction`) and user-op injection (`injectUserOp`: the `CALLOTHER`'s inputs after the id and its output are the
+context) are ported. **In-lining a function (`inlineSubFunction`, `Funcdata::inlineFlow`, `inlineClone`, `inlineEZClone`,
+`testHardInlineRestrictions`, `checkEZModel`, `forwardRecursion`) is not**: it needs the callee `Funcdata` borrowed
+mutably next to the caller's (an arena `take`/`restore` protocol that does not exist), clones jump tables (D24), and ends
+in `removeUnreachableBlocks` (D14). A call marked `inline` without a call-fixup stays a call. The `inline_*` state and
+`possible_unreachable` are therefore not in `FlowInfo`; `flow_forinline` is kept (it gates jump-table truncation).
+
+### Quirks kept, and deviations
+* `processInstruction` over `insn_max`: C++ falls through after `artificialHalt` and *also* decodes the instruction at
+  `curaddr`; kept (the halt and the real ops share the address).
+* `handleOutOfBounds` text, `reinterpreted` text and `countBadData`'s "Bad instruction count exceeded" are as C++.
+* `UnimplError`/`BadDataError` rethrown under `error_*` flags become `CoreError::low` with the same text.
+* `collectEdges`/`connectBasic`: C++ dereferences a null fall-through op (a last op that can fall off the end); here it is
+  an error, "Flow falls through the end of the function".
+* `target(addr)` follows no-op instructions as C++; its error text is as C++.
+* D14's `clone_op` clones an op of the function itself; `truncatedFlow` clones from *another* function, so flow has the private `clone_op_raw`/`clone_varnode_from`. `override_flow`, `op_destroy_raw` are D14's. `remove_unreachable_blocks` now exists but only in-lining needs it, and in-lining stays out (arena `take`/`restore` protocol, D24 jump-table clone).
+
 ## C1: emit/pretty printer, comments, string manager (`core/print/`, `core/comment.rs`, `core/string_manager.rs`)
 
 Ports `prettyprint.hh/.cc`, `comment.hh/.cc` and `stringmanage.hh/.cc` (C-series: pieces C output needs that
@@ -2045,3 +2107,164 @@ at the places marked in `Heritage::heritage` (pass 0, before the space loop and 
 * `Funcdata::cse_eliminate_list_heritaged` wraps D14's `cse_eliminate_list(.., is_heritaged)` with the stored `LocationMap`.
 * `Funcdata::take_restructure_request` (D14) is read at the top of `Heritage::heritage`; `forceRestructure` is `max_depth = -1`
   as in C++ and a pending request is converted into it there.
+
+## D17: the action framework (`core/action/`)
+
+C++ sources: `action.hh/.cc` (`Action`, `ActionGroup`, `ActionRestartGroup`, `Rule`, `ActionPool`, `ActionGroupList`,
+`ActionDatabase`) plus, from `coreaction.cc`, `ActionDatabase::buildDefaultGroups` and the *structure* of
+`ActionDatabase::universalAction`. Files: `base.rs` (flag constants, `ActionBase`, `RuleBase`, the `ActionLeaf` and
+`Rule` traits, the error types), `tree.rs` (`Action`, `ActionKind`, `perform`/`apply`, the by-name lookups, printing),
+`database.rs` (`ActionDatabase`, `ActionGroupList`, the constructor registry, filtered building), `universal.rs` (the
+universal tree as data), `tests.rs`. The individual actions and rules are D18-D21.
+
+### `Action` / `ActionGroup` / `ActionRestartGroup` / `ActionPool` -> one `struct Action { base, kind }`
+The C++ hierarchy is a closed set of four *composites* (`Action` itself is pure virtual; the real leaves are the ~70
+`Action*` classes of `coreaction.cc` and friends). So `Action` is a struct holding the shared state (`ActionBase`: name,
+base group, flags, status, breakpoints, `count`/`lcount`, test/apply counters) and `ActionKind::{Group, RestartGroup,
+Pool, Leaf(Box<dyn ActionLeaf>)}` (R2-style enum for the closed part). `ActionLeaf` is the open extension point
+(P5: ~70 implementers spread over D18-D21 files); its `apply` returns the number of changes made, which `Action` adds
+to `count` (the C++ leaves do `count += 1` themselves and return 0/-1; no leaf returns -1, only composites do).
+`Rule` is a trait over a `RuleBase` (P5 as well: ~150 rules in `ruleaction.cc`), held as `Box<dyn Rule>` by the pool.
+`perop[CPUI_MAX]` holds indexes into the pool's own rule vector (a rule is owned once). `Rule::getOpList` is
+`op_list() -> Vec<OpCode>`, defaulting to every op-code below `CpuiMax`.
+
+### No `clone(grouplist)`: filtered construction from a spec
+`Action::clone` exists in C++ only to derive a root action from the universal one. A Rust `Action` is not `Clone`
+(it owns `Box<dyn ActionLeaf>`), so the universal tree is **data** (`SpecNode`: group / pool / leaf with class name,
+group tag, optional bool constructor argument) and `ActionDatabase` builds a root by walking the spec and keeping the
+leaves/rules whose group is in the grouplist, dropping groups and pools that end up empty (exactly the NULL-when-empty
+rule of `clone`). Leaves are constructed fresh, as `clone` does. The full universal action is the same walk with no filter.
+
+### Registry instead of placeholders
+`ActionDatabase::register_action(class, ctor)` / `register_rule(class, ctor)` bind a C++ class name used by the spec
+to a constructor `Fn(&BuildCtx) -> Action` / `Fn(&BuildCtx) -> Box<dyn Rule>`. `BuildCtx` carries the group tag from the
+spec, the optional bool argument (`ActionDirectWrite("..", true)`) and `ArchFacts` (what `universalAction(conf)` passed on:
+the stack space for `ActionExtraPopSetup`/`ActionStackPtrFlow`, and the default data space for `RulePtrFlow`). Deriving
+a root first collects *every* included class with no registered constructor and fails with
+`ActionDbError::MissingMembers { root, missing }` naming them all; nothing is stubbed. A constructor whose action
+reports a different group than the spec's is `GroupMismatch`; registering a class the spec does not use is `UnknownClass`.
+`conf->extra_pool_rules` becomes `ActionDatabase::add_extra_pool_rule(group, ctor)`; they are appended to the pool flagged
+`extra_rules` (`oppool1`), after the spec's own rules, as `universalAction` does.
+
+### Environment, errors, cancellation
+`Action::perform(data, env, ctl)` and everything below take `(&mut Funcdata, &mut FuncEnvMut)` (D13's convention) and an
+`ActionControl`: an optional `&AtomicBool` cancellation flag, checked before every member action and before every rule
+application (roadmap risk 8), and the list of messages that C++ sends to `Architecture::printWarning` ("Applied action
+..."), since `Architecture` has no message sink yet. A run fails with `ActionError::{Cancelled, Core}`; a cancelled
+action keeps its state so the tree is still consistent (it is normally discarded with the function).
+`perform_guarded` wraps a run in `catch_unwind` and reports a panic as `ActionError::Panicked` (roadmap risk 8).
+`ActionRestartGroup` calls `Funcdata::clear(env)` where C++ calls `Architecture::clearAnalysis` (which also clears
+warning comments in the comment database, which is not ported).
+
+### `ActionPool::processOp` and ops that disappear
+C++ keeps a `PcodeOpTree::const_iterator`; ops that rules kill are only *marked* dead, and a dead op met by the pool is
+advanced past before `opDeadAndGone` erases it. The pool keeps `Option<OpId>` as its cursor and steps with
+`PcodeOpBank::next_all(op)` (new, additive, in `ir/op_bank.rs`): the successor by sequence number *of the cursor op's
+number*, which a retired op keeps. This visits ops inserted after the cursor in the same pass (as the live C++ iterator
+does) and never touches a stale slot. After each applied rule the liveness and the op-code are re-read, as C++ does
+(`rule_index` resets when the op-code changed).
+
+### Quirks and decisions
+* The status/break/flag enums are `pub const`s in `flags`, `status`, `breakpoint` and `rule_type`, with the C++ numbers.
+* `getSubAction`/`getSubRule` return `None` when the name path matches more than once (C++ `matchcount > 1`); lookups
+  are index paths so that the `_mut` forms need no aliasing.
+* `OPACTION_DEBUG` code: `turnOnDebug`/`turnOffDebug` set/clear the `rule_debug` flag by name; the `Funcdata::debug*`
+  hooks do not exist and are not called.
+* `ActionDatabase::universal_action(facts)` records the architecture facts and discards derived roots; the full tree is
+  materialised by `build_universal()` (or by `set_current("universal")`). `reset_defaults` keeps an already built
+  universal root, rebuilds the default groups, and `set_current("decompile")`.
+* A root derived from an empty grouplist is `None` (C++ registers NULL); `set_current` then yields `None`.
+* `ActionGroup::state` is an index; `print` marks `<--` only while it points into the list.
+
+### Left for later
+All concrete actions and rules (D18-D21, D24). `Funcdata::debugActivate` family (not compiled in C++ by default).
+`ActionDatabase::universal_action` error-checking of the class list against the registry happens when a root is derived,
+so the database is usable (with partial roots) before D18-D21 land.
+## C2: structured blocks and the structuring algorithm (`core/ir/flow_block.rs`, `block_arena.rs`, `block_struct.rs`, `block_codec.rs`, `core/blockaction/`)
+
+### The structured kinds join `BlockKind` (decided in D7)
+`BlockGoto`, `BlockMultiGoto`, `BlockList`, `BlockCondition`, `BlockIf`, `BlockWhileDo`, `BlockDoWhile`,
+`BlockInfLoop` and `BlockSwitch` all extend `BlockGraph`, so each variant carries its component `list` plus the
+per-kind data (`GotoData`, `MultiGotoData`, `ConditionData`, `IfData`, `WhileDoData`, `SwitchData`).
+`FlowBlock::components()` answers for every one of them (`BlockKind::list()`), so `identify_internal`,
+`add_block`, `clear`, `remove_block`, the dominator and loop algorithms apply to a structured block unchanged, as
+the C++ virtual dispatch does. `BlockKind::Graph(Vec<BlockId>)` is untouched, so callers that build a plain graph
+(`FuncGraph`, `Funcdata`) are unaffected. The virtual methods (`getExitLeaf`, `lastOp`, `negateCondition`,
+`getSplitPoint`, `nextFlowAfter`, `markUnstructured`, `markLabelBumpUp`, `scopeBreak`, `isComplex`, `finalTransform`,
+`finalizePrinting`, `flipInPlaceTest/Execute`) stay `BlockArena` methods that `match` the kind, replacing the
+D7 four-way match. `getType()` of a kind is `BlockType`, unchanged.
+
+### Goto targets, case blocks: `BlockId`, not `FlowBlock *`
+`gototarget`, `gotoedges`, `CaseOrder::block/basicblock` are `BlockId`s of blocks that stay alive in the arena
+for the life of the structure, which is exactly the C++ lifetime. `CaseOrder::chain` (an index or -1) is
+`Option<usize>`. `FlowBlock *` fields that may be null are `Option<BlockId>`.
+
+### `BlockSwitch::jump` -> `SwitchJump` (the data a switch reads from a `JumpTable`)
+`JumpTable` (D24) is not ported. A switch block reads four things of it: `numIndicesByBlock`, `getIndexByBlock`,
+`getLabelByIndex`, `getDisplayFormat` and the indirect op. `SwitchJump { block_of_index, labels, display_format,
+indirect_op }` is a plain value carrying exactly that (`block_of_index[i]` is the basic block the i-th table entry
+goes to, `labels[i]` its case label); D24 will build one from a `JumpTable`. `FlowBlock::getJumptable` (which asks
+`Funcdata::findJumpTable(lastOp)`) becomes a parameter: `new_block_switch` takes `Option<SwitchJump>`, and
+`CollapseStructure` is given a `HashMap<OpId, SwitchJump>` (keyed by the BRANCHIND op) that stands for
+`findJumpTable`. Without one `finalizePrinting` assigns label 0 (the C++ "Should never happen" branch) instead of
+dereferencing null. `getSwitchType` (needs the high-level type of the BRANCHIND input) is left out with `emit`.
+
+### Calls into `Funcdata` become the `StructureEdits` trait (generic, not `dyn`)
+The block methods that call `Funcdata` functions not on main (D14: `funcdata_op.cc`) are `FuncGraph` methods
+(`flip_in_place_test`, `prefer_complement`, `final_transform`, `finalize_printing`) generic over
+`trait StructureEdits`, which D14 implements on a small environment struct (not on `Funcdata` itself, so the
+`FuncGraph` it owns can be lent at the same time):
+* `opFlipInPlaceTest` (`BlockBasic::flipInPlaceTest`; `BlockCondition`'s recursion and `BlockBasic`'s "boolean flip
+  already set, so use a scratch list" rule are ported around it), `opFlipInPlaceExecute` (`BlockIf::preferComplement`),
+  `opNormalizeFlip` (`BlockBasic::finalTransform`), `moveRespectingCover` (`BlockWhileDo::finalizePrinting`).
+* `Architecture::analyze_for_loops` and the `AddrSpaceManager` (`PcodeOp::isMoveable`) for
+  `BlockWhileDo::finalTransform`, whose `opUninsert`/`opInsertAfter` are `FuncGraph` methods already on main.
+* `BlockBasic::data` is dropped (D7); `isComplex` takes `max_implied_ref`.
+* `flipInPlaceExecute` of a basic block swaps the edges of that basic block only; a `BlockCopy` has no
+  override (as C++), so `preferComplement` reaches the basic block through `getSplitPoint`.
+
+### `CollapseStructure` and friends
+`FlowBlock *` identity comparisons are `BlockId` comparisons. `list<LoopBody>` plus the `LoopBody *` of
+`looporder`/`immed_container` is `Vec<LoopBody>` (a stable arena, indices never invalidated) with the C++ `list`
+order kept as a separate `Vec<usize>` (`sort` by depth is a stable sort of that order). A `LoopBody` whose head is
+`None` is "subsumed". `FloatingEdge` is `{ top, bottom }` of ids and `getCurrentEdge` takes the graph id.
+`TraceDAG`'s `BranchPoint`/`BlockTrace` graph (parent pointers, `derivedbp`, iterators into `activetrace`) is two
+`Vec` arenas indexed by `usize` ids; deleting a trace tombstones its slot. `activetrace` is a `Vec<usize>` and
+`current_activeiter` an index into it; C++ `list::erase` + iterator semantics (the iterator of a removed element is
+never used again, `insertActive` appends) map onto `Vec::remove` plus index adjustment, noted at each use.
+`BlockTrace::activeiter` is found by position. `selectBadEdge`'s `list::sort` is a stable sort with the C++
+`operator<` as the key (it is a total order on `(exit index, branch point index, pathout)`), and `compareFinal`
+is used as the "less likely" test in the final scan exactly as written.
+`CollapseStructure` owns `max_implied_ref` (C++: `data->getArch()->max_implied_ref`, read through each block's
+`BlockBasic::data`) and the jump-table map above; the rule methods take `&mut FuncGraph` because `negateCondition`
+rewrites ops and `isComplex` reads varnodes. A graph built only of plain/empty basic blocks needs no ops at all.
+
+### Quirks kept
+* `newBlockCondition` builds the operator as `CPUI_INT_OR`/`CPUI_INT_AND`, while `negateCondition` and
+  `flipInPlaceExecute` compare with and produce `CPUI_BOOL_AND`/`CPUI_BOOL_OR`. `ConditionData::opc` holds the
+  `OpCode` as C++ does, so a freshly built condition negates to `BOOL_AND` whichever it was; the printer in C++ tests
+  `== CPUI_BOOL_AND`. Ported as written.
+* `BlockMap::resolveBlock` only builds plain, copy and graph blocks (and `nameToType` knows only "graph" and "copy"),
+  so `decode` of a tree that contains structured kinds yields plain blocks for them; `encode` writes all kinds.
+  `decode` needs a basic-block factory for `basic` (C++ returns null and would crash on it); here `basic` decodes to
+  a plain block like every other unknown name.
+* `collapseInternal`'s rules run in the order Goto, Cat, ProperIf, IfElse, WhileDo, DoWhile, InfLoop, Switch;
+  `ruleBlockOr` runs only from `collapseConditions`, and `ruleBlockIfNoExit`/`ruleCaseFallthru` only when nothing
+  else applies.
+
+* `decode` follows `findLevelBlock` by index, and `addBlock` rewrites a graph's index to the minimum of its
+  components', so a tree decodes only if each graph's index already equals that minimum (which `addBlock` guarantees
+  for trees built by the structuring code).
+* `collapseAll` may end with several isolated blocks (a graph with extra roots): they are separate top-level
+  components, the target of a goto from a switch whose only in-edge was that goto among them.
+* The loop analysis (`find_irreducible`, D7) picks which edge of an irreducible cycle is cut; see the test
+  `irreducible_graph_needs_a_goto` for the resulting structure.
+
+### Left out (reported, not stubbed)
+* `emit` and everything that needs `PrintLanguage` (C-output port); `printRaw`/`printRawImpliedGoto` (need op printing
+  through `TypeOp`).
+* `BlockSwitch::getSwitchType`, `FlowBlock::getJumptable` (D24 / `Funcdata`).
+* `ConditionalJoin` (needs `nodeJoinCreateBlock`, `newOp`, `opSetInput`... D14).
+* The `Action*` classes of `blockaction.cc` (`ActionStructureTransform`, `ActionNormalizeBranches`,
+  `ActionPreferComplement`, `ActionBlockStructure`, `ActionFinalStructure`, `ActionReturnSplit`, `ActionNodeJoin`),
+  which wait for D17's framework. Their bodies are all calls to ported pieces here plus `Funcdata`.

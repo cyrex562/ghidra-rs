@@ -88,3 +88,14 @@ override, dynamic hash), D13–D21, D24, D25.
 - C1 merged: `Emit` trait (NoMarkup/Markup/PrettyPrint), `CommentDatabase`/`CommentSorter`,
   `StringManager` (load-image backed; Java `GhidraStringManager` not ported),
   `DecompilerProgram::function_comments`.
+- D14 merged (5d251935): op edits/rewrites, block removal/split/splice, CloneBlockOps,
+  do_live_inject, replace_volatile, unify_segment_op. Left: jumptable/heritage-dependent paths.
+- D17 merged (29092653): Action/Group/RestartGroup/Pool, `Rule` (dyn), `ActionDatabase` with a
+  constructor registry, universal action as data (134+5+21 rule slots), default groups,
+  cancellation + catch_unwind.
+- C2 merged: structured block kinds, CollapseStructure/TraceDAG/LoopBody, block-tree codec.
+  Left: the 7 block Actions, ConditionalJoin, emit.
+- D15b merged: `FlowInfo`, `Funcdata::follow_flow`/`truncated_flow`, call specs, fixup/callother/
+  call-mechanism injection; unrecovered BRANCHIND → CALLIND + halt as C++. Datatests: x86-64
+  150/150 functions flow; ARM/MIPS need XmlTestProgram injection (F2). ELF funcs-O0: blocks/edges
+  equal the instruction CFG. Left: inlining, jumptable paths (D24).
