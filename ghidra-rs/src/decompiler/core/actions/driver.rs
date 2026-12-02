@@ -11,7 +11,7 @@ use crate::decompiler::core::flow::{FlowFunctions, FlowOptions};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::rules::{
     register_batch_a, register_batch_b, register_batch_c, register_batch_d, register_batch_e, register_batch_f, register_batch_g,
-    register_double,
+    register_bitfield, register_double,
 };
 
 use super::register_core_actions_inner;
@@ -70,6 +70,7 @@ fn register_everything(
     register_batch_f(db)?;
     register_double(db)?;
     register_batch_g(db)?;
+    register_bitfield(db)?;
     register_core_actions_inner(db, funcs, opts, recover_jump_tables)
 }
 
