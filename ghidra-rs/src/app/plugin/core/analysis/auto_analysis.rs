@@ -12,6 +12,7 @@ use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
 use crate::app::plugin::core::analysis::dwarf_analyzer::DWARFAnalyzer;
 use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
+use crate::app::plugin::core::analysis::data_operand_reference_analyzer::DataOperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
@@ -63,6 +64,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ScalarOperandAnalyzer::new()),
         Box::new(ElfScalarOperandAnalyzer::new()),
         Box::new(OperandReferenceAnalyzer::new()),
+        Box::new(DataOperandReferenceAnalyzer::new()),
         Box::new(ApplyDataArchiveAnalyzer::new()),
         Box::new(StackVariableAnalyzer::new()),
         Box::new(StringsAnalyzer::new()),
@@ -291,6 +293,7 @@ mod tests {
                 ("Scalar Operand References".to_string(), reference - 2),
                 ("ELF Scalar Operand References".to_string(), reference - 2),
                 ("Reference".to_string(), reference),
+                ("Data Reference".to_string(), reference + 2),
                 ("Apply Data Archives".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 ("Stack".to_string(), AnalysisPriority::data_type_propagation().after().after().after().priority()),
                 (

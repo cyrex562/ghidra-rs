@@ -200,15 +200,15 @@ impl DebugDataDirectory {
         None
     }
 
-    /// Port of the private `DebugDataDirectory.markupDebugCodeView`. `PdbInfoCodeView`/
-    /// `PdbInfoDotNet` detection isn't modeled by [`DebugCodeViewEntry`] yet (see its doc
-    /// comment), so `get_pdb_info`/`get_dot_net_pdb_info` always return `None` and there is
-    /// nothing to mark up here yet beyond resolving the data address.
+    /// Port of the private `DebugDataDirectory.markupDebugCodeView`: the `RSDS` record
+    /// (`PdbInfoDotNet`) is laid down as its `DotNetPdbInfo` structure. The `NB10` record
+    /// (`PdbInfoCodeView`) is not detected (see [`DebugCodeViewEntry`]), and the plate comments
+    /// Java sets are not recorded (`Program` has no way to set one).
     fn markup_debug_code_view(
         &self,
-        _program: &dyn Program,
+        program: &dyn Program,
         is_binary: bool,
-        _log: &MessageLog,
+        log: &MessageLog,
         space: &std::sync::Arc<AddressSpace>,
         nt_header: &dyn NTHeader,
     ) {
@@ -216,9 +216,17 @@ impl DebugDataDirectory {
             Some(p) => p,
             None => return,
         };
-        if let Some(dcv) = parser.get_debug_code_view() {
-            let _data_addr =
-                self.get_data_address(dcv.get_debug_directory(), is_binary, space, nt_header);
+        let Some(dcv) = parser.get_debug_code_view() else { return };
+        let Some(data_addr) = self.get_data_address(dcv.get_debug_directory(), is_binary, space, nt_header) else {
+            return;
+        };
+        if let Some(info) = dcv.get_dot_net_pdb_info() {
+            match info.to_data_type() {
+                Ok(dt) => {
+                    pe_utils::create_data(program, &data_addr, std::sync::Arc::from(dt), log);
+                }
+                Err(e) => log.append_msg(format!("Unable to create the .NET PDB info data type: {e}")),
+            }
         }
     }
 
