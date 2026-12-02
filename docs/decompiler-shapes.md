@@ -1185,7 +1185,6 @@ the `AddrSpaceManager`. `print_raw_no_markup` returns the expected size like C++
   propagates only enumerations while XOR/AND also propagate floats on sign manipulations;
   `TypeOpCallother::getInputLocal` assumes the user-op exists (here: absent -> the default type);
   `TypeOpCallind::printRaw` prints no space after the name (`callind` + the target).
-=======
 ## D12: local scope, range hints, overrides, dynamic hashes (`core/database/varmap.rs`, `local_scope.rs`, `overrides.rs`, `core/ir/dynamic_hash.rs`)
 
 ### `ScopeLocal` -> `ScopeBacking::Local(LocalScope)`
@@ -1254,7 +1253,6 @@ bit layout and `transtable`.
   (the Java version only clears `oplist2`), so the candidate list is always empty and the op form always ends
   with hash 0 here. `findOp` (the lookup of hashes made by Java) is unaffected. Ported literally.
 * `uniqueHash(vn, fd)` and `findVarnode` use `gatherFirstLevelVars`, which walks the op bank at one address.
-=======
 ## D10: function prototypes and call specs (`core/fspec/`)
 
 The second half of `fspec.hh/.cc`: `ProtoParameter`, `ParameterBasic`, `ParameterSymbol`, `ProtoStore`,
@@ -1365,3 +1363,48 @@ no Rust counterpart: the decoder cannot produce the space.
 `collectOutputTrialVarnodes`, `finalInputCheck` (`AncestorRealistic`), `checkInputTrialUse`, `checkOutputTrialUse`,
 `buildInputFromTrials`, `buildOutputFromTrials`, `findPreexistingWhole`, `paramshiftModifyStop`. (`checkInputJoin` and
 `doInputJoin` are ported: the varnodes are only read for their sizes.)
+## DX: the XML test program (`core/load_image_xml.rs`, `core/arch/xml_program.rs`, `core/arch/model_spaces.rs`, `core/testing/`)
+
+Ports `loadimage_xml.cc`, the program-less half of `xml_arch.cc` and the parsing/matching half of
+`testfunction.cc`: enough to load the 84 `datatests/*.xml` inputs and check their `<stringmatch>` expectations
+without a ProgramDB. `sleigh.cc` is not ported: p-code comes from this crate's sleigh engine, as for ProgramDB.
+
+### `LoadImageXml` -> struct implementing `LoadImage` (`core/load_image_xml.rs`)
+Concrete class, no subclasses (R14), implements the `LoadImage` extension point. `LoadImageXml(f, el)` is
+`LoadImageXml::new(file_name, xml_text)` (parse, check the root is `binaryimage`, read `arch`); `from_element` takes an
+already-parsed `Element`. `open(&AddrSpaceManager)` resolves spaces by name, decodes chunks and symbols and `pad()`s.
+`Address`-keyed `std::map` -> `BTreeMap<Address, _>` (`Address`'s derived `Ord` is the C++ order). `manage` (the stored
+manager pointer) -> a table of `(name, word size, highest)` per space captured at `open`, so `load_fill`/`adjust_vma`
+need no manager. `loadFill` throws "Bytes at ... are not mapped" `DataUnavailError`, as `LoadImage::load_fill`.
+* **Deviation:** `adjustVma` in C++ moves chunks and symbols but not `readonlyset`, which silently loses every
+  read-only range after an adjust. Here the read-only keys move too.
+* `getReadonly`, `openSymbols/getNextSymbol` (`symbols()`), `getArchType` are as C++. `encode` (the `xml_savefile`
+  writer) is left out: only the datatests' read path is needed.
+
+### `XmlArchitecture` -> `XmlTestProgram` implementing `DecompilerProgram` (`core/arch/xml_program.rs`)
+The Architecture is `Architecture::from_program(&XmlTestProgram)`; there is no `XmlArchitecture` subclass. The
+`arch` attribute is `<language id>:<compiler spec id>` (`x86:LE:64:default:gcc`); the compiler id is the part after the
+last `:`. Loaded with the crate's `DefaultLanguageService`. P-code comes from a fresh `Disassembler` (no program) over a
+`MemBuffer` of the image bytes; the op conversion is shared with `ProgramDbDecompilerProgram` through the new
+`ModelSpaces` (`core/arch/model_spaces.rs`, the space table and `raw_op` that used to be private to `program_db.rs`).
+`ProgramDbDecompilerProgram` now delegates to it; behaviour unchanged.
+Loader symbols are *functions* (`Architecture::readLoaderSymbols` does `scope->addFunction`), a `::` in the name
+making namespace scopes (`findCreateScopeFromSymbolName`): `function_at`, `mapped_symbols`, `code_label`,
+`namespace_path`, `is_name_used` answer from them. Namespaces get ids 1.. in order of first appearance, function symbol
+ids start at 0x10000. Functions have no body (`Funcdata` creates it), so `ProgramFunction::body` is the entry byte.
+Everything else is "nothing": no externals, no tracked registers, no context values, read-only ranges from the
+`readonly` chunk attribute only (a program tells the decompiler read-only ranges through `<readonly>` in the cspec).
+`XmlTestProgram::set_context(name, value, space, first, last)` is the `set context` console command: the settings
+covering an address are combined and passed as the disassembler's default context value (so ARM `TMode` Thumb
+code decodes); `context_value`/`tracked_registers` do not report them.
+
+### `FunctionTestProperty`, `FunctionTestCollection` -> structs (`core/testing/function_test.rs`)
+`FunctionTestProperty` is `startTest/processLine/endTest` with the mutable-in-const members as `&mut self`; patterns
+are `regex::Regex` (Rust syntax, not `std::regex` ECMAScript: back-references and look-around do not exist, no
+datatest uses them -- checked by the tests). `FunctionTestCollection` parses the `<decompilertest>` file into the
+image, the script commands (`stripNewlines` applied) and the properties, with C++'s errors for an unknown tag or a
+missing `<script>`, `<stringmatch>` or `<binaryimage>`. `evaluate_output(&str)` is the `runTests` tail: split the output
+into lines the way C++ does and feed every property. The command interpreter (`ConsoleCommands`, `mainloop`,
+`IfaceStatus`) is **not** ported: it needs the decompiler actions and printing. `function_entry_points` reads the
+`load function` / `map fun [nocode]` lines (`script_functions`) and the `set context` lines (`script_contexts`) for the
+entry points and context the tests decode with.

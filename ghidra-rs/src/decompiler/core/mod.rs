@@ -28,6 +28,8 @@
 //! | [`fspec`] | `fspec.hh/.cc` (first half), `modelrules.hh/.cc` | [`fspec::ProtoModel`], [`fspec::ParamList`], [`fspec::ParamEntry`], [`fspec::ModelRule`] |
 //! | [`emulate`] | `memstate.hh/.cc`, `emulate.hh/.cc`, `emulateutil.hh/.cc`, `EmulateFunction` of `jumptable.hh/.cc` | [`emulate::MemoryBank`], [`emulate::MemoryState`], [`emulate::Emulate`], [`emulate::EmulatePcodeOp`], [`emulate::EmulateFunction`] |
 //! | [`typeop`] | `typeop.hh/.cc`, the IR half of `cast.cc` | [`TypeOp`], [`TypeOpTable`], [`TypeOpContext`] |
+//! | [`load_image_xml`] | `loadimage_xml.hh/.cc` | [`load_image_xml::LoadImageXml`] |
+//! | [`testing`] | `testfunction.hh/.cc` (parsing and matching) | [`testing::FunctionTestCollection`], [`testing::FunctionTestProperty`] |
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
@@ -50,6 +52,7 @@ pub mod fspec;
 pub mod global_context;
 pub mod ir;
 pub mod load_image;
+pub mod load_image_xml;
 pub mod multiprecision;
 pub mod op_behavior;
 #[cfg(test)]
@@ -60,6 +63,7 @@ pub mod range;
 pub mod space;
 pub mod space_manager;
 pub mod typeop;
+pub mod testing;
 pub mod types;
 
 pub use address::{
