@@ -221,6 +221,17 @@ impl<C> PseudoInstruction<C> {
         })
     }
 
+    /// Places this instruction within `program`, as if built by
+    /// [`PseudoInstruction::with_program`]: the program (and so its address factory) is then
+    /// what [`Instruction::get_program`] returns and what the pcode overrides consult. Java's
+    /// `Disassembler` builds the instruction this way whenever it was created for a program;
+    /// the port's disassembler holds no program, so the caller that has one attaches it.
+    pub fn in_program(mut self, program: Arc<dyn Program>) -> Self {
+        self.addr_factory = program.get_address_factory();
+        self.unit.attach_program(program);
+        self
+    }
+
     /// The shared instruction state: address, prototype and overrides.
     pub fn record(&self) -> &InstructionRecord {
         &self.record

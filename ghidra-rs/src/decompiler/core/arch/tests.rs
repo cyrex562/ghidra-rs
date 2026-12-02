@@ -625,3 +625,41 @@ fn arm_context_value_distinguishes_thumb_and_arm_and_pcode_follows() {
         assert!(matches!(codes.last(), Some(OpCode::CpuiReturn | OpCode::CpuiBranchind)), "{codes:?}");
     }
 }
+
+/// F2: a `call` in code the listing has not disassembled used to panic ("pseudo instruction has
+/// no program") because the call-fixup override looks the callee up through the instruction's
+/// program. The pseudo-disassembled instruction now belongs to the program, as Java's does.
+#[test]
+fn x86_64_instruction_pcode_of_undisassembled_call_matches_disassembled() {
+    let test = "x86_64_instruction_pcode_of_undisassembled_call_matches_disassembled";
+    let (Some(raw), Some(listed)) = (program_for(test, "x86:LE:64:default"), program_for(test, "x86:LE:64:default")) else {
+        return;
+    };
+    // call 0x2000; ret
+    let code = [0xe8, 0xfb, 0x0f, 0x00, 0x00, 0xc3];
+    add_block(&raw, ".text", 0x1000, &code);
+    add_block(&listed, ".text", 0x1000, &code);
+    let space = Language::get_default_space(&**listed.get_language());
+    let mut disassembler = crate::program::disassemble::disassembler::Disassembler::get_program_disassembler(
+        &listed,
+        Arc::new(crate::util::task::DummyMonitor),
+        None,
+    );
+    disassembler.disassemble_program(&listed, &ModelAddress::new(space, 0x1000), None, false);
+
+    let raw_decomp = ProgramDbDecompilerProgram::new(&raw).unwrap();
+    let listed_decomp = ProgramDbDecompilerProgram::new(&listed).unwrap();
+    let raw_arch = Architecture::from_program(&raw_decomp).unwrap();
+    let listed_arch = Architecture::from_program(&listed_decomp).unwrap();
+    let at = Address::new(raw_arch.default_code_space(), 0x1000);
+
+    let from_pseudo = raw_arch.instruction_pcode(&at).unwrap();
+    let from_listing = listed_arch.instruction_pcode(&at).unwrap();
+    assert_eq!(from_pseudo.length, 5);
+    assert_eq!(from_pseudo.length, from_listing.length);
+    let shape = |p: &InstrPcode| {
+        p.ops.iter().map(|o| (o.opcode(), o.output().copied(), o.inputs().to_vec())).collect::<Vec<_>>()
+    };
+    assert_eq!(shape(&from_pseudo), shape(&from_listing));
+    assert_eq!(from_pseudo.ops.last().unwrap().opcode(), OpCode::CpuiCall);
+}

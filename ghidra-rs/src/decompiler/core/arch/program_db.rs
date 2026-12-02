@@ -229,7 +229,10 @@ impl<'a> ProgramDbDecompilerProgram<'a> {
         }
         let mut pseudo = PseudoDisassembler::new(self.program);
         let instruction = pseudo.disassemble(addr).ok()??;
-        Some(Arc::new(instruction))
+        // Java's `Disassembler.getDisassembler(program, ...)` mints `PseudoInstruction(program, ..)`,
+        // so the overrides (call fixups) can consult the program's function manager
+        let program: Arc<dyn Program> = self.shared.clone();
+        Some(Arc::new(instruction.in_program(program)))
     }
 }
 
