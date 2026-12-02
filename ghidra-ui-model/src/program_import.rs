@@ -746,6 +746,7 @@ mod tests {
                 "ASCII Strings",
                 "Apply Data Archives",
                 "Call-Fixup Installer",
+                "Data Reference",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",
@@ -2349,26 +2350,24 @@ mod tests {
     /// The defined data of `funcs-O0.exe`/`funcs-O2.exe` against the stock Ghidra 12.2 goldens
     /// (`*.ghidra-data.tsv`): we define nothing stock Ghidra does not, and every row of the
     /// golden is ours with the same length and data type (the PE headers, `.pdata` entries and
-    /// their `PEx64_UnwindInfo`, the import tables, the TLS directory, and the Thread Environment
-    /// Block the `TEBAnalyzer` lays down at `0xff00000000`) except
+    /// their `PEx64_UnwindInfo`, the import tables, the TLS directory, the `IMAGE_DEBUG_DIRECTORY`
+    /// and its `DotNetPdbInfo` CodeView record, the pointers the "Data Reference" analyzer finds
+    /// in the pointer tables, and the Thread Environment Block the `TEBAnalyzer` lays down at
+    /// `0xff00000000`) except
     ///
     /// * `uint`: the 4-byte entries of the jump tables of the `switch` functions, which stock
     ///   Ghidra's decompiler-based switch analysis finds (the decompiler is not ported; the
     ///   same functions are pinned in `pe_default_analysis_matches_stock_ghidra_but_for_...`);
-    /// * `string`: the seven error messages of the C runtime that nothing references directly are
-    ///   defined by the "ASCII Strings" analyzer (`StringsAnalyzer`), as stock Ghidra does;
-    ///   what remains is a string that code references (`14002a373`), which the golden has one
-    ///   pad byte longer (the analyzer leaves a string that exists as it is);
     /// * `undefined8`, `undefined4` and `undefined *` rows (and the `undefined4`/`undefined1` that
-    ///   stock Ghidra splits `1400334b0`'s `undefined8` into): data that only code in the `switch`
-    ///   case blocks references, and two pointers in the table at `14002a0f0`/`140037048` that
-    ///   stock Ghidra types as `pointer` where we leave the `undefined8` the constant
-    ///   propagation made;
-    /// * `DotNetPdbInfo`: the CodeView record of the debug directory (`DebugCodeView`'s markup,
-    ///   which needs `PdbInfoDotNet`, is not ported); and with it unmarked, the "ASCII Strings"
-    ///   analyzer defines the 16 bytes of its PDB path (`funcs-O2.pdb`, which the string model
-    ///   scores -4.81 against a threshold of -4.88; `funcs-O0.pdb` scores -4.98, so is not
-    ///   defined) as a `string`, the one row we have that stock Ghidra does not.
+    ///   stock Ghidra splits the `undefined8` at the start of the constructor list into): data
+    ///   that only code in the `switch` case blocks references, whose access sizes (4 and 1 byte)
+    ///   stock Ghidra records last, where ours keeps the 8-byte access of the table walk;
+    /// * `string` at `14002a373` (`14002a393` on -O2), the `fwrite` argument of the C runtime
+    ///   failure message: stock Ghidra's row is one pad byte longer, as the "ASCII Strings"
+    ///   analyzer (end alignment 4) makes a string it finds first; ours is made by the "Reference"
+    ///   analyzer from the `lea` of the argument, one byte shorter (`alignStringsEnabled` is off).
+    ///   The code that references it is the same in both; why stock Ghidra's "Reference" pass
+    ///   leaves it to the strings analyzer is not known.
     ///
     /// They are pinned exactly, so any other difference, or closing one of these, fails.
     #[test]
@@ -2378,31 +2377,23 @@ mod tests {
         // rows only we have: address, length and type)
         type Pinned = (
             &'static str,
-            [(&'static str, &'static str, &'static str); 5],
+            [(&'static str, &'static str, &'static str); 3],
             Vec<(String, usize)>,
             &'static [(&'static str, &'static str)],
         );
         let gaps = |uint: usize| -> Vec<(String, usize)> {
-            [
-                ("DotNetPdbInfo", 1),
-                ("uint", uint),
-                ("undefined *", 2),
-                ("undefined4", 1),
-                ("undefined8", 6),
-            ]
-            .iter()
-            .map(|(t, n)| (t.to_string(), *n))
-            .collect()
+            [("uint", uint), ("undefined *", 2), ("undefined4", 1), ("undefined8", 6)]
+                .iter()
+                .map(|(t, n)| (t.to_string(), *n))
+                .collect()
         };
         let pinned: Vec<Pinned> = vec![
             (
                 "funcs-O0.exe",
                 [
-                    ("14002a0f0", "8 pointer", "8 undefined8"),
                     ("14002a373", "29 string", "28 string"),
                     ("1400334b0", "4 undefined4", "8 undefined8"),
                     ("1400334b8", "1 undefined1", "8 undefined8"),
-                    ("140037048", "8 pointer", "8 undefined8"),
                 ],
                 gaps(163),
                 &[],
@@ -2410,14 +2401,12 @@ mod tests {
             (
                 "funcs-O2.exe",
                 [
-                    ("14002a110", "8 pointer", "8 undefined8"),
                     ("14002a393", "29 string", "28 string"),
                     ("1400334d0", "4 undefined4", "8 undefined8"),
                     ("1400334d8", "1 undefined1", "8 undefined8"),
-                    ("140037048", "8 pointer", "8 undefined8"),
                 ],
                 gaps(156),
-                &[("140036050", "16 string")],
+                &[],
             ),
         ];
         for (fixture, mismatched, missing, extra) in pinned {

@@ -468,14 +468,6 @@ pub trait PdbInfoCodeView: Send + Sync {
     fn to_data_type(&self) -> Box<dyn crate::program::model::data::data_type::DataType>;
 }
 
-/// Placeholder for the unported Java type `PdbInfoDotNet`, referenced by `PdbInfo`.
-/// Only defines the instance methods needed by PdbInfo. The static factory methods
-/// (is_match, read) will be part of the concrete implementation.
-pub trait PdbInfoDotNet: Send + Sync {
-    fn is_valid(&self) -> bool;
-    fn serialize_to_options(&self, options: &dyn crate::framework::options::options::Options);
-    fn to_data_type(&self) -> Box<dyn crate::program::model::data::data_type::DataType>;
-}
 
 // `ghidra.app.util.bin.MemoryByteProvider` was a placeholder here; the real port lives at
 // `app::util::bin::memory_byte_provider`. Re-exported for importers not yet repointed.
@@ -3318,11 +3310,11 @@ impl std::fmt::Display for DebugMiscEntry {
 
 /// Placeholder for `ghidra.app.util.bin.format.pe.debug.DebugCodeView`, referenced by
 /// [`DebugDirectoryParser`] before the real class is ported. `DebugCodeView` is a concrete Java
-/// class, so it is modeled here as a concrete struct. `PdbInfoCodeView.isMatch`/`.read` and
-/// `PdbInfoDotNet.isMatch`/`.read` are static factory methods that aren't modeled by the
-/// [`PdbInfoCodeView`]/[`PdbInfoDotNet`] placeholder traits above (only their instance methods
-/// are), so this port never detects PDB info and `get_pdb_info`/`get_dot_net_pdb_info` always
-/// return `None`. `getSymbolTable()`/the
+/// class, so it is modeled here as a concrete struct. `PdbInfoCodeView` (the `NB10` record) is a
+/// placeholder trait above that has no static factory methods, so `get_pdb_info` always returns
+/// `None`; the `RSDS` record is the real
+/// [`PdbInfoDotNet`](crate::format::pdb::pdb_info_dot_net::PdbInfoDotNet) (`get_dot_net_pdb_info`).
+/// `getSymbolTable()`/the
 /// [`DebugCodeViewSymbolTable`](crate::format::pe::debug::debug_code_view_symbol_table::DebugCodeViewSymbolTable)
 /// detection it would need are intentionally not modeled either: nothing in `DebugDataDirectory`
 /// (the only referencer so far) calls it, and `DebugCodeViewSymbolTable` transitively holds
@@ -3331,21 +3323,31 @@ impl std::fmt::Display for DebugMiscEntry {
 /// implement `PeMarkupable`) not `Send + Sync` either.
 pub struct DebugCodeViewEntry {
     debug_dir: DebugDirectoryEntry,
+    dot_net_pdb_info: Option<crate::format::pdb::pdb_info_dot_net::PdbInfoDotNet>,
 }
 
 impl DebugCodeViewEntry {
     /// Port of `DebugCodeView(BinaryReader, DebugDirectory, OffsetValidator)`, minus the
-    /// `DebugCodeViewSymbolTable` detection described in the struct-level doc comment.
+    /// `PdbInfoCodeView` (`NB10`) and `DebugCodeViewSymbolTable` detection described in the
+    /// struct-level doc comment. An invalid pointer is logged and leaves the record empty, as in
+    /// Java.
     pub fn new(
-        _reader: &BinaryReader,
+        reader: &BinaryReader,
         debug_dir: DebugDirectoryEntry,
         validator: &dyn crate::format::pe::offset_validator::OffsetValidator,
     ) -> std::io::Result<Self> {
+        use crate::format::pdb::pdb_info_dot_net::PdbInfoDotNet;
         let ptr_u64 = debug_dir.pointer_to_raw_data as i64 as u64;
         if !validator.check_pointer(ptr_u64) {
             Msg::error("DebugCodeView", &format!("Invalid pointer {:x}", ptr_u64));
+            return Ok(DebugCodeViewEntry { debug_dir, dot_net_pdb_info: None });
         }
-        Ok(DebugCodeViewEntry { debug_dir })
+        let dot_net_pdb_info = if PdbInfoDotNet::is_match(reader, ptr_u64)? {
+            Some(PdbInfoDotNet::read(reader, ptr_u64)?)
+        } else {
+            None
+        };
+        Ok(DebugCodeViewEntry { debug_dir, dot_net_pdb_info })
     }
 
     pub fn get_debug_directory(&self) -> &DebugDirectoryEntry {
@@ -3357,9 +3359,9 @@ impl DebugCodeViewEntry {
         None
     }
 
-    /// Always `None`; see the struct-level doc comment.
-    pub fn get_dot_net_pdb_info(&self) -> Option<&dyn PdbInfoDotNet> {
-        None
+    /// Port of `DebugCodeView.getDotNetPdbInfo()`: the `RSDS` record, when the data is one.
+    pub fn get_dot_net_pdb_info(&self) -> Option<&crate::format::pdb::pdb_info_dot_net::PdbInfoDotNet> {
+        self.dot_net_pdb_info.as_ref()
     }
 
     /// Placeholder for `DebugCodeView.toDataType()`; see [`DebugDirectoryEntry::to_data_type`].

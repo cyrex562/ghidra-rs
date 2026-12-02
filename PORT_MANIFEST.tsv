@@ -2338,7 +2338,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/CliM
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ConstantPropagationAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ConstantPropagationContextEvaluator.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/DWARFAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/DataOperandReferenceAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/DataOperandReferenceAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/DefaultDataTypeManagerService.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ElfScalarOperandAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/EmbeddedMediaAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
@@ -4227,7 +4227,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/omf/omf51
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/omf/omf51/Omf51SegmentDefs.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format omf omf51 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pdb/PdbInfo.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pdb
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pdb/PdbInfoCodeView.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pdb/PdbInfoDotNet.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pdb/PdbInfoDotNet.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pdb/PdbParserConstants.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ArchitectureDataDirectory.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/BaseRelocation.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
