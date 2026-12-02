@@ -1815,7 +1815,7 @@ in `removeUnreachableBlocks` (D14). A call marked `inline` without a call-fixup 
 * `collectEdges`/`connectBasic`: C++ dereferences a null fall-through op (a last op that can fall off the end); here it is
   an error, "Flow falls through the end of the function".
 * `target(addr)` follows no-op instructions as C++; its error text is as C++.
-* `cloneOp` is `funcdata_op.cc` (D14); `truncatedFlow` needs it (10 lines) so flow has the private `clone_op_raw`.
+* D14's `clone_op` clones an op of the function itself; `truncatedFlow` clones from *another* function, so flow has the private `clone_op_raw`/`clone_varnode_from`. `override_flow`, `op_destroy_raw` are D14's. `remove_unreachable_blocks` now exists but only in-lining needs it, and in-lining stays out (arena `take`/`restore` protocol, D24 jump-table clone).
 
 ## C1: emit/pretty printer, comments, string manager (`core/print/`, `core/comment.rs`, `core/string_manager.rs`)
 

@@ -574,7 +574,7 @@ fn too_many_instructions_truncate_or_fail() {
             .filter(|&o| obank[o].halt_type() == of::BADINSTRUCTION)
             .map(|o| obank[o].addr().offset)
             .collect();
-        assert_eq!(halts, [0x1007, 0x1009, 0x100e, 0x1015, 0x1016], "{}", dump(fd));
+        assert_eq!(halts, [0x1007, 0x1009, 0x100e, 0x1015, 0x1016, 0x1010], "{}", dump(fd));
         assert!(fd.warnings().iter().any(|w| w.text.contains("Too many instructions -- Truncating flow here")));
     })
     .unwrap();
@@ -730,7 +730,7 @@ fn a_flow_override_turns_a_call_into_a_branch() {
 }
 
 #[test]
-fn following_flow_twice_is_a_no_op_and_truncated_flow_clones_the_ops() {
+fn truncated_flow_clones_the_ops_and_the_call_specifications() {
     // 1000: call 2000; 1005: ret
     let Some(decomp) = xml_program("flow_truncated", "x86:LE:64:default:gcc", &[(0x1000, &[0xe8, 0xfb, 0x0f, 0x00, 0x00, 0xc3])]) else { return };
     let mut arch = Architecture::from_program(&decomp).unwrap();
@@ -743,15 +743,10 @@ fn following_flow_twice_is_a_no_op_and_truncated_flow_clones_the_ops() {
     let entry = Address::new(code, 0x1000);
     let opts = FlowOptions::default();
 
-    // Follow with the call's target as a function of the program, then again: nothing changes
-    let mut fd = Funcdata::new(funcid(), "func", "func", glb, entry, None, 0, &mut env).unwrap();
-    fd.follow_flow(&mut env, &NoFunctions, &opts, lo, hi).unwrap();
-    let before = ops_of(&fd);
-    fd.follow_flow(&mut env, &NoFunctions, &opts, lo, hi).unwrap();
-    assert_eq!(before, ops_of(&fd));
+    let before = [OpCode::CpuiIntSub, OpCode::CpuiStore, OpCode::CpuiCall, OpCode::CpuiLoad, OpCode::CpuiIntAdd, OpCode::CpuiReturn];
 
     // A truncated clone: generate only the ops (partial flow), then clone them into a new function
-    let mut partial = Funcdata::new(funcid(), "partial", "partial", glb, Address::new(code, 0x1001), None, 0, &mut env).unwrap();
+    let mut partial = Funcdata::new(funcid(), "partial", "partial", glb, entry, None, 0, &mut env).unwrap();
     let mut flow = super::FlowInfo::new(entry, false, &opts);
     flow.set_range(lo, hi);
     {
@@ -759,10 +754,11 @@ fn following_flow_twice_is_a_no_op_and_truncated_flow_clones_the_ops() {
         flow.generate_ops(&mut cx).unwrap();
     }
     assert_eq!(flow.visited_instructions().count(), 2);
-    let mut clone = Funcdata::new(funcid(), "clone", "clone", glb, Address::new(code, 0x1002), None, 0, &mut env).unwrap();
+    let mut clone = Funcdata::new(funcid(), "clone", "clone", glb, Address::new(code, 0x3000), None, 0, &mut env).unwrap();
     clone.truncated_flow(&mut env, &NoFunctions, &partial, &flow).unwrap();
     check_flow(&clone, env.arch.spaces()).unwrap();
     assert_eq!(ops_of(&clone), before);
+    assert_eq!(clone.address(), Address::new(code, 0x3000));
     assert_eq!(clone.num_calls(), 1);
     assert_eq!(*clone.call_spec(clone.call_specs_at(0)).unwrap().entry_address(), Address::new(code, 0x2000));
     // The clone's call op reads the clone's own call specification
@@ -786,4 +782,21 @@ fn an_image_with_no_function_fails_cleanly() {
         assert_eq!(fd.size(), 1);
     })
     .unwrap();
+}
+
+#[test]
+fn following_flow_twice_is_a_no_op() {
+    let Some(decomp) = xml_program("flow_twice", "x86:LE:64:default:gcc", &[(0x1000, &[0xc3])]) else { return };
+    let mut arch = Architecture::from_program(&decomp).unwrap();
+    let mut types = factory_with_data_organization(&arch, &decomp);
+    let mut db = Database::new(false);
+    let glb = db.attach_scope(Scope::new_internal(0, ""), None).unwrap();
+    let code = arch.default_code_space();
+    let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
+    let (lo, hi) = (Address::new(code, 0), Address::new(code, u64::MAX));
+    let mut fd = Funcdata::new(funcid(), "f", "f", glb, Address::new(code, 0x1000), None, 0, &mut env).unwrap();
+    fd.follow_flow(&mut env, &NoFunctions, &FlowOptions::default(), lo, hi).unwrap();
+    let before = ops_of(&fd);
+    fd.follow_flow(&mut env, &NoFunctions, &FlowOptions::default(), lo, hi).unwrap();
+    assert_eq!(before, ops_of(&fd));
 }

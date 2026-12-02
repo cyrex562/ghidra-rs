@@ -1,8 +1,7 @@
-//! The `Funcdata` methods that drive flow: `followFlow`, `truncatedFlow`, `overrideFlow`, and
+//! The `Funcdata` methods that drive flow: `followFlow`, `truncatedFlow`, and
 //! `PcodeEmitFd::dump`, which turns raw p-code into ops.
 
 use crate::decompiler::core::address::Address;
-use crate::decompiler::core::database::FlowOverride;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::fspec::{CalleeInfo, FuncCallSpecs};
 use crate::decompiler::core::funcdata::{func_flags, FuncEnv, FuncEnvMut, Funcdata};
@@ -164,7 +163,7 @@ impl Funcdata {
     }
 
     /// Clone an op of another function into this one with the same sequence number
-    /// (`cloneOp`, which D14 ports for general use): the op-code, the instruction and block start
+    /// (`cloneOp` of a function's own op is D14's `clone_op`; flow clones from another function): the op-code, the instruction and block start
     /// marks, the output and the inputs, whose varnodes are cloned with only the properties
     /// that carry between copies of a function.
     fn clone_op_raw(&mut self, env: &mut FuncEnvMut<'_, '_>, src: &Funcdata, op: OpId) -> CoreResult<OpId> {
@@ -203,74 +202,5 @@ impl Funcdata {
             | vf::MAPPED;
         self.graph.ir.vbank[newvn].set_flags(flags & keep);
         newvn
-    }
-
-    /// Override the control-flow p-code of the instruction at `addr` (`overrideFlow`): its
-    /// primary branch, call or return is replaced by one of the kind the override asks for.
-    ///
-    /// # Errors
-    /// The instruction has no op the override can change, or the change is not supported.
-    pub fn override_flow(&mut self, env: &mut FuncEnvMut<'_, '_>, addr: Address, tp: FlowOverride) -> CoreResult<()> {
-        let ops: Vec<OpId> = self.graph.ir.obank.iter_addr(addr).collect();
-        let op = match tp {
-            FlowOverride::Branch => self.find_primary_branch(&ops, false, true, true),
-            FlowOverride::Call => self.find_primary_branch(&ops, true, false, true),
-            FlowOverride::CallReturn => self.find_primary_branch(&ops, true, true, true),
-            FlowOverride::Return => self.find_primary_branch(&ops, true, true, false),
-            FlowOverride::None => None,
-        };
-        let Some(op) = op.filter(|&o| self.graph.ir.obank[o].is_dead()) else {
-            return Err(CoreError::low("Could not apply flowoverride"));
-        };
-        let opc = self.graph.ir.obank[op].code();
-        match tp {
-            FlowOverride::Branch => match opc {
-                OpCode::CpuiCall => self.op_set_opcode(op, OpCode::CpuiBranch),
-                OpCode::CpuiCallind | OpCode::CpuiReturn => self.op_set_opcode(op, OpCode::CpuiBranchind),
-                _ => {}
-            },
-            FlowOverride::Call | FlowOverride::CallReturn => {
-                match opc {
-                    OpCode::CpuiBranch => self.op_set_opcode(op, OpCode::CpuiCall),
-                    OpCode::CpuiBranchind | OpCode::CpuiReturn => self.op_set_opcode(op, OpCode::CpuiCallind),
-                    OpCode::CpuiCbranch => {
-                        return Err(CoreError::low("Do not currently support CBRANCH overrides"));
-                    }
-                    _ => {}
-                }
-                if tp == FlowOverride::CallReturn {
-                    // Insert a new return op after call
-                    let new_return = self.new_op(1, addr);
-                    self.op_set_opcode(new_return, OpCode::CpuiReturn);
-                    let zero = self.new_constant(env, 1, 0)?;
-                    self.op_set_input(env, new_return, zero, 0)?;
-                    self.op_dead_insert_after(new_return, op)?;
-                }
-            }
-            FlowOverride::Return => match opc {
-                OpCode::CpuiBranch | OpCode::CpuiCbranch | OpCode::CpuiCall => {
-                    return Err(CoreError::low("Do not currently support complex overrides"));
-                }
-                OpCode::CpuiBranchind | OpCode::CpuiCallind => self.op_set_opcode(op, OpCode::CpuiReturn),
-                _ => {}
-            },
-            FlowOverride::None => {}
-        }
-        Ok(())
-    }
-
-    /// Find the primary branch operation among the ops of one instruction (`findPrimaryBranch`):
-    /// the first op that is a branch (not an internal one), call or return, as asked for.
-    fn find_primary_branch(&self, ops: &[OpId], findbranch: bool, findcall: bool, findreturn: bool) -> Option<OpId> {
-        let ir = &self.graph.ir;
-        ops.iter().copied().find(|&op| match ir.obank[op].code() {
-            OpCode::CpuiBranch | OpCode::CpuiCbranch => {
-                findbranch && ir.obank[op].input(0).is_some_and(|vn| !ir.vbank[vn].is_constant()) // Not an internal branch
-            }
-            OpCode::CpuiBranchind => findbranch,
-            OpCode::CpuiCall | OpCode::CpuiCallind => findcall,
-            OpCode::CpuiReturn => findreturn,
-            _ => false,
-        })
     }
 }

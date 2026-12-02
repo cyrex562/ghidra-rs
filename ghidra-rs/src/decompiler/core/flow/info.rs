@@ -361,7 +361,7 @@ impl FlowInfo {
             doomed.push(op);
         }
         for op in doomed {
-            cx.fd.graph.ir.op_destroy_raw(op)?;
+            cx.fd.op_destroy_raw(op)?;
         }
         Ok(())
     }

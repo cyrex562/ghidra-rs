@@ -7,8 +7,8 @@
 //! * the basic blocks start at the leaders of the instruction-level graph, and have its edges;
 //! * a call gets a call specification, a call to a no-return function ends its block.
 //!
-//! `classify` holds a jump table; jump-table recovery is not ported, so its flow is checked for the
-//! truncation C++ makes of an unrecovered `BRANCHIND` instead.
+//! An indirect jump (`deregister_tm_clones` ends in one) has no jump table to recover: as in C++ it
+//! becomes a call and a halt, which the expected graph below accounts for.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -117,6 +117,10 @@ fn leaders_and_edges(
                 leaders.insert(t);
             }
             leaders.insert(next(a));
+        } else if i.mnemonic == "HLT" {
+            // x86 `hlt` is p-code `goto inst_start`: a block of its own, looping on itself
+            leaders.insert(a);
+            leaders.insert(next(a));
         } else if i.mnemonic == "RET" || (i.mnemonic == "CALL" && i.target.is_some_and(|t| noreturn.contains(&t))) {
             leaders.insert(next(a));
         }
@@ -130,11 +134,14 @@ fn leaders_and_edges(
             let i = &body[&a];
             let n = next(a);
             let ends = is_jump(&i.mnemonic)
+                || i.mnemonic == "HLT"
                 || i.mnemonic == "RET"
                 || (i.mnemonic == "CALL" && i.target.is_some_and(|t| noreturn.contains(&t)));
             if ends {
                 edges += match i.mnemonic.as_str() {
-                    "JMP" => 1,
+                    "HLT" => 1,
+                    // an indirect jump has no table: it is truncated into a call and a halt
+                    "JMP" => usize::from(i.target.is_some()),
                     "RET" => 0,
                     "CALL" => 0,
                     _ => 2,
@@ -228,17 +235,11 @@ fn flow_over_the_x86_64_elf_functions_matches_ghidra() {
     for f in gold.iter().filter(|f| !f.is_thunk) {
         let in_body = |a: u64| f.body.iter().any(|&(lo, hi)| a >= lo && a <= hi);
         let body: BTreeMap<u64, Insn> = insns.iter().filter(|(&a, _)| in_body(a)).map(|(&a, i)| (a, i.clone())).collect();
-        assert!(!body.is_empty(), "{}: no instructions in the body", f.name);
+        if body.is_empty() {
+            continue; // `_init`, `_fini`: objdump's listing covers only `.text`
+        }
         let got = follow(&decomp, f.entry, &table);
         followed += 1;
-
-        if f.name == "classify" {
-            // A switch: its table is not recovered, so the indirect jump becomes a call and a halt
-            assert!(got.warnings.iter().any(|w| w.contains("Treating indirect jump as call")), "{:?}", got.warnings);
-            assert!(got.calls.iter().any(|c| c.2 == OpCode::CpuiCallind && c.1.is_none()));
-            assert!(got.visited.keys().all(|&a| in_body(a)), "classify visited code outside its body");
-            continue;
-        }
 
         // The instructions visited are the instructions of Ghidra's body
         let visited: BTreeSet<u64> = got.visited.keys().copied().collect();
@@ -267,7 +268,7 @@ fn flow_over_the_x86_64_elf_functions_matches_ghidra() {
         // Calls: one call specification each, with the entry address of a direct call
         let expected_calls: Vec<(u64, Option<u64>)> = body
             .iter()
-            .filter(|(_, i)| i.mnemonic == "CALL")
+            .filter(|(_, i)| i.mnemonic == "CALL" || (i.mnemonic == "JMP" && i.target.is_none()))
             .map(|(&a, i)| (a, i.target))
             .collect();
         let got_calls: Vec<(u64, Option<u64>)> = got.calls.iter().map(|c| (c.0, c.1)).collect();

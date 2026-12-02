@@ -67,7 +67,7 @@ impl FlowInfo {
 
         self.update_target(cx, op, firstop); // Replace -op- with -firstop- in the target map
         // Get rid of the original call
-        cx.fd.graph.ir.op_destroy_raw(op)
+        cx.fd.op_destroy_raw(op)
     }
 
     /// Perform the injection of an injected user-defined op (`injectUserOp`): the op is a
