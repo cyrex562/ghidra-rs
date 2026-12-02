@@ -504,6 +504,23 @@ impl PcodeOpBank {
         self.optree.values().copied()
     }
 
+    /// The first op in sequence-number order (`beginAll`), or `None` for an empty bank.
+    pub fn first_all(&self) -> Option<OpId> {
+        self.optree.values().next().copied()
+    }
+
+    /// The op that follows `op` in sequence-number order (`++iter` on the `optree` iterator).
+    ///
+    /// Unlike a live iterator this survives `op` having been destroyed in the meantime: a retired
+    /// op keeps its sequence number in the arena, so the walk resumes at the first remaining op
+    /// after it. An action that visits ops while rules insert and delete them uses this as its
+    /// cursor step.
+    pub fn next_all(&self, op: OpId) -> Option<OpId> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let seq = self.ops[op].seq_num();
+        self.optree.range((Excluded(seq), Unbounded)).next().map(|(_, id)| *id)
+    }
+
     /// All ops at one address (`begin(addr)`..`end(addr)`), by creation time.
     pub fn iter_addr(&self, addr: Address) -> impl DoubleEndedIterator<Item = OpId> + '_ {
         self.optree
