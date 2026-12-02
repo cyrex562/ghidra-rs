@@ -686,7 +686,7 @@ impl Funcdata {
         }
         let cat = env.db.symbol(sym).category();
         if cat == category::UNION_FACET {
-            return self.apply_union_facet(env, entry);
+            return self.op_context(env).apply_union_facet(entry);
         }
         let mut dhash = DynamicHash::new();
         let e = env.db.entry(entry);
@@ -720,7 +720,7 @@ impl Funcdata {
     pub fn attempt_dynamic_mapping_late(&mut self, env: &mut FuncEnvMut<'_, '_>, entry: EntryId) -> CoreResult<bool> {
         let sym = env.db.entry(entry).symbol();
         if env.db.symbol(sym).category() == category::UNION_FACET {
-            return self.apply_union_facet(env, entry);
+            return self.op_context(env).apply_union_facet(entry);
         }
         let mut dhash = DynamicHash::new();
         let e = env.db.entry(entry);

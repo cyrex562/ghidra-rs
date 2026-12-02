@@ -1632,8 +1632,7 @@ with the inputs they take (`LocalLayout`, `RestructureInput`).
 architecture and database, not to `Funcdata`. So the implementer is the bundle `FuncOpContext { fd: &mut Funcdata, env:
 &mut FuncEnvMut }` (`Funcdata::op_context(&mut env)`), which is what a C++ `PcodeOp *` implicitly reaches. The union
 queries read `Funcdata::union_map`; `call_param`/`call_output_type` read the call specs and the prototype (D10);
-`return_output_type` the prototype; `parent_out_headers` the block graph. `userop_*` and `cpool_record` answer "none" until
-D15 gives the architecture a user-op table and constant pool: that is the C++ answer for an index that names nothing.
+`return_output_type` the prototype; `parent_out_headers` the block graph. `cpool_record` answers "none" until the architecture has a constant pool; `userop_*` read D15a's user-op table.
 
 ### Op and block primitives that this file calls (task D14 owns the rest of `funcdata_op.cc`)
 `ops.rs` has the minimum these ports need, as thin wrappers that add what the arena-level `IrGraph` primitives (D6a) cannot
@@ -1662,8 +1661,12 @@ funcdata code uses those wrappers whenever the varnode may already have a high v
 * `Override`'s `<protooverride>` (left by D12) is supported now: `Override` holds `protoover: BTreeMap<Address, FuncProto>`.
 * `LanedRegister`: `Architecture` has no `<register_data>` yet, so the records are a `Funcdata` input
   (`set_laned_registers`, kept sorted by whole size as `lanerecords` is); `minLanedSize` follows from them.
-* `ResolvedUnion` keeps `TypeId`s; `ResolveEdge` is `(type id of the parent union, op time or address offset, slot
-  encoding)` in a `BTreeMap`, the order `operator<` defines. The type id C++ reads with `getId()` is the `TypeId` index here.
+* Union resolution is DY's: `Funcdata` owns a `UnionResolutionCache` (`clear` empties it) and `FuncOpContext` implements
+  `UnionContext` (float formats from the architecture, `call_proto`/`function_proto` as `ProtoFacts`, high-aware
+  `set_varnode_type`) and `BitFieldContext` (`high_symbol`). `type_read_facing` forwards to `read_facing`;
+  `union_find_truncation`/`union_resolve_truncation` call DY's `find_truncation`/`resolve_truncation` (so fields are scored)
+  and map the field index to its type. `applyUnionFacet` is `FuncOpContext::apply_union_facet` (`union_map.rs`).
+  `TraverseNode` is DY's (`ir::expression`). The `userop_*` queries go to D15a's `UserOpManage` through a `UserOpSite`.
 
 ### Left for D14+ (each with the missing dependency)
 * `startProcessing`, `followFlow`, `truncatedFlow`, `inlineFlow`, `overrideFlow`, `doLiveInject`: flow (`FlowInfo`) and the
@@ -1699,9 +1702,6 @@ against real call sites, `syncVarnodesWithSymbols` on stack frames from a real f
 * `linkSymbolReference`: `TypeSpacebase::getMap` finds the scope of the function that owns the frame address through the
   function arena. `Funcdata` has only its own scope, so a spacebase frame that belongs to *another* function resolves in the
   global scope.
-* `TypeOpContext::union_resolve_truncation` does not score fields when no resolution is cached (`ScoreUnionFields`, D19):
-  the truncation is unresolved. `find_resolve` likewise returns the data-type's default (field 0 of a structure, the
-  element of an array, `this` for a union) where C++ would score.
 * `ancestor_op_use` / `only_op_use` / `AncestorRealistic` keep their marks in local sets instead of the varnode `mark` bit,
   and `AncestorRealistic::execute` takes the `FuncGraph` rather than a `Funcdata` so the caller can lend the trial
   from the call spec it lives in. `check_call_double_use` can fail (a call with no specification) where C++ dereferences

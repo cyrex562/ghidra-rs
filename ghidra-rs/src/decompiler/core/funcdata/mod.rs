@@ -23,7 +23,7 @@
 //! | `analysis` | `funcdata_varnode.cc`, `funcdata.hh` | nz-mask, indirect-only, read-only, [`AncestorRealistic`], [`TraverseNode`] |
 //! | `spacebase` | `funcdata.cc` | spacebase registers and constants |
 //! | `proto_glue` | `funcdata.cc`, `varmap.cc`, `override.cc` | extrapop, the input trial loop, recommendations, overrides |
-//! | `union_map` | `funcdata.cc`, `unionresolve.cc` | [`ResolvedUnion`], [`ResolveEdge`] and the cache methods |
+//! | `union_map` | `funcdata.cc` | `applyUnionFacet` (the cache itself is DY's `UnionResolutionCache`) |
 //! | `ops` | `funcdata_op.cc` | the op primitives these files call |
 //! | `print` | `funcdata.cc` | `printRaw`, `printVarnodeTree`, `printLocalRange` |
 //! | `codec` | `funcdata.cc` | `encode`/`decode` of the function |
@@ -55,13 +55,12 @@ use crate::decompiler::core::fspec::{
     call_spec_from_fspec_offset, CallSpecId, FuncCallSpecs, FuncProto, ParamActive, ProtoEnv, ProtoEnvMut,
 };
 use crate::decompiler::core::ir::high_variable::HighBank;
-use crate::decompiler::core::ir::{BlockId, BlockKind, FuncGraph, OpId, VarnodeId};
+use crate::decompiler::core::ir::{BlockId, BlockKind, FuncGraph, OpId, UnionResolutionCache, VarnodeId};
 use crate::decompiler::core::space::{SpaceId, SpaceType};
 use crate::decompiler::core::space_manager::AddrSpaceManager;
 
-pub use analysis::{AncestorRealistic, TraverseNode};
+pub use analysis::AncestorRealistic;
 pub use type_context::FuncOpContext;
-pub use union_map::{ResolveEdge, ResolvedUnion};
 
 /// What a [`Funcdata`] method reads of the architecture, symbol table and data-types.
 pub type FuncEnv<'e, 'a> = ProtoEnv<'e, 'a>;
@@ -175,7 +174,7 @@ pub struct Funcdata {
     localoverride: Override,
     laned_registers: Vec<LanedRegister>,
     laned_map: BTreeMap<VarnodeData, LanedRegister>,
-    union_map: BTreeMap<ResolveEdge, ResolvedUnion>,
+    union_cache: UnionResolutionCache,
     warnings: Vec<FuncWarning>,
 }
 
@@ -233,7 +232,7 @@ impl Funcdata {
             localoverride: Override::new(),
             laned_registers: Vec::new(),
             laned_map: BTreeMap::new(),
-            union_map: BTreeMap::new(),
+            union_cache: UnionResolutionCache::new(),
             warnings: Vec::new(),
         };
         if !nm.is_empty() {
@@ -540,7 +539,7 @@ impl Funcdata {
         self.reset_local_window(env)?;
         self.clear_active_output();
         self.funcp.clear_unlocked_output(env)?; // Inputs are cleared by localmap
-        self.union_map.clear();
+        self.union_cache.clear();
         self.laned_map.clear();
         self.clear_call_specs();
         // clearBlocks, obank.clear, vbank.clear and the destruction of the high variables

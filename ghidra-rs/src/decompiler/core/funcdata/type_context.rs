@@ -1,6 +1,12 @@
 //! The [`TypeOpContext`] of a function: what op-code information reads of the function it works on.
 
 use crate::decompiler::core::error::CoreResult;
+use crate::decompiler::core::float_format::FloatFormat;
+use crate::decompiler::core::ir::{
+    find_resolve, find_truncation, resolve_truncation, BitFieldContext, HighSymbol, ProtoFacts, UnionContext,
+    UnionResolutionCache,
+};
+use crate::decompiler::core::userop::{SiteOutput, UserOpEnv, UserOpSite};
 use crate::decompiler::core::ir::{OpId, PcodeOpBank, VarnodeBank, VarnodeId};
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
@@ -27,16 +33,93 @@ impl Funcdata {
 }
 
 impl FuncOpContext<'_, '_, '_> {
-    /// The data-type of the high-level variable of `vn`, resolved at the edge (`op`, `slot`) if it
-    /// needs resolution.
-    fn resolved(&self, ty: TypeId, op: Option<OpId>, slot: i32) -> TypeId {
+    /// `ty` resolved at the edge (`op`, `slot`) if it needs resolution.
+    fn resolved(&self, ty: TypeId, op: Option<OpId>, slot: i32) -> CoreResult<TypeId> {
         if !self.env.types.get(ty).needs_resolution() {
-            return ty;
+            return Ok(ty);
         }
         match op {
-            Some(op) => self.fd.find_resolve(self.env.types, ty, op, slot),
-            None => ty,
+            Some(op) => find_resolve(self, ty, op, slot),
+            None => Ok(ty),
         }
+    }
+
+    /// The data-type of field `index` of the union (or structure) `ty`.
+    fn union_field_type(&self, ty: TypeId, index: usize) -> Option<TypeId> {
+        let dt = self.env.types.get(ty);
+        dt.as_union().map(|u| &u.fields).or_else(|| dt.as_struct().map(|s| &s.fields)).and_then(|f| f.get(index)).map(|f| f.ty)
+    }
+
+    /// The `CALLOTHER` facts a user-op description reads, and its user-op id.
+    fn userop_site(&self, op: OpId) -> Option<(u32, UserOpSite)> {
+        let (vbank, obank) = (&self.fd.graph.ir.vbank, &self.fd.graph.ir.obank);
+        let o = &obank[op];
+        if o.code() != crate::decompiler::opcodes::op_code::OpCode::CpuiCallother {
+            return None;
+        }
+        let slot = |i: usize| o.inputs().get(i).copied().flatten();
+        let id = vbank[slot(0)?].offset() as u32;
+        let site = UserOpSite {
+            op_addr: o.addr(),
+            num_input: o.num_input(),
+            output: o.output().map(|v| SiteOutput { size: vbank[v].size() as u32, ty: vbank[v].ty() }),
+            input1_addr: slot(1).map(|v| vbank[v].addr()),
+            input2_size: slot(2).map(|v| vbank[v].size() as u32),
+            special_propagation: o.does_special_propagation(),
+        };
+        Some((id, site))
+    }
+
+    fn proto_facts(&self, proto: &crate::decompiler::core::fspec::FuncProto) -> ProtoFacts {
+        let view = self.env.view();
+        let pe = view.params();
+        ProtoFacts {
+            input_locked: proto.is_input_locked(&view),
+            output_locked: proto.is_output_locked(&view),
+            param_types: (0..proto.num_params(self.env.db))
+                .filter_map(|i| proto.param(i, &view).map(|p| p.ty(pe)))
+                .collect(),
+            output_type: proto.output_type(),
+        }
+    }
+}
+
+impl UnionContext for FuncOpContext<'_, '_, '_> {
+    fn float_format(&self, size: i32) -> Option<&FloatFormat> {
+        self.env.arch.float_formats().get(size)
+    }
+
+    fn union_cache(&self) -> &UnionResolutionCache {
+        &self.fd.union_cache
+    }
+
+    fn union_cache_mut(&mut self) -> &mut UnionResolutionCache {
+        &mut self.fd.union_cache
+    }
+
+    fn call_proto(&self, op: OpId) -> Option<ProtoFacts> {
+        let fc = self.fd.get_call_specs(op, self.env.arch.spaces())?;
+        Some(self.proto_facts(self.fd.calls[fc].proto()))
+    }
+
+    fn function_proto(&self) -> ProtoFacts {
+        self.proto_facts(&self.fd.funcp)
+    }
+
+    fn set_varnode_type(&mut self, vn: VarnodeId, ty: TypeId) -> bool {
+        self.fd.highs.set_varnode_type(&mut self.fd.graph.ir.vbank, vn, ty)
+    }
+}
+
+impl BitFieldContext for FuncOpContext<'_, '_, '_> {
+    fn high_symbol(&mut self, vn: VarnodeId) -> CoreResult<Option<HighSymbol>> {
+        let h = self.fd.require_high(vn)?;
+        let Some(symbol) = self.fd.high_symbol(&self.env.view(), h)? else { return Ok(None) };
+        Ok(Some(HighSymbol {
+            symbol,
+            ty: self.env.db.symbol(symbol).type_id(),
+            offset: self.fd.highs[h].symbol_offset(),
+        }))
     }
 }
 
@@ -74,9 +157,7 @@ impl TypeOpContext for FuncOpContext<'_, '_, '_> {
     }
 
     fn type_read_facing(&mut self, vn: VarnodeId, op: OpId) -> CoreResult<TypeId> {
-        let ty = self.fd.graph.ir.vbank[vn].ty();
-        let slot = self.fd.graph.ir.obank[op].get_slot(vn).map_or(-1, |s| s as i32);
-        Ok(self.resolved(ty, Some(op), slot))
+        self.read_facing(vn, op)
     }
 
     fn high_type(&mut self, vn: VarnodeId) -> CoreResult<TypeId> {
@@ -87,13 +168,13 @@ impl TypeOpContext for FuncOpContext<'_, '_, '_> {
     fn high_type_read_facing(&mut self, vn: VarnodeId, op: OpId) -> CoreResult<TypeId> {
         let ty = self.high_type(vn)?;
         let slot = self.fd.graph.ir.obank[op].get_slot(vn).map_or(-1, |s| s as i32);
-        Ok(self.resolved(ty, Some(op), slot))
+        self.resolved(ty, Some(op), slot)
     }
 
     fn high_type_def_facing(&mut self, vn: VarnodeId) -> CoreResult<TypeId> {
         let ty = self.high_type(vn)?;
         let def = self.fd.graph.ir.vbank[vn].def();
-        Ok(self.resolved(ty, def, -1))
+        self.resolved(ty, def, -1)
     }
 
     fn union_find_truncation(
@@ -104,19 +185,8 @@ impl TypeOpContext for FuncOpContext<'_, '_, '_> {
         op: OpId,
         slot: i32,
     ) -> CoreResult<Option<(TypeId, i64)>> {
-        let types = &*self.env.types;
-        let Some(res) = self.fd.union_field(types, union_ty, op, slot) else { return Ok(None) };
-        if res.field_num() < 0 {
-            return Ok(None);
-        }
-        let Some(field) = types.get(union_ty).as_union().and_then(|u| u.fields.get(res.field_num() as usize)) else {
-            return Ok(None);
-        };
-        let newoff = off - i64::from(field.offset);
-        if newoff + i64::from(sz) > i64::from(types.get(field.ty).size()) {
-            return Ok(None); // Truncation spans more than one field
-        }
-        Ok(Some((field.ty, newoff)))
+        let found = find_truncation(&*self, union_ty, off, sz, op, slot)?;
+        Ok(found.and_then(|(i, newoff)| self.union_field_type(union_ty, i).map(|t| (t, newoff))))
     }
 
     fn union_resolve_truncation(
@@ -126,25 +196,8 @@ impl TypeOpContext for FuncOpContext<'_, '_, '_> {
         op: OpId,
         slot: i32,
     ) -> CoreResult<Option<(TypeId, i64)>> {
-        let types = &*self.env.types;
-        let mut res = self.fd.union_resolution(types, union_ty, op, slot).copied();
-        if res.is_none() {
-            let addr = self.fd.graph.ir.obank[op].addr();
-            if let Some(r) = self.fd.address_based_union_field(types, union_ty, &addr, slot).copied() {
-                self.fd.set_union_field(types, union_ty, op, slot, &r);
-                res = Some(r);
-            }
-        }
-        // With no recorded resolution C++ scores the fields (`ScoreUnionFields`, task D19), which
-        // is not ported; the truncation is then unresolved.
-        let Some(res) = res else { return Ok(None) };
-        if res.field_num() < 0 {
-            return Ok(None);
-        }
-        let Some(field) = types.get(union_ty).as_union().and_then(|u| u.fields.get(res.field_num() as usize)) else {
-            return Ok(None);
-        };
-        Ok(Some((field.ty, off - i64::from(field.offset))))
+        let found = resolve_truncation(self, union_ty, off, op, slot)?;
+        Ok(found.and_then(|(i, newoff)| self.union_field_type(union_ty, i).map(|t| (t, newoff))))
     }
 
     fn call_param(&self, op: OpId, index: usize) -> Option<CallParam> {
@@ -170,16 +223,21 @@ impl TypeOpContext for FuncOpContext<'_, '_, '_> {
         self.fd.funcp.output_type()
     }
 
-    fn userop_input_local(&mut self, _op: OpId, _slot: usize) -> CoreResult<Option<TypeId>> {
-        Ok(None)
+    fn userop_input_local(&mut self, op: OpId, slot: usize) -> CoreResult<Option<TypeId>> {
+        let Some((id, site)) = self.userop_site(op) else { return Ok(None) };
+        let Some(uop) = self.env.arch.userops().op(id) else { return Ok(None) };
+        uop.input_local(&site, slot, &mut UserOpEnv { db: &*self.env.db, types: &mut *self.env.types })
     }
 
-    fn userop_output_local(&mut self, _op: OpId) -> CoreResult<Option<TypeId>> {
-        Ok(None)
+    fn userop_output_local(&mut self, op: OpId) -> CoreResult<Option<TypeId>> {
+        let Some((id, site)) = self.userop_site(op) else { return Ok(None) };
+        let Some(uop) = self.env.arch.userops().op(id) else { return Ok(None) };
+        uop.output_local(&site, &mut UserOpEnv { db: &*self.env.db, types: &mut *self.env.types })
     }
 
-    fn userop_operator_name(&self, _op: OpId) -> Option<String> {
-        None
+    fn userop_operator_name(&self, op: OpId) -> Option<String> {
+        let (id, site) = self.userop_site(op)?;
+        Some(self.env.arch.userops().op(id)?.operator_name(&site))
     }
 
     fn cpool_record(&self, _refs: &[u64]) -> Option<CPoolInfo> {

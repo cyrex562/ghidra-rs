@@ -20,7 +20,7 @@ use crate::decompiler::core::fspec::{
 };
 use crate::decompiler::core::global_context::TrackedSet;
 use crate::decompiler::core::ir::varnode_flags as vf;
-use crate::decompiler::core::ir::{BlockId, OpId, VarnodeId};
+use crate::decompiler::core::ir::{BlockId, OpId, ResolvedUnion, TraverseNode, UnionContext, VarnodeId};
 use crate::decompiler::core::load_image::DataUnavailError;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::space_manager::RegisterLookup;
@@ -815,33 +815,40 @@ fn union_resolutions_are_cached_per_edge() {
     let (i1, i2) = (f.input("r1"), f.input("r2"));
     let (op, _out) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
     let (int4, int2) = (f.w.t("int4"), f.w.t("int2"));
-    let types = &f.w.types;
-    assert!(f.fd.union_field(types, int4, op, 0).is_none());
-    let res = ResolvedUnion::to_self(types, int4);
-    assert_eq!((res.data_type(), res.field_num(), res.is_locked()), (int4, -1, false));
-    assert!(f.fd.set_union_field(types, int4, op, 0, &res));
-    assert_eq!(f.fd.union_field(types, int4, op, 0).unwrap().data_type(), int4);
-    assert!(f.fd.union_field(types, int4, op, 1).is_none(), "another slot is another edge");
+    let addr = f.code(0x1000);
+    let mut env = f.w.env();
+    let mut cx = f.fd.op_context(&mut env);
+    assert!(cx.get_union_field(int4, op, 0).is_none());
+    let res = ResolvedUnion::new(cx.types(), int4);
+    assert_eq!((res.datatype(), res.field_num(), res.is_locked()), (int4, -1, false));
+    assert!(cx.set_union_field(int4, op, 0, res));
+    assert_eq!(cx.get_union_field(int4, op, 0).unwrap().datatype(), int4);
+    assert!(cx.get_union_field(int4, op, 1).is_none(), "another slot is another edge");
     // a resolution of the wrong size is not a field of this type, but is still a resolution
-    assert!(f.fd.update_union_field(types, int4, op, 0, int2));
-    assert!(f.fd.union_field(types, int4, op, 0).is_none());
-    assert_eq!(f.fd.union_resolution(types, int4, op, 0).unwrap().data_type(), int2);
-    assert!(!f.fd.update_union_field(types, int4, op, 1, int2));
-    // locks protect the field number
-    let mut locked = ResolvedUnion::to_self(types, int4);
-    locked.set_lock(true);
-    assert!(f.fd.set_union_field(types, int4, op, 1, &locked));
+    assert!(cx.update_union_field(int4, op, 0, int2));
+    assert!(cx.get_union_field(int4, op, 0).is_none());
+    assert_eq!(cx.get_union_resolution(int4, op, 0).unwrap().datatype(), int2);
+    assert!(!cx.update_union_field(int4, op, 1, int2));
     // a lock protects the field number, not the resolved data-type
+    let mut locked = ResolvedUnion::new(cx.types(), int4);
+    locked.set_lock(true);
+    assert!(cx.set_union_field(int4, op, 1, locked));
     let mut changed = locked;
     assert!(changed.update(&ResolvedUnion::with_resolve(&locked, int2)));
-    assert_eq!(changed.data_type(), int2);
+    assert_eq!(changed.datatype(), int2);
     assert!(!changed.update(&ResolvedUnion::with_resolve(&locked, int2)), "no change the second time");
     // the address based form
-    let addr = f.code(0x1000);
-    assert!(f.fd.address_based_union_field(types, int4, &addr, 0).is_none());
-    assert!(f.fd.set_address_based_union_field(types, int4, &addr, 0, &locked));
-    assert!(!f.fd.set_address_based_union_field(types, int4, &addr, 0, &res), "a locked one stays");
-    assert!(f.fd.address_based_union_field(types, int4, &addr, 3).is_some(), "the slot is not part of the key");
+    assert!(cx.get_address_based_union_field(int4, &addr).is_none());
+    assert!(cx.set_address_based_union_field(int4, &addr, locked));
+    assert!(!cx.set_address_based_union_field(int4, &addr, res), "a locked one stays");
+    assert!(cx.get_address_based_union_field(int4, &addr).is_some());
+    // the cache is the function's, and clear empties it
+    assert!(!cx.union_cache().is_empty());
+    drop(cx);
+    f.fd.clear(&mut f.w.env()).unwrap();
+    let mut env = f.w.env();
+    let cx = f.fd.op_context(&mut env);
+    assert!(cx.union_cache().is_empty());
 }
 
 #[test]
@@ -858,17 +865,19 @@ fn a_multiequal_slot_sets_the_slots_that_read_the_same_varnode() {
     f.fd.op_set_input(&mut f.w.env(), multi, i1, 2).unwrap();
     f.fd.op_insert_begin(multi, bl).unwrap();
     let int4 = f.w.t("int4");
-    let res = ResolvedUnion::to_self(&f.w.types, int4);
-    f.fd.set_union_field(&f.w.types, int4, multi, 0, &res);
-    assert!(f.fd.union_resolution(&f.w.types, int4, multi, 2).is_some(), "slot 2 reads the same varnode");
-    assert!(f.fd.union_resolution(&f.w.types, int4, multi, 1).is_none());
-    // inheriting an edge copies it, and a write-facing slot of a marker is slot 0
     let at2 = f.code(0x1004);
     let other = f.fd.new_op(1, at2);
     f.fd.op_set_opcode(other, OpCode::CpuiCopy);
-    assert_eq!(f.fd.inherit_union_field(&f.w.types, int4, other, 0, multi, 0), -1 + 0);
-    assert_eq!(f.fd.inherit_union_field(&f.w.types, int4, other, 0, multi, 1), -1);
-    assert!(f.fd.union_resolution(&f.w.types, int4, other, 0).is_some());
+    let mut env = f.w.env();
+    let mut cx = f.fd.op_context(&mut env);
+    let res = ResolvedUnion::new(cx.types(), int4);
+    cx.set_union_field(int4, multi, 0, res);
+    assert!(cx.get_union_resolution(int4, multi, 2).is_some(), "slot 2 reads the same varnode");
+    assert!(cx.get_union_resolution(int4, multi, 1).is_none());
+    // inheriting an edge copies it
+    assert_eq!(cx.inherit_union_field(int4, other, 0, multi, 1), -1);
+    assert_eq!(cx.inherit_union_field(int4, other, 0, multi, 0), res.field_num());
+    assert!(cx.get_union_resolution(int4, other, 0).is_some());
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1394,12 +1403,12 @@ fn traverse_node_prefers_the_path_with_the_indirect() {
     let toy = toy();
     let mut f = fx(&toy);
     let i1 = f.input("r1");
-    let g = &f.fd.graph;
-    assert!(TraverseNode::is_alternate_path_valid(g, i1, TraverseNode::INDIRECT));
-    assert!(!TraverseNode::is_alternate_path_valid(g, i1, TraverseNode::INDIRECTALT));
-    assert!(TraverseNode::is_alternate_path_valid(g, i1, TraverseNode::ACTIONALT));
+    let (vb, ob) = (&f.fd.graph.ir.vbank, &f.fd.graph.ir.obank);
+    assert!(TraverseNode::is_alternate_path_valid(i1, TraverseNode::INDIRECT, vb, ob));
+    assert!(!TraverseNode::is_alternate_path_valid(i1, TraverseNode::INDIRECTALT, vb, ob));
+    assert!(TraverseNode::is_alternate_path_valid(i1, TraverseNode::ACTIONALT, vb, ob));
     // no lone reader: not valid
-    assert!(!TraverseNode::is_alternate_path_valid(g, i1, 0));
+    assert!(!TraverseNode::is_alternate_path_valid(i1, 0, vb, ob));
 }
 
 // ------------------------------------------------------------------------------------------------

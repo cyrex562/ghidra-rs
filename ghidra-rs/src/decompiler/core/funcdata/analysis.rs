@@ -1,6 +1,6 @@
 //! Whole-function analyses of `funcdata_varnode.cc` that read the data-flow graph: non-zero masks,
 //! indirect-only inputs, read-only constants, and the parameter-trial walks `onlyOpUse`,
-//! `ancestorOpUse` and [`AncestorRealistic`].
+//! `ancestorOpUse` and [`AncestorRealistic`] (`TraverseNode` is DY's, `ir::expression`).
 //!
 //! C++ marks varnodes and ops with scratch bits while it walks; these walks keep the marks in
 //! local sets instead (the same result, and the graph stays shared-borrowed).
@@ -11,73 +11,13 @@ use crate::decompiler::core::address::calc_mask;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::fspec::{ParamTrial, CallSpecId};
 use crate::decompiler::core::ir::varnode_flags as vf;
-use crate::decompiler::core::ir::{DefClass, FuncGraph, GraphView, OpId, VarnodeId};
+use crate::decompiler::core::ir::{DefClass, FuncGraph, GraphView, OpId, TraverseNode, VarnodeId};
 use crate::decompiler::core::space::SpaceType;
 use crate::decompiler::core::space_manager::AddrSpaceManager;
 use crate::decompiler::core::types::Metatype;
 use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::{FuncEnv, FuncEnvMut, Funcdata};
-
-/// A varnode reached by a walk, with the flags describing the path (`TraverseNode`, `expression.hh`).
-#[derive(Clone, Copy, Debug)]
-pub struct TraverseNode {
-    /// The varnode at this point of the traversal.
-    pub vn: VarnodeId,
-    /// Flags associated with the node (the constants below).
-    pub flags: u32,
-}
-
-impl TraverseNode {
-    /// The alternate path traverses a solid action or non-incidental `COPY`.
-    pub const ACTIONALT: u32 = 1;
-    /// The main path traverses an `INDIRECT`.
-    pub const INDIRECT: u32 = 2;
-    /// The alternate path traverses an `INDIRECT`.
-    pub const INDIRECTALT: u32 = 4;
-    /// Least significant byte(s) of the original value have been truncated.
-    pub const LSB_TRUNCATED: u32 = 8;
-    /// The original value has been concatenated as the most significant portion.
-    pub const CONCAT_HIGH: u32 = 0x10;
-
-    /// A node for `vn` with path flags `flags`.
-    pub fn new(vn: VarnodeId, flags: u32) -> TraverseNode {
-        TraverseNode { vn, flags }
-    }
-
-    /// Does the alternate path, ending at a `CALL`, `CALLIND` or `RETURN` at `vn`, look more
-    /// like real parameter or return value passing than the main path
-    /// (`isAlternatePathValid`)?
-    pub fn is_alternate_path_valid(g: &FuncGraph, vn: VarnodeId, flags: u32) -> bool {
-        if flags & (Self::INDIRECT | Self::INDIRECTALT) == Self::INDIRECT {
-            // Main path traversed INDIRECT, alternate did not
-            return true;
-        }
-        if flags & (Self::INDIRECT | Self::INDIRECTALT) == Self::INDIRECTALT {
-            return false; // Alternate path traversed INDIRECT, main did not
-        }
-        if flags & Self::ACTIONALT != 0 {
-            return true; // Alternate path traversed a dedicated COPY
-        }
-        let (vbank, obank) = (&g.ir.vbank, &g.ir.obank);
-        let mut vn = vn;
-        if vbank[vn].lone_descend().is_none() {
-            return false;
-        }
-        let Some(mut op) = vbank[vn].def() else { return true };
-        while obank[op].is_incidental_copy() && obank[op].code() == OpCode::CpuiCopy {
-            // Skip any incidental COPY
-            let Some(i0) = obank[op].input(0) else { return false };
-            vn = i0;
-            if vbank[vn].lone_descend().is_none() {
-                return false;
-            }
-            let Some(d) = vbank[vn].def() else { return true };
-            op = d;
-        }
-        !obank[op].is_marker() // MULTIEQUAL or INDIRECT indicates multiple values
-    }
-}
 
 impl Funcdata {
     /// Calculate the non-zero masks of all varnodes (`calcNZMask`).
@@ -365,7 +305,7 @@ impl Funcdata {
                 if curtrial.is_active() {
                     return Ok(false);
                 }
-            } else if TraverseNode::is_alternate_path_valid(&self.graph, vn, fl) {
+            } else if TraverseNode::is_alternate_path_valid(vn, fl, &self.graph.ir.vbank, &self.graph.ir.obank) {
                 return Ok(false);
             }
             return Ok(true);
@@ -434,7 +374,7 @@ impl Funcdata {
                         } else if self.activeoutput.is_some() {
                             // Are we in the middle of analyzing returns
                             if obank[op].input(0) != Some(vn)
-                                && !TraverseNode::is_alternate_path_valid(&self.graph, vn, cur_flags)
+                                && !TraverseNode::is_alternate_path_valid(vn, cur_flags, &self.graph.ir.vbank, &self.graph.ir.obank)
                             {
                                 continue; // Don't consider this a "use"
                             }
