@@ -1254,3 +1254,114 @@ bit layout and `transtable`.
   (the Java version only clears `oplist2`), so the candidate list is always empty and the op form always ends
   with hash 0 here. `findOp` (the lookup of hashes made by Java) is unaffected. Ported literally.
 * `uniqueHash(vn, fd)` and `findVarnode` use `gatherFirstLevelVars`, which walks the op bank at one address.
+=======
+## D10: function prototypes and call specs (`core/fspec/`)
+
+The second half of `fspec.hh/.cc`: `ProtoParameter`, `ParameterBasic`, `ParameterSymbol`, `ProtoStore`,
+`ProtoStoreInternal`, `ProtoStoreSymbol`, `FuncProto`, `FuncCallSpecs` and `FspecSpace`'s printing and encoding.
+(`FspecSpace` itself is D1's `AddrSpace::fspec`.) Files: `proto_env.rs`, `proto_param.rs`, `proto_store.rs`,
+`func_proto.rs`, `call_specs.rs`, `proto_ids.rs`.
+
+### The environments: a prototype owns no pointer to its architecture
+C++ reaches the architecture through `model->getArch()` (types, spaces, models, default model) and the symbol table
+through the `Scope *` of a `ProtoStoreSymbol`. Here a `FuncProto` holds only `Option<ModelId>` and a store; every
+method that needs the rest takes an environment, built by the caller from three things it owns:
+- `ProtoEnv { arch: &Architecture, db: &Database, types: &TypeFactory }` for queries;
+- `ProtoEnvMut { arch: &mut Architecture, db: &mut Database, types: &mut TypeFactory }` for anything that can create a
+  join record, a data-type or a symbol (`assignParameterStorage`, `getBase`, `addSymbol`, decoding);
+- `ParamEnv { db, types }` and `StoreEnv { db: &mut, spaces, types: &mut }`, the slices of those that parameters and
+  stores read or change. `ProtoEnv::params()` and `ProtoEnvMut::store_env()` derive them.
+A function (`Funcdata`, D13) already has all three at hand.
+
+### `ProtoParameter` + `ParameterBasic` + `ParameterSymbol` -> `struct ParameterBasic`, `struct ParameterSymbol`, view enums
+Two implementers, closed, one backed by data in the symbol table and one self-contained: not a trait. `ParameterBasic
+{ name, addr, ty, flags }` is owned data; `ParameterSymbol { sym: SymbolId }` is a `Copy` id whose answers are read from
+the `Database`, so C++'s per-slot `ParameterSymbol` cache in `ProtoStoreSymbol` has no counterpart (`getSymbolBacked`
+only existed to keep stable pointers). What `getInput`/`getOutput` return is the view `ProtoParameter<'a>::{Basic(&),
+Symbol(ParameterSymbol)}` (`Copy`) whose accessors take a `ParamEnv`; mutation goes through `ProtoParameterMut<'a>`
+whose setters take a `StoreEnv`. `operator==` (same storage and type) is `ProtoParameter::same_storage_and_type`.
+`getSymbol` on a `Basic` is the `LowlevelError` "Parameter is not a real symbol"; `ParameterSymbol::clone` is a
+`LowlevelError` in C++ and does not exist here. A `ParameterSymbol` whose symbol has no storage entry (C++ dereferences
+a null entry) reads as the invalid address of size 0.
+
+### `ProtoStore` -> `enum ProtoStore { Internal(ProtoStoreInternal), Symbol(ProtoStoreSymbol) }`
+Two implementers, closed: an enum with `match` dispatch (the roadmap's "two implementations -> enum"). `ProtoStoreInternal
+{ voidtype, inparam: Vec<Option<ParameterBasic>>, outparam }` keeps the C++ holes (`setInput(i)` pads with null,
+`clearInput` shifts and trims). `ProtoStoreSymbol { scope: ScopeId, restricted_usepoint, outparam }` holds no
+parameters: the inputs are the `FUNCTION_PARAMETER` category of the scope and `getNumInputs`/`getInput` read it.
+`ProtoStore::clone` is `#[derive(Clone)]`. Stores encode/decode types through the data-type `EncodeContext`/
+`DecodeContext` (a `PrototypeCodec` is threaded to them, as D3a defines). `ProtoStoreSymbol::encode` writes nothing and
+its `decode` is the `LowlevelError`, as in C++.
+
+### `FuncProto` -> `struct FuncProto`
+A concrete class that `FuncCallSpecs` derives from for reuse: one struct that `FuncCallSpecs` embeds. `model:
+Option<ModelId>`, `store: Option<ProtoStore>`, `extrapop`, `flags` (module `proto_flags`, the C++ values), `effectlist`,
+`likelytrash`, `injectid`, `return_bytes_consumed`. `effectBegin/End` and `trashBegin/End` are `effects(env)` and
+`likely_trash(env)`: the prototype's own list when it has one, the model's otherwise. The injection library is D15, so
+the id <-> name mapping `encode`/`decode` use for `<inject>` is the trait `CallFixupLibrary` (caller-supplied, like
+`PrototypeCodec`; tests give it a name table); `injectid` stays an `i32`. `ProtoSummary` (the data-type layer's
+comparison snapshot of a prototype) is `FuncProto::summary(env)`. `getArch()` has no counterpart (the caller has the
+architecture). `getInjectUponEntry/Return` return the model's injection *names* (`Option<&str>`), as `ProtoModel` keeps
+them. `PrototypePieces.model` is an `Option<ModelId>`.
+
+### Data-driven forms of the Funcdata-bound updates
+`updateOutputTypes` / `updateOutputNoTypes` read only a varnode's address, size and high-level type, so they take
+`Option<OutputTrial { addr, size, ty }>` (the first element of `triallist`, or none). `updateInputTypes` /
+`updateInputNoTypes` are mostly bookkeeping on the `Funcdata` (`findDisjointCover`, `isMark`, `getHigh`): the loop over
+the trials stays in D13 and the tail (`isInputLocked` test, `clearAllInputs`, `setInput` per piece, `updateThisPointer`)
+is `update_input_from_pieces`.
+
+### `FuncCallSpecs` -> `struct FuncCallSpecs { proto: FuncProto, ... }` keyed by `CallSpecId`
+`Funcdata` (D13) owns the call specs in a `SlotMap<CallSpecId, FuncCallSpecs>`; `CallSpecId` is that slotmap key
+(`ir/ids.rs`'s convention) and its FFI form is the offset of an `fspec` space address: `fspec_offset(id)` /
+`call_spec_from_fspec_offset(offset)` (`getFspecFromConst`), mirroring `iop_offset`. The call op is an `OpId`, the callee's
+`Funcdata` an `Option<FuncId>` (D11a's id), the two `ParamActive`s are embedded. Composition with explicit
+`proto()`/`proto_mut()`, not `Deref`. The constructor takes the call target's entry address already worked out;
+`FuncCallSpecs::entry_from_call_input` is the C++ constructor's decision (a `CALL` target already in the fspec space
+means "a clone of another call spec": use that spec's entry address). `setFuncdata` takes the callee's id, address and
+display name (`CalleeInfo`) instead of a `Funcdata *`. `mutable inputConsume` is an ordinary field and
+`setInputBytesConsumed` takes `&mut self`. `countMatchingCalls` takes `&mut [&mut FuncCallSpecs]`.
+
+### `FspecSpace` printing and encoding
+`fspec_print_raw(w, spaces, call)` is `FspecSpace::printRaw` (the name, or `func_` + the entry address) and
+`fspec_encode_attributes(encoder, spaces, call, size)` the two `encodeAttributes` overloads (`space="fspec"` when the
+entry address is invalid, else the entry address's space and offset, plus the size for the sized overload). D1's
+`AddrSpaceManager::print_raw`/`encode_attributes` cannot see the arena, so they keep printing plain hex and refusing to
+encode; the owner of the arena calls these two. `FspecSpace::decode` ("Should never decode fspec space from stream") has
+no Rust counterpart: the decoder cannot produce the space.
+
+### Marshalling ids
+`model`, `custom`, `dotdotdot`, `inline`, `modellock`, `noreturn` and `destructor` attributes are numbered locally
+(`fspec/proto_ids.rs`), like the other ids the shared table lacks. `EffectRecord::encode` (missing from D8) is added.
+
+### Quirks of the C++ preserved
+- `FuncProto::copy` does not copy `returnBytesConsumed`; `copyFlowEffects` copies only `is_inline|no_return` and `injectid`.
+- `setReturnBytesConsumed(0)` is a no-op returning `false`; the value only ever shrinks.
+- `ProtoStoreSymbol::setInput` on an existing symbol with a different storage address removes the symbol and creates a new one.
+- `FuncProto::decode` resets `flags` and `injectid` but not the effect and likely-trash lists.
+- `FuncProto::setInputLock(true)` also locks the model (`modellock`); with no parameters it sets/clears `voidinputlock`.
+- `ProtoStoreInternal::decode` gives a hidden return pointer parameter the output's `typelock`.
+- `FuncProto::extrapop` is uninitialised in the C++ constructor; here it starts as `EXTRAPOP_UNKNOWN`.
+- `paramShift` always converts the store to `ProtoStoreInternal`, and (unlike `updateAllTypes`) stores a parameter at slot `j`, not `i-1`, when a hidden return pointer precedes it.
+- `setInputBytesConsumed` lets a smaller value, zero included, replace a non-zero one.
+- `FuncProto::updateAllTypes` swallows `ParamUnassignedError` by setting `error_inputparam`.
+
+### Deliberate deviations from C++
+- `FuncProto::getBiggestContainedInputParam` over locked parameters returns `res.size == 0` in C++: "found" when nothing was
+  found, with `res` unset (its one caller, `Heritage::guardCallOverlappingInput`, then reads an uninitialised
+  `VarnodeData`). The port answers `Some` exactly when a locked parameter is contained in the range.
+- `FuncProto::decode` of an element it does not know is an error; C++ never consumes it and loops forever.
+- `FuncProto::decode` of an `<internallist>` or output for a prototype without a model, and every query of a prototype
+  with no model, are errors or negative answers; C++ dereferences a null model.
+- `ProtoStoreInternal::encode` of a hole among the input parameters is an error (C++ dereferences null).
+- `ProtoStoreInternal::decode` skips a `<retparam>` child. C++ `encode` writes one, but C++ `decode` reads every child as an input
+  parameter, so its own `<internallist>` comes back with an extra input; the output is restored from `<returnsym>`.
+
+### Left for D13/D14 (need `Funcdata`, `Varnode` or `PcodeOp`)
+`FuncProto::updateInputTypes/updateInputNoTypes` (the trial loop; the tail is `update_input_from_pieces`).
+`FuncCallSpecs`: `getSpacebaseRelative`, `createPlaceholder`, `resolveSpacebaseRelative`, `abortSpacebaseRelative`,
+`buildParam`, `transferLockedInputParam`, `transferLockedOutputParam`, `transferLockedInput`, `transferLockedOutput`,
+`commitNewInputs`, `commitNewOutputs`, `lateRestriction` (needs the transfers), `deindirect`, `forceSet`, `insertPcode`,
+`collectOutputTrialVarnodes`, `finalInputCheck` (`AncestorRealistic`), `checkInputTrialUse`, `checkOutputTrialUse`,
+`buildInputFromTrials`, `buildOutputFromTrials`, `findPreexistingWhole`, `paramshiftModifyStop`. (`checkInputJoin` and
+`doInputJoin` are ported: the varnodes are only read for their sizes.)

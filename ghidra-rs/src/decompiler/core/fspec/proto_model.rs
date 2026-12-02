@@ -580,7 +580,7 @@ impl ProtoModel {
 
     /// Read the `extrapop` attribute of the open element, which is an integer or the string
     /// `unknown` (`readSignedIntegerExpectString("unknown", extrapop_unknown)`).
-    fn read_extrapop(decoder: &dyn Decoder) -> CoreResult<i32> {
+    pub(super) fn read_extrapop(decoder: &dyn Decoder) -> CoreResult<i32> {
         match decoder.read_signed_integer_with_id(ATTRIB_EXTRAPOP) {
             Ok(v) => Ok(v as i32),
             Err(first) => {

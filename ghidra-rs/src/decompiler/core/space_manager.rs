@@ -1153,8 +1153,9 @@ impl AddrSpaceManager {
     ///
     /// Processor-like spaces print zero padded hex scaled by the word size; the constant, other,
     /// fspec and iop spaces print plain hex. (C++ prints fspec and iop addresses by looking
-    /// through the stored pointer at the call spec / op; those arenas are ported with tasks D10 /
-    /// D6 and print as plain hex until then.) A join address prints as `{piece,piece,...}`; a
+    /// through the stored pointer at the call spec / op. This manager cannot see those arenas:
+    /// the owner of the call specs prints an fspec address with
+    /// [`fspec_print_raw`](super::fspec::fspec_print_raw); iop addresses print as plain hex.) A join address prints as `{piece,piece,...}`; a
     /// join offset with no record prints as `{unlinked_join:0x..}` rather than failing.
     pub fn print_raw(&self, w: &mut dyn fmt::Write, space: SpaceId, offset: u64) -> fmt::Result {
         let spc = self.space(space);
@@ -1269,7 +1270,8 @@ impl AddrSpaceManager {
     ///
     /// # Errors
     /// Encoding a fspec address fails: its offset identifies a `FuncCallSpecs` in the owning
-    /// function's arena, so the call-spec owner (task D10) encodes it.
+    /// function's arena, so the call-spec owner encodes it with
+    /// [`fspec_encode_attributes`](super::fspec::fspec_encode_attributes).
     pub fn encode_attributes(
         &self,
         encoder: &mut dyn Encoder,
