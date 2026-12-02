@@ -57,7 +57,7 @@ fn generic(e: &mut Enc, regs: &[&'static str]) {
     }
 }
 
-fn spec(e: &mut Enc) {
+pub(crate) fn spec(e: &mut Enc) {
     e.open_element(ELEM_DEFAULT_PROTO).unwrap();
     model(e, "__model1", |e| generic(e, &["r12", "r11", "r10", "r9", "r8"]), true);
     e.close_element(ELEM_DEFAULT_PROTO).unwrap();

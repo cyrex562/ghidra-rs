@@ -24,13 +24,23 @@
 //! | `spacebase` | `funcdata.cc` | spacebase registers and constants |
 //! | `proto_glue` | `funcdata.cc`, `varmap.cc`, `override.cc` | extrapop, the input trial loop, recommendations, overrides |
 //! | `union_map` | `funcdata.cc` | `applyUnionFacet` (the cache itself is DY's `UnionResolutionCache`) |
-//! | `ops` | `funcdata_op.cc` | the op primitives these files call |
+//! | `ops` | `funcdata_op.cc` | the op primitives D13's files call |
+//! | `op_edit` | `funcdata_op.cc` | the rest of the op primitives, stack references, `INDIRECT` creation, flow overrides, op-bank views |
+//! | `op_rewrite` | `funcdata_op.cc` | `replaceLessequal`, in-place flips, `buildCopyTemp`, CSE, `moveRespectingCover` |
+//! | `blocks` | `funcdata_block.cc` | block and branch removal, node split/join, splice, `structureReset`, `forceGoto` |
+//! | `clone_ops` | `funcdata_block.cc` | `CloneBlockOps` |
+//! | `inject` | `funcdata.cc`, `funcdata_varnode.cc`, `userop.cc` | `doLiveInject`, `replaceVolatile`, `SegmentOp::unify` |
 //! | `print` | `funcdata.cc` | `printRaw`, `printVarnodeTree`, `printLocalRange` |
 //! | `codec` | `funcdata.cc` | `encode`/`decode` of the function |
 //! | `type_context` | `typeop.cc` | [`FuncOpContext`], the [`TypeOpContext`](crate::decompiler::core::typeop::TypeOpContext) of a function |
 
 mod analysis;
+mod blocks;
+mod clone_ops;
 mod codec;
+mod inject;
+mod op_edit;
+mod op_rewrite;
 mod ops;
 mod print;
 mod proto_glue;
@@ -60,6 +70,7 @@ use crate::decompiler::core::space::{SpaceId, SpaceType};
 use crate::decompiler::core::space_manager::AddrSpaceManager;
 
 pub use analysis::AncestorRealistic;
+pub use clone_ops::CloneBlockOps;
 pub use type_context::FuncOpContext;
 
 /// What a [`Funcdata`] method reads of the architecture, symbol table and data-types.
@@ -176,6 +187,7 @@ pub struct Funcdata {
     laned_map: BTreeMap<VarnodeData, LanedRegister>,
     union_cache: UnionResolutionCache,
     warnings: Vec<FuncWarning>,
+    restructure_request: bool,
 }
 
 impl Funcdata {
@@ -234,6 +246,7 @@ impl Funcdata {
             laned_map: BTreeMap::new(),
             union_cache: UnionResolutionCache::new(),
             warnings: Vec::new(),
+            restructure_request: false,
         };
         if !nm.is_empty() {
             let stackid = env.arch.stack_space().ok_or_else(|| CoreError::low("Architecture has no stack space"))?;
@@ -540,6 +553,7 @@ impl Funcdata {
         self.clear_active_output();
         self.funcp.clear_unlocked_output(env)?; // Inputs are cleared by localmap
         self.union_cache.clear();
+        self.restructure_request = false;
         self.laned_map.clear();
         self.clear_call_specs();
         // clearBlocks, obank.clear, vbank.clear and the destruction of the high variables
