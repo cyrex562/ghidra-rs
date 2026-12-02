@@ -180,9 +180,10 @@ fn run(
         .map(|p| {
             let a = p.address(pe);
             let spc = view.arch.spaces().space(a.space);
-            match view.arch.program().get_register_name(a.space, a.offset, p.size(pe)) {
-                Some(r) if spc.name() == "register" => r,
-                _ => format!("{}[{:#x}]", spc.name(), a.offset),
+            let size = p.size(pe);
+            match view.arch.program().get_register_name(a.space, a.offset, size) {
+                Some(r) if spc.name() == "register" => format!("{r}:{size}"),
+                _ => format!("{}[{:#x}]:{size}", spc.name(), a.offset),
             }
         })
         .collect();
@@ -252,10 +253,17 @@ fn the_roots_run_over_the_x86_64_elf_functions() {
             // derived from data-flow), which this port of the analysis does not apply to the decompiler's
             // prototype yet: the one difference.
             assert_eq!(differing, vec!["_init".to_string()], "parameter recovery differs from stock Ghidra's decompiler");
+            // Storage (register and size) agrees on 12 of 14; the two differences are `_init` (locked signature,
+            // see above) and `_start`, which stock Ghidra gives the `processEntry` calling convention
+            // (RDX plus two stack slots) through the entry-point analysis, while this run uses the default model.
+            let agree = STORAGE_AGREEMENT.load(std::sync::atomic::Ordering::Relaxed);
+            assert!(agree >= 12, "parameter storage agreement regressed to {agree}/14");
         }
     }
     let _ = OpCode::CpuiCopy;
 }
+
+static STORAGE_AGREEMENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// What stock Ghidra's own decompiler recovered for a function (`<name>.ghidra-decompiler.tsv`).
 struct DecompilerGold {
@@ -305,7 +313,8 @@ fn report_signatures(
         "function", "ours: params", "ret", "Ghidra decompiler", "ret", "DWARF", "default analysis"
     );
     let mut differing: Vec<String> = Vec::new();
-    let (mut dec_match, mut total) = (0, 0);
+    let mut storage_mismatch: Vec<String> = Vec::new();
+    let (mut dec_match, mut total, mut storage_match) = (0, 0, 0usize);
     let (mut dwarf_functions, mut dwarf_match, mut stock_match) = (0, 0, 0);
     for (name, entry, params, has_output) in rows {
         let Some(gold) = decompiler.get(entry) else { continue };
@@ -314,6 +323,11 @@ fn report_signatures(
         dec_match += usize::from(ok);
         if !ok {
             differing.push(name.clone());
+        }
+        if params.join(",").eq_ignore_ascii_case(&gold.storage) {
+            storage_match += 1;
+        } else {
+            storage_mismatch.push(format!("{name}: ours [{}] stock [{}]", params.join(","), gold.storage));
         }
         let (sp, sr) = stock.get(entry).map_or((0, false), |p| signature_shape(p));
         stock_match += usize::from((params.len(), *has_output) == (sp, sr));
@@ -344,6 +358,11 @@ fn report_signatures(
         );
     }
     eprintln!("against Ghidra's own decompiler: {dec_match}/{total} functions agree on parameter count and return value");
+    eprintln!("parameter storage (register/slot and size) against Ghidra's own decompiler: {storage_match}/{total} agree");
+    for m in &storage_mismatch {
+        eprintln!("  STORAGE DIFFERS {m}");
+    }
+    STORAGE_AGREEMENT.store(storage_match, std::sync::atomic::Ordering::Relaxed);
     eprintln!("against the DWARF signatures of funcs-O0-g: {dwarf_match}/{dwarf_functions} agree");
     eprintln!("against the default analysis (Parameter ID does not run): {stock_match}/{total} agree");
     differing

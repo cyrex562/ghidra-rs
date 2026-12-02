@@ -3302,3 +3302,24 @@ have none). These tests are what close the "decompiler-based switch analysis" ga
 ### Not done
 `JumpBasic::checkUnrolledGuard`, `JumpBasic2` backward normalization and `JumpAssisted` on real code are still only
 covered by D24a's hand-built functions; no fixture exercises them.
+
+## N1: input parameter sizes (`ghidra-ui-model/tests/decompiler_run.rs`, `core/funcdata/tests/d16.rs`)
+
+Task: make recovered parameter storage (register and size) match stock Ghidra's decompiler on
+`funcs-O0`. Finding: the port already agreed. Traced `ParamActive`/`ParamTrial`, `ParamListStandard::fillinMap`,
+`ActionInputPrototype`, `FuncProto::updateInputTypes` and heritage's `refinement`/`guardInput`; all are
+faithful ports, and an input that is read only through its low four bytes (`mov [rbp-4], edi`) is
+never widened: heritage collects only the four-byte read, so the input varnode is `EDI:4`, and
+`ActionInputPrototype` takes the trial size from that varnode. No C++ function needed fixing.
+
+What was missing was the measurement: the test compared only counts. It now prints
+`parameter storage ... N/14 agree` with every mismatch, and asserts it does not fall below 12.
+Before: not measured by the test. After: 12/14 (all `int`/pointer parameters of the user functions agree:
+`EDI:4`, `ESI:4`, `RDI:8`).
+
+Remaining mismatches:
+* `_init`: stock has a locked signature (`int _init(EVP_PKEY_CTX*)`) applied by analysis, not data-flow.
+* `_start`: stock applies the `processEntry` calling convention (`RDX:8,Stack[0x0]:8,Stack[0x8]:1`); this run
+  decompiles with the default model (`RDI,RSI,RDX`). Needs the entry-point analysis to set the model (A2).
+
+Unit test: `an_input_read_only_through_its_low_four_bytes_stays_a_four_byte_input` (d16.rs).

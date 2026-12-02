@@ -556,6 +556,23 @@ fn a_narrow_split_of_an_input_is_made_by_subpieces_at_the_start_of_the_function(
 }
 
 #[test]
+fn an_input_read_only_through_its_low_four_bytes_stays_a_four_byte_input() {
+    let toy = toy();
+    let mut f = fx(&toy);
+    let b0 = f.block(0x1000);
+    start(&mut f, b0);
+    let base = reg(&toy, "f0");
+    let low = free(&mut f, base, 4); // like `mov [rbp-4], edi`: only EDI of RDI is read
+    let (cp, _) = emit_copy(&mut f, b0, 0x1000, reg(&toy, "r2"), 4, low);
+    heritage(&mut f);
+    check_ssa(&f, &[REG]);
+    let inputs: Vec<(Address, i32)> =
+        vbank(&f).iter_loc().filter(|&v| vbank(&f)[v].is_input()).map(|v| (vbank(&f)[v].addr(), vbank(&f)[v].size())).collect();
+    assert_eq!(inputs, vec![(base, 4)], "the input is the four bytes that are read, not the whole register");
+    assert!(vbank(&f)[input_of(&f, cp, 0)].is_input());
+}
+
+#[test]
 fn holes_between_inputs_are_filled_and_the_pieces_joined() {
     let toy = toy();
     let mut f = fx(&toy);
