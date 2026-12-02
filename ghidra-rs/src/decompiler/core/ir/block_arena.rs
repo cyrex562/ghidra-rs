@@ -405,9 +405,9 @@ impl BlockArena {
     /// for a plain or basic block.
     pub fn sub_block(&self, this: BlockId, i: usize) -> Option<BlockId> {
         match &self.blocks[this].kind {
-            BlockKind::Graph(list) => list.get(i).copied(),
             BlockKind::Copy(c) => Some(*c),
             BlockKind::Plain | BlockKind::Basic(_) => None,
+            k => k.list().and_then(|list| list.get(i).copied()),
         }
     }
 
@@ -491,33 +491,47 @@ impl BlockArena {
     }
 
     /// Get the leaf block from which `this` exits (`getExitLeaf`): the only block with
-    /// (structured) edges out of it. Basic and copy blocks answer themselves; a plain block and a
-    /// bare graph have no unique exit.
+    /// (structured) edges out of it. Basic and copy blocks answer themselves; a goto or multi-goto
+    /// block answers for its component, a list for its last component, an if only when it is an
+    /// if-goto (one component). Everything else has no unique exit.
     pub fn get_exit_leaf(&self, this: BlockId) -> Option<BlockId> {
-        match self.blocks[this].kind {
+        match &self.blocks[this].kind {
             BlockKind::Basic(_) | BlockKind::Copy(_) => Some(this),
-            BlockKind::Plain | BlockKind::Graph(_) => None,
+            BlockKind::Goto { list, .. } | BlockKind::MultiGoto { list, .. } => {
+                list.first().and_then(|&c| self.get_exit_leaf(c))
+            }
+            BlockKind::List(list) => list.last().and_then(|&c| self.get_exit_leaf(c)),
+            BlockKind::If { list, .. } if list.len() == 1 => self.get_exit_leaf(list[0]),
+            _ => None,
         }
     }
 
     /// The first op executed by the block (`firstOp`): the first op of a basic block, of the
-    /// first component of a graph, of the original of a copy.
+    /// first component of a graph (every structured kind), of the original of a copy.
     pub fn first_op_of(&self, this: BlockId) -> Option<OpId> {
         match &self.blocks[this].kind {
             BlockKind::Basic(b) => b.ops.first(),
-            BlockKind::Graph(list) => list.first().and_then(|&c| self.first_op_of(c)),
             BlockKind::Copy(c) => self.first_op_of(*c),
             BlockKind::Plain => None,
+            k => k.list().and_then(|list| list.first()).and_then(|&c| self.first_op_of(c)),
         }
     }
 
     /// The last op executed by the block (`lastOp`): the last op of a basic block, of the
-    /// original of a copy. A bare graph has no unique last op.
+    /// original of a copy, of the component of a goto or multi-goto, of the last component of a
+    /// list, of the second component of a condition, and of the only component of an if-goto.
+    /// Everything else has no unique last op.
     pub fn last_op_of(&self, this: BlockId) -> Option<OpId> {
         match &self.blocks[this].kind {
             BlockKind::Basic(b) => b.ops.last(),
             BlockKind::Copy(c) => self.last_op_of(*c),
-            BlockKind::Graph(_) | BlockKind::Plain => None,
+            BlockKind::Goto { list, .. } | BlockKind::MultiGoto { list, .. } => {
+                list.first().and_then(|&c| self.last_op_of(c))
+            }
+            BlockKind::List(list) => list.last().and_then(|&c| self.last_op_of(c)),
+            BlockKind::Condition { list, .. } => list.get(1).and_then(|&c| self.last_op_of(c)),
+            BlockKind::If { list, .. } if list.len() == 1 => self.last_op_of(list[0]),
+            _ => None,
         }
     }
 
@@ -543,14 +557,56 @@ impl BlockArena {
     /// the graph itself in its parent. `None` at the end of the function, and for kinds that are
     /// not graphs or when `bl` is not a component.
     pub fn next_flow_after(&self, this: BlockId, bl: BlockId) -> Option<BlockId> {
-        let list = self.blocks[this].components()?;
-        let pos = list.iter().position(|&c| c == bl)?;
-        match list.get(pos + 1) {
-            None => {
-                let parent = self.blocks[this].parent?;
+        let b = &self.blocks[this];
+        match &b.kind {
+            BlockKind::Plain | BlockKind::Basic(_) | BlockKind::Copy(_) => None,
+            // The target of the goto is what executes next
+            BlockKind::Goto { data, .. } => self.get_front_leaf(data.target),
+            // The child of a multi-goto can never be a goto; and a condition or do-while does not
+            // know where flow goes
+            BlockKind::MultiGoto { .. } | BlockKind::Condition { .. } | BlockKind::DoWhile(_) => None,
+            BlockKind::If { list, .. } => {
+                if list.first() == Some(&bl) {
+                    return None; // Do not know where flow goes
+                }
+                let parent = b.parent?;
                 self.next_flow_after(parent, this)
             }
-            Some(&next) => self.get_front_leaf(next),
+            BlockKind::WhileDo { list, .. } => {
+                if list.first() == Some(&bl) {
+                    return None; // Don't know what will execute next
+                }
+                list.first().and_then(|&c| self.get_front_leaf(c)) // The first block of the while executes
+            }
+            BlockKind::InfLoop(list) => list.first().and_then(|&c| self.get_front_leaf(c)),
+            BlockKind::Switch { data, .. } => {
+                if b.components().and_then(|l| l.first()) == Some(&bl) {
+                    return None; // Don't know what will execute
+                }
+                // Can only evaluate this if bl is a case block that falls through to another case
+                // block. Otherwise there is a break statement in the flow
+                if !matches!(self.blocks[bl].kind, BlockKind::Goto { .. }) {
+                    return None; // Fallthru must be a goto block
+                }
+                let i = data.caseblocks.iter().position(|c| c.block == bl)?; // Didn't find block
+                // Blocks are printed in fallthru order, "flow" is to next block in this order
+                if let Some(next) = data.caseblocks.get(i + 1) {
+                    return self.get_front_leaf(next.block);
+                }
+                // Otherwise we are at last block of switch, flow is to exit of switch
+                let parent = b.parent?;
+                self.next_flow_after(parent, this)
+            }
+            BlockKind::Graph(list) | BlockKind::List(list) => {
+                let pos = list.iter().position(|&c| c == bl)?;
+                match list.get(pos + 1) {
+                    None => {
+                        let parent = b.parent?;
+                        self.next_flow_after(parent, this)
+                    }
+                    Some(&next) => self.get_front_leaf(next),
+                }
+            }
         }
     }
 
@@ -580,7 +636,26 @@ impl BlockArena {
                 self.negate_edges(this, toporbottom);
                 res
             }
-            BlockKind::Plain | BlockKind::Graph(_) => {
+            BlockKind::List(list) => {
+                // Negate the condition of the last block, then flip the order of outgoing edges
+                let last = *list.last().expect("negating the condition of an empty list block");
+                let res = self.negate_condition(last, false, obank);
+                self.negate_edges(this, toporbottom);
+                res
+            }
+            BlockKind::Condition { list, data } => {
+                // Distribute the NOT to each side of the condition
+                let (b0, b1) = (list[0], list[1]);
+                let opc = data.opc;
+                let res1 = self.negate_condition(b0, false, obank);
+                let res2 = self.negate_condition(b1, false, obank);
+                if let BlockKind::Condition { data, .. } = &mut self.blocks[this].kind {
+                    data.opc = flip_bool_opc(opc);
+                }
+                self.negate_edges(this, toporbottom); // Flip order of outofthis
+                res1 || res2
+            }
+            _ => {
                 self.negate_edges(this, toporbottom);
                 false
             }
@@ -595,26 +670,51 @@ impl BlockArena {
     }
 
     /// The block at which the condition is evaluated (`getSplitPoint`): a basic block with two
-    /// out edges, or the split point of the original of a copy.
+    /// out edges, the split point of the original of a copy or of the last component of a list,
+    /// and a condition block itself.
     pub fn get_split_point(&self, this: BlockId) -> Option<BlockId> {
         match &self.blocks[this].kind {
             BlockKind::Basic(_) => (self.blocks[this].size_out() == 2).then_some(this),
             BlockKind::Copy(c) => self.get_split_point(*c),
-            BlockKind::Plain | BlockKind::Graph(_) => None,
+            BlockKind::List(list) => list.last().and_then(|&c| self.get_split_point(c)),
+            BlockKind::Condition { .. } => Some(this),
+            _ => None,
         }
     }
 
-    /// Execute an in-place flip of a basic block's `CBRANCH` that
-    /// `Funcdata::opFlipInPlaceTest` has already approved and carried out on the condition
-    /// (`flipInPlaceExecute`): flip which successor is the fall-through, and swap the out edges.
+    /// Execute an in-place flip of a block's condition that [`flip_in_place_test`] has already
+    /// approved, with `Funcdata::opFlipInPlaceExecute` already carried out on the condition
+    /// (`flipInPlaceExecute`). A basic block flips which successor is the fall-through and swaps
+    /// its out edges; a condition block flips its operator and executes its two split points.
+    /// Every other kind does nothing.
+    ///
+    /// [`flip_in_place_test`]: Self::flip_in_place_test
     pub fn flip_in_place_execute(&mut self, this: BlockId, obank: &mut PcodeOpBank) {
-        if let Some(lastop) = self.last_op_of(this) {
-            obank[lastop].flip_flag(of::FALLTHRU_TRUE);
-            if obank[lastop].is_boolean_flip() {
-                obank[lastop].flip_flag(of::BOOLEAN_FLIP); // unflip it (instead of flipping ops)
+        match &self.blocks[this].kind {
+            BlockKind::Basic(_) => {
+                if let Some(lastop) = self.last_op_of(this) {
+                    obank[lastop].flip_flag(of::FALLTHRU_TRUE);
+                    if obank[lastop].is_boolean_flip() {
+                        obank[lastop].flip_flag(of::BOOLEAN_FLIP); // unflip it (instead of flipping ops)
+                    }
+                }
+                self.negate_edges(this, true);
             }
+            BlockKind::Condition { list, data } => {
+                let (b0, b1) = (list[0], list[1]);
+                let opc = data.opc;
+                if let BlockKind::Condition { data, .. } = &mut self.blocks[this].kind {
+                    data.opc = flip_bool_opc(opc);
+                }
+                if let Some(s) = self.get_split_point(b0) {
+                    self.flip_in_place_execute(s, obank);
+                }
+                if let Some(s) = self.get_split_point(b1) {
+                    self.flip_in_place_execute(s, obank);
+                }
+            }
+            _ => {}
         }
-        self.negate_edges(this, true);
     }
 
     /// The nearest common dominator of two blocks, or `None` (`findCommonBlock`).
@@ -854,7 +954,7 @@ impl BlockArena {
 
     /// Drop a block and, if it is a graph, everything below it.
     fn free_block(&mut self, bl: BlockId) {
-        if matches!(self.blocks[bl].kind, BlockKind::Graph(_)) {
+        if self.blocks[bl].components().is_some() {
             self.clear(bl);
         }
         self.blocks.remove(bl);
@@ -1216,40 +1316,168 @@ impl BlockArena {
         Ok(())
     }
 
-    /// Mark the targets of any unstructured edges below `this` (`markUnstructured`). The kinds
-    /// that define the behavior (goto, if, switch) are structured kinds; for the kinds present a
-    /// graph just recurses.
+    /// Mark the targets of any unstructured edges below `this` (`markUnstructured`): recurse into
+    /// the components, then a goto block marks its target (if the goto formally prints), an if-goto
+    /// its target, and a switch the targets of its unstructured cases, as the first leaf of each
+    /// being the destination of an unstructured branch.
     pub fn mark_unstructured(&mut self, this: BlockId) {
         for bl in self.components(this).to_vec() {
             self.mark_unstructured(bl);
         }
+        match &self.blocks[this].kind {
+            BlockKind::Goto { data, .. } => {
+                let (target, gototype) = (data.target, data.gototype);
+                if gototype == bf::GOTO_GOTO && self.goto_prints(this) {
+                    self.mark_copy_block(target, bf::UNSTRUCTURED_TARG);
+                }
+            }
+            BlockKind::If { data, .. } => {
+                if let Some(target) = data.gototarget {
+                    if data.gototype == bf::GOTO_GOTO {
+                        self.mark_copy_block(target, bf::UNSTRUCTURED_TARG);
+                    }
+                }
+            }
+            BlockKind::Switch { data, .. } => {
+                let targets: Vec<BlockId> = data
+                    .caseblocks
+                    .iter()
+                    .filter(|c| c.gototype == bf::GOTO_GOTO)
+                    .map(|c| c.block)
+                    .collect();
+                for t in targets {
+                    self.mark_copy_block(t, bf::UNSTRUCTURED_TARG);
+                }
+            }
+            _ => {}
+        }
     }
 
-    /// Let hierarchical blocks steal labels of their first components (`markLabelBumpUp`).
+    /// Let hierarchical blocks steal labels of their first components (`markLabelBumpUp`). The
+    /// loops (`while`, `do-while`, infinite) steal the labels of the blocks below, so they pass
+    /// `true` to their own marking and clear it again if they were not asked to bump.
     pub fn mark_label_bump_up(&mut self, this: BlockId, bump: bool) {
-        if bump {
+        let loop_kind = matches!(
+            self.blocks[this].kind,
+            BlockKind::WhileDo { .. } | BlockKind::DoWhile(_) | BlockKind::InfLoop(_)
+        );
+        if bump || loop_kind {
             self.blocks[this].flags |= bf::LABEL_BUMPUP;
         }
         let list = self.components(this).to_vec();
         for (i, bl) in list.into_iter().enumerate() {
             // Only pass true down to the first subblock
-            self.mark_label_bump_up(bl, bump && i == 0);
+            self.mark_label_bump_up(bl, (bump || loop_kind) && i == 0);
+        }
+        if loop_kind && !bump {
+            self.blocks[this].flags &= !bf::LABEL_BUMPUP;
         }
     }
 
     /// Mark unstructured edges that should be breaks (`scopeBreak`). `curexit` is the index of
     /// the fall-thru exit block of `this`, or `-1`; `curloopexit` the exit of the containing loop,
-    /// or `-1`. The kinds that act on it are structured kinds; a graph passes the right exit
-    /// index to each component.
+    /// or `-1`. A graph or list passes the right exit index to each component; the structured
+    /// kinds override it as the C++ classes do (a loop opens a new loop scope, an if lets its
+    /// clauses share one exit, a goto that hits the loop exit becomes a `break`).
     pub fn scope_break(&mut self, this: BlockId, curexit: i32, curloopexit: i32) {
         let list = self.components(this).to_vec();
-        for (i, &bl) in list.iter().enumerate() {
-            let ind = match list.get(i + 1) {
-                None => curexit,
-                Some(&next) => self.blocks[next].index,
-            };
-            self.scope_break(bl, ind, curloopexit);
+        match &self.blocks[this].kind {
+            BlockKind::Plain | BlockKind::Basic(_) | BlockKind::Copy(_) => {}
+            BlockKind::Graph(_) | BlockKind::List(_) => {
+                for (i, &bl) in list.iter().enumerate() {
+                    let ind = match list.get(i + 1) {
+                        None => curexit,
+                        Some(&next) => self.blocks[next].index,
+                    };
+                    self.scope_break(bl, ind, curloopexit);
+                }
+            }
+            BlockKind::Goto { data, .. } => {
+                let target_index = self.blocks[data.target].index;
+                self.scope_break(list[0], target_index, curloopexit); // Recurse
+                // Check if our goto hits the current loop exit
+                if curloopexit == target_index {
+                    if let BlockKind::Goto { data, .. } = &mut self.blocks[this].kind {
+                        data.gototype = bf::BREAK_GOTO; // If so, our goto is a break
+                    }
+                }
+            }
+            BlockKind::MultiGoto { .. } => self.scope_break(list[0], -1, curloopexit),
+            BlockKind::Condition { .. } => {
+                self.scope_break(list[0], -1, curloopexit); // No fixed exit
+                self.scope_break(list[1], -1, curloopexit);
+            }
+            BlockKind::If { data, .. } => {
+                let gototarget = data.gototarget;
+                self.scope_break(list[0], -1, curloopexit); // Condition block has multiple exits
+                // Blocks don't flow into one another, but share same exit block
+                for &bl in &list[1..] {
+                    self.scope_break(bl, curexit, curloopexit);
+                }
+                if let Some(t) = gototarget {
+                    if self.blocks[t].index == curloopexit {
+                        if let BlockKind::If { data, .. } = &mut self.blocks[this].kind {
+                            data.gototype = bf::BREAK_GOTO;
+                        }
+                    }
+                }
+            }
+            BlockKind::WhileDo { .. } => {
+                // A new loop scope (current loop exit becomes curexit)
+                self.scope_break(list[0], -1, curexit); // Top block has multiple exits
+                let top = self.blocks[list[0]].index;
+                self.scope_break(list[1], top, curexit); // Exits into topblock
+            }
+            BlockKind::DoWhile(_) => self.scope_break(list[0], -1, curexit), // Multiple exits
+            BlockKind::InfLoop(_) => {
+                let top = self.blocks[list[0]].index;
+                self.scope_break(list[0], top, curexit); // Exits into itself
+            }
+            BlockKind::Switch { .. } => {
+                // New scope, current loop exit = curexit
+                self.scope_break(list[0], -1, curexit); // Top block has multiple exits
+                let ncase = match &self.blocks[this].kind {
+                    BlockKind::Switch { data, .. } => data.caseblocks.len(),
+                    _ => 0,
+                };
+                for i in 0..ncase {
+                    let (bl, gt) = match &self.blocks[this].kind {
+                        BlockKind::Switch { data, .. } => {
+                            (data.caseblocks[i].block, data.caseblocks[i].gototype)
+                        }
+                        _ => continue,
+                    };
+                    if gt != 0 {
+                        if self.blocks[bl].index == curexit {
+                            // A goto that goes straight to exit, print is (empty) break
+                            if let BlockKind::Switch { data, .. } = &mut self.blocks[this].kind {
+                                data.caseblocks[i].gototype = bf::BREAK_GOTO;
+                            }
+                        }
+                    } else {
+                        // All case blocks are either plaingotos (curexit doesn't matter) or
+                        // exitpoints (exit to switches exit, curexit = curexit)
+                        self.scope_break(bl, curexit, curexit);
+                    }
+                }
+            }
         }
+    }
+
+    /// Should the goto of goto block `this` be emitted as a formal goto statement
+    /// (`BlockGoto::gotoPrints`)? Under rare circumstances the emitter places the target block
+    /// right after the goto; the control flow is then a fall-through and nothing is printed.
+    /// `false` for a block that is not a goto block.
+    pub fn goto_prints(&self, this: BlockId) -> bool {
+        let BlockKind::Goto { data, .. } = &self.blocks[this].kind else {
+            return false;
+        };
+        let Some(parent) = self.blocks[this].parent else {
+            return false;
+        };
+        let nextbl = self.next_flow_after(parent, this);
+        let gotobl = self.get_front_leaf(data.target);
+        gotobl != nextbl
     }
 
     /// Sort the components of `g` into their final order (`orderBlocks`): entry block first,
@@ -1822,6 +2050,17 @@ impl BlockArena {
 
 /// `BlockOps` over the arena: what the op code needs of the block graph. Block indexes are the
 /// blocks' own `index`.
+/// The other boolean operator of a condition block, as `BlockCondition::negateCondition` and
+/// `flipInPlaceExecute` pick it: `BOOL_OR` for `BOOL_AND`, and `BOOL_AND` for anything else
+/// (including the `INT_OR`/`INT_AND` that `newBlockCondition` starts with).
+fn flip_bool_opc(opc: OpCode) -> OpCode {
+    if opc == OpCode::CpuiBoolAnd {
+        OpCode::CpuiBoolOr
+    } else {
+        OpCode::CpuiBoolAnd
+    }
+}
+
 impl BlockOps for BlockArena {
     fn block_index(&self, blk: BlockId) -> i32 {
         self.blocks[blk].index

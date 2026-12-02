@@ -11,21 +11,22 @@
 //! endpoints) are `Option<BlockId>`/`BlockId`. Anything that touches *two* blocks (every edge
 //! edit does) is therefore a method of the arena, not of `FlowBlock`.
 //!
+//! The structured kinds (`BlockGoto`, `BlockMultiGoto`, `BlockList`, `BlockCondition`, `BlockIf`,
+//! `BlockWhileDo`, `BlockDoWhile`, `BlockInfLoop`, `BlockSwitch`) are variants of [`BlockKind`]
+//! (task C2); each extends `BlockGraph` in C++ and so carries a component list.
+//!
 //! # Not ported here
 //!
-//! * The structured kinds (`BlockGoto`, `BlockMultiGoto`, `BlockList`, `BlockCondition`,
-//!   `BlockIf`, `BlockWhileDo`, `BlockDoWhile`, `BlockInfLoop`, `BlockSwitch`): they join
-//!   [`BlockKind`] with the structuring task. [`BlockType`] already names them.
 //! * `BlockBasic::data` (the owning `Funcdata`): the block does not point back at its function.
 //!   Operations that needed `data` take the piece of the function they need as a parameter
 //!   (`BlockArena::is_complex` takes the architecture's `max_implied_ref`).
-//! * Printing (`printHeader`, `printTree`, `printRaw`, `emit`), marshalling
-//!   (`encode`/`decode`, `BlockMap`) and `getJumptable`: they need the print language, the
-//!   marshalling layer and `Funcdata`.
+//! * `printRaw`/`emit` (they need the print language) and `getJumptable` (it needs `Funcdata`);
+//!   `printHeader`/`printTree` and `encode`/`decode` are in [`block_codec`](super::block_codec).
 
 use crate::decompiler::core::address::RangeList;
+use crate::decompiler::opcodes::op_code::OpCode;
 
-use super::ids::BlockId;
+use super::ids::{BlockId, OpId};
 use super::op_bank::OpList;
 
 /// `FlowBlock::block_flags`: boolean properties of blocks.
@@ -200,7 +201,130 @@ impl BlockBasic {
     }
 }
 
+/// The data of a [`BlockKind::Goto`] (`BlockGoto`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GotoData {
+    /// The target block of the unstructured branch (`gototarget`).
+    pub target: BlockId,
+    /// The type of unstructured branch: [`block_flags::GOTO_GOTO`], `BREAK_GOTO` or
+    /// `CONTINUE_GOTO` (`gototype`).
+    pub gototype: u32,
+}
+
+/// The data of a [`BlockKind::MultiGoto`] (`BlockMultiGoto`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MultiGotoData {
+    /// The goto targets from the block (`gotoedges`).
+    pub gotoedges: Vec<BlockId>,
+    /// One of the unstructured edges is the formal switch `default` edge (`defaultswitch`).
+    pub defaultswitch: bool,
+}
+
+/// The data of a [`BlockKind::Condition`] (`BlockCondition`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConditionData {
+    /// The boolean operation combining the two components (`opc`).
+    pub opc: OpCode,
+}
+
+/// The data of a [`BlockKind::If`] (`BlockIf`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IfData {
+    /// The type of unstructured edge, if present (`gototype`).
+    pub gototype: u32,
+    /// The target of the unstructured edge, if present (`gototarget`).
+    pub gototarget: Option<BlockId>,
+}
+
+/// The data of a [`BlockKind::WhileDo`] (`BlockWhileDo`): the `for` loop candidates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WhileDoData {
+    /// Statement used as `for` loop initializer (`initializeOp`).
+    pub initialize_op: Option<OpId>,
+    /// Statement used as `for` loop iterator (`iterateOp`).
+    pub iterate_op: Option<OpId>,
+    /// `MULTIEQUAL` merging the loop variable (`loopDef`).
+    pub loop_def: Option<OpId>,
+}
+
+/// What a [`BlockKind::Switch`] reads of its `JumpTable`.
+///
+/// The jump table is not ported (D24); this is the part of it that structuring and printing use.
+/// Entry `i` of the table goes to the basic block `block_of_index[i]` and carries the case label
+/// `labels[i]`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SwitchJump {
+    /// For each table entry, the basic block it leads to.
+    pub block_of_index: Vec<BlockId>,
+    /// For each table entry, its (untyped) case label.
+    pub labels: Vec<u64>,
+    /// The integer display format for case labels (`getDisplayFormat`).
+    pub display_format: u32,
+    /// The `BRANCHIND` op (`getIndirectOp`).
+    pub indirect_op: Option<OpId>,
+}
+
+impl SwitchJump {
+    /// The number of table entries that lead to basic block `bl` (`numIndicesByBlock`).
+    pub fn num_indices_by_block(&self, bl: BlockId) -> usize {
+        self.block_of_index.iter().filter(|&&b| b == bl).count()
+    }
+
+    /// The `j`-th (in table order) entry leading to basic block `bl` (`getIndexByBlock`).
+    pub fn index_by_block(&self, bl: BlockId, j: usize) -> Option<usize> {
+        self.block_of_index.iter().enumerate().filter(|(_, &b)| b == bl).nth(j).map(|(i, _)| i)
+    }
+
+    /// The label of table entry `index` (`getLabelByIndex`).
+    pub fn label_by_index(&self, index: usize) -> u64 {
+        self.labels[index]
+    }
+}
+
+/// One `case` of a switch (`BlockSwitch::CaseOrder`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaseOrder {
+    /// The structured `case` block.
+    pub block: BlockId,
+    /// The first basic block to execute within the `case` block.
+    pub basicblock: BlockId,
+    /// The label for this case, as an untyped constant.
+    pub label: u64,
+    /// How deep in a fall-thru chain the case is.
+    pub depth: i32,
+    /// The case this one immediately chains to (an index into the case list), if any.
+    pub chain: Option<usize>,
+    /// The index of the edge coming out of the switch to this case.
+    pub outindex: usize,
+    /// If non-zero, what type of unstructured `case` this is.
+    pub gototype: u32,
+    /// Does this case flow to the exit block?
+    pub isexit: bool,
+    /// Is this the formal `default` case of the switch?
+    pub isdefault: bool,
+}
+
+impl CaseOrder {
+    /// The ordering of cases for printing (`CaseOrder::compare`): by label, then by depth in a
+    /// fall-thru chain.
+    pub fn compare(a: &CaseOrder, b: &CaseOrder) -> std::cmp::Ordering {
+        a.label.cmp(&b.label).then(a.depth.cmp(&b.depth))
+    }
+}
+
+/// The data of a [`BlockKind::Switch`] (`BlockSwitch`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SwitchData {
+    /// What the switch reads of its jump table, if one is known (`jump`).
+    pub jump: Option<SwitchJump>,
+    /// The blocks associated with switch cases (`caseblocks`).
+    pub caseblocks: Vec<CaseOrder>,
+}
+
 /// What distinguishes the kinds of block (the C++ subclasses of `FlowBlock`).
+///
+/// Every kind but `Plain`, `Basic` and `Copy` is a `BlockGraph` and holds its component list
+/// (see [`BlockKind::list`]).
 #[derive(Clone, Debug)]
 pub enum BlockKind {
     /// A plain `FlowBlock`: edges and nothing else.
@@ -213,6 +337,110 @@ pub enum BlockKind {
     /// A `BlockCopy`: the mirror of the given block (usually a basic block) in the copy of the
     /// graph that is being structured.
     Copy(BlockId),
+    /// A `BlockGoto`: one component and an unstructured branch out of it.
+    Goto {
+        /// The components (exactly one).
+        list: Vec<BlockId>,
+        /// The target and type of the branch.
+        data: GotoData,
+    },
+    /// A `BlockMultiGoto`: a multi-exit component with some unstructured out edges.
+    MultiGoto {
+        /// The components (exactly one).
+        list: Vec<BlockId>,
+        /// The unstructured edges.
+        data: MultiGotoData,
+    },
+    /// A `BlockList`: a sequence of blocks.
+    List(Vec<BlockId>),
+    /// A `BlockCondition`: two conditions combined with `&&` or `||`.
+    Condition {
+        /// The components (the two conditions).
+        list: Vec<BlockId>,
+        /// The boolean operation.
+        data: ConditionData,
+    },
+    /// A `BlockIf`: condition, then (optionally) the true and false clauses.
+    If {
+        /// The components: 1 (if-goto), 2 (if) or 3 (if/else).
+        list: Vec<BlockId>,
+        /// The unstructured edge of an if-goto.
+        data: IfData,
+    },
+    /// A `BlockWhileDo`: condition block and loop body.
+    WhileDo {
+        /// The components: condition, body.
+        list: Vec<BlockId>,
+        /// The `for` loop candidates.
+        data: WhileDoData,
+    },
+    /// A `BlockDoWhile`: a body block whose condition loops back to itself.
+    DoWhile(Vec<BlockId>),
+    /// A `BlockInfLoop`: an infinite loop.
+    InfLoop(Vec<BlockId>),
+    /// A `BlockSwitch`: the switch block followed by the case blocks.
+    Switch {
+        /// The components: switch block, then the case blocks.
+        list: Vec<BlockId>,
+        /// The case annotations.
+        data: Box<SwitchData>,
+    },
+}
+
+impl BlockKind {
+    /// The component list of a `BlockGraph` kind (`BlockGraph::getList`); `None` for a plain,
+    /// basic or copy block.
+    pub fn list(&self) -> Option<&Vec<BlockId>> {
+        match self {
+            BlockKind::Graph(list)
+            | BlockKind::List(list)
+            | BlockKind::DoWhile(list)
+            | BlockKind::InfLoop(list)
+            | BlockKind::Goto { list, .. }
+            | BlockKind::MultiGoto { list, .. }
+            | BlockKind::Condition { list, .. }
+            | BlockKind::If { list, .. }
+            | BlockKind::WhileDo { list, .. }
+            | BlockKind::Switch { list, .. } => Some(list),
+            BlockKind::Plain | BlockKind::Basic(_) | BlockKind::Copy(_) => None,
+        }
+    }
+
+    /// The component list, mutably.
+    pub fn list_mut(&mut self) -> Option<&mut Vec<BlockId>> {
+        match self {
+            BlockKind::Graph(list)
+            | BlockKind::List(list)
+            | BlockKind::DoWhile(list)
+            | BlockKind::InfLoop(list)
+            | BlockKind::Goto { list, .. }
+            | BlockKind::MultiGoto { list, .. }
+            | BlockKind::Condition { list, .. }
+            | BlockKind::If { list, .. }
+            | BlockKind::WhileDo { list, .. }
+            | BlockKind::Switch { list, .. } => Some(list),
+            BlockKind::Plain | BlockKind::Basic(_) | BlockKind::Copy(_) => None,
+        }
+    }
+
+    /// The block type of the kind (`getType`).
+    pub fn block_type(&self) -> BlockType {
+        match self {
+            BlockKind::Plain => BlockType::Plain,
+            BlockKind::Basic(_) => BlockType::Basic,
+            BlockKind::Graph(_) => BlockType::Graph,
+            BlockKind::Copy(_) => BlockType::Copy,
+            BlockKind::Goto { .. } => BlockType::Goto,
+            BlockKind::MultiGoto { .. } => BlockType::MultiGoto,
+            BlockKind::List(_) => BlockType::List,
+            BlockKind::Condition { .. } => BlockType::Condition,
+            BlockKind::If { .. } => BlockType::If,
+            BlockKind::WhileDo { .. } => BlockType::WhileDo,
+            BlockKind::DoWhile(_) => BlockType::DoWhile,
+            BlockKind::InfLoop(_) => BlockType::InfLoop,
+            BlockKind::Switch { .. } => BlockType::Switch,
+        }
+    }
 }
 
 /// A control-flow block (`FlowBlock`).
@@ -258,12 +486,7 @@ impl FlowBlock {
 
     /// The block type (`getType`).
     pub fn block_type(&self) -> BlockType {
-        match self.kind {
-            BlockKind::Plain => BlockType::Plain,
-            BlockKind::Basic(_) => BlockType::Basic,
-            BlockKind::Graph(_) => BlockType::Graph,
-            BlockKind::Copy(_) => BlockType::Copy,
-        }
+        self.kind.block_type()
     }
 
     /// The basic-block part, if this is a basic block.
@@ -282,19 +505,13 @@ impl FlowBlock {
     }
 
     /// The component blocks, if this is a block graph (`BlockGraph::getList`). Every structured
-    /// kind added later that extends `BlockGraph` answers here too.
+    /// kind answers here too, as each extends `BlockGraph`.
     pub fn components(&self) -> Option<&[BlockId]> {
-        match &self.kind {
-            BlockKind::Graph(list) => Some(list),
-            _ => None,
-        }
+        self.kind.list().map(|l| l.as_slice())
     }
 
     pub(super) fn components_mut(&mut self) -> Option<&mut Vec<BlockId>> {
-        match &mut self.kind {
-            BlockKind::Graph(list) => Some(list),
-            _ => None,
-        }
+        self.kind.list_mut()
     }
 
     // ---- plain state ---------------------------------------------------------------------------

@@ -1883,3 +1883,92 @@ becomes `CharType { size, opaque }` (`CharType::of(&Datatype)`): the manager onl
 * `PrintLanguage`/`PrintC` consumers of everything here (later tasks).
 * No `Funcdata` implementer of `CommentContext` yet (the `Funcdata` port owns it).
 * `PRETTY_DEBUG` bookkeeping (`checkid`, `getCount`, `printDebug`) is debug-only in C++ and is not ported.
+
+## C2: structured blocks and the structuring algorithm (`core/ir/flow_block.rs`, `block_arena.rs`, `block_struct.rs`, `block_codec.rs`, `core/blockaction/`)
+
+### The structured kinds join `BlockKind` (decided in D7)
+`BlockGoto`, `BlockMultiGoto`, `BlockList`, `BlockCondition`, `BlockIf`, `BlockWhileDo`, `BlockDoWhile`,
+`BlockInfLoop` and `BlockSwitch` all extend `BlockGraph`, so each variant carries its component `list` plus the
+per-kind data (`GotoData`, `MultiGotoData`, `ConditionData`, `IfData`, `WhileDoData`, `SwitchData`).
+`FlowBlock::components()` answers for every one of them (`BlockKind::list()`), so `identify_internal`,
+`add_block`, `clear`, `remove_block`, the dominator and loop algorithms apply to a structured block unchanged, as
+the C++ virtual dispatch does. `BlockKind::Graph(Vec<BlockId>)` is untouched, so callers that build a plain graph
+(`FuncGraph`, `Funcdata`) are unaffected. The virtual methods (`getExitLeaf`, `lastOp`, `negateCondition`,
+`getSplitPoint`, `nextFlowAfter`, `markUnstructured`, `markLabelBumpUp`, `scopeBreak`, `isComplex`, `finalTransform`,
+`finalizePrinting`, `flipInPlaceTest/Execute`) stay `BlockArena` methods that `match` the kind, replacing the
+D7 four-way match. `getType()` of a kind is `BlockType`, unchanged.
+
+### Goto targets, case blocks: `BlockId`, not `FlowBlock *`
+`gototarget`, `gotoedges`, `CaseOrder::block/basicblock` are `BlockId`s of blocks that stay alive in the arena
+for the life of the structure, which is exactly the C++ lifetime. `CaseOrder::chain` (an index or -1) is
+`Option<usize>`. `FlowBlock *` fields that may be null are `Option<BlockId>`.
+
+### `BlockSwitch::jump` -> `SwitchJump` (the data a switch reads from a `JumpTable`)
+`JumpTable` (D24) is not ported. A switch block reads four things of it: `numIndicesByBlock`, `getIndexByBlock`,
+`getLabelByIndex`, `getDisplayFormat` and the indirect op. `SwitchJump { block_of_index, labels, display_format,
+indirect_op }` is a plain value carrying exactly that (`block_of_index[i]` is the basic block the i-th table entry
+goes to, `labels[i]` its case label); D24 will build one from a `JumpTable`. `FlowBlock::getJumptable` (which asks
+`Funcdata::findJumpTable(lastOp)`) becomes a parameter: `new_block_switch` takes `Option<SwitchJump>`, and
+`CollapseStructure` is given a `HashMap<OpId, SwitchJump>` (keyed by the BRANCHIND op) that stands for
+`findJumpTable`. Without one `finalizePrinting` assigns label 0 (the C++ "Should never happen" branch) instead of
+dereferencing null. `getSwitchType` (needs the high-level type of the BRANCHIND input) is left out with `emit`.
+
+### Calls into `Funcdata` become the `StructureEdits` trait (generic, not `dyn`)
+The block methods that call `Funcdata` functions not on main (D14: `funcdata_op.cc`) are `FuncGraph` methods
+(`flip_in_place_test`, `prefer_complement`, `final_transform`, `finalize_printing`) generic over
+`trait StructureEdits`, which D14 implements on a small environment struct (not on `Funcdata` itself, so the
+`FuncGraph` it owns can be lent at the same time):
+* `opFlipInPlaceTest` (`BlockBasic::flipInPlaceTest`; `BlockCondition`'s recursion and `BlockBasic`'s "boolean flip
+  already set, so use a scratch list" rule are ported around it), `opFlipInPlaceExecute` (`BlockIf::preferComplement`),
+  `opNormalizeFlip` (`BlockBasic::finalTransform`), `moveRespectingCover` (`BlockWhileDo::finalizePrinting`).
+* `Architecture::analyze_for_loops` and the `AddrSpaceManager` (`PcodeOp::isMoveable`) for
+  `BlockWhileDo::finalTransform`, whose `opUninsert`/`opInsertAfter` are `FuncGraph` methods already on main.
+* `BlockBasic::data` is dropped (D7); `isComplex` takes `max_implied_ref`.
+* `flipInPlaceExecute` of a basic block swaps the edges of that basic block only; a `BlockCopy` has no
+  override (as C++), so `preferComplement` reaches the basic block through `getSplitPoint`.
+
+### `CollapseStructure` and friends
+`FlowBlock *` identity comparisons are `BlockId` comparisons. `list<LoopBody>` plus the `LoopBody *` of
+`looporder`/`immed_container` is `Vec<LoopBody>` (a stable arena, indices never invalidated) with the C++ `list`
+order kept as a separate `Vec<usize>` (`sort` by depth is a stable sort of that order). A `LoopBody` whose head is
+`None` is "subsumed". `FloatingEdge` is `{ top, bottom }` of ids and `getCurrentEdge` takes the graph id.
+`TraceDAG`'s `BranchPoint`/`BlockTrace` graph (parent pointers, `derivedbp`, iterators into `activetrace`) is two
+`Vec` arenas indexed by `usize` ids; deleting a trace tombstones its slot. `activetrace` is a `Vec<usize>` and
+`current_activeiter` an index into it; C++ `list::erase` + iterator semantics (the iterator of a removed element is
+never used again, `insertActive` appends) map onto `Vec::remove` plus index adjustment, noted at each use.
+`BlockTrace::activeiter` is found by position. `selectBadEdge`'s `list::sort` is a stable sort with the C++
+`operator<` as the key (it is a total order on `(exit index, branch point index, pathout)`), and `compareFinal`
+is used as the "less likely" test in the final scan exactly as written.
+`CollapseStructure` owns `max_implied_ref` (C++: `data->getArch()->max_implied_ref`, read through each block's
+`BlockBasic::data`) and the jump-table map above; the rule methods take `&mut FuncGraph` because `negateCondition`
+rewrites ops and `isComplex` reads varnodes. A graph built only of plain/empty basic blocks needs no ops at all.
+
+### Quirks kept
+* `newBlockCondition` builds the operator as `CPUI_INT_OR`/`CPUI_INT_AND`, while `negateCondition` and
+  `flipInPlaceExecute` compare with and produce `CPUI_BOOL_AND`/`CPUI_BOOL_OR`. `ConditionData::opc` holds the
+  `OpCode` as C++ does, so a freshly built condition negates to `BOOL_AND` whichever it was; the printer in C++ tests
+  `== CPUI_BOOL_AND`. Ported as written.
+* `BlockMap::resolveBlock` only builds plain, copy and graph blocks (and `nameToType` knows only "graph" and "copy"),
+  so `decode` of a tree that contains structured kinds yields plain blocks for them; `encode` writes all kinds.
+  `decode` needs a basic-block factory for `basic` (C++ returns null and would crash on it); here `basic` decodes to
+  a plain block like every other unknown name.
+* `collapseInternal`'s rules run in the order Goto, Cat, ProperIf, IfElse, WhileDo, DoWhile, InfLoop, Switch;
+  `ruleBlockOr` runs only from `collapseConditions`, and `ruleBlockIfNoExit`/`ruleCaseFallthru` only when nothing
+  else applies.
+
+* `decode` follows `findLevelBlock` by index, and `addBlock` rewrites a graph's index to the minimum of its
+  components', so a tree decodes only if each graph's index already equals that minimum (which `addBlock` guarantees
+  for trees built by the structuring code).
+* `collapseAll` may end with several isolated blocks (a graph with extra roots): they are separate top-level
+  components, the target of a goto from a switch whose only in-edge was that goto among them.
+* The loop analysis (`find_irreducible`, D7) picks which edge of an irreducible cycle is cut; see the test
+  `irreducible_graph_needs_a_goto` for the resulting structure.
+
+### Left out (reported, not stubbed)
+* `emit` and everything that needs `PrintLanguage` (C-output port); `printRaw`/`printRawImpliedGoto` (need op printing
+  through `TypeOp`).
+* `BlockSwitch::getSwitchType`, `FlowBlock::getJumptable` (D24 / `Funcdata`).
+* `ConditionalJoin` (needs `nodeJoinCreateBlock`, `newOp`, `opSetInput`... D14).
+* The `Action*` classes of `blockaction.cc` (`ActionStructureTransform`, `ActionNormalizeBranches`,
+  `ActionPreferComplement`, `ActionBlockStructure`, `ActionFinalStructure`, `ActionReturnSplit`, `ActionNodeJoin`),
+  which wait for D17's framework. Their bodies are all calls to ported pieces here plus `Funcdata`.

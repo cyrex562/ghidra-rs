@@ -35,6 +35,7 @@
 //! | [`print`] | `prettyprint.hh/.cc` | [`print::Emit`], [`print::EmitNoMarkup`], [`print::EmitMarkup`], [`print::EmitPrettyPrint`] |
 //! | [`comment`] | `comment.hh/.cc`, `comment_ghidra.hh/.cc` | [`comment::Comment`], [`comment::CommentDatabase`], [`comment::CommentSorter`] |
 //! | [`string_manager`] | `stringmanage.hh/.cc` | [`string_manager::StringManager`] |
+//! | [`blockaction`] | `blockaction.hh/.cc` (structuring) | [`blockaction::CollapseStructure`], [`blockaction::LoopBody`], [`blockaction::TraceDAG`] |
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
@@ -48,6 +49,7 @@
 
 pub mod address;
 pub mod arch;
+pub mod blockaction;
 pub mod comment;
 pub mod crc32;
 pub mod database;
