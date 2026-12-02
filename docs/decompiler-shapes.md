@@ -2865,3 +2865,136 @@ group of the universal action (`mergeAddrTied`, `groupPartials`, `mergeMarker`, 
 marker ops) and checks `verify_high_covers`, the integrity of the graph, and that every marker op's inputs and output are one
 variable. Not exercised there: trimming (the raw heritage output of these functions never needs a `COPY`; 0 were added) and
 `hideShadows`; the hand-built tests cover both.
+## D24a: jump tables, the models and `JumpTable` (`core/jumptable/`, `core/funcdata/jumptables.rs`, flow hooks)
+
+C++ sources: `jumptable.hh/.cc` (everything except `EmulateFunction`/`LoadTable`, which D23 ported), and from
+`funcdata_block.cc`/`funcdata.cc`/`funcdata_op.cc`/`flow.cc` the jump-table members that D13/D14/D15b left out. Files:
+`values.rs` (`JumpValues`), `path_meld.rs` (`PathMeld`), `guard.rs` (`GuardRecord`), `basic.rs` (`JumpBasic`),
+`basic2.rs`, `override_model.rs` (`JumpBasicOverride`), `assisted.rs`, `model.rs` (`JumpModel`, `JumpModelTrivial`),
+`table.rs` (`JumpTable`, `IndexPair`, the `<jumptable>` and `<loadtable>` elements), `error.rs`, `tests.rs`;
+`funcdata/jumptables.rs` (the list on `Funcdata`, `findJumpTable`, `linkJumpTable`, `installJumpTable`,
+`removeJumpTable`, `clearJumpTables`, `installSwitchDefaults`, `earlyJumpTableFail`, `stageJumpTable`,
+`recoverJumpTable`, `switchOverJumpTables`, `encode/decodeJumpTable`).
+
+### `JumpModel` and its five implementers -> `enum JumpModel`, with composition for the subclasses
+`JumpModelTrivial`, `JumpBasic`, `JumpBasic2`, `JumpBasicOverride`, `JumpAssisted` are a closed set that nothing outside
+`jumptable.cc` implements and that is only ever reached through the `JumpTable`, so
+`enum JumpModel { Trivial, Basic, Basic2, Override, Assisted }`. `JumpBasic2` and `JumpBasicOverride` *extend*
+`JumpBasic` in C++ (inheritance for reuse): each struct embeds a `JumpBasic` (`basic`) and `JumpModel`'s methods `match`,
+calling the embedded one where C++ inherits (`findUnnormalized`, `foldInNormalization`, `sanityCheck`, ...). The
+`JumpTable *jumptable` back-pointer is dropped. The two things the models read of it are parameters:
+`recover_model(.., indop, matchsize, maxtablesize, partial)` (`isPartial()`; `getIndirectOp()` is `indop` on every call
+chain) and `fold_in_guards(fd, env, &mut JumpTable)`. Because the model lives *inside* the table,
+`JumpTable::fold_in_guards` takes the model out of its slot for the call (`Option::take`) and puts it back;
+`foldInOneGuard` reads no model. `clone(jt)` is `JumpModel::clone_model()`: like C++ it copies only the permanent part
+(the value iterator for the basic models, the override data, the jump-assist record); path melds, guards and varnodes
+are instance data and are *not* copied.
+
+### `JumpValues` -> `enum JumpValues { Range(JumpValuesRange), Default(JumpValuesRangeDefault) }`
+`JumpValuesRangeDefault extends JumpValuesRange`: composition (it holds the base). The iterator state (C++ `mutable`
+`curval`, `lastvalue`) is a plain field and the iterating methods take `&mut self`; `buildLabels` iterates the
+*original* model's range, so it works on a clone of it. `normqvn`/`startop` are `Option`s (uninitialised in C++ until
+set). `JumpValues::NO_LABEL` is `NO_LABEL = 0xBAD1ABE1BAD1ABE1`.
+
+### Marks -> local sets (the graph is read-only for model recovery)
+`PathMeld::meld` marks the varnodes of the new path, `markPaths`/`markModel` mark the ops of the model, and
+`JumpBasicOverride::findStartOp` marks the readers of a varnode. All of them are cleared before the method returns and
+nothing else reads the marks in between, so each is a local `HashSet`. Model recovery therefore takes `&Funcdata` (no
+`&mut`); `buildLabels` takes `&mut` (it issues warnings) and so do the fold-in methods.
+
+### `PathMeld`
+`PcodeOpNode { op, slot }` is DY's (`ir::PcodeOpNode`, the same C++ struct). `PathMeld` is `commonVn: Vec<VarnodeId>` and
+`opMeld: Vec<RootedOp { op: Option<OpId>, root_vn }>`; a `None` op is "split but did not rejoin" while `meldOps` runs.
+`PathMeld::ops()` is the `&[OpId]` that `EmulateFunction::emulate_path` takes (D23: `path[i]` is `getOp(i)`).
+
+### `JumpTable`
+`struct JumpTable` with the C++ fields. `int4` fields that mean "-1 = none" are `Option<usize>` (`defaultBlock`,
+`lastBlock`); `getDefaultBlock()` is `default_block() -> Option<usize>`, so `jt->getDefaultBlock() != -1` is
+`.is_some()`. `IndexPair` derives `Ord` on `(block_position, address_index)`; `numIndicesByBlock`/`getIndexByBlock`
+take the block graph (they read `indirect->getParent()` and the block's in-edges). `RecoveryMode` is D15b's enum
+(`flow::RecoveryMode`, re-exported from `jumptable`), not a second copy. `JumptableThunkError` and `LowlevelError` are
+the two cases of `JumpError { Thunk(String), Low(CoreError) }` (recovery distinguishes them: `stageJumpTable` answers
+`fail_thunk` for the first and warns for the second, `recoverMultistage` swallows both); `EvaluationError` is caught
+inside the models exactly where C++ catches it.
+`JumpTable::to_switch_jump(&FuncGraph) -> SwitchJump` is what C2's `BlockSwitch` reads (per address-table index: the
+basic block at that index's out-edge and the label, plus the display format); `Funcdata::switch_jumps()` builds the
+`HashMap<OpId, SwitchJump>` that `CollapseStructure::with_jump_tables` takes, which is `FlowBlock::getJumptable`.
+
+### Options the Rust `Architecture` lacks: `max_jumptable_size`, `funcptr_align`
+`Architecture` has neither (D4 left them). Both are now fields with accessors (`max_jumptable_size()`, default 1024,
+`set_max_jumptable_size` for the `jumpmaxsize` option; `funcptr_align()`, set by `<funcptr align=..>`, which
+`parseCompilerConfig` now reads, `decodeFuncPtrAlign`). `Architecture::behaviors()` exposes the `OpBehavior` table the
+emulator needs (`PcodeOpEnv::behaviors`).
+
+### Where the tables live on `Funcdata`, and the take protocol
+`jumpvec: Vec<Option<JumpTable>>`. A `JumpTable` method that edits the function (`foldInNormalization`, `foldInGuards`,
+`recoverLabels`, `matchModel`, ...) needs the table and `&mut Funcdata` at once, which the C++ pointer allows and an
+owned `Vec` does not. `Funcdata::with_jump_table(i, |fd, jt| ..)` takes table `i` out of its slot for the closure and
+puts it back (also on error); `jump_table(i)` answers `None` while it is out and `find_jump_table` skips the slot, so no
+code reached from inside the closure can see a table twice. `structure_reset` (called by `pushBranch` inside
+`foldInOneGuard`) does not check a taken table for death: it is checked on the next reset. D18's
+`ActionSwitchNorm` and friends use exactly these: `num_jump_tables()`, `with_jump_table`, `install_switch_defaults`.
+
+### `Funcdata::recoverJumpTable`/`stageJumpTable` and the "jumptable" root
+`stageJumpTable` builds the truncated clone, then resets and runs the current action, which it has just set to the
+`jumptable` root of the action database, on it. `Architecture` does not own the action database (D17 made it a
+free-standing object), so the derived root is a parameter: `recover_jump_table(env, funcs, root: &mut Action, partial,
+op, flow)`. A `CoreError` out of `Action::reset`/`perform` is C++'s `catch(LowlevelError)` (a warning, then
+`fail_normal`); `ActionError::Cancelled` is propagated as an error. `FlowCx` gets an optional `jump_root`:
+`Funcdata::follow_flow_with_jump_tables(.., Some(root))` recovers tables; `follow_flow` (no root) keeps D15b's
+behaviour (no table, mode success, "Treating indirect jump as call"), which is what C++ does with recovery switched off.
+With no root a table that already exists and is complete (decoded, or installed by the caller) is still used
+(`recover_jump_table_existing`); one that would need analysis answers "no table, success". The stand-alone
+`ActionStart` of C++ (`startProcessing`: `structureReset`, `sortCallSpecs`, `heritage.buildInfoList`,
+`applyDeadCodeDelay`) is what makes the partial function ready for heritage; `Funcdata::startProcessing` itself is
+not ported (D18's `ActionStart`), so the tests' root has a small stand-in that does those four calls.
+`stageJumpTable` is split in two (prepare: `truncatedFlow` and the action, which need `this` whole because the partial
+clones `this`' tables; recover: the work on the table) so a table that lives in `jumpvec` is taken out for the second
+half only. The partial `Funcdata` the flow makes for each batch of indirect jumps is a real function of the program: it
+has a local scope named `<function>@@jump@<addr>` below the function's scope, deleted when the batch is done (C++ does
+that in `~Funcdata`), and the null `FuncId` (nothing looks the partial up by id).
+
+### Flow (D15b's left-outs)
+`generateOps` is C++'s loop: for each recovered table `newAddress` for each entry, `fallthru` until the address list is
+empty; then `checkContainedCall`, `checkMultistageJumptables`, the unreached indirect jumps go back on `tablelist`,
+injection; repeat while `tablelist` is non-empty. `collectEdges` makes one edge per distinct destination of a table
+(`findJumpTable`); a `BRANCHIND` with no table has no out-edges, as C++ says ("partial flow analysis"). `followFlow` ends
+with `switchOverJumpTables(flow)` (each address -> out-edge position of the switch block, `lastBlock`, the default block
+= the most frequent destination). `truncatedFlow` clones the jump tables of the source whose indirect op is linked
+(`new JumpTable(*jiter)`, `setIndirectOp(findOp(seqnum))`; a table whose op is not linked is an override that flow has not
+reached, and is skipped). `blockRemoveInternal` removes the table of a `BRANCHIND` block; `structureReset` drops tables whose
+op is dead ("Recovered jumptable eliminated as dead code"); `clear` calls `clearJumpTables` (overrides keep their
+permanent part). Not here, as in D15b: in-lining (`xrefInlinedBranch`'s `linkJumpTable`, `inlineFlow` cloning tables).
+
+### Quirks kept
+* `JumpTable::decode` reads the address of a `<dest>` through a nested `Address::decode`, which in C++'s XML decoder
+  falls back to the attributes of the open `<dest>` (`openElement` returns 0 when there is no child) and never closes
+  it. The Java `JumpTable.decode` (the producer of the override) reads the address from the attributes of `<dest>`
+  and then rewinds to look for `label`. This port does the Java thing: the attributes of `<dest>` are the address,
+  `label` is optional, and the element is closed.
+* `JumpBasic::calcRange` ignores `matchval == 2` ("TODO: we need to check for aliases" in C++); same here.
+* The normalization limits (`maxaddsub = maxleftright = maxext = 1`) are `JumpTable`'s constants; `maxleftright` is
+  never read by C++ either.
+* `checkUnrolledGuard` declares `PcodeOp *readOp` again inside its loop body, after the `GuardRecord`s are pushed, so
+  every record pushed uses the *first* `readOp` (the CBRANCH) and the inner one is only the pull-back's op; ported with
+  the same effect.
+
+### What is checked, and what is not (D24a)
+38 tests: `core/jumptable/tests.rs` (value iterators incl. wrap, stride, truncation and the default range; `IndexPair`; the
+`<loadtable>` round trip), `core/funcdata/tests/d24.rs` and `d24/assisted.rs` (functions built by hand on the toy machine, whose
+ram holds a table of addresses: `JumpBasic` recovery of range and addresses, labels, normalization and guard fold-in,
+default block, `JumpBasic2` with a default-value path, override with and without a matching normalized variable, the trivial
+model, `JumpAssisted` with scripts, `earlyJumpTableFail`, the list operations, dead-table handling, the `<jumptable>`,
+`<jumptablelist>` and override round trips and their error cases, sanity-check truncation, thunk detection, load collection),
+`core/flow/jump_tests.rs` (a hand-written x86-64 `cmp/jae/jmp [rax*8+table]` switch followed end to end with the
+`jumptable` root: table recovered during flow, one edge per distinct destination, `BRANCHIND` kept; the same function with no
+root is still "treated as call"; a known table followed and cloned by `truncatedFlow`).
+Data tests (`switchind`, `switchmulti`, `switchloop`, `switchhide`, `ifswitch`, `switchreturn`), with the real `jumptable`
+group of the universal action whose members are registered rules of batches a/b, test-local stand-ins for `ActionStart`,
+`ActionUnreachable`, `ActionHeritage`, `ActionNonzeroMask`, and no-ops for the rest: **0 of 6 recovered**; they report
+"Too many branches" (the stack-pointer/spacebase actions, dead-code removal and the rules of batches c/d that normalize these
+guards are D18/D19's), `switchloop` "Could not emulate address calculation". Nothing is asserted about them beyond: flow succeeds,
+and a table, if recovered, has at least as many entries as the test has case labels. Rerun `the_switch_data_tests_are_followed_with_the_jumptable_root`
+(`--nocapture`) after D18 and the later rule batches land.
+Not exercised: `JumpBasic::checkUnrolledGuard`, the `MULTIEQUAL` start of `emulatePath` beyond the Basic2 case, multistage
+recovery (`recoverMultistage`, `checkForMultistage` through flow), `JumpBasic2`'s backward normalization.

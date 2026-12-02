@@ -9,7 +9,8 @@ use crate::decompiler::core::arch::InstrPcodeError;
 use crate::decompiler::core::database::FlowOverride;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::fspec::CallSpecId;
-use crate::decompiler::core::ir::{pcode_op_flags as of, Chain, OpId};
+use crate::decompiler::core::ir::{pcode_op_flags as of, Chain, OpId, PcodeOpBank};
+use crate::decompiler::core::space_manager::AddrSpaceManager;
 use crate::decompiler::core::userop::UserOpKind;
 use crate::decompiler::opcodes::op_code::OpCode;
 
@@ -241,11 +242,19 @@ impl FlowInfo {
     /// # Errors
     /// No op is found there.
     pub fn target(&self, cx: &FlowCx<'_, '_, '_>, addr: &Address) -> CoreResult<OpId> {
-        let spaces = cx.env.arch.spaces();
+        self.target_in(&cx.fd.graph.ir.obank, cx.env.arch.spaces(), addr)
+    }
+
+    /// [`target`](Self::target) over the op bank and the spaces alone, for callers that hold the
+    /// function in another way (`Funcdata::switch_over_jump_tables`).
+    ///
+    /// # Errors
+    /// No op is found there.
+    pub fn target_in(&self, obank: &PcodeOpBank, spaces: &AddrSpaceManager, addr: &Address) -> CoreResult<OpId> {
         let mut cur = self.visited.get(addr).map(|st| (*addr, *st));
         while let Some((a, st)) = cur {
             if !st.seqnum.addr().is_invalid() {
-                if let Some(op) = cx.fd.graph.ir.obank.find_op(st.seqnum) {
+                if let Some(op) = obank.find_op(st.seqnum) {
                     return Ok(op);
                 }
                 break;
@@ -254,7 +263,10 @@ impl FlowInfo {
             let next = a.add(spaces, st.size as i64);
             cur = self.visited.get(&next).map(|st| (next, *st));
         }
-        Err(CoreError::low(format!("Could not find op at target address: {}", cx.describe(addr))))
+        let mut s = format!("({},", spaces.space(addr.space).name());
+        let _ = addr.print_raw(spaces, &mut s);
+        s.push(')');
+        Err(CoreError::low(format!("Could not find op at target address: {s}")))
     }
 
     /// The op that fall-through flow from `op` reaches (`fallthruOp`); `None` if there is none.
@@ -698,12 +710,13 @@ impl FlowInfo {
 
     /// Generate the raw control-flow from the function's base address (`generateOps`).
     ///
-    /// Every indirect jump found is handled as C++ does when no jump table can be recovered
-    /// (`recover_jump_tables`).
+    /// Every indirect jump found has its jump table recovered, with the partial functions of
+    /// `cx.jump_root`, or is treated as a call (`recover_jump_tables`).
     ///
     /// # Errors
     /// Flow that the options make an error, or malformed p-code.
     pub fn generate_ops(&mut self, cx: &mut FlowCx<'_, '_, '_>) -> CoreResult<()> {
+        let mut notreached: Vec<OpId> = Vec::new(); // indirect ops that are not reachable
         self.clear_properties();
         self.addrlist.push(cx.fd.address());
         while !self.addrlist.is_empty() {
@@ -716,10 +729,25 @@ impl FlowInfo {
         loop {
             while !self.tablelist.is_empty() {
                 // For each jumptable found
-                self.recover_jump_tables(cx)?;
+                let new_tables = self.recover_jump_tables(cx, &mut notreached)?;
                 self.tablelist.clear();
+                for idx in new_tables.into_iter().flatten() {
+                    let Some(jt) = cx.fd.jump_table(idx) else { continue };
+                    let Some(indop) = jt.indirect_op() else { continue };
+                    let dests: Vec<Address> = (0..jt.num_entries()).map(|i| jt.address_by_index(i)).collect();
+                    for dest in dests {
+                        self.new_address(cx, indop, dest)?;
+                    }
+                    while !self.addrlist.is_empty() {
+                        // Try to fill in as much more as possible
+                        self.fallthru(cx)?;
+                    }
+                }
             }
+
             self.check_contained_call(cx)?; // Check for PIC constructions
+            self.check_multistage_jumptables(cx);
+            self.tablelist.append(&mut notreached);
             if self.has_inject() {
                 self.inject_pcode(cx)?;
             }

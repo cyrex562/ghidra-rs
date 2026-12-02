@@ -1,5 +1,8 @@
 //! Basic-block generation from the raw ops (`FlowInfo::generateBlocks` and its helpers).
 
+use std::collections::HashSet;
+
+use crate::decompiler::core::address::Address;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::{pcode_op_flags as of, OpId};
 use crate::decompiler::opcodes::op_code::OpCode;
@@ -67,7 +70,7 @@ impl FlowInfo {
     /// Collect the edges between basic blocks as pairs of ops (`collectEdges`): a fall-through
     /// to an op that starts a block, or an explicit branch.
     ///
-    /// A `BRANCHIND` makes no edge: the function has no jump tables (see D15b).
+    /// A `BRANCHIND` makes an edge to each distinct destination of its jump table, if it has one.
     fn collect_edges(&mut self, cx: &mut FlowCx<'_, '_, '_>) -> CoreResult<()> {
         if cx.fd.graph.blocks.graph_size(cx.fd.basic_blocks()) != 0 {
             return Err(CoreError::low("Basic blocks already calculated\n"));
@@ -85,7 +88,24 @@ impl FlowInfo {
                     self.block_edge1.push(op);
                     self.block_edge2.push(targ_op);
                 }
-                OpCode::CpuiBranchind | OpCode::CpuiReturn => {}
+                OpCode::CpuiBranchind => {
+                    // If we are in this routine and there is no table then we must be doing
+                    // partial flow analysis, so assume there are no branches out
+                    let dests: Vec<Address> = match cx.fd.find_jump_table(op) {
+                        Some(jt) => (0..jt.num_entries()).map(|i| jt.address_by_index(i)).collect(),
+                        None => continue,
+                    };
+                    let mut seen: HashSet<OpId> = HashSet::new();
+                    for dest in dests {
+                        let targ_op = self.target(cx, &dest)?;
+                        if !seen.insert(targ_op) {
+                            continue; // Already a link between these blocks
+                        }
+                        self.block_edge1.push(op);
+                        self.block_edge2.push(targ_op);
+                    }
+                }
+                OpCode::CpuiReturn => {}
                 OpCode::CpuiCbranch => {
                     let targ_op = self.fallthru_op(cx, op)?.ok_or_else(falls_off)?; // Put in fallthru edge
                     self.block_edge1.push(op);

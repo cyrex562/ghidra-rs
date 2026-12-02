@@ -58,6 +58,9 @@ pub(crate) struct Toy {
     pub(crate) userops: &'static [&'static str],
     /// The p-code of an injection payload, if the machine has any (D14 tests of live injection).
     pub(crate) injects: Option<fn(&str, &InjectContext) -> CoreResult<Vec<PcodeOpRaw>>>,
+    /// The bytes of `ram`, as `(offset, bytes)` runs (D24a tests of jump-table emulation). A read
+    /// that starts inside a run and runs past it is zero-filled, as the ProgramDB seam does.
+    pub(crate) image: Vec<(u64, Vec<u8>)>,
 }
 
 fn regs() -> Vec<(&'static str, VarnodeData)> {
@@ -141,7 +144,22 @@ impl DecompilerProgram for Toy {
         Ok(RAM)
     }
 
-    fn load_fill(&self, _buf: &mut [u8], _addr: &Address) -> Result<(), DataUnavailError> {
+    fn load_fill(&self, buf: &mut [u8], addr: &Address) -> Result<(), DataUnavailError> {
+        if addr.space == RAM {
+            for (start, bytes) in &self.image {
+                let end = start + bytes.len() as u64;
+                if addr.offset >= *start && addr.offset < end {
+                    buf.fill(0);
+                    for (i, b) in buf.iter_mut().enumerate() {
+                        let at = addr.offset + i as u64;
+                        if at < end {
+                            *b = bytes[(at - start) as usize];
+                        }
+                    }
+                    return Ok(());
+                }
+            }
+        }
         Err(DataUnavailError("no image".into()))
     }
 
@@ -341,7 +359,7 @@ pub(crate) fn build(be: bool, positive_growth: bool, body: impl FnOnce(&mut Enc)
     returnaddress(&mut e);
     body(&mut e);
     e.close_element(ELEM_COMPILER_SPEC).unwrap();
-    Toy { big_endian: be, cspec: e.into_inner(), pspec: Vec::new(), userops: &[], injects: None }
+    Toy { big_endian: be, cspec: e.into_inner(), pspec: Vec::new(), userops: &[], injects: None, image: Vec::new() }
 }
 
 fn std_toy() -> Toy {

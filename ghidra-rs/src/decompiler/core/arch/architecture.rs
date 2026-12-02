@@ -108,6 +108,7 @@ pub struct Architecture<'a> {
     nan_ignore_all: bool,
     aggressive_ext_trim: bool,
     split_datatype_config: u32,
+    max_jumptable_size: u32,
 }
 
 impl<'a> Architecture<'a> {
@@ -171,6 +172,7 @@ impl<'a> Architecture<'a> {
             nan_ignore_all: false,
             aggressive_ext_trim: false,
             split_datatype_config: SPLIT_STRUCT | SPLIT_ARRAY | SPLIT_POINTER,
+            max_jumptable_size: 1024,
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -371,11 +373,6 @@ impl<'a> Architecture<'a> {
                     self.no_high_ptr.insert_range(r.space, r.first, r.last);
                 }
                 decoder.close_element(id)?;
-            } else if sub == ELEM_FUNCPTR.id {
-                let id = decoder.open_element()?;
-                let align = decoder.read_signed_integer_with_id(ATTRIB_ALIGN)?;
-                decoder.close_element(id)?;
-                self.funcptr_align = if align == 0 { 0 } else { align.trailing_zeros() as i32 };
             } else if sub == ELEM_DEADCODEDELAY.id {
                 let id = decoder.open_element()?;
                 let spc = self.spaces.decode_space_ref_with_id(decoder, ATTRIB_SPACE)?;
@@ -392,6 +389,8 @@ impl<'a> Architecture<'a> {
                     self.spaces.set_infer_ptr_bounds(&r);
                 }
                 decoder.close_element(id)?;
+            } else if sub == ELEM_FUNCPTR.id {
+                self.decode_func_ptr_align(decoder)?;
             } else if sub == ELEM_RETURNADDRESS.id {
                 self.decode_return_address(decoder)?;
             } else if sub == ELEM_DEFAULT_PROTO.id {
@@ -420,6 +419,27 @@ impl<'a> Architecture<'a> {
         }
         decoder.close_element(elem)?;
 
+        Ok(())
+    }
+
+    /// `decodeFuncPtrAlign`: a `<funcptr>` element turns on alignment analysis of function
+    /// pointers; some architectures have aligned function pointers and encode extra information
+    /// in the unused bits.
+    fn decode_func_ptr_align(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let elem = decoder.open_element_with_id(ELEM_FUNCPTR)?;
+        let mut align = decoder.read_signed_integer_with_id(ATTRIB_ALIGN)?;
+        decoder.close_element(elem)?;
+        if align == 0 {
+            self.funcptr_align = 0; // No alignment
+            return Ok(());
+        }
+        let mut bits = 0;
+        while align & 1 == 0 {
+            // Find the position of the first 1 bit
+            bits += 1;
+            align >>= 1;
+        }
+        self.funcptr_align = bits;
         Ok(())
     }
 
@@ -847,6 +867,26 @@ impl<'a> Architecture<'a> {
         &self.floats
     }
 
+    /// How many bits of alignment a function pointer has (`funcptr_align`), 0 for none.
+    pub fn funcptr_align(&self) -> i32 {
+        self.funcptr_align
+    }
+
+    /// The maximum number of entries in a single jump table (`max_jumptable_size`, default 1024).
+    pub fn max_jumptable_size(&self) -> u32 {
+        self.max_jumptable_size
+    }
+
+    /// Set the maximum number of entries in a single jump table (the `jumptablemax` option).
+    pub fn set_max_jumptable_size(&mut self, val: u32) {
+        self.max_jumptable_size = val;
+    }
+
+    /// The behavior objects of every op-code, indexed by [`OpCode::ordinal`] (the `inst` table).
+    pub fn behaviors(&self) -> &[Option<OpBehavior>] {
+        &self.inst
+    }
+
     /// The behavior object evaluating `opc` on constants (the `inst` table), if there is one.
     pub fn behavior(&self, opc: OpCode) -> Option<&OpBehavior> {
         self.inst.get(opc.ordinal()).and_then(Option::as_ref)
@@ -920,12 +960,6 @@ impl<'a> Architecture<'a> {
             .binary_search_by(|r| r.whole_size().cmp(&size))
             .ok()
             .map(|i| &self.lanerecords[i])
-    }
-
-    /// The number of low-order bits of a function pointer that carry no address
-    /// (`funcptr_align`, from `<funcptr align=...>`); 0 if there is no alignment encoding.
-    pub fn funcptr_align(&self) -> i32 {
-        self.funcptr_align
     }
 
     /// Does the `nanignore` option make every `FLOAT_NAN` evaluate to false (`nan_ignore_all`)?

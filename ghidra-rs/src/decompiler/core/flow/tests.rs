@@ -57,14 +57,14 @@ impl FlowFunctions for Table {
     }
 }
 
-fn funcid() -> FuncId {
+pub(super) fn funcid() -> FuncId {
     let mut m: SlotMap<FuncId, ()> = SlotMap::with_key();
     m.insert(())
 }
 
 /// A program of the named architecture (`<language id>:<compiler spec id>`) whose `ram` holds the
 /// given byte runs, or `None` (with a message) if there is no Ghidra distribution.
-fn xml_program(test: &str, arch: &str, chunks: &[(u64, &[u8])]) -> Option<XmlTestProgram> {
+pub(super) fn xml_program(test: &str, arch: &str, chunks: &[(u64, &[u8])]) -> Option<XmlTestProgram> {
     let dist = require_ghidra_distribution(test)?;
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
     let mut xml = format!(r#"<binaryimage arch="{arch}">"#);
@@ -242,7 +242,7 @@ fn dump(fd: &Funcdata) -> String {
     s
 }
 
-fn describe(e: CoreError) -> String {
+pub(super) fn describe(e: CoreError) -> String {
     e.to_string()
 }
 
@@ -250,7 +250,7 @@ fn describe(e: CoreError) -> String {
 // The data tests
 // ------------------------------------------------------------------------------------------
 
-fn datatests_dir() -> PathBuf {
+pub(super) fn datatests_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("orig_src/Ghidra/Features/Decompiler/src/decompile/datatests")
@@ -267,7 +267,7 @@ fn datatest_files() -> Vec<PathBuf> {
 }
 
 /// The entry points a test's script names that its image knows (the console's `load function`).
-fn entry_points(c: &FunctionTestCollection, program: &XmlTestProgram) -> Vec<Address> {
+pub(super) fn entry_points(c: &FunctionTestCollection, program: &XmlTestProgram) -> Vec<Address> {
     let mapped = |address: &str| {
         let offset = address.strip_prefix("r0x").and_then(|h| u64::from_str_radix(h, 16).ok())?;
         Some(Address::new(program.space_by_name("ram")?, offset))
@@ -751,7 +751,7 @@ fn truncated_flow_clones_the_ops_and_the_call_specifications() {
     let mut flow = super::FlowInfo::new(entry, false, &opts);
     flow.set_range(lo, hi);
     {
-        let mut cx = super::FlowCx { fd: &mut partial, env: &mut env, funcs: &NoFunctions };
+        let mut cx = super::FlowCx { fd: &mut partial, env: &mut env, funcs: &NoFunctions, jump_root: None };
         flow.generate_ops(&mut cx).unwrap();
     }
     assert_eq!(flow.visited_instructions().count(), 2);
