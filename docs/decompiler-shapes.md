@@ -2036,3 +2036,42 @@ does) and never touches a stale slot. After each applied rule the liveness and t
 All concrete actions and rules (D18-D21, D24). `Funcdata::debugActivate` family (not compiled in C++ by default).
 `ActionDatabase::universal_action` error-checking of the class list against the registry happens when a root is derived,
 so the database is usable (with partial roots) before D18-D21 land.
+
+## D19b: rules, batch b (`core/rules/batch_b.rs`, `core/rules/batch_b/`)
+
+C++ source: `ruleaction.cc`/`.hh`, every `Rule*` class from `RuleBooleanDedup` up to (not including) `RuleEqual2Zero`.
+Batch a (the top of the file, up to `RuleBooleanUndistribute`) and batch c (`RuleEqual2Zero` on) are other tasks.
+
+### Shape
+Each rule is a plain `struct RuleX { base: RuleBase }` implementing D17's `Rule` (`op_list`, `apply_op`), constructed by
+`RuleX::new(group)` with the lower-case C++ rule name (`"booleandedup"`), and registered by its C++ class name through
+`register_batch_b(&mut ActionDatabase)`, whose constructors read the group from `BuildCtx`. None of these 42 rules has per-function
+state, so none overrides `reset`. The static helpers of the C++ classes (`RuleSubCommute::shortenExtension/cancelExtensions`,
+`RuleLoadVarnode::correctSpacebase/vnSpacebase/checkSpacebase`, `RuleSLess2Zero::getHiBit`, `RuleTestSign::findComparisons`,
+`RuleBooleanDedup::isMatch`) are private free functions next to their rule (`RuleStoreVarnode` calls the `RuleLoadVarnode` one).
+Files in `batch_b/`: `bool_rules.rs`, `arith_rules.rs`, `piece_rules.rs`, `memory_rules.rs`, `compare_rules.rs`, `support.rs`, `tests.rs`.
+
+### Taken / left out
+Ported (42): RuleBooleanDedup, RuleBooleanNegate, RuleBoolZext, RuleLogic2Bool, RuleMultiCollapse, RuleSborrow, RuleScarry,
+RuleTrivialShift, RuleSignShift, RuleTestSign, RuleIdentityEl, RuleShift2Mult, RuleShiftPiece, RuleCollapseConstants,
+RulePropagateCopy, Rule2Comp2Mult, RuleCarryElim, RuleSub2Add, RuleXorCollapse, RuleAddMultCollapse, RuleLoadVarnode,
+RuleStoreVarnode, RuleSubExtComm, RuleSubCommute, RuleConcatCommute, RuleConcatZext, RuleZextCommute, RuleZextShiftZext,
+RuleShiftAnd, RuleConcatZero, RuleConcatLeftShift, RuleSubZext, RuleSubCancel, RuleShiftSub, RuleHumptyDumpty, RuleDumptyHump,
+RuleHumptyOr, RuleCondNegate, RuleBoolNegate, RuleLess2Zero, RuleLessEqual2Zero, RuleSLess2Zero.
+Left out, because the dependency is unported (not stubbed):
+* `RuleIndirectCollapse`: `Funcdata::getStoreGuard` / `LoadGuard::isGuarded` (Heritage, D16).
+* `RuleSwitchSingle`: `Funcdata::findJumpTable/removeJumpTable`, `JumpTable` (D24).
+* `RuleTransformCpool`: `Architecture::cpool` (`ConstantPool::getRecord`); `Architecture` has no constant pool yet (D15 seam).
+(The commented-out C++ rules `RuleShadowVar`, `RuleTruncShiftCancel`, `RuleIndirectConcat` are not code and are not ported.)
+
+### Funcdata/arch helpers added (additive, `support.rs`, as `impl Funcdata` / free functions)
+`Funcdata::collapse_constant_symbol` (`PcodeOp::collapseConstantSymbol`), `Funcdata::resolve_spacebase_relative` and
+`abort_spacebase_relative` (the two `FuncCallSpecs` methods D10 left because they edit the function; `RuleLoadVarnode` is their
+caller), and `space_by_spacebase` (`Architecture::getSpaceBySpacebase`, a free function over `&Architecture`).
+
+### Conventions
+* `getIn(i)`/`getOut()` that C++ dereferences unchecked are `inp`/`outp`, which fail with a `CoreError` on a cleared slot.
+* `isBooleanValue(data.isTypeRecoveryOn())` is `Varnode::is_boolean_value(.., d.is_type_recovery_on(), ..)` over `Funcdata::graph.view()`.
+* Descendant lists are copied before a rule edits the function (C++ iterates a live `list` and returns right after each edit).
+* C++ shifts by an out-of-range count (UB) give 0 here.
+* The varnode `mark` bit of `RuleMultiCollapse` is the real varnode mark, as in C++ (cleared on every exit).
