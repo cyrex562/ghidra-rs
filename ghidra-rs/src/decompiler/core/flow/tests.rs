@@ -801,3 +801,103 @@ fn following_flow_twice_is_a_no_op() {
     fd.follow_flow(&mut env, &NoFunctions, &FlowOptions::default(), lo, hi).unwrap();
     assert_eq!(before, ops_of(&fd));
 }
+
+// ------------------------------------------------------------------------------------------
+// Heritage over the data tests (D16)
+// ------------------------------------------------------------------------------------------
+
+/// Like [`follow`], but the check may change the function (it runs the heritage passes).
+fn follow_mut<R>(
+    program: &dyn DecompilerProgram,
+    entry: u64,
+    check: impl FnOnce(&mut Funcdata, &mut FuncEnvMut<'_, '_>) -> R,
+) -> CoreResult<R> {
+    let mut arch = Architecture::from_program(program)?;
+    let mut types = factory_with_data_organization(&arch, program);
+    let mut db = Database::new(false);
+    let glb = db.attach_scope(Scope::new_internal(0, ""), None)?;
+    let code = arch.default_code_space();
+    let addr = Address::new(code, entry);
+    let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
+    let mut fd = Funcdata::new(funcid(), "func", "func", glb, addr, None, 0, &mut env)?;
+    let end = Address::new(code, u64::MAX);
+    fd.follow_flow(&mut env, &NoFunctions, &FlowOptions::default(), Address::new(code, 0), end)?;
+    Ok(check(&mut fd, &mut env))
+}
+
+/// Run the heritage passes of a followed function and check the result is SSA form: no read of
+/// a heritaged space is free, every definition dominates its use (for a `MULTIEQUAL` input, the
+/// matching predecessor), and each `MULTIEQUAL` has an input per in-edge. Returns the number of
+/// `MULTIEQUAL`s.
+fn heritage_and_check(fd: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> Result<usize, String> {
+    // ActionUnreachable runs before heritage
+    fd.remove_unreachable_blocks(env, false, true).map_err(describe)?;
+    fd.build_heritage_info_list(&env.view());
+    for _ in 0..2 {
+        fd.op_heritage(env).map_err(describe)?;
+    }
+    fd.graph.ir.verify_integrity().map_err(describe)?;
+    let spaces = env.arch.spaces();
+    let (obank, vbank, blocks) = (&fd.graph.ir.obank, &fd.graph.ir.vbank, &fd.graph.blocks);
+    let mut phis = 0;
+    for op in fd.ops_alive() {
+        let o = &obank[op];
+        let use_block = o.parent().ok_or("op without block")?;
+        if o.code() == OpCode::CpuiMultiequal {
+            phis += 1;
+            if o.num_input() != blocks[use_block].size_in() {
+                return Err("MULTIEQUAL with the wrong number of inputs".into());
+            }
+        }
+        for (slot, inp) in o.inputs().iter().enumerate() {
+            let Some(vn) = *inp else { continue };
+            let v = &vbank[vn];
+            if !spaces.space(v.space()).is_heritaged() || v.is_annotation() || v.is_constant() {
+                continue; // code references and the like are not data-flow
+            }
+            if !(v.is_written() || v.is_input()) {
+                return Err(format!("free read of {:?} in slot {slot} of {:?}", v.addr(), o.code()));
+            }
+            let Some(def) = v.def() else { continue };
+            let def_block = obank[def].parent().ok_or("definition without block")?;
+            let at = if o.code() == OpCode::CpuiMultiequal { blocks[use_block].in_block(slot) } else { use_block };
+            if !blocks.dominates(def_block, at) {
+                return Err(format!("definition of {:?} does not dominate its use", v.addr()));
+            }
+        }
+    }
+    Ok(phis)
+}
+
+#[test]
+fn heritage_over_the_x86_64_functions_of_the_data_tests() {
+    let Some(dist) = require_ghidra_distribution("heritage_over_the_x86_64_functions_of_the_data_tests") else { return };
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    let (mut functions, mut phis) = (0usize, 0usize);
+    let mut failures: Vec<String> = Vec::new();
+    for file in datatest_files() {
+        let name = file.file_name().unwrap().to_string_lossy().to_string();
+        let collection = FunctionTestCollection::load_test(&file).unwrap();
+        if !collection.image().arch_type().starts_with("x86:LE:64") {
+            continue;
+        }
+        let image = FunctionTestCollection::load_test(&file).unwrap().into_image();
+        let Ok(mut program) = XmlTestProgram::from_image(&service, image) else { continue };
+        for c in collection.script_contexts() {
+            program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
+        }
+        if Architecture::from_program(&program).is_err() {
+            continue;
+        }
+        for addr in entry_points(&collection, &program) {
+            functions += 1;
+            match follow_mut(&program, addr.offset, heritage_and_check).map_err(describe).and_then(|r| r) {
+                Ok(n) => phis += n,
+                Err(e) => failures.push(format!("{name} at {:#x}: {e}", addr.offset)),
+            }
+        }
+    }
+    eprintln!("heritage ran on {functions} x86-64 data-test functions, placing {phis} MULTIEQUALs");
+    assert!(functions > 30, "only {functions} x86-64 functions found");
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}
