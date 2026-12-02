@@ -109,3 +109,16 @@ override, dynamic hash), D13–D21, D24, D25.
 - D19c (19 rules incl. RulePtrArith/AddTreeState, RuleDivOpt), D19d (27 rules, end of
   ruleaction.cc) merged; D20 merged (TransformManager, SubvariableFlow, SplitFlow, SubfloatFlow,
   LaneDivide, SplitDatatype). Full suite 37,965 lib green.
+- D19e merged: the 12 subflow rules; one `LanedRegister`; split rules register proto-partial
+  roots on Funcdata.
+- D18 merged (331bbdfa): core actions (start/stop, heritage, deadcode, stack-ptr flow,
+  func link, default params, branch actions, …) + `run_root` driver with
+  `derive_action_allow_missing`. **The decompiler runs end to end**: jumptable and decompile
+  roots complete on all 150 x86-64 datatest functions and the 14 ELF funcs-O0 functions.
+  Left: param/return recovery (D18b), type/merge/naming/structure actions (D18d), small ones (D18c).
+- DM merged: `Merge` (required/adjacent/speculative merges, copy trims, covers); covers verify on
+  all 150 x86-64 datatest functions. Merge fix: one `register/take_proto_partial_roots`.
+- D24a merged: jump tables (JumpModel enum, JumpBasic/Basic2/Override/Assisted, JumpTable,
+  recovery during flow, encode/decode); a hand-written x86-64 switch recovers end to end.
+  C++ switch datatests: 0/6 with stand-in actions — D24b reruns them with D18's real actions.
+  Merge fixes: one `<funcptr>` decode; ui-model `FlowCx::jump_root`.
