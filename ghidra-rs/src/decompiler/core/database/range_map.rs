@@ -9,11 +9,25 @@
 //!
 //! # Ordering
 //!
-//! Sub-ranges are ordered by `(last, subsort)`. C++ leaves the order of sub-ranges with equal
-//! keys to `std::multiset::insert`; here it is defined: among records with equal
-//! `(last, subsort)` the *most recently inserted record sorts first*. The record "list" of the
-//! C++ class (`begin_list`/`end_list`) is the order of each record's final sub-range, and is
-//! reproduced by [`RangeMap::records`].
+//! Sub-ranges are ordered by `(last, subsort)`. Where the keys of several sub-ranges are equal
+//! the order is whatever `std::multiset::insert` produced, and the port reproduces that exactly
+//! (libstdc++ and MSVC agree):
+//!
+//! * `insert(hint, x)` puts `x` immediately *before* the hint when the hint is not less than `x`
+//!   (so before every existing equal element when the hint starts the equal group), and
+//!   falls back to the upper bound (after every equal element) when the hint is not adjacent to
+//!   the insertion point. `rangemap::insert` uses a hint for every piece that coincides with an
+//!   existing partition, so an equal record inserted over an existing identical range sorts
+//!   *before* it (newest first).
+//! * `insert(x)` without a hint, which `rangemap::insert` uses for the trailing piece that lies
+//!   in no existing partition, puts `x` at the upper bound: *after* every equal element. This is
+//!   the case when the new interval ends strictly inside an existing partition (which `unzip`
+//!   splits) or in a gap: the older record then sorts first.
+//!
+//! The sub-range tie component implements that: each piece takes a tie below or above the
+//! equal-key group it joins. The record "list" of the C++ class (`begin_list`/`end_list`) is
+//! approximated by the order of each record's final sub-range and is reproduced by
+//! [`RangeMap::records`].
 //!
 //! # Deviations
 //!
@@ -73,6 +87,10 @@ impl Subsort for () {
 }
 
 type Key<L, S> = (L, S, u64);
+
+/// Starting tie component of a fresh equal-key group, and the gap between neighbours.
+const TIE_MID: u64 = 1 << 63;
+const TIE_STEP: u64 = 1 << 20;
 
 #[derive(Clone, Copy, Debug)]
 struct Part<L, K> {
@@ -199,7 +217,7 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
     pub fn insert(&mut self, rec: K, a: L, b: L, sub: S) {
         debug_assert!(!self.info.contains_key(&rec), "record inserted twice");
         self.serial += 1;
-        let tie = u64::MAX - self.serial;
+        let tie = u64::MAX - self.serial; // list order: most recent first
         self.info.insert(rec, RecInfo { a, b, sub, tie });
         self.order.insert((b, sub, tie), rec);
 
@@ -219,11 +237,13 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
             let pl = lk.0;
             if f <= pl {
                 if f < pf {
-                    self.tree.insert((pf.pred(), sub, tie), Part { first: f, a, b, rec });
+                    let t = self.hinted_tie(lk, pf.pred(), sub);
+                    self.tree.insert((pf.pred(), sub, t), Part { first: f, a, b, rec });
                     f = pf;
                 }
                 if pl <= b {
-                    self.tree.insert((pl, sub, tie), Part { first: f, a, b, rec });
+                    let t = self.hinted_tie(lk, pl, sub);
+                    self.tree.insert((pl, sub, t), Part { first: f, a, b, rec });
                     if pl == b {
                         return; // The whole interval is in
                     }
@@ -237,7 +257,41 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
             cur = self.next_key(lk);
         }
         if f <= b {
-            self.tree.insert((b, sub, tie), Part { first: f, a, b, rec });
+            let t = self.upper_tie(b, sub);
+            self.tree.insert((b, sub, t), Part { first: f, a, b, rec });
+        }
+    }
+
+    /// Tie component placing a new element after every element with key `(last, sub)`
+    /// (`multiset::insert(x)`, the upper bound).
+    fn upper_tie(&self, last: L, sub: S) -> u64 {
+        match self.tree.range((last, sub, 0u64)..=(last, sub, u64::MAX)).next_back() {
+            Some((k, _)) => k.2 + TIE_STEP,
+            None => TIE_MID,
+        }
+    }
+
+    /// Tie component placing a new element before every element with key `(last, sub)`.
+    fn lower_tie(&self, last: L, sub: S) -> u64 {
+        match self.tree.range((last, sub, 0u64)..=(last, sub, u64::MAX)).next() {
+            Some((k, _)) => k.2 - TIE_STEP,
+            None => TIE_MID,
+        }
+    }
+
+    /// Tie component for `multiset::insert(hint, x)` of key `(last, sub)` where `hint` is the
+    /// first element of its `last` group (libstdc++ `_M_get_insert_hint_equal_pos`).
+    fn hinted_tie(&self, hint: Key<L, S>, last: L, sub: S) -> u64 {
+        if (hint.0, hint.1) >= (last, sub) {
+            // hint is not less than the new key and its predecessor is smaller: just before it
+            return self.lower_tie(last, sub);
+        }
+        // hint is smaller: the new element goes right after it if the next element is not
+        // smaller than the new key, otherwise the hint is not adjacent and it is an upper-bound
+        // insertion.
+        match self.next_key(hint) {
+            Some(after) if (after.0, after.1) < (last, sub) => self.upper_tie(last, sub),
+            _ => self.lower_tie(last, sub),
         }
     }
 

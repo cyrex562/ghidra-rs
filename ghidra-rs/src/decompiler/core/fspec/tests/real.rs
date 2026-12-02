@@ -405,3 +405,55 @@ fn aarch64_and_arm_assignment() {
         check!(env, "void", ["float8", "int4"], "void,join r1 r0,r2");
     });
 }
+
+/// Every compiler specification of every language of the distribution survives the Java model:
+/// restored from its `.cspec` and encoded for the decompiler.
+///
+/// This is the regression test for `DatatypeMatchFilter.restoreXml`, which used to drop the
+/// nested filter of `<datatype_at>` (used by the MIPS specifications) so that encoding failed.
+#[test]
+fn every_installed_compiler_spec_encodes() {
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::{
+        require_ghidra_distribution, SleighLanguageProvider,
+    };
+    use crate::program::model::lang::LanguageService;
+    use crate::program::util::default_language_service::DefaultLanguageService;
+    let Some(dist) = require_ghidra_distribution("every_installed_compiler_spec_encodes") else { return };
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    for desc in service.get_language_descriptions(true) {
+        let lang_id = desc.get_language_id();
+        // JVM.cspec and Dalvik_Base.cspec use `<pcode inject=... dynamic="true"/>`, which Ghidra
+        // resolves through its Java `PcodeInjectLibrary` implementations; they are not part of
+        // this port's compiler-spec model.
+        if lang_id.get_id_as_string().starts_with("JVM:") || lang_id.get_id_as_string().starts_with("Dalvik:") {
+            continue;
+        }
+        let Ok(lang) = service.get_sleigh_language(&lang_id) else { continue };
+        for spec in desc.get_compatible_compiler_spec_descriptions() {
+            let spec_id = spec.get_compiler_spec_id();
+            let program = crate::program::database::ProgramDB::new("t".into(), lang.clone()).unwrap();
+            program.set_compiler_spec_id(spec_id.clone());
+            let Ok(decomp) = ProgramDbDecompilerProgram::new(&program) else { continue };
+            checked += 1;
+            if let Err(e) = decomp.compiler_spec() {
+                failures.push(format!("{} / {}: {e}", lang_id.get_id_as_string(), spec_id.get_id_as_string()));
+            }
+        }
+    }
+    assert!(checked > 250, "only {checked} compiler specs were checked");
+    assert!(failures.is_empty(), "{} of {checked} compiler specs failed to encode:
+{}", failures.len(), failures.join("
+"));
+}
+
+#[test]
+fn mips_architectures_build() {
+    for (lang, spec) in [("MIPS:BE:32:default", "default"), ("MIPS:LE:32:default", "default"), ("MIPS:BE:64:default", "default")] {
+        let Some(program) = program_for("mips_architectures_build", lang, spec) else { return };
+        let decomp = ProgramDbDecompilerProgram::new(&program).unwrap();
+        let arch = Architecture::from_program(&decomp).unwrap_or_else(|e| panic!("{lang}: {e}"));
+        assert!(arch.default_model().is_some(), "{lang} has no default model");
+    }
+}
