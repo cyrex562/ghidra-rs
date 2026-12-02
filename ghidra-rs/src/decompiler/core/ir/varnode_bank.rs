@@ -572,6 +572,12 @@ impl VarnodeBank {
         LocPos(self.loc_tree.iter().next().map(|(&k, &id)| (k, id)))
     }
 
+    /// The position of a varnode in the location index (the C++ `vn->lociter`). The varnode must
+    /// be in the index, which every varnode of the bank is.
+    pub fn loc_pos(&self, id: VarnodeId) -> LocPos {
+        LocPos(Some((LocKey::of(&self.varnodes[id]), id)))
+    }
+
     /// The end of the location index (`endLoc()`).
     pub fn end_loc(&self) -> LocPos {
         LocPos::END

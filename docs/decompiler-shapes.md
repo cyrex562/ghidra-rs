@@ -1591,3 +1591,120 @@ Option<(field index, remaining offset)>`, `find_truncation(...)` (same result sh
 ### Left out (need `Funcdata` itself)
 `Funcdata::applyUnionFacet` (dynamic hash + symbol entries: D13/D12), `Funcdata::getCallSpecs` and the cache's clearing
 inside `Funcdata::clear`. `TypeOpContext`/`BitFieldContext`/`UnionContext` are implemented for `Funcdata` by D13.
+
+
+## D13: `Funcdata` I: varnode side, symbols, prototype glue (`core/funcdata/`)
+
+C++ sources: `funcdata.hh`, `funcdata.cc`, `funcdata_varnode.cc`, plus the `AncestorRealistic` class declared in
+`funcdata.hh`, `TraverseNode` (`expression.hh`, it is what `onlyOpUse` walks with) and the small, data-only
+`ResolvedUnion`/`ResolveEdge` of `unionresolve.hh` (the union-resolution cache is a `Funcdata` member). Files:
+`mod.rs` (the struct, flags, call specs, processing state), `varnodes.rs` (creation, search, destruction, input
+varnodes), `symbols.rs` (symbol linking and syncing, dynamic mapping, globals), `analysis.rs` (nz-mask, indirect-only,
+read-only, `onlyOpUse`/`ancestorOpUse`, `AncestorRealistic`), `spacebase.rs`, `proto_glue.rs` (extrapop, the trial loop
+of `FuncProto::updateInput*`, `Override`, recommendations, `annotateRawStackPtr`), `union_map.rs`, `ops.rs` (the small
+op/block primitives, see below), `print.rs`, `codec.rs` (encode/decode), `type_context.rs`, `tests.rs`.
+
+### `Funcdata` -> `struct Funcdata`, the owner of the function's arenas
+It owns a `FuncGraph` (D7: `IrGraph { vbank, obank }`, `BlockArena`, the `bblocks` graph block), the `sblocks` graph block
+(allocated in the same `BlockArena`; `hasNoStructBlocks` is "no components"), a `HighBank` (D11b), the `FuncProto`, a
+`SlotMap<CallSpecId, FuncCallSpecs>` with `qlst: Vec<CallSpecId>` as the sorted list (D10), the local scope as
+`Option<ScopeId>`, the `Override`, the laned-register map, the union-resolution map and the collected warnings. `graph`
+and `highs` are public fields (transforms need split borrows); everything else is private with accessors. `FuncId` is
+passed to the constructor (the owner of `SlotMap<FuncId, Funcdata>` allocates it, as D11a said); `Funcdata` stores it
+because its local scope is restricted to it. `Heritage` and `Merge` are not fields: neither is ported (the `heritage.*`
+forwarding methods of `funcdata.hh` are listed under "left for D14+").
+
+### Convention: one environment parameter, `FuncEnv` / `FuncEnvMut`
+`Funcdata` holds no `Architecture *glb`. A method that needs the architecture (spaces, models, the loader), the symbol
+table or the data-types takes **one** `env` parameter, the D10 bundle: `FuncEnv = ProtoEnv { arch: &Architecture, db:
+&Database, types: &TypeFactory }` for queries and `FuncEnvMut = ProtoEnvMut { arch: &mut, db: &mut, types: &mut }` for
+anything that can create a data-type, symbol or join record. They are type aliases of the D10 types so that
+`funcp.set_param(.., &mut env)` and friends take the same value. `env` is the first parameter after the receiver. A method that only *reads* the environment takes `&FuncEnv`
+(callers holding a `FuncEnvMut` pass `&env.view()`), so a read-only query never needs the exclusive borrow. Anything
+the C++ read from `glb` that `Architecture` does not have yet (`userops`, `stringManager`, `commentdb`,
+`alias_block_level`, `max_implied_ref`, the laned-register records, the heritage guards) is an explicit parameter of the
+one method that needs it, or the method is left out. The function is *not* reachable from the symbol table (`ScopeLocal::fd`
+is a `FuncId` in the scope); the D12 pieces that "need `Funcdata`" are `Funcdata` methods that call the `Database` ones
+with the inputs they take (`LocalLayout`, `RestructureInput`).
+
+### `TypeOpContext` for `Funcdata` -> `FuncOpContext<'x, 'e, 'a>`
+`TypeOpContext` hands out the `TypeFactory`, the spaces and the registers next to the banks, but those belong to the
+architecture and database, not to `Funcdata`. So the implementer is the bundle `FuncOpContext { fd: &mut Funcdata, env:
+&mut FuncEnvMut }` (`Funcdata::op_context(&mut env)`), which is what a C++ `PcodeOp *` implicitly reaches. The union
+queries read `Funcdata::union_map`; `call_param`/`call_output_type` read the call specs and the prototype (D10);
+`return_output_type` the prototype; `parent_out_headers` the block graph. `cpool_record` answers "none" until the architecture has a constant pool; `userop_*` read D15a's user-op table.
+
+### Op and block primitives that this file calls (task D14 owns the rest of `funcdata_op.cc`)
+`ops.rs` has the minimum these ports need, as thin wrappers that add what the arena-level `IrGraph` primitives (D6a) cannot
+do (`setVarnodeProperties`, `copySymbol`, `assignHigh`): `new_constant`, `new_op`, `new_op_before`, `op_set_opcode`,
+`op_set_output`, `op_unset_output`, `op_set_input`, `op_unset_input`, `op_remove_input`, `op_insert_input`,
+`op_insert_before/after/begin/end` (forwarded), `op_destroy`, `op_destroy_recursive`, `get_first_return_op`, `find_op`,
+`target`, `clear_dead_ops`, `op_dead_insert_after`, `op_dead_and_gone` and the one-line flag setters of `funcdata.hh`
+(`mark_return_copy`, `op_mark_*`, `op_flip_condition`). The remaining ops
+(`opStackLoad`, the CSE and flip routines, `newIndirectOp`, `nodeSplit`, block removal, ...) are D14.
+
+### Symbol methods of `Varnode`
+`Varnode::setSymbolProperties/setSymbolEntry/copySymbol/updateType(ct,lock,override)`, `getUsePoint` and
+`SymbolEntry::updateType(Varnode)` (D5 left them for D11/D13) are `Funcdata` methods in `symbols.rs`, since they need the
+symbol table and the high bank at once: `set_symbol_properties`, `set_symbol_entry`, `copy_symbol`, `update_varnode_type`,
+`use_point`. Every C++ `Varnode::setFlags` that notified the `HighVariable` is `HighBank::set_varnode_flags` (D11b); the
+funcdata code uses those wrappers whenever the varnode may already have a high variable.
+
+### Quirks and decisions
+* `newVarnode`/`newVarnodeOut` of an address that wraps past the end of its space use
+  `AddrSpaceManager::construct_wrapping_address` (so they take `FuncEnvMut`).
+* `warning`/`warningHeader` put the message in `Funcdata::warnings()` (`FuncWarning { header, addr, text }`, de-duplicated
+  like `addCommentNoDuplicate`); the comment database is D15's. `take_warnings` hands them over.
+* `encode(encoder, id)` is the `savetree == false` form (what `Database` encoding uses); `encodeTree`/`encodeHigh` need
+  `Varnode::encode`, `PcodeOp::encode`, `FlowBlock::encodeBody/Edges` and `HighVariable::encode`, which are not ported.
+  `decode` rejects a `<jumptablelist>` (D24).
+* `Override`'s `<protooverride>` (left by D12) is supported now: `Override` holds `protoover: BTreeMap<Address, FuncProto>`.
+* `LanedRegister`: `Architecture` has no `<register_data>` yet, so the records are a `Funcdata` input
+  (`set_laned_registers`, kept sorted by whole size as `lanerecords` is); `minLanedSize` follows from them.
+* Union resolution is DY's: `Funcdata` owns a `UnionResolutionCache` (`clear` empties it) and `FuncOpContext` implements
+  `UnionContext` (float formats from the architecture, `call_proto`/`function_proto` as `ProtoFacts`, high-aware
+  `set_varnode_type`) and `BitFieldContext` (`high_symbol`). `type_read_facing` forwards to `read_facing`;
+  `union_find_truncation`/`union_resolve_truncation` call DY's `find_truncation`/`resolve_truncation` (so fields are scored)
+  and map the field index to its type. `applyUnionFacet` is `FuncOpContext::apply_union_facet` (`union_map.rs`).
+  `TraverseNode` is DY's (`ir::expression`). The `userop_*` queries go to D15a's `UserOpManage` through a `UserOpSite`.
+
+### Left for D14+ (each with the missing dependency)
+* `startProcessing`, `followFlow`, `truncatedFlow`, `inlineFlow`, `overrideFlow`, `doLiveInject`: flow (`FlowInfo`) and the
+  injection library (D15).
+* `getHeritagePass`, `numHeritagePasses`, `seenDeadcode`, `setDeadCodeDelay`, `deadRemovalAllowed*`, `isHeritaged`,
+  `getLoadGuards`/`getStoreGuards`/`getStoreGuard`, `opHeritage`, `getMerge`, `Override::applyDeadCodeDelay`:
+  `Heritage`/`Merge`. (`restructure_local` takes the guard slices as parameters instead.)
+* Jump tables (`linkJumpTable`, `findJumpTable`, `installJumpTable`, `recoverJumpTable`, `stageJumpTable`,
+  `earlyJumpTableFail`, `removeJumpTable`, `switchOverJumpTables`, `clearJumpTables`, `encode/decodeJumpTable`): `JumpTable`, D24.
+* `replaceVolatile`, `getInternalString`: the `UserPcodeOp` registry and `StringManager` (D15).
+* `encodeTree`, `encodeHigh`, `printBlockTree`: the tree/high encoders and block structuring.
+* `funcdata_block.cc` and the rest of `funcdata_op.cc` (D14).
+* The `FuncCallSpecs` transfer/commit methods of the D10 list (`buildParam` ... `finalInputCheck`): they need `Heritage`
+  data; `ParamTrial` and `AncestorRealistic`, which they use, are ported here.
+
+### Changes this task made to earlier tasks' code
+* `Override` (D12) now holds the prototype overrides: `insert_proto_override`, `proto_override`, and
+  `encode_with_protos` / `decode_with_protos` (the plain `encode`/`decode` error on a prototype override rather than drop
+  it). `decode_with_protos` takes the trait `OverrideDecodeEnv` (spaces + register lookup together, and a prototype
+  decoder) because decoding a prototype needs the same architecture the spaces come from.
+* `VarnodeBank::loc_pos(id)` (the C++ `vn->lociter`), `Varnode::set_type_raw` (the plain assignment of
+  `Varnode::copySymbol`), `Database::set_symbol_id`.
+* The prototype test fixtures (`fspec::tests::{toy, funcproto}`: the toy machine, `World`, `proto_with`) are `pub(crate)` so
+  the function tests build on them.
+
+### What is checked, and what is not
+54 tests in `core/funcdata/tests.rs`; the whole `-p ghidra-rs --lib` suite passes (37154 tests).
+Tests build functions by hand on the toy machine (the C++ has no `Funcdata` unit tests; it is exercised through the whole
+decompiler). Not exercised until heritage/flow/actions exist: `spacebaseConstant` against a real binary, the trial loop
+against real call sites, `syncVarnodesWithSymbols` on stack frames from a real function.
+
+### Deviations
+* `linkSymbolReference`: `TypeSpacebase::getMap` finds the scope of the function that owns the frame address through the
+  function arena. `Funcdata` has only its own scope, so a spacebase frame that belongs to *another* function resolves in the
+  global scope.
+* `ancestor_op_use` / `only_op_use` / `AncestorRealistic` keep their marks in local sets instead of the varnode `mark` bit,
+  and `AncestorRealistic::execute` takes the `FuncGraph` rather than a `Funcdata` so the caller can lend the trial
+  from the call spec it lives in. `check_call_double_use` can fail (a call with no specification) where C++ dereferences
+  null.
+* `calcNZMask` keeps its traversal marks in a local set; the C++ `isTypeLock() && TYPE_BOOL` rule needs the data-types, so
+  it takes the environment.

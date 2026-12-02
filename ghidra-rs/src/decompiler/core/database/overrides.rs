@@ -8,16 +8,16 @@
 //! requests the restart. The `insert_*` methods take new commands, the queries and iterators give
 //! them back for the function to apply.
 //!
-//! The C++ class also holds prototype overrides (`protoover`) and has `apply*` methods that call
-//! into `Funcdata` and `FuncCallSpecs`. Those need `FuncProto` and the function and are not ported
-//! here; see `docs/decompiler-shapes.md` (D12). The module is `overrides` because `override` is a
-//! Rust keyword.
+//! The prototype overrides (`protoover`) hold a [`FuncProto`] per call point; the `apply*`
+//! methods that call into `Funcdata` are `Funcdata` methods (task D13) that read the queries here.
+//! The module is `overrides` because `override` is a Rust keyword.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::error::{CoreError, CoreResult};
+use crate::decompiler::core::fspec::FuncProto;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
 use crate::program::model::pcode::decoder::Decoder;
@@ -70,8 +70,10 @@ impl FlowOverride {
 
 /// A container of commands that override the decompiler's default behaviour for a function
 /// (`Override`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub struct Override {
+    /// Replacement prototypes of the calls at an address.
+    protoover: BTreeMap<Address, FuncProto>,
     /// Force goto on the jump at `targetpc` to `destpc`.
     forcegoto: BTreeMap<Address, Address>,
     /// Delay count indexed by address space, -1 for no override.
@@ -97,7 +99,8 @@ impl Override {
 
     /// Does the container hold any command (the test `encode` makes to emit nothing)?
     pub fn is_empty(&self) -> bool {
-        self.forcegoto.is_empty()
+        self.protoover.is_empty()
+            && self.forcegoto.is_empty()
             && self.deadcodedelay.is_empty()
             && self.indirectover.is_empty()
             && self.multistagejump.is_empty()
@@ -108,6 +111,18 @@ impl Override {
     /// (`insertForceGoto`); the decompiler marks it unstructured when structuring the control-flow.
     pub fn insert_force_goto(&mut self, targetpc: Address, destpc: Address) {
         self.forcegoto.insert(targetpc, destpc);
+    }
+
+    /// Replace the prototype of the call at `callpoint` with `p` (`insertProtoOverride`), marking
+    /// it as an override. An existing override at the point is dropped.
+    pub fn insert_proto_override(&mut self, callpoint: Address, mut p: FuncProto) {
+        p.set_override(true); // Mark this as an override
+        self.protoover.insert(callpoint, p);
+    }
+
+    /// The prototype overriding the call at `callpoint`, if any (the lookup of `applyPrototype`).
+    pub fn proto_override(&self, callpoint: &Address) -> Option<&FuncProto> {
+        self.protoover.get(callpoint)
     }
 
     /// Set the number of passes before dead-code elimination starts for an address space
@@ -230,8 +245,26 @@ impl Override {
     /// # Errors
     /// Encoding fails.
     pub fn encode(&self, encoder: &mut dyn Encoder, spaces: &AddrSpaceManager) -> CoreResult<()> {
+        self.encode_with_protos(encoder, spaces, None)
+    }
+
+    /// As [`encode`](Self::encode), writing each prototype override through `proto_encoder`, which
+    /// encodes one `<prototype>` element. Without it, an override that holds prototypes cannot be
+    /// encoded.
+    ///
+    /// # Errors
+    /// Encoding fails, or there are prototype overrides and no `proto_encoder`.
+    pub fn encode_with_protos(
+        &self,
+        encoder: &mut dyn Encoder,
+        spaces: &AddrSpaceManager,
+        proto_encoder: Option<&dyn Fn(&FuncProto, &mut dyn Encoder) -> CoreResult<()>>,
+    ) -> CoreResult<()> {
         if self.is_empty() {
             return Ok(());
+        }
+        if !self.protoover.is_empty() && proto_encoder.is_none() {
+            return Err(CoreError::low("Encoding prototype overrides needs the prototype environment"));
         }
         encoder.open_element(ELEM_OVERRIDE)?;
 
@@ -260,6 +293,15 @@ impl Override {
             encoder.close_element(ELEM_INDIRECTOVERRIDE)?;
         }
 
+        if let Some(pe) = proto_encoder {
+            for (a, p) in &self.protoover {
+                encoder.open_element(ELEM_PROTOOVERRIDE)?;
+                a.encode(encoder, spaces)?;
+                pe(p, encoder)?;
+                encoder.close_element(ELEM_PROTOOVERRIDE)?;
+            }
+        }
+
         for a in &self.multistagejump {
             encoder.open_element(ELEM_MULTISTAGEJUMP)?;
             a.encode(encoder, spaces)?;
@@ -279,14 +321,36 @@ impl Override {
     /// Decode an `<override>` element of commands (`decode`).
     ///
     /// # Errors
-    /// A malformed element, a bad `deadcodedelay` or `flow` tag, or a `<protooverride>`, which needs
-    /// `FuncProto` and is not supported yet.
+    /// A malformed element, a bad `deadcodedelay` or `flow` tag, or a `<protooverride>` (use
+    /// [`decode_with_protos`](Self::decode_with_protos) for those).
     pub fn decode(
         &mut self,
         decoder: &dyn Decoder,
         spaces: &mut AddrSpaceManager,
         regs: &dyn RegisterLookup,
     ) -> CoreResult<()> {
+        struct NoProtos<'a> {
+            spaces: &'a mut AddrSpaceManager,
+            regs: &'a dyn RegisterLookup,
+        }
+        impl OverrideDecodeEnv for NoProtos<'_> {
+            fn spaces_and_regs(&mut self) -> (&mut AddrSpaceManager, &dyn RegisterLookup) {
+                (&mut *self.spaces, self.regs)
+            }
+            fn decode_proto(&mut self, _decoder: &dyn Decoder) -> CoreResult<FuncProto> {
+                Err(CoreError::low("Decoding prototype overrides needs the prototype environment"))
+            }
+        }
+        self.decode_with_protos(decoder, &mut NoProtos { spaces, regs })
+    }
+
+    /// As [`decode`](Self::decode), reading each `<protooverride>` prototype through
+    /// `env.decode_proto`, which decodes one `<prototype>` element into a fresh prototype (C++: an
+    /// internal `FuncProto` with the default model and a `void` return, then `FuncProto::decode`).
+    ///
+    /// # Errors
+    /// As [`decode`](Self::decode).
+    pub fn decode_with_protos(&mut self, decoder: &dyn Decoder, env: &mut dyn OverrideDecodeEnv) -> CoreResult<()> {
         let elem_id = decoder.open_element_with_id(ELEM_OVERRIDE)?;
         loop {
             let sub_id = decoder.open_element()?;
@@ -294,18 +358,22 @@ impl Override {
                 break;
             }
             if sub_id == ELEM_INDIRECTOVERRIDE.id {
+                let (spaces, regs) = env.spaces_and_regs();
                 let callpoint = Address::decode(decoder, spaces, regs)?;
                 let directcall = Address::decode(decoder, spaces, regs)?;
                 self.insert_indirect_override(callpoint, directcall);
             } else if sub_id == ELEM_PROTOOVERRIDE.id {
-                return Err(CoreError::low(
-                    "Prototype overrides need the function prototype, which is not ported yet",
-                ));
+                let (spaces, regs) = env.spaces_and_regs();
+                let callpoint = Address::decode(decoder, spaces, regs)?;
+                let fp = env.decode_proto(decoder)?;
+                self.insert_proto_override(callpoint, fp);
             } else if sub_id == ELEM_FORCEGOTO.id {
+                let (spaces, regs) = env.spaces_and_regs();
                 let targetpc = Address::decode(decoder, spaces, regs)?;
                 let destpc = Address::decode(decoder, spaces, regs)?;
                 self.insert_force_goto(targetpc, destpc);
             } else if sub_id == ELEM_DEADCODEDELAY.id {
+                let (spaces, _) = env.spaces_and_regs();
                 let delay = decoder.read_signed_integer_with_id(ATTRIB_DELAY)? as i32;
                 let spc = spaces.decode_space_ref_with_id(decoder, ATTRIB_SPACE)?;
                 if delay < 0 {
@@ -313,9 +381,11 @@ impl Override {
                 }
                 self.insert_deadcode_delay(spc, delay);
             } else if sub_id == ELEM_MULTISTAGEJUMP.id {
+                let (spaces, regs) = env.spaces_and_regs();
                 let callpoint = Address::decode(decoder, spaces, regs)?;
                 self.insert_multistage_jump(callpoint);
             } else if sub_id == ELEM_FLOW.id {
+                let (spaces, regs) = env.spaces_and_regs();
                 let tp = FlowOverride::from_name(&decoder.read_string_with_id(ATTRIB_TYPE)?);
                 let addr = Address::decode(decoder, spaces, regs)?;
                 if tp == FlowOverride::None || addr.is_invalid() {
@@ -328,4 +398,18 @@ impl Override {
         decoder.close_element(elem_id)?;
         Ok(())
     }
+}
+
+/// What decoding an `<override>` reads from its surroundings: the address spaces (mutable, a join
+/// address may create a record), the register names, and a decoder for the prototype of a
+/// `<protooverride>`.
+pub trait OverrideDecodeEnv {
+    /// The address spaces and the register lookup, together.
+    fn spaces_and_regs(&mut self) -> (&mut AddrSpaceManager, &dyn RegisterLookup);
+
+    /// Decode the `<prototype>` element that is next in the stream into a new prototype.
+    ///
+    /// # Errors
+    /// A decoder failure or a malformed prototype.
+    fn decode_proto(&mut self, decoder: &dyn Decoder) -> CoreResult<FuncProto>;
 }

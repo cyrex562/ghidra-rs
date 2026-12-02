@@ -28,13 +28,13 @@ use crate::program::model::pcode::packed::PackedEncode;
 
 use super::{factory_for, struct_of, ty};
 
-pub(super) const UNIQ: SpaceId = SpaceId(2);
-pub(super) const RAM: SpaceId = SpaceId(3);
-pub(super) const REG: SpaceId = SpaceId(4);
-pub(super) const STACK: SpaceId = SpaceId(8);
+pub(crate) const UNIQ: SpaceId = SpaceId(2);
+pub(crate) const RAM: SpaceId = SpaceId(3);
+pub(crate) const REG: SpaceId = SpaceId(4);
+pub(crate) const STACK: SpaceId = SpaceId(8);
 
 /// The stack space as the packed encoder sees it: written as the special `stack` code.
-pub(super) fn marshal_stack() -> std::sync::Arc<crate::program::model::address::AddressSpace> {
+pub(crate) fn marshal_stack() -> std::sync::Arc<crate::program::model::address::AddressSpace> {
     crate::program::model::address::AddressSpace::new(
         "stack",
         32,
@@ -44,9 +44,9 @@ pub(super) fn marshal_stack() -> std::sync::Arc<crate::program::model::address::
     )
 }
 
-pub(super) type Enc = PackedEncode<Vec<u8>>;
+pub(crate) type Enc = PackedEncode<Vec<u8>>;
 
-pub(super) struct Toy {
+pub(crate) struct Toy {
     big_endian: bool,
     cspec: Vec<u8>,
 }
@@ -183,7 +183,7 @@ impl DecompilerProgram for Toy {
 // ------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
-pub(super) enum Loc {
+pub(crate) enum Loc {
     Reg(&'static str),
     Stack(u64),
 }
@@ -204,7 +204,7 @@ fn loc(e: &mut Enc, l: Loc) {
     }
 }
 
-pub(super) fn pentry(e: &mut Enc, minsize: i64, maxsize: i64, align: i64, storage: Option<&str>, ext: Option<&str>, l: Loc) {
+pub(crate) fn pentry(e: &mut Enc, minsize: i64, maxsize: i64, align: i64, storage: Option<&str>, ext: Option<&str>, l: Loc) {
     e.open_element(ELEM_PENTRY).unwrap();
     e.write_signed_integer(ATTRIB_MINSIZE, minsize).unwrap();
     e.write_signed_integer(ATTRIB_MAXSIZE, maxsize).unwrap();
@@ -221,7 +221,7 @@ pub(super) fn pentry(e: &mut Enc, minsize: i64, maxsize: i64, align: i64, storag
     e.close_element(ELEM_PENTRY).unwrap();
 }
 
-pub(super) fn reg_list(e: &mut Enc, tag: ElementId, names: &[&'static str]) {
+pub(crate) fn reg_list(e: &mut Enc, tag: ElementId, names: &[&'static str]) {
     e.open_element(tag).unwrap();
     for n in names {
         loc(e, Loc::Reg(n));
@@ -229,7 +229,7 @@ pub(super) fn reg_list(e: &mut Enc, tag: ElementId, names: &[&'static str]) {
     e.close_element(tag).unwrap();
 }
 
-pub(super) fn datatype(e: &mut Enc, name: &str, min: Option<i64>, max: Option<i64>, sizes: Option<&str>) {
+pub(crate) fn datatype(e: &mut Enc, name: &str, min: Option<i64>, max: Option<i64>, sizes: Option<&str>) {
     e.open_element(ELEM_DATATYPE).unwrap();
     e.write_string(ATTRIB_NAME, name).unwrap();
     if let Some(m) = min {
@@ -244,7 +244,7 @@ pub(super) fn datatype(e: &mut Enc, name: &str, min: Option<i64>, max: Option<i6
     e.close_element(ELEM_DATATYPE).unwrap();
 }
 
-pub(super) fn rule(e: &mut Enc, filter: impl FnOnce(&mut Enc), action: ElementId, attrs: impl FnOnce(&mut Enc)) {
+pub(crate) fn rule(e: &mut Enc, filter: impl FnOnce(&mut Enc), action: ElementId, attrs: impl FnOnce(&mut Enc)) {
     e.open_element(ELEM_RULE).unwrap();
     filter(e);
     e.open_element(action).unwrap();
@@ -314,7 +314,7 @@ fn std_spec(e: &mut Enc) {
     e.close_element(ELEM_DEFAULT_PROTO).unwrap();
 }
 
-pub(super) fn build(be: bool, positive_growth: bool, body: impl FnOnce(&mut Enc)) -> Toy {
+pub(crate) fn build(be: bool, positive_growth: bool, body: impl FnOnce(&mut Enc)) -> Toy {
     let mut e = PackedEncode::new(Vec::new());
     e.open_element(ELEM_COMPILER_SPEC).unwrap();
     stackpointer(&mut e, positive_growth);
@@ -332,11 +332,11 @@ fn error_of(toy: &Toy) -> String {
     Architecture::from_program(toy).err().expect("the specification is bad").to_string()
 }
 
-pub(super) fn r(offset: u64, size: u32) -> VarnodeData {
+pub(crate) fn r(offset: u64, size: u32) -> VarnodeData {
     VarnodeData::new(REG, offset, size)
 }
 
-pub(super) fn a(space: SpaceId, offset: u64) -> Address {
+pub(crate) fn a(space: SpaceId, offset: u64) -> Address {
     Address::new(space, offset)
 }
 

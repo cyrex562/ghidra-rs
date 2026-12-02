@@ -93,41 +93,41 @@ fn spec(e: &mut Enc) {
     e.close_element(ELEM_MODELALIAS).unwrap();
 }
 
-pub(super) fn toy() -> Toy {
+pub(crate) fn toy() -> Toy {
     build(false, false, spec)
 }
 
 /// An architecture with its data-types and symbol table.
-pub(super) struct World<'a> {
-    pub(super) arch: Architecture<'a>,
-    pub(super) db: Database,
-    pub(super) types: TypeFactory,
+pub(crate) struct World<'a> {
+    pub(crate) arch: Architecture<'a>,
+    pub(crate) db: Database,
+    pub(crate) types: TypeFactory,
 }
 
 impl<'a> World<'a> {
-    pub(super) fn new(toy: &'a Toy) -> World<'a> {
+    pub(crate) fn new(toy: &'a Toy) -> World<'a> {
         let arch = Architecture::from_program(toy).unwrap();
         let types = factory_for(&arch);
         World { arch, db: Database::new(false), types }
     }
 
-    pub(super) fn env(&mut self) -> ProtoEnvMut<'_, 'a> {
+    pub(crate) fn env(&mut self) -> ProtoEnvMut<'_, 'a> {
         ProtoEnvMut::new(&mut self.arch, &mut self.db, &mut self.types)
     }
 
-    pub(super) fn view(&self) -> ProtoEnv<'_, 'a> {
+    pub(crate) fn view(&self) -> ProtoEnv<'_, 'a> {
         ProtoEnv::new(&self.arch, &self.db, &self.types)
     }
 
-    pub(super) fn t(&self, name: &str) -> TypeId {
+    pub(crate) fn t(&self, name: &str) -> TypeId {
         ty(&self.types, name)
     }
 
-    pub(super) fn model(&self, name: &str) -> ModelId {
+    pub(crate) fn model(&self, name: &str) -> ModelId {
         self.arch.model_by_name(name).unwrap()
     }
 
-    pub(super) fn ptr(&mut self, to: TypeId) -> TypeId {
+    pub(crate) fn ptr(&mut self, to: TypeId) -> TypeId {
         self.types.get_type_pointer(4, to, 1).unwrap()
     }
 
@@ -141,7 +141,7 @@ impl<'a> World<'a> {
     }
 }
 
-pub(super) fn pieces_of(model: Option<ModelId>, out: TypeId, ins: &[TypeId], names: &[&str]) -> PrototypePieces {
+pub(crate) fn pieces_of(model: Option<ModelId>, out: TypeId, ins: &[TypeId], names: &[&str]) -> PrototypePieces {
     PrototypePieces {
         model,
         name: "func".into(),
@@ -152,7 +152,7 @@ pub(super) fn pieces_of(model: Option<ModelId>, out: TypeId, ins: &[TypeId], nam
     }
 }
 
-pub(super) fn reg(toy: &Toy, name: &str) -> Address {
+pub(crate) fn reg(toy: &Toy, name: &str) -> Address {
     toy.get_register(name).unwrap().addr()
 }
 
@@ -160,7 +160,7 @@ fn is_reg(toy: &Toy, piece: &ParameterPieces, name: &str) -> bool {
     piece.addr == reg(toy, name)
 }
 
-pub(super) fn stack(off: u64) -> Address {
+pub(crate) fn stack(off: u64) -> Address {
     a(STACK, off)
 }
 
@@ -597,7 +597,7 @@ fn parameter_basic_locks_and_size_lock() {
 // ------------------------------------------------------------------------------------------
 
 /// A prototype `out name(ins...)` under `model`, locked as `setPieces` does.
-pub(super) fn proto_with(w: &mut World<'_>, model: &str, out: TypeId, ins: &[TypeId], names: &[&str]) -> FuncProto {
+pub(crate) fn proto_with(w: &mut World<'_>, model: &str, out: TypeId, ins: &[TypeId], names: &[&str]) -> FuncProto {
     let id = w.model(model);
     let void = w.types.get_type_void().unwrap();
     let mut fp = FuncProto::new();
@@ -864,13 +864,13 @@ fn effects_come_from_the_model_unless_overridden() {
 // Marshalling
 // ------------------------------------------------------------------------------------------
 
-pub(super) fn encode_proto(w: &World<'_>, fp: &FuncProto, fixups: &Vec<String>) -> Vec<u8> {
+pub(crate) fn encode_proto(w: &World<'_>, fp: &FuncProto, fixups: &Vec<String>) -> Vec<u8> {
     let mut e = PackedEncode::new(Vec::new());
     fp.encode(&mut e, &w.view(), &NoPrototypes, fixups).unwrap();
     e.into_inner()
 }
 
-pub(super) fn decoder<'a>(w: &World<'a>, bytes: Vec<u8>) -> PackedDecode {
+pub(crate) fn decoder<'a>(w: &World<'a>, bytes: Vec<u8>) -> PackedDecode {
     PackedDecode::new(w.arch.spaces().marshal_factory_with_stack(), bytes)
 }
 

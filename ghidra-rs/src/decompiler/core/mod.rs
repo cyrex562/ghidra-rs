@@ -51,6 +51,7 @@ pub mod emulate;
 pub mod error;
 pub mod float_format;
 pub mod fspec;
+pub mod funcdata;
 pub mod global_context;
 pub mod inject;
 pub mod ir;
