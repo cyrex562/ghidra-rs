@@ -10,6 +10,8 @@ use crate::app::plugin::core::analysis::apply_data_archive_analyzer::ApplyDataAr
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
+use crate::app::plugin::core::analysis::decompiler_call_convention_analyzer::DecompilerCallConventionAnalyzer;
+use crate::app::plugin::core::analysis::decompiler_function_analyzer::DecompilerFunctionAnalyzer;
 use crate::app::plugin::core::analysis::decompiler_switch_analyzer::DecompilerSwitchAnalyzer;
 use crate::app::plugin::core::analysis::dwarf_analyzer::DWARFAnalyzer;
 use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
@@ -68,6 +70,8 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(OperandReferenceAnalyzer::new()),
         Box::new(DataOperandReferenceAnalyzer::new()),
         Box::new(ApplyDataArchiveAnalyzer::new()),
+        Box::new(DecompilerFunctionAnalyzer::new()),
+        Box::new(DecompilerCallConventionAnalyzer::new()),
         Box::new(StackVariableAnalyzer::new()),
         Box::new(StringsAnalyzer::new()),
     ]
@@ -298,6 +302,14 @@ mod tests {
                 ("Reference".to_string(), reference),
                 ("Data Reference".to_string(), reference + 2),
                 ("Apply Data Archives".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
+                (
+                    "Decompiler Parameter ID".to_string(),
+                    AnalysisPriority::data_type_propagation().after().after().priority(),
+                ),
+                (
+                    "Call Convention ID".to_string(),
+                    AnalysisPriority::function_id_analysis().after().after().after().priority(),
+                ),
                 ("Stack".to_string(), AnalysisPriority::data_type_propagation().after().after().after().priority()),
                 (
                     "ASCII Strings".to_string(),

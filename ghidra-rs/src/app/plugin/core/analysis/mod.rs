@@ -1,6 +1,8 @@
 pub mod aarch64_plt_thunk_analyzer;
 pub mod apply_data_archive_analyzer;
 pub mod data_operand_reference_analyzer;
+pub mod decompiler_call_convention_analyzer;
+pub mod decompiler_function_analyzer;
 pub mod decompiler_switch_analyzer;
 pub mod dwarf_analyzer;
 pub mod analysis_options_updater;

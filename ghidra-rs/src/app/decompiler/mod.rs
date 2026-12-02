@@ -16,6 +16,7 @@ pub mod decompiler_location;
 pub mod decompiler_margin_service;
 pub mod parallel;
 pub mod pretty_printer;
+pub mod recovered_prototype_commit;
 pub mod signature;
 pub mod token_iterator;
 

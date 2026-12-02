@@ -5,6 +5,8 @@ pub mod add_parameter_command;
 pub mod call_depth_change_info;
 pub mod capture_function_data_types_listener;
 pub mod create_function_cmd;
+pub mod decompiler_parallel_convention_analysis_cmd;
+pub mod decompiler_parameter_id_cmd;
 pub mod create_thunk_function_cmd;
 pub mod decompiler_switch_analysis_cmd;
 pub mod new_function_stack_analysis_cmd;
@@ -22,6 +24,8 @@ pub use apply_function_signature_cmd::{ApplyFunctionSignatureCmd, FunctionRename
 pub use call_depth_change_info::CallDepthChangeInfo;
 pub use capture_function_data_types_listener::CaptureFunctionDataTypesListener;
 pub use create_function_cmd::CreateFunctionCmd;
+pub use decompiler_parallel_convention_analysis_cmd::DecompilerParallelConventionAnalysisCmd;
+pub use decompiler_parameter_id_cmd::DecompilerParameterIdCmd;
 pub use create_thunk_function_cmd::CreateThunkFunctionCmd;
 pub use decompiler_switch_analysis_cmd::DecompilerSwitchAnalysisCmd;
 pub use new_function_stack_analysis_cmd::NewFunctionStackAnalysisCmd;

@@ -745,6 +745,7 @@ mod tests {
             [
                 "ASCII Strings",
                 "Apply Data Archives",
+                "Call Convention ID",
                 "Call-Fixup Installer",
                 "Data Reference",
                 // the first run finds a thunk that does not return holding a computed jump (a PLT
@@ -1736,36 +1737,20 @@ mod tests {
     }
 
     /// Stack frames (calling convention, purge, local size, stack variables with their sizes and
-    /// default names) match stock Ghidra 12.2 exactly on the stripped build and on every function
-    /// of the unstripped builds but one: `_init`, which stock Ghidra gives the `__stdcall`
-    /// convention when it applies the archive signature of `init` to it (the stripped build has no
-    /// such name and no such difference). Applying the signature now sets `_init`'s stack purge of
-    /// 0 as stock Ghidra does; where the convention comes from is not known (the archive's
-    /// definition has an unknown calling convention), so that one difference is pinned: if it
-    /// closes or anything else opens, this test fails.
+    /// default names) match stock Ghidra 12.2 exactly on every function of the x86-64 ELF builds.
+    /// `_init`'s `__stdcall` is the "Call Convention ID" analysis's: applying the archive signature
+    /// of `init` gives it a typed parameter and leaves its convention unknown, which the decompiler
+    /// analysis then settles.
     #[test]
-    fn default_analysis_frames_match_stock_ghidra_except_the_init_calling_convention() {
-        use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
-        let test = "default_analysis_frames_match_stock_ghidra_except_the_init_calling_convention";
-        for (fixture, init_entry) in
-            [("funcs-O0", Some(0x401000u64)), ("funcs-O2", Some(0x401000)), ("funcs-O0-pie", Some(0x101000)), ("funcs-O0-stripped", None)]
-        {
+    fn default_analysis_frames_match_stock_ghidra_on_the_x86_64_elf_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv};
+        let test = "default_analysis_frames_match_stock_ghidra_on_the_x86_64_elf_builds";
+        for fixture in ["funcs-O0", "funcs-O2", "funcs-O0-pie", "funcs-O0-stripped"] {
             let Some(ours) = parity_frames(test, fixture) else { return };
             let golden_path = funcs_fixture(&format!("{fixture}.ghidra-frames.tsv"));
             let golden = parse_frames_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
             let diff = diff_frames(&golden, &ours);
-            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
-            match init_entry {
-                Some(entry) => {
-                    assert_eq!(diff.mismatched.len(), 1, "{fixture}:\n{diff}");
-                    assert_eq!(
-                        diff.mismatched[&entry],
-                        vec![FrameMismatch::CallingConvention { golden: "__stdcall".into(), ours: "unknown".into() }],
-                        "{fixture}"
-                    );
-                }
-                None => assert!(diff.is_empty(), "{fixture}:\n{diff}"),
-            }
+            assert!(diff.is_empty(), "{fixture}:\n{diff}");
         }
     }
 
@@ -1836,60 +1821,36 @@ mod tests {
 
     /// Function signatures (name, `IMPORTED` source, prototype) of the `gcc -g` builds -- the
     /// parameter names and types, `char * *`, the `_func_int_int *` of a function pointer and the
-    /// `noreturn` of `die` -- match stock Ghidra 12.2 on every function but for one thing: stock
-    /// Ghidra also gives each of the DWARF functions (and `_init`) the `__stdcall` calling
-    /// convention, which comes from its decompiler-based calling convention analysis (the DWARF
-    /// import itself leaves the convention unset) and is not ported. Pinned to exactly those
-    /// entries: if the convention comes in, or anything else differs, this fails.
+    /// `noreturn` of `die` -- and, with them, the `__stdcall` calling convention stock Ghidra gives
+    /// the DWARF functions and `_init` (the DWARF import leaves the convention unset; the
+    /// decompiler-based "Call Convention ID" analysis sets it, as these functions have typed
+    /// parameters) match stock Ghidra 12.2 on every function.
     #[test]
-    fn default_analysis_signatures_match_stock_ghidra_on_the_dwarf_builds_except_the_calling_convention() {
-        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv, SignatureMismatch};
-        let test = "default_analysis_signatures_match_stock_ghidra_on_the_dwarf_builds_except_the_calling_convention";
-        for (fixture, convention_entries) in DWARF_BUILDS {
+    fn default_analysis_signatures_match_stock_ghidra_on_the_dwarf_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv};
+        let test = "default_analysis_signatures_match_stock_ghidra_on_the_dwarf_builds";
+        for (fixture, _) in DWARF_BUILDS {
             let Some(ours) = parity_signatures(test, fixture) else { return };
             let golden = parse_signatures_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-signatures.tsv"))).unwrap())
                 .unwrap();
             let diff = diff_signatures(&golden, &ours);
-            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
-            let expected: std::collections::BTreeMap<String, Vec<SignatureMismatch>> = golden
-                .iter()
-                .filter(|row| convention_entries.contains(&u64::from_str_radix(&row.entry, 16).unwrap_or(u64::MAX)))
-                .map(|row| {
-                    assert!(row.prototype.contains(" __stdcall "), "{fixture}: {row:?}");
-                    (
-                        row.entry.clone(),
-                        vec![SignatureMismatch::Prototype {
-                            golden: row.prototype.clone(),
-                            ours: row.prototype.replacen(" __stdcall ", " ", 1),
-                        }],
-                    )
-                })
-                .collect();
-            assert_eq!(expected.len(), 8, "{fixture}");
-            assert_eq!(diff.mismatched, expected, "{fixture}:\n{diff}");
+            assert!(diff.missing.is_empty() && diff.extra.is_empty() && diff.mismatched.is_empty(), "{fixture}:\n{diff}");
         }
     }
 
-    /// Stack frames (purge, local size, and the stack variables: the spilled parameters as
-    /// `<name>_local`, and `sum`) of the `gcc -g` builds match stock Ghidra 12.2 on every function,
-    /// but for the `__stdcall` convention stock Ghidra also sets on the DWARF functions and `_init`
-    /// (see the signatures test). Pinned to exactly those entries.
+    /// Stack frames (calling convention, purge, local size, and the stack variables: the spilled
+    /// parameters as `<name>_local`, and `sum`) of the `gcc -g` builds match stock Ghidra 12.2 on
+    /// every function, the `__stdcall` of the DWARF functions and `_init` included (see the
+    /// signatures test).
     #[test]
-    fn default_analysis_frames_match_stock_ghidra_on_the_dwarf_builds_except_the_calling_convention() {
-        use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
-        let test = "default_analysis_frames_match_stock_ghidra_on_the_dwarf_builds_except_the_calling_convention";
-        for (fixture, convention_entries) in DWARF_BUILDS {
+    fn default_analysis_frames_match_stock_ghidra_on_the_dwarf_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv};
+        let test = "default_analysis_frames_match_stock_ghidra_on_the_dwarf_builds";
+        for (fixture, _) in DWARF_BUILDS {
             let Some(ours) = parity_frames(test, fixture) else { return };
             let golden = parse_frames_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-frames.tsv"))).unwrap()).unwrap();
             let diff = diff_frames(&golden, &ours);
-            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
-            let expected: std::collections::BTreeMap<u64, Vec<FrameMismatch>> = convention_entries
-                .iter()
-                .filter(|entry| golden.iter().any(|g| g.entry == **entry && g.calling_convention == "__stdcall"))
-                .map(|entry| (*entry, vec![FrameMismatch::CallingConvention { golden: "__stdcall".into(), ours: "unknown".into() }]))
-                .collect();
-            assert_eq!(expected.len(), 8, "{fixture}");
-            assert_eq!(diff.mismatched, expected, "{fixture}:\n{diff}");
+            assert!(diff.is_empty(), "{fixture}:\n{diff}");
         }
     }
 
@@ -2075,43 +2036,28 @@ mod tests {
     /// (`*.ghidra-frames.tsv`): the same 503 functions, and every purge, local size and stack
     /// variable matches -- the functions with a `switch` through a jump table included, whose case
     /// blocks (and the stack variables and frame size they imply) the `DecompilerSwitchAnalyzer`
-    /// reaches -- except
+    /// reaches, and the stack parameter `param_5` (offset 40, 8 bytes, from a `[RBP + 0x60]` read
+    /// of the fifth argument) that "Decompiler Parameter ID" gives ten functions -- except
     ///
-    /// * the calling convention of every function: stock Ghidra's decompiler-based "Call
-    ///   Convention ID" analysis (`DecompilerParallelConventionAnalysisCmd`) gives each
-    ///   `__fastcall`, where the convention stays unknown here (not ported);
-    /// * the stack parameter `param_5` (offset 40, 8 bytes, from a `[RBP + 0x60]` read of the
-    ///   fifth argument) that stock Ghidra's decompiler-based parameter analysis adds to ten
-    ///   functions; ours has every other variable of those.
+    /// * the calling convention of the functions "Decompiler Parameter ID" leaves alone: stock
+    ///   Ghidra commits `__fastcall` to every function, where the convention stays unknown for a
+    ///   function whose decompile here leaves an input it cannot match to a parameter (`in_XMM0`,
+    ///   `in_RCX`, ... : floating-point and some integer arguments the core does not recover);
+    /// * the stack parameter `param_5` of those functions, if they have one.
     ///
     /// They are pinned exactly, so any other difference, or closing one of these, fails.
     #[test]
     fn pe_frames_match_stock_ghidra_but_for_decompiler_parameter_results() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
-        // (fixture, param_5 functions)
-        type Pinned = (&'static str, Vec<u64>);
-        let pinned: Vec<Pinned> = vec![
-            (
-                "funcs-O0.exe",
-                vec![
-                    0x1_4000_1720, 0x1_4000_1930, 0x1_4000_8a80, 0x1_4001_8450, 0x1_4001_8e70, 0x1_4001_9c50,
-                    0x1_4001_a7d0, 0x1_4001_ae90, 0x1_4001_b2d0, 0x1_4002_7040,
-                ],
-            ),
-            (
-                "funcs-O2.exe",
-                vec![
-                    0x1_4000_1720, 0x1_4000_1930, 0x1_4000_8a40, 0x1_4001_8410, 0x1_4001_8e30, 0x1_4001_9c10,
-                    0x1_4001_a790, 0x1_4001_ae50, 0x1_4001_b290, 0x1_4002_7000,
-                ],
-            ),
-        ];
+        // (fixture, functions with `param_5` that Parameter ID leaves alone, functions it leaves alone)
+        type Pinned = (&'static str, Vec<u64>, usize);
+        let pinned: Vec<Pinned> = vec![("funcs-O0.exe", vec![], 50), ("funcs-O2.exe", vec![], 51)];
         let param_5 = ghidra_rs::app::plugin::core::analysis::parity::FrameVariableRow {
             offset: 40,
             length: 8,
             name: "param_5".to_string(),
         };
-        for (fixture, param_5_functions) in pinned {
+        for (fixture, param_5_functions, uncommitted_functions) in pinned {
             let Some(p) =
                 analyzed_pe("pe_frames_match_stock_ghidra_but_for_decompiler_parameter_results", fixture, AnalysisMode::Default)
             else {
@@ -2124,12 +2070,12 @@ mod tests {
             let diff = diff_frames(&golden, &ours);
             assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
 
-            let (mut conventions, mut params) = (0, Vec::new());
+            let (mut unknown_conventions, mut params) = (Vec::new(), Vec::new());
             for (entry, mismatches) in &diff.mismatched {
                 for mismatch in mismatches {
                     match mismatch {
                         FrameMismatch::CallingConvention { golden, ours } if golden == "__fastcall" && ours == "unknown" => {
-                            conventions += 1
+                            unknown_conventions.push(*entry)
                         }
                         FrameMismatch::Variables { golden, ours }
                             if golden.iter().filter(|v| !ours.contains(v)).eq([&param_5])
@@ -2141,8 +2087,23 @@ mod tests {
                     }
                 }
             }
-            assert_eq!(conventions, golden.len(), "{fixture}: every function's calling convention");
+            // "Decompiler Parameter ID" commits the calling convention and the stack parameters of
+            // every function whose decompile leaves no input it cannot match to a parameter
+            let mut uncommitted: Vec<u64> = {
+                let functions = p.live.as_ref().unwrap().program().get_function_store();
+                let functions = functions.read().unwrap();
+                functions
+                    .functions()
+                    .filter(|f| !f.is_thunk() && !f.is_external())
+                    .filter(|f| f.own_signature_source() != ghidra_rs::program::model::symbol::SourceType::Analysis)
+                    .map(|f| f.entry().offset() as u64)
+                    .collect()
+            };
+            uncommitted.sort_unstable();
+            assert_eq!(unknown_conventions, uncommitted, "{fixture}: the functions Parameter ID left with an unknown convention");
+            assert_eq!(uncommitted.len(), uncommitted_functions, "{fixture}: functions Parameter ID left alone");
             assert_eq!(params, param_5_functions, "{fixture}: functions missing param_5");
+            assert!(params.iter().all(|f| uncommitted.contains(f)), "{fixture}: param_5 missing from a committed function");
         }
     }
 
@@ -2258,20 +2219,13 @@ mod tests {
 
     /// Function signatures (name, signature source, prototype with calling convention) match
     /// stock Ghidra 12.2 on every function of the x86-64 ELF builds -- `printf`, `exit` and the
-    /// other imports through their thunks, and `_init`'s `EVP_PKEY_CTX * ctx` -- except for one
-    /// thing: stock Ghidra also gives `_init` the `__stdcall` convention. Where that comes from is
-    /// not in the data type archive (its definition of `init` has an unknown calling convention)
-    /// nor in `ApplyFunctionSignatureCmd`, so it is pinned: if it closes or anything else opens,
-    /// this test fails. The stripped build has no `_init` symbol and matches exactly.
+    /// other imports through their thunks, and `_init`'s `EVP_PKEY_CTX * ctx` with the `__stdcall`
+    /// that the "Call Convention ID" analysis gives it (the archive's definition of `init` has an
+    /// unknown calling convention).
     #[test]
     fn default_analysis_signatures_match_stock_ghidra_on_the_x86_64_elf_builds() {
-        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv, SignatureMismatch};
-        for (fixture, init_entry) in [
-            ("funcs-O0", Some("00401000")),
-            ("funcs-O2", Some("00401000")),
-            ("funcs-O0-pie", Some("00101000")),
-            ("funcs-O0-stripped", None),
-        ] {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv};
+        for fixture in ["funcs-O0", "funcs-O2", "funcs-O0-pie", "funcs-O0-stripped"] {
             let Some(ours) = parity_signatures("default_analysis_signatures_match_stock_ghidra_on_the_x86_64_elf_builds", fixture)
             else {
                 return;
@@ -2279,50 +2233,24 @@ mod tests {
             let golden_path = funcs_fixture(&format!("{fixture}.ghidra-signatures.tsv"));
             let golden = parse_signatures_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
             let diff = diff_signatures(&golden, &ours);
-            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
-            match init_entry {
-                Some(entry) => {
-                    assert_eq!(diff.mismatched.len(), 1, "{fixture}:\n{diff}");
-                    assert_eq!(
-                        diff.mismatched[entry],
-                        vec![SignatureMismatch::Prototype {
-                            golden: "int __stdcall _init(EVP_PKEY_CTX * ctx)".into(),
-                            ours: "int _init(EVP_PKEY_CTX * ctx)".into(),
-                        }],
-                        "{fixture}"
-                    );
-                }
-                None => assert!(diff.is_empty(), "{fixture}:\n{diff}"),
-            }
+            assert!(diff.is_empty(), "{fixture}:\n{diff}");
         }
     }
 
     /// The AArch64 builds: every signature matches (the data type archive's `printf`, `exit`,
     /// `abort` and their thunks and externals; the DWARF import's `__libc_csu_init` and
-    /// `__libc_csu_fini`) but for the `__cdecl` calling convention stock gives `__libc_csu_init`
-    /// (the decompiler-based analysis sets it; the DWARF import does not). Pinned.
+    /// `__libc_csu_fini`), the `__cdecl` stock gives `__libc_csu_init` included: the "Call
+    /// Convention ID" analysis sets it.
     #[test]
-    fn default_analysis_signatures_match_stock_ghidra_on_the_aarch64_builds_except_the_csu_functions() {
-        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv, SignatureMismatch};
-        for (fixture, csu_init, csu_fini) in
-            [("funcs-aarch64-O0", "010108ec", "01010960"), ("funcs-aarch64-O2", "010107a4", "01010818")]
-        {
-            let test = "default_analysis_signatures_match_stock_ghidra_on_the_aarch64_builds_except_the_csu_functions";
+    fn default_analysis_signatures_match_stock_ghidra_on_the_aarch64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv};
+        for fixture in ["funcs-aarch64-O0", "funcs-aarch64-O2"] {
+            let test = "default_analysis_signatures_match_stock_ghidra_on_the_aarch64_builds";
             let Some(ours) = parity_signatures(test, fixture) else { return };
             let golden_path = funcs_fixture(&format!("{fixture}.ghidra-signatures.tsv"));
             let golden = parse_signatures_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
             let diff = diff_signatures(&golden, &ours);
-            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
-            assert_eq!(diff.mismatched.len(), 1, "{fixture}:\n{diff}");
-            assert_eq!(
-                diff.mismatched[csu_init],
-                vec![SignatureMismatch::Prototype {
-                    golden: "void __cdecl __libc_csu_init(int argc, char * * argv, char * * envp)".into(),
-                    ours: "void __libc_csu_init(int argc, char * * argv, char * * envp)".into(),
-                }],
-                "{fixture}"
-            );
-            assert!(!diff.mismatched.contains_key(csu_fini), "{fixture}: the DWARF import gives __libc_csu_fini its signature");
+            assert!(diff.is_empty(), "{fixture}:\n{diff}");
         }
     }
 
