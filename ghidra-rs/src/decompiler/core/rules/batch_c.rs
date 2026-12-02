@@ -45,7 +45,7 @@ mod compare_rules;
 mod div_rules;
 mod piece_struct;
 mod ptr_rules;
-mod support;
+pub(crate) mod support;
 #[cfg(test)]
 mod tests;
 

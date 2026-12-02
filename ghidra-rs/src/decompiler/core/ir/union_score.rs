@@ -588,7 +588,7 @@ impl<'a, C: UnionContext + ?Sized> Scorer<'a, C> {
                                 let mut par: Option<TypeId> = None;
                                 let mut par_off: i64 = 0;
                                 base_type =
-                                    self.cx.types_mut().down_chain(bt, &mut off, &mut par, &mut par_off, true)?;
+                                    self.cx.down_chain(bt, &mut off, &mut par, &mut par_off, true)?;
                             }
                             if let Some(bt) = base_type {
                                 res_type = Some(bt);

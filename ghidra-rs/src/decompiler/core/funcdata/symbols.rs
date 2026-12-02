@@ -23,7 +23,11 @@ pub(crate) fn high_env<'e>(env: &FuncEnv<'e, '_>) -> HighEnv<'e> {
 }
 
 impl Funcdata {
-    fn local_scope_id(&self) -> CoreResult<ScopeId> {
+    /// The local scope of the function, or an error if it has none.
+    ///
+    /// # Errors
+    /// The function has no local scope.
+    pub fn local_scope_id(&self) -> CoreResult<ScopeId> {
         self.localmap.ok_or_else(|| CoreError::low("Function has no local scope"))
     }
 

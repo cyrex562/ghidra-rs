@@ -6,7 +6,7 @@ use crate::decompiler::core::address::Address;
 use crate::decompiler::core::address::{calc_int_max, calc_int_min, calc_mask, calc_uint_max};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::expression::functional_equality_level;
-use crate::decompiler::core::ir::{pcode_op_flags as of, BlockId, HighId, OpId, VarnodeId};
+use crate::decompiler::core::ir::{pcode_op_flags as of, BlockId, HighId, IrGraph, OpId, VarnodeId};
 use crate::decompiler::core::space::SpaceType;
 use crate::decompiler::opcodes::op_code::OpCode;
 
@@ -249,70 +249,7 @@ impl Funcdata {
     /// the change normalizes, 1 if it denormalizes or is ambivalent, 2 if a flip in place is not
     /// possible. With `allow_op_removal` a `BOOL_NEGATE` may be removed to achieve the flip.
     pub fn op_flip_in_place_test(&self, op: OpId, fliplist: &mut Vec<OpId>, allow_op_removal: bool) -> i32 {
-        let ir = &self.graph.ir;
-        let o = &ir.obank[op];
-        match o.code() {
-            OpCode::CpuiCbranch => {
-                let Some(vn) = o.input(1) else { return 2 };
-                if ir.vbank[vn].lone_descend() != Some(op) || !ir.vbank[vn].is_written() {
-                    return 2;
-                }
-                let Some(def) = ir.vbank[vn].def() else { return 2 };
-                let mut subtest1 = self.op_flip_in_place_test(def, fliplist, allow_op_removal);
-                if subtest1 != 2 && o.is_boolean_flip() {
-                    subtest1 = 1 - subtest1;
-                }
-                subtest1
-            }
-            OpCode::CpuiIntEqual | OpCode::CpuiFloatEqual => {
-                fliplist.push(op);
-                1
-            }
-            OpCode::CpuiBoolNegate => {
-                if !allow_op_removal {
-                    return 2;
-                }
-                fliplist.push(op);
-                0
-            }
-            OpCode::CpuiIntNotequal | OpCode::CpuiFloatNotequal => {
-                fliplist.push(op);
-                0
-            }
-            OpCode::CpuiIntSless | OpCode::CpuiIntLess => {
-                let first_const = o.input(0).is_some_and(|vn| ir.vbank[vn].is_constant());
-                fliplist.push(op);
-                if !first_const {
-                    return 1;
-                }
-                0
-            }
-            OpCode::CpuiIntSlessequal | OpCode::CpuiIntLessequal => {
-                let second_const = o.input(1).is_some_and(|vn| ir.vbank[vn].is_constant());
-                fliplist.push(op);
-                if second_const {
-                    return 1;
-                }
-                0
-            }
-            OpCode::CpuiBoolOr | OpCode::CpuiBoolAnd => {
-                let mut results = [0; 2];
-                for (k, slot) in [0usize, 1].into_iter().enumerate() {
-                    let Some(vn) = o.input(slot) else { return 2 };
-                    if ir.vbank[vn].lone_descend() != Some(op) || !ir.vbank[vn].is_written() {
-                        return 2;
-                    }
-                    let Some(def) = ir.vbank[vn].def() else { return 2 };
-                    results[k] = self.op_flip_in_place_test(def, fliplist, allow_op_removal);
-                    if results[k] == 2 {
-                        return 2;
-                    }
-                }
-                fliplist.push(op);
-                results[0] // Front of AND/OR must be normalizing
-            }
-            _ => 2,
-        }
+        flip_in_place_test_ir(&self.graph.ir, op, fliplist, allow_op_removal)
     }
 
     /// Change the op-codes of the ops of `fliplist`, as found by
@@ -660,5 +597,75 @@ impl Funcdata {
             return Ok(true);
         }
         Ok(false)
+    }
+}
+
+/// Trace the boolean value of `op` (or of the condition of a `CBRANCH`) to the set of ops that
+/// can be changed to flip it, appending them to `fliplist` (`opFlipInPlaceTest`). Returns 0 if
+/// the change normalizes, 1 if it denormalizes or is ambivalent, 2 if a flip in place is not
+/// possible. With `allow_op_removal` a `BOOL_NEGATE` may be removed to achieve the flip.
+pub fn flip_in_place_test_ir(ir: &IrGraph, op: OpId, fliplist: &mut Vec<OpId>, allow_op_removal: bool) -> i32 {
+    let o = &ir.obank[op];
+    match o.code() {
+        OpCode::CpuiCbranch => {
+            let Some(vn) = o.input(1) else { return 2 };
+            if ir.vbank[vn].lone_descend() != Some(op) || !ir.vbank[vn].is_written() {
+                return 2;
+            }
+            let Some(def) = ir.vbank[vn].def() else { return 2 };
+            let mut subtest1 = flip_in_place_test_ir(ir, def, fliplist, allow_op_removal);
+            if subtest1 != 2 && o.is_boolean_flip() {
+                subtest1 = 1 - subtest1;
+            }
+            subtest1
+        }
+        OpCode::CpuiIntEqual | OpCode::CpuiFloatEqual => {
+            fliplist.push(op);
+            1
+        }
+        OpCode::CpuiBoolNegate => {
+            if !allow_op_removal {
+                return 2;
+            }
+            fliplist.push(op);
+            0
+        }
+        OpCode::CpuiIntNotequal | OpCode::CpuiFloatNotequal => {
+            fliplist.push(op);
+            0
+        }
+        OpCode::CpuiIntSless | OpCode::CpuiIntLess => {
+            let first_const = o.input(0).is_some_and(|vn| ir.vbank[vn].is_constant());
+            fliplist.push(op);
+            if !first_const {
+                return 1;
+            }
+            0
+        }
+        OpCode::CpuiIntSlessequal | OpCode::CpuiIntLessequal => {
+            let second_const = o.input(1).is_some_and(|vn| ir.vbank[vn].is_constant());
+            fliplist.push(op);
+            if second_const {
+                return 1;
+            }
+            0
+        }
+        OpCode::CpuiBoolOr | OpCode::CpuiBoolAnd => {
+            let mut results = [0; 2];
+            for (k, slot) in [0usize, 1].into_iter().enumerate() {
+                let Some(vn) = o.input(slot) else { return 2 };
+                if ir.vbank[vn].lone_descend() != Some(op) || !ir.vbank[vn].is_written() {
+                    return 2;
+                }
+                let Some(def) = ir.vbank[vn].def() else { return 2 };
+                results[k] = flip_in_place_test_ir(ir, def, fliplist, allow_op_removal);
+                if results[k] == 2 {
+                    return 2;
+                }
+            }
+            fliplist.push(op);
+            results[0] // Front of AND/OR must be normalizing
+        }
+        _ => 2,
     }
 }

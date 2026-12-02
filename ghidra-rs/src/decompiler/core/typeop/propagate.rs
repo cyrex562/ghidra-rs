@@ -544,7 +544,7 @@ impl TypeOp {
             let allow_wrap = cx.op(op).code() != OpCode::CpuiPtrsub;
             let mut cur = alttype;
             loop {
-                pointer = cx.types_mut().down_chain(
+                pointer = cx.down_chain(
                     cur,
                     &mut type_offset,
                     &mut parent,

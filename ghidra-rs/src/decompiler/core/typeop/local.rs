@@ -338,7 +338,7 @@ impl TypeOp {
                     let off1 = cx.vn(cx.input(op, 1)?).offset();
                     let mut offset = AddrSpace::address_to_byte(off1, ws) as i64;
                     let (mut unused_parent, mut unused_offset) = (None, 0i64);
-                    let rettype = cx.types_mut().down_chain(
+                    let rettype = cx.down_chain(
                         ptype,
                         &mut offset,
                         &mut unused_parent,

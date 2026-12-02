@@ -81,7 +81,7 @@ fn decompile<R>(
     program: &dyn DecompilerProgram,
     entry: u64,
     root: &str,
-    after: impl FnOnce(&Funcdata, &ProtoEnvMut<'_, '_>) -> R,
+    after: impl FnOnce(&mut Funcdata, &ProtoEnvMut<'_, '_>) -> R,
 ) -> Result<(Outcome, R), String> {
     let mut arch = Architecture::from_program(program).map_err(|e| e.to_string())?;
     let mut types = factory_with_data_organization(&arch, program);
@@ -94,7 +94,7 @@ fn decompile<R>(
     let mut fd = Funcdata::new(funcid(), "func", "func", glb, addr, None, 0, &mut env).map_err(|e| e.to_string())?;
     let report = run_root(&mut adb, root, &mut fd, &mut env).map_err(|e| e.to_string())?;
     let ops = fd.ops_alive().count();
-    let r = after(&fd, &env);
+    let r = after(&mut fd, &env);
     Ok((Outcome { ops, skipped: report.skipped }, r))
 }
 
@@ -129,7 +129,7 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
     };
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
     for root in ["jumptable", "decompile"] {
-        let (mut functions, mut completed, mut ops_total) = (0usize, 0usize, 0usize);
+        let (mut functions, mut completed, mut ops_total, mut fully_structured) = (0usize, 0usize, 0usize, 0usize);
         let mut failures: Vec<String> = Vec::new();
         let mut skipped: Vec<String> = Vec::new();
         for file in datatest_files() {
@@ -148,11 +148,27 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
             }
             for addr in entry_points(&collection, &program) {
                 functions += 1;
-                match decompile(&program, addr.offset, root, check_ssa) {
-                    Ok((out, Ok(()))) => {
+                let check = |fd: &mut Funcdata, env: &ProtoEnvMut<'_, '_>| -> Result<usize, String> {
+                    check_ssa(fd, env)?;
+                    if root != "decompile" {
+                        return Ok(0);
+                    }
+                    // the whole decompile root: the variables are consistent and the control flow is structured
+                    fd.verify_high_covers().map_err(|e| format!("verify_high_covers: {e}"))?;
+                    let top = fd.graph.blocks.graph_size(fd.structure());
+                    if top == 0 {
+                        return Err("no structured block tree".into());
+                    }
+                    Ok(top)
+                };
+                match decompile(&program, addr.offset, root, check) {
+                    Ok((out, Ok(top))) => {
                         completed += 1;
                         ops_total += out.ops;
                         skipped = out.skipped;
+                        if top == 1 {
+                            fully_structured += 1;
+                        }
                     }
                     Ok((_, Err(e))) => failures.push(format!("{name} at {:#x}: SSA check: {e}", addr.offset)),
                     Err(e) => failures.push(format!("{name} at {:#x}: {e}", addr.offset)),
@@ -160,7 +176,7 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
             }
         }
         eprintln!(
-            "root {root}: {completed}/{functions} x86-64 data-test functions completed, {ops_total} ops left; skipped classes: {skipped:?}"
+            "root {root}: {completed}/{functions} x86-64 data-test functions completed, {ops_total} ops left, {fully_structured} collapsed to one block; skipped classes: {skipped:?}"
         );
         for f in failures.iter().take(40) {
             eprintln!("  FAIL {f}");

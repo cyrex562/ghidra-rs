@@ -54,6 +54,23 @@ impl Funcdata {
         std::mem::take(&mut self.proto_partial_roots)
     }
 
+    /// Does the cover of `vn` contain `op` (`vn->getCover()->contain(op,max)`)? The cover is
+    /// rebuilt first if it is dirty. `max` is 1 to test for any containment, 2 to force interior
+    /// containment.
+    pub fn cover_contains(&mut self, vn: VarnodeId, op: OpId, max: i32) -> bool {
+        let bblocks = self.graph.bblocks();
+        let graph = &mut self.graph;
+        let ir = &mut graph.ir;
+        let ctx = crate::decompiler::core::ir::OpBlocks {
+            ops: &ir.obank,
+            blocks: crate::decompiler::core::ir::GraphView::new(&graph.blocks, bblocks),
+        };
+        match ir.vbank.cover(vn, &ctx) {
+            Some(c) => c.contain(op, max, &ctx),
+            None => false,
+        }
+    }
+
     /// Mark a varnode as *implied* and its inputs' covers dirty (`Merge::markImplied`).
     pub fn mark_implied(&mut self, vn: VarnodeId) {
         Merge::mark_implied(self, vn);
