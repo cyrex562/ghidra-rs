@@ -44,14 +44,21 @@
 //! | [`flow_block`] | [`FlowBlock`], [`BlockKind`], [`BlockEdge`], [`BlockBasic`], the block and edge flag constants |
 //! | [`block_arena`] | [`BlockArena`]: edge editing, `BlockGraph` editing, dominators, spanning tree and loops |
 //! | [`block_basic`] | the `BlockBasic` operations (on [`BlockArena`]): op insertion, `isDoNothing`, `isComplex`, ... |
+//! | [`expression`] | `expression.cc`: [`functional_equality`], [`BooleanMatch`], [`TermOrder`], [`AddExpression`] (DY) |
+//! | [`bitfield_expression`] | [`BitFieldExpression`], [`InsertExpression`], [`PullExpression`] (DY) |
+//! | [`union_resolve`] | [`ResolvedUnion`], [`UnionResolutionCache`] (what `Funcdata` owns), [`UnionContext`] (DY) |
+//! | [`union_score`] | [`ScoreUnionFields`] (DY) |
+//! | [`union_flow`] | `resolveInFlow`, `findResolve`, `resolveTruncation`, `findTruncation` (DY) |
 //! | [`func_graph`] | [`FuncGraph`] (`IrGraph` + blocks), [`GraphView`], and `opInsert`/`opUnlink`/... |
 //!
 //! Design decisions are recorded in `docs/decompiler-shapes.md` (D5).
 
 pub mod block_arena;
+pub mod bitfield_expression;
 pub mod block_basic;
 pub mod cover;
 pub mod dynamic_hash;
+pub mod expression;
 pub mod flow_block;
 pub mod func_graph;
 pub mod high_variable;
@@ -64,10 +71,19 @@ pub mod pcode_op;
 pub mod piece_node;
 pub mod varnode;
 pub mod varnode_bank;
+pub mod union_flow;
+pub mod union_resolve;
+pub mod union_score;
 pub mod varnode_graph;
 
 #[cfg(test)]
 mod block_tests;
+#[cfg(test)]
+mod expression_tests;
+#[cfg(test)]
+mod union_fixture;
+#[cfg(test)]
+mod union_tests;
 #[cfg(test)]
 mod dynamic_hash_tests;
 #[cfg(test)]
@@ -78,8 +94,17 @@ mod high_tests;
 mod tests;
 
 pub use block_arena::BlockArena;
+pub use bitfield_expression::{
+    BitFieldContext, BitFieldExpression, BitFieldRef, HighSymbol, InsertExpression,
+    InsertStoreExpression, PullExpression,
+};
 pub use cover::{Cover, CoverBlock, CoverPoint, PcodeOpSet};
 pub use dynamic_hash::{DynamicHash, ToOpEdge};
+pub use expression::{
+    functional_difference, functional_equality, functional_equality_level, pointer_equality,
+    root_pointer, AddExpression, AdditiveEdge, BooleanExpressionMatch, BooleanMatch,
+    BooleanMatchResult, EqualityLevel, PcodeOpNode, TermOrder, TraverseNode,
+};
 pub use flow_block::{
     block_flags, edge_flags, BlockBasic, BlockEdge, BlockKind, BlockType, FlowBlock,
 };
@@ -91,6 +116,14 @@ pub use op_graph::{IrGraph, IOP_SIZE};
 pub use op_view::{BlockView, CoverContext, OpLinks, OpView};
 pub use pcode_op::{BlockOps, Chain, NoBlocks, PcodeOp};
 pub use piece_node::PieceNode;
+pub use union_flow::{
+    find_resolve, find_truncation, resolve_in_flow, resolve_truncation, score_single_component,
+};
+pub use union_resolve::{
+    CacheOutcome, ProtoFacts, ResolveCache, ResolveEdge, ResolvedUnion, UnionContext,
+    UnionResolutionCache,
+};
+pub use union_score::ScoreUnionFields;
 pub use varnode::{addl_flags, varnode_flags, Varnode};
 pub use varnode_bank::{DefClass, DefKey, DefPos, LocKey, LocPos, VarnodeBank};
 pub use varnode_graph::{
