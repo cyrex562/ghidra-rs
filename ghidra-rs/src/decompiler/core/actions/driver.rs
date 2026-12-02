@@ -1,0 +1,74 @@
+//! Running a root action over a function: the entry point the integration tests (and, later, the
+//! decompiler front-end) use.
+
+use std::sync::Arc;
+
+use crate::decompiler::core::action::{
+    perform_guarded, ActionControl, ActionDatabase, ActionDbError, ActionError, ArchFacts,
+};
+use crate::decompiler::core::arch::Architecture;
+use crate::decompiler::core::flow::{FlowFunctions, FlowOptions};
+use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
+use crate::decompiler::core::rules::{register_batch_a, register_batch_b, register_batch_c, register_batch_d};
+
+use super::register_core_actions;
+
+/// What a run of a root action reports.
+#[derive(Debug, Default)]
+pub struct RunReport {
+    /// The classes of the root's grouplist that have no constructor and were left out.
+    pub skipped: Vec<String>,
+    /// The messages the action framework produced (`Architecture::printWarning`).
+    pub messages: Vec<String>,
+}
+
+/// Why [`run_root`] failed.
+#[derive(Debug, thiserror::Error)]
+pub enum RunError {
+    /// The root could not be derived.
+    #[error(transparent)]
+    Database(#[from] ActionDbError),
+    /// An action failed.
+    #[error(transparent)]
+    Action(#[from] ActionError),
+}
+
+/// An [`ActionDatabase`] with every action and rule that is ported registered, for an architecture.
+///
+/// # Errors
+/// A class is registered twice (a porting error).
+pub fn standard_database(
+    arch: &Architecture<'_>,
+    funcs: Arc<dyn FlowFunctions + Send + Sync>,
+    opts: FlowOptions,
+) -> Result<ActionDatabase, ActionDbError> {
+    let mut db = ActionDatabase::new();
+    register_batch_a(&mut db)?;
+    register_batch_b(&mut db)?;
+    register_batch_c(&mut db)?;
+    register_batch_d(&mut db)?;
+    register_core_actions(&mut db, funcs, opts)?;
+    db.universal_action(ArchFacts::from_architecture(arch));
+    db.build_default_groups();
+    Ok(db)
+}
+
+/// Derive the root action `root` from the registered classes only (reporting what is left out, see
+/// [`ActionDatabase::derive_action_allow_missing`]) and run it over `data` once.
+///
+/// # Errors
+/// The root does not exist, or an action fails or panics.
+pub fn run_root(
+    db: &mut ActionDatabase,
+    root: &str,
+    data: &mut Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+) -> Result<RunReport, RunError> {
+    let skipped = db.derive_action_allow_missing(root)?;
+    db.set_current(root)?;
+    let mut ctl = ActionControl::new();
+    let act = db.get_current_mut().ok_or_else(|| ActionDbError::NoSuchGroup(root.to_string()))?;
+    act.reset(data, env).map_err(ActionError::from)?;
+    perform_guarded(act, data, env, &mut ctl)?;
+    Ok(RunReport { skipped, messages: ctl.messages })
+}

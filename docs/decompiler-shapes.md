@@ -2410,6 +2410,37 @@ returning `InstructionFacts { next, refaddr }` (not called for executable p-code
   `pseudo_block`, as `instruction_pcode`, so context settings apply); `inst_next` is its fall-through; the image has no
   references, so `inst_ref` is unavailable (a template using it errors, as `getPcodeInject` does without a call
   reference).
+
+## D18: the base actions of `coreaction.cc` (`core/actions/`)
+
+C++ sources: `coreaction.hh/.cc` (the `Action*` classes), plus `Funcdata::startProcessing`/`stopProcessing`
+(`funcdata.cc`) and, for the `jumptable` root, `ActionNormalizeBranches` (`blockaction.cc`). The code lives in
+`core/actions/` (a sibling of `core/action/`, which is the framework): the framework stays free of any concrete
+action. Files group the actions by what they touch (`lifecycle.rs`, `stackptr.rs`, `cse.rs`, `dead_code.rs`,
+`calls.rs`, `proto.rs`, ... ) and `mod.rs` has `register_core_actions(db)`, which binds every constructor to its C++
+class name in D17's `ActionDatabase`, and the driver [`decompile_to_pcode`] used by the integration tests.
+
+### Leaves are plain structs over `ActionLeaf`; `count` is the return value
+The C++ leaf does `count += 1` for each change and returns 0; the framework's `ActionLeaf::apply` returns the number of
+changes and `Action` adds it to `count` (D17). A leaf that does `count += 1` returns the number it would have added.
+Per-function state that C++ keeps in the leaf (`ActionStackPtrFlow::analysis_finished`, `ActionSegmentize::localcount`,
+`ActionHeritage::` nothing, `ActionDeadCode::deadRemovalCount`...) is a field reset by `reset`, as the C++ `reset` does.
+Constructor arguments the C++ passes (`stackspace`, `propagateIndirect`) come from D17's `BuildCtx` (`ArchFacts`, `flag`).
+
+### Which actions
+The target is every leaf that the `jumptable` root needs, then as much of `decompile` as the ported pieces allow. The
+full list of what was ported, and what is left with the missing dependency, is at the end of this section.
+
+### The driver, and `allow_missing`
+`ActionDatabase::derive_action` fails with `MissingMembers` if any class of a root has no constructor (D17, nothing is
+stubbed). Not every action of `decompile` exists (jump tables, merge, printing, ...), so the integration driver uses
+`ActionDatabase::derive_action_allow_missing(root)`, an *explicit* variant that builds the root from the registered
+classes only and returns the list of skipped class names. It is never used implicitly: `derive_action` still errors.
+The driver reports the skipped list; the tests print it.
+
+### `Funcdata::start_processing` / `stop_processing`
+`startProcessing` is `Funcdata::start_processing(env, funcs, opts)`: flow, `structureReset`, `sortCallSpecs`,
+`build_heritage_info_list`, `apply_dead_code_delay` (D15b's note). `stop_processing` is D13's.
 ## D19c: rules, batch c (`core/rules/batch_c.rs`, `core/rules/batch_c/`)
 
 C++ source: `ruleaction.cc`/`.hh`, every `Rule*` class from `RuleEqual2Zero` up to (not including) `RuleSignDiv2`, plus the
@@ -2693,3 +2724,39 @@ use it, the D13 definition is gone and `funcdata/mod.rs` imports the `transform`
 Positive and negative tests per rule on the toy machine (`verify_integrity` after every application; a negative test compares the
 op-codes, inputs and varnode count before and after), `RuleSplitCopy/Load/Store` also check the reported proto-partial roots, a
 registry test for the twelve names, and the op lists and name strings. The whole `-p ghidra-rs --lib` suite passes.
+### Result (what was ported, what was not)
+Ported and registered (module `core/actions/`): `ActionStart`, `ActionStop`, `ActionStartCleanUp`, `ActionStartTypes`,
+`ActionSpacebase`, `ActionHeritage`, `ActionNonzeroMask`, `ActionForceGoto`, `ActionUnreachable`, `ActionDoNothing`,
+`ActionLateDoNothing`, `ActionRedundBranch`, `ActionDeterminedBranch`, `ActionNormalizeSetup`, `ActionMappedLocalSync`,
+`ActionConstbase`, `ActionDeadCode`, `ActionStackPtrFlow` (+ `StackSolver`), `ActionExtraPopSetup`, `ActionVarnodeProps`,
+`ActionDirectWrite`, `ActionInternalStorage`, `ActionMultiCse`, `ActionShadowVar`, `ActionRestructureVarnode`,
+`ActionDefaultParams`, `ActionFuncLink`, `ActionFuncLinkOutOnly` (with `insertPcode`), `ActionNormalizeBranches`,
+`ActionOutputPrototype`. Rule batches a, b, c, d are registered by `standard_database`.
+
+Left out, with the missing piece: `ActionLaneDivide` (D20 `LaneDivide` is not on this branch's actions path),
+`ActionSegmentize`, `ActionRestrictLocal` (both need `unify`/scope marking glue not written here), `ActionConditionalConst`,
+`ActionConditionalExe` (`condexe.cc`), `ActionActiveParam`, `ActionActiveReturn`, `ActionReturnRecovery`,
+`ActionParamDouble`, `ActionPrototypeTypes`, `ActionUnjustifiedParams`, `ActionInputPrototype`, `ActionPrototypeWarnings`,
+`ActionLikelyTrash` (they need the unported `FuncCallSpecs` trial methods `checkInputTrialUse`, `finalInputCheck`,
+`buildInputFromTrials`, `checkOutputTrialUse`, `buildOutputFromTrials`, `commitNew*`, `lateRestriction`, `deindirect`,
+`forceSet`, `transferLocked*` -- fspec.cc 5000-5900), `ActionDeindirect`, `ActionConstantPtr`, `ActionInferTypes`,
+`ActionDynamicMapping/Symbols`, `ActionSwitchNorm` (D24 jump tables), the merge/print actions
+(`ActionAssignHigh`... `ActionNameVars`, `ActionSetCasts`, `ActionFinalStructure`), and the block actions of `blockaction.cc`
+other than `ActionNormalizeBranches` (`ActionBlockStructure`, `ActionNodeJoin`, `ActionReturnSplit`, ...). Rules not
+registered anywhere: `RuleEarlyRemoval`, `RuleSelectCse`, `RuleIndirectCollapse`, `RuleTransformCpool`, `RuleSwitchSingle`,
+`RuleOrPredicate`, the subvar/split-flow rules (batch e), the double-precision rules, the split/string/bitfield rules.
+
+### Decisions
+* `ActionStart` holds an `Arc<dyn FlowFunctions + Send + Sync>` and `FlowOptions` given to `register_core_actions`,
+  because `ActionStart` re-runs flow after a restart and registry constructors take no per-run state.
+* `Architecture::readonlypropagate` and `alias_block_level` do not exist in the Rust `Architecture`: `ActionVarnodeProps`
+  uses `readonlypropagate = false` (the C++ default) and `ActionRestructureVarnode` `alias_block_level = 2`.
+* `BRANCHIND` consumption in `ActionDeadCode` has no jump table (D24): the whole switch variable is consumed.
+* `ActionDefaultParams` queries callees through the same `FlowFunctions` (`FlowCallee::proto`) instead of a `Funcdata`.
+* `ActionDatabase::derive_action_allow_missing` (explicit, returns the skipped list) is what `run_root` uses.
+
+### Checked
+`core/actions/tests.rs` runs the `jumptable` and `decompile` roots over all 150 x86-64 data-test functions: 150/150
+complete each, graph integrity and "no free read of a heritaged space" hold afterwards.
+`ghidra-ui-model/tests/decompiler_run.rs` runs both roots over the functions of the x86-64 ELF `funcs-O0` and prints
+the p-code of one function.

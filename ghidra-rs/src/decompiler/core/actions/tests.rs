@@ -1,0 +1,177 @@
+//! Tests of the base actions: the whole pipeline over the x86-64 data-test functions.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use slotmap::SlotMap;
+
+use crate::app::plugin::processors::sleigh::sleigh_language_provider::{
+    require_ghidra_distribution, SleighLanguageProvider,
+};
+use crate::decompiler::core::address::Address;
+use crate::decompiler::core::arch::{Architecture, DecompilerProgram, XmlTestProgram};
+use crate::decompiler::core::database::{Database, FuncId, Scope};
+use crate::decompiler::core::flow::{FlowOptions, NoFunctions};
+use crate::decompiler::core::fspec::tests::factory_with_data_organization;
+use crate::decompiler::core::fspec::ProtoEnvMut;
+use crate::decompiler::core::funcdata::Funcdata;
+use crate::decompiler::core::load_image::LoadImage;
+use crate::decompiler::core::testing::{FunctionTestCollection, ScriptFunction};
+use crate::decompiler::opcodes::op_code::OpCode;
+use crate::program::util::default_language_service::DefaultLanguageService;
+
+use super::{run_root, standard_database};
+
+fn funcid() -> FuncId {
+    let mut m: SlotMap<FuncId, ()> = SlotMap::with_key();
+    m.insert(())
+}
+
+fn datatest_files() -> Vec<PathBuf> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("orig_src/Ghidra/Features/Decompiler/src/decompile/datatests");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .expect("orig_src datatests directory")
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "xml"))
+        .collect();
+    files.sort();
+    files
+}
+
+/// The entry points a test's script names that its image knows.
+fn entry_points(c: &FunctionTestCollection, program: &XmlTestProgram) -> Vec<Address> {
+    let mapped = |address: &str| {
+        let offset = address.strip_prefix("r0x").and_then(|h| u64::from_str_radix(h, 16).ok())?;
+        Some(Address::new(program.space_by_name("ram")?, offset))
+    };
+    let functions = c.script_functions();
+    let mut found = Vec::new();
+    let mut loaded = false;
+    for f in &functions {
+        if let ScriptFunction::Load(name) = f {
+            loaded = true;
+            let symbol = program.image().symbols().find(|s| &s.name == name).map(|s| s.address);
+            let declared = functions.iter().find_map(|g| match g {
+                ScriptFunction::Map { address, name: n, .. } if n == name => mapped(address),
+                _ => None,
+            });
+            found.extend(symbol.or(declared));
+        }
+    }
+    if !loaded {
+        for f in &functions {
+            if let ScriptFunction::Map { address, no_code: false, .. } = f {
+                found.extend(mapped(address));
+            }
+        }
+    }
+    found
+}
+
+/// The outcome of running a root over one function: the number of live ops left, or the failure.
+struct Outcome {
+    ops: usize,
+    skipped: Vec<String>,
+}
+
+/// Run `root` over the function at `entry` of `program`; `after` inspects the result.
+fn decompile<R>(
+    program: &dyn DecompilerProgram,
+    entry: u64,
+    root: &str,
+    after: impl FnOnce(&Funcdata, &ProtoEnvMut<'_, '_>) -> R,
+) -> Result<(Outcome, R), String> {
+    let mut arch = Architecture::from_program(program).map_err(|e| e.to_string())?;
+    let mut types = factory_with_data_organization(&arch, program);
+    let mut db = Database::new(false);
+    let glb = db.attach_scope(Scope::new_internal(0, ""), None).map_err(|e| e.to_string())?;
+    let code = arch.default_code_space();
+    let addr = Address::new(code, entry);
+    let mut adb = standard_database(&arch, Arc::new(NoFunctions), FlowOptions::default()).map_err(|e| e.to_string())?;
+    let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
+    let mut fd = Funcdata::new(funcid(), "func", "func", glb, addr, None, 0, &mut env).map_err(|e| e.to_string())?;
+    let report = run_root(&mut adb, root, &mut fd, &mut env).map_err(|e| e.to_string())?;
+    let ops = fd.ops_alive().count();
+    let r = after(&fd, &env);
+    Ok((Outcome { ops, skipped: report.skipped }, r))
+}
+
+/// Check the SSA properties of a finished function: the graph is consistent, every op is in a block,
+/// and every read of a heritaged space is defined or an input.
+fn check_ssa(fd: &Funcdata, env: &ProtoEnvMut<'_, '_>) -> Result<(), String> {
+    fd.graph.ir.verify_integrity().map_err(|e| e.to_string())?;
+    let spaces = env.arch.spaces();
+    let (obank, vbank) = (&fd.graph.ir.obank, &fd.graph.ir.vbank);
+    for op in fd.ops_alive() {
+        let o = &obank[op];
+        if o.parent().is_none() {
+            return Err("live op without a block".into());
+        }
+        for inp in o.inputs().iter().flatten() {
+            let v = &vbank[*inp];
+            if !spaces.space(v.space()).is_heritaged() || v.is_annotation() || v.is_constant() {
+                continue;
+            }
+            if !(v.is_written() || v.is_input()) {
+                return Err(format!("free read of {:?} in {:?}", v.addr(), o.code()));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
+    let Some(dist) = require_ghidra_distribution("the_roots_run_over_the_x86_64_functions_of_the_data_tests") else {
+        return;
+    };
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    for root in ["jumptable", "decompile"] {
+        let (mut functions, mut completed, mut ops_total) = (0usize, 0usize, 0usize);
+        let mut failures: Vec<String> = Vec::new();
+        let mut skipped: Vec<String> = Vec::new();
+        for file in datatest_files() {
+            let name = file.file_name().unwrap().to_string_lossy().to_string();
+            let collection = FunctionTestCollection::load_test(&file).unwrap();
+            if !collection.image().arch_type().starts_with("x86:LE:64") {
+                continue;
+            }
+            let image = FunctionTestCollection::load_test(&file).unwrap().into_image();
+            let Ok(mut program) = XmlTestProgram::from_image(&service, image) else { continue };
+            for c in collection.script_contexts() {
+                program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
+            }
+            if Architecture::from_program(&program).is_err() {
+                continue;
+            }
+            for addr in entry_points(&collection, &program) {
+                functions += 1;
+                match decompile(&program, addr.offset, root, check_ssa) {
+                    Ok((out, Ok(()))) => {
+                        completed += 1;
+                        ops_total += out.ops;
+                        skipped = out.skipped;
+                    }
+                    Ok((_, Err(e))) => failures.push(format!("{name} at {:#x}: SSA check: {e}", addr.offset)),
+                    Err(e) => failures.push(format!("{name} at {:#x}: {e}", addr.offset)),
+                }
+            }
+        }
+        eprintln!(
+            "root {root}: {completed}/{functions} x86-64 data-test functions completed, {ops_total} ops left; skipped classes: {skipped:?}"
+        );
+        for f in failures.iter().take(40) {
+            eprintln!("  FAIL {f}");
+        }
+        assert!(functions > 30, "only {functions} x86-64 functions found");
+        assert!(failures.is_empty(), "{} failures for root {root}", failures.len());
+    }
+}
+
+#[test]
+fn opcode_import_is_used() {
+    // keeps the OpCode import honest for the next tests
+    assert_ne!(OpCode::CpuiCopy, OpCode::CpuiReturn);
+}
