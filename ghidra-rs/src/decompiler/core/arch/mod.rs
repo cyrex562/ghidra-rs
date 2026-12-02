@@ -20,6 +20,7 @@
 mod architecture;
 mod context_ghidra;
 mod ids;
+mod inject_expand;
 mod load_image_program;
 mod model_spaces;
 mod program;

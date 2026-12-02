@@ -304,7 +304,6 @@ fn flow_over_the_functions_of_the_data_tests() {
     // arch -> (functions followed, succeeded, ops, blocks)
     let mut by_arch: BTreeMap<String, (usize, usize, usize, usize)> = BTreeMap::new();
     let mut failures: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut seam_gap: Vec<String> = Vec::new();
     for file in datatest_files() {
         let name = file.file_name().unwrap().to_string_lossy().to_string();
         let collection = FunctionTestCollection::load_test(&file).unwrap();
@@ -324,9 +323,6 @@ fn flow_over_the_functions_of_the_data_tests() {
                 check_flow(fd, env.arch.spaces())
             });
             match result.map_err(describe).and_then(|r| r) {
-                // An `XmlTestProgram` has no source of injection p-code (D15a): the call-other fixups
-                // of ARM and MIPS (`setISAMode`) cannot be expanded. Flow reports it.
-                Err(e) if e.contains("Could not retrieve injection") => seam_gap.push(format!("{name} at {:#x}", addr.offset)),
                 Ok(shape) => {
                     entry.1 += 1;
                     entry.2 += shape.ops;
@@ -347,8 +343,13 @@ fn flow_over_the_functions_of_the_data_tests() {
             eprintln!("FAILED {arch}: {f}");
         }
     }
-    eprintln!("flow succeeded on {ok} of {total} data-test functions; {} need injection p-code the XmlTestProgram cannot give", seam_gap.len());
-    assert_eq!(ok + seam_gap.len(), total);
+    eprintln!("flow succeeded on {ok} of {total} data-test functions");
+    // Every function, ARM and MIPS included: the call-other fixups (`setISAMode`) expand through
+    // the `XmlTestProgram`'s own compiler spec (F2). Before F2 these 20 failed with "Could not
+    // retrieve injection" (ARM 5, MIPS 15) and 160 passed.
+    assert_eq!((ok, total), (180, 180));
+    let followed = |prefix: &str| by_arch.iter().filter(|(a, _)| a.starts_with(prefix)).map(|(_, v)| v.1).sum::<usize>();
+    assert_eq!((followed("ARM:"), followed("MIPS:")), (5, 15));
     // The x86-64 functions must all succeed
     let x86_64: Vec<&String> = failures.iter().filter(|(a, _)| a.starts_with("x86:LE:64")).flat_map(|(_, l)| l).collect();
     assert!(x86_64.is_empty(), "x86-64 failures:\n{}", x86_64.into_iter().cloned().collect::<Vec<_>>().join("\n"));

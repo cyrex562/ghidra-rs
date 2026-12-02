@@ -148,6 +148,13 @@ impl PseudoCodeUnit {
         Ok(unit)
     }
 
+    /// Places a program-less unit within `program` after the fact. Java's disassembler picks the
+    /// `PseudoInstruction(Program, ...)` constructor when it has a program; this port's
+    /// disassembler holds none, so a caller that has one attaches it to the result.
+    pub fn attach_program(&mut self, program: Arc<dyn Program>) {
+        self.program = Some(program);
+    }
+
     /// Port of `getProgram()`: the program this unit is in, if any.
     pub fn program(&self) -> Option<&Arc<dyn Program>> {
         self.program.as_ref()

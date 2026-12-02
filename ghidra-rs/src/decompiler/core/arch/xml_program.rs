@@ -15,12 +15,14 @@ use crate::decompiler::core::address::{Address, RangeList, VarnodeData};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
 use crate::decompiler::core::global_context::TrackedSet;
+use crate::decompiler::core::inject::{InjectContext, InjectKind};
+use crate::decompiler::core::pcode_raw::PcodeOpRaw;
 use crate::decompiler::core::load_image::{DataUnavailError, LoadImage};
 use crate::decompiler::core::load_image_xml::LoadImageXml;
 use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
-use crate::program::disassemble::disassembler::Disassembler;
+use crate::program::disassemble::disassembler::{DisassembledBlock, Disassembler};
 use crate::program::model::address::AddressFactory;
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::lang::register_value::RegisterValue;
@@ -34,6 +36,7 @@ use crate::program::model::pcode::{OpCode as ModelOpCode};
 use crate::program::util::default_language_service::DefaultLanguageService;
 use crate::util::task::DummyMonitor;
 
+use super::inject_expand::{expand_inject, InstructionFacts};
 use super::model_spaces::ModelSpaces;
 use super::program::{DecompilerProgram, InstrPcode, InstrPcodeError};
 use super::program_db::encode_translator;
@@ -220,7 +223,23 @@ impl XmlTestProgram {
         }
     }
 
-    /// The model address of `addr` and the longest run of image bytes starting there.
+    /// The model address of `addr` and the one-instruction block pseudo-disassembled from the
+    /// image bytes there, under the context settings that cover it.
+    fn pseudo_block(&self, addr: &Address) -> Option<(crate::program::model::address::Address, DisassembledBlock)> {
+        let model = self.convert.to_model_address(addr)?;
+        let bytes = self.instruction_bytes(addr)?;
+        let buffer = ByteMemBufferImpl::new(model.clone(), bytes, self.language.is_big_endian());
+        let mut disassembler = Disassembler::get_disassembler(
+            Arc::clone(&self.language),
+            Arc::clone(&self.factory),
+            Arc::new(DummyMonitor),
+            None,
+        );
+        let block = disassembler.pseudo_disassemble_block(Box::new(buffer), self.context_at(addr).as_ref(), 1)?;
+        Some((model, block))
+    }
+
+    /// The longest run of image bytes starting at `addr`.
     fn instruction_bytes(&self, addr: &Address) -> Option<Vec<u8>> {
         let mut buf = [0u8; MAX_INSTRUCTION_BYTES];
         (1..=MAX_INSTRUCTION_BYTES)
@@ -300,18 +319,7 @@ impl DecompilerProgram for XmlTestProgram {
 
     fn instruction_pcode(&self, addr: &Address) -> Result<InstrPcode, InstrPcodeError> {
         let printed = || format!("{:?}:0x{:x}", addr.space, addr.offset);
-        let model = self.convert.to_model_address(addr).ok_or_else(|| InstrPcodeError::BadData(printed()))?;
-        let bytes = self.instruction_bytes(addr).ok_or_else(|| InstrPcodeError::BadData(printed()))?;
-        let buffer = ByteMemBufferImpl::new(model.clone(), bytes, self.language.is_big_endian());
-        let mut disassembler = Disassembler::get_disassembler(
-            Arc::clone(&self.language),
-            Arc::clone(&self.factory),
-            Arc::new(DummyMonitor),
-            None,
-        );
-        let block = disassembler
-            .pseudo_disassemble_block(Box::new(buffer), self.context_at(addr).as_ref(), 1)
-            .ok_or_else(|| InstrPcodeError::BadData(printed()))?;
+        let (model, block) = self.pseudo_block(addr).ok_or_else(|| InstrPcodeError::BadData(printed()))?;
         let instruction = block
             .get_instruction_at(&model)
             .ok_or_else(|| InstrPcodeError::BadData(printed()))?;
@@ -326,6 +334,28 @@ impl DecompilerProgram for XmlTestProgram {
             .map(|(i, op)| self.convert.raw_op(op, *addr, i as u32))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(InstrPcode { length, ops: raw })
+    }
+
+    /// The payload `name` of the image's compiler spec expanded in `context`
+    /// (`DecompileCallback.getPcodeInject`). The instruction a call-fixup or callother-fixup
+    /// replaces is the one pseudo-disassembled from the image, as in
+    /// [`instruction_pcode`](DecompilerProgram::instruction_pcode); the image has no
+    /// references, so `inst_ref` is unavailable.
+    fn inject_pcode(&self, name: &str, kind: InjectKind, context: &InjectContext) -> CoreResult<Vec<PcodeOpRaw>> {
+        expand_inject(&self.convert, &self.cspec, name, kind, context, |base| {
+            let at = || format!("{:?}:0x{:x}", base.space, base.offset);
+            let (model, block) = self
+                .pseudo_block(base)
+                .ok_or_else(|| CoreError::low(format!("pcode inject error at {}: instruction not found", at())))?;
+            let instruction = block
+                .get_instruction_at(&model)
+                .ok_or_else(|| CoreError::low(format!("pcode inject error at {}: instruction not found", at())))?;
+            let next = self
+                .convert
+                .to_address(&model.add_wrap(i64::from(Instruction::get_default_fall_through_offset(instruction))))
+                .ok_or_else(|| CoreError::low("the instruction falls through to an address the decompiler cannot name"))?;
+            Ok(InstructionFacts { next, refaddr: None })
+        })
     }
 
     fn tracked_registers(&self, _addr: &Address) -> TrackedSet {

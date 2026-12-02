@@ -2282,3 +2282,28 @@ caller), and `space_by_spacebase` (`Architecture::getSpaceBySpacebase`, a free f
 * Descendant lists are copied before a rule edits the function (C++ iterates a live `list` and returns right after each edit).
 * C++ shifts by an out-of-range count (UB) give 0 here.
 * The varnode `mark` bit of `RuleMultiCollapse` is the real varnode mark, as in C++ (cleared on every exit).
+
+## F2: seam fixes from the flow port (`core/arch/inject_expand.rs`, `xml_program.rs`, `program_db.rs`)
+
+### Pseudo-disassembled instructions belong to the program
+`ProgramDbDecompilerProgram::instruction_pcode` panicked ("pseudo instruction ... has no program") on any `call` in code
+the listing had not disassembled. Root cause: Java's `Disassembler.getDisassembler(program, ...)` mints
+`PseudoInstruction(program, ...)`, so `InstructionPcodeOverride.hasCallFixup`/`getCallFixup` can ask
+`instr.getProgram().getFunctionManager()`; this port's `Disassembler` holds no program and mints the program-less
+`PseudoInstruction::with_address_factory`, and `InstructionPcodeOverrideImpl::function_at` then reached `get_program()`,
+which panics without a program. The decompiler's own pseudo path (`instruction_at`) now attaches the program to the
+result (`PseudoInstruction::in_program`, `PseudoCodeUnit::attach_program`), so the overrides (call fixups on callees
+that are functions) work as for a listed instruction. Test:
+`x86_64_instruction_pcode_of_undisassembled_call_matches_disassembled` compares the p-code of a `call` with and without
+a disassembled listing.
+
+### One injection expander for both programs
+The D15a template expansion moved out of `program_db/inject.rs` into `core/arch/inject_expand.rs`:
+`expand_inject(&ModelSpaces, &BasicCompilerSpec, name, kind, ctx, facts)`. It depends on the language's inject library
+and the space conversion only. What differs between programs is the underlying instruction, supplied as a closure
+returning `InstructionFacts { next, refaddr }` (not called for executable p-code):
+* ProgramDB: `inst_next` from the instruction's fall-through, `inst_ref` from its first primary call reference.
+* `XmlTestProgram::inject_pcode`: the instruction is the one pseudo-disassembled from the image (the same helper,
+  `pseudo_block`, as `instruction_pcode`, so context settings apply); `inst_next` is its fall-through; the image has no
+  references, so `inst_ref` is unavailable (a template using it errors, as `getPcodeInject` does without a call
+  reference).
