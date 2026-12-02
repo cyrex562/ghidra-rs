@@ -182,7 +182,7 @@ fn follow(decomp: &ProgramDbDecompilerProgram<'_>, entry: u64, table: &GoldTable
     let mut flow = FlowInfo::new(addr, false, &FlowOptions::default());
     flow.set_range(Address::new(code, 0), Address::new(code, u64::MAX));
     {
-        let mut cx = FlowCx { fd: &mut fd, env: &mut env, funcs: table };
+        let mut cx = FlowCx { fd: &mut fd, env: &mut env, funcs: table, jump_root: None };
         flow.generate_ops(&mut cx).unwrap();
         flow.generate_blocks(&mut cx).unwrap();
     }
