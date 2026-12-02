@@ -2036,3 +2036,60 @@ does) and never touches a stale slot. After each applied rule the liveness and t
 All concrete actions and rules (D18-D21, D24). `Funcdata::debugActivate` family (not compiled in C++ by default).
 `ActionDatabase::universal_action` error-checking of the class list against the registry happens when a root is derived,
 so the database is usable (with partial roots) before D18-D21 land.
+
+## D19a: rules, batch a (`core/rules/batch_a/`)
+
+C++ source: `ruleaction.cc`/`.hh` from the top of the file up to (not including) `RuleBooleanDedup`. Files:
+`core/rules/mod.rs` (only `pub mod batch_a` and the re-export of `register_batch_a`; batches b-d add their own module and
+`register_batch_*` beside it), `batch_a/mod.rs` (the two small macros, the registration function), `util.rs` (accessors that
+turn a cleared slot into an error), `terms.rs`, `bitops.rs`, `shifts.rs`, `compare.rs`, `pieces.rs`, `tests*.rs`.
+
+### Conventions for rules (batches b-d should follow them)
+* A rule is a plain `struct RuleX { base: RuleBase }` (plus its own per-function state, if any) implementing the D17 `Rule`
+  trait; the registry holds it as `Box<dyn Rule>` (the extension-point shape D17 decided). `new(group)` builds
+  `RuleBase::new(group, 0, "<C++ name string>")`: the *name string* is the C++ constructor's third argument (`"andmask"`), the
+  *class name* is the registry key (`"RuleAndMask"`).
+* `op_list()` lists exactly the op-codes C++ `getOpList` pushes, in the same order. `apply_op(op, data, env)` returns the C++
+  `int4` (0 = no change, 1 = changed).
+* C++ `Varnode *`/`PcodeOp *` locals are ids; every read is taken before the first edit (the arenas are borrowed). A cleared
+  input slot or missing output where the C++ dereferences a null pointer is `CoreError::low(..)`, never a panic.
+* Raw C++ shifts `x << sa` / `x >> sa` with a data-dependent `sa` use `pcode_left`/`pcode_right` (0 once `sa >= 64`), where C++ is
+  undefined behaviour. `size > sizeof(uintb)` checks stay (`> 8`).
+* Rule classes are registered with `db.register_rule("RuleX", ctor)` where `ctor` reads the group tag from `BuildCtx`.
+* `Varnode::operator==/!=` (used by `RuleLessEqual`/`RuleLessNotEqual`) is `Varnode::same_value` (D5).
+* `RangeMeld` uses D22's `CircleRange::pull_back`, whose `PullBack` carries the `constMarkup` out-parameter; the markup variable
+  is shared across the two pull-backs and the extra `BOOL_NEGATE` pull-backs, as in C++.
+
+### The list
+Ported (43): RuleCollectTerms, RulePiece2Zext, RulePiece2Sext, RuleBxor2NotEqual, RuleOrMask, RuleAndMask, RuleOrConsume,
+RuleOrCollapse, RuleAndOrLump, RuleNegateIdentity, RuleShiftBitops, RuleRightShiftAnd, RuleIntLessEqual, RuleEquality,
+RuleTermOrder, RulePullsubMulti, RulePullsubIndirect, RulePushMulti, RuleNotDistribute, RuleHighOrderAnd, RuleAndDistribute,
+RuleLessOne, RuleRangeMeld, RuleFloatRange, RuleAndCommute, RuleAndPiece, RuleAndZext, RuleAndCompare, RuleDoubleSub,
+RuleDoubleShift, RuleDoubleArithShift, RuleConcatShift, RuleLeftRight, RuleShiftCompare, RuleLessEqual, RuleLessNotEqual,
+RuleTrivialArith, RuleTrivialBool, RuleZextEliminate, RuleSlessToLess, RuleZextSless, RuleBitUndistribute,
+RuleBooleanUndistribute.
+
+Not ported, with the missing dependency:
+* `RuleEarlyRemoval`: `Funcdata::deadRemovalAllowedSeen` reads `Heritage` (D16).
+* `RuleSelectCse`: `cseEliminateList` needs `Funcdata::isHeritaged` (`Heritage::heritagePass`, D16).
+Both are a few lines once D16 adds those two `Funcdata` forwarders.
+
+`RuleEquality` is ported and tested but **not registered**: it is not a member of the universal action (it is dead code in
+C++, `universalAction` never constructs it), and `register_rule` rejects classes outside the spec. The commented-out
+`RuleAddrForceRelease` and `RuleShiftLess` are not ported.
+
+### Quirks kept
+* `RuleAndCommute` tests `((fullmask<<sa)&&fullmask)==othermask` in C++: a *logical* and, so the left side is 0 or 1. Reproduced
+  (`u64::from(.. != 0 && fullmask != 0)`), not "fixed".
+* `RuleZextEliminate`/`RuleZextSless` shift by `8*smallsize` (and `8*smallsize-1`); for an 8-byte source the C++ shift is undefined,
+  here `pcode_right` gives 0, which is the semantically right answer (a constant fits in 8 bytes).
+* `RuleLessEqual`/`RuleLessNotEqual` use `Varnode::operator==` (location, size and defining `SeqNum`), i.e. `same_value`.
+
+### What is checked
+111 tests in `core/rules/batch_a/tests*`: for every ported rule one or more positive tests (the rewrite is checked on the resulting
+ops, op-codes, constant values and sizes) and one or more negative ones (`assert_no_change`: the rule returns 0 and the op is
+untouched); `verify_integrity` runs after every rule application. Plus: `RuleTermOrder` + `RuleTrivialArith` run together in a real
+`ActionPool`; `register_batch_a` registers 42 classes that disappear from `ActionDatabase::unregistered_classes` (leaving
+`RuleEarlyRemoval`/`RuleSelectCse` listed), double registration and `RuleEquality` are refused, and with every other class
+registered as a no-op the universal action builds and contains each rule once with the group tag of the spec. The whole
+`-p ghidra-rs --lib` suite passes (37540 tests).
