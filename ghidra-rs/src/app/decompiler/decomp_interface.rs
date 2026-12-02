@@ -259,6 +259,8 @@ impl<'p> DecompInterface<'p> {
         let mut arch = Architecture::from_program(wrapper).map_err(low)?;
         arch.set_readonly_propagate(self.options.read_only);
         arch.set_max_jumptable_size(self.options.max_jump_table_entries);
+        // `maxinstruction`: flow reads the architecture's limit (`glb->max_instructions`)
+        arch.set_max_instructions(self.options.max_instructions());
         arch.set_nan_ignore_all(self.options.nan_ignore == crate::app::decompiler::decompile_options::NanIgnore::All);
         arch.set_split_datatype_config(self.options.split_config());
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).map_err(low)?);

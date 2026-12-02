@@ -17,10 +17,6 @@ use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::{AncestorRealistic, FuncEnv, FuncEnvMut, Funcdata};
 
-/// `Architecture::trim_recurse_max`: how far back `ancestorOpUse` looks. The C++ constructor sets it
-/// to 5 and no configuration element changes it.
-pub const TRIM_RECURSE_MAX: i32 = 5;
-
 /// The inputs a locked prototype asks for, in call order: the call destination first, then one
 /// entry per parameter. `None` is a stack parameter that has to be built from the stack
 /// placeholder.
@@ -686,7 +682,7 @@ impl Funcdata {
         if self.graph.ir.obank[op].is_dead() {
             return Err(CoreError::low("Function call in dead code"));
         }
-        let maxancestor = TRIM_RECURSE_MAX;
+        let maxancestor = env.arch.trim_recurse_max();
         let mut callee_pop = false;
         let mut expop = 0;
         {

@@ -12,7 +12,8 @@ use crate::decompiler::core::database::AliasChecker;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::flow::FlowFunctions;
 use crate::decompiler::core::fspec::{CallSpecId, CalleeInfo, ParamActive, ParamTrial};
-use crate::decompiler::core::funcdata::{AncestorRealistic, FuncEnvMut, Funcdata, TRIM_RECURSE_MAX};
+use crate::decompiler::core::funcdata::{AncestorRealistic, FuncEnvMut, Funcdata};
+use crate::decompiler::core::rules::double::SplitVarnode;
 use crate::decompiler::core::ir::{BlockId, DefClass, OpId, VarnodeId};
 use crate::decompiler::core::space::{AddrSpace, SpaceType};
 use crate::decompiler::core::types::{DatatypeKind, Metatype, TypeId};
@@ -696,7 +697,7 @@ impl ActionLeaf for ActionReturnRecovery {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
         let Some(mut active) = data.active_output().cloned() else { return Ok(0) };
         let mut count = 0;
-        let maxancestor = TRIM_RECURSE_MAX;
+        let maxancestor = env.arch.trim_recurse_max();
         let mut ancestor_real = AncestorRealistic::new();
         for op in return_ops(data) {
             if data.graph.ir.obank[op].halt_type() != 0 {
@@ -742,26 +743,75 @@ impl ActionLeaf for ActionReturnRecovery {
 
 // ---- ActionParamDouble ----------------------------------------------------------------------------------
 
+/// Look for adjacent input slots of the call `op` that are the pieces of a double precision whole
+/// and join them into one input (the `else if` branch of `ActionParamDouble::apply`). Returns the
+/// number of joins made.
+fn join_double_inputs(data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>, fc: CallSpecId, op: OpId) -> CoreResult<i32> {
+    let mut count = 0;
+    let mut max = data.graph.ir.obank[op].num_input().saturating_sub(1);
+    // Look for adjacent slots that form pieces of a double precision whole
+    let mut j = 1usize;
+    while j < max {
+        let vn1 = inp(data, op, j)?;
+        let vn2 = inp(data, op, j + 1)?;
+        let mut whole = SplitVarnode::default();
+        let isslothi = if whole.in_hand_hi(data, vn1)? {
+            if whole.lo() != Some(vn2) {
+                j += 1;
+                continue;
+            }
+            true
+        } else if whole.in_hand_lo(data, vn1)? {
+            if whole.hi() != Some(vn2) {
+                j += 1;
+                continue;
+            }
+            false
+        } else {
+            j += 1;
+            continue;
+        };
+        let (size1, size2) = (data.graph.ir.vbank[vn1].size(), data.graph.ir.vbank[vn2].size());
+        let joinable =
+            data.call_spec(fc).is_some_and(|s| s.check_input_join(j as i32, isslothi, size1, size2, &env.view()));
+        if joinable {
+            let Some(w) = whole.whole() else { return Err(CoreError::low("Split varnode without a whole")) };
+            data.op_set_input(env, op, w, j)?;
+            data.op_remove_input(&env.view(), op, j + 1);
+            let spec = data.call_spec_mut(fc).ok_or_else(|| CoreError::low("Unknown call specification"))?;
+            spec.do_input_join(j as i32, isslothi, env)?;
+            max = data.graph.ir.obank[op].num_input().saturating_sub(1);
+            count += 1;
+        }
+        j += 1;
+    }
+    Ok(count)
+}
+
 /// Deal with the pieces of double precision parameters (`ActionParamDouble`): split a stack
 /// parameter trial that is a `PIECE` into the two pieces when the model says it can be two
 /// parameters, and mark the halves of a locked parameter that is only used as halves.
 ///
-/// The branch for a call whose input is not locked while double precision recovery is on joins
-/// adjacent input slots that form a `SplitVarnode`; `double.cc` is not ported and nothing sets
-/// double precision recovery on until `ActionDoublePrecis` is, so that branch is not here.
+/// For a call whose input is neither active nor locked, while double precision recovery is on,
+/// adjacent input slots that are the two halves of one `SplitVarnode` are joined into one input
+/// (`SplitVarnode::inHandHi`/`inHandLo`, `FuncCallSpecs::checkInputJoin`/`doInputJoin`).
 pub struct ActionParamDouble;
 
 impl ActionLeaf for ActionParamDouble {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
         let mut count = 0;
         for fc in data.call_spec_ids().to_vec() {
-            let op = {
+            let (op, active) = {
                 let spec = data.call_spec(fc).ok_or_else(|| CoreError::low("Unknown call specification"))?;
-                if !spec.is_input_active() {
-                    continue;
-                }
-                spec.op()
+                (spec.op(), spec.is_input_active())
             };
+            if !active {
+                let unlocked = data.call_spec(fc).is_some_and(|s| !s.proto().is_input_locked(&env.view()));
+                if unlocked && data.is_double_precis_on() {
+                    count += join_double_inputs(data, env, fc, op)?;
+                }
+                continue;
+            }
             let mut j = 0usize;
             while j < data.call_spec(fc).map_or(0, |s| s.active_input().num_trials()) {
                 let (checked, unref, taddr, tsize, slot) = {

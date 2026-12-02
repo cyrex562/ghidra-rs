@@ -8,7 +8,6 @@ use crate::decompiler::core::ir::{functional_equality, GraphView, OpId, PieceNod
 use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::lifecycle::LeafResult;
-use super::options::{MAX_IMPLIED_REF, MAX_TERM_DUPLICATION};
 
 fn functional_eq(d: &Funcdata, a: VarnodeId, b: VarnodeId) -> bool {
     functional_equality(a, b, &d.graph.ir.vbank, &d.graph.ir.obank)
@@ -302,7 +301,7 @@ impl ActionLeaf for ActionMarkExplicit {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
         let mut multlist: Vec<VarnodeId> = Vec::new(); // implied varnodes with >1 descendants
         let mut count = 0;
-        let maxref = MAX_IMPLIED_REF;
+        let maxref = env.arch.max_implied_ref();
         // `beginDef()` .. `beginDef(0)`: the varnodes that are inputs or written (free ones cut out)
         let vns: Vec<VarnodeId> = {
             let vbank = &data.graph.ir.vbank;
@@ -326,7 +325,7 @@ impl ActionLeaf for ActionMarkExplicit {
         for &vn in &multlist {
             if data.graph.ir.vbank[vn].is_mark() {
                 // Mark may have been cleared by multipleInteraction
-                Self::process_multiplier(data, vn, MAX_TERM_DUPLICATION)?;
+                Self::process_multiplier(data, vn, env.arch.max_term_duplication())?;
             }
         }
         for &vn in &multlist {

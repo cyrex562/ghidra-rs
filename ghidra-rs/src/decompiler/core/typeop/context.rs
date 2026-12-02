@@ -28,9 +28,34 @@ pub struct CallParam {
     pub this_pointer: bool,
 }
 
-/// A constant-pool record, as `TypeOpCpoolref` uses it (`CPoolRecord`).
+/// The kind of a constant-pool record (`CPoolRecord::tag`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CPoolTag {
+    /// A string literal (`string_literal`).
+    StringLiteral,
+    /// A reference to a class (`class_reference`).
+    ClassReference,
+    /// An `instanceof` test (`instance_of`).
+    InstanceOf,
+    /// A primitive data-type (`primitive`).
+    Primitive,
+    /// A reference to a method (`pointer_method`).
+    PointerMethod,
+    /// A reference to a field (`pointer_field`).
+    PointerField,
+    /// The length of an array (`array_length`).
+    ArrayLength,
+    /// A checked cast (`check_cast`).
+    CheckCast,
+}
+
+/// A constant-pool record, as `TypeOpCpoolref` and the printer use it (`CPoolRecord`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CPoolInfo {
+    /// The kind of the record (`getTag`); `instance_of` is `tag == CPoolTag::InstanceOf`.
+    pub tag: CPoolTag,
+    /// The raw bytes of a string literal (`getByteData`).
+    pub byte_data: Vec<u8>,
     /// Is the record of tag `instance_of` (`getTag() == CPoolRecord::instance_of`)?
     pub instance_of: bool,
     /// The data-type of the referenced object (`getType`).

@@ -330,6 +330,24 @@ impl ActionDatabase {
         Ok(self.actionmap.get(grp).and_then(Option::as_ref))
     }
 
+    /// As [`toggle_action`](Self::toggle_action), but members that have no registered constructor are
+    /// left out of the rederived root instead of failing it (the counterpart of
+    /// [`derive_action_allow_missing`](Self::derive_action_allow_missing), for as long as ports are pending).
+    ///
+    /// # Errors
+    /// [`ActionDbError::NoSuchGroup`], or a constructor reporting the wrong group.
+    pub fn toggle_action_allow_missing(&mut self, grp: &str, basegrp: &str, val: bool) -> Result<Option<&Action>, ActionDbError> {
+        if val {
+            self.add_to_group(grp, basegrp);
+        } else {
+            self.remove_from_group(grp, basegrp);
+        }
+        let curgrp = self.get_group(grp)?.clone();
+        let newact = self.build_node(&self.spec.clone(), Some(&curgrp), grp, true)?;
+        self.actionmap.insert(grp.to_string(), newact);
+        Ok(self.actionmap.get(grp).and_then(Option::as_ref))
+    }
+
     /// (Re)set the grouplist for a root action; the members end at the first empty string
     /// (`setGroup`). Do not use to redefine a root action that has been instantiated.
     pub fn set_group(&mut self, grp: &str, members: &[&str]) {

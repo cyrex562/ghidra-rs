@@ -14,6 +14,7 @@ use crate::decompiler::core::fspec::{AssignContext, ModelId, ParameterPieces, Pr
 use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::space::{AddrSpace, SpaceId, SpaceKind, SpaceType};
 use crate::decompiler::core::space_manager::{AddrSpaceManager, ResolvedAddress, TruncationTag};
+use crate::decompiler::core::string_manager::{CharType, StringManager};
 use crate::decompiler::core::typeop::TypeOpTable;
 use crate::decompiler::core::types::TypeFactory;
 use crate::decompiler::opcodes::op_code::OpCode;
@@ -111,7 +112,30 @@ pub struct Architecture<'a> {
     max_jumptable_size: u32,
     /// `readonlypropagate`: read-only memory is a constant (the `readonly` option).
     readonly_propagate: bool,
+    /// `stringManager`: the cache of strings found in the image and the internal strings that
+    /// `Funcdata::getInternalString` registers (`StringManagerUnicode`, 2048 characters).
+    strings: StringManager,
+
+    /// `trim_recurse_max`: how many levels to let parameter trims recurse.
+    trim_recurse_max: i32,
+    /// `max_implied_ref`: the most reads an implied varnode may have.
+    max_implied_ref: i32,
+    /// `max_term_duplication`: the most terms duplicated without a new variable.
+    max_term_duplication: i32,
+    /// `max_instructions`: the most instructions processed in one function.
+    max_instructions: u32,
+    /// `infer_pointers`: infer pointers from constants that are likely addresses (`inferconstptr`).
+    infer_pointers: bool,
+    /// `analyze_for_loops`: attempt conversion of `while` loops to `for` loops (`analyzeforloops`).
+    analyze_for_loops: bool,
+    /// `nan_ignore_compare`: ignore the NaN operations that guard floating-point comparisons.
+    nan_ignore_compare: bool,
+    /// `alias_block_level`: aliases blocked by 0=none, 1=struct, 2=array, 3=all (`aliasblock`).
+    alias_block_level: i32,
 }
+
+/// The number of characters `StringManagerUnicode` keeps (`sleigh_arch.cc`).
+const MAX_STRING_CHARS: i32 = 2048;
 
 impl<'a> Architecture<'a> {
     /// Build the architecture of `program` (`Architecture::init`).
@@ -176,6 +200,16 @@ impl<'a> Architecture<'a> {
             split_datatype_config: SPLIT_STRUCT | SPLIT_ARRAY | SPLIT_POINTER,
             max_jumptable_size: 1024,
             readonly_propagate: false,
+            strings: StringManager::new(MAX_STRING_CHARS),
+
+            trim_recurse_max: 5,
+            max_implied_ref: 2, // 2 is best, in specific cases a higher number might be good
+            max_term_duplication: 2, // 2 and 3 (4) are reasonable
+            max_instructions: 100_000,
+            infer_pointers: true,
+            analyze_for_loops: true,
+            nan_ignore_compare: true, // Ignore only NaN operations associated with floating-point comparisons
+            alias_block_level: 2, // Block structs and arrays by default, but not more primitive data-types
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -993,6 +1027,92 @@ impl<'a> Architecture<'a> {
         self.nan_ignore_all = val;
     }
 
+    /// Do the NaN operations that guard floating-point comparisons evaluate to false
+    /// (`nan_ignore_compare`, default `true`)?
+    pub fn nan_ignore_compare(&self) -> bool {
+        self.nan_ignore_compare
+    }
+
+    /// Set [`nan_ignore_compare`](Self::nan_ignore_compare) (the `nanignore` option).
+    pub fn set_nan_ignore_compare(&mut self, val: bool) {
+        self.nan_ignore_compare = val;
+    }
+
+    /// How many levels a parameter trim may recurse (`trim_recurse_max`, default 5).
+    pub fn trim_recurse_max(&self) -> i32 {
+        self.trim_recurse_max
+    }
+
+    /// Set [`trim_recurse_max`](Self::trim_recurse_max).
+    pub fn set_trim_recurse_max(&mut self, val: i32) {
+        self.trim_recurse_max = val;
+    }
+
+    /// The most reads a varnode may have and still be an implied expression (`max_implied_ref`,
+    /// default 2).
+    pub fn max_implied_ref(&self) -> i32 {
+        self.max_implied_ref
+    }
+
+    /// Set [`max_implied_ref`](Self::max_implied_ref).
+    pub fn set_max_implied_ref(&mut self, val: i32) {
+        self.max_implied_ref = val;
+    }
+
+    /// The most terms an expression may have and still be duplicated into each use
+    /// (`max_term_duplication`, default 2).
+    pub fn max_term_duplication(&self) -> i32 {
+        self.max_term_duplication
+    }
+
+    /// Set [`max_term_duplication`](Self::max_term_duplication).
+    pub fn set_max_term_duplication(&mut self, val: i32) {
+        self.max_term_duplication = val;
+    }
+
+    /// The most instructions that can be processed in one function (`max_instructions`, default 100000).
+    pub fn max_instructions(&self) -> u32 {
+        self.max_instructions
+    }
+
+    /// Set [`max_instructions`](Self::max_instructions) (the `maxinstruction` option).
+    pub fn set_max_instructions(&mut self, val: u32) {
+        self.max_instructions = val;
+    }
+
+    /// Should pointers be inferred from constants that look like addresses (`infer_pointers`,
+    /// default `true`, the `inferconstptr` option)?
+    pub fn infer_pointers(&self) -> bool {
+        self.infer_pointers
+    }
+
+    /// Set [`infer_pointers`](Self::infer_pointers).
+    pub fn set_infer_pointers(&mut self, val: bool) {
+        self.infer_pointers = val;
+    }
+
+    /// Should `while` loops be converted to `for` loops where possible (`analyze_for_loops`,
+    /// default `true`, the `analyzeforloops` option)?
+    pub fn analyze_for_loops(&self) -> bool {
+        self.analyze_for_loops
+    }
+
+    /// Set [`analyze_for_loops`](Self::analyze_for_loops).
+    pub fn set_analyze_for_loops(&mut self, val: bool) {
+        self.analyze_for_loops = val;
+    }
+
+    /// Which locked data-types block aliases of stack locations (`alias_block_level`):
+    /// 0=none, 1=struct, 2=array (the default), 3=all.
+    pub fn alias_block_level(&self) -> i32 {
+        self.alias_block_level
+    }
+
+    /// Set [`alias_block_level`](Self::alias_block_level) (the `aliasblock` option).
+    pub fn set_alias_block_level(&mut self, val: i32) {
+        self.alias_block_level = val;
+    }
+
     /// Aggressively trim inputs that look like they are sign extended (`aggressive_ext_trim`).
     pub fn aggressive_ext_trim(&self) -> bool {
         self.aggressive_ext_trim
@@ -1095,5 +1215,21 @@ impl<'a> Architecture<'a> {
         let data = self.spaces.default_data_space().ok_or_else(|| CoreError::low("No default data space"))?;
         let word_size = self.spaces.space(data).word_size();
         self.userops.register_builtin(id, types, word_size)
+    }
+
+    /// The architecture's string manager (`Architecture::stringManager`).
+    pub fn string_manager(&self) -> &StringManager {
+        &self.strings
+    }
+
+    /// Associate string data at a code address with a constant (`registerInternalStringData` of
+    /// the architecture's string manager). The non-zero hash it returns is the offset of the
+    /// constant under which the string can be found again; 0 if `buf` is not a legal string of
+    /// `char_type` characters.
+    ///
+    /// # Errors
+    /// A codepoint that cannot be written as UTF-8.
+    pub fn register_internal_string_data(&mut self, addr: &Address, buf: &[u8], char_type: CharType) -> CoreResult<u64> {
+        self.strings.register_internal_string_data(addr, buf, char_type, &self.spaces)
     }
 }

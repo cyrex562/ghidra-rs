@@ -35,5 +35,5 @@ pub mod type_op;
 #[cfg(test)]
 mod tests;
 
-pub use context::{CPoolInfo, CallParam, TypeOpContext};
+pub use context::{CPoolInfo, CPoolTag, CallParam, TypeOpContext};
 pub use type_op::{typeop_flags, TypeOp, TypeOpClass, TypeOpTable};

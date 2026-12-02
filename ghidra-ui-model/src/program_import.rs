@@ -747,6 +747,10 @@ mod tests {
                 "Apply Data Archives",
                 "Call-Fixup Installer",
                 "Data Reference",
+                // the first run finds a thunk that does not return holding a computed jump (a PLT
+                // stub, say) and restarts the analysis (`restartRemainingLater`) later
+                "Decompiler Switch Analysis",
+                "Decompiler Switch Analysis - One Time",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",
@@ -1503,10 +1507,11 @@ mod tests {
     ///   namespaced name and the DWARF name could not replace (the `-O0` name differences are
     ///   exactly those); the DWARF no-return attribute marks the `__chk_fail` and
     ///   `__gnu_thumb1_case_*` functions.
-    /// * **`DecompilerSwitchAnalyzer`** (needs the native decompiler): the `add pc,r0,r1` jump
-    ///   tables of `-O0` code are resolved only by stock, so the code reached through them (and
-    ///   its calls and jumps) is missing from the bodies and references of the functions that
-    ///   hold them.
+    ///
+    /// The `add pc,r0,r1` jump tables of `-O0` code, which only stock Ghidra's decompiler-based
+    /// switch analysis used to resolve (so the code reached through them, and its calls and jumps,
+    /// was missing from the bodies and references of the 32 functions that hold them), are
+    /// recovered by the ported `DecompilerSwitchAnalyzer`: every body and reference matches.
     ///
     /// The `-O2` `die` (no-return) and the PLT stubs' computed jump to the import
     /// (`COMPUTED_CALL`) once differed too; both come from `CreateThunkFunctionCmd`'s
@@ -1575,35 +1580,14 @@ mod tests {
             }
             names.len()
         }
-
-        /// Asserts that, for the body mismatches, ours is a strict part of the golden body (the
-        /// code that is missing is the code behind a jump table), and returns their entries.
-        fn assert_bodies_are_missing_code_only(&self) -> Vec<u64> {
-            use ghidra_rs::app::plugin::core::analysis::parity::Mismatch;
-            let bodies = self.mismatches(|m| match m {
-                Mismatch::Body { golden, ours } => Some((golden.clone(), ours.clone())),
-                _ => None,
-            });
-            let inside = |(lo, hi): (u64, u64), ranges: &[(u64, u64)]| ranges.iter().any(|&(a, b)| a <= lo && hi <= b);
-            for (entry, (golden, ours)) in &bodies {
-                assert!(ours.iter().all(|r| inside(*r, golden)), "{entry:x}: our body {ours:x?} is not inside {golden:x?}");
-                assert_ne!(golden, ours);
-            }
-            bodies.into_iter().map(|(entry, _)| entry).collect()
-        }
-
-        /// The entry of the golden function whose body holds `address`.
-        fn golden_function_containing(&self, address: u64) -> Option<u64> {
-            self.golden_functions.iter().find(|f| f.body.iter().any(|&(lo, hi)| lo <= address && address <= hi)).map(|f| f.entry)
-        }
     }
 
     /// `funcs-thumb-O2` (zig cc, ARM code): the functions, thunks, bodies and references stock
-    /// Ghidra finds are all found; the one difference is pinned (see [`ThumbGap`]).
+    /// Ghidra finds are all found, with the names it gives them (see [`ThumbGap`]).
     #[test]
-    fn default_analysis_matches_stock_ghidra_on_the_thumb_o2_build_except_pinned_gaps() {
+    fn default_analysis_matches_stock_ghidra_on_the_thumb_o2_build() {
         use ghidra_rs::app::plugin::core::analysis::parity::{CallRow, Mismatch};
-        let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_thumb_o2_build_except_pinned_gaps", "funcs-thumb-O2")
+        let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_thumb_o2_build", "funcs-thumb-O2")
         else {
             return;
         };
@@ -1623,54 +1607,29 @@ mod tests {
     }
 
     /// `funcs-thumb-O0`: 448 functions (zig's compiler runtime included); every one is found with
-    /// its thunk flag, thunk target and external id; the differences are pinned (see [`ThumbGap`]).
+    /// its thunk flag, thunk target, external id, no-return flag and body, and every call/jump
+    /// reference matches, the `add pc,r0,r1` jump tables of the 32 functions that switch included
+    /// (the `DecompilerSwitchAnalyzer` recovers them); the one difference is pinned (see
+    /// [`ThumbGap`]).
     #[test]
-    fn default_analysis_matches_stock_ghidra_on_the_thumb_o0_build_except_pinned_gaps() {
+    fn default_analysis_matches_stock_ghidra_on_the_thumb_o0_build_except_dwarf_names() {
         use ghidra_rs::app::plugin::core::analysis::parity::{CallRow, Mismatch};
-        // the functions whose body stock extends through a jump table (`add pc,r0,r1`)
-        const JUMP_TABLE_FUNCTIONS: [u64; 32] = [
-            0x27c70, 0x349a8, 0x34c90, 0x351d0, 0x35570, 0x372c8, 0x37890, 0x37bc0, 0x46b18, 0x46e10, 0x470a0, 0x47340, 0x51ea0,
-            0x52a70, 0x53630, 0x53b10, 0x53f90, 0x5447c, 0x5514c, 0x55eb0, 0x563f0, 0x568d0, 0x56de4, 0x57808, 0x58100, 0x585d4,
-            0x5898c, 0x58de0, 0x59ae0, 0x5a5b4, 0x5ab6c, 0x5afc8,
-        ];
-        let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_thumb_o0_build_except_pinned_gaps", "funcs-thumb-O0")
+        let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_thumb_o0_build_except_dwarf_names", "funcs-thumb-O0")
         else {
             return;
         };
         let gap = thumb_gap(&p, "funcs-thumb-O0");
         assert_eq!(gap.golden_functions.len(), 448);
         assert!(gap.diff.missing.is_empty() && gap.diff.extra.is_empty(), "{}", gap.diff);
-        // no thunk flag, thunk target or external id differs
-        assert!(
-            gap.diff
-                .mismatched
-                .values()
-                .flatten()
-                .all(|m| matches!(m, Mismatch::Name { .. } | Mismatch::NoReturn { .. } | Mismatch::Body { .. })),
-            "{}",
-            gap.diff
-        );
+        // only names differ: no thunk flag, thunk target, external id, no-return flag or body
+        assert!(gap.diff.mismatched.values().flatten().all(|m| matches!(m, Mismatch::Name { .. })), "{}", gap.diff);
         assert_eq!(gap.assert_names_are_dwarf_names(), 47, "the functions the DWARF import leaves with their loader name");
-        // the DWARF no-return attribute (`__chk_fail`, the `__gnu_thumb1_case_*` helpers) is imported
-        assert!(gap.mismatches(|m| matches!(m, Mismatch::NoReturn { .. }).then_some(())).is_empty());
-        assert_eq!(gap.assert_bodies_are_missing_code_only(), JUMP_TABLE_FUNCTIONS);
+        assert_eq!(gap.diff.mismatched.len(), 47, "{}", gap.diff);
 
-        // the PLT stubs' references (0x5eab8.. to 0x7f000..) match: as at -O2, no extra ones
+        // every call/jump reference matches: the PLT stubs' (0x5eab8.. to 0x7f000..), the jump
+        // tables' computed jumps, and the calls and jumps of the code only the tables reach
+        assert_eq!(gap.missing_calls, Vec::<CallRow>::new());
         assert_eq!(gap.extra_calls, Vec::<CallRow>::new());
-        let stub_calls: Vec<CallRow> = Vec::new();
-        // every other missing reference is behind a jump table: the table's computed jumps (some
-        // of them in functions whose body ours matches, as the targets are reached otherwise),
-        // and the calls and jumps of the code only the table reaches, in a function whose body
-        // stock extends
-        let behind_tables: Vec<&CallRow> = gap.missing_calls.iter().filter(|r| !stub_calls.contains(r)).collect();
-        assert_eq!(behind_tables.len(), 313, "the references behind the jump tables");
-        let (table_jumps, code_behind): (Vec<_>, Vec<_>) = behind_tables.into_iter().partition(|r| r.ref_type == "COMPUTED_JUMP");
-        assert_eq!(table_jumps.len(), 155);
-        for r in &code_behind {
-            let entry = gap.golden_function_containing(r.from).unwrap_or_else(|| panic!("{r:x?} is in no golden function"));
-            assert!(JUMP_TABLE_FUNCTIONS.contains(&entry), "{r:x?} is in {entry:x}, whose body matches");
-        }
-        assert_eq!(code_behind.len(), 158);
     }
 
     /// `funcs-thumb-O2` (zig cc, `readelf -S`/`-r`) imports as `ARM:LE:32:v8` with its sections as
@@ -2075,199 +2034,65 @@ mod tests {
         assert_eq!((slot.mnemonic.as_str(), slot.len), ("addr", 8), "{slot:?}");
     }
 
-    /// The functions of `funcs-O0.exe` with a `switch` through a jump table (a `JMP reg` the
-    /// decompiler-based switch analysis resolves): our body lacks the case blocks.
-    const PE_SWITCH_FUNCTIONS_O0: [u64; 34] = [
-                    0x1_4000_10a0, 0x1_4000_1a60, 0x1_4000_cf80, 0x1_4000_d200, 0x1_4000_d7c0, 0x1_4000_da20,
-                    0x1_4000_e780, 0x1_4000_ece0, 0x1_4000_ef20, 0x1_4001_72f0, 0x1_4001_7580, 0x1_4001_7850,
-                    0x1_4001_7a20, 0x1_4001_fc00, 0x1_4002_0020, 0x1_4002_0510, 0x1_4002_08f0, 0x1_4002_0c90,
-                    0x1_4002_10c0, 0x1_4002_1560, 0x1_4002_1b00, 0x1_4002_1f30, 0x1_4002_2320, 0x1_4002_2720,
-                    0x1_4002_2d10, 0x1_4002_31a0, 0x1_4002_3630, 0x1_4002_3a00, 0x1_4002_3e20, 0x1_4002_4520,
-                    0x1_4002_4b50, 0x1_4002_5080, 0x1_4002_54d0, 0x1_4002_8900,
-    ];
-
-    /// The same for `funcs-O2.exe`.
-    const PE_SWITCH_FUNCTIONS_O2: [u64; 33] = [
-                    0x1_4000_1a60, 0x1_4000_cf40, 0x1_4000_d1c0, 0x1_4000_d780, 0x1_4000_d9e0, 0x1_4000_e740,
-                    0x1_4000_eca0, 0x1_4000_eee0, 0x1_4001_72b0, 0x1_4001_7540, 0x1_4001_7810, 0x1_4001_79e0,
-                    0x1_4001_fbc0, 0x1_4001_ffe0, 0x1_4002_04d0, 0x1_4002_08b0, 0x1_4002_0c50, 0x1_4002_1080,
-                    0x1_4002_1520, 0x1_4002_1ac0, 0x1_4002_1ef0, 0x1_4002_22e0, 0x1_4002_26e0, 0x1_4002_2cd0,
-                    0x1_4002_3160, 0x1_4002_35f0, 0x1_4002_39c0, 0x1_4002_3de0, 0x1_4002_44e0, 0x1_4002_4b10,
-                    0x1_4002_5040, 0x1_4002_5490, 0x1_4002_88c0,
-    ];
-
     /// The default analysis of `funcs-O0.exe`/`funcs-O2.exe` against the stock Ghidra 12.2 goldens
     /// (`*.ghidra-functions.tsv`, `*.ghidra-calls.tsv`): every one of the 532 functions (502 `.pdata`
     /// functions, 29 import thunks and the `entry`... one) is found, none other, with the same names,
-    /// thunk targets (the `external:N` ids of the imports) and no-return flags, except
+    /// thunk targets (the `external:N` ids of the imports), no-return flags and bodies, and every
+    /// call/jump reference (5053 at `-O0`, 5040 at `-O2`) matches, nothing more.
     ///
-    /// * the functions with a `switch` through a jump table, whose cases stock Ghidra reaches with
-    ///   the decompiler-based switch analysis (not ported): our body lacks the case blocks, and the
-    ///   `COMPUTED_JUMP`/jump/call references out of them are missing.
-    ///
-    /// (Flow after calls of the no-return import thunks, and the functions that only call them,
-    /// used to differ too; the Call-Fixup Installer's no-return repair closed both. The empty
-    /// categories stay pinned so a regression in either fails.)
-    ///
-    /// They are pinned exactly, so any other difference, or closing one of these, fails.
+    /// That includes the functions with a `switch` through a jump table (34 at `-O0`, 33 at `-O2`),
+    /// whose case blocks, and the `COMPUTED_JUMP`/jump/call references out of them, only stock
+    /// Ghidra's decompiler-based switch analysis reached: the ported `DecompilerSwitchAnalyzer`
+    /// recovers them. (Flow after calls of the no-return import thunks, and the functions that
+    /// only call them, used to differ too; the Call-Fixup Installer's no-return repair closed both.)
     #[test]
-    fn pe_default_analysis_matches_stock_ghidra_but_for_switches_and_flow_after_no_return_calls() {
-        use ghidra_rs::app::plugin::core::analysis::parity::{
-            diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv, Mismatch,
-        };
-        // (fixture, body one byte too long, body one byte too long and missing case blocks,
-        //  body missing case blocks, golden no-return, missing calls by type)
-        type Pinned = (
-            &'static str,
-            Vec<u64>,
-            Vec<u64>,
-            Vec<u64>,
-            Vec<u64>,
-            Vec<(&'static str, usize)>,
-        );
-        let pinned: Vec<Pinned> = vec![
-            (
-                "funcs-O0.exe",
-                vec![],
-                vec![],
-                PE_SWITCH_FUNCTIONS_O0.to_vec(),
-                vec![],
-                vec![
-                    ("COMPUTED_CALL", 10),
-                    ("COMPUTED_JUMP", 163),
-                    ("CONDITIONAL_JUMP", 20),
-                    ("UNCONDITIONAL_CALL", 64),
-                    ("UNCONDITIONAL_JUMP", 111),
-                ],
-            ),
-            (
-                "funcs-O2.exe",
-                vec![],
-                vec![],
-                PE_SWITCH_FUNCTIONS_O2.to_vec(),
-                vec![],
-                vec![
-                    ("COMPUTED_CALL", 10),
-                    ("COMPUTED_JUMP", 156),
-                    ("CONDITIONAL_JUMP", 20),
-                    ("UNCONDITIONAL_CALL", 64),
-                    ("UNCONDITIONAL_JUMP", 104),
-                ],
-            ),
-        ];
-        for (fixture, one_byte_long, one_byte_long_and_blocks, blocks_only, golden_no_return, missing_calls) in pinned {
-            let Some(p) = analyzed_pe(
-                "pe_default_analysis_matches_stock_ghidra_but_for_switches_and_flow_after_no_return_calls",
-                fixture,
-                AnalysisMode::Default,
-            ) else {
-                return;
-            };
+    fn pe_default_analysis_matches_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv};
+        // (fixture, call/jump references)
+        for (fixture, calls) in [("funcs-O0.exe", 5053), ("funcs-O2.exe", 5040)] {
+            let Some(p) = analyzed_pe("pe_default_analysis_matches_stock_ghidra", fixture, AnalysisMode::Default) else { return };
             let golden = parse_functions_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap())
                 .unwrap();
-            let ours = parity_rows_of(&p);
-            let diff = diff_functions(&golden, &ours);
             assert_eq!(golden.len(), 532, "{fixture}");
-            assert!(diff.missing.is_empty(), "{fixture}: functions only stock Ghidra has:\n{diff}");
-            assert!(diff.extra.is_empty(), "{fixture}: functions stock Ghidra does not have:\n{diff}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.missing.is_empty(), "{fixture}: functions only stock Ghidra has:
+{diff}");
+            assert!(diff.extra.is_empty(), "{fixture}: functions stock Ghidra does not have:
+{diff}");
+            assert!(diff.mismatched.is_empty(), "{fixture}: functions that differ:
+{diff}");
 
-            let (mut long, mut long_and_blocks, mut blocks, mut no_return) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-            for (entry, mismatches) in &diff.mismatched {
-                for mismatch in mismatches {
-                    match mismatch {
-                        Mismatch::NoReturn { golden: true, ours: false } => no_return.push(*entry),
-                        Mismatch::Body { golden, ours } => {
-                            let covered = |r: &(u64, u64)| golden.iter().any(|g| g.0 <= r.0 && r.1 <= g.1);
-                            let same_but_last = golden.len() == ours.len()
-                                && golden[..golden.len() - 1] == ours[..ours.len() - 1]
-                                && ours[ours.len() - 1] == (golden[golden.len() - 1].0, golden[golden.len() - 1].1 + 1);
-                            if same_but_last {
-                                long.push(*entry);
-                            } else if ours.iter().all(covered) {
-                                blocks.push(*entry);
-                            } else if ours.split_last().is_some_and(|(last, rest)| {
-                                rest.iter().all(covered) && last.0 >= golden[golden.len() - 1].0 && last.1 == golden[golden.len() - 1].1 + 1
-                            }) {
-                                long_and_blocks.push(*entry);
-                            } else {
-                                panic!("{fixture}: unexplained body difference at {entry:x}:\n{diff}");
-                            }
-                        }
-                        other => panic!("{fixture}: unexplained difference at {entry:x}: {other:?}\n{diff}"),
-                    }
-                }
-            }
-            assert_eq!(long, one_byte_long, "{fixture}: body one byte too long");
-            assert_eq!(long_and_blocks, one_byte_long_and_blocks, "{fixture}: body one byte too long and missing case blocks");
-            assert_eq!(blocks, blocks_only, "{fixture}: body missing case blocks");
-            assert_eq!(no_return, golden_no_return, "{fixture}: no-return functions not discovered");
-
-            // the references: nothing extra, and what is missing leaves the functions that differ
-            // or is a jump table's
             let golden_calls =
                 parse_calls_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden_calls.len(), calls, "{fixture}");
             let (missing, extra) = diff_calls(&golden_calls, &parity_calls_of(&p));
             assert!(extra.is_empty(), "{fixture}: references stock Ghidra does not have: {extra:x?}");
-            let mut by_type: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-            for row in &missing {
-                *by_type.entry(row.ref_type.as_str()).or_default() += 1;
-                let function = golden
-                    .iter()
-                    .find(|f| f.body.iter().any(|&(lo, hi)| lo <= row.from && row.from <= hi))
-                    .unwrap_or_else(|| panic!("{fixture}: missing reference from outside every function: {row:?}"));
-                // a switch whose cases the function's body reaches by other flows still lacks the
-                // jump table's references
-                assert!(
-                    diff.mismatched.contains_key(&function.entry) || row.ref_type == "COMPUTED_JUMP",
-                    "{fixture}: {:x} -> {:x} {} is missing from a function that matches",
-                    row.from,
-                    row.to,
-                    row.ref_type
-                );
-            }
-            assert_eq!(by_type.into_iter().collect::<Vec<_>>(), missing_calls, "{fixture}: missing references by type");
+            assert!(missing.is_empty(), "{fixture}: references only stock Ghidra has: {missing:x?}");
         }
     }
 
     /// The stack frames of `funcs-O0.exe`/`funcs-O2.exe` against the stock Ghidra 12.2 goldens
     /// (`*.ghidra-frames.tsv`): the same 503 functions, and every purge, local size and stack
-    /// variable matches except
+    /// variable matches -- the functions with a `switch` through a jump table included, whose case
+    /// blocks (and the stack variables and frame size they imply) the `DecompilerSwitchAnalyzer`
+    /// reaches -- except
     ///
     /// * the calling convention of every function: stock Ghidra's decompiler-based "Call
     ///   Convention ID" analysis (`DecompilerParallelConventionAnalysisCmd`) gives each
-    ///   `__fastcall`, where the convention stays unknown here (the decompiler is not ported);
+    ///   `__fastcall`, where the convention stays unknown here (not ported);
     /// * the stack parameter `param_5` (offset 40, 8 bytes, from a `[RBP + 0x60]` read of the
     ///   fifth argument) that stock Ghidra's decompiler-based parameter analysis adds to ten
-    ///   functions; ours has every other variable of those;
-    /// * the functions with a `switch` through a jump table, whose case blocks (and the stack
-    ///   variables and frame size they imply) are reached only by the decompiler-based switch
-    ///   analysis: sixteen functions miss variables, and thirteen of them a smaller local size.
+    ///   functions; ours has every other variable of those.
     ///
     /// They are pinned exactly, so any other difference, or closing one of these, fails.
     #[test]
-    fn pe_frames_match_stock_ghidra_but_for_decompiler_results() {
+    fn pe_frames_match_stock_ghidra_but_for_decompiler_parameter_results() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
-        // (fixture, switch functions, switch functions with a smaller local size, param_5 functions)
-        type Pinned = (&'static str, &'static [u64], Vec<(u64, i32, i32)>, Vec<u64>);
+        // (fixture, param_5 functions)
+        type Pinned = (&'static str, Vec<u64>);
         let pinned: Vec<Pinned> = vec![
             (
                 "funcs-O0.exe",
-                &PE_SWITCH_FUNCTIONS_O0,
-                vec![
-                    (0x1_4002_0020, 256, 208),
-                    (0x1_4002_0510, 96, 64),
-                    (0x1_4002_08f0, 96, 64),
-                    (0x1_4002_0c90, 96, 64),
-                    (0x1_4002_10c0, 144, 128),
-                    (0x1_4002_1560, 272, 224),
-                    (0x1_4002_1b00, 96, 64),
-                    (0x1_4002_1f30, 96, 64),
-                    (0x1_4002_2320, 96, 64),
-                    (0x1_4002_2720, 336, 272),
-                    (0x1_4002_2d10, 192, 136),
-                    (0x1_4002_3e20, 320, 256),
-                    (0x1_4002_4520, 288, 256),
-                ],
                 vec![
                     0x1_4000_1720, 0x1_4000_1930, 0x1_4000_8a80, 0x1_4001_8450, 0x1_4001_8e70, 0x1_4001_9c50,
                     0x1_4001_a7d0, 0x1_4001_ae90, 0x1_4001_b2d0, 0x1_4002_7040,
@@ -2275,22 +2100,6 @@ mod tests {
             ),
             (
                 "funcs-O2.exe",
-                &PE_SWITCH_FUNCTIONS_O2,
-                vec![
-                    (0x1_4001_ffe0, 256, 208),
-                    (0x1_4002_04d0, 96, 64),
-                    (0x1_4002_08b0, 96, 64),
-                    (0x1_4002_0c50, 96, 64),
-                    (0x1_4002_1080, 144, 128),
-                    (0x1_4002_1520, 272, 224),
-                    (0x1_4002_1ac0, 96, 64),
-                    (0x1_4002_1ef0, 96, 64),
-                    (0x1_4002_22e0, 96, 64),
-                    (0x1_4002_26e0, 336, 272),
-                    (0x1_4002_2cd0, 192, 136),
-                    (0x1_4002_3de0, 320, 256),
-                    (0x1_4002_44e0, 288, 256),
-                ],
                 vec![
                     0x1_4000_1720, 0x1_4000_1930, 0x1_4000_8a40, 0x1_4001_8410, 0x1_4001_8e30, 0x1_4001_9c10,
                     0x1_4001_a790, 0x1_4001_ae50, 0x1_4001_b290, 0x1_4002_7000,
@@ -2302,8 +2111,9 @@ mod tests {
             length: 8,
             name: "param_5".to_string(),
         };
-        for (fixture, switch_functions, local_sizes, param_5_functions) in pinned {
-            let Some(p) = analyzed_pe("pe_frames_match_stock_ghidra_but_for_decompiler_results", fixture, AnalysisMode::Default)
+        for (fixture, param_5_functions) in pinned {
+            let Some(p) =
+                analyzed_pe("pe_frames_match_stock_ghidra_but_for_decompiler_parameter_results", fixture, AnalysisMode::Default)
             else {
                 return;
             };
@@ -2312,38 +2122,27 @@ mod tests {
             assert_eq!(golden.len(), 503, "{fixture}");
             let ours = ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(p.live.as_ref().unwrap().program());
             let diff = diff_frames(&golden, &ours);
-            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:
-{diff}");
+            assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{fixture}:\n{diff}");
 
-            let (mut conventions, mut sizes, mut switch_variables, mut params) = (0, Vec::new(), Vec::new(), Vec::new());
+            let (mut conventions, mut params) = (0, Vec::new());
             for (entry, mismatches) in &diff.mismatched {
                 for mismatch in mismatches {
                     match mismatch {
                         FrameMismatch::CallingConvention { golden, ours } if golden == "__fastcall" && ours == "unknown" => {
                             conventions += 1
                         }
-                        FrameMismatch::LocalSize { golden, ours } => sizes.push((*entry, *golden, *ours)),
-                        FrameMismatch::Variables { golden, ours } => {
-                            let only_param_5 = golden.iter().filter(|v| !ours.contains(v)).eq([&param_5])
-                                && ours.iter().all(|v| golden.contains(v));
-                            if only_param_5 {
-                                params.push(*entry);
-                            } else {
-                                switch_variables.push(*entry);
-                            }
+                        FrameMismatch::Variables { golden, ours }
+                            if golden.iter().filter(|v| !ours.contains(v)).eq([&param_5])
+                                && ours.iter().all(|v| golden.contains(v)) =>
+                        {
+                            params.push(*entry)
                         }
                         other => panic!("{fixture}: unexplained difference at {entry:x}: {other:?}"),
                     }
                 }
             }
             assert_eq!(conventions, golden.len(), "{fixture}: every function's calling convention");
-            assert_eq!(sizes, local_sizes, "{fixture}: smaller local sizes");
             assert_eq!(params, param_5_functions, "{fixture}: functions missing param_5");
-            // the other variable differences are in switch functions, all of which have the
-            // smaller-size ones among them
-            assert_eq!(switch_variables.len(), 16, "{fixture}: switch functions missing variables");
-            assert!(switch_variables.iter().all(|f| switch_functions.contains(f)), "{fixture}: {switch_variables:x?}");
-            assert!(sizes.iter().all(|(f, ..)| switch_variables.contains(f)), "{fixture}");
         }
     }
 
@@ -2352,87 +2151,40 @@ mod tests {
     /// golden is ours with the same length and data type (the PE headers, `.pdata` entries and
     /// their `PEx64_UnwindInfo`, the import tables, the TLS directory, the `IMAGE_DEBUG_DIRECTORY`
     /// and its `DotNetPdbInfo` CodeView record, the pointers the "Data Reference" analyzer finds
-    /// in the pointer tables, and the Thread Environment Block the `TEBAnalyzer` lays down at
-    /// `0xff00000000`) except
+    /// in the pointer tables, the Thread Environment Block the `TEBAnalyzer` lays down at
+    /// `0xff00000000`, and the `uint` entries of the jump tables of the `switch` functions, laid
+    /// down by the `DecompilerSwitchAnalyzer`; the `undefined4`/`undefined8` rows and the `string`
+    /// of the C runtime failure message that differed while the case blocks were not code match
+    /// now that they are) except
     ///
-    /// * `uint`: the 4-byte entries of the jump tables of the `switch` functions, which stock
-    ///   Ghidra's decompiler-based switch analysis finds (the decompiler is not ported; the
-    ///   same functions are pinned in `pe_default_analysis_matches_stock_ghidra_but_for_...`);
-    /// * `undefined8`, `undefined4` and `undefined *` rows (and the `undefined4`/`undefined1` that
-    ///   stock Ghidra splits the `undefined8` at the start of the constructor list into): data
-    ///   that only code in the `switch` case blocks references, whose access sizes (4 and 1 byte)
-    ///   stock Ghidra records last, where ours keeps the 8-byte access of the table walk;
-    /// * `string` at `14002a373` (`14002a393` on -O2), the `fwrite` argument of the C runtime
-    ///   failure message: stock Ghidra's row is one pad byte longer, as the "ASCII Strings"
-    ///   analyzer (end alignment 4) makes a string it finds first; ours is made by the "Reference"
-    ///   analyzer from the `lea` of the argument, one byte shorter (`alignStringsEnabled` is off).
-    ///   The code that references it is the same in both; why stock Ghidra's "Reference" pass
-    ///   leaves it to the strings analyzer is not known.
+    /// * two 8-byte `undefined *` rows in `.data`, at `0x140037028` and `0x140037030`
+    ///   (the same addresses on `-O2`): stock Ghidra types them as pointers to undefined data; in
+    ///   ours no reference points at them and no instruction names them, so nothing makes them
+    ///   data. They are not behind a jump table (they stayed missing when the case blocks became
+    ///   code); what creates them in stock Ghidra is not known.
     ///
     /// They are pinned exactly, so any other difference, or closing one of these, fails.
     #[test]
-    fn pe_defined_data_matches_stock_ghidra_but_for_the_pinned_gaps() {
+    fn pe_defined_data_matches_stock_ghidra_but_for_two_undefined_pointers() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
-        // (fixture, rows with another length or type: address, golden, ours; missing rows by type;
-        // rows only we have: address, length and type)
-        type Pinned = (
-            &'static str,
-            [(&'static str, &'static str, &'static str); 3],
-            Vec<(String, usize)>,
-            &'static [(&'static str, &'static str)],
-        );
-        let gaps = |uint: usize| -> Vec<(String, usize)> {
-            [("uint", uint), ("undefined *", 2), ("undefined4", 1), ("undefined8", 6)]
-                .iter()
-                .map(|(t, n)| (t.to_string(), *n))
-                .collect()
-        };
-        let pinned: Vec<Pinned> = vec![
-            (
-                "funcs-O0.exe",
-                [
-                    ("14002a373", "29 string", "28 string"),
-                    ("1400334b0", "4 undefined4", "8 undefined8"),
-                    ("1400334b8", "1 undefined1", "8 undefined8"),
-                ],
-                gaps(163),
-                &[],
-            ),
-            (
-                "funcs-O2.exe",
-                [
-                    ("14002a393", "29 string", "28 string"),
-                    ("1400334d0", "4 undefined4", "8 undefined8"),
-                    ("1400334d8", "1 undefined1", "8 undefined8"),
-                ],
-                gaps(156),
-                &[],
-            ),
-        ];
-        for (fixture, mismatched, missing, extra) in pinned {
-            let Some(p) = analyzed_pe("pe_defined_data_matches_stock_ghidra_but_for_the_pinned_gaps", fixture, AnalysisMode::Default)
+        for fixture in ["funcs-O0.exe", "funcs-O2.exe"] {
+            let Some(p) =
+                analyzed_pe("pe_defined_data_matches_stock_ghidra_but_for_two_undefined_pointers", fixture, AnalysisMode::Default)
             else {
                 return;
             };
             let golden =
                 parse_data_tsv(&std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
             let diff = diff_data(&golden, &parity_data_of(&p));
-            let extra_rows: Vec<(String, String)> =
-                diff.extra.iter().map(|r| (r.address.clone(), format!("{} {}", r.length, r.data_type))).collect();
-            let expected_extra: Vec<(String, String)> =
-                extra.iter().map(|(a, t)| (a.to_string(), t.to_string())).collect();
-            assert_eq!(extra_rows, expected_extra, "{fixture}: rows only we have");
-            let ours: Vec<(String, String, String)> = diff
-                .mismatched
-                .iter()
-                .map(|(address, (g, o))| {
-                    (address.clone(), format!("{} {}", g.length, g.data_type), format!("{} {}", o.length, o.data_type))
-                })
-                .collect();
-            let expected: Vec<(String, String, String)> =
-                mismatched.iter().map(|(a, g, o)| (a.to_string(), g.to_string(), o.to_string())).collect();
-            assert_eq!(ours, expected, "{fixture}: rows with another length or type");
-            assert_eq!(data_gap_summary(&diff), missing, "{fixture}: rows only stock Ghidra has");
+            assert!(diff.extra.is_empty(), "{fixture}: rows only we have: {:?}", diff.extra);
+            assert!(diff.mismatched.is_empty(), "{fixture}: rows with another length or type: {:?}", diff.mismatched);
+            let missing: Vec<(&str, u32, &str)> =
+                diff.missing.iter().map(|r| (r.address.as_str(), r.length, r.data_type.as_str())).collect();
+            assert_eq!(
+                missing,
+                [("140037028", 8, "undefined *"), ("140037030", 8, "undefined *")],
+                "{fixture}: rows only stock Ghidra has"
+            );
         }
     }
 
@@ -2627,61 +2379,29 @@ mod tests {
     /// arm64 at `-O0`/`-O2`) against the stock Ghidra 12.2 goldens (`*.ghidra-functions.tsv`,
     /// `*.ghidra-calls.tsv`): every function (the `entry` main, the program's functions, and the
     /// `_exit`/`_printf` stub thunks to their external functions with the same `external:N` ids),
-    /// body, no-return flag and call/jump reference matches exactly, except
-    ///
-    /// * `funcs-x86_64-O0`'s `_classify` (0x100001650): its `switch` goes through a jump table, whose
-    ///   cases stock Ghidra reaches with the decompiler-based switch analysis (not ported). Our body
-    ///   lacks the case blocks (`0x100001678..0x1000016b6`) and so do the 14 references out of them:
-    ///   the 7 `COMPUTED_JUMP`s of the table jump and the 7 jumps from the cases to the join.
-    ///
-    /// They are pinned exactly, so any other difference, or closing this one, fails.
+    /// body, no-return flag and call/jump reference matches exactly. That includes `_classify`
+    /// (0x100001650) of `funcs-x86_64-O0`, whose `switch` goes through a jump table: the
+    /// `DecompilerSwitchAnalyzer` recovers its seven cases (`0x100001678..0x1000016b6`), the 7
+    /// `COMPUTED_JUMP`s of the table jump and the 7 jumps from the cases to the join.
     #[test]
-    fn macho_default_analysis_matches_stock_ghidra_but_for_the_x86_o0_switch() {
+    fn macho_default_analysis_matches_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{
-            diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv, Mismatch,
+            diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv,
         };
         for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
-            let Some(p) = analyzed_macho(
-                "macho_default_analysis_matches_stock_ghidra_but_for_the_x86_o0_switch",
-                fixture,
-                AnalysisMode::Default,
-            ) else {
+            let Some(p) = analyzed_macho("macho_default_analysis_matches_stock_ghidra", fixture, AnalysisMode::Default) else {
                 return;
             };
             let golden = parse_functions_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap()).unwrap();
             let diff = diff_functions(&golden, &parity_rows_of(&p));
-            assert!(diff.missing.is_empty(), "{fixture}: functions only stock Ghidra has:
-{diff}");
-            assert!(diff.extra.is_empty(), "{fixture}: functions stock Ghidra does not have:
-{diff}");
+            assert!(diff.missing.is_empty(), "{fixture}: functions only stock Ghidra has:\n{diff}");
+            assert!(diff.extra.is_empty(), "{fixture}: functions stock Ghidra does not have:\n{diff}");
+            assert!(diff.mismatched.is_empty(), "{fixture}: functions that differ:\n{diff}");
 
             let golden_calls = parse_calls_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-calls.tsv"))).unwrap()).unwrap();
             let (missing, extra) = diff_calls(&golden_calls, &parity_calls_of(&p));
             assert!(extra.is_empty(), "{fixture}: references stock Ghidra does not have: {extra:x?}");
-
-            if fixture != "funcs-x86_64-O0" {
-                assert!(diff.mismatched.is_empty(), "{fixture}: functions that differ:
-{diff}");
-                assert!(missing.is_empty(), "{fixture}: references only stock Ghidra has: {missing:x?}");
-                continue;
-            }
-            assert_eq!(diff.mismatched.len(), 1, "{fixture}:
-{diff}");
-            let mismatches = &diff.mismatched[&0x1_0000_1650];
-            assert_eq!(mismatches.len(), 1, "{fixture}: {mismatches:?}");
-            match &mismatches[0] {
-                Mismatch::Body { golden, ours } => {
-                    assert_eq!(golden, &[(0x1_0000_1650, 0x1_0000_16c2)]);
-                    assert_eq!(ours, &[(0x1_0000_1650, 0x1_0000_1677), (0x1_0000_16b7, 0x1_0000_16c2)]);
-                }
-                other => panic!("{fixture}: unexpected difference {other:?}"),
-            }
-            let mut by_type: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-            for row in &missing {
-                *by_type.entry(row.ref_type.as_str()).or_default() += 1;
-                assert!((0x1_0000_1650..=0x1_0000_16c2).contains(&row.from), "{fixture}: {row:x?} is outside _classify");
-            }
-            assert_eq!(by_type.into_iter().collect::<Vec<_>>(), [("COMPUTED_JUMP", 7), ("UNCONDITIONAL_JUMP", 7)]);
+            assert!(missing.is_empty(), "{fixture}: references only stock Ghidra has: {missing:x?}");
         }
     }
 
@@ -2693,53 +2413,31 @@ mod tests {
     /// signature's `CS_SuperBlob`, `CS_CodeDirectory` and hash array), the header, the sections,
     /// the `__cstring` strings (and the one-byte string in the alignment padding that Java's
     /// block splits leave inside the `__cstring` block), the pointer sections and the chained
-    /// fixups all included -- but for one difference, which is pinned exactly (so closing it, or
-    /// any other difference, fails):
-    ///
-    /// * `funcs-x86_64-O0`'s `_classify` (0x100001650) `switch` goes through a jump table at
-    ///   0x1000016c4, whose seven 4-byte entries stock Ghidra turns into `uint` data with the
-    ///   decompiler-based switch analysis (not ported); the same switch is why the function body
-    ///   differs in `macho_default_analysis_matches_stock_ghidra_but_for_the_x86_o0_switch`.
+    /// fixups all included. That includes the jump table of `funcs-x86_64-O0`'s `_classify`
+    /// (0x100001650) `switch`, at 0x1000016c4: the seven 4-byte entries are `uint` data, laid down
+    /// by the `DecompilerSwitchAnalyzer` as stock Ghidra's decompiler-based switch analysis does.
     #[test]
-    fn macho_defined_data_matches_stock_ghidra_but_for_the_x86_o0_switch_table() {
+    fn macho_defined_data_matches_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
         for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
-            let Some(p) = analyzed_macho(
-                "macho_defined_data_matches_stock_ghidra_but_for_the_x86_o0_switch_table",
-                fixture,
-                AnalysisMode::Default,
-            ) else {
+            let Some(p) = analyzed_macho("macho_defined_data_matches_stock_ghidra", fixture, AnalysisMode::Default) else {
                 return;
             };
             let golden = parse_data_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
             assert!(golden.iter().any(|r| r.data_type == "nlist"), "{fixture}: the golden has the load commands' markup");
+            if fixture == "funcs-x86_64-O0" {
+                let table = golden.iter().filter(|r| r.data_type == "uint" && r.address.starts_with("1000016")).count();
+                assert_eq!(table, 7, "{fixture}: the golden has the jump table of `_classify`");
+            }
             let diff = diff_data(&golden, &parity_data_of(&p));
             assert!(diff.extra.is_empty(), "{fixture}: data stock Ghidra does not have: {:?}", diff.extra);
             assert!(diff.mismatched.is_empty(), "{fixture}: data that differs: {:?}", diff.mismatched);
-            if fixture != "funcs-x86_64-O0" {
-                assert!(diff.missing.is_empty(), "{fixture}: data only stock Ghidra has: {:?}", diff.missing);
-                continue;
-            }
-            let missing: Vec<(&str, u32, &str)> =
-                diff.missing.iter().map(|r| (r.address.as_str(), r.length, r.data_type.as_str())).collect();
-            assert_eq!(
-                missing,
-                [
-                    ("1000016c4", 4, "uint"),
-                    ("1000016c8", 4, "uint"),
-                    ("1000016cc", 4, "uint"),
-                    ("1000016d0", 4, "uint"),
-                    ("1000016d4", 4, "uint"),
-                    ("1000016d8", 4, "uint"),
-                    ("1000016dc", 4, "uint"),
-                ],
-                "{fixture}"
-            );
+            assert!(diff.missing.is_empty(), "{fixture}: data only stock Ghidra has: {:?}", diff.missing);
         }
     }
 
     /// Prints the defined-data diff against stock Ghidra for the Mach-O fixtures (run with
-    /// `--nocapture`); `macho_defined_data_matches_stock_ghidra_but_for_the_x86_o0_switch_table`
+    /// `--nocapture`); `macho_defined_data_matches_stock_ghidra`
     /// pins it.
     #[test]
     fn macho_data_parity_report_against_stock_ghidra() {

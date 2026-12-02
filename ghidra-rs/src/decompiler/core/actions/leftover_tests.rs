@@ -584,3 +584,22 @@ fn constant_ptr_makes_at_most_four_passes() {
     act.reset(&mut f.fd, &mut f.w.env()).unwrap();
     assert_eq!(act.localcount, 0);
 }
+
+#[test]
+fn constant_ptr_infers_pointers_from_comparisons_only_when_the_architecture_option_is_on() {
+    for infer in [true, false] {
+        let t = pointer_toy();
+        let mut f = fx_with(World::new(&t));
+        let glb = f.w.db.global_scope().unwrap();
+        let int4 = f.w.t("int4");
+        f.w.db.add_symbol_at(glb, "g_value", int4, &a(RAM, 0x1234), &Address::invalid(), f.w.arch.spaces(), &f.w.types).unwrap();
+        let ptr = f.inp(4);
+        let c = f.c(4, 0x1234);
+        let (cmp, _) = f.op(CpuiIntEqual, 1, &[ptr, c]);
+        f.fd.start_type_recovery();
+        f.w.arch.set_infer_pointers(infer);
+        let n = run(&mut f, &mut ActionConstantPtr::default());
+        assert_eq!(n, i32::from(infer), "infer_pointers = {infer}");
+        assert_eq!(f.ins(cmp)[1] != c, infer);
+    }
+}
