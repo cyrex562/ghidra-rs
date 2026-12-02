@@ -3323,3 +3323,38 @@ Remaining mismatches:
   decompiles with the default model (`RDI,RSI,RDX`). Needs the entry-point analysis to set the model (A2).
 
 Unit test: `an_input_read_only_through_its_low_four_bytes_stays_a_four_byte_input` (d16.rs).
+
+## S1: double precision (`core/rules/double/`)
+
+C++ source: `double.hh`/`double.cc` (slice 5, task S1): `SplitVarnode`, the thirteen "forms" (`AddForm`, `SubForm`,
+`LogicalForm`, `Equal1Form`, `Equal2Form`, `Equal3Form`, `LessThreeWay`, `LessConstForm`, `ShiftForm`, `MultForm`, `PhiForm`,
+`IndirectForm`, `CopyForceForm`) and the four rules `RuleDoubleIn`, `RuleDoubleOut`, `RuleDoubleLoad`, `RuleDoubleStore`.
+`RuleSplitCopy`/`RuleSplitLoad`/`RuleSplitStore` are *not* in `double.cc`; they are `subflow.cc`'s and were ported with D19e.
+Files: `split_varnode.rs` (the class), `arith_forms.rs` (add/sub/logical/shift/mult), `compare_forms.rs` (the equal, three-way
+less and constant-less forms), `flow_forms.rs` (phi/indirect/copy-force), `rules.rs` (the four rules), `tests.rs`.
+
+### Shape decisions
+* **`SplitVarnode` is a `Copy` value** of ids: `lo`, `hi`, `whole: Option<VarnodeId>`, `defpoint: Option<OpId>`,
+  `defblock: Option<BlockId>`, `val: u64`, `wholesize: i32` (C++ nulls are `None`; a constant has `lo == None`, as in C++).
+  C++ copies it by value (`in = i`) and so does Rust. It holds no reference to the function: every method takes `&Funcdata`
+  (the queries: `inHand*`, `findWhole*`, `isWholeFeasible`, `adjacentOffsets`, ...) or `&mut Funcdata` plus the
+  `FuncEnvMut` (the builders: `findCreateWhole`, `createBinaryOp`, ...), like every other rule of this crate. Statics of the C++
+  class are associated functions with the same names in snake case.
+* **Forms are plain structs** with `verify`/`apply_rule` methods and `Default`; there is no trait and no `dyn`, because
+  `SplitVarnode::applyRuleIn` names each form statically in a `switch`. A form keeps its matched ids in fields as C++ does
+  (`Option` where C++ tests for null, `VarnodeId` where it is always assigned before use), and a form instance lives for the
+  duration of one `apply_rule` call.
+* **Fallible reads.** C++ `op->getIn(i)`/`getOut()` dereference; the Rust accessors answer `Option`, so every method that walks
+  p-code returns `CoreResult<bool>` and the missing slot is a `CoreError::low`, never a panic. `throw LowlevelError` is `Err`.
+* **Descendants** are copied (`to_vec`) before the walk wherever the loop body can edit the function; the loops of C++ advance the
+  iterator before the body for the same reason.
+* **Unsigned wrap.** `uintb` arithmetic that C++ lets wrap (`hival += inc` with `inc == -1`, `loval -= 1`) is `wrapping_add`/
+  `wrapping_sub`, masked as in C++.
+* **`Varnode::isTypeLock()` + `Datatype::isPrimitiveWhole()`** are `Varnode::is_type_lock` and
+  `TypeFactory::is_primitive_whole(ty)`; `TypeOp::isArithmeticOp`/`isFloatingPointOp` are the `is_arithmetic_op`
+  (`subflow::split_datatype`) and `is_float_op` (`rules::batch_d`) op-code predicates, as D19e/D19d did.
+* **`RuleDoubleIn::reset`** calls `Funcdata::set_double_precis_recovery(true)` (the flag `ActionParamDouble` reads).
+* Registration: `register_double(db)` registers the four rule classes by C++ name. The groups and order come from the
+  universal action (`action/universal.rs`, already as C++'s `ActionDatabase::universalAction`): `RuleDoubleLoad` ->
+  group `doubleload`, `RuleDoubleStore`/`RuleDoubleIn`/`RuleDoubleOut` -> `doubleprecis`, all in the `oppool1` of `actmainloop`
+  (`coreaction.cc` 5791-5794). It is called from `register_everything` next to `register_batch_*`.
