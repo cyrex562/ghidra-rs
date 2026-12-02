@@ -1,0 +1,49 @@
+# Slice 4 (2026-12-01 18:00 – 2026-12-02 02:00 EST): decompiler critical path
+
+**Goal.** Advance the decompiler roadmap (`2026-12-01-decompiler-roadmap.md`) toward
+per-function decompilation state (`Funcdata`), and close two functionality gaps flagged at the
+end of slice 3.
+
+**Process.** As in slices 1–3: Opus plans and reviews; each task is one Sonnet subagent in its
+own worktree on `port/s4-<id>-<slug>`; Opus reviews against the C++/Java source, merges into
+`main`, runs the full suite (`bash scripts/test_windows.sh --workspace --exclude ghidra-qt -j 6
+--no-fail-fast`), pushes. At most 4 concurrent agent builds. Clear each worktree's `target/`
+as soon as its branch merges (disk). Shape decisions for C++ types go in
+`docs/decompiler-shapes.md` before the code. No `todo!`/`unimplemented!`/placeholder bodies, no
+`TODO` comments: leave an unported method out and report it.
+
+## Starting point (main @ d18239e1)
+
+Decompiler core done: D1–D8 (+D9), D11a/b, D22, D23 (~63k lines in `decompiler/core`).
+Not done: D6b (TypeOp), D10 (FuncProto/FuncCallSpecs/ProtoStore), D12 (ScopeLocal/varmap,
+override, dynamic hash), D13–D21, D24, D25.
+
+## Wave 1 (parallel, disjoint)
+
+- **D10 · fspec II** — `ProtoParameter`/`ParameterBasic`/`ParameterSymbol`, `ProtoStore`
+  (`ProtoStoreInternal`, `ProtoStoreSymbol`), `FuncProto`, `FuncCallSpecs` data and the parts
+  that do not need `Funcdata` (`fspec.cc` second half). → `core/fspec/`.
+- **D6b · TypeOp** — `typeop.hh/.cc`: one struct keyed by `OpCode` (shape like `OpBehavior`),
+  `getOutputToken`/`getInputLocal`/`getInputCast`/`propagateType`, `opflags`, printing names.
+  → `core/ir/` or `core/typeop.rs`.
+- **D12 · varmap / override / dynamic** — `ScopeLocal` (as a `ScopeBacking` variant per the
+  D11a shape), `MapState`/`RangeHint`/`AliasChecker` minus Funcdata-dependent bodies,
+  `Override`, `DynamicHash`. → `core/database/`, `core/ir/`.
+- **R1 · relocations + join space** — the ELF loader records relocations in `RelocationStore`
+  as Java's `ElfRelocationContext` does; `PackedDecode::read_space` gains the join-space path
+  (pre-existing `TODO(port)` in `program/model/pcode/packed.rs`) so ARM_v45 / AArch64-ilp32 /
+  golang cspecs decode.
+
+## Wave 2
+
+- **D13 · Funcdata I** — `funcdata.cc` + `funcdata_varnode.cc` (after D10, D12).
+- then D14 (`funcdata_op.cc`, `funcdata_block.cc`), D17 (action framework) as time allows.
+
+## Progress
+
+(updated as tasks merge)
+
+- R1 merged (3334bdd4): ELF loader records relocations in `RelocationStore` (x86-64/AArch64/ARM;
+  statuses + "Relocation" bookmarks as Java); `PackedDecode` join space → `VARIABLE_SPACE`,
+  ARM_v45 cspec join `<pentry>` decodes. Not ported: other machines' ELF handlers, ET_REL,
+  some per-machine reloc types (recorded UNSUPPORTED), spacebase special space.
