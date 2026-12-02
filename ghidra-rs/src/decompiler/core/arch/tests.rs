@@ -17,6 +17,8 @@ use crate::decompiler::core::arch::{
 };
 use crate::decompiler::core::error::CoreResult;
 use crate::decompiler::core::global_context::TrackedSet;
+use crate::decompiler::core::inject::{InjectContext, InjectKind};
+use crate::decompiler::core::pcode_raw::PcodeOpRaw;
 use crate::decompiler::core::load_image::{DataUnavailError, LoadImage};
 use crate::decompiler::core::space::{SpaceId, SpaceKind, SpaceType};
 use crate::decompiler::core::space_manager::RegisterLookup;
@@ -71,23 +73,36 @@ fn describe(arch: &Architecture<'_>) -> Vec<String> {
 // ------------------------------------------------------------------------------------------
 
 /// A 32-bit big-endian machine with `ram`, `register` and `unique`, and canned specs.
-struct Toy {
-    uniq_base: u64,
-    cspec_extra: fn(&mut PackedEncode<Vec<u8>>),
-    registers: Vec<(&'static str, VarnodeData)>,
-    memory: Vec<u8>,
+pub(super) struct Toy {
+    pub(super) uniq_base: u64,
+    pub(super) cspec_extra: fn(&mut PackedEncode<Vec<u8>>),
+    /// The `<processor_spec>` children, if the toy has a processor specification.
+    pub(super) pspec_extra: Option<fn(&mut PackedEncode<Vec<u8>>)>,
+    /// The user-defined op names, by index.
+    pub(super) userops: &'static [&'static str],
+    /// The p-code of an injection payload.
+    pub(super) injects: fn(&str, InjectKind, &InjectContext) -> CoreResult<Vec<PcodeOpRaw>>,
+    pub(super) registers: Vec<(&'static str, VarnodeData)>,
+    pub(super) memory: Vec<u8>,
 }
 
-const RAM: SpaceId = SpaceId(3);
-const REG: SpaceId = SpaceId(4);
-const UNIQ: SpaceId = SpaceId(2);
+pub(super) const RAM: SpaceId = SpaceId(3);
+pub(super) const REG: SpaceId = SpaceId(4);
+pub(super) const UNIQ: SpaceId = SpaceId(2);
 
 fn no_extra(_: &mut PackedEncode<Vec<u8>>) {}
 
-fn toy(uniq_base: u64) -> Toy {
+fn no_injects(name: &str, _kind: InjectKind, _context: &InjectContext) -> CoreResult<Vec<PcodeOpRaw>> {
+    Err(crate::decompiler::core::error::CoreError::low(format!("Could not retrieve injection: {name}")))
+}
+
+pub(super) fn toy(uniq_base: u64) -> Toy {
     Toy {
         uniq_base,
         cspec_extra: no_extra,
+        pspec_extra: None,
+        userops: &[],
+        injects: no_injects,
         registers: vec![("sp", VarnodeData::new(REG, 0x20, 4)), ("r0", VarnodeData::new(REG, 0, 4))],
         memory: (0..64u8).collect(),
     }
@@ -151,6 +166,19 @@ impl DecompilerProgram for Toy {
         Ok(e.into_inner())
     }
 
+    fn processor_spec(&self) -> CoreResult<Vec<u8>> {
+        let Some(extra) = self.pspec_extra else { return Ok(Vec::new()) };
+        let mut e = PackedEncode::new(Vec::new());
+        e.open_element(ELEM_PROCESSOR_SPEC)?;
+        extra(&mut e);
+        e.close_element(ELEM_PROCESSOR_SPEC)?;
+        Ok(e.into_inner())
+    }
+
+    fn inject_pcode(&self, name: &str, kind: InjectKind, context: &InjectContext) -> CoreResult<Vec<PcodeOpRaw>> {
+        (self.injects)(name, kind, context)
+    }
+
     fn default_data_space(&self) -> CoreResult<SpaceId> {
         Ok(RAM)
     }
@@ -176,8 +204,8 @@ impl DecompilerProgram for Toy {
         None
     }
 
-    fn user_op_name(&self, _index: i32) -> Option<String> {
-        None
+    fn user_op_name(&self, index: i32) -> Option<String> {
+        usize::try_from(index).ok().and_then(|i| self.userops.get(i)).map(|n| n.to_string())
     }
 
     // the toy machine has no symbols at all

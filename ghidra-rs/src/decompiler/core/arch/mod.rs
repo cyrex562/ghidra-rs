@@ -32,4 +32,6 @@ pub use symbol_query::{DataTypeRef, Hole, MappedSymbol, NamespaceNode, ProgramFu
 pub use program_db::{encode_translator, ProgramDbDecompilerProgram};
 
 #[cfg(test)]
+mod inject_tests;
+#[cfg(test)]
 mod tests;

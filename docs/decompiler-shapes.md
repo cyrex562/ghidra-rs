@@ -1365,3 +1365,106 @@ no Rust counterpart: the decoder cannot produce the space.
 `collectOutputTrialVarnodes`, `finalInputCheck` (`AncestorRealistic`), `checkInputTrialUse`, `checkOutputTrialUse`,
 `buildInputFromTrials`, `buildOutputFromTrials`, `findPreexistingWhole`, `paramshiftModifyStop`. (`checkInputJoin` and
 `doInputJoin` are ported: the varnodes are only read for their sizes.)
+
+## D15a: p-code injection and user-defined ops (`core/inject/`, `core/userop/`, seam additions in `core/arch/`)
+
+C++ source: `pcodeinject.hh/.cc` (`InjectParameter`, `InjectContext`, `InjectPayload`, `ExecutablePcode`,
+`PcodeInjectLibrary`), `inject_ghidra.hh/.cc` (the payload classes the Ghidra build uses), `userop.hh/.cc`.
+`inject_sleigh.hh/.cc` (the stand-alone build, which parses p-code source itself with `PcodeSnippet`) is *not*
+ported: in the Ghidra build the decompiler never compiles a snippet, the program side does, and here the program
+side is `program::model::lang::PcodeInjectLibrary` (see "Where the p-code comes from").
+
+### `InjectPayload` and its subclasses -> `struct InjectPayload { kind: InjectKind, .. }`
+`InjectPayloadGhidra`, `InjectCallfixupGhidra`, `InjectCallotherGhidra` and `ExecutablePcodeGhidra` hold only
+`name`, `type`, `dynamic`, `incidentalCopy`, `paramshift`, the parameter lists and a source string; what differs is
+which element `decode` reads (`<callfixup>`, `<callotherfixup>`, any of the five p-code elements, a raw `<pcode>`
+for a call mechanism) and that an executable payload owns an emulator. The set is closed (the library's
+`allocateInject` switches on the four type codes), so one struct with `InjectKind::{CallFixup, CallOtherFixup,
+CallMechanism, ExecutablePcode}` (the C++ values 1-4) and a `match` in `decode`. `InjectParameter` is a plain
+struct. `ExecutablePcode`'s emulator is not a field: the built snippet (raw ops plus the temp offsets of its inputs
+and outputs) is a `OnceLock<ExecutableBuild>` in the payload, and `evaluate` makes a fresh `EmulateSnippet` (D23)
+over those ops on each call, so evaluation is `&self` and the library stays `Sync`. `printTemplate` ("Printing not
+supported" for every Ghidra payload) and the `getSource` virtual (a field) have no counterpart.
+
+### `InjectContext` -> `struct InjectContext` the caller fills
+`{ base_addr, next_addr, call_addr, input_list: Vec<VarnodeData>, output: Vec<VarnodeData> }`. The `glb` pointer is
+dropped (the library is called with the program). `clear` empties the two lists. `encode` (`InjectContextGhidra`'s
+`<context>` element for the pipe) has no counterpart: the context crosses the seam as a value.
+
+### `PcodeInjectLibrary` -> one struct owned by `Architecture`
+`injection: Vec<InjectPayload>` indexed by the inject id (`i32`, as `FuncProto::injectid`), plus the four name -> id
+maps and four id -> name tables, `registerCallFixup/CallOtherFixup/CallMechanism/ExeScript` with their "Duplicate
+..." errors. `getPayloadId` returns `Option<i32>` (C++ -1); `getCallFixupName`/`getCallOtherTarget`/
+`getCallMechanismName` return `&str`, empty for an unknown id, as C++. `decodeInject` decodes into a fresh payload
+and then appends and registers it (C++ appends first: the only difference is that a payload whose decode fails
+does not consume an id). The two virtual factory hooks `allocateInject`/`registerInject` are the `match` on the
+kind. `manualCallFixup`/`manualCallOtherFixup` return 0 in the Ghidra build ("ghidra is keeping track of the
+snippets") and are left out with `UserOpManage::manualCallOtherFixup`, which only calls the former. `decodeDebug`
+(`<injectdebug>`, a no-op in the Ghidra build) is left out. `getCachedContext`/`getBehaviors` have no counterpart:
+the context is a value and the behaviors are the architecture's (`Architecture::behavior`).
+D10's `CallFixupLibrary` stays the narrow trait `FuncProto::encode/decode` use (it is also implemented for name
+tables in tests); the library implements it (`call_fixup_name` errors when the id is not a call-fixup,
+`call_fixup_id` with "Unknown injection").
+
+### Where the p-code comes from: `DecompilerProgram::inject_pcode`
+`InjectPayloadGhidra::inject` asks the Java side (`ArchitectureGhidra::getPcodeInject`, `DecompileCallback.
+getPcodeInject`) for the ops by `(name, type)` and decodes them. That is a new seam method:
+`inject_pcode(&self, name, kind, &InjectContext) -> CoreResult<Vec<PcodeOpRaw>>`; the library's `inject(id, ctx,
+program)` wraps it. Ops carry sequence numbers `(base_addr, index)`. The ProgramDB implementation follows
+`getPcodeInject`: it looks the payload up in the language's compiler-spec library
+(`program::model::lang::PcodeInjectLibrary`, which compiled the snippet to a `ConstructTpl` when the spec was read),
+takes the instruction at `base_addr` for the fall-through offset (`inst_next`) and the first primary call reference
+(`inst_ref`), and instantiates the template. The program-side `InjectPayloadSleigh::inject/get_pcode` cannot do
+the last step (it is `NotYetPorted`: no snippet walker), so the instantiation is ported here from
+`SleighBuilder::dump`/`PcodeBuilder::build`/`PcodeCacher`/`ConstTpl::fix*`/`InjectPayloadSleigh::setupParameters`
+as `core/arch/program_db_inject.rs`, over the program side's `ConstructTpl`: the parameters become the handles
+(`<input>`s then `<output>`s, by `InjectParameter::index`) holding the context varnodes, labels resolve to relative
+offsets, a LOAD/STORE space operand is the decompiler's space index as a constant of size 8 (D4). The checks of
+`checkParameterRestrictions` are made first. Template directives that snippets cannot contain (`build`,
+`delayslot`, `crossbuild`) are errors. For an `ExecutablePcode` payload the instruction lookup is skipped (the
+context is the fake one `build` makes). A payload with no template (`dynamic="true"`) has no p-code to give:
+error. To read the template the program-side `InjectPayloadSleigh` trait gets `pcode_template()` (default `None`,
+overridden by every real payload).
+
+### Processor specification: `DecompilerProgram::processor_spec`
+`parseProcessorConfig` reads `<segmentop>`, `<jumpassist>` and `<volatile>` from the `.pspec` the Java side sends as
+text. The seam hands it over packed like the other two documents: a `<processor_spec>` containing the
+`<segmentop>`s (the program-side `InjectPayloadSegment::encode`, which writes the `<pcode>` child with its
+parameters) and one `<jumpassist name=..>` per jump-assist group (rebuilt from the payloads' `_index2case` /
+`_index2addr` / `_defaultaddr` / `_calcsize` suffixes). The default is no document (a program with no
+processor-specific elements). The Architecture decodes `<segmentop>` and `<jumpassist>` into `UserOpManage` and
+the `inputop`/`outputop`/`format` attributes of `<volatile>` into the two built-in volatile ops; the volatile
+*ranges* (`symboltab->setPropertyRange(Varnode::volatil,..)`) wait for D11 (the element is consumed, its ranges
+skipped). The other pspec elements stay with the tasks that own them (D4's table).
+
+### `UserPcodeOp` hierarchy -> `struct UserPcodeOp { name, index, flags, kind: UserOpKind }`
+The class set is closed (`userop_type` 1-8, `registerBuiltin` switches on ids): `UserOpKind::{Unspecialized,
+Injected{inject_id}, VolatileRead, VolatileWrite, Segment(SegmentOp), JumpAssist(JumpAssistOp), InternalString,
+Datatype(DatatypeUserOp)}`. `VolatileOp` and `TermPatternOp` are intermediate classes with no state of their own
+(`TermPatternOp` is the abstract `unify`/`execute` pair that only `SegmentOp` implements) and disappear. Methods
+that C++ writes as virtuals are `match`es on `kind`, falling to the base body where C++ does: `getOperatorName`,
+`getOutputLocal`, `getInputLocal`, `extractAnnotationSize` (base: the `LowlevelError`). They take a `UserOpSite`
+(the facts of the `CALLOTHER` they read: the op's address, its input count, the output's size and type, input 1's
+address, input 2's size, `doesSpecialPropagation`) and, for the two volatile ones that query the symbol table, a
+`UserOpEnv { db, types }`. That is what `TypeOpContext::userop_*` is answered from, without the `PcodeOp`.
+The `decode` of `InjectedUserOp`/`SegmentOp`/`JumpAssistOp` are constructors taking the decoder, the
+`PcodeInjectLibrary` and the manager (they read `glb->userops` and `glb->pcodeinjectlib`).
+
+### `UserOpManage` -> struct; the segment-op table is a `SegmentOps` implementer
+`useroplist: Vec<Option<UserPcodeOp>>` by index, `builtinmap: BTreeMap<u32, UserPcodeOp>`, `useropmap:
+BTreeMap<String, usize>` (name -> index), `segmentop: Vec<Option<usize>>` by space index (an index into the list,
+since a registered op is owned once). `registerOp`'s checks and messages are kept, including replacing an
+existing op of the same name and index ("customizes an existing userop"). `getOp(i)` by index falls back to the
+builtins like C++; `registerBuiltin(i, types, word_size)` makes the data-type built-ins from the `TypeFactory`.
+`initialize` takes the program and probes `user_op_name(i)` until the first absent name (`getUserOpNames`).
+`SegmentOp::execute` is `ExecutablePcode::evaluate` of its inject id; `Architecture::segment_ops()` is the
+`SegmentOps` (D23) implementer that runs it (`emulate_segment_op`'s hook). `Architecture::getSegmentOp(spc)` is
+`Architecture::segment_op`.
+
+### Left out (reported, not stubbed)
+`SegmentOp::unify` (reads and creates `Varnode`s of a `Funcdata`; the pure part, which input slots hold the base
+and the near pointer, is `SegmentOp::unify_slots`; D13 makes the constants), `InternalStringOp`'s string content
+(`StringManager`), `manualCallOtherFixup`/`manualCallFixup`, `InjectContext::encode`, `decodeDebug`,
+`Architecture::initializeSegments` (the `SegmentedResolver`s need `Funcdata`), call-mechanism `<pcode inject=..>`
+registration from `<prototype>` (D8's `ProtoModel` keeps the names only), `<specextensions>` (not delivered by the
+seam).

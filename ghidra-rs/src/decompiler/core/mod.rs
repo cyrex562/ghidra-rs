@@ -28,6 +28,8 @@
 //! | [`fspec`] | `fspec.hh/.cc` (first half), `modelrules.hh/.cc` | [`fspec::ProtoModel`], [`fspec::ParamList`], [`fspec::ParamEntry`], [`fspec::ModelRule`] |
 //! | [`emulate`] | `memstate.hh/.cc`, `emulate.hh/.cc`, `emulateutil.hh/.cc`, `EmulateFunction` of `jumptable.hh/.cc` | [`emulate::MemoryBank`], [`emulate::MemoryState`], [`emulate::Emulate`], [`emulate::EmulatePcodeOp`], [`emulate::EmulateFunction`] |
 //! | [`typeop`] | `typeop.hh/.cc`, the IR half of `cast.cc` | [`TypeOp`], [`TypeOpTable`], [`TypeOpContext`] |
+//! | [`inject`] | `pcodeinject.hh/.cc`, `inject_ghidra.hh/.cc` | [`inject::PcodeInjectLibrary`], [`inject::InjectPayload`], [`inject::InjectContext`] |
+//! | [`userop`] | `userop.hh/.cc` | [`userop::UserPcodeOp`], [`userop::UserOpManage`] |
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
@@ -48,6 +50,7 @@ pub mod error;
 pub mod float_format;
 pub mod fspec;
 pub mod global_context;
+pub mod inject;
 pub mod ir;
 pub mod load_image;
 pub mod multiprecision;
@@ -61,6 +64,7 @@ pub mod space;
 pub mod space_manager;
 pub mod typeop;
 pub mod types;
+pub mod userop;
 
 pub use address::{
     byte_swap, byte_swap_signed, calc_int_max, calc_int_min, calc_mask, calc_uint_max,

@@ -118,6 +118,12 @@ impl InjectPayloadSleigh for InjectPayloadCallotherError {
     fn set_template(&mut self, template: ConstructTpl) {
         self.inner.set_template(template)
     }
+    fn parse_string(&self) -> Option<&str> {
+        self.inner.parse_string()
+    }
+    fn pcode_template(&self) -> Option<&ConstructTpl> {
+        self.inner.pcode_template()
+    }
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }

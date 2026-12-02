@@ -22,6 +22,7 @@ use crate::decompiler::core::address::{Address, VarnodeData};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
 use crate::decompiler::core::global_context::{TrackedContext, TrackedSet};
+use crate::decompiler::core::inject::{InjectContext, InjectKind};
 use crate::decompiler::core::load_image::DataUnavailError;
 use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::pcode_raw::PcodeOpRaw;
@@ -50,6 +51,8 @@ use super::architecture::UniqueLayout;
 use crate::program::database::function::FunctionRecord;
 use crate::program::database::symbol::dynamic_symbol::label_address_string;
 use crate::program::model::symbol::{Namespace, Reference, SymbolTable, GLOBAL_NAMESPACE_ID};
+
+mod inject;
 
 use super::program::{DecompilerProgram, InstrPcode, InstrPcodeError};
 use super::symbol_query::{
@@ -348,6 +351,14 @@ impl DecompilerProgram for ProgramDbDecompilerProgram<'_> {
         let mut encoder = PackedEncode::new(Vec::<u8>::new());
         CompilerSpec::encode(&*spec, &mut encoder)?;
         Ok(encoder.into_inner())
+    }
+
+    fn processor_spec(&self) -> CoreResult<Vec<u8>> {
+        self.encode_processor_spec()
+    }
+
+    fn inject_pcode(&self, name: &str, kind: InjectKind, context: &InjectContext) -> CoreResult<Vec<PcodeOpRaw>> {
+        self.inject_pcode_ops(name, kind, context)
     }
 
     fn default_data_space(&self) -> CoreResult<SpaceId> {

@@ -6,6 +6,9 @@ use std::sync::Arc;
 use crate::decompiler::core::address::{Address, Range, RangeList, VarnodeData};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
+use crate::decompiler::core::inject::{ExecutableEnv, InjectContext, InjectKind, PcodeInjectLibrary};
+use crate::decompiler::core::pcode_raw::PcodeOpRaw;
+use crate::decompiler::core::userop::{SegmentExecutor, SegmentOp, UserOpManage, UserPcodeOp};
 use crate::decompiler::core::fspec::{AssignContext, ModelId, ParameterPieces, PrototypePieces, ProtoModel};
 use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::space::{AddrSpace, SpaceId, SpaceKind, SpaceType};
@@ -18,9 +21,9 @@ use crate::program::model::pcode::ids::{
     ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_PARENT, ATTRIB_REGISTER,
     ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
     ELEM_DEFAULT_PROTO, ELEM_EVAL_CALLED_PROTOTYPE, ELEM_EVAL_CURRENT_PROTOTYPE, ELEM_GLOBAL,
-    ELEM_INFERPTRBOUNDS, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PROTOTYPE, ELEM_READONLY,
-    ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SLEIGH, ELEM_SPACEBASE, ELEM_STACKPOINTER,
-    ELEM_TRUNCATE_SPACE,
+    ELEM_INFERPTRBOUNDS, ELEM_JUMPASSIST, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PROCESSOR_SPEC,
+    ELEM_PROTOTYPE, ELEM_READONLY, ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SEGMENTOP, ELEM_SLEIGH,
+    ELEM_SPACEBASE, ELEM_STACKPOINTER, ELEM_TRUNCATE_SPACE, ELEM_CALLFIXUP, ELEM_CALLOTHERFIXUP, ELEM_VOLATILE,
 };
 use crate::program::model::pcode::packed::PackedDecode;
 
@@ -88,6 +91,9 @@ pub struct Architecture<'a> {
     eval_current: Option<ModelId>,
     eval_called: Option<ModelId>,
     default_return_addr: Option<VarnodeData>,
+    userops: UserOpManage,
+    inject: PcodeInjectLibrary,
+    volatile_ranges: RangeList,
 }
 
 impl<'a> Architecture<'a> {
@@ -104,15 +110,15 @@ impl<'a> Architecture<'a> {
     /// | `buildCommentDB`, `buildStringManager`, `buildConstantPool` | D15 (comments, strings, cpool seams) |
     /// | `buildDatabase` (global `Scope`) | D11a |
     /// | `restoreFromSpec`: translator decode, `copySpaces`, `fspec`/`iop`/`join` spaces | done |
-    /// | `restoreFromSpec`: `userops.initialize` | D15 (`userop`) |
-    /// | `restoreFromSpec`: `buildPcodeInjectLibrary` | D15 (`pcodeinject`) |
-    /// | `parseProcessorConfig` | done for `<data_space>` (via [`DecompilerProgram::default_data_space`]); `<volatile>`, `<incidentalcopy>`, `<register_data>` and `<inferptrbounds>` of the processor specification wait for D11 (symbol properties), `<jumpassist>`/`<segmentop>` for D15/D24 |
+    /// | `restoreFromSpec`: `userops.initialize` | done: [`userops`](Self::userops) |
+    /// | `restoreFromSpec`: `buildPcodeInjectLibrary` | done: [`inject_library`](Self::inject_library) |
+    /// | `parseProcessorConfig` | done for `<data_space>` (via [`DecompilerProgram::default_data_space`]); `<segmentop>`, `<jumpassist>` and the user-op names of `<volatile>` are decoded from [`DecompilerProgram::processor_spec`] (the volatile ranges are kept in [`volatile_ranges`](Self::volatile_ranges) for D11); `<incidentalcopy>`, `<register_data>` and `<inferptrbounds>` of the processor specification wait for D11 (symbol properties) |
     /// | `setDefaultFloatFormats` | done: [`DecompilerProgram::float_formats`] |
-    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<returnaddress>`, `<default_proto>`, `<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and `<modelalias>` (D8: the [`ProtoModel`] list, see [`models`](Self::models)); `<data_organization>`/`<enum>` wait for D3a, `<callfixup>`/`<callotherfixup>` for D15, `<funcptr>`/`<prefersplit>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
+    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<returnaddress>`, `<default_proto>`, `<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and `<modelalias>` (D8: the [`ProtoModel`] list, see [`models`](Self::models)); `<data_organization>`/`<enum>` wait for D3a, `<callfixup>`/`<callotherfixup>`/`<segmentop>` are decoded into the injection library and user-op manager, `<funcptr>`/`<prefersplit>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
     /// | `buildAction` (`ActionDatabase`) | D17 |
     /// | `print->initializeFromArchitecture` | later (printc) |
     /// | `symboltab->adjustCaches`, `buildSymbols` | D11 |
-    /// | `postSpecFile` (`cacheAddrSpaceProperties`) | done, without segment operations (D15) |
+    /// | `postSpecFile` (`cacheAddrSpaceProperties`) | done, without `initializeSegments` (the `SegmentedResolver`s) |
     /// | `buildInstructions` (`TypeOp::registerInstructions`) | the `OpBehavior` half is done ([`behavior`](Self::behavior)); the `TypeOp` half is [`build_type_ops`](Self::build_type_ops) (D6b), which waits for the architecture to own a `TypeFactory` |
     /// | `fillinReadOnlyFromLoader` | the read-only ranges are collected in [`readonly_ranges`](Self::readonly_ranges) (loader and `<readonly>`); entering them into the symbol table is D11 |
     ///
@@ -143,6 +149,9 @@ impl<'a> Architecture<'a> {
             eval_current: None,
             eval_called: None,
             default_return_addr: None,
+            userops: UserOpManage::new(),
+            inject: PcodeInjectLibrary::new(0),
+            volatile_ranges: RangeList::new(),
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -172,9 +181,17 @@ impl<'a> Architecture<'a> {
         let join = AddrSpace::join(self.next_index(n)?, self.big_endian);
         self.spaces.insert_space(join)?;
 
+        // userops.initialize, then buildPcodeInjectLibrary (the library is created empty)
+        self.userops.initialize(program)?;
+
         // parseProcessorConfig: <data_space>
         let data_space = program.default_data_space()?;
         self.spaces.set_default_data_space(data_space)?;
+        let pspec = program.processor_spec()?;
+        if !pspec.is_empty() {
+            let decoder = PackedDecode::new(self.spaces.marshal_factory(), pspec);
+            self.decode_processor_spec(&decoder)?;
+        }
 
         // parseCompilerConfig
         let cspec = program.compiler_spec()?;
@@ -210,6 +227,38 @@ impl<'a> Architecture<'a> {
         while decoder.peek_element()? == ELEM_TRUNCATE_SPACE.id {
             let tag = TruncationTag::decode(decoder)?;
             self.spaces.truncate_space(&tag)?;
+        }
+        decoder.close_element(elem)?;
+        Ok(())
+    }
+
+    /// `parseProcessorConfig`, for the elements that build user-op descriptions: `<segmentop>`,
+    /// `<jumpassist>` and `<volatile>`. The other elements are skipped (D4 and later tasks).
+    fn decode_processor_spec(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let program = self.program;
+        let elem = decoder.open_element_with_id(ELEM_PROCESSOR_SPEC)?;
+        loop {
+            let sub = decoder.peek_element()?;
+            if sub == 0 {
+                break;
+            }
+            if sub == ELEM_SEGMENTOP.id {
+                self.userops.decode_segment_op(decoder, &mut self.spaces, program, &mut self.inject)?;
+            } else if sub == ELEM_JUMPASSIST.id {
+                self.userops.decode_jump_assist(decoder, &mut self.inject)?;
+            } else if sub == ELEM_VOLATILE.id {
+                // decodeVolatile: the two op names, then the volatile ranges
+                let id = decoder.open_element()?;
+                self.userops.decode_volatile(decoder)?;
+                while decoder.peek_element()? != 0 {
+                    let r = Range::decode(decoder, &self.spaces, program)?;
+                    self.volatile_ranges.insert_range(r.space, r.first, r.last);
+                }
+                decoder.close_element(id)?;
+            } else {
+                let id = decoder.open_element()?;
+                decoder.close_element_skipping(id)?;
+            }
         }
         decoder.close_element(elem)?;
         Ok(())
@@ -279,6 +328,13 @@ impl<'a> Architecture<'a> {
                 self.decode_proto(decoder)?;
             } else if sub == ELEM_EVAL_CALLED_PROTOTYPE.id || sub == ELEM_EVAL_CURRENT_PROTOTYPE.id {
                 self.decode_proto_eval(decoder)?;
+            } else if sub == ELEM_SEGMENTOP.id {
+                self.userops.decode_segment_op(decoder, &mut self.spaces, program, &mut self.inject)?;
+            } else if sub == ELEM_CALLFIXUP.id {
+                let src = format!("{} : compiler spec", self.archid);
+                self.inject.decode_inject(&src, "", InjectKind::CallFixup, decoder)?;
+            } else if sub == ELEM_CALLOTHERFIXUP.id {
+                self.userops.decode_call_other_fixup(decoder, &mut self.inject)?;
             } else if sub == ELEM_MODELALIAS.id {
                 let id = decoder.open_element()?;
                 let alias_name = decoder.read_string_with_id(ATTRIB_NAME)?;
@@ -614,6 +670,11 @@ impl<'a> Architecture<'a> {
             }
             self.infer_ptr_spaces.push(spc);
         }
+        for spc in self.infer_ptr_spaces.clone() {
+            if let Some(inner) = self.segment_op(spc).map(SegmentOp::inner_size) {
+                self.spaces.mark_near_pointers(spc, inner);
+            }
+        }
         if let Some(def) = self.spaces.default_data_space() {
             if let Some(pos) = self.infer_ptr_spaces.iter().position(|&s| s == def) {
                 if pos > 0 {
@@ -746,5 +807,67 @@ impl<'a> Architecture<'a> {
     pub fn is_stack_space(&self, spc: SpaceId) -> bool {
         matches!(self.spaces.space(spc).kind(), SpaceKind::SpaceBase { .. })
             && self.spaces.space(spc).is_formal_stack_space()
+    }
+
+    // ------------------------------------------------------------------------------------
+    // User-defined ops and p-code injection (D15a)
+    // ------------------------------------------------------------------------------------
+
+    /// The descriptions of the user-defined p-code ops (`userops`).
+    pub fn userops(&self) -> &UserOpManage {
+        &self.userops
+    }
+
+    /// The user-op descriptions, mutably: for registering built-ins and further descriptions.
+    pub fn userops_mut(&mut self) -> &mut UserOpManage {
+        &mut self.userops
+    }
+
+    /// The p-code injection payloads (`pcodeinjectlib`).
+    pub fn inject_library(&self) -> &PcodeInjectLibrary {
+        &self.inject
+    }
+
+    /// The ranges the processor specification marks volatile (`<volatile>`), to be entered in the
+    /// symbol table as `Varnode::volatil` properties.
+    pub fn volatile_ranges(&self) -> &RangeList {
+        &self.volatile_ranges
+    }
+
+    /// The segment op registered for a space, if it can resolve constants: it has a
+    /// `<constresolve>` register (`getSegmentOp`).
+    pub fn segment_op(&self, spc: SpaceId) -> Option<&SegmentOp> {
+        let (_, seg) = self.userops.segment_op(spc.index())?;
+        seg.resolve().map(|_| seg)
+    }
+
+    /// What running an executable p-code script needs (`ExecutablePcode::glb`).
+    pub fn executable_env(&self) -> ExecutableEnv<'_> {
+        ExecutableEnv { program: self.program, spaces: &self.spaces, loader: &self.loader }
+    }
+
+    /// The segment-op runner the emulator uses (`EmulatePcodeOp::executeSegmentOp`).
+    pub fn segment_executor(&self) -> SegmentExecutor<'_> {
+        SegmentExecutor { userops: &self.userops, inject: &self.inject, env: self.executable_env() }
+    }
+
+    /// The p-code of the injection payload with the given id, resolved in `context`
+    /// (`InjectPayload::inject`). The ops carry the sequence numbers `(base address, index)`.
+    ///
+    /// # Errors
+    /// There is no such payload, or the program cannot produce its p-code.
+    pub fn inject(&self, id: i32, context: &InjectContext) -> CoreResult<Vec<PcodeOpRaw>> {
+        self.inject.inject(id, context, self.program)
+    }
+
+    /// Make sure an active record exists for the given built-in user-op (`registerBuiltin`), the
+    /// data-type built-ins being made from `types`.
+    ///
+    /// # Errors
+    /// `id` is not a built-in id, or a data-type cannot be built.
+    pub fn register_builtin_userop(&mut self, id: u32, types: &mut TypeFactory) -> CoreResult<&UserPcodeOp> {
+        let data = self.spaces.default_data_space().ok_or_else(|| CoreError::low("No default data space"))?;
+        let word_size = self.spaces.space(data).word_size();
+        self.userops.register_builtin(id, types, word_size)
     }
 }

@@ -84,6 +84,28 @@ pub trait InjectPayloadSleigh: InjectPayload + Send + Sync {
     /// this crate implements it), so it needs an explicit downcast to recover that same
     /// information.
     fn as_any(&self) -> &dyn std::any::Any;
+
+    /// The compiled p-code template of this payload, or `None` for a payload with none (a
+    /// dynamic one, or one whose source has not been compiled yet).
+    ///
+    /// Not part of the Java API, which reads the `protected pcodeTemplate` field directly from
+    /// subclasses and the package-private `InjectPayloadSleigh.inject` implementation; the
+    /// decompiler's snippet expansion (`decompiler::core::arch`) needs it from outside.
+    fn pcode_template(&self) -> Option<&ConstructTpl> {
+        None
+    }
+
+    /// The raw p-code source text still awaiting compilation, without taking it (see
+    /// [`release_parse_string`](Self::release_parse_string)). `None` once released or for a
+    /// payload with no `<body>`.
+    ///
+    /// Not part of the Java API. A payload shared between the language and several compiler-spec
+    /// libraries (the `.pspec` ones) can never be mutated to install its template, so a library
+    /// that needs the template of such a payload compiles this text itself
+    /// ([`PcodeInjectLibrary::compiled_template`](crate::program::model::lang::pcode_inject_library::PcodeInjectLibrary::compiled_template)).
+    fn parse_string(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// Determines whether p-code ending in `op_vec`'s final operation falls through, i.e. does not
@@ -352,6 +374,16 @@ impl InjectPayloadSleighImpl {
     /// Port of the package-private `InjectPayloadSleigh.releaseParseString()`.
     pub fn release_parse_string(&mut self) -> Option<String> {
         self.parse_string.take()
+    }
+
+    /// The raw p-code source awaiting compilation (Java's `parseString` field).
+    pub fn parse_string(&self) -> Option<&str> {
+        self.parse_string.as_deref()
+    }
+
+    /// The compiled p-code template, if the payload has one (Java's `pcodeTemplate` field).
+    pub fn pcode_template(&self) -> Option<&ConstructTpl> {
+        self.pcode_template.as_ref()
     }
 
     /// Port of the protected `InjectPayloadSleigh.setTemplate(ConstructTpl)`.
@@ -719,6 +751,12 @@ impl InjectPayloadSleigh for InjectPayloadSleighImpl {
         InjectPayloadSleighImpl::set_template(self, template)
     }
 
+    fn parse_string(&self) -> Option<&str> {
+        InjectPayloadSleighImpl::parse_string(self)
+    }
+    fn pcode_template(&self) -> Option<&ConstructTpl> {
+        InjectPayloadSleighImpl::pcode_template(self)
+    }
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
