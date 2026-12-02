@@ -32,6 +32,7 @@
 //! | [`testing`] | `testfunction.hh/.cc` (parsing and matching) | [`testing::FunctionTestCollection`], [`testing::FunctionTestProperty`] |
 //! | [`inject`] | `pcodeinject.hh/.cc`, `inject_ghidra.hh/.cc` | [`inject::PcodeInjectLibrary`], [`inject::InjectPayload`], [`inject::InjectContext`] |
 //! | [`userop`] | `userop.hh/.cc` | [`userop::UserPcodeOp`], [`userop::UserOpManage`] |
+//! | [`action`] | `action.hh/.cc`, `buildDefaultGroups` and the structure of `universalAction` (`coreaction.cc`) | [`action::Action`], [`action::Rule`], [`action::ActionDatabase`] |
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
@@ -43,6 +44,7 @@
 //! printing) takes the manager, or is a method on it. There is no `Rc`, `RefCell` or `dyn` on the
 //! space types.
 
+pub mod action;
 pub mod address;
 pub mod arch;
 pub mod crc32;

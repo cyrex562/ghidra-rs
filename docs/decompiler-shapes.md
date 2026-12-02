@@ -1708,3 +1708,76 @@ against real call sites, `syncVarnodesWithSymbols` on stack frames from a real f
   null.
 * `calcNZMask` keeps its traversal marks in a local set; the C++ `isTypeLock() && TYPE_BOOL` rule needs the data-types, so
   it takes the environment.
+
+## D17: the action framework (`core/action/`)
+
+C++ sources: `action.hh/.cc` (`Action`, `ActionGroup`, `ActionRestartGroup`, `Rule`, `ActionPool`, `ActionGroupList`,
+`ActionDatabase`) plus, from `coreaction.cc`, `ActionDatabase::buildDefaultGroups` and the *structure* of
+`ActionDatabase::universalAction`. Files: `base.rs` (flag constants, `ActionBase`, `RuleBase`, the `ActionLeaf` and
+`Rule` traits, the error types), `tree.rs` (`Action`, `ActionKind`, `perform`/`apply`, the by-name lookups, printing),
+`database.rs` (`ActionDatabase`, `ActionGroupList`, the constructor registry, filtered building), `universal.rs` (the
+universal tree as data), `tests.rs`. The individual actions and rules are D18-D21.
+
+### `Action` / `ActionGroup` / `ActionRestartGroup` / `ActionPool` -> one `struct Action { base, kind }`
+The C++ hierarchy is a closed set of four *composites* (`Action` itself is pure virtual; the real leaves are the ~70
+`Action*` classes of `coreaction.cc` and friends). So `Action` is a struct holding the shared state (`ActionBase`: name,
+base group, flags, status, breakpoints, `count`/`lcount`, test/apply counters) and `ActionKind::{Group, RestartGroup,
+Pool, Leaf(Box<dyn ActionLeaf>)}` (R2-style enum for the closed part). `ActionLeaf` is the open extension point
+(P5: ~70 implementers spread over D18-D21 files); its `apply` returns the number of changes made, which `Action` adds
+to `count` (the C++ leaves do `count += 1` themselves and return 0/-1; no leaf returns -1, only composites do).
+`Rule` is a trait over a `RuleBase` (P5 as well: ~150 rules in `ruleaction.cc`), held as `Box<dyn Rule>` by the pool.
+`perop[CPUI_MAX]` holds indexes into the pool's own rule vector (a rule is owned once). `Rule::getOpList` is
+`op_list() -> Vec<OpCode>`, defaulting to every op-code below `CpuiMax`.
+
+### No `clone(grouplist)`: filtered construction from a spec
+`Action::clone` exists in C++ only to derive a root action from the universal one. A Rust `Action` is not `Clone`
+(it owns `Box<dyn ActionLeaf>`), so the universal tree is **data** (`SpecNode`: group / pool / leaf with class name,
+group tag, optional bool constructor argument) and `ActionDatabase` builds a root by walking the spec and keeping the
+leaves/rules whose group is in the grouplist, dropping groups and pools that end up empty (exactly the NULL-when-empty
+rule of `clone`). Leaves are constructed fresh, as `clone` does. The full universal action is the same walk with no filter.
+
+### Registry instead of placeholders
+`ActionDatabase::register_action(class, ctor)` / `register_rule(class, ctor)` bind a C++ class name used by the spec
+to a constructor `Fn(&BuildCtx) -> Action` / `Fn(&BuildCtx) -> Box<dyn Rule>`. `BuildCtx` carries the group tag from the
+spec, the optional bool argument (`ActionDirectWrite("..", true)`) and `ArchFacts` (what `universalAction(conf)` passed on:
+the stack space for `ActionExtraPopSetup`/`ActionStackPtrFlow`, and the default data space for `RulePtrFlow`). Deriving
+a root first collects *every* included class with no registered constructor and fails with
+`ActionDbError::MissingMembers { root, missing }` naming them all; nothing is stubbed. A constructor whose action
+reports a different group than the spec's is `GroupMismatch`; registering a class the spec does not use is `UnknownClass`.
+`conf->extra_pool_rules` becomes `ActionDatabase::add_extra_pool_rule(group, ctor)`; they are appended to the pool flagged
+`extra_rules` (`oppool1`), after the spec's own rules, as `universalAction` does.
+
+### Environment, errors, cancellation
+`Action::perform(data, env, ctl)` and everything below take `(&mut Funcdata, &mut FuncEnvMut)` (D13's convention) and an
+`ActionControl`: an optional `&AtomicBool` cancellation flag, checked before every member action and before every rule
+application (roadmap risk 8), and the list of messages that C++ sends to `Architecture::printWarning` ("Applied action
+..."), since `Architecture` has no message sink yet. A run fails with `ActionError::{Cancelled, Core}`; a cancelled
+action keeps its state so the tree is still consistent (it is normally discarded with the function).
+`perform_guarded` wraps a run in `catch_unwind` and reports a panic as `ActionError::Panicked` (roadmap risk 8).
+`ActionRestartGroup` calls `Funcdata::clear(env)` where C++ calls `Architecture::clearAnalysis` (which also clears
+warning comments in the comment database, which is not ported).
+
+### `ActionPool::processOp` and ops that disappear
+C++ keeps a `PcodeOpTree::const_iterator`; ops that rules kill are only *marked* dead, and a dead op met by the pool is
+advanced past before `opDeadAndGone` erases it. The pool keeps `Option<OpId>` as its cursor and steps with
+`PcodeOpBank::next_all(op)` (new, additive, in `ir/op_bank.rs`): the successor by sequence number *of the cursor op's
+number*, which a retired op keeps. This visits ops inserted after the cursor in the same pass (as the live C++ iterator
+does) and never touches a stale slot. After each applied rule the liveness and the op-code are re-read, as C++ does
+(`rule_index` resets when the op-code changed).
+
+### Quirks and decisions
+* The status/break/flag enums are `pub const`s in `flags`, `status`, `breakpoint` and `rule_type`, with the C++ numbers.
+* `getSubAction`/`getSubRule` return `None` when the name path matches more than once (C++ `matchcount > 1`); lookups
+  are index paths so that the `_mut` forms need no aliasing.
+* `OPACTION_DEBUG` code: `turnOnDebug`/`turnOffDebug` set/clear the `rule_debug` flag by name; the `Funcdata::debug*`
+  hooks do not exist and are not called.
+* `ActionDatabase::universal_action(facts)` records the architecture facts and discards derived roots; the full tree is
+  materialised by `build_universal()` (or by `set_current("universal")`). `reset_defaults` keeps an already built
+  universal root, rebuilds the default groups, and `set_current("decompile")`.
+* A root derived from an empty grouplist is `None` (C++ registers NULL); `set_current` then yields `None`.
+* `ActionGroup::state` is an index; `print` marks `<--` only while it points into the list.
+
+### Left for later
+All concrete actions and rules (D18-D21, D24). `Funcdata::debugActivate` family (not compiled in C++ by default).
+`ActionDatabase::universal_action` error-checking of the class list against the registry happens when a root is derived,
+so the database is usable (with partial roots) before D18-D21 land.
