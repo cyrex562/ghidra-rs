@@ -231,6 +231,8 @@ mod tests {
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
         let mut path = std::env::temp_dir();
         path.push(format!("indexed_property_file_test_{}_{}_{}", std::process::id(), label, id));
+        // A previous run in a process with the same id may have left this directory behind.
+        let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
     }
