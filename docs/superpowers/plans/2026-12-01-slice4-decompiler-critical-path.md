@@ -1,4 +1,4 @@
-# Slice 4 (2026-12-01 18:00 – 2026-12-02 02:00 EST): decompiler critical path
+# Slice 4 (2026-12-01 18:00 – 2026-12-02 06:30 EST, extended by the user): decompiler critical path
 
 **Goal.** Advance the decompiler roadmap (`2026-12-01-decompiler-roadmap.md`) toward
 per-function decompilation state (`Funcdata`), and close two functionality gaps flagged at the
@@ -75,3 +75,10 @@ override, dynamic hash), D13–D21, D24, D25.
   `DecompilerProgram::inject_pcode` (ProgramDB: template expansion over the Java-side
   `ConstructTpl`). Left: call-mechanism payloads from `<prototype>`, `<volatile>` from ProgramDB,
   SegmentOp::unify (Funcdata).
+- DY merged (df6f28fe): expression.cc, union resolution (`UnionResolutionCache`,
+  `UnionContext`/`BitFieldContext`, `ScoreUnionFields`, the type resolve virtuals).
+- D13 merged (f903ddc9): `Funcdata` owns `FuncGraph`, `HighBank`, call-spec arena, `FuncProto`,
+  local scope id, `Override`, union cache; `FuncEnv`/`FuncEnvMut` single context parameter;
+  `FuncOpContext` implements TypeOp/Union/BitField contexts. funcdata.cc + funcdata_varnode.cc
+  less flow/heritage/jumptable/merge-dependent methods; D10/D12 leftovers done.
+- Slice extended by the user to 06:30 EST.
