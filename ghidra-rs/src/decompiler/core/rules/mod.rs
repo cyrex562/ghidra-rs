@@ -7,3 +7,5 @@ mod batch_b;
 
 pub use batch_a::register_batch_a;
 pub use batch_b::register_batch_b;
+mod batch_d;
+pub use batch_d::register_batch_d;
