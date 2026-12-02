@@ -120,30 +120,8 @@ pub mod func_flags {
 
 use func_flags as ff;
 
-/// A register that can be split into lanes (`LanedRegister`): the size of the whole register and
-/// the bit set of lane sizes (bit `n` set means lanes of `n` bytes are allowed).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LanedRegister {
-    whole_size: i32,
-    size_bit_mask: u32,
-}
-
-impl LanedRegister {
-    /// A laned register of `sz` bytes whose allowed lane sizes are the bits of `mask`.
-    pub fn new(sz: i32, mask: u32) -> LanedRegister {
-        LanedRegister { whole_size: sz, size_bit_mask: mask }
-    }
-
-    /// The size of the whole register in bytes (`getWholeSize`).
-    pub fn whole_size(&self) -> i32 {
-        self.whole_size
-    }
-
-    /// The set of allowed lane sizes as a bit mask (`getSizeBitMask`).
-    pub fn size_bit_mask(&self) -> u32 {
-        self.size_bit_mask
-    }
-}
+/// A register that can be split into lanes (`LanedRegister`): the one record of [`transform`](crate::decompiler::core::transform).
+pub use crate::decompiler::core::transform::LanedRegister;
 
 /// A warning attached to a function (`Funcdata::warning` and `warningHeader`): a comment of the
 /// body at `addr`, or of the function header.
@@ -268,6 +246,7 @@ impl Funcdata {
             fd.funcp.set_scope(new_map, start, env)?;
             fd.reset_local_window(env)?;
         }
+        fd.set_laned_registers(env.arch.laned_registers().to_vec());
         Ok(fd)
     }
 

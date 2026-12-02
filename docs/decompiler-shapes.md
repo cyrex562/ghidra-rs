@@ -2723,3 +2723,69 @@ registered anywhere: `RuleEarlyRemoval`, `RuleSelectCse`, `RuleIndirectCollapse`
 complete each, graph integrity and "no free read of a heritaged space" hold afterwards.
 `ghidra-ui-model/tests/decompiler_run.rs` runs both roots over the functions of the x86-64 ELF `funcs-O0` and prints
 the p-code of one function.
+
+## D18c: leftovers of the core actions (`core/rules/batch_f.rs`, `core/actions/restrict.rs`, `cond_const.rs`, `cond_exe.rs`)
+
+C++ sources: `ruleaction.cc` (`RuleEarlyRemoval`, `RuleSelectCse`, `RuleIndirectCollapse`), `coreaction.cc`
+(`ActionRestrictLocal`, `ActionSegmentize`, `ActionLaneDivide`, `ActionConstantPtr`, `ActionDynamicMapping`,
+`ActionDynamicSymbols`, `ActionConditionalConst`) and `condexe.cc` (`ConditionalExecution`, `ActionConditionalExe`, task D21).
+Conventions are D18's and D19's: every action is a struct over `ActionLeaf`, every rule a struct over `RuleBase`, each
+registered under its C++ class name (`register_batch_f` for the rules, `register_core_actions` for the actions).
+
+### Shapes decided
+* **Heritage state is read through `Funcdata`.** `RuleEarlyRemoval` calls `Funcdata::dead_removal_allowed_seen` (D16),
+  `RuleSelectCse` calls `cse_eliminate_list_heritaged` (D16's `isHeritaged` answer), `RuleIndirectCollapse` reads
+  `Funcdata::store_guard(op)` and `LoadGuard::is_guarded`. `RuleEarlyRemoval` has no `getOpList` in C++, so it keeps the
+  default (every op-code).
+* **Per-function state in a leaf is a field reset by `reset`** (`ActionSegmentize::localcount`, `ActionConstantPtr::localcount`).
+* **`ConstPoint` list.** `std::list<ConstPoint>` becomes a `VecDeque<ConstPoint>` of `Copy` records. C++ keeps a reference to
+  `points.front()` while it `emplace_back`s; the Rust copies the front record first (the fields are plain values).
+  The descendants of a varnode are snapshotted before the loop because the loop edits them, with the C++'s "skip consecutive
+  duplicates" kept. The `PcodeOp::mark` and `Varnode::mark` bits are used as in C++.
+* **`ConditionalExecution`** is a struct holding the C++ members; `replacement` is a `BTreeMap<i32, VarnodeId>` keyed by block
+  index, `pullback` a `Vec<Option<VarnodeId>>`, `heritageyes` a `Vec<bool>`.
+* **Lane records.** `funcdata::LanedRegister` and `transform::LanedRegister` were the same record; the first is now a
+  re-export of the second (the unification D20 left to the owner of `ActionLaneDivide`). `Funcdata::new` now installs the
+  architecture's lane records (`Architecture::laned_registers`), which nothing did before, so `checkForLanedRegister` can
+  fire in the pipeline.
+* `Architecture::infer_pointers` (option `inferconstptr`) does not exist in the Rust `Architecture`; `ActionConstantPtr` uses
+  the C++ default `true`, as D18 did for `readonlypropagate`.
+
+### Taken / left out
+Ported and registered: `RuleEarlyRemoval`, `RuleSelectCse`, `RuleIndirectCollapse` (`register_batch_f`, called by
+`standard_database` after batch d); `ActionRestrictLocal`, `ActionSegmentize`, `ActionLaneDivide`, `ActionConditionalConst`,
+`ActionConditionalExe` (with `ConditionalExecution`, D21), `ActionConstantPtr`, `ActionDynamicMapping`, `ActionDynamicSymbols`
+(`register_core_actions`). Files: `rules/batch_f.rs`, `actions/restrict.rs` (RestrictLocal, Segmentize, LaneDivide, the dynamic
+pair, ConstantPtr), `actions/cond_const.rs`, `actions/cond_exe.rs`.
+
+Left out, with the missing piece:
+* **Batch e (the twelve `Rule*` classes of `subflow.cc`)** is *not on this branch's base*: D20 provides `SubvariableFlow`,
+  `SplitFlow`, `SubfloatFlow`, `LaneDivide` and `SplitDatatype`, but the rule structs over them are still unwritten, so there is
+  no `register_batch_e` to call. The sweeps still list `RuleSubvarAnd/Subpiece/CompZero/Shift/Zext/Sext`, `RuleSplitFlow`,
+  `RuleSubfloatConvert`, `RuleSplitCopy/Load/Store`, `RuleDumptyHumpLate` as skipped.
+* `RuleOrPredicate` (`condexe.cc`, shares the file with `ConditionalExecution`): not asked for here and not done.
+* `ActionDeindirect` and the prototype-recovery actions: `FuncCallSpecs` trial methods, another task. `ActionInferTypes`, so
+  `ActionConstantPtr` is registered but does nothing until type recovery starts (its tests start it by hand).
+
+### Behaviour worth knowing
+* **`ActionLaneDivide` is live now.** `Funcdata::new` installs `Architecture::laned_registers()`, so
+  `checkForLanedRegister` records vector registers when varnodes are created and the action splits what it can. On the x86-64
+  data tests nothing breaks (sweeps below).
+* `RuleEarlyRemoval` waits for `deadRemovalAllowedSeen`: it only removes ops in a dead-code space after the first heritage pass
+  of that space, and marks the space as having had dead code removed, exactly as C++.
+* `ActionConditionalConst` sorts `phiNodeEdges` in `collectReachable` (as C++ does to the caller's vector), with
+  `PcodeOpNode::less`, so the order the copies are placed in matches.
+* `ActionSegmentize` raises `Segment op in wrong form at <addr>` as a `CoreError` where C++ throws `LowlevelError`.
+
+### What is checked
+Unit tests on the toy machine (the batch-d fixture, now `rules::fixture`): `rules/batch_f/tests.rs` (17: removal in a
+non-dead-code space, after heritage, refusals for read/forced/call/indirect-source outputs; `SELECT_CSE` for `SUBPIECE` and
+`INT_SRIGHT`, different ops, single op, outputs not yet heritaged; `INDIRECT` collapse for a dead blocker, a COPY of the same
+storage, a contained COPY (`SUBPIECE`), a partial overlap (warning), a COPY elsewhere, a live blocker, no-alias with the keep
+flags, and a missing iop; registration; op lists) and `actions/leftover_tests.rs` (24: RestrictLocal positive/negative,
+Segmentize positive/sized constants/wrong form/once-per-function/no segment ops, LaneDivide positive/no record/no lane form,
+dynamic actions with nothing to do, ConstantPtr before type recovery/with a symbol/without one/mask and range refusals/four
+passes/reset, ConditionalConst equal/not-equal/boolean/push-through/second-reader rule, ConditionalExe same-condition/
+different-condition/non-movable op/`MULTIEQUAL` routing).
+Sweeps (`actions::tests`, 150 x86-64 data-test functions): both roots complete 150/150 with graph integrity and "no free read of
+a heritaged space"; the skipped lists no longer contain the actions and rules of this section.

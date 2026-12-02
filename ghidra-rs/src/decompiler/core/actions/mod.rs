@@ -6,13 +6,18 @@
 //! `docs/decompiler-shapes.md`, section D18.
 
 mod calls;
+mod cond_const;
+mod cond_exe;
 mod dead_code;
 mod driver;
 mod lifecycle;
 mod misc;
 mod proto;
+mod restrict;
 mod stack_ptr;
 
+#[cfg(test)]
+mod leftover_tests;
 #[cfg(test)]
 mod tests;
 
@@ -22,11 +27,14 @@ use crate::decompiler::core::action::{flags, Action, ActionDatabase, ActionDbErr
 use crate::decompiler::core::flow::{FlowFunctions, FlowOptions};
 
 pub use calls::*;
+pub use cond_const::*;
+pub use cond_exe::*;
 pub use dead_code::*;
 pub use driver::*;
 pub use lifecycle::*;
 pub use misc::*;
 pub use proto::*;
+pub use restrict::*;
 pub use stack_ptr::*;
 
 /// Bind the constructor of every action of this module to its C++ class name. `funcs` and `opts` are
@@ -108,5 +116,17 @@ pub fn register_core_actions(
         as Box<_>);
     leaf!("ActionOutputPrototype", "outputprototype", flags::RULE_ONCEPERFUNC, |_c: &BuildCtx<'_>| Box::new(ActionOutputPrototype)
         as Box<_>);
+    leaf!("ActionRestrictLocal", "restrictlocal", 0, |_c: &BuildCtx<'_>| Box::new(ActionRestrictLocal) as Box<_>);
+    leaf!("ActionSegmentize", "segmentize", 0, |_c: &BuildCtx<'_>| Box::new(ActionSegmentize::default()) as Box<_>);
+    leaf!("ActionLaneDivide", "lanedivide", flags::RULE_ONCEPERFUNC, |_c: &BuildCtx<'_>| Box::new(ActionLaneDivide)
+        as Box<_>);
+    leaf!("ActionConstantPtr", "constantptr", 0, |_c: &BuildCtx<'_>| Box::new(ActionConstantPtr::default()) as Box<_>);
+    leaf!("ActionDynamicMapping", "dynamicmapping", 0, |_c: &BuildCtx<'_>| Box::new(ActionDynamicMapping) as Box<_>);
+    leaf!("ActionDynamicSymbols", "dynamicsymbols", flags::RULE_ONCEPERFUNC, |_c: &BuildCtx<'_>| Box::new(
+        ActionDynamicSymbols
+    ) as Box<_>);
+    leaf!("ActionConditionalConst", "condconst", 0, |_c: &BuildCtx<'_>| Box::new(ActionConditionalConst::default())
+        as Box<_>);
+    leaf!("ActionConditionalExe", "conditionalexe", 0, |_c: &BuildCtx<'_>| Box::new(ActionConditionalExe) as Box<_>);
     Ok(())
 }
