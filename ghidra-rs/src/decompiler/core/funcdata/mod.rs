@@ -188,6 +188,8 @@ pub struct Funcdata {
     union_cache: UnionResolutionCache,
     warnings: Vec<FuncWarning>,
     restructure_request: bool,
+    /// Roots of unmapped `CONCAT` trees (`Merge::protoPartial`), filled by `RulePieceStructure`.
+    pub(crate) proto_partial_roots: Vec<OpId>,
 }
 
 impl Funcdata {
@@ -247,6 +249,7 @@ impl Funcdata {
             union_cache: UnionResolutionCache::new(),
             warnings: Vec::new(),
             restructure_request: false,
+            proto_partial_roots: Vec::new(),
         };
         if !nm.is_empty() {
             let stackid = env.arch.stack_space().ok_or_else(|| CoreError::low("Architecture has no stack space"))?;
@@ -559,6 +562,7 @@ impl Funcdata {
         self.funcp.clear_unlocked_output(env)?; // Inputs are cleared by localmap
         self.union_cache.clear();
         self.restructure_request = false;
+        self.proto_partial_roots.clear();
         self.laned_map.clear();
         self.clear_call_specs();
         // clearBlocks, obank.clear, vbank.clear and the destruction of the high variables

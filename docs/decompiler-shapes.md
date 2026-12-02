@@ -2282,3 +2282,73 @@ caller), and `space_by_spacebase` (`Architecture::getSpaceBySpacebase`, a free f
 * Descendant lists are copied before a rule edits the function (C++ iterates a live `list` and returns right after each edit).
 * C++ shifts by an out-of-range count (UB) give 0 here.
 * The varnode `mark` bit of `RuleMultiCollapse` is the real varnode mark, as in C++ (cleared on every exit).
+
+## D19c: rules, batch c (`core/rules/batch_c.rs`, `core/rules/batch_c/`)
+
+C++ source: `ruleaction.cc`/`.hh`, every `Rule*` class from `RuleEqual2Zero` up to (not including) `RuleSignDiv2`, plus the
+`AddTreeState` class that `RulePtrArith` drives. Batches a and b are D19a/D19b; batch d (`RuleSignDiv2` on) is another task.
+Conventions are those of D19a/D19b (plain `struct RuleX { base }`, `op_list` as C++, registration by C++ class name from
+`register_batch_c`); the readers `inp`/`outp`/`vn`/`po`/`code`/`def_of`/`readers`/... are batch b's `pub(super)` helpers, imported.
+
+### Taken (19) / left out
+Ported: RuleEqual2Zero, RuleEqual2Constant, RulePtrArith (with `AddTreeState`), RuleStructOffset0, RulePushPtr, RulePtraddUndo,
+RulePtrsubUndo, RuleMultNegOne, RuleAddUnsigned, Rule2Comp2Sub, RuleSubRight, RulePtrsubCharConstant, RuleExtensionPush,
+RulePieceStructure, RuleSubNormal, RulePositiveDiv, RuleDivTermAdd, RuleDivTermAdd2, RuleDivOpt. Nothing in the range is left
+out. Two rules touch something that is not owned yet and take a *functional* stand-in, not a stub (below).
+Files: `compare_rules.rs` (the two `EQUAL` rules), `add_tree.rs` (`AddTreeState`), `ptr_rules.rs` (the pointer rules),
+`cleanup_rules.rs` (MultNegOne, AddUnsigned, 2Comp2Sub, SubRight), `piece_struct.rs`, `div_rules.rs`, `support.rs`, `tests*.rs`.
+
+### Type queries go through helpers (`support.rs`)
+* `Varnode::getTypeReadFacing(op)` / `getTypeDefFacing()` are `type_read`/`type_def`: the varnode's data-type, or, when it
+  needs resolution, `FuncOpContext::read_facing`/`def_facing` (DY).
+* **Spacebase data-types.** `TypeSpacebase::getSubType/getMap/getAddress/nearestArrayedComponentBackward/Forward` read the
+  symbol table, which `TypeFactory` does not have (its `get_sub_type` returns an error for a spacebase). `AddTreeState`
+  (`hasMatchingSubType`), `RulePtrsubUndo` (`isPtrsubMatching`) and `RulePtrsubCharConstant` need them, so `support.rs` has
+  `spacebase_map` (the global scope, or the local scope when the frame is this function's: the same deviation as D13's
+  `linkSymbolReference`, a frame of *another* function resolves in the global scope), `spacebase_sub_type`,
+  `spacebase_nearest_forward/backward` and `ptrsub_matching` (the `TypePointer::isPtrsubMatching` of the factory, with the
+  spacebase arm answered from the scope). Every other target type goes to the factory's own code.
+* `Varnode::getStructuredType` (D5 left it) is `structured_type`: the symbol's type if the varnode is mapped, else its own,
+  only if piece-structured.
+
+### Stand-ins for what is not owned yet
+* `RulePieceStructure` ends with `data.getMerge().registerProtoPartialRoot(outvn)`, a push onto `Merge::protoPartial`. `Merge`
+  is D16 and `Funcdata` has no merge object, so (the D14 `restructure_request` precedent) `Funcdata` carries the list:
+  `proto_partial_roots`, filled by `register_proto_partial_root(vn)` (pushes the *defining op*, as C++ does), cleared by
+  `clear`, drained by D16's `Merge` through `take_proto_partial_roots()`.
+* `RulePtrsubCharConstant` asks `Architecture::stringManager->isString`. `Architecture` does not own a `StringManager` yet
+  (`buildStringManager`, D15), and the `GhidraStringManager` answer comes from the Java client. The rule keeps its own
+  `StringManager` (the unicode one, 2048 characters, as `sleigh_arch.cc` builds it); `isString` only reads the load image
+  and the cache is a pure speed-up, so the answer is the same. `reset` clears it.
+
+### Quirks kept
+* `AddTreeState` mixes `uint8` and `int4` in comparisons (`nonmultsum >= size`, `val >= size`, `offset == getAddressOffset()`)
+  and sign-extends the `int4` address offset when it is assigned to a `uint8`; the same conversions are written out.
+* `byteToAddress(extra, ws)` in `calcSubtype` is *unsigned* division (`uintb`), applied to a possibly negative `extra`;
+  `byteToAddressInt` in the structure arm is signed. Reproduced as written.
+* `RuleDivTermAdd` does not require the extension op to be an extension when `op` is a `SUBPIECE`: any op whose input 0
+  is the multiplicand passes (C++ takes `extop->getIn(0)` unconditionally).
+* `RuleDivOpt::calcDivisor` modifies its `y` argument (`y = y - 1`); nothing reads `y` afterwards. `n` arrives as an `int4`
+  and is tested `> 127` as a `uintb`, so a negative `n` fails the same way.
+* `RuleSubRight` adds `lone->getIn(1)->getOffset()` (a `uintb`) to an `int4` shift amount and truncates back.
+* `RuleEqual2Zero` creates the negated constant with `newVarnode` on the constant space (not `newConstant`), as C++ does.
+* `RuleDivTermAdd2` and `RuleDivOpt` use the 128-bit helpers of `multiprecision.rs` (the `[u64; 2]` word layout).
+* `RulePtrsubUndo`'s sums are `int8` arithmetic that can overflow in C++ (undefined); here they wrap.
+
+### What is checked
+92 tests in `core/rules/batch_c/tests.rs` and `tests/{misc,div,ptr,pieces,charconst}.rs` build functions by hand on the toy
+machine (D13/D14's `Fx` shape) and run `verify_integrity` after each application: every rule has at least one positive
+test (the rewritten ops, constants, sizes and data-types are checked) and one negative test (`assert_no_change`: the rule
+returns 0 and the op and the op count are untouched). `RuleDivOpt`'s `calc_divisor` is checked against hand-computed
+magic numbers: unsigned 32-bit (`/3` n=33, `/5` n=34, `/6`, `/10`, `/7` with the 33-bit multiplier), 16-bit (`/3`, `/5`),
+signed (`/3`, which is *not* an unsigned division by 3), the "`y` one too big" form (accepted for a 31-bit numerand,
+rejected for 32), a 128-bit multiplier, and the rejected shapes (64-bit numerand, `n >= 128`, negative `n`, `y <= 1`,
+quotient wider than `y` or than 64 bits); the rewrite is checked for unsigned, extending, truncating and signed
+(with the sign correction) forms. `AddTreeState` is exercised through `RulePtrArith`: a scaled index, a constant that is a
+multiple, a field offset, a remainder inside a field, a unit-sized pointer (degenerate), a distributed multiply, both
+forms of a relative pointer, and pointers into a spacebase (a symbol found by address, no symbol, `RulePtrsubUndo`'s
+`isPtrsubMatching` on a spacebase). `RulePtrsubCharConstant` runs on a toy machine that has bytes in its image
+(`StrToy`, a delegating `DecompilerProgram`). Not exercised by a hand-built test: `AddTreeState::hasMatchingSubType`'s
+array-hint branches (`nearestArrayedComponentBackward/Forward`, including the spacebase versions), and
+`RuleAddUnsigned` with a named equate or an enumeration constant. The registry test checks that `register_batch_c`
+resolves exactly the 19 class names. The whole `-p ghidra-rs --lib` suite passes (37803 tests).
