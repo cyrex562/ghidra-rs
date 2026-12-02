@@ -345,6 +345,49 @@ fn an_unknown_stack_pointer_register_is_an_error() {
     assert!(err.contains("nosuchreg"), "{err}");
 }
 
+fn prefer_split(e: &mut PackedEncode<Vec<u8>>, style: &str, registers: &[&str]) {
+    e.open_element(ELEM_PREFERSPLIT).unwrap();
+    e.write_string(ATTRIB_STYLE, style).unwrap();
+    for r in registers {
+        e.open_element(ELEM_REGISTER).unwrap();
+        e.write_string(ATTRIB_NAME, r).unwrap();
+        e.close_element(ELEM_REGISTER).unwrap();
+    }
+    e.close_element(ELEM_PREFERSPLIT).unwrap();
+}
+
+#[test]
+fn prefersplit_records_are_decoded_and_sorted_for_the_split_manager() {
+    let mut program = toy(0);
+    program.registers.push(("d0", VarnodeData::new(REG, 0x40, 8)));
+    program.registers.push(("d1", VarnodeData::new(REG, 0x48, 8)));
+    program.cspec_extra = |e| prefer_split(e, "inhalf", &["r0", "d1", "d0"]);
+    let arch = Architecture::from_program(&program).unwrap();
+    // `PreferSplitRecord::operator<`: bigger sizes first, then by offset
+    let records: Vec<_> = arch.split_records().iter().map(|r| (r.storage.offset, r.storage.size, r.splitoffset)).collect();
+    assert_eq!(records, [(0x40, 8, 4), (0x48, 8, 4), (0, 4, 2)]);
+    assert!(arch.split_records().iter().all(|r| r.storage.space == REG));
+}
+
+#[test]
+fn a_prefersplit_style_other_than_inhalf_is_an_error() {
+    let mut program = toy(0);
+    program.cspec_extra = |e| prefer_split(e, "inthirds", &["r0"]);
+    let err = Architecture::from_program(&program).err().expect("bad style").to_string();
+    assert!(err.contains("Unknown prefersplit style: inthirds"), "{err}");
+
+    let mut program = toy(0);
+    program.cspec_extra = |e| prefer_split(e, "inhalf", &["nosuchreg"]);
+    let err = Architecture::from_program(&program).err().expect("no such register").to_string();
+    assert!(err.contains("nosuchreg"), "{err}");
+}
+
+#[test]
+fn an_architecture_without_prefersplit_has_no_records() {
+    let program = toy(0);
+    assert!(Architecture::from_program(&program).unwrap().split_records().is_empty());
+}
+
 #[test]
 fn toy_load_image_reads_through_the_program() {
     let program = toy(0);

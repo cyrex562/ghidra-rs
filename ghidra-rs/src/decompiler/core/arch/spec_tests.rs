@@ -322,6 +322,29 @@ fn aarch64_sends_volatile_registers_ops_and_lane_sizes() {
 }
 
 #[test]
+fn aarch64_prefers_to_split_its_vector_registers_in_half() {
+    let Some(program) = program_for("aarch64_cspec_prefersplit", "AARCH64:LE:64:v8A", "default") else { return };
+    let decomp = ProgramDbDecompilerProgram::new(&program).unwrap();
+    let arch = Architecture::from_program(&decomp).unwrap();
+    // AARCH64.cspec: <prefersplit style="inhalf"> q0 ... q30, each 16 bytes
+    let records = arch.split_records();
+    assert_eq!(records.len(), 31, "q0 through q30");
+    for n in 0..31 {
+        let q = decomp.get_register(&format!("q{n}")).unwrap();
+        let r = records.iter().find(|r| r.storage == q).unwrap_or_else(|| panic!("no record for q{n}"));
+        assert_eq!((r.storage.size, r.splitoffset), (16, 8), "q{n}");
+    }
+    assert!(records.windows(2).all(|w| w[0].order(&w[1]).is_lt()), "sorted for findRecord");
+}
+
+#[test]
+fn a_language_without_prefersplit_has_no_split_records() {
+    let Some(program) = program_for("x86_64_no_prefersplit", "x86:LE:64:default", "gcc") else { return };
+    let decomp = ProgramDbDecompilerProgram::new(&program).unwrap();
+    assert!(Architecture::from_program(&decomp).unwrap().split_records().is_empty());
+}
+
+#[test]
 fn a_language_without_volatile_sends_no_volatile_ops() {
     let Some(program) = program_for("x86_64_no_pspec_volatile", "x86:LE:64:default", "gcc") else { return };
     let language = std::sync::Arc::clone(program.get_language());

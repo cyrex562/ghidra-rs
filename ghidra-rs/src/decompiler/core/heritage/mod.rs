@@ -30,6 +30,7 @@ mod guards;
 mod joins;
 mod location_map;
 mod normalize;
+mod prefer_split;
 mod stack_guards;
 
 #[cfg(test)]
@@ -46,6 +47,7 @@ use crate::decompiler::core::space_manager::AddrSpaceManager;
 use crate::decompiler::opcodes::op_code::OpCode;
 
 pub use guard::{GuardSnapshot, LoadGuard};
+pub use prefer_split::{PreferSplitManager, PreferSplitRecord};
 pub use location_map::{
     mem_range_flags, Added, Intersect, LocationMap, MemRange, PriorityQueue, SizePass, TaskList,
 };
@@ -755,8 +757,13 @@ impl Heritage {
         }
 
         self.process_joins(fd, env)?;
-        // C++ runs `PreferSplitManager::split()` here on pass 0. `Architecture` has no
-        // `<prefersplit>` records, with none it does nothing (see the D16 section of the shapes doc).
+        let mut splitmanage = if self.pass == 0 {
+            let mut manager = PreferSplitManager::new(env.arch.split_records().to_vec());
+            manager.split(fd, env)?;
+            Some(manager)
+        } else {
+            None
+        };
         let mut reprocess_stack_count = 0;
         let mut stack_space: Option<SpaceId> = None;
         let mut free_stores: Vec<OpId> = Vec::new();
@@ -864,7 +871,9 @@ impl Heritage {
         }
         self.analyze_new_load_guards(fd, env)?;
         self.handle_new_load_copies(fd, env)?;
-        // C++ runs `PreferSplitManager::splitAdditional()` here on pass 0 (see above).
+        if let Some(manager) = splitmanage.as_mut() {
+            manager.split_additional(fd, env)?;
+        }
         self.pass += 1;
         Ok(())
     }
