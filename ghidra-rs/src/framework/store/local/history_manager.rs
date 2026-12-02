@@ -460,6 +460,8 @@ mod tests {
             let id = COUNTER.fetch_add(1, Ordering::Relaxed);
             let mut dir = std::env::temp_dir();
             dir.push(format!("history_manager_test_{}_{}_{}", std::process::id(), label, id));
+            // A previous run in a process with the same id may have left this directory behind.
+            let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             Self { dir, log: RefCell::new(Vec::new()) }
         }

@@ -9,7 +9,7 @@ use crate::decompiler::core::action::{
 use crate::decompiler::core::arch::Architecture;
 use crate::decompiler::core::flow::{FlowFunctions, FlowOptions};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
-use crate::decompiler::core::rules::{register_batch_a, register_batch_b};
+use crate::decompiler::core::rules::{register_batch_a, register_batch_b, register_batch_c, register_batch_d};
 
 use super::register_core_actions;
 
@@ -45,6 +45,8 @@ pub fn standard_database(
     let mut db = ActionDatabase::new();
     register_batch_a(&mut db)?;
     register_batch_b(&mut db)?;
+    register_batch_c(&mut db)?;
+    register_batch_d(&mut db)?;
     register_core_actions(&mut db, funcs, opts)?;
     db.universal_action(ArchFacts::from_architecture(arch));
     db.build_default_groups();

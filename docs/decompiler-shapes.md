@@ -2441,3 +2441,248 @@ The driver reports the skipped list; the tests print it.
 ### `Funcdata::start_processing` / `stop_processing`
 `startProcessing` is `Funcdata::start_processing(env, funcs, opts)`: flow, `structureReset`, `sortCallSpecs`,
 `build_heritage_info_list`, `apply_dead_code_delay` (D15b's note). `stop_processing` is D13's.
+## D19c: rules, batch c (`core/rules/batch_c.rs`, `core/rules/batch_c/`)
+
+C++ source: `ruleaction.cc`/`.hh`, every `Rule*` class from `RuleEqual2Zero` up to (not including) `RuleSignDiv2`, plus the
+`AddTreeState` class that `RulePtrArith` drives. Batches a and b are D19a/D19b; batch d (`RuleSignDiv2` on) is another task.
+Conventions are those of D19a/D19b (plain `struct RuleX { base }`, `op_list` as C++, registration by C++ class name from
+`register_batch_c`); the readers `inp`/`outp`/`vn`/`po`/`code`/`def_of`/`readers`/... are batch b's `pub(super)` helpers, imported.
+
+### Taken (19) / left out
+Ported: RuleEqual2Zero, RuleEqual2Constant, RulePtrArith (with `AddTreeState`), RuleStructOffset0, RulePushPtr, RulePtraddUndo,
+RulePtrsubUndo, RuleMultNegOne, RuleAddUnsigned, Rule2Comp2Sub, RuleSubRight, RulePtrsubCharConstant, RuleExtensionPush,
+RulePieceStructure, RuleSubNormal, RulePositiveDiv, RuleDivTermAdd, RuleDivTermAdd2, RuleDivOpt. Nothing in the range is left
+out. Two rules touch something that is not owned yet and take a *functional* stand-in, not a stub (below).
+Files: `compare_rules.rs` (the two `EQUAL` rules), `add_tree.rs` (`AddTreeState`), `ptr_rules.rs` (the pointer rules),
+`cleanup_rules.rs` (MultNegOne, AddUnsigned, 2Comp2Sub, SubRight), `piece_struct.rs`, `div_rules.rs`, `support.rs`, `tests*.rs`.
+
+### Type queries go through helpers (`support.rs`)
+* `Varnode::getTypeReadFacing(op)` / `getTypeDefFacing()` are `type_read`/`type_def`: the varnode's data-type, or, when it
+  needs resolution, `FuncOpContext::read_facing`/`def_facing` (DY).
+* **Spacebase data-types.** `TypeSpacebase::getSubType/getMap/getAddress/nearestArrayedComponentBackward/Forward` read the
+  symbol table, which `TypeFactory` does not have (its `get_sub_type` returns an error for a spacebase). `AddTreeState`
+  (`hasMatchingSubType`), `RulePtrsubUndo` (`isPtrsubMatching`) and `RulePtrsubCharConstant` need them, so `support.rs` has
+  `spacebase_map` (the global scope, or the local scope when the frame is this function's: the same deviation as D13's
+  `linkSymbolReference`, a frame of *another* function resolves in the global scope), `spacebase_sub_type`,
+  `spacebase_nearest_forward/backward` and `ptrsub_matching` (the `TypePointer::isPtrsubMatching` of the factory, with the
+  spacebase arm answered from the scope). Every other target type goes to the factory's own code.
+* `Varnode::getStructuredType` (D5 left it) is `structured_type`: the symbol's type if the varnode is mapped, else its own,
+  only if piece-structured.
+
+### Stand-ins for what is not owned yet
+* `RulePieceStructure` ends with `data.getMerge().registerProtoPartialRoot(outvn)`, a push onto `Merge::protoPartial`. `Merge`
+  is D16 and `Funcdata` has no merge object, so (the D14 `restructure_request` precedent) `Funcdata` carries the list:
+  `proto_partial_roots`, filled by `register_proto_partial_root(vn)` (pushes the *defining op*, as C++ does), cleared by
+  `clear`, drained by D16's `Merge` through `take_proto_partial_roots()`.
+* `RulePtrsubCharConstant` asks `Architecture::stringManager->isString`. `Architecture` does not own a `StringManager` yet
+  (`buildStringManager`, D15), and the `GhidraStringManager` answer comes from the Java client. The rule keeps its own
+  `StringManager` (the unicode one, 2048 characters, as `sleigh_arch.cc` builds it); `isString` only reads the load image
+  and the cache is a pure speed-up, so the answer is the same. `reset` clears it.
+
+### Quirks kept
+* `AddTreeState` mixes `uint8` and `int4` in comparisons (`nonmultsum >= size`, `val >= size`, `offset == getAddressOffset()`)
+  and sign-extends the `int4` address offset when it is assigned to a `uint8`; the same conversions are written out.
+* `byteToAddress(extra, ws)` in `calcSubtype` is *unsigned* division (`uintb`), applied to a possibly negative `extra`;
+  `byteToAddressInt` in the structure arm is signed. Reproduced as written.
+* `RuleDivTermAdd` does not require the extension op to be an extension when `op` is a `SUBPIECE`: any op whose input 0
+  is the multiplicand passes (C++ takes `extop->getIn(0)` unconditionally).
+* `RuleDivOpt::calcDivisor` modifies its `y` argument (`y = y - 1`); nothing reads `y` afterwards. `n` arrives as an `int4`
+  and is tested `> 127` as a `uintb`, so a negative `n` fails the same way.
+* `RuleSubRight` adds `lone->getIn(1)->getOffset()` (a `uintb`) to an `int4` shift amount and truncates back.
+* `RuleEqual2Zero` creates the negated constant with `newVarnode` on the constant space (not `newConstant`), as C++ does.
+* `RuleDivTermAdd2` and `RuleDivOpt` use the 128-bit helpers of `multiprecision.rs` (the `[u64; 2]` word layout).
+* `RulePtrsubUndo`'s sums are `int8` arithmetic that can overflow in C++ (undefined); here they wrap.
+
+### What is checked
+92 tests in `core/rules/batch_c/tests.rs` and `tests/{misc,div,ptr,pieces,charconst}.rs` build functions by hand on the toy
+machine (D13/D14's `Fx` shape) and run `verify_integrity` after each application: every rule has at least one positive
+test (the rewritten ops, constants, sizes and data-types are checked) and one negative test (`assert_no_change`: the rule
+returns 0 and the op and the op count are untouched). `RuleDivOpt`'s `calc_divisor` is checked against hand-computed
+magic numbers: unsigned 32-bit (`/3` n=33, `/5` n=34, `/6`, `/10`, `/7` with the 33-bit multiplier), 16-bit (`/3`, `/5`),
+signed (`/3`, which is *not* an unsigned division by 3), the "`y` one too big" form (accepted for a 31-bit numerand,
+rejected for 32), a 128-bit multiplier, and the rejected shapes (64-bit numerand, `n >= 128`, negative `n`, `y <= 1`,
+quotient wider than `y` or than 64 bits); the rewrite is checked for unsigned, extending, truncating and signed
+(with the sign correction) forms. `AddTreeState` is exercised through `RulePtrArith`: a scaled index, a constant that is a
+multiple, a field offset, a remainder inside a field, a unit-sized pointer (degenerate), a distributed multiply, both
+forms of a relative pointer, and pointers into a spacebase (a symbol found by address, no symbol, `RulePtrsubUndo`'s
+`isPtrsubMatching` on a spacebase). `RulePtrsubCharConstant` runs on a toy machine that has bytes in its image
+(`StrToy`, a delegating `DecompilerProgram`). Not exercised by a hand-built test: `AddTreeState::hasMatchingSubType`'s
+array-hint branches (`nearestArrayedComponentBackward/Forward`, including the spacebase versions), and
+`RuleAddUnsigned` with a named equate or an enumeration constant. The registry test checks that `register_batch_c`
+resolves exactly the 19 class names. The whole `-p ghidra-rs --lib` suite passes (37803 tests).
+## D19d: rules, batch d (`core/rules/batch_d.rs`, `core/rules/batch_d/`)
+
+C++ source: `ruleaction.cc`/`.hh`, every `Rule*` class from `RuleSignDiv2` (inclusive) to the end of the file. Batch c
+(`RuleEqual2Zero` up to `RuleDivOpt`) is another task. Conventions are those of D19a/D19b: `struct RuleX { base: RuleBase }`
+implementing D17's `Rule`, built by `RuleX::new(group)` with the lower-case C++ rule name, registered under the C++ class name
+by `register_batch_d(&mut ActionDatabase)`. Files in `batch_d/`: `div_rules.rs`, `pointer_rules.rs`, `bool_rules.rs`,
+`float_rules.rs`, `tests*.rs`; the shared readers (`inp`, `outp`, `vn`, `po`, `code`, `def_of`, `readers`, ..) are batch b's
+`pub(super)` functions, the two small macros are copied (a `macro_rules!` is not visible across the batch modules).
+
+### Taken / left out
+Ported (27): RuleSignDiv2, RuleDivChain, RuleSignForm, RuleSignForm2, RuleSignNearMult, RuleModOpt, RuleSignMod2nOpt,
+RuleSignMod2Opt, RuleSignMod2nOpt2, RuleSegment, RulePtrFlow, RuleNegateNegate, RuleConditionalMove, RuleFloatCast,
+RuleIgnoreNan, RuleUnsigned2Float, RuleInt2FloatCollapse, RuleFuncPtrEncoding, RuleThreeWayCompare, RulePopcountBoolXor,
+RulePiecePathology, RuleXorSwap, RuleLzcountShiftBool, RuleFloatSign, RuleFloatSignCleanup, RuleOrCompare, RuleExpandLoad.
+Nothing in this range of `ruleaction.cc` is left out. The rules the task text lists as `RuleSubvar*` (`And`, `Subpiece`,
+`CompZero`, `Shift`, `Zext`, `Sext`), `RuleSplitFlow`, `RuleSplitCopy/Load/Store`, `RuleDumptyHumpLate` and
+`RuleSubfloatConvert` are **not** in `ruleaction.cc`: they are declared and defined in `subflow.hh/.cc` and need
+`SubvariableFlow`/`SplitFlow`/`SubfloatFlow`/`LaneDivide`, so they are D20 ("needs D20 subflow"). `RulePiece2Sext`, `RuleOrMultiBool`
+are not in this range (`RulePiece2Sext` is batch a; there is no `RuleOrMultiBool` in this source).
+
+### Shapes decided
+* `RuleSignMod2nOpt::checkSignExtraction` (static, also called by `RuleSignMod2Opt`) and `RuleSignMod2nOpt2::checkSignExtForm` /
+  `checkMultiequalForm` are free functions; `RulePopcountBoolXor::getBooleanResult` returns `BoolResult { vn: Option<VarnodeId>,
+  const_res: i32 }` (the C++ pointer return plus `int4 &constRes`).
+* `RulePtrFlow` keeps `has_truncations: bool` read in its constructor from `ArchFacts::default_data_space_truncated`
+  (D17 already carries it); `op_list` is empty when it is false, as in C++. `glb` is `env.arch` at apply time.
+* `RuleConditionalMove` uses D14's `CloneBlockOps::clone_expression`; `compareOp` is a sort by `PcodeOp::order()`.
+  `FlowBlock::findCondition` is `BlockArena::find_condition`, whose `Some((block, out_slot))` is the C++ return plus `dir2unsigned`.
+* `RuleExpandLoad` reads `getTypeReadFacing`/`getTypeDefFacing` through `Funcdata::op_context` (`type_read_facing`, `UnionContext::def_facing`),
+  `updateType` through `HighBank::set_varnode_type` (`Funcdata::highs`) so the high variable is told.
+* `RuleSegment` calls `SegmentOp::execute(.., arch.inject_library(), arch.executable_env())` and `contiguous_test` /
+  `find_contiguous_whole` of D5; a space without a segment op is `CoreError::low("Segment operand missing definition")`.
+* `TypeOp::isFloatingPointOp()` (used by `RuleIgnoreNan`) is `is_float_op(OpCode)`: the 18 `FLOAT_*` op-codes, which are exactly the ones
+  `TypeOp` flags `floatingpoint_op`; the architecture does not own the `TypeOpTable` yet.
+* `OpCode` arithmetic (`(OpCode)(lessform+1)` of `RuleThreeWayCompare`) is the explicit pairs LESS/LESSEQUAL, SLESS/SLESSEQUAL, FLOAT_LESS/FLOAT_LESSEQUAL.
+
+### Architecture additions (additive, `core/arch/architecture.rs`)
+`Architecture::funcptr_align()` (decoded from `<funcptr align=..>` of the compiler specification as `decodeFuncPtrAlign` does: the
+index of the lowest set bit, 0 for no alignment) and `Architecture::nan_ignore_all()` / `set_nan_ignore_all` (default false; the
+`nanignore` option of `options.cc` will set it). `RuleFuncPtrEncoding` and `RuleIgnoreNan` read them.
+
+### Quirks kept
+* `RuleSignForm2` returns 0 although it has called `opSetInput` (the C++ ends `data.opSetInput(op,a,0); return 0;`): the change is
+  made, not counted. Reproduced.
+* `RuleThreeWayCompare::testCompareEquivalence`: in the `b1 != b2` block the `else return -1` binds to the offset test, so two
+  constants of equal value, or any pair when the comparisons are not both LESS, give -1. Reproduced literally.
+* `RuleFloatCast` lists `FLOAT_FLOAT2FLOAT`/`FLOAT_TRUNC` as its op-codes yet tests the producing op for `FLOAT_INT2FLOAT`; as in C++.
+* `RuleIgnoreNan` walks descendants while editing (the C++ advances the iterator first); the descendant lists are copied up
+  front, which is equivalent because each call edits only the op it is handed.
+* **Deviation**: `RulePiecePathology::isPathology` in C++ leaves its inner `while` with `break` from the `switch` for a `CALL` or
+  `CALLIND` whose output is still active (and for one with no call specification); `op` is not cleared, so the loop spins forever.
+  Here a `CALL` ends the backward walk, as every other case of that `switch` does.
+* C++ shifts by data-dependent counts (UB when >= 64) give 0 (`shl`/`shr` of batch b).
+
+### What is checked
+86 tests in `core/rules/batch_d/tests*`: for each of the 27 rules at least one positive test (the rewrite is checked on the
+resulting ops, op-codes, constant values and sizes) and one negative one (`no_change`: the rule returns 0 and the op is untouched),
+`verify_integrity` after every application. Multi-block rules (`RuleConditionalMove`, `RuleSignMod2nOpt2`'s `MULTIEQUAL` form,
+`RuleInt2FloatCollapse`, the `CBRANCH` form of `RuleIgnoreNan`) are built on blocks linked with `BlockArena::add_edge`;
+`RuleSegment` and `RuleFuncPtrEncoding` run on toy machines whose specifications carry a 16:16 `<segmentop>` (with a
+script that the library evaluates) and `<funcptr align=..>` (which also tests the new decoding). Registry tests: the 27 classes
+leave `unregistered_classes`, a second registration is refused, the universal action builds with each rule once under the group
+of the spec. Not covered: the `INDIRECT` form of `RulePiecePathology` (needs an `INDIRECT` creation op and a locked call output).
+The whole `-p ghidra-rs --lib` suite passes (37797 tests).
+## D20: transforms and sub-variable flow (`core/transform.rs`, `core/subflow/`)
+
+C++ sources: `transform.hh/.cc` (the part beyond `LanedRegister`, which L1 ported) and `subflow.cc/.hh` without the
+`Rule*` classes. Files: `core/transform.rs` (`TransformVar`, `TransformOp`, `LaneDescription`, `TransformManager`),
+`core/subflow/mod.rs`, `subvariable.rs` (`SubvariableFlow`), `split_flow.rs` (`SplitFlow`), `subfloat.rs`
+(`SubfloatFlow`), `lane_divide.rs` (`LaneDivide`), `split_datatype.rs` (`SplitDatatype`), `tests/`.
+The twelve `Rule*` classes of `subflow.cc` (`RuleSubvarAnd/Subpiece/CompZero/Shift/Zext/Sext`, `RuleSplitFlow`,
+`RuleSplitCopy/Load/Store`, `RuleDumptyHumpLate`, `RuleSubfloatConvert`) are rule batch d's; they are thin and call the
+API listed under "What the rules call".
+
+### The C++ pointer graph -> index arenas inside the manager
+`TransformManager` owns `vars: Vec<TransformVar>` and `ops: Vec<TransformOp>`. A placeholder is named by `TvId(u32)` /
+`TopId(u32)` (plain `Copy` indexes; they are never freed, a transform lives for one trace + apply). C++ allocates a
+*lane array* (`new TransformVar[n]`) per split Varnode and hands out `TransformVar *` to its first lane, using `rvn + i`
+for lane `i`; here the lanes of one split are **contiguous in the arena** and `TvId::lane(i)` is that `rvn + i`
+(`split_terminator` still marks the last lane, which is what `createVarnodes` walks). `pieceMap` is a
+`BTreeMap<create index, TvId>` (the same order of iteration as `map<int4,...>`); `newVarnodes` is `Vec<TvId>` of the
+non-mapped placeholders in creation order. `TransformOp::follow` is a `TopId`.
+
+### `TransformManager` is a struct, not a base class
+Three flows (`SplitFlow`, `SubfloatFlow`, `LaneDivide`) derive from it and one virtual (`preserveAddress`) is overridden
+by one of them. C++ inheritance for reuse -> composition: each flow *has a* `TransformManager` (public `tm` field so the
+rules can call `tm.apply`) and the flows delegate `apply`. The virtual is a field, `AddressPolicy::{Default, InputOnly}`
+(`SubfloatFlow` is `InputOnly`: "only input varnodes keep their address"). The manager holds no `Funcdata *fd`: builders
+that read varnodes take `&Funcdata` (+ `&FuncEnv` for the address space of a varnode), `apply` takes
+`(&mut Funcdata, &mut FuncEnvMut)`. A trace never mutates the function; only `apply` (and `SubvariableFlow::do_replacement`)
+does, so a failed `do_trace` leaves the function untouched and there is nothing to roll back.
+
+### Varnode and op marks are local sets
+C++ marks Varnodes (`setMark`) and `PcodeOp`s (`SubfloatFlow::maxPrecision`) to say "already in the transform" and clears
+the marks at the end of `doTrace` (`clearVarnodeMarks`). The varnode/op `mark` bit is a global resource, so the port keeps
+the same information in `HashSet`s owned by the flow (`TransformManager::marks`, `SubvariableFlow::varmap`'s key set,
+`SubfloatFlow::op_marks`); `clear_varnode_marks` empties the set. A trace that errors out therefore cannot leak a mark.
+`createVarnodes`' input-duplicate detection uses a local set as well. Nothing outside a flow ever saw those marks.
+
+### `SubvariableFlow`: `ReplaceVarnode`/`ReplaceOp`/`PatchRecord` -> arenas, `PatchType` enum
+`rvs: Vec<ReplaceVarnode>` and `rops: Vec<ReplaceOp>` (plain `usize` indexes, private to the flow),
+`patches: VecDeque<PatchRecord>` (`addPush` pushes to the front). `varmap: HashMap<VarnodeId, usize>` replaces both the
+`map<Varnode*,ReplaceVarnode>` and the varnode marks (`isMark()` is `varmap.contains_key`); the C++ map iterated in pointer
+order only to clear the marks, so no order is needed. `newvarlist` is the part of `rvs` that has no varmap key. `PatchRecord::type` is the enum `PatchType`.
+Where C++ dereferences a null `ReplaceVarnode *` in `doReplacement` (an input slot or output the trace never filled) the
+port returns a `CoreError`; nothing in the trace can leave one, so this is only a guard.
+
+### Rule-visible API (the only things the batch-d rules need)
+* `SubvariableFlow::new(&Funcdata, &FuncEnv, root, mask, aggressive, sext, big) -> SubvariableFlow`, `do_trace(&mut self,
+  &Funcdata, &FuncEnv) -> CoreResult<bool>`, `do_replacement(&mut self, &mut Funcdata, &mut FuncEnvMut) -> CoreResult<()>`.
+* `SplitFlow::new(&Funcdata, &FuncEnv, root, low_size)`, `do_trace`, `apply`.
+* `SubfloatFlow::new(&Funcdata, &FuncEnv, root, precision)`, `do_trace`, `apply`.
+* `LaneDivide::new(&Funcdata, &FuncEnv, root, &LaneDescription, allow_downcast)`, `do_trace`, `apply`.
+* `SplitDatatype::new(split_structures, split_arrays)` + `split_copy/split_load/split_store/value_datatype` over
+  `(&mut Funcdata, &mut FuncEnvMut)`. `Architecture` has no `split_datatype_config` yet, so the two option bits are
+  constructor parameters. `Merge` (D16) is not ported: `buildOutConcats`' `data.getMerge().registerProtoPartialRoot(rootVn)`
+  is *returned* instead (`SplitDatatype::take_proto_partial_roots`), and the rule must hand each id to `Merge` once D16 has
+  it. `RuleSplitCopy/Load/Store` call that after a successful split.
+
+### Quirks and decisions
+* **Traces take `(&Funcdata, &FuncEnv)`, edits take `(&mut Funcdata, &mut FuncEnvMut)`.** Every `do_trace` is read only; a
+  `false` result leaves the function exactly as it was (the tests compare the op list and varnode count), so there is no
+  rollback to write. `Cx` (private to `core/subflow/mod.rs`) bundles the read-only pair for the trace code.
+* `TransformVar::createReplacement` for `piece` renormalizes the address through `Address::renormalize`, which needs
+  `&mut AddrSpaceManager`; that is why `apply` takes `FuncEnvMut`.
+* `LaneDescription` indexes read 0 outside the description (C++ reads out of bounds); `new_split` of a zero-lane subset is an
+  error (C++ writes `res[-1]`).
+* `TransformOp::createReplacement` for a preexisting op that has to grow inserts the empty slots with `PcodeOp::insert_input`
+  at `numInput-1` (0 for an op with no inputs, where C++ underflows). No current flow grows an op.
+* `createOps` loops until every `follow` op is inserted; C++ would spin forever on a cycle of `follow`s, the port reports
+  an error when a pass inserts nothing.
+* `SubvariableFlow::traceForward` for `INT_MULT`: `leastsigbit_set(nzmask)` is -1 for an all-zero mask, and C++ then shifts
+  by a negative count; the port gives up on the trace (a multiply by a known zero never reaches here after simplification).
+* `SubvariableFlow::do_replacement` makes the copy of an old constant for every use (`getReplaceVarnode` does not cache
+  constants), as C++.
+* `SplitDatatype::generateConstants` shifts `hi` by `sa - losize` **bytes** (not bits) when `sa >= losize`; that looks like a
+  C++ slip (the `lo` branch multiplies by 8) and is reproduced as is.
+* `SplitDatatype`'s `isArithmeticOp` test is `is_arithmetic_op(OpCode)`: `Architecture` owns no `TypeOpTable` (it builds one on
+  request), so the flag set of the C++ `TypeOp` constructors is spelled out and a test compares it with the real table.
+* `RootPointer::find`/`SplitDatatype::splitLoad` etc. use `FuncOpContext` (`Funcdata::op_context`) for `getTypeReadFacing`
+  and the union-resolution cache (`ResolveCache`, DY), so they need `&mut FuncEnvMut` even to read.
+
+### What the rules call (batch d)
+```
+SubvariableFlow::new(fd, env, root, mask, aggressive, sext, big) -> CoreResult<SubvariableFlow>   // RuleSubvar*
+  .do_trace(fd, env) -> CoreResult<bool>      .do_replacement(fd, env) -> CoreResult<()>
+SplitFlow::new(fd, env, root, low_size)   // RuleSplitFlow           .do_trace(..) .apply(fd, env)
+SubfloatFlow::new(fd, env, root, precision) // RuleSubfloatConvert    .do_trace(..) .apply(fd, env)
+LaneDivide::new(fd, env, root, &LaneDescription, allow_downcast)     .do_trace(..) .apply(fd, env)
+SplitDatatype::new(split_structures, split_arrays)                    // RuleSplitCopy/Load/Store
+  .split_copy(fd, env, op, in_type, out_type) .split_load(fd, env, op, in_type) .split_store(fd, env, op, out_type)
+  SplitDatatype::get_value_datatype(fd, env, op, size) -> CoreResult<Option<TypeId>>
+  .take_proto_partial_roots() -> Vec<VarnodeId>   // hand each to `Merge::registerProtoPartialRoot` (D16)
+```
+`do_trace` borrows `(&Funcdata, &FuncEnv)`: from a rule that holds `(data: &mut Funcdata, env: &mut FuncEnvMut)` pass `data, &env.view()`.
+The rules' own early-outs (`getConsume`, `getNZMask` tests, `RuleSubvarSext::reset` reading `aggressive_ext_trim`) stay in the
+rules. `ActionLaneDivide` (which owns the laned-register records of the function and builds the `LaneDescription` from
+`LanedRegister`) is not part of `subflow.cc`; `LaneDivide::new` takes the description it makes.
+
+### Not ported
+* The twelve `Rule*` classes of `subflow.cc` (listed at the top): rule batch d.
+* `Merge::registerProtoPartialRoot` (see above): D16.
+* `Funcdata::LanedRegister`/`transform::LanedRegister` are two types (D13 wrote its own before L1): `funcdata::LanedRegister` is
+  still what `Funcdata::set_laned_registers` takes. They are structurally the same; unifying them is a rename for whoever
+  owns `ActionLaneDivide`.
+
+### What is checked
+33 tests in `core/subflow/tests/`; the whole `-p ghidra-rs --lib` suite passes (37744 tests). They are hand-built functions on the toy machine; `verify_integrity` after every edit, and a failed trace is
+compared against a snapshot of the op list and the varnode count): `LaneDescription` (uniform/two-lane/subset/boundary/
+restriction/extension), `TransformManager` (a split of an input and of a `COPY`, a `follow`-ordered new op, a preexisting op that
+grows, pieces/constants/getters/guards, the error for an incomplete placeholder), `SubvariableFlow` (masked byte through
+`INT_AND`/`SUBPIECE`, a shifted logical value, `MULTIEQUAL`+`COPY`+`INT_OR`, sign-extended flow, a `ZEXT` root, a `RETURN` pull,
+a single-bit test, refusal of an unsupported use, degenerate requests), `SplitFlow` (`PIECE`/`COPY`/`SUBPIECE`, shifts, `INDIRECT`, refusals), `SubfloatFlow` (widen-add-narrow in
+single precision with the constant converted, compare, refusals), `LaneDivide` (a vector `XOR`, `LOAD`/`INT_NEGATE`/`STORE` with
+lane pointers, `PIECE`/`ZEXT`, `SUBPIECE` terminators, refusal) and `SplitDatatype` (structure `COPY`, constant `COPY`, structure
+`LOAD`, `getValueDatatype`, the arithmetic-op flag against the real table).
