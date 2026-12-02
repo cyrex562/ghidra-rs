@@ -23,6 +23,7 @@ mod ids;
 mod inject_expand;
 mod load_image_program;
 mod model_spaces;
+mod options;
 mod program;
 mod program_db;
 mod symbol_query;
@@ -32,6 +33,7 @@ pub use architecture::{Architecture, UniqueLayout, SPLIT_ARRAY, SPLIT_POINTER, S
 pub use ids::ATTRIB_VECTOR_LANE_SIZES;
 pub use context_ghidra::ContextGhidra;
 pub use load_image_program::ProgramLoadImage;
+pub use options::{on_or_off, OptionDatabase};
 pub use program::{DecompilerProgram, InstrPcode, InstrPcodeError};
 pub use symbol_query::{DataTypeRef, Hole, MappedSymbol, NamespaceNode, ProgramFunction, SymbolBody, SymbolQuery};
 pub use program_db::{encode_translator, ProgramDbDecompilerProgram};
@@ -41,6 +43,8 @@ pub use xml_program::XmlTestProgram;
 mod comment_tests;
 #[cfg(test)]
 mod inject_tests;
+#[cfg(test)]
+mod option_tests;
 #[cfg(test)]
 mod spec_tests;
 #[cfg(test)]

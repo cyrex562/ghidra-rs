@@ -3358,3 +3358,66 @@ less and constant-less forms), `flow_forms.rs` (phi/indirect/copy-force), `rules
   universal action (`action/universal.rs`, already as C++'s `ActionDatabase::universalAction`): `RuleDoubleLoad` ->
   group `doubleload`, `RuleDoubleStore`/`RuleDoubleIn`/`RuleDoubleOut` -> `doubleprecis`, all in the `oppool1` of `actmainloop`
   (`coreaction.cc` 5791-5794). It is called from `register_everything` next to `register_batch_*`.
+
+## X1: all-architecture sweep, `ActionParamDouble`, architecture options (`core/actions/tests.rs`, `core/actions/param_recovery.rs`, `core/arch/options.rs`)
+
+### All-architecture datatest sweep
+`the_decompile_root_runs_over_every_architecture_of_the_data_tests` (`actions/tests.rs`) runs the `decompile` root over every
+function of every `datatests/*.xml` whose language the Ghidra 12.2 distribution provides, with the checks of the x86-64 test:
+SSA consistency, `verify_high_covers`, a non-empty structured block tree. Per architecture (functions completed / run):
+
+| architecture | completed |
+|---|---|
+| `x86:LE:64:default:gcc` | 139/139 |
+| `x86:LE:64:default:windows` | 11/11 |
+| `MIPS:BE:32` | 11/11 |
+| `ARM:LE:32:v8` | 5/5 |
+| `AARCH64:LE:64:v8A` | 4/4 |
+| `MIPS:LE:32` | 4/4 |
+| `PowerPC:BE:32` | 2/2 |
+| `x86:LE:32:default:gcc`, `...:windows` | 1/1 each |
+| `68000:BE:32:MC68020`, `8051:BE:16` | 1/1 each |
+
+All 180 functions complete and every one collapses to a single structured block; no porting bug turned up, so no core fix was needed. Two data-test files are not run, and the test
+asserts exactly this list (`SWEEP_UNAVAILABLE_ARCHS`): `skipnext2.xml` (language `Toy:BE:32:builder.align2:default`, a language of the
+C++ test suite that the distribution does not provide) and `retstruct.xml` (`x86:LE:32:default:win`; the distribution's compiler spec id
+is `windows`). `SWEEP_EXPECTED_FAILURES` is empty; a new failure or a fix changes the assertion.
+
+The double-precision rules (S1) are counted per file through `Rule::num_apply`. `RuleDoubleIn` applies in `doublemove.xml` (MIPS:BE:32),
+`divopt.xml`, `mixfloatint.xml` (once each) and `modulo.xml` (twice); the test asserts the first, third and `modulo.xml`.
+`RuleDoubleOut`, `RuleDoubleLoad` and `RuleDoubleStore` never fire on the data tests, and none of the double rules fires in
+`concat.xml`, `concatsplit.xml`, `longdouble.xml` or `piecestruct.xml`; those four complete without them (their
+structure comes from other rules; not investigated further).
+
+### `ActionParamDouble`, the unlocked-input branch
+Ported as `join_double_inputs` (`param_recovery.rs`): for a call whose input is neither active nor locked, while double precision
+recovery is on, adjacent input slots `j`, `j+1` are tested with `SplitVarnode::in_hand_hi` / `in_hand_lo`; if the other half is the
+neighbouring slot, `FuncCallSpecs::check_input_join` (already in `fspec/call_specs.rs`) decides, and then `op_set_input(whole)`,
+`op_remove_input(j+1)`, `do_input_join`. `max` is re-read after a join, as in C++. The C++ branch is an `else if` of the active
+branch, so the Rust `continue` for a non-active call moved after it. Tests (`d18b.rs`): two four-byte stack trials that are the halves
+of one eight-byte value are joined into one eight-byte input; nothing happens with the option off or when the trials are not adjacent.
+
+### Architecture options as fields
+Fields of `Architecture` with the `resetDefaultsInternal` defaults, read where C++ reads `glb->field`: `trim_recurse_max` (5; `check_input_trial_use`,
+`ActionReturnRecovery`), `max_implied_ref` (2; `ActionMarkExplicit`, `ActionBlockStructure`), `max_term_duplication` (2; `ActionMarkExplicit`),
+`max_instructions` (100000; `standard_database` copies it into the `FlowOptions` it hands to flow), `infer_pointers` (true; `ActionConstantPtr`),
+`analyze_for_loops` (true; the three structure actions), `nan_ignore_compare` (true; new), `alias_block_level` (2; `ActionRestructureVarnode`),
+beside the existing `readonly_propagate`, `nan_ignore_all`, `split_datatype_config` and `max_jumptable_size`. The constants that stood in for
+them (`actions/options.rs`, `TRIM_RECURSE_MAX`, `ALIAS_BLOCK_LEVEL`, `INFER_POINTERS`) are gone; `actions/options.rs` remains as an empty
+documented module because files are not deleted.
+
+`options.cc` is ported as `arch/options.rs`: `OptionDatabase::set` / `decode_one` / `decode` (an `<optionslist>`), one `match` arm per command rather
+than a class per command (a closed table dispatched only by name). Ported commands: `readonly`, `inferconstptr`, `analyzeforloops`,
+`jumptablemax`, `aliasblock`, `maxinstruction`, `splitdatatype`, `nanignore`, with C++'s `onOrOff`, C stream integer parsing (`0x`, leading-`0` octal)
+and messages. `splitdatatype` and `nanignore` also toggle the `splitcopy`/`splitpointer` groups and the `ignorenan` rule of the current root when an
+`ActionDatabase` is passed (C++ reaches it through `glb->allacts`); for that `ActionDatabase::toggle_action_allow_missing` was added, the lenient
+counterpart of `toggle_action`, because the strict one fails while any rule class is unported. Not ported (need the printer, prototype models by name,
+the function database or the language): `extrapop`, `defaultprototype`, `inline`, `noreturn`, `protoeval`, `warning`, the printing and comment options,
+`currentaction`/`setaction`/`togglerule`, `allowcontextset`, the error/ignore flow flags (`ignoreunimplemented`, `errorunimplemented`, `errorreinterpreted`,
+`errortoomanyinstructions`, `baddatacount`), `jumpload`, `setlanguage`, `namespacestrategy`: naming one is an "Unknown option" error.
+`ELEM_*` ids are the crate's local numbering; the options list is matched on those. Tests: `arch/option_tests.rs` (defaults, every command, decoding,
+the action toggles), `constant_ptr_infers_pointers_from_comparisons_only_when_the_architecture_option_is_on`, and the `max_jumptable_size` tests of d24.
+
+### Shared-file edits
+`action/database.rs` (new `toggle_action_allow_missing`), `actions/driver.rs` (`standard_database` takes `max_instructions` from the architecture),
+`funcdata/call_params.rs` and `funcdata/mod.rs` (`TRIM_RECURSE_MAX` removed), `actions/{blocks,mark,misc,restrict,param_recovery}.rs` (options read from `env.arch`).

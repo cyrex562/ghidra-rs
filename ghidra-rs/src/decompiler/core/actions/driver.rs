@@ -43,6 +43,8 @@ pub fn standard_database(
     opts: FlowOptions,
 ) -> Result<ActionDatabase, ActionDbError> {
     let mut db = ActionDatabase::new();
+    // `FlowInfo` reads `glb->max_instructions`: the architecture's limit is the one that applies
+    let opts = FlowOptions { max_instructions: arch.max_instructions(), ..opts };
     register_everything(&mut db, funcs, opts, true)?;
     db.universal_action(ArchFacts::from_architecture(arch));
     db.build_default_groups();

@@ -841,6 +841,85 @@ fn the_param_double_action_splits_a_stack_parameter_that_is_a_concatenation() {
     }
 }
 
+/// A call whose two four-byte inputs are the pieces of one eight-byte value (marked as double precision
+/// pieces), with double precision recovery on.
+fn call_with_split_inputs(f: &mut Fx<'_>, hi_first: bool) -> (OpId, CallSpecId, VarnodeId, VarnodeId) {
+    let b0 = f.block(0x1000);
+    start(f, b0);
+    let at = f.code(0x1000);
+    let src = f.fd.new_op(1, at);
+    f.fd.op_set_opcode(src, OpCode::CpuiCopy);
+    let whole = f.fd.new_unique_out(&mut f.w.env(), 8, src).unwrap();
+    let c = f.constant(8, 0x1122_3344_5566_7788);
+    f.fd.op_set_input(&mut f.w.env(), src, c, 0).unwrap();
+    f.fd.op_insert_end(src, b0).unwrap();
+    let piece = |f: &mut Fx<'_>, pc: u64, shift: u64| {
+        let at = f.code(pc);
+        let sub = f.fd.new_op(2, at);
+        f.fd.op_set_opcode(sub, OpCode::CpuiSubpiece);
+        let out = f.fd.new_unique_out(&mut f.w.env(), 4, sub).unwrap();
+        f.fd.op_set_input(&mut f.w.env(), sub, whole, 0).unwrap();
+        let k = f.constant(4, shift);
+        f.fd.op_set_input(&mut f.w.env(), sub, k, 1).unwrap();
+        f.fd.op_insert_end(sub, b0).unwrap();
+        out
+    };
+    let lo = piece(f, 0x1004, 0);
+    let hi = piece(f, 0x1008, 4);
+    f.fd.graph.ir.vbank[lo].set_precis_lo();
+    f.fd.graph.ir.vbank[hi].set_precis_hi();
+    let (call, fc) = model_call(f, b0, 0x100c, 0x7000);
+    f.fd.set_double_precis_recovery(true);
+    let (first, second) = if hi_first { (hi, lo) } else { (lo, hi) };
+    f.fd.op_insert_input(&mut f.w.env(), call, first, 1).unwrap();
+    f.fd.op_insert_input(&mut f.w.env(), call, second, 2).unwrap();
+    (call, fc, whole, hi)
+}
+
+fn register_two_stack_trials(f: &mut Fx<'_>, fc: CallSpecId, first: u64, second: u64) {
+    let spaces = f.w.arch.spaces();
+    let spec = f.fd.call_spec_mut(fc).unwrap();
+    spec.active_input_mut().register_trial(spaces, a(STACK, first), 4);
+    spec.active_input_mut().register_trial(spaces, a(STACK, second), 4);
+}
+
+#[test]
+fn the_param_double_action_joins_the_halves_of_an_unlocked_input() {
+    let toy = toy();
+    let mut f = fx(&toy);
+    let (call, fc, whole, _hi) = call_with_split_inputs(&mut f, true);
+    // two adjacent four-byte stack parameters, the high half at the higher address
+    register_two_stack_trials(&mut f, fc, 4, 0);
+    assert_eq!(obank(&f)[call].num_input(), 3);
+    let n = apply(&mut ActionParamDouble, &mut f);
+    assert_eq!(n, 1, "one join");
+    assert_eq!(obank(&f)[call].num_input(), 2, "the two halves are one input");
+    assert_eq!(input_of(&f, call, 1), whole);
+    let spec = f.fd.call_spec(fc).unwrap();
+    assert_eq!(spec.active_input().num_trials(), 1);
+    assert_eq!(spec.active_input().trial(0).size(), 8);
+    // nothing left to join
+    assert_eq!(apply(&mut ActionParamDouble, &mut f), 0);
+}
+
+#[test]
+fn the_param_double_action_leaves_the_halves_alone_when_the_option_is_off_or_the_model_refuses() {
+    let toy = toy();
+    // double precision recovery off
+    let mut f = fx(&toy);
+    let (call, fc, ..) = call_with_split_inputs(&mut f, true);
+    f.fd.set_double_precis_recovery(false);
+    register_two_stack_trials(&mut f, fc, 4, 0);
+    assert_eq!(apply(&mut ActionParamDouble, &mut f), 0);
+    assert_eq!(obank(&f)[call].num_input(), 3);
+    // trials that are not adjacent: the model refuses
+    let mut g = fx(&toy);
+    let (call, fc, ..) = call_with_split_inputs(&mut g, true);
+    register_two_stack_trials(&mut g, fc, 16, 0);
+    assert_eq!(apply(&mut ActionParamDouble, &mut g), 0);
+    assert_eq!(obank(&g)[call].num_input(), 3);
+}
+
 #[test]
 fn the_prototype_warnings_action_reports_what_went_wrong() {
     let toy = toy();

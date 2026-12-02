@@ -358,10 +358,6 @@ pub struct ActionConstantPtr {
     pub(super) localcount: i32,
 }
 
-/// `Architecture::infer_pointers` (option `inferconstptr`); the Rust `Architecture` has no such
-/// option, so the C++ default holds.
-const INFER_POINTERS: bool = true;
-
 /// The metatype of `Varnode::getTypeReadFacing(op)`.
 fn meta_read(d: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>, v: VarnodeId, op: OpId) -> CoreResult<Metatype> {
     let ty = d.graph.ir.vbank[v].ty();
@@ -483,7 +479,7 @@ impl ActionConstantPtr {
                 return Ok(meta == Metatype::Ptr || meta == Metatype::Unknown);
             }
         }
-        Ok(INFER_POINTERS)
+        Ok(env.arch.infer_pointers())
     }
 
     /// Determine if the given constant might be a pointer (`isPointer`). If it is, return the
@@ -541,7 +537,7 @@ impl ActionConstantPtr {
                             }
                         }
                         None => {
-                            if !INFER_POINTERS {
+                            if !env.arch.infer_pointers() {
                                 return Ok(None);
                             }
                         }
@@ -558,7 +554,7 @@ impl ActionConstantPtr {
                 | OpCode::CpuiIntNotequal
                 | OpCode::CpuiIntLess
                 | OpCode::CpuiIntLessequal => {
-                    if !INFER_POINTERS {
+                    if !env.arch.infer_pointers() {
                         return Ok(None);
                     }
                 }
@@ -572,7 +568,7 @@ impl ActionConstantPtr {
                         }
                         // FIXME: need to fully explore additive tree (as in the C++)
                         needexacthit = false;
-                    } else if !INFER_POINTERS {
+                    } else if !env.arch.infer_pointers() {
                         return Ok(None);
                     }
                 }
