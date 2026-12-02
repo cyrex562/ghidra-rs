@@ -2760,3 +2760,108 @@ registered anywhere: `RuleEarlyRemoval`, `RuleSelectCse`, `RuleIndirectCollapse`
 complete each, graph integrity and "no free read of a heritaged space" hold afterwards.
 `ghidra-ui-model/tests/decompiler_run.rs` runs both roots over the functions of the x86-64 ELF `funcs-O0` and prints
 the p-code of one function.
+## DM: merging varnodes into high-level variables (`core/merge/`, `core/funcdata/merge.rs`)
+
+C++ source: `merge.hh` / `merge.cc` (`Merge`, `BlockVarnode`, `StackAffectingOps`) and, from `variable.hh` / `variable.cc`, the
+two types only `Merge` uses: `HighEdge` and `HighIntersectTest`. `HighVariable::merge/mergeInternal`, the groups and pieces,
+`PieceNode::gatherPieces` and `Cover` were D11b/D5/D6a. Files: `merge/mod.rs` (the struct, the strategies that only merge:
+`mergeOpcode`, `mergeByDatatype`, `mergeLinear`, `mergeAdjacent`, `mergeMultiEntry`, `mergeAddrTied`, `mergeRangeMust`,
+`merge`, `mergeTest`, `inflateTest`, `markImplied`, `clear`), `predicates.rs` (`mergeTestRequired/Adjacent/Speculative/Basic/Must`),
+`block_varnode.rs`, `intersect.rs` (`StackAffectingOps`, `HighIntersectTest`), `trim.rs` (everything that changes data-flow to
+force a merge: `allocateCopyTrim`, `snipReads`, `eliminateIntersect`, `unifyAddress`, `trimOpOutput/Input`, `mergeOp`,
+`mergeIndirect`, `snipOutputInterference`, `collectInputs`, `mergeMarker`), `copies.rs` (`hideShadows`, `processCopyTrims`,
+`markInternalCopies`, dominant/redundant COPY handling, `groupPartials`, `verifyHighCovers`). Tests are in
+`funcdata/tests/dm.rs`, `flow/tests.rs`, and the unit tests of `intersect.rs` and `block_varnode.rs`.
+
+### `Merge` -> `struct Merge`, owned by `Funcdata`; every method takes `(fd, env)`
+Same arrangement as `Heritage` (D16). `Merge` keeps a `Funcdata &data` in C++; here `Funcdata` owns the `Merge` (field `covermerge`)
+and each method takes `fd: &mut Funcdata` and `env: &mut FuncEnvMut`. The `Funcdata` forwarders (`funcdata/merge.rs`) move the
+state out with `mem::take` for the duration of the call and put it back, also on error, which is what lets the merge code
+borrow the function mutably. Nothing a merge routine calls reads `Funcdata::covermerge`. `Merge::processCopyTrims` and
+`markInternalCopies` reach `data.getMerge().processHighRedundantCopy`, which is `self.` here. Pure queries
+(`mergeTestRequired`, `mergeTestBasic`, ...) are associated functions that take the function and a read-only environment.
+The forwarders are named after the C++ calls the actions make: `merge_opcode`, `merge_by_datatype` (the whole location index,
+the only call `ActionMergeType` makes), `merge_addr_tied`, `merge_marker`, `merge_adjacent`, `merge_multi_entry`,
+`group_partials`, `hide_shadows`, `process_copy_trims`, `mark_internal_copies`, `inflate_test`, `merge_test`,
+`mark_implied`, `clear_merge`, `verify_high_covers`, and `with_merge` for a caller that wants several calls in one go.
+
+### `LowlevelError` throws are `CoreError::low`
+Every failing path ("Cannot force merge of range", "Forced merge caused intersection", "Unable to force merge of op at ...",
+"Non-cover related merge restriction violated, despite trims", "Unable to merge address forced indirect", the
+internal-intersection check of `verifyCover`) is a `CoreResult` error.
+
+### Containers, ids and pointers
+* `vector<HighVariable *>` / `list<HighVariable *>` -> `Vec<HighId>`. `mergeByDatatype`'s `list` that is erased from in the
+  middle is a `Vec` that is rebuilt per type group in the same order (first element, then every later one of the same type).
+  The dedup uses `HighVariable::setMark`, the same here.
+* `map<HighEdge,bool> highedgemap` -> `HashMap<HighId, HashMap<HighId, bool>>`, an adjacency map with both directions stored, as
+  C++ stores both `(a,b)` and `(b,a)`. The ordered `lower_bound(HighEdge(high, 0))..lower_bound(HighEdge(high, ~0))` range scans of
+  `purgeHigh` and `moveIntersectTests` are "the row of `high`"; nothing depends on the order of the scan.
+  `moveIntersectTests` keeps a local set instead of `HighVariable::setMark` on the other ends of the "no intersection"
+  edges: it is called from the callback `HighBank::merge` takes (D11b), where the bank is borrowed.
+* `HighIntersectTest` owns its `StackAffectingOps` (the C++ one holds a reference to the one the `Merge` owns); `Merge::clear` clears both.
+* `StackAffectingOps` is `PcodeOpSet` + `populate` / `affects_test` over a `&Funcdata`: the `CALL`s are `numCalls`/`getCallSpecs(i)->getOp()`,
+  the `STORE`s are the store guards that `isValid(CPUI_STORE)`; `affects_test` of a `STORE` is "no guard, or the guard covers the
+  varnode's address". The set is filled lazily by the first test that needs it, as in C++.
+* `BlockVarnode` is `(index, VarnodeId)`; `findFront` is the same binary search and returns `Option<usize>`. Sorting is a stable sort
+  on the index (`stable_sort`).
+* `copyTrims` -> `Vec<OpId>`; `protoPartial` is not a field of `Merge` but `Funcdata::proto_partial_roots` (D19c: the rules that
+  call `registerProtoPartialRoot` run with the function, not the `Merge`, in hand). `registerProtoPartialRoot(vn)` is
+  `Funcdata::register_proto_partial_root`, `groupPartials` reads the list without draining it (C++ clears it only in `clear`),
+  `Merge::clear` empties it.
+* A varnode read as `getCover()` is `VarnodeBank::cover` in C++ (rebuilt when dirty). The rebuild is a `&mut` step, so each routine
+  that compares several covers first refreshes the members it will read (`refresh_covers`) and then compares through
+  `Varnode::cover_raw`. It is the same set of covers C++ would have rebuilt on access.
+* **The dirty note.** `Varnode::setFlags(coverdirty)` tells the variable (`high->coverDirty()`); the Rust `VarnodeBank` cannot. This
+  matters here and nowhere else: `HighIntersectTest::updateHigh` decides what is stale from the variable's dirty bit. The varnode
+  now keeps a `high_cover_stale` note whenever it dirties its cover while it is in a variable (`Varnode::dirty_cover`, called by
+  every place that set `COVERDIRTY`), and `HighBank::sync_cover_dirty(h, vbank)` turns the notes of the members into
+  `cover_dirty(h)`. `update_cover`, `update_internal_cover`, `update_piece_cover` and `merge_internal` call it first, and so does `update_high`.
+* **`getTypeDefFacing`/`getTypeReadFacing`** go through the `FuncOpContext` (`UnionContext::def_facing/read_facing`), as does every
+  union-field call of `allocateCopyTrim`, `trimOpOutput`, `buildDominantCopy` and `mergeIndirect`
+  (`getUnionField`, `inheritUnionField`, `forceFacingType`).
+
+### Iterating while editing
+C++ walks the alive list, a block's op list or the varnode location index while `mergeMarker`, `eliminateIntersect`... insert ops.
+The port takes a snapshot of the ids first. `mergeMarker` snapshots the alive markers (the `COPY`s it adds are not markers),
+`mergeAddrTied` keeps the positions of `overlapLoc` and snapshots the varnodes of a range before `unifyAddress` snips (snipping
+adds readers and unique-space varnodes only, so the positions stay valid), `mergeOpcode`/`mergeAdjacent` snapshot the ops
+(they only merge). `mergeMultiEntry` walks a snapshot of the symbols of the local scope's multi-entry set.
+
+### Quirks kept
+* `HighBank::merge` of two variables that are both in a group leaves the second variable alive when its piece did not match one of
+  the first group's pieces in offset and size (D11b kept this from `HighVariable::merge`). `Merge::merge` returns `true` anyway, as
+  C++ does, so a caller that reads the second variable again afterwards must tolerate that it still exists.
+* `mergeTestRequired` is not symmetric (the `high_in` and `high_out` roles differ); call sites keep the C++ argument order. Also
+  `mergeOp` calls `mergeTest(high_out, testlist)` and ignores its result.
+* `Cover::intersect(PcodeOpSet)` (D5) keeps the possible upstream skip; `HighIntersectTest::testUntiedCallIntersection` is its only caller.
+* `eliminateIntersect` compares `vn < vn2` as pointers for two inputs ("an arbitrary order"); the arena ids are compared, which is also arbitrary but stable.
+
+### Not ported
+`MERGEMULTI_DEBUG` is a compile switch in C++; `verifyHighCovers` / `HighVariable::verifyCover` are always compiled here
+(`verify_high_covers`) and the tests call them. `markInternalCopies` does not call it (the C++ call is under the switch).
+`HighVariable::markExpression` (also in `variable.cc`) is for the expression-marking actions (D18).
+
+### What is checked
+`core/funcdata/tests/dm.rs` (25 tests, functions built by hand on the toy machine, mostly SSA with unique-space temporaries so the
+covers are known; every test ends with `verify_high_covers`): a diamond `MULTIEQUAL` becomes one variable and no `COPY` is added;
+a loop whose body reads the old value after the new one is written is trimmed by two `COPY`s (at the end of each predecessor)
+and the phi-node, the two copies' outputs are one variable while the original inputs are not; a required-test failure
+(two address-tied variables of different addresses) trims before any cover test; address-tied varnodes merge without copies
+when disjoint and the intersecting read is snipped by one `COPY` placed after the definition when not (also for an input,
+which is copied at the start of the function); an `INDIRECT` of a real call (heritage) merges its input and output, and an
+address-forced one whose output feeds its own call is snipped (`snipOutputInterference`, `mergeIndirect`);
+`mergeOpcode(COPY)` merges copy shadows even if their covers overlap and leaves variables that fail the required test;
+`mergeByDatatype` chains disjoint covers and keeps a long-lived one apart; `mergeAdjacent` merges input and output of one op unless the
+input lives on, and never with an input/address-tied variable; `inflateTest` with a member of the variable inside the cover;
+`mergeTest` accumulating a list; the dominant `COPY` replacing the two trims of `phi(a, a)`; internal and redundant `COPY`s
+marked non-printing; `hideShadows` chaining a `COPY` through its shadow; a registered `PIECE` tree becoming a
+`VariableGroup` (offsets, `mergeTestRequired` refusing two pieces of one group) and one that was merged away being thrown out;
+`markImplied`; `clear`; `verifyHighCovers` failing on a forced intersection that is not a shadow. `core/merge/intersect.rs` and
+`block_varnode.rs` have unit tests of the intersection cache (`moveIntersectTests`, purge, both directions) and of `findFront`.
+`flow::tests::merging_the_x86_64_functions_of_the_data_tests` runs flow, heritage and the merge actions in the order of the `merge`
+group of the universal action (`mergeAddrTied`, `groupPartials`, `mergeMarker`, `mergeMultiEntry`, `mergeOpcode(COPY)`,
+`processCopyTrims`, `mergeAdjacent`, `mergeByDatatype`, `markInternalCopies`) on all 150 x86-64 data-test functions (7165
+marker ops) and checks `verify_high_covers`, the integrity of the graph, and that every marker op's inputs and output are one
+variable. Not exercised there: trimming (the raw heritage output of these functions never needs a `COPY`; 0 were added) and
+`hideShadows`; the hand-built tests cover both.

@@ -666,9 +666,29 @@ impl HighBank {
 
     // ---- cover ---------------------------------------------------------------------------
 
+    /// Collect the notes members left that their cover changed since the variable's was
+    /// computed, and mark the cover dirty if there are any. C++ does this at the moment a member's
+    /// `Varnode::setFlags(coverdirty)` runs (`high->coverDirty()`); here the varnode only keeps a
+    /// note (see [`Varnode`](super::varnode::Varnode)), and every method that reads the dirty bit
+    /// calls this first.
+    pub fn sync_cover_dirty(&mut self, h: HighId, vbank: &mut VarnodeBank) {
+        // C++ marks the extended covers of the whole group when one variable's cover changes, so
+        // the notes of every variable of the group count
+        for x in self.group_highs(h) {
+            let mut stale = false;
+            for &vn in &self.highs[x].inst {
+                stale |= vbank[vn].take_high_cover_stale();
+            }
+            if stale {
+                self.cover_dirty(x);
+            }
+        }
+    }
+
     /// (Re)derive the internal cover, the union of the members' covers, if it is dirty
     /// (`updateInternalCover`).
     pub fn update_internal_cover(&mut self, h: HighId, vbank: &mut VarnodeBank, ctx: &impl CoverContext) {
+        self.sync_cover_dirty(h, vbank);
         if self.highs[h].highflags & hf::COVERDIRTY == 0 {
             return;
         }
@@ -690,6 +710,7 @@ impl HighBank {
     /// cover that takes the intersecting variables into account (`updateCover`). Only the merge
     /// code knows when to call this.
     pub fn update_cover(&mut self, h: HighId, vbank: &mut VarnodeBank, ctx: &impl CoverContext) {
+        self.sync_cover_dirty(h, vbank);
         match self.highs[h].piece {
             None => self.update_internal_cover(h, vbank, ctx),
             Some(p) => {
@@ -706,6 +727,19 @@ impl HighBank {
         match v.piece {
             None => &v.internal_cover,
             Some(p) => &self.pieces[p].cover,
+        }
+    }
+
+    /// The internal cover, as last computed, whatever the group says (`internalCover`).
+    pub fn internal_cover(&self, h: HighId) -> &Cover {
+        &self.highs[h].internal_cover
+    }
+
+    /// The pieces of the variable's group, if it is in one (the variables that overlap it).
+    pub fn group_highs(&self, h: HighId) -> Vec<HighId> {
+        match self.highs[h].piece {
+            None => vec![h],
+            Some(p) => self.groups[self.pieces[p].group].pieces.iter().map(|&q| self.pieces[q].high).collect(),
         }
     }
 
@@ -1024,6 +1058,8 @@ impl HighBank {
         ctx: &impl OpView,
         speculative: bool,
     ) -> CoreResult<()> {
+        self.sync_cover_dirty(h, vbank);
+        self.sync_cover_dirty(tv2, vbank);
         self.highs[h].highflags |= hf::FLAGSDIRTY | hf::NAMEREPDIRTY | hf::TYPEDIRTY;
         let (sym2, off2, clean2) = {
             let t = &self.highs[tv2];
@@ -1290,6 +1326,7 @@ impl HighBank {
     /// piece).
     pub fn update_piece_cover(&mut self, p: PieceId, vbank: &mut VarnodeBank, ctx: &impl CoverContext) {
         let h = self.pieces[p].high;
+        self.sync_cover_dirty(h, vbank);
         if self.highs[h].highflags & (hf::COVERDIRTY | hf::EXTENDCOVERDIRTY) == 0 {
             return;
         }

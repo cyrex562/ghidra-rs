@@ -901,3 +901,88 @@ fn heritage_over_the_x86_64_functions_of_the_data_tests() {
     assert!(functions > 30, "only {functions} x86-64 functions found");
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }
+
+// ------------------------------------------------------------------------------------------
+// Merging over the data tests (DM)
+// ------------------------------------------------------------------------------------------
+
+/// Run flow, heritage and the merge actions in the order of the `merge` group of the universal
+/// action (required merges, `COPY`s, the trim clean-up, speculative merges, internal copies) and
+/// check that every variable has no cover intersection that is not a copy shadow, and that the
+/// inputs and output of every `MULTIEQUAL` and `INDIRECT` share a variable. Returns the number of
+/// marker ops and the number of `COPY`s the trimming added.
+fn merge_and_check(fd: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> Result<(usize, usize), String> {
+    fd.remove_unreachable_blocks(env, false, true).map_err(describe)?;
+    fd.build_heritage_info_list(&env.view());
+    for _ in 0..2 {
+        fd.op_heritage(env).map_err(describe)?;
+    }
+    fd.set_high_level(&env.view()).map_err(describe)?;
+    let ops = env.arch.build_type_ops(env.types);
+    fd.merge_addr_tied(env).map_err(|e| format!("mergeAddrTied: {}", describe(e)))?;
+    fd.group_partials(&env.view()).map_err(describe)?;
+    fd.merge_marker(env).map_err(|e| format!("mergeMarker: {}", describe(e)))?;
+    let trims = fd.merge_state().copy_trims().len();
+    fd.merge_multi_entry(env).map_err(describe)?;
+    fd.merge_opcode(&env.view(), OpCode::CpuiCopy).map_err(describe)?;
+    fd.process_copy_trims(env).map_err(|e| format!("processCopyTrims: {}", describe(e)))?;
+    fd.merge_adjacent(env, &ops).map_err(describe)?;
+    fd.merge_by_datatype(&env.view()).map_err(describe)?;
+    fd.mark_internal_copies(&env.view()).map_err(|e| format!("markInternalCopies: {}", describe(e)))?;
+    fd.verify_high_covers().map_err(|e| format!("verifyHighCovers: {}", describe(e)))?;
+    fd.graph.ir.verify_integrity().map_err(describe)?;
+    let (obank, vbank) = (&fd.graph.ir.obank, &fd.graph.ir.vbank);
+    let mut markers = 0;
+    for op in fd.ops_alive() {
+        let o = &obank[op];
+        if !o.is_marker() || o.is_indirect_creation() {
+            continue;
+        }
+        markers += 1;
+        let out_high = vbank[o.output().ok_or("marker without output")?].high();
+        let ninputs = if o.code() == OpCode::CpuiIndirect { 1 } else { o.num_input() };
+        for i in 0..ninputs {
+            let vn = o.input(i).ok_or("marker with an empty input")?;
+            if vbank[vn].high() != out_high {
+                return Err(format!("{:?} input {i} is not in the variable of its output", o.code()));
+            }
+        }
+    }
+    Ok((markers, trims))
+}
+
+#[test]
+fn merging_the_x86_64_functions_of_the_data_tests() {
+    let Some(dist) = require_ghidra_distribution("merging_the_x86_64_functions_of_the_data_tests") else { return };
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    let (mut functions, mut markers, mut trims) = (0usize, 0usize, 0usize);
+    let mut failures: Vec<String> = Vec::new();
+    for file in datatest_files() {
+        let name = file.file_name().unwrap().to_string_lossy().to_string();
+        let collection = FunctionTestCollection::load_test(&file).unwrap();
+        if !collection.image().arch_type().starts_with("x86:LE:64") {
+            continue;
+        }
+        let image = FunctionTestCollection::load_test(&file).unwrap().into_image();
+        let Ok(mut program) = XmlTestProgram::from_image(&service, image) else { continue };
+        for c in collection.script_contexts() {
+            program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
+        }
+        if Architecture::from_program(&program).is_err() {
+            continue;
+        }
+        for addr in entry_points(&collection, &program) {
+            functions += 1;
+            match follow_mut(&program, addr.offset, merge_and_check).map_err(describe).and_then(|r| r) {
+                Ok((m, t)) => {
+                    markers += m;
+                    trims += t;
+                }
+                Err(e) => failures.push(format!("{name} at {:#x}: {e}", addr.offset)),
+            }
+        }
+    }
+    eprintln!("merged {functions} x86-64 data-test functions: {markers} marker ops, {trims} trim COPYs");
+    assert!(functions > 30, "only {functions} x86-64 functions found");
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}

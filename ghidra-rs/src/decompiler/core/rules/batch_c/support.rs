@@ -278,23 +278,3 @@ pub(super) fn ptrsub_matching(
 pub(super) fn entry_key(d: &Funcdata, v: VarnodeId) -> Option<u64> {
     d.graph.ir.vbank[v].symbol_entry().map(|e| e.data().as_ffi())
 }
-
-impl Funcdata {
-    /// Note `vn` as the root of a `CONCAT` tree that is not mapped to a symbol
-    /// (`Merge::registerProtoPartialRoot`): the defining op is remembered, for `Merge` to take with
-    /// [`take_proto_partial_roots`](Self::take_proto_partial_roots).
-    ///
-    /// # Errors
-    /// `vn` is not written.
-    pub fn register_proto_partial_root(&mut self, vn: VarnodeId) -> CoreResult<()> {
-        let def = self.graph.ir.vbank[vn].def().ok_or_else(|| CoreError::low("Proto-partial root is not written"))?;
-        self.proto_partial_roots.push(def);
-        Ok(())
-    }
-
-    /// The roots registered since the last call, in order (`Merge::protoPartial`, which it clears
-    /// when it has used them).
-    pub fn take_proto_partial_roots(&mut self) -> Vec<OpId> {
-        std::mem::take(&mut self.proto_partial_roots)
-    }
-}

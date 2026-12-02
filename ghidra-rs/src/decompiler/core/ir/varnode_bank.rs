@@ -439,8 +439,8 @@ impl VarnodeBank {
             ops.set_input_raw(op, slot, newvn); // before building the new link
             self.varnodes[newvn].add_descend(op)?;
         }
-        *self.varnodes[oldvn].flags_mut() |= vf::COVERDIRTY;
-        *self.varnodes[newvn].flags_mut() |= vf::COVERDIRTY;
+        self.varnodes[oldvn].dirty_cover();
+        self.varnodes[newvn].dirty_cover();
         Ok(())
     }
 

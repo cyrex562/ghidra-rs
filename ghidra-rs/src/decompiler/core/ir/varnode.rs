@@ -161,6 +161,11 @@ pub struct Varnode {
     /// The symbol storage entry that maps this varnode (`mapentry`); set by the function's
     /// symbol-mapping code (D12/D13).
     pub(crate) mapentry: Option<EntryId>,
+    /// The cover went dirty while the varnode was in a high-level variable, which has not been
+    /// told yet. C++ `Varnode::setFlags(coverdirty)` calls `high->coverDirty()` on the spot; the
+    /// bank cannot reach the `HighBank`, so the note stays here until
+    /// [`HighBank::sync_cover_dirty`](super::high_variable::HighBank::sync_cover_dirty) collects it.
+    high_cover_stale: bool,
     temp_type: Option<TypeId>,
     consumed: u64,
     nzm: u64,
@@ -188,6 +193,7 @@ impl Varnode {
             high: None,
             mergegroup: 0,
             mapentry: None,
+            high_cover_stale: false,
             temp_type: None,
             consumed: !0,
             nzm: !0,
@@ -298,12 +304,13 @@ impl Varnode {
         self.def = op;
         match op {
             None => {
-                self.flags |= vf::COVERDIRTY;
+                self.dirty_cover();
                 self.flags &= !vf::WRITTEN;
                 self.def_seq = SeqNum::minimal();
             }
             Some(_) => {
-                self.flags |= vf::COVERDIRTY | vf::WRITTEN;
+                self.dirty_cover();
+                self.flags |= vf::WRITTEN;
                 self.def_seq = seq;
             }
         }
@@ -311,7 +318,21 @@ impl Varnode {
 
     /// Mark as a function input (`Varnode::setInput`).
     pub(crate) fn set_input_raw(&mut self) {
-        self.flags |= vf::INPUT | vf::COVERDIRTY;
+        self.dirty_cover();
+        self.flags |= vf::INPUT;
+    }
+
+    /// Mark the cover dirty, remembering to tell the high-level variable (`setFlags(coverdirty)`).
+    pub(crate) fn dirty_cover(&mut self) {
+        self.flags |= vf::COVERDIRTY;
+        if self.high.is_some() {
+            self.high_cover_stale = true;
+        }
+    }
+
+    /// Collect the pending "the cover of my variable is stale" note.
+    pub(crate) fn take_high_cover_stale(&mut self) -> bool {
+        std::mem::take(&mut self.high_cover_stale)
     }
 
     /// Replace the data-type without any lock check or notification (the plain assignment of
@@ -332,6 +353,9 @@ impl Varnode {
     pub fn set_flags(&mut self, fl: u32) {
         debug_assert!(fl & (vf::INPUT | vf::WRITTEN) == 0, "INPUT/WRITTEN are bank-managed");
         self.flags |= fl;
+        if fl & vf::COVERDIRTY != 0 {
+            self.dirty_cover();
+        }
     }
     /// Clear attribute bits (`clearFlags`). Must not change `INPUT` or `WRITTEN`.
     pub fn clear_flags(&mut self, fl: u32) {
@@ -803,7 +827,7 @@ impl Varnode {
             return Err(CoreError::low("Free varnode has multiple descendants"));
         }
         self.descend.push(op);
-        self.flags |= vf::COVERDIRTY;
+        self.dirty_cover();
         Ok(())
     }
 
@@ -813,7 +837,7 @@ impl Varnode {
         match self.descend.iter().position(|&o| o == op) {
             Some(i) => {
                 self.descend.remove(i);
-                self.flags |= vf::COVERDIRTY;
+                self.dirty_cover();
                 true
             }
             None => false,
@@ -829,7 +853,7 @@ impl Varnode {
     pub fn calc_cover(&mut self) {
         if self.has_cover() {
             self.cover = Some(Cover::new());
-            self.flags |= vf::COVERDIRTY;
+            self.dirty_cover();
         }
     }
 
