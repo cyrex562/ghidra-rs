@@ -49,6 +49,7 @@
 //! space types.
 
 pub mod action;
+pub mod actions;
 pub mod address;
 pub mod arch;
 pub mod blockaction;
