@@ -31,6 +31,7 @@
 //! types take an [`AssignContext`].
 
 mod call_specs;
+mod call_trials;
 mod effect;
 mod func_proto;
 mod model_rule;

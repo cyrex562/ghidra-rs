@@ -495,6 +495,12 @@ impl ProtoModel {
         self.input.fill_in_map(spaces, active)
     }
 
+    /// Sort the trials by fixed position, then in formal input order (`ParamActive::sortFixedPosition`,
+    /// which C++ runs against the entries of this model's input list).
+    pub fn sort_fixed_position(&self, active: &mut ParamActive) {
+        active.sort_fixed_position(self.input.entries());
+    }
+
     /// Derive the formal output parameter from a set of trials (`deriveOutputMap`).
     ///
     /// # Errors

@@ -10,6 +10,7 @@ mod dead_code;
 mod driver;
 mod lifecycle;
 mod misc;
+mod param_recovery;
 mod proto;
 mod stack_ptr;
 
@@ -26,6 +27,7 @@ pub use dead_code::*;
 pub use driver::*;
 pub use lifecycle::*;
 pub use misc::*;
+pub use param_recovery::*;
 pub use proto::*;
 pub use stack_ptr::*;
 
@@ -107,6 +109,25 @@ pub fn register_core_actions(
     leaf!("ActionNormalizeBranches", "normalizebranches", 0, |_c: &BuildCtx<'_>| Box::new(ActionNormalizeBranches)
         as Box<_>);
     leaf!("ActionOutputPrototype", "outputprototype", flags::RULE_ONCEPERFUNC, |_c: &BuildCtx<'_>| Box::new(ActionOutputPrototype)
+        as Box<_>);
+    leaf!("ActionPrototypeTypes", "prototypetypes", flags::RULE_ONCEPERFUNC, |_c: &BuildCtx<'_>| Box::new(
+        ActionPrototypeTypes
+    ) as Box<_>);
+    leaf!("ActionInputPrototype", "inputprototype", flags::RULE_ONCEPERFUNC, |_c: &BuildCtx<'_>| Box::new(
+        ActionInputPrototype
+    ) as Box<_>);
+    leaf!("ActionUnjustifiedParams", "unjustparams", 0, |_c: &BuildCtx<'_>| Box::new(ActionUnjustifiedParams)
+        as Box<_>);
+    leaf!("ActionLikelyTrash", "likelytrash", 0, |_c: &BuildCtx<'_>| Box::new(ActionLikelyTrash) as Box<_>);
+    leaf!("ActionActiveParam", "activeparam", 0, |_c: &BuildCtx<'_>| Box::new(ActionActiveParam) as Box<_>);
+    leaf!("ActionActiveReturn", "activereturn", 0, |_c: &BuildCtx<'_>| Box::new(ActionActiveReturn) as Box<_>);
+    leaf!("ActionReturnRecovery", "returnrecovery", 0, |_c: &BuildCtx<'_>| Box::new(ActionReturnRecovery)
+        as Box<_>);
+    leaf!("ActionParamDouble", "paramdouble", 0, |_c: &BuildCtx<'_>| Box::new(ActionParamDouble) as Box<_>);
+    leaf!("ActionPrototypeWarnings", "prototypewarnings", flags::RULE_ONCEPERFUNC, |_c: &BuildCtx<'_>| Box::new(
+        ActionPrototypeWarnings
+    ) as Box<_>);
+    leaf!("ActionDeindirect", "deindirect", 0, |_c: &BuildCtx<'_>| Box::new(ActionDeindirect::new(funcs.clone()))
         as Box<_>);
     Ok(())
 }

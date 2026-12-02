@@ -57,3 +57,11 @@ JDK that Ghidra release requires -- 12.2 needs JDK 25+, an older JDK is refused 
 
 The export itself is `scripts/fixtures/ExportFunctions.java`, run as an `analyzeHeadless`
 post-script.
+
+`funcs-O0.ghidra-decompiler.tsv` is different: every function of `funcs-O0` was run through stock
+Ghidra's own decompiler, and the file records the parameters and return value it recovered from the
+data-flow (`entry name num_params return_type param_storage`). The `*.ghidra-signatures.tsv` goldens
+above come from the default analysis, where Decompiler Parameter ID does not run, so they say `void`
+for every function without debug information. `ghidra-ui-model`'s `decompiler_run` test compares the
+parameter recovery of the Rust decompiler with this file. Regenerate with
+`scripts/fixtures/gen_decompiler_golden.sh` (the export is `scripts/fixtures/DecompileSignatures.java`).

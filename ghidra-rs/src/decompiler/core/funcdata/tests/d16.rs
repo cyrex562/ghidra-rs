@@ -19,24 +19,24 @@ use super::*;
 // Helpers
 // ------------------------------------------------------------------------------------------------
 
-fn link(f: &mut Fx<'_>, a: BlockId, b: BlockId) {
+pub(super) fn link(f: &mut Fx<'_>, a: BlockId, b: BlockId) {
     let g = f.fd.graph.bblocks();
     f.fd.graph.blocks.add_edge(g, a, b).unwrap();
 }
 
 /// Make `b` the entry block and compute loops and dominators (`structureReset`).
-fn start(f: &mut Fx<'_>, b: BlockId) {
+pub(super) fn start(f: &mut Fx<'_>, b: BlockId) {
     let g = f.fd.graph.bblocks();
     f.fd.graph.blocks.set_start_block(g, b).unwrap();
     f.fd.structure_reset().unwrap();
 }
 
-fn free(f: &mut Fx<'_>, addr: Address, size: i32) -> VarnodeId {
+pub(super) fn free(f: &mut Fx<'_>, addr: Address, size: i32) -> VarnodeId {
     f.fd.new_varnode(&mut f.w.env(), size, &addr, None).unwrap()
 }
 
 /// `dst = COPY src` appended to `bl` at code address `pc`.
-fn emit_copy(f: &mut Fx<'_>, bl: BlockId, pc: u64, dst: Address, size: i32, src: VarnodeId) -> (OpId, VarnodeId) {
+pub(super) fn emit_copy(f: &mut Fx<'_>, bl: BlockId, pc: u64, dst: Address, size: i32, src: VarnodeId) -> (OpId, VarnodeId) {
     let at = f.code(pc);
     let op = f.fd.new_op(1, at);
     f.fd.op_set_opcode(op, OpCode::CpuiCopy);
@@ -47,14 +47,14 @@ fn emit_copy(f: &mut Fx<'_>, bl: BlockId, pc: u64, dst: Address, size: i32, src:
 }
 
 /// `dst = COPY #val`.
-fn emit_const(f: &mut Fx<'_>, bl: BlockId, pc: u64, dst: Address, size: i32, val: u64) -> (OpId, VarnodeId) {
+pub(super) fn emit_const(f: &mut Fx<'_>, bl: BlockId, pc: u64, dst: Address, size: i32, val: u64) -> (OpId, VarnodeId) {
     let c = f.constant(size, val);
     emit_copy(f, bl, pc, dst, size, c)
 }
 
 /// `dst = a <opc> b`.
 #[allow(clippy::too_many_arguments)]
-fn emit_bin(f: &mut Fx<'_>, bl: BlockId, pc: u64, opc: OpCode, dst: Address, size: i32, a: VarnodeId, b: VarnodeId) -> (OpId, VarnodeId) {
+pub(super) fn emit_bin(f: &mut Fx<'_>, bl: BlockId, pc: u64, opc: OpCode, dst: Address, size: i32, a: VarnodeId, b: VarnodeId) -> (OpId, VarnodeId) {
     let at = f.code(pc);
     let op = f.fd.new_op(2, at);
     f.fd.op_set_opcode(op, opc);
@@ -73,7 +73,7 @@ fn emit_inc(f: &mut Fx<'_>, bl: BlockId, pc: u64, dst: &str, src: &str) -> (OpId
     emit_bin(f, bl, pc, OpCode::CpuiIntAdd, d, 4, read, one)
 }
 
-fn emit_return(f: &mut Fx<'_>, bl: BlockId, pc: u64) -> OpId {
+pub(super) fn emit_return(f: &mut Fx<'_>, bl: BlockId, pc: u64) -> OpId {
     let at = f.code(pc);
     let op = f.fd.new_op(1, at);
     f.fd.op_set_opcode(op, OpCode::CpuiReturn);
@@ -84,35 +84,35 @@ fn emit_return(f: &mut Fx<'_>, bl: BlockId, pc: u64) -> OpId {
 }
 
 /// Run one pass of heritage.
-fn heritage(f: &mut Fx<'_>) {
+pub(super) fn heritage(f: &mut Fx<'_>) {
     f.fd.build_heritage_info_list(&f.w.view());
     f.fd.op_heritage(&mut f.w.env()).unwrap();
 }
 
-fn obank<'a>(f: &'a Fx<'_>) -> &'a PcodeOpBank {
+pub(super) fn obank<'a>(f: &'a Fx<'_>) -> &'a PcodeOpBank {
     &f.fd.graph.ir.obank
 }
 
-fn vbank<'a>(f: &'a Fx<'_>) -> &'a VarnodeBank {
+pub(super) fn vbank<'a>(f: &'a Fx<'_>) -> &'a VarnodeBank {
     &f.fd.graph.ir.vbank
 }
 
-fn def_of(f: &Fx<'_>, vn: VarnodeId) -> OpId {
+pub(super) fn def_of(f: &Fx<'_>, vn: VarnodeId) -> OpId {
     vbank(f)[vn].def().expect("the varnode is written")
 }
 
-fn input_of(f: &Fx<'_>, op: OpId, slot: usize) -> VarnodeId {
+pub(super) fn input_of(f: &Fx<'_>, op: OpId, slot: usize) -> VarnodeId {
     obank(f)[op].input(slot).expect("the input is set")
 }
 
 /// The varnode that `op` reads in `slot` is the output of `def`.
-fn assert_reads_output_of(f: &Fx<'_>, op: OpId, slot: usize, def: OpId) {
+pub(super) fn assert_reads_output_of(f: &Fx<'_>, op: OpId, slot: usize, def: OpId) {
     let vn = input_of(f, op, slot);
     assert_eq!(vbank(f)[vn].def(), Some(def), "input {slot} of {:?} is defined by the wrong op", obank(f)[op].code());
 }
 
 /// The ops of `opc` in the function, alive ones only.
-fn alive_ops(f: &Fx<'_>, opc: OpCode) -> Vec<OpId> {
+pub(super) fn alive_ops(f: &Fx<'_>, opc: OpCode) -> Vec<OpId> {
     // only STORE, LOAD, RETURN and CALLOTHER have an op-code list
     f.fd.ops_alive().filter(|&o| obank(f)[o].code() == opc).collect()
 }
@@ -190,7 +190,7 @@ fn assert_phis_at_frontier(f: &Fx<'_>, addr: Address) {
 /// The graph is SSA form for every read in `spaces`: no read is free, every definition dominates
 /// its uses (for a `MULTIEQUAL`, the end of the matching predecessor), definitions in a block
 /// come before their uses and every `MULTIEQUAL` has one input per in-edge.
-fn check_ssa(f: &Fx<'_>, spaces: &[SpaceId]) {
+pub(super) fn check_ssa(f: &Fx<'_>, spaces: &[SpaceId]) {
     f.check();
     let blocks = &f.fd.graph.blocks;
     for op in f.fd.ops_alive() {
@@ -673,14 +673,14 @@ fn dead_code_delay_overrides_reach_the_heritage_state() {
 // ------------------------------------------------------------------------------------------------
 
 /// A `CALL` whose call spec uses the model `__model1` (a spec made from scratch has none).
-fn model_call(f: &mut Fx<'_>, bl: BlockId, pc: u64, target: u64) -> (OpId, CallSpecId) {
+pub(super) fn model_call(f: &mut Fx<'_>, bl: BlockId, pc: u64, target: u64) -> (OpId, CallSpecId) {
     let (op, fc) = call(f, bl, pc, target);
     let model = f.w.model("__model1");
     f.fd.call_spec_mut(fc).unwrap().proto_mut().set_model(Some(model), &f.w.arch);
     (op, fc)
 }
 
-fn indirect_before(f: &Fx<'_>, call: OpId, addr: Address) -> Option<OpId> {
+pub(super) fn indirect_before(f: &Fx<'_>, call: OpId, addr: Address) -> Option<OpId> {
     alive_ops(f, OpCode::CpuiIndirect).into_iter().find(|&ind| {
         let iop = input_of(f, ind, 1);
         op_from_iop_offset(vbank(f)[iop].offset()) == call && obank(f)[ind].output().is_some_and(|o| vbank(f)[o].addr() == addr)

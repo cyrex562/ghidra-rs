@@ -276,11 +276,12 @@ impl Funcdata {
         let fc: CallSpecId = self
             .get_call_specs(op, spaces)
             .ok_or_else(|| CoreError::low("Call has no specification"))?;
-        let matchfc: CallSpecId = self
-            .get_call_specs(opmatch, spaces)
-            .ok_or_else(|| CoreError::low("Call has no specification"))?;
-        let (fcs, mfcs) = (&self.calls[fc], &self.calls[matchfc]);
+        // `opmatch` is a `RETURN` when the return value is being analysed: it has no specification, and
+        // C++ never reads `matchfc` unless the two ops are the same kind of call
+        let matchfc: Option<CallSpecId> = self.get_call_specs(opmatch, spaces);
+        let fcs = &self.calls[fc];
         if obank[op].code() == obank[opmatch].code() {
+            let mfcs = &self.calls[matchfc.ok_or_else(|| CoreError::low("Call has no specification"))?];
             let isdirect = obank[opmatch].code() == OpCode::CpuiCall;
             if (isdirect && mfcs.entry_address() == fcs.entry_address())
                 || (!isdirect && obank[op].input(0) == obank[opmatch].input(0))

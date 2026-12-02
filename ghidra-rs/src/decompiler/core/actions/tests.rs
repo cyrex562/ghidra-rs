@@ -98,9 +98,35 @@ fn decompile<R>(
     Ok((Outcome { ops, skipped: report.skipped }, r))
 }
 
+/// What parameter recovery found for a function: the number of input parameters and whether it has a
+/// return value.
+#[derive(Clone, Copy, Debug, Default)]
+struct Recovered {
+    params: usize,
+    has_output: bool,
+    calls: usize,
+    calls_still_active: usize,
+}
+
+fn recovered(fd: &Funcdata, env: &ProtoEnvMut<'_, '_>) -> Recovered {
+    let view = env.view();
+    let pe = view.params();
+    let proto = fd.func_proto();
+    let has_output = proto
+        .output()
+        .is_some_and(|o| view.types.get(o.ty(pe)).metatype() != crate::decompiler::core::types::Metatype::Void);
+    let calls = fd.call_spec_ids().len();
+    let calls_still_active = fd
+        .call_spec_ids()
+        .iter()
+        .filter(|&&c| fd.call_spec(c).is_some_and(|s| s.is_input_active() || s.is_output_active()))
+        .count();
+    Recovered { params: proto.num_params(view.db), has_output, calls, calls_still_active }
+}
+
 /// Check the SSA properties of a finished function: the graph is consistent, every op is in a block,
 /// and every read of a heritaged space is defined or an input.
-fn check_ssa(fd: &Funcdata, env: &ProtoEnvMut<'_, '_>) -> Result<(), String> {
+fn check_ssa(fd: &Funcdata, env: &ProtoEnvMut<'_, '_>) -> Result<Recovered, String> {
     fd.graph.ir.verify_integrity().map_err(|e| e.to_string())?;
     let spaces = env.arch.spaces();
     let (obank, vbank) = (&fd.graph.ir.obank, &fd.graph.ir.vbank);
@@ -119,7 +145,7 @@ fn check_ssa(fd: &Funcdata, env: &ProtoEnvMut<'_, '_>) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    Ok(recovered(fd, env))
 }
 
 #[test]
@@ -130,6 +156,8 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
     for root in ["jumptable", "decompile"] {
         let (mut functions, mut completed, mut ops_total) = (0usize, 0usize, 0usize);
+        let mut totals = Recovered::default();
+        let (mut with_params, mut with_output) = (0usize, 0usize);
         let mut failures: Vec<String> = Vec::new();
         let mut skipped: Vec<String> = Vec::new();
         for file in datatest_files() {
@@ -149,10 +177,15 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
             for addr in entry_points(&collection, &program) {
                 functions += 1;
                 match decompile(&program, addr.offset, root, check_ssa) {
-                    Ok((out, Ok(()))) => {
+                    Ok((out, Ok(r))) => {
                         completed += 1;
                         ops_total += out.ops;
                         skipped = out.skipped;
+                        totals.params += r.params;
+                        totals.calls += r.calls;
+                        totals.calls_still_active += r.calls_still_active;
+                        with_params += usize::from(r.params > 0);
+                        with_output += usize::from(r.has_output);
                     }
                     Ok((_, Err(e))) => failures.push(format!("{name} at {:#x}: SSA check: {e}", addr.offset)),
                     Err(e) => failures.push(format!("{name} at {:#x}: {e}", addr.offset)),
@@ -162,6 +195,12 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
         eprintln!(
             "root {root}: {completed}/{functions} x86-64 data-test functions completed, {ops_total} ops left; skipped classes: {skipped:?}"
         );
+        if root == "decompile" {
+            eprintln!(
+                "  parameter recovery: {with_params}/{completed} functions with parameters ({} in all), {with_output} with a                  return value; {} calls, {} still gathering parameters or a return value",
+                totals.params, totals.calls, totals.calls_still_active
+            );
+        }
         for f in failures.iter().take(40) {
             eprintln!("  FAIL {f}");
         }
