@@ -3,6 +3,7 @@
 //! `register_batch_*` function.
 
 pub mod batch_a;
+pub mod bitfield;
 mod batch_b;
 pub(crate) mod batch_c;
 mod batch_d;
@@ -17,6 +18,7 @@ pub use batch_c::register_batch_c;
 pub use batch_d::register_batch_d;
 pub use batch_e::register_batch_e;
 pub use batch_f::register_batch_f;
+pub use bitfield::register_bitfield;
 pub use double::register_double;
 pub use batch_g::register_batch_g;
 pub(crate) use batch_d::is_float_op;

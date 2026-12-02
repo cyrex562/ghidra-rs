@@ -14128,3 +14128,47 @@ display options (brace style, comment style, `NULL`, in-place ops) are the `Prin
 * `core/print/language.rs`: `PrintLanguage::emit_free_op` (the `&&`/`||` token `emitBlockCondition` emits from a local
   `ReversePolish`); `printc/symbols.rs`: `scope_depth` is `pub(super)`.
 * `ghidra-rs/src/app/decompiler/`: `DecompInterface::toggle_c_code`, `DecompileResults::get_c_code`/`get_decompiled_function`.
+
+
+## B1: bit-field access recovery (`core/rules/bitfield/`)
+
+`bitfield.hh/.cc`: the transforms that rewrite shift/mask expressions on a structure with bit-field members into
+`INSERT` (write), `ZPULL`/`SPULL` (read) ops, and the six rules `RuleBitFieldStore`, `RuleBitFieldOut`, `RuleBitFieldLoad`,
+`RuleBitFieldIn`, `RulePullAbsorb`, `RuleInsertAbsorb`. The type layer (`TypeBitField`, `BitFieldTriple`, `collectBitFields`,
+`findMatchingBitField`, `getPtrInto`, `getTypePartialStruct`), `BitRange`, the `INSERT`/`ZPULL`/`SPULL` op-codes and
+`InsertExpression`/`PullExpression` (`ir/bitfield_expression.rs`) were ported earlier; the printing (`emitBitFieldStore`,
+`emitBitFieldExpression`) belongs to P1/P2. Nothing in `core/types` is missing.
+
+### Plain structs; every method takes `(d: &mut Funcdata, env: &mut FuncEnvMut)`
+`BitFieldTransform`, `BitFieldInsertTransform` and `BitFieldPullTransform` hold state only (the `Funcdata *func` pointer of
+C++ is the `d`/`env` pair passed to each method, as for `Heritage` and `FlowInfo`). The Insert/Pull transforms *contain* the base
+`BitFieldTransform` (C++ inheritance for reuse -> composition). No trait objects: nothing in `bitfield.cc` dispatches virtually
+except `Rule`, which is the existing `Rule` trait.
+
+### `BitFieldNodeState`: `field` is a copy, `node` is `Option`
+C++ keeps a `const TypeBitField *`. The Rust state keeps a `Copy` `BitFieldInfo { ty, bits, is_int }` (the three things the
+transforms read), so a state does not borrow the type factory while the function is edited. `Varnode *node` becomes
+`Option<VarnodeId>`: `None` is C++'s `state.node = (Varnode *)0` ("stop following this state"). A hole is `field: None`.
+
+### Lists
+`list<BitFieldNodeState> workList` -> `VecDeque`; the state at the front is popped *before* it is processed (C++ processes
+`front()` then pops it; nothing reads the front while it is processed except through the reference). `list<InsertRecord>` ->
+`Vec`. `list<PullRecord>` -> `VecDeque` with index-based group handling (`testCompareGroup` returns an index, not an iterator).
+`list::sort(operator<)` -> a stable insertion sort driven by the same predicate (`sort_by_less`): `PullRecord::operator<` is not
+a strict weak order when a record has no `readOp`, and `slice::sort_by` may panic on such a comparator.
+
+### Op/varnode edits
+`opSetInput(op, (Varnode *)0, slot)` in `setInsertInputs` ("grow the op to four inputs with empty slots") is
+`PcodeOp::insert_input(slot)` on the bank (an empty slot), exactly what `Funcdata::op_insert_input` does before it calls
+`op_set_input`. `destroyVarnodeRecursive(deadPoints[i])` of C++ walks pointers that may already have been freed by an earlier
+destroy when the same varnode appeared twice among the inputs (UB in C++); the port skips an id the bank no longer holds
+(`destroy_if_alive`).
+
+### Quirks kept
+* `allowedFinalWrites` is a list (C++ `binary_search` on a sorted vector); membership is `contains`.
+* `BitFieldNodeState::doesSignExtensionMatch` dereferences `field`, which a hole has not; it is only called on the pull side
+  where holes are not followed (`establishFields(root, false)`), and a hole compares as unsigned here.
+* `RulePullAbsorb::absorbCompZero` reads the bit-field of the pull through `BitFieldExpression::getPullField`.
+
+### Left out
+Nothing of `bitfield.cc`. (Printing of the resulting ops is P1/P2.)
