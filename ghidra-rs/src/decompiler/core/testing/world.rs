@@ -42,6 +42,7 @@ impl<'a> ScriptWorld<'a> {
         let glb = db
             .attach_scope(crate::decompiler::core::database::Scope::new_internal(0, ""), None)
             .map_err(|e| e.to_string())?;
+        arch.fill_in_read_only_from_loader(&mut db); // the image's read-only chunks, as `Architecture::init` marks them
         let setup = ScriptSetup::run(program, &mut arch, &mut types, &mut db, glb, &commands[..point.commands_before])
             .map_err(|e| format!("script: {e}"))?;
         Ok(ScriptWorld { arch, types, db, glb, setup })

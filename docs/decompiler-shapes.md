@@ -3650,3 +3650,61 @@ display options (brace style, comment style, `NULL`, in-place ops) are the `Prin
 * `core/print/language.rs`: `PrintLanguage::emit_free_op` (the `&&`/`||` token `emitBlockCondition` emits from a local
   `ReversePolish`); `printc/symbols.rs`: `scope_depth` is `pub(super)`.
 * `ghidra-rs/src/app/decompiler/`: `DecompInterface::toggle_c_code`, `DecompileResults::get_c_code`/`get_decompiled_function`.
+
+## H1: the data tests' setup script (`core/testing/c_parse.rs`, `script.rs`, `world.rs`)
+
+C++ sources: `ifacedecomp.cc` (the console commands), `grammar.y`/`grammar.cc` (`parse line`, `parse_type`, `parse_C`,
+`parse_machaddr`), `testfunction.cc` (`readLoaderSymbols` before the script runs). The datatests' `<script>` was ignored but for
+`set context` and the function names; now the commands that leave decompiler state behind run before each `decompile`.
+
+### Which commands the 84 datatests use (tests using each; 180 `decompile` commands in all)
+`lo fu` 82, `print C` 82, `quit` 76, `decompile`/`dec` 84, `parse line` 62, `map addr` 29, `option readonly` 22, `map fun` 11, `override flow` 5,
+`map hash` 3, `set context` 3, `print raw` 3, `option integerformat` 2, `comment instr` 2, `set track` 2, `option inline` 2, `pointer setting` 2,
+`map convert`, `volatile`, `force datatype`, `force varnode`, `map label`, `map param`, `fixup apply`, `override proto`, `option noreturn`,
+`map unionfacet`, `retype`, `rename` (3 lines), `type varnode`, `map return`, `load function` each in 1.
+
+### Ported (each cites the C++ command)
+* `parse line` (`IfcParseLine`, `parse_C`): a hand-written recursive-descent parser (`c_parse.rs`, no dependency) over the productions of
+  `grammar.y`: struct/union (with bit fields), enum, typedef, `extern` prototypes (pointer, array, pointer-to-array, function-pointer,
+  `...`, `void`, calling-convention names, `a::b::name`), the lexer's numbers (`0x`, octal, `-`), characters and comments. Types are
+  built while parsing like the semantic actions (`newStruct`, `newUnion`, `newEnum`, `getTypedef`, `setName`); identifiers classify as
+  `lookupIdentifier` does, so a tag that is already a type name is a syntax error, as in C++. A function-pointer type keeps its
+  prototype: a `ProtoRef` whose `ProtoId` indexes the pieces the parser collects; `ScriptFunctions::query_pointer_prototype` answers.
+* `parse line extern` = `Architecture::setPrototype`: the function symbol is found with `resolveScopeFromSymbolName` +
+  `queryFunction`; `FuncProto::set_pieces` (locks input and output) runs on the symbol's callee view and on the decompiled `Funcdata`.
+* `map addr` (`IfcMapaddress`): global (`findCreateScopeFromSymbolName`, properties inherited from `getProperty`, `namelock|typelock`,
+  namespace range) with no current function, else a symbol of the function's local scope. `parse_machaddr` (`[space,off,size]`,
+  shortcut + offset, plain offset in the default code space).
+* `map fun` (`IfcMapfunction`, `nocode`), `load function` (`IfcFuncload`), loader symbols as function symbols
+  (`Architecture::readLoaderSymbols`), `map hash` (`addDynamicSymbol`), `map label` (`addCodeLabel`), `map convert` (`addEquateSymbol`),
+  `map unionfacet` (`addUnionFacetSymbol`), `map param`/`map return` (`FuncProto::setParam`/`setOutput`), `map externalref`.
+* `option` (`IfcOption`): the options `OptionDatabase` has go there (`readonly`, ...); `inline` and `noreturn` set the callee prototype's
+  flag; the printer's options (`integerformat`, ...) are handed to the printer (`ScriptSetup::print_options`).
+* `override flow` / `override prototype` / `force goto` (`IfcFlowOverride`, `IfcProtooverride`, `IfcForcegoto`) go to the function's
+  `Override`; `fixup apply` (`IfcFixupApply`) sets the inject id; `volatile`/`readonly` (`setPropertyRange`); `pointer setting`
+  (`getTypePointerRel`, `getTypePointerWithSpace`); `force datatype` (`setDisplayFormat`); `comment instr` is kept for the printer.
+* `set context` and `set track` (`IfcSettrackedrange`) act on the program before the architecture is built (`apply_program_commands`;
+  `XmlTestProgram::set_tracked`). Commands abbreviate by prefix as the console does (`lo fu`, `dec`).
+
+### Shapes
+* A command about "the current function" (`IfaceDecompData::fd`) is **recorded** on that function and replayed on its `Funcdata` by
+  `ScriptSetup::create_function`, because the local scope exists only once the `Funcdata` does. Everything flow needs of the other functions
+  is `ScriptFunctions` (an `Arc<dyn FlowFunctions>` over every function symbol with its prototype, inline/noreturn flag, call fixup).
+* The C++ harness runs the script once over one architecture; the tests build one world per `decompile` by running the commands in
+  front of it (`ScriptWorld::build`, `DecompilePoint::commands_before`): the same state for the function decompiled, no leakage between
+  functions. `decompile_points` finds the `decompile`s and their functions; it replaces the old `entry_points` of the harnesses, which
+  guessed from `load function`/`map fun` lines (stackreturn.xml decompiles one of its four loaded functions; pointerrel.xml decompiles one twice).
+* The world's `Database` names scopes by hash (`Database::new(true)`) as the C++ one does, so `a::b::name` makes namespace scopes.
+
+### Left out
+`adjust vma` (no datatest uses it; `XmlTestProgram` has no mutable image), `override jumptable` (none uses it), `rename`/`retype`/`type varnode`/
+`force varnode` (they edit high variables after `decompile` by name; 6 lines in 4 tests), `set track` ranges are `[first, end)`,
+`option inline` sets the flag only: flow does not inline (D15b), a call to an inline function stays a call.
+
+### Effect
+String-copy user-ops built over `stackstring.xml`/`heapstring.xml`: 0 -> 14 (12 functions). The C printer oracle (`printc/datatests.rs`, now
+calling the same setup instead of its own copy of `parse line extern`/`map addr`/`map fun`/`option`/`comment instr`): 296 -> 461 of 571
+string matches (P1 38). One function (`ptrtoarray.xml` 0x10129d) cannot be printed: `opCast`'s `PTRSUB` branch asks the factory for the
+sub-type of a spacebase pointer; it must use `TypeOpContext::spacebase_sub_type` (recorded in the oracle as an expected failure). The sweeps
+stay complete: 178/178 all-architecture functions (the script has 180 `decompile` commands; two are in the two languages the distribution lacks, `skipnext2.xml` and `retstruct.xml`), 148/148 x86-64. `modulo.xml`/`divopt.xml` no longer apply the
+double-precision rules: their prototypes now declare `int8 *` parameters, so the 64-bit work is native.
