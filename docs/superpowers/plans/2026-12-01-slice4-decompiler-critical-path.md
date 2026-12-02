@@ -82,3 +82,9 @@ override, dynamic hash), D13–D21, D24, D25.
   `FuncOpContext` implements TypeOp/Union/BitField contexts. funcdata.cc + funcdata_varnode.cc
   less flow/heritage/jumptable/merge-dependent methods; D10/D12 leftovers done.
 - Slice extended by the user to 06:30 EST.
+- L1 merged (72200f5d): call-mechanism payloads from `<prototype>`, pspec `<volatile>` and
+  `<register_data>` (SleighLanguage keeps `PspecDecompilerData`), `LanedRegister`,
+  `Architecture::resolve_constant` (segmented resolver).
+- C1 merged: `Emit` trait (NoMarkup/Markup/PrettyPrint), `CommentDatabase`/`CommentSorter`,
+  `StringManager` (load-image backed; Java `GhidraStringManager` not ported),
+  `DecompilerProgram::function_comments`.
