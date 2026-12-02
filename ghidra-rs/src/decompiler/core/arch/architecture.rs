@@ -14,6 +14,7 @@ use crate::decompiler::core::fspec::{AssignContext, ModelId, ParameterPieces, Pr
 use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::space::{AddrSpace, SpaceId, SpaceKind, SpaceType};
 use crate::decompiler::core::space_manager::{AddrSpaceManager, ResolvedAddress, TruncationTag};
+use crate::decompiler::core::string_manager::{CharType, StringManager};
 use crate::decompiler::core::typeop::TypeOpTable;
 use crate::decompiler::core::types::TypeFactory;
 use crate::decompiler::opcodes::op_code::OpCode;
@@ -111,7 +112,13 @@ pub struct Architecture<'a> {
     max_jumptable_size: u32,
     /// `readonlypropagate`: read-only memory is a constant (the `readonly` option).
     readonly_propagate: bool,
+    /// `stringManager`: the cache of strings found in the image and the internal strings that
+    /// `Funcdata::getInternalString` registers (`StringManagerUnicode`, 2048 characters).
+    strings: StringManager,
 }
+
+/// The number of characters `StringManagerUnicode` keeps (`sleigh_arch.cc`).
+const MAX_STRING_CHARS: i32 = 2048;
 
 impl<'a> Architecture<'a> {
     /// Build the architecture of `program` (`Architecture::init`).
@@ -176,6 +183,7 @@ impl<'a> Architecture<'a> {
             split_datatype_config: SPLIT_STRUCT | SPLIT_ARRAY | SPLIT_POINTER,
             max_jumptable_size: 1024,
             readonly_propagate: false,
+            strings: StringManager::new(MAX_STRING_CHARS),
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -1095,5 +1103,21 @@ impl<'a> Architecture<'a> {
         let data = self.spaces.default_data_space().ok_or_else(|| CoreError::low("No default data space"))?;
         let word_size = self.spaces.space(data).word_size();
         self.userops.register_builtin(id, types, word_size)
+    }
+
+    /// The architecture's string manager (`Architecture::stringManager`).
+    pub fn string_manager(&self) -> &StringManager {
+        &self.strings
+    }
+
+    /// Associate string data at a code address with a constant (`registerInternalStringData` of
+    /// the architecture's string manager). The non-zero hash it returns is the offset of the
+    /// constant under which the string can be found again; 0 if `buf` is not a legal string of
+    /// `char_type` characters.
+    ///
+    /// # Errors
+    /// A codepoint that cannot be written as UTF-8.
+    pub fn register_internal_string_data(&mut self, addr: &Address, buf: &[u8], char_type: CharType) -> CoreResult<u64> {
+        self.strings.register_internal_string_data(addr, buf, char_type, &self.spaces)
     }
 }

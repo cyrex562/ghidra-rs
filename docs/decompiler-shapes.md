@@ -3481,3 +3481,70 @@ and `emitSymbolScope` (only `docTypeDefinitions`/`emitVarDecl` use them; `pushSy
 ### Tests and quirks kept (P1)
 30 tests in `core/print/printc/tests.rs` and `datatests.rs` (language-level precedence/parenthesis, every op family over a toy-machine function with named variables, strings, comments, declarations, and the data-test sweep). The sweep decompiles all 150 x86-64 data-test functions through the `decompile` root and prints every statement: 150/150 print, 38 of 571 `<stringmatch>` requirements hold (the rest need P2's blocks, declarations, `else`, and data-type information the XML images do not carry; the floor is pinned).
 Quirks that are the C++'s: the comma token has no space (`f(a,b)`), an array adornment after a type gives `int4  [3]`, `--a` for a negated negation. `pushTypeEnd` for a `TypeCode` with no prototype loops forever in C++; here it ends the declaration. `caresAboutCharRepresentation` is always false for C. Left out: `PrintJava`, `PrintLanguageCapability`, and P2's list above. `CPoolInfo` gained `tag`/`byte_data`; `FuncOpContext::userop_site` is `pub(crate)`.
+
+## R2: `RuleOrPredicate`, the constant sequences and `RuleStringCopy`/`RuleStringStore` (`core/rules/batch_g.rs`, `batch_g/`)
+
+C++ sources: `condexe.cc/.hh` (`RuleOrPredicate`; `ConditionalExecution` and `ActionConditionalExe` were ported with D18c and are
+registered as `ActionConditionalExe`, so they are not touched) and `constseq.cc/.hh` (`ArraySequence`, `StringSequence`,
+`HeapSequence`, `RuleStringCopy`, `RuleStringStore`). Rule conventions are D19's: a struct over `RuleBase`, bound to its
+C++ class name by `register_batch_g` (called from `standard_database` after batch f). The group and pool position of each rule
+come from `universal_action` (`conditionalexe` in `oppool1` for `RuleOrPredicate`; the `cleanup` pool, group `constsequence`,
+for the two string rules), which already listed them; nothing in `action/universal.rs` changed.
+
+### Shapes decided
+* **`ArraySequence` is a struct held by composition**, not a trait. C++ derives `StringSequence` and `HeapSequence` from it,
+  but nothing dispatches through the base pointer; the base holds state (`rootOp`, `charType`, `block`, `moveOps`,
+  `byteArray`, `numElements`) and the three shared steps (`checkInterference`, `formByteArray`, `selectStringCopyFunction`).
+  Per the base-plus-subclass row of the "small closed sets" table, the derived structs embed it.
+* **The `Funcdata &data` member is not stored.** A struct borrowing the function for its lifetime cannot also be handed
+  `&mut Funcdata` and the environment, so every method that edits takes `(d, env)` as parameters, as the rules do.
+* **`RuleOrPredicate::MultiPredicate`** is a `Copy` struct of ids and `Option<BlockId>`s; `discoverZeroSlot` returns
+  `Option<MultiPredicate>` (C++ returned a bool and filled the members).
+* **`WriteNode`** keeps `offset: u64`, `op: OpId`, `slot: i32`; the sort is by `PcodeOp::order` (what `SeqNum::getOrder` is).
+  `removeForward`'s `std::list` plus iterator map becomes `Vec<Option<WriteNode>>` plus an index map (erase = set `None`),
+  keeping list order for the survivors.
+* **`IndirectPair`** has `in_vn: Option<VarnodeId>`; `markDuplicate` sets it to `None`. Sorting uses the space index, offset and
+  size (`compareOutput`).
+* **`Architecture` now owns the `StringManager`** (`Architecture::string_manager`, `register_internal_string_data`), as C++'s
+  `Architecture::stringManager` does. `Funcdata::getInternalString` registers the bytes in it and builds the
+  `BUILTIN_STRINGDATA` `CALLOTHER`; the Rust version is a private function of `const_seq.rs`. `RulePtrsubCharConstant` keeps its
+  own manager (D19c decided that when the architecture had none); it was left alone.
+* Unlike C++, where `Datatype::resolveTruncation` is a method, union resolution goes through `ir::resolve_truncation` over
+  the function's `UnionContext`; the field type is read from the union (or from the container of a partial union).
+
+### Taken / left out
+Ported and registered: `RuleOrPredicate`, `RuleStringCopy`, `RuleStringStore`, with `ArraySequence`, `StringSequence`,
+`HeapSequence`. Left out: **`RuleTransformCpool`**. It needs `Architecture::cpool` (`ConstantPool::getRecord`, `CPoolRecord`
+with `instance_of`/`primitive` tags); the Rust `Architecture` has no constant pool (`TypeOpContext::cpool_record` answers
+`None`) and the program-backed pool is not ported, so the rule stays in the "unregistered" list.
+
+### Options that gate the rules
+None of the three rules reads an option. Their groups are what gate them: `RuleOrPredicate` is in group `conditionalexe`
+(on in the default groups of `universal_action`), the string rules in `constsequence` (also on). The C++ `Architecture` has
+no setting that turns them off; `ConditionalExecution`'s `heritageyes` is the only architecture state read, by the action.
+
+### Behaviour worth knowing
+* `RuleOrPredicate` has no `Funcdata` state; it also fires on `INT_XOR`, as C++ registers it for both.
+* The string rules need a `char` type (`isCharPrint`, not opaque) on the stored value: for `RuleStringCopy` an address-tied
+  output that a local-scope symbol contains, for `RuleStringStore` a pointer to such a type. They run in the `cleanup` pool,
+  after type recovery has typed the values, so the hand-built tests give the values the `char` type themselves.
+* The replaced `COPY`s' readers (and the `PIECE`s that join them) read an `INDIRECT` around the new `CALLOTHER`; `STORE`
+  `INDIRECT`s are rebuilt around it the same way (`HeapSequence::removeStoreOps`).
+
+### What is checked
+Unit tests on the toy machine (`rules/batch_g/tests.rs`, 17): `RuleOrPredicate` basic form (two complementary predicated values
+become one `MULTIEQUAL` in the later join, slots in the right order), zero sets on the same path, alternate form
+(`(val2 == 0) ? val1 : 0`) and its refusals (zero on the equal path, a second use of the `MULTIEQUAL`), no predicated input;
+`RuleStringCopy` (five `COPY`s of `"abcd "` into a `char[8]` symbol become one `builtin_strncpy` over an internal string with
+length 5, readers of the last character read an `INDIRECT` placed before it; too short, gap, root not first, bytes that are not a
+string, non-constant and no-symbol roots); `RuleStringStore` (six `STORE`s through `p`/`PTRADD(p,i,1)` become one `strncpy`
+on `p`, with the `PTRADD`s gone; a root behind a `PTRADD` gets a `PTRADD(p, 2, 1)` destination; too few stores, a wide value,
+no character pointer); registration (the three rules resolve, `RuleTransformCpool` stays unregistered) and op lists.
+`ConditionalExecution`/`ActionConditionalExe` keep the D18c tests (`actions/leftover_tests.rs`: same-condition removal,
+different condition, non-movable op, `MULTIEQUAL` routing).
+Sweeps (`actions::tests`, 150 x86-64 data-test functions): `jumptable` and `decompile` complete 150/150, `decompile` collapses
+all 150 to one block, graph integrity and "no free read" hold; the skipped list is `RuleTransformCpool` plus the double-precision
+and bit-field rules of other tasks. `the_string_data_tests_run_with_the_constant_sequence_rules` decompiles the 12 functions of
+`stackstring.xml` and `heapstring.xml`: **0 string-copy user-ops are built**, because this harness does not apply the scripts'
+`parse line` / `map addr` commands, so there is no array symbol under the stack stores and no `char *` under the heap stores
+(the rules need both). `condexesub.xml`/`condmulti.xml` also complete; `RuleOrPredicate` is exercised by the unit tests only.
