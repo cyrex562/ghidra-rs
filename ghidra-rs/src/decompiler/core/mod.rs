@@ -78,6 +78,7 @@ pub mod range;
 pub mod rules;
 pub mod space;
 pub mod space_manager;
+pub mod subflow;
 pub mod string_manager;
 pub mod typeop;
 pub mod testing;
