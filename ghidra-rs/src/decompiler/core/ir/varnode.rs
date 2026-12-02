@@ -12,13 +12,15 @@
 //!   adds; in this port the flag mutators only change the flags.
 //! * Everything that needs a `Funcdata`, the symbol table or data-type resolution
 //!   (`getTypeDefFacing`, `getTypeReadFacing`, `getHighType*`, `getLocalType`, `getStructuredType`,
-//!   `getUsePoint`, `printRaw*`, `encode`, `copySymbol*`, `setSymbolProperties`,
+//!   `getUsePoint`, `printRawHeritage`, `printInfo`, `encode`, `copySymbol*`, `setSymbolProperties`,
 //!   `replaceInHigh`, `clearSymbolLinks`) is left to the task that owns the missing piece.
+
+use std::fmt;
 
 use crate::decompiler::core::address::{sign_extend_sized, signbit_negative, Address};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::space::{SpaceId, SpaceType};
-use crate::decompiler::core::space_manager::AddrSpaceManager;
+use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
 use crate::decompiler::core::types::{Metatype, TypeFactory, TypeId};
 use crate::decompiler::core::SeqNum;
 use crate::decompiler::opcodes::op_code::OpCode;
@@ -852,6 +854,71 @@ impl Varnode {
     /// free).
     pub fn same_value(&self, op2: &Varnode) -> bool {
         self.compare(op2) == std::cmp::Ordering::Equal
+    }
+
+    /// Print the name of the register at the varnode's location, or a shortcut character and the
+    /// offset (`printRawNoMarkup`). Returns the *expected* size of the identifier it printed, so
+    /// callers can mark a size that differs.
+    ///
+    /// # Errors
+    /// The register lookup names a register it cannot locate, or writing fails.
+    pub fn print_raw_no_markup(
+        &self,
+        mgr: &AddrSpaceManager,
+        regs: &dyn RegisterLookup,
+        w: &mut dyn fmt::Write,
+    ) -> CoreResult<i32> {
+        let werr = |_| CoreError::low("Failed to write a varnode");
+        match regs.get_register_name(self.loc.space, self.loc.offset, self.size) {
+            Some(name) if !name.is_empty() => {
+                let point = regs
+                    .get_register(&name)
+                    .ok_or_else(|| CoreError::low(format!("Unknown register {name}")))?;
+                let off = self.loc.offset.wrapping_sub(point.offset);
+                w.write_str(&name).map_err(werr)?;
+                if off != 0 {
+                    write!(w, "+{off}").map_err(werr)?;
+                }
+                Ok(point.size as i32)
+            }
+            _ => {
+                w.write_char(self.loc.shortcut(mgr)).map_err(werr)?;
+                let expect = mgr.default_size()? as i32;
+                self.loc.print_raw(mgr, w).map_err(werr)?;
+                Ok(expect)
+            }
+        }
+    }
+
+    /// Print textual information about the varnode with enough size and attribute information to
+    /// identify it within a text SSA listing: `(i)` for an input, the defining op's `SeqNum` in
+    /// parentheses for a written varnode, `(free)` for one not in the tree (`printRaw`).
+    ///
+    /// # Errors
+    /// As [`Varnode::print_raw_no_markup`].
+    pub fn print_raw(
+        &self,
+        mgr: &AddrSpaceManager,
+        regs: &dyn RegisterLookup,
+        w: &mut dyn fmt::Write,
+    ) -> CoreResult<()> {
+        let werr = |_| CoreError::low("Failed to write a varnode");
+        let expect = self.print_raw_no_markup(mgr, regs, w)?;
+        if expect != self.size {
+            write!(w, ":{}", self.size).map_err(werr)?;
+        }
+        if self.is_input() {
+            w.write_str("(i)").map_err(werr)?;
+        }
+        if self.is_written() {
+            w.write_char('(').map_err(werr)?;
+            self.def_seq.print(mgr, w).map_err(werr)?;
+            w.write_char(')').map_err(werr)?;
+        }
+        if self.flags & (varnode_flags::INSERT | varnode_flags::CONSTANT) == 0 {
+            w.write_str("(free)").map_err(werr)?;
+        }
+        Ok(())
     }
 
     /// Compare term order of two varnodes, used to order operands of commutative ops

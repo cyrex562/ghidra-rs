@@ -10,6 +10,7 @@ use crate::decompiler::core::fspec::{AssignContext, ModelId, ParameterPieces, Pr
 use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::space::{AddrSpace, SpaceId, SpaceKind, SpaceType};
 use crate::decompiler::core::space_manager::{AddrSpaceManager, TruncationTag};
+use crate::decompiler::core::typeop::TypeOpTable;
 use crate::decompiler::core::types::TypeFactory;
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::model::pcode::decoder::Decoder;
@@ -112,7 +113,7 @@ impl<'a> Architecture<'a> {
     /// | `print->initializeFromArchitecture` | later (printc) |
     /// | `symboltab->adjustCaches`, `buildSymbols` | D11 |
     /// | `postSpecFile` (`cacheAddrSpaceProperties`) | done, without segment operations (D15) |
-    /// | `buildInstructions` (`TypeOp::registerInstructions`) | the `OpBehavior` half is done ([`behavior`](Self::behavior)); the `TypeOp` half is D6b |
+    /// | `buildInstructions` (`TypeOp::registerInstructions`) | the `OpBehavior` half is done ([`behavior`](Self::behavior)); the `TypeOp` half is [`build_type_ops`](Self::build_type_ops) (D6b), which waits for the architecture to own a `TypeFactory` |
     /// | `fillinReadOnlyFromLoader` | the read-only ranges are collected in [`readonly_ranges`](Self::readonly_ranges) (loader and `<readonly>`); entering them into the symbol table is D11 |
     ///
     /// # Errors
@@ -716,6 +717,14 @@ impl<'a> Architecture<'a> {
     /// The behavior object evaluating `opc` on constants (the `inst` table), if there is one.
     pub fn behavior(&self, opc: OpCode) -> Option<&OpBehavior> {
         self.inst.get(opc.ordinal()).and_then(Option::as_ref)
+    }
+
+    /// Build the op-code information of every op-code (`TypeOp::registerInstructions`, the
+    /// `TypeOp` half of `buildInstructions`), over the data-types `types` of this architecture and
+    /// its float formats. The architecture does not own a [`TypeFactory`] yet, so the caller keeps
+    /// the table.
+    pub fn build_type_ops(&self, types: &TypeFactory) -> TypeOpTable {
+        TypeOpTable::register_instructions(types, Some(Arc::clone(&self.floats)))
     }
 
     /// The tracked-register context database (`context`).
