@@ -57,3 +57,9 @@ override, dynamic hash), D13–D21, D24, D25.
 - D10 merged (04640f08): ProtoParameter (view enums), ProtoStore enum, FuncProto, FuncCallSpecs
   (`CallSpecId`), fspec-space print/encode, testfuncproto.cc ported. Left for D13/D14: the
   Funcdata-dependent FuncCallSpecs methods (buildParam, deindirect, lateRestriction, …).
+- DX merged (63b8c37e): `LoadImageXml`, `XmlTestProgram` (DecompilerProgram over datatest
+  images + our sleigh), datatest parsing + `stringmatch`; all 84 datatests parse, 76 build an
+  Architecture (MIPS ×6 blocked on a `CompilerSpec::encode` bug → F1; 2 name languages/cspecs
+  absent from the 12.2 dist).
+- Wave 2 started: D13 (Funcdata I), D15a (pcodeinject + userop), F1 (MIPS cspec encode,
+  RangeMap tie order), P2 (PE data gaps).
