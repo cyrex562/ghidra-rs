@@ -1,0 +1,22 @@
+
+undefined8 main(int param_1)
+
+{
+  int iVar1;
+  int iVar2;
+  int iVar3;
+  int iVar4;
+  uint param1;
+  
+  iVar1 = leaf_add(param_1,2);
+  iVar2 = fact(param_1 + 4);
+  iVar3 = apply(triple,param_1);
+  iVar4 = classify(param_1);
+  param1 = iVar4 + iVar1 + iVar2 + iVar3;
+  printf("sum=%d\n",param1);
+  if (100000 < (int)param1) {
+    die(param1 & 0xff);
+  }
+  return 0;
+}
+

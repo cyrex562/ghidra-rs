@@ -6,11 +6,13 @@
 //! program scope (`ScopeBacking::Program`) builds the symbols in its cache straight from them,
 //! so no XML (or packed) round trip is needed.
 //!
-//! Data-types are carried as a name and a size only. The full data-type description
-//! (`getDataType`) is a later task; until then the scope builds the symbol's type from the name
-//! if the type factory knows it, else from the size.
+//! A data-type is carried as a name and a size, and, when the program describes it, as a
+//! [`TypeDesc`] (what `PcodeDataTypeManager.encodeType` writes for it): the scope builds the
+//! symbol's type from the description, else from the name if the type factory knows it, else from
+//! the size.
 
 use crate::decompiler::core::address::Address;
+use crate::decompiler::core::types::TypeDesc;
 
 /// One element of a namespace path (a `<val>` of the `<parent>` element).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +30,8 @@ pub struct DataTypeRef {
     pub name: String,
     /// The size in bytes of the symbol's storage.
     pub size: i32,
+    /// The program's description of the data-type (`encodeType`), if it gives one.
+    pub desc: Option<TypeDesc>,
 }
 
 /// What kind of symbol the program has at an address, with the facts the scope needs to build

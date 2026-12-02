@@ -65,3 +65,8 @@ above come from the default analysis, where Decompiler Parameter ID does not run
 for every function without debug information. `ghidra-ui-model`'s `decompiler_run` test compares the
 parameter recovery of the Rust decompiler with this file. Regenerate with
 `scripts/fixtures/gen_decompiler_golden.sh` (the export is `scripts/fixtures/DecompileSignatures.java`).
+
+`funcs-O0.ghidra-c/<entry>_<function>.c` is the C that stock Ghidra 12.2's decompiler window shows for
+each function of `funcs-O0` (`DecompileResults.getDecompiledFunction().getC()`, written by the same
+`gen_decompiler_golden.sh` run, with LF line ends). `ghidra-ui-model`'s `decompiler_c_output` test
+compares the C printed through `DecompInterface` with these files.

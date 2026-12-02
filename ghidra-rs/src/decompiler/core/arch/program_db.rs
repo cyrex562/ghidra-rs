@@ -29,6 +29,7 @@ use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::pcode_raw::PcodeOpRaw;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::space_manager::RegisterLookup;
+use crate::decompiler::core::types::ProgramDataOrganization;
 use crate::decompiler::opcodes::op_code::OpCode as CoreOpCode;
 use crate::program::database::mem::memory_map_db::MemoryMapDB;
 use crate::program::database::ProgramDB;
@@ -54,6 +55,7 @@ use crate::program::database::function::FunctionRecord;
 use crate::program::database::symbol::dynamic_symbol::label_address_string;
 use crate::program::model::symbol::{Namespace, Reference, SymbolTable, GLOBAL_NAMESPACE_ID};
 
+mod data_types;
 mod inject;
 
 use super::program::{DecompilerProgram, InstrPcode, InstrPcodeError};
@@ -190,6 +192,33 @@ impl<'a> ProgramDbDecompilerProgram<'a> {
     /// The program this wraps.
     pub fn program(&self) -> &'a ProgramDB {
         self.program
+    }
+
+    /// The sizes of the program's data organization that name and size the decompiler's core
+    /// data-types (`PcodeDataTypeManager`'s `dataOrganization`, the compiler specification's
+    /// `<data_organization>`).
+    ///
+    /// # Errors
+    /// The language does not offer the compiler specification the program names.
+    pub fn data_organization(&self) -> CoreResult<ProgramDataOrganization> {
+        let spec = self
+            .program
+            .basic_compiler_spec()
+            .ok_or_else(|| CoreError::low("the program's compiler spec is not offered by its language"))?;
+        let org = CompilerSpec::get_data_organization(&*spec);
+        Ok(ProgramDataOrganization {
+            char_size: org.get_char_size(),
+            char_signed: org.is_signed_char(),
+            wide_char_size: org.get_wide_char_size(),
+            short_size: org.get_short_size(),
+            int_size: org.get_integer_size(),
+            long_size: org.get_long_size(),
+            long_long_size: org.get_long_long_size(),
+            float_size: org.get_float_size(),
+            double_size: org.get_double_size(),
+            long_double_size: org.get_long_double_size(),
+            pointer_size: org.get_pointer_size(),
+        })
     }
 
     /// The decompiler index of a model space.
@@ -774,17 +803,21 @@ impl ProgramDbDecompilerProgram<'_> {
     /// `encodeData`: the defined data containing the address, or an undefined byte of a memory
     /// block that has a symbol or is constant. `None` if the address holds no data.
     fn data_query(&self, addr: &Address, model: &ModelAddress) -> Option<SymbolQuery> {
-        let (data_addr, type_name, length) = {
+        let (data_addr, type_name, length, desc) = {
             let listing = self.program.get_listing_store();
             let listing = listing.read().unwrap_or_else(|p| p.into_inner());
             match listing.defined_data_containing(model) {
-                Some(d) => (d.address().clone(), d.data_type().get_name(), d.length() as i32),
+                Some(d) => {
+                    let dt = d.data_type();
+                    let length = d.length() as i32;
+                    (d.address().clone(), dt.get_name(), length, self.describe_data_type(&**dt, length))
+                }
                 None => {
                     // undefined data: a byte of memory that is not part of an instruction
                     if self.memory.get_block(model).is_none() || listing.instruction_containing(model).is_some() {
                         return None;
                     }
-                    (model.clone(), "undefined".to_string(), 1)
+                    (model.clone(), "undefined".to_string(), 1, None)
                 }
             }
         };
@@ -811,7 +844,7 @@ impl ProgramDbDecompilerProgram<'_> {
                 name,
                 id,
                 addr: data,
-                data_type: DataTypeRef { name: type_name, size: length },
+                data_type: DataTypeRef { name: type_name, size: length, desc },
                 read_only: mutability == Mutability::Constant,
                 volatile: mutability == Mutability::Volatile,
             },

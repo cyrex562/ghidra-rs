@@ -4089,3 +4089,103 @@ MIPS, PowerPC declare none.
 * The decompile-root sweep in `core/actions/tests.rs` (every data-test architecture, which includes the AARCH64 tests `ccmp`,
   `condconstsub`, `retspecial`) stays green with its failure list unchanged (4/4 AARCH64 functions complete). None of those
   functions touches a `q` register, so the split does not fire in them (counted with a temporary probe, removed).
+
+## T1: the program's type names and types in `DecompInterface` (`core/types/program_core.rs`, `core/arch/program_db/data_types.rs`, `app/decompiler/`)
+
+Goal: C printed through `DecompInterface` reads like stock Ghidra's decompiler window. `main` of `funcs-O0` printed
+`xunknown8 main(int4 param_1)` / `int4 iVar1;`; it now prints `undefined8 main(int param_1)` / `int iVar1;`.
+
+### Core types: `TypeFactoryGhidra` and `PcodeDataTypeManager.generateCoreTypes` -> `ProgramDataOrganization`
+In Ghidra the factory is a `TypeFactoryGhidra`: its core types are not `SleighArchitecture::buildCoreTypes`'s (`int4`, `uint8`,
+`xunknown4`, `wchar2`; `CoreTypeSet::Sleigh`) but the `<coretypes>` that `PcodeDataTypeManager.encodeCoreTypes` sends, built by
+`generateCoreTypes` from the program's `DataOrganization`. `ProgramDataOrganization` (a plain struct of the sizes the program's
+`<data_organization>` gives: char/wchar/short/int/long/long long/float/double/long double/pointer, signed char) is the whole
+input; `core_types()` is the list in Java's order and `TypeFactory::setup_program_core_types` installs it (and sets the
+factory's int/long/char/wchar/pointer sizes, which the architecture does not decode from the cspec yet). The rules, from
+`AbstractIntegerDataType.getSignedDataTypes(dtm)` and friends:
+* `void`; `undefined1`..`undefined8` (`Undefined1DataType` is named `undefined1`; `undefined` is `DataType.DEFAULT`, a *non-core*
+  one-byte unknown of its own, the pointee of a `pointer` with no target: `undefined *`); `code`; `bool`; `char` (size and
+  signedness from the data organization, char type); `wchar_t` (+ `wchar16` / `wchar32` for the sizes it is not).
+* signed 1..8 and 16 bytes: `sbyte sword int3 sdword int5 int6 int7 sqword int16`, then `longlong`, `long`, `short`, `int` replace
+  the slot of their size from the data organization, later replacing earlier (x86-64 Linux: `sbyte short int3 int int5 int6 int7
+  long int16`; Windows: `long` is 4 bytes and `int` replaces it, `longlong` holds 8). Unsigned the same with `byte word uint3 dword
+  ... qword uint16` and `ulonglong ulong ushort uint`.
+* floats: `float`, `double`, `longdouble` at the data organization's sizes, then `float2 float4 float8 float10 float16` for sizes not
+  taken.
+`CoreTypeSet::Sleigh`/`Ghidra` stay for the standalone tests; `DecompInterface` uses the program set.
+`ProgramDataOrganization::builtin(name)` is `encodeType` for a built-in that is not in the core list (`long` on Windows, `sdword`,
+`uchar`...): the size comes from the data organization, and `TypeFactory::get_program_builtin` makes it a named base type
+(`TypeFactoryGhidra::findById` -> `decodeType`), so `long` / `ulong` in a signature are no longer dropped.
+
+### Types the program describes: `TypeDesc` (`PcodeDataTypeManager.encodeType`)
+`TypeDesc` is the `<type>` / `<typeref>` / `<def>` element as a value: `Void`, `Base(BuiltinType)`, `Pointer`, `Array`, `Struct` / `Union`
+(fields with offsets), `Enum`, `Typedef`, `Code` (a function definition) and `Incomplete` (`encodeCompositePlaceholder`).
+`TypeFactory::get_program_type(&TypeDesc, word size)` is the decoder (`decodeType`): composites are found by name first (a name
+already complete is reused, one that is an incomplete placeholder is completed; `getTypeStruct` alone would refuse it, "Trying to
+alter definition"). The producer is `ProgramDbDecompilerProgram::describe_data_type(&dyn DataType, length)` over the program's
+`DataType` trait: typedef, pointer (`encodePointer`: no target -> `undefined`, function definition -> `code`, string -> `char`, a
+size-less pointee -> `undefined1`), array, structure and union (components that are zero-length or bit-fields are skipped; a
+composite already being described is an `Incomplete` placeholder, so `struct node { node *next; }` terminates), enum, strings (a
+`char` array of the data's length), then built-ins by name through `ProgramDataOrganization::builtin`, then the boolean / float /
+integer predicates, else an opaque unknown (`encodeOpaqueDataType`: a struct with no fields from 16 bytes). It is carried in
+`DataTypeRef::desc` (new field) of `SymbolBody::Data`, and `ScopeGhidra::data_type_for` builds the global symbol's type from it
+when the size agrees, else falls back to the name, else the size, as before.
+
+### Function signatures (`apply_facts` / `resolve_type`)
+Signatures are a `SignatureDataType` value on the function record (the program model keeps a signature's types by name only: it
+has no data-type manager of structure bodies). They are resolved with the same names: built-ins by the data organization
+(`long`, `ulong`, `short`, `char`, `undefined4`, ...), a pointer to nothing is `undefined *`, a pointer to a named function
+definition is `code *`, a pointer to a named structure/union/typedef/enum is a pointer to an incomplete type of that name (it prints as
+the name, as stock's `EVP_PKEY_CTX *`). **Still unapplied:** a named structure, union, typedef, enum or function definition *by value*
+(no size, no body in the signature value), `Bad`, and built-ins whose size depends on the use (`string`...): the prototype then keeps the
+model and is recovered from the data-flow.
+
+### Read-only ranges (`fillinReadOnlyFromLoader`)
+`DecompInterface::run` now calls `Architecture::fill_in_read_only_from_loader(&mut db)` once the database exists, as `Architecture::init`
+ends. In Ghidra the loader (`GhidraLoadImage`) gives no read-only ranges (`getReadonly` is the base no-op); the ranges come from the
+compiler specification's `<readonly>` elements, which the architecture collects, and the program's memory-block properties reach the
+decompiler through the `<hole readonly>` / `readonly` flags of `getMappedSymbols` (`MappedEntry.getMutabilityOfAddress`, G1's fetch on a
+miss). So the call enters the cspec ranges into the property database; for the ELF/PE fixtures their cspecs have no `<readonly>`, so
+nothing changes there, and the block-permission read-only comes from the queries as before.
+
+### `getC()` details: warnings and name cleaning
+* The function's warnings (`Funcdata::warning` / `warningHeader`) are comments in C++'s comment database; the printer now gets them:
+  `/* WARNING: Removing unreachable block (ram,0x004010bd) */` in the header, `/* WARNING: Subroutine does not return */` at the call.
+* `DecompiledFunction.getC()` prints through `PrettyPrinter` with an `IllegalCharCppTransformer`, which replaces illegal C characters
+  of function-name, variable, type, field and label tokens (not constants) by `_` (`completed.0` -> `completed_0`).
+  `EmitPrettyPrint::set_name_transform` does that at token level (it keeps the length, so line breaking is unaffected).
+
+### Golden and comparison
+`scripts/fixtures/gen_decompiler_golden.sh` (via `DecompileSignatures.java <tsv> <c-dir>`) now also writes
+`ghidra-rs/tests/fixtures/elf/funcs-O0.ghidra-c/<entry>_<function>.c`, `getDecompiledFunction().getC()` of stock Ghidra 12.2
+headless (14 functions; it runs in this environment through `TOOLS_DIR=<main checkout>/tools` for a worktree). The test
+`ghidra-ui-model/tests/decompiler_c_output.rs` prints each function through `DecompInterface` with C on and compares
+(blank lines around the text and trailing blanks of lines ignored for "exact"; all whitespace ignored for "normalised").
+
+### Edits outside `app/decompiler/` (reported)
+* `core/types/program_core.rs` (new), `core/types/mod.rs` (exports), `core/types/factory.rs` unchanged (the core-type sizes use its existing `pub(super)` setters from the sibling module).
+* `core/arch/symbol_query.rs`: `DataTypeRef::desc`; `core/arch/program_db.rs` (+ new `program_db/data_types.rs`): `data_organization`,
+  `describe_data_type`, the data symbol carries the description; `core/database/program_scope.rs`: `data_type_for` uses it
+  (and `program_scope_tests.rs`: the new field).
+* `core/print/pretty_print.rs`: `EmitPrettyPrint::set_name_transform`.
+
+### Result on `funcs-O0` (14 functions)
+Exact match with stock's `getC()` went from **2 of 14 to 10 of 14** (whitespace-insensitive the same, 10: no difference is whitespace
+only; the blank lines around the text are ignored). Floors pinned: exact >= 10, and the ten functions `_dl_relocate_static_pie`,
+`deregister_tm_clones`, `register_tm_clones`, `__do_global_dtors_aux`, `leaf_add`, `fact`, `triple`, `apply`, `classify`, `_fini`
+must match. What differs in the other four, by cause:
+* **Import-layer symbol names** (`_init`, `_start`): the GOT pointer data is `PTR_FUN_00403fe0` in our program and
+  `PTR___gmon_start___00403fe0` in stock's (stock's ELF loader names the pointer after the external function it refers to).
+* **Parameter recovery** (`_start`): stock recovers a third parameter (`undefined1 param_3` on the stack, which also turns `&stack0x00000008`
+  / `&stack0xfffffffffffffff8` into `&param_3` / `auStack_8`); N1's area (input sizes / trial recovery).
+* **Library prototypes from data-type archives** (`die`, `main`): stock applies the C library signatures (`exit(int)`, `printf(char *, ...)`) to
+  the imports, so `die`'s parameter is `int param_1` (ours `uint`, which the unprototyped `exit` call propagated from the `& 0xff`), and a
+  variadic argument is passed as `int` with no `(ulong)` cast.
+* **User/stack variable symbols** (`main`): stock's local is the program's stack variable `param1` (`uint param1;`), ours is the decompiler's
+  `uVar5`.
+`main` now, against stock's (`undefined8 main(int param_1)` and `int iVar1..4;` agree; the lines that differ are the third
+local and the variadic argument):
+```
+ours:   uint uVar5;   ...   printf("sum=%d\n",(ulong)uVar5);   if (100000 < (int)uVar5) {   die(uVar5 & 0xff);
+stock:  uint param1;  ...   printf("sum=%d\n",param1);         if (100000 < (int)param1) {  die(param1 & 0xff);
+```

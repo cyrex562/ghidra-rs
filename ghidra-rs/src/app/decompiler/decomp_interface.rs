@@ -36,7 +36,7 @@ use crate::decompiler::core::actions::{run_root, standard_database};
 use crate::decompiler::core::address::Address as CoreAddress;
 use crate::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram};
 use crate::decompiler::core::database::{Database, FuncId, GhidraEnv, SymbolKind};
-use crate::decompiler::core::comment::CommentDatabase;
+use crate::decompiler::core::comment::{comment_type, CommentDatabase};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::flow::{FlowCallee, FlowFunctions};
 use crate::decompiler::core::fspec::{FuncProto, PrototypePieces, ProtoEnvMut};
@@ -44,14 +44,18 @@ use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::jumptable::NO_LABEL;
 use crate::decompiler::core::print::PrintC;
 use crate::decompiler::core::space::SpaceId;
-use crate::decompiler::core::types::{CoreTypeSet, DatatypeKind, Metatype, TypeEnvironment, TypeFactory, TypeId};
+use crate::decompiler::core::types::{
+    BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeEnvironment, TypeFactory, TypeId,
+};
 use crate::program::database::function::StoredSignature;
 use crate::program::database::ProgramDB;
 use crate::program::model::address::{Address, AddressSpace};
-use crate::program::model::data::function_definition_value::{SignatureDataType, UNKNOWN_CALLING_CONVENTION};
+use crate::program::model::data::function_definition_value::{
+    NamedTypeKind, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+};
 use crate::program::model::pcode::jump_table::LoadTable;
 use crate::program::model::pcode::JumpTable;
-use crate::program::model::symbol::SourceType;
+use crate::program::model::symbol::{IllegalCharCppTransformer, NameTransformer, SourceType};
 use crate::util::task::TaskMonitor;
 
 /// The simplification styles of the core: the roots of the action database that Java's
@@ -282,13 +286,19 @@ impl<'p> DecompInterface<'p> {
         arch.set_max_instructions(self.options.max_instructions());
         arch.set_nan_ignore_all(self.options.nan_ignore == crate::app::decompiler::decompile_options::NanIgnore::All);
         arch.set_split_datatype_config(self.options.split_config());
+        // `TypeFactoryGhidra`: the core types are the ones the program's Java side names, from its
+        // data organization, not the standalone `int4` / `xunknown8` list
+        let org = wrapper.data_organization().map_err(low)?;
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).map_err(low)?);
         types.setup_sizes();
-        types.setup_core_types(CoreTypeSet::Sleigh).map_err(low)?;
+        types.setup_program_core_types(&org).map_err(low)?;
 
         // The global scope is the program's: ScopeGhidra over the whole of the global ranges
         let mut db = Database::new(false);
         let glb = db.new_program_scope().map_err(low)?;
+        // `Architecture::init` ends with `fillinReadOnlyFromLoader`: the read-only ranges of the
+        // loader and of the compiler specification's `<readonly>` go into the property database
+        arch.fill_in_read_only_from_loader(&mut db);
         for r in arch.global_ranges().iter() {
             db.add_range(glb, r.space, r.first, r.last);
         }
@@ -306,14 +316,14 @@ impl<'p> DecompInterface<'p> {
             })
             .unwrap_or(0);
 
-        let funcs = Arc::new(ProgramFunctions::new(program, wrapper, &arch)?);
+        let funcs = Arc::new(ProgramFunctions::new(program, wrapper, &arch, org.clone())?);
         let mut adb = standard_database(&arch, funcs, self.options.flow_options(self.jump_loads)).map_err(|e| e.to_string())?;
         self.apply_group_options(&mut adb);
 
         let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
         let mut fd = Funcdata::new(FuncId::default(), name, name, glb, addr, symbol, size, &mut env).map_err(low)?;
         if let Some(facts) = facts {
-            apply_facts(fd.func_proto_mut(), facts, &mut env).map_err(low)?;
+            apply_facts(fd.func_proto_mut(), facts, &mut env, &org).map_err(low)?;
         }
         let report = run_root(&mut adb, &self.style, &mut fd, &mut env).map_err(|e| e.to_string())?;
         let c_code = if self.print_c_code && self.style == "decompile" {
@@ -359,9 +369,20 @@ fn print_c(
     entry: &CoreAddress,
 ) -> CoreResult<(String, String)> {
     let mut printer = PrintC::new(&*env.arch, &*env.types);
+    // `DecompileResults.getDecompiledFunction` prints through `PrettyPrinter` with an
+    // `IllegalCharCppTransformer`
+    printer.lang.emit.set_name_transform(Some(|name| {
+        NameTransformer::simplify(&IllegalCharCppTransformer, name).into_owned()
+    }));
     let mut comments = CommentDatabase::new_program();
     let filter = (printer.lang.instr_comment_type | printer.lang.head_comment_type) & 0xf;
     comments.fill_cache(wrapper, entry, filter)?;
+    // the function's own warnings (`Funcdata::warning` / `warningHeader`) are comments of the
+    // architecture's comment database in C++: `/* WARNING: ... */` in the header or at the op
+    for w in fd.warnings() {
+        let tp = if w.header { comment_type::WARNINGHEADER } else { comment_type::WARNING };
+        comments.add_comment_no_duplicate(tp, *entry, w.addr, &w.text);
+    }
     printer.set_comments(comments);
     let mut cx = fd.op_context(env);
     let signature = printer.function_signature(&mut cx)?;
@@ -404,10 +425,17 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
 /// calling convention (locked when named), and, when a signature has been applied, its types
 /// with the locks `FunctionPrototype` sets.
 ///
-/// A signature whose types the decompiler's type factory cannot rebuild (a structure or typedef
-/// of the program, which the program model describes by name only) is left unapplied: the
-/// prototype keeps the model and is recovered from the data-flow.
-pub(crate) fn apply_facts(proto: &mut FuncProto, facts: &FunctionFacts, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+/// A signature with a type the decompiler cannot be given (a structure, union, enum or typedef
+/// *by value*: the program model keeps those by name only, with no size or body) is left
+/// unapplied: the prototype keeps the model and is recovered from the data-flow. Built-in types
+/// (`long`, `ulong`, `short`, ... by the program's data organization), pointers and arrays are
+/// all applied; see `resolve_type`.
+pub(crate) fn apply_facts(
+    proto: &mut FuncProto,
+    facts: &FunctionFacts,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramDataOrganization,
+) -> CoreResult<()> {
     proto.set_no_return(facts.no_return);
     proto.set_inline(facts.inline);
     let named = facts
@@ -434,11 +462,11 @@ pub(crate) fn apply_facts(proto: &mut FuncProto, facts: &FunctionFacts, env: &mu
 
     let out = match &sig.return_type {
         SignatureDataType::Default => Some(env.types.get_type_void()?),
-        t => resolve_type(t, env)?,
+        t => resolve_type(t, env, org)?,
     };
     let mut intypes = Vec::with_capacity(sig.parameters.len());
     for p in &sig.parameters {
-        match resolve_type(&p.data_type, env)? {
+        match resolve_type(&p.data_type, env, org)? {
             Some(t) => intypes.push(t),
             None => return Ok(()),
         }
@@ -460,63 +488,63 @@ pub(crate) fn apply_facts(proto: &mut FuncProto, facts: &FunctionFacts, env: &mu
     Ok(())
 }
 
-/// The decompiler's data-type for a type of a signature, `None` for one it cannot rebuild.
-fn resolve_type(sig: &SignatureDataType, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<Option<TypeId>> {
+/// The decompiler's data-type for a type of a signature, as `PcodeDataTypeManager.encodeType` has
+/// the decompiler build it: a built-in by its name and the data organization's size, a pointer
+/// (`encodePointer`: no target is `undefined`, a function definition target is `code`), an array.
+///
+/// `None` for a type the decompiler cannot be given: a named structure, union, typedef, enum or
+/// function definition *by value* (the program model keeps those by name only, so there is no
+/// size or body to encode), a bad type, a built-in whose size depends on its use. A named
+/// *pointee* is described to the decompiler as an incomplete type of that name, which prints
+/// as the name.
+fn resolve_type(
+    sig: &SignatureDataType,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramDataOrganization,
+) -> CoreResult<Option<TypeId>> {
     Ok(match sig {
-        SignatureDataType::Default => Some(env.types.get_base(1, Metatype::Unknown)?),
+        SignatureDataType::Default => Some(env.types.get_program_builtin(&org.default_type())?),
         SignatureDataType::Bad | SignatureDataType::Named { .. } => None,
-        SignatureDataType::BuiltIn(name) => builtin_type(name, env)?,
+        SignatureDataType::BuiltIn(name) => builtin_type(name, env, org)?,
         SignatureDataType::Pointer { target, length } => {
             let pointee = match target {
-                Some(t) => resolve_type(t, env)?,
-                None => Some(env.types.get_type_void()?),
-            };
-            // a pointer to something only the program describes is a pointer to an opaque byte
-            let pointee = match pointee {
-                Some(p) => p,
-                None => env.types.get_base(1, Metatype::Unknown)?,
+                // `ptrto == null`: a pointer to `DefaultDataType`
+                None => env.types.get_program_builtin(&org.default_type())?,
+                Some(t) => match &**t {
+                    SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, .. } => {
+                        env.types.get_type_code()?
+                    }
+                    SignatureDataType::Named { name, .. } => env.types.get_type_struct(name)?,
+                    t => match resolve_type(t, env, org)? {
+                        Some(p) => p,
+                        // a pointer to a type the program cannot describe: an opaque byte
+                        None => env.types.get_program_builtin(&org.default_type())?,
+                    },
+                },
             };
             let size = if *length > 0 { *length } else { env.arch.pointer_size() as i32 };
             let ws = env.arch.spaces().space(env.arch.default_code_space()).word_size();
             Some(env.types.get_type_pointer(size, pointee, ws)?)
         }
-        SignatureDataType::Array { element, count } => match resolve_type(element, env)? {
+        SignatureDataType::Array { element, count } => match resolve_type(element, env, org)? {
             Some(e) if *count > 0 => Some(env.types.get_type_array(*count, e)?),
             _ => None,
         },
     })
 }
 
-/// A built-in type of Ghidra's data-type manager by name.
-fn builtin_type(name: &str, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<Option<TypeId>> {
+/// A built-in type of Ghidra's data-type manager by name: the core type of that name, else the
+/// type `encodeType` makes of it (`long` on a program where `int` took its size, ...).
+fn builtin_type(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramDataOrganization) -> CoreResult<Option<TypeId>> {
     if name == "void" {
         return Ok(Some(env.types.get_type_void()?));
-    }
-    if let Some(n) = name.strip_prefix("undefined") {
-        let size = if n.is_empty() { Some(1) } else { n.parse::<i32>().ok() };
-        return match size {
-            Some(s) if (1..=8).contains(&s) => Ok(Some(env.types.get_base(s, Metatype::Unknown)?)),
-            _ => Ok(None),
-        };
     }
     if let Some(t) = env.types.find_by_name(name) {
         return Ok(Some(t));
     }
-    let (size, meta) = match name {
-        "char" | "schar" | "sbyte" => (1, Metatype::Int),
-        "uchar" | "byte" | "unsigned char" => (1, Metatype::Uint),
-        "bool" => (1, Metatype::Bool),
-        "short" | "sword" => (2, Metatype::Int),
-        "ushort" | "word" | "unsigned short" => (2, Metatype::Uint),
-        "int" | "sdword" => (4, Metatype::Int),
-        "uint" | "dword" | "unsigned int" => (4, Metatype::Uint),
-        "longlong" | "sqword" => (8, Metatype::Int),
-        "ulonglong" | "qword" => (8, Metatype::Uint),
-        "float" => (4, Metatype::Float),
-        "double" => (8, Metatype::Float),
-        _ => return Ok(None),
-    };
-    Ok(Some(env.types.get_base(size, meta)?))
+    let Some(t) = org.builtin(name) else { return Ok(None) };
+    debug_assert!(t.kind != BuiltinKind::Void);
+    Ok(Some(env.types.get_program_builtin(&t)?))
 }
 
 /// The other functions of the program, from its function manager (`Scope::queryFunction` of the
@@ -525,16 +553,22 @@ struct ProgramFunctions {
     program: Arc<ProgramDB>,
     code_space: SpaceId,
     model_space: Arc<AddressSpace>,
+    org: ProgramDataOrganization,
 }
 
 impl ProgramFunctions {
-    fn new(program: &ProgramDB, wrapper: &ProgramDbDecompilerProgram<'_>, arch: &Architecture<'_>) -> Result<Self, String> {
+    fn new(
+        program: &ProgramDB,
+        wrapper: &ProgramDbDecompilerProgram<'_>,
+        arch: &Architecture<'_>,
+        org: ProgramDataOrganization,
+    ) -> Result<Self, String> {
         let code_space = arch.default_code_space();
         let model_space = wrapper
             .to_model_address(&CoreAddress::new(code_space, 0))
             .map(|a| Arc::clone(a.space()))
             .ok_or_else(|| "The default code space has no program space".to_string())?;
-        Ok(ProgramFunctions { program: Arc::new(program.shared_handle()), code_space, model_space })
+        Ok(ProgramFunctions { program: Arc::new(program.shared_handle()), code_space, model_space, org })
     }
 }
 
@@ -549,7 +583,7 @@ impl FlowFunctions for ProgramFunctions {
         );
         let Some(facts) = function_facts(&self.program, &model) else { return Ok(None) };
         let mut proto = FuncProto::new();
-        if apply_facts(&mut proto, &facts, env).is_err() {
+        if apply_facts(&mut proto, &facts, env, &self.org).is_err() {
             // a callee whose prototype cannot be built is called like one with no signature
             proto = FuncProto::new();
             proto.set_no_return(facts.no_return);
