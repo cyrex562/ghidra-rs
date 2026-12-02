@@ -37,6 +37,7 @@
 //! | [`string_manager`] | `stringmanage.hh/.cc` | [`string_manager::StringManager`] |
 //! | [`action`] | `action.hh/.cc`, `buildDefaultGroups` and the structure of `universalAction` (`coreaction.cc`) | [`action::Action`], [`action::Rule`], [`action::ActionDatabase`] |
 //! | [`blockaction`] | `blockaction.hh/.cc` (structuring) | [`blockaction::CollapseStructure`], [`blockaction::LoopBody`], [`blockaction::TraceDAG`] |
+//! | [`jumptable`] | `jumptable.hh/.cc` (all but `EmulateFunction`/`LoadTable`) | [`jumptable::JumpTable`], [`jumptable::JumpModel`], [`jumptable::PathMeld`], [`jumptable::GuardRecord`] |
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
@@ -65,6 +66,7 @@ pub mod global_context;
 pub mod heritage;
 pub mod inject;
 pub mod ir;
+pub mod jumptable;
 pub mod load_image;
 pub mod load_image_xml;
 pub mod multiprecision;

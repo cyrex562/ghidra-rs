@@ -20,7 +20,7 @@ use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::ids::{
     ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_PARENT, ATTRIB_REGISTER,
-    ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ATTRIB_VOLATILE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
+    ATTRIB_ALIGN, ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ATTRIB_VOLATILE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY, ELEM_FUNCPTR,
     ELEM_DEFAULT_PROTO, ELEM_EVAL_CALLED_PROTOTYPE, ELEM_EVAL_CURRENT_PROTOTYPE, ELEM_GLOBAL,
     ELEM_INFERPTRBOUNDS, ELEM_JUMPASSIST, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PROCESSOR_SPEC,
     ELEM_PROTOTYPE, ELEM_READONLY, ELEM_REGISTER, ELEM_REGISTER_DATA, ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SEGMENTOP, ELEM_SLEIGH,
@@ -97,6 +97,8 @@ pub struct Architecture<'a> {
     inject: PcodeInjectLibrary,
     volatile_ranges: RangeList,
     lanerecords: Vec<LanedRegister>,
+    max_jumptable_size: u32,
+    funcptr_align: i32,
 }
 
 impl<'a> Architecture<'a> {
@@ -156,6 +158,8 @@ impl<'a> Architecture<'a> {
             inject: PcodeInjectLibrary::new(0),
             volatile_ranges: RangeList::new(),
             lanerecords: Vec::new(),
+            max_jumptable_size: 1024,
+            funcptr_align: 0,
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -372,6 +376,8 @@ impl<'a> Architecture<'a> {
                     self.spaces.set_infer_ptr_bounds(&r);
                 }
                 decoder.close_element(id)?;
+            } else if sub == ELEM_FUNCPTR.id {
+                self.decode_func_ptr_align(decoder)?;
             } else if sub == ELEM_RETURNADDRESS.id {
                 self.decode_return_address(decoder)?;
             } else if sub == ELEM_DEFAULT_PROTO.id {
@@ -400,6 +406,27 @@ impl<'a> Architecture<'a> {
         }
         decoder.close_element(elem)?;
 
+        Ok(())
+    }
+
+    /// `decodeFuncPtrAlign`: a `<funcptr>` element turns on alignment analysis of function
+    /// pointers; some architectures have aligned function pointers and encode extra information
+    /// in the unused bits.
+    fn decode_func_ptr_align(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let elem = decoder.open_element_with_id(ELEM_FUNCPTR)?;
+        let mut align = decoder.read_signed_integer_with_id(ATTRIB_ALIGN)?;
+        decoder.close_element(elem)?;
+        if align == 0 {
+            self.funcptr_align = 0; // No alignment
+            return Ok(());
+        }
+        let mut bits = 0;
+        while align & 1 == 0 {
+            // Find the position of the first 1 bit
+            bits += 1;
+            align >>= 1;
+        }
+        self.funcptr_align = bits;
         Ok(())
     }
 
@@ -825,6 +852,26 @@ impl<'a> Architecture<'a> {
     /// The floating-point formats (`Translate::getFloatFormat`).
     pub fn float_formats(&self) -> &Arc<FloatFormatSet> {
         &self.floats
+    }
+
+    /// How many bits of alignment a function pointer has (`funcptr_align`), 0 for none.
+    pub fn funcptr_align(&self) -> i32 {
+        self.funcptr_align
+    }
+
+    /// The maximum number of entries in a single jump table (`max_jumptable_size`, default 1024).
+    pub fn max_jumptable_size(&self) -> u32 {
+        self.max_jumptable_size
+    }
+
+    /// Set the maximum number of entries in a single jump table (the `jumptablemax` option).
+    pub fn set_max_jumptable_size(&mut self, val: u32) {
+        self.max_jumptable_size = val;
+    }
+
+    /// The behavior objects of every op-code, indexed by [`OpCode::ordinal`] (the `inst` table).
+    pub fn behaviors(&self) -> &[Option<OpBehavior>] {
+        &self.inst
     }
 
     /// The behavior object evaluating `opc` on constants (the `inst` table), if there is one.

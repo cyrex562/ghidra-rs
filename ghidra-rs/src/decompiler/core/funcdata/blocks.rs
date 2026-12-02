@@ -231,7 +231,13 @@ impl Funcdata {
     /// # Errors
     /// An op of the block still has descendants outside it, or a varnode cannot be created.
     pub fn block_remove_internal(&mut self, env: &mut FuncEnvMut<'_, '_>, bb: BlockId, unreachable: bool) -> CoreResult<()> {
-        // A BRANCHIND here would have its JumpTable removed: Funcdata keeps none until D24
+        if let Some(op) = self.graph.blocks.last_op_of(bb) {
+            if self.graph.ir.obank[op].code() == OpCode::CpuiBranchind {
+                if let Some(jt) = self.find_jump_table_index(op) {
+                    self.remove_jump_table(jt);
+                }
+            }
+        }
         let bblocks = self.graph.bblocks();
         if !unreachable {
             self.push_multiequals(env, bb)?; // Make sure data flow is preserved
@@ -408,7 +414,7 @@ impl Funcdata {
     /// throw away the structured hierarchy (`structureReset`). Call after every change to
     /// control flow.
     ///
-    /// Dead jump tables are not discarded (`Funcdata` has none until D24), and the request that
+    /// Jump tables whose `BRANCHIND` is dead are discarded with a header warning, and the request that
     /// `heritage.forceRestructure()` makes is recorded for D16's heritage to read through
     /// [`take_restructure_request`](Self::take_restructure_request).
     ///
@@ -423,6 +429,7 @@ impl Funcdata {
         if rootlist.len() > 1 {
             self.set_blocks_unreachable(true);
         }
+        self.drop_dead_jump_tables(); // Check for dead jumptables
         self.graph.blocks.clear(self.sblocks); // Force structuring algorithm to start over
         self.restructure_request = true;
         Ok(())

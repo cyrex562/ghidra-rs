@@ -1,9 +1,8 @@
 //! Encoding and decoding of a function as a `<function>` element (`Funcdata::encode`/`decode`).
 //!
 //! `encode` is the `savetree == false` form that the symbol-table encoding uses: the name, size and
-//! entry address, the local scope, the prototype and the overrides. Encoding the p-code tree and
-//! the high-level variables is not ported (see `docs/decompiler-shapes.md`, D13). Jump tables
-//! (D24) are not stored: a `<jumptablelist>` is an error on decode.
+//! entry address, the local scope, the jump tables, the prototype and the overrides. Encoding the
+//! p-code tree and the high-level variables is not ported (see `docs/decompiler-shapes.md`, D13).
 
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::database::{
@@ -62,6 +61,7 @@ impl Funcdata {
                 }
             }
         }
+        self.encode_jump_table(encoder, spaces)?;
         self.funcp.encode(encoder, env, protos, fixups)?; // Must be saved after database
         let pe = |p: &FuncProto, enc: &mut dyn Encoder| p.encode(enc, env, protos, fixups);
         self.localoverride.encode_with_protos(encoder, spaces, Some(&pe))?;
@@ -74,8 +74,8 @@ impl Funcdata {
     /// that no local scope exists yet.
     ///
     /// # Errors
-    /// A malformed element, a missing name or size, a pre-existing local scope, or a
-    /// `<jumptablelist>` (jump tables are D24).
+    /// A malformed element, a missing name or size, a pre-existing local scope, or a malformed
+    /// `<jumptablelist>`.
     pub fn decode<P: PrototypeCodec>(
         &mut self,
         decoder: &dyn Decoder,
@@ -149,7 +149,8 @@ impl Funcdata {
                 self.funcp.set_scope(scope, start, env)?;
                 self.funcp.decode(decoder, env, protos, fixups)?;
             } else if sub_id == ELEM_JUMPTABLELIST.id {
-                return Err(CoreError::low("Jump tables are not supported yet"));
+                let regs: &dyn RegisterLookup = env.arch.program();
+                self.decode_jump_table(decoder, env.arch.spaces_mut(), regs)?;
             } else {
                 // C++ ignores an element it does not know by never consuming it and looping
                 return Err(CoreError::low("Unknown element in <function>"));

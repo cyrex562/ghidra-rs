@@ -30,6 +30,7 @@
 //! | `blocks` | `funcdata_block.cc` | block and branch removal, node split/join, splice, `structureReset`, `forceGoto` |
 //! | `clone_ops` | `funcdata_block.cc` | `CloneBlockOps` |
 //! | `heritage` | `funcdata.hh`, `override.cc`, `fspec.cc` | the heritage forwarders, `abortSpacebaseRelative`, the guard views |
+//! | `jumptables` | `funcdata.hh`, `funcdata.cc`, `funcdata_block.cc` | the jump tables: the list, `recoverJumpTable`, `stageJumpTable`, `earlyJumpTableFail`, `encode/decodeJumpTable` |
 //! | `inject` | `funcdata.cc`, `funcdata_varnode.cc`, `userop.cc` | `doLiveInject`, `replaceVolatile`, `SegmentOp::unify` |
 //! | `print` | `funcdata.cc` | `printRaw`, `printVarnodeTree`, `printLocalRange` |
 //! | `codec` | `funcdata.cc` | `encode`/`decode` of the function |
@@ -41,6 +42,7 @@ mod clone_ops;
 mod codec;
 mod heritage;
 mod inject;
+mod jumptables;
 mod op_edit;
 mod op_rewrite;
 mod ops;
@@ -64,6 +66,7 @@ use crate::decompiler::core::arch::UniqueLayout;
 use crate::decompiler::core::database::{FuncId, Override, Scope, ScopeId, SymbolId};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::heritage::Heritage;
+use crate::decompiler::core::jumptable::JumpTable;
 use crate::decompiler::core::fspec::{
     call_spec_from_fspec_offset, CallSpecId, FuncCallSpecs, FuncProto, ParamActive, ProtoEnv, ProtoEnvMut,
 };
@@ -74,6 +77,7 @@ use crate::decompiler::core::space_manager::AddrSpaceManager;
 
 pub use analysis::AncestorRealistic;
 pub use clone_ops::CloneBlockOps;
+pub use jumptables::JumpRecovery;
 pub use type_context::FuncOpContext;
 
 /// What a [`Funcdata`] method reads of the architecture, symbol table and data-types.
@@ -192,6 +196,7 @@ pub struct Funcdata {
     warnings: Vec<FuncWarning>,
     restructure_request: bool,
     heritage: Heritage,
+    jumpvec: Vec<Option<JumpTable>>,
 }
 
 impl Funcdata {
@@ -213,6 +218,27 @@ impl Funcdata {
         addr: Address,
         sym: Option<SymbolId>,
         sz: i32,
+        env: &mut FuncEnvMut<'_, '_>,
+    ) -> CoreResult<Funcdata> {
+        Funcdata::new_with_scope_id(id, nm, disp, scope, addr, sym, sz, None, env)
+    }
+
+    /// [`new`](Self::new) with the high half of the unique id of a symbol-less function's local
+    /// scope given: the low half is the low 32 bits of the entry address. Used for the partial
+    /// functions of jump-table recovery, whose scope must not clash with the function's own.
+    ///
+    /// # Errors
+    /// As [`new`](Self::new).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new_with_scope_id(
+        id: FuncId,
+        nm: &str,
+        disp: &str,
+        scope: ScopeId,
+        addr: Address,
+        sym: Option<SymbolId>,
+        sz: i32,
+        scope_id_high: Option<u64>,
         env: &mut FuncEnvMut<'_, '_>,
     ) -> CoreResult<Funcdata> {
         let uniq_space = env
@@ -252,12 +278,13 @@ impl Funcdata {
             warnings: Vec::new(),
             restructure_request: false,
             heritage: Heritage::new(),
+            jumpvec: Vec::new(),
         };
         if !nm.is_empty() {
             let stackid = env.arch.stack_space().ok_or_else(|| CoreError::low("Architecture has no stack space"))?;
             let sid = match sym {
                 Some(s) => env.db.symbol(s).id(),
-                None => (0x57AB_12CDu64 << 32) | (addr.offset & 0xffff_ffff),
+                None => (scope_id_high.unwrap_or(0x57AB_12CD) << 32) | (addr.offset & 0xffff_ffff),
             };
             let new_map = env.db.attach_scope(Scope::new_local(sid, nm, stackid, id), Some(scope))?;
             fd.localmap = Some(new_map);
@@ -567,6 +594,7 @@ impl Funcdata {
         self.heritage.clear();
         self.laned_map.clear();
         self.clear_call_specs();
+        self.clear_jump_tables();
         // clearBlocks, obank.clear, vbank.clear and the destruction of the high variables
         self.graph = FuncGraph::new(self.uniq_space, self.uniq_base);
         self.sblocks = self.graph.blocks.alloc(BlockKind::Graph(Vec::new()));

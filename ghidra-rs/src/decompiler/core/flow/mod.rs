@@ -11,8 +11,8 @@
 //! call fixups, call-mechanism payloads and injected user ops are expanded through the
 //! architecture's injection library.
 //!
-//! See `docs/decompiler-shapes.md` (D15b) for the shape decisions, what is not here (in-lining,
-//! jump-table recovery) and why.
+//! See `docs/decompiler-shapes.md` (D15b, D24a) for the shape decisions, what is not here (in-lining)
+//! and why.
 //!
 //! | module | C++ |
 //! |---|---|
@@ -30,7 +30,10 @@ mod inject;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod jump_tests;
 
+use crate::decompiler::core::action::Action;
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::database::FuncId;
 use crate::decompiler::core::error::CoreResult;
@@ -136,4 +139,8 @@ pub struct FlowCx<'x, 'e, 'a> {
     pub env: &'x mut FuncEnvMut<'e, 'a>,
     /// The other functions of the program.
     pub funcs: &'x dyn FlowFunctions,
+    /// The `jumptable` root of the action database, derived by the caller, which simplifies the
+    /// partial functions that jump-table recovery makes. With none, no jump table is recovered
+    /// (C++ with `jumptablerecovery_dont`).
+    pub jump_root: Option<&'x mut Action>,
 }

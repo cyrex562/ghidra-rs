@@ -1,6 +1,7 @@
 //! The `Funcdata` methods that drive flow: `followFlow`, `truncatedFlow`, and
 //! `PcodeEmitFd::dump`, which turns raw p-code into ops.
 
+use crate::decompiler::core::action::Action;
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::fspec::{CalleeInfo, FuncCallSpecs};
@@ -66,6 +67,26 @@ impl Funcdata {
         baddr: Address,
         eaddr: Address,
     ) -> CoreResult<()> {
+        self.follow_flow_with_jump_tables(env, funcs, opts, baddr, eaddr, None)
+    }
+
+    /// [`follow_flow`](Self::follow_flow) that also recovers the jump tables of the function:
+    /// `jump_root` is the `jumptable` root action (derived by the caller from the action
+    /// database), run on the partial functions made for each batch of indirect jumps. With
+    /// `None` no table is recovered and every indirect jump without one becomes a call.
+    ///
+    /// # Errors
+    /// As [`follow_flow`](Self::follow_flow), and the failures of recovering a jump table that
+    /// C++ lets escape.
+    pub fn follow_flow_with_jump_tables(
+        &mut self,
+        env: &mut FuncEnvMut<'_, '_>,
+        funcs: &dyn FlowFunctions,
+        opts: &FlowOptions,
+        baddr: Address,
+        eaddr: Address,
+        jump_root: Option<&mut Action>,
+    ) -> CoreResult<()> {
         if !self.graph.ir.obank.is_empty() {
             if self.flags() & func_flags::BLOCKS_GENERATED == 0 {
                 return Err(CoreError::low("Function loaded for inlining"));
@@ -74,13 +95,14 @@ impl Funcdata {
         }
         let mut flow = FlowInfo::new(self.address(), self.override_().has_flow_override(), opts);
         flow.set_range(baddr, eaddr);
-        let mut cx = FlowCx { fd: self, env, funcs };
+        let mut cx = FlowCx { fd: self, env, funcs, jump_root };
         flow.generate_ops(&mut cx)?;
         // Cannot keep track of function sizes in general because of non-contiguous functions
         cx.fd.set_size(flow.size());
         flow.generate_blocks(&mut cx)?;
         let unreachable = self.has_unreachable_blocks();
         self.set_blocks_generated(unreachable);
+        self.switch_over_jump_tables(&env.view(), &flow)?;
         if flow.has_unimplemented() {
             let bad = self.has_bad_data();
             self.set_flow_flags(true, bad);
@@ -94,7 +116,7 @@ impl Funcdata {
 
     /// Generate a clone with truncated control-flow of a partially followed function
     /// (`truncatedFlow`): the raw p-code and the call specifications of `fd` are cloned, and the
-    /// basic blocks are generated from the partial `flow`. `fd` has no jump tables to clone.
+    /// basic blocks are generated from the partial `flow`. The jump tables of `fd` whose `BRANCHIND` is linked are cloned.
     ///
     /// # Errors
     /// This function already has ops, or flow generation fails.
@@ -148,9 +170,22 @@ impl Funcdata {
             }
         }
 
+        // Clone the jumptables
+        for jt in fd.jump_tables() {
+            let Some(indop) = jt.indirect_op() else {
+                continue; // If the indirect op has not been linked, this is probably a jumptable override that has not been reached by the flow yet, so we ignore/truncate it
+            };
+            let newop = self
+                .find_op(fd.graph.ir.obank[indop].seq_num())
+                .ok_or_else(|| CoreError::low("Could not trace jumptable across partial clone"))?;
+            let mut jtclone = jt.partial_clone();
+            jtclone.set_indirect_op(&self.graph, newop);
+            self.push_jump_table(jtclone);
+        }
+
         // Clone the flow, with its pending addresses and visited instructions
         let mut partialflow = FlowInfo::new_from(flow, self.address(), self.override_().has_flow_override());
-        let mut cx = FlowCx { fd: self, env, funcs };
+        let mut cx = FlowCx { fd: self, env, funcs, jump_root: None };
         if partialflow.has_inject() {
             partialflow.inject_pcode(&mut cx)?;
         }
