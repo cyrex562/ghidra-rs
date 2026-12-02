@@ -666,7 +666,7 @@ mod tests {
     fn without_a_program_the_decompiler_fails_to_start() {
         use crate::program::model::address::AddressSpace;
         let d = DecompInterface::new();
-        let space = Arc::new(AddressSpace::new("ram", 64, crate::program::model::address::AddressSpaceType::Ram, 0));
+        let space = AddressSpace::new("ram", 64, 1, crate::program::model::address::AddressSpaceType::Ram, 0);
         let r = d.decompile_function_at(&Address::new(space, 0x1000), 0, &crate::util::task::DummyMonitor);
         assert!(r.failed_to_start());
         assert!(!r.decompile_completed());
