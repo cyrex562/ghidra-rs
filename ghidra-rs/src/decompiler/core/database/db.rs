@@ -233,7 +233,7 @@ impl Database {
     pub(crate) fn build_sub_scope(&self, id: u64, name: &str) -> CoreResult<Scope> {
         let global = self.global.ok_or_else(|| CoreError::low("There is no global scope"))?;
         match self.scopes[global].backing {
-            ScopeBacking::Internal => Ok(Scope::new_internal(id, name)),
+            ScopeBacking::Internal | ScopeBacking::Local(_) => Ok(Scope::new_internal(id, name)),
             ScopeBacking::Program(_) | ScopeBacking::ProgramNamespace => {
                 let mut scope = Scope::new_internal(id, name);
                 scope.backing = ScopeBacking::ProgramNamespace;

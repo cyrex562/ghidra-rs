@@ -780,6 +780,7 @@ impl Database {
         new_scope: Scope,
         ctx: &mut DbDecodeContext<'_, P>,
     ) -> CoreResult<ScopeId> {
+        let mut new_scope = new_scope;
         let elem = decoder.open_element()?;
         let id;
         if elem == ELEM_SCOPE.id {
@@ -788,6 +789,9 @@ impl Database {
             self.decode_scope_contents(id, decoder, ctx)?;
         } else {
             // `decodeWrappingAttributes` has nothing to read for an in-memory scope
+            if matches!(new_scope.backing, super::scope::ScopeBacking::Local(_)) {
+                super::local_scope::decode_local_wrapping(&mut new_scope, decoder, ctx.spaces)?;
+            }
             let sub = decoder.open_element_with_id(ELEM_SCOPE)?;
             let parent = self.parse_parent_tag(decoder)?;
             id = self.attach_scope(new_scope, Some(parent))?;
@@ -795,6 +799,9 @@ impl Database {
             decoder.close_element(sub)?;
         }
         decoder.close_element(elem)?;
+        if self.local_scope(id).is_some() {
+            self.collect_name_recs(id, ctx.types)?; // `ScopeLocal::decode`
+        }
         Ok(id)
     }
 
