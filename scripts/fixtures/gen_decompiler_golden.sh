@@ -3,6 +3,8 @@
 # Generates the decompiler-derived signature goldens for the ELF fixtures: every function is run
 # through stock Ghidra's own decompiler and the parameters and return value it recovers are exported to
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-decompiler.tsv
+# and the C the decompiler prints for each function (the decompiler window's text) to
+#   ghidra-rs/tests/fixtures/elf/<name>.ghidra-c/<entry>_<function>.c
 # (format documented in DecompileSignatures.java). This is what the parameter and return recovery of
 # the Rust decompiler (task D18b) is compared against: the other *.ghidra-signatures.tsv goldens of the
 # ELF fixtures come from the default analysis, where Decompiler Parameter ID does not run, so they
@@ -59,10 +61,17 @@ for name in "${names[@]}"; do
   mkdir -p "$proj"
   run "$(conv "$proj")" gen -import "$(conv "$FIX/$name")" \
       -scriptPath "$(conv "$REPO/scripts/fixtures")" \
-      -postScript DecompileSignatures.java "$(conv "$work/$name.tsv")" \
+      -postScript DecompileSignatures.java "$(conv "$work/$name.tsv")" "$(conv "$work/$name.c")" \
       -deleteProject > "$work/$name.log" 2>&1 \
     || { tail -40 "$work/$name.log"; echo "analyzeHeadless failed for $name"; exit 1; }
   [ -s "$work/$name.tsv" ] || { tail -40 "$work/$name.log"; echo "no output for $name"; exit 1; }
   tr -d '\r' < "$work/$name.tsv" > "$FIX/$name.ghidra-decompiler.tsv"
   echo "   functions: $(grep -vc '^#' "$FIX/$name.ghidra-decompiler.tsv")"
+  if [ -d "$work/$name.c" ]; then
+    mkdir -p "$FIX/$name.ghidra-c"
+    for f in "$work/$name.c"/*.c; do
+      tr -d '' < "$f" > "$FIX/$name.ghidra-c/$(basename "$f")"
+    done
+    echo "   C files: $(ls "$FIX/$name.ghidra-c" | wc -l)"
+  fi
 done

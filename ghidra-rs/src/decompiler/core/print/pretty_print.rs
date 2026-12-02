@@ -299,6 +299,8 @@ pub struct EmitPrettyPrint {
     tokqueue: CircularQueue<TokenSplit>,
     /// Source of the ids that pair begin and end tokens.
     countbase: i32,
+    /// Rewrites the text of identifier tokens (see [`set_name_transform`](Self::set_name_transform)).
+    name_transform: Option<fn(&str) -> String>,
 }
 
 /// The default maximum line size.
@@ -331,6 +333,24 @@ impl EmitPrettyPrint {
             scanqueue: CircularQueue::new(3 * size as usize),
             tokqueue: CircularQueue::new(3 * size as usize),
             countbase: 0,
+            name_transform: None,
+        }
+    }
+
+    /// Rewrite the text of every function-name, variable, type, field and label token, other than
+    /// a constant, with `f` before it is queued. C++ prints names as the program has them; Java's
+    /// `PrettyPrinter` (what `DecompiledFunction.getC()` is) passes them through its
+    /// `NameTransformer` (`IllegalCharCppTransformer`), which makes a name legal for C by replacing
+    /// each illegal character with `_`. The transform must keep the length of the name, as that
+    /// one does, since line breaking has counted the name.
+    pub fn set_name_transform(&mut self, f: Option<fn(&str) -> String>) {
+        self.name_transform = f;
+    }
+
+    fn cleaned(&self, name: &str, hl: SyntaxHighlight) -> Option<String> {
+        match self.name_transform {
+            Some(f) if hl != SyntaxHighlight::Const => Some(f(name)),
+            _ => None,
         }
     }
 
@@ -625,7 +645,8 @@ impl Emit for EmitPrettyPrint {
     }
     fn tag_variable(&mut self, name: &str, hl: SyntaxHighlight, vn: Option<VarnodeRef>, op: Option<OpRef>) {
         self.check_string();
-        self.push_token().tag_variable(name, hl, vn, op);
+        let cleaned = self.cleaned(name, hl);
+        self.push_token().tag_variable(cleaned.as_deref().unwrap_or(name), hl, vn, op);
         self.scan();
     }
     fn tag_op(&mut self, name: &str, hl: SyntaxHighlight, op: Option<OpRef>) {
@@ -635,17 +656,20 @@ impl Emit for EmitPrettyPrint {
     }
     fn tag_func_name(&mut self, name: &str, hl: SyntaxHighlight, op: Option<OpRef>) {
         self.check_string();
-        self.push_token().tag_func_name(name, hl, op);
+        let cleaned = self.cleaned(name, hl);
+        self.push_token().tag_func_name(cleaned.as_deref().unwrap_or(name), hl, op);
         self.scan();
     }
     fn tag_type(&mut self, name: &str, hl: SyntaxHighlight, ct: &DatatypeRef) {
         self.check_string();
-        self.push_token().tag_type(name, hl, ct);
+        let cleaned = self.cleaned(name, hl);
+        self.push_token().tag_type(cleaned.as_deref().unwrap_or(name), hl, ct);
         self.scan();
     }
     fn tag_field(&mut self, name: &str, hl: SyntaxHighlight, ct: Option<&DatatypeRef>, off: i32, op: Option<OpRef>) {
         self.check_string();
-        self.push_token().tag_field(name, hl, ct, off, op);
+        let cleaned = self.cleaned(name, hl);
+        self.push_token().tag_field(cleaned.as_deref().unwrap_or(name), hl, ct, off, op);
         self.scan();
     }
     fn tag_bit_field(&mut self, name: &str, hl: SyntaxHighlight, ct: &DatatypeRef, id: i32, op: Option<OpRef>) {
@@ -660,7 +684,8 @@ impl Emit for EmitPrettyPrint {
     }
     fn tag_label(&mut self, name: &str, hl: SyntaxHighlight, spc: &SpaceTag, off: u64) {
         self.check_string();
-        self.push_token().tag_label(name, hl, spc, off);
+        let cleaned = self.cleaned(name, hl);
+        self.push_token().tag_label(cleaned.as_deref().unwrap_or(name), hl, spc, off);
         self.scan();
     }
     fn tag_case_label(&mut self, name: &str, hl: SyntaxHighlight, op: Option<OpRef>, value: u64) {

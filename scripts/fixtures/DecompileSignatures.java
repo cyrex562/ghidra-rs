@@ -4,7 +4,7 @@
 // gen_decompiler_golden.sh).
 //
 // Usage (script arguments):
-//   DecompileSignatures.java <decompiler.tsv>
+//   DecompileSignatures.java <decompiler.tsv> [<c-output-dir>]
 //
 // decompiler.tsv columns: entry  name  num_params  return_type  param_storage
 //   one row per function, in entry order. entry is Address.toString() lowercased (as in the other
@@ -13,6 +13,10 @@
 //   storage of each recovered parameter, "," separated ("RDI:8", "EDI:4", ...), empty for none.
 //   A function the decompiler fails on has num_params "FAILED" and the error message as return_type.
 // The file starts with a "# ghidra <version>" comment line.
+//
+// With a second argument, the C text the decompiler prints for each function
+// (DecompileResults.getDecompiledFunction().getC(), the text of the decompiler window) is also written
+// to <c-output-dir>/<entry>_<name>.c, with LF line ends.
 //
 // @category ghidra-rs
 
@@ -36,7 +40,11 @@ public class DecompileSignatures extends GhidraScript {
     protected void run() throws Exception {
         String[] args = getScriptArgs();
         if (args.length < 1) {
-            throw new IllegalArgumentException("usage: DecompileSignatures.java <decompiler.tsv>");
+            throw new IllegalArgumentException("usage: DecompileSignatures.java <decompiler.tsv> [<c-output-dir>]");
+        }
+        File cDir = args.length > 1 ? new File(args[1]) : null;
+        if (cDir != null) {
+            cDir.mkdirs();
         }
         try (PrintWriter w = new PrintWriter(new File(args[0]), "UTF-8")) {
             w.println("# ghidra " + Application.getApplicationVersion() + " " + currentProgram.getName());
@@ -55,6 +63,13 @@ public class DecompileSignatures extends GhidraScript {
                 if (hf == null) {
                     w.println(entry + "\t" + f.getName() + "\tFAILED\t" + res.getErrorMessage());
                     continue;
+                }
+                if (cDir != null && res.getDecompiledFunction() != null) {
+                    String safe = f.getName().replaceAll("[^A-Za-z0-9_.]", "_");
+                    File out = new File(cDir, entry + "_" + safe + ".c");
+                    try (PrintWriter cw = new PrintWriter(out, "UTF-8")) {
+                        cw.print(res.getDecompiledFunction().getC().replace("\r\n", "\n"));
+                    }
                 }
                 LocalSymbolMap locals = hf.getLocalSymbolMap();
                 List<String> storage = new ArrayList<>();

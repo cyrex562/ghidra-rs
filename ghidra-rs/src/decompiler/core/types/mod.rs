@@ -16,6 +16,7 @@
 //! | [`enumtype`] | `TypeEnum` behaviour: [`Representation`], `getMatches`, `assignValues` |
 //! | [`factory`] | [`TypeFactory`]: interning, ordering, creation, core types |
 //! | [`codec`] | `encode`/`decode` of data-types and of the factory |
+//! | [`program_core`] | the core types a Ghidra program names (`PcodeDataTypeManager.generateCoreTypes`) |
 //!
 //! # Shapes
 //!
@@ -31,6 +32,7 @@ pub mod enumtype;
 pub mod factory;
 pub mod ids;
 pub mod metatype;
+pub mod program_core;
 
 #[cfg(test)]
 mod tests;
@@ -48,3 +50,4 @@ pub use datatype::{
 pub use enumtype::{assign_enum_values, Representation};
 pub use factory::{CoreTypeSet, FarPointer, TypeEnvironment, TypeFactory};
 pub use metatype::{Metatype, SubMetatype, TypeClass};
+pub use program_core::{BuiltinKind, BuiltinType, FieldDesc, ProgramDataOrganization, TypeDesc};

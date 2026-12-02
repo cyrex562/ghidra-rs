@@ -26,7 +26,7 @@
 //! `Program` scope on the way. After one of them has run, the `&self` queries find what it fetched.
 
 use crate::decompiler::core::address::{Address, Range, RangeList};
-use crate::decompiler::core::arch::{DecompilerProgram, Hole, MappedSymbol, SymbolBody, SymbolQuery};
+use crate::decompiler::core::arch::{DataTypeRef, DecompilerProgram, Hole, MappedSymbol, SymbolBody, SymbolQuery};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::varnode_flags as vf;
 use crate::decompiler::core::part_map::PartMap;
@@ -221,8 +221,22 @@ impl Database {
 
     /// The type of a data symbol: the data-type of that name if the factory has one of the right
     /// size, else an unknown type of that size.
-    fn data_type_for(env: &mut GhidraEnv<'_>, name: &str, size: i32) -> CoreResult<TypeId> {
-        let size = size.max(1);
+    fn data_type_for(env: &mut GhidraEnv<'_>, data_type: &DataTypeRef) -> CoreResult<TypeId> {
+        let size = data_type.size.max(1);
+        let name = data_type.name.as_str();
+        if let Some(desc) = &data_type.desc {
+            // `TypeFactoryGhidra::findById`: the program's description of the type
+            let ws = env
+                .program
+                .default_data_space()
+                .map(|s| env.spaces.space(s).word_size())
+                .unwrap_or(1);
+            if let Ok(t) = env.types.get_program_type(desc, ws) {
+                if env.types.get(t).size() == size {
+                    return Ok(t);
+                }
+            }
+        }
         if let Some(t) = env.types.find_by_name(name) {
             if env.types.get(t).size() == size {
                 return Ok(t);
@@ -280,7 +294,7 @@ impl Database {
                 Ok(sid)
             }
             SymbolBody::Data { name, id, addr, data_type, read_only, volatile } => {
-                let ct = Self::data_type_for(env, &data_type.name, data_type.size)?;
+                let ct = Self::data_type_for(env, &data_type)?;
                 let mut sym = Symbol::new(owner, &name, ct);
                 sym.symbol_id = id;
                 sym.flags |= vf::TYPELOCK | vf::NAMELOCK;

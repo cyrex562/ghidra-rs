@@ -178,7 +178,7 @@ fn data(name: &str, addr: u64, ty: &str, size: i32, read_only: bool, namespace: 
             name: name.into(),
             id: 0x77,
             addr: ram(addr),
-            data_type: DataTypeRef { name: ty.into(), size },
+            data_type: DataTypeRef { name: ty.into(), size, desc: None },
             read_only,
             volatile: false,
         },
