@@ -14128,3 +14128,59 @@ display options (brace style, comment style, `NULL`, in-place ops) are the `Prin
 * `core/print/language.rs`: `PrintLanguage::emit_free_op` (the `&&`/`||` token `emitBlockCondition` emits from a local
   `ReversePolish`); `printc/symbols.rs`: `scope_depth` is `pub(super)`.
 * `ghidra-rs/src/app/decompiler/`: `DecompInterface::toggle_c_code`, `DecompileResults::get_c_code`/`get_decompiled_function`.
+
+## S2: `prefersplit.cc` (`core/heritage/prefer_split.rs`, `core/arch/architecture.rs`)
+
+### Shape decisions
+* `PreferSplitRecord` is a `struct { storage: VarnodeData, splitoffset: i32 }` (R14, a concrete class/struct with a `Copy`
+  payload). `operator<` is `PreferSplitRecord::order` (space index, bigger sizes first, offset).
+* `PreferSplitManager` is a `struct` holding an owned copy of the records and `tempsplits`. In C++ it is a stack local of
+  `Heritage::heritage` that borrows `Funcdata` and the architecture's record vector; here the methods take
+  `fd: &mut Funcdata` and `env: &mut FuncEnvMut` (the op and varnode primitives need the environment), and the records are a
+  `to_vec()` of `Architecture::split_records()` made on pass 0 only, so the manager does not borrow the architecture that `env`
+  holds mutably. `SplitInstance` is private and holds `Option<VarnodeId>` pieces instead of null pointers; a missing piece is a
+  `CoreError`, not a dereference.
+* `Architecture::split_records` (`splitrecords`) is filled by `decode_prefer_split` (`decodePreferSplit`) while
+  `<compiler_spec>` is decoded and sorted at the end of it, where C++ calls `PreferSplitManager::initialize` at the end of
+  `parseCompilerConfig`. The element is read from the **compiler** specification (`.cspec`), not the processor specification;
+  the registers are resolved through `RegisterLookup`, so `ProgramDbDecompilerProgram` and `XmlTestProgram` need nothing new
+  (the Java side already encodes `<prefersplit>` in `BasicCompilerSpec.encodePreferSplit`).
+
+### Heritage
+`Heritage::heritage` builds the manager on pass 0 and calls `split` after `processJoins`, and `split_additional` after
+`handleNewLoadCopies`, exactly where C++ does. The two "`Architecture` has no records" comments are gone.
+
+### C++ ported
+`PreferSplitRecord::operator<`, `fillinInstance`, `createCopyOps`, `testDefiningCopy`/`splitDefiningCopy`,
+`testReadingCopy`/`splitReadingCopy`, `testZext`/`splitZext`, `testPiece`/`splitPiece`, `testSubpiece`/`splitSubpiece`,
+`testLoad`/`splitLoad`, `testStore`/`splitStore`, `splitVarnode`, `splitRecord`, `testTemporary`, `splitTemporary`, `init`
+(`new`), `findRecord`, `initialize`, `split`, `splitAdditional`; `Architecture::decodePreferSplit`.
+
+### Languages that declare `<prefersplit>` (Ghidra 12.2 `.cspec`)
+AARCH64 (`AARCH64.cspec`, `AARCH64_apple`, `AARCH64_ilp32`, `AARCH64_win`: `q0`..`q30`, 16 bytes each, split 8/8), Hexagon
+(`hexagon.cspec`: register pairs `R1R0`, `R1R0_`, ...), tricore (`e4`, `e6`, `p0`, `p8`) and V850 (`r2sp`, `r4r5`). x86, ARM,
+MIPS, PowerPC declare none.
+
+### Deviations from the C++
+* The unused `istemp` out-parameter of `testDefiningCopy`/`testReadingCopy` and the `istemp` argument of `createCopyOps`
+  (C++ never reads it) are left out.
+* `testLoad` and `testStore`, which always return `true`, are not functions; `split_load`/`split_store` are called directly.
+* `splitTemporary`'s `while(vn->beginDescend() != vn->endDescend())` loop would spin in C++ on a reader that is neither a
+  `SUBPIECE` nor a `STORE`; `testTemporary` rules that out, and the port returns an error instead of looping.
+* The shift in the constant-splitting code (`origval >> 8*losize`) is `0` for a piece of 8 bytes or more rather than the
+  undefined behaviour of a full-width shift.
+* `splitRecord` re-derives its position in the location index by `begin_loc_size`/`end_loc_size` after a split, as the C++
+  does, and by `loc_next` of the varnode otherwise.
+
+### What is checked (S2)
+* `core/funcdata/tests/s2.rs`: 25 tests on the toy machine (`f0`, `f1` are 8-byte registers with a `<prefersplit>` record),
+  one per split kind and the cases the `test*` functions refuse: defining COPY from a constant, a temporary and another record;
+  reading COPY; ZEXT (low half, constant, wrong size); PIECE (variables, constants, wrong cut); SUBPIECE (low half, high half,
+  not a half); LOAD and STORE (pointer arithmetic, a free pointer is not read twice, a written pointer is shared); big-endian
+  COPY/PIECE/SUBPIECE/LOAD; a PIECE-built temporary split by `splitAdditional` after heritage read its halves; heritage on pass
+  0 splits and links the halves, and does nothing without records.
+* `core/arch/tests.rs`: decode and sort of `<prefersplit>`, a bad style, an unknown register, none declared.
+  `core/arch/spec_tests.rs`: the real AARCH64 compiler specification yields the 31 `q` records (8/8), x86-64 none.
+* The decompile-root sweep in `core/actions/tests.rs` (every data-test architecture, which includes the AARCH64 tests `ccmp`,
+  `condconstsub`, `retspecial`) stays green with its failure list unchanged (4/4 AARCH64 functions complete). None of those
+  functions touches a `q` register, so the split does not fire in them (counted with a temporary probe, removed).

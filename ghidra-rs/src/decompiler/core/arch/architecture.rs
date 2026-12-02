@@ -21,13 +21,15 @@ use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::ids::{
     ATTRIB_ALIGN, ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_PARENT, ATTRIB_REGISTER,
-    ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ATTRIB_VOLATILE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
+    ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_STYLE, ATTRIB_UNIQBASE, ATTRIB_VOLATILE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
     ELEM_DEFAULT_PROTO, ELEM_EVAL_CALLED_PROTOTYPE, ELEM_EVAL_CURRENT_PROTOTYPE, ELEM_FUNCPTR, ELEM_GLOBAL,
-    ELEM_INFERPTRBOUNDS, ELEM_JUMPASSIST, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PROCESSOR_SPEC,
+    ELEM_INFERPTRBOUNDS, ELEM_JUMPASSIST, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PREFERSPLIT, ELEM_PROCESSOR_SPEC,
     ELEM_PROTOTYPE, ELEM_READONLY, ELEM_REGISTER, ELEM_REGISTER_DATA, ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SEGMENTOP, ELEM_SLEIGH,
     ELEM_SPACEBASE, ELEM_STACKPOINTER, ELEM_TRUNCATE_SPACE, ELEM_CALLFIXUP, ELEM_CALLOTHERFIXUP, ELEM_VOLATILE,
 };
 use crate::program::model::pcode::packed::PackedDecode;
+
+use crate::decompiler::core::heritage::{PreferSplitManager, PreferSplitRecord};
 
 use super::context_ghidra::ContextGhidra;
 use super::ids::ATTRIB_VECTOR_LANE_SIZES;
@@ -95,6 +97,8 @@ pub struct Architecture<'a> {
     global_ranges: RangeList,
     readonly_ranges: RangeList,
     no_high_ptr: RangeList,
+    /// `splitrecords`: the registers to split in two before heritage (`<prefersplit>`), sorted.
+    split_records: Vec<PreferSplitRecord>,
     models: Vec<ProtoModel>,
     model_names: BTreeMap<String, ModelId>,
     default_model: Option<ModelId>,
@@ -155,7 +159,7 @@ impl<'a> Architecture<'a> {
     /// | `restoreFromSpec`: `buildPcodeInjectLibrary` | done: [`inject_library`](Self::inject_library) |
     /// | `parseProcessorConfig` | done for `<data_space>` (via [`DecompilerProgram::default_data_space`]); `<segmentop>`, `<jumpassist>`, `<volatile>` (op names and ranges) and `<register_data>` (laned registers, volatile registers) are decoded from [`DecompilerProgram::processor_spec`] (the volatile ranges are kept in [`volatile_ranges`](Self::volatile_ranges) for D11, the lane records in [`laned_registers`](Self::laned_registers)); `<incidentalcopy>` and `<inferptrbounds>` of the processor specification wait for D11 (symbol properties) |
     /// | `setDefaultFloatFormats` | done: [`DecompilerProgram::float_formats`] |
-    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<returnaddress>`, `<default_proto>`, `<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and `<modelalias>` (D8: the [`ProtoModel`] list, see [`models`](Self::models)); `<data_organization>`/`<enum>` wait for D3a, `<callfixup>`/`<callotherfixup>`/`<segmentop>` are decoded into the injection library and user-op manager, `<funcptr>`/`<prefersplit>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
+    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<returnaddress>`, `<default_proto>`, `<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and `<modelalias>` (D8: the [`ProtoModel`] list, see [`models`](Self::models)); `<data_organization>`/`<enum>` wait for D3a, `<callfixup>`/`<callotherfixup>`/`<segmentop>` are decoded into the injection library and user-op manager, `<prefersplit>` fills [`split_records`](Self::split_records) (S2), `<funcptr>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
     /// | `buildAction` (`ActionDatabase`) | D17 |
     /// | `print->initializeFromArchitecture` | later (printc) |
     /// | `symboltab->adjustCaches`, `buildSymbols` | D11 |
@@ -184,6 +188,7 @@ impl<'a> Architecture<'a> {
             global_ranges: RangeList::new(),
             readonly_ranges: RangeList::new(),
             no_high_ptr: RangeList::new(),
+            split_records: Vec::new(),
             models: Vec::new(),
             model_names: BTreeMap::new(),
             default_model: None,
@@ -410,6 +415,8 @@ impl<'a> Architecture<'a> {
                     self.no_high_ptr.insert_range(r.space, r.first, r.last);
                 }
                 decoder.close_element(id)?;
+            } else if sub == ELEM_PREFERSPLIT.id {
+                self.decode_prefer_split(decoder)?;
             } else if sub == ELEM_DEADCODEDELAY.id {
                 let id = decoder.open_element()?;
                 let spc = self.spaces.decode_space_ref_with_id(decoder, ATTRIB_SPACE)?;
@@ -455,7 +462,25 @@ impl<'a> Architecture<'a> {
             }
         }
         decoder.close_element(elem)?;
+        PreferSplitManager::initialize(&mut self.split_records);
 
+        Ok(())
+    }
+
+    /// `decodePreferSplit`: a `<prefersplit>` element marks registers that the decompiler splits
+    /// in half when it first sees them.
+    fn decode_prefer_split(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let program = self.program;
+        let elem = decoder.open_element_with_id(ELEM_PREFERSPLIT)?;
+        let style = decoder.read_string_with_id(ATTRIB_STYLE)?;
+        if style != "inhalf" {
+            return Err(CoreError::low(format!("Unknown prefersplit style: {style}")));
+        }
+        while decoder.peek_element()? != 0 {
+            let storage = VarnodeData::decode(decoder, &mut self.spaces, program)?;
+            self.split_records.push(PreferSplitRecord::in_half(storage));
+        }
+        decoder.close_element(elem)?;
         Ok(())
     }
 
@@ -892,6 +917,12 @@ impl<'a> Architecture<'a> {
     /// The ranges known to be read-only (`<readonly>` and the load image).
     pub fn readonly_ranges(&self) -> &RangeList {
         &self.readonly_ranges
+    }
+
+    /// The registers to split in two before heritage, in the order `PreferSplitManager` needs
+    /// (`splitrecords`, from `<prefersplit>`).
+    pub fn split_records(&self) -> &[PreferSplitRecord] {
+        &self.split_records
     }
 
     /// The ranges no pointer into which is ever seen (`<nohighptr>`).
