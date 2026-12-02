@@ -10434,3 +10434,45 @@ a restart covers is the bodies of the other functions found.
   `ArrayIndexOutOfBoundsException`, which ends the command with a status message.
 * `Address.toString()` in `switchD_<addr>`/`switchdataD_<addr>` is `Address::format(show_space_name, 8)` (the space name only
   for a non-RAM space), not the Rust `Display` form (`ram:0x1000`).
+
+## A2: Parameter ID and Call Convention ID (`app/cmd/function/`, `app/plugin/core/analysis/`, `app/decompiler/recovered_prototype_commit.rs`)
+
+Ports: `DecompilerParameterIdCmd`, `DecompilerParallelConventionAnalysisCmd`, `DecompilerFunctionAnalyzer` ("Decompiler
+Parameter ID", priority `DATA_TYPE_PROPOGATION.after().after()`), `DecompilerCallConventionAnalyzer` ("Call Convention ID",
+`FUNCTION_ID_ANALYSIS.after()x3`), and `AcyclicCallGraphBuilder` (`program/model/util/`).
+
+### Shape decisions
+* **Commit from the concrete results.** `HighFunctionDBUtil.commitParamsToDatabase` takes the `HighFunction` and `Function`
+  seam traits; neither has an implementer behind the in-process decompiler. `recovered_prototype_commit::commit_params_to_database`
+  does the same commit from `RecoveredPrototype` onto the `FunctionStore`: calling convention (`getPrototypeModelForCommit`: the
+  recovered model, else the spec's default), return type per `ReturnCommitOption`, parameter names and types, varargs, source;
+  stack-space parameters become the frame's parameter variables. The store has no parameter storage and no custom-storage mode,
+  so Java's second `updateFunction(CUSTOM_STORAGE)` has nothing to do.
+* **Core type names to program types.** The core names primitives by metatype and size (`int4`, `uint8`, `code`); `PcodeDataTypeManager`
+  turns those into the program's types by its data organization (`int`, `long` on LP64 but `longlong` on Windows,
+  `ulonglong`, `double`, `undefined1`...). `signature_type_of` does that; pointers and arrays are rebuilt from `T *` / `T[n]` names
+  (E1's `RecoveredVariable.data_type_name` now prints those: the core leaves them unnamed).
+* **Default names of stack parameters** are `param_<n>` for their place among *all* parameters; `FunctionFrame` gained
+  `leading_parameters` (the register parameters before them) so `param_5` is `param_5`, not `param_1`.
+* **Order.** Java builds an acyclic call graph and a `ConcurrentGraphQ`; here `AcyclicCallGraphBuilder` returns a concrete
+  `CallDependencyGraph` (the `AbstractDependencyGraph` of this crate is only a trait) and `bottom_up_order()` gives callees first,
+  lowest address first among the ready. One in-process `DecompInterface`, sequential.
+* **Not modelled by the store, so left out:** function namespaces (`isInStdNamespace`, the `__thiscall` promotion,
+  `convertNamespaceToClass`, `hasNonDefaultSignatureWithinNamespace`), call fixups, custom variable storage, the return
+  parameter's own source. `commitDataTypes = false` (HighParamID / ParamMeasure ranking) is approximated by the `paramid` root
+  committing `undefined<size>` types.
+
+### Enablement (Java's)
+Parameter ID: **off**, except a Windows PE (`Portable Executable (PE)`) under 2 MiB of addresses; the property
+`DecompilerParameterAnalyzer.enabled` (an environment variable here) set to anything but `true` turns that off. Call Convention ID:
+**on**, but `canAnalyze` only if the compiler spec has more than one calling convention; it only visits functions with an unknown
+convention that are not thunk/inline/external and have a defined (non-`undefined`) parameter type. The stock ELF golden therefore
+shows neither analyzer changing anything; the PE golden shows Parameter ID's results (`ANALYSIS` signatures, `__fastcall`, `param_5`).
+
+### Results (PE `funcs-O0.exe`, default analysis, stock goldens)
+Signatures: 453 of the 503 functions stock commits are committed here; 430 of the 571 golden rows are identical (name, source, whole
+prototype). The 50 left alone have an `in_` register input after the decompile (`in_XMM0` for float arguments in 33, `in_RCX`/`in_ECX`/
+`in_EDX`/`in_RAX` in the rest): the core does not recover those as parameters. Of the rest, ~44 differ in parameter count and the others in
+inferred types (pointer inference, Windows structure types). Frames: the 503 `__fastcall` conventions and all ten `param_5` stack
+parameters now match. ELF `funcs-O0` (Parameter ID run explicitly): parameter count 13/14, return 14/14, storage 13/14; `_start`
+keeps the loader's `processEntry` and lacks the third (one-byte `Stack[0x8]`) parameter.
