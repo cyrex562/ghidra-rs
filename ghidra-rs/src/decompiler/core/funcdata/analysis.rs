@@ -299,7 +299,7 @@ impl Funcdata {
                 if self.graph.ir.vbank[outvn].addr() == addr {
                     continue; // Ignore indirect to itself
                 }
-                self.op_remove_input(env, op, 1);
+                self.op_remove_input(&env.view(), op, 1);
                 self.op_set_opcode(op, OpCode::CpuiCopy);
             }
             let cvn = self.new_constant(env, size, res)?;

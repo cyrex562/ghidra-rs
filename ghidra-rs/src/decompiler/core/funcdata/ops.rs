@@ -6,10 +6,10 @@
 
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::error::CoreResult;
-use crate::decompiler::core::ir::{BlockId, OpId, VarnodeId};
+use crate::decompiler::core::ir::{op_addl_flags as oaf, pcode_op_flags as of, BlockId, OpId, VarnodeId};
 use crate::decompiler::opcodes::op_code::OpCode;
 
-use super::{FuncEnvMut, Funcdata};
+use super::{FuncEnv, FuncEnvMut, Funcdata};
 
 impl Funcdata {
     /// Allocate a new op at `pc` with `inputs` empty slots (`newOp(inputs, pc)`).
@@ -59,7 +59,7 @@ impl Funcdata {
     }
 
     /// Clear an input slot of `op` (`opUnsetInput`).
-    pub fn op_unset_input(&mut self, env: &FuncEnvMut<'_, '_>, op: OpId, slot: usize) {
+    pub fn op_unset_input(&mut self, env: &FuncEnv<'_, '_>, op: OpId, slot: usize) {
         self.graph.ir.op_unset_input(op, slot, env.arch.spaces());
     }
 
@@ -97,7 +97,7 @@ impl Funcdata {
     pub fn op_set_all_input(&mut self, env: &mut FuncEnvMut<'_, '_>, op: OpId, vvec: &[VarnodeId]) -> CoreResult<()> {
         for i in 0..self.graph.ir.obank[op].num_input() {
             if self.graph.ir.obank[op].input(i).is_some() {
-                self.op_unset_input(env, op, i);
+                self.op_unset_input(&env.view(), op, i);
             }
         }
         self.graph.ir.obank[op].set_num_inputs(vvec.len());
@@ -108,7 +108,7 @@ impl Funcdata {
     }
 
     /// Remove an input slot of `op`, shifting the later ones down (`opRemoveInput`).
-    pub fn op_remove_input(&mut self, env: &FuncEnvMut<'_, '_>, op: OpId, slot: usize) {
+    pub fn op_remove_input(&mut self, env: &FuncEnv<'_, '_>, op: OpId, slot: usize) {
         self.graph.ir.op_remove_input(op, slot, env.arch.spaces());
     }
 
@@ -166,7 +166,7 @@ impl Funcdata {
     ///
     /// # Errors
     /// A varnode cannot be destroyed.
-    pub fn op_destroy(&mut self, env: &FuncEnvMut<'_, '_>, op: OpId) -> CoreResult<()> {
+    pub fn op_destroy(&mut self, env: &FuncEnv<'_, '_>, op: OpId) -> CoreResult<()> {
         if let Some(out) = self.graph.ir.obank[op].output() {
             self.destroy_varnode(out)?;
         }
@@ -187,7 +187,7 @@ impl Funcdata {
     ///
     /// # Errors
     /// A varnode cannot be destroyed.
-    pub fn op_destroy_recursive(&mut self, env: &FuncEnvMut<'_, '_>, op: OpId) -> CoreResult<()> {
+    pub fn op_destroy_recursive(&mut self, env: &FuncEnv<'_, '_>, op: OpId) -> CoreResult<()> {
         let mut scratch = vec![op];
         let mut pos = 0;
         while pos < scratch.len() {
@@ -247,6 +247,87 @@ impl Funcdata {
     /// (`getFirstReturnOp`).
     pub fn get_first_return_op(&self) -> Option<OpId> {
         self.graph.ir.obank.iter_opcode(OpCode::CpuiReturn).find(|&r| !self.graph.ir.obank[r].is_dead())
+    }
+
+    /// Mark a `COPY` as returning a global value (`markReturnCopy`).
+    pub fn mark_return_copy(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_flag(of::RETURN_COPY);
+    }
+
+    /// Mark an op as starting a basic block (`opMarkStartBasic`).
+    pub fn op_mark_start_basic(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_flag(of::STARTBASIC);
+    }
+
+    /// Mark an op as starting its instruction (`opMarkStartInstruction`).
+    pub fn op_mark_start_instruction(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_flag(of::STARTMARK);
+    }
+
+    /// Mark an op as not being printed (`opMarkNonPrinting`).
+    pub fn op_mark_non_printing(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_flag(of::NONPRINTING);
+    }
+
+    /// Mark an op as needing special printing (`opMarkSpecialPrint`).
+    pub fn op_mark_special_print(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_additional_flag(oaf::SPECIAL_PRINT);
+    }
+
+    /// Mark an op as not collapsible (`opMarkNoCollapse`).
+    pub fn op_mark_no_collapse(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_flag(of::NOCOLLAPSE);
+    }
+
+    /// Mark that the constant-pool record of an op was visited (`opMarkCpoolTransformed`).
+    pub fn op_mark_cpool_transformed(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_additional_flag(oaf::IS_CPOOL_TRANSFORMED);
+    }
+
+    /// Mark an op as having a boolean output (`opMarkCalculatedBool`).
+    pub fn op_mark_calculated_bool(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_flag(of::CALCULATED_BOOL);
+    }
+
+    /// Mark an op as a `LOAD`/`STORE` from a spacebase pointer (`opMarkSpacebasePtr`).
+    pub fn op_mark_spacebase_ptr(&mut self, op: OpId) {
+        self.graph.ir.obank[op].set_flag(of::SPACEBASE_PTR);
+    }
+
+    /// Unmark an op as using a spacebase pointer (`opClearSpacebasePtr`).
+    pub fn op_clear_spacebase_ptr(&mut self, op: OpId) {
+        self.graph.ir.obank[op].clear_flag(of::SPACEBASE_PTR);
+    }
+
+    /// Flip the output condition of a `CBRANCH` (`opFlipCondition`).
+    pub fn op_flip_condition(&mut self, op: OpId) {
+        self.graph.ir.obank[op].flip_flag(of::BOOLEAN_FLIP);
+    }
+
+    /// Insert a dead op after another dead op (`opDeadInsertAfter`).
+    ///
+    /// # Errors
+    /// Either op is not dead.
+    pub fn op_dead_insert_after(&mut self, op: OpId, prev: OpId) -> CoreResult<()> {
+        self.graph.ir.obank.insert_after_dead(op, prev)
+    }
+
+    /// Free the resources of a dead op (`opDeadAndGone`).
+    ///
+    /// # Errors
+    /// The op is not dead.
+    pub fn op_dead_and_gone(&mut self, op: OpId) -> CoreResult<()> {
+        self.graph.ir.obank.destroy(op)
+    }
+
+    /// Delete every dead op (`clearDeadOps`).
+    pub fn clear_dead_ops(&mut self) {
+        self.graph.ir.obank.destroy_dead();
+    }
+
+    /// Look up an op by an instruction address (`target`): the first op of the instruction there.
+    pub fn target(&self, addr: crate::decompiler::core::address::Address) -> Option<OpId> {
+        self.graph.ir.obank.target_at(addr)
     }
 
     /// Find the op with the given sequence number (`findOp`).

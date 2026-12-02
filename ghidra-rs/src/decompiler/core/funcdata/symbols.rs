@@ -2,11 +2,9 @@
 //! mapping and globals (`funcdata_varnode.cc`, and the `Varnode` symbol methods of `varnode.cc`
 //! that need the symbol table and the high-variable bank together).
 
-use std::collections::BTreeSet;
-
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::database::{category, dispflags, EntryId, ScopeId, SymbolId, SymbolKind};
-use crate::decompiler::core::database::{NameEnv, ScopeBacking};
+use crate::decompiler::core::database::NameEnv;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::high_variable::HighEnv;
 use crate::decompiler::core::ir::piece_node::PieceNode;
@@ -938,18 +936,5 @@ impl Funcdata {
         let dt = env.types.get_type_pointer(asize, dt, wsize)?;
         let addr = self.funcp.this_pointer_storage(dt, env)?;
         env.db.add_type_recommendation(scope, addr, dt)
-    }
-
-    /// Does the scope backing look like a local scope? (`dynamic_cast<ScopeLocal *>`)
-    pub(crate) fn is_local_backing(env: &FuncEnv<'_, '_>, scope: ScopeId) -> bool {
-        matches!(env.db.scope(scope).backing(), ScopeBacking::Local(_))
-    }
-
-    /// The set of symbols mapped at the given varnodes (a helper for diagnostics and tests).
-    pub fn symbols_of(&self, env: &FuncEnv<'_, '_>, vns: &[VarnodeId]) -> BTreeSet<String> {
-        vns.iter()
-            .filter_map(|&v| self.graph.ir.vbank[v].symbol_entry())
-            .map(|e| env.db.symbol(env.db.entry(e).symbol()).name().to_string())
-            .collect()
     }
 }

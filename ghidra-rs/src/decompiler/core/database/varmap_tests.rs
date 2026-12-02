@@ -1141,7 +1141,7 @@ fn override_round_trip() {
     let dec = PackedDecode::new(f.spaces.marshal_factory(), bytes);
     let mut back = Override::new();
     back.decode(&dec, &mut f.spaces, &NoRegisters).unwrap();
-    assert_eq!(back, o);
+    assert_eq!(encode_override(&f, &back), encode_override(&f, &o));
     // an empty set of overrides encodes as nothing at all
     assert!(encode_override(&f, &Override::new()).is_empty());
 }
@@ -1183,7 +1183,7 @@ fn override_decode_rejects_bad_elements() {
         e.close_element(ELEM_OVERRIDE).unwrap();
     });
     assert!(decode_manual(&mut f, bytes).unwrap_err().to_string().contains("Bad flowoverride tag"));
-    // a prototype override cannot be decoded without FuncProto
+    // a prototype override cannot be decoded without the prototype environment (see `funcdata` for the full form)
     let bytes = manual(|e| {
         e.open_element(ELEM_OVERRIDE).unwrap();
         e.open_element(ELEM_PROTOOVERRIDE).unwrap();
@@ -1191,5 +1191,5 @@ fn override_decode_rejects_bad_elements() {
         e.close_element(ELEM_PROTOOVERRIDE).unwrap();
         e.close_element(ELEM_OVERRIDE).unwrap();
     });
-    assert!(decode_manual(&mut f, bytes).unwrap_err().to_string().contains("not ported"));
+    assert!(decode_manual(&mut f, bytes).unwrap_err().to_string().contains("prototype environment"));
 }

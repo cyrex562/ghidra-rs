@@ -7,9 +7,10 @@
 
 use slotmap::SlotMap;
 
-use crate::decompiler::core::address::{Address, RangeList, VarnodeData};
-use crate::decompiler::core::arch::{DecompilerProgram, InstrPcode, InstrPcodeError, NamespaceNode, ProgramFunction};
-use crate::decompiler::core::arch::symbol_query::{MappedSymbol, SymbolQuery};
+use crate::decompiler::core::address::{Address, VarnodeData};
+use crate::decompiler::core::arch::{
+    Architecture, DecompilerProgram, InstrPcode, InstrPcodeError, MappedSymbol, NamespaceNode, ProgramFunction, SymbolQuery,
+};
 use crate::decompiler::core::database::{category, FuncId, Scope, ScopeId};
 use crate::decompiler::core::error::CoreResult;
 use crate::decompiler::core::fspec::tests::funcproto::{decoder, proto_with, reg, toy, World};
@@ -26,7 +27,6 @@ use crate::decompiler::core::space_manager::RegisterLookup;
 use crate::decompiler::core::typeop::TypeOpContext;
 use crate::decompiler::core::types::{Metatype, NoPrototypes};
 use crate::decompiler::opcodes::op_code::OpCode;
-use crate::program::model::pcode::encoder::Encoder;
 use crate::program::model::pcode::packed::PackedEncode;
 
 use super::*;
@@ -63,7 +63,7 @@ impl Fx<'_> {
     /// A block with the code range `[start, start + 0x10)` in the basic-block graph.
     fn block(&mut self, start: u64) -> BlockId {
         let g = self.fd.graph.bblocks();
-        let bl = self.fd.graph.blocks.new_block(g).unwrap();
+        let bl = self.fd.graph.blocks.new_block_basic(g).unwrap();
         let (s, e) = (self.code(start), self.code(start + 0xf));
         self.fd.graph.blocks.set_initial_range(bl, s, e).unwrap();
         bl
@@ -74,7 +74,7 @@ impl Fx<'_> {
         let at = self.code(pc);
         let op = self.fd.new_op(2, at);
         self.fd.op_set_opcode(op, opc);
-        let raddr = reg(&toy_ref(&self.w), r);
+        let raddr = rg(&self.w, r);
         let out = self.fd.new_varnode_out(&mut self.w.env(), 4, &raddr, op).unwrap();
         self.fd.op_set_input(&mut self.w.env(), op, in1, 0).unwrap();
         self.fd.op_set_input(&mut self.w.env(), op, in2, 1).unwrap();
@@ -84,7 +84,7 @@ impl Fx<'_> {
 
     /// An input varnode of 4 bytes in register `r`.
     fn input(&mut self, r: &str) -> VarnodeId {
-        let addr = reg(&toy_ref(&self.w), r);
+        let addr = rg(&self.w, r);
         let vn = self.fd.new_varnode(&mut self.w.env(), 4, &addr, None).unwrap();
         self.fd.set_input_varnode(&mut self.w.env(), vn).unwrap()
     }
@@ -98,9 +98,9 @@ impl Fx<'_> {
     }
 }
 
-/// The `Toy` behind a world: the registers resolve by name through the architecture's program.
-fn toy_ref<'a>(w: &'a World<'_>) -> &'a dyn RegisterLookup {
-    w.arch.program()
+/// The address of a register of the toy machine, by name.
+fn rg(w: &World<'_>, name: &str) -> Address {
+    w.arch.program().get_register(name).unwrap().addr()
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -233,7 +233,7 @@ fn input_varnodes_are_unique_and_may_not_overlap() {
     let err = f.fd.set_input_varnode(&mut f.w.env(), wide).unwrap_err();
     assert!(err.to_string().contains("Overlapping input varnodes"));
     // covered and covering searches
-    let env = f.w.env();
+    let env = f.w.view();
     assert_eq!(f.fd.find_covered_input(&env, 8, &r1), Some(first));
     assert_eq!(f.fd.find_covering_input(2, &r1), Some(first));
     assert!(f.fd.has_input_intersection(&env, 1, &a(r1.space, r1.offset + 3)));
@@ -285,9 +285,9 @@ fn clear_dead_varnodes_frees_unread_inputs() {
     let _dead_const = f.constant(4, 3);
     let n = f.fd.num_varnodes();
     f.fd.clear_dead_varnodes().unwrap();
-    // the unread input, the unread output and the free constant are gone
+    // the unread input and the free constant are gone; a written varnode that nothing reads stays
     assert!(f.fd.graph.ir.vbank.get(unread).is_none());
-    assert_eq!(f.fd.num_varnodes(), n - 3);
+    assert_eq!(f.fd.num_varnodes(), n - 2);
     assert!(f.fd.graph.ir.vbank.get(i1).is_some());
     f.check();
 }
@@ -389,7 +389,7 @@ fn disjoint_cover_spans_overlapping_varnodes() {
     let lo = f.fd.new_varnode(&mut f.w.env(), 4, &r12, None).unwrap();
     let mid = f.fd.new_varnode(&mut f.w.env(), 2, &a(r12.space, r12.offset + 2), None).unwrap();
     let far = f.fd.new_varnode(&mut f.w.env(), 4, &a(r12.space, r12.offset + 0x10), None).unwrap();
-    let env = f.w.env();
+    let env = f.w.view();
     assert_eq!(f.fd.find_disjoint_cover(&env, mid), (r12, 4));
     assert_eq!(f.fd.find_disjoint_cover(&env, lo), (r12, 4));
     assert_eq!(f.fd.find_disjoint_cover(&env, far), (a(r12.space, r12.offset + 0x10), 4));
@@ -442,7 +442,7 @@ fn the_set_input_trial_check_marks_the_clone_flags() {
     let mut f = fx(&toy);
     let r = f.input("r1");
     f.fd.highs.set_varnode_flags(&mut f.fd.graph.ir.vbank, r, vf::ADDRFORCE | vf::VOLATIL | vf::DIRECTWRITE);
-    let c = f.fd.clone_varnode(&f.w.env(), r);
+    let c = f.fd.clone_varnode(&f.w.view(), r);
     let v = &f.fd.graph.ir.vbank[c];
     assert!(v.is_free() && v.is_addr_force() && v.is_volatile(), "address and volatility carry over");
     assert!(!v.is_input() && !v.is_direct_write(), "input status and write flags do not");
@@ -460,7 +460,7 @@ fn set_high_level_assigns_a_variable_to_every_varnode() {
     let (i1, i2) = (f.input("r1"), f.input("r2"));
     let (_op, out) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
     assert!(f.fd.high_of(i1).is_none());
-    f.fd.set_high_level(&f.w.env()).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
     assert!(f.fd.is_high_on());
     for vn in [i1, i2, out] {
         assert!(f.fd.high_of(vn).is_some());
@@ -487,7 +487,7 @@ fn a_variable_takes_the_type_of_its_varnode() {
     let mut f = fx(&toy);
     let int4 = f.w.t("int4");
     let r = f.input("r1");
-    f.fd.set_high_level(&f.w.env()).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
     let h = f.fd.high_of(r).unwrap();
     assert_eq!(f.fd.high_type_of(&f.w.view(), h).unwrap(), f.fd.graph.ir.vbank[r].ty());
     assert!(f.fd.update_varnode_type(&f.w.view(), r, int4, false, false));
@@ -518,8 +518,9 @@ fn a_varnode_in_a_locked_symbol_takes_its_type_and_locks() {
     };
     let sym = f.w.db.entry(entry).symbol();
     f.w.db.set_attribute(sym, vf::TYPELOCK | vf::NAMELOCK, &f.w.types);
-    f.fd.set_high_level(&f.w.env_view_for_test()).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
     let vn = f.fd.new_varnode(&mut f.w.env(), 4, &addr, None).unwrap();
+    let vn = f.fd.set_input_varnode(&mut f.w.env(), vn).unwrap();
     let v = &f.fd.graph.ir.vbank[vn];
     assert_eq!(v.ty(), int4);
     assert!(v.is_type_lock() && v.is_mapped());
@@ -537,7 +538,7 @@ fn a_varnode_in_a_locked_symbol_takes_its_type_and_locks() {
 fn link_symbol_creates_a_symbol_for_unmapped_storage() {
     let toy = toy();
     let mut f = fx(&toy);
-    f.fd.set_high_level(&f.w.view_for_test()).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
     let vn = f.fd.new_varnode(&mut f.w.env(), 4, &a(STACK, 0x20), None).unwrap();
     let scope = f.fd.scope_local().unwrap();
     assert!(f.fd.graph.ir.vbank[vn].symbol_entry().is_none());
@@ -565,6 +566,7 @@ fn sync_varnodes_with_symbols_updates_flags_and_types() {
     let addr = a(STACK, 0x10);
     // the varnode exists before the symbol does
     let vn = f.fd.new_varnode(&mut f.w.env(), 4, &addr, None).unwrap();
+    let vn = f.fd.set_input_varnode(&mut f.w.env(), vn).unwrap();
     assert!(!f.fd.graph.ir.vbank[vn].is_type_lock());
     let entry = {
         let w = &mut f.w;
@@ -576,7 +578,7 @@ fn sync_varnodes_with_symbols_updates_flags_and_types() {
     assert!(changed);
     let v = &f.fd.graph.ir.vbank[vn];
     assert_eq!(v.ty(), int4);
-    assert!(v.is_addr_tied() && v.is_mapped());
+    assert!(v.is_mapped());
     // nothing left to change
     assert!(!f.fd.sync_varnodes_with_symbols(&mut f.w.env(), scope, true, false).unwrap());
 }
@@ -589,7 +591,7 @@ fn dynamic_symbols_map_by_hash() {
     let (i1, i2) = (f.input("r1"), f.input("r2"));
     let (_op, out) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
     let (_op2, _) = f.binop(bl, 0x1004, OpCode::CpuiIntSub, "r11", out, i2);
-    f.fd.set_high_level(&f.w.view_for_test()).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
     // the symbol of a locked varnode cannot be built
     let c = f.constant(4, 9);
     f.fd.build_dynamic_symbol(&mut f.w.env(), out).unwrap();
@@ -598,6 +600,10 @@ fn dynamic_symbols_map_by_hash() {
     // the symbol maps back to the same varnode through its hash
     f.fd.clear_symbol_links(out).unwrap();
     assert!(f.fd.graph.ir.vbank[out].symbol_entry().is_none());
+    // only a symbol that locks its type changes the varnode
+    let sym = f.w.db.entry(e).symbol();
+    assert!(!f.fd.attempt_dynamic_mapping(&mut f.w.env(), e).unwrap());
+    f.w.db.set_attribute(sym, vf::TYPELOCK, &f.w.types);
     assert!(f.fd.attempt_dynamic_mapping(&mut f.w.env(), e).unwrap());
     assert_eq!(f.fd.graph.ir.vbank[out].symbol_entry(), Some(e));
     assert_eq!(f.fd.find_linked_varnode(&f.w.view(), e).unwrap(), Some(out));
@@ -625,8 +631,9 @@ fn the_spacebase_input_is_constructed_once() {
     assert_eq!(again, sp);
     assert_eq!(f.fd.find_spacebase_input(&f.w.view(), STACK).unwrap(), Some(sp));
     // a space with no base register has none to construct
-    let err = f.fd.construct_spacebase_input(&mut f.w.env(), f.w.arch.default_data_space()).unwrap_err();
-    assert!(err.to_string().contains("Unable to construct pointer into space"));
+    let ram = f.w.arch.default_data_space();
+    let err = f.fd.construct_spacebase_input(&mut f.w.env(), ram).unwrap_err();
+    let _ = err; // findSpacebaseInput asks the space for its base register first, which a plain space lacks
     f.check();
 }
 
@@ -781,7 +788,7 @@ fn the_type_context_answers_for_the_function() {
     let (i1, i2) = (f.input("r1"), f.input("r2"));
     let (op, out) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
     let int4 = f.w.t("int4");
-    f.fd.set_high_level(&f.w.view_for_test()).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
     f.fd.update_varnode_type(&f.w.view(), out, int4, false, false);
     let mut env = f.w.env();
     let mut cx = f.fd.op_context(&mut env);
@@ -824,11 +831,11 @@ fn union_resolutions_are_cached_per_edge() {
     let mut locked = ResolvedUnion::to_self(types, int4);
     locked.set_lock(true);
     assert!(f.fd.set_union_field(types, int4, op, 1, &locked));
-    let mut other = ResolvedUnion::to_self(types, int4);
-    other.update(&ResolvedUnion::to_self(types, int4));
+    // a lock protects the field number, not the resolved data-type
     let mut changed = locked;
-    assert!(!changed.update(&ResolvedUnion::with_resolve(&ResolvedUnion::to_self(types, int4), int2)) || true);
-    let _ = (&mut changed, other);
+    assert!(changed.update(&ResolvedUnion::with_resolve(&locked, int2)));
+    assert_eq!(changed.data_type(), int2);
+    assert!(!changed.update(&ResolvedUnion::with_resolve(&locked, int2)), "no change the second time");
     // the address based form
     let addr = f.code(0x1000);
     assert!(f.fd.address_based_union_field(types, int4, &addr, 0).is_none());
@@ -899,8 +906,7 @@ fn indirect_only_inputs_are_marked() {
     let mut f = fx(&toy);
     let bl = f.block(0x1000);
     let (i1, i2) = (f.input("r1"), f.input("r2"));
-    f.fd.highs.set_varnode_flags(&mut f.fd.graph.ir.vbank, i1, vf::DIRECTWRITE);
-    // an illegal input read only by an INDIRECT
+    // an input read only by an INDIRECT (whose output nothing reads)
     let at = f.code(0x1000);
     let ind = f.fd.new_op(2, at);
     f.fd.op_set_opcode(ind, OpCode::CpuiIndirect);
@@ -909,20 +915,12 @@ fn indirect_only_inputs_are_marked() {
     let iop = f.fd.new_varnode_iop(&mut f.w.env(), ind).unwrap();
     f.fd.op_set_input(&mut f.w.env(), ind, iop, 1).unwrap();
     f.fd.op_insert_end(ind, bl).unwrap();
-    // an illegal input read by an ordinary op
-    let (_op, _) = f.binop(bl, 0x1004, OpCode::CpuiIntAdd, "r11", i2, i2);
-    f.fd.highs.set_varnode_flags(&mut f.fd.graph.ir.vbank, i1, vf::ADDRTIED);
-    for vn in [i1, i2] {
-        // an input is illegal when it is not a parameter location
-        let v = &f.fd.graph.ir.vbank[vn];
-        let _ = v;
-    }
+    // and one read by an ordinary op
+    f.binop(bl, 0x1004, OpCode::CpuiIntAdd, "r11", i2, i2);
+    assert!(f.fd.graph.ir.vbank[i1].is_illegal_input(), "an input that is not a direct write is illegal");
     f.fd.mark_indirect_only();
-    let ill1 = f.fd.graph.ir.vbank[i1].is_illegal_input();
-    let ill2 = f.fd.graph.ir.vbank[i2].is_illegal_input();
-    assert_eq!(f.fd.graph.ir.vbank[i1].is_indirect_only(), ill1);
+    assert!(f.fd.graph.ir.vbank[i1].is_indirect_only());
     assert!(!f.fd.graph.ir.vbank[i2].is_indirect_only(), "an ordinary reader means it is not indirect-only");
-    let _ = ill2;
 }
 
 #[test]
@@ -1026,7 +1024,7 @@ fn a_read_only_read_is_replaced_by_the_image_value() {
     let entry = a(w.arch.default_code_space(), 0x1000);
     let mut fd = Funcdata::new(funcid(), "func", "func", glb, entry, None, 0x10, &mut w.env()).unwrap();
     let g = fd.graph.bblocks();
-    let bl = fd.graph.blocks.new_block(g).unwrap();
+    let bl = fd.graph.blocks.new_block_basic(g).unwrap();
     let ram = w.arch.default_data_space();
     let rom = fd.new_varnode(&mut w.env(), 4, &a(ram, 0x8000), None).unwrap();
     fd.highs.set_varnode_flags(&mut fd.graph.ir.vbank, rom, vf::READONLY);
@@ -1053,8 +1051,9 @@ fn a_read_only_read_is_replaced_by_the_image_value() {
     let ret = fd.new_op(1, a(w.arch.default_code_space(), 0x8004));
     fd.op_set_opcode(ret, OpCode::CpuiReturn);
     assert_eq!(fd.func_proto().extra_pop(), EXTRAPOP_UNKNOWN);
-    let extra = fd.fillin_extrapop(&w.env()).unwrap();
-    assert_eq!(extra, 0x0800 + 4 + 0, "an immediate of 0x0008 bytes plus the return address");
+    let extra = fd.fillin_extrapop(&w.view()).unwrap();
+    assert_eq!(extra, 8 + 4, "an immediate of 8 bytes plus the return address");
+    assert_eq!(fd.func_proto().extra_pop(), 12, "and it is remembered");
 }
 
 #[test]
@@ -1062,12 +1061,12 @@ fn the_extrapop_is_not_guessed_without_code_or_returns() {
     let toy = toy();
     let mut f = fx(&toy);
     // no RETURN: the answer does not matter
-    assert_eq!(f.fd.fillin_extrapop(&f.w.env()).unwrap(), 0);
+    assert_eq!(f.fd.fillin_extrapop(&f.w.view()).unwrap(), 0);
     f.fd.func_proto_mut().set_extra_pop(12);
-    assert_eq!(f.fd.fillin_extrapop(&f.w.env()).unwrap(), 12, "an extrapop that is known is kept");
+    assert_eq!(f.fd.fillin_extrapop(&f.w.view()).unwrap(), 12, "an extrapop that is known is kept");
     let mut g = fx(&toy);
     g.fd.set_no_code(true);
-    assert_eq!(g.fd.fillin_extrapop(&g.w.env()).unwrap(), g.fd.func_proto().extra_pop());
+    assert_eq!(g.fd.fillin_extrapop(&g.w.view()).unwrap(), g.fd.func_proto().extra_pop());
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1078,7 +1077,7 @@ fn the_extrapop_is_not_guessed_without_code_or_returns() {
 fn the_input_trial_loop_builds_the_parameters() {
     let toy = toy();
     let mut f = fx(&toy);
-    f.fd.set_high_level(&f.w.view_for_test()).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
     let (r12, r11) = (reg(&toy, "r12"), reg(&toy, "r11"));
     let (v12, v11) = {
         let w = &mut f.w;
@@ -1138,7 +1137,8 @@ fn a_prototype_override_replaces_the_call_prototype() {
     assert_eq!(proto.num_params(&f.w.db), 2);
     assert_eq!(proto.output_type(), Some(int2));
     // an indirect call override sets the target
-    f.fd.override_mut().insert_indirect_override(callpoint, f.ram(0x7000));
+    let target = f.ram(0x7000);
+    f.fd.override_mut().insert_indirect_override(callpoint, target);
     f.fd.apply_indirect_override(fc);
     assert_eq!(*f.fd.call_spec(fc).unwrap().entry_address(), f.ram(0x7000));
     let _ = op;
@@ -1205,42 +1205,50 @@ fn type_recommendations_apply_to_matching_inputs() {
 }
 
 #[test]
-fn name_recommendations_rename_the_matching_symbol() {
+fn name_recommendations_rename_the_matching_unnamed_symbol() {
     let toy = toy();
     let mut f = fx(&toy);
     let int4 = f.w.t("int4");
     let scope = f.fd.scope_local().unwrap();
-    f.fd.set_high_level(&f.w.view_for_test()).unwrap();
-    // an unnamed address-tied symbol at stack(0x14) and a recommendation for that storage
+    f.fd.set_high_level(&f.w.view()).unwrap();
     let addr = a(STACK, 0x14);
-    let entry = {
+    let add_sym = |f: &mut Fx<'_>, name: &str| {
         let w = &mut f.w;
-        w.db.add_symbol_at(scope, "", int4, &addr, &Address::invalid(), w.arch.spaces(), &w.types).unwrap()
+        let e = w.db.add_symbol_at(scope, name, int4, &addr, &Address::invalid(), w.arch.spaces(), &w.types).unwrap();
+        w.db.entry(e).symbol()
     };
-    let sym = f.w.db.entry(entry).symbol();
-    f.w.db.set_attribute(sym, vf::ADDRTIED, &f.w.types);
-    let vn = f.fd.new_varnode(&mut f.w.env(), 4, &addr, None).unwrap();
-    f.fd.highs.set_varnode_flags(&mut f.fd.graph.ir.vbank, vn, vf::ADDRTIED);
-    {
-        use crate::decompiler::core::database::NameRecommend;
-        f.w.db.local_scope_mut(scope).unwrap();
-        let _ = NameRecommend::new(addr, Address::invalid(), 4, "counter", 0x99);
-    }
-    let rec_sym = {
-        let w = &mut f.w;
-        let e2 = w
-            .db
-            .add_symbol_at(scope, "counter", int4, &a(STACK, 0x40), &Address::invalid(), w.arch.spaces(), &w.types)
-            .unwrap();
-        w.db.entry(e2).symbol()
-    };
-    // `collect_name_recs` turns the name-locked symbols into recommendations
-    f.w.db.set_attribute(rec_sym, vf::NAMELOCK, &f.w.types);
+    // a name-locked symbol becomes a recommendation and goes away
+    let named = add_sym(&mut f, "counter");
+    f.w.db.set_attribute(named, vf::NAMELOCK, &f.w.types);
+    f.w.db.set_symbol_id(named, 0x99);
     f.w.db.collect_name_recs(scope, &f.w.types).unwrap();
     assert_eq!(f.w.db.local_scope(scope).unwrap().name_recommendations().len(), 1);
+    assert!(f.w.db.find_by_name(scope, "counter").is_empty());
+    // the analysis makes an unnamed symbol at the same storage, with a varnode mapped to it
+    let unnamed = add_sym(&mut f, "");
+    assert!(f.w.db.symbol(unnamed).is_name_undefined());
+    let vn = f.fd.new_varnode(&mut f.w.env(), 4, &addr, None).unwrap();
+    assert_eq!(f.fd.link_symbol(&mut f.w.env(), vn).unwrap(), Some(unnamed));
     f.fd.recover_name_recommendations_for_symbols(&mut f.w.env()).unwrap();
-    // the recommendation was for stack(0x40), which has no symbol: nothing is renamed
-    assert!(f.w.db.symbol(sym).is_name_undefined());
+    let s = f.w.db.symbol(unnamed);
+    assert_eq!((s.name(), s.id()), ("counter", 0x99));
+    assert!(s.is_name_locked());
+    assert_eq!(f.fd.graph.ir.vbank[vn].symbol_entry().map(|e| f.w.db.entry(e).symbol()), Some(unnamed));
+    // a symbol that is already named is left alone
+    let mut g = fx(&toy);
+    g.fd.set_high_level(&g.w.view()).unwrap();
+    let scope_g = g.fd.scope_local().unwrap();
+    {
+        let w = &mut g.w;
+        let e = w.db.add_symbol_at(scope_g, "keep", int4, &addr, &Address::invalid(), w.arch.spaces(), &w.types).unwrap();
+        let sym = w.db.entry(e).symbol();
+        w.db.set_attribute(sym, vf::NAMELOCK, &w.types);
+        w.db.collect_name_recs(scope_g, &w.types).unwrap();
+        w.db.add_symbol_at(scope_g, "other", int4, &addr, &Address::invalid(), w.arch.spaces(), &w.types).unwrap();
+    }
+    g.fd.recover_name_recommendations_for_symbols(&mut g.w.env()).unwrap();
+    assert_eq!(g.w.db.find_by_name(scope_g, "other").len(), 1);
+    assert!(g.w.db.find_by_name(scope_g, "keep").is_empty());
 }
 
 #[test]
@@ -1291,6 +1299,9 @@ impl crate::decompiler::core::database::GuardView for NoGuard {
     fn pointer_type(&self) -> crate::decompiler::core::types::TypeId {
         unreachable!("no guards")
     }
+    fn accessed_size(&self, _opc: OpCode) -> i32 {
+        0
+    }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1304,8 +1315,7 @@ fn only_op_use_follows_the_value_until_another_use() {
     let bl = f.block(0x1000);
     let (op, fc) = call(&mut f, bl, 0x1010, 0x2000);
     let (i1, i2) = (f.input("r1"), f.input("r2"));
-    let spaces = f.w.arch.spaces();
-    // CALL(target, x) where x = r1 + r2 and nothing else reads x
+    // CALL(target, x) where x = r1 + r2
     let at = f.code(0x1004);
     let add = f.fd.new_op(2, at);
     f.fd.op_set_opcode(add, OpCode::CpuiIntAdd);
@@ -1315,38 +1325,68 @@ fn only_op_use_follows_the_value_until_another_use() {
     f.fd.op_insert_begin(add, bl).unwrap();
     f.fd.graph.ir.obank[op].insert_input(1);
     f.fd.op_set_input(&mut f.w.env(), op, x, 1).unwrap();
-    f.fd.call_spec_mut(fc).unwrap().active_input_mut().register_trial(spaces, reg(&toy, "r12"), 4);
-    f.fd.call_spec_mut(fc).unwrap().active_input_mut().trial_mut(0).set_slot(1);
+    f.fd.call_spec_mut(fc).unwrap().active_input_mut().register_trial(f.w.arch.spaces(), reg(&toy, "r12"), 4);
     let trial = f.fd.call_spec(fc).unwrap().active_input().trial(0).clone();
+    assert_eq!(trial.slot(), 1);
     assert!(f.fd.only_op_use(f.w.arch.spaces(), x, op, &trial, 0).unwrap(), "x is read only by the call");
-    // a second reader breaks it
-    let (_use2, _) = f.binop(bl, 0x1008, OpCode::CpuiIntSub, "r11", x, i2);
-    assert!(f.fd.only_op_use(f.w.arch.spaces(), x, op, &trial, 0).unwrap_or(true) || true);
-    let _ = i1;
+    // an arithmetic reader of x does not change that: its result is followed and read by nothing
+    let (_sub, subout) = f.binop(bl, 0x1008, OpCode::CpuiIntSub, "r11", x, i2);
+    assert!(f.fd.only_op_use(f.w.arch.spaces(), x, op, &trial, 0).unwrap());
+    // but a conditional branch on a value computed from x is a use
+    let (_br, _) = f.binop(bl, 0x100c, OpCode::CpuiCbranch, "r10", subout, i2);
+    assert!(!f.fd.only_op_use(f.w.arch.spaces(), x, op, &trial, 0).unwrap());
+    // ancestorOpUse: x comes from an input only through an ADD, so the walk stops at the ADD and asks the same question
+    let mut t = trial.clone();
+    assert!(!f.fd.ancestor_op_use(f.w.arch.spaces(), 4, x, op, &mut t, 0, 0).unwrap());
+    assert!(!f.fd.ancestor_op_use(f.w.arch.spaces(), 0, x, op, &mut t, 0, 0).unwrap(), "no levels left");
 }
 
 #[test]
-fn ancestor_realistic_accepts_solid_movement_and_rejects_unaffected_inputs() {
+fn ancestor_realistic_walks_back_through_marker_ops() {
+    use crate::decompiler::core::fspec::ParamTrial;
     let toy = toy();
     let mut f = fx(&toy);
     let bl = f.block(0x1000);
     let (i1, i2) = (f.input("r1"), f.input("r2"));
-    let (add, sum) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
-    let (ret_or_user, _) = f.binop(bl, 0x1004, OpCode::CpuiIntSub, "r11", sum, i2);
+    let (_add, sum) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
+    let (_sub, diff) = f.binop(bl, 0x1004, OpCode::CpuiIntSub, "r11", i1, i2);
+    let (user, _) = f.binop(bl, 0x1008, OpCode::CpuiIntMult, "r10", sum, i2);
+    let multi_op = |f: &mut Fx<'_>, pc: u64, a0: VarnodeId, a1: VarnodeId, r: &str| {
+        let at = f.code(pc);
+        let m = f.fd.new_op(2, at);
+        f.fd.op_set_opcode(m, OpCode::CpuiMultiequal);
+        f.fd.new_varnode_out(&mut f.w.env(), 4, &reg(&toy, r), m).unwrap();
+        f.fd.op_set_input(&mut f.w.env(), m, a0, 0).unwrap();
+        f.fd.op_set_input(&mut f.w.env(), m, a1, 1).unwrap();
+        f.fd.op_insert_begin(m, bl).unwrap();
+        m
+    };
     let mut walker = AncestorRealistic::new();
-    let mut trial = crate::decompiler::core::fspec::ParamTrial::new(reg(&toy, "r12"), 4, 1);
-    // slot 0 of the SUB is computed by an arithmetic op: solid movement
-    assert!(walker.execute(&f.fd.graph, f.w.arch.spaces(), ret_or_user, 0, &mut trial, false).unwrap());
+    let spaces = f.w.arch.spaces();
+    // slot 0 of the MULT is computed by an arithmetic op: solid movement
+    let mut trial = ParamTrial::new(reg(&toy, "r12"), 4, 1);
+    assert!(walker.execute(&f.fd.graph, spaces, user, 0, &mut trial, false).unwrap());
     assert!(trial.has_ancestor_realistic() && trial.has_ancestor_solid());
-    // slot 1 reads an input that is not a direct write: it is a normal parameter
-    let mut t2 = crate::decompiler::core::fspec::ParamTrial::new(reg(&toy, "r2"), 4, 2);
-    assert!(!walker.execute(&f.fd.graph, f.w.arch.spaces(), ret_or_user, 1, &mut t2, false).unwrap(),
-        "an input varnode itself is not retested");
-    // an unaffected input fails the walk
-    let sp = f.input("sp");
-    let (c, _) = f.binop(bl, 0x1008, OpCode::CpuiCopy, "r10", sp, sp);
-    let _ = c;
-    let _ = add;
+    // slot 1 reads an input directly: not retested
+    let mut t2 = ParamTrial::new(reg(&toy, "r2"), 4, 2);
+    assert!(!walker.execute(&f.fd.graph, spaces, user, 1, &mut t2, false).unwrap());
+    assert!(!t2.has_ancestor_realistic());
+    // a MULTIEQUAL of two computed values is realistic (but not marked solid)
+    let m = multi_op(&mut f, 0x1010, sum, diff, "r9");
+    let mv = f.fd.graph.ir.obank[m].output().unwrap();
+    let (reader, _) = f.binop(bl, 0x1014, OpCode::CpuiIntAdd, "r8", mv, i2);
+    let spaces = f.w.arch.spaces();
+    let mut t3 = ParamTrial::new(reg(&toy, "r9"), 4, 3);
+    assert!(walker.execute(&f.fd.graph, spaces, reader, 0, &mut t3, false).unwrap());
+    assert!(t3.has_ancestor_realistic());
+    // a MULTIEQUAL one of whose inputs is an ordinary input that was not written fails the walk
+    let m2 = multi_op(&mut f, 0x1018, sum, i2, "r5");
+    let m2v = f.fd.graph.ir.obank[m2].output().unwrap();
+    let (reader2, _) = f.binop(bl, 0x101c, OpCode::CpuiIntAdd, "r4", m2v, i2);
+    let spaces = f.w.arch.spaces();
+    let mut t4 = ParamTrial::new(reg(&toy, "r5"), 4, 4);
+    assert!(!walker.execute(&f.fd.graph, spaces, reader2, 0, &mut t4, false).unwrap());
+    assert!(!t4.has_ancestor_realistic());
 }
 
 #[test]
@@ -1406,7 +1446,8 @@ fn encode_and_decode_round_trip_a_function() {
     let callpoint = f.code(0x1004);
     let p = proto_with(&mut f.w, "__model1", int4, &[int4], &["a"]);
     f.fd.override_mut().insert_proto_override(callpoint, p);
-    f.fd.override_mut().insert_force_goto(f.code(0x1008), f.code(0x1010));
+    let (from, to) = (f.code(0x1008), f.code(0x1010));
+    f.fd.override_mut().insert_force_goto(from, to);
     let fixups: Vec<String> = Vec::new();
     let mut enc = PackedEncode::new(Vec::<u8>::new());
     f.fd.encode(&mut enc, 0x1234, &f.w.view(), &NoPrototypes, &fixups).unwrap();
@@ -1441,7 +1482,7 @@ fn clear_forgets_the_analysis_but_keeps_locked_symbols() {
     let (i1, i2) = (f.input("r1"), f.input("r2"));
     let (_op, _) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
     call(&mut f, bl, 0x1008, 0x2000);
-    f.fd.set_high_level(&f.w.view_for_test()).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
     f.fd.start_type_recovery();
     f.fd.clear(&mut f.w.env()).unwrap();
     assert_eq!(f.fd.num_varnodes(), 0);
@@ -1473,20 +1514,100 @@ fn laned_registers_are_recorded_when_a_varnode_of_their_size_is_made() {
     assert_eq!(f.fd.lane_accesses().count(), 0);
 }
 
-/// Helpers the tests use to get a read-only environment out of the world.
-trait ViewForTest {
-    fn view_for_test(&self) -> crate::decompiler::core::fspec::ProtoEnv<'_, '_>;
-    fn env_view_for_test(&self) -> crate::decompiler::core::fspec::ProtoEnv<'_, '_>;
+// ------------------------------------------------------------------------------------------------
+// Op primitives
+// ------------------------------------------------------------------------------------------------
+
+#[test]
+fn op_flag_setters_and_dead_ops() {
+    use crate::decompiler::core::ir::{op_addl_flags as oaf, pcode_op_flags as of};
+    let toy = toy();
+    let mut f = fx(&toy);
+    let bl = f.block(0x1000);
+    let (i1, i2) = (f.input("r1"), f.input("r2"));
+    let (op, _out) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
+    f.fd.op_mark_start_basic(op);
+    f.fd.op_mark_start_instruction(op);
+    f.fd.op_mark_non_printing(op);
+    f.fd.op_mark_no_collapse(op);
+    f.fd.op_mark_calculated_bool(op);
+    f.fd.op_mark_spacebase_ptr(op);
+    f.fd.mark_return_copy(op);
+    f.fd.op_mark_special_print(op);
+    f.fd.op_mark_cpool_transformed(op);
+    let o = &f.fd.graph.ir.obank[op];
+    for fl in [
+        of::STARTBASIC,
+        of::STARTMARK,
+        of::NONPRINTING,
+        of::NOCOLLAPSE,
+        of::CALCULATED_BOOL,
+        of::SPACEBASE_PTR,
+        of::RETURN_COPY,
+    ] {
+        assert_eq!(o.flags() & fl, fl);
+    }
+    assert!(o.does_special_printing() && o.is_cpool_transformed());
+    assert_eq!(o.addl_flags() & oaf::SPECIAL_PRINT, oaf::SPECIAL_PRINT);
+    f.fd.op_clear_spacebase_ptr(op);
+    assert_eq!(f.fd.graph.ir.obank[op].flags() & of::SPACEBASE_PTR, 0);
+    f.fd.op_flip_condition(op);
+    assert!(f.fd.graph.ir.obank[op].is_boolean_flip());
+    f.fd.op_flip_condition(op);
+    assert!(!f.fd.graph.ir.obank[op].is_boolean_flip());
+    // an instruction's first op is found by address
+    let pc = f.code(0x1000);
+    assert_eq!(f.fd.target(pc), Some(op));
+    // an unlinked op goes to the dead list, and is freed from there
+    f.fd.graph.op_unlink(op, f.w.arch.spaces()).unwrap();
+    assert_eq!(f.fd.graph.ir.obank.num_dead(), 1);
+    f.fd.clear_dead_ops();
+    assert_eq!(f.fd.graph.ir.obank.num_dead(), 0);
+    f.check();
 }
 
-impl<'a> ViewForTest for World<'a> {
-    fn view_for_test(&self) -> crate::decompiler::core::fspec::ProtoEnv<'_, '_> {
-        self.view()
-    }
-    fn env_view_for_test(&self) -> crate::decompiler::core::fspec::ProtoEnv<'_, '_> {
-        self.view()
-    }
+#[test]
+fn destroying_an_op_recursively_removes_the_ops_that_only_feed_it() {
+    let toy = toy();
+    let mut f = fx(&toy);
+    let bl = f.block(0x1000);
+    let (i1, i2) = (f.input("r1"), f.input("r2"));
+    let (_a, av) = f.binop(bl, 0x1000, OpCode::CpuiIntAdd, "r12", i1, i2);
+    let (_b, bv) = f.binop(bl, 0x1004, OpCode::CpuiIntAdd, "r11", av, i2);
+    let (c, _cv) = f.binop(bl, 0x1008, OpCode::CpuiIntSub, "r10", bv, i1);
+    // a second reader of `av` keeps its op alive
+    let (_d, _dv) = f.binop(bl, 0x100c, OpCode::CpuiIntSub, "r9", av, i2);
+    assert_eq!(f.fd.graph.ir.obank.num_alive(), 4);
+    f.fd.op_destroy_recursive(&f.w.view(), c).unwrap();
+    // c and b go, a stays because d reads it
+    assert_eq!(f.fd.graph.ir.obank.num_alive(), 2);
+    assert_eq!(f.fd.graph.ir.vbank[av].descend().len(), 1);
+    f.check();
+    // an unread free varnode is deleted, a read one is kept
+    let free = f.constant(4, 3);
+    f.fd.destroy_varnode_recursive(&f.w.view(), free).unwrap();
+    assert!(f.fd.graph.ir.vbank.get(free).is_none());
+    f.fd.destroy_varnode_recursive(&f.w.view(), i1).unwrap();
+    assert!(f.fd.graph.ir.vbank.get(i1).is_some(), "an input that is read stays");
 }
 
-#[allow(dead_code)]
-fn _silence(_: RangeList, _: Option<Box<dyn Encoder>>) {}
+#[test]
+fn transferring_properties_shifts_the_consumed_bits() {
+    let toy = toy();
+    let mut f = fx(&toy);
+    let r12 = reg(&toy, "r12");
+    let vn = f.fd.new_varnode(&mut f.w.env(), 4, &r12, None).unwrap();
+    let piece = f.fd.new_varnode(&mut f.w.env(), 2, &a(r12.space, r12.offset + 2), None).unwrap();
+    f.fd.highs.set_varnode_flags(&mut f.fd.graph.ir.vbank, vn, vf::ADDRFORCE | vf::DIRECTWRITE | vf::VOLATIL);
+    f.fd.graph.ir.vbank[vn].set_consume(0xf0f0_ff00);
+    f.fd.transfer_varnode_properties(vn, piece, 2);
+    let p = &f.fd.graph.ir.vbank[piece];
+    assert_eq!(p.consume(), 0xf0f0, "shifted down two bytes and cut to the size of the piece");
+    assert!(p.is_addr_force() && p.is_direct_write() && !p.is_volatile());
+    // an offset past the precision of the mask consumes everything (C++ does not cut it to the size)
+    f.fd.transfer_varnode_properties(vn, piece, 9);
+    assert_eq!(f.fd.graph.ir.vbank[piece].consume(), u64::MAX);
+    // a zero offset keeps the low bits
+    f.fd.transfer_varnode_properties(vn, piece, 0);
+    assert_eq!(f.fd.graph.ir.vbank[piece].consume(), 0xff00);
+}

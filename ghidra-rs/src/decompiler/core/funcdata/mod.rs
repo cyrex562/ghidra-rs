@@ -392,8 +392,7 @@ impl Funcdata {
         self.has_flag(ff::NO_CODE)
     }
 
-    /// Toggle whether this function has a body (`setNoCode`, with the sense of `val` inverted
-    /// as in C++: `true` marks the function as having no code).
+    /// Toggle whether this function has no body (`setNoCode`): `true` marks it as having no code.
     pub fn set_no_code(&mut self, val: bool) {
         self.set_flag(ff::NO_CODE, val);
     }
@@ -563,8 +562,6 @@ impl Funcdata {
 
     /// Add a warning comment in the function body at `ad` (`warning`).
     pub fn warning(&mut self, txt: &str, ad: Address) {
-        let base = self.baseaddr;
-        let _ = base;
         self.add_warning(false, ad, txt);
     }
 

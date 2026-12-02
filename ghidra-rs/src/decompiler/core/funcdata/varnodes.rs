@@ -9,7 +9,7 @@ use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::types::{Metatype, TypeId};
 use crate::decompiler::opcodes::op_code::OpCode;
 
-use super::{FuncEnvMut, Funcdata};
+use super::{FuncEnv, FuncEnvMut, Funcdata};
 
 impl Funcdata {
     // ---- creation ----------------------------------------------------------------------------
@@ -223,7 +223,7 @@ impl Funcdata {
 
     /// Clone a varnode with the properties that carry between copies of the function
     /// (`cloneVarnode`).
-    pub fn clone_varnode(&mut self, env: &FuncEnvMut<'_, '_>, vn: VarnodeId) -> VarnodeId {
+    pub fn clone_varnode(&mut self, env: &FuncEnv<'_, '_>, vn: VarnodeId) -> VarnodeId {
         let v = &self.graph.ir.vbank[vn];
         let (size, addr, ty, flags) = (v.size(), v.addr(), v.ty(), v.flags());
         let newvn = self.graph.ir.vbank.create(size, addr, ty, env.arch.spaces());
@@ -282,7 +282,7 @@ impl Funcdata {
     // ---- searching -----------------------------------------------------------------------------
 
     /// Find the first input varnode covered by the range (`findCoveredInput`).
-    pub fn find_covered_input(&self, env: &FuncEnvMut<'_, '_>, s: i32, loc: &Address) -> Option<VarnodeId> {
+    pub fn find_covered_input(&self, env: &FuncEnv<'_, '_>, s: i32, loc: &Address) -> Option<VarnodeId> {
         self.graph.ir.vbank.find_covered_input(s, loc, env.arch.spaces())
     }
 
@@ -292,7 +292,7 @@ impl Funcdata {
     }
 
     /// Is there an input varnode that overlaps the range (`hasInputIntersection`)?
-    pub fn has_input_intersection(&self, env: &FuncEnvMut<'_, '_>, s: i32, loc: &Address) -> bool {
+    pub fn has_input_intersection(&self, env: &FuncEnv<'_, '_>, s: i32, loc: &Address) -> bool {
         self.graph.ir.vbank.has_input_intersection(s, loc, env.arch.spaces())
     }
 
@@ -309,7 +309,7 @@ impl Funcdata {
 
     /// Find the range covering `vn` and every varnode that intersects it, transitively
     /// (`findDisjointCover`): the start address and the size in bytes.
-    pub fn find_disjoint_cover(&self, env: &FuncEnvMut<'_, '_>, vn: VarnodeId) -> (Address, i32) {
+    pub fn find_disjoint_cover(&self, env: &FuncEnv<'_, '_>, vn: VarnodeId) -> (Address, i32) {
         let spaces = env.arch.spaces();
         let vbank = &self.graph.ir.vbank;
         let mut addr = vbank[vn].addr();
@@ -381,7 +381,7 @@ impl Funcdata {
     ///
     /// # Errors
     /// A varnode cannot be destroyed.
-    pub fn destroy_varnode_recursive(&mut self, env: &FuncEnvMut<'_, '_>, vn: VarnodeId) -> CoreResult<()> {
+    pub fn destroy_varnode_recursive(&mut self, env: &FuncEnv<'_, '_>, vn: VarnodeId) -> CoreResult<()> {
         let v = &self.graph.ir.vbank[vn];
         if v.is_auto_live() || !v.has_no_descend() {
             return Ok(());
@@ -510,8 +510,8 @@ impl Funcdata {
             }
         }
         for &p in &piece_list {
-            self.op_remove_input(env, p, 1);
-            self.op_unset_input(env, p, 0);
+            self.op_remove_input(&env.view(), p, 1);
+            self.op_unset_input(&env.view(), p, 0);
         }
         let (hi_size, hi_addr) = (vbank_size(self, vn_hi), self.graph.ir.vbank[vn_hi].addr());
         let (lo_size, lo_addr) = (vbank_size(self, vn_lo), self.graph.ir.vbank[vn_lo].addr());
@@ -762,7 +762,7 @@ impl Funcdata {
     ///
     /// # Errors
     /// A variable cannot be created.
-    pub fn set_high_level(&mut self, env: &FuncEnvMut<'_, '_>) -> CoreResult<()> {
+    pub fn set_high_level(&mut self, env: &FuncEnv<'_, '_>) -> CoreResult<()> {
         if self.is_high_on() {
             return Ok(());
         }
@@ -770,9 +770,25 @@ impl Funcdata {
         self.high_level_index = self.graph.ir.vbank.create_index();
         let all = self.vn_ids_in_loc_order();
         for vn in all {
-            self.assign_high(&env.view(), vn)?;
+            self.assign_high(env, vn)?;
         }
         Ok(())
+    }
+
+    /// Carry the write and force-address properties and the consumed bits of `vn` over to `new_vn`,
+    /// a piece of it that starts `lsb_offset` bytes above its least significant byte
+    /// (`transferVarnodeProperties`).
+    pub fn transfer_varnode_properties(&mut self, vn: VarnodeId, new_vn: VarnodeId, lsb_offset: i32) {
+        let mut new_consume = !0u64; // Make sure any bits shifted in above the precision of Varnode::consume are set
+        if (0..8).contains(&lsb_offset) {
+            let fill_bits = if lsb_offset != 0 { new_consume.wrapping_shl(8 * (8 - lsb_offset) as u32) } else { 0 };
+            let old = self.graph.ir.vbank[vn].consume();
+            new_consume = ((old >> (8 * lsb_offset as u32)) | fill_bits)
+                & crate::decompiler::core::address::calc_mask(self.graph.ir.vbank[new_vn].size());
+        }
+        let vn_flags = self.graph.ir.vbank[vn].flags() & (vf::DIRECTWRITE | vf::ADDRFORCE);
+        self.highs.set_varnode_flags(&mut self.graph.ir.vbank, new_vn, vn_flags); // Preserve addrforce setting
+        self.graph.ir.vbank[new_vn].set_consume(new_consume);
     }
 
     /// The high-level variable of a varnode (`getHigh`), if variables are on.

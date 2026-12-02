@@ -1619,7 +1619,8 @@ forwarding methods of `funcdata.hh` are listed under "left for D14+").
 table or the data-types takes **one** `env` parameter, the D10 bundle: `FuncEnv = ProtoEnv { arch: &Architecture, db:
 &Database, types: &TypeFactory }` for queries and `FuncEnvMut = ProtoEnvMut { arch: &mut, db: &mut, types: &mut }` for
 anything that can create a data-type, symbol or join record. They are type aliases of the D10 types so that
-`funcp.set_param(.., &mut env)` and friends take the same value. `env` is the first parameter after the receiver. Anything
+`funcp.set_param(.., &mut env)` and friends take the same value. `env` is the first parameter after the receiver. A method that only *reads* the environment takes `&FuncEnv`
+(callers holding a `FuncEnvMut` pass `&env.view()`), so a read-only query never needs the exclusive borrow. Anything
 the C++ read from `glb` that `Architecture` does not have yet (`userops`, `stringManager`, `commentdb`,
 `alias_block_level`, `max_implied_ref`, the laned-register records, the heritage guards) is an explicit parameter of the
 one method that needs it, or the method is left out. The function is *not* reachable from the symbol table (`ScopeLocal::fd`
@@ -1638,7 +1639,9 @@ D15 gives the architecture a user-op table and constant pool: that is the C++ an
 `ops.rs` has the minimum these ports need, as thin wrappers that add what the arena-level `IrGraph` primitives (D6a) cannot
 do (`setVarnodeProperties`, `copySymbol`, `assignHigh`): `new_constant`, `new_op`, `new_op_before`, `op_set_opcode`,
 `op_set_output`, `op_unset_output`, `op_set_input`, `op_unset_input`, `op_remove_input`, `op_insert_input`,
-`op_insert_before/after/begin/end` (forwarded), `op_destroy_recursive`, `get_first_return_op`. The remaining ops
+`op_insert_before/after/begin/end` (forwarded), `op_destroy`, `op_destroy_recursive`, `get_first_return_op`, `find_op`,
+`target`, `clear_dead_ops`, `op_dead_insert_after`, `op_dead_and_gone` and the one-line flag setters of `funcdata.hh`
+(`mark_return_copy`, `op_mark_*`, `op_flip_condition`). The remaining ops
 (`opStackLoad`, the CSE and flip routines, `newIndirectOp`, `nodeSplit`, block removal, ...) are D14.
 
 ### Symbol methods of `Varnode`
@@ -1687,6 +1690,7 @@ funcdata code uses those wrappers whenever the varnode may already have a high v
   the function tests build on them.
 
 ### What is checked, and what is not
+54 tests in `core/funcdata/tests.rs`; the whole `-p ghidra-rs --lib` suite passes (37154 tests).
 Tests build functions by hand on the toy machine (the C++ has no `Funcdata` unit tests; it is exercised through the whole
 decompiler). Not exercised until heritage/flow/actions exist: `spacebaseConstant` against a real binary, the trial loop
 against real call sites, `syncVarnodesWithSymbols` on stack frames from a real function.

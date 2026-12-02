@@ -26,7 +26,7 @@ impl Funcdata {
     ///
     /// # Errors
     /// The bytes of the return instruction cannot be read.
-    pub fn fillin_extrapop(&mut self, env: &FuncEnvMut<'_, '_>) -> CoreResult<i32> {
+    pub fn fillin_extrapop(&mut self, env: &FuncEnv<'_, '_>) -> CoreResult<i32> {
         if self.has_no_code() {
             // If no code to make a decision on either we already know it or we don't
             return Ok(self.funcp.extra_pop());
@@ -117,7 +117,7 @@ impl Funcdata {
             let v = &self.graph.ir.vbank[vn];
             let (persist, vsize) = (v.is_persist(), v.size());
             let piece = if persist {
-                let (addr, sz) = self.find_disjoint_cover(env, vn);
+                let (addr, sz) = self.find_disjoint_cover(&env.view(), vn);
                 let ty = if use_types && sz == vsize {
                     let h = self.require_high(vn)?;
                     self.high_type_of(&env.view(), h)?
