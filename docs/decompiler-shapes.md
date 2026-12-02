@@ -3548,3 +3548,105 @@ and bit-field rules of other tasks. `the_string_data_tests_run_with_the_constant
 `stackstring.xml` and `heapstring.xml`: **0 string-copy user-ops are built**, because this harness does not apply the scripts'
 `parse line` / `map addr` commands, so there is no array symbol under the stack stores and no `char *` under the heap stores
 (the rules need both). `condexesub.xml`/`condmulti.xml` also complete; `RuleOrPredicate` is exercised by the unit tests only.
+
+## P2: the statement and block half of `PrintC` (`core/print/printc/blocks.rs`, `decls.rs`, `comments.rs`)
+
+C++ sources: `printc.cc` from `emitVarDecl` to the end (`docFunction`, `emitBlock*`, labels, comments, declarations,
+type definitions, globals) and `emitSymbolScope`, `emitPrototypeOutput/Inputs`, `emitLocalVarDecls`, `emitGotoStatement`,
+`emitStructDefinition`/`emitEnumDefinition`, `emitTypeDefinition`, `docTypeDefinitions`, plus `block.hh`'s virtual `FlowBlock::emit`.
+
+### `FlowBlock::emit(PrintLanguage *)` -> `PrintC::emit_block(cx, bl)`, one `match` on `BlockKind`
+The C++ virtual `emit` calls back into the language (`lng->emitBlockIf(this)`). With one language and the block kinds an enum
+(C2), the dispatch is a `match` in `PrintC::emit_block`: `Plain` prints nothing (the base `FlowBlock::emit`), `MultiGoto`
+emits its only component (`BlockMultiGoto::emit`), the rest call `emit_block_basic/graph/copy/goto/ls/condition/if/while_do/
+do_while/inf_loop/switch`. Every method takes `(cx: &mut FuncOpContext, bl: BlockId)` and reads the block through
+`cx.fd.graph.blocks`; component lists are copied out before recursing (the recursion needs `cx` mutably). The per-kind data
+(`GotoData`, `IfData`, `WhileDoData`, `SwitchData`) is read through the C2 accessors (`goto_target`, `while_do_data`,
+`case_block`...).
+
+### `PendingBrace` -> `PendPrint::Brace` + `PendTicket` (already in C1), no new type
+`emitBlockIf` issues the pending print only when `pending_brace` is set, asks the emitter whether it is still pending
+(`hasPendingPrint`), cancels it for the `else if` form, and reads the indent id at the end. The ticket from
+`set_pending_print` is kept in an `Option<PendTicket>` (`None` when `pending_brace` was not set, where C++ keeps a
+`PendingBrace` that was never installed and so reads `-1`). `take_indent_id` replaces `getIndentId`.
+
+### `BlockSwitch::getSwitchType` is computed by the printer
+C2 left `getSwitchType` out (it needs the high-level type of the `BRANCHIND` input). `emit_switch_case` reads it from
+`SwitchJump::indirect_op`: the data-type of the op's input 0 as read by that op (`high_type_read`). A switch with no jump
+table (`jump: None`, the C++ null dereference) prints `default:` with label 0 and no `case` labels.
+
+### Comments: `PrintC` owns a `CommentDatabase` and a `CommentSorter`
+`Architecture` has no comment database yet (`buildCommentDB` is a D15 seam), so the printer holds one
+(`PrintC::comments`/`set_comments`), empty by default: a function prints no comments until the caller (E1, from the program's
+comments) fills it. `CommentContext` (C1's small trait the sorter reads a function through) is implemented for `Funcdata` in
+`comments.rs`: `ops_near` is `beginOp(addr)` and its predecessor in the op tree, with the block's `contains(addr)` evaluated.
+The sorter hands out `CommentKey`s; the printer looks each up and clones the `Comment` before emitting it (the emitter and
+the database are different fields, but `emitLineComment` takes `&Comment` and marks it emitted through a `Cell`).
+
+### The entry points return text
+`docFunction` in C++ writes to the printer's `ostream`. Here `doc_function(cx) -> CoreResult<String>` runs the same
+statements into the pretty printer, flushes and takes the text: the C++ text including its leading line break (the first
+`tagLine` of the header). On error the printer is cleared (`clear()`), as C++ does before rethrowing. `doc_all_globals`,
+`doc_single_global` and `doc_type_definitions` return text the same way; they take a `FuncOpContext` only because the RPN
+machinery reads the symbol table and data-types through it (the function itself is not read).
+
+### Where C++ reads the function's prototype
+`emitPrototypeOutput`/`Inputs` read `fd->getFuncProto()`; the proto and `cx` are both borrowed from `cx.fd`/`cx.env`, so the
+output data-type and the (symbol, type, is-this) of each parameter are copied out first. A parameter with no symbol prints as
+an unnamed type (`pushTypeStart(.., true)` plus a blank atom), a parameter with a symbol through `emit_var_decl`.
+
+### Quirks kept
+* `emitPrototypeInputs` prints the comma before testing `hide_thisparam`, so a hidden `this` leaves a leading comma.
+* `emitStructDefinition`/`emitEnumDefinition` do not call `recurse` after the type (the RPN stack unwinds on the last atom).
+* `emitTypeDefinition` throws "Unsupported typedef" for any non-core type that is not a struct or enum, so
+  `docTypeDefinitions` fails on a factory holding a pointer to a struct (as C++).
+* `emitBlockCondition` builds the `&&`/`||` token from `BlockCondition::opc == BOOL_AND` (C2: a fresh condition holds
+  `INT_AND`/`INT_OR` until negated, so it prints `||`).
+
+### `DecompInterface::toggle_c_code` and `DecompileResults::get_c_code` / `get_decompiled_function`
+After `run_root`, with the simplification style `decompile` and `toggle_c_code(true)` (Java's `toggleCCode`), `DecompInterface`
+builds a `PrintC` over the finished function, fills a program-backed `CommentDatabase` (`fill_cache`: pre and plate comments,
+the filter the printer's comment types give) and stores the signature (`PrintC::function_signature`) and the C text of
+`doc_function`, without the leading blank line the C++ text starts with, in the results (`DecompiledFunction`). **Default is
+off**, unlike Java: the analyzers only read the recovered facts, and printing is time and one more way for a decompile to
+fail; a failure to print fails the decompile (the C++ process errors the same way). `toggle_c_code` is the only switch; the
+display options (brace style, comment style, `NULL`, in-place ops) are the `PrintC` fields and are not options of
+`DecompileOptions` yet.
+
+### What is checked (P2)
+* `core/print/printc/block_tests.rs`, 17 tests over hand-built block trees on the toy machine, exact text: if, if/else,
+  `else if` merging through the pending brace, the three brace styles, if-goto, while, while-true-with-break (overflow
+  syntax), do-while, infinite loop, `for` (initializer and iterator ops), `&&`/`||` conditions, goto with generated labels,
+  loop-exit `break`, a switch with shared labels, default and breaks, a switch case that is a goto, a whole function (header,
+  declarations, body, brace option, signature, refusal before processing starts), comments (header and instruction).
+* `core/print/printc/datatests.rs`: the 150 x86-64 data-test functions printed with `docFunction` and the 571 `<stringmatch>`
+  requirements checked on the text, as the C++ harness does on `print C`. **296/571 hold** (P1 left 38; the floor is pinned at
+  296). The harness runs `map fun`, the image's own symbols as function names, `parse line extern` prototypes (locked, for the
+  function under test and its callees), `map addr` (global and function-local, name- and type-locked), `option readonly` (with
+  the image's read-only ranges), `option integerformat`, `comment instr`, `set context` and `print raw`; it does not run
+  the others. The 275 that do not hold, by what the script needs that is not run or not ported:
+  * **C parser** (`parse line struct/union/enum/typedef`): about 211 checks in 28 files (`union_datatype`, `bitfields`,
+    `partialsplit`, `concat`, `ptrtoarray`, `partialmerge`, `dupptr`, `pointerrel`, `piecestruct`, `enum`, ...). The data-types
+    and prototypes with struct parameters or returns are not declared, so names, casts and field accesses differ.
+  * **`map convert`** (17, `convert.xml`) and **`option inline`** (11, `inline.xml`): equate display formats and inlining of
+    functions named by the script are not run by this harness.
+  * the remaining ~36 hold nothing the harness skips: `revisit` (7: `print raw` format against the C++ `printRaw` text),
+    `mixfloatint` (6) and `longdouble` (7: float/long-double rules and printing), `stackreturn`, `namespace`, `twodim`/`threedim`,
+    `varcross`, `injectoverride`, `copytrim`, and single checks of `switchind`, `floatconv`, `noforloop_alias`.
+
+### Deviations from the C++
+* `docFunction` returns the text instead of writing a stream; `doc_all_globals`/`doc_single_global`/`doc_type_definitions` the
+  same.
+* `PrintC` owns the `CommentDatabase` (the architecture has none yet) and the `CommentSorter`.
+* `PendingBrace` is a `PendPrint::Brace` plus a ticket (C1).
+* `BlockSwitch::getSwitchType` is the printer's (`PrintC::switch_type`).
+* `emitFunctionDeclaration` reads the calling convention name through `FuncProto::model_name`; `tagFuncName` has no
+  `Funcdata` argument.
+* `function_signature` is new: the declaration alone, for `DecompiledFunction::getSignature`.
+
+### Edits outside `core/print/` (reported)
+* `core/ir/flow_block.rs`: `FlowBlock::kind_mut` under `#[cfg(test)]` (the printer's tests set the `for` loop candidates and the
+  switch `default` the structuring actions would have recorded).
+* `core/print/language.rs`: `PrintLanguage::emit_free_op` (the `&&`/`||` token `emitBlockCondition` emits from a local
+  `ReversePolish`); `printc/symbols.rs`: `scope_depth` is `pub(super)`.
+* `ghidra-rs/src/app/decompiler/`: `DecompInterface::toggle_c_code`, `DecompileResults::get_c_code`/`get_decompiled_function`.

@@ -36,11 +36,13 @@ use crate::decompiler::core::actions::{run_root, standard_database};
 use crate::decompiler::core::address::Address as CoreAddress;
 use crate::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram};
 use crate::decompiler::core::database::{Database, FuncId, GhidraEnv, SymbolKind};
+use crate::decompiler::core::comment::CommentDatabase;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::flow::{FlowCallee, FlowFunctions};
 use crate::decompiler::core::fspec::{FuncProto, PrototypePieces, ProtoEnvMut};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::jumptable::NO_LABEL;
+use crate::decompiler::core::print::PrintC;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::types::{CoreTypeSet, Metatype, TypeEnvironment, TypeFactory, TypeId};
 use crate::program::database::function::StoredSignature;
@@ -70,6 +72,7 @@ pub struct DecompInterface<'p> {
     options: DecompileOptions,
     style: String,
     jump_loads: bool,
+    print_c_code: bool,
     last_message: Option<String>,
 }
 
@@ -88,6 +91,7 @@ impl<'p> DecompInterface<'p> {
             options: DecompileOptions::new(),
             style: "decompile".to_string(),
             jump_loads: false,
+            print_c_code: false,
             last_message: None,
         }
     }
@@ -157,6 +161,15 @@ impl<'p> DecompInterface<'p> {
         true
     }
 
+    /// `toggleCCode`: print the function as C after a decompile with the `decompile` style, for
+    /// [`DecompileResults::get_c_code`]. Java's interface prints by default; here it is off until
+    /// asked for, because the analyzers only read the recovered facts and printing costs time and
+    /// is one more way for a decompile to fail.
+    pub fn toggle_c_code(&mut self, val: bool) -> bool {
+        self.print_c_code = val;
+        true
+    }
+
     /// `setOptions`.
     pub fn set_options(&mut self, options: DecompileOptions) -> bool {
         self.options = options;
@@ -208,7 +221,7 @@ impl<'p> DecompInterface<'p> {
             DecompileResults::failed(DecompileStatus::Failed, Some(entry.clone()), name.clone(), undefined, message)
         };
         let result = match outcome {
-            Ok(Ok((high, message))) => Ok((high, message)),
+            Ok(Ok(done)) => Ok(done),
             Ok(Err(message)) => Err(message),
             Err(payload) => Err(format!(
                 "Decompiler error: {}",
@@ -238,7 +251,13 @@ impl<'p> DecompInterface<'p> {
             );
         }
         match result {
-            Ok((high, message)) => DecompileResults::completed(entry.clone(), name, undefined, high, message),
+            Ok((high, message, c_code)) => {
+                let results = DecompileResults::completed(entry.clone(), name, undefined, high, message);
+                match c_code {
+                    Some((signature, c)) => results.with_c_code(signature, c),
+                    None => results,
+                }
+            }
             Err(message) => fail(message),
         }
     }
@@ -251,7 +270,7 @@ impl<'p> DecompInterface<'p> {
         entry: &Address,
         name: &str,
         facts: Option<&FunctionFacts>,
-    ) -> Result<(HighFunctionResults, Option<String>), String> {
+    ) -> Result<RunOutput, String> {
         let low = |e: CoreError| e.to_string();
         let addr = wrapper
             .to_address(entry)
@@ -295,11 +314,16 @@ impl<'p> DecompInterface<'p> {
             apply_facts(fd.func_proto_mut(), facts, &mut env).map_err(low)?;
         }
         let report = run_root(&mut adb, &self.style, &mut fd, &mut env).map_err(|e| e.to_string())?;
+        let c_code = if self.print_c_code && self.style == "decompile" {
+            Some(print_c(&mut fd, &mut env, wrapper, &addr).map_err(low)?)
+        } else {
+            None
+        };
         let high = high_function_results(&mut fd, &mut env, wrapper).map_err(low)?;
         let mut messages: Vec<String> = report.messages;
         messages.extend(fd.warnings().iter().filter(|w| !w.header).map(|w| w.text.clone()));
         let message = if messages.is_empty() { None } else { Some(messages.join("\n")) };
-        Ok((high, message))
+        Ok((high, message, c_code))
     }
 
     /// The options that switch groups of actions and rules of the current root
@@ -318,6 +342,29 @@ impl<'p> DecompInterface<'p> {
             }
         }
     }
+}
+
+/// What one decompile produces: the recovered facts, the warnings, and the signature and C text
+/// when C printing was on.
+type RunOutput = (HighFunctionResults, Option<String>, Option<(String, String)>);
+
+/// Print the decompiled function as C: its signature and the whole function. The program's
+/// comments (pre and plate) are shown as C++ does through `CommentDatabaseGhidra`.
+fn print_c(
+    fd: &mut Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+    wrapper: &ProgramDbDecompilerProgram<'_>,
+    entry: &CoreAddress,
+) -> CoreResult<(String, String)> {
+    let mut printer = PrintC::new(&*env.arch, &*env.types);
+    let mut comments = CommentDatabase::new_program();
+    let filter = (printer.lang.instr_comment_type | printer.lang.head_comment_type) & 0xf;
+    comments.fill_cache(wrapper, entry, filter)?;
+    printer.set_comments(comments);
+    let mut cx = fd.op_context(env);
+    let signature = printer.function_signature(&mut cx)?;
+    let c = printer.doc_function(&mut cx)?;
+    Ok((signature, c.trim_start_matches('\n').to_string()))
 }
 
 // ---- the program's view of a function ------------------------------------------------------
