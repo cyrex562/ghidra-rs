@@ -2479,3 +2479,67 @@ forms of a relative pointer, and pointers into a spacebase (a symbol found by ad
 array-hint branches (`nearestArrayedComponentBackward/Forward`, including the spacebase versions), and
 `RuleAddUnsigned` with a named equate or an enumeration constant. The registry test checks that `register_batch_c`
 resolves exactly the 19 class names. The whole `-p ghidra-rs --lib` suite passes (37803 tests).
+## D19d: rules, batch d (`core/rules/batch_d.rs`, `core/rules/batch_d/`)
+
+C++ source: `ruleaction.cc`/`.hh`, every `Rule*` class from `RuleSignDiv2` (inclusive) to the end of the file. Batch c
+(`RuleEqual2Zero` up to `RuleDivOpt`) is another task. Conventions are those of D19a/D19b: `struct RuleX { base: RuleBase }`
+implementing D17's `Rule`, built by `RuleX::new(group)` with the lower-case C++ rule name, registered under the C++ class name
+by `register_batch_d(&mut ActionDatabase)`. Files in `batch_d/`: `div_rules.rs`, `pointer_rules.rs`, `bool_rules.rs`,
+`float_rules.rs`, `tests*.rs`; the shared readers (`inp`, `outp`, `vn`, `po`, `code`, `def_of`, `readers`, ..) are batch b's
+`pub(super)` functions, the two small macros are copied (a `macro_rules!` is not visible across the batch modules).
+
+### Taken / left out
+Ported (27): RuleSignDiv2, RuleDivChain, RuleSignForm, RuleSignForm2, RuleSignNearMult, RuleModOpt, RuleSignMod2nOpt,
+RuleSignMod2Opt, RuleSignMod2nOpt2, RuleSegment, RulePtrFlow, RuleNegateNegate, RuleConditionalMove, RuleFloatCast,
+RuleIgnoreNan, RuleUnsigned2Float, RuleInt2FloatCollapse, RuleFuncPtrEncoding, RuleThreeWayCompare, RulePopcountBoolXor,
+RulePiecePathology, RuleXorSwap, RuleLzcountShiftBool, RuleFloatSign, RuleFloatSignCleanup, RuleOrCompare, RuleExpandLoad.
+Nothing in this range of `ruleaction.cc` is left out. The rules the task text lists as `RuleSubvar*` (`And`, `Subpiece`,
+`CompZero`, `Shift`, `Zext`, `Sext`), `RuleSplitFlow`, `RuleSplitCopy/Load/Store`, `RuleDumptyHumpLate` and
+`RuleSubfloatConvert` are **not** in `ruleaction.cc`: they are declared and defined in `subflow.hh/.cc` and need
+`SubvariableFlow`/`SplitFlow`/`SubfloatFlow`/`LaneDivide`, so they are D20 ("needs D20 subflow"). `RulePiece2Sext`, `RuleOrMultiBool`
+are not in this range (`RulePiece2Sext` is batch a; there is no `RuleOrMultiBool` in this source).
+
+### Shapes decided
+* `RuleSignMod2nOpt::checkSignExtraction` (static, also called by `RuleSignMod2Opt`) and `RuleSignMod2nOpt2::checkSignExtForm` /
+  `checkMultiequalForm` are free functions; `RulePopcountBoolXor::getBooleanResult` returns `BoolResult { vn: Option<VarnodeId>,
+  const_res: i32 }` (the C++ pointer return plus `int4 &constRes`).
+* `RulePtrFlow` keeps `has_truncations: bool` read in its constructor from `ArchFacts::default_data_space_truncated`
+  (D17 already carries it); `op_list` is empty when it is false, as in C++. `glb` is `env.arch` at apply time.
+* `RuleConditionalMove` uses D14's `CloneBlockOps::clone_expression`; `compareOp` is a sort by `PcodeOp::order()`.
+  `FlowBlock::findCondition` is `BlockArena::find_condition`, whose `Some((block, out_slot))` is the C++ return plus `dir2unsigned`.
+* `RuleExpandLoad` reads `getTypeReadFacing`/`getTypeDefFacing` through `Funcdata::op_context` (`type_read_facing`, `UnionContext::def_facing`),
+  `updateType` through `HighBank::set_varnode_type` (`Funcdata::highs`) so the high variable is told.
+* `RuleSegment` calls `SegmentOp::execute(.., arch.inject_library(), arch.executable_env())` and `contiguous_test` /
+  `find_contiguous_whole` of D5; a space without a segment op is `CoreError::low("Segment operand missing definition")`.
+* `TypeOp::isFloatingPointOp()` (used by `RuleIgnoreNan`) is `is_float_op(OpCode)`: the 18 `FLOAT_*` op-codes, which are exactly the ones
+  `TypeOp` flags `floatingpoint_op`; the architecture does not own the `TypeOpTable` yet.
+* `OpCode` arithmetic (`(OpCode)(lessform+1)` of `RuleThreeWayCompare`) is the explicit pairs LESS/LESSEQUAL, SLESS/SLESSEQUAL, FLOAT_LESS/FLOAT_LESSEQUAL.
+
+### Architecture additions (additive, `core/arch/architecture.rs`)
+`Architecture::funcptr_align()` (decoded from `<funcptr align=..>` of the compiler specification as `decodeFuncPtrAlign` does: the
+index of the lowest set bit, 0 for no alignment) and `Architecture::nan_ignore_all()` / `set_nan_ignore_all` (default false; the
+`nanignore` option of `options.cc` will set it). `RuleFuncPtrEncoding` and `RuleIgnoreNan` read them.
+
+### Quirks kept
+* `RuleSignForm2` returns 0 although it has called `opSetInput` (the C++ ends `data.opSetInput(op,a,0); return 0;`): the change is
+  made, not counted. Reproduced.
+* `RuleThreeWayCompare::testCompareEquivalence`: in the `b1 != b2` block the `else return -1` binds to the offset test, so two
+  constants of equal value, or any pair when the comparisons are not both LESS, give -1. Reproduced literally.
+* `RuleFloatCast` lists `FLOAT_FLOAT2FLOAT`/`FLOAT_TRUNC` as its op-codes yet tests the producing op for `FLOAT_INT2FLOAT`; as in C++.
+* `RuleIgnoreNan` walks descendants while editing (the C++ advances the iterator first); the descendant lists are copied up
+  front, which is equivalent because each call edits only the op it is handed.
+* **Deviation**: `RulePiecePathology::isPathology` in C++ leaves its inner `while` with `break` from the `switch` for a `CALL` or
+  `CALLIND` whose output is still active (and for one with no call specification); `op` is not cleared, so the loop spins forever.
+  Here a `CALL` ends the backward walk, as every other case of that `switch` does.
+* C++ shifts by data-dependent counts (UB when >= 64) give 0 (`shl`/`shr` of batch b).
+
+### What is checked
+86 tests in `core/rules/batch_d/tests*`: for each of the 27 rules at least one positive test (the rewrite is checked on the
+resulting ops, op-codes, constant values and sizes) and one negative one (`no_change`: the rule returns 0 and the op is untouched),
+`verify_integrity` after every application. Multi-block rules (`RuleConditionalMove`, `RuleSignMod2nOpt2`'s `MULTIEQUAL` form,
+`RuleInt2FloatCollapse`, the `CBRANCH` form of `RuleIgnoreNan`) are built on blocks linked with `BlockArena::add_edge`;
+`RuleSegment` and `RuleFuncPtrEncoding` run on toy machines whose specifications carry a 16:16 `<segmentop>` (with a
+script that the library evaluates) and `<funcptr align=..>` (which also tests the new decoding). Registry tests: the 27 classes
+leave `unregistered_classes`, a second registration is refused, the universal action builds with each rule once under the group
+of the spec. Not covered: the `INDIRECT` form of `RulePiecePathology` (needs an `INDIRECT` creation op and a locked call output).
+The whole `-p ghidra-rs --lib` suite passes (37797 tests).

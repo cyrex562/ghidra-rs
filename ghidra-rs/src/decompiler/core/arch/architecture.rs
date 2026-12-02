@@ -19,9 +19,9 @@ use crate::decompiler::core::types::TypeFactory;
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::ids::{
-    ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_PARENT, ATTRIB_REGISTER,
+    ATTRIB_ALIGN, ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_PARENT, ATTRIB_REGISTER,
     ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ATTRIB_VOLATILE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
-    ELEM_DEFAULT_PROTO, ELEM_EVAL_CALLED_PROTOTYPE, ELEM_EVAL_CURRENT_PROTOTYPE, ELEM_GLOBAL,
+    ELEM_DEFAULT_PROTO, ELEM_EVAL_CALLED_PROTOTYPE, ELEM_EVAL_CURRENT_PROTOTYPE, ELEM_FUNCPTR, ELEM_GLOBAL,
     ELEM_INFERPTRBOUNDS, ELEM_JUMPASSIST, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PROCESSOR_SPEC,
     ELEM_PROTOTYPE, ELEM_READONLY, ELEM_REGISTER, ELEM_REGISTER_DATA, ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SEGMENTOP, ELEM_SLEIGH,
     ELEM_SPACEBASE, ELEM_STACKPOINTER, ELEM_TRUNCATE_SPACE, ELEM_CALLFIXUP, ELEM_CALLOTHERFIXUP, ELEM_VOLATILE,
@@ -97,6 +97,8 @@ pub struct Architecture<'a> {
     inject: PcodeInjectLibrary,
     volatile_ranges: RangeList,
     lanerecords: Vec<LanedRegister>,
+    funcptr_align: i32,
+    nan_ignore_all: bool,
 }
 
 impl<'a> Architecture<'a> {
@@ -156,6 +158,8 @@ impl<'a> Architecture<'a> {
             inject: PcodeInjectLibrary::new(0),
             volatile_ranges: RangeList::new(),
             lanerecords: Vec::new(),
+            funcptr_align: 0,
+            nan_ignore_all: false,
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -356,6 +360,11 @@ impl<'a> Architecture<'a> {
                     self.no_high_ptr.insert_range(r.space, r.first, r.last);
                 }
                 decoder.close_element(id)?;
+            } else if sub == ELEM_FUNCPTR.id {
+                let id = decoder.open_element()?;
+                let align = decoder.read_signed_integer_with_id(ATTRIB_ALIGN)?;
+                decoder.close_element(id)?;
+                self.funcptr_align = if align == 0 { 0 } else { align.trailing_zeros() as i32 };
             } else if sub == ELEM_DEADCODEDELAY.id {
                 let id = decoder.open_element()?;
                 let spc = self.spaces.decode_space_ref_with_id(decoder, ATTRIB_SPACE)?;
@@ -900,6 +909,22 @@ impl<'a> Architecture<'a> {
             .binary_search_by(|r| r.whole_size().cmp(&size))
             .ok()
             .map(|i| &self.lanerecords[i])
+    }
+
+    /// The number of low-order bits of a function pointer that carry no address
+    /// (`funcptr_align`, from `<funcptr align=...>`); 0 if there is no alignment encoding.
+    pub fn funcptr_align(&self) -> i32 {
+        self.funcptr_align
+    }
+
+    /// Does the `nanignore` option make every `FLOAT_NAN` evaluate to false (`nan_ignore_all`)?
+    pub fn nan_ignore_all(&self) -> bool {
+        self.nan_ignore_all
+    }
+
+    /// Set the `nan_ignore_all` property (the `nanignore` option).
+    pub fn set_nan_ignore_all(&mut self, val: bool) {
+        self.nan_ignore_all = val;
     }
 
     /// The size in bytes of the smallest laned register, or -1 if there is none
