@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use crate::app::util::pseudo_disassembler::PseudoDisassembler;
 use crate::decompiler::core::address::{Address, VarnodeData};
+use crate::decompiler::core::comment::{comment_type, ProgramComment};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
 use crate::decompiler::core::global_context::{TrackedContext, TrackedSet};
@@ -476,6 +477,59 @@ impl DecompilerProgram for ProgramDbDecompilerProgram<'_> {
             }
         }
         count > MAX_SYMBOL_COUNT
+    }
+
+    fn function_comments(&self, func: &Address, filter: u32) -> CoreResult<Vec<ProgramComment>> {
+        use crate::program::model::listing::CommentType;
+        // `getComments`: nothing unless a function starts at the address
+        let Some(function) = self.function_at(func) else { return Ok(Vec::new()) };
+        let mut out = Vec::new();
+        let comment_at = |ty: CommentType, addr: &Address| -> Option<String> {
+            self.program.get_comment(ty, &self.to_model_address(addr)?)
+        };
+        // `encodeHeaderComment`: the plate comment at the entry point is part of the header
+        if filter & 8 != 0 {
+            if let Some(text) = comment_at(CommentType::Plate, &function.entry) {
+                out.push(ProgramComment {
+                    comment_type: comment_type::HEADER,
+                    func: function.entry,
+                    addr: function.entry,
+                    text,
+                });
+            }
+        }
+        // `encodeCommentsType`, over the function body in address order
+        let in_body = |a: &Address| {
+            function.body.iter().any(|(first, last)| a.space == first.space && a.offset >= first.offset && a.offset <= *last)
+        };
+        for (flag, ty, kind) in [
+            (1u32, CommentType::Eol, comment_type::USER1),
+            (2, CommentType::Pre, comment_type::USER2),
+            (4, CommentType::Post, comment_type::USER3),
+            (8, CommentType::Plate, comment_type::HEADER),
+        ] {
+            if filter & flag == 0 {
+                continue;
+            }
+            let mut addrs: Vec<Address> = self
+                .program
+                .comment_addresses(ty)
+                .iter()
+                .filter_map(|a| self.to_address(a))
+                .filter(|a| in_body(a))
+                .collect();
+            addrs.sort();
+            for addr in addrs {
+                // plate comments on the function entry address are part of the header
+                if ty == CommentType::Plate && addr == *func {
+                    continue;
+                }
+                if let Some(text) = comment_at(ty, &addr) {
+                    out.push(ProgramComment { comment_type: kind, func: *func, addr, text });
+                }
+            }
+        }
+        Ok(out)
     }
 
     fn function_at(&self, addr: &Address) -> Option<ProgramFunction> {

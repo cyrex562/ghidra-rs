@@ -37,6 +37,8 @@ pub use program_db::{encode_translator, ProgramDbDecompilerProgram};
 pub use xml_program::XmlTestProgram;
 
 #[cfg(test)]
+mod comment_tests;
+#[cfg(test)]
 mod inject_tests;
 #[cfg(test)]
 mod spec_tests;

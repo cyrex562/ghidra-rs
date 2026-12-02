@@ -3,6 +3,7 @@
 use thiserror::Error;
 
 use crate::decompiler::core::address::{Address, RangeList};
+use crate::decompiler::core::comment::ProgramComment;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
 use crate::decompiler::core::global_context::TrackedSet;
@@ -171,4 +172,16 @@ pub trait DecompilerProgram: RegisterLookup + Sync {
     /// The function starting at `addr` (`DecompileCallback.getFunctionAt`), following an
     /// external reference at the address to the function it refers to.
     fn function_at(&self, addr: &Address) -> Option<ProgramFunction>;
+
+    /// The comments of the function starting at `func` (`DecompileCallback.getComments`).
+    /// `filter` is the bitmask of the comment kinds wanted: 1 end-of-line (`user1`), 2 before
+    /// (`user2`), 4 after (`user3`), 8 plate (`header`). The default is a program with no
+    /// comments.
+    ///
+    /// # Errors
+    /// The program cannot answer for the function.
+    fn function_comments(&self, func: &Address, filter: u32) -> CoreResult<Vec<ProgramComment>> {
+        let _ = (func, filter);
+        Ok(Vec::new())
+    }
 }

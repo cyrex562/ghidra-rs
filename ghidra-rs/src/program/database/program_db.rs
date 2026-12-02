@@ -326,6 +326,19 @@ impl ProgramDB {
         self.comments.read().unwrap_or_else(|p| p.into_inner()).get(&(address.clone(), comment_type)).cloned()
     }
 
+    /// The addresses that have a comment of `comment_type`, in no particular order: the keys of
+    /// Java's `Listing.getCommentAddressIterator(CommentType, AddressSetView, boolean)` before
+    /// it restricts them to an address set.
+    pub fn comment_addresses(&self, comment_type: crate::program::model::listing::CommentType) -> Vec<Address> {
+        self.comments
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .keys()
+            .filter(|(_, t)| *t == comment_type)
+            .map(|(a, _)| a.clone())
+            .collect()
+    }
+
     pub fn get_symbol_table(&self) -> Arc<RwLock<SymbolManagerDB>> {
         self.symbol_mgr.clone()
     }

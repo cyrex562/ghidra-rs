@@ -1754,3 +1754,132 @@ op (a near constant takes its segment from the tracked `<constresolve>` register
 `segop->execute` is `SegmentOp::execute`; a near constant with no resolve register gives the invalid address), and
 the manager's default resolution otherwise. Callers (the future `Funcdata`/`ActionConstantPtr`) use the
 Architecture's method where C++ calls `glb->resolveConstant`.
+
+## C1: emit/pretty printer, comments, string manager (`core/print/`, `core/comment.rs`, `core/string_manager.rs`)
+
+Ports `prettyprint.hh/.cc`, `comment.hh/.cc` and `stringmanage.hh/.cc` (C-series: pieces C output needs that
+do not depend on `Funcdata`). `comment_ghidra` and `string_ghidra` are handled as described below.
+
+### `Emit` and its subclasses -> `trait Emit` + three implementers, no `dyn`
+The set is closed and engine-defined (`EmitNoMarkup`, `EmitMarkup`, `EmitPrettyPrint`; nothing in the C++ tree
+adds a fourth). `EmitPrettyPrint` wraps either of the other two and swaps them in `setMarkup`, so it owns a
+private two-variant `enum LowLevel { Markup, NoMarkup }` that implements `Emit` by delegation: no `Box<dyn Emit>`.
+The trait exists because `PrintLanguage` (a later task) is generic over "some emitter" and `TokenSplit::print`
+replays tokens onto "some emitter". The non-virtual state of the base class (`indentlevel`, `parenlevel`,
+`indentincrement`, `pendPrint`) is one `EmitState` struct each implementer embeds and exposes through
+`state()/state_mut()`; the non-virtual methods (`openBraceIndent`, `openBrace`, `closeBraceIndent`,
+`emitPending`, the paren/indent accessors) are provided trait methods over it.
+* `syntax_highlight` -> `enum SyntaxHighlight` (values 0..=10 are the marshalled `color` attribute and equal
+  the Java `ClangToken` colour constants), `brace_style` -> `enum BraceStyle`.
+* **Tokens do not carry `Varnode*`/`PcodeOp*`/`FlowBlock*`/`Symbol*`/`Datatype*`/`Funcdata*`.** Markup reads
+  exactly one number from each (`Varnode::getCreateIndex`, `PcodeOp::getTime` = `SeqNum::uniq`,
+  `FlowBlock::getIndex`, `Symbol::getId`) and, from a data-type, its name and `getUnsizedId()`; nothing reads
+  a `Funcdata`. A `VarnodeId`/`OpId` slotmap key cannot be turned into those numbers without the owning arena,
+  and a buffered token (the pretty printer holds hundreds) cannot borrow the arena, so the *caller* resolves
+  them: `VarnodeRef = u32` (create index), `OpRef = u32` (time), a block is its `i32` index, a symbol its `u64`
+  id, a data-type a `DatatypeRef { name, unsized_id }` (built with `DatatypeRef::of(&Datatype)`), a space a
+  `SpaceTag { index, name }` (`SpaceTag::of(&AddrSpace)`, what `write_space_indexed` needs). `Funcdata*`
+  parameters of `beginFunction`/`tagFuncName` are dropped (unused by every emitter). Nullable pointers are
+  `Option`. This also keeps C1 independent of the concurrently ported `Funcdata`.
+* `ostream *` output -> the emitter owns its output: `take_output() -> Vec<u8>` (bytes written since the last
+  take). `setOutputStream/getOutputStream` do not exist. `setMarkup` carries the bytes already written over to the
+  replacement emitter (C++ keeps the stream).
+* `EmitMarkup`'s `Encoder *` -> a private enum over the existing `PackedEncode<Vec<u8>>` (default) and
+  `XmlEncode` (`setPackedOutput(false)`). Taking the output of an XML encoder resets its writer, so do it
+  between documents. The attribute ids `blockref`, `close`, `indent`, `open`, `opref`, `varref` (and `trunc`
+  for the string manager) are missing from `ids.rs` (they exist in `AttributeId.java`). Like D1's
+  `ATTRIB_DEADCODEDELAY` they are declared next to their user (`print/emit.rs`, `string_manager.rs`) with ids
+  in 2000..2006, so this task does not edit `ids.rs` while other tasks append to it; every `ELEM_*` needed
+  was already present.
+* Errors: C++ throws `LowlevelError` from `flush` ("Cannot flush pretty printer. Missing group end"),
+  `setMaxLineSize` ("Bad maximum line size") and from `print(tok)` ("indent error", "Should never get called").
+  Those two methods return `CoreResult<()>`; errors that arise deep inside `scan()` are recorded in
+  `EmitState` and returned by the next `flush()` (the printing methods stay infallible so `PrintLanguage` is not
+  threaded with `?`). I/O errors of the in-memory encoders are recorded the same way.
+
+### `PendPrint` -> `enum PendPrint`, with a ticket instead of pointer identity
+The only implementer is `PendingBrace` (printc.cc), whose object lives on the `emitBlockIf` stack frame and is read
+back (`getIndentId`) after the callback ran. Rust cannot register a pointer to a stack object and have the emitter
+mutate it, so the emitter owns the pending value: `set_pending_print(PendPrint) -> PendTicket`,
+`has_pending_print(ticket)`, `cancel_pending_print()`, and `take_indent_id(ticket) -> i32` (-1 if the callback
+never ran) returns what `getIndentId()` did. The brace string (`PrintC::OPEN_CURLY`) is part of the value.
+
+### `TokenSplit` -> `struct TokenSplit` (plain data, `Default`, `Clone`)
+The `union ptr_second` becomes the explicit `Option<..>` fields it is used for. The static `countbase` counter is an
+`i32` owned by each `EmitPrettyPrint` (ids only pair a begin with its end; they were process-global in C++).
+`TokenSplit::print(&mut impl Emit)` returns an error for the two token kinds that must never be replayed.
+
+### `circularqueue<T>` -> `CircularQueue<T>` (`T: Default + Clone`), same index arithmetic
+References are the same slot indices (the pretty printer stores them in `scanqueue`). `expand` is the C++ one: it
+assumes at least one element, and a completely full queue is indistinguishable from an empty one (`empty()` is true of
+both), which is exactly how the pretty printer detects "full" after a push. Calling it on a truly empty queue turns it
+into a full queue of default values, as in C++ (safe in Rust, only meaningless).
+
+### `EmitPrettyPrint` -> `struct EmitPrettyPrint`
+`scan`, `advanceleft`, `print`, `overflow`, `check*` are ported statement for statement. The part of the state that
+`print(tok)` mutates (`lowlevel`, `indentstack`, `spaceremain`, `commentmode`, ...) is a sub-struct so that a token
+borrowed from the queue can be printed without cloning it. Defaults: 100 columns, queues of 3*max.
+Like C++, nothing is printed for tokens outside any group until `flush()`: callers wrap output in a
+document/function group. Quirks of the algorithm that are kept and pinned by tests: unresolved breaks become line
+breaks oldest first, so a long call breaks first at the zero-width break that `checkstart` inserts between the function
+name and `(`; a break that would gain fewer than 10 columns is replaced by plain spaces (and an over-wide token then
+overflows onto a fresh line, leaving the space behind); `EmitPrettyPrint` never updates the base `parenlevel`.
+Differences: `indentstack.back()` on an empty stack (undefined in C++) reads as "the whole line", and an end token
+with nothing to pop is the "indent error" (C++ only checks this under `PRETTY_DEBUG`); a token slot is reset when
+it is pushed, so no stale field of an earlier token can leak through.
+
+### `Comment`, `CommentDatabase`, `CommentDatabaseInternal` / `CommentDatabaseGhidra` -> `struct Comment` + one `struct CommentDatabase`
+`Comment` is a plain value; `emitted` (C++ `mutable bool`) is a `Cell<bool>` because the sorter hands out shared
+references and the printer flips the flag. The `std::set<Comment *, CommentOrder>` becomes a
+`BTreeMap<CommentKey, Comment>` with `CommentKey { func, addr, uniq }` (its derived `Ord` is `CommentOrder`; the
+key is unique by construction since `addComment` assigns `uniq`). `Comment *` handles are `CommentKey`s
+(`delete_comment(key)`, the sorter's results). The two database classes differ only in where comments come from
+and in a few methods that throw in the Ghidra one, so there is one struct with a `CommentBacking {Internal,
+Program}`; `beginComment`/`endComment` are `comments_of(func)` (an iterator over the half-open key range). The
+Ghidra variant's lazy `fillCache` (a `const` method mutating a cache) is an explicit step like D11b's lazy scopes:
+`fill_cache(&mut self, &dyn DecompilerProgram, func, filter)` runs once per `clear()`, and the caller (the
+`PrintC::docFunction` port) calls it before building the sorter. `addComment` on the program-backed database only
+touches the cache (`warning`/`warningheader`); `deleteComment`/`encode`/`decode` are errors, as in C++.
+* Seam: `DecompilerProgram::function_comments(func, filter) -> CoreResult<Vec<ProgramComment>>`
+  (default: none). `filter` is the C++ bitmask the decompiler sends (`1` EOL = `user1`, `2` PRE = `user2`, `4` POST
+  = `user3`, `8` PLATE = `header`). The ProgramDB implementation is `DecompileCallback.getComments`: nothing if no
+  function starts at `func`; the function-entry PLATE comment first as `header` (if bit 8), then EOL, PRE, POST
+  over the function body in address order, then PLATE comments at every body address except the entry (also
+  `header`). XmlTestProgram has no comments (the default).
+
+### `CommentSorter` -> `struct CommentSorter` over a small context trait
+`findPosition` needs `Funcdata::beginOp/beginOpAll/endOpAll`, `PcodeOp::getParent/getSeqNum`, and
+`BlockBasic::contains/getIndex`. The sorter takes them as `trait CommentContext { function_address(),
+ops_near(addr) -> OpsNear }` where `OpsNear` holds the op at/after the address and the op before it as
+`CommentOp { addr, order, block: Option<i32>, block_contains }` (the implementer evaluates `block->contains(addr)`
+for the comment's address); `block: None` is the "Dead op reaching CommentSorter" error. `Funcdata` implements
+the trait in a later task. The `std::map<Subsort, Comment*>` + three iterators become one sorted
+`Vec<(Subsort, CommentKey)>` and three indices (`partition_point` = `lower_bound`/`upper_bound`);
+`hasNext` is `start < opstop` (C++ `!=` would walk off the end if `setupOpList` bound an op earlier than comments
+already consumed, which statement order prevents).
+
+### `StringManager`, `StringManagerUnicode`, `GhidraStringManager` -> one `struct StringManager`
+Two C++ implementers: `StringManagerUnicode` decodes terminated unicode out of the `LoadImage`, and
+`GhidraStringManager` asks the Java client (`DecompileCallback.getStringData`, which uses `StringDataInstance`,
+string data-type translations and settings from the program's data-type manager). **Decision: the
+`LoadImage`-backed variant is the one ported**, as the standalone decompiler uses it: it works for ProgramDB
+(through `DecompilerProgram::load_fill`, the same bytes `getBytes` serves) and for the XML test program alike, and the
+Java-side string machinery has no decompiler-core equivalent to call (the listing store's data items are
+records, not model `Data`). The bytes come in through `&dyn LoadImage` per call (`ProgramLoadImage` adapts a
+program). `GhidraStringManager` is left out (see below). The cache of decoded strings,
+`registerInternalStringData`, the codepoint routines and (de)serialization are shared. The data-type argument
+becomes `CharType { size, opaque }` (`CharType::of(&Datatype)`): the manager only reads `getSize()` and
+`isOpaqueString()`.
+* C++ `getStringData` returns a reference into the cache and an out-parameter; Rust returns `&StringData
+  { bytes, truncated }` from `&mut self` (it may fill the cache). `isString` is `!bytes.is_empty()`.
+* C++ `checkCharacters`/`getCodepoint`/`hasCharTerminator` read past the end of a buffer whose last character
+  is cut off (over an uninitialised `testBuffer`); Rust treats a cut-off character as invalid (-1) / not a
+  terminator.
+* `writeUtf8` throws on a negative or >21-bit codepoint: `CoreError`.
+* `calcInternalHash` uses the existing `crc_update`.
+
+### Left out (reported, not stubbed)
+* `GhidraStringManager` / `ArchitectureGhidra::getStringData` (Java client string types), see above.
+* `PrintLanguage`/`PrintC` consumers of everything here (later tasks).
+* No `Funcdata` implementer of `CommentContext` yet (the `Funcdata` port owns it).
+* `PRETTY_DEBUG` bookkeeping (`checkid`, `getCount`, `printDebug`) is debug-only in C++ and is not ported.
