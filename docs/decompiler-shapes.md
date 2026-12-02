@@ -3302,3 +3302,68 @@ have none). These tests are what close the "decompiler-based switch analysis" ga
 ### Not done
 `JumpBasic::checkUnrolledGuard`, `JumpBasic2` backward normalization and `JumpAssisted` on real code are still only
 covered by D24a's hand-built functions; no fixture exercises them.
+
+## P1: `PrintLanguage` and the expression half of `PrintC` (`core/print/language.rs`, `core/print/printc/`)
+
+C++ sources: `printlanguage.hh/.cc` and `printc.hh/.cc` up to the statement and block printing, which is P2 (`emitBlock*`,
+`docFunction`, `emitPrototype*`, `emitLocalVarDecls`, `emitVarDecl*`, `emitTypeDefinition`, `docTypeDefinitions`, `docAll/SingleGlobal`,
+`emitStatement`'s callers, labels, comments, `emitForLoop`). `PrintC::emitExpression`, `emitStatement` and `emitInplaceOp` are here, so P2 and the tests have an
+entry point.
+
+### `PrintLanguage` + `PrintC` -> one `struct PrintLanguage` (language-independent state) embedded in `struct PrintC`, no trait
+The C++ tree has three languages: `PrintC`, `PrintJava` (overrides ~15 virtuals) and `PrintCXml`-style variants that only change
+markup. The decompiler selects one through a static capability registry. Only `PrintC` is ported (`PrintJava` and the registry
+are a later task: the registry is a `match` on the language name, not a table of singletons; `PrintLanguageCapability` is
+therefore not ported; `PrintC::new` is the "build language" call). With one implementer the virtual base is not a trait:
+* `PrintLanguage` is a plain struct holding the state the base class held (`modstack`, `scopestack`, `revpol`, `nodepend`,
+  `pending`, `mods`, the comment delimiters and types, the namespace strategy, the `EmitPrettyPrint`) and the methods that
+  need nothing language-specific: `pushOp`, `pushAtom`, `pushVn`, `emitOp`, `emitAtom`, `parentheses`, mod and scope stacks,
+  `setIntegerFormat`, `setCommentDelimeter`, `emitLineComment`, `unnamedField`, `mostNaturalBase`, `formatBinary`,
+  `unicodeNeedsEscape`. Its tokens carry resolved numbers, never ids (see below), so it does not depend on `Funcdata`.
+* `PrintC { lang: PrintLanguage, ... }` is the implementer: it owns the `CastStrategy` (C rules), the `TypeOpTable` it
+  reads operator names from (the C++ reads `glb->inst`), a `StringManager` (the architecture does not own one yet), the
+  `option_*` flags and the C++ virtual overrides. The base-class methods that call a virtual (`recurse`, `pushVnExplicit`,
+  `pushSymbolDetail`, `opBinary`, `opUnary`, `emitLineComment`'s callers) are written once on `PrintC`.
+* `TypeOp::push(lng, op, readOp)` is the `match` in `PrintC::push_op_code`, one arm per op-code, exactly the C++ one-liners
+  (`CpuiIntAdd => opIntAdd`). It lives on `PrintC`, not on `TypeOp`, because `typeop` must not depend on the printer.
+
+### `OpToken` -> `&'static OpToken`
+The 60-odd tokens are `static` data; the one runtime-assigned field (`negate`, set in the `PrintC` constructor) is a
+`&'static` link between the six comparison tokens, fixed at compile time. Identity (`topToken == op2`, used only for the
+associativity check) is `OpToken::same`, which compares an explicit `name` (two statics with equal contents must still be
+different tokens: `>>` and the signed `>>`). `PrintC::adjustTypeOperators` assigns `scope.print1 = "::"` and
+`shift_right.print1 = ">>"`, which are the initial values already, so it only selects the C operators of the table
+(`selectJavaOperators(false)`).
+
+### Tokens carry resolved numbers, the printer takes the function as a parameter
+As in C1, an `Atom` and a `ReversePolish` entry hold the numbers markup reads: `OpRef` (op time), `VarnodeRef` (create
+index), `DatatypeRef`, never `VarnodeId`/`OpId`. `NodePending` is the only place ids sit (it is consumed by `recurse`).
+Every method that reads the function takes `cx: &mut FuncOpContext` (the function plus architecture, symbol table and
+data-types `TypeOpContext` implementer that D13 built); nothing holds a borrow of the function between calls, so a
+caller can interleave its own reads (`PrintC` is not generic over the function). All methods return `CoreResult<()>`:
+C++ `throw LowlevelError` after `clear()` becomes `Err` (the stacks are cleared by `PrintC::clear`, which the caller
+runs on the error path as before). The `Funcdata`-dependent C++ conditions (`op->getParent()->getFuncdata()`) are `cx.fd`.
+* Reads that C++ makes through `Varnode::getHigh()` go through `HighBank` with the symbol table (`high_symbol`); they can
+  recompute dirty symbol/type caches, so everything is `&mut`.
+* Highlight/`Atom` type `tagtype` is `AtomType` (the name `TagType` is the pretty printer's).
+
+### What the architecture does not provide
+* `glb->cpool` (constant pool): `TypeOpContext::cpool_record` is the only source; `CPoolInfo` gains `tag` and `byte_data`
+  (`CPoolTag`) so `opCpoolRefOp` can print string literals and class references. With no pool `UNKNOWNREF` is printed.
+* `glb->stringManager`: `PrintC` owns a `StringManager` (default limit 2048 characters, the Ghidra client's) and reads the
+  program through `arch.loader()`.
+* `glb->translate->getFloatFormat` is `arch.float_formats()`; `getRegisterName` is `cx.registers()`.
+* `FuncCallSpecs::getFuncdata()->getSymbol()` (callee symbol scope in `opCall`): the callee `Funcdata` is not reachable from
+  here, so the callee's function symbol is found with `Database::query_function(global, entry address)`, the symbol the C++
+  `Funcdata` was created from.
+* `TypeCode::getPrototype()` (function-pointer declarations): `ProtoRef::summary` gives the parameter types, output type
+  and `dotdotdot` flag, which is all `pushPrototypeInputs` reads. `push_prototype_inputs` takes `ProtoInputs { params,
+  dotdotdot }` so P2 builds one from a `FuncProto`.
+
+### Left to P2 / not ported
+`PrintJava`, `PrintLanguageCapability`, `GhidraStringManager`, `PendingBrace`, `emitLineComment` consumers, everything in the first paragraph above, `emitStructDefinition`/`emitEnumDefinition`
+and `emitSymbolScope` (only `docTypeDefinitions`/`emitVarDecl` use them; `pushSymbolScope` is here).
+
+### Tests and quirks kept (P1)
+30 tests in `core/print/printc/tests.rs` and `datatests.rs` (language-level precedence/parenthesis, every op family over a toy-machine function with named variables, strings, comments, declarations, and the data-test sweep). The sweep decompiles all 150 x86-64 data-test functions through the `decompile` root and prints every statement: 150/150 print, 38 of 571 `<stringmatch>` requirements hold (the rest need P2's blocks, declarations, `else`, and data-type information the XML images do not carry; the floor is pinned).
+Quirks that are the C++'s: the comma token has no space (`f(a,b)`), an array adornment after a type gives `int4  [3]`, `--a` for a negated negation. `pushTypeEnd` for a `TypeCode` with no prototype loops forever in C++; here it ends the declaration. `caresAboutCharRepresentation` is always false for C. Left out: `PrintJava`, `PrintLanguageCapability`, and P2's list above. `CPoolInfo` gained `tag`/`byte_data`; `FuncOpContext::userop_site` is `pub(crate)`.

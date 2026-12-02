@@ -895,9 +895,9 @@ fn cpoolref_output_comes_from_the_record() {
     assert_eq!(fx.out_local(op), fx.base(4, Metatype::Unknown));
     let l = fx.in_local(op, 1);
     assert_eq!((fx.dt(l).metatype(), fx.dt(l).size()), (Metatype::Int, 8));
-    fx.cpool = Some(CPoolInfo { instance_of: false, ty: fx.uint4, token: "Foo".into() });
+    fx.cpool = Some(CPoolInfo { tag: CPoolTag::PointerField, byte_data: Vec::new(), instance_of: false, ty: fx.uint4, token: "Foo".into() });
     assert_eq!(fx.out_local(op), fx.uint4);
-    fx.cpool = Some(CPoolInfo { instance_of: true, ty: fx.uint4, token: "Foo".into() });
+    fx.cpool = Some(CPoolInfo { tag: CPoolTag::InstanceOf, byte_data: Vec::new(), instance_of: true, ty: fx.uint4, token: "Foo".into() });
     let l = fx.out_local(op);
     assert_eq!((fx.dt(l).metatype(), fx.dt(l).size()), (Metatype::Bool, 1));
     assert_eq!(fx.cast.promote_size(), 4);
@@ -2012,7 +2012,7 @@ fn raw_forms_of_the_special_ops() {
     let (r1, r2) = (fx.konst(8, 1), fx.konst(8, 2));
     let op = fx.wire(CpuiCpoolref, &[a, r1, r2, b], Some((4, fx.unk4)));
     assert!(pn(&fx, op).contains(" = cpoolref(RAX(i),#0x2,EBX(i))"), "{}", pn(&fx, op));
-    fx.cpool = Some(CPoolInfo { instance_of: false, ty: fx.int4, token: "Foo".into() });
+    fx.cpool = Some(CPoolInfo { tag: CPoolTag::PointerField, byte_data: Vec::new(), instance_of: false, ty: fx.int4, token: "Foo".into() });
     assert!(pn(&fx, op).contains(" = cpoolref_Foo(RAX(i),#0x2,EBX(i))"), "{}", pn(&fx, op));
     let op = fx.wire(CpuiNew, &[a, b], Some((4, fx.unk4)));
     assert!(pn(&fx, op).contains(" = new(RAX(i),EBX(i))"), "{}", pn(&fx, op));
