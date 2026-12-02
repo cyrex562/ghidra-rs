@@ -8,9 +8,10 @@
 //! `hasInconsistentResults`) read from `HighFunction`. The `HighFunction` trait of
 //! `program::model::pcode` stays the seam it is; see `docs/decompiler-shapes.md`, section E1.
 //!
-//! The C-code markup (`getCCodeMarkup`, `getDecompiledFunction`) is not here: the core's C printer
-//! is not ported yet.
+//! The C text (`getDecompiledFunction`) is here, printed by the core's `PrintC` when the interface asked for
+//! it (`toggleCCode`); the C-code markup (`getCCodeMarkup`) is not.
 
+use crate::app::decompiler::decompiled_function::DecompiledFunction;
 use crate::program::model::address::Address;
 use crate::program::model::pcode::JumpTable;
 
@@ -122,6 +123,7 @@ pub struct DecompileResults {
     function_name: String,
     undefined_function: bool,
     high: Option<HighFunctionResults>,
+    c_code: Option<DecompiledFunction>,
 }
 
 impl DecompileResults {
@@ -139,7 +141,14 @@ impl DecompileResults {
             function_name: name,
             undefined_function,
             high: Some(high),
+            c_code: None,
         }
+    }
+
+    /// Attach the C text of the function and its signature (what `getDecompiledFunction` answers).
+    pub(crate) fn with_c_code(mut self, signature: String, c: String) -> Self {
+        self.c_code = Some(DecompiledFunction::new(signature, c));
+        self
     }
 
     pub(crate) fn failed(
@@ -156,6 +165,7 @@ impl DecompileResults {
             function_name: name,
             undefined_function,
             high: None,
+            c_code: None,
         }
     }
 
@@ -216,6 +226,18 @@ impl DecompileResults {
     /// `getHighFunction`: the recovered data, `None` unless the decompile completed.
     pub fn high_function(&self) -> Option<&HighFunctionResults> {
         self.high.as_ref()
+    }
+
+    /// `getDecompiledFunction`: the C text and the signature of the function. `None` unless the
+    /// decompile completed with the `decompile` simplification style and C printing on
+    /// (`DecompInterface::toggle_c_code`).
+    pub fn get_decompiled_function(&self) -> Option<&DecompiledFunction> {
+        self.c_code.as_ref()
+    }
+
+    /// The C text of the function (`getDecompiledFunction().getC()`), if it was printed.
+    pub fn get_c_code(&self) -> Option<&str> {
+        self.c_code.as_ref().map(DecompiledFunction::c)
     }
 }
 

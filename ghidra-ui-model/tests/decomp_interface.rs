@@ -353,3 +353,34 @@ fn a_generous_timeout_is_not_reached() {
     assert!(ok.decompile_completed());
     assert!(!ok.is_timed_out() && !ok.is_cancelled());
 }
+
+// ---- C output --------------------------------------------------------------------------------
+
+#[test]
+fn main_of_the_elf_fixture_prints_as_c() {
+    let Some(dist) = require_ghidra_distribution("main_of_the_elf_fixture_prints_as_c") else { return };
+    let imported = import_elf(&fixtures().join("elf/funcs-O0"), &dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let mut iface = DecompInterface::new();
+    assert!(iface.open_program(program));
+    // not printed unless asked for
+    let res = iface.decompile_function_at(&code_address(program, 0x401295), 0, &DummyMonitor);
+    assert!(res.decompile_completed(), "{:?}", res.get_error_message());
+    assert!(res.get_c_code().is_none() && res.get_decompiled_function().is_none());
+    // `toggleCCode` only prints with the decompile style
+    assert!(iface.toggle_c_code(true));
+    assert!(iface.set_simplification_style("normalize"));
+    let res = iface.decompile_function_at(&code_address(program, 0x401295), 0, &DummyMonitor);
+    assert!(res.decompile_completed(), "{:?}", res.get_error_message());
+    assert!(res.get_c_code().is_none(), "only the decompile style prints C");
+    assert!(iface.set_simplification_style("decompile"));
+    let res = iface.decompile_function_at(&code_address(program, 0x401295), 0, &DummyMonitor);
+    assert!(res.decompile_completed(), "{:?}", res.get_error_message());
+    let c = res.get_c_code().expect("the C text of main");
+    eprintln!("{c}");
+    let f = res.get_decompiled_function().unwrap();
+    assert!(f.signature().contains("main("), "{}", f.signature());
+    assert!(c.starts_with(f.signature().split('(').next().unwrap()) || c.contains("main("), "{c}");
+    assert!(c.contains("main(") && c.trim_end().ends_with('}'), "{c}");
+    assert!(c.contains("{\n") && c.contains("return"), "{c}");
+}

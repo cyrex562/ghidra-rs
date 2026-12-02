@@ -668,6 +668,16 @@ impl PrintLanguage {
         }
     }
 
+    /// Emit an operator token as if it sat on the RPN stack at its second stage, which is what the
+    /// block printer does with a throw-away `ReversePolish` for the `&&`/`||` between two
+    /// conditions (`emitOp` of a local `ReversePolish`).
+    pub fn emit_free_op(&mut self, tok: &'static OpToken) {
+        self.revpol.push(ReversePolish { tok, visited: 1, paren: false, op: None, id: 0, id2: 0 });
+        let index = self.revpol.len() - 1;
+        self.emit_op(index);
+        self.revpol.pop();
+    }
+
     /// Send the given atom to the low-level emitter, marking it up according to its type
     /// (`emitAtom`).
     pub fn emit_atom(&mut self, atom: &Atom) {

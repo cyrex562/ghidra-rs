@@ -321,16 +321,16 @@ fn a_line_comment_is_wrapped_in_the_delimiters_and_marked_emitted() {
 
 // ---- a function with named variables ---------------------------------------------------------
 
-struct P<'a> {
-    w: World<'a>,
-    fd: Funcdata,
-    bl: BlockId,
-    pc: u64,
-    slot: u64,
-    pr: PrintC,
+pub(super) struct P<'a> {
+    pub(super) w: World<'a>,
+    pub(super) fd: Funcdata,
+    pub(super) bl: BlockId,
+    pub(super) pc: u64,
+    pub(super) slot: u64,
+    pub(super) pr: PrintC,
 }
 
-fn p(toy: &Toy) -> P<'_> {
+pub(super) fn p(toy: &Toy) -> P<'_> {
     let mut w = World::new(toy);
     let mut m: SlotMap<FuncId, ()> = SlotMap::with_key();
     let id = m.insert(());
@@ -347,27 +347,27 @@ fn p(toy: &Toy) -> P<'_> {
 }
 
 impl P<'_> {
-    fn t(&self, name: &str) -> TypeId {
+    pub(super) fn t(&self, name: &str) -> TypeId {
         self.w.t(name)
     }
 
-    fn ptr_to(&mut self, name: &str) -> TypeId {
+    pub(super) fn ptr_to(&mut self, name: &str) -> TypeId {
         let t = self.t(name);
         self.w.ptr(t)
     }
 
-    fn size_of(&self, ty: TypeId) -> i32 {
+    pub(super) fn size_of(&self, ty: TypeId) -> i32 {
         self.w.types.get(ty).size()
     }
 
-    fn storage(&mut self, size: i32) -> Address {
+    pub(super) fn storage(&mut self, size: i32) -> Address {
         self.slot += 0x10;
         let _ = size;
         a(REG, self.slot)
     }
 
     /// Make the symbol `name` of type `ty` for the next storage slot.
-    fn symbol(&mut self, name: &str, ty: TypeId) -> (Address, crate::decompiler::core::database::EntryId) {
+    pub(super) fn symbol(&mut self, name: &str, ty: TypeId) -> (Address, crate::decompiler::core::database::EntryId) {
         let addr = self.storage(0);
         let scope = self.fd.local_scope_id().unwrap();
         let spaces = self.w.arch.spaces();
@@ -375,19 +375,19 @@ impl P<'_> {
         (addr, entry)
     }
 
-    fn typed(&mut self, vn: VarnodeId, ty: TypeId) -> VarnodeId {
+    pub(super) fn typed(&mut self, vn: VarnodeId, ty: TypeId) -> VarnodeId {
         let vbank = &mut self.fd.graph.ir.vbank;
         self.fd.highs.set_varnode_type(vbank, vn, ty);
         vn
     }
 
     /// An input variable called `name` of the named data-type, explicit.
-    fn var(&mut self, name: &str, ty: &str) -> VarnodeId {
+    pub(super) fn var(&mut self, name: &str, ty: &str) -> VarnodeId {
         let ty = self.t(ty);
         self.var_t(name, ty)
     }
 
-    fn var_t(&mut self, name: &str, ty: TypeId) -> VarnodeId {
+    pub(super) fn var_t(&mut self, name: &str, ty: TypeId) -> VarnodeId {
         let (addr, entry) = self.symbol(name, ty);
         let size = self.size_of(ty);
         let vn = self.fd.new_varnode(&mut self.w.env(), size, &addr, None).unwrap();
@@ -398,26 +398,26 @@ impl P<'_> {
     }
 
     /// A constant of the named data-type.
-    fn k(&mut self, ty: &str, val: u64) -> VarnodeId {
+    pub(super) fn k(&mut self, ty: &str, val: u64) -> VarnodeId {
         let ty = self.t(ty);
         let size = self.size_of(ty);
         let vn = self.fd.new_constant(&mut self.w.env(), size, val).unwrap();
         self.typed(vn, ty)
     }
 
-    fn at(&mut self) -> Address {
+    pub(super) fn at(&mut self) -> Address {
         self.pc += 4;
         a(self.w.arch.default_code_space(), self.pc)
     }
 
-    fn new_op(&mut self, opc: OpCode, ins: &[VarnodeId]) -> OpId {
+    pub(super) fn new_op(&mut self, opc: OpCode, ins: &[VarnodeId]) -> OpId {
         let at = self.at();
         let op = self.fd.new_op(ins.len(), at);
         self.fd.op_set_opcode(op, opc);
         op
     }
 
-    fn wire(&mut self, op: OpId, ins: &[VarnodeId]) {
+    pub(super) fn wire(&mut self, op: OpId, ins: &[VarnodeId]) {
         for (i, &v) in ins.iter().enumerate() {
             self.fd.op_set_input(&mut self.w.env(), op, v, i).unwrap();
         }
@@ -426,7 +426,7 @@ impl P<'_> {
     }
 
     /// An op with an implied output of the named data-type.
-    fn imp(&mut self, opc: OpCode, ins: &[VarnodeId], ty: &str) -> (OpId, VarnodeId) {
+    pub(super) fn imp(&mut self, opc: OpCode, ins: &[VarnodeId], ty: &str) -> (OpId, VarnodeId) {
         let ty = self.t(ty);
         let size = self.size_of(ty);
         let op = self.new_op(opc, ins);
@@ -438,12 +438,12 @@ impl P<'_> {
     }
 
     /// An op whose output is the explicit variable `name`.
-    fn named(&mut self, opc: OpCode, ins: &[VarnodeId], name: &str, ty: &str) -> OpId {
+    pub(super) fn named(&mut self, opc: OpCode, ins: &[VarnodeId], name: &str, ty: &str) -> OpId {
         let ty = self.t(ty);
         self.named_t(opc, ins, name, ty)
     }
 
-    fn named_t(&mut self, opc: OpCode, ins: &[VarnodeId], name: &str, ty: TypeId) -> OpId {
+    pub(super) fn named_t(&mut self, opc: OpCode, ins: &[VarnodeId], name: &str, ty: TypeId) -> OpId {
         let (addr, entry) = self.symbol(name, ty);
         let size = self.size_of(ty);
         let op = self.new_op(opc, ins);
@@ -456,19 +456,19 @@ impl P<'_> {
     }
 
     /// An op with no output.
-    fn void(&mut self, opc: OpCode, ins: &[VarnodeId]) -> OpId {
+    pub(super) fn void(&mut self, opc: OpCode, ins: &[VarnodeId]) -> OpId {
         let op = self.new_op(opc, ins);
         self.wire(op, ins);
         op
     }
 
-    fn text(&mut self, op: OpId) -> String {
+    pub(super) fn text(&mut self, op: OpId) -> String {
         let mut env = self.w.env();
         let mut cx = self.fd.op_context(&mut env);
         self.pr.print_expression(&mut cx, op).unwrap()
     }
 
-    fn try_text(&mut self, op: OpId) -> Result<String, String> {
+    pub(super) fn try_text(&mut self, op: OpId) -> Result<String, String> {
         let mut env = self.w.env();
         let mut cx = self.fd.op_context(&mut env);
         self.pr.print_expression(&mut cx, op).map_err(|e| e.to_string())
