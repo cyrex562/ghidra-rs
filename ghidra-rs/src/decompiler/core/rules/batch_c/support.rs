@@ -125,7 +125,7 @@ pub(crate) fn spacebase_sub_type(
     let scope = spacebase_map(d, env, sb)?;
     let addr = spacebase_address(env, sb, off)?;
     // Assume the symbol being referenced is address tied, so there is no point of context
-    match env.db.query_container(scope, &addr, 1, &Address::invalid()) {
+    match env.query_container(scope, &addr, 1, &Address::invalid())? {
         None => Ok((env.types.get_base(1, Metatype::Unknown)?, 0)),
         Some(e) => {
             let entry = env.db.entry(e);
@@ -172,7 +172,7 @@ pub(super) fn spacebase_nearest_forward(
         let space = env.types.get(sb).as_spacebase().map(|s| s.space).ok_or_else(|| CoreError::low("Not a spacebase"))?;
         env.arch.spaces().space(space).word_size()
     };
-    let smallest = env.db.query_container(scope, &addr, 1, &Address::invalid());
+    let smallest = env.query_container(scope, &addr, 1, &Address::invalid())?;
     let next_addr;
     match smallest.filter(|&e| env.db.entry(e).offset() == 0) {
         None => {
@@ -197,7 +197,7 @@ pub(super) fn spacebase_nearest_forward(
     if next_addr < addr {
         return Ok(None); // Don't let the address wrap
     }
-    let Some(e) = env.db.query_container(scope, &next_addr, 1, &Address::invalid()) else { return Ok(None) };
+    let Some(e) = env.query_container(scope, &next_addr, 1, &Address::invalid())? else { return Ok(None) };
     if env.db.entry(e).offset() != 0 {
         return Ok(None);
     }

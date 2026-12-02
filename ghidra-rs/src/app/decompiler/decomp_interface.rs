@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use crate::app::decompiler::decompile_options::DecompileOptions;
 use crate::app::decompiler::decompile_results::{
-    DecompileResults, DecompileStatus, HighFunctionResults, RecoveredPrototype, RecoveredVariable,
+    DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, RecoveredPrototype, RecoveredVariable,
     VariableStorage,
 };
 use crate::decompiler::core::actions::{run_root, standard_database};
@@ -269,10 +269,10 @@ impl<'p> DecompInterface<'p> {
 
         // The global scope is the program's: ScopeGhidra over the whole of the global ranges
         let mut db = Database::new(false);
-        // No global range is added: with the default data space in the global scope, the core fails
-        // to collapse the block structure of PE `funcs-O0` 0x14000da20 (a function with a switch);
-        // see docs/decompiler-shapes.md, E1. The scope still answers the function symbol query.
         let glb = db.new_program_scope().map_err(low)?;
+        for r in arch.global_ranges().iter() {
+            db.add_range(glb, r.space, r.first, r.last);
+        }
         db.set_current_function(glb, Some(addr)).map_err(low)?;
         let symbol = if facts.is_some() {
             let mut genv = GhidraEnv { program: wrapper, spaces: arch.spaces(), types: &mut types };
@@ -548,7 +548,39 @@ fn high_function_results(
 
     let prototype = recovered_prototype(fd, env, wrapper)?;
     let unknown_register_inputs = unknown_register_inputs(fd, env)?;
-    Ok(HighFunctionResults { jump_tables, prototype, unknown_register_inputs })
+    let global_symbols = global_symbols(fd, env, wrapper)?;
+    Ok(HighFunctionResults { jump_tables, prototype, unknown_register_inputs, global_symbols })
+}
+
+/// The symbols of the program's global scope that the function's variables are bound to
+/// (`HighFunction.getGlobalSymbolMap`): the name and the address of each.
+fn global_symbols(
+    fd: &mut Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+    wrapper: &ProgramDbDecompilerProgram<'_>,
+) -> CoreResult<Vec<GlobalSymbolUse>> {
+    let view = env.view();
+    let Some(global) = view.db.global_scope() else { return Ok(Vec::new()) };
+    let ids: Vec<_> = fd.highs.ids().collect();
+    let mut found: Vec<GlobalSymbolUse> = Vec::new();
+    for h in ids {
+        if fd.highs[h].num_instances() == 0 {
+            continue;
+        }
+        let Some(sym) = fd.high_symbol(&view, h)? else { continue };
+        let symbol = view.db.symbol(sym);
+        if symbol.scope() != global || matches!(symbol.kind(), SymbolKind::Function { .. }) {
+            continue;
+        }
+        let rep = fd.highs.name_representative(h, &fd.graph.ir.vbank, view.arch.spaces())?;
+        let addr = fd.graph.ir.vbank[rep].addr();
+        let Some(address) = wrapper.to_model_address(&addr) else { continue };
+        let name = symbol.name().to_string();
+        if !found.iter().any(|g| g.name == name && g.address == address) {
+            found.push(GlobalSymbolUse { name, address });
+        }
+    }
+    Ok(found)
 }
 
 fn storage_of(

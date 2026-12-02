@@ -96,6 +96,10 @@ fn switch_comparison(label: &str, program: &ProgramDB, path: &Path) -> (usize, u
     let mut iface = DecompInterface::new();
     assert!(iface.open_program(program), "{:?}", iface.get_last_message());
     assert!(iface.toggle_jump_loads(true));
+    // `SwitchAnalysisDecompileConfigurer`: dead code is kept, a switch could be in it
+    let mut options = DecompileOptions::new();
+    options.eliminate_unreachable = false;
+    assert!(iface.set_options(options));
     let (mut total, mut matched) = (0, 0);
     for (entry, jumps) in by_function {
         let res = iface.decompile_function_at(&code_address(program, entry), 0, &DummyMonitor);
@@ -352,4 +356,73 @@ fn a_generous_timeout_is_not_reached() {
     let ok = iface.decompile_function_at(&main, 600, &DummyMonitor);
     assert!(ok.decompile_completed());
     assert!(!ok.is_timed_out() && !ok.is_cancelled());
+}
+
+/// Every function of a fixture through the interface: how many completed, and the global symbols
+/// each one is bound to, as `(function entry, symbol name, symbol address)`.
+fn global_symbols_of_all(program: &ProgramDB, path: &Path) -> (usize, usize, Vec<(u64, String, u64)>) {
+    let mut iface = DecompInterface::new();
+    assert!(iface.open_program(program), "{:?}", iface.get_last_message());
+    let (mut total, mut done, mut found) = (0, 0, Vec::new());
+    for f in golden_functions(path).iter().filter(|f| !f.is_thunk) {
+        total += 1;
+        let res = iface.decompile_function_at(&code_address(program, f.entry), 0, &DummyMonitor);
+        if !res.decompile_completed() {
+            eprintln!("{:#x}: {:?}", f.entry, res.get_error_message());
+            continue;
+        }
+        done += 1;
+        for g in &res.high_function().expect("completed").global_symbols {
+            eprintln!("{:#x}: global {} at {}", f.entry, g.name, g.address);
+            found.push((f.entry, g.name.clone(), g.address.offset() as u64));
+        }
+    }
+    (total, done, found)
+}
+
+#[test]
+fn a_global_data_symbol_of_the_program_is_found_in_a_decompile() {
+    let Some(dist) = require_ghidra_distribution("a_global_data_symbol_of_the_program_is_found_in_a_decompile") else { return };
+    let path = fixtures().join("elf/funcs-O0");
+    let imported = import_elf(&path, &dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let (total, done, found) = global_symbols_of_all(program, &path);
+    assert_eq!((total, done), (14, 14));
+    // `completed.0` (the .bss flag of `__do_global_dtors_aux`) is a symbol of the program: the
+    // decompile names it through the program-backed global scope, not `DAT_`
+    assert!(found.contains(&(0x401120, "completed.0".to_string(), 0x404020)), "{found:?}");
+    // the pointer slots of the GOT-like table keep the program's `PTR_FUN_` names
+    assert!(found.iter().any(|(_, n, a)| n == "PTR_FUN_00403fe0" && *a == 0x403fe0), "{found:?}");
+
+    let path = fixtures().join("pe/funcs-O0.exe");
+    let imported = import_pe(&path, &dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let mut iface = DecompInterface::new();
+    assert!(iface.open_program(program));
+    let res = iface.decompile_function_at(&code_address(program, 0x140001220), 0, &DummyMonitor);
+    assert!(res.decompile_completed(), "{:?}", res.get_error_message());
+    let globals = &res.high_function().unwrap().global_symbols;
+    assert!(
+        globals.iter().any(|g| g.name == "DAT_14003705c" && g.address.offset() as u64 == 0x14003705c),
+        "{globals:?}"
+    );
+}
+
+/// PE `funcs-O0` function `0x14000da20` (a function with a switch) once failed to structure with
+/// "Could not finish collapsing block structure" whenever the global scope owned the default data
+/// space, so the interface ran with no global range. It decompiles with the real global ranges.
+#[test]
+fn pe_o0_da20_decompiles_with_the_real_global_ranges() {
+    let Some(dist) = require_ghidra_distribution("pe_o0_da20_decompiles_with_the_real_global_ranges") else { return };
+    let path = fixtures().join("pe/funcs-O0.exe");
+    let imported = import_pe(&path, &dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let mut iface = DecompInterface::new();
+    assert!(iface.open_program(program), "{:?}", iface.get_last_message());
+    for jump_loads in [false, true] {
+        assert!(iface.toggle_jump_loads(jump_loads));
+        let res = iface.decompile_function_at(&code_address(program, 0x14000da20), 0, &DummyMonitor);
+        assert!(res.decompile_completed(), "jump loads {jump_loads}: {:?}", res.get_error_message());
+        assert!(res.high_function().is_some());
+    }
 }

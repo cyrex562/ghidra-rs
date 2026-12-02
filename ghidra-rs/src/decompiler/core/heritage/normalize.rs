@@ -488,7 +488,7 @@ impl Heritage {
         if add_indirects {
             // Query for generic properties of address (use empty usepoint)
             let fl = match fd.scope_local() {
-                Some(scope) => env.db.query_properties(scope, &addr, size, &Address::invalid()).1,
+                Some(scope) => env.query_properties(scope, &addr, size, &Address::invalid())?.1,
                 None => 0,
             };
             Self::guard_calls(fd, env, fl, addr, size, write)?;

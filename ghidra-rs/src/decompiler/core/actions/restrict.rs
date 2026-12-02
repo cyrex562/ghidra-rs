@@ -597,7 +597,7 @@ impl ActionConstantPtr {
         // Since we are looking for a global address assume it is address tied and use empty usepoint
         let local = local_scope(d)?;
         let Some(parent) = env.db.scope(local).parent() else { return Ok(None) };
-        let Some(entry) = env.db.query_container(parent, &rampoint, 1, &Address::invalid()) else {
+        let Some(entry) = env.query_container(parent, &rampoint, 1, &Address::invalid())? else {
             return Ok(None);
         };
         let ptr_type: TypeId = env.db.symbol(env.db.entry(entry).symbol()).type_id();

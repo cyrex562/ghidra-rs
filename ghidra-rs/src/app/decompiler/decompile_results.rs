@@ -111,6 +111,18 @@ pub struct HighFunctionResults {
     /// parameter: named `in_...` and held in registers, `in_FS_OFFSET` aside. What
     /// `DecompilerParameterIdCmd.hasInconsistentResults` looks for.
     pub unknown_register_inputs: Vec<String>,
+    /// The program's global symbols that variables of the function are bound to
+    /// (`HighFunction.getGlobalSymbolMap`), found through the program-backed global scope.
+    pub global_symbols: Vec<GlobalSymbolUse>,
+}
+
+/// A global symbol of the program that a decompiled function uses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GlobalSymbolUse {
+    /// The symbol's name as the program gives it.
+    pub name: String,
+    /// The address of the symbol's storage.
+    pub address: Address,
 }
 
 /// The result of decompiling one function.

@@ -29,7 +29,8 @@ pub use decomp_interface::{DecompInterface, SIMPLIFICATION_STYLES};
 pub use decompile_exception::DecompileException;
 pub use decompile_options::{DecompileOptions, NanIgnore};
 pub use decompile_results::{
-    DecompileResults, DecompileStatus, HighFunctionResults, RecoveredPrototype, RecoveredVariable, VariableStorage,
+    DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, RecoveredPrototype, RecoveredVariable,
+    VariableStorage,
 };
 pub use decompiled_function::DecompiledFunction;
 pub use decompiler_highlight_service::DecompilerHighlightService;

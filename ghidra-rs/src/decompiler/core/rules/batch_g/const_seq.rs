@@ -1294,7 +1294,7 @@ impl Rule for RuleStringCopy {
         let Some(scope) = d.scope_local() else { return Ok(0) };
         let (addr, size) = (vn(d, outvn).addr(), size_of(d, outvn));
         let use_point = po(d, op).addr();
-        let Some(entry) = env.db.query_container(scope, &addr, size, &use_point) else { return Ok(0) };
+        let Some(entry) = env.query_container(scope, &addr, size, &use_point)? else { return Ok(0) };
         let sequence = StringSequence::new(d, env, ct, entry, op, addr)?;
         if !sequence.is_valid() {
             return Ok(0);
