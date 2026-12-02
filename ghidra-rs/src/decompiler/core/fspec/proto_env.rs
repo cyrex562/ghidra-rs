@@ -6,7 +6,9 @@
 //! [`TypeFactory`], lends them for the duration of a call through one of these bundles.
 
 use crate::decompiler::core::arch::Architecture;
-use crate::decompiler::core::database::Database;
+use crate::decompiler::core::address::Address;
+use crate::decompiler::core::database::{Database, EntryId, GhidraEnv, ScopeId};
+use crate::decompiler::core::error::CoreResult;
 use crate::decompiler::core::space_manager::AddrSpaceManager;
 use crate::decompiler::core::types::TypeFactory;
 
@@ -87,5 +89,74 @@ impl<'e, 'a> ProtoEnvMut<'e, 'a> {
     /// the symbol table and data-types are borrowed mutably until the result is dropped.
     pub fn store_env(&mut self) -> StoreEnv<'_> {
         StoreEnv { db: &mut *self.db, spaces: self.arch.spaces(), types: &mut *self.types }
+    }
+
+    /// Let a program-backed global scope fetch what the program maps over a range before the
+    /// symbol table is read (`ScopeGhidra::findContainer` asks the client on a cache miss; the
+    /// plain queries of [`Database`] read the cache only). Nothing happens when the global scope
+    /// is not a program scope.
+    ///
+    /// # Errors
+    /// The program's answer cannot be turned into a symbol.
+    pub fn fetch_container(&mut self, scope: ScopeId, addr: &Address, size: i32, usepoint: &Address) -> CoreResult<()> {
+        if !self.db.global_scope().is_some_and(|g| self.db.is_program_scope(g)) {
+            return Ok(());
+        }
+        let mut genv = GhidraEnv { program: self.arch.program(), spaces: self.arch.spaces(), types: &mut *self.types };
+        self.db.ghidra_query_container(&mut genv, scope, addr, size, usepoint)?;
+        Ok(())
+    }
+
+    /// Fetch the function symbol at `addr` from a program-backed global scope when it is not
+    /// cached (`ScopeGhidra::findFunction`), like [`fetch_container`](Self::fetch_container).
+    ///
+    /// # Errors
+    /// As [`fetch_container`](Self::fetch_container).
+    pub fn fetch_function(&mut self, scope: ScopeId, addr: &Address) -> CoreResult<()> {
+        if !self.db.global_scope().is_some_and(|g| self.db.is_program_scope(g)) {
+            return Ok(());
+        }
+        let mut genv = GhidraEnv { program: self.arch.program(), spaces: self.arch.spaces(), types: &mut *self.types };
+        self.db.ghidra_query_function(&mut genv, scope, addr)?;
+        Ok(())
+    }
+
+    /// `Database::query_properties` after fetching what the program maps over the range.
+    ///
+    /// # Errors
+    /// As [`fetch_container`](Self::fetch_container).
+    pub fn query_properties(
+        &mut self,
+        scope: ScopeId,
+        addr: &Address,
+        size: i32,
+        usepoint: &Address,
+    ) -> CoreResult<(Option<EntryId>, u32)> {
+        self.fetch_container(scope, addr, size, usepoint)?;
+        Ok(self.db.query_properties(scope, addr, size, usepoint))
+    }
+
+    /// `Database::query_container` after fetching what the program maps over the range.
+    ///
+    /// # Errors
+    /// As [`fetch_container`](Self::fetch_container).
+    pub fn query_container(
+        &mut self,
+        scope: ScopeId,
+        addr: &Address,
+        size: i32,
+        usepoint: &Address,
+    ) -> CoreResult<Option<EntryId>> {
+        self.fetch_container(scope, addr, size, usepoint)?;
+        Ok(self.db.query_container(scope, addr, size, usepoint))
+    }
+
+    /// `Database::is_read_only` after fetching what the program maps at the address.
+    ///
+    /// # Errors
+    /// As [`fetch_container`](Self::fetch_container).
+    pub fn is_read_only(&mut self, scope: ScopeId, addr: &Address, size: i32, usepoint: &Address) -> CoreResult<bool> {
+        self.fetch_container(scope, addr, size, usepoint)?;
+        Ok(self.db.is_read_only(scope, addr, size, usepoint))
     }
 }

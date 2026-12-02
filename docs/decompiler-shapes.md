@@ -3371,9 +3371,7 @@ the program wrapper, which would make the interface self-referential. The interf
 `open_program`) and builds the architecture, type factory, `Database` and action database per call; nothing is shared
 between two decompiles, so a failed decompile cannot poison the next one. The global scope is the program-backed
 `ScopeGhidra` (`Database::new_program_scope`),
-and the function symbol of the decompiled function is fetched through `ghidra_query_function`. **No global range is added to it**: with the default data space (or `<global>` ranges) in the global scope, the core fails with "Could not finish collapsing block structure" on PE funcs-O0 `0x14000da20` (one of the 35 switch functions; it recovers with an empty global range). That is a core bug exposed by a populated global scope, left for whoever ports the global-symbol path. The core's own symbol queries
-(`find_addr`/`query_by_addr` ...) do not go through the `ghidra_*` fetch variants yet, so global *data* symbols are not
-pulled from the program during a decompile; wiring that into the core's queries is separate work.
+and the function symbol of the decompiled function is fetched through `ghidra_query_function`. **The scope owns the architecture's global ranges and the core's queries fetch from the program on a cache miss** (see G1 below; E1 first ran with an empty range because of a structuring failure that G1 fixed).
 
 `decompile_function_at(entry, timeout_secs, monitor)` takes the entry as a program-model `Address`, not a `&dyn Function`:
 the decompile needs the entry only, the program's function manager is read live for everything else, and the model's
@@ -3548,3 +3546,46 @@ and bit-field rules of other tasks. `the_string_data_tests_run_with_the_constant
 `stackstring.xml` and `heapstring.xml`: **0 string-copy user-ops are built**, because this harness does not apply the scripts'
 `parse line` / `map addr` commands, so there is no array symbol under the stack stores and no `char *` under the heap stores
 (the rules need both). `condexesub.xml`/`condmulti.xml` also complete; `RuleOrPredicate` is exercised by the unit tests only.
+
+## G1: the real global scope in `DecompInterface`, and fetch on a miss (`app/decompiler/`, `core/fspec/proto_env.rs`)
+
+### What changed
+`DecompInterface::run` now adds every `<global>` range of the compiler specification (`Architecture::global_ranges`, the
+default data space for the x86-64 specs) to the program-backed global scope, as `ArchitectureGhidra` does. E1 left the scope
+empty because PE `funcs-O0` `0x14000da20` then failed with "Could not finish collapsing block structure".
+
+### Root cause of the collapse failure: `ActionLateDoNothing` removed two blocks that each pass `removingCreatesRedundancy`
+With the global range on, the data-space varnodes are `persist`/`addrtied`, so the copies that `RulePropagateCopy` moves into
+the `MULTIEQUAL`s of the merge block mark the edges (`hasImmedCopyEdge`) and the two empty arms of an `if (c) { x = a } else
+{ x = b }` are kept by `ActionDoNothing` as *delayed* (`setDelayedDonothing`). `ActionLateDoNothing` (`coreaction.cc`,
+runs just before the second `ActionBlockStructure`) then **tests every block of the list against the graph as it stands and
+removes them afterwards**. Each arm, tested alone, is safe (`removingCreatesRedundancy`, `unblockedMulti`: the branch block has
+one edge to the arm and one to the other arm). Removing both leaves the `CBRANCH` block with two edges to the merge block,
+which is a block no structuring rule absorbs (`ruleBlockProperIf` wants one clause with a single out edge, `FlowBlock::dedup` is
+only run when a *set* of blocks is collapsed), so `selectGoto` has nothing to mark and throws. The block graph at the failure
+was `bb2 -> [11, 11]`; no `redundbranch` pass could clean it because the late action runs after the main loop.
+C++ has the same latent hazard; it does not show up there unless the arms are delayed together.
+Fix (`actions/lifecycle.rs`, `ActionLateDoNothing`): the two tests are made again **immediately before each removal**, against the
+graph as the earlier removals of the list left it. The first arm is removed, the second no longer passes
+(`removingCreatesRedundancy`) and stays, as an empty `if` clause. Where the list holds no interacting blocks the behaviour is
+that of C++ exactly.
+
+### Fetch on a miss
+The core's symbol queries are `&self` on `Database` and read the cache only. They now go through `ProtoEnvMut` (alias
+`FuncEnvMut`), which holds the architecture (so the program), the database and the data-types:
+`ProtoEnvMut::{fetch_container, fetch_function, query_properties, query_container, is_read_only}` call the
+`Database::ghidra_query_*` variants (`ScopeGhidra::findContainer` and friends: cache, then `mapped_symbols`, then holes) when
+the global scope is a program scope, and are plain queries otherwise, so tests with an internal scope are unchanged. Call sites
+switched (`Scope::queryProperties` / `queryContainer` in C++ reach the virtual `findContainer`): `Funcdata::applyStorageProperties`
+(`newVarnode*`), `setVarnodeProperties`, `linkSymbol`, `mapGlobals`, the spacebase `getMap` query, `Heritage::guard`'s
+`queryProperties`, `ActionConstantPtr`, `RuleLoadVarnode`/`RuleStoreVarnode` support (`batch_c/support.rs`), `RulePtrArith`'s read-only
+test and `ConstSequence`'s array lookup. Not switched: `core/print/` (another task), the userop volatile query (its
+environment has no architecture), and `queryFunction` (flow reaches callees through `FlowFunctions`).
+`HighFunctionResults::global_symbols` (`GlobalSymbolUse { name, address }`, `HighFunction.getGlobalSymbolMap`) reports the
+program symbols a function's variables are bound to.
+
+### Switch analysis needs dead code kept
+Java's `SwitchAnalysisDecompileConfigurer` sets `setEliminateUnreachable(false)` ("switch could be there"). With the real global
+range PE `0x140001a60` (an llvm-mingw `_pei386_runtime_relocator`) folds `END - LIST >= 8` over two read-only `.rdata` pointers to
+the same address, so the whole body is unreachable and its jump table is "eliminated as dead code". That is correct decompiler
+behaviour with default options; the interface tests that compare switch tables now configure the interface like the analyzer.

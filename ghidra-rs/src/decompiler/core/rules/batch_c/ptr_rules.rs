@@ -801,7 +801,7 @@ impl Rule for RulePtrsubCharConstant {
         let sz = if localframe.is_invalid() { -1 } else { size_of(d, vn1) };
         let symaddr: Address = env.arch.resolve_constant(space, off_of(d, vn1), sz, &point)?.address;
         let scope = spacebase_map(d, env, dt)?;
-        if !env.db.is_read_only(scope, &symaddr, 1, &point) {
+        if !env.is_read_only(scope, &symaddr, 1, &point)? {
             return Ok(0);
         }
         // Check if data at the address looks like a string

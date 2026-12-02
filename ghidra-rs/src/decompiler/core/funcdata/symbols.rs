@@ -103,7 +103,7 @@ impl Funcdata {
                 let v = &self.graph.ir.vbank[vn];
                 let (addr, size) = (v.addr(), v.size());
                 let usepoint = self.use_point(vn, env.arch.spaces());
-                let (entry, vflags) = env.db.query_properties(scope, &addr, size, &usepoint);
+                let (entry, vflags) = env.query_properties(scope, &addr, size, &usepoint)?;
                 match entry {
                     // Let entry try to force type
                     Some(e) => {
@@ -510,7 +510,7 @@ impl Funcdata {
         let scope = self.local_scope_id()?;
         let mut usepoint = self.use_point(vn, env.arch.spaces());
         let addr = self.graph.ir.vbank[vn].addr();
-        let (entry, _fl) = env.db.query_properties(scope, &addr, 1, &usepoint);
+        let (entry, _fl) = env.query_properties(scope, &addr, 1, &usepoint)?;
         if let Some(e) = entry {
             return Ok(Some(self.handle_symbol_conflict(env, e, vn)?));
         }
@@ -571,7 +571,7 @@ impl Funcdata {
                 scope = self.local_scope_id()?;
             }
         }
-        let Some(entry) = env.db.query_container(scope, &addr, 1, &Address::invalid()) else { return Ok(None) };
+        let Some(entry) = env.query_container(scope, &addr, 1, &Address::invalid())? else { return Ok(None) };
         let e = env.db.entry(entry);
         let offs = (addr.offset.wrapping_sub(e.addr().offset)) as i32 + e.offset();
         self.set_symbol_reference(&env.view(), vn, entry, offs);
@@ -839,7 +839,7 @@ impl Funcdata {
                 env.types.get_base(endaddr.offset.wrapping_sub(addr.offset) as i32, Metatype::Unknown)?
             };
             let usepoint = Address::invalid();
-            let (entry, _fl) = env.db.query_properties(scope, &addr, 1, &usepoint);
+            let (entry, _fl) = env.query_properties(scope, &addr, 1, &usepoint)?;
             match entry {
                 None => {
                     let ctsize = env.types.get(ct).size();

@@ -221,6 +221,14 @@ impl ActionLeaf for ActionLateDoNothing {
         }
         let mut count = 0;
         for bb in remove_list {
+            // C++ decides on every block of the list before removing any. Two blocks that are
+            // the only two out edges of a branch and flow to the same block each pass that test
+            // alone; removing both leaves a branch with two edges to one block, which no
+            // structure can absorb ("Could not finish collapsing block structure"). So the
+            // conditions are tested again against the graph as the earlier removals left it.
+            if removing_creates_redundancy(data, bb) || !data.graph.blocks.unblocked_multi(bb, 0, &data.graph.ir) {
+                continue;
+            }
             data.remove_do_nothing_block(env, bb)?;
             count += 1;
         }

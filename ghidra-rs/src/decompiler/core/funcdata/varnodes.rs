@@ -92,7 +92,7 @@ impl Funcdata {
         usepoint: &Address,
     ) -> CoreResult<()> {
         let Some(scope) = self.localmap else { return Ok(()) };
-        let (entry, vflags) = env.db.query_properties(scope, addr, s, usepoint);
+        let (entry, vflags) = env.query_properties(scope, addr, s, usepoint)?;
         match entry {
             Some(e) => {
                 self.set_symbol_properties(env, vn, e)?;
