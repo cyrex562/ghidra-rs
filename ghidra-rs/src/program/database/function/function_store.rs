@@ -631,6 +631,20 @@ impl FunctionStore {
         self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.signature.as_ref())
     }
 
+    /// `Function.setSignatureSource`: changes only the source of the signature of the function
+    /// `id`, leaving the signature as it is (a function with none reads as returning `undefined`
+    /// with no parameters). False when `id` is not in the store or is a thunk, which has no
+    /// signature of its own.
+    pub fn set_signature_source(&mut self, id: FunctionId, source: SourceType) -> bool {
+        match self.records.get_mut(&id) {
+            Some(record) if record.thunk_target.is_none() => {
+                record.signature_source = source;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// `Function.getSignatureSource`: the source of the signature of the function `id` is, or
     /// ultimately thunks; [`SourceType::Default`] when none was applied or `id` is not in the
     /// store.

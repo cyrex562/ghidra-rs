@@ -42,7 +42,7 @@ use crate::decompiler::core::fspec::{FuncProto, PrototypePieces, ProtoEnvMut};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::jumptable::NO_LABEL;
 use crate::decompiler::core::space::SpaceId;
-use crate::decompiler::core::types::{CoreTypeSet, Metatype, TypeEnvironment, TypeFactory, TypeId};
+use crate::decompiler::core::types::{CoreTypeSet, DatatypeKind, Metatype, TypeEnvironment, TypeFactory, TypeId};
 use crate::program::database::function::StoredSignature;
 use crate::program::database::ProgramDB;
 use crate::program::model::address::{Address, AddressSpace};
@@ -571,6 +571,18 @@ fn storage_of(
     }
 }
 
+/// The name of a data-type as a signature prints it: a pointer and an array, which the core does
+/// not name, are `T *` and `T[n]` of their target's name.
+fn type_display_name(types: &TypeFactory, ty: TypeId) -> String {
+    let t = types.get(ty);
+    match t.kind() {
+        DatatypeKind::Pointer(p) => format!("{} *", type_display_name(types, p.ptrto)),
+        DatatypeKind::PointerRel(r) => format!("{} *", type_display_name(types, r.ptr.ptrto)),
+        DatatypeKind::Array(a) => format!("{}[{}]", type_display_name(types, a.arrayof), a.arraysize),
+        _ => t.name().to_string(),
+    }
+}
+
 fn recovered_prototype(
     fd: &Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
@@ -584,7 +596,7 @@ fn recovered_prototype(
         RecoveredVariable {
             name: name.to_string(),
             storage: storage_of(env, wrapper, addr, size),
-            data_type_name: t.name().to_string(),
+            data_type_name: type_display_name(view.types, ty),
             data_type_size: t.size(),
         }
     };

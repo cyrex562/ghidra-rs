@@ -198,6 +198,7 @@ pub struct FunctionFrame {
     variables: Vec<StackVariable>,
     references: Vec<FrameStackReference>,
     return_address_offset: i32,
+    leading_parameters: usize,
 }
 
 impl FunctionFrame {
@@ -268,6 +269,20 @@ impl FunctionFrame {
         }
     }
 
+    /// The number of the function's parameters that come before its stack parameters, those the
+    /// calling convention passes in registers. A parameter's default name is `param_<n>` for its
+    /// place among *all* of the function's parameters, so the first stack parameter of a function
+    /// with four register parameters is `param_5`. Zero until a signature is committed
+    /// ([`set_leading_parameters`](Self::set_leading_parameters)).
+    pub fn leading_parameters(&self) -> usize {
+        self.leading_parameters
+    }
+
+    /// Records [`leading_parameters`](Self::leading_parameters).
+    pub fn set_leading_parameters(&mut self, count: usize) {
+        self.leading_parameters = count;
+    }
+
     /// The stack references recorded on the frame.
     pub fn references(&self) -> &[FrameStackReference] {
         &self.references
@@ -308,8 +323,10 @@ impl FunctionFrame {
     }
 
     /// The name of `variable`: its explicit name, else the default name for its place in the
-    /// frame: `param_<n>` for the n-th parameter (in ascending offset order for a stack that
-    /// grows positive, descending for one that grows negative), `local_<hex>` for a local, with
+    /// frame: `param_<n>` for the n-th parameter, counting the register parameters before the
+    /// stack ones ([`leading_parameters`](Self::leading_parameters)), the stack ones in ascending
+    /// offset order for a stack that grows positive, descending for one that grows negative;
+    /// `local_<hex>` for a local, with
     /// `local_res` for a local in the reserved area on the parameter side of the frame
     /// (`SymbolUtilities.getDefaultLocalName`).
     pub fn variable_name(&self, variable: &StackVariable, geometry: &FrameGeometry) -> String {
@@ -320,7 +337,7 @@ impl FunctionFrame {
             let parameters: Vec<&StackVariable> = self.parameters().collect();
             let position = parameters.iter().position(|p| p.offset == variable.offset).unwrap_or(0);
             let ordinal = if geometry.grows_negative { position } else { parameters.len() - 1 - position };
-            return format!("{DEFAULT_PARAM_PREFIX}{}", ordinal + 1);
+            return format!("{DEFAULT_PARAM_PREFIX}{}", self.leading_parameters + ordinal + 1);
         }
         let reserved = if geometry.grows_negative { variable.offset >= 0 } else { variable.offset < 0 };
         let prefix = if reserved { DEFAULT_LOCAL_RESERVED_PREFIX } else { DEFAULT_LOCAL_PREFIX };
@@ -438,6 +455,24 @@ mod tests {
         let names: Vec<String> = frame.variables().iter().map(|v| frame.variable_name(v, &NEGATIVE)).collect();
         assert_eq!(names, vec!["local_c", "local_res4", "param_1", "param_2"]);
         assert_eq!(frame.variables()[0].data_type_name(), "undefined4");
+    }
+
+    #[test]
+    fn a_stack_parameter_is_named_after_its_place_among_all_the_parameters() {
+        let mut frame = FunctionFrame::new();
+        frame.add_variable(param(40, 8)).unwrap();
+        frame.add_variable(param(48, 8)).unwrap();
+        assert_eq!(frame.leading_parameters(), 0);
+        // four parameters in registers come first
+        frame.set_leading_parameters(4);
+        assert_eq!(frame.leading_parameters(), 4);
+        let names: Vec<String> = frame.variables().iter().map(|v| frame.variable_name(v, &NEGATIVE)).collect();
+        assert_eq!(names, vec!["param_5", "param_6"]);
+        // a name given to a variable is kept
+        let mut named = param(56, 8);
+        named.set_name(Some("count".to_string()), SourceType::UserDefined);
+        frame.add_variable(named).unwrap();
+        assert_eq!(frame.variable_name(&frame.variables()[2], &NEGATIVE), "count");
     }
 
     #[test]
