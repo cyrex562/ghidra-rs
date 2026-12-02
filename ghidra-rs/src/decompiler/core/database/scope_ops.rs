@@ -745,6 +745,12 @@ impl Database {
         s.check_size_type_lock(types);
     }
 
+    /// Force the unique id of a symbol (`setSymbolId`), as when a recommended name restores the id
+    /// the symbol had in an earlier decompilation.
+    pub fn set_symbol_id(&mut self, sym: SymbolId, id: u64) {
+        self.symbols[sym].symbol_id = id;
+    }
+
     /// Set the display format of a symbol (`setDisplayFormat`).
     pub fn set_display_format(&mut self, sym: SymbolId, attr: u32) {
         self.symbols[sym].set_display_format(attr);

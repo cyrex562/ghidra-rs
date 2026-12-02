@@ -70,4 +70,4 @@ pub use varmap::{
     find_spacebase_input, range_hint_flags, AddBase, AliasChecker, GuardView, LocalLayout, MapState, RangeHint,
     RangeType,
 };
-pub use overrides::{FlowOverride, Override};
+pub use overrides::{FlowOverride, Override, OverrideDecodeEnv};

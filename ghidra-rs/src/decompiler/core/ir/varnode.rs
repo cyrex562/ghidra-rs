@@ -314,6 +314,12 @@ impl Varnode {
         self.flags |= vf::INPUT | vf::COVERDIRTY;
     }
 
+    /// Replace the data-type without any lock check or notification (the plain assignment of
+    /// `Varnode::copySymbol`); the owner of the high-level variable must mark its type dirty.
+    pub(crate) fn set_type_raw(&mut self, ty: TypeId) {
+        self.ty = ty;
+    }
+
     /// Raw flag access for the bank, bypassing the key-integrity guard of [`set_flags`](Self::set_flags).
     pub(crate) fn flags_mut(&mut self) -> &mut u32 {
         &mut self.flags
