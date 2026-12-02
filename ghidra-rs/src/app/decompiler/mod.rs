@@ -5,7 +5,10 @@ pub mod clang_node;
 pub mod clang_token;
 pub mod clang_token_group;
 pub mod component;
+pub mod decomp_interface;
 pub mod decompile_exception;
+pub mod decompile_options;
+pub mod decompile_results;
 pub mod decompiled_function;
 pub mod decompiler_highlight_service;
 pub mod decompiler_highlighter;
@@ -22,7 +25,12 @@ pub use clang_line::ClangLine;
 pub use clang_node::ClangNode;
 pub use clang_token::{ClangToken, ClangTokenBase, ClangTokenKind};
 pub use clang_token_group::ClangTokenGroup;
+pub use decomp_interface::{DecompInterface, SIMPLIFICATION_STYLES};
 pub use decompile_exception::DecompileException;
+pub use decompile_options::{DecompileOptions, NanIgnore};
+pub use decompile_results::{
+    DecompileResults, DecompileStatus, HighFunctionResults, RecoveredPrototype, RecoveredVariable, VariableStorage,
+};
 pub use decompiled_function::DecompiledFunction;
 pub use decompiler_highlight_service::DecompilerHighlightService;
 pub use decompiler_highlighter::DecompilerHighlighter;

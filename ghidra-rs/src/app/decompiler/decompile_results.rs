@@ -1,0 +1,253 @@
+//! Port of `ghidra.app.decompiler.DecompileResults`, for the in-process decompiler.
+//!
+//! Java's class parses the native process's XML into a `HighFunction`, a `HighParamID` and a
+//! `ClangTokenGroup`. Here nothing is serialised: [`DecompInterface`](super::DecompInterface)
+//! reads the finished `Funcdata` and builds [`HighFunctionResults`] directly, holding exactly the
+//! data that `DecompilerSwitchAnalysisCmd` (the recovered [`JumpTable`]s) and
+//! `DecompilerParameterIdCmd` (the recovered prototype, and the `in_` register inputs of
+//! `hasInconsistentResults`) read from `HighFunction`. The `HighFunction` trait of
+//! `program::model::pcode` stays the seam it is; see `docs/decompiler-shapes.md`, section E1.
+//!
+//! The C-code markup (`getCCodeMarkup`, `getDecompiledFunction`) is not here: the core's C printer
+//! is not ported yet.
+
+use crate::program::model::address::Address;
+use crate::program::model::pcode::JumpTable;
+
+/// How a decompile ended (`DecompileProcess.DisposeState` and the error message of Java).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DecompileStatus {
+    /// The function was decompiled.
+    Completed,
+    /// The decompiler could not be started: no program is open, or the architecture could not be
+    /// built (`failedToStart`).
+    FailedToStart,
+    /// The decompile ran longer than the timeout (`isTimedOut`).
+    TimedOut,
+    /// The monitor was cancelled (`isCancelled`).
+    Cancelled,
+    /// The decompiler reported an error for the function; the message says which.
+    Failed,
+}
+
+/// A place where the decompiler put a variable: a register or a stack slot, and the size.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VariableStorage {
+    /// The name of the address space (`register`, `stack`, `ram`, ...).
+    pub space: String,
+    /// The offset in the space; for the stack space it is the signed offset from the frame.
+    pub offset: u64,
+    /// The size in bytes.
+    pub size: u32,
+    /// The register that is exactly this storage, if it is register storage.
+    pub register: Option<String>,
+    /// The program-model address, when the program model has an address for it.
+    pub address: Option<Address>,
+}
+
+impl VariableStorage {
+    /// The storage as Ghidra's decompiler goldens print it: `RDI:8` for a register, `Stack[0x8]:1`
+    /// for a stack slot, `space[0xoffset]:size` otherwise.
+    pub fn display(&self) -> String {
+        if let Some(r) = &self.register {
+            return format!("{r}:{}", self.size);
+        }
+        if self.space == "stack" {
+            let off = self.offset as i64;
+            let sign = if off < 0 { "-" } else { "" };
+            return format!("Stack[{sign}{:#x}]:{}", off.unsigned_abs(), self.size);
+        }
+        format!("{}[{:#x}]:{}", self.space, self.offset, self.size)
+    }
+}
+
+/// A parameter or return value of the recovered prototype.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecoveredVariable {
+    /// The parameter's name (empty for the return value).
+    pub name: String,
+    /// Where it lives.
+    pub storage: VariableStorage,
+    /// The name of its data-type.
+    pub data_type_name: String,
+    /// The size of its data-type.
+    pub data_type_size: i32,
+}
+
+/// The prototype the decompiler ended with (`FunctionPrototype` as `HighFunction` sees it).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecoveredPrototype {
+    /// The calling convention's name (`getModelName`), if the prototype has a model.
+    pub calling_convention: Option<String>,
+    /// The input parameters in order.
+    pub params: Vec<RecoveredVariable>,
+    /// The return value; `None` when the function returns `void`.
+    pub return_value: Option<RecoveredVariable>,
+    /// The inputs were locked (their number and types came from the program's signature).
+    pub input_locked: bool,
+    /// The return value was locked.
+    pub output_locked: bool,
+    /// The calling convention was locked.
+    pub model_locked: bool,
+    /// The function takes variable arguments.
+    pub has_var_args: bool,
+    /// The function does not return.
+    pub no_return: bool,
+    /// The stack bytes the callee pops beyond the normal ones (`getExtraPop`).
+    pub extra_pop: i32,
+    /// Parameter storage could not be assigned from the types (`hasInputErrors`).
+    pub input_errors: bool,
+}
+
+/// What the decompile found out about one function (the part of `HighFunction` that the analysis
+/// commands read).
+#[derive(Clone, Debug, PartialEq)]
+pub struct HighFunctionResults {
+    /// The jump tables recovered in the function (`HighFunction.getJumpTables`).
+    pub jump_tables: Vec<JumpTable>,
+    /// The recovered prototype (`HighFunction.getFunctionPrototype`).
+    pub prototype: RecoveredPrototype,
+    /// The names of the local symbols that are inputs the decompiler could not match to a
+    /// parameter: named `in_...` and held in registers, `in_FS_OFFSET` aside. What
+    /// `DecompilerParameterIdCmd.hasInconsistentResults` looks for.
+    pub unknown_register_inputs: Vec<String>,
+}
+
+/// The result of decompiling one function.
+#[derive(Clone, Debug)]
+pub struct DecompileResults {
+    status: DecompileStatus,
+    error_message: Option<String>,
+    function_entry: Option<Address>,
+    function_name: String,
+    undefined_function: bool,
+    high: Option<HighFunctionResults>,
+}
+
+impl DecompileResults {
+    pub(crate) fn completed(
+        entry: Address,
+        name: String,
+        undefined_function: bool,
+        high: HighFunctionResults,
+        message: Option<String>,
+    ) -> Self {
+        DecompileResults {
+            status: DecompileStatus::Completed,
+            error_message: message,
+            function_entry: Some(entry),
+            function_name: name,
+            undefined_function,
+            high: Some(high),
+        }
+    }
+
+    pub(crate) fn failed(
+        status: DecompileStatus,
+        entry: Option<Address>,
+        name: String,
+        undefined_function: bool,
+        message: String,
+    ) -> Self {
+        DecompileResults {
+            status,
+            error_message: Some(message),
+            function_entry: entry,
+            function_name: name,
+            undefined_function,
+            high: None,
+        }
+    }
+
+    /// How the decompile ended.
+    pub fn status(&self) -> &DecompileStatus {
+        &self.status
+    }
+
+    /// `decompileCompleted`: the function was decompiled and [`high_function`](Self::high_function)
+    /// has its results.
+    pub fn decompile_completed(&self) -> bool {
+        self.status == DecompileStatus::Completed
+    }
+
+    /// `failedToStart`.
+    pub fn failed_to_start(&self) -> bool {
+        self.status == DecompileStatus::FailedToStart
+    }
+
+    /// `isTimedOut`.
+    pub fn is_timed_out(&self) -> bool {
+        self.status == DecompileStatus::TimedOut
+    }
+
+    /// `isCancelled`.
+    pub fn is_cancelled(&self) -> bool {
+        self.status == DecompileStatus::Cancelled
+    }
+
+    /// `isValid`: the decompile ended with results (as Java, a decompile that completed).
+    pub fn is_valid(&self) -> bool {
+        self.decompile_completed()
+    }
+
+    /// `getErrorMessage`: why the decompile failed, or the warnings of a decompile that completed;
+    /// `None` when there is nothing to say.
+    pub fn get_error_message(&self) -> Option<&str> {
+        self.error_message.as_deref()
+    }
+
+    /// The entry point of the function that was decompiled (`getFunction().getEntryPoint()`).
+    pub fn function_entry(&self) -> Option<&Address> {
+        self.function_entry.as_ref()
+    }
+
+    /// The name of the function (`getFunction().getName()`); `UndefinedFunction_<address>` when
+    /// the program has no function there.
+    pub fn function_name(&self) -> &str {
+        &self.function_name
+    }
+
+    /// Was the decompiled function an `UndefinedFunction`: the address had no function in the
+    /// program.
+    pub fn is_undefined_function(&self) -> bool {
+        self.undefined_function
+    }
+
+    /// `getHighFunction`: the recovered data, `None` unless the decompile completed.
+    pub fn high_function(&self) -> Option<&HighFunctionResults> {
+        self.high.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn storage(space: &str, offset: u64, size: u32, register: Option<&str>) -> VariableStorage {
+        VariableStorage {
+            space: space.to_string(),
+            offset,
+            size,
+            register: register.map(str::to_string),
+            address: None,
+        }
+    }
+
+    #[test]
+    fn storage_prints_like_the_decompiler_goldens() {
+        assert_eq!(storage("register", 0x38, 8, Some("RDI")).display(), "RDI:8");
+        assert_eq!(storage("stack", 8, 1, None).display(), "Stack[0x8]:1");
+        assert_eq!(storage("stack", (-16i64) as u64, 4, None).display(), "Stack[-0x10]:4");
+        assert_eq!(storage("ram", 0x404000, 8, None).display(), "ram[0x404000]:8");
+    }
+
+    #[test]
+    fn a_failed_result_has_no_high_function() {
+        let r = DecompileResults::failed(DecompileStatus::FailedToStart, None, String::new(), false, "no program".into());
+        assert!(r.failed_to_start());
+        assert!(!r.decompile_completed());
+        assert!(!r.is_valid());
+        assert!(r.high_function().is_none());
+        assert_eq!(r.get_error_message(), Some("no program"));
+    }
+}

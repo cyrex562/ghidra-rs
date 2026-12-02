@@ -1,0 +1,676 @@
+//! Port of `ghidra.app.decompiler.DecompInterface`, as an in-process driver.
+//!
+//! Java's class starts a native `decompile` process and talks to it over a pipe, answering its
+//! queries (`DecompileCallback`) from the open `Program`. The Rust core
+//! (`decompiler::core`) runs in the same process, directly over a [`ProgramDB`] through
+//! [`ProgramDbDecompilerProgram`]; there is no protocol and no XML round trip. What Java encodes
+//! and the process decodes (the function's prototype, the jump tables) is built here as values,
+//! and what the process encodes and `DecompileResults` decodes (the `HighFunction`) is read from
+//! the finished `Funcdata`.
+//!
+//! Per decompile the interface builds an `Architecture` over the program, a type factory, a
+//! `Database` whose global scope is the program-backed scope (`ScopeGhidra`), and the action
+//! database for the options; nothing is shared between two decompiles. (Java keeps one process,
+//! and the process keeps one `Architecture`; `Architecture` here borrows the program wrapper, so
+//! the interface owns the wrapper and rebuilds the architecture, which is cheap next to the
+//! decompile.)
+//!
+//! The prototype of the function, and of every callee its calls are to, comes from the program as
+//! `FunctionPrototype.grabFromFunction` and `HighFunction.encode` have it: the calling
+//! convention is locked when the function names one; when the signature's source is not
+//! `DEFAULT`, the parameter types are locked (a zero-parameter signature locks "void"), and the
+//! return type is locked unless it is `undefined`. The program model keeps a signature as
+//! types and names only, and assigns storage from the calling convention, as Java's
+//! dynamic-storage parameters do; so does this driver.
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::app::decompiler::decompile_options::DecompileOptions;
+use crate::app::decompiler::decompile_results::{
+    DecompileResults, DecompileStatus, HighFunctionResults, RecoveredPrototype, RecoveredVariable,
+    VariableStorage,
+};
+use crate::decompiler::core::actions::{run_root, standard_database};
+use crate::decompiler::core::address::Address as CoreAddress;
+use crate::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram};
+use crate::decompiler::core::database::{Database, FuncId, GhidraEnv, SymbolKind};
+use crate::decompiler::core::error::{CoreError, CoreResult};
+use crate::decompiler::core::flow::{FlowCallee, FlowFunctions};
+use crate::decompiler::core::fspec::{FuncProto, PrototypePieces, ProtoEnvMut};
+use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
+use crate::decompiler::core::jumptable::NO_LABEL;
+use crate::decompiler::core::space::SpaceId;
+use crate::decompiler::core::types::{CoreTypeSet, Metatype, TypeEnvironment, TypeFactory, TypeId};
+use crate::program::database::function::StoredSignature;
+use crate::program::database::ProgramDB;
+use crate::program::model::address::{Address, AddressSpace};
+use crate::program::model::data::function_definition_value::{SignatureDataType, UNKNOWN_CALLING_CONVENTION};
+use crate::program::model::pcode::jump_table::LoadTable;
+use crate::program::model::pcode::JumpTable;
+use crate::program::model::symbol::SourceType;
+use crate::util::task::TaskMonitor;
+
+/// The simplification styles of the core: the roots of the action database that Java's
+/// `setSimplificationStyle` accepts (`decompile`, `normalize`, `firstpass`, `register`, `paramid`,
+/// `jumptable`).
+pub const SIMPLIFICATION_STYLES: [&str; 6] = ["decompile", "normalize", "firstpass", "register", "paramid", "jumptable"];
+
+/// The entry in the jump-table recovery of an `UndefinedFunction`: Java names it with the
+/// address.
+fn undefined_function_name(entry: &Address) -> String {
+    format!("UndefinedFunction_{:08x}", entry.offset() as u64)
+}
+
+/// The in-process decompiler over one open program (`DecompInterface`).
+pub struct DecompInterface<'p> {
+    program: Option<&'p ProgramDB>,
+    wrapper: Option<ProgramDbDecompilerProgram<'p>>,
+    options: DecompileOptions,
+    style: String,
+    jump_loads: bool,
+    last_message: Option<String>,
+}
+
+impl Default for DecompInterface<'_> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<'p> DecompInterface<'p> {
+    /// An interface with no program open, with the default options and the `decompile` style.
+    pub fn new() -> Self {
+        DecompInterface {
+            program: None,
+            wrapper: None,
+            options: DecompileOptions::new(),
+            style: "decompile".to_string(),
+            jump_loads: false,
+            last_message: None,
+        }
+    }
+
+    /// `openProgram`: prepare to decompile functions of `program`. False, with
+    /// [`get_last_message`](Self::get_last_message) saying why, if the program's language cannot be
+    /// given to the decompiler.
+    pub fn open_program(&mut self, program: &'p ProgramDB) -> bool {
+        self.close_program();
+        match ProgramDbDecompilerProgram::new(program) {
+            Ok(w) => {
+                self.program = Some(program);
+                self.wrapper = Some(w);
+                self.last_message = None;
+                true
+            }
+            Err(e) => {
+                self.last_message = Some(e.to_string());
+                false
+            }
+        }
+    }
+
+    /// `closeProgram`.
+    pub fn close_program(&mut self) {
+        self.program = None;
+        self.wrapper = None;
+    }
+
+    /// `getProgram`.
+    pub fn get_program(&self) -> Option<&'p ProgramDB> {
+        self.program
+    }
+
+    /// `dispose`: close the program. The interface can be reused with another `open_program`.
+    pub fn dispose(&mut self) {
+        self.close_program();
+    }
+
+    /// `getLastMessage`: why the last `open_program` or `set_*` failed.
+    pub fn get_last_message(&self) -> Option<&str> {
+        self.last_message.as_deref()
+    }
+
+    /// `getSimplificationStyle`.
+    pub fn get_simplification_style(&self) -> &str {
+        &self.style
+    }
+
+    /// `setSimplificationStyle`: choose the root action, one of [`SIMPLIFICATION_STYLES`]. False,
+    /// with the message set, for any other name.
+    pub fn set_simplification_style(&mut self, style: &str) -> bool {
+        if SIMPLIFICATION_STYLES.contains(&style) {
+            self.style = style.to_string();
+            self.last_message = None;
+            true
+        } else {
+            self.last_message = Some(format!("Unknown simplification style: {style}"));
+            false
+        }
+    }
+
+    /// `toggleJumpLoads`: record the structure of the jump tables (their load tables) while
+    /// recovering them, so that [`JumpTable::get_load_tables`] is filled.
+    pub fn toggle_jump_loads(&mut self, val: bool) -> bool {
+        self.jump_loads = val;
+        true
+    }
+
+    /// `setOptions`.
+    pub fn set_options(&mut self, options: DecompileOptions) -> bool {
+        self.options = options;
+        true
+    }
+
+    /// `getOptions`.
+    pub fn get_options(&self) -> &DecompileOptions {
+        &self.options
+    }
+
+    /// `decompileFunction`, for the function that starts at `entry`, or for an
+    /// `UndefinedFunction` when the program has none there. `timeout_secs` of zero or less means
+    /// no limit; the decompile is not interrupted, but one that overruns the limit is reported as
+    /// timed out with no results, as when Java kills the process. The monitor is checked before
+    /// the decompile starts and after it ends.
+    pub fn decompile_function_at(
+        &self,
+        entry: &Address,
+        timeout_secs: i32,
+        monitor: &dyn TaskMonitor,
+    ) -> DecompileResults {
+        let (Some(program), Some(wrapper)) = (self.program, self.wrapper.as_ref()) else {
+            return DecompileResults::failed(
+                DecompileStatus::FailedToStart,
+                Some(entry.clone()),
+                String::new(),
+                false,
+                "No program has been opened".to_string(),
+            );
+        };
+        if monitor.is_cancelled() {
+            return DecompileResults::failed(
+                DecompileStatus::Cancelled,
+                Some(entry.clone()),
+                String::new(),
+                false,
+                "Decompile cancelled".to_string(),
+            );
+        }
+        let started = Instant::now();
+        let facts = function_facts(program, entry);
+        let undefined = facts.is_none();
+        let name = facts.as_ref().map_or_else(|| undefined_function_name(entry), |f| f.name.clone());
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            self.run(program, wrapper, entry, &name, facts.as_ref())
+        }));
+        let fail = |message: String| {
+            DecompileResults::failed(DecompileStatus::Failed, Some(entry.clone()), name.clone(), undefined, message)
+        };
+        let result = match outcome {
+            Ok(Ok((high, message))) => Ok((high, message)),
+            Ok(Err(message)) => Err(message),
+            Err(payload) => Err(format!(
+                "Decompiler error: {}",
+                payload
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                    .unwrap_or_else(|| "panic".to_string())
+            )),
+        };
+        if monitor.is_cancelled() {
+            return DecompileResults::failed(
+                DecompileStatus::Cancelled,
+                Some(entry.clone()),
+                name,
+                undefined,
+                "Decompile cancelled".to_string(),
+            );
+        }
+        if timeout_secs > 0 && started.elapsed() > Duration::from_secs(timeout_secs as u64) {
+            return DecompileResults::failed(
+                DecompileStatus::TimedOut,
+                Some(entry.clone()),
+                name,
+                undefined,
+                "Decompile timeout".to_string(),
+            );
+        }
+        match result {
+            Ok((high, message)) => DecompileResults::completed(entry.clone(), name, undefined, high, message),
+            Err(message) => fail(message),
+        }
+    }
+
+    /// Build the decompiler's world and run the root over one function.
+    fn run(
+        &self,
+        program: &ProgramDB,
+        wrapper: &ProgramDbDecompilerProgram<'p>,
+        entry: &Address,
+        name: &str,
+        facts: Option<&FunctionFacts>,
+    ) -> Result<(HighFunctionResults, Option<String>), String> {
+        let low = |e: CoreError| e.to_string();
+        let addr = wrapper
+            .to_address(entry)
+            .ok_or_else(|| format!("The decompiler has no address space for {}", entry.space().name()))?;
+        let mut arch = Architecture::from_program(wrapper).map_err(low)?;
+        arch.set_readonly_propagate(self.options.read_only);
+        arch.set_max_jumptable_size(self.options.max_jump_table_entries);
+        arch.set_nan_ignore_all(self.options.nan_ignore == crate::app::decompiler::decompile_options::NanIgnore::All);
+        arch.set_split_datatype_config(self.options.split_config());
+        let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).map_err(low)?);
+        types.setup_sizes();
+        types.setup_core_types(CoreTypeSet::Sleigh).map_err(low)?;
+
+        // The global scope is the program's: ScopeGhidra over the whole of the global ranges
+        let mut db = Database::new(false);
+        // No global range is added: with the default data space in the global scope, the core fails
+        // to collapse the block structure of PE `funcs-O0` 0x14000da20 (a function with a switch);
+        // see docs/decompiler-shapes.md, E1. The scope still answers the function symbol query.
+        let glb = db.new_program_scope().map_err(low)?;
+        db.set_current_function(glb, Some(addr)).map_err(low)?;
+        let symbol = if facts.is_some() {
+            let mut genv = GhidraEnv { program: wrapper, spaces: arch.spaces(), types: &mut types };
+            db.ghidra_query_function(&mut genv, glb, &addr).map_err(low)?
+        } else {
+            None
+        };
+        let size = symbol
+            .and_then(|s| match *db.symbol(s).kind() {
+                SymbolKind::Function { consume_size, .. } => Some(consume_size),
+                _ => None,
+            })
+            .unwrap_or(0);
+
+        let funcs = Arc::new(ProgramFunctions::new(program, wrapper, &arch)?);
+        let mut adb = standard_database(&arch, funcs, self.options.flow_options(self.jump_loads)).map_err(|e| e.to_string())?;
+        self.apply_group_options(&mut adb);
+
+        let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
+        let mut fd = Funcdata::new(FuncId::default(), name, name, glb, addr, symbol, size, &mut env).map_err(low)?;
+        if let Some(facts) = facts {
+            apply_facts(fd.func_proto_mut(), facts, &mut env).map_err(low)?;
+        }
+        let report = run_root(&mut adb, &self.style, &mut fd, &mut env).map_err(|e| e.to_string())?;
+        let high = high_function_results(&mut fd, &mut env, wrapper).map_err(low)?;
+        let mut messages: Vec<String> = report.messages;
+        messages.extend(fd.warnings().iter().filter(|w| !w.header).map(|w| w.text.clone()));
+        let message = if messages.is_empty() { None } else { Some(messages.join("\n")) };
+        Ok((high, message))
+    }
+
+    /// The options that switch groups of actions and rules of the current root
+    /// (`<currentaction>` options).
+    fn apply_group_options(&self, adb: &mut crate::decompiler::core::action::ActionDatabase) {
+        let style = self.style.as_str();
+        for (group, on) in [
+            ("conditionalexe", self.options.predicate),
+            ("unreachable", self.options.eliminate_unreachable),
+            ("doubleprecis", self.options.simplify_double_precision),
+        ] {
+            if on {
+                adb.add_to_group(style, group);
+            } else {
+                adb.remove_from_group(style, group);
+            }
+        }
+    }
+}
+
+// ---- the program's view of a function ------------------------------------------------------
+
+/// What the program says of one function that the decompiler is told (`FunctionPrototype
+/// .grabFromFunction`).
+#[derive(Clone, Debug)]
+pub(crate) struct FunctionFacts {
+    pub(crate) name: String,
+    pub(crate) no_return: bool,
+    pub(crate) inline: bool,
+    pub(crate) convention: Option<String>,
+    pub(crate) signature: Option<StoredSignature>,
+    /// The signature's source is not `DEFAULT`: the types are locked.
+    pub(crate) signature_set: bool,
+}
+
+/// The function that starts at `entry` in the program's function manager.
+pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<FunctionFacts> {
+    let store = program.get_function_store();
+    let store = store.read().unwrap_or_else(|p| p.into_inner());
+    let rec = store.function_at(entry)?;
+    let id = rec.id();
+    Some(FunctionFacts {
+        name: program.function_name_at(entry).unwrap_or_default(),
+        no_return: store.has_no_return(id),
+        inline: rec.is_inline(),
+        convention: store.calling_convention_of(id).map(str::to_string),
+        signature: store.signature(id).cloned(),
+        signature_set: store.signature_source(id) != SourceType::Default,
+    })
+}
+
+/// Give a prototype what the program knows of its function: no-return and inline flags, the
+/// calling convention (locked when named), and, when a signature has been applied, its types
+/// with the locks `FunctionPrototype` sets.
+///
+/// A signature whose types the decompiler's type factory cannot rebuild (a structure or typedef
+/// of the program, which the program model describes by name only) is left unapplied: the
+/// prototype keeps the model and is recovered from the data-flow.
+pub(crate) fn apply_facts(proto: &mut FuncProto, facts: &FunctionFacts, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+    proto.set_no_return(facts.no_return);
+    proto.set_inline(facts.inline);
+    let named = facts
+        .convention
+        .as_deref()
+        .filter(|n| *n != UNKNOWN_CALLING_CONVENTION)
+        .and_then(|n| env.arch.model_by_name(n));
+    let signature = facts.signature.as_ref().filter(|_| facts.signature_set);
+    if named.is_none() && signature.is_none() {
+        return Ok(());
+    }
+    let model = named
+        .or_else(|| env.arch.default_model())
+        .ok_or_else(|| CoreError::low("Architecture has no default prototype"))?;
+    if proto.store().is_none() {
+        let void = env.types.get_type_void()?;
+        proto.set_internal(model, void, env.arch);
+    }
+    proto.set_model(Some(model), env.arch);
+    if named.is_some() {
+        proto.set_model_lock(true);
+    }
+    let Some(sig) = signature else { return Ok(()) };
+
+    let out = match &sig.return_type {
+        SignatureDataType::Default => Some(env.types.get_type_void()?),
+        t => resolve_type(t, env)?,
+    };
+    let mut intypes = Vec::with_capacity(sig.parameters.len());
+    for p in &sig.parameters {
+        match resolve_type(&p.data_type, env)? {
+            Some(t) => intypes.push(t),
+            None => return Ok(()),
+        }
+    }
+    let Some(outtype) = out else { return Ok(()) };
+    let pieces = PrototypePieces {
+        model: Some(model),
+        name: String::new(),
+        outtype,
+        intypes,
+        innames: sig.parameters.iter().map(|p| p.name.clone()).collect(),
+        first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
+    };
+    proto.update_all_types(&pieces, env)?;
+    proto.set_input_lock(true, env);
+    if !matches!(sig.return_type, SignatureDataType::Default) {
+        proto.set_output_lock(true, env);
+    }
+    Ok(())
+}
+
+/// The decompiler's data-type for a type of a signature, `None` for one it cannot rebuild.
+fn resolve_type(sig: &SignatureDataType, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<Option<TypeId>> {
+    Ok(match sig {
+        SignatureDataType::Default => Some(env.types.get_base(1, Metatype::Unknown)?),
+        SignatureDataType::Bad | SignatureDataType::Named { .. } => None,
+        SignatureDataType::BuiltIn(name) => builtin_type(name, env)?,
+        SignatureDataType::Pointer { target, length } => {
+            let pointee = match target {
+                Some(t) => resolve_type(t, env)?,
+                None => Some(env.types.get_type_void()?),
+            };
+            // a pointer to something only the program describes is a pointer to an opaque byte
+            let pointee = match pointee {
+                Some(p) => p,
+                None => env.types.get_base(1, Metatype::Unknown)?,
+            };
+            let size = if *length > 0 { *length } else { env.arch.pointer_size() as i32 };
+            let ws = env.arch.spaces().space(env.arch.default_code_space()).word_size();
+            Some(env.types.get_type_pointer(size, pointee, ws)?)
+        }
+        SignatureDataType::Array { element, count } => match resolve_type(element, env)? {
+            Some(e) if *count > 0 => Some(env.types.get_type_array(*count, e)?),
+            _ => None,
+        },
+    })
+}
+
+/// A built-in type of Ghidra's data-type manager by name.
+fn builtin_type(name: &str, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<Option<TypeId>> {
+    if name == "void" {
+        return Ok(Some(env.types.get_type_void()?));
+    }
+    if let Some(n) = name.strip_prefix("undefined") {
+        let size = if n.is_empty() { Some(1) } else { n.parse::<i32>().ok() };
+        return match size {
+            Some(s) if (1..=8).contains(&s) => Ok(Some(env.types.get_base(s, Metatype::Unknown)?)),
+            _ => Ok(None),
+        };
+    }
+    if let Some(t) = env.types.find_by_name(name) {
+        return Ok(Some(t));
+    }
+    let (size, meta) = match name {
+        "char" | "schar" | "sbyte" => (1, Metatype::Int),
+        "uchar" | "byte" | "unsigned char" => (1, Metatype::Uint),
+        "bool" => (1, Metatype::Bool),
+        "short" | "sword" => (2, Metatype::Int),
+        "ushort" | "word" | "unsigned short" => (2, Metatype::Uint),
+        "int" | "sdword" => (4, Metatype::Int),
+        "uint" | "dword" | "unsigned int" => (4, Metatype::Uint),
+        "longlong" | "sqword" => (8, Metatype::Int),
+        "ulonglong" | "qword" => (8, Metatype::Uint),
+        "float" => (4, Metatype::Float),
+        "double" => (8, Metatype::Float),
+        _ => return Ok(None),
+    };
+    Ok(Some(env.types.get_base(size, meta)?))
+}
+
+/// The other functions of the program, from its function manager (`Scope::queryFunction` of the
+/// program scope, `FunctionSymbol::getFunction`): name, no-return, inline and the prototype.
+struct ProgramFunctions {
+    program: Arc<ProgramDB>,
+    code_space: SpaceId,
+    model_space: Arc<AddressSpace>,
+}
+
+impl ProgramFunctions {
+    fn new(program: &ProgramDB, wrapper: &ProgramDbDecompilerProgram<'_>, arch: &Architecture<'_>) -> Result<Self, String> {
+        let code_space = arch.default_code_space();
+        let model_space = wrapper
+            .to_model_address(&CoreAddress::new(code_space, 0))
+            .map(|a| Arc::clone(a.space()))
+            .ok_or_else(|| "The default code space has no program space".to_string())?;
+        Ok(ProgramFunctions { program: Arc::new(program.shared_handle()), code_space, model_space })
+    }
+}
+
+impl FlowFunctions for ProgramFunctions {
+    fn query_function(&self, env: &mut FuncEnvMut<'_, '_>, addr: &CoreAddress) -> CoreResult<Option<FlowCallee>> {
+        if addr.space != self.code_space {
+            return Ok(None);
+        }
+        let model = Address::new(
+            Arc::clone(&self.model_space),
+            (addr.offset as i64).wrapping_mul(self.model_space.unit_size() as i64),
+        );
+        let Some(facts) = function_facts(&self.program, &model) else { return Ok(None) };
+        let mut proto = FuncProto::new();
+        if apply_facts(&mut proto, &facts, env).is_err() {
+            // a callee whose prototype cannot be built is called like one with no signature
+            proto = FuncProto::new();
+            proto.set_no_return(facts.no_return);
+            proto.set_inline(facts.inline);
+        }
+        Ok(Some(FlowCallee { id: FuncId::default(), address: *addr, display_name: facts.name, proto }))
+    }
+}
+
+// ---- reading the results -------------------------------------------------------------------
+
+/// What the analysis commands read of the decompiled function.
+fn high_function_results(
+    fd: &mut Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+    wrapper: &ProgramDbDecompilerProgram<'_>,
+) -> CoreResult<HighFunctionResults> {
+    let mut jump_tables = Vec::new();
+    for jt in fd.jump_tables() {
+        if !jt.is_recovered() {
+            continue;
+        }
+        let Some(switch) = wrapper.to_model_address(jt.op_address()) else { continue };
+        let mut cases = Vec::with_capacity(jt.num_entries());
+        let mut labels = Vec::new();
+        for i in 0..jt.num_entries() {
+            let Some(dest) = wrapper.to_model_address(&jt.address_by_index(i)) else { continue };
+            cases.push(dest);
+            if jt.is_labelled() {
+                let lab = jt.label_by_index(i);
+                if lab != NO_LABEL {
+                    labels.push(lab as i32);
+                }
+            }
+        }
+        let loads = jt
+            .load_points()
+            .iter()
+            .filter_map(|lp| wrapper.to_model_address(&lp.addr).map(|a| LoadTable::new(a, lp.size, lp.num)))
+            .collect();
+        jump_tables.push(JumpTable::from_recovered(switch, cases, labels, loads, jt.display_format() as i32));
+    }
+
+    let prototype = recovered_prototype(fd, env, wrapper)?;
+    let unknown_register_inputs = unknown_register_inputs(fd, env)?;
+    Ok(HighFunctionResults { jump_tables, prototype, unknown_register_inputs })
+}
+
+fn storage_of(
+    env: &FuncEnvMut<'_, '_>,
+    wrapper: &ProgramDbDecompilerProgram<'_>,
+    addr: CoreAddress,
+    size: i32,
+) -> VariableStorage {
+    use crate::decompiler::core::space_manager::RegisterLookup;
+    let spc = env.arch.spaces().space(addr.space);
+    let register = if spc.name() == "register" {
+        wrapper.get_register_name(addr.space, addr.offset, size)
+    } else {
+        None
+    };
+    VariableStorage {
+        space: spc.name().to_string(),
+        offset: addr.offset,
+        size: size.max(0) as u32,
+        register,
+        address: wrapper.to_model_address(&addr),
+    }
+}
+
+fn recovered_prototype(
+    fd: &Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+    wrapper: &ProgramDbDecompilerProgram<'_>,
+) -> CoreResult<RecoveredPrototype> {
+    let view = env.view();
+    let pe = view.params();
+    let proto = fd.func_proto();
+    let variable = |name: &str, ty: TypeId, addr: CoreAddress, size: i32| {
+        let t = view.types.get(ty);
+        RecoveredVariable {
+            name: name.to_string(),
+            storage: storage_of(env, wrapper, addr, size),
+            data_type_name: t.name().to_string(),
+            data_type_size: t.size(),
+        }
+    };
+    let mut params = Vec::new();
+    for i in 0..proto.num_params(view.db) {
+        let Some(p) = proto.param(i, &view) else { continue };
+        params.push(variable(p.name(pe), p.ty(pe), p.address(pe), p.size(pe)));
+    }
+    let return_value = proto.output().and_then(|o| {
+        if view.types.get(o.ty(pe)).metatype() == Metatype::Void {
+            None
+        } else {
+            Some(variable("", o.ty(pe), o.address(pe), o.size(pe)))
+        }
+    });
+    Ok(RecoveredPrototype {
+        calling_convention: proto.model_name(&view).map(str::to_string),
+        params,
+        return_value,
+        input_locked: proto.is_input_locked(&view),
+        output_locked: proto.is_output_locked(&view),
+        model_locked: proto.is_model_locked(),
+        has_var_args: proto.is_dotdotdot(),
+        no_return: proto.is_no_return(),
+        extra_pop: proto.extra_pop(),
+        input_errors: proto.has_input_errors(),
+    })
+}
+
+/// The `in_` register symbols of the function (`DecompilerParameterIdCmd.hasInconsistentResults`).
+fn unknown_register_inputs(fd: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<Vec<String>> {
+    let view = env.view();
+    let ids: Vec<_> = fd.highs.ids().collect();
+    let mut names = Vec::new();
+    for h in ids {
+        if fd.highs[h].num_instances() == 0 {
+            continue;
+        }
+        let Some(sym) = fd.high_symbol(&view, h)? else { continue };
+        let name = view.db.symbol(sym).name();
+        if !name.starts_with("in_") || name == "in_FS_OFFSET" {
+            continue;
+        }
+        let rep = fd.highs.name_representative(h, &fd.graph.ir.vbank, view.arch.spaces())?;
+        let space = fd.graph.ir.vbank[rep].addr().space;
+        if view.arch.spaces().space(space).name() == "register" {
+            names.push(name.to_string());
+        }
+    }
+    Ok(names)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simplification_styles_are_checked() {
+        let mut d = DecompInterface::new();
+        assert_eq!(d.get_simplification_style(), "decompile");
+        assert!(d.set_simplification_style("normalize"));
+        assert_eq!(d.get_simplification_style(), "normalize");
+        assert!(!d.set_simplification_style("nonsense"));
+        assert_eq!(d.get_simplification_style(), "normalize");
+        assert!(d.get_last_message().unwrap().contains("nonsense"));
+    }
+
+    #[test]
+    fn options_round_trip() {
+        let mut d = DecompInterface::new();
+        let mut o = DecompileOptions::new();
+        o.set_eliminate_unreachable(false);
+        assert!(d.set_options(o.clone()));
+        assert_eq!(d.get_options(), &o);
+        assert!(d.toggle_jump_loads(true));
+    }
+
+    #[test]
+    fn without_a_program_the_decompiler_fails_to_start() {
+        use crate::program::model::address::AddressSpace;
+        let d = DecompInterface::new();
+        let space = AddressSpace::new("ram", 64, 1, crate::program::model::address::AddressSpaceType::Ram, 0);
+        let r = d.decompile_function_at(&Address::new(space, 0x1000), 0, &crate::util::task::DummyMonitor);
+        assert!(r.failed_to_start());
+        assert!(!r.decompile_completed());
+        assert!(r.get_error_message().unwrap().contains("No program"));
+        assert!(r.high_function().is_none());
+    }
+}
