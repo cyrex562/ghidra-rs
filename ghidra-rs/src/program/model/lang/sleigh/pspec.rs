@@ -69,6 +69,61 @@ fn fatal(message: impl Into<String>) -> PspecError {
     PspecError::Fatal(message.into())
 }
 
+/// The `<volatile>` element of a `.pspec`: the names of the user-defined ops that read and write
+/// volatile storage, and how they are displayed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PspecVolatileOps {
+    /// The `inputop` attribute: the op that reads volatile storage.
+    pub input_op: String,
+    /// The `outputop` attribute: the op that writes volatile storage.
+    pub output_op: String,
+    /// The optional `format` attribute (`"functional"` forces functional syntax).
+    pub format: Option<String>,
+}
+
+/// A `<register>` of the `.pspec`'s `<register_data>` that carries a property the decompiler
+/// reads: lane sizes (`vector_lane_sizes`) or the `volatile` flag.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PspecRegisterData {
+    /// The register's name, after any `rename`.
+    pub name: String,
+    /// The `vector_lane_sizes` attribute (a comma separated list of byte sizes), if present.
+    pub lane_sizes: Option<String>,
+    /// The `volatile` attribute.
+    pub volatile: bool,
+}
+
+/// What the `.pspec` says that the decompiler reads and the program model does not otherwise
+/// keep (`Architecture::parseProcessorConfig`'s `<volatile>` and `<register_data>`).
+///
+/// Ghidra's `DecompInterface` sends the decompiler the `.pspec` file itself; this is the part of
+/// it the decompiler acts on, kept as read so the decompiler seam can send the same facts.
+/// The language's `volatileAddresses` cannot stand in: it also holds the volatile registers and
+/// default symbols, which the decompiler learns about through other channels.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PspecDecompilerData {
+    volatile_ops: Option<PspecVolatileOps>,
+    volatile_ranges: Vec<(Address, Address)>,
+    register_data: Vec<PspecRegisterData>,
+}
+
+impl PspecDecompilerData {
+    /// The op names of the `<volatile>` element, if the `.pspec` has one.
+    pub fn volatile_ops(&self) -> Option<&PspecVolatileOps> {
+        self.volatile_ops.as_ref()
+    }
+
+    /// The ranges listed in the `<volatile>` element, in document order.
+    pub fn volatile_ranges(&self) -> &[(Address, Address)] {
+        &self.volatile_ranges
+    }
+
+    /// The registers of `<register_data>` with lane sizes or the `volatile` flag, in document order.
+    pub fn register_data(&self) -> &[PspecRegisterData] {
+        &self.register_data
+    }
+}
+
 /// A `<context_set>`/`<tracked_set>` `<set>` read from the `.pspec`, whose register is resolved
 /// against the final register manager once the `.pspec` has been read (Java's `ContextSetting`
 /// holds the `Register` object itself).
@@ -286,6 +341,13 @@ impl SleighLanguage {
                 }
                 "volatile" => {
                     let subel = parser.start(&[])?;
+                    if self.decompiler_data.volatile_ops.is_none() {
+                        self.decompiler_data.volatile_ops = Some(PspecVolatileOps {
+                            input_op: subel.get_attribute("inputop").unwrap_or_default(),
+                            output_op: subel.get_attribute("outputop").unwrap_or_default(),
+                            format: subel.get_attribute("format"),
+                        });
+                    }
                     while parser.peek().get_name() != "volatile" {
                         let next = parser.start(&[])?;
                         if next.get_name() == "register" {
@@ -293,6 +355,7 @@ impl SleighLanguage {
                         }
                         let (first, last) = self.parse_range(&next)?;
                         self.volatile_addresses.add_range(&first, &last);
+                        self.decompiler_data.volatile_ranges.push((first, last));
                         parser.end_matching(&next)?;
                     }
                     parser.end_matching(&subel)?;
@@ -421,7 +484,15 @@ impl SleighLanguage {
             let second = first.add((num_bytes - 1) as i64).map_err(|e| fatal(e.to_string()))?;
             self.volatile_addresses.add_range(&first, &second);
         }
-        if let Some(sizes) = reg.get_attribute("vector_lane_sizes") {
+        let lane_attribute = reg.get_attribute("vector_lane_sizes");
+        if lane_attribute.is_some() || is_volatile {
+            self.decompiler_data.register_data.push(PspecRegisterData {
+                name: register_name.clone(),
+                lane_sizes: lane_attribute.clone(),
+                volatile: is_volatile,
+            });
+        }
+        if let Some(sizes) = lane_attribute {
             for lane in sizes.split(',') {
                 let lane_size = decode_int(Some(lane.trim()));
                 // Java's UnsupportedOperationException/IllegalArgumentException are unchecked.

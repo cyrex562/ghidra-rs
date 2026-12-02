@@ -67,6 +67,7 @@ pub mod space;
 pub mod space_manager;
 pub mod typeop;
 pub mod testing;
+pub mod transform;
 pub mod types;
 pub mod userop;
 

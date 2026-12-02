@@ -19,10 +19,13 @@ use crate::program::model::lang::inject_payload_jump_assist::InjectPayloadJumpAs
 use crate::program::model::lang::inject_payload_segment::InjectPayloadSegment;
 use crate::program::model::lang::inject_payload_sleigh::InjectPayloadSleigh;
 use crate::program::model::lang::sleigh::template::{ConstTpl, ConstTplSelect, ConstTplType, ConstructTpl, VarnodeTpl};
+use super::super::ids::ATTRIB_VECTOR_LANE_SIZES;
+use crate::decompiler::core::userop::{ATTRIB_INPUTOP, ATTRIB_OUTPUTOP};
+use crate::program::model::pcode::address_xml;
 use crate::program::model::pcode::ids::{
-    ElementId, ATTRIB_DYNAMIC, ATTRIB_INCIDENTALCOPY, ATTRIB_NAME, ATTRIB_PARAMSHIFT, ATTRIB_SIZE,
-    ELEM_ADDR_PCODE, ELEM_CASE_PCODE, ELEM_DEFAULT_PCODE, ELEM_INPUT, ELEM_JUMPASSIST, ELEM_OUTPUT, ELEM_PROCESSOR_SPEC,
-    ELEM_SIZE_PCODE,
+    ElementId, ATTRIB_DYNAMIC, ATTRIB_FORMAT, ATTRIB_INCIDENTALCOPY, ATTRIB_NAME, ATTRIB_PARAMSHIFT, ATTRIB_SIZE,
+    ATTRIB_VOLATILE, ELEM_ADDR_PCODE, ELEM_CASE_PCODE, ELEM_DEFAULT_PCODE, ELEM_INPUT, ELEM_JUMPASSIST, ELEM_OUTPUT,
+    ELEM_PROCESSOR_SPEC, ELEM_RANGE, ELEM_REGISTER, ELEM_REGISTER_DATA, ELEM_SIZE_PCODE, ELEM_VOLATILE,
 };
 use std::sync::Arc;
 
@@ -316,8 +319,10 @@ impl ProgramDbDecompilerProgram<'_> {
         Ok(ops)
     }
 
-    /// The `<processor_spec>` document: the `<segmentop>` and `<jumpassist>` elements the
-    /// language's processor specification declared.
+    /// The `<processor_spec>` document: what the language's processor specification declared
+    /// that the decompiler reads, as `DecompInterface` sends it (it sends the `.pspec` text):
+    /// the `<segmentop>` and `<jumpassist>` elements, the `<volatile>` element with its op names
+    /// and ranges, and the `<register_data>` registers that have lane sizes or are volatile.
     pub(super) fn encode_processor_spec(&self) -> CoreResult<Vec<u8>> {
         let spec = self
             .program
@@ -358,6 +363,38 @@ impl ProgramDbDecompilerProgram<'_> {
                 encode_script(&mut encoder, elem, payload.as_ref())?;
             }
             encoder.close_element(ELEM_JUMPASSIST)?;
+            any = true;
+        }
+        let data = self.language.pspec_decompiler_data();
+        if let Some(ops) = data.volatile_ops() {
+            encoder.open_element(ELEM_VOLATILE)?;
+            encoder.write_string(ATTRIB_INPUTOP, &ops.input_op)?;
+            encoder.write_string(ATTRIB_OUTPUTOP, &ops.output_op)?;
+            if let Some(format) = &ops.format {
+                encoder.write_string(ATTRIB_FORMAT, format)?;
+            }
+            for (first, last) in data.volatile_ranges() {
+                encoder.open_element(ELEM_RANGE)?;
+                address_xml::encode_attributes_range(&mut encoder, first, last)?;
+                encoder.close_element(ELEM_RANGE)?;
+            }
+            encoder.close_element(ELEM_VOLATILE)?;
+            any = true;
+        }
+        if !data.register_data().is_empty() {
+            encoder.open_element(ELEM_REGISTER_DATA)?;
+            for reg in data.register_data() {
+                encoder.open_element(ELEM_REGISTER)?;
+                encoder.write_string(ATTRIB_NAME, &reg.name)?;
+                if let Some(sizes) = &reg.lane_sizes {
+                    encoder.write_string(ATTRIB_VECTOR_LANE_SIZES, sizes)?;
+                }
+                if reg.volatile {
+                    encoder.write_bool(ATTRIB_VOLATILE, true)?;
+                }
+                encoder.close_element(ELEM_REGISTER)?;
+            }
+            encoder.close_element(ELEM_REGISTER_DATA)?;
             any = true;
         }
         encoder.close_element(ELEM_PROCESSOR_SPEC)?;

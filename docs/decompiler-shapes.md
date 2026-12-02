@@ -1591,3 +1591,50 @@ Option<(field index, remaining offset)>`, `find_truncation(...)` (same result sh
 ### Left out (need `Funcdata` itself)
 `Funcdata::applyUnionFacet` (dynamic hash + symbol entries: D13/D12), `Funcdata::getCallSpecs` and the cache's clearing
 inside `Funcdata::clear`. `TypeOpContext`/`BitFieldContext`/`UnionContext` are implemented for `Funcdata` by D13.
+
+## L1: architecture and specification leftovers (`core/transform.rs`, `core/arch/`, `program/model/lang/sleigh/pspec.rs`)
+
+Four items D4/D8/D15a reported as left out.
+
+### Call-mechanism payloads: `ProtoModel` keeps ids, `decode` takes the library
+C++ `ProtoModel::decode` calls `glb->pcodeinjectlib->decodeInject("Protomodel : "+name, name, CALLMECHANISM_TYPE,
+decoder)` for each `<pcode>` child and keeps `injectUponEntry`/`injectUponReturn` as `int4` ids (-1 = none). D8
+kept the names; now `inject_upon_entry`/`inject_upon_return` are `Option<i32>` (the library's id) and
+`ProtoModel::decode` takes `&mut PcodeInjectLibrary`, which the Architecture passes (it decodes `<prototype>`
+with the library it owns, after `<callfixup>` etc. have been read, as in C++ where the library exists before
+`parseCompilerConfig`). The payload name is `<model>@@inject_uponentry|uponreturn` (`InjectPayload::decode`), and
+"uponentry" is found by `payload.name().contains("uponentry")` as C++. `FuncProto::inject_upon_*` return the ids
+(they used to return names the library could not look up). A duplicate payload name (two models of one name) is
+the library's "Duplicate <callmechanism>" error, as C++. Aliases and merged models copy the ids.
+
+### `<volatile>` and `<register_data>`: the program sends what Java sends
+`DecompInterface.initializeProcess` sends the `.pspec` *file text*. The seam sends packed bytes, so
+`encode_processor_spec` rebuilds the elements the decompiler acts on. The Java model kept the volatile *set* but
+not `inputop`/`outputop`, and merged volatile registers and default symbols into it (`volatileAddresses`), which
+the decompiler learns through other channels (`SymbolQuery` mutability). `SleighLanguage` now also records
+`PspecDecompilerData` while reading the pspec: the `<volatile>` ops (`inputop`, `outputop`, `format`) and its ranges,
+and the `<register_data>` registers that have `vector_lane_sizes` or `volatile` (name after any `rename`, since a
+renamed register is only known to the decompiler by its new name). `<volatile>`, `<register_data>`'s `<register>`
+(`name`, `vector_lane_sizes`, `volatile`) go to the seam; `ATTRIB_VECTOR_LANE_SIZES` is a local id (1400, `arch/ids.rs`).
+A language without `<volatile>` sends none, and then has no volatile built-in ops, as C++.
+
+### `LanedRegister` -> `Copy` struct, `LanedIterator` -> `Iterator<Item = i32>` (`core/transform.rs`)
+`{ whole_size, size_bit_mask }`; the iterator (R6a) yields the set bits ascending, copying the mask.
+`parseSizes` is `LanedRegister::parse_sizes`, an associated constructor returning the record (it read the number
+as an `istream` does: `0x`/`0` prefixes, an unreadable item is 0, a size outside 0..=16 is "Bad lane size").
+The rest of `transform.hh` (`TransformManager`, `LaneDescription`) works on `Funcdata` and is not here.
+`Architecture::decode_register_data` is `decodeRegisterData`: one record per register size with the union of the
+masks (a `BTreeMap`, so the records come out sorted by size as `lanerecords` must for `getLanedRegister`'s binary
+search); volatile registers join `volatile_ranges`. `laned_register(loc, size)` keeps the C++ signature (the
+address is ignored, as in C++), `minimum_laned_register_size()` is -1 with no records.
+`possibleLaneSize` does not exist in this version of the C++ source.
+
+### `initializeSegments` -> `Architecture::resolve_constant`
+C++ installs a `SegmentedResolver` (a `glb`-holding `AddressResolver`) in the space manager for every segment-op
+space. The Rust `AddressResolver` is a `'static` trait object in `AddrSpaceManager` that cannot hold the borrowed
+program, the user-op table and the injection library it needs, so nothing is installed. The Architecture answers the
+same query: `resolve_constant(space, val, sz, point)` runs `SegmentedResolver::resolve` when the space has a segment
+op (a near constant takes its segment from the tracked `<constresolve>` register, a far one splits the constant,
+`segop->execute` is `SegmentOp::execute`; a near constant with no resolve register gives the invalid address), and
+the manager's default resolution otherwise. Callers (the future `Funcdata`/`ActionConstantPtr`) use the
+Architecture's method where C++ calls `glb->resolveConstant`.

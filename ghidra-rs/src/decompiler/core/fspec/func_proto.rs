@@ -409,13 +409,13 @@ impl FuncProto {
         self.model_of(env).is_some_and(ProtoModel::print_in_decl)
     }
 
-    /// The name of the model's *upon-entry* injection (`getInjectUponEntry`).
-    pub fn inject_upon_entry<'e>(&self, env: &ProtoEnv<'e, '_>) -> Option<&'e str> {
+    /// The library id of the model's *upon-entry* injection (`getInjectUponEntry`).
+    pub fn inject_upon_entry(&self, env: &ProtoEnv<'_, '_>) -> Option<i32> {
         self.model_of(env).and_then(ProtoModel::inject_upon_entry)
     }
 
-    /// The name of the model's *upon-return* injection (`getInjectUponReturn`).
-    pub fn inject_upon_return<'e>(&self, env: &ProtoEnv<'e, '_>) -> Option<&'e str> {
+    /// The library id of the model's *upon-return* injection (`getInjectUponReturn`).
+    pub fn inject_upon_return(&self, env: &ProtoEnv<'_, '_>) -> Option<i32> {
         self.model_of(env).and_then(ProtoModel::inject_upon_return)
     }
 

@@ -117,6 +117,7 @@ pub mod template;
 pub mod walker;
 
 pub use handle::FixedHandle;
+pub use pspec::{PspecDecompilerData, PspecRegisterData, PspecVolatileOps};
 pub use walker::{ParserWalker, SleighError};
 
 use expression::{ContextField, PatternExpression};
@@ -155,6 +156,8 @@ pub struct SleighLanguage {
     default_pointer_word_size: i32,
     /// `volatileAddresses`.
     volatile_addresses: AddressSet,
+    /// The `.pspec` facts the decompiler reads (`<volatile>` ops and ranges, `<register_data>`).
+    decompiler_data: PspecDecompilerData,
     /// `properties` (from the `.pspec` `<properties>` element).
     properties: HashMap<String, String>,
     /// `segmentedspace` (from the `.pspec` `<segmented_address>` element).
@@ -260,6 +263,13 @@ impl SleighLanguage {
     /// `SleighLanguage.getDefaultPointerWordSize()`.
     pub fn get_default_pointer_word_size(&self) -> i32 {
         self.default_pointer_word_size
+    }
+
+    /// What the `.pspec` says that the decompiler reads: the `<volatile>` element and the
+    /// `<register_data>` registers with lane sizes or the volatile flag. Empty for a language
+    /// without a `.pspec`.
+    pub fn pspec_decompiler_data(&self) -> &PspecDecompilerData {
+        &self.decompiler_data
     }
 
     /// The `.ldefs` description this language was built from, if any. Port of the covariant
@@ -428,6 +438,7 @@ impl SleighLanguage {
             description,
             default_pointer_word_size,
             volatile_addresses: AddressSet::new(),
+            decompiler_data: PspecDecompilerData::default(),
             properties: HashMap::new(),
             segmented_space,
             max_instruction_length: None,

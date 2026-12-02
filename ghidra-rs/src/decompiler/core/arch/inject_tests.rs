@@ -158,7 +158,7 @@ fn toy_injects(name: &str, kind: InjectKind, ctx: &InjectContext) -> CoreResult<
     Ok(ops)
 }
 
-fn toy_with_specs() -> Toy {
+pub(super) fn toy_with_specs() -> Toy {
     let mut t = toy(0x100);
     t.cspec_extra = toy_cspec;
     t.pspec_extra = Some(toy_pspec);

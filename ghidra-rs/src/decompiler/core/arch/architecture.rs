@@ -3,31 +3,33 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::decompiler::core::address::{Address, Range, RangeList, VarnodeData};
+use crate::decompiler::core::address::{calc_mask, Address, Range, RangeList, VarnodeData};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
 use crate::decompiler::core::inject::{ExecutableEnv, InjectContext, InjectKind, PcodeInjectLibrary};
 use crate::decompiler::core::pcode_raw::PcodeOpRaw;
+use crate::decompiler::core::transform::LanedRegister;
 use crate::decompiler::core::userop::{SegmentExecutor, SegmentOp, UserOpManage, UserPcodeOp};
 use crate::decompiler::core::fspec::{AssignContext, ModelId, ParameterPieces, PrototypePieces, ProtoModel};
 use crate::decompiler::core::op_behavior::OpBehavior;
 use crate::decompiler::core::space::{AddrSpace, SpaceId, SpaceKind, SpaceType};
-use crate::decompiler::core::space_manager::{AddrSpaceManager, TruncationTag};
+use crate::decompiler::core::space_manager::{AddrSpaceManager, ResolvedAddress, TruncationTag};
 use crate::decompiler::core::typeop::TypeOpTable;
 use crate::decompiler::core::types::TypeFactory;
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::ids::{
     ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_PARENT, ATTRIB_REGISTER,
-    ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
+    ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_UNIQBASE, ATTRIB_VOLATILE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
     ELEM_DEFAULT_PROTO, ELEM_EVAL_CALLED_PROTOTYPE, ELEM_EVAL_CURRENT_PROTOTYPE, ELEM_GLOBAL,
     ELEM_INFERPTRBOUNDS, ELEM_JUMPASSIST, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PROCESSOR_SPEC,
-    ELEM_PROTOTYPE, ELEM_READONLY, ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SEGMENTOP, ELEM_SLEIGH,
+    ELEM_PROTOTYPE, ELEM_READONLY, ELEM_REGISTER, ELEM_REGISTER_DATA, ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SEGMENTOP, ELEM_SLEIGH,
     ELEM_SPACEBASE, ELEM_STACKPOINTER, ELEM_TRUNCATE_SPACE, ELEM_CALLFIXUP, ELEM_CALLOTHERFIXUP, ELEM_VOLATILE,
 };
 use crate::program::model::pcode::packed::PackedDecode;
 
 use super::context_ghidra::ContextGhidra;
+use super::ids::ATTRIB_VECTOR_LANE_SIZES;
 use super::load_image_program::ProgramLoadImage;
 use super::program::{DecompilerProgram, InstrPcode, InstrPcodeError};
 
@@ -94,6 +96,7 @@ pub struct Architecture<'a> {
     userops: UserOpManage,
     inject: PcodeInjectLibrary,
     volatile_ranges: RangeList,
+    lanerecords: Vec<LanedRegister>,
 }
 
 impl<'a> Architecture<'a> {
@@ -112,13 +115,13 @@ impl<'a> Architecture<'a> {
     /// | `restoreFromSpec`: translator decode, `copySpaces`, `fspec`/`iop`/`join` spaces | done |
     /// | `restoreFromSpec`: `userops.initialize` | done: [`userops`](Self::userops) |
     /// | `restoreFromSpec`: `buildPcodeInjectLibrary` | done: [`inject_library`](Self::inject_library) |
-    /// | `parseProcessorConfig` | done for `<data_space>` (via [`DecompilerProgram::default_data_space`]); `<segmentop>`, `<jumpassist>` and the user-op names of `<volatile>` are decoded from [`DecompilerProgram::processor_spec`] (the volatile ranges are kept in [`volatile_ranges`](Self::volatile_ranges) for D11); `<incidentalcopy>`, `<register_data>` and `<inferptrbounds>` of the processor specification wait for D11 (symbol properties) |
+    /// | `parseProcessorConfig` | done for `<data_space>` (via [`DecompilerProgram::default_data_space`]); `<segmentop>`, `<jumpassist>`, `<volatile>` (op names and ranges) and `<register_data>` (laned registers, volatile registers) are decoded from [`DecompilerProgram::processor_spec`] (the volatile ranges are kept in [`volatile_ranges`](Self::volatile_ranges) for D11, the lane records in [`laned_registers`](Self::laned_registers)); `<incidentalcopy>` and `<inferptrbounds>` of the processor specification wait for D11 (symbol properties) |
     /// | `setDefaultFloatFormats` | done: [`DecompilerProgram::float_formats`] |
     /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<returnaddress>`, `<default_proto>`, `<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and `<modelalias>` (D8: the [`ProtoModel`] list, see [`models`](Self::models)); `<data_organization>`/`<enum>` wait for D3a, `<callfixup>`/`<callotherfixup>`/`<segmentop>` are decoded into the injection library and user-op manager, `<funcptr>`/`<prefersplit>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
     /// | `buildAction` (`ActionDatabase`) | D17 |
     /// | `print->initializeFromArchitecture` | later (printc) |
     /// | `symboltab->adjustCaches`, `buildSymbols` | D11 |
-    /// | `postSpecFile` (`cacheAddrSpaceProperties`) | done, without `initializeSegments` (the `SegmentedResolver`s) |
+    /// | `postSpecFile` (`cacheAddrSpaceProperties`) | done; `initializeSegments` is [`resolve_constant`](Self::resolve_constant) |
     /// | `buildInstructions` (`TypeOp::registerInstructions`) | the `OpBehavior` half is done ([`behavior`](Self::behavior)); the `TypeOp` half is [`build_type_ops`](Self::build_type_ops) (D6b), which waits for the architecture to own a `TypeFactory` |
     /// | `fillinReadOnlyFromLoader` | the read-only ranges are collected in [`readonly_ranges`](Self::readonly_ranges) (loader and `<readonly>`); entering them into the symbol table is D11 |
     ///
@@ -152,6 +155,7 @@ impl<'a> Architecture<'a> {
             userops: UserOpManage::new(),
             inject: PcodeInjectLibrary::new(0),
             volatile_ranges: RangeList::new(),
+            lanerecords: Vec::new(),
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -255,12 +259,60 @@ impl<'a> Architecture<'a> {
                     self.volatile_ranges.insert_range(r.space, r.first, r.last);
                 }
                 decoder.close_element(id)?;
+            } else if sub == ELEM_REGISTER_DATA.id {
+                self.decode_register_data(decoder)?;
             } else {
                 let id = decoder.open_element()?;
                 decoder.close_element_skipping(id)?;
             }
         }
         decoder.close_element(elem)?;
+        Ok(())
+    }
+
+    /// `decodeRegisterData`: the `<register_data>` element. A `<register>` with a
+    /// `vector_lane_sizes` attribute adds to the laned-register records (one per register size,
+    /// the union of the lane sizes of every register of that size); one with `volatile` joins the
+    /// volatile ranges. Other registers of the list are skipped.
+    fn decode_register_data(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let program = self.program;
+        let mut masks: BTreeMap<i32, u32> = BTreeMap::new();
+        let elem = decoder.open_element_with_id(ELEM_REGISTER_DATA)?;
+        while decoder.peek_element()? != 0 {
+            let sub = decoder.open_element_with_id(ELEM_REGISTER)?;
+            let mut is_volatile = false;
+            let mut lane_sizes = String::new();
+            loop {
+                let attrib = decoder.get_next_attribute_id()?;
+                if attrib == 0 {
+                    break;
+                }
+                if attrib == ATTRIB_VECTOR_LANE_SIZES.id {
+                    lane_sizes = decoder.read_string()?;
+                } else if attrib == ATTRIB_VOLATILE.id {
+                    is_volatile = decoder.read_bool()?;
+                }
+            }
+            if !lane_sizes.is_empty() || is_volatile {
+                decoder.rewind_attributes();
+                let storage = VarnodeData::decode_from_attributes(decoder, &mut self.spaces, program)?;
+                if !lane_sizes.is_empty() {
+                    let record = LanedRegister::parse_sizes(storage.size as i32, &lane_sizes)?;
+                    *masks.entry(record.whole_size()).or_insert(0) |= record.size_bit_mask();
+                }
+                if is_volatile {
+                    let last = storage.offset.wrapping_add(u64::from(storage.size)).wrapping_sub(1);
+                    self.volatile_ranges.insert_range(storage.space, storage.offset, last);
+                }
+            }
+            decoder.close_element(sub)?;
+        }
+        decoder.close_element(elem)?;
+        self.lanerecords = masks
+            .into_iter()
+            .filter(|&(_, mask)| mask != 0)
+            .map(|(size, mask)| LanedRegister::new(size, mask))
+            .collect();
         Ok(())
     }
 
@@ -373,7 +425,7 @@ impl<'a> Architecture<'a> {
         let elem_id = decoder.peek_element()?;
         let model = if elem_id == ELEM_PROTOTYPE.id {
             let mut model = ProtoModel::new(&self.spaces);
-            model.decode(decoder, &mut self.spaces, program, self.default_return_addr.as_ref())?;
+            model.decode(decoder, &mut self.spaces, program, self.default_return_addr.as_ref(), &mut self.inject)?;
             model
         } else if elem_id == ELEM_RESOLVEPROTOTYPE.id {
             let mut model = ProtoModel::new_merged(&self.spaces);
@@ -828,10 +880,32 @@ impl<'a> Architecture<'a> {
         &self.inject
     }
 
-    /// The ranges the processor specification marks volatile (`<volatile>`), to be entered in the
-    /// symbol table as `Varnode::volatil` properties.
+    /// The ranges the processor specification marks volatile (`<volatile>` and the volatile
+    /// registers of `<register_data>`), to be entered in the symbol table as `Varnode::volatil`
+    /// properties.
     pub fn volatile_ranges(&self) -> &RangeList {
         &self.volatile_ranges
+    }
+
+    /// The vector registers that have preferred lane sizes (`lanerecords`), one record per
+    /// register size, in increasing order of size.
+    pub fn laned_registers(&self) -> &[LanedRegister] {
+        &self.lanerecords
+    }
+
+    /// The laned-register record of storage of `size` bytes at `loc` (`getLanedRegister`), if
+    /// there is one. Records are keyed by size alone, so `loc` is not consulted.
+    pub fn laned_register(&self, _loc: &Address, size: i32) -> Option<&LanedRegister> {
+        self.lanerecords
+            .binary_search_by(|r| r.whole_size().cmp(&size))
+            .ok()
+            .map(|i| &self.lanerecords[i])
+    }
+
+    /// The size in bytes of the smallest laned register, or -1 if there is none
+    /// (`getMinimumLanedRegisterSize`).
+    pub fn minimum_laned_register_size(&self) -> i32 {
+        self.lanerecords.first().map_or(-1, LanedRegister::whole_size)
     }
 
     /// The segment op registered for a space, if it can resolve constants: it has a
@@ -839,6 +913,46 @@ impl<'a> Architecture<'a> {
     pub fn segment_op(&self, spc: SpaceId) -> Option<&SegmentOp> {
         let (_, seg) = self.userops.segment_op(spc.index())?;
         seg.resolve().map(|_| seg)
+    }
+
+    /// Resolve a native constant into an address of `spc` (`AddrSpaceManager::resolveConstant`
+    /// as the architecture answers it).
+    ///
+    /// A space with a segment op gets the `SegmentedResolver` that `initializeSegments` installs:
+    /// the constant is a *near* pointer if `sz` is no larger than the op's inner size (its
+    /// segment is then the tracked value of the op's `<constresolve>` register at `point`, and
+    /// with no such register the constant cannot be resolved), and a *far* pointer
+    /// otherwise (segment and offset are the two halves of the constant). The address is the
+    /// result of the op's script on the pair; an unresolvable near pointer gives the invalid
+    /// address. Other spaces are the manager's default. C++ installs the resolvers into the
+    /// space manager; they need the architecture's user-op, injection and context state, so
+    /// the architecture answers the query itself.
+    ///
+    /// # Errors
+    /// The segment op's script cannot be built or fails to run.
+    pub fn resolve_constant(&self, spc: SpaceId, val: u64, sz: i32, point: &Address) -> CoreResult<ResolvedAddress> {
+        let Some((_, seg)) = self.userops.segment_op(spc.index()) else {
+            return Ok(self.spaces.resolve_constant(spc, val, sz, point));
+        };
+        let inner = seg.inner_size();
+        let inner_mask = calc_mask(inner);
+        let word_size = self.spaces.space(spc).word_size();
+        let (full_encoding, segment, offset) = if (0..=inner).contains(&sz) {
+            let Some(register) = seg.resolve() else {
+                return Ok(ResolvedAddress { address: Address::invalid(), full_encoding: val });
+            };
+            let base = self.context.tracked_value(&self.spaces, register, point);
+            let shifted = u32::try_from(8 * inner).ok().and_then(|n| base.checked_shl(n)).unwrap_or(0);
+            (shifted.wrapping_add(val & inner_mask), base, val)
+        } else {
+            let shifted = u32::try_from(8 * inner).ok().and_then(|n| val.checked_shr(n)).unwrap_or(0);
+            (val, shifted & calc_mask(seg.base_size()), val & inner_mask)
+        };
+        let resolved = seg.execute(&[segment, offset], &self.inject, &self.executable_env())?;
+        Ok(ResolvedAddress {
+            address: Address::new(spc, AddrSpace::address_to_byte(resolved, word_size)),
+            full_encoding,
+        })
     }
 
     /// What running an executable p-code script needs (`ExecutablePcode::glb`).
