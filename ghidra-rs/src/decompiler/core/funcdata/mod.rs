@@ -290,6 +290,11 @@ impl Funcdata {
         self.size
     }
 
+    /// Set the size of the function body in bytes (flow generation records what it covered).
+    pub(crate) fn set_size(&mut self, sz: i32) {
+        self.size = sz;
+    }
+
     /// The symbol representing the function (`getSymbol`).
     pub fn symbol(&self) -> Option<SymbolId> {
         self.function_symbol
