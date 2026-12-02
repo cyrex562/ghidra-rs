@@ -1675,3 +1675,32 @@ funcdata code uses those wrappers whenever the varnode may already have a high v
 * `funcdata_block.cc` and the rest of `funcdata_op.cc` (D14).
 * The `FuncCallSpecs` transfer/commit methods of the D10 list (`buildParam` ... `finalInputCheck`): they need `Heritage`
   data; `ParamTrial` and `AncestorRealistic`, which they use, are ported here.
+
+### Changes this task made to earlier tasks' code
+* `Override` (D12) now holds the prototype overrides: `insert_proto_override`, `proto_override`, and
+  `encode_with_protos` / `decode_with_protos` (the plain `encode`/`decode` error on a prototype override rather than drop
+  it). `decode_with_protos` takes the trait `OverrideDecodeEnv` (spaces + register lookup together, and a prototype
+  decoder) because decoding a prototype needs the same architecture the spaces come from.
+* `VarnodeBank::loc_pos(id)` (the C++ `vn->lociter`), `Varnode::set_type_raw` (the plain assignment of
+  `Varnode::copySymbol`), `Database::set_symbol_id`.
+* The prototype test fixtures (`fspec::tests::{toy, funcproto}`: the toy machine, `World`, `proto_with`) are `pub(crate)` so
+  the function tests build on them.
+
+### What is checked, and what is not
+Tests build functions by hand on the toy machine (the C++ has no `Funcdata` unit tests; it is exercised through the whole
+decompiler). Not exercised until heritage/flow/actions exist: `spacebaseConstant` against a real binary, the trial loop
+against real call sites, `syncVarnodesWithSymbols` on stack frames from a real function.
+
+### Deviations
+* `linkSymbolReference`: `TypeSpacebase::getMap` finds the scope of the function that owns the frame address through the
+  function arena. `Funcdata` has only its own scope, so a spacebase frame that belongs to *another* function resolves in the
+  global scope.
+* `TypeOpContext::union_resolve_truncation` does not score fields when no resolution is cached (`ScoreUnionFields`, D19):
+  the truncation is unresolved. `find_resolve` likewise returns the data-type's default (field 0 of a structure, the
+  element of an array, `this` for a union) where C++ would score.
+* `ancestor_op_use` / `only_op_use` / `AncestorRealistic` keep their marks in local sets instead of the varnode `mark` bit,
+  and `AncestorRealistic::execute` takes the `FuncGraph` rather than a `Funcdata` so the caller can lend the trial
+  from the call spec it lives in. `check_call_double_use` can fail (a call with no specification) where C++ dereferences
+  null.
+* `calcNZMask` keeps its traversal marks in a local set; the C++ `isTypeLock() && TYPE_BOOL` rule needs the data-types, so
+  it takes the environment.

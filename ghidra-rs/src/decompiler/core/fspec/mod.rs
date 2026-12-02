@@ -66,4 +66,4 @@ pub use proto_param::{ParameterBasic, ParameterSymbol, ProtoParameter, ProtoPara
 pub use proto_store::{ProtoStore, ProtoStoreInternal, ProtoStoreSymbol};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
