@@ -14,7 +14,7 @@ use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::{OpId, PcodeOp, PcodeOpBank, Varnode, VarnodeBank, VarnodeId};
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
-use crate::decompiler::core::types::{TypeFactory, TypeId};
+use crate::decompiler::core::types::{Metatype, TypeFactory, TypeId};
 
 /// What a function prototype says of one parameter of a call (`ProtoParameter`): the three facts the
 /// `getInputLocal` of `CALL` and `CALLIND` consult.
@@ -131,7 +131,40 @@ pub trait TypeOpContext {
     /// out-edge order; `None` if `op` is in no block.
     fn parent_out_headers(&self, op: OpId) -> Option<Vec<String>>;
 
+    /// `TypeSpacebase::getSubType`: the data-type of the symbol containing byte offset `off` of the
+    /// spacebase data-type `sb`, and the offset into it (an `unknown` byte at 0 if no symbol is
+    /// there). The answer comes from the symbol table, so a context without one cannot give it and
+    /// reports an error.
+    ///
+    /// # Errors
+    /// The context has no symbol table, or `sb` is not a spacebase data-type.
+    fn spacebase_sub_type(&mut self, _sb: TypeId, _off: i64) -> CoreResult<(TypeId, i64)> {
+        Err(CoreError::low("Sub-type of a spacebase data-type requires the symbol table"))
+    }
+
     // ---- provided helpers ------------------------------------------------------------------------
+
+    /// `TypePointer::downChain`: as [`TypeFactory::down_chain`], with the component of a spacebase
+    /// found through [`spacebase_sub_type`](Self::spacebase_sub_type).
+    ///
+    /// # Errors
+    /// As [`TypeFactory::down_chain_with`].
+    fn down_chain(
+        &mut self,
+        ptr: TypeId,
+        off: &mut i64,
+        par: &mut Option<TypeId>,
+        par_off: &mut i64,
+        allow_array_wrap: bool,
+    ) -> CoreResult<Option<TypeId>> {
+        let target = self.types().get(ptr).as_pointer().map(|p| p.ptrto);
+        let sub = match target.filter(|&t| self.types().get(t).metatype() == Metatype::Spacebase) {
+            Some(sb) => Some(self.spacebase_sub_type(sb, *off)?),
+            None => None,
+        };
+        self.types_mut().down_chain_with(ptr, off, par, par_off, allow_array_wrap, sub)
+    }
+
 
     /// The varnode `vn`.
     fn vn(&self, vn: VarnodeId) -> &Varnode {

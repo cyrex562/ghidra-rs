@@ -1623,6 +1623,7 @@ fn transferring_properties_shifts_the_consumed_bits() {
 
 mod d14;
 mod d16;
+mod d18d;
 mod dm;
 mod d24;
 mod d18b;

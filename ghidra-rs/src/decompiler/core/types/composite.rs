@@ -982,7 +982,9 @@ impl TypeFactory {
     /// where C++ changes them (which can include failure paths).
     ///
     /// # Errors
-    /// `ptr` is not a pointer; a failure creating the component pointer.
+    /// `ptr` is not a pointer; a failure creating the component pointer; `ptr` points into a
+    /// spacebase (whose component is found in the symbol table, see
+    /// [`down_chain_with`](Self::down_chain_with)).
     pub fn down_chain(
         &mut self,
         ptr: TypeId,
@@ -991,9 +993,31 @@ impl TypeFactory {
         par_off: &mut i64,
         allow_array_wrap: bool,
     ) -> CoreResult<Option<TypeId>> {
+        self.down_chain_with(ptr, off, par, par_off, allow_array_wrap, None)
+    }
+
+    /// As [`down_chain`](Self::down_chain), for a pointer that may point into a spacebase: the
+    /// component of a spacebase at offset 0 is a symbol of the symbol table, which the factory
+    /// cannot look up, so the caller supplies it as `spacebase_sub`, the result of
+    /// `TypeSpacebase::getSubType(*off)` (data-type and renormalised offset) for the offset given
+    /// here. It is used only when the pointer targets a spacebase. (A spacebase has size 0, so
+    /// `downChain` never wraps or rejects the offset before asking for the component.)
+    ///
+    /// # Errors
+    /// As [`down_chain`](Self::down_chain); the pointer targets a spacebase and no `spacebase_sub`
+    /// is given.
+    pub fn down_chain_with(
+        &mut self,
+        ptr: TypeId,
+        off: &mut i64,
+        par: &mut Option<TypeId>,
+        par_off: &mut i64,
+        allow_array_wrap: bool,
+        spacebase_sub: Option<(TypeId, i64)>,
+    ) -> CoreResult<Option<TypeId>> {
         let dt = self.get(ptr);
         let Some(rel) = dt.as_pointer_rel() else {
-            return self.pointer_down_chain(ptr, off, par, par_off, allow_array_wrap);
+            return self.pointer_down_chain(ptr, off, par, par_off, allow_array_wrap, spacebase_sub);
         };
         let (parent, rel_offset, wordsize, ptrto) = (rel.parent, rel.offset, rel.ptr.wordsize, rel.ptr.ptrto);
         let size = dt.size();
@@ -1002,7 +1026,7 @@ impl TypeFactory {
             && *off < self.get(ptrto).size() as i64
             && (ptrto_meta == Metatype::Struct || ptrto_meta == Metatype::Array)
         {
-            return self.pointer_down_chain(ptr, off, par, par_off, allow_array_wrap);
+            return self.pointer_down_chain(ptr, off, par, par_off, allow_array_wrap, spacebase_sub);
         }
         // Convert off to be relative to the parent container
         let rel_off = off.wrapping_add(rel_offset as i64) & calc_mask(size) as i64;
@@ -1017,7 +1041,7 @@ impl TypeFactory {
             // the field at offset 0
             return Ok(Some(orig_pointer));
         }
-        self.pointer_down_chain(orig_pointer, off, par, par_off, allow_array_wrap)
+        self.pointer_down_chain(orig_pointer, off, par, par_off, allow_array_wrap, spacebase_sub)
     }
 
     /// `TypePointer::downChain`.
@@ -1028,6 +1052,7 @@ impl TypeFactory {
         par: &mut Option<TypeId>,
         par_off: &mut i64,
         allow_array_wrap: bool,
+        spacebase_sub: Option<(TypeId, i64)>,
     ) -> CoreResult<Option<TypeId>> {
         let dt = self.get(ptr);
         let Some(pdata) = dt.as_pointer() else {
@@ -1068,7 +1093,18 @@ impl TypeFactory {
             *par = Some(ptr);
             *par_off = *off;
         }
-        let Some((pt, newoff)) = self.get_sub_type(ptrto, *off)? else {
+        let sub = if meta == Metatype::Spacebase {
+            // `TypeSpacebase::getSubType` looks in the symbol table; the caller did that
+            match spacebase_sub {
+                Some(s) => Some(s),
+                None => {
+                    return Err(CoreError::low("Sub-type of a spacebase data-type requires the symbol table"));
+                }
+            }
+        } else {
+            self.get_sub_type(ptrto, *off)?
+        };
+        let Some((pt, newoff)) = sub else {
             return Ok(None);
         };
         *off = newoff;

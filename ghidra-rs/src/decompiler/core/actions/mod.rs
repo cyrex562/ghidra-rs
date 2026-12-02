@@ -5,14 +5,21 @@
 //! [`ActionDatabase`](crate::decompiler::core::action::ActionDatabase). The design is recorded in
 //! `docs/decompiler-shapes.md`, section D18.
 
+mod blocks;
 mod calls;
 mod cond_const;
 mod cond_exe;
+mod casts;
 mod dead_code;
 mod driver;
+mod infer_types;
 mod lifecycle;
+mod mark;
+mod merge_actions;
 mod misc;
 mod param_recovery;
+mod name_vars;
+mod options;
 mod proto;
 mod restrict;
 mod stack_ptr;
@@ -26,15 +33,35 @@ use std::sync::Arc;
 
 use crate::decompiler::core::action::{flags, Action, ActionDatabase, ActionDbError, BuildCtx};
 use crate::decompiler::core::flow::{FlowFunctions, FlowOptions};
+use crate::decompiler::core::funcdata::FuncEnvMut;
+use crate::decompiler::core::typeop::TypeOpTable;
 
+/// The op-code information of an architecture, built on first use and kept by the action that needs
+/// it (`Architecture::inst`; the Rust `Architecture` cannot own the table yet, see D6b).
+#[derive(Default)]
+pub(super) struct TypeOpCache(Option<TypeOpTable>);
+
+impl TypeOpCache {
+    /// The table, building it from the architecture and data-types of `env` the first time.
+    pub(super) fn get(&mut self, env: &FuncEnvMut<'_, '_>) -> &TypeOpTable {
+        self.0.get_or_insert_with(|| env.arch.build_type_ops(env.types))
+    }
+}
+
+pub use blocks::*;
 pub use calls::*;
 pub use cond_const::*;
 pub use cond_exe::*;
+pub use casts::*;
 pub use dead_code::*;
 pub use driver::*;
+pub use infer_types::*;
 pub use lifecycle::*;
+pub use mark::*;
+pub use merge_actions::*;
 pub use misc::*;
 pub use param_recovery::*;
+pub use name_vars::*;
 pub use proto::*;
 pub use restrict::*;
 pub use stack_ptr::*;
@@ -149,5 +176,53 @@ pub fn register_core_actions(
     ) as Box<_>);
     leaf!("ActionDeindirect", "deindirect", 0, |_c: &BuildCtx<'_>| Box::new(ActionDeindirect::new(funcs.clone()))
         as Box<_>);
+    register_structure_actions(db)?;
+    Ok(())
+}
+
+/// The merge, structuring and naming actions (`D18d`).
+fn register_structure_actions(db: &mut ActionDatabase) -> Result<(), ActionDbError> {
+    macro_rules! leaf {
+        ($class:literal, $name:literal, $flags:expr, $make:expr) => {
+            db.register_action(
+                $class,
+                Box::new(move |c: &BuildCtx<'_>| {
+                    let make: &dyn Fn(&BuildCtx<'_>) -> Box<dyn crate::decompiler::core::action::ActionLeaf> = &$make;
+                    Action::leaf($flags, $name, c.group, make(c))
+                }),
+            )?;
+        };
+    }
+    let once = flags::RULE_ONCEPERFUNC;
+    leaf!("ActionAssignHigh", "assignhigh", once, |_c: &BuildCtx<'_>| Box::new(ActionAssignHigh) as Box<_>);
+    leaf!("ActionMarkIndirectOnly", "markindirectonly", once, |_c: &BuildCtx<'_>| Box::new(ActionMarkIndirectOnly)
+        as Box<_>);
+    leaf!("ActionMergeRequired", "mergerequired", once, |_c: &BuildCtx<'_>| Box::new(ActionMergeRequired) as Box<_>);
+    leaf!("ActionMergeAdjacent", "mergeadjacent", once, |_c: &BuildCtx<'_>| Box::new(
+        ActionMergeAdjacent::default()
+    ) as Box<_>);
+    leaf!("ActionMergeCopy", "mergecopy", once, |_c: &BuildCtx<'_>| Box::new(ActionMergeCopy) as Box<_>);
+    leaf!("ActionMergeMultiEntry", "mergemultientry", once, |_c: &BuildCtx<'_>| Box::new(ActionMergeMultiEntry)
+        as Box<_>);
+    leaf!("ActionMergeType", "mergetype", once, |_c: &BuildCtx<'_>| Box::new(ActionMergeType) as Box<_>);
+    leaf!("ActionHideShadow", "hideshadow", once, |_c: &BuildCtx<'_>| Box::new(ActionHideShadow) as Box<_>);
+    leaf!("ActionDominantCopy", "dominantcopy", once, |_c: &BuildCtx<'_>| Box::new(ActionDominantCopy) as Box<_>);
+    leaf!("ActionCopyMarker", "copymarker", once, |_c: &BuildCtx<'_>| Box::new(ActionCopyMarker) as Box<_>);
+    leaf!("ActionMapGlobals", "mapglobals", once, |_c: &BuildCtx<'_>| Box::new(ActionMapGlobals) as Box<_>);
+    leaf!("ActionInferTypes", "infertypes", 0, |_c: &BuildCtx<'_>| Box::new(ActionInferTypes::default()) as Box<_>);
+    leaf!("ActionSetCasts", "setcasts", once, |_c: &BuildCtx<'_>| Box::new(ActionSetCasts::default()) as Box<_>);
+    leaf!("ActionMarkExplicit", "markexplicit", once, |_c: &BuildCtx<'_>| Box::new(ActionMarkExplicit) as Box<_>);
+    leaf!("ActionMarkImplied", "markimplied", once, |_c: &BuildCtx<'_>| Box::new(ActionMarkImplied) as Box<_>);
+    leaf!("ActionNameVars", "namevars", once, |_c: &BuildCtx<'_>| Box::new(ActionNameVars) as Box<_>);
+    leaf!("ActionBlockStructure", "blockstructure", 0, |_c: &BuildCtx<'_>| Box::new(ActionBlockStructure) as Box<_>);
+    leaf!("ActionFinalStructure", "finalstructure", 0, |_c: &BuildCtx<'_>| Box::new(ActionFinalStructure) as Box<_>);
+    leaf!("ActionReturnSplit", "returnsplit", 0, |_c: &BuildCtx<'_>| Box::new(ActionReturnSplit) as Box<_>);
+    leaf!("ActionNodeJoin", "nodejoin", 0, |_c: &BuildCtx<'_>| Box::new(ActionNodeJoin) as Box<_>);
+    leaf!("ActionPreferComplement", "prefercomplement", 0, |c: &BuildCtx<'_>| Box::new(ActionPreferComplement::new(
+        c.flag.unwrap_or(false)
+    )) as Box<_>);
+    leaf!("ActionStructureTransform", "structuretransform", 0, |c: &BuildCtx<'_>| Box::new(
+        ActionStructureTransform::new(c.flag.unwrap_or(false))
+    ) as Box<_>);
     Ok(())
 }

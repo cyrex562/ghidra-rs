@@ -160,6 +160,10 @@ impl TypeOpContext for FuncOpContext<'_, '_, '_> {
         self.read_facing(vn, op)
     }
 
+    fn spacebase_sub_type(&mut self, sb: TypeId, off: i64) -> CoreResult<(TypeId, i64)> {
+        crate::decompiler::core::rules::batch_c::support::spacebase_sub_type(self.fd, &mut *self.env, sb, off)
+    }
+
     fn high_type(&mut self, vn: VarnodeId) -> CoreResult<TypeId> {
         let h = self.fd.require_high(vn)?;
         self.fd.high_type_of(&self.env.view(), h)

@@ -116,7 +116,7 @@ fn spacebase_address(env: &FuncEnvMut<'_, '_>, sb: TypeId, off: i64) -> CoreResu
 ///
 /// # Errors
 /// `sb` is not a spacebase data-type, or an address or data-type cannot be built.
-pub(super) fn spacebase_sub_type(
+pub(crate) fn spacebase_sub_type(
     d: &Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
     sb: TypeId,
@@ -238,7 +238,7 @@ pub(super) fn sub_type(
 ///
 /// # Errors
 /// A data-type or address cannot be built.
-pub(super) fn ptrsub_matching(
+pub(crate) fn ptrsub_matching(
     d: &Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
     ty: TypeId,

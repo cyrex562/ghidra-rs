@@ -51,6 +51,7 @@ mod ops;
 mod print;
 mod proto_glue;
 mod spacebase;
+mod structure_edits;
 mod symbols;
 mod type_context;
 mod union_map;
@@ -83,6 +84,7 @@ pub use analysis::AncestorRealistic;
 pub use call_params::{NewInputs, TRIM_RECURSE_MAX};
 pub use clone_ops::CloneBlockOps;
 pub use jumptables::JumpRecovery;
+pub use structure_edits::FuncEdits;
 pub use type_context::FuncOpContext;
 
 /// What a [`Funcdata`] method reads of the architecture, symbol table and data-types.

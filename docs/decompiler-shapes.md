@@ -3155,3 +3155,75 @@ passes/reset, ConditionalConst equal/not-equal/boolean/push-through/second-reade
 different-condition/non-movable op/`MULTIEQUAL` routing).
 Sweeps (`actions::tests`, 150 x86-64 data-test functions): both roots complete 150/150 with graph integrity and "no free read of
 a heritaged space"; the skipped lists no longer contain the actions and rules of this section.
+## D18d: type inference, merging, marking, naming, casts and structuring actions (`core/actions/`, `core/blockaction/conditional_join.rs`, `core/funcdata/structure_edits.rs`)
+
+C++ sources: `coreaction.cc/.hh` (`ActionInferTypes`, `ActionSetCasts`, `ActionMarkExplicit`, `ActionMarkImplied`, `ActionNameVars`, the
+`Merge`-forwarding actions, `ActionHideShadow`, `ActionDynamicSymbols`, `ActionMapGlobals`) and `blockaction.cc` (`ActionBlockStructure`,
+`ActionFinalStructure`, `ActionPreferComplement`, `ActionStructureTransform`, `ActionReturnSplit`, `ActionNodeJoin` and `ConditionalJoin`).
+New files in `core/actions/`: `merge_actions.rs` (the one-line forwarders: `ActionAssignHigh`, `MarkIndirectOnly`, `MergeRequired`,
+`MergeAdjacent`, `MergeCopy`, `MergeMultiEntry`, `MergeType`, `HideShadow`, `DominantCopy`, `CopyMarker`, `DynamicSymbols`, `MapGlobals`),
+`infer_types.rs`, `casts.rs`, `mark.rs`, `name_vars.rs`, `blocks.rs`, `options.rs`. `ConditionalJoin` is `blockaction/conditional_join.rs`.
+Registration is `register_structure_actions` (called by `register_core_actions`); every action is registered under its C++ class name.
+
+### The op-code table is kept by the action: `TypeOpCache`
+`TypeOp::propagateType`, `getOutputToken`, `getInputCast`... need the `TypeOpTable` (`Architecture::inst`). The Rust `Architecture` cannot own it
+yet (D6b: no `TypeFactory`), so an action that needs it holds a `TypeOpCache`, which builds the table from `env.arch.build_type_ops(env.types)`
+on first use. The table depends only on the architecture, and a root action is derived per run, so it is never stale.
+
+### Architecture options are the C++ defaults in `actions/options.rs`
+`max_implied_ref` (2), `max_term_duplication` (2), `analyze_for_loops` (true). The option database is not ported; this is how
+`ActionRestructureVarnode` already treated `alias_block_level`. `CastStrategy` is always the C one (`print->getCastStrategy()` needs
+`PrintLanguage`), recorded in the module docs of `casts.rs`.
+
+### `ActionInferTypes`
+`localcount` is the leaf's state, reset by `reset`. `PropagationState` keeps a snapshot of the descendant list (nothing edits the graph
+while a type is pushed, only `tempType` and the mark) and steps exactly as the C++ iterator does; a def op that has no input at the slot is
+skipped, where C++ would read past the end. `propagateTypeEdge` asks `resolveInFlow` through `FuncOpContext` (`UnionContext`) and
+`TypeOpTable::of(..).propagate_type`. `Varnode::getLocalType` (D5 left it for the action's owner) is `ActionInferTypes::local_type`.
+`writeBack` uses `HighBank::set_varnode_type`, which is `Varnode::updateType` plus the high variable's type-dirty note.
+The `TYPEPROP_DEBUG` code is not compiled in C++ and is not ported.
+
+### `ActionSetCasts`
+`castInput`/`castOutput`/`resolveUnion`/`tryResolution*`/`insertPtrsubZero`/`checkPointerIssues` are methods of a private `Caster` that holds
+the op-code table and the cast strategy; every union-cache call goes through `Funcdata::op_context` (the `UnionContext`). C++ walks the live
+op list of each block while casts are inserted before and after the current op; here the block's ops are snapshotted, which sees the same ops:
+a `CAST` inserted after the current op is skipped by the C++ loop anyway (`opc == CPUI_CAST`) and one inserted before is behind the iterator.
+
+### `ActionMarkExplicit` / `ActionMarkImplied`
+`Merge::markImplied` is `Funcdata::mark_implied`, `Merge::inflateTest` is `Funcdata::inflate_test`, and `Varnode::getCover()->contain(op, 2)` is the
+new `Funcdata::cover_contains` (rebuilds a dirty cover first). The depth-first stack of `ActionMarkImplied` is `(varnode, descend position)`.
+`ActionMarkExplicit`'s `OpStackElement` is a small struct; `multipleInteraction` and `processMultiplier` use the varnode mark as C++ does.
+
+### `ActionNameVars`
+Symbol and name routines are `Database` methods (`rename_symbol`, `make_name_unique`, `build_default_name`, `assign_default_names`); the
+`NameEnv` is `{ spaces, regs: arch.program(), types }`. The recommendation map is `HashMap<HighId, OpRecommend>`; the naming loop runs over the
+address-ordered varnode list so the result does not depend on hashing. `linkSymbols` walks the whole location index once, which visits the
+spaces in index order as C++'s per-space loop does (the constant space first, for the equates and the spacebase constants).
+
+### The structuring actions and `StructureEdits`
+`ActionBlockStructure` is `build_copy` + `CollapseStructure` (with `Funcdata::switch_jumps()` as the `findJumpTable` stand-in, D24a).
+`ActionFinalStructure`, `ActionPreferComplement` and `ActionStructureTransform` reach `Funcdata` edits (`opFlipInPlaceExecute`,
+`opNormalizeFlip`, `moveRespectingCover`) through the block code's `StructureEdits` trait. The implementer is `funcdata::FuncEdits`, made by
+`Funcdata::with_structure_edits`: it moves the function's `FuncGraph` out (a fresh empty graph stands in), runs the closure on the lent graph, and moves it
+back; inside an edit the lent graph is swapped into the function for the duration of that one `Funcdata` call. Errors cannot cross the trait
+(its methods return plain values), so the first one is kept and `with_structure_edits` returns it. `opFlipInPlaceTest` is the free function
+`flip_in_place_test_ir(&IrGraph, ..)`, which the method of the same name now calls, because the trait hands it only a shared graph.
+`ActionReturnSplit` marks the structured blocks with the block mark and `Funcdata::node_split`s the recorded edges in order. `ConditionalJoin` keeps
+`mergeneed` as a `BTreeMap` keyed by `(createIndex(side1), createIndex(side2))`, the order of `MergePair::operator<`; the ops of the exit blocks are snapshotted
+(C++ advances its iterator before the inserts).
+`ActionNodeJoin` re-reads the block count each iteration, as C++ does, since a join adds a block.
+
+### A pointer into a spacebase, found through the symbol table
+Running type inference after the rules of batch c made `TypePointer::downChain` of a pointer to a `TypeSpacebase` reachable (every `PTRSUB`/`INT_ADD`
+of the stack pointer): `TypeSpacebase::getSubType` is a symbol-table query, which `TypeFactory::get_sub_type` cannot make (D3b). `TypeOpContext` gained
+`spacebase_sub_type` (the default is the old error, a context without a symbol table cannot answer; `FuncOpContext` answers through
+`rules::batch_c::support::spacebase_sub_type`) and the provided method `down_chain`, which resolves the component first and hands it to the new
+`TypeFactory::down_chain_with(.., spacebase_sub)`. The three callers (`TypeOpIntAdd::propagateAddIn2Out`, `TypeOpPtrsub::getOutputToken`, the union
+scoring) call `cx.down_chain`. The component is looked up for the offset as given: a spacebase has size 0, so `downChain` treats it as an unbounded
+array and neither wraps nor rejects the offset before asking for the component. `ActionSetCasts` asks `isPtrsubMatching` through `support::ptrsub_matching`, which also answers a spacebase.
+
+### Not ported (needs a missing piece)
+`ActionPrintC`-style printing is not an action. Left to D18b/D18c/D24b by the task split: `ActionActiveParam`, `ActionActiveReturn`,
+`ActionReturnRecovery`, `ActionParamDouble`, `ActionPrototypeTypes`, `ActionUnjustifiedParams`, `ActionLikelyTrash`, `ActionInputPrototype`,
+`ActionPrototypeWarnings`, `ActionDeindirect`, `ActionRestrictLocal`, `ActionSegmentize`, `ActionConditionalConst`, `ActionConditionalExe`,
+`ActionLaneDivide`, `ActionConstantPtr`, `ActionDynamicMapping`, `ActionSwitchNorm`.

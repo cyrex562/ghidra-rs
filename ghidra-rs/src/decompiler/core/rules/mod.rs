@@ -4,7 +4,7 @@
 
 pub mod batch_a;
 mod batch_b;
-mod batch_c;
+pub(crate) mod batch_c;
 mod batch_d;
 mod batch_e;
 mod batch_f;
