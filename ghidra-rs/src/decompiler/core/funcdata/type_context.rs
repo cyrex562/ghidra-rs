@@ -51,7 +51,7 @@ impl FuncOpContext<'_, '_, '_> {
     }
 
     /// The `CALLOTHER` facts a user-op description reads, and its user-op id.
-    fn userop_site(&self, op: OpId) -> Option<(u32, UserOpSite)> {
+    pub(crate) fn userop_site(&self, op: OpId) -> Option<(u32, UserOpSite)> {
         let (vbank, obank) = (&self.fd.graph.ir.vbank, &self.fd.graph.ir.obank);
         let o = &obank[op];
         if o.code() != crate::decompiler::opcodes::op_code::OpCode::CpuiCallother {
