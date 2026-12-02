@@ -38,6 +38,26 @@ pub enum IntPromotionCode {
     EitherExtension = 3,
 }
 
+impl IntPromotionCode {
+    /// The C++ integer value, for combining codes with `|` and `&` as the casting logic does.
+    pub const fn bits(self) -> i32 {
+        self as i32
+    }
+
+    /// The code with the C++ integer value `bits` (the inverse of [`IntPromotionCode::bits`]).
+    /// Every combination the C++ code can form is one of the five codes; anything else is read as
+    /// [`IntPromotionCode::UnknownPromotion`].
+    pub const fn from_bits(bits: i32) -> IntPromotionCode {
+        match bits {
+            -1 => IntPromotionCode::NoPromotion,
+            1 => IntPromotionCode::UnsignedExtension,
+            2 => IntPromotionCode::SignedExtension,
+            3 => IntPromotionCode::EitherExtension,
+            _ => IntPromotionCode::UnknownPromotion,
+        }
+    }
+}
+
 /// Which language's casting rules a [`CastStrategy`] applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastLanguage {

@@ -1090,3 +1090,98 @@ accessors; the bank writes them. A group's `set<VariablePiece*, PieceCompareByOf
 `printInfo` (need the data-type reference encoder and `Varnode::printInfo`), `Funcdata::assignHigh` and the
 flag updates of `Varnode::setSymbolEntry` (D13), `Varnode::getHighType*`, the full `getDataType` description and
 function prototypes in `getMappedSymbols` (D8-D10 consumers), `ScopeLocal` (D12).
+
+## D6b: op-code information, `TypeOp` (`core/typeop/`)
+
+C++ source: `typeop.hh` / `typeop.cc`, plus the IR-reading half of `cast.cc` that D3b left (it calls `TypeOp`).
+
+### `TypeOp` and its ~70 subclasses -> one `struct TypeOp` + `match` on the `OpCode` (like D2's `OpBehavior`)
+The set is closed and keyed by the op-code: `registerInstructions` builds one object per op-code and
+nothing outside `typeop.cc` subclasses `TypeOp`. So `TypeOp { opcode, name, class, metaout, metain, flags,
+addlflags, behave, near/far pointer size }` and every virtual (`getOutputLocal`, `getInputLocal`,
+`getOutputToken`, `getInputCast`, `propagateType`, `getOperatorName`, `printRaw`) is a method that matches the
+op-code and falls through to the base-class body (`TypeOp::getOutputLocal` etc.) exactly where C++ falls
+through to it. The three intermediate classes `TypeOpBinary`/`TypeOpUnary`/`TypeOpFunc` differ only in
+`printRaw` and share the `getBase(size, metain/metaout)` `getOutputLocal`/`getInputLocal`: they are the field
+`class: TypeOpClass::{Plain, Binary, Unary, Func}`. `setMetatypeIn/Out` (virtual, a no-op on the plain
+classes) is a method that does nothing for `Plain`; `setSymbol` renames. `TypeOp::flags` (`opflags`) is
+written out per op-code from the constructors and a test checks it equals `ir::opcode_flags` (D6a copied the
+same constructors). `behave` is an owned `Option<OpBehavior>` (cheap clone), as D2's `PcodeOpRaw`; the
+`evaluate*`/`recoverInput*` wrappers return D2's `EvalResult`. `inheritsSign`, `isShiftOp`, ... read
+`addlflags` (module `typeop_flags`).
+
+### The table: `TypeOpTable` (`registerInstructions`, `selectJavaOperators`)
+`Vec<Option<TypeOp>>` indexed by `OpCode::ordinal()`, `None` for `CpuiUnused1` and the blank op-code (the C++
+vector holds null there). `register_instructions(&TypeFactory, Option<Arc<FloatFormatSet>>)` replaces
+`(vector, TypeFactory*, Translate*)`: the factory is read for `getSizeOfPointer/AltPointer` (PIECE, SUBPIECE),
+the float formats stand in for `Translate` as in D2. `select_java_operators` mutates the table. The
+`Architecture` cannot own the table yet (it has no `TypeFactory`: `buildTypegrp` is not wired), so
+`Architecture::build_type_ops(&TypeFactory)` is what `buildInstructions` calls for the `TypeOp` half; the
+factory is lent, not stored. `PcodeOp::outputTypeLocal/inputTypeLocal` (D6a left them for D6b) are
+`TypeOpTable::output_type_local/input_type_local`: the op stores only its `OpCode`.
+
+### What a `TypeOp` method reads: `trait TypeOpContext` (generic, never `dyn`)
+Every C++ method takes a `PcodeOp *` and reaches the whole function through it (`op->getIn(i)`,
+`getParent()->getFuncdata()`, `vn->getHighTypeReadFacing`, `tlst`, `tlst->getArch()`). The Rust ops and
+varnodes are ids into two arenas, the type factory is separate, and `Funcdata` (D13) is not ported.
+`TypeOpContext` is the set of things those paths reach: the two banks, the `TypeFactory` (mutable: pointers
+and bases are interned), the spaces and register names, the default data space, and a handful of *queries*
+that D13 (and the userop, constant-pool and prototype ports) will answer. `Funcdata` implements it; the tests
+implement it over an `IrGraph`. One real implementer, so a generic parameter (D5's `OpView` precedent). The
+queries are:
+* `type_read_facing`, `high_type`, `high_type_read_facing`, `high_type_def_facing`: `Varnode::getTypeReadFacing`,
+  `getHigh()->getType()`, `getHighTypeReadFacing`, `getHighTypeDefFacing`. For a type that does not
+  `needsResolution` these are the varnode's (or its high variable's) type; the union branch reads the
+  function's union-resolution cache (D13), so the trait is where it lives.
+* `union_find_truncation`, `union_resolve_truncation`: `TypeUnion::findTruncation/resolveTruncation` (cached
+  resolution / scoring through `Funcdata::getUnionField`). `TypeOp` itself handles the structure case
+  (`TypeFactory::find_truncation`), the partial-union indirection (`container->findTruncation(off + offset)`),
+  and every other kind (null).
+* `call_param`, `call_output_type`, `return_output_type`: the prototype data `TypeOpCall/Callind::getInputLocal/
+  getOutputLocal` and `TypeOpReturn::getInputLocal` read from `FuncCallSpecs`/`FuncProto` (D10/D13): the
+  parameter's `{type, typelocked, isThisPointer}`, the call's output type if locked, the function's output
+  type. The C++ decisions on top of them (void test, size test, `this` pointer is a structure pointer, the
+  fallback to the size-based base type) are ported.
+* `userop_input_local`, `userop_output_local`, `userop_operator_name`: `UserPcodeOp` (D15) for CALLOTHER.
+* `cpool_record`: `ConstantPool::getRecord` (`{isInstanceOf, type, token}`) for CPOOLREF.
+* `parent_out_headers`: the `printShortHeader` text of the op's block's successors, for BRANCH/CBRANCH
+  `printRaw`.
+Nothing is stubbed: the C++ logic is complete and the data comes from the trait. A context that has no
+prototype answers `None`, which is the C++ "no FuncCallSpecs" branch.
+
+### `CastStrategy`'s IR-reading half (`cast.cc`) -> `impl CastStrategy` in `typeop/cast_ops.rs`
+`intPromotionType`, `localExtensionType`, `checkIntPromotionForCompare/Extension`, `isExtensionCastImplied`,
+`arithmeticOutputStandard`, `markExplicitUnsigned`, `markExplicitLongSize` need a `TypeOp` (`inheritsSign`,
+`isShiftOp`) and the op IR. They take a `TypeOpContext` (and, for the two `markExplicit*`, the
+`TypeOpTable`). They are the same for `CastStrategyC` and `CastStrategyJava` (the subclass overrides only
+`castStandard` and `isZextCast`). `IntPromotionCode` values are combined with `|`/`&` in C++; the methods
+return the enum and the callers use its `bits()`.
+
+### `Varnode::printRaw` (D5 left it) -> `Varnode::print_raw(mgr, regs, w)`
+Needs the register lookup (`Translate::getRegisterName/getRegister/getDefaultSize`): `&dyn RegisterLookup` and
+the `AddrSpaceManager`. `print_raw_no_markup` returns the expected size like C++.
+
+### Static helpers
+`floatSignManipulation`, `propagateToPointer`, `propagateFromPointer`, `propagateAcrossCompare`,
+`propagateAddIn2Out`, `propagateAddPointer`, `absorbZext`, `preferredZextSize`,
+`computeByteOffsetForComposite` are associated functions of `TypeOp`. `TypePartialStruct::getComponentForPtr`
+(D3b did not port it) is a private helper next to `propagateToPointer`.
+
+### Left out, nothing stubbed
+* `push(PrintLanguage*, ...)` for every op-code: belongs to the C-output port (`printc`).
+* `FuncCallSpecs::getFspecFromConst` and `Funcdata::getCallSpecs` themselves, `FuncProto`, `UserPcodeOp`,
+  `ConstantPool`, `FlowBlock::printShortHeader`, the union scoring (`ScoreUnionFields`): not ported (D10, D13,
+  D15); the context queries above are their seams.
+* `TypeOpCpoolref`'s `cpool` pointer (`t->getArch()->cpool`) is the context's `cpool_record`.
+
+### Deviations / quirks kept
+* Slots are `usize` (an input slot, never negative) except in `propagateType`, whose `inslot`/`outslot` are
+  `i32` with `-1` for the output, as in C++.
+* A cleared input slot or missing output (a null pointer dereference in C++) is an error, not UB.
+* Quirks kept: `TypeOpFloatInt2Float::getInputCast` tests `vn->getSize() <= sizeof(uintb)`;
+  `TypeOpCbranch::getInputLocal` uses the space of the *branch target varnode*, `TypeOpCallind::
+  getInputLocal(0)` the space of the *op's address*; `TypeOpCall::getInputLocal` compares
+  `ct->getSize() <= op->getIn(slot)->getSize()` while `TypeOpCallind` does not; `TypeOpIntOr::propagateType`
+  propagates only enumerations while XOR/AND also propagate floats on sign manipulations;
+  `TypeOpCallother::getInputLocal` assumes the user-op exists (here: absent -> the default type);
+  `TypeOpCallind::printRaw` prints no space after the name (`callind` + the target).

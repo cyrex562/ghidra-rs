@@ -335,6 +335,24 @@ fn toy_load_image_reads_through_the_program() {
     assert!(arch.float_formats().get(8).is_some());
 }
 
+#[test]
+fn the_architecture_builds_the_op_code_information() {
+    use crate::decompiler::core::types::{TypeEnvironment, TypeFactory};
+    let program = toy(0);
+    let arch = Architecture::from_program(&program).unwrap();
+    let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).unwrap());
+    types.setup_sizes();
+    let table = arch.build_type_ops(&types);
+    assert_eq!(table.get(OpCode::CpuiIntAdd).unwrap().name(), "+");
+    assert!(table.get(OpCode::CpuiUnused1).is_none());
+    // the behaviors of the table are the ones the architecture holds: floats use its formats
+    let (two, three) = (2.0f32.to_bits() as u64, 3.0f32.to_bits() as u64);
+    let sum = table.get(OpCode::CpuiFloatAdd).unwrap().evaluate_binary(4, 4, two, three).unwrap();
+    assert_eq!(f32::from_bits(sum as u32), 5.0);
+    let arch_sum = arch.behavior(OpCode::CpuiFloatAdd).unwrap().evaluate_binary(4, 4, two, three).unwrap();
+    assert_eq!(sum, arch_sum);
+}
+
 // ------------------------------------------------------------------------------------------
 // ProgramDB, x86-64
 // ------------------------------------------------------------------------------------------
