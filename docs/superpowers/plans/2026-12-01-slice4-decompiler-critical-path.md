@@ -47,3 +47,13 @@ override, dynamic hash), D13–D21, D24, D25.
   statuses + "Relocation" bookmarks as Java); `PackedDecode` join space → `VARIABLE_SPACE`,
   ARM_v45 cspec join `<pentry>` decodes. Not ported: other machines' ELF handlers, ET_REL,
   some per-machine reloc types (recorded UNSUPPORTED), spacebase special space.
+- D6b merged: `TypeOp` table (one struct + match on `OpCode`), type tokens/casts/propagation for
+  every opcode, IR half of cast.cc; `TypeOpContext` generic bound for what Funcdata will answer.
+  Left out: `push` (C output).
+- D12 merged (9f0477c6): `ScopeBacking::Local`, RangeHint/MapState/AliasChecker, Override,
+  DynamicHash (C++ `uniqueHash(PcodeOp*)` clears `oplist` before scanning → always 0; kept for
+  parity with the C++ decompiler, Java differs). Left for D13: annotateRawStackPtr, apply
+  name/type recommendations, protooverride (FuncProto now exists), applyForceGoto & co.
+- D10 merged (04640f08): ProtoParameter (view enums), ProtoStore enum, FuncProto, FuncCallSpecs
+  (`CallSpecId`), fspec-space print/encode, testfuncproto.cc ported. Left for D13/D14: the
+  Funcdata-dependent FuncCallSpecs methods (buildParam, deindirect, lateRestriction, …).
