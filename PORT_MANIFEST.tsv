@@ -2130,7 +2130,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/SetVariableC
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/SetVariableDataTypeCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/SetVariableNameCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/function/UpdateFunctionCommand.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd function 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/AddLabelCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/AddLabelCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/AddUniqueLabelCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/CreateNamespacesCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/DeleteLabelCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
@@ -6471,7 +6471,7 @@ orig_src/Ghidra/Features/Decompiler/ghidra_scripts/classrecovery/Vtt.java	TODO	o
 orig_src/Ghidra/Features/Decompiler/src/main/java/decompiler/DecompilerInitializer.java	TODO	orig_src Ghidra Features Decompiler src main java decompiler 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/cmd/function/DecompilerParallelConventionAnalysisCmd.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/cmd/function/DecompilerParameterIdCmd.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app cmd function 
-orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/cmd/function/DecompilerSwitchAnalysisCmd.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app cmd function 
+orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/cmd/function/DecompilerSwitchAnalysisCmd.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app cmd function 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/CTokenHighlightMatcher.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangBitFieldToken.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangBreak.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
@@ -6574,8 +6574,8 @@ orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/util/Fil
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/analysis/ConventionAnalysisDecompileConfigurer.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/analysis/DecompilerCallConventionAnalyzer.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/analysis/DecompilerFunctionAnalyzer.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app plugin core analysis 
-orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/analysis/DecompilerSwitchAnalyzer.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app plugin core analysis 
-orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/analysis/SwitchAnalysisDecompileConfigurer.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/analysis/DecompilerSwitchAnalyzer.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/analysis/SwitchAnalysisDecompileConfigurer.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/comments/DecompilerCommentsActionFactory.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app plugin core comments 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/decompile/DecompilePlugin.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app plugin core decompile 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/plugin/core/decompile/DecompilerActionContext.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app plugin core decompile 

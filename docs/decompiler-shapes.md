@@ -3416,3 +3416,46 @@ structures/arrays/pointers, NaN `All`, max instructions, max jump-table entries,
 applied to the current root (`add_to_group`/`remove_from_group`, re-derived by `run_root`). Not fields: infer-const-ptr,
 for-loops, alias blocking, bitfield access, null printing, in-place ops, namespace strategy, `protoEvalModel`, NaN `Compare`
 (no core switch), and every display option (the printer and UI model own them).
+
+## A1: `DecompilerSwitchAnalyzer` / `DecompilerSwitchAnalysisCmd` (`app/plugin/core/analysis/`, `app/cmd/function/`)
+
+Both are concrete Java classes nothing extends: `struct DecompilerSwitchAnalyzer` (an `AbstractAnalyzer`, registered in
+`default_analyzers()` at `CODE_ANALYSIS`, default on, one-time capable, `canAnalyze` = the language has p-code),
+`struct DecompilerSwitchAnalysisCmd` (a `BackgroundCommand`), `struct SwitchAnalysisDecompileConfigurer` (a unit struct whose
+`configure` takes E1's real `DecompInterface`; the `DecompileConfigurer` trait is declared over a placeholder seam and is not
+implemented). `AddLabelCmd`, which the command needs, is ported too (`app/cmd/label/add_label_cmd.rs`).
+
+### A function is its entry
+Java's analyzer holds `HashSet<Function>` of database functions and `UndefinedFunction`s. Here a defined function is its
+`FunctionRecord` (entry and body read once) and an undefined one the entry `findFunctionUsingSimpleBlockModel` found, kept in
+two `BTreeMap<Address, Candidate>` (address order replaces `HashSet` order, which the parallel decompiler made arbitrary
+anyway). The command takes the decompile's `function_entry()` and `is_undefined_function()`; Java's
+`containingFunction.equals(f)` is "defined and the same entry", so an undefined function whose address a defined function now
+contains is skipped, as in Java (an `UndefinedFunction` never equals a database function).
+
+### Sequential decompiles; `restartRemainingLater` is a `DeferredAnalysis`
+One `DecompInterface` (configured, then `open_program`) decompiles the defined functions and then the undefined ones, each
+result applied before the next decompile (`ParallelDecompiler`/`DecompilerCallback` are not used). `scheduleOneTimeAnalysis`
+is `ProgramDB::request_analysis(DeferredAnalysis { name: "<analyzer> - One Time", priority: the analyzer's, set: the bodies,
+run })` as the function-start analyzers do (analyzers are not handed the manager); `run` builds a new analyzer with the same
+timeout and calls the database-level `added_to`. Thunks are dropped from the function set (Java's `continue`), so the set
+a restart covers is the bodies of the other functions found.
+
+### Left out, and why
+* `isCallFixup` (a computed jump is also a location when the instruction calls a function with a call fixup): the function
+  store has no call-fixup attribute, so no function has one (`CallFixupAnalyzer` documents the same).
+* `markDataAsConstant`: defined data in the listing carries no settings, so the mutability setting cannot be written.
+* `getPcode(true)` is read without the instruction's overrides: an override changes flow ops, never a `CALLOTHER` or the
+  `BRANCHIND` after it.
+* `SwitchAnalysisDecompileConfigurer`: `toggleCCode`, `toggleSyntaxTree` (no C printer, no syntax tree), and
+  `grabFromProgram` (the program's decompiler options): defaults are used, with dead-code elimination off.
+
+### Details that differ from a straight port
+* `getUnsignedDataType(size, dtm)`: the program has no `DataTypeManager`, so the unsigned C type (`uint`, `ushort`, `ulong`,
+  `ulonglong`) is chosen from the compiler spec's data organization in Java's order (int, short, long, long long), then the
+  fixed-size type.
+* `labelLoadTable` creates entries with `createDataClearingConflicts` (`CreateDataCmd(addr, true, type)`) and, when the entries
+  are not pointers, adds `DATA` references `entry -> switchCases[i]`; an entry beyond the cases is Java's
+  `ArrayIndexOutOfBoundsException`, which ends the command with a status message.
+* `Address.toString()` in `switchD_<addr>`/`switchdataD_<addr>` is `Address::format(show_space_name, 8)` (the space name only
+  for a non-RAM space), not the Rust `Display` form (`ram:0x1000`).

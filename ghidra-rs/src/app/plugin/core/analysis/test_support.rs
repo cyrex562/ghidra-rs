@@ -165,3 +165,56 @@ impl crate::util::task::TaskMonitor for CancelledMonitor {
 pub(crate) const ZR_CIE: [u8; 24] = [
     0x14, 0, 0, 0, 0, 0, 0, 0, 1, b'z', b'R', 0, 1, 0x78, 0x10, 1, 0x1b, 0x0c, 0x07, 0x08, 0x90, 0x01, 0, 0,
 ];
+
+/// The jump table of [`switch_program`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SwitchTable {
+    /// `jmp [rdi*8+0x2000]` through four 8-byte pointers.
+    Pointers,
+    /// `mov eax,[rdi*4+0x2000]; jmp rax` through four 4-byte pointers.
+    Dwords,
+}
+
+/// A function at 0x1000 that switches over `edi` (0..=3, else the default at 0x1040) through a
+/// table at 0x2000 to the cases 0x1010, 0x1018, 0x1020 and 0x1028, each `mov eax,n; ret`. The
+/// code is disassembled from 0x1000, so the cases are not: nothing references them but the table.
+/// The computed jump is at 0x1007 ([`SwitchTable::Pointers`]) or 0x100e ([`SwitchTable::Dwords`]).
+pub(crate) fn switch_program(test: &str, table: SwitchTable) -> Option<ProgramDB> {
+    let mut code = vec![0xccu8; 0x100];
+    let mut put = |offset: usize, bytes: &[u8]| code[offset..offset + bytes.len()].copy_from_slice(bytes);
+    put(0x00, &[0x83, 0xff, 0x03]); // cmp edi,3
+    put(0x03, &[0x77, 0x3b]); // ja 0x1040
+    put(0x05, &[0x89, 0xff]); // mov edi,edi
+    match table {
+        SwitchTable::Pointers => put(0x07, &[0xff, 0x24, 0xfd, 0x00, 0x20, 0x00, 0x00]), // jmp [rdi*8+0x2000]
+        SwitchTable::Dwords => {
+            put(0x07, &[0x8b, 0x04, 0xbd, 0x00, 0x20, 0x00, 0x00]); // mov eax,[rdi*4+0x2000]
+            put(0x0e, &[0xff, 0xe0]); // jmp rax
+        }
+    }
+    for (case, value) in [0x10usize, 0x18, 0x20, 0x28].into_iter().zip([10u8, 20, 30, 40]) {
+        put(case, &[0xb8, value, 0, 0, 0, 0xc3]); // mov eax,value; ret
+    }
+    put(0x40, &[0xb8, 0xff, 0xff, 0xff, 0xff, 0xc3]); // mov eax,-1; ret (the default)
+
+    let entries = [0x1010u64, 0x1018, 0x1020, 0x1028];
+    let data: Vec<u8> = match table {
+        SwitchTable::Pointers => entries.iter().flat_map(|e| e.to_le_bytes()).collect(),
+        SwitchTable::Dwords => entries.iter().flat_map(|e| (*e as u32).to_le_bytes()).collect(),
+    };
+    let program = x86_program(
+        test,
+        &[
+            Block { name: ".text", start: 0x1000, bytes: &code, execute: true },
+            Block { name: ".rodata", start: 0x2000, bytes: &data, execute: false },
+        ],
+    )?;
+    disassemble(&program, 0x1000);
+    Some(program)
+}
+
+/// Creates the function at `offset` (body found by following flow), as `CreateFunctionCmd` does.
+pub(crate) fn create_function(program: &ProgramDB, offset: i64) {
+    let mut cmd = crate::app::cmd::function::create_function_cmd::CreateFunctionCmd::for_entry(at(program, offset));
+    assert!(cmd.apply(program, &DummyMonitor));
+}

@@ -1,6 +1,7 @@
 pub mod aarch64_plt_thunk_analyzer;
 pub mod apply_data_archive_analyzer;
 pub mod data_operand_reference_analyzer;
+pub mod decompiler_switch_analyzer;
 pub mod dwarf_analyzer;
 pub mod analysis_options_updater;
 pub mod analysis_scheduler;
@@ -25,6 +26,7 @@ pub mod non_returning_function_names;
 pub mod operand_reference_analyzer;
 pub mod reference_address_pair;
 pub mod scalar_operand_analyzer;
+pub mod switch_analysis_decompile_configurer;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod rust;
