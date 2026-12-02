@@ -58,6 +58,7 @@ use std::fmt;
 use std::sync::{Arc, OnceLock, RwLock, Weak};
 
 use crate::app::plugin::processors::sleigh::sleigh_exception::SleighException;
+use crate::program::model::lang::sleigh::template::ConstructTpl;
 use crate::app::plugin::processors::sleigh::unique_layout::UniqueLayout;
 use crate::program::model::lang::constant_pool::ConstantPool;
 use crate::program::model::lang::inject_context::InjectContext;
@@ -350,6 +351,29 @@ impl PcodeInjectLibrary {
         }
     }
 
+    /// Looks up a registered payload by type and name, as the shared [`InjectPayloadSleigh`]
+    /// the library stores (which, unlike [`get_payload`](Self::get_payload)'s `dyn InjectPayload`,
+    /// gives access to the compiled template).
+    ///
+    /// Not part of the Java API, where `getPayload` already returns the object with all its
+    /// subclass state.
+    pub fn get_sleigh_payload(&self, tp: i32, name: &str) -> Option<&Arc<dyn InjectPayloadSleigh>> {
+        match tp {
+            CALLFIXUP_TYPE => self.call_fixup_map.get(name),
+            CALLOTHERFIXUP_TYPE => self.call_other_fixup_map.get(name).and_then(|p| p.as_ref()),
+            CALLMECHANISM_TYPE => self.call_mech_fixup_map.get(name),
+            EXECUTABLEPCODE_TYPE => self.exe_pcode_map.get(name),
+            _ => None,
+        }
+    }
+
+    /// Every registered executable p-code payload (jump-assist scripts and segment ops), in
+    /// name order. Not part of the Java API (which keeps `exePcodeMap` private to the library's
+    /// own `encodeCompilerSpec`).
+    pub fn get_exe_pcode_payloads(&self) -> impl Iterator<Item = &Arc<dyn InjectPayloadSleigh>> {
+        self.exe_pcode_map.values()
+    }
+
     /// Convert the raw p-code source text of the given payload into a `ConstructTpl`. The payload
     /// should be unattached (not already installed in the library).
     ///
@@ -365,14 +389,26 @@ impl PcodeInjectLibrary {
     /// # Errors
     /// Returns an error if the p-code text does not compile (see [`PcodeParser::compile_pcode`]).
     pub fn parse_inject(&mut self, payload: &mut dyn InjectPayloadSleigh) -> Result<(), SleighException> {
-        let source_name = payload.get_source();
-        let source_name = if source_name.is_empty() { "unknown".to_string() } else { source_name };
-
         let pcode_text = match payload.release_parse_string() {
             None => return Ok(()), // Dynamic p-code generation, or already parsed.
             Some(text) => text,
         };
+        let (construct_tpl, next_temp) = self.compile_snippet(payload, &pcode_text)?;
+        self.unique_base = next_temp;
+        payload.set_template(construct_tpl);
+        Ok(())
+    }
 
+    /// Compile the p-code `text` of a payload to a template: the payload's parameters become the
+    /// operand symbols of a [`PcodeParser`] on this library's language. Returns the template and
+    /// the first free temporary offset after it.
+    fn compile_snippet(
+        &self,
+        payload: &dyn InjectPayloadSleigh,
+        text: &str,
+    ) -> Result<(ConstructTpl, u64), SleighException> {
+        let source_name = payload.get_source();
+        let source_name = if source_name.is_empty() { "unknown".to_string() } else { source_name };
         let language = self.language();
         let mut parser = PcodeParser::new(&language, self.unique_base)?;
         let loc = Location::new(source_name.clone(), 1);
@@ -381,12 +417,27 @@ impl PcodeInjectLibrary {
                 .add_operand(&loc, element.get_name(), element.get_index())
                 .map_err(|e| SleighException::with_message(format!("{}: {}", e.location, e.message())))?;
         }
-        let construct_tpl = parser.compile_pcode(&pcode_text, &source_name, 1)?;
+        let construct_tpl = parser.compile_pcode(text, &source_name, 1)?;
+        Ok((construct_tpl, parser.get_next_temp_offset()))
+    }
 
-        self.unique_base = parser.get_next_temp_offset();
-
-        payload.set_template(construct_tpl);
-        Ok(())
+    /// The compiled p-code template of a payload, compiling it now if the payload could not be
+    /// compiled when it was registered: a payload shared between the language and the libraries
+    /// of its compiler specs (the `.pspec` ones) is registered without being parsed, since it can
+    /// no longer be mutated, and keeps its source text. `None` for a dynamic payload.
+    ///
+    /// Not part of the Java API, where registration mutates the shared object.
+    ///
+    /// # Errors
+    /// Returns an error if the p-code text does not compile.
+    pub fn compiled_template(&self, payload: &dyn InjectPayloadSleigh) -> Result<Option<ConstructTpl>, SleighException> {
+        if let Some(template) = payload.pcode_template() {
+            return Ok(Some(template.clone()));
+        }
+        match payload.parse_string() {
+            None => Ok(None),
+            Some(text) => Ok(Some(self.compile_snippet(payload, text)?.0)),
+        }
     }
 
     /// Returns a list of names for all installed call-fixups.

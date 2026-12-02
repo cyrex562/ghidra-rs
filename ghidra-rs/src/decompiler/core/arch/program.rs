@@ -6,6 +6,7 @@ use crate::decompiler::core::address::{Address, RangeList};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
 use crate::decompiler::core::global_context::TrackedSet;
+use crate::decompiler::core::inject::{InjectContext, InjectKind};
 use crate::decompiler::core::load_image::DataUnavailError;
 use crate::decompiler::core::pcode_raw::PcodeOpRaw;
 use crate::decompiler::core::space::SpaceId;
@@ -73,6 +74,28 @@ pub trait DecompilerProgram: RegisterLookup + Sync {
 
     /// The `<compiler_spec>` document, in the packed encoding (`CompilerSpec.encode`).
     fn compiler_spec(&self) -> CoreResult<Vec<u8>>;
+
+    /// The processor specification: the `<processor_spec>` document holding the elements that
+    /// define user-defined ops (`<segmentop>`, `<jumpassist>`, `<volatile>`), in the packed
+    /// encoding. The default is no document, for a program with no such elements.
+    fn processor_spec(&self) -> CoreResult<Vec<u8>> {
+        Ok(Vec::new())
+    }
+
+    /// The p-code of an injection payload, resolved in `context` (`getPcodeInject`): `name` and
+    /// `kind` identify a payload the compiler or processor specification declared. The ops carry
+    /// the sequence numbers `(context.base_addr, index)`.
+    ///
+    /// The default is a program with no injections: every request fails ("Could not retrieve
+    /// injection").
+    ///
+    /// # Errors
+    /// The program has no such payload, the payload has no p-code, or the context does not fit
+    /// the payload's parameters.
+    fn inject_pcode(&self, name: &str, kind: InjectKind, context: &InjectContext) -> CoreResult<Vec<PcodeOpRaw>> {
+        let _ = context;
+        Err(CoreError::low(format!("Could not retrieve injection: {name} (type {})", kind.code())))
+    }
 
     /// The space holding the program's data (the `<data_space>` of the processor
     /// specification, or the default code space if the processor specification has none).
