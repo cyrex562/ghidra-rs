@@ -49,7 +49,7 @@ mod div_rules;
 mod float_rules;
 mod pointer_rules;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use bool_rules::*;
 pub use div_rules::*;
@@ -57,7 +57,7 @@ pub use float_rules::*;
 pub use pointer_rules::*;
 
 /// Is `opc` one of the floating-point op-codes (`TypeOp::isFloatingPointOp`)?
-pub(super) fn is_float_op(opc: OpCode) -> bool {
+pub(crate) fn is_float_op(opc: OpCode) -> bool {
     matches!(
         opc,
         OpCode::CpuiFloatEqual

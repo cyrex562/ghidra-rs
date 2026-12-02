@@ -276,6 +276,7 @@ impl Funcdata {
             fd.funcp.set_scope(new_map, start, env)?;
             fd.reset_local_window(env)?;
         }
+        fd.set_laned_registers(env.arch.laned_registers().to_vec());
         Ok(fd)
     }
 

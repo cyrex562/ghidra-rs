@@ -23,20 +23,20 @@ mod float;
 mod pointer;
 mod registry;
 
-pub(super) struct Fx<'a> {
-    pub(super) w: World<'a>,
-    pub(super) fd: Funcdata,
-    pub(super) bl: BlockId,
+pub(crate) struct Fx<'a> {
+    pub(crate) w: World<'a>,
+    pub(crate) fd: Funcdata,
+    pub(crate) bl: BlockId,
     reg: u64,
     pc: u64,
     next_block: u64,
 }
 
-pub(super) fn fx(toy: &Toy) -> Fx<'_> {
+pub(crate) fn fx(toy: &Toy) -> Fx<'_> {
     fx_with(World::new(toy))
 }
 
-pub(super) fn fx_with(mut w: World<'_>) -> Fx<'_> {
+pub(crate) fn fx_with(mut w: World<'_>) -> Fx<'_> {
     let glb = w.db.attach_scope(Scope::new_internal(0, ""), None).unwrap();
     let entry = a(w.arch.default_code_space(), 0x1000);
     let mut m: SlotMap<FuncId, ()> = SlotMap::with_key();
@@ -50,7 +50,7 @@ pub(super) fn fx_with(mut w: World<'_>) -> Fx<'_> {
 
 impl Fx<'_> {
     /// An input varnode of `size` bytes at a fresh register address.
-    pub(super) fn inp(&mut self, size: i32) -> VarnodeId {
+    pub(crate) fn inp(&mut self, size: i32) -> VarnodeId {
         let addr = a(REG, self.reg);
         self.reg += 0x10;
         let vn = self.fd.new_varnode(&mut self.w.env(), size, &addr, None).unwrap();
@@ -58,24 +58,24 @@ impl Fx<'_> {
     }
 
     /// A free varnode (neither written nor an input) of `size` bytes at a fresh register address.
-    pub(super) fn free(&mut self, size: i32) -> VarnodeId {
+    pub(crate) fn free(&mut self, size: i32) -> VarnodeId {
         let addr = a(REG, self.reg);
         self.reg += 0x10;
         self.fd.new_varnode(&mut self.w.env(), size, &addr, None).unwrap()
     }
 
-    pub(super) fn c(&mut self, size: i32, val: u64) -> VarnodeId {
+    pub(crate) fn c(&mut self, size: i32, val: u64) -> VarnodeId {
         self.fd.new_constant(&mut self.w.env(), size, val).unwrap()
     }
 
-    pub(super) fn next_addr(&mut self) -> Address {
+    pub(crate) fn next_addr(&mut self) -> Address {
         let at = a(self.w.arch.default_code_space(), self.pc);
         self.pc += 4;
         at
     }
 
     /// `out = opc(ins)`, appended to `bl`, with a temporary output of `out_size` bytes.
-    pub(super) fn op_in(&mut self, bl: BlockId, opc: OpCode, out_size: i32, ins: &[VarnodeId]) -> (OpId, VarnodeId) {
+    pub(crate) fn op_in(&mut self, bl: BlockId, opc: OpCode, out_size: i32, ins: &[VarnodeId]) -> (OpId, VarnodeId) {
         let at = self.next_addr();
         let op = self.fd.new_op(ins.len(), at);
         self.fd.op_set_opcode(op, opc);
@@ -88,12 +88,12 @@ impl Fx<'_> {
     }
 
     /// `out = opc(ins)`, appended to the first block.
-    pub(super) fn op(&mut self, opc: OpCode, out_size: i32, ins: &[VarnodeId]) -> (OpId, VarnodeId) {
+    pub(crate) fn op(&mut self, opc: OpCode, out_size: i32, ins: &[VarnodeId]) -> (OpId, VarnodeId) {
         self.op_in(self.bl, opc, out_size, ins)
     }
 
     /// An op with no output, appended to the first block.
-    pub(super) fn op_noout(&mut self, opc: OpCode, ins: &[VarnodeId]) -> OpId {
+    pub(crate) fn op_noout(&mut self, opc: OpCode, ins: &[VarnodeId]) -> OpId {
         let at = self.next_addr();
         let op = self.fd.new_op(ins.len(), at);
         self.fd.op_set_opcode(op, opc);
@@ -105,7 +105,7 @@ impl Fx<'_> {
     }
 
     /// `out = MULTIEQUAL(ins)` at the beginning of `bl`, with a 4-byte temporary output.
-    pub(super) fn multi(&mut self, bl: BlockId, out_size: i32, ins: &[VarnodeId]) -> (OpId, VarnodeId) {
+    pub(crate) fn multi(&mut self, bl: BlockId, out_size: i32, ins: &[VarnodeId]) -> (OpId, VarnodeId) {
         let at = self.next_addr();
         let op = self.fd.new_op(ins.len(), at);
         self.fd.op_set_opcode(op, OpCode::CpuiMultiequal);
@@ -118,7 +118,7 @@ impl Fx<'_> {
     }
 
     /// A new basic block with its own code range.
-    pub(super) fn block(&mut self) -> BlockId {
+    pub(crate) fn block(&mut self) -> BlockId {
         let g = self.fd.graph.bblocks();
         let bl = self.fd.graph.blocks.new_block_basic(g).unwrap();
         let start = self.next_block;
@@ -129,13 +129,13 @@ impl Fx<'_> {
     }
 
     /// A control-flow edge. The first edge out of a conditional block is its false branch.
-    pub(super) fn link(&mut self, from: BlockId, to: BlockId) {
+    pub(crate) fn link(&mut self, from: BlockId, to: BlockId) {
         let g = self.fd.graph.bblocks();
         self.fd.graph.blocks.add_edge(g, from, to).unwrap();
     }
 
     /// A `CBRANCH` on `cond` at the end of `bl`.
-    pub(super) fn cbranch(&mut self, bl: BlockId, cond: VarnodeId) -> OpId {
+    pub(crate) fn cbranch(&mut self, bl: BlockId, cond: VarnodeId) -> OpId {
         let at = self.next_addr();
         let op = self.fd.new_op(2, at);
         self.fd.op_set_opcode(op, OpCode::CpuiCbranch);
@@ -148,73 +148,73 @@ impl Fx<'_> {
     }
 
     /// A one-byte boolean value: the output of `INT_EQUAL` of two fresh inputs.
-    pub(super) fn boolv(&mut self) -> VarnodeId {
+    pub(crate) fn boolv(&mut self) -> VarnodeId {
         let (x, y) = (self.inp(4), self.inp(4));
         self.op(OpCode::CpuiIntEqual, 1, &[x, y]).1
     }
 
     /// Use the output `v` so that it is not a dangling temporary.
-    pub(super) fn user(&mut self, v: VarnodeId) -> (OpId, VarnodeId) {
+    pub(crate) fn user(&mut self, v: VarnodeId) -> (OpId, VarnodeId) {
         let size = self.size(v);
         let c = self.c(size, 0x77);
         self.op(OpCode::CpuiIntXor, size, &[v, c])
     }
 
-    pub(super) fn apply(&mut self, rule: &mut dyn Rule, op: OpId) -> i32 {
+    pub(crate) fn apply(&mut self, rule: &mut dyn Rule, op: OpId) -> i32 {
         let r = rule.apply_op(op, &mut self.fd, &mut self.w.env()).unwrap();
         self.fd.graph.ir.verify_integrity().unwrap();
         r
     }
 
     /// The rule returns 0 and leaves the op as it was.
-    pub(super) fn no_change(&mut self, rule: &mut dyn Rule, op: OpId) {
+    pub(crate) fn no_change(&mut self, rule: &mut dyn Rule, op: OpId) {
         let before = self.snapshot(op);
         assert_eq!(self.apply(rule, op), 0);
         assert_eq!(self.snapshot(op), before);
     }
 
-    pub(super) fn code(&self, op: OpId) -> OpCode {
+    pub(crate) fn code(&self, op: OpId) -> OpCode {
         self.fd.graph.ir.obank[op].code()
     }
 
-    pub(super) fn ins(&self, op: OpId) -> Vec<VarnodeId> {
+    pub(crate) fn ins(&self, op: OpId) -> Vec<VarnodeId> {
         self.fd.graph.ir.obank[op].inputs().iter().map(|v| v.unwrap()).collect()
     }
 
-    pub(super) fn out(&self, op: OpId) -> VarnodeId {
+    pub(crate) fn out(&self, op: OpId) -> VarnodeId {
         self.fd.graph.ir.obank[op].output().unwrap()
     }
 
-    pub(super) fn size(&self, v: VarnodeId) -> i32 {
+    pub(crate) fn size(&self, v: VarnodeId) -> i32 {
         self.fd.graph.ir.vbank[v].size()
     }
 
-    pub(super) fn val(&self, v: VarnodeId) -> u64 {
+    pub(crate) fn val(&self, v: VarnodeId) -> u64 {
         assert!(self.fd.graph.ir.vbank[v].is_constant(), "expected a constant");
         self.fd.graph.ir.vbank[v].offset()
     }
 
-    pub(super) fn def(&self, v: VarnodeId) -> OpId {
+    pub(crate) fn def(&self, v: VarnodeId) -> OpId {
         self.fd.graph.ir.vbank[v].def().expect("a written varnode")
     }
 
     /// The ops of the first block, in order.
-    pub(super) fn codes(&self) -> Vec<OpCode> {
+    pub(crate) fn codes(&self) -> Vec<OpCode> {
         self.fd.graph.blocks.iter_ops(self.bl, &self.fd.graph.ir.obank).map(|o| self.code(o)).collect()
     }
 
     /// The ops of `bl`, in order.
-    pub(super) fn ops_of(&self, bl: BlockId) -> Vec<OpId> {
+    pub(crate) fn ops_of(&self, bl: BlockId) -> Vec<OpId> {
         self.fd.graph.blocks.iter_ops(bl, &self.fd.graph.ir.obank).collect()
     }
 
     /// The shape of `op`: its op-code and inputs.
-    pub(super) fn snapshot(&self, op: OpId) -> (OpCode, Vec<VarnodeId>) {
+    pub(crate) fn snapshot(&self, op: OpId) -> (OpCode, Vec<VarnodeId>) {
         (self.code(op), self.ins(op))
     }
 
     /// `(size, value)` of a constant input.
-    pub(super) fn konst(&self, v: VarnodeId) -> (i32, u64) {
+    pub(crate) fn konst(&self, v: VarnodeId) -> (i32, u64) {
         (self.size(v), self.val(v))
     }
 }
