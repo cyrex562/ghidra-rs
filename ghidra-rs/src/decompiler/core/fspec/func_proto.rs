@@ -1027,6 +1027,16 @@ impl FuncProto {
         self.req_model(env)?.derive_input_map(env.arch.spaces(), active)
     }
 
+    /// Sort the trials of a varargs call so the fixed arguments come first
+    /// (`ParamActive::sortFixedPosition`), in the order of this prototype's model.
+    ///
+    /// # Errors
+    /// No model.
+    pub fn sort_fixed_position(&self, active: &mut ParamActive, env: &ProtoEnv<'_, '_>) -> CoreResult<()> {
+        self.req_model(env)?.sort_fixed_position(active);
+        Ok(())
+    }
+
     /// Derive the most likely return value from a list of output trials (`deriveOutputMap`).
     ///
     /// # Errors

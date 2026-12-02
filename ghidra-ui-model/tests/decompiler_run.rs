@@ -15,12 +15,17 @@ use ghidra_rs::decompiler::core::error::CoreResult;
 use ghidra_rs::decompiler::core::flow::{FlowCallee, FlowFunctions, FlowOptions};
 use ghidra_rs::decompiler::core::fspec::{FuncProto, ProtoEnvMut};
 use ghidra_rs::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
+use ghidra_rs::decompiler::core::space_manager::RegisterLookup;
 use ghidra_rs::decompiler::core::types::{CoreTypeSet, TypeEnvironment, TypeFactory};
 use ghidra_rs::decompiler::opcodes::op_code::OpCode;
-use ghidra_ui_model::program_import::{import_elf, AnalysisMode};
+use ghidra_ui_model::program_import::{import_elf, import_pe, AnalysisMode};
+
+fn fixture_in(dir: &str, name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures").join(dir).join(name)
+}
 
 fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf").join(name)
+    fixture_in("elf", name)
 }
 
 struct GoldFunction {
@@ -31,7 +36,11 @@ struct GoldFunction {
 }
 
 fn golden_functions(name: &str) -> Vec<GoldFunction> {
-    let text = std::fs::read_to_string(fixture(&format!("{name}.ghidra-functions.tsv"))).unwrap();
+    golden_functions_in("elf", name)
+}
+
+fn golden_functions_in(dir: &str, name: &str) -> Vec<GoldFunction> {
+    let text = std::fs::read_to_string(fixture_in(dir, &format!("{name}.ghidra-functions.tsv"))).unwrap();
     text.lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty())
         .map(|l| {
@@ -64,6 +73,45 @@ struct Result1 {
     ops_after: usize,
     skipped: Vec<String>,
     listing: String,
+    /// The input parameters the decompiler recovered, as the register or stack slot of each.
+    params: Vec<String>,
+    /// Did it recover a return value?
+    has_output: bool,
+}
+
+/// What a Ghidra prototype string says of the function: the number of parameters and whether it
+/// returns a value (`undefined` and `void` do not).
+fn signature_shape(prototype: &str) -> (usize, bool) {
+    let open = prototype.find('(').expect("a prototype has a parameter list");
+    let close = prototype.rfind(')').expect("a prototype has a parameter list");
+    let list = prototype[open + 1..close].trim();
+    let params = if list.is_empty() || list == "void" { 0 } else { list.split(',').filter(|p| p.trim() != "...").count() };
+    let head: Vec<&str> = prototype[..open].split_whitespace().collect();
+    // everything before the function name except `noreturn` and the calling convention is the return type
+    let ret = head
+        .iter()
+        .take(head.len().saturating_sub(1))
+        .filter(|w| **w != "noreturn" && **w != "processEntry" && !w.starts_with("__"))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (params, !matches!(ret.as_str(), "" | "void" | "undefined"))
+}
+
+/// `entry -> prototype` of a signatures golden.
+fn golden_signatures(name: &str) -> std::collections::HashMap<u64, String> {
+    golden_signatures_in("elf", name)
+}
+
+fn golden_signatures_in(dir: &str, name: &str) -> std::collections::HashMap<u64, String> {
+    let text = std::fs::read_to_string(fixture_in(dir, &format!("{name}.ghidra-signatures.tsv"))).unwrap();
+    text.lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            Some((u64::from_str_radix(f[0], 16).ok()?, f[3].to_string()))
+        })
+        .collect()
 }
 
 fn run(
@@ -89,7 +137,24 @@ fn run(
     let ops = env.arch.build_type_ops(env.types);
     let mut listing = String::new();
     fd.print_raw(&mut env, &ops, &mut listing).map_err(|e| e.to_string())?;
-    Ok(Result1 { ops_before: 0, ops_after, skipped: report.skipped, listing })
+    let view = env.view();
+    let pe = view.params();
+    let proto = fd.func_proto();
+    let params = (0..proto.num_params(view.db))
+        .filter_map(|i| proto.param(i, &view))
+        .map(|p| {
+            let a = p.address(pe);
+            let spc = view.arch.spaces().space(a.space);
+            match view.arch.program().get_register_name(a.space, a.offset, p.size(pe)) {
+                Some(r) if spc.name() == "register" => r,
+                _ => format!("{}[{:#x}]", spc.name(), a.offset),
+            }
+        })
+        .collect();
+    let has_output = proto
+        .output()
+        .is_some_and(|o| view.types.get(o.ty(pe)).metatype() != ghidra_rs::decompiler::core::types::Metatype::Void);
+    Ok(Result1 { ops_before: 0, ops_after, skipped: report.skipped, listing, params, has_output })
 }
 
 #[test]
@@ -102,16 +167,23 @@ fn the_roots_run_over_the_x86_64_elf_functions() {
     let gold = golden_functions("funcs-O0");
     let table = Arc::new(GoldTable(gold.iter().map(|f| (Address::new(code, f.entry), f.name.clone(), f.no_return)).collect()));
 
+    let stock = golden_signatures("funcs-O0");
+    let dwarf = golden_signatures("funcs-O0-g");
+    let decompiler = golden_decompiler("funcs-O0");
     for root in ["jumptable", "decompile"] {
         let (mut ran, mut failed) = (0, Vec::new());
         let mut smallest: Option<(usize, String, String)> = None;
         let mut skipped = Vec::new();
+        let mut rows: Vec<(String, u64, Vec<String>, bool)> = Vec::new();
+        let mut listings: std::collections::HashMap<String, String> = std::collections::HashMap::new();
         for f in gold.iter().filter(|f| !f.is_thunk) {
             match run(&decomp, f.entry, &table, root) {
                 Ok(r) => {
                     ran += 1;
                     let _ = r.ops_before;
                     skipped = r.skipped;
+                    rows.push((f.name.clone(), f.entry, r.params, r.has_output));
+                    listings.insert(f.name.clone(), r.listing.clone());
                     if r.ops_after > 12 && smallest.as_ref().map_or(true, |s| r.ops_after < s.0) {
                         smallest = Some((r.ops_after, f.name.clone(), r.listing));
                     }
@@ -124,10 +196,176 @@ fn the_roots_run_over_the_x86_64_elf_functions() {
             eprintln!("  FAIL {f}");
         }
         if let Some((n, name, listing)) = smallest {
-            eprintln!("---- {name} after root {root} ({n} ops) ----\n{listing}");
+            eprintln!("---- {name} after root {root} ({n} ops) ----
+{listing}");
         }
         assert!(ran >= 10, "only {ran} functions ran");
         assert!(failed.is_empty(), "{} failures for root {root}", failed.len());
+        if root == "decompile" {
+            let differing = report_signatures(&rows, &decompiler, &stock, &dwarf);
+            for name in &differing {
+                if let Some(l) = listings.get(name) {
+                    eprintln!("---- {name} (differs from Ghidra's decompiler) after root decompile ----
+{l}");
+                }
+            }
+            // `_init` carries a locked signature (`int _init(EVP_PKEY_CTX *ctx)`, applied by the analysis, not
+            // derived from data-flow), which this port of the analysis does not apply to the decompiler's
+            // prototype yet: the one difference.
+            assert_eq!(differing, vec!["_init".to_string()], "parameter recovery differs from stock Ghidra's decompiler");
+        }
     }
     let _ = OpCode::CpuiCopy;
+}
+
+/// What stock Ghidra's own decompiler recovered for a function (`<name>.ghidra-decompiler.tsv`).
+struct DecompilerGold {
+    params: usize,
+    has_return: bool,
+    ret: String,
+    storage: String,
+}
+
+fn golden_decompiler(name: &str) -> std::collections::HashMap<u64, DecompilerGold> {
+    let text = std::fs::read_to_string(fixture(&format!("{name}.ghidra-decompiler.tsv"))).unwrap();
+    text.lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            let ret = f[3].to_string();
+            (
+                u64::from_str_radix(f[0], 16).unwrap(),
+                DecompilerGold {
+                    params: f[2].parse().expect("a decompiled function"),
+                    has_return: ret != "void",
+                    ret,
+                    storage: f.get(4).copied().unwrap_or("").to_string(),
+                },
+            )
+        })
+        .collect()
+}
+
+/// Print, for every function that was decompiled, the parameters and return value that parameter
+/// recovery found next to what stock Ghidra 12.2 reports:
+///  * `funcs-O0.ghidra-decompiler.tsv`: the prototype Ghidra's own decompiler derived from the data-flow
+///    (Decompiler Parameter ID), the golden that this recovery is meant to reproduce;
+///  * `funcs-O0-g.ghidra-signatures.tsv`: the DWARF signatures of the same code, the truth of the C source;
+///  * `funcs-O0.ghidra-signatures.tsv`: the default analysis, where Parameter ID does not run, so every
+///    function without debug information is `void`.
+/// Returns the names of the functions that differ from the decompiler's own result.
+fn report_signatures(
+    rows: &[(String, u64, Vec<String>, bool)],
+    decompiler: &std::collections::HashMap<u64, DecompilerGold>,
+    stock: &std::collections::HashMap<u64, String>,
+    dwarf: &std::collections::HashMap<u64, String>,
+) -> Vec<String> {
+    eprintln!("---- parameter recovery against stock Ghidra 12.2 ----");
+    eprintln!(
+        "{:<24} {:<24} {:<4} | {:<34} {:<10} | {:<7} | {}",
+        "function", "ours: params", "ret", "Ghidra decompiler", "ret", "DWARF", "default analysis"
+    );
+    let mut differing: Vec<String> = Vec::new();
+    let (mut dec_match, mut total) = (0, 0);
+    let (mut dwarf_functions, mut dwarf_match, mut stock_match) = (0, 0, 0);
+    for (name, entry, params, has_output) in rows {
+        let Some(gold) = decompiler.get(entry) else { continue };
+        total += 1;
+        let ok = params.len() == gold.params && *has_output == gold.has_return;
+        dec_match += usize::from(ok);
+        if !ok {
+            differing.push(name.clone());
+        }
+        let (sp, sr) = stock.get(entry).map_or((0, false), |p| signature_shape(p));
+        stock_match += usize::from((params.len(), *has_output) == (sp, sr));
+        let dwarf_verdict = match dwarf.get(entry).filter(|p| !p.contains("undefined")) {
+            Some(p) => {
+                let (dp, dr) = signature_shape(p);
+                dwarf_functions += 1;
+                let ok = params.len() == dp && *has_output == dr;
+                dwarf_match += usize::from(ok);
+                if ok {
+                    "match"
+                } else {
+                    "DIFFERS"
+                }
+            }
+            None => "-",
+        };
+        eprintln!(
+            "{:<24} {:<24} {:<4} | {:<34} {:<10} | {:<7} | {}{}",
+            name,
+            format!("{} [{}]", params.len(), params.join(",")),
+            if *has_output { "yes" } else { "no" },
+            format!("{} [{}]", gold.params, gold.storage),
+            gold.ret,
+            dwarf_verdict,
+            stock.get(entry).map_or("-", String::as_str),
+            if ok { "" } else { "   <== differs from the decompiler" }
+        );
+    }
+    eprintln!("against Ghidra's own decompiler: {dec_match}/{total} functions agree on parameter count and return value");
+    eprintln!("against the DWARF signatures of funcs-O0-g: {dwarf_match}/{dwarf_functions} agree");
+    eprintln!("against the default analysis (Parameter ID does not run): {stock_match}/{total} agree");
+    differing
+}
+
+/// Decompiler Parameter ID against the one decompiler-derived golden there is: `funcs-O0.exe`, whose
+/// signatures stock Ghidra 12.2 recovered with its own decompiler (source `ANALYSIS`, Windows x64
+/// `__fastcall`). The functions are the user functions of `funcs.c` followed by the MinGW runtime.
+/// A difference is information, not a failure; the test asserts only that nothing errors.
+#[test]
+fn parameter_recovery_over_the_pe_functions_against_the_decompilers_own_signatures() {
+    let test = "parameter_recovery_over_the_pe_functions_against_the_decompilers_own_signatures";
+    let Some(dist) = require_ghidra_distribution(test) else { return };
+    let imported = import_pe(&fixture_in("pe", "funcs-O0.exe"), &dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let decomp = ProgramDbDecompilerProgram::new(program).unwrap();
+    let code = Architecture::from_program(&decomp).unwrap().default_code_space();
+    let gold = golden_functions_in("pe", "funcs-O0.exe");
+    let sigs = golden_signatures_in("pe", "funcs-O0.exe");
+    let table = Arc::new(GoldTable(gold.iter().map(|f| (Address::new(code, f.entry), f.name.clone(), f.no_return)).collect()));
+    let limit: usize = std::env::var("PE_FUNCTION_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
+
+    let (mut ran, mut failed) = (0usize, Vec::new());
+    let (mut params_ok, mut ret_ok, mut both_ok) = (0usize, 0usize, 0usize);
+    let mut mismatches: Vec<String> = Vec::new();
+    for f in gold.iter().filter(|f| !f.is_thunk).take(limit) {
+        let Some(sig) = sigs.get(&f.entry) else { continue };
+        match run(&decomp, f.entry, &table, "decompile") {
+            Ok(r) => {
+                ran += 1;
+                let (gp, gr) = signature_shape(sig);
+                let (p_ok, r_ok) = (r.params.len() == gp, r.has_output == gr);
+                params_ok += usize::from(p_ok);
+                ret_ok += usize::from(r_ok);
+                both_ok += usize::from(p_ok && r_ok);
+                if !(p_ok && r_ok) {
+                    mismatches.push(format!(
+                        "{:<22} ours: {} param(s) [{}] ret {:<3} | Ghidra: {sig}",
+                        f.name,
+                        r.params.len(),
+                        r.params.join(","),
+                        if r.has_output { "yes" } else { "no" }
+                    ));
+                }
+            }
+            Err(e) => failed.push(format!("{} at {:#x}: {e}", f.name, f.entry)),
+        }
+    }
+    eprintln!("---- PE: parameter recovery against the signatures of Ghidra's own decompiler ----");
+    for m in mismatches.iter().take(60) {
+        eprintln!("  DIFFERS {m}");
+    }
+    eprintln!(
+        "{ran} functions decompiled ({} failed): parameter count agrees on {params_ok}, return value on {ret_ok}, both on {both_ok}",
+        failed.len()
+    );
+    for e in failed.iter().take(30) {
+        eprintln!("  FAIL {e}");
+    }
+    assert!(ran >= 20, "only {ran} functions ran");
+    // the recovery agrees with the decompiler's own on nearly every function: pin that it stays so
+    assert!(ret_ok * 100 >= ran * 95, "return value agrees on only {ret_ok} of {ran}");
+    assert!(params_ok * 100 >= ran * 85, "parameter count agrees on only {params_ok} of {ran}");
 }

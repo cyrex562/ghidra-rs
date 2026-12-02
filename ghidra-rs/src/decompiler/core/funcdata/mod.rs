@@ -37,6 +37,7 @@
 //! | `type_context` | `typeop.cc` | [`FuncOpContext`], the [`TypeOpContext`](crate::decompiler::core::typeop::TypeOpContext) of a function |
 
 mod analysis;
+mod call_params;
 mod blocks;
 mod clone_ops;
 mod codec;
@@ -79,6 +80,7 @@ use crate::decompiler::core::space_manager::AddrSpaceManager;
 use crate::decompiler::core::transform::LanedRegister;
 
 pub use analysis::AncestorRealistic;
+pub use call_params::{NewInputs, TRIM_RECURSE_MAX};
 pub use clone_ops::CloneBlockOps;
 pub use jumptables::JumpRecovery;
 pub use type_context::FuncOpContext;

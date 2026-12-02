@@ -118,6 +118,25 @@ pub trait FlowFunctions {
     /// # Errors
     /// The callee cannot be built.
     fn query_function(&self, env: &mut FuncEnvMut<'_, '_>, addr: &Address) -> CoreResult<Option<FlowCallee>>;
+
+    /// The function that the external reference at `addr` stands for
+    /// (`Scope::queryExternalRefFunction(addr)->getFunction()`), as `ActionDeindirect` asks it of
+    /// the target of an indirect call that loads a persistent external address. A program with no
+    /// external references (the default) has none.
+    ///
+    /// # Errors
+    /// The callee cannot be built.
+    fn query_external_ref_function(&self, _env: &mut FuncEnvMut<'_, '_>, _addr: &Address) -> CoreResult<Option<FlowCallee>> {
+        Ok(None)
+    }
+
+    /// The prototype that the data-type layer's [`ProtoId`](crate::decompiler::core::types::ProtoId)
+    /// names, the prototype of a function-pointer data-type (`TypeCode::getPrototype`). `TypeCode`
+    /// holds only the opaque id and a comparison summary, so whoever owns the prototypes answers;
+    /// a program with no function-pointer prototypes (the default) has none.
+    fn query_pointer_prototype(&self, _id: crate::decompiler::core::types::ProtoId) -> Option<FuncProto> {
+        None
+    }
 }
 
 /// A program that knows no function but the one being followed.

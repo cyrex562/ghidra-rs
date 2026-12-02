@@ -875,7 +875,7 @@ pub(crate) fn decoder<'a>(w: &World<'a>, bytes: Vec<u8>) -> PackedDecode {
 }
 
 /// A `<prototype>` with the given pieces written by hand, so that overrides can be given.
-fn proto_doc(w: &World<'_>, toy: &Toy, extra: impl FnOnce(&mut Enc)) -> Vec<u8> {
+pub(crate) fn proto_doc(w: &World<'_>, toy: &Toy, extra: impl FnOnce(&mut Enc)) -> Vec<u8> {
     let int4 = w.t("int4");
     let mut e = PackedEncode::new(Vec::new());
     e.open_element(ELEM_PROTOTYPE).unwrap();

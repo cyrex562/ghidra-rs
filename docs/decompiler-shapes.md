@@ -2441,6 +2441,96 @@ The driver reports the skipped list; the tests print it.
 ### `Funcdata::start_processing` / `stop_processing`
 `startProcessing` is `Funcdata::start_processing(env, funcs, opts)`: flow, `structureReset`, `sortCallSpecs`,
 `build_heritage_info_list`, `apply_dead_code_delay` (D15b's note). `stop_processing` is D13's.
+
+## D18b: parameter and return recovery (`core/funcdata/call_params.rs`, `core/fspec/call_trials.rs`, `core/actions/param_recovery.rs`)
+
+C++ sources: the trial/commit half of `FuncCallSpecs` (`fspec.cc`, `createPlaceholder` to `paramshiftModifyStop`, the part D10
+listed as "left for D13/D14" and that D16 and D19b did only in part) and the actions of `coreaction.cc` that drive it:
+`ActionPrototypeTypes`, `ActionInputPrototype`, `ActionUnjustifiedParams`, `ActionLikelyTrash`, `ActionActiveParam`,
+`ActionActiveReturn`, `ActionReturnRecovery`, `ActionParamDouble`, `ActionDeindirect`, `ActionPrototypeWarnings`.
+
+### Call-spec methods are `Funcdata` methods that name the call by `CallSpecId`
+D16's convention (`abort_spacebase_relative`): the call specs live in the function's `SlotMap`, and what `FuncCallSpecs`
+does to a call it does to the function's ops and varnodes, so the code is `impl Funcdata` taking `fc: CallSpecId`
+(`funcdata/call_params.rs`). The part that touches only the spec (`transferLockedInputParam`, resetting the trials in
+`commitNewInputs`, the three `derive*`/`resolveModel` calls that borrow the prototype and the trials of the *same* spec,
+`sortFixedPosition`, the bookkeeping of `paramshiftModifyStop`) is `impl FuncCallSpecs` in `fspec/call_trials.rs`; the
+spec's fields became `pub(super)` for it. Already ported elsewhere and not repeated: `resolveSpacebaseRelative`
+(D19b, `rules/batch_b/support.rs`), `abortSpacebaseRelative` (D16), `insertPcode` (D18), `checkInputJoin`/`doInputJoin`
+(D10), `paramshiftModifyStart` (D10).
+
+* A varnode that C++ passes as a possibly-null `Varnode *` is an `Option<VarnodeId>`: `NewInputs = Vec<Option<VarnodeId>>`
+  for `transferLockedInput` (`None` is a stack parameter to build from the placeholder), `trialvn: Vec<Option<VarnodeId>>`
+  for the output trials.
+* `lateRestriction`'s two out-vectors are the `Option<(NewInputs, Vec<VarnodeId>)>` it returns (`None` is `false`); the
+  restricted prototype is a `&FuncProto` and the caller clones it out of wherever it lives (a caller holds the environment
+  mutably, so a prototype borrowed from the type factory cannot be passed in place).
+* `deindirect(newfd)` takes the callee as `CalleeInfo` (id, entry address, display name: what `setFuncdata` already
+  takes) and `&FuncProto` (its prototype). It sets the call spec's address, name and function unconditionally, as C++ does,
+  rather than through `set_funcdata`, which refuses to be set twice.
+* `AliasChecker::gather` is `Funcdata::new_alias_checker(env, space)` (deferred calculation). `Architecture::trim_recurse_max`
+  is not an architecture field: C++ fixes it at 5 and no configuration element changes it, so it is the constant
+  `TRIM_RECURSE_MAX`.
+* `ParamTrial`s are cloned out of the spec, tested against the graph, and written back (the analysis routines read the whole
+  function while they change one trial).
+
+### Actions
+Registered under their C++ class names with the C++ flags (`ActionPrototypeTypes` "prototypetypes", `ActionInputPrototype`
+"inputprototype", `ActionPrototypeWarnings` "prototypewarnings" are once-per-function). `ActionActiveParam` reports an error as
+`Error processing <name> called at <seqnum>: ...`, as C++ rethrows it.
+
+* `ActionPrototypeTypes` calls `Funcdata::set_model` (which refreshes the local scope's window) where C++ calls
+  `FuncProto::setModel`: C++ resets the window when the function is decoded, with the model already in the prototype; a function
+  built from nothing has no model until this action.
+* `ActionDeindirect` looks the callee up through the same `FlowFunctions` handle as `ActionDefaultParams`, and so needed two
+  additions to that trait, both with a default that answers "none" (the answer of a program without such things):
+  `query_external_ref_function` (`Scope::queryExternalRefFunction`) and `query_pointer_prototype(ProtoId)`
+  (`TypeCode::getPrototype`: the data-type layer keeps only the opaque `ProtoId` and a comparison summary, so the owner of the
+  prototypes has to give the `FuncProto` back).
+* `ActionReturnRecovery` works on a clone of the function's `ParamActive` (it needs the graph to test each trial) and stores it
+  back unless the recovery is over.
+* `ActionLikelyTrash::traceTrash` keeps its marks in local sets instead of the `mark` bits (D13's convention).
+
+### Left out, with the missing piece
+* `ActionParamDouble`'s branch for a call that is not locked while double precision recovery is on: it joins adjacent inputs
+  that `SplitVarnode::inHandHi/Lo` recognise. `double.cc` is unported, and the flag is only set by `ActionDoublePrecis` (also
+  unported), so the branch cannot run yet. The split branch and the locked-parameter hi/lo marking are ported.
+* `ActionReturnSplit` (`blockaction.cc`): it works on the structured block tree (`getCopyMap`, `BlockGoto`, `BlockIf`), whose
+  action layer (`core/blockaction`) has only the collapse algorithm so far.
+
+### Deviations
+* `commitNewInputs` with `lateRestriction`'s no-model answer (an empty `newinput`, which C++ indexes blindly) is an error, not
+  undefined behaviour.
+* `commitNewOutputs` of an old output that does not overlap the return value is an error (C++ passes `-1` on as the shift).
+* `buildOutputFromTrials` of a used trial that has no varnode is an error (C++ dereferences null).
+* `checkInputTrialUse` treats a function without a model as having no local range (C++ dereferences it).
+* `Funcdata::check_call_double_use` (D13) required a call specification for the *matching* op even when the two ops differ
+  in kind. The matching op is a `RETURN` while the function's own return value is analysed, and C++ reads its (null)
+  specification only when both ops are the same kind of call: the spec is now required only then.
+
+### What is checked
+* `core/funcdata/tests/d18b.rs` (35 tests, toy machine): trials to inputs and outputs (`checkInputTrialUse`,
+  `buildInputFromTrials`, `checkOutputTrialUse`, `buildOutputFromTrials`, `collectOutputTrialVarnodes`), a locked prototype
+  committed late (`lateRestriction`, `commitNewInputs/Outputs`, including the three shapes of a return value that is
+  smaller than, equal to or larger than the old output), `deindirect` (applied, restart for a `noreturn` callee, left alone
+  for an overridden call), `forceSet`, `paramshiftModifyStop`, `findPreexistingWhole`, the placeholder and `buildParam`; and
+  each action: `ActionActiveParam` (the pass count, the wait of an indirect call), `ActionActiveReturn`,
+  `ActionReturnRecovery`, `ActionPrototypeTypes` (model, return indirect register, locked output, locked inputs),
+  `ActionInputPrototype` (including the unreferenced parameter that the model needs), `ActionLikelyTrash`,
+  `ActionUnjustifiedParams`, `ActionParamDouble`, `ActionPrototypeWarnings`.
+* `core/actions/tests.rs`: both roots over the 150 x86-64 data-test functions: 150 of 150 complete. With the `decompile` root 117
+  functions recover parameters (208 in all) and 71 a return value; none of the 189 calls is still gathering parameters.
+* `ghidra-ui-model/tests/decompiler_run.rs`: the first Decompiler Parameter ID evidence. For `funcs-O0` the golden is new,
+  `funcs-O0.ghidra-decompiler.tsv` (`scripts/fixtures/gen_decompiler_golden.sh`): stock Ghidra 12.2's own decompiler run
+  over every function, because the older `*.ghidra-signatures.tsv` of the ELF fixtures come from the default analysis, where
+  Parameter ID does not run (every function without debug information is `void`). 13 of the 14 functions agree on parameter
+  count and on whether there is a return value; the one that does not, `_init`, has a locked signature that the analysis
+  applied. The test pins that set. Where the decompiler says `void` for `apply` (it returns the result of an indirect
+  call, which the recovery cannot see) so do we, though the DWARF signature says `int`. The storage differs in size for
+  three functions (`RDI` for `EDI:4`): the narrowing of an input to the bytes that are read needs the sub-variable rules,
+  which are not registered. The PE golden (`funcs-O0.exe.ghidra-signatures.tsv` rows with source `ANALYSIS`, which *are*
+  decompiler-derived) is compared for the first 120 functions: parameter count agrees on 109, return value on 120.
+
 ## D19c: rules, batch c (`core/rules/batch_c.rs`, `core/rules/batch_c/`)
 
 C++ source: `ruleaction.cc`/`.hh`, every `Rule*` class from `RuleEqual2Zero` up to (not including) `RuleSignDiv2`, plus the
@@ -2745,6 +2835,7 @@ Left out, with the missing piece: `ActionLaneDivide` (D20 `LaneDivide` is not on
 other than `ActionNormalizeBranches` (`ActionBlockStructure`, `ActionNodeJoin`, `ActionReturnSplit`, ...). Rules not
 registered anywhere: `RuleEarlyRemoval`, `RuleSelectCse`, `RuleIndirectCollapse`, `RuleTransformCpool`, `RuleSwitchSingle`,
 `RuleOrPredicate`, the subvar/split-flow rules (batch e), the double-precision rules, the split/string/bitfield rules.
+(D18b, above, ported the parameter and return recovery actions of this list and the `FuncCallSpecs` methods they need; its own left-out list is `ActionReturnSplit` and one branch of `ActionParamDouble`.)
 
 ### Decisions
 * `ActionStart` holds an `Arc<dyn FlowFunctions + Send + Sync>` and `FlowOptions` given to `register_core_actions`,
