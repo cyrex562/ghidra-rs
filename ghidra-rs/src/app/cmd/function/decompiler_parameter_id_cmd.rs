@@ -292,6 +292,7 @@ mod tests {
                 input_errors: false,
             },
             unknown_register_inputs: unknown.iter().map(|s| s.to_string()).collect(),
+            global_symbols: Vec::new(),
         }
     }
 
