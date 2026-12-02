@@ -284,6 +284,12 @@ impl ActionDatabase {
         &self.currentactname
     }
 
+    /// Remove a derived root action from the database and return it, `None` if it was not derived or came
+    /// out empty. The caller then owns the instance (a root another action runs on partial functions).
+    pub fn take_root(&mut self, name: &str) -> Option<Action> {
+        self.actionmap.remove(name).flatten()
+    }
+
     /// A derived root action by name, `None` if it was not derived or came out empty.
     pub fn get_root(&self, name: &str) -> Option<&Action> {
         self.actionmap.get(name).and_then(Option::as_ref)

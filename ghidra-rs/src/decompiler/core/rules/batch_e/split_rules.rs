@@ -6,7 +6,7 @@ use crate::decompiler::core::action::Rule;
 use crate::decompiler::core::arch::{SPLIT_ARRAY, SPLIT_STRUCT};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
-use crate::decompiler::core::ir::{OpId, UnionContext, VarnodeId};
+use crate::decompiler::core::ir::{OpId, UnionContext};
 use crate::decompiler::core::subflow::{SplitDatatype, SplitFlow, SubfloatFlow};
 use crate::decompiler::core::types::Metatype;
 use crate::decompiler::opcodes::op_code::OpCode;

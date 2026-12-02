@@ -109,6 +109,8 @@ pub struct Architecture<'a> {
     aggressive_ext_trim: bool,
     split_datatype_config: u32,
     max_jumptable_size: u32,
+    /// `readonlypropagate`: read-only memory is a constant (the `readonly` option).
+    readonly_propagate: bool,
 }
 
 impl<'a> Architecture<'a> {
@@ -173,6 +175,7 @@ impl<'a> Architecture<'a> {
             aggressive_ext_trim: false,
             split_datatype_config: SPLIT_STRUCT | SPLIT_ARRAY | SPLIT_POINTER,
             max_jumptable_size: 1024,
+            readonly_propagate: false,
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -870,6 +873,24 @@ impl<'a> Architecture<'a> {
     /// How many bits of alignment a function pointer has (`funcptr_align`), 0 for none.
     pub fn funcptr_align(&self) -> i32 {
         self.funcptr_align
+    }
+
+    /// Do read-only memory locations propagate as constants (`readonlypropagate`, default false)?
+    pub fn readonly_propagate(&self) -> bool {
+        self.readonly_propagate
+    }
+
+    /// Set whether read-only memory propagates as constants (the `readonly` option, `OptionReadOnly`).
+    pub fn set_readonly_propagate(&mut self, val: bool) {
+        self.readonly_propagate = val;
+    }
+
+    /// Enter the read-only ranges of the load image into the property database of `db`
+    /// (`fillinReadOnlyFromLoader`), so that varnodes there are marked read-only.
+    pub fn fill_in_read_only_from_loader(&self, db: &mut crate::decompiler::core::database::Database) {
+        for r in self.readonly_ranges.iter() {
+            db.set_property_range(crate::decompiler::core::ir::varnode_flags::READONLY, &r, &self.spaces);
+        }
     }
 
     /// The maximum number of entries in a single jump table (`max_jumptable_size`, default 1024).

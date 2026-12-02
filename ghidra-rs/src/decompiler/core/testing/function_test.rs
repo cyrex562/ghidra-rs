@@ -368,6 +368,20 @@ impl FunctionTestCollection {
         found
     }
 
+    /// Does the script switch the option `name` on (`option NAME on`)? The last such command wins.
+    pub fn script_option_on(&self, name: &str) -> bool {
+        let mut on = false;
+        for command in &self.commands {
+            let words: Vec<&str> = command.split_whitespace().collect();
+            if let ["option", opt, val, ..] = words.as_slice() {
+                if *opt == name {
+                    on = *val == "on";
+                }
+            }
+        }
+        on
+    }
+
     /// The `set context` commands of the script, in order. Commands whose range is not two
     /// `[space,offset]` pairs are skipped.
     pub fn script_contexts(&self) -> Vec<ScriptContext> {

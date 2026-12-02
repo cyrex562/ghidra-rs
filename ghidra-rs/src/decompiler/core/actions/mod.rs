@@ -23,6 +23,7 @@ mod options;
 mod proto;
 mod restrict;
 mod stack_ptr;
+mod switch;
 
 #[cfg(test)]
 mod leftover_tests;
@@ -65,6 +66,7 @@ pub use name_vars::*;
 pub use proto::*;
 pub use restrict::*;
 pub use stack_ptr::*;
+pub use switch::*;
 
 /// Bind the constructor of every action of this module to its C++ class name. `funcs` and `opts` are
 /// what `ActionStart` follows flow with, and what `ActionDefaultParams` looks callees up in.
@@ -75,6 +77,19 @@ pub fn register_core_actions(
     db: &mut ActionDatabase,
     funcs: Arc<dyn FlowFunctions + Send + Sync>,
     opts: FlowOptions,
+) -> Result<(), ActionDbError> {
+    register_core_actions_inner(db, funcs, opts, true)
+}
+
+/// [`register_core_actions`], where `recover_jump_tables` says whether `ActionStart` recovers the jump
+/// tables of the function during flow: it then derives its own `jumptable` root (a second database with
+/// the same registrations, whose `ActionStart` does not recover tables, because the partial function it
+/// runs on has its flow already). The nested root is what C++ gets from `Architecture::allacts`.
+pub(super) fn register_core_actions_inner(
+    db: &mut ActionDatabase,
+    funcs: Arc<dyn FlowFunctions + Send + Sync>,
+    opts: FlowOptions,
+    recover_jump_tables: bool,
 ) -> Result<(), ActionDbError> {
     macro_rules! leaf {
         ($class:literal, $name:literal, $flags:expr, $make:expr) => {
@@ -89,7 +104,13 @@ pub fn register_core_actions(
     }
     {
         let funcs = funcs.clone();
-        leaf!("ActionStart", "start", 0, |_c: &BuildCtx<'_>| Box::new(ActionStart::new(funcs.clone(), opts)) as Box<_>);
+        leaf!("ActionStart", "start", 0, |c: &BuildCtx<'_>| {
+            let root = if recover_jump_tables { jump_root(c.facts, funcs.clone(), opts) } else { None };
+            match root {
+                Some(root) => Box::new(ActionStart::with_jump_root(funcs.clone(), opts, root)) as Box<_>,
+                None => Box::new(ActionStart::new(funcs.clone(), opts)) as Box<_>,
+            }
+        });
     }
     {
         let funcs = funcs.clone();
@@ -224,5 +245,7 @@ fn register_structure_actions(db: &mut ActionDatabase) -> Result<(), ActionDbErr
     leaf!("ActionStructureTransform", "structuretransform", 0, |c: &BuildCtx<'_>| Box::new(
         ActionStructureTransform::new(c.flag.unwrap_or(false))
     ) as Box<_>);
+    leaf!("ActionSwitchNorm", "switchnorm", 0, |_c: &BuildCtx<'_>| Box::new(ActionSwitchNorm) as Box<_>);
+    db.register_rule("RuleSwitchSingle", Box::new(|c: &BuildCtx<'_>| Box::new(RuleSwitchSingle::new(c.group)) as Box<_>))?;
     Ok(())
 }

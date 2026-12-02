@@ -4,14 +4,14 @@
 use std::sync::Arc;
 
 use crate::decompiler::core::action::{
-    perform_guarded, ActionControl, ActionDatabase, ActionDbError, ActionError, ArchFacts,
+    perform_guarded, Action, ActionControl, ActionDatabase, ActionDbError, ActionError, ArchFacts,
 };
 use crate::decompiler::core::arch::Architecture;
 use crate::decompiler::core::flow::{FlowFunctions, FlowOptions};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::rules::{register_batch_a, register_batch_b, register_batch_c, register_batch_d, register_batch_e, register_batch_f};
 
-use super::register_core_actions;
+use super::register_core_actions_inner;
 
 /// What a run of a root action reports.
 #[derive(Debug, Default)]
@@ -43,16 +43,43 @@ pub fn standard_database(
     opts: FlowOptions,
 ) -> Result<ActionDatabase, ActionDbError> {
     let mut db = ActionDatabase::new();
-    register_batch_a(&mut db)?;
-    register_batch_b(&mut db)?;
-    register_batch_c(&mut db)?;
-    register_batch_d(&mut db)?;
-    register_batch_e(&mut db)?;
-    register_batch_f(&mut db)?;
-    register_core_actions(&mut db, funcs, opts)?;
+    register_everything(&mut db, funcs, opts, true)?;
     db.universal_action(ArchFacts::from_architecture(arch));
     db.build_default_groups();
     Ok(db)
+}
+
+/// Register every ported action and rule; `recover_jump_tables` is the flag of
+/// [`register_core_actions_inner`].
+fn register_everything(
+    db: &mut ActionDatabase,
+    funcs: Arc<dyn FlowFunctions + Send + Sync>,
+    opts: FlowOptions,
+    recover_jump_tables: bool,
+) -> Result<(), ActionDbError> {
+    register_batch_a(db)?;
+    register_batch_b(db)?;
+    register_batch_c(db)?;
+    register_batch_d(db)?;
+    register_batch_e(db)?;
+    register_batch_f(db)?;
+    register_core_actions_inner(db, funcs, opts, recover_jump_tables)
+}
+
+/// Derive the `jumptable` root for `ActionStart` to recover jump tables during flow with: every class
+/// of the root that is ported (what is left out is the same as for [`run_root`]), from a database of its
+/// own whose `ActionStart` does not recover tables. `None` if the root comes out empty.
+pub(super) fn jump_root(
+    facts: &ArchFacts,
+    funcs: Arc<dyn FlowFunctions + Send + Sync>,
+    opts: FlowOptions,
+) -> Option<Action> {
+    let mut db = ActionDatabase::new();
+    register_everything(&mut db, funcs, opts, false).ok()?;
+    db.universal_action(facts.clone());
+    db.build_default_groups();
+    db.derive_action_allow_missing("jumptable").ok()?;
+    db.take_root("jumptable")
 }
 
 /// Derive the root action `root` from the registered classes only (reporting what is left out, see

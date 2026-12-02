@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::decompiler::core::action::ActionLeaf;
+use crate::decompiler::core::action::{Action, ActionLeaf};
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::error::CoreError;
 use crate::decompiler::core::flow::{FlowFunctions, FlowOptions};
@@ -20,18 +20,28 @@ pub(super) type LeafResult = Result<i32, CoreError>;
 pub struct ActionStart {
     funcs: Arc<dyn FlowFunctions + Send + Sync>,
     opts: FlowOptions,
+    /// The `jumptable` root run on the partial functions of indirect jumps; C++ gets it from
+    /// `Architecture::allacts` (`stageJumpTable`), which the Rust architecture does not own.
+    jump_root: Option<Action>,
 }
 
 impl ActionStart {
-    /// An action that follows flow through `funcs` with the options `opts`.
+    /// An action that follows flow through `funcs` with the options `opts`, without recovering jump
+    /// tables (an indirect jump without a table is treated as a call).
     pub fn new(funcs: Arc<dyn FlowFunctions + Send + Sync>, opts: FlowOptions) -> Self {
-        ActionStart { funcs, opts }
+        ActionStart { funcs, opts, jump_root: None }
+    }
+
+    /// An action that also recovers jump tables during flow with `jump_root`, the derived `jumptable`
+    /// root of the action database.
+    pub fn with_jump_root(funcs: Arc<dyn FlowFunctions + Send + Sync>, opts: FlowOptions, jump_root: Action) -> Self {
+        ActionStart { funcs, opts, jump_root: Some(jump_root) }
     }
 }
 
 impl ActionLeaf for ActionStart {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
-        data.start_processing(env, &*self.funcs, &self.opts)?;
+        data.start_processing_with_jump_tables(env, &*self.funcs, &self.opts, self.jump_root.as_mut())?;
         Ok(0)
     }
 }
