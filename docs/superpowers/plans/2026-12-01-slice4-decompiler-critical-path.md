@@ -126,3 +126,13 @@ override, dynamic hash), D13–D21, D24, D25.
   Segmentize, LaneDivide (now live: Funcdata gets the arch's laned registers),
   DynamicMapping/DynamicSymbols, ConstantPtr, ConditionalConst, ConditionalExecution (D21).
   The standard database now registers rule batches a–f; both roots still complete 150/150.
+- D18b merged: parameter/return recovery — the FuncCallSpecs trial/commit methods and
+  ActionActiveParam/ActiveReturn/ReturnRecovery/ParamDouble/PrototypeTypes/InputPrototype/
+  UnjustifiedParams/LikelyTrash/Deindirect/PrototypeWarnings. **First Decompiler Parameter ID
+  evidence**: new golden `tests/fixtures/elf/funcs-O0.ghidra-decompiler.tsv` (stock 12.2
+  decompiler signatures, `scripts/fixtures/gen_decompiler_golden.sh`); ELF funcs-O0 matches on
+  param count + return on 13/14 (only `_init`, whose signature Ghidra locks from analysis);
+  PE funcs-O0.exe vs its ANALYSIS signatures: param count 109/120, return 120/120. Storage
+  size differs (RDI vs EDI:4) until the input-narrowing paths run. Left: ActionReturnSplit
+  (structured blocks), the SplitVarnode branch of ActionParamDouble (double.cc). D13 bug fixed:
+  `check_call_double_use` on a RETURN.
