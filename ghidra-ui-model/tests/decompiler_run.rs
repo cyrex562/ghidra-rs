@@ -112,7 +112,7 @@ fn the_roots_run_over_the_x86_64_elf_functions() {
                     ran += 1;
                     let _ = r.ops_before;
                     skipped = r.skipped;
-                    if r.ops_after > 3 && smallest.as_ref().map_or(true, |s| r.ops_after < s.0) {
+                    if r.ops_after > 12 && smallest.as_ref().map_or(true, |s| r.ops_after < s.0) {
                         smallest = Some((r.ops_after, f.name.clone(), r.listing));
                     }
                 }

@@ -2686,3 +2686,40 @@ a single-bit test, refusal of an unsupported use, degenerate requests), `SplitFl
 single precision with the constant converted, compare, refusals), `LaneDivide` (a vector `XOR`, `LOAD`/`INT_NEGATE`/`STORE` with
 lane pointers, `PIECE`/`ZEXT`, `SUBPIECE` terminators, refusal) and `SplitDatatype` (structure `COPY`, constant `COPY`, structure
 `LOAD`, `getValueDatatype`, the arithmetic-op flag against the real table).
+
+### Result (what was ported, what was not)
+Ported and registered (module `core/actions/`): `ActionStart`, `ActionStop`, `ActionStartCleanUp`, `ActionStartTypes`,
+`ActionSpacebase`, `ActionHeritage`, `ActionNonzeroMask`, `ActionForceGoto`, `ActionUnreachable`, `ActionDoNothing`,
+`ActionLateDoNothing`, `ActionRedundBranch`, `ActionDeterminedBranch`, `ActionNormalizeSetup`, `ActionMappedLocalSync`,
+`ActionConstbase`, `ActionDeadCode`, `ActionStackPtrFlow` (+ `StackSolver`), `ActionExtraPopSetup`, `ActionVarnodeProps`,
+`ActionDirectWrite`, `ActionInternalStorage`, `ActionMultiCse`, `ActionShadowVar`, `ActionRestructureVarnode`,
+`ActionDefaultParams`, `ActionFuncLink`, `ActionFuncLinkOutOnly` (with `insertPcode`), `ActionNormalizeBranches`,
+`ActionOutputPrototype`. Rule batches a, b, c, d are registered by `standard_database`.
+
+Left out, with the missing piece: `ActionLaneDivide` (D20 `LaneDivide` is not on this branch's actions path),
+`ActionSegmentize`, `ActionRestrictLocal` (both need `unify`/scope marking glue not written here), `ActionConditionalConst`,
+`ActionConditionalExe` (`condexe.cc`), `ActionActiveParam`, `ActionActiveReturn`, `ActionReturnRecovery`,
+`ActionParamDouble`, `ActionPrototypeTypes`, `ActionUnjustifiedParams`, `ActionInputPrototype`, `ActionPrototypeWarnings`,
+`ActionLikelyTrash` (they need the unported `FuncCallSpecs` trial methods `checkInputTrialUse`, `finalInputCheck`,
+`buildInputFromTrials`, `checkOutputTrialUse`, `buildOutputFromTrials`, `commitNew*`, `lateRestriction`, `deindirect`,
+`forceSet`, `transferLocked*` -- fspec.cc 5000-5900), `ActionDeindirect`, `ActionConstantPtr`, `ActionInferTypes`,
+`ActionDynamicMapping/Symbols`, `ActionSwitchNorm` (D24 jump tables), the merge/print actions
+(`ActionAssignHigh`... `ActionNameVars`, `ActionSetCasts`, `ActionFinalStructure`), and the block actions of `blockaction.cc`
+other than `ActionNormalizeBranches` (`ActionBlockStructure`, `ActionNodeJoin`, `ActionReturnSplit`, ...). Rules not
+registered anywhere: `RuleEarlyRemoval`, `RuleSelectCse`, `RuleIndirectCollapse`, `RuleTransformCpool`, `RuleSwitchSingle`,
+`RuleOrPredicate`, the subvar/split-flow rules (batch e), the double-precision rules, the split/string/bitfield rules.
+
+### Decisions
+* `ActionStart` holds an `Arc<dyn FlowFunctions + Send + Sync>` and `FlowOptions` given to `register_core_actions`,
+  because `ActionStart` re-runs flow after a restart and registry constructors take no per-run state.
+* `Architecture::readonlypropagate` and `alias_block_level` do not exist in the Rust `Architecture`: `ActionVarnodeProps`
+  uses `readonlypropagate = false` (the C++ default) and `ActionRestructureVarnode` `alias_block_level = 2`.
+* `BRANCHIND` consumption in `ActionDeadCode` has no jump table (D24): the whole switch variable is consumed.
+* `ActionDefaultParams` queries callees through the same `FlowFunctions` (`FlowCallee::proto`) instead of a `Funcdata`.
+* `ActionDatabase::derive_action_allow_missing` (explicit, returns the skipped list) is what `run_root` uses.
+
+### Checked
+`core/actions/tests.rs` runs the `jumptable` and `decompile` roots over all 150 x86-64 data-test functions: 150/150
+complete each, graph integrity and "no free read of a heritaged space" hold afterwards.
+`ghidra-ui-model/tests/decompiler_run.rs` runs both roots over the functions of the x86-64 ELF `funcs-O0` and prints
+the p-code of one function.
