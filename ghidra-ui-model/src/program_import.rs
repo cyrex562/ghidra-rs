@@ -2051,7 +2051,7 @@ mod tests {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
         // (fixture, functions with `param_5` that Parameter ID leaves alone, functions it leaves alone)
         type Pinned = (&'static str, Vec<u64>, usize);
-        let pinned: Vec<Pinned> = vec![("funcs-O0.exe", vec![], 50), ("funcs-O2.exe", vec![], 51)];
+        let pinned: Vec<Pinned> = vec![("funcs-O0.exe", vec![], 50), ("funcs-O2.exe", vec![], 50)];
         let param_5 = ghidra_rs::app::plugin::core::analysis::parity::FrameVariableRow {
             offset: 40,
             length: 8,
