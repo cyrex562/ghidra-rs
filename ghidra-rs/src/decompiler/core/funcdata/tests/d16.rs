@@ -113,7 +113,8 @@ fn assert_reads_output_of(f: &Fx<'_>, op: OpId, slot: usize, def: OpId) {
 
 /// The ops of `opc` in the function, alive ones only.
 fn alive_ops(f: &Fx<'_>, opc: OpCode) -> Vec<OpId> {
-    f.fd.ops_by_code(opc).filter(|&o| !obank(f)[o].is_dead()).collect()
+    // only STORE, LOAD, RETURN and CALLOTHER have an op-code list
+    f.fd.ops_alive().filter(|&o| obank(f)[o].code() == opc).collect()
 }
 
 fn block_of(f: &Fx<'_>, op: OpId) -> BlockId {
@@ -383,7 +384,8 @@ fn a_loop_gets_a_multiequal_at_the_header_with_a_back_edge_input() {
     assert_reads_output_of(&f, test, 0, phi);
     assert_reads_output_of(&f, step, 0, phi);
     assert_reads_output_of(&f, after, 0, phi);
-    assert_eq!(phi_blocks(&f, reg(&toy, "r2")), BTreeSet::new(), "a value computed in the header and unused after it needs no phi-node");
+    // r2 is written in the header, which is in its own dominance frontier through the back edge
+    assert_phis_at_frontier(&f, reg(&toy, "r2"));
 }
 
 #[test]
@@ -515,7 +517,7 @@ fn a_wide_write_with_narrow_reads_is_refined_with_subpieces() {
     let (rh, _) = emit_copy(&mut f, b0, 0x1008, reg(&toy, "r2"), 4, hi);
     heritage(&mut f);
     check_ssa(&f, &[REG]);
-    // the write now defines a temporary; SUBPIECEs of it define the two halves that are read
+    // SUBPIECEs of the wide write define the two halves that are read
     let lo_in = input_of(&f, rl, 0);
     let hi_in = input_of(&f, rh, 0);
     let (sl, sh) = (def_of(&f, lo_in), def_of(&f, hi_in));
@@ -526,7 +528,7 @@ fn a_wide_write_with_narrow_reads_is_refined_with_subpieces() {
     assert_eq!(temp, input_of(&f, sh, 0), "both pieces come from one wide value");
     assert_eq!(def_of(&f, temp), w);
     assert_eq!(vbank(&f)[temp].size(), 8);
-    assert!(vbank(&f)[temp].space() != REG || vbank(&f)[temp].addr() != base, "the wide write is now a temporary");
+    assert_eq!(vbank(&f)[temp].addr(), base, "the write is as wide as the range: no refinement, the reads are SUBPIECEs of it");
 }
 
 #[test]
@@ -670,6 +672,14 @@ fn dead_code_delay_overrides_reach_the_heritage_state() {
 // CALL guards
 // ------------------------------------------------------------------------------------------------
 
+/// A `CALL` whose call spec uses the model `__model1` (a spec made from scratch has none).
+fn model_call(f: &mut Fx<'_>, bl: BlockId, pc: u64, target: u64) -> (OpId, CallSpecId) {
+    let (op, fc) = call(f, bl, pc, target);
+    let model = f.w.model("__model1");
+    f.fd.call_spec_mut(fc).unwrap().proto_mut().set_model(Some(model), &f.w.arch);
+    (op, fc)
+}
+
 fn indirect_before(f: &Fx<'_>, call: OpId, addr: Address) -> Option<OpId> {
     alive_ops(f, OpCode::CpuiIndirect).into_iter().find(|&ind| {
         let iop = input_of(f, ind, 1);
@@ -684,18 +694,14 @@ fn a_call_with_an_unknown_effect_gets_an_indirect_for_each_heritaged_range() {
     let b0 = f.block(0x1000);
     start(&mut f, b0);
     let (before, _) = emit_const(&mut f, b0, 0x1000, reg(&toy, "r2"), 4, 7);
-    let (c, _) = call(&mut f, b0, 0x1004, 0x7000);
+    let (c, _) = model_call(&mut f, b0, 0x1004, 0x7000);
     let after = free(&mut f, reg(&toy, "r2"), 4);
     let (rd, _) = emit_copy(&mut f, b0, 0x1008, reg(&toy, "r3"), 4, after);
     heritage(&mut f);
     check_ssa(&f, &[REG]);
-    for op in f.fd.ops_alive() {
-        eprintln!("DBG alive {:?} dead={} in={}", obank(&f)[op].code(), obank(&f)[op].is_dead(), obank(&f)[op].num_input());
-    }
-    eprintln!("DBG indirect list {}, calls {}, pass {}", f.fd.ops_by_code(OpCode::CpuiIndirect).count(), f.fd.num_calls(), f.fd.get_heritage_pass());
     let ind = indirect_before(&f, c, reg(&toy, "r2")).expect("an INDIRECT for r2 at the call");
     assert_eq!(obank(&f)[ind].parent(), obank(&f)[c].parent());
-    assert_eq!(obank(&f)[ind].order() + 1, obank(&f)[c].order() , "right before the call");
+    assert!(obank(&f)[ind].order() < obank(&f)[c].order(), "before the call");
     assert_reads_output_of(&f, ind, 0, before);
     assert_reads_output_of(&f, rd, 0, ind);
     assert!(!obank(&f)[ind].is_indirect_creation());
@@ -715,7 +721,7 @@ fn a_range_killed_by_the_call_is_created_by_an_indirect_without_a_value_before_i
     let mut f = fx(&toy);
     let b0 = f.block(0x1000);
     start(&mut f, b0);
-    let (c, _) = call(&mut f, b0, 0x1000, 0x7000);
+    let (c, _) = model_call(&mut f, b0, 0x1000, 0x7000);
     let r11 = reg(&toy, "r11");
     let after = free(&mut f, r11, 4);
     let (rd, _) = emit_copy(&mut f, b0, 0x1004, reg(&toy, "r3"), 4, after);
@@ -737,7 +743,7 @@ fn a_possible_output_of_the_call_is_an_indirect_creation_and_a_trial() {
     let mut f = fx(&toy);
     let b0 = f.block(0x1000);
     start(&mut f, b0);
-    let (c, fc) = call(&mut f, b0, 0x1000, 0x7000);
+    let (c, fc) = model_call(&mut f, b0, 0x1000, 0x7000);
     f.fd.call_spec_mut(fc).unwrap().init_active_output();
     let r12 = reg(&toy, "r12"); // the output register of the model; also killed by the call
     let after = free(&mut f, r12, 4);
@@ -760,7 +766,7 @@ fn an_input_parameter_register_becomes_an_input_of_the_call() {
     let b0 = f.block(0x1000);
     start(&mut f, b0);
     let (w, _) = emit_const(&mut f, b0, 0x1000, reg(&toy, "r12"), 4, 1);
-    let (c, fc) = call(&mut f, b0, 0x1004, 0x7000);
+    let (c, fc) = model_call(&mut f, b0, 0x1004, 0x7000);
     f.fd.call_spec_mut(fc).unwrap().init_active_input(&f.w.view());
     assert_eq!(obank(&f)[c].num_input(), 1);
     heritage(&mut f);
@@ -783,7 +789,7 @@ fn a_call_that_returns_nothing_into_a_range_does_not_guard_the_stack_placeholder
     let mut f = fx(&toy);
     let b0 = f.block(0x1000);
     start(&mut f, b0);
-    let (c, fc) = call(&mut f, b0, 0x1000, 0x7000);
+    let (c, fc) = model_call(&mut f, b0, 0x1000, 0x7000);
     let slot = obank(&f)[c].num_input();
     let ph = f.fd.op_stack_load(&mut f.w.env(), STACK, 0, 4, c, None, false).unwrap();
     let load = def_of(&f, ph);

@@ -2108,6 +2108,27 @@ at the places marked in `Heritage::heritage` (pass 0, before the space loop and 
 * `Funcdata::take_restructure_request` (D14) is read at the top of `Heritage::heritage`; `forceRestructure` is `max_depth = -1`
   as in C++ and a pending request is converted into it there.
 
+### What is checked
+`core/heritage/tests.rs` (11 tests): `LocationMap` (including the first-element hole), `TaskList`, `PriorityQueue`, `LoadGuard`
+bounds, per-space delays and dead-code bookkeeping. `core/funcdata/tests/d16.rs` (31 tests): functions built by hand on the
+toy machine. Every test with control flow checks the result as SSA independently of the algorithm (no free read of a
+heritaged space, every definition dominates its use or, for a `MULTIEQUAL`, the matching predecessor, in-block order, one
+input per in-edge) and compares the blocks holding a `MULTIEQUAL` of a location with the iterated dominance frontier of
+the writing blocks plus the entry, computed in the test. Covered: straight line, a second pass over new storage, a
+diamond, a loop (header phi, back-edge input), nested loops, short reads and writes (`SUBPIECE`/`PIECE`), refinement of
+reads, narrow reads of a wide write, a split of an input, holes between inputs, the stack waiting one pass, "Heritage AFTER dead
+removal" and its restart request, `INDIRECT`s of a call (unknown effect, killed-by-call creation, a possible output as
+a trial, an input parameter register as a call input), removal of the stack placeholder, `STORE` guards, an indexed `LOAD`
+through the stack pointer (record, value-set analysis, load `COPY` propagated away, `GuardView` snapshots), `RETURN`
+inputs (truncated for a wider range, none for a halt), join-space reads and a float extension, and `clear`.
+`flow::tests::heritage_over_the_x86_64_functions_of_the_data_tests` runs flow and then two heritage passes on all 150
+x86-64 data-test functions (after `remove_unreachable_blocks`, which `ActionUnreachable` does before heritage in C++) and
+checks the same SSA properties on the real p-code.
+
+Not exercised: `PreferSplitManager` (not ported), big-endian normalisation paths, `guardOutputOverlap*`/
+`guardCallOverlappingInput` (they need a prototype with a wider/narrower parameter than the heritaged range), persistent
+(`<global>`) `RETURN` copies (the toy machine has no global ranges), the second `reprocessFreeStores` clean-up.
+
 ## D17: the action framework (`core/action/`)
 
 C++ sources: `action.hh/.cc` (`Action`, `ActionGroup`, `ActionRestartGroup`, `Rule`, `ActionPool`, `ActionGroupList`,
