@@ -47,6 +47,7 @@ use crate::program::model::pcode::packed::PackedEncode;
 use crate::program::model::pcode::{OpCode as ModelOpCode, PcodeOp};
 
 use super::architecture::UniqueLayout;
+use super::model_spaces::ModelSpaces;
 use crate::program::database::function::FunctionRecord;
 use crate::program::database::symbol::dynamic_symbol::label_address_string;
 use crate::program::model::symbol::{Namespace, Reference, SymbolTable, GLOBAL_NAMESPACE_ID};
@@ -63,7 +64,7 @@ const OTHER_INDEX: u8 = 1;
 
 /// The decompiler index of a model space, or `None` for a space the decompiler never sees
 /// (stack, join, register-less pseudo spaces, ...) or whose index does not fit.
-fn decompiler_index(space: &ModelSpace) -> Option<u8> {
+pub(super) fn decompiler_index(space: &ModelSpace) -> Option<u8> {
     match space.space_type() {
         AddressSpaceType::Constant => Some(CONSTANT_INDEX),
         AddressSpaceType::Other => Some(OTHER_INDEX),
@@ -153,13 +154,8 @@ pub struct ProgramDbDecompilerProgram<'a> {
     language: Arc<SleighLanguage>,
     factory: Arc<dyn AddressFactory>,
     memory: Arc<dyn Memory>,
-    /// The model space of each decompiler index.
-    spaces: Vec<Option<Arc<ModelSpace>>>,
-    /// The decompiler index of each model `space_id()` (the value that LOAD and STORE carry as
-    /// their space operand).
-    by_model_id: HashMap<i32, SpaceId>,
+    convert: ModelSpaces,
     floats: FloatFormatSet,
-    behaviors: Vec<Option<OpBehavior>>,
 }
 
 impl<'a> ProgramDbDecompilerProgram<'a> {
@@ -180,36 +176,11 @@ impl<'a> ProgramDbDecompilerProgram<'a> {
                 UniqueLayout::Analysis.offset()
             )));
         }
-        let mut spaces: Vec<Option<Arc<ModelSpace>>> = Vec::new();
-        let mut by_model_id = HashMap::new();
-        for space in factory.get_all_address_spaces() {
-            let Some(index) = decompiler_index(&space) else { continue };
-            if spaces.len() <= index as usize {
-                spaces.resize(index as usize + 1, None);
-            }
-            if let Some(prev) = &spaces[index as usize] {
-                return Err(CoreError::low(format!(
-                    "Address spaces {} and {} both have decompiler index {index}",
-                    prev.name(),
-                    space.name()
-                )));
-            }
-            by_model_id.insert(space.space_id(), SpaceId(index));
-            spaces[index as usize] = Some(space);
-        }
-        // The constant space is not always enumerated by a factory; the decompiler always has it.
-        if spaces.is_empty() || spaces[CONSTANT_INDEX as usize].is_none() {
-            if spaces.is_empty() {
-                spaces.push(None);
-            }
-            let constant = factory.get_constant_space().ok_or_else(|| CoreError::low("language has no constant space"))?;
-            by_model_id.insert(constant.space_id(), SpaceId::CONSTANT);
-            spaces[CONSTANT_INDEX as usize] = Some(constant);
-        }
         let memory = MemoryMapDB::as_memory(&program.get_memory());
         let floats = FloatFormatSet::with_defaults();
         let behaviors = OpBehavior::register_instructions(Some(Arc::new(floats.clone())));
-        Ok(ProgramDbDecompilerProgram { program, shared: Arc::new(program.shared_handle()), language, factory, memory, spaces, by_model_id, floats, behaviors })
+        let convert = ModelSpaces::new(&*factory, behaviors)?;
+        Ok(ProgramDbDecompilerProgram { program, shared: Arc::new(program.shared_handle()), language, factory, memory, convert, floats })
     }
 
     /// The program this wraps.
@@ -219,80 +190,25 @@ impl<'a> ProgramDbDecompilerProgram<'a> {
 
     /// The decompiler index of a model space.
     fn space_id_of(&self, space: &ModelSpace) -> Option<SpaceId> {
-        self.by_model_id.get(&space.space_id()).copied()
+        self.convert.space_id_of(space)
     }
 
     /// The decompiler address of a model address, or `None` for a space the decompiler never
     /// sees.
     pub fn to_address(&self, addr: &ModelAddress) -> Option<Address> {
-        let space = self.space_id_of(addr.space())?;
-        Some(Address::new(space, self.offset_of(addr)))
+        self.convert.to_address(addr)
     }
 
     /// The offset the decompiler uses for a model address: the offset in addressable words, or
     /// for the constant space the value itself.
     fn offset_of(&self, addr: &ModelAddress) -> u64 {
-        if addr.space().space_type() == AddressSpaceType::Constant {
-            addr.offset() as u64
-        } else {
-            addr.addressable_word_offset() as u64
-        }
+        self.convert.offset_of(addr)
     }
 
     /// The model address of a decompiler address, or `None` for a space or offset the program
     /// model cannot hold.
     pub fn to_model_address(&self, addr: &Address) -> Option<ModelAddress> {
-        let space = self.spaces.get(addr.space.index())?.as_ref()?;
-        Some(ModelAddress::new(
-            Arc::clone(space),
-            (addr.offset as i64).wrapping_mul(space.unit_size() as i64),
-        ))
-    }
-
-    fn varnode_data(&self, vn: &crate::program::model::pcode::Varnode) -> Result<VarnodeData, CoreError> {
-        let space = self.space_id_of(vn.get_address().space()).ok_or_else(|| {
-            CoreError::low(format!("p-code uses address space {} unknown to the decompiler", vn.get_address().space().name()))
-        })?;
-        let offset = self.offset_of(vn.get_address());
-        // The decompiler's temporaries start at `UniqueLayout::Analysis`; a unique-space varnode
-        // from the language must stay below it.
-        if vn.get_address().space().space_type() == AddressSpaceType::Unique && offset >= UniqueLayout::Analysis.offset() {
-            return Err(CoreError::low(format!(
-                "unique space offset 0x{offset:x} reaches the range reserved for decompiler analysis"
-            )));
-        }
-        Ok(VarnodeData::new(space, offset, vn.get_size().max(0) as u32))
-    }
-
-    fn raw_op(&self, op: &PcodeOp, addr: Address, index: u32) -> Result<PcodeOpRaw, CoreError> {
-        let opcode = CoreOpCode::from_ordinal(op.opcode as usize)
-            .ok_or_else(|| CoreError::low(format!("unknown p-code opcode {}", op.opcode as i32)))?;
-        let behavior = self
-            .behaviors
-            .get(opcode.ordinal())
-            .and_then(Option::as_ref)
-            .ok_or_else(|| CoreError::low(format!("no behavior for p-code opcode {opcode:?}")))?;
-        let mut raw = PcodeOpRaw::new(behavior.clone());
-        raw.set_seq_num(addr, index);
-        if let Some(out) = op.get_output() {
-            raw.set_output(Some(self.varnode_data(out)?));
-        }
-        for (slot, input) in op.get_inputs().iter().enumerate() {
-            let is_space_operand =
-                slot == 0 && matches!(op.opcode, ModelOpCode::Load | ModelOpCode::Store);
-            if is_space_operand {
-                // The first operand of LOAD/STORE names a space: a constant holding the model's
-                // space id. The decompiler holds the space's index (`<spaceid>`), 8 bytes wide.
-                let model_id = input.get_offset() as i32;
-                let space = self.by_model_id.get(&model_id).copied().ok_or_else(|| {
-                    CoreError::low(format!("LOAD/STORE names an address space unknown to the decompiler: {model_id}"))
-                })?;
-                raw.add_input(VarnodeData::new(SpaceId::CONSTANT, space.0 as u64, 8));
-            } else {
-                raw.add_input(self.varnode_data(input)?);
-            }
-        }
-        Ok(raw)
+        self.convert.to_model_address(addr)
     }
 
     /// The instruction at `addr`: the listing's, or else one disassembled in place without
@@ -388,7 +304,7 @@ impl DecompilerProgram for ProgramDbDecompilerProgram<'_> {
         let raw = ops
             .iter()
             .enumerate()
-            .map(|(i, op)| self.raw_op(op, *addr, i as u32))
+            .map(|(i, op)| self.convert.raw_op(op, *addr, i as u32))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(InstrPcode { length, ops: raw })
     }
