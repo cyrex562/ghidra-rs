@@ -136,3 +136,42 @@ override, dynamic hash), D13–D21, D24, D25.
   size differs (RDI vs EDI:4) until the input-narrowing paths run. Left: ActionReturnSplit
   (structured blocks), the SplitVarnode branch of ActionParamDouble (double.cc). D13 bug fixed:
   `check_call_double_use` on a RETURN.
+- D18d merged: ActionInferTypes, SetCasts, marking/naming, all merge actions, structuring
+  (BlockStructure/FinalStructure/ReturnSplit/NodeJoin/PreferComplement/StructureTransform),
+  ConditionalJoin. Decompile root: all 150 x86-64 datatest functions collapse to one structured
+  block with verified covers; ELF functions get Ghidra-style variable names/types. Merge fix:
+  one ActionDynamicSymbols (D18c + D18d).
+- D24b merged: **switch recovery works.** ActionSwitchNorm, RuleSwitchSingle, the jumptable root
+  run during flow (multistage tables via restart), `readonlypropagate`. C++ switch datatests 6/6.
+  Real binaries, recovered case destinations vs stock Ghidra's COMPUTED_JUMP goldens: PE O0 35/35,
+  PE O2 34/34, ELF thumb-O0 33/33, Mach-O x86_64-O0 `_classify` 1/1 — every recovered table exact.
+
+## Final (06:00 EST)
+
+main = the D24b merge, full suite green (38,165 lib, 231 + 2 + 2 + 8 + 6 ui-model, 10 doctests).
+
+Decompiler roadmap status: D1–D24 all ported (D9 in D8, D21 in D18c), plus DX (datatest harness),
+DY (expressions/unions), DM (merge), C1 (emit/comments/strings), C2 (structured blocks). The
+decompiler runs end to end (flow → heritage → rules → param recovery → types → merge →
+structuring) on real ELF/PE/ARM/Mach-O code; switch tables and parameter counts match stock
+Ghidra on the fixtures.
+
+Next (slice 5):
+1. **D25 — wire the decompiler into analysis**: `DecompilerSwitchAnalyzer` (switch tables during
+   auto-analysis → closes the pinned PE/ARM/Mach-O switch gaps in `program_import.rs`),
+   Decompiler Parameter ID / Call Convention ID analyzers (signatures goldens).
+2. C output: PrintLanguage/PrintC over C1's Emit + C2's structure → datatest `stringmatch` C output.
+3. Remaining pieces: double.cc (SplitVarnode/RuleDouble*), bitfield/string rules, RuleTransformCpool
+   (constant pool), RuleOrPredicate, PreferSplitManager, inlining, input-size narrowing (RDI vs
+   EDI:4), Architecture options as real fields (readonlypropagate front-end, infer_pointers,
+   max_implied_ref, alias_block_level, TypeOpTable owned by Architecture).
+
+For review:
+- Kept C++ quirks: DynamicHash `uniqueHash(PcodeOp*)` always 0; RuleAndCommute's logical `&&`;
+  RuleSignForm2 returns 0 after a change; others listed per section in `docs/decompiler-shapes.md`.
+- Deviations from C++ (UB/null derefs → errors) are listed per section in the shapes doc.
+- Several merge-time duplicates were collapsed (abort_spacebase_relative, proto-partial roots,
+  funcptr_align decode, ActionDynamicSymbols) — each kept the more complete/faithful copy.
+- Store tests now start from a fresh temp dir (stale pid-named dirs had broken 7 tests).
+- Process: the paging file ran out once under 4 agent builds + a suite (os error 1455); -j 4
+  suites while agents build.
