@@ -2523,3 +2523,40 @@ a single-bit test, refusal of an unsupported use, degenerate requests), `SplitFl
 single precision with the constant converted, compare, refusals), `LaneDivide` (a vector `XOR`, `LOAD`/`INT_NEGATE`/`STORE` with
 lane pointers, `PIECE`/`ZEXT`, `SUBPIECE` terminators, refusal) and `SplitDatatype` (structure `COPY`, constant `COPY`, structure
 `LOAD`, `getValueDatatype`, the arithmetic-op flag against the real table).
+
+## D19e: the sub-variable and split rules (`core/rules/batch_e.rs`, `core/rules/batch_e/`)
+
+C++ source: the twelve `Rule*` classes of `subflow.cc` (declared in `subflow.hh`): `RuleSubvarAnd`, `RuleSubvarSubpiece`,
+`RuleSubvarCompZero`, `RuleSubvarShift`, `RuleSubvarZext`, `RuleSubvarSext`, `RuleSplitFlow`, `RuleSplitCopy`, `RuleSplitLoad`,
+`RuleSplitStore`, `RuleDumptyHumpLate`, `RuleSubfloatConvert`. All twelve are ported and registered by `register_batch_e`.
+Files: `batch_e.rs` (the two macros, the registration function), `subvar_rules.rs` (the six `RuleSubvar*`), `split_rules.rs` (the
+other six), `support.rs` (input/output readers, `subvar_flow`: the trace-then-replace sequence every `RuleSubvar*` ends with),
+`tests.rs`. Conventions are those of D19a/b: plain `struct RuleX { base: RuleBase }`, `new(group)` with the C++ name string
+(`"subvar_and"`), class name as registry key, cleared slots are `CoreError::low`.
+
+### Shape decisions
+* Every rule reads what it needs, then calls the D20 flow with `(d, &env.view())` for the trace and `(d, env)` for the edit; the
+  view is dropped between the two, so the borrow of `env` is never held across `do_replacement`/`apply`.
+* `RuleSubvarSext::isaggressive` is state read at `reset` from `Architecture::aggressive_ext_trim` (a field the architecture did
+  not have; added with `set_aggressive_ext_trim`, default `false` as in `architecture.cc`).
+* `SplitDatatype` takes its two options from `Architecture::split_datatype_config` (also new, default
+  `SPLIT_STRUCT | SPLIT_ARRAY | SPLIT_POINTER` = 7 as in `Architecture::Architecture`; constants `arch::SPLIT_*` are the
+  `OptionSplitDatatypes` bits). The rules do not test `option_pointer`: C++ leaves that to the action group.
+* **`Merge::registerProtoPartialRoot`**: `Merge` is not on this branch. The three split rules keep the ids that
+  `SplitDatatype::take_proto_partial_roots` returns in a `proto_partial_roots` vector (public `take_proto_partial_roots()`; cleared
+  at `reset`). When `Funcdata::register_proto_partial_root` (batch c) is merged, replace `collect_roots` in `split_rules.rs` by one
+  call to it per id and delete the vector.
+* `RuleDumptyHumpLate` takes `removeOp = op->getIn(0)->getDef()` *before* editing the input (as C++), and the final
+  `opDestroyRecursive` is `Funcdata::op_destroy_recursive`.
+* C++ shifts by data-dependent amounts (`RuleSubvarShift`, `RuleSubvarCompZero`, `RuleSubvarSubpiece`) use `pcode_left/right`
+  (0 for out-of-range counts) where C++ is undefined.
+
+### `LanedRegister` unified
+`funcdata::LanedRegister` (D13) and `transform::LanedRegister` (L1) were structurally identical. The `transform` one (decoded by
+`Architecture`, with `parse_sizes`/`allowed_lane`/`iter`) is the only one now; `Funcdata::set_laned_registers` and `lane_accesses`
+use it, the D13 definition is gone and `funcdata/mod.rs` imports the `transform` type.
+
+### What is checked
+Positive and negative tests per rule on the toy machine (`verify_integrity` after every application; a negative test compares the
+op-codes, inputs and varnode count before and after), `RuleSplitCopy/Load/Store` also check the reported proto-partial roots, a
+registry test for the twelve names, and the op lists and name strings. The whole `-p ghidra-rs --lib` suite passes.

@@ -4,6 +4,8 @@
 
 pub mod batch_a;
 mod batch_b;
+mod batch_e;
 
 pub use batch_a::register_batch_a;
 pub use batch_b::register_batch_b;
+pub use batch_e::register_batch_e;
