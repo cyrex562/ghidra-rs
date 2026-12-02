@@ -74,6 +74,7 @@ pub mod part_map;
 pub mod pcode_raw;
 pub mod print;
 pub mod range;
+pub mod rules;
 pub mod space;
 pub mod space_manager;
 pub mod string_manager;
