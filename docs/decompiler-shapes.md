@@ -1754,3 +1754,65 @@ op (a near constant takes its segment from the tracked `<constresolve>` register
 `segop->execute` is `SegmentOp::execute`; a near constant with no resolve register gives the invalid address), and
 the manager's default resolution otherwise. Callers (the future `Funcdata`/`ActionConstantPtr`) use the
 Architecture's method where C++ calls `glb->resolveConstant`.
+
+## D15b: flow generation (`core/flow/`)
+
+C++ sources: `flow.hh/.cc` (`FlowInfo`), and from `funcdata_op.cc` the four `Funcdata` methods that drive it:
+`followFlow`, `truncatedFlow`, `overrideFlow` (+ `findPrimaryBranch`), and `PcodeEmitFd::dump` (`funcdata_varnode.cc`),
+which turns raw p-code into ops. `sleigh.cc` is not ported: instructions come from
+`DecompilerProgram::instruction_pcode` (D4). Files: `mod.rs` (options, flags, the function-lookup seam, the context
+bundle), `info.rs` (`FlowInfo`, generation of ops), `calls.rs` (call specs, indirect-jump truncation, contained calls),
+`inject.rs` (injection), `blocks.rs` (`generateBlocks`), `funcdata_flow.rs` (the `Funcdata` methods), `tests.rs`.
+
+### `FlowInfo` -> `struct FlowInfo` holding state only; every method takes a `FlowCx`
+C++ `FlowInfo` stores references to the pieces of its `Funcdata` (`obank`, `bblocks`, `qlst`, the `emitter`) and to the
+architecture. Rust stores none of them: `FlowInfo` is the traversal state (`unprocessed`, `addrlist`, `tablelist`,
+`injectlist`, `visited`, the two edge lists, counters, bounds, flags) and each method takes
+`cx: &mut FlowCx { fd: &mut Funcdata, env: &mut FuncEnvMut, funcs: &dyn FlowFunctions }`. The `PcodeEmitFd` is
+`Funcdata::dump_raw_op(env, &PcodeOpRaw)`. `list<PcodeOp *>` iterators over the dead list are `Option<OpId>` walked with
+`PcodeOpBank::chain_next(op, Chain::Insert)`; an iterator to "the end" is `None`. `PcodeOp *` is `OpId`,
+`FuncCallSpecs *` is `CallSpecId`. `map<Address,VisitStat>` is a `BTreeMap` (`upper_bound(a)` is
+`range((Excluded(a), Unbounded))`).
+
+### Architecture options the Rust `Architecture` lacks: `FlowOptions`
+`Architecture::flowoptions`, `max_instructions` (100000) and `max_baddata` (4) do not exist yet (D4 left them). They are
+a value, `FlowOptions { flags, max_instructions, max_baddata }`, whose `Default` is the `Architecture` constructor's
+(`error_toomanyinstructions`, 100000, 4), passed to `follow_flow`. The `FlowInfo::*` flag values are the C++ numbers.
+
+### The other functions of the program: the seam `trait FlowFunctions`
+`queryCall` asks the symbol table for the `Funcdata` of the callee (`queryFunction`) and reads its prototype. The
+`Funcdata` arena (`SlotMap<FuncId, Funcdata>`) is owned by the caller (D11a), and building a callee on demand is the
+caller's job, so flow asks through one narrow trait: `query_function(env, addr) -> Option<FlowCallee { id, address,
+display_name, proto }>`, with the prototype by value (`FuncProto: Clone`) because only `isInline`, `isNoReturn` and
+`copyFlowEffects` are read. Open extension point (the program-wide function arena; tests give a table), so `dyn`.
+`NoFunctions` is the implementer for a program that knows no other function.
+
+### Unrecovered jump tables: `recoverJumpTables` finds none
+`JumpTable` (D24) does not exist, so `Funcdata` has no `jumpvec` and `recoverJumpTable` cannot run. Every `BRANCHIND`
+on `tablelist` therefore takes C++'s path for "no table": `recoverJumpTable` answers null with `mode = success`, exactly
+what it does when `jumptablerecovery_dont` is set, and `truncateIndirectJump(op, success)` makes it a `CALLIND` with
+`setBadJumpTable`, "Treating indirect jump as call", and an artificial halt. A flow made `flow_forinline` leaves the
+`BRANCHIND` alone, as C++. `checkMultistageJumptables`, `findJumpTable` in `collectEdges` (no table: no out-edges, as
+C++ says for "partial flow analysis"), `switchOverJumpTables`, and the jump-table cloning of `truncatedFlow` have no
+tables to act on and are not present; D24 adds them where C++ calls them.
+
+### Injection
+`doInjection` is the same walk with the raw ops from `Architecture::inject(id, &InjectContext)` (D15a) instead of the
+`InjectPayload::inject(context, emitter)` callback: each `PcodeOpRaw` is emitted by `dump_raw_op`, the new ops are the
+tail of the dead list after the op that was last before the call, and `xrefControlFlow` runs over them. Call fixups
+(`injectSubFunction`) and user-op injection (`injectUserOp`: the `CALLOTHER`'s inputs after the id and its output are the
+context) are ported. **In-lining a function (`inlineSubFunction`, `Funcdata::inlineFlow`, `inlineClone`, `inlineEZClone`,
+`testHardInlineRestrictions`, `checkEZModel`, `forwardRecursion`) is not**: it needs the callee `Funcdata` borrowed
+mutably next to the caller's (an arena `take`/`restore` protocol that does not exist), clones jump tables (D24), and ends
+in `removeUnreachableBlocks` (D14). A call marked `inline` without a call-fixup stays a call. The `inline_*` state and
+`possible_unreachable` are therefore not in `FlowInfo`; `flow_forinline` is kept (it gates jump-table truncation).
+
+### Quirks kept, and deviations
+* `processInstruction` over `insn_max`: C++ falls through after `artificialHalt` and *also* decodes the instruction at
+  `curaddr`; kept (the halt and the real ops share the address).
+* `handleOutOfBounds` text, `reinterpreted` text and `countBadData`'s "Bad instruction count exceeded" are as C++.
+* `UnimplError`/`BadDataError` rethrown under `error_*` flags become `CoreError::low` with the same text.
+* `collectEdges`/`connectBasic`: C++ dereferences a null fall-through op (a last op that can fall off the end); here it is
+  an error, "Flow falls through the end of the function".
+* `target(addr)` follows no-op instructions as C++; its error text is as C++.
+* `cloneOp` is `funcdata_op.cc` (D14); `truncatedFlow` needs it (10 lines) so flow has the private `clone_op_raw`.
