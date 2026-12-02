@@ -36,6 +36,7 @@
 //! | [`comment`] | `comment.hh/.cc`, `comment_ghidra.hh/.cc` | [`comment::Comment`], [`comment::CommentDatabase`], [`comment::CommentSorter`] |
 //! | [`string_manager`] | `stringmanage.hh/.cc` | [`string_manager::StringManager`] |
 //! | [`action`] | `action.hh/.cc`, `buildDefaultGroups` and the structure of `universalAction` (`coreaction.cc`) | [`action::Action`], [`action::Rule`], [`action::ActionDatabase`] |
+//! | [`blockaction`] | `blockaction.hh/.cc` (structuring) | [`blockaction::CollapseStructure`], [`blockaction::LoopBody`], [`blockaction::TraceDAG`] |
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
@@ -50,6 +51,7 @@
 pub mod action;
 pub mod address;
 pub mod arch;
+pub mod blockaction;
 pub mod comment;
 pub mod crc32;
 pub mod database;

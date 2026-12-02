@@ -230,13 +230,17 @@ impl BlockArena {
     /// block: a branch, a call, an op without output, or an op whose output must be an explicit
     /// variable (it has no reader, is address-tied, is read by a marker or outside the block, or
     /// is read more than `max_implied_ref` times). More than two statements is complex.
-    /// `max_implied_ref` is `Architecture::max_implied_ref`. Non-basic blocks other than a copy
-    /// are always complex.
+    /// `max_implied_ref` is `Architecture::max_implied_ref`. A condition block is as complex as
+    /// its first component; the other non-basic blocks (but a copy) are always complex.
     pub fn is_complex(&self, blk: BlockId, ir: &IrGraph, max_implied_ref: i32) -> bool {
         let b = match &self[blk].kind {
             BlockKind::Basic(b) => b,
             BlockKind::Copy(c) => return self.is_complex(*c, ir, max_implied_ref),
-            BlockKind::Plain | BlockKind::Graph(_) => return true,
+            // A condition is as complex as its first condition
+            BlockKind::Condition { list, .. } => {
+                return self.is_complex(list[0], ir, max_implied_ref)
+            }
+            _ => return true,
         };
         let mut statement = 0;
         if self[blk].size_out() >= 2 {
