@@ -67,6 +67,13 @@ pub struct LoadTable {
 }
 
 impl LoadTable {
+    /// A load table of `num` entries of `size` bytes starting at `addr`: what
+    /// `LoadTable.decode` would produce from a `<loadtable>` element with those attributes. Used
+    /// by the in-process decompiler, which has the values already and does not encode them.
+    pub fn new(addr: Address, size: i32, num: i32) -> Self {
+        Self { addr, size, num }
+    }
+
     /// Starting address of table. Port of `LoadTable.getAddress()`.
     pub fn get_address(&self) -> &Address {
         &self.addr
@@ -197,6 +204,29 @@ impl JumpTable {
                 basic_override: None,
                 display_format: format,
             }
+        }
+    }
+
+    /// The table `JumpTable.decode` produces for a recovered `<jumptable>`: the switch address,
+    /// one destination per entry, the case label of each entry that has one (as Java's decode,
+    /// labels are collected without regard to the entry they belong to, so a table whose last
+    /// entries have no label has a shorter label list), and its load tables. The in-process
+    /// decompiler builds the table from its recovered values with this instead of encoding and
+    /// decoding a `<jumptable>` element.
+    pub fn from_recovered(
+        switch_address: Address,
+        cases: Vec<Address>,
+        labels: Vec<i32>,
+        load_tables: Vec<LoadTable>,
+        display_format: i32,
+    ) -> Self {
+        Self {
+            op_address: Some(switch_address),
+            address_table: Some(cases),
+            label_table: Some(labels),
+            load_table: Some(load_tables),
+            basic_override: None,
+            display_format,
         }
     }
 

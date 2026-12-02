@@ -3302,3 +3302,61 @@ have none). These tests are what close the "decompiler-based switch analysis" ga
 ### Not done
 `JumpBasic::checkUnrolledGuard`, `JumpBasic2` backward normalization and `JumpAssisted` on real code are still only
 covered by D24a's hand-built functions; no fixture exercises them.
+
+## E1: in-process `DecompInterface` / `DecompileResults` / `DecompileOptions` (`ghidra-rs/src/app/decompiler/`)
+
+Java starts a native `decompile` process and exchanges XML with it. The Rust core runs in-process over a `ProgramDB`, so
+there is no process, no pipe, no `EncodeDecodeSet` and no XML round trip between the core and the results.
+
+### `DecompInterface` -> `struct DecompInterface<'p>`
+Holds the open program's `ProgramDbDecompilerProgram<'p>`, the `DecompileOptions`, the simplification style (the root of the
+action database) and the jump-load toggle. **One `Architecture` per decompile, not per interface:** `Architecture<'a>` borrows
+the program wrapper, which would make the interface self-referential. The interface owns the wrapper (built once in
+`open_program`) and builds the architecture, type factory, `Database` and action database per call; nothing is shared
+between two decompiles, so a failed decompile cannot poison the next one. The global scope is the program-backed
+`ScopeGhidra` (`Database::new_program_scope`),
+and the function symbol of the decompiled function is fetched through `ghidra_query_function`. **No global range is added to it**: with the default data space (or `<global>` ranges) in the global scope, the core fails with "Could not finish collapsing block structure" on PE funcs-O0 `0x14000da20` (one of the 35 switch functions; it recovers with an empty global range). That is a core bug exposed by a populated global scope, left for whoever ports the global-symbol path. The core's own symbol queries
+(`find_addr`/`query_by_addr` ...) do not go through the `ghidra_*` fetch variants yet, so global *data* symbols are not
+pulled from the program during a decompile; wiring that into the core's queries is separate work.
+
+`decompile_function_at(entry, timeout_secs, monitor)` takes the entry as a program-model `Address`, not a `&dyn Function`:
+the decompile needs the entry only, the program's function manager is read live for everything else, and the model's
+`Function` trait is still a large seam. An address with no function is decompiled as Java's `UndefinedFunction` (name
+`UndefinedFunction_<addr>`, no signature, `DecompileResults::is_undefined_function`). The timeout and the monitor are
+checked before and after the run: the core has no cooperative cancellation point yet, so an overrun is reported as
+`TimedOut` with no results (as when Java kills the process).
+
+Not ported from `DecompInterface`: `toggleSyntaxTree`, `toggleCCode`, `toggleParamMeasures` (no C printer / `HighParamID`
+yet), `flushCache` (no cache), `structureGraph`, `enableDebug`, `generateSignatures`/`debugSignatures`.
+
+### Prototype of the decompiled function and of its callees (`apply_facts`)
+Read from the program's function manager as `FunctionPrototype.grabFromFunction` does: no-return and inline flags; the
+calling convention, **model-locked when the function names one** other than `unknown`; and, when the **signature source is not
+`DEFAULT`** (this includes `ANALYSIS`, as Java does: `DecompilerParameterIdCmd` resets `ANALYSIS` back to `DEFAULT` first),
+the parameter types are locked (zero parameters locks "void" input) and the return type is locked unless it is `undefined`.
+Storage is assigned by the calling convention (`FuncProto::update_all_types`), as for Java's dynamic-storage parameters; the
+program model's `StoredSignature` carries no storage. A type of the signature that the type factory cannot rebuild (a named
+struct/typedef *by value*; the model describes them by name only) leaves the signature unapplied, and the prototype keeps just
+the model. A pointer to such a type is a pointer to one opaque byte. `FlowFunctions` for callees is `ProgramFunctions`, which
+answers `query_function` from the function manager with the same prototype, so call sites of callees with a signature get
+locked parameters.
+
+### `DecompileResults` -> `struct DecompileResults` with a concrete `HighFunctionResults`
+`HighFunction` stays the seam trait of `program::model::pcode`; it is not implemented here. The results hold exactly what
+`DecompilerSwitchAnalysisCmd` and `DecompilerParameterIdCmd` read:
+- `jump_tables: Vec<program::model::pcode::JumpTable>` built with the new `JumpTable::from_recovered` (switch address, case
+  destinations, label values, `LoadTable`s with the new `LoadTable::new`). Labels are the compacted list `JumpTable.decode`
+  gives (entries without a label are at the end), so Java's `isDefaultCase(caseValues, i)` works unchanged.
+- `prototype: RecoveredPrototype`: calling-convention name, params (name, storage as space/offset/size/register name, data-type
+  name and size), the return value (`None` for `void`), input/output/model locked, varargs, no-return, extra pop, input errors.
+- `unknown_register_inputs`: the `in_*` register symbols (`hasInconsistentResults`).
+`DecompileStatus` is `Completed`/`FailedToStart`/`TimedOut`/`Cancelled`/`Failed`; `get_error_message` carries the failure or,
+for a completed decompile, the core's warnings.
+
+### `DecompileOptions` -> `struct DecompileOptions`
+Only the options the core honours are fields: simplify predication (`conditionalexe` group), respect readonly,
+eliminate unreachable (`unreachable` group), simplify extended precision (`doubleprecis` group), ignore unimplemented, split
+structures/arrays/pointers, NaN `All`, max instructions, max jump-table entries, max bad data. The group options are
+applied to the current root (`add_to_group`/`remove_from_group`, re-derived by `run_root`). Not fields: infer-const-ptr,
+for-loops, alias blocking, bitfield access, null printing, in-place ops, namespace strategy, `protoEvalModel`, NaN `Compare`
+(no core switch), and every display option (the printer and UI model own them).
