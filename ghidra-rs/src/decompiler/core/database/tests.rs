@@ -171,12 +171,26 @@ struct Rec {
     serial: u32,
 }
 
-/// The records covering `p`, in rangemap order: by sub-sort, newest first among equals.
-fn expected_find(model: &[Rec], p: u64, max_sub: S) -> Vec<u32> {
-    let mut v: Vec<&Rec> =
-        model.iter().filter(|r| r.a <= p && p <= r.b && r.sub <= max_sub).collect();
-    v.sort_by_key(|r| (r.sub, std::cmp::Reverse(r.serial)));
-    v.iter().map(|r| r.id).collect()
+/// The records covering `p`, ordered by sub-sort and then id. The order of equal sub-sorts is
+/// decided by `std::multiset` insertion (see `range_map_equal_keys_follow_multiset_insertion`),
+/// so the brute-force comparison is on the sub-sort order and the set of each sub-sort group.
+fn expected_find(model: &[Rec], p: u64, max_sub: S) -> Vec<(S, u32)> {
+    let mut v: Vec<(S, u32)> =
+        model.iter().filter(|r| r.a <= p && p <= r.b && r.sub <= max_sub).map(|r| (r.sub, r.id)).collect();
+    v.sort();
+    v
+}
+
+/// `got` keyed by sub-sort and sorted, checking that the sub-sorts were already in order.
+fn normalized(model: &[Rec], got: Vec<u32>) -> Vec<(S, u32)> {
+    let keyed: Vec<(S, u32)> = got
+        .iter()
+        .map(|id| (model.iter().find(|r| r.id == *id).unwrap().sub, *id))
+        .collect();
+    assert!(keyed.windows(2).all(|w| w[0].0 <= w[1].0), "sub-sorts out of order");
+    let mut sorted = keyed;
+    sorted.sort();
+    sorted
 }
 
 #[test]
@@ -204,9 +218,9 @@ fn range_map_matches_a_brute_force_model_under_random_edits() {
             map.check_invariants();
             assert_eq!(map.len(), model.len());
             for p in 0..55 {
-                let got: Vec<u32> = map.find(p).collect();
+                let got = normalized(&model, map.find(p).collect());
                 assert_eq!(got, expected_find(&model, p, S::MAX), "seed {seed} point {p}");
-                let got: Vec<u32> = map.find_between(p, S::MIN, S(1)).collect();
+                let got = normalized(&model, map.find_between(p, S::MIN, S(1)).collect());
                 assert_eq!(got, expected_find(&model, p, S(1)), "seed {seed} bounded point {p}");
             }
             // list order: by end, sub-sort, newest first
@@ -218,6 +232,54 @@ fn range_map_matches_a_brute_force_model_under_random_edits() {
     }
 }
 
+/// Order of records sharing a key, from `rangemap<_recordtype>::insert` and libstdc++'s
+/// `multiset::insert`: a piece that coincides with an existing partition is inserted with a hint
+/// (before the equal elements: newest first); the trailing piece that lies in no existing
+/// partition, or that ends inside one, is inserted without a hint (after the equal elements:
+/// oldest first).
+#[test]
+fn range_map_equal_keys_follow_multiset_insertion() {
+    // identical ranges: the second piece coincides with the first partition -> newest first
+    let mut m: RangeMap<u64, S, u32> = RangeMap::new();
+    m.insert(1, 10, 10, S(0));
+    m.insert(2, 10, 10, S(0));
+    m.insert(3, 10, 10, S(0));
+    assert_eq!(m.find(10).collect::<Vec<_>>(), vec![3, 2, 1]);
+    m.check_invariants();
+
+    // a new record ending inside an existing partition: the partition is split at the end and
+    // the new piece is inserted without a hint -> after the old one
+    let mut m: RangeMap<u64, S, u32> = RangeMap::new();
+    m.insert(1, 10, 20, S(0));
+    m.insert(2, 10, 10, S(0));
+    assert_eq!(m.find(10).collect::<Vec<_>>(), vec![1, 2]);
+    assert_eq!(m.find(11).collect::<Vec<_>>(), vec![1]);
+    m.check_invariants();
+
+    // a new record in a gap, ending where an old one ends
+    let mut m: RangeMap<u64, S, u32> = RangeMap::new();
+    m.insert(1, 20, 20, S(0));
+    m.insert(2, 15, 20, S(0));
+    assert_eq!(m.find(20).collect::<Vec<_>>(), vec![2, 1]);
+    assert_eq!(m.find(17).collect::<Vec<_>>(), vec![2]);
+
+    // a hint that is smaller than the new key and not adjacent (the element after it is also
+    // smaller) falls back to the upper bound: oldest first among the equals
+    let mut m: RangeMap<u64, S, u32> = RangeMap::new();
+    m.insert(1, 5, 5, S(0));
+    m.insert(2, 5, 5, S(0));
+    m.insert(3, 5, 5, S(1));
+    m.insert(4, 5, 5, S(1));
+    assert_eq!(m.find(5).collect::<Vec<_>>(), vec![2, 1, 3, 4]);
+    // a hint whose next element is not smaller sits adjacent: before the equal elements
+    let mut m: RangeMap<u64, S, u32> = RangeMap::new();
+    m.insert(1, 5, 5, S(0));
+    m.insert(2, 5, 5, S(1));
+    m.insert(3, 5, 5, S(1));
+    assert_eq!(m.find(5).collect::<Vec<_>>(), vec![1, 3, 2]);
+    m.check_invariants();
+}
+
 #[test]
 fn range_map_partitions_stay_minimal_after_erasing_everything() {
     let mut map: RangeMap<u64, S, u32> = RangeMap::new();
@@ -225,7 +287,9 @@ fn range_map_partitions_stay_minimal_after_erasing_everything() {
     map.insert(2, 5, 14, S(0));
     map.insert(3, 7, 7, S(0));
     map.check_invariants();
-    assert_eq!(map.find(7).collect::<Vec<_>>(), vec![3, 2, 1]);
+    // record 3 ends inside the partition of 1 and 2, which is split: it is inserted without a
+    // hint, after the equal sub-ranges of 2 and 1 (2 sorts before 1: it coincided with 1's)
+    assert_eq!(map.find(7).collect::<Vec<_>>(), vec![2, 1, 3]);
     map.erase(3);
     map.check_invariants();
     assert_eq!(map.find(7).collect::<Vec<_>>(), vec![2, 1]);
@@ -421,6 +485,42 @@ fn function_external_ref_and_label_lookups() {
     f.db.add_function(f.glb, &ram(0x6002), "overlap", &f.spaces, &mut f.types).unwrap();
     assert!(f.db.take_warnings()[1].starts_with("Function overlap overlaps object: var"));
     assert!(f.db.warnings().is_empty());
+}
+
+/// `ScopeInternal::findExternalRef` looks only at the first entry at the address. An external
+/// reference's entry is as big as an address (it is a pointer to code), a function symbol's is
+/// `min_funcsymbol_size`, so the two do not have equal ranges and the first entry is the
+/// external reference whichever was added first: added second, its piece over the function's
+/// partition is hinted (before); added first, the function's one-byte piece ends inside the
+/// reference's partition and is inserted without a hint (after).
+#[test]
+fn external_ref_sharing_an_address_with_a_function_comes_first_in_either_order() {
+    // function first, external reference second
+    let mut f = fx();
+    let func = f.db.add_function(f.glb, &ram(0x5000), "fn_a", &f.spaces, &mut f.types).unwrap();
+    let ext = f.db.add_external_ref(f.glb, &ram(0x5000), &ram(0x401000), "puts", &f.spaces, &mut f.types).unwrap();
+    assert_eq!(f.db.find_external_ref(f.glb, &ram(0x5000)), Some(ext));
+    assert_eq!(f.db.find_function(f.glb, &ram(0x5000)), Some(func));
+
+    // external reference first, function second: the function does not mask the reference
+    let mut f = fx();
+    let ext = f.db.add_external_ref(f.glb, &ram(0x5000), &ram(0x401000), "puts", &f.spaces, &mut f.types).unwrap();
+    let func = f.db.add_function(f.glb, &ram(0x5000), "fn_b", &f.spaces, &mut f.types).unwrap();
+    assert_eq!(f.db.find_external_ref(f.glb, &ram(0x5000)), Some(ext));
+    assert_eq!(f.db.find_function(f.glb, &ram(0x5000)), Some(func));
+}
+
+/// With equal ranges the entry added last is first, so it masks an external reference (the
+/// second piece coincides with the first partition and is inserted with a hint).
+#[test]
+fn a_function_over_an_equal_range_added_last_masks_the_external_reference() {
+    let mut f = fx();
+    f.db.set_min_funcsymbol_size(8);
+    let ext = f.db.add_external_ref(f.glb, &ram(0x5000), &ram(0x401000), "puts", &f.spaces, &mut f.types).unwrap();
+    let func = f.db.add_function(f.glb, &ram(0x5000), "fn_c", &f.spaces, &mut f.types).unwrap();
+    assert_eq!(f.db.find_external_ref(f.glb, &ram(0x5000)), None);
+    assert_eq!(f.db.find_function(f.glb, &ram(0x5000)), Some(func));
+    let _ = ext;
 }
 
 #[test]

@@ -139,12 +139,6 @@ pub(super) fn with_model(language: &str, cspec: &str, model: &str, body: impl Fn
     let decomp = ProgramDbDecompilerProgram::new(&program).unwrap();
     let mut arch = match Architecture::from_program(&decomp) {
         Ok(arch) => arch,
-        // The Java model's `<datatype_at>` filter does not survive a restore from XML (its
-        // filter is left unset), so a specification using it cannot be encoded for the decompiler.
-        Err(e) if e.to_string().contains("DatatypeMatchFilter.type_filter not set") => {
-            eprintln!("SKIPPED {test_name}: the Java model cannot encode this specification: {e}");
-            return;
-        }
         Err(e) => panic!("{test_name}: {e}"),
     };
     let types = factory_with_data_organization(&arch, &decomp);

@@ -1,5 +1,5 @@
 use crate::program::model::data::data_type::DataType;
-use crate::program::model::lang::protorules::datatype_filter::DatatypeFilter;
+use crate::program::model::lang::protorules::datatype_filter::{restore_filter_xml, DatatypeFilter};
 use crate::program::model::lang::protorules::qualifier_filter::QualifierFilter;
 use crate::program::model::pcode::ids::{ATTRIB_INDEX, ELEM_DATATYPE_AT};
 use crate::program::model::pcode::Encoder;
@@ -115,16 +115,7 @@ impl QualifierFilter for DatatypeMatchFilter {
             .start(&[ELEM_DATATYPE_AT.name])
             .map_err(|e| XmlParseException::new(e.message().to_string()))?;
         self.position = decode_int(elem.get_attribute(ATTRIB_INDEX.name).as_deref());
-        // TODO(port): Java reads the nested sub-filter via
-        // `typeFilter = DatatypeFilter.restoreFilterXml(parser)`, the static factory that
-        // inspects the next element's tag name and dispatches to `SizeRestrictedFilter`,
-        // `MetaTypeFilter`, or `HomogeneousAggregate`. That dispatcher is not ported (see
-        // `DatatypeFilter`'s own module doc: it's intentionally left for "alongside those
-        // concrete filters once they exist" -- deliberately out of scope here to avoid touching
-        // the shared `datatype_filter.rs` trait file). Until it exists, `type_filter` is left
-        // as whatever it already was (`None` for a freshly-constructed filter), and the nested
-        // element is discarded so the parser stream stays well-formed for whatever called this.
-        parser.discard_sub_tree();
+        self.type_filter = Some(restore_filter_xml(parser)?);
         parser
             .end()
             .map_err(|e| XmlParseException::new(e.message().to_string()))?;
@@ -222,17 +213,19 @@ mod tests {
     }
 
     #[test]
-    fn restore_xml_reads_index_and_discards_unported_nested_filter() {
+    fn restore_xml_reads_index_and_nested_filter() {
         let mut parser = QueueParser::new(vec![
             MockElement::start("datatype_at", 0, &[("index", "2")]),
-            MockElement::start("datatype", 1, &[("name", "any")]),
+            MockElement::start("datatype", 1, &[("name", "any"), ("minsize", "4"), ("maxsize", "8")]),
             MockElement::end("datatype", 1),
             MockElement::end("datatype_at", 0),
         ]);
         let mut f = DatatypeMatchFilter::new();
         QualifierFilter::restore_xml(&mut f, &mut parser).unwrap();
         assert_eq!(f.position, 2);
-        assert!(f.type_filter.is_none());
+        let tf = f.type_filter.as_ref().expect("nested filter restored");
+        let sr = tf.as_any().downcast_ref::<SizeRestrictedFilter>().unwrap();
+        assert_eq!((sr.min_size, sr.max_size), (4, 8));
         assert!(!parser.has_next());
     }
 }
