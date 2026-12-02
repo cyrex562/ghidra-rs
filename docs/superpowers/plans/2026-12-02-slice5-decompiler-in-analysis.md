@@ -51,3 +51,54 @@ model side (`HighFunction` trait, `JumpTable`, `HighFunctionDBUtil`) is ported.
 ## Progress
 
 (updated as tasks merge)
+
+- N1 merged (abd50338): parameter storage measured against the stock decompiler golden — 12/14 agree
+  already; remaining `_init` (locked signature) and `_start` (processEntry). No core change needed.
+- S1 merged (4aebb2a9): `double.cc` — SplitVarnode, all forms, RuleDoubleIn/Out/Load/Store.
+- E1 merged (56568f2a): in-process `DecompInterface`/`DecompileOptions`/`DecompileResults` over a
+  `ProgramDB` — program-backed callees and own prototype; PE O0 switches 35/35 through it.
+- P1 (725c459f) + R2 (c1f396c4): PrintLanguage + PrintC expressions; RuleOrPredicate, string/array
+  sequences (RuleStringCopy/Store). RuleTransformCpool left out (no constant pool).
+- X1 merged (260d9ec8, + 25d835ee): decompile root over every datatest architecture (now 178/178 on 11
+  archs), ActionParamDouble join branch, Architecture options as fields + OptionDatabase.
+- A1 merged (facb4344): DecompilerSwitchAnalyzer in default analysis — PE O0/O2 functions, calls and
+  references identical to stock; Mach-O and thumb switch gaps closed.
+- G1 merged: real global ranges + fetch-on-miss scope; ActionLateDoNothing re-checks each removal.
+- P2 merged (ef97fdb3): PrintC blocks/declarations/comments; C text from `DecompileResults`.
+- B1 merged: `bitfield.cc` complete.
+- H1 merged: datatest script commands (C declaration parser, map/option/override …) in one harness.
+- A2 merged (95627e79): Parameter ID + Call Convention ID analyzers; PE 453/503 signatures committed,
+  `param_5` gaps closed, ELF/DWARF/AArch64 convention pins closed.
+- S2 + T1 merged (20a3e379): PreferSplitManager (AArch64 q registers etc.); program type names and
+  types in the decompiler, stock C golden for ELF funcs-O0 (10/14 functions identical).
+- checkArrayDeref spacebase fix: every datatest function prints; stringmatches 493/571.
+
+## Final (14:30 EST)
+
+The decompiler runs inside auto-analysis: switch recovery (default on), Call Convention ID (default
+on), Parameter ID (Java's PE <2 MiB default). Every pinned switch gap in `program_import.rs` closed;
+PE default analysis matches stock exactly on functions/calls/references. C output: 493/571 C++
+datatest stringmatches; 10/14 ELF funcs-O0 functions byte-identical to stock Ghidra 12.2.
+
+Next (slice 6) candidates:
+1. Remaining C-output differences vs stock: library prototypes on imports (`printf`, `exit` — the
+   data type archives), program stack-variable symbols in the local scope, ELF GOT pointer names
+   (`PTR___gmon_start___…`), `_start`'s third stack parameter.
+2. The 50 PE functions Parameter ID leaves alone: `in_XMM*`/`in_RCX` inputs the core does not recover
+   as parameters (float parameter recovery).
+3. Program-side data type store so signatures with named structs/typedefs by value reach the
+   decompiler; `<data_organization>`/`<enum>` decoding in Architecture.
+4. Datatests still short: `option inline` (flow inlining, D15b), `union_datatype`, `stackstring`/
+   `heapstring` stringmatches, `pointerrel`, `revisit` (`print raw` format).
+5. Speed: Parameter ID adds ~2 min per PE import (debug build); switch analysis ~17 s.
+
+For review:
+- G1's `ActionLateDoNothing` re-checks each removal before removing (C++ checks all, then removes);
+  identical when no listed blocks interact. Fixes PE 0x14000da20 with the real global ranges.
+- Partly ported analyzer classes stay TODO in the manifest (switch analyzer/cmd/configurer,
+  AddLabelCmd, Parameter ID cmd/analyzer, Call Convention ID analyzer/cmd).
+- `DecompInterface` prints C only when `toggle_c_code(true)` (Java's default is on).
+- `docs/decompiler-shapes.md` had been duplicated by "keep both" merges of whole-file line-ending
+  conflicts (up to 5 copies); rebuilt at the A2 merge with one copy per section.
+- One flaky debug-plugin test (`default_transaction_coalescer`, real 40–60 ms sleeps) failed once
+  under load and passed on rerun.
