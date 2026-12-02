@@ -122,3 +122,7 @@ override, dynamic hash), D13–D21, D24, D25.
   recovery during flow, encode/decode); a hand-written x86-64 switch recovers end to end.
   C++ switch datatests: 0/6 with stand-in actions — D24b reruns them with D18's real actions.
   Merge fixes: one `<funcptr>` decode; ui-model `FlowCx::jump_root`.
+- D18c merged: RuleEarlyRemoval/SelectCse/IndirectCollapse (batch f), ActionRestrictLocal,
+  Segmentize, LaneDivide (now live: Funcdata gets the arch's laned registers),
+  DynamicMapping/DynamicSymbols, ConstantPtr, ConditionalConst, ConditionalExecution (D21).
+  The standard database now registers rule batches a–f; both roots still complete 150/150.
