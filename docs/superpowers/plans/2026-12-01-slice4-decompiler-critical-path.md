@@ -63,3 +63,15 @@ override, dynamic hash), D13–D21, D24, D25.
   absent from the 12.2 dist).
 - Wave 2 started: D13 (Funcdata I), D15a (pcodeinject + userop), F1 (MIPS cspec encode,
   RangeMap tie order), P2 (PE data gaps).
+- P2 merged: `PdbInfoDotNet` + CodeView markup, "Data Reference" analyzer
+  (`DataOperandReferenceAnalyzer`). PE data: CodeView, extra -O2 string, 2 pointer rows and the
+  constant ref closed. Still pinned: 2 size mismatches (inferred: switch-case accesses), one
+  string 28 vs 29 bytes (cause unknown), switch tables.
+- F1 merged: `DatatypeMatchFilter::restore_xml` restores its nested filter (MIPS cspecs; all 267
+  installed cspecs but JVM/Dalvik encode); `RangeMap` equal-key order follows C++ multiset
+  hinted/unhinted insert.
+- D15a merged (+ fix for the DX `ModelSpaces` refactor): `PcodeInjectLibrary`/`InjectPayload`
+  enum, `UserOpManage`/`UserPcodeOp` enum, cspec/pspec fixups decoded into `Architecture`,
+  `DecompilerProgram::inject_pcode` (ProgramDB: template expansion over the Java-side
+  `ConstructTpl`). Left: call-mechanism payloads from `<prototype>`, `<volatile>` from ProgramDB,
+  SegmentOp::unify (Funcdata).
