@@ -192,6 +192,8 @@ pub struct Funcdata {
     warnings: Vec<FuncWarning>,
     restructure_request: bool,
     heritage: Heritage,
+    /// Roots of unmapped `CONCAT` trees (`Merge::protoPartial`), filled by `RulePieceStructure`.
+    pub(crate) proto_partial_roots: Vec<OpId>,
 }
 
 impl Funcdata {
@@ -252,6 +254,7 @@ impl Funcdata {
             warnings: Vec::new(),
             restructure_request: false,
             heritage: Heritage::new(),
+            proto_partial_roots: Vec::new(),
         };
         if !nm.is_empty() {
             let stackid = env.arch.stack_space().ok_or_else(|| CoreError::low("Architecture has no stack space"))?;
@@ -565,6 +568,7 @@ impl Funcdata {
         self.union_cache.clear();
         self.restructure_request = false;
         self.heritage.clear();
+        self.proto_partial_roots.clear();
         self.laned_map.clear();
         self.clear_call_specs();
         // clearBlocks, obank.clear, vbank.clear and the destruction of the high variables
