@@ -17,6 +17,8 @@ use crate::decompiler::core::arch::{
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::fspec::*;
 use crate::decompiler::core::global_context::TrackedSet;
+use crate::decompiler::core::inject::{InjectContext, InjectKind};
+use crate::decompiler::core::pcode_raw::PcodeOpRaw;
 use crate::decompiler::core::load_image::DataUnavailError;
 use crate::decompiler::core::space::{SpaceId, SpaceType};
 use crate::decompiler::core::space_manager::RegisterLookup;
@@ -49,6 +51,13 @@ pub(crate) type Enc = PackedEncode<Vec<u8>>;
 pub(crate) struct Toy {
     big_endian: bool,
     cspec: Vec<u8>,
+    /// The packed `<processor_spec>` document, empty for a machine with none (D14 tests of the
+    /// segment op).
+    pub(crate) pspec: Vec<u8>,
+    /// The user-defined op names, by index.
+    pub(crate) userops: &'static [&'static str],
+    /// The p-code of an injection payload, if the machine has any (D14 tests of live injection).
+    pub(crate) injects: Option<fn(&str, &InjectContext) -> CoreResult<Vec<PcodeOpRaw>>>,
 }
 
 fn regs() -> Vec<(&'static str, VarnodeData)> {
@@ -148,8 +157,19 @@ impl DecompilerProgram for Toy {
         None
     }
 
-    fn user_op_name(&self, _index: i32) -> Option<String> {
-        None
+    fn user_op_name(&self, index: i32) -> Option<String> {
+        usize::try_from(index).ok().and_then(|i| self.userops.get(i)).map(|n| n.to_string())
+    }
+
+    fn processor_spec(&self) -> CoreResult<Vec<u8>> {
+        Ok(self.pspec.clone())
+    }
+
+    fn inject_pcode(&self, name: &str, kind: InjectKind, context: &InjectContext) -> CoreResult<Vec<PcodeOpRaw>> {
+        match self.injects {
+            Some(f) => f(name, context),
+            None => Err(CoreError::low(format!("Could not retrieve injection: {name} (type {})", kind.code()))),
+        }
     }
 
     // the toy machine has no symbols at all
@@ -321,7 +341,7 @@ pub(crate) fn build(be: bool, positive_growth: bool, body: impl FnOnce(&mut Enc)
     returnaddress(&mut e);
     body(&mut e);
     e.close_element(ELEM_COMPILER_SPEC).unwrap();
-    Toy { big_endian: be, cspec: e.into_inner() }
+    Toy { big_endian: be, cspec: e.into_inner(), pspec: Vec::new(), userops: &[], injects: None }
 }
 
 fn std_toy() -> Toy {
