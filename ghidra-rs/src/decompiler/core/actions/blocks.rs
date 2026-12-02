@@ -10,13 +10,12 @@ use crate::decompiler::core::ir::{BlockId, BlockType};
 use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::lifecycle::LeafResult;
-use super::options::{ANALYZE_FOR_LOOPS, MAX_IMPLIED_REF};
 
 /// Structure the control-flow graph into `if`, `while`, `switch` and the like (`ActionBlockStructure`).
 pub struct ActionBlockStructure;
 
 impl ActionLeaf for ActionBlockStructure {
-    fn apply(&mut self, data: &mut Funcdata, _env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
+    fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
         let sblocks = data.structure();
         // Check if already structured
         if data.graph.blocks.graph_size(sblocks) != 0 {
@@ -26,7 +25,7 @@ impl ActionLeaf for ActionBlockStructure {
         let bblocks = data.basic_blocks();
         data.graph.blocks.build_copy(sblocks, bblocks)?;
         let tables = data.switch_jumps()?;
-        let mut collapse = CollapseStructure::new(sblocks, MAX_IMPLIED_REF).with_jump_tables(tables);
+        let mut collapse = CollapseStructure::new(sblocks, env.arch.max_implied_ref()).with_jump_tables(tables);
         collapse.collapse_all(&mut data.graph)?;
         Ok(collapse.change_count())
     }
@@ -43,7 +42,8 @@ impl ActionLeaf for ActionFinalStructure {
             let g = &mut data.graph;
             g.blocks.order_blocks(graph, &g.ir.obank);
         }
-        data.with_structure_edits(env, ANALYZE_FOR_LOOPS, |g, edits| g.finalize_printing(graph, edits))?;
+        let for_loops = env.arch.analyze_for_loops();
+        data.with_structure_edits(env, for_loops, |g, edits| g.finalize_printing(graph, edits))?;
         data.graph.blocks.scope_break(graph, -1, -1); // Put in break statements
         data.graph.blocks.mark_unstructured(graph); // Put in gotos
         data.graph.blocks.mark_label_bump_up(graph, false); // Fix up labeling
@@ -74,7 +74,8 @@ impl ActionLeaf for ActionPreferComplement {
             return Ok(0);
         }
         let allow = self.allow_op_mods;
-        let count = data.with_structure_edits(env, ANALYZE_FOR_LOOPS, |g, edits| {
+        let for_loops = env.arch.analyze_for_loops();
+        let count = data.with_structure_edits(env, for_loops, |g, edits| {
             let mut vec: Vec<BlockId> = vec![graph];
             let mut pos = 0;
             let mut count = 0;
@@ -116,7 +117,8 @@ impl ActionLeaf for ActionStructureTransform {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
         let graph = data.structure();
         let allow = self.allow_op_moves;
-        data.with_structure_edits(env, ANALYZE_FOR_LOOPS, |g, edits| g.final_transform(graph, allow, edits))?;
+        let for_loops = env.arch.analyze_for_loops();
+        data.with_structure_edits(env, for_loops, |g, edits| g.final_transform(graph, allow, edits))?;
         Ok(0)
     }
 }

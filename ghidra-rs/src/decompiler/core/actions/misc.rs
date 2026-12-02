@@ -463,9 +463,6 @@ pub struct ActionRestructureVarnode {
     numpass: i32,
 }
 
-/// `Architecture::alias_block_level`: the C++ default, blocking aliases through structures and arrays.
-const ALIAS_BLOCK_LEVEL: i32 = 2;
-
 impl ActionRestructureVarnode {
     /// Protect the path to the `BRANCHIND` from `INDIRECT` collapse (`protectSwitchPathIndirects`).
     fn protect_switch_path_indirects(d: &mut Funcdata, op: OpId) -> CoreResult<()> {
@@ -531,7 +528,7 @@ impl ActionLeaf for ActionRestructureVarnode {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
         let Some(l1) = data.scope_local() else { return Ok(0) };
         let aliasyes = self.numpass != 0; // Alias calculations are not reliable on the first pass
-        data.restructure_local_from_heritage(env, aliasyes, ALIAS_BLOCK_LEVEL)?;
+        data.restructure_local_from_heritage(env, aliasyes, env.arch.alias_block_level())?;
         let mut count = 0;
         if data.sync_varnodes_with_symbols(env, l1, false, aliasyes)? {
             count += 1;

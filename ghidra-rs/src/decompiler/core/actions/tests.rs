@@ -74,7 +74,12 @@ fn entry_points(c: &FunctionTestCollection, program: &XmlTestProgram) -> Vec<Add
 struct Outcome {
     ops: usize,
     skipped: Vec<String>,
+    /// How many times each of the double-precision rules applied.
+    double_rules: [u32; 4],
 }
+
+/// The names of the rules of `double.cc`, in the order of [`Outcome::double_rules`].
+const DOUBLE_RULES: [&str; 4] = ["doublein", "doubleout", "doubleload", "doublestore"];
 
 /// Run `root` over the function at `entry` of `program`; `after` inspects the result.
 fn decompile<R>(
@@ -94,8 +99,14 @@ fn decompile<R>(
     let mut fd = Funcdata::new(funcid(), "func", "func", glb, addr, None, 0, &mut env).map_err(|e| e.to_string())?;
     let report = run_root(&mut adb, root, &mut fd, &mut env).map_err(|e| e.to_string())?;
     let ops = fd.ops_alive().count();
+    let mut double_rules = [0u32; 4];
+    if let Some(root_action) = adb.get_current() {
+        for (slot, name) in double_rules.iter_mut().zip(DOUBLE_RULES) {
+            *slot = root_action.get_sub_rule(name).map_or(0, |r| r.base().num_apply());
+        }
+    }
     let r = after(&mut fd, &env);
-    Ok((Outcome { ops, skipped: report.skipped }, r))
+    Ok((Outcome { ops, skipped: report.skipped, double_rules }, r))
 }
 
 /// What parameter recovery found for a function: the number of input parameters and whether it has a
@@ -276,6 +287,94 @@ fn the_string_data_tests_run_with_the_constant_sequence_rules() {
     }
     assert!(functions > 0, "no string data-test functions found");
     assert!(failures.is_empty(), "{} failures", failures.len());
+}
+
+/// Expected failures of the all-architecture sweep: `(data test file, entry offset)` and the reason.
+/// The test asserts this list is exact, so a fix or a new failure shows up.
+const SWEEP_EXPECTED_FAILURES: &[(&str, u64, &str)] = &[];
+
+/// Languages of the data tests that the sweep could not load (not provided by the distribution).
+const SWEEP_UNAVAILABLE_ARCHS: &[&str] = &[
+    // a language of the test suite itself (skipnext2.xml's Toy language), not provided by Ghidra
+    "Toy:BE:32:builder.align2:default",
+    // retstruct.xml: the compiler spec of x86:LE:32:default is called `windows`; `win` names none
+    "x86:LE:32:default:win",
+];
+
+#[test]
+fn the_decompile_root_runs_over_every_architecture_of_the_data_tests() {
+    let Some(dist) = require_ghidra_distribution("the_decompile_root_runs_over_every_architecture_of_the_data_tests") else {
+        return;
+    };
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    // per architecture: (functions, completed, collapsed to one block)
+    let mut per_arch: std::collections::BTreeMap<String, (usize, usize, usize)> = Default::default();
+    let mut failures: Vec<(String, u64, String)> = Vec::new();
+    // per data test file: the applications of the double-precision rules
+    let mut double_fired: Vec<(String, [u32; 4])> = Vec::new();
+    let mut unavailable: std::collections::BTreeSet<String> = Default::default();
+    for file in datatest_files() {
+        let name = file.file_name().unwrap().to_string_lossy().to_string();
+        let collection = FunctionTestCollection::load_test(&file).unwrap();
+        let arch_name = collection.image().arch_type().to_string();
+        let image = FunctionTestCollection::load_test(&file).unwrap().into_image();
+        let Ok(mut program) = XmlTestProgram::from_image(&service, image) else {
+            unavailable.insert(arch_name);
+            continue;
+        };
+        for c in collection.script_contexts() {
+            program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
+        }
+        if Architecture::from_program(&program).is_err() {
+            unavailable.insert(arch_name);
+            continue;
+        }
+        for addr in entry_points(&collection, &program) {
+            let entry = per_arch.entry(arch_name.clone()).or_default();
+            entry.0 += 1;
+            let check = |fd: &mut Funcdata, env: &ProtoEnvMut<'_, '_>| -> Result<usize, String> {
+                check_ssa(fd, env)?;
+                fd.verify_high_covers().map_err(|e| format!("verify_high_covers: {e}"))?;
+                let top = fd.graph.blocks.graph_size(fd.structure());
+                if top == 0 {
+                    return Err("no structured block tree".into());
+                }
+                Ok(top)
+            };
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decompile(&program, addr.offset, "decompile", check)));
+            match result {
+                Ok(Ok((out, Ok(top)))) => {
+                    entry.1 += 1;
+                    entry.2 += usize::from(top == 1);
+                    if out.double_rules.iter().any(|&n| n > 0) {
+                        double_fired.push((name.clone(), out.double_rules));
+                    }
+                }
+                Ok(Ok((_, Err(e)))) => failures.push((name.clone(), addr.offset, format!("check: {e}"))),
+                Ok(Err(e)) => failures.push((name.clone(), addr.offset, e)),
+                Err(_) => failures.push((name.clone(), addr.offset, "panic".into())),
+            }
+        }
+    }
+    for (arch, (n, ok, one)) in &per_arch {
+        eprintln!("sweep {arch}: {ok}/{n} completed, {one} collapsed to one block");
+    }
+    eprintln!("sweep unavailable languages: {unavailable:?}");
+    for (f, n) in &double_fired {
+        eprintln!("  double rules applied in {f}: doublein={} doubleout={} doubleload={} doublestore={}", n[0], n[1], n[2], n[3]);
+    }
+    for (f, a, e) in &failures {
+        eprintln!("  FAIL {f} at {a:#x}: {e}");
+    }
+    let actual: Vec<(String, u64)> = failures.iter().map(|(f, a, _)| (f.clone(), *a)).collect();
+    let expected: Vec<(String, u64)> = SWEEP_EXPECTED_FAILURES.iter().map(|(f, a, _)| (f.to_string(), *a)).collect();
+    assert_eq!(actual, expected, "the failure list of the sweep changed");
+    // the double-precision rules (`double.cc`) do their work on the 64-bit-on-32-bit-registers tests
+    for file in ["doublemove.xml", "modulo.xml", "divopt.xml"] {
+        assert!(double_fired.iter().any(|(f, n)| f == file && n[0] > 0), "RuleDoubleIn never applied in {file}");
+    }
+    let unavailable: Vec<String> = unavailable.into_iter().collect();
+    assert_eq!(unavailable, SWEEP_UNAVAILABLE_ARCHS.iter().map(|s| s.to_string()).collect::<Vec<_>>());
 }
 
 #[test]
