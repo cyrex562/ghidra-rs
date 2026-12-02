@@ -14,7 +14,7 @@ use std::sync::Arc;
 use crate::decompiler::core::address::{Address, RangeList, VarnodeData};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::float_format::FloatFormatSet;
-use crate::decompiler::core::global_context::TrackedSet;
+use crate::decompiler::core::global_context::{TrackedContext, TrackedSet};
 use crate::decompiler::core::inject::{InjectContext, InjectKind};
 use crate::decompiler::core::pcode_raw::PcodeOpRaw;
 use crate::decompiler::core::load_image::{DataUnavailError, LoadImage};
@@ -79,6 +79,10 @@ pub struct XmlTestProgram {
     namespaces: HashMap<u64, XmlNamespace>,
     /// Context register settings over address ranges (`set context`), in the order made.
     context_settings: Vec<ContextSetting>,
+    /// The tracked registers of every address that has no range of its own (`set track` without a range).
+    tracked_default: TrackedSet,
+    /// Tracked registers over `[first, end)` ranges (`set track` with a range); the later one wins.
+    tracked_ranges: Vec<(Address, u64, TrackedSet)>,
 }
 
 /// A value of a context register over an inclusive range of one space.
@@ -141,7 +145,7 @@ impl XmlTestProgram {
         let mut readonly = RangeList::new();
         image.get_readonly(&mut readonly);
         let (functions, namespaces) = Self::collect_symbols(&image);
-        Ok(XmlTestProgram { language, factory, cspec, convert, floats, image, readonly, functions, namespaces, context_settings: Vec::new() })
+        Ok(XmlTestProgram { language, factory, cspec, convert, floats, image, readonly, functions, namespaces, context_settings: Vec::new(), tracked_default: TrackedSet::new(), tracked_ranges: Vec::new() })
     }
 
     /// The functions named by the image's symbols, with the namespaces their names imply.
@@ -182,6 +186,52 @@ impl XmlTestProgram {
             .ok_or_else(|| CoreError::low(format!("Unknown context register: {name}")))?;
         self.context_settings.push(ContextSetting { value: RegisterValue::with_value(register, value as u128), first, last });
         Ok(())
+    }
+
+    /// Give the register `name` the value `value` at the entry of functions (`set track NAME VALUE`
+    /// without a range, `IfcSettrackedrange`), or only in the range `first` up to but not including `last`
+    /// (each an address such as `0x410040` in the default code space, or `r0x484` with a space shortcut
+    /// character, `r` for `ram` and `s` for `stack`). A range starts from the default set and adds the register.
+    ///
+    /// # Errors
+    /// Fails if the language has no such register or an address is not valid.
+    pub fn set_tracked(&mut self, name: &str, value: u64, range: Option<(&str, &str)>) -> CoreResult<()> {
+        let register = RegisterLookup::get_register(self, name)
+            .ok_or_else(|| CoreError::low(format!("Unknown register name: {name}")))?;
+        let context = TrackedContext { loc: register, val: value };
+        let Some((first, last)) = range else {
+            self.tracked_default.push(context);
+            return Ok(());
+        };
+        let first = self.parse_set_address(first)?;
+        let last = self.parse_set_address(last)?;
+        if last <= first {
+            return Err(CoreError::low("Bad address range"));
+        }
+        let mut set = self.tracked_default.clone();
+        set.push(context);
+        self.tracked_ranges.push((first, last.offset, set));
+        Ok(())
+    }
+
+    /// An address of a `set track` command: an offset in the default code space, or a space shortcut
+    /// character (`r` for `ram`, `s` for `stack`) and an offset.
+    fn parse_set_address(&self, text: &str) -> CoreResult<Address> {
+        let bad = || CoreError::low(format!("Bad address: {text}"));
+        let (space, digits) = match text.chars().next().ok_or_else(bad)? {
+            c if c.is_ascii_digit() => {
+                let default = self.factory.get_default_address_space().ok_or_else(bad)?;
+                (self.convert.space_id_of(&default).ok_or_else(bad)?, text)
+            }
+            'r' => (self.space_by_name("ram").ok_or_else(bad)?, &text[1..]),
+            's' => (self.space_by_name("stack").ok_or_else(bad)?, &text[1..]),
+            _ => return Err(bad()),
+        };
+        let offset = match digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X")) {
+            Some(hex) => u64::from_str_radix(hex, 16).ok(),
+            None => digits.parse().ok(),
+        };
+        Ok(Address::new(space, offset.ok_or_else(bad)?))
     }
 
     /// The context settings that cover `addr`, combined.
@@ -358,8 +408,12 @@ impl DecompilerProgram for XmlTestProgram {
         })
     }
 
-    fn tracked_registers(&self, _addr: &Address) -> TrackedSet {
-        TrackedSet::new()
+    fn tracked_registers(&self, addr: &Address) -> TrackedSet {
+        self.tracked_ranges
+            .iter()
+            .rev()
+            .find(|(first, end, _)| first.space == addr.space && first.offset <= addr.offset && addr.offset < *end)
+            .map_or_else(|| self.tracked_default.clone(), |(_, _, set)| set.clone())
     }
 
     fn context_value(&self, _name: &str, _addr: &Address) -> Option<u64> {

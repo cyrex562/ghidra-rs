@@ -1,31 +1,21 @@
 //! Tests of the base actions: the whole pipeline over the x86-64 data-test functions.
 
 use std::path::PathBuf;
-use std::sync::Arc;
-
-use slotmap::SlotMap;
 
 use crate::app::plugin::processors::sleigh::sleigh_language_provider::{
     require_ghidra_distribution, SleighLanguageProvider,
 };
-use crate::decompiler::core::address::Address;
-use crate::decompiler::core::arch::{Architecture, DecompilerProgram, XmlTestProgram};
-use crate::decompiler::core::database::{Database, FuncId, Scope};
-use crate::decompiler::core::flow::{FlowOptions, NoFunctions};
-use crate::decompiler::core::fspec::tests::factory_with_data_organization;
+use crate::decompiler::core::arch::{Architecture, XmlTestProgram};
+use crate::decompiler::core::flow::FlowOptions;
 use crate::decompiler::core::fspec::ProtoEnvMut;
 use crate::decompiler::core::funcdata::Funcdata;
 use crate::decompiler::core::load_image::LoadImage;
-use crate::decompiler::core::testing::{FunctionTestCollection, ScriptFunction};
+use crate::decompiler::core::testing::world::ScriptWorld;
+use crate::decompiler::core::testing::{apply_program_commands, decompile_points, DecompilePoint, FunctionTestCollection};
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::util::default_language_service::DefaultLanguageService;
 
 use super::{run_root, standard_database};
-
-fn funcid() -> FuncId {
-    let mut m: SlotMap<FuncId, ()> = SlotMap::with_key();
-    m.insert(())
-}
 
 fn datatest_files() -> Vec<PathBuf> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -40,36 +30,6 @@ fn datatest_files() -> Vec<PathBuf> {
     files
 }
 
-/// The entry points a test's script names that its image knows.
-fn entry_points(c: &FunctionTestCollection, program: &XmlTestProgram) -> Vec<Address> {
-    let mapped = |address: &str| {
-        let offset = address.strip_prefix("r0x").and_then(|h| u64::from_str_radix(h, 16).ok())?;
-        Some(Address::new(program.space_by_name("ram")?, offset))
-    };
-    let functions = c.script_functions();
-    let mut found = Vec::new();
-    let mut loaded = false;
-    for f in &functions {
-        if let ScriptFunction::Load(name) = f {
-            loaded = true;
-            let symbol = program.image().symbols().find(|s| &s.name == name).map(|s| s.address);
-            let declared = functions.iter().find_map(|g| match g {
-                ScriptFunction::Map { address, name: n, .. } if n == name => mapped(address),
-                _ => None,
-            });
-            found.extend(symbol.or(declared));
-        }
-    }
-    if !loaded {
-        for f in &functions {
-            if let ScriptFunction::Map { address, no_code: false, .. } = f {
-                found.extend(mapped(address));
-            }
-        }
-    }
-    found
-}
-
 /// The outcome of running a root over one function: the number of live ops left, or the failure.
 struct Outcome {
     ops: usize,
@@ -81,22 +41,18 @@ struct Outcome {
 /// The names of the rules of `double.cc`, in the order of [`Outcome::double_rules`].
 const DOUBLE_RULES: [&str; 4] = ["doublein", "doubleout", "doubleload", "doublestore"];
 
-/// Run `root` over the function at `entry` of `program`; `after` inspects the result.
+/// Run `root` over the function the `decompile` at `point` of the script works on; `after` inspects the result.
 fn decompile<R>(
-    program: &dyn DecompilerProgram,
-    entry: u64,
+    program: &XmlTestProgram,
+    commands: &[String],
+    point: &DecompilePoint,
     root: &str,
     after: impl FnOnce(&mut Funcdata, &ProtoEnvMut<'_, '_>) -> R,
 ) -> Result<(Outcome, R), String> {
-    let mut arch = Architecture::from_program(program).map_err(|e| e.to_string())?;
-    let mut types = factory_with_data_organization(&arch, program);
-    let mut db = Database::new(false);
-    let glb = db.attach_scope(Scope::new_internal(0, ""), None).map_err(|e| e.to_string())?;
-    let code = arch.default_code_space();
-    let addr = Address::new(code, entry);
-    let mut adb = standard_database(&arch, Arc::new(NoFunctions), FlowOptions::default()).map_err(|e| e.to_string())?;
-    let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
-    let mut fd = Funcdata::new(funcid(), "func", "func", glb, addr, None, 0, &mut env).map_err(|e| e.to_string())?;
+    let mut world = ScriptWorld::build(program, commands, point)?;
+    let mut fd = world.create_function()?;
+    let mut adb = standard_database(&world.arch, world.setup.flow_functions(), FlowOptions::default()).map_err(|e| e.to_string())?;
+    let mut env = ProtoEnvMut::new(&mut world.arch, &mut world.db, &mut world.types);
     let report = run_root(&mut adb, root, &mut fd, &mut env).map_err(|e| e.to_string())?;
     let ops = fd.ops_alive().count();
     let mut double_rules = [0u32; 4];
@@ -179,13 +135,11 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
             }
             let image = FunctionTestCollection::load_test(&file).unwrap().into_image();
             let Ok(mut program) = XmlTestProgram::from_image(&service, image) else { continue };
-            for c in collection.script_contexts() {
-                program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
-            }
+            apply_program_commands(&mut program, collection.commands()).unwrap();
             if Architecture::from_program(&program).is_err() {
                 continue;
             }
-            for addr in entry_points(&collection, &program) {
+            for point in decompile_points(&program, collection.commands()) {
                 functions += 1;
                 let check = |fd: &mut Funcdata, env: &ProtoEnvMut<'_, '_>| -> Result<(Recovered, usize), String> {
                     let r = check_ssa(fd, env)?;
@@ -200,7 +154,7 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
                     }
                     Ok((r, top))
                 };
-                match decompile(&program, addr.offset, root, check) {
+                match decompile(&program, collection.commands(), &point, root, check) {
                     Ok((out, Ok((r, top)))) => {
                         completed += 1;
                         ops_total += out.ops;
@@ -214,8 +168,8 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
                             fully_structured += 1;
                         }
                     }
-                    Ok((_, Err(e))) => failures.push(format!("{name} at {:#x}: SSA check: {e}", addr.offset)),
-                    Err(e) => failures.push(format!("{name} at {:#x}: {e}", addr.offset)),
+                    Ok((_, Err(e))) => failures.push(format!("{name} at {:#x}: SSA check: {e}", point.entry.offset)),
+                    Err(e) => failures.push(format!("{name} at {:#x}: {e}", point.entry.offset)),
                 }
             }
         }
@@ -257,10 +211,8 @@ fn the_string_data_tests_run_with_the_constant_sequence_rules() {
         let collection = FunctionTestCollection::load_test(&file).unwrap();
         let image = FunctionTestCollection::load_test(&file).unwrap().into_image();
         let Ok(mut program) = XmlTestProgram::from_image(&service, image) else { continue };
-        for c in collection.script_contexts() {
-            program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
-        }
-        for addr in entry_points(&collection, &program) {
+        apply_program_commands(&mut program, collection.commands()).unwrap();
+        for point in decompile_points(&program, collection.commands()) {
             functions += 1;
             let count = |fd: &mut Funcdata, _env: &ProtoEnvMut<'_, '_>| -> usize {
                 fd.ops_alive()
@@ -275,9 +227,9 @@ fn the_string_data_tests_run_with_the_constant_sequence_rules() {
                     })
                     .count()
             };
-            match decompile(&program, addr.offset, "decompile", count) {
+            match decompile(&program, collection.commands(), &point, "decompile", count) {
                 Ok((_, n)) => copies += n,
-                Err(e) => failures.push(format!("{name} at {:#x}: {e}", addr.offset)),
+                Err(e) => failures.push(format!("{name} at {:#x}: {e}", point.entry.offset)),
             }
         }
     }
@@ -322,14 +274,12 @@ fn the_decompile_root_runs_over_every_architecture_of_the_data_tests() {
             unavailable.insert(arch_name);
             continue;
         };
-        for c in collection.script_contexts() {
-            program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
-        }
+        apply_program_commands(&mut program, collection.commands()).unwrap();
         if Architecture::from_program(&program).is_err() {
             unavailable.insert(arch_name);
             continue;
         }
-        for addr in entry_points(&collection, &program) {
+        for point in decompile_points(&program, collection.commands()) {
             let entry = per_arch.entry(arch_name.clone()).or_default();
             entry.0 += 1;
             let check = |fd: &mut Funcdata, env: &ProtoEnvMut<'_, '_>| -> Result<usize, String> {
@@ -341,7 +291,7 @@ fn the_decompile_root_runs_over_every_architecture_of_the_data_tests() {
                 }
                 Ok(top)
             };
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decompile(&program, addr.offset, "decompile", check)));
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decompile(&program, collection.commands(), &point, "decompile", check)));
             match result {
                 Ok(Ok((out, Ok(top)))) => {
                     entry.1 += 1;
@@ -350,9 +300,9 @@ fn the_decompile_root_runs_over_every_architecture_of_the_data_tests() {
                         double_fired.push((name.clone(), out.double_rules));
                     }
                 }
-                Ok(Ok((_, Err(e)))) => failures.push((name.clone(), addr.offset, format!("check: {e}"))),
-                Ok(Err(e)) => failures.push((name.clone(), addr.offset, e)),
-                Err(_) => failures.push((name.clone(), addr.offset, "panic".into())),
+                Ok(Ok((_, Err(e)))) => failures.push((name.clone(), point.entry.offset, format!("check: {e}"))),
+                Ok(Err(e)) => failures.push((name.clone(), point.entry.offset, e)),
+                Err(_) => failures.push((name.clone(), point.entry.offset, "panic".into())),
             }
         }
     }
@@ -370,7 +320,9 @@ fn the_decompile_root_runs_over_every_architecture_of_the_data_tests() {
     let expected: Vec<(String, u64)> = SWEEP_EXPECTED_FAILURES.iter().map(|(f, a, _)| (f.to_string(), *a)).collect();
     assert_eq!(actual, expected, "the failure list of the sweep changed");
     // the double-precision rules (`double.cc`) do their work on the 64-bit-on-32-bit-registers tests
-    for file in ["doublemove.xml", "modulo.xml", "divopt.xml"] {
+    // (modulo.xml and divopt.xml no longer need them: their scripts now declare `int8 *` parameters, so the
+    // 64-bit operations are native loads and stores, not pieces of 32-bit registers)
+    for file in ["doublemove.xml"] {
         assert!(double_fired.iter().any(|(f, n)| f == file && n[0] > 0), "RuleDoubleIn never applied in {file}");
     }
     let unavailable: Vec<String> = unavailable.into_iter().collect();
