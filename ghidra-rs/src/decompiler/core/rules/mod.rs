@@ -3,5 +3,7 @@
 //! `register_batch_*` function.
 
 pub mod batch_a;
+mod batch_b;
 
 pub use batch_a::register_batch_a;
+pub use batch_b::register_batch_b;
