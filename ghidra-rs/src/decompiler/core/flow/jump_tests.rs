@@ -1,26 +1,18 @@
-//! Jump-table recovery during flow (D24a): a hand-written x86-64 switch followed end to end, and
-//! the switch data tests of `orig_src/.../datatests` followed with the best `jumptable` root the
-//! tree has today.
-//!
-//! The root is the real `jumptable` group of the universal action
-//! ([`ActionDatabase::set_current`]`("jumptable")`) with the registered rules of batches a and b,
-//! and with every other member either a no-op or one of the five small stand-ins below for
-//! `ActionStart`, `ActionUnreachable`, `ActionHeritage`, `ActionNonzeroMask` (which are D18's).
-//! A switch that needs an action not in that list (the stack-pointer and spacebase actions, dead
-//! code removal, the rules of batches c and d) is not recovered here; the data-test report says so
-//! rather than asserting it. When D18 lands, registering its constructors instead of the stand-ins
-//! (`register_stand_ins`) is the whole change.
+//! Jump-table recovery during flow (D24a, D24b): a hand-written x86-64 switch followed end to end, and
+//! the switch data tests of `orig_src/.../datatests` followed with the real `jumptable` root of the
+//! standard action database (`actions::standard_database`).
 
-use crate::decompiler::core::action::{Action, ActionDatabase, ActionLeaf, ArchFacts, Rule, RuleBase};
+use std::sync::Arc;
+
+use crate::decompiler::core::action::ActionDatabase;
+use crate::decompiler::core::actions::{run_root, standard_database};
 use crate::decompiler::core::address::Address;
 use crate::decompiler::core::arch::{Architecture, XmlTestProgram};
 use crate::decompiler::core::database::{Database, Scope};
 use crate::decompiler::core::error::CoreResult;
 use crate::decompiler::core::fspec::tests::factory_with_data_organization;
 use crate::decompiler::core::fspec::ProtoEnvMut;
-use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
-use crate::decompiler::core::ir::OpId;
-use crate::decompiler::core::rules::{register_batch_a, register_batch_b};
+use crate::decompiler::core::funcdata::Funcdata;
 use crate::decompiler::core::testing::FunctionTestCollection;
 use crate::decompiler::opcodes::op_code::OpCode;
 
@@ -36,114 +28,12 @@ use crate::program::util::default_language_service::DefaultLanguageService;
 // The jumptable root
 // ------------------------------------------------------------------------------------------
 
-struct Nop;
-
-impl ActionLeaf for Nop {
-    fn apply(&mut self, _data: &mut Funcdata, _env: &mut FuncEnvMut<'_, '_>) -> Result<i32, crate::decompiler::core::error::CoreError> {
-        Ok(0)
-    }
-}
-
-struct NopRule(RuleBase);
-
-impl Rule for NopRule {
-    fn base(&self) -> &RuleBase {
-        &self.0
-    }
-    fn base_mut(&mut self) -> &mut RuleBase {
-        &mut self.0
-    }
-    fn op_list(&self) -> Vec<OpCode> {
-        Vec::new()
-    }
-    fn apply_op(&mut self, _op: OpId, _data: &mut Funcdata, _env: &mut FuncEnvMut<'_, '_>) -> Result<i32, crate::decompiler::core::error::CoreError> {
-        Ok(0)
-    }
-}
-
-/// What `Funcdata::startProcessing` does to a partial function whose flow is already followed:
-/// loops and dominators, the call order, the heritage information and the dead-code delays.
-struct Start;
-
-impl ActionLeaf for Start {
-    fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> Result<i32, crate::decompiler::core::error::CoreError> {
-        data.structure_reset()?;
-        data.sort_call_specs();
-        data.build_heritage_info_list(&env.view());
-        data.apply_dead_code_delay()?;
-        Ok(0)
-    }
-}
-
-/// `ActionUnreachable`.
-struct Unreachable;
-
-impl ActionLeaf for Unreachable {
-    fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> Result<i32, crate::decompiler::core::error::CoreError> {
-        Ok(i32::from(data.remove_unreachable_blocks(env, true, false)?))
-    }
-}
-
-/// `ActionHeritage`: one pass.
-struct Heritage;
-
-impl ActionLeaf for Heritage {
-    fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> Result<i32, crate::decompiler::core::error::CoreError> {
-        data.op_heritage(env)?;
-        Ok(0)
-    }
-}
-
-/// `ActionNonzeroMask`.
-struct NzMask;
-
-impl ActionLeaf for NzMask {
-    fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> Result<i32, crate::decompiler::core::error::CoreError> {
-        data.calc_nz_mask(&env.view());
-        Ok(0)
-    }
-}
-
-/// Register the stand-ins and no-ops for every class the real batches do not provide.
-fn register_stand_ins(db: &mut ActionDatabase) {
-    let stand_in = |class: &str| -> Option<fn() -> Box<dyn ActionLeaf>> {
-        match class {
-            "ActionStart" => Some(|| Box::new(Start)),
-            "ActionUnreachable" => Some(|| Box::new(Unreachable)),
-            "ActionHeritage" => Some(|| Box::new(Heritage)),
-            "ActionNonzeroMask" => Some(|| Box::new(NzMask)),
-            _ => None,
-        }
-    };
-    let leaves = db.spec().leaf_classes();
-    let rules = db.spec().rule_classes();
-    for class in db.unregistered_classes() {
-        if leaves.contains(&class.as_str()) {
-            let make = stand_in(&class);
-            let name = class.clone();
-            db.register_action(
-                &class,
-                Box::new(move |ctx| {
-                    let leaf: Box<dyn ActionLeaf> = make.map_or_else(|| Box::new(Nop) as Box<dyn ActionLeaf>, |m| m());
-                    Action::leaf(0, &name, ctx.group, leaf)
-                }),
-            )
-            .unwrap();
-        } else if rules.contains(&class.as_str()) {
-            let name = class.clone();
-            db.register_rule(&class, Box::new(move |ctx| Box::new(NopRule(RuleBase::new(ctx.group, 0, &name))))).unwrap();
-        }
-    }
-}
-
-/// An action database whose `jumptable` root is current.
+/// An action database with every ported action registered, whose `jumptable` root is current.
 fn jumptable_db(arch: &Architecture<'_>) -> ActionDatabase {
-    let mut db = ActionDatabase::new();
-    register_batch_a(&mut db).unwrap();
-    register_batch_b(&mut db).unwrap();
-    register_stand_ins(&mut db);
-    db.universal_action(ArchFacts::from_architecture(arch));
-    db.reset_defaults().unwrap();
+    let mut db = standard_database(arch, Arc::new(NoFunctions), FlowOptions::default()).unwrap();
+    let skipped = db.derive_action_allow_missing("jumptable").unwrap();
+    // classes other ports own (D18b/c, the type and merge actions) are left out of the root
+    eprintln!("jumptable root: classes without a constructor: {skipped:?}");
     db.set_current("jumptable").unwrap().expect("the jumptable root is not empty");
     db
 }
@@ -162,13 +52,24 @@ struct Report {
     warnings: Vec<String>,
     /// The out-degree of every switch block.
     switch_out: Vec<usize>,
+    /// For each table: the label of each entry.
+    labels: Vec<Vec<u64>>,
+    /// The number of tables whose labels are recovered.
+    labelled: usize,
+    /// For each table: `(label, destination)` of every entry that is a printed `case`, i.e. whose label is
+    /// real and whose block is not the default block.
+    cases: Vec<Vec<(u64, u64)>>,
+    /// The messages of the action framework.
+    messages: Vec<String>,
 }
 
-fn follow_with_root(program: &XmlTestProgram, entry: u64) -> CoreResult<Report> {
+fn follow_with_root(program: &XmlTestProgram, entry: u64, readonly: bool) -> CoreResult<Report> {
     let mut arch = Architecture::from_program(program)?;
+    arch.set_readonly_propagate(readonly);
     let mut types = factory_with_data_organization(&arch, program);
     let mut db = Database::new(false);
     let glb = db.attach_scope(Scope::new_internal(0, ""), None)?;
+    arch.fill_in_read_only_from_loader(&mut db);
     let code = arch.default_code_space();
     let mut adb = jumptable_db(&arch);
     let root = adb.get_current_mut();
@@ -180,6 +81,53 @@ fn follow_with_root(program: &XmlTestProgram, entry: u64) -> CoreResult<Report> 
     for jt in fd.jump_tables() {
         report.tables.push((0..jt.num_entries()).map(|i| jt.address_by_index(i).offset).collect());
     }
+    fill_report(&mut report, &fd);
+    // the recovered function is consistent
+    fd.graph.ir.verify_integrity()?;
+    Ok(report)
+}
+
+/// Run the whole `decompile` root over the function at `entry` (`ActionStart` recovers the tables during
+/// flow with its own `jumptable` root; `ActionSwitchNorm` labels and folds them, restarting for a
+/// multistage table) and report the tables that are left.
+fn decompile_with_root(program: &XmlTestProgram, entry: u64, readonly: bool) -> CoreResult<(Report, Vec<String>)> {
+    let mut arch = Architecture::from_program(program)?;
+    arch.set_readonly_propagate(readonly);
+    let mut types = factory_with_data_organization(&arch, program);
+    let mut db = Database::new(false);
+    let glb = db.attach_scope(Scope::new_internal(0, ""), None)?;
+    arch.fill_in_read_only_from_loader(&mut db);
+    let code = arch.default_code_space();
+    let mut adb = standard_database(&arch, Arc::new(NoFunctions), FlowOptions::default()).unwrap();
+    let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
+    let mut fd = Funcdata::new(funcid(), "func", "func", glb, Address::new(code, entry), None, 0, &mut env)?;
+    let run = run_root(&mut adb, "decompile", &mut fd, &mut env).map_err(|e| crate::decompiler::core::error::CoreError::low(e.to_string()))?;
+    let mut report = Report::default();
+    fill_report(&mut report, &fd);
+    report.messages = run.messages;
+    Ok((report, run.skipped))
+}
+
+/// The tables, `BRANCHIND`s and warnings `fd` has.
+fn fill_report(report: &mut Report, fd: &Funcdata) {
+    for jt in fd.jump_tables() {
+        if jt.is_labelled() {
+            report.labels.push((0..jt.num_entries()).map(|i| jt.label_by_index(i)).collect());
+        }
+    }
+    report.labelled = fd.jump_tables().filter(|jt| jt.is_labelled()).count();
+    for jt in fd.jump_tables().filter(|jt| jt.is_labelled()) {
+        let Ok(sj) = jt.to_switch_jump(&fd.graph) else { continue };
+        let default = jt.indirect_op().and_then(|op| {
+            let parent = fd.graph.ir.obank[op].parent()?;
+            Some(fd.graph.blocks[parent].out_block(jt.default_block()?))
+        });
+        let cases = (0..jt.num_entries())
+            .filter(|&i| sj.labels[i] != crate::decompiler::core::jumptable::NO_LABEL && Some(sj.block_of_index[i]) != default)
+            .map(|i| (sj.labels[i], jt.address_by_index(i).offset))
+            .collect();
+        report.cases.push(cases);
+    }
     report.branchind = fd.ops_alive().filter(|&o| fd.graph.ir.obank[o].code() == OpCode::CpuiBranchind).count();
     report.warnings = fd.warnings().iter().map(|w| w.text.clone()).collect();
     for op in fd.ops_alive().collect::<Vec<_>>() {
@@ -189,9 +137,6 @@ fn follow_with_root(program: &XmlTestProgram, entry: u64) -> CoreResult<Report> 
             }
         }
     }
-    // the recovered function is consistent
-    fd.graph.ir.verify_integrity()?;
-    Ok(report)
 }
 
 // ------------------------------------------------------------------------------------------
@@ -225,12 +170,29 @@ fn table_bytes(entries: &[u64]) -> Vec<u8> {
 fn a_guarded_indirect_jump_is_recovered_during_flow_and_gets_its_edges() {
     let table = table_bytes(&[0x100e, 0x1014, 0x101a, 0x100e, 0x1014]);
     let Some(program) = xml_program("jump_flow_x86", "x86:LE:64:default:gcc", &[(0x1000, SWITCH), (0x2000, &table)]) else { return };
-    let report = follow_with_root(&program, 0x1000).map_err(describe).unwrap();
+    let report = follow_with_root(&program, 0x1000, false).map_err(describe).unwrap();
     assert_eq!(report.tables, vec![vec![0x100e, 0x1014, 0x101a, 0x100e, 0x1014]], "{report:?}");
     assert_eq!(report.branchind, 1, "the jump stays a jump: {report:?}");
     // three distinct destinations: A, B, C
     assert_eq!(report.switch_out, vec![3]);
     assert!(!report.warnings.iter().any(|w| w.contains("Treating indirect jump")), "{report:?}");
+}
+
+#[test]
+fn a_switch_whose_cases_all_go_to_one_place_becomes_a_branch() {
+    // `RuleSwitchSingle`: five table entries, one destination; the guard's exit (`jae`) goes there too,
+    // so the switch block has a single out-edge
+    let table = table_bytes(&[0x100e; 5]);
+    let mut code = SWITCH.to_vec();
+    code[4] = 0x09; // jae 0x100e
+    let Some(program) = xml_program("jump_flow_x86_single", "x86:LE:64:default:gcc", &[(0x1000, &code), (0x2000, &table)]) else { return };
+    let (report, _) = decompile_with_root(&program, 0x1000, false).map_err(describe).unwrap();
+    assert!(report.labels.is_empty(), "the table is removed: {report:?}");
+    assert_eq!(report.branchind, 0, "{report:?}");
+    assert!(
+        report.warnings.iter().any(|w| w.contains("Switch with 1 destination removed at") && w.contains("5 cases all go to same destination")),
+        "{report:?}"
+    );
 }
 
 #[test]
@@ -323,60 +285,86 @@ fn encoded_list(arch: &Architecture<'_>, op_addr: u64, dests: &[u64]) -> Vec<u8>
 // The switch data tests
 // ------------------------------------------------------------------------------------------
 
-/// `(file, number of distinct case labels the test's patterns expect)`.
-const SWITCH_TESTS: &[(&str, usize)] = &[
-    ("switchind.xml", 7),
-    ("switchmulti.xml", 7),
-    ("switchloop.xml", 9),
-    ("switchhide.xml", 9),
-    ("ifswitch.xml", 11),
-    ("switchreturn.xml", 0),
+/// `(file, the case labels its stringmatch patterns expect, the table size flow recovers before the
+/// first normalization, `None` when flow recovers none)`. The labels are the values of the `case` lines of
+/// the C++ test's expected output. `switchmulti`/`switchloop` start from a one-entry table that
+/// `ActionSwitchNorm` finds incomplete (a multistage switch) and recovers again after a restart.
+const SWITCH_TESTS: &[(&str, &[u64], Option<usize>)] = &[
+    ("switchind.xml", &[0, 1, 2, 3, 4, 5, 10], Some(11)),
+    ("switchmulti.xml", &[0, 1, 2, 3, 4, 5, 6], Some(1)),
+    ("switchloop.xml", &[1, 2, 3, 4, 5, 6, 7, 8, 9], Some(1)),
+    ("switchhide.xml", &[], Some(16)),
+    ("ifswitch.xml", &[], Some(21)),
+    ("switchreturn.xml", &[], None),
 ];
+
+/// Load one data test: its program, the entry points of its script and the readonly option.
+fn load_switch_test(service: &DefaultLanguageService, file: &str) -> (XmlTestProgram, Vec<u64>, bool) {
+    let path = datatests_dir().join(file);
+    let collection = FunctionTestCollection::load_test(&path).unwrap();
+    let image = FunctionTestCollection::load_test(&path).unwrap().into_image();
+    let mut program = XmlTestProgram::from_image(service, image).unwrap();
+    for c in collection.script_contexts() {
+        program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
+    }
+    let entries = entry_points(&collection, &program).into_iter().map(|a| a.offset).collect();
+    (program, entries, collection.script_option_on("readonly"))
+}
 
 #[test]
 fn the_switch_data_tests_are_followed_with_the_jumptable_root() {
     let Some(dist) = require_ghidra_distribution("jump_datatests") else { return };
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
-    let mut recovered = 0;
-    for (file, expected_cases) in SWITCH_TESTS {
-        let path = datatests_dir().join(file);
-        let collection = FunctionTestCollection::load_test(&path).unwrap();
-        let image = FunctionTestCollection::load_test(&path).unwrap().into_image();
-        let mut program = XmlTestProgram::from_image(&service, image).unwrap();
-        for c in collection.script_contexts() {
-            program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
-        }
-        for addr in entry_points(&collection, &program) {
-            match follow_with_root(&program, addr.offset) {
-                Ok(report) => {
-                    let entries: usize = report.tables.iter().map(Vec::len).sum();
-                    let mut distinct: Vec<u64> = report.tables.iter().flatten().copied().collect();
-                    distinct.sort_unstable();
-                    distinct.dedup();
-                    let verdict = if report.tables.is_empty() {
-                        "NOT RECOVERED"
-                    } else if entries >= *expected_cases {
-                        recovered += 1;
-                        "recovered"
-                    } else {
-                        "TOO SMALL"
-                    };
-                    eprintln!(
-                        "{file} @ {:#x}: {verdict}: {} table(s), {entries} entries, {} distinct targets (the test expects {expected_cases} case labels); BRANCHIND left: {}; warnings: {:?}",
-                        addr.offset,
-                        report.tables.len(),
-                        distinct.len(),
-                        report.branchind,
-                        report.warnings
-                    );
-                    assert!(
-                        report.tables.is_empty() || entries >= *expected_cases,
-                        "{file}: a recovered table has fewer entries ({entries}) than the test has case labels ({expected_cases})"
-                    );
-                }
-                Err(e) => panic!("{file} @ {:#x}: {}", addr.offset, describe(e)),
+    for (file, _, flow_size) in SWITCH_TESTS {
+        let (program, entries, readonly) = load_switch_test(&service, file);
+        assert_eq!(entries.len(), 1, "{file}");
+        let report = follow_with_root(&program, entries[0], readonly).map_err(describe).unwrap();
+        match flow_size {
+            Some(n) => {
+                assert_eq!(report.tables.iter().map(Vec::len).collect::<Vec<_>>(), vec![*n], "{file}: {report:?}");
+                assert_eq!(report.branchind, 1, "{file}");
+                assert!(!report.warnings.iter().any(|w| w.contains("Treating indirect jump")), "{file}: {report:?}");
+            }
+            None => {
+                // `switchreturn`: the jump target is the return address
+                assert!(report.tables.is_empty(), "{file}");
+                assert_eq!(report.branchind, 0, "{file}");
+                assert!(report.warnings.iter().any(|w| w.contains("Treating indirect jump as return")), "{file}: {report:?}");
             }
         }
     }
-    eprintln!("switch data tests with their jump table recovered: {recovered} of {}", SWITCH_TESTS.len());
+}
+
+#[test]
+fn the_switch_data_tests_recover_their_cases_through_the_decompile_root() {
+    let Some(dist) = require_ghidra_distribution("jump_datatests_decompile") else { return };
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    // the number of `case .*:` lines the C++ test expects (min = max), 0 where it checks the `case N:` lines
+    let expected_count = [("switchind.xml", 7), ("switchmulti.xml", 7), ("switchloop.xml", 9), ("switchhide.xml", 9), ("ifswitch.xml", 11)];
+    for (file, labels, _) in SWITCH_TESTS {
+        let (program, entries, readonly) = load_switch_test(&service, file);
+        let (report, skipped) = decompile_with_root(&program, entries[0], readonly).map_err(describe).unwrap();
+        eprintln!(
+            "{file}: tables {:?} cases {:x?} warnings {:?} (classes left out of the root: {skipped:?})",
+            report.labels.iter().map(Vec::len).collect::<Vec<_>>(),
+            report.cases,
+            report.warnings
+        );
+        if *file == "switchreturn.xml" {
+            assert!(report.labels.is_empty() && report.branchind == 0, "{report:?}");
+            continue;
+        }
+        assert_eq!(report.cases.len(), 1, "{file}: {report:?}");
+        assert_eq!(report.labelled, 1, "{file}");
+        let (_, count) = expected_count.iter().find(|(f, _)| f == file).unwrap();
+        assert_eq!(report.cases[0].len(), *count, "{file}: {report:?}");
+        if !labels.is_empty() {
+            let got: Vec<u64> = report.cases[0].iter().map(|c| c.0).collect();
+            assert_eq!(&got, labels, "{file}: case labels");
+        }
+        // each destination is a code address inside the image
+        for (_, dest) in &report.cases[0] {
+            assert!((0x100000..0x120000).contains(dest), "{file}: destination {dest:#x}");
+        }
+    }
 }

@@ -21,14 +21,13 @@ fn alive(d: &Funcdata, vn: VarnodeId) -> bool {
 /// Perform the per-varnode property actions: read-only replacement, volatile replacement, and
 /// replacing never-consumed values with zero (`ActionVarnodeProps`).
 ///
-/// `Architecture::readonlypropagate` (`<readonly propagate="true">`) is not carried by the Rust
-/// `Architecture`; it is false, the C++ default, so read-only values are not looked up in the
-/// load image here.
+/// Read-only varnodes are replaced by their load-image value only when
+/// `Architecture::readonly_propagate` (`readonlypropagate`, the `readonly` option) is set.
 pub struct ActionVarnodeProps;
 
 impl ActionLeaf for ActionVarnodeProps {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
-        let cachereadonly = false;
+        let cachereadonly = env.arch.readonly_propagate();
         let pass = data.get_heritage_pass();
         let all: Vec<VarnodeId> = data.graph.ir.vbank.iter_loc().collect();
         let mut count = 0;

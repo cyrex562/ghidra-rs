@@ -126,6 +126,22 @@ impl Funcdata {
         funcs: &dyn FlowFunctions,
         opts: &FlowOptions,
     ) -> CoreResult<()> {
+        self.start_processing_with_jump_tables(env, funcs, opts, None)
+    }
+
+    /// [`start_processing`](Self::start_processing) that recovers the jump tables of the function
+    /// with the `jumptable` root `jump_root` (see
+    /// [`follow_flow_with_jump_tables`](Self::follow_flow_with_jump_tables)).
+    ///
+    /// # Errors
+    /// As [`start_processing`](Self::start_processing).
+    pub fn start_processing_with_jump_tables(
+        &mut self,
+        env: &mut FuncEnvMut<'_, '_>,
+        funcs: &dyn FlowFunctions,
+        opts: &FlowOptions,
+        jump_root: Option<&mut Action>,
+    ) -> CoreResult<()> {
         self.mark_processing_started()?;
         if self.func_proto().is_inline() {
             self.warning_header("This is an inlined function");
@@ -137,7 +153,7 @@ impl Funcdata {
         let space = self.address().space;
         let baddr = Address::new(space, 0);
         let eaddr = Address::new(space, u64::MAX);
-        self.follow_flow(env, funcs, opts, baddr, eaddr)?;
+        self.follow_flow_with_jump_tables(env, funcs, opts, baddr, eaddr, jump_root)?;
         self.structure_reset()?;
         self.sort_call_specs(); // Must come after structure reset
         self.build_heritage_info_list(&env.view());

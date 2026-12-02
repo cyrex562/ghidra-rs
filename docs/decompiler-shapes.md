@@ -2998,3 +2998,79 @@ and a table, if recovered, has at least as many entries as the test has case lab
 (`--nocapture`) after D18 and the later rule batches land.
 Not exercised: `JumpBasic::checkUnrolledGuard`, the `MULTIEQUAL` start of `emulatePath` beyond the Basic2 case, multistage
 recovery (`recoverMultistage`, `checkForMultistage` through flow), `JumpBasic2`'s backward normalization.
+
+## D24b: switch recovery on real code (`core/actions/switch.rs`, `core/actions/driver.rs`, flow hooks)
+
+C++ sources: `ActionSwitchNorm` (`coreaction.cc`), `RuleSwitchSingle` (`ruleaction.cc`), and from
+`funcdata.cc`/`stageJumpTable` the use of `Architecture::allacts`' `jumptable` root. D24a left the hooks; this task
+wires the real actions to them, makes the datatests recover, and compares against stock Ghidra on the fixtures.
+
+### `ActionStart` owns the `jumptable` root
+C++ `stageJumpTable` runs `glb->allacts.getCurrentAction()` (set to the `jumptable` root for the call) on the partial
+function. `ActionDatabase` is not reachable from a leaf (D17), so `ActionStart` holds the root: its constructor (given
+`BuildCtx::facts`) derives `jumptable` from a *second* `ActionDatabase` with the same registrations
+(`register_everything`, `actions/driver.rs`) and `ActionDatabase::take_root`; that database's own `ActionStart` has no
+root (the partial function already has its ops, so `startProcessing` never reaches `followFlow`; C++ is the same).
+`Funcdata::start_processing_with_jump_tables(.., Option<&mut Action>)` is `start_processing` that recovers tables;
+`start_processing` keeps passing `None`. `register_core_actions` registers the recovering `ActionStart`;
+`register_core_actions_inner(.., false)` the plain one. One root is built per derivation of a root that contains
+`ActionStart`, so the cost is one extra database build per run.
+`standard_database` now registers batch e too (`RuleSubvar*`, `RuleSplitFlow` are in the `jumptable` root).
+
+### `ActionSwitchNorm`, `RuleSwitchSingle`
+`ActionSwitchNorm::apply` is the C++ loop over `numJumpTables()` with `Funcdata::with_jump_table(i, ..)` (the table is
+out of its slot while `matchModel`/`recoverLabels`/`foldInNormalization`/`foldInGuards` edit the function). The
+`JumpError` of those calls becomes `CoreError` (`From<JumpError> for CoreError`). `getStructure().clear()` is
+`blocks.clear(structure())`. The leaf returns the number of `count += 1` it would make (D18's convention).
+`RuleSwitchSingle` lives next to it (`actions/switch.rs`), registered by `register_core_actions` (it was left out of
+D19b's `register_batch_b`, whose test still lists it as unresolved there).
+
+### Fixes in other modules (found by the datatests)
+* **`readonlypropagate` was not carried** (D18's `ActionVarnodeProps` hard-coded `cachereadonly = false`).
+  `switchmulti` and `switchloop` say `option readonly on`; without it the table load `ram[0x1000c0]` is not folded
+  to its constant and the first-stage analysis fails with "Too many branches". Added `Architecture::readonly_propagate`
+  / `set_readonly_propagate` (the `readonly` option, default false as in C++), `Architecture::fill_in_read_only_from_loader(&mut Database)`
+  (`fillinReadOnlyFromLoader`: the loader's read-only ranges become `READONLY` property ranges of the database, which is
+  what marks the varnodes), and `ActionVarnodeProps` reads the flag. `FunctionTestCollection::script_option_on(name)` reads
+  `option NAME on` from a test script. The production front-end must call both setters (the Ghidra option defaults to on).
+* `standard_database` lacked batch e (the sub-variable rules the `jumptable` root contains).
+
+### Multistage switches need the whole `decompile` root
+`switchmulti` and `switchloop` flow-recover a one-entry table (the loop-back edge is not followed yet, so the switch
+variable is the constant 0). `JumpTable::checkForMultistage` only fires after `ActionSwitchNorm`'s `matchModel` finds the
+final model larger than the table and issues a restart (`insert_multistage_jump`, `set_restart_pending`), so these two
+recover only when the whole `decompile` root runs (restart group included), not from `follow_flow_with_jump_tables`
+alone. `switchreturn` is not a table at all: its expected output is the warning "Treating indirect jump as return".
+
+### Datatests (D24a: 0 of 6, now 6 of 6)
+Through `run_root("decompile")` (tests `the_switch_data_tests_recover_their_cases_through_the_decompile_root` and
+`the_switch_data_tests_are_followed_with_the_jumptable_root` in `flow/jump_tests.rs`; the first asserts the printed
+`case` labels and destinations, i.e. entries that have a real label and a block other than the default block):
+
+| test | table | `case` lines (C++ expects) |
+|---|---|---|
+| `switchind` | 11 entries, flow recovers 11 | 7: 0-5, 10 |
+| `switchmulti` | flow 1, final 8 (7 + the default entry) | 7: 0-6 |
+| `switchloop` | flow 1, final 10 (9 + default) | 9: 1-9 |
+| `switchhide` | 16 entries | 9 |
+| `ifswitch` | 21 entries | 11 |
+| `switchreturn` | none; "Treating indirect jump as return" | 0 |
+
+The root has no constructor for (other tasks' classes, listed by the test): `ActionSegmentize`, `ActionRestrictLocal`,
+`RuleEarlyRemoval`, `RuleSelectCse`, `RuleIndirectCollapse`, `RuleTransformCpool`, `RuleOrPredicate`, `ActionLaneDivide`,
+`ActionConditionalExe`, `ActionConditionalConst`; the six switches recover without them. `switchmulti` also prints
+"This code block may not be properly labeled as switch case" (`JumpBasic::buildLabels`, `needswarning == 1`: a value of the
+first-stage range lies outside the final range); it is the C++ warning, not checked against C++ output here.
+
+### Real binaries (`ghidra-ui-model/tests/decompiler_switch.rs`)
+Every function that holds a golden `COMPUTED_JUMP` (source != destination, destination not an `external:N` thunk id) is run
+through `run_root("decompile")` with a `ProgramDbDecompilerProgram`, the golden function table as `FlowFunctions`, and the
+recovered table's case destinations are compared with the golden's set for that jump: **PE funcs-O0 35 of 35, PE funcs-O2
+34 of 34, ELF thumb-O0 33 of 33, Mach-O x86_64-O0 1 of 1 (`_classify`, 7 targets)**, all identical sets. The other fixtures
+have no switch in the goldens (the other Mach-O builds' `COMPUTED_JUMP` rows are stub jumps; ELF x86-64/AArch64 and thumb-O2
+have none). These tests are what close the "decompiler-based switch analysis" gaps pinned in
+`program_import.rs` once the import calls the decompiler (`DecompilerSwitchAnalyzer`), which is not done here.
+
+### Not done
+`JumpBasic::checkUnrolledGuard`, `JumpBasic2` backward normalization and `JumpAssisted` on real code are still only
+covered by D24a's hand-built functions; no fixture exercises them.
