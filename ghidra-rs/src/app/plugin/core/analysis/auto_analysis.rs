@@ -10,6 +10,7 @@ use crate::app::plugin::core::analysis::apply_data_archive_analyzer::ApplyDataAr
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
+use crate::app::plugin::core::analysis::decompiler_switch_analyzer::DecompilerSwitchAnalyzer;
 use crate::app::plugin::core::analysis::dwarf_analyzer::DWARFAnalyzer;
 use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::data_operand_reference_analyzer::DataOperandReferenceAnalyzer;
@@ -50,6 +51,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(SharedReturnJumpAnalyzer::new()),
         Box::new(ExternalEntryFunctionAnalyzer::new()),
         Box::new(FunctionAnalyzer::new()),
+        Box::new(DecompilerSwitchAnalyzer::new()),
         Box::new(GccExceptionAnalyzer::new()),
         Box::new(MachoFunctionStartsAnalyzer::new()),
         Box::new(TebAnalyzer::new()),
@@ -276,7 +278,8 @@ mod tests {
                 ("Shared Return Calls".to_string(), 398),
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
-                ("GCC Exception Handlers".to_string(), listed[11].1),
+                ("Decompiler Switch Analysis".to_string(), AnalysisPriority::code_analysis().priority()),
+                ("GCC Exception Handlers".to_string(), listed[12].1),
                 ("Mach-O Function Starts".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 (
                     "Windows x86 Thread Environment Block (TEB) Analyzer".to_string(),
@@ -310,7 +313,7 @@ mod tests {
         // analyzer runs on a processor no specific analyzer claimed
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
         assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 3);
-        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 7);
+        assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 8);
     }
 
     /// An ELF-like program: `_start` (an external entry) calls a thunk and then `exit`, which
@@ -365,6 +368,7 @@ mod tests {
                 "ASCII Strings",
                 "Apply Data Archives",
                 "Call-Fixup Installer",
+                "Decompiler Switch Analysis",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",
