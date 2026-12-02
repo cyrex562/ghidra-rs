@@ -77,34 +77,6 @@ impl Funcdata {
         }
     }
 
-    /// Abort the attempt to recover the relative stack offset for the call `fc`; any stack-pointer
-    /// placeholder is removed (`FuncCallSpecs::abortSpacebaseRelative`).
-    ///
-    /// # Errors
-    /// `fc` is not a call of this function, or the placeholder op cannot be destroyed.
-    pub fn abort_spacebase_relative(&mut self, env: &mut FuncEnvMut<'_, '_>, fc: CallSpecId) -> CoreResult<()> {
-        let spec = self.call_spec(fc).ok_or_else(|| CoreError::low("Unknown call specification"))?;
-        let (slot, callop) = (spec.stack_placeholder_slot(), spec.op());
-        if slot < 0 {
-            return Ok(());
-        }
-        let slot = slot as usize;
-        let Some(vn) = self.graph.ir.obank[callop].input(slot) else { return Ok(()) };
-        self.op_remove_input(&env.view(), callop, slot);
-        if let Some(spec) = self.call_spec_mut(fc) {
-            spec.clear_stack_placeholder_slot();
-        }
-        // Remove the op producing the placeholder as well
-        let v = &self.graph.ir.vbank[vn];
-        let internal = env.arch.spaces().space(v.space()).space_type() == SpaceType::Internal;
-        if v.has_no_descend() && internal && v.is_written() {
-            if let Some(def) = v.def() {
-                self.op_destroy(&env.view(), def)?;
-            }
-        }
-        Ok(())
-    }
-
     /// Recover the relative stack offset of the call `fc` from the stack-pointer placeholder `phvn`
     /// (`FuncCallSpecs::resolveSpacebaseRelative`). If the placeholder has no other purpose,
     /// remove it.
