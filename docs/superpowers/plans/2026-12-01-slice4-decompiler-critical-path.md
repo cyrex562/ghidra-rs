@@ -99,3 +99,13 @@ override, dynamic hash), D13–D21, D24, D25.
   call-mechanism injection; unrecovered BRANCHIND → CALLIND + halt as C++. Datatests: x86-64
   150/150 functions flow; ARM/MIPS need XmlTestProgram injection (F2). ELF funcs-O0: blocks/edges
   equal the instruction CFG. Left: inlining, jumptable paths (D24).
+- D19a/D19b merged (f1fe6df8): 84 rules registered (batch a 42, batch b 42).
+- F2 merged: pseudo-instructions carry the program (no panic on undisassembled calls);
+  shared inject expansion, `XmlTestProgram::inject_pcode` → datatest flow 180/180 functions.
+- D16 merged: heritage (SSA) — all of heritage.cc; SSA well-formed on all 150 x86-64 datatest
+  functions after flow. Merge fix: one `abort_spacebase_relative` (D16 + D19b both ported it).
+  Not ported: PreferSplitManager (no `<prefersplit>` decoding; records always empty).
+- Test fix: store tests start from a fresh temp dir (stale pid-named dirs broke 7 tests).
+- D19c (19 rules incl. RulePtrArith/AddTreeState, RuleDivOpt), D19d (27 rules, end of
+  ruleaction.cc) merged; D20 merged (TransformManager, SubvariableFlow, SplitFlow, SubfloatFlow,
+  LaneDivide, SplitDatatype). Full suite 37,965 lib green.
