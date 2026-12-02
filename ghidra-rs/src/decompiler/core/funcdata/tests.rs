@@ -1620,3 +1620,5 @@ fn transferring_properties_shifts_the_consumed_bits() {
     f.fd.transfer_varnode_properties(vn, piece, 0);
     assert_eq!(f.fd.graph.ir.vbank[piece].consume(), 0xff00);
 }
+
+mod d14;

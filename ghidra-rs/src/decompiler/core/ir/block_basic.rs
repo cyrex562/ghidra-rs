@@ -106,6 +106,24 @@ impl BlockArena {
         Ok(())
     }
 
+    /// Move every op of basic block `src` to the end of basic block `blk`, resetting their
+    /// parent, then respace the order numbers of `blk` (the op-list splice of
+    /// `Funcdata::spliceBlockBasic`). `src` is left empty.
+    ///
+    /// # Errors
+    /// Either block is not a basic block.
+    pub fn splice_ops(&mut self, blk: BlockId, src: BlockId, obank: &mut PcodeOpBank) -> CoreResult<()> {
+        self.basic_ref(blk)?;
+        let ops: Vec<OpId> = obank.chain_iter(&self.basic_ref(src)?.ops, Chain::Basic).collect();
+        for op in ops {
+            self.remove_op(src, op, obank)?;
+            obank[op].set_parent(Some(blk)); // Reset ops parent to -blk-
+            let list = &mut self.basic_mut(blk)?.ops;
+            obank.chain_insert(list, Chain::Basic, None, op);
+        }
+        self.set_order(blk, obank) // Reset the seqnum ordering on all the ops
+    }
+
     /// Reset the `SeqNum::order` of every op in the block so they are evenly spread over the
     /// range of `u32`, mirroring the order of the list (`setOrder`). Called when an insertion
     /// finds no room between two orders.

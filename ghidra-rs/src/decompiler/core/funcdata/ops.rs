@@ -243,10 +243,14 @@ impl Funcdata {
         Ok(op)
     }
 
-    /// Find a representative `RETURN` op of the function, the one in the earliest block
+    /// Find a representative `RETURN` op of the function that is not dead or an artificial halt
     /// (`getFirstReturnOp`).
     pub fn get_first_return_op(&self) -> Option<OpId> {
-        self.graph.ir.obank.iter_opcode(OpCode::CpuiReturn).find(|&r| !self.graph.ir.obank[r].is_dead())
+        self.graph
+            .ir
+            .obank
+            .iter_opcode(OpCode::CpuiReturn)
+            .find(|&r| !self.graph.ir.obank[r].is_dead() && self.graph.ir.obank[r].halt_type() == 0)
     }
 
     /// Mark a `COPY` as returning a global value (`markReturnCopy`).

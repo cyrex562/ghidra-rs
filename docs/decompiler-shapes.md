@@ -1678,7 +1678,7 @@ funcdata code uses those wrappers whenever the varnode may already have a high v
   `earlyJumpTableFail`, `removeJumpTable`, `switchOverJumpTables`, `clearJumpTables`, `encode/decodeJumpTable`): `JumpTable`, D24.
 * `replaceVolatile`, `getInternalString`: the `UserPcodeOp` registry and `StringManager` (D15).
 * `encodeTree`, `encodeHigh`, `printBlockTree`: the tree/high encoders and block structuring.
-* `funcdata_block.cc` and the rest of `funcdata_op.cc` (D14).
+* `funcdata_block.cc` and the rest of `funcdata_op.cc`: done in D14 (below), apart from the flow, jump-table and block-tree parts listed there.
 * The `FuncCallSpecs` transfer/commit methods of the D10 list (`buildParam` ... `finalInputCheck`): they need `Heritage`
   data; `ParamTrial` and `AncestorRealistic`, which they use, are ported here.
 
@@ -1816,3 +1816,212 @@ in `removeUnreachableBlocks` (D14). A call marked `inline` without a call-fixup 
   an error, "Flow falls through the end of the function".
 * `target(addr)` follows no-op instructions as C++; its error text is as C++.
 * `cloneOp` is `funcdata_op.cc` (D14); `truncatedFlow` needs it (10 lines) so flow has the private `clone_op_raw`.
+
+## C1: emit/pretty printer, comments, string manager (`core/print/`, `core/comment.rs`, `core/string_manager.rs`)
+
+Ports `prettyprint.hh/.cc`, `comment.hh/.cc` and `stringmanage.hh/.cc` (C-series: pieces C output needs that
+do not depend on `Funcdata`). `comment_ghidra` and `string_ghidra` are handled as described below.
+
+### `Emit` and its subclasses -> `trait Emit` + three implementers, no `dyn`
+The set is closed and engine-defined (`EmitNoMarkup`, `EmitMarkup`, `EmitPrettyPrint`; nothing in the C++ tree
+adds a fourth). `EmitPrettyPrint` wraps either of the other two and swaps them in `setMarkup`, so it owns a
+private two-variant `enum LowLevel { Markup, NoMarkup }` that implements `Emit` by delegation: no `Box<dyn Emit>`.
+The trait exists because `PrintLanguage` (a later task) is generic over "some emitter" and `TokenSplit::print`
+replays tokens onto "some emitter". The non-virtual state of the base class (`indentlevel`, `parenlevel`,
+`indentincrement`, `pendPrint`) is one `EmitState` struct each implementer embeds and exposes through
+`state()/state_mut()`; the non-virtual methods (`openBraceIndent`, `openBrace`, `closeBraceIndent`,
+`emitPending`, the paren/indent accessors) are provided trait methods over it.
+* `syntax_highlight` -> `enum SyntaxHighlight` (values 0..=10 are the marshalled `color` attribute and equal
+  the Java `ClangToken` colour constants), `brace_style` -> `enum BraceStyle`.
+* **Tokens do not carry `Varnode*`/`PcodeOp*`/`FlowBlock*`/`Symbol*`/`Datatype*`/`Funcdata*`.** Markup reads
+  exactly one number from each (`Varnode::getCreateIndex`, `PcodeOp::getTime` = `SeqNum::uniq`,
+  `FlowBlock::getIndex`, `Symbol::getId`) and, from a data-type, its name and `getUnsizedId()`; nothing reads
+  a `Funcdata`. A `VarnodeId`/`OpId` slotmap key cannot be turned into those numbers without the owning arena,
+  and a buffered token (the pretty printer holds hundreds) cannot borrow the arena, so the *caller* resolves
+  them: `VarnodeRef = u32` (create index), `OpRef = u32` (time), a block is its `i32` index, a symbol its `u64`
+  id, a data-type a `DatatypeRef { name, unsized_id }` (built with `DatatypeRef::of(&Datatype)`), a space a
+  `SpaceTag { index, name }` (`SpaceTag::of(&AddrSpace)`, what `write_space_indexed` needs). `Funcdata*`
+  parameters of `beginFunction`/`tagFuncName` are dropped (unused by every emitter). Nullable pointers are
+  `Option`. This also keeps C1 independent of the concurrently ported `Funcdata`.
+* `ostream *` output -> the emitter owns its output: `take_output() -> Vec<u8>` (bytes written since the last
+  take). `setOutputStream/getOutputStream` do not exist. `setMarkup` carries the bytes already written over to the
+  replacement emitter (C++ keeps the stream).
+* `EmitMarkup`'s `Encoder *` -> a private enum over the existing `PackedEncode<Vec<u8>>` (default) and
+  `XmlEncode` (`setPackedOutput(false)`). Taking the output of an XML encoder resets its writer, so do it
+  between documents. The attribute ids `blockref`, `close`, `indent`, `open`, `opref`, `varref` (and `trunc`
+  for the string manager) are missing from `ids.rs` (they exist in `AttributeId.java`). Like D1's
+  `ATTRIB_DEADCODEDELAY` they are declared next to their user (`print/emit.rs`, `string_manager.rs`) with ids
+  in 2000..2006, so this task does not edit `ids.rs` while other tasks append to it; every `ELEM_*` needed
+  was already present.
+* Errors: C++ throws `LowlevelError` from `flush` ("Cannot flush pretty printer. Missing group end"),
+  `setMaxLineSize` ("Bad maximum line size") and from `print(tok)` ("indent error", "Should never get called").
+  Those two methods return `CoreResult<()>`; errors that arise deep inside `scan()` are recorded in
+  `EmitState` and returned by the next `flush()` (the printing methods stay infallible so `PrintLanguage` is not
+  threaded with `?`). I/O errors of the in-memory encoders are recorded the same way.
+
+### `PendPrint` -> `enum PendPrint`, with a ticket instead of pointer identity
+The only implementer is `PendingBrace` (printc.cc), whose object lives on the `emitBlockIf` stack frame and is read
+back (`getIndentId`) after the callback ran. Rust cannot register a pointer to a stack object and have the emitter
+mutate it, so the emitter owns the pending value: `set_pending_print(PendPrint) -> PendTicket`,
+`has_pending_print(ticket)`, `cancel_pending_print()`, and `take_indent_id(ticket) -> i32` (-1 if the callback
+never ran) returns what `getIndentId()` did. The brace string (`PrintC::OPEN_CURLY`) is part of the value.
+
+### `TokenSplit` -> `struct TokenSplit` (plain data, `Default`, `Clone`)
+The `union ptr_second` becomes the explicit `Option<..>` fields it is used for. The static `countbase` counter is an
+`i32` owned by each `EmitPrettyPrint` (ids only pair a begin with its end; they were process-global in C++).
+`TokenSplit::print(&mut impl Emit)` returns an error for the two token kinds that must never be replayed.
+
+### `circularqueue<T>` -> `CircularQueue<T>` (`T: Default + Clone`), same index arithmetic
+References are the same slot indices (the pretty printer stores them in `scanqueue`). `expand` is the C++ one: it
+assumes at least one element, and a completely full queue is indistinguishable from an empty one (`empty()` is true of
+both), which is exactly how the pretty printer detects "full" after a push. Calling it on a truly empty queue turns it
+into a full queue of default values, as in C++ (safe in Rust, only meaningless).
+
+### `EmitPrettyPrint` -> `struct EmitPrettyPrint`
+`scan`, `advanceleft`, `print`, `overflow`, `check*` are ported statement for statement. The part of the state that
+`print(tok)` mutates (`lowlevel`, `indentstack`, `spaceremain`, `commentmode`, ...) is a sub-struct so that a token
+borrowed from the queue can be printed without cloning it. Defaults: 100 columns, queues of 3*max.
+Like C++, nothing is printed for tokens outside any group until `flush()`: callers wrap output in a
+document/function group. Quirks of the algorithm that are kept and pinned by tests: unresolved breaks become line
+breaks oldest first, so a long call breaks first at the zero-width break that `checkstart` inserts between the function
+name and `(`; a break that would gain fewer than 10 columns is replaced by plain spaces (and an over-wide token then
+overflows onto a fresh line, leaving the space behind); `EmitPrettyPrint` never updates the base `parenlevel`.
+Differences: `indentstack.back()` on an empty stack (undefined in C++) reads as "the whole line", and an end token
+with nothing to pop is the "indent error" (C++ only checks this under `PRETTY_DEBUG`); a token slot is reset when
+it is pushed, so no stale field of an earlier token can leak through.
+
+### `Comment`, `CommentDatabase`, `CommentDatabaseInternal` / `CommentDatabaseGhidra` -> `struct Comment` + one `struct CommentDatabase`
+`Comment` is a plain value; `emitted` (C++ `mutable bool`) is a `Cell<bool>` because the sorter hands out shared
+references and the printer flips the flag. The `std::set<Comment *, CommentOrder>` becomes a
+`BTreeMap<CommentKey, Comment>` with `CommentKey { func, addr, uniq }` (its derived `Ord` is `CommentOrder`; the
+key is unique by construction since `addComment` assigns `uniq`). `Comment *` handles are `CommentKey`s
+(`delete_comment(key)`, the sorter's results). The two database classes differ only in where comments come from
+and in a few methods that throw in the Ghidra one, so there is one struct with a `CommentBacking {Internal,
+Program}`; `beginComment`/`endComment` are `comments_of(func)` (an iterator over the half-open key range). The
+Ghidra variant's lazy `fillCache` (a `const` method mutating a cache) is an explicit step like D11b's lazy scopes:
+`fill_cache(&mut self, &dyn DecompilerProgram, func, filter)` runs once per `clear()`, and the caller (the
+`PrintC::docFunction` port) calls it before building the sorter. `addComment` on the program-backed database only
+touches the cache (`warning`/`warningheader`); `deleteComment`/`encode`/`decode` are errors, as in C++.
+* Seam: `DecompilerProgram::function_comments(func, filter) -> CoreResult<Vec<ProgramComment>>`
+  (default: none). `filter` is the C++ bitmask the decompiler sends (`1` EOL = `user1`, `2` PRE = `user2`, `4` POST
+  = `user3`, `8` PLATE = `header`). The ProgramDB implementation is `DecompileCallback.getComments`: nothing if no
+  function starts at `func`; the function-entry PLATE comment first as `header` (if bit 8), then EOL, PRE, POST
+  over the function body in address order, then PLATE comments at every body address except the entry (also
+  `header`). XmlTestProgram has no comments (the default).
+
+### `CommentSorter` -> `struct CommentSorter` over a small context trait
+`findPosition` needs `Funcdata::beginOp/beginOpAll/endOpAll`, `PcodeOp::getParent/getSeqNum`, and
+`BlockBasic::contains/getIndex`. The sorter takes them as `trait CommentContext { function_address(),
+ops_near(addr) -> OpsNear }` where `OpsNear` holds the op at/after the address and the op before it as
+`CommentOp { addr, order, block: Option<i32>, block_contains }` (the implementer evaluates `block->contains(addr)`
+for the comment's address); `block: None` is the "Dead op reaching CommentSorter" error. `Funcdata` implements
+the trait in a later task. The `std::map<Subsort, Comment*>` + three iterators become one sorted
+`Vec<(Subsort, CommentKey)>` and three indices (`partition_point` = `lower_bound`/`upper_bound`);
+`hasNext` is `start < opstop` (C++ `!=` would walk off the end if `setupOpList` bound an op earlier than comments
+already consumed, which statement order prevents).
+
+### `StringManager`, `StringManagerUnicode`, `GhidraStringManager` -> one `struct StringManager`
+Two C++ implementers: `StringManagerUnicode` decodes terminated unicode out of the `LoadImage`, and
+`GhidraStringManager` asks the Java client (`DecompileCallback.getStringData`, which uses `StringDataInstance`,
+string data-type translations and settings from the program's data-type manager). **Decision: the
+`LoadImage`-backed variant is the one ported**, as the standalone decompiler uses it: it works for ProgramDB
+(through `DecompilerProgram::load_fill`, the same bytes `getBytes` serves) and for the XML test program alike, and the
+Java-side string machinery has no decompiler-core equivalent to call (the listing store's data items are
+records, not model `Data`). The bytes come in through `&dyn LoadImage` per call (`ProgramLoadImage` adapts a
+program). `GhidraStringManager` is left out (see below). The cache of decoded strings,
+`registerInternalStringData`, the codepoint routines and (de)serialization are shared. The data-type argument
+becomes `CharType { size, opaque }` (`CharType::of(&Datatype)`): the manager only reads `getSize()` and
+`isOpaqueString()`.
+* C++ `getStringData` returns a reference into the cache and an out-parameter; Rust returns `&StringData
+  { bytes, truncated }` from `&mut self` (it may fill the cache). `isString` is `!bytes.is_empty()`.
+* C++ `checkCharacters`/`getCodepoint`/`hasCharTerminator` read past the end of a buffer whose last character
+  is cut off (over an uninitialised `testBuffer`); Rust treats a cut-off character as invalid (-1) / not a
+  terminator.
+* `writeUtf8` throws on a negative or >21-bit codepoint: `CoreError`.
+* `calcInternalHash` uses the existing `crc_update`.
+
+### Left out (reported, not stubbed)
+* `GhidraStringManager` / `ArchitectureGhidra::getStringData` (Java client string types), see above.
+* `PrintLanguage`/`PrintC` consumers of everything here (later tasks).
+* No `Funcdata` implementer of `CommentContext` yet (the `Funcdata` port owns it).
+* `PRETTY_DEBUG` bookkeeping (`checkid`, `getCount`, `printDebug`) is debug-only in C++ and is not ported.
+
+## D14: `Funcdata` II: ops and blocks (`core/funcdata/op_edit.rs`, `op_rewrite.rs`, `blocks.rs`, `clone_ops.rs`, `inject.rs`)
+
+C++ sources: the rest of `funcdata_op.cc` and `funcdata_block.cc` (with `CloneBlockOps`), plus the D13 items that were
+waiting for D15a: `Funcdata::doLiveInject` (`funcdata.cc`), `replaceVolatile` (`funcdata_varnode.cc`),
+`Override::applyForceGoto` (`override.cc`) and `SegmentOp::unify` (`userop.cc`).
+
+### Where things went
+* `op_edit.rs`: `opSwapInput`, `opInsert`/`opUninsert`/`opUnlink`, `opDestroyRaw`, `createStackRef`/`opStackStore`/`opStackLoad`,
+  `opBoolNegate`, `opUndoPtradd`, `cloneOp`, `newIndirectOp`/`newIndirectCreation`/`markIndirectCreation`, `findPrimaryBranch`,
+  `overrideFlow`, the `beginOp*`/`endOp*` views, and `Override::applyForceGoto`.
+* `op_rewrite.rs`: `replaceLessequal`, `distributeIntMultAdd`, `collapseIntMultMult`, `buildCopyTemp`, `opFlipInPlaceTest/Execute`,
+  `opNormalizeFlip`, `cseFindInBlock`/`cseElimination`/`cseEliminateList`, `moveRespectingCover` (with `HighVariable::markExpression`
+  as a private helper, because it walks ops).
+* `blocks.rs`: `clearBlocks`, `createReplaceVarnode`, `pushMultiequals`, `opZeroMulti`, `branchRemoveInternal`, `removeBranch`,
+  `descendantsOutside`, `blockRemoveInternal`, `removeDoNothingBlock`, `removeUnreachableBlocks`, `pushBranch`, `structureReset`,
+  `forceGoto`, `nodeJoinCreateBlock`, `nodeSplitBlockEdge`, `nodeSplit`, `removeFromFlowSplit`, `switchEdge`, `spliceBlockBasic`.
+* `clone_ops.rs`: `CloneBlockOps`, a plain struct (`clone_list`, `orig_to_clone: HashMap<OpId, OpId>`); every method takes the
+  `Funcdata` it clones in, since the C++ `Funcdata &data` member would be a long-lived `&mut` (the same shape as `FuncOpContext`).
+* `inject.rs`: `doLiveInject`, `replaceVolatile`, `unify_segment_op`.
+* Ported from D13's "left for D14": the ones above plus `getFirstReturnOp` (D13's version forgot the
+  `getHaltType() != 0` skip; fixed).
+
+### `list<PcodeOp *>::iterator` parameters -> `Option<OpId>` ("insert before")
+`opInsert(op, bl, iter)` and `doLiveInject(payload, addr, bl, iter)` take the op the new ops go *before* (`None` = the end of the block),
+the convention `FuncGraph::op_insert` (D7) already had. `beginOp(opc)`, `beginOpAlive/Dead/All`, `beginOp(addr)` are the iterators
+`ops_by_code`, `ops_alive`, `ops_dead`, `ops_all`, `ops_at`; `findPrimaryBranch` takes an `IntoIterator<Item = OpId>`.
+`opFlipInPlaceTest` is `&self` (the C++ is static but reads the graph through the ops) and takes `&mut Vec<OpId>`; the mark/loop
+locals are Rust locals, as in D13.
+
+### What `Funcdata` does not own, and how the methods that need it are shaped
+* **Heritage** (D16). `isHeritaged(vn)` in `cseEliminateList` is the parameter `is_heritaged: impl Fn(&Address) -> bool`
+  (`heritage.heritagePass(addr) >= 0`). `structureReset` ends with `heritage.forceRestructure()`; that call sets a Funcdata field,
+  `restructure_request`, which D16's `Heritage` reads and clears with `Funcdata::take_restructure_request()` (cleared by `clear`).
+* **Jump tables** (D24). `Funcdata` has no jump-table list, so `blockRemoveInternal`'s "BRANCHIND: findJumpTable/removeJumpTable"
+  and `structureReset`'s "drop jump tables whose indirect op is dead" are absent: with no table the C++ does nothing at both. D24 adds
+  them at the two places named in the comments. `installSwitchDefaults` is a loop over the jump tables only and is left for D24.
+* **`Architecture::userops`/`inject_library`** are D15a's. `createStackRef` looks up `userops().segment_op(container index)` (not the
+  filtered `Architecture::segment_op`, which also requires a `<constresolve>`: C++ `getSegmentOp` does not). `replaceVolatile`
+  registers the built-ins with `Architecture::register_builtin_userop`, so it needs `&mut` architecture, which `FuncEnvMut` has.
+  `doLiveInject` asks `Architecture::inject(payload_id, &ctx)` for the raw ops and does what `PcodeEmitFd::dump` does with them.
+* `Override::applyForceGoto(Funcdata &)` would make `database` depend on `funcdata`; it is `Funcdata::apply_force_goto`. In the same
+  way `SegmentOp::unify` is `Funcdata::unify_segment_op(env, op, space)`: it fetches the `SegmentOp` itself and uses D15a's
+  `SegmentOp::unify_slots` for the part that reads no varnode.
+
+### Quirks reproduced
+* `nodeSplit`'s "redundant in edges" test sets the mark on `b` but tests the mark of `b->getIn(i)`; it therefore only fires for a
+  self loop at in edge 1 or later. Kept (see `node_split`).
+* `CloneBlockOps::buildOpClone` masks `PcodeOp::flags` with `PcodeOp::no_indirect_collapse`, which is `0x200` of the *additional*
+  flags; in the main flags `0x200` is `fallthru_true`. Kept as `FALLTHRU_TRUE` (it only ever sits on a `CBRANCH`, which is never cloned);
+  the additional-flag mask is the C++ list without it.
+* `createStackRef` puts the *space* varnode (not the userop id) in input 0 of the `SEGMENTOP` it creates. Kept.
+* `blockRemoveInternal` treats an op that reads a stranded varnode from a block that is not dead as an error ("Deleting op with
+  descendants"), and descendants with no block as "outside".
+* `moveRespectingCover`: where C++ dereferences a null `nextOp()` at the end of flow, the crossing simply stops.
+* `descendantsOutside` and friends take the `dead` flag from the block, so callers must `set_dead` first (`removeDoNothingBlock`,
+  `removeUnreachableBlocks` do).
+
+### Changes this task made to earlier tasks' code
+* `BlockArena::splice_ops` (D7): the op-list splice `spliceBlockBasic` does on `bl->op`.
+* `HighBank::replace_in_high` (D11b): `Varnode::replaceInHigh`, which D5 left for the owner of the missing piece.
+* `Funcdata::get_first_return_op` (D13) skips halt-typed returns, as C++.
+* `Funcdata` gained the `restructure_request` field.
+
+### Left for D15b/D16/D24 (each with the missing dependency)
+* `followFlow`, `truncatedFlow`, `inlineFlow`, `overrideFlow`'s *caller*, `startProcessing`: `FlowInfo` (D15b). `override_flow` itself
+  (the rewrite) is here.
+* `printBlockTree`: `BlockGraph::printTree` and the structured block kinds (C-series).
+* `linkJumpTable`, `findJumpTable`, `installJumpTable`, `recoverJumpTable`, `stageJumpTable`, `earlyJumpTableFail`,
+  `switchOverJumpTables`, `clearJumpTables`, `removeJumpTable`, `installSwitchDefaults`: `JumpTable` (D24).
+* The heritage forwarders (`getHeritagePass`, `isHeritaged`, `opHeritage`, ...) and `Override::applyDeadCodeDelay`: `Heritage` (D16).
+* `getInternalString`: `StringManager` (D15 string pool).
+
+### What is checked
+42 tests in `core/funcdata/tests/d14.rs` (a child module of D13's `tests.rs`, sharing its `Fx` world; the toy machine gained
+`injects`/`userops`/`pspec` fields for the injection and segment-op tests) build functions by hand on the toy machine and call `verify_integrity` after each
+mutation: op creation, cloning and destruction, `INDIRECT` creation, condition flips (in place and normalizing), `<=` replacement,
+stack references, `PTRADD` undoing, `buildCopyTemp`, CSE, block removal (do-nothing and unreachable, with `MULTIEQUAL` fix-up), branch
+removal, `pushBranch`, node split and join, `spliceBlockBasic`, `forceGoto`, `structureReset`, live injection of a call-fixup
+payload, volatile replacement, segment-op unification and flow overrides. The whole `-p ghidra-rs --lib` suite passes (37286 tests).

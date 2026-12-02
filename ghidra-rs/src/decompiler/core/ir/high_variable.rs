@@ -839,6 +839,29 @@ impl HighBank {
         vbank[vn].mergegroup = merge_group;
     }
 
+    /// Swap `vn` and `replacevn` between their variables (`Varnode::replaceInHigh`): `replacevn`,
+    /// initially the only member of its own variable, takes the place of `vn` in the variable of
+    /// `vn`, and `vn` becomes the only member of the variable `replacevn` had.
+    ///
+    /// # Errors
+    /// Either varnode has no variable, or `replacevn` is not alone in its variable.
+    pub fn replace_in_high(&mut self, vbank: &mut VarnodeBank, vn: VarnodeId, replacevn: VarnodeId) -> CoreResult<()> {
+        let (Some(h), Some(replace_high)) = (vbank[vn].high, vbank[replacevn].high) else {
+            return Err(CoreError::low("Variable does not have high-level representation"));
+        };
+        if self.highs[replace_high].inst.len() != 1 {
+            return Err(CoreError::low("Attempting to replace with merged Varnode"));
+        }
+        self.remove(h, vbank, vn);
+        vbank[replacevn].high = None;
+        self.highs[replace_high].inst[0] = vn;
+        let group = vbank[vn].mergegroup;
+        self.insert(h, vbank, replacevn, group);
+        vbank[vn].high = Some(replace_high);
+        vbank[vn].mergegroup = 0;
+        Ok(())
+    }
+
     /// The first address-tied member (`getTiedVarnode`).
     ///
     /// # Errors

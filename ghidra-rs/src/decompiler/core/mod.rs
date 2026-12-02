@@ -32,6 +32,9 @@
 //! | [`testing`] | `testfunction.hh/.cc` (parsing and matching) | [`testing::FunctionTestCollection`], [`testing::FunctionTestProperty`] |
 //! | [`inject`] | `pcodeinject.hh/.cc`, `inject_ghidra.hh/.cc` | [`inject::PcodeInjectLibrary`], [`inject::InjectPayload`], [`inject::InjectContext`] |
 //! | [`userop`] | `userop.hh/.cc` | [`userop::UserPcodeOp`], [`userop::UserOpManage`] |
+//! | [`print`] | `prettyprint.hh/.cc` | [`print::Emit`], [`print::EmitNoMarkup`], [`print::EmitMarkup`], [`print::EmitPrettyPrint`] |
+//! | [`comment`] | `comment.hh/.cc`, `comment_ghidra.hh/.cc` | [`comment::Comment`], [`comment::CommentDatabase`], [`comment::CommentSorter`] |
+//! | [`string_manager`] | `stringmanage.hh/.cc` | [`string_manager::StringManager`] |
 //! | [`arch`] | `architecture.hh/.cc`, `ghidra_arch`, `ghidra_translate`, `ghidra_context`, `loadimage_ghidra` | [`arch::DecompilerProgram`], [`arch::Architecture`], [`arch::ProgramDbDecompilerProgram`] |
 //!
 //! Design decisions for every ported C++ type are recorded in `docs/decompiler-shapes.md`.
@@ -45,6 +48,7 @@
 
 pub mod address;
 pub mod arch;
+pub mod comment;
 pub mod crc32;
 pub mod database;
 pub mod emulate;
@@ -64,9 +68,11 @@ pub mod op_behavior;
 mod op_behavior_parity;
 pub mod part_map;
 pub mod pcode_raw;
+pub mod print;
 pub mod range;
 pub mod space;
 pub mod space_manager;
+pub mod string_manager;
 pub mod typeop;
 pub mod testing;
 pub mod transform;
