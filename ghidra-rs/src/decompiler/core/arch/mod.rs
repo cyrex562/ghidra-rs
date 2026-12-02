@@ -19,6 +19,7 @@
 
 mod architecture;
 mod context_ghidra;
+mod ids;
 mod load_image_program;
 mod model_spaces;
 mod program;
@@ -27,6 +28,7 @@ mod symbol_query;
 mod xml_program;
 
 pub use architecture::{Architecture, UniqueLayout};
+pub use ids::ATTRIB_VECTOR_LANE_SIZES;
 pub use context_ghidra::ContextGhidra;
 pub use load_image_program::ProgramLoadImage;
 pub use program::{DecompilerProgram, InstrPcode, InstrPcodeError};
@@ -36,5 +38,7 @@ pub use xml_program::XmlTestProgram;
 
 #[cfg(test)]
 mod inject_tests;
+#[cfg(test)]
+mod spec_tests;
 #[cfg(test)]
 mod tests;

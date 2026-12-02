@@ -13,12 +13,13 @@ use std::cmp::Ordering;
 
 use crate::decompiler::core::address::{Address, Range, RangeList, VarnodeData};
 use crate::decompiler::core::error::{CoreError, CoreResult};
+use crate::decompiler::core::inject::{InjectKind, PcodeInjectLibrary};
 use crate::decompiler::core::space::{SpaceId, SpaceType};
 use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::ids::{
-    ATTRIB_CONSTRUCTOR, ATTRIB_EXTRAPOP, ATTRIB_HASTHIS, ATTRIB_INJECT, ATTRIB_NAME, ATTRIB_STACKSHIFT,
+    ATTRIB_CONSTRUCTOR, ATTRIB_EXTRAPOP, ATTRIB_HASTHIS, ATTRIB_NAME, ATTRIB_STACKSHIFT,
     ATTRIB_STRATEGY, ELEM_INPUT, ELEM_INTERNAL_STORAGE, ELEM_KILLEDBYCALL, ELEM_LIKELYTRASH, ELEM_LOCALRANGE,
     ELEM_MODEL, ELEM_OUTPUT, ELEM_PARAMRANGE, ELEM_PCODE, ELEM_PROTOTYPE, ELEM_RESOLVEPROTOTYPE,
     ELEM_RETURNADDRESS, ELEM_UNAFFECTED,
@@ -72,8 +73,8 @@ pub struct ProtoModel {
     effectlist: Vec<EffectRecord>,
     likelytrash: Vec<VarnodeData>,
     internalstorage: Vec<VarnodeData>,
-    inject_upon_entry: Option<String>,
-    inject_upon_return: Option<String>,
+    inject_upon_entry: Option<i32>,
+    inject_upon_return: Option<i32>,
     localrange: RangeList,
     paramrange: RangeList,
     stackgrowsnegative: bool,
@@ -245,16 +246,16 @@ impl ProtoModel {
         self.extrapop = ep;
     }
 
-    /// The name of the injection to perform at the beginning of a function, if any
-    /// (`getInjectUponEntry`).
-    pub fn inject_upon_entry(&self) -> Option<&str> {
-        self.inject_upon_entry.as_deref()
+    /// The id, in the architecture's [`PcodeInjectLibrary`], of the injection to perform at the
+    /// beginning of a function, if any (`getInjectUponEntry`; C++ -1 is `None`).
+    pub fn inject_upon_entry(&self) -> Option<i32> {
+        self.inject_upon_entry
     }
 
-    /// The name of the injection to perform after a call to the function, if any
-    /// (`getInjectUponReturn`).
-    pub fn inject_upon_return(&self) -> Option<&str> {
-        self.inject_upon_return.as_deref()
+    /// The id, in the architecture's [`PcodeInjectLibrary`], of the injection to perform after a
+    /// call to the function, if any (`getInjectUponReturn`; C++ -1 is `None`).
+    pub fn inject_upon_return(&self) -> Option<i32> {
+        self.inject_upon_return
     }
 
     /// The input parameter list (`input`).
@@ -599,9 +600,8 @@ impl ProtoModel {
     /// `default_return_addr` is the `<returnaddress>` of the compiler specification, if there is
     /// one; it supplies the return address effect of a model that does not give its own.
     ///
-    /// A `<pcode>` child names an injection to perform on entry or return; only the name is
-    /// recorded (see [`inject_upon_entry`](Self::inject_upon_entry)); the injection library
-    /// that makes the payload is not part of this port.
+    /// A `<pcode>` child is registered with `inject` as a call-mechanism payload and its id is
+    /// kept (see [`inject_upon_entry`](Self::inject_upon_entry)).
     ///
     /// # Errors
     /// Fails on a malformed element, or one that names unknown registers or strategies.
@@ -611,6 +611,7 @@ impl ProtoModel {
         spaces: &mut AddrSpaceManager,
         regs: &dyn RegisterLookup,
         default_return_addr: Option<&VarnodeData>,
+        inject: &mut PcodeInjectLibrary,
     ) -> CoreResult<()> {
         let mut sawlocalrange = false;
         let mut sawparamrange = false;
@@ -700,22 +701,13 @@ impl ProtoModel {
             } else if sub == ELEM_INTERNAL_STORAGE.id {
                 Self::decode_varnodes(decoder, &mut self.internalstorage, spaces, regs)?;
             } else if sub == ELEM_PCODE.id {
-                let pelem = decoder.open_element()?;
-                let mut when = String::new();
-                loop {
-                    let a = decoder.get_next_attribute_id()?;
-                    if a == 0 {
-                        break;
-                    }
-                    if a == ATTRIB_INJECT.id {
-                        when = decoder.read_string()?;
-                    }
-                }
-                decoder.close_element_skipping(pelem)?;
-                if when == "uponentry" {
-                    self.inject_upon_entry = Some(format!("{}@@inject_uponentry", self.name));
+                let src = format!("Protomodel : {}", self.name);
+                let id = inject.decode_inject(&src, &self.name, InjectKind::CallMechanism, decoder)?;
+                let upon_entry = inject.payload(id).is_some_and(|p| p.name().contains("uponentry"));
+                if upon_entry {
+                    self.inject_upon_entry = Some(id);
                 } else {
-                    self.inject_upon_return = Some(format!("{}@@inject_uponreturn", self.name));
+                    self.inject_upon_return = Some(id);
                 }
             } else {
                 return Err(CoreError::low("Unknown element in prototype"));
@@ -825,8 +817,8 @@ impl ProtoModel {
             self.input.fold_in(&model.input)?; // Fold in the parameter lists
             self.extrapop = model.extrapop;
             self.effectlist = model.effectlist.clone();
-            self.inject_upon_entry = model.inject_upon_entry.clone();
-            self.inject_upon_return = model.inject_upon_return.clone();
+            self.inject_upon_entry = model.inject_upon_entry;
+            self.inject_upon_return = model.inject_upon_return;
             self.likelytrash = model.likelytrash.clone();
             self.localrange = model.localrange.clone();
             self.paramrange = model.paramrange.clone();
