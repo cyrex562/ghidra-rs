@@ -6,8 +6,10 @@ pub mod batch_a;
 mod batch_b;
 mod batch_c;
 mod batch_d;
+mod batch_e;
 
 pub use batch_a::register_batch_a;
 pub use batch_b::register_batch_b;
 pub use batch_c::register_batch_c;
 pub use batch_d::register_batch_d;
+pub use batch_e::register_batch_e;

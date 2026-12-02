@@ -28,7 +28,7 @@ mod program_db;
 mod symbol_query;
 mod xml_program;
 
-pub use architecture::{Architecture, UniqueLayout};
+pub use architecture::{Architecture, UniqueLayout, SPLIT_ARRAY, SPLIT_POINTER, SPLIT_STRUCT};
 pub use ids::ATTRIB_VECTOR_LANE_SIZES;
 pub use context_ghidra::ContextGhidra;
 pub use load_image_program::ProgramLoadImage;

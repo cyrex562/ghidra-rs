@@ -66,6 +66,13 @@ impl UniqueLayout {
     }
 }
 
+/// Split combined structure fields (`OptionSplitDatatypes::option_struct`).
+pub const SPLIT_STRUCT: u32 = 1;
+/// Split combined array elements (`OptionSplitDatatypes::option_array`).
+pub const SPLIT_ARRAY: u32 = 2;
+/// Split combined `LOAD` and `STORE` operations (`OptionSplitDatatypes::option_pointer`).
+pub const SPLIT_POINTER: u32 = 4;
+
 /// The machine a function is decompiled for, built from a [`DecompilerProgram`].
 ///
 /// This is the part of C++ `Architecture` (with `ArchitectureGhidra`, `GhidraTranslate`,
@@ -99,6 +106,8 @@ pub struct Architecture<'a> {
     lanerecords: Vec<LanedRegister>,
     funcptr_align: i32,
     nan_ignore_all: bool,
+    aggressive_ext_trim: bool,
+    split_datatype_config: u32,
 }
 
 impl<'a> Architecture<'a> {
@@ -160,6 +169,8 @@ impl<'a> Architecture<'a> {
             lanerecords: Vec::new(),
             funcptr_align: 0,
             nan_ignore_all: false,
+            aggressive_ext_trim: false,
+            split_datatype_config: SPLIT_STRUCT | SPLIT_ARRAY | SPLIT_POINTER,
         };
         arch.restore_from_spec()?;
         arch.cache_addr_space_properties();
@@ -925,6 +936,27 @@ impl<'a> Architecture<'a> {
     /// Set the `nan_ignore_all` property (the `nanignore` option).
     pub fn set_nan_ignore_all(&mut self, val: bool) {
         self.nan_ignore_all = val;
+    }
+
+    /// Aggressively trim inputs that look like they are sign extended (`aggressive_ext_trim`).
+    pub fn aggressive_ext_trim(&self) -> bool {
+        self.aggressive_ext_trim
+    }
+
+    /// Set [`aggressive_ext_trim`](Self::aggressive_ext_trim) (the `<aggressivetrim>` element).
+    pub fn set_aggressive_ext_trim(&mut self, on: bool) {
+        self.aggressive_ext_trim = on;
+    }
+
+    /// The data-type splitting toggles (`split_datatype_config`): [`SPLIT_STRUCT`],
+    /// [`SPLIT_ARRAY`], [`SPLIT_POINTER`].
+    pub fn split_datatype_config(&self) -> u32 {
+        self.split_datatype_config
+    }
+
+    /// Set [`split_datatype_config`](Self::split_datatype_config) (`OptionSplitDatatypes`).
+    pub fn set_split_datatype_config(&mut self, config: u32) {
+        self.split_datatype_config = config;
     }
 
     /// The size in bytes of the smallest laned register, or -1 if there is none
