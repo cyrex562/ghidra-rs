@@ -64,6 +64,7 @@ pub mod funcdata;
 pub mod global_context;
 pub mod heritage;
 pub mod inject;
+pub mod merge;
 pub mod ir;
 pub mod load_image;
 pub mod load_image_xml;
