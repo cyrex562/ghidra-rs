@@ -28,13 +28,13 @@ use crate::program::model::pcode::packed::PackedEncode;
 
 use super::{factory_for, struct_of, ty};
 
-const UNIQ: SpaceId = SpaceId(2);
-const RAM: SpaceId = SpaceId(3);
-const REG: SpaceId = SpaceId(4);
-const STACK: SpaceId = SpaceId(8);
+pub(super) const UNIQ: SpaceId = SpaceId(2);
+pub(super) const RAM: SpaceId = SpaceId(3);
+pub(super) const REG: SpaceId = SpaceId(4);
+pub(super) const STACK: SpaceId = SpaceId(8);
 
 /// The stack space as the packed encoder sees it: written as the special `stack` code.
-fn marshal_stack() -> std::sync::Arc<crate::program::model::address::AddressSpace> {
+pub(super) fn marshal_stack() -> std::sync::Arc<crate::program::model::address::AddressSpace> {
     crate::program::model::address::AddressSpace::new(
         "stack",
         32,
@@ -44,9 +44,9 @@ fn marshal_stack() -> std::sync::Arc<crate::program::model::address::AddressSpac
     )
 }
 
-type Enc = PackedEncode<Vec<u8>>;
+pub(super) type Enc = PackedEncode<Vec<u8>>;
 
-struct Toy {
+pub(super) struct Toy {
     big_endian: bool,
     cspec: Vec<u8>,
 }
@@ -61,6 +61,16 @@ fn regs() -> Vec<(&'static str, VarnodeData)> {
         ("f1", VarnodeData::new(REG, 0x28, 8)),
         ("sp", VarnodeData::new(REG, 0x40, 4)),
         ("lr", VarnodeData::new(REG, 0x44, 4)),
+        // the registers of the C++ `testfuncproto` machine (the Toy language), in a block of their own
+        ("r4", VarnodeData::new(REG, 0x50, 4)),
+        ("r5", VarnodeData::new(REG, 0x54, 4)),
+        ("r8", VarnodeData::new(REG, 0x60, 4)),
+        ("r9", VarnodeData::new(REG, 0x64, 4)),
+        ("r10", VarnodeData::new(REG, 0x68, 4)),
+        ("r10l", VarnodeData::new(REG, 0x68, 2)),
+        ("r11", VarnodeData::new(REG, 0x6c, 4)),
+        ("r12", VarnodeData::new(REG, 0x70, 4)),
+        ("r12l", VarnodeData::new(REG, 0x70, 2)),
     ]
 }
 
@@ -173,7 +183,7 @@ impl DecompilerProgram for Toy {
 // ------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
-enum Loc {
+pub(super) enum Loc {
     Reg(&'static str),
     Stack(u64),
 }
@@ -194,7 +204,7 @@ fn loc(e: &mut Enc, l: Loc) {
     }
 }
 
-fn pentry(e: &mut Enc, minsize: i64, maxsize: i64, align: i64, storage: Option<&str>, ext: Option<&str>, l: Loc) {
+pub(super) fn pentry(e: &mut Enc, minsize: i64, maxsize: i64, align: i64, storage: Option<&str>, ext: Option<&str>, l: Loc) {
     e.open_element(ELEM_PENTRY).unwrap();
     e.write_signed_integer(ATTRIB_MINSIZE, minsize).unwrap();
     e.write_signed_integer(ATTRIB_MAXSIZE, maxsize).unwrap();
@@ -211,7 +221,7 @@ fn pentry(e: &mut Enc, minsize: i64, maxsize: i64, align: i64, storage: Option<&
     e.close_element(ELEM_PENTRY).unwrap();
 }
 
-fn reg_list(e: &mut Enc, tag: ElementId, names: &[&'static str]) {
+pub(super) fn reg_list(e: &mut Enc, tag: ElementId, names: &[&'static str]) {
     e.open_element(tag).unwrap();
     for n in names {
         loc(e, Loc::Reg(n));
@@ -219,7 +229,7 @@ fn reg_list(e: &mut Enc, tag: ElementId, names: &[&'static str]) {
     e.close_element(tag).unwrap();
 }
 
-fn datatype(e: &mut Enc, name: &str, min: Option<i64>, max: Option<i64>, sizes: Option<&str>) {
+pub(super) fn datatype(e: &mut Enc, name: &str, min: Option<i64>, max: Option<i64>, sizes: Option<&str>) {
     e.open_element(ELEM_DATATYPE).unwrap();
     e.write_string(ATTRIB_NAME, name).unwrap();
     if let Some(m) = min {
@@ -234,7 +244,7 @@ fn datatype(e: &mut Enc, name: &str, min: Option<i64>, max: Option<i64>, sizes: 
     e.close_element(ELEM_DATATYPE).unwrap();
 }
 
-fn rule(e: &mut Enc, filter: impl FnOnce(&mut Enc), action: ElementId, attrs: impl FnOnce(&mut Enc)) {
+pub(super) fn rule(e: &mut Enc, filter: impl FnOnce(&mut Enc), action: ElementId, attrs: impl FnOnce(&mut Enc)) {
     e.open_element(ELEM_RULE).unwrap();
     filter(e);
     e.open_element(action).unwrap();
@@ -304,7 +314,7 @@ fn std_spec(e: &mut Enc) {
     e.close_element(ELEM_DEFAULT_PROTO).unwrap();
 }
 
-fn build(be: bool, positive_growth: bool, body: impl FnOnce(&mut Enc)) -> Toy {
+pub(super) fn build(be: bool, positive_growth: bool, body: impl FnOnce(&mut Enc)) -> Toy {
     let mut e = PackedEncode::new(Vec::new());
     e.open_element(ELEM_COMPILER_SPEC).unwrap();
     stackpointer(&mut e, positive_growth);
@@ -322,11 +332,11 @@ fn error_of(toy: &Toy) -> String {
     Architecture::from_program(toy).err().expect("the specification is bad").to_string()
 }
 
-fn r(offset: u64, size: u32) -> VarnodeData {
+pub(super) fn r(offset: u64, size: u32) -> VarnodeData {
     VarnodeData::new(REG, offset, size)
 }
 
-fn a(space: SpaceId, offset: u64) -> Address {
+pub(super) fn a(space: SpaceId, offset: u64) -> Address {
     Address::new(space, offset)
 }
 

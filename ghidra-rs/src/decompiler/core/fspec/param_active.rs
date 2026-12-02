@@ -393,6 +393,13 @@ impl ParamActive {
         &self.trial[slot as usize]
     }
 
+    /// As [`trial_for_input_varnode`](Self::trial_for_input_varnode), but `None` if `slot` is
+    /// outside the trials (where C++ reads past the end).
+    pub fn try_trial_for_input_varnode(&self, mut slot: i32) -> Option<&ParamTrial> {
+        slot -= if self.stackplaceholder < 0 || slot < self.stackplaceholder { 1 } else { 2 };
+        usize::try_from(slot).ok().and_then(|i| self.trial.get(i))
+    }
+
     /// The index of the first trial overlapping `(addr, sz)`, if any (`whichTrial`).
     pub fn which_trial(&self, spaces: &AddrSpaceManager, addr: &Address, sz: i32) -> Option<usize> {
         for (i, t) in self.trial.iter().enumerate() {

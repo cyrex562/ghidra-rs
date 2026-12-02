@@ -5,7 +5,9 @@
 //! * `real`: the models of the real x86-64 (gcc, windows), AArch64 and ARM specifications,
 //!   decoded through the [`Architecture`], and storage assignment against values derived from
 //!   those specifications by hand;
-//! * `paramstore`: `unittests/testparamstore.cc`.
+//! * `paramstore`: `unittests/testparamstore.cc`;
+//! * `funcproto`: `unittests/testfuncproto.cc` on the toy machine, and the function prototypes,
+//!   parameter stores and call specs (`FuncProto`, `ProtoStore`, `FuncCallSpecs`).
 //!
 //! The tests that need a compiled language use the installed Ghidra distribution and skip (with
 //! a message) without one.
@@ -22,6 +24,8 @@ use crate::program::model::pcode::ids::{ELEM_COMPILER_SPEC, ELEM_DATA_ORGANIZATI
 use crate::program::model::pcode::packed::PackedDecode;
 use crate::program::util::default_language_service::DefaultLanguageService;
 
+mod callspecs;
+mod funcproto;
 mod paramstore;
 mod real;
 mod toy;

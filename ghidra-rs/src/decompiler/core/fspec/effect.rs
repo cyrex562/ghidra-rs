@@ -7,6 +7,7 @@ use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
 use crate::program::model::pcode::decoder::Decoder;
+use crate::program::model::pcode::encoder::Encoder;
 
 use super::param_entry::ParamEntry;
 
@@ -97,6 +98,20 @@ impl EffectRecord {
             return Err(CoreError::low("Bad effect record: no storage location"));
         }
         Ok(EffectRecord { range, kind })
+    }
+
+    /// Encode the record as an `<addr>` element with a `size`, the effect type being implied by
+    /// the parent element (`encode`).
+    ///
+    /// # Errors
+    /// [`EffectKind::Unknown`] cannot be encoded ("Bad EffectRecord type"), or the encoder fails.
+    pub fn encode(&self, encoder: &mut dyn Encoder, spaces: &AddrSpaceManager) -> CoreResult<()> {
+        match self.kind {
+            EffectKind::Unaffected | EffectKind::KilledByCall | EffectKind::ReturnAddress => {
+                self.address().encode_with_size(encoder, spaces, self.size())
+            }
+            EffectKind::Unknown => Err(CoreError::low("Bad EffectRecord type")),
+        }
     }
 
     /// Order by start address (`compareByAddress`): space index first, then offset.
