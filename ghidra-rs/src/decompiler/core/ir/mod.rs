@@ -35,6 +35,7 @@
 //! | [`varnode_bank`] | [`VarnodeBank`], [`LocKey`]/[`DefKey`], [`LocPos`]/[`DefPos`] |
 //! | [`varnode_graph`] | shadow/contiguity queries over varnodes and their defining ops |
 //! | [`cover`] | [`Cover`], [`CoverBlock`], [`CoverPoint`], [`PcodeOpSet`] |
+//! | [`dynamic_hash`] | [`DynamicHash`], [`ToOpEdge`] (D12): hashes that identify temporaries by their data-flow |
 //! | [`op_flags`] | the `PcodeOp` flag constants and [`opcode_flags`] (`TypeOp::opflags`) |
 //! | [`pcode_op`] | [`PcodeOp`], [`Chain`], [`BlockOps`] |
 //! | [`op_bank`] | [`PcodeOpBank`], [`OpList`], [`OpBlocks`] (the `OpView`/`OpLinks` of the arena), the `iop` encoding |
@@ -50,6 +51,7 @@
 pub mod block_arena;
 pub mod block_basic;
 pub mod cover;
+pub mod dynamic_hash;
 pub mod flow_block;
 pub mod func_graph;
 pub mod high_variable;
@@ -67,6 +69,8 @@ pub mod varnode_graph;
 #[cfg(test)]
 mod block_tests;
 #[cfg(test)]
+mod dynamic_hash_tests;
+#[cfg(test)]
 mod op_tests;
 #[cfg(test)]
 mod high_tests;
@@ -75,6 +79,7 @@ mod tests;
 
 pub use block_arena::BlockArena;
 pub use cover::{Cover, CoverBlock, CoverPoint, PcodeOpSet};
+pub use dynamic_hash::{DynamicHash, ToOpEdge};
 pub use flow_block::{
     block_flags, edge_flags, BlockBasic, BlockEdge, BlockKind, BlockType, FlowBlock,
 };

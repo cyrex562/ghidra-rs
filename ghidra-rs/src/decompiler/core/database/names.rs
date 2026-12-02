@@ -155,6 +155,9 @@ impl Database {
         flags: u32,
         env: &NameEnv<'_>,
     ) -> CoreResult<String> {
+        if let Some(name) = self.local_variable_name(scope, addr, ct, flags, env)? {
+            return Ok(name); // `ScopeLocal::buildVariableName`
+        }
         let spc = env.spaces.get_space(addr.space);
         let need_space = || {
             spc.ok_or_else(|| CoreError::low("A generic name needs a valid address"))

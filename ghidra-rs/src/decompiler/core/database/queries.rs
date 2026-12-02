@@ -62,7 +62,10 @@ impl Database {
     /// bytes must be owned.
     pub fn in_scope(&self, scope: ScopeId, addr: &Address, size: i32, _usepoint: &Address) -> bool {
         match self.scopes[scope].backing {
-            ScopeBacking::Internal | ScopeBacking::Program(_) | ScopeBacking::ProgramNamespace => {
+            ScopeBacking::Internal
+            | ScopeBacking::Program(_)
+            | ScopeBacking::ProgramNamespace
+            | ScopeBacking::Local(_) => {
                 self.scopes[scope].rangetree.in_range(addr, size)
             }
         }

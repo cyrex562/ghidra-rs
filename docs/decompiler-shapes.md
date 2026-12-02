@@ -1185,3 +1185,72 @@ the `AddrSpaceManager`. `print_raw_no_markup` returns the expected size like C++
   propagates only enumerations while XOR/AND also propagate floats on sign manipulations;
   `TypeOpCallother::getInputLocal` assumes the user-op exists (here: absent -> the default type);
   `TypeOpCallind::printRaw` prints no space after the name (`callind` + the target).
+=======
+## D12: local scope, range hints, overrides, dynamic hashes (`core/database/varmap.rs`, `local_scope.rs`, `overrides.rs`, `core/ir/dynamic_hash.rs`)
+
+### `ScopeLocal` -> `ScopeBacking::Local(LocalScope)`
+D11a reserved the slot. `LocalScope` holds exactly what `ScopeLocal` adds: `space`, the three recommendation
+lists (`list<>` -> `Vec`, only ever appended to, iterated and cleared), `minParamOffset`/`maxParamOffset`,
+`stackGrowsNegative`, `rangeLocked`, `overlapProblems`. It is an ordinary `Scope` of the `Database`; the
+methods are `Database` methods taking the `ScopeId` (same convention as D11a/D11b). `Scope::function` is
+`fd` (`restrictScope`), set by `Scope::new_local(id, name, space, function)`. The `match backing` arms that
+D11a/D11b left exhaustive treat `Local` as `Internal` (`inScope`, `buildSubScope`), as C++ does (`ScopeLocal`
+overrides neither); `buildVariableName` is the one virtual `ScopeLocal` overrides, so
+`Database::build_variable_name` dispatches to the local form for a `Local` scope.
+
+### `Funcdata *fd` -> explicit inputs, never a back-pointer
+`ScopeLocal` reads the function through four things, each handed in by the caller:
+* **`LocalLayout`**: the parts of `FuncProto` it reads (`hasModel`, `isStackGrowsNegative`, `getLocalRange`,
+  `getParamRange`). `FuncProto` is D9/D10; D13 builds a `LocalLayout` from it. `resetLocalWindow` also keeps a
+  copy of the local range in the scope so that the virtual `buildVariableName` can read it (C++ reads it live
+  through `fd`); it is refreshed by every `reset_local_window` and `set_local_range`.
+* **the IR**: `&VarnodeBank` plus an `&impl OpView` (D5/D6a). Nothing here mutates the IR, so C++'s
+  `Varnode::setMark`/`clearMark` scratch marks (`gatherAdditiveBase`, `dedupVarnodes`, `DynamicHash`) become
+  local `HashSet`s: same result, no `&mut` on the bank for a read-only walk.
+* **`RestructureInput`**: the load/store guards (see below), the first `RETURN` op, `alias_block_level`
+  (`glb->alias_block_level`) and the two above, bundled so `restructure_varnode` has one parameter for the function.
+* **`fd->warningHeader(msg)`**: methods that can warn return the message(s) (`Option<String>` /
+  `Vec<String>`) and D13 forwards them.
+
+### `LoadGuard` -> trait `GuardView`
+`MapState::addGuard` reads six things from a `LoadGuard` (heritage, not ported). `GuardView` is those six,
+so the guard code is ported now and heritage's `LoadGuard` implements it. `getTypeReadFacing` (union
+resolution, D13) is the trait's `pointer_type()`.
+
+### `RangeHint` / `MapState` / `AliasChecker`
+`RangeHint` is a `Copy` struct (C++ copies it with `cur = *state.next()`); `RangeType` is an enum whose
+`PartialOrd` is the C++ numeric order that `compare` uses. `MapState` owns its hints in a `Vec` (C++
+`new`/`delete` per hint becomes value storage), the iterator is an index. `AliasChecker` keeps what `gather`
+derived (`space`, word size, boundaries, the spacebase input varnode id) so the deferred `gatherInternal`
+(first `hasLocalAlias`) can run later; because that mutates cached results, `has_local_alias` is `&mut self`
+(C++ `mutable`). `Funcdata::findSpacebaseInput` is `find_spacebase_input(vbank, spaces, space)`: it only
+looks in the varnode bank.
+
+### `ScopeLocal` pieces that need `Funcdata` itself: left for D13
+* `annotateRawStackPtr` (creates ops with `Funcdata::newOpBefore` -> `newUniqueOut` -> `assignHigh`, needs
+  `hasTypeRecoveryStarted`). `restructure_varnode` returns the sorted alias offsets; D13 does
+  `if alias.first()==Some(&0) { annotateRawStackPtr }`, which is the last statement of the C++ method.
+* `recoverNameRecommendationsForSymbols` (`findLinkedVarnode`, `findVarnodeWritten`, `vn->getHigh()->getSymbol`,
+  `remapVarnode`, `remapDynamicVarnode`) and `applyTypeRecommendations` (`Varnode::updateType`). The lists are
+  public (`LocalScope::name_recommendations` etc.) and `remap_symbol`/`remap_symbol_dynamic` are ported.
+* `Override::applyPrototype` / `insertProtoOverride` / the `<protooverride>` element (`FuncProto`, D9/D10);
+  `applyForceGoto` / `applyDeadCodeDelay` / `applyIndirect` (call into `Funcdata`/`FuncCallSpecs`) are the
+  queries `force_gotos`, `dead_code_delays`, `indirect_override`, which D13 loops over.
+* `GuardView` implementation for heritage's `LoadGuard`.
+
+### `Override` -> `overrides.rs` (`override` is a keyword)
+`map<Address,..>` -> `BTreeMap<Address,..>` (the derived `Address` order is the C++ one, D1), `vector<int4>` delay
+by space index and `vector<Address>` multistage list kept as vectors. The flow-override codes are an enum
+`FlowOverride` with `to_str`/`from_str` (`typeToString`/`stringToType`). `Architecture *glb` is
+`&AddrSpaceManager`. Decoding `<protooverride>` is an error until `FuncProto` exists (nothing silently drops it).
+
+### `DynamicHash` -> `core/ir/dynamic_hash.rs`, over `&IrGraph`
+Everything it needs is in the varnode bank and op bank, so it is fully ported. `transtable` is a `const`
+array indexed by the op-code number; the hash arithmetic (`crc_update`, shifts, bit fields) is the C++'s on
+`u64`/`u32`. Hash and address are the results (`hash()`, `address()`). `ToOpEdge` stores `OpId` + slot.
+The hash is cross-checked against the Java-side port (`program::model::pcode::dynamic_hash`), which shares the
+bit layout and `transtable`.
+* **C++ quirk kept:** `uniqueHash(PcodeOp*,..)` calls `oplist.clear()` after gathering the ops at the address
+  (the Java version only clears `oplist2`), so the candidate list is always empty and the op form always ends
+  with hash 0 here. `findOp` (the lookup of hashes made by Java) is unaffected. Ported literally.
+* `uniqueHash(vn, fd)` and `findVarnode` use `gatherFirstLevelVars`, which walks the op bank at one address.

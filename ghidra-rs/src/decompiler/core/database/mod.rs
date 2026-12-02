@@ -30,6 +30,7 @@
 //! one [`Symbol`] with a [`SymbolKind`] enum.
 
 mod db;
+mod local_scope;
 mod program_scope;
 mod queries;
 mod scope_ops;
@@ -41,14 +42,22 @@ pub mod range_map;
 pub mod scope;
 pub mod symbol;
 pub mod symbol_entry;
+pub mod varmap;
+pub mod overrides;
 
 #[cfg(test)]
 mod program_scope_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod varmap_tests;
 
 pub use codec::{DbDecodeContext, DbEncodeContext, FunctionEncoder, NoFunctions};
 pub use db::Database;
+pub use local_scope::{
+    DynamicRecommend, LocalScope, NameRecommend, RestructureInput, RestructureOutput, TypeRecommend,
+    ATTRIB_LOCK, ATTRIB_MAIN,
+};
 pub use ids::{EntryId, FuncId, ScopeId, SymbolId, ATTRIB_INDIRECTSTORAGE, ATTRIB_SCOPEIDBYNAME};
 pub use names::{NameEnv, VarnodeNameInfo};
 pub use queries::ScopeFinding;
@@ -57,3 +66,8 @@ pub use program_scope::{GhidraEnv, ProgramScope};
 pub use scope::{EntryMap, NameTree, Scope, ScopeBacking};
 pub use symbol::{category, dispflags, Symbol, SymbolKind, SYMBOL_ID_BASE};
 pub use symbol_entry::{EntrySubsort, SymbolEntry};
+pub use varmap::{
+    find_spacebase_input, range_hint_flags, AddBase, AliasChecker, GuardView, LocalLayout, MapState, RangeHint,
+    RangeType,
+};
+pub use overrides::{FlowOverride, Override};

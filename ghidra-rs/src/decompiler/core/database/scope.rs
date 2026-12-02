@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::decompiler::core::address::RangeList;
 
 use super::ids::{EntryId, FuncId, ScopeId, SymbolId};
+use super::local_scope::LocalScope;
 use super::program_scope::ProgramScope;
 use super::range_map::RangeMap;
 use super::symbol_entry::EntrySubsort;
@@ -37,6 +38,9 @@ pub enum ScopeBacking {
     /// a `ScopeInternal` whose ownership range grows with the symbols placed in it, and whose
     /// `isNameUsed` asks the program.
     ProgramNamespace,
+    /// `ScopeLocal`: the scope of a function's local variables and parameters, which also tracks the
+    /// stack layout of its address space. See [`LocalScope`].
+    Local(LocalScope),
 }
 
 /// A scope of symbols (`Scope` + `ScopeInternal`).
