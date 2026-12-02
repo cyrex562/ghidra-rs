@@ -319,7 +319,7 @@ impl ActionDatabase {
             self.remove_from_group(grp, basegrp);
         }
         let curgrp = self.get_group(grp)?.clone();
-        let newact = self.build_node(&self.spec.clone(), Some(&curgrp), grp)?;
+        let newact = self.build_node(&self.spec.clone(), Some(&curgrp), grp, false)?;
         self.actionmap.insert(grp.to_string(), newact);
         Ok(self.actionmap.get(grp).and_then(Option::as_ref))
     }
@@ -377,13 +377,31 @@ impl ActionDatabase {
         }
         let spec = self.spec.clone();
         let newact = if grp == UNIVERSAL_NAME {
-            self.build_node(&spec, None, grp)?
+            self.build_node(&spec, None, grp, false)?
         } else {
             let curgrp = self.get_group(grp)?.clone();
-            self.build_node(&spec, Some(&curgrp), grp)?
+            self.build_node(&spec, Some(&curgrp), grp, false)?
         };
         self.actionmap.insert(grp.to_string(), newact);
         Ok(())
+    }
+
+    /// Derive a root action from the registered classes only, leaving out every member of the grouplist
+    /// that has no constructor, and return the names of the classes left out, in tree order. Unlike
+    /// [`derive_action`](Self::derive_action) this succeeds while ports are pending; it exists so that
+    /// the partial pipeline can be run and so that it says exactly what it lacks. The root replaces one
+    /// already derived under the name (which is how a full derivation is later redone).
+    ///
+    /// # Errors
+    /// [`ActionDbError::NoSuchGroup`], or a constructor reporting the wrong group.
+    pub fn derive_action_allow_missing(&mut self, grp: &str) -> Result<Vec<String>, ActionDbError> {
+        let spec = self.spec.clone();
+        let curgrp = if grp == UNIVERSAL_NAME { None } else { Some(self.get_group(grp)?.clone()) };
+        let mut missing = Vec::new();
+        collect_missing(&spec, curgrp.as_ref(), &self.actions, &self.rules, &mut missing);
+        let newact = self.build_node(&spec, curgrp.as_ref(), grp, true)?;
+        self.actionmap.insert(grp.to_string(), newact);
+        Ok(missing)
     }
 
     // ---- building ---------------------------------------------------------------------------
@@ -394,25 +412,28 @@ impl ActionDatabase {
         node: &SpecNode,
         filter: Option<&ActionGroupList>,
         root: &str,
+        lenient: bool,
     ) -> Result<Option<Action>, ActionDbError> {
-        let mut missing = Vec::new();
-        collect_missing(node, filter, &self.actions, &self.rules, &mut missing);
-        if !missing.is_empty() {
-            return Err(ActionDbError::MissingMembers { root: root.to_string(), missing });
+        if !lenient {
+            let mut missing = Vec::new();
+            collect_missing(node, filter, &self.actions, &self.rules, &mut missing);
+            if !missing.is_empty() {
+                return Err(ActionDbError::MissingMembers { root: root.to_string(), missing });
+            }
         }
-        self.build(node, filter)
+        self.build(node, filter, lenient)
     }
 
-    fn build(&self, node: &SpecNode, filter: Option<&ActionGroupList>) -> Result<Option<Action>, ActionDbError> {
+    fn build(&self, node: &SpecNode, filter: Option<&ActionGroupList>, lenient: bool) -> Result<Option<Action>, ActionDbError> {
         match node {
-            SpecNode::Leaf(l) => self.build_leaf(l, filter),
-            SpecNode::Group(g) => self.build_group(g, filter),
-            SpecNode::Pool(p) => self.build_pool(p, filter),
+            SpecNode::Leaf(l) => self.build_leaf(l, filter, lenient),
+            SpecNode::Group(g) => self.build_group(g, filter, lenient),
+            SpecNode::Pool(p) => self.build_pool(p, filter, lenient),
         }
     }
 
-    fn build_leaf(&self, l: &LeafSpec, filter: Option<&ActionGroupList>) -> Result<Option<Action>, ActionDbError> {
-        if !selected(filter, l.group) {
+    fn build_leaf(&self, l: &LeafSpec, filter: Option<&ActionGroupList>, lenient: bool) -> Result<Option<Action>, ActionDbError> {
+        if !selected(filter, l.group) || (lenient && !self.actions.contains_key(l.class)) {
             return Ok(None);
         }
         let ctor = &self.actions[l.class];
@@ -427,10 +448,10 @@ impl ActionDatabase {
         Ok(Some(ac))
     }
 
-    fn build_group(&self, g: &GroupSpec, filter: Option<&ActionGroupList>) -> Result<Option<Action>, ActionDbError> {
+    fn build_group(&self, g: &GroupSpec, filter: Option<&ActionGroupList>, lenient: bool) -> Result<Option<Action>, ActionDbError> {
         let mut res: Option<Action> = None;
         for m in &g.members {
-            if let Some(ac) = self.build(m, filter)? {
+            if let Some(ac) = self.build(m, filter, lenient)? {
                 let group = res.get_or_insert_with(|| match g.restarts {
                     Some(max) => Action::restart_group(g.flags, g.name, max),
                     None => Action::group(g.flags, g.name),
@@ -441,14 +462,14 @@ impl ActionDatabase {
         Ok(res)
     }
 
-    fn build_pool(&self, p: &PoolSpec, filter: Option<&ActionGroupList>) -> Result<Option<Action>, ActionDbError> {
+    fn build_pool(&self, p: &PoolSpec, filter: Option<&ActionGroupList>, lenient: bool) -> Result<Option<Action>, ActionDbError> {
         let mut res: Option<Action> = None;
         let mut add = |rl: Box<dyn Rule>| {
             let pool = res.get_or_insert_with(|| Action::pool(p.flags, p.name));
             pool.add_rule(rl).expect("a pool accepts rules");
         };
         for r in &p.rules {
-            if !selected(filter, r.group) {
+            if !selected(filter, r.group) || (lenient && !self.rules.contains_key(r.class)) {
                 continue;
             }
             let ctx = BuildCtx { group: r.group, flag: None, facts: &self.facts };

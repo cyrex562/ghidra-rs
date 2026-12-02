@@ -2410,3 +2410,34 @@ returning `InstructionFacts { next, refaddr }` (not called for executable p-code
   `pseudo_block`, as `instruction_pcode`, so context settings apply); `inst_next` is its fall-through; the image has no
   references, so `inst_ref` is unavailable (a template using it errors, as `getPcodeInject` does without a call
   reference).
+
+## D18: the base actions of `coreaction.cc` (`core/actions/`)
+
+C++ sources: `coreaction.hh/.cc` (the `Action*` classes), plus `Funcdata::startProcessing`/`stopProcessing`
+(`funcdata.cc`) and, for the `jumptable` root, `ActionNormalizeBranches` (`blockaction.cc`). The code lives in
+`core/actions/` (a sibling of `core/action/`, which is the framework): the framework stays free of any concrete
+action. Files group the actions by what they touch (`lifecycle.rs`, `stackptr.rs`, `cse.rs`, `dead_code.rs`,
+`calls.rs`, `proto.rs`, ... ) and `mod.rs` has `register_core_actions(db)`, which binds every constructor to its C++
+class name in D17's `ActionDatabase`, and the driver [`decompile_to_pcode`] used by the integration tests.
+
+### Leaves are plain structs over `ActionLeaf`; `count` is the return value
+The C++ leaf does `count += 1` for each change and returns 0; the framework's `ActionLeaf::apply` returns the number of
+changes and `Action` adds it to `count` (D17). A leaf that does `count += 1` returns the number it would have added.
+Per-function state that C++ keeps in the leaf (`ActionStackPtrFlow::analysis_finished`, `ActionSegmentize::localcount`,
+`ActionHeritage::` nothing, `ActionDeadCode::deadRemovalCount`...) is a field reset by `reset`, as the C++ `reset` does.
+Constructor arguments the C++ passes (`stackspace`, `propagateIndirect`) come from D17's `BuildCtx` (`ArchFacts`, `flag`).
+
+### Which actions
+The target is every leaf that the `jumptable` root needs, then as much of `decompile` as the ported pieces allow. The
+full list of what was ported, and what is left with the missing dependency, is at the end of this section.
+
+### The driver, and `allow_missing`
+`ActionDatabase::derive_action` fails with `MissingMembers` if any class of a root has no constructor (D17, nothing is
+stubbed). Not every action of `decompile` exists (jump tables, merge, printing, ...), so the integration driver uses
+`ActionDatabase::derive_action_allow_missing(root)`, an *explicit* variant that builds the root from the registered
+classes only and returns the list of skipped class names. It is never used implicitly: `derive_action` still errors.
+The driver reports the skipped list; the tests print it.
+
+### `Funcdata::start_processing` / `stop_processing`
+`startProcessing` is `Funcdata::start_processing(env, funcs, opts)`: flow, `structureReset`, `sortCallSpecs`,
+`build_heritage_info_list`, `apply_dead_code_delay` (D15b's note). `stop_processing` is D13's.

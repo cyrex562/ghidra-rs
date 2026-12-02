@@ -92,6 +92,36 @@ impl Funcdata {
         Ok(())
     }
 
+    /// Begin the processing of the function (`startProcessing`): generate the flow of the whole
+    /// address space the function is in, build the blocks, sort the call specifications and
+    /// set up heritage (its per-space bookkeeping and the dead-code delays of the overrides).
+    ///
+    /// # Errors
+    /// Processing was already started, or flow generation fails.
+    pub fn start_processing(
+        &mut self,
+        env: &mut FuncEnvMut<'_, '_>,
+        funcs: &dyn FlowFunctions,
+        opts: &FlowOptions,
+    ) -> CoreResult<()> {
+        self.mark_processing_started()?;
+        if self.func_proto().is_inline() {
+            self.warning_header("This is an inlined function");
+        }
+        if let Some(scope) = self.scope_local() {
+            env.db.clear_unlocked(scope, env.types)?;
+        }
+        self.func_proto_mut().clear_unlocked_output(env)?;
+        let space = self.address().space;
+        let baddr = Address::new(space, 0);
+        let eaddr = Address::new(space, u64::MAX);
+        self.follow_flow(env, funcs, opts, baddr, eaddr)?;
+        self.structure_reset()?;
+        self.sort_call_specs(); // Must come after structure reset
+        self.build_heritage_info_list(&env.view());
+        self.apply_dead_code_delay()
+    }
+
     /// Generate a clone with truncated control-flow of a partially followed function
     /// (`truncatedFlow`): the raw p-code and the call specifications of `fd` are cloned, and the
     /// basic blocks are generated from the partial `flow`. `fd` has no jump tables to clone.

@@ -519,6 +519,16 @@ impl Funcdata {
         self.clean_up_index
     }
 
+    /// Record that processing has started (the flag half of `startProcessing`, whose flow half
+    /// is [`Funcdata::start_processing`] in `core/flow`).
+    pub(crate) fn mark_processing_started(&mut self) -> CoreResult<()> {
+        if self.has_flag(ff::PROCESSING_STARTED) {
+            return Err(CoreError::low("Function processing already started"));
+        }
+        self.flags |= ff::PROCESSING_STARTED;
+        Ok(())
+    }
+
     /// Mark that processing has completed (`stopProcessing`) and free the dead ops.
     pub fn stop_processing(&mut self) {
         self.flags |= ff::PROCESSING_COMPLETE;
