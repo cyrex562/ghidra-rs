@@ -1963,3 +1963,85 @@ mutation: op creation, cloning and destruction, `INDIRECT` creation, condition f
 stack references, `PTRADD` undoing, `buildCopyTemp`, CSE, block removal (do-nothing and unreachable, with `MULTIEQUAL` fix-up), branch
 removal, `pushBranch`, node split and join, `spliceBlockBasic`, `forceGoto`, `structureReset`, live injection of a call-fixup
 payload, volatile replacement, segment-op unification and flow overrides. The whole `-p ghidra-rs --lib` suite passes (37286 tests).
+
+## D16: heritage, the construction of SSA form (`core/heritage/`, `core/funcdata/heritage.rs`)
+
+C++ source: `heritage.hh` / `heritage.cc` (`Heritage`, `HeritageInfo`, `LocationMap`, `MemRange`, `TaskList`, `PriorityQueue`,
+`LoadGuard`), the `heritage` forwarders of `funcdata.hh` that D13/D14 listed as waiting, `Override::applyDeadCodeDelay`, and
+`FuncCallSpecs::abortSpacebaseRelative` (D10 left it for the owner of `Funcdata`; heritage is its only caller here). Files:
+`heritage/mod.rs` (the struct, the pass driver, dominator augmentation, phi placement, renaming), `location_map.rs`
+(`LocationMap`, `MemRange`, `TaskList`, `PriorityQueue`), `guard.rs` (`LoadGuard`, `GuardSnapshot`), `normalize.rs`
+(`collect`, size normalisation, refinement, `guard`, `guardInput`), `guards.rs` (`guardCalls/Stores/Loads/Returns`, output
+overlap), `stack_guards.rs` (indexed stack pointers, load/store guard discovery and analysis, load COPYs), `joins.rs`
+(`processJoins` and the split/extension helpers), `tests.rs`.
+
+### `Heritage` -> `struct Heritage`, owned by `Funcdata`; every method takes `(fd, env)`
+`Heritage` keeps a `Funcdata *fd` back-pointer in C++. Here `Funcdata` owns the `Heritage` (field `heritage`) and each method
+takes `fd: &mut Funcdata` and the D13 environment `env: &mut FuncEnvMut` (the `Architecture *` that `fd->getArch()` reaches).
+`Funcdata::op_heritage(env)` (`opHeritage`) moves the state out of its field with `mem::take` for the duration of the pass and puts
+it back (also on error), so the pass can borrow the function mutably. Nothing a pass calls reads `Funcdata::heritage`; the other
+forwarders (`is_heritaged`, `num_heritage_passes`, ...) are plain accessors on the stored state. `Heritage` and
+`HeritageInfo` derive `Default`/`Clone`.
+
+### Containers
+* `LocationMap` (`map<Address,SizePass>`) -> `BTreeMap<Address, SizePass>`. `add` reproduces the C++ iterator walk exactly,
+  including that `lower_bound` followed by `--iter` skips the very first element when `addr` is below every key (a range
+  that overlaps only the first element from the left is not merged; C++ has the same hole). It returns the key and the
+  `SizePass` of the element that now holds the range. `find` returns the key; `find`/`find_pass` take no space manager: the
+  candidate is the last key at or before the address, so the distance from it never wraps (this is what lets
+  `cse_eliminate_list_heritaged` answer `isHeritaged` while the environment is borrowed mutably).
+* `TaskList` (`list<MemRange>`) -> `Vec<MemRange>`; the iterator of `placeMultiequals`/`refinement` is an index. `refinement`
+  erases the element and inserts the pieces at its position and returns the index of the first piece (`Option<usize>`
+  for `disjoint.end()`); the caller's `++iter` then moves to the second piece, as in C++.
+* `PriorityQueue` -> `Vec<Vec<BlockId>>` plus the `curdepth` of C++ (starts at -2: "never reset").
+* `VariableStack` (`map<Address, vector<Varnode*>>`) -> `HashMap<Address, Vec<VarnodeId>>`, local to `rename`.
+* `list<LoadGuard>` (`loadGuard`, `storeGuard`) -> `Vec<LoadGuard>`: it is only appended to, scanned backwards from the end
+  and erased in `guardLoads`, all of which a `Vec` does.
+* `vector<vector<FlowBlock*>> domchild/augment` -> `Vec<Vec<BlockId>>`; block flags `Vec<u32>`; `depth` `Vec<i32>`.
+  `buildDomTree`/`buildDomDepth` are D7's (`BlockArena::build_dom_tree/build_dom_depth`).
+
+### Recursion became iteration
+`renameRecurse` and `visitIncr` recurse down the dominator tree, whose depth is the nesting depth of the function (several
+thousand for generated code). Both are explicit-stack loops with the same visiting order. `visitIncr` tests `mark_node` of a
+child *when it reaches it*, after earlier siblings were visited and may have marked it, so the loop keeps a per-frame child
+cursor rather than snapshotting the unmarked children.
+
+### `LoadGuard` and D12's `GuardView`
+`LoadGuard` is data (`op`, `spc`, `pointerBase`, `minimumOffset`, `maximumOffset`, `step`, `analysisState`, plus the space's
+highest offset, which C++ reads from `spc`). `isValid(opc)` needs the op, so it is `is_valid(&PcodeOpBank, opc)`. The trait
+`GuardView` (six queries that read the op's data-types and sizes) is implemented by `GuardSnapshot`, the values of a guard at one
+instant: `Funcdata::load_guard_views(env)` / `store_guard_views(env)` build them (the pointer type is `getTypeReadFacing`,
+resolved through `FuncOpContext`). `Funcdata::restructure_local_from_heritage(env, aliasyes, level)` is
+`ScopeLocal::restructureVarnode` with the heritage guards, the call D13 left to "the caller passes what it has".
+
+### Call specs by id; `FuncCallSpecs *fc` -> `CallSpecId`
+A guard routine reads and then changes the function while it holds `fc`. It copies what it needs out of the spec first,
+mutates the function, and goes back to the spec by id for `registerTrial`. `getBiggestContainedInputParam` /
+`getBiggestContainedOutput` return `Option<VarnodeData>` (D10's deviation: C++'s locked-input answer was "found, garbage").
+`abortSpacebaseRelative` is `Funcdata::abort_spacebase_relative(env, fc)` (the other `*SpacebaseRelative` methods belong to the
+actions that call them).
+
+### `PreferSplitManager` is not ported
+`Heritage::heritage` runs `PreferSplitManager::split()` before the first pass and `splitAdditional()` after it. Both iterate the
+architecture's `<prefersplit>` records, and `Architecture` does not decode them (its `<prefersplit>` row says "for D10/D18").
+With no records both calls do nothing in C++ as well, so this port runs neither. Whoever ports `prefersplit.cc` adds the two calls
+at the places marked in `Heritage::heritage` (pass 0, before the space loop and after `handleNewLoadCopies`).
+
+### Deviations and quirks
+* `analyzeNewLoadGuards` scans each list backwards "while the guard is unanalysed", then loops from the iterator it stopped at,
+  which is the first *analysed* guard when there is one. The C++ then looks that old guard's op up in the solver, where it is
+  not (`(*readNodes.find(seq)).second` of `end()`). Here the loop starts after the stop point. Guards are only generated once
+  per space between `clear`s, so the two agree on every input C++ handles.
+* A guard op with no `ValueSetRead` is an error (`getValueSetRead` of C++ dereferences `end()`).
+* `refinement`, `buildRefinement`, `splitByRefinement` index the refinement array with offsets taken from varnodes; a
+  varnode outside the range or a zero-size piece (an infinite loop in C++) is a `LowlevelError`.
+* `discoverIndexedStackPointers`' per-node iterator is an index into the varnode's descendant list, which no step of the walk
+  edits.
+* `processJoins` walks a snapshot of the join-space varnodes (C++ walks the live index, "new varnodes may get inserted before
+  enditer"; nothing it creates is in the join space).
+* `JoinRecord` is cloned out of the space manager before the function is edited.
+* A block with no immediate dominator in `buildADT` is an error (C++ dereferences null).
+* `Architecture::highPtrPossible` is the private `high_ptr_possible` of `guards.rs` (not an internal space, not in `<nohighptr>`).
+* `Funcdata::cse_eliminate_list_heritaged` wraps D14's `cse_eliminate_list(.., is_heritaged)` with the stored `LocationMap`.
+* `Funcdata::take_restructure_request` (D14) is read at the top of `Heritage::heritage`; `forceRestructure` is `max_depth = -1`
+  as in C++ and a pending request is converted into it there.

@@ -57,6 +57,7 @@ pub mod float_format;
 pub mod fspec;
 pub mod funcdata;
 pub mod global_context;
+pub mod heritage;
 pub mod inject;
 pub mod ir;
 pub mod load_image;

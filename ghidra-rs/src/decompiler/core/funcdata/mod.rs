@@ -29,6 +29,7 @@
 //! | `op_rewrite` | `funcdata_op.cc` | `replaceLessequal`, in-place flips, `buildCopyTemp`, CSE, `moveRespectingCover` |
 //! | `blocks` | `funcdata_block.cc` | block and branch removal, node split/join, splice, `structureReset`, `forceGoto` |
 //! | `clone_ops` | `funcdata_block.cc` | `CloneBlockOps` |
+//! | `heritage` | `funcdata.hh`, `override.cc`, `fspec.cc` | the heritage forwarders, `abortSpacebaseRelative`, the guard views |
 //! | `inject` | `funcdata.cc`, `funcdata_varnode.cc`, `userop.cc` | `doLiveInject`, `replaceVolatile`, `SegmentOp::unify` |
 //! | `print` | `funcdata.cc` | `printRaw`, `printVarnodeTree`, `printLocalRange` |
 //! | `codec` | `funcdata.cc` | `encode`/`decode` of the function |
@@ -38,6 +39,7 @@ mod analysis;
 mod blocks;
 mod clone_ops;
 mod codec;
+mod heritage;
 mod inject;
 mod op_edit;
 mod op_rewrite;
@@ -61,6 +63,7 @@ use crate::decompiler::core::address::{Address, VarnodeData};
 use crate::decompiler::core::arch::UniqueLayout;
 use crate::decompiler::core::database::{FuncId, Override, Scope, ScopeId, SymbolId};
 use crate::decompiler::core::error::{CoreError, CoreResult};
+use crate::decompiler::core::heritage::Heritage;
 use crate::decompiler::core::fspec::{
     call_spec_from_fspec_offset, CallSpecId, FuncCallSpecs, FuncProto, ParamActive, ProtoEnv, ProtoEnvMut,
 };
@@ -188,6 +191,7 @@ pub struct Funcdata {
     union_cache: UnionResolutionCache,
     warnings: Vec<FuncWarning>,
     restructure_request: bool,
+    heritage: Heritage,
 }
 
 impl Funcdata {
@@ -247,6 +251,7 @@ impl Funcdata {
             union_cache: UnionResolutionCache::new(),
             warnings: Vec::new(),
             restructure_request: false,
+            heritage: Heritage::new(),
         };
         if !nm.is_empty() {
             let stackid = env.arch.stack_space().ok_or_else(|| CoreError::low("Architecture has no stack space"))?;
@@ -554,6 +559,7 @@ impl Funcdata {
         self.funcp.clear_unlocked_output(env)?; // Inputs are cleared by localmap
         self.union_cache.clear();
         self.restructure_request = false;
+        self.heritage.clear();
         self.laned_map.clear();
         self.clear_call_specs();
         // clearBlocks, obank.clear, vbank.clear and the destruction of the high variables
