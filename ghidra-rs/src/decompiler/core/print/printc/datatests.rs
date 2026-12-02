@@ -145,12 +145,9 @@ fn the_printed_data_test_functions_meet_the_string_matches() {
         eprintln!("  not met: {f}");
     }
     assert!(functions > 30, "only {functions} x86-64 functions found");
-    // Known gap of the printer, found once `map addr` gave the stack variables of ptrtoarray.xml their
-    // types: `opCast`'s array check (`printc/ops.rs`, the `PTRSUB` branch) asks the factory for the sub-type
-    // of a spacebase pointer, which only the symbol table can answer (`TypeSpacebase::getSubType`;
-    // `TypeOpContext::spacebase_sub_type` is the call that does it).
-    let expected = ["ptrtoarray.xml at 0x10129d: Sub-type of a spacebase data-type requires the symbol table printing the function"];
-    assert_eq!(failures, expected, "the list of functions that could not be printed changed");
+    // every function prints (ptrtoarray.xml at 0x10129d once failed: `checkArrayDeref` asked the
+    // factory, not the symbol table, for the sub-type of a spacebase pointer)
+    assert!(failures.is_empty(), "functions that could not be printed: {failures:?}");
     // the floor: what holds today; the classification of the rest is in docs/decompiler-shapes.md
-    assert!(passed >= 461, "only {passed} of {checked} string matches hold");
+    assert!(passed >= 493, "only {passed} of {checked} string matches hold");
 }

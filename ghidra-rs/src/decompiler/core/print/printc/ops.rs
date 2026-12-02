@@ -305,7 +305,13 @@ impl PrintC {
                         let root = cx.types().get(root_type).as_pointer().map(|p| p.ptrto);
                         let off = cx.vn(cx.input(ptrsub, 1)?).offset() as i64;
                         if let Some(root) = root {
-                            match cx.types_mut().get_sub_type(root, off)? {
+                            // `getSubType` is virtual: a spacebase answers from the symbol table
+                            let sub = if cx.types().get(root).metatype() == Metatype::Spacebase {
+                                Some(cx.spacebase_sub_type(root, off)?)
+                            } else {
+                                cx.types_mut().get_sub_type(root, off)?
+                            };
+                            match sub {
                                 Some((t, o)) => {
                                     if o != 0 {
                                         return Ok(false);
