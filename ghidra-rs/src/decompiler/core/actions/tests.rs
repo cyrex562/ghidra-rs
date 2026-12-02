@@ -225,6 +225,59 @@ fn the_roots_run_over_the_x86_64_functions_of_the_data_tests() {
     }
 }
 
+/// The string data-tests (`stackstring`, `heapstring`) decompile completely with the string rules
+/// (`RuleStringCopy`, `RuleStringStore`) registered; reports how many string-copy user-ops they
+/// built. The script's `parse line` and `map addr` commands (the structure and array symbols the
+/// rules need) are not applied by this harness, so the count is what the data-flow alone gives.
+#[test]
+fn the_string_data_tests_run_with_the_constant_sequence_rules() {
+    use crate::decompiler::core::userop::{BUILTIN_MEMCPY, BUILTIN_STRNCPY, BUILTIN_WCSNCPY};
+    let Some(dist) = require_ghidra_distribution("the_string_data_tests_run_with_the_constant_sequence_rules") else {
+        return;
+    };
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    let (mut functions, mut copies) = (0usize, 0usize);
+    let mut failures: Vec<String> = Vec::new();
+    for file in datatest_files() {
+        let name = file.file_name().unwrap().to_string_lossy().to_string();
+        if name != "stackstring.xml" && name != "heapstring.xml" {
+            continue;
+        }
+        let collection = FunctionTestCollection::load_test(&file).unwrap();
+        let image = FunctionTestCollection::load_test(&file).unwrap().into_image();
+        let Ok(mut program) = XmlTestProgram::from_image(&service, image) else { continue };
+        for c in collection.script_contexts() {
+            program.set_context(&c.name, c.value, &c.space, c.first, c.last).unwrap();
+        }
+        for addr in entry_points(&collection, &program) {
+            functions += 1;
+            let count = |fd: &mut Funcdata, _env: &ProtoEnvMut<'_, '_>| -> usize {
+                fd.ops_alive()
+                    .filter(|&op| {
+                        let o = &fd.graph.ir.obank[op];
+                        o.code() == OpCode::CpuiCallother
+                            && o.input(0).is_some_and(|v| {
+                                let v = &fd.graph.ir.vbank[v];
+                                v.is_constant()
+                                    && [BUILTIN_MEMCPY, BUILTIN_STRNCPY, BUILTIN_WCSNCPY].contains(&(v.offset() as u32))
+                            })
+                    })
+                    .count()
+            };
+            match decompile(&program, addr.offset, "decompile", count) {
+                Ok((_, n)) => copies += n,
+                Err(e) => failures.push(format!("{name} at {:#x}: {e}", addr.offset)),
+            }
+        }
+    }
+    eprintln!("string data tests: {functions} functions decompiled, {copies} string-copy user-ops built");
+    for f in &failures {
+        eprintln!("  FAIL {f}");
+    }
+    assert!(functions > 0, "no string data-test functions found");
+    assert!(failures.is_empty(), "{} failures", failures.len());
+}
+
 #[test]
 fn opcode_import_is_used() {
     // keeps the OpCode import honest for the next tests
