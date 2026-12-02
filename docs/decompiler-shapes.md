@@ -1408,3 +1408,84 @@ into lines the way C++ does and feed every property. The command interpreter (`C
 `IfaceStatus`) is **not** ported: it needs the decompiler actions and printing. `function_entry_points` reads the
 `load function` / `map fun [nocode]` lines (`script_functions`) and the `set context` lines (`script_contexts`) for the
 entry points and context the tests decode with.
+
+## DY: expressions and union resolution (`core/ir/expression.rs`, `bitfield_expression.rs`, `union_resolve.rs`, `union_score.rs`, `union_flow.rs`)
+
+C++ source: `expression.hh/.cc`, `unionresolve.hh/.cc`, and the union entry points of `type.cc`
+(`resolveInFlow`, `findResolve`, `resolveTruncation`, `findTruncation`, `scoreSingleComponent`, which D3b left because they
+read the cache), plus the cache half of `Funcdata` (`unionMap`, `getUnionField`, ...). `Funcdata` (D13) is **not** touched.
+
+### Graph queries of `expression.cc` -> free functions over `(&VarnodeBank, &PcodeOpBank)`
+`functionalEquality`, `functionalEqualityLevel`, `functionalDifference`, `rootPointer`, `pointerEquality`,
+`TraverseNode::isAlternatePathValid`, `BooleanMatch::evaluate`, `BooleanExpressionMatch`, `AddExpression`, `TermOrder`
+read only the two arenas, so they take them (D6b's `TypeOpContext` precedent is for methods that also need types or the
+function). `PcodeOpNode { op: OpId, slot: usize }` and `TraverseNode { vn, flags }` are plain `Copy` structs
+(`PcodeOpNode::less` takes the op bank: it compares the ops' `getTime()`, C++ `operator<`). `BooleanMatch`'s `same /
+complementary / uncorrelated` int constants are `enum BooleanMatchResult` with the C++ values 1/2/3.
+* `functionalEqualityLevel(vn1, vn2, res1, res2)` returns `EqualityLevel { level, res1, res2 }` instead of two out arrays;
+  entries the C++ leaves untouched are `None`.
+* A cleared input slot (null dereference in C++) makes the comparison fail / the term be skipped, never panics.
+* `TermOrder::terms` is `Vec<AdditiveEdge>` and `sorter` (`vector<AdditiveEdge *>`) is `Vec<usize>` indexing it; the sort
+  is a *stable* `sort_by` on `Varnode::term_order == -1` (C++ `std::sort` is unstable; equal terms are
+  interchangeable). `AddExpression::terms[2]`+`numTerms` is a `Vec<Term>` capped at two.
+
+### `BitFieldExpression`, `InsertExpression`, `InsertStoreExpression`, `PullExpression` -> structs over `BitFieldContext`
+They read the data-types of varnodes (union resolved, so the cache), the symbol behind a varnode's high variable and the
+spaces. `trait BitFieldContext: UnionContext` adds the one thing that needs `HighVariable` + `Scope` together,
+`high_symbol(vn) -> Option<HighSymbol { symbol, ty, offset }>` (`getHigh()->getSymbol()`, `->getType()`,
+`getSymbolOffset()`); `Funcdata` implements it. Derived classes are composition: `InsertExpression { expr:
+BitFieldExpression, .. }`. `const TypeBitField *` is `BitFieldRef { container: TypeId, index }` (read it with
+`TypeFactory::bit_field`); `TypeStruct *` is a `TypeId`. `PullExpression::symbol` is left uninitialised by C++ on the LOAD
+path; here it is `None` there.
+
+### `ResolvedUnion`, `ResolveEdge`
+`ResolvedUnion { resolve, base_type: TypeId, field_num: i32, lock }`; `field_num == -1` means "the parent itself" (the
+representation `Symbol` and `UnionFacet` already use, so no `Option` conversion at the call sites). The three constructors
+are `ResolvedUnion::new` (resolve to itself), `with_field` (needs `&mut TypeFactory`: `getExactPiece`,
+`getTypePointerStripArray`) and `with_resolve` (copy with a new data-type). `ResolveEdge { type_id: u64, encoding: i32,
+op_time: u32 }` derives `Ord` in the C++ order (type id, encoding, time); `type_id` is `Datatype::id()`, not the arena
+`TypeId`, as in C++ (`getId()`), so two clones of a type share edges.
+
+### The union cache: `UnionResolutionCache` (**`Funcdata` will own this**)
+`Funcdata::unionMap` is `UnionResolutionCache { map: BTreeMap<ResolveEdge, ResolvedUnion> }`, a plain field for D13 to embed
+(`Funcdata::clear` clears it: `clear()`). Its methods are the `Funcdata` methods of the same names: `get_union_field`,
+`get_union_resolution`, `get_address_based_union_field`, `set_union_field`, `set_address_based_union_field`,
+`update_union_field`, `force_facing_type`, `inherit_union_field`, `inherit_union_field_ptr`. They take the
+`TypeFactory` and `PcodeOpBank` they need as arguments (op time, op code, MULTIEQUAL inputs), because `Funcdata` owns the
+cache *and* those, and a method on the cache cannot borrow them from its owner. `set_union_field` reproduces the C++
+quirks: an existing locked resolution is only protected against a different field number, and a MULTIEQUAL write is
+copied to every other slot holding the same varnode.
+
+### `ResolveCache` (the `unionresolve.hh` one, used by `SplitDatatype`)
+`ResolveCache { resolve_list: Vec<Record> }` without the `Funcdata &data` back-reference: `add_resolution`,
+`inherit_resolution` take the `UnionContext` (so the cache can live in the transform, not the function). `list<Record>` ->
+`Vec`.
+
+### `ScoreUnionFields`, `Trial`, `VisitMark`
+`ScoreUnionFields` is the result holder (`result: ResolvedUnion`); its three constructors are the associated functions
+`for_edge(cx, parent, op, slot)`, `for_subpiece(cx, union, offset, op)` and `for_truncation(cx, union, offset, op, slot)`.
+The scoring state (`scores`, `fields`, `visited`, `trialCurrent`, `trialNext`, `trialCount`) lives in a private `Scorer`
+that borrows the context for the duration. `list<Trial>` -> `Vec<Trial>` (appended in one list, iterated in the other);
+`set<VisitMark>` -> `HashSet<(VarnodeId, i32)>` (membership only, the order is never observed); `dir_type` is
+`enum Direction`. `Funcdata &data` / `glb->types` / `translate->getFloatFormat` / `getDefaultDataSpace` / `getCallSpecs`
+are the **`UnionContext`** trait, a generic bound (one real implementer, `Funcdata`, D13): types, spaces, both banks,
+the default data space, the float format of a size, the cache, the varnode type update, and two facts of a prototype
+(`call_proto(op)`, `function_proto()` as `ProtoFacts { input_locked, output_locked, param_types, output_type }`, the
+data `scoreParameter`/`scoreReturnType`/`scoreSingleComponent` read of `FuncProto`/`FuncCallSpecs`). The trait *provides*
+`type_read_facing` / `type_def_facing` (`Varnode::getTypeReadFacing/DefFacing`), computed from the cache by
+`find_resolve`, so D13's `TypeOpContext::type_read_facing` can forward to them.
+* A SUBPIECE/truncation scoring whose best field has no `getExactPiece` (the C++ stores a null `resolve`, which
+  `Funcdata::getUnionField` would dereference) keeps the un-narrowed field data-type instead: the record still names
+  the field (all `resolveTruncation`/`findTruncation` read) and `getUnionField` finds no size match.
+
+### `resolveInFlow`, `findResolve`, `resolveTruncation`, `findTruncation`, `scoreSingleComponent` -> free functions in `union_flow.rs`
+They were virtual methods of the `Datatype` subclasses (D3b: left until the cache exists). Same shape decision as D3b:
+the kind is a `match`, the function is not a method of `Datatype` because it needs the factory *and* the function.
+`resolve_in_flow(cx, ty, op, slot)`, `find_resolve(cx, ty, op, slot)`, `resolve_truncation(cx, ty, offset, op, slot) ->
+Option<(field index, remaining offset)>`, `find_truncation(...)` (same result shape; struct falls through to
+`TypeFactory::find_truncation`). These are exactly what `TypeOpContext::union_find_truncation` /
+`union_resolve_truncation` need (D13 maps the field index to its type).
+
+### Left out (need `Funcdata` itself)
+`Funcdata::applyUnionFacet` (dynamic hash + symbol entries: D13/D12), `Funcdata::getCallSpecs` and the cache's clearing
+inside `Funcdata::clear`. `TypeOpContext`/`BitFieldContext`/`UnionContext` are implemented for `Funcdata` by D13.
