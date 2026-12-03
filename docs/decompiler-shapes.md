@@ -1808,7 +1808,7 @@ tables to act on and are not present; D24 adds them where C++ calls them.
 `InjectPayload::inject(context, emitter)` callback: each `PcodeOpRaw` is emitted by `dump_raw_op`, the new ops are the
 tail of the dead list after the op that was last before the call, and `xrefControlFlow` runs over them. Call fixups
 (`injectSubFunction`) and user-op injection (`injectUserOp`: the `CALLOTHER`'s inputs after the id and its output are the
-context) are ported. **In-lining a function (`inlineSubFunction`, `Funcdata::inlineFlow`, `inlineClone`, `inlineEZClone`,
+context) are ported. **(Ported later, in I1, with a scratch function; what follows is the reason it was left out here.) In-lining a function (`inlineSubFunction`, `Funcdata::inlineFlow`, `inlineClone`, `inlineEZClone`,
 `testHardInlineRestrictions`, `checkEZModel`, `forwardRecursion`) is not**: it needs the callee `Funcdata` borrowed
 mutably next to the caller's (an arena `take`/`restore` protocol that does not exist), clones jump tables (D24), and ends
 in `removeUnreachableBlocks` (D14). A call marked `inline` without a call-fixup stays a call. The `inline_*` state and
@@ -3982,7 +3982,7 @@ C++ sources: `ifacedecomp.cc` (the console commands), `grammar.y`/`grammar.cc` (
 ### Left out
 `adjust vma` (no datatest uses it; `XmlTestProgram` has no mutable image), `override jumptable` (none uses it), `rename`/`retype`/`type varnode`/
 `force varnode` (they edit high variables after `decompile` by name; 6 lines in 4 tests), `set track` ranges are `[first, end)`,
-`option inline` sets the flag only: flow does not inline (D15b), a call to an inline function stays a call.
+`option inline` sets the flag; flow in-lines the call since I1 (`inline.xml` 12/12).
 
 ### Effect
 String-copy user-ops built over `stackstring.xml`/`heapstring.xml`: 0 -> 14 (12 functions). The C printer oracle (`printc/datatests.rs`, now
@@ -4189,3 +4189,89 @@ local and the variadic argument):
 ours:   uint uVar5;   ...   printf("sum=%d\n",(ulong)uVar5);   if (100000 < (int)uVar5) {   die(uVar5 & 0xff);
 stock:  uint param1;  ...   printf("sum=%d\n",param1);         if (100000 < (int)param1) {  die(param1 & 0xff);
 ```
+
+## I1: in-lining, edits after a decompile, and the stack symbols the data tests found (`core/flow/inline.rs`, `core/testing/script.rs`, `core/print/printc/datatests.rs`)
+
+The x86-64 data tests' string matches (`printc/datatests.rs`) went **493 -> 558 of 571** (floor pinned at 557; 558 after the
+character-reference fix below, which the last full run confirms). Ports: `FlowInfo::inlineSubFunction`, `Funcdata::inlineFlow`,
+`FlowInfo::inlineClone`, `inlineEZClone`, `testHardInlineRestrictions`, `checkEZModel`, `forwardRecursion`, `xrefInlinedBranch` and the
+`injectPcode` branch that calls them (`flow.cc`, `funcdata_op.cc`); `IfcRename`, `IfcRetype`, `IfcForceFormat` and the second
+`IfcDecompile` of a function (`ifacedecomp.cc`); `Funcdata::clear`'s caller `Architecture::clearAnalysis`'s warning clearing.
+
+### Shape: in-lining decompiles the callee in a scratch `Funcdata`, not in the callee's own
+D15b left in-lining out because `inlineFlow` needs the callee's `Funcdata` next to the caller's (an arena `take`/`restore` protocol that
+does not exist). It does not need one: `FlowCallee` (what `FlowFunctions::query_function` answers) is the callee's *address, prototype and
+name*, and what `inlineFlow` reads of the callee `Funcdata` is only the raw ops that `generateOps` makes in it (`inlinefd->obank`) and the
+call specifications of those ops. `FlowInfo::inline_flow` therefore builds a **scratch `Funcdata`** at the callee's entry
+(`Funcdata::new_with_scope_id`, local scope named `<callee>@@inline@`, scope id high half `0x57AB12CF`, deleted when the call is done, as
+`make_partial` does for jump tables), runs `generate_ops` on it with `flow_forinline | error_*` and no jump-table root, and clones the ops
+from it. `clearAnalysis(inlinefd)` is moot on a fresh function; `inlinefd->obank.setUniqId(obank.getUniqId())` and back are kept so the
+cloned `SeqNum`s do not collide.
+* `inline_recursion` (a `set<Address>*` shared by the whole chain in C++) is an `Option<BTreeSet<Address>>` that the nested flow *moves*
+  in `forward_recursion` and the parent takes back; `inline_head->warning` (the head of the chain is another `Funcdata`) is
+  `inline_warning`: the head's flow warns directly, a nested flow queues its warnings and the parent forwards them.
+* A `CALL` in the scratch function has an `fspec` varnode of the *scratch* function's call table in its input; cloning it would make the
+  caller's `FuncCallSpecs(op)` read the wrong table. The clone gets a plain code reference to the callee's entry instead
+  (`clone_inlined_op`); `xrefInlinedBranch` then makes the caller's own call specification (and a `CALLIND` one, and a `BRANCHIND`'s
+  `linkJumpTable`).
+* `FlowInfo` carries its `FlowOptions` (`glb->flowoptions`) so the nested flow starts from the architecture's options; `possible_unreachable`
+  (`0x1000`) is back (`truncatedFlow` keeps it as C++'s `clearFlags(~possible_unreachable)`), and `generateBlocks` ends with
+  `removeUnreachableBlocks(false,true)` when it is set.
+* **Not ported, because it cannot happen here:** the `jumpvec` clone of the hard model (`new JumpTable(*jiter)`): the scratch function is
+  not the symbol's function, so no jump-table override reaches it and none is recovered in it (`jump_root` is `None`, as C++'s
+  `flow_forinline` leaves a table that cannot be recovered alone). The callee's own flow/prototype overrides are not applied either
+  (they live on the symbol's `Funcdata`, which the scratch function is not); no data test has one.
+* `inline.xml`: 12/12 (the output is identical to stock: `Inlined function: add50`, two `Could not inline here`, the EZ and hard models).
+
+### Shape: a `decompile` after edits to the previous result replays the history in the same function
+`IfcDecompile` on a function that was decompiled clears the analysis and runs again; `rename`/`retype` between the two edit the
+*symbols* the first run made (`piStack_10`), and `force varnode #0xaa(0x100619:7) bin` edits a constant's display after the run. The
+tests build one world per `decompile` (H1), so `script::decompile_steps(program, commands, point)` finds, for the point, the earlier
+decompiles of the same entry with the edit commands (`rename`, `retype`, `force varnode`, `type varnode`) after each, the edits after this
+one, and which `print`s follow it (before the next `decompile`/`load function`/`map function`/`quit`). `datatests.rs` decompiles,
+applies each earlier edit list with `ScriptSetup::apply_edit`, `Funcdata::clear` + `clear_warnings` (`clearAnalysis`), repeats, then
+decompiles, applies this point's edits and prints **only what a `print` after it asks for**: a decompile no `print` follows (the first
+of `pointerrel.xml`) prints nothing. `apply_edit` is `readSymbol` (`query_by_name` from the local scope, exactly one) + `renameSymbol` /
+`retypeSymbol` + `setAttribute(namelock|typelock)` (a parameter also locks the prototype input), and `readVarnode` for a constant
+(`#value(addr:time)`, found among the inputs of the op with that `SeqNum`) + `buildDynamicSymbol` + `setDisplayFormat`.
+`type varnode` (`IfcTypeVarnode`) is **not** carried out (only `retstruct.xml` uses it, and the distribution lacks its language).
+* `pointerrel.xml` 8/8 and `displayformat.xml` 4/4.
+
+### Fixes the data tests found in other modules
+* **`TypeSpacebase::getMap` and the own frame.** A spacebase data-type for the local frame names the function's entry address
+  (`localframe`); `getMap` finds that function in the global scope and uses *its* local scope. Here the function symbol never records its
+  `Funcdata` (`SymbolKind::Function { function: None }` everywhere, `FuncId::default()` for every function), so the test
+  `function_of(fsym) == self.id` was always false and a `PTRSUB` off the stack pointer looked its symbol up in the **global** scope: every
+  local array/structure passed by address printed as `&stack0xffffffffffffffd8` (`link_symbol_reference`, `spacebase_map`). The function at
+  `localframe` is this one when `localframe == entry address`; that is the test now (both places). It fixed `ptrtoarray`, `varcross`,
+  `union_datatype`, `partialsplit`, `dupptr`, `offsetarray`, `wayoffarray`, `noforloop_alias`, `switchind` and most of `stackstring`.
+* **`ActionNameVars` names a symbol referenced by a `PTRSUB` constant from its map entry.** `buildDefaultName(sym, base, vn)` takes the
+  varnode's address and flags only when `vn` is *not* a constant; the Rust call passed the constant's, so the symbols the previous fix newly
+  linked were named `acVar1` instead of `acStack_28`.
+* **The printer reads string literals from the architecture's string manager.** `registerInternalStringData` (the string-copy user-ops) and
+  `PrintC::printCharacterConstant` use the one `glb->stringManager`; `PrintC` had a private one, so every `builtin_strncpy` printed
+  `"badstring"`. `print_character_constant` looks in the architecture's registered strings first.
+* **`<stringmatch>` patterns are ECMAScript, not the `regex` crate's dialect** (`std::regex`): `\>` and `\<` are the characters (the crate
+  reads word boundaries), which broke every `->` and `>>` requirement (about 25 of the 78 misses). `&#xc2;&#xa3;` is two *bytes* for the C++
+  XML decoder, two characters here: when every character is below 0x100 and the bytes are UTF-8 they are read so (`Stack string #14`).
+* The datatest harness prints the function's warnings (`WARNING: Inlined function: ...`) as the header/body comments, as `print C` does
+  after `warningHeader`.
+
+### What still misses (558 of 571; 13 checks in three files; `still_short` in the test names them, every other file holds in full)
+* **`revisit.xml` (7)**: heritage. The global is read and written through an alias (`*ptr`, recovered late) as 4 bytes and then written as
+  2 bytes. Stock keeps the 4-byte value live (`r0x00100074:4 = CONCAT22(SUB42(...),AX)`, the `[] i0x...` indirects of the call) and the final
+  copy; ours narrows the whole chain to 2 bytes and drops the 4-byte value (`AX = r0x00100074:2(i) + #0xa:2`). The heritage of an address
+  that is revisited after a pointer is resolved (`Heritage::refinement`/`guard` on the second pass) is the C++ not reproduced; not diagnosed
+  further.
+* **`stackstring.xml` #1, #2, #6, #8, #9 (5) and `heapstring.xml` #2 (1)**: every one is a `movdqa`/`movaps` **16-byte copy of a read-only
+  constant** into a `char`/`wchar` array. Stock turns it into 8-byte constants (`RuleSplitCopy`, then `fillinReadOnly`, which skips sizes
+  above 8) that `RuleStringCopy` folds into the string; ours leaves the copy as `*paxVar1 = in_ram_00100140` when the destination is typed
+  `xunknown1[16]` (`alterString`, `fillin_edit`), and loses it entirely when the array is `char`/`wchar_t` (`nullbetween`, `utf32message`:
+  the op is gone from the p-code, no store at all). Whether the array types or `RuleSplitCopy` differ was not diagnosed.
+* `GHIDRA_RS_DATATEST_RAW=1` (with `GHIDRA_RS_DATATEST_DUMP=<file substring[,more]>`) adds the p-code to the dump to look at these; it
+  also adds raw lines that other requirements may match, so use it with `--nocapture` only for diagnosis.
+
+### Edits outside the data tests (reported)
+`core/flow/{info,inject,blocks,funcdata_flow,mod}.rs` + new `flow/inline.rs`; `core/funcdata/symbols.rs`, `core/rules/batch_c/support.rs`
+(own frame); `core/funcdata/mod.rs` (`clear_warnings`); `core/actions/name_vars.rs`; `core/print/printc/constants.rs`;
+`core/testing/{function_test,script,mod,tests,script_tests}.rs`.

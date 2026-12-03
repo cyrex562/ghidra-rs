@@ -84,6 +84,17 @@ fn ecmascript_pattern(line: &str) -> String {
     out
 }
 
+/// The C++ XML decoder turns a character reference into one *byte*: `&#xc2;&#xa3;` is the two bytes
+/// of the UTF-8 `£`, which the test then finds in the output, while the Rust decoder makes the two
+/// characters `Â£`. If every character is a byte (below 0x100) and the bytes are UTF-8, read them so.
+pub(super) fn char_refs_as_bytes(text: &str) -> String {
+    if text.is_ascii() || text.chars().any(|c| c as u32 > 0xff) {
+        return text.to_string();
+    }
+    let bytes: Vec<u8> = text.chars().map(|c| c as u32 as u8).collect();
+    String::from_utf8(bytes).unwrap_or_else(|_| text.to_string())
+}
+
 /// One `<stringmatch>`: the output must contain between `min` and `max` matches of a pattern
 /// (`FunctionTestProperty`). A pattern of several lines matches that many consecutive lines of
 /// output, each against its own regular expression.
@@ -148,7 +159,7 @@ impl FunctionTestProperty {
                 .parse()
                 .map_err(|_| TestFileError::Parse(format!("Bad {key} value \"{text}\" in <stringmatch>")))
         };
-        Self::new(attr("name")?, number("min")?, number("max")?, &el.get_text())
+        Self::new(attr("name")?, number("min")?, number("max")?, &char_refs_as_bytes(&el.get_text()))
     }
 
     /// The name of the test.

@@ -99,6 +99,8 @@ fn function_text(program: &XmlTestProgram, commands: &[String], point: &Decompil
     // at all is taken to want the C)
     let (script_raw, script_c) = print_kinds(commands);
     let (print_raw, print_c) = if script_raw || script_c { (steps.print_raw, steps.print_c) } else { (false, true) };
+    // GHIDRA_RS_DATATEST_RAW adds the p-code to the text, to see why a requirement is not met
+    let print_raw = print_raw || std::env::var_os("GHIDRA_RS_DATATEST_RAW").is_some();
     let mut text = String::new();
     if print_c {
         let mut cx = fd.op_context(&mut env);
@@ -176,6 +178,14 @@ fn the_printed_data_test_functions_meet_the_string_matches() {
     // every function prints (ptrtoarray.xml at 0x10129d once failed: `checkArrayDeref` asked the
     // factory, not the symbol table, for the sub-type of a spacebase pointer)
     assert!(failures.is_empty(), "functions that could not be printed: {failures:?}");
+    // every file but the three that still miss holds in full (inlining, `rename`/`retype`, `force varnode`,
+    // relative pointers, unions, stack/heap strings: see docs/decompiler-shapes.md, I1)
+    let still_short = ["heapstring.xml", "revisit.xml", "stackstring.xml"];
+    let broken: Vec<_> = by_file
+        .iter()
+        .filter(|(file, (total, ok))| ok != total && !still_short.contains(&file.as_str()))
+        .collect();
+    assert!(broken.is_empty(), "files that held in full no longer do: {broken:?}");
     // the floor: what holds today; the classification of the rest is in docs/decompiler-shapes.md
-    assert!(passed >= 557, "only {passed} of {checked} string matches hold");
+    assert!(passed >= 558, "only {passed} of {checked} string matches hold");
 }
