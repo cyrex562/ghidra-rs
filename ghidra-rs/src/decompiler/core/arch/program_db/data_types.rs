@@ -91,7 +91,18 @@ impl Describer<'_> {
             return TypeDesc::Typedef { name: dt.get_name(), target: Box::new(target) };
         }
         if let Some(p) = dt.as_pointer() {
-            let ptr = if length > 0 { length } else if size > 0 { size } else { self.org.pointer_size };
+            // `encodeType` first clones the type into the program's manager, where a pointer
+            // whose length depends on the language (`PointerDataType` made without a size) takes
+            // the program's pointer size
+            let ptr = if dt.has_language_dependant_length() {
+                self.org.pointer_size
+            } else if length > 0 {
+                length
+            } else if size > 0 {
+                size
+            } else {
+                self.org.pointer_size
+            };
             let target = match p.get_data_type() {
                 // a pointer to nothing points to `DefaultDataType`
                 None => TypeDesc::Base(self.org.default_type()),

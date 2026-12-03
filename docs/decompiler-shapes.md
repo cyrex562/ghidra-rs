@@ -4189,3 +4189,56 @@ local and the variadic argument):
 ours:   uint uVar5;   ...   printf("sum=%d\n",(ulong)uVar5);   if (100000 < (int)uVar5) {   die(uVar5 & 0xff);
 stock:  uint param1;  ...   printf("sum=%d\n",param1);         if (100000 < (int)param1) {  die(param1 & 0xff);
 ```
+
+## C1: ELF `funcs-O0` C golden, GOT pointers (`program/database/symbol/`, `core/arch/program_db/data_types.rs`)
+
+Goal: the four functions of `funcs-O0` whose C differed from stock's (`_init`, `_start`, `die`, `main`). Two of the causes found are
+fixed (`_init` now prints exactly: **11 of 14**); the other two are real missing subsystems (below). No shape decisions: both fixes are
+ports of what Java does, inside existing types.
+
+### Fixed
+* **Pointer data sized by the program** (`describe_data_type`, `PcodeDataTypeManager.encodePointer`). A generic `pointer` data type
+  (made without a size) reports the *default* data organization's 4 bytes when asked outside a program; Java's `encodeType` first clones
+  the type into the program's data-type manager (`type.clone(progDataTypes)`), where a pointer whose length is language dependent takes the
+  program's pointer size. The port described the GOT slot as `Pointer { size: 4 }`, which `ScopeGhidra::data_type_for` rejected against the
+  8-byte symbol, so the global fell back to an unknown 8-byte type that type propagation then turned into `code *`
+  (`(*PTR_FUN_00403fe0)()`, `(code *)0x0`). `DataType::has_language_dependant_length` now selects the program's pointer size; the symbol keeps
+  `undefined *` and the call gets its `(*(code *)PTR...)()` cast, as stock.
+* **Dynamic pointer names go through the function's name** (`SymbolManagerDB::pointer_label`, `PointerDataType.getLabelString`). Java takes
+  `Symbol.getName()` of the symbol the pointer's reference reaches; for a DEFAULT-source *function* symbol that is `FunctionSymbol.getName()`,
+  the function's name, which for the PLT/EXTERNAL thunk of an import is the import's name. The port used the raw symbol name (`FUN_00405010`),
+  hence `PTR_FUN_00403fe0` where stock has `PTR___gmon_start___00403fe0` (and `PTR___libc_start_main_00403fd8`). `DynamicSymbolSource` gets
+  `function_name_at(addr, symbols)` (default `None`); `ProgramDynamicSymbols` answers it from the function and external stores, taking the
+  symbol manager as a parameter instead of its lock (lock order: symbol manager, then function store, then external store, only on this
+  path). `ProgramDB::new` builds the function and external stores before the source so it can hold them.
+
+### Not fixed, and why (precisely)
+* **`die` and `main`: the call-site signature overrides of "Variadic Function Signature Override"** (`FormatStringAnalyzer`, Features/DecompilerDependent
+  `ghidra/app/plugin/core/string/variadic/`, 4 classes unported: `FormatStringAnalyzer`, `FormatStringParser`, `FunctionCallData`,
+  `PcodeFunctionParser`). This is the cause of everything in those two functions, not library prototypes (those are applied: the program's
+  `printf` / `exit` carry `int printf(char * __format, ...)` / `void exit(int __status)` with `IMPORTED` source and `query_function` hands them to
+  the decompiler) and not program stack-variable symbols (Java sends `local_*` stack variables as name-locked, not type-locked symbols with an empty
+  range list; the decompiler turns them into name recommendations and uses none of them in these functions). The evidence, from stock Ghidra 12.2
+  headless on this fixture:
+  * Java's `HighFunction.encode` of `main` / `die` contains an `<override><protooverride>` at each `printf` call (`0x401302`, `0x401286`) carrying a
+    locked prototype `int (char *param0, int param1)` with `first="1"` (variadic from slot 1); the analyzer builds it from the format string
+    (`"param" + i` names, `%d` -> `int`) and stores it with `HighFunctionDBUtil.writeOverride`.
+  * That override is what makes `printf("dying with %d\n",param_1)` pass an `int` with no `(ulong)` cast, what types `die`'s parameter `int`
+    (ours `uint`; not verified that the override alone decides it: `exit`'s locked `int` input should type it too, so part of this may be a
+    type-propagation difference that the override hides), and what names `main`'s third local `param1` (`ActionNameVars::lookForFuncParamNames` takes the name of
+    the call's locked parameter; `param1` is the override's name, not a C++ default name: no `"param1"` string builds a variable name in the decompiler).
+  * Stock runs the analyzer in default headless analysis ("Variadic Function Signature Override", 1.7 s on this file) although the Java declares
+    `setDefaultEnablement(false)`; ours does not (`analysis_tasks` has no such task).
+  What porting it needs: the four classes (1,670 Java lines, the parser is 961), `HighFunctionDBUtil.writeOverride` storing a `DataTypeSymbol`
+  in the function's override namespace, `HighFunction.grabOverrides` / `encode` sending `<override>` (and the decompiler's call-site `Override`
+  being fed `<protooverride>` from the program through `FunctionFacts`), `DecompInterface` with `toggleSyntaxTree` / `normalize` giving the analyzer
+  `HighFunction.getPcodeOps`, `DefinedStringIterator` and the program's analysis-enablement decision. It is a subsystem, not an edit.
+* **`_start`: the third parameter** (`undefined1 param_3` at `Stack[0x8]`, and with it `&param_3` / `auStack_8` instead of `&stack0x00000008` /
+  `&stack0xfffffffffffffff8`). Stock's HighFunction has `param_1 RDX:8`, `param_2 Stack[0x0]:8`, `param_3 Stack[0x8]:1` and a local `auStack_8`; ours
+  recovers the first two only. The call passes `&stack0x8`, so it is the stack-parameter trial / locked-range recovery of the C++ (`ParamActive` /
+  `ProtoModel::deriveInputMap` / `ScopeLocal::markNotMapped` interplay), N1's area; not investigated further here.
+
+### Result on `funcs-O0`
+11 of 14 exact (10 before): `_init` joins the ten. `_start`, `die`, `main` remain, for the two causes above. Floors raised to exact >= 11 and
+normalised >= 11, `_init` added to `MUST_MATCH`; `got_pointers_are_named_after_their_imports_and_sized_by_the_program` pins the names and the
+8-byte pointer description.

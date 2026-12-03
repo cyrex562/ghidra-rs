@@ -250,6 +250,10 @@ impl SymbolManagerDB {
             seen.push(to_addr);
         }
         let name = match stored {
+            // `Symbol.getName()` of a DEFAULT function symbol is its function's name
+            Some(symbol) if symbol.get_symbol_type() == SymbolType::Function && symbol.get_source() == SourceType::Default => {
+                source.function_name_at(to, self).unwrap_or_else(|| symbol.get_name().to_string())
+            }
             Some(symbol) => symbol.get_name().to_string(),
             None => match self.dynamic_symbol(to)? {
                 Some(symbol) => symbol.get_name().to_string(),
