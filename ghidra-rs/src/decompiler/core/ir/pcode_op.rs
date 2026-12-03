@@ -497,6 +497,23 @@ impl PcodeOp {
     pub fn set_no_indirect_collapse(&mut self) {
         self.addl |= af::NO_INDIRECT_COLLAPSE;
     }
+    /// Has the alias information for this op been updated (`hasAliasUpdate`)?
+    pub fn has_alias_update(&self) -> bool {
+        self.addl & af::STORE_ALIASUPDATE != 0
+    }
+    /// Mark that there is new alias information for this op (`setAliasUpdate`).
+    pub fn set_alias_update(&mut self) {
+        self.addl |= af::STORE_ALIASUPDATE;
+    }
+    /// Is this an `INT_MULT` by the constant -1 (`verifyMultNegOne`)?
+    pub fn verify_mult_neg_one(&self, vbank: &VarnodeBank) -> bool {
+        if self.code() != OpCode::CpuiIntMult {
+            return false;
+        }
+        let Some(in1) = self.input(1) else { return false };
+        let in1 = &vbank[in1];
+        in1.is_constant() && in1.offset() == calc_mask(in1.size())
+    }
     /// Is the `STORE` location supposed to be unmapped (`isStoreUnmapped`)?
     pub fn is_store_unmapped(&self) -> bool {
         self.addl & af::STORE_UNMAPPED != 0

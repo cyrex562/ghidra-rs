@@ -193,6 +193,7 @@ fn flag_values_match_op_hh() {
     assert_eq!(pcode_op_flags::INDIRECT_STORE, 0x80000000);
     assert_eq!(op_addl_flags::SPECIAL_PROP, 1);
     assert_eq!(op_addl_flags::IMMED_COPY, 0x800);
+    assert_eq!(op_addl_flags::STORE_ALIASUPDATE, 0x1000);
 }
 
 #[test]

@@ -119,6 +119,8 @@ pub mod op_addl_flags {
     pub const STORE_UNMAPPED: u32 = 0x400;
     /// A copy has propagated into an input of this op (`immed_copy`).
     pub const IMMED_COPY: u32 = 0x800;
+    /// If alias information for this `STORE` has been changed (`store_aliasupdate`).
+    pub const STORE_ALIASUPDATE: u32 = 0x1000;
 }
 
 use crate::decompiler::opcodes::op_code::OpCode;

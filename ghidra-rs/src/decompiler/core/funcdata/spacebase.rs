@@ -196,7 +196,7 @@ impl Funcdata {
         let mut outvn = self.graph.ir.obank[add_op].output().ok_or_else(|| CoreError::low("PTRSUB has no output"))?;
         let newconstoff = origval.wrapping_sub(extra); // everything is already in address units
         let newconst = self.new_constant(env, sz, newconstoff)?;
-        self.graph.ir.vbank[newconst].set_ptr_check(); // No longer need to check this constant as a pointer
+        self.graph.ir.vbank[newconst].set_symbol_check(crate::decompiler::core::ir::addl_flags::SYMCHECK_COMPLETE); // No longer need to check this constant as a pointer
         if truncated {
             self.graph.ir.obank[add_op].set_ptr_flow();
         }
@@ -225,7 +225,7 @@ impl Funcdata {
                 }
             };
             let extconst = self.new_constant(env, sz, extra)?;
-            self.graph.ir.vbank[extconst].set_ptr_check();
+            self.graph.ir.vbank[extconst].set_symbol_check(crate::decompiler::core::ir::addl_flags::SYMCHECK_COMPLETE);
             self.op_set_input(env, extra_op_id, outvn, 0)?;
             self.op_set_input(env, extra_op_id, extconst, 1)?;
             outvn = self.graph.ir.obank[extra_op_id].output().ok_or_else(|| CoreError::low("INT_ADD has no output"))?;

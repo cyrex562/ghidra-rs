@@ -645,7 +645,7 @@ impl ActionLeaf for ActionConstantPtr {
             if v.offset() == 0 {
                 continue; // Never make constant 0 into spacebase
             }
-            if v.is_ptr_check() {
+            if v.get_symbol_check() == crate::decompiler::core::ir::addl_flags::SYMCHECK_COMPLETE {
                 continue; // Have we checked this variable before
             }
             if v.has_no_descend() {
@@ -669,7 +669,7 @@ impl ActionLeaf for ActionConstantPtr {
                 continue;
             }
             let found = Self::is_pointer(data, env, rspc, vn, op, slot)?;
-            data.graph.ir.vbank[vn].set_ptr_check(); // Set check flag AFTER searching for symbol
+            data.graph.ir.vbank[vn].set_symbol_check(crate::decompiler::core::ir::addl_flags::SYMCHECK_COMPLETE); // Set check flag AFTER searching for symbol
             if let Some((entry, rampoint, full_encoding)) = found {
                 let size = data.graph.ir.vbank[vn].size();
                 data.spacebase_constant(env, op, slot, entry, &rampoint, full_encoding, size)?;

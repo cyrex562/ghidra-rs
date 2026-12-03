@@ -548,7 +548,7 @@ fn constant_ptr_needs_a_symbol_at_the_address() {
     f.fd.start_type_recovery();
     assert_eq!(run(&mut f, &mut ActionConstantPtr::default()), 0);
     assert_eq!(f.ins(store)[2], c);
-    assert!(f.fd.graph.ir.vbank[c].is_ptr_check(), "the constant is not tried again");
+    assert!(f.fd.graph.ir.vbank[c].get_symbol_check() != 0, "the constant is not tried again");
 }
 
 #[test]
