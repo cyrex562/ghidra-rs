@@ -7,6 +7,8 @@
 
 use std::any::Any;
 
+use crate::program::model::lang::BasicCompilerSpec;
+
 use super::*;
 
 use crate::decompiler::core::inject::{InjectContext, InjectKind};
@@ -62,6 +64,19 @@ impl ProgramDbDecompilerProgram<'_> {
             .program
             .basic_compiler_spec()
             .ok_or_else(|| CoreError::low("the program's compiler spec is not offered by its language"))?;
+        encode_processor_spec(&spec, &self.language)
+    }
+}
+
+/// The `<processor_spec>` document of `language` with the compiler specification `spec` (the
+/// `.pspec` content `DecompInterface` sends), shared by the program database's program and the
+/// data tests' program. The empty document if the specification declares nothing the decompiler
+/// reads.
+pub(in crate::decompiler::core::arch) fn encode_processor_spec(
+    spec: &BasicCompilerSpec,
+    language: &SleighLanguage,
+) -> CoreResult<Vec<u8>> {
+    {
         let library = spec.pcode_inject_library();
         let from_pspec = |p: &Arc<dyn InjectPayloadSleigh>| p.get_source().starts_with("pspec");
         let mut encoder = PackedEncode::new(Vec::<u8>::new());
@@ -99,7 +114,7 @@ impl ProgramDbDecompilerProgram<'_> {
             encoder.close_element(ELEM_JUMPASSIST)?;
             any = true;
         }
-        let data = self.language.pspec_decompiler_data();
+        let data = language.pspec_decompiler_data();
         if let Some(ops) = data.volatile_ops() {
             encoder.open_element(ELEM_VOLATILE)?;
             encoder.write_string(ATTRIB_INPUTOP, &ops.input_op)?;

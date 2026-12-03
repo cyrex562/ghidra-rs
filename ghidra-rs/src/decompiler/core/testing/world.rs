@@ -43,6 +43,12 @@ impl<'a> ScriptWorld<'a> {
             .attach_scope(crate::decompiler::core::database::Scope::new_internal(0, ""), None)
             .map_err(|e| e.to_string())?;
         arch.fill_in_read_only_from_loader(&mut db); // the image's read-only chunks, as `Architecture::init` marks them
+        // the compiler specification's `<global>` ranges belong to the global scope
+        // (`Architecture::addToGlobalScope`), so a global with no symbol of its own is still
+        // `persist` and `mapped` (`Scope::queryProperties`)
+        for r in arch.global_ranges().iter() {
+            db.add_range(glb, r.space, r.first, r.last);
+        }
         let setup = ScriptSetup::run(program, &mut arch, &mut types, &mut db, glb, &commands[..point.commands_before])
             .map_err(|e| format!("script: {e}"))?;
         Ok(ScriptWorld { arch, types, db, glb, setup })

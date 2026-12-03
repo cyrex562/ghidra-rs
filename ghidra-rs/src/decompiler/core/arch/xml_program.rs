@@ -39,7 +39,7 @@ use crate::util::task::DummyMonitor;
 use super::inject_expand::{expand_inject, InstructionFacts};
 use super::model_spaces::ModelSpaces;
 use super::program::{DecompilerProgram, InstrPcode, InstrPcodeError};
-use super::program_db::encode_translator;
+use super::program_db::{encode_processor_spec, encode_translator};
 use super::symbol_query::{Hole, MappedSymbol, NamespaceNode, ProgramFunction, SymbolBody, SymbolQuery};
 use crate::decompiler::core::space_manager::TruncationTag;
 
@@ -346,6 +346,13 @@ impl DecompilerProgram for XmlTestProgram {
         let mut encoder = PackedEncode::new(Vec::<u8>::new());
         CompilerSpec::encode(&*self.cspec, &mut encoder)?;
         Ok(encoder.into_inner())
+    }
+
+    /// The language's processor specification (`.pspec`): the laned registers (`XMM0`'s lanes make
+    /// `ActionLaneDivide` split 16-byte copies), volatile ranges, segment ops and jump-assist
+    /// scripts that `XmlArchitecture::buildSpecFile` hands to `parseProcessorConfig`.
+    fn processor_spec(&self) -> CoreResult<Vec<u8>> {
+        encode_processor_spec(&self.cspec, &self.language)
     }
 
     fn default_data_space(&self) -> CoreResult<SpaceId> {
