@@ -391,8 +391,10 @@ fn a_global_data_symbol_of_the_program_is_found_in_a_decompile() {
     // `completed.0` (the .bss flag of `__do_global_dtors_aux`) is a symbol of the program: the
     // decompile names it through the program-backed global scope, not `DAT_`
     assert!(found.contains(&(0x401120, "completed.0".to_string(), 0x404020)), "{found:?}");
-    // the pointer slots of the GOT-like table keep the program's `PTR_FUN_` names
-    assert!(found.iter().any(|(_, n, a)| n == "PTR_FUN_00403fe0" && *a == 0x403fe0), "{found:?}");
+    // the pointer slots of the GOT-like table are named after the import they point at, as stock's
+    // are (`PTR___gmon_start___00403fe0`; the name was `PTR_FUN_00403fe0` before the pointer label
+    // read the function's name through the PLT thunk)
+    assert!(found.iter().any(|(_, n, a)| n == "PTR___gmon_start___00403fe0" && *a == 0x403fe0), "{found:?}");
 
     let path = fixtures().join("pe/funcs-O0.exe");
     let imported = import_pe(&path, &dist, AnalysisMode::Default).unwrap();
