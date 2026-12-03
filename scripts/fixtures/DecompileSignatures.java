@@ -4,7 +4,7 @@
 // gen_decompiler_golden.sh).
 //
 // Usage (script arguments):
-//   DecompileSignatures.java <decompiler.tsv> [<c-output-dir>]
+//   DecompileSignatures.java <decompiler.tsv> [<c-output-dir> [options]]
 //
 // decompiler.tsv columns: entry  name  num_params  return_type  param_storage
 //   one row per function, in entry order. entry is Address.toString() lowercased (as in the other
@@ -16,7 +16,8 @@
 //
 // With a second argument, the C text the decompiler prints for each function
 // (DecompileResults.getDecompiledFunction().getC(), the text of the decompiler window) is also written
-// to <c-output-dir>/<entry>_<name>.c, with LF line ends.
+// to <c-output-dir>/<entry>_<name>.c, with LF line ends. A third argument "options" sets the decompiler up with
+// DecompileOptions' defaults, as the decompiler window does; without it the interface sends no options at all.
 //
 // @category ghidra-rs
 
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import ghidra.app.decompiler.DecompInterface;
+import ghidra.app.decompiler.DecompileOptions;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.app.script.GhidraScript;
 import ghidra.framework.Application;
@@ -50,6 +52,11 @@ public class DecompileSignatures extends GhidraScript {
             w.println("# ghidra " + Application.getApplicationVersion() + " " + currentProgram.getName());
             w.println("# entry\tname\tnum_params\treturn_type\tparam_storage");
             DecompInterface ifc = new DecompInterface();
+            if (args.length > 2 && args[2].equals("options")) {
+                // The decompiler window's options (DecompileOptions' defaults, e.g. read-only memory propagates
+                // as constants). Without setOptions the decompiler runs on its own built-in defaults.
+                ifc.setOptions(new DecompileOptions());
+            }
             ifc.openProgram(currentProgram);
             FunctionIterator it = currentProgram.getFunctionManager().getFunctions(true);
             while (it.hasNext()) {

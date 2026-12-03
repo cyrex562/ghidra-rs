@@ -1,0 +1,28 @@
+
+ulonglong FUN_140003af0(ulonglong *param_1,ulonglong *param_2)
+
+{
+  longlong *plVar1;
+  longlong lVar2;
+  ulonglong uVar3;
+  ulonglong uVar4;
+  ulonglong uVar5;
+  ulonglong uVar6;
+  
+  uVar4 = *param_2;
+  uVar5 = param_2[1];
+  plVar1 = (longlong *)(&DAT_140037100 + (ulonglong)((uint)param_1 & 0x1f0) * 8);
+  do {
+    LOCK();
+    lVar2 = *plVar1;
+    *plVar1 = 1;
+    UNLOCK();
+  } while (lVar2 != 0);
+  uVar6 = *param_1;
+  uVar3 = *param_1;
+  *param_1 = *param_1 - uVar4;
+  param_1[1] = (param_1[1] - uVar5) - (ulonglong)(uVar3 < uVar4);
+  *plVar1 = 0;
+  return uVar6;
+}
+
