@@ -31,7 +31,7 @@
 //! | `map externalref` | `IfcMapexternalref` | external reference symbol |
 //! | `load function` | `IfcFuncload` | selects a function symbol |
 //! | `option` | `IfcOption`, `OptionDatabase` | [`OptionDatabase`], plus `inline`, `noreturn` |
-//! | `override flow`, `override prototype`, `force goto` | `IfcFlowOverride`, `IfcProtooverride`, `IfcForcegoto` | the function's [`Override`] |
+//! | `override flow`, `override destination`, `override prototype`, `force goto` | `IfcFlowOverride`, `IfcDestinationOverride`, `IfcProtooverride`, `IfcForcegoto` | the function's [`Override`] |
 //! | `volatile`, `readonly` | `IfcVolatile`, `IfcReadonly` | memory properties of the symbol table |
 //! | `pointer setting` | `IfcPointerSetting` | relative or space pointer data-type |
 //! | `force datatype` | `IfcForceDatatypeFormat` | display format of a data-type |
@@ -48,7 +48,6 @@ use thiserror::Error;
 
 use crate::decompiler::core::address::{Address, Range, SeqNum};
 use crate::decompiler::core::arch::{Architecture, OptionDatabase, XmlTestProgram};
-use crate::decompiler::core::database::overrides::FlowOverride;
 use crate::decompiler::core::database::symbol::{category, dispflags};
 use crate::decompiler::core::database::{Database, FuncId, ScopeId, SymbolId};
 use crate::decompiler::core::error::CoreError;
@@ -145,7 +144,8 @@ enum ProtoCommand {
 /// A command that adds to the overrides of a function (`Funcdata::getOverride`).
 #[derive(Clone, Debug)]
 enum OverrideCommand {
-    Flow(Address, FlowOverride),
+    Flow(Address, String),
+    Destination(Address, String, Address),
     ForceGoto(Address, Address),
     Proto(Address, PrototypePieces),
 }
@@ -370,6 +370,7 @@ const COMMANDS: &[&[&str]] = &[
     &["load", "function"],
     &["option"],
     &["override", "flow"],
+    &["override", "destination"],
     &["override", "jumptable"],
     &["override", "prototype"],
     &["force", "goto"],
@@ -724,11 +725,18 @@ impl ScriptSetup {
                 if token.is_empty() {
                     return parse_err("Missing override type");
                 }
-                let kind = FlowOverride::from_name(token);
-                if kind == FlowOverride::None {
-                    return parse_err("Bad override type");
-                }
+                let kind = token.to_string();
                 self.functions[cur_fn].overrides.push(OverrideCommand::Flow(addr, kind));
+            }
+            ["override", "destination"] => {
+                let cur_fn = self.current_function()?;
+                let (addr, _) = parse_machaddr(&mut cur, arch, false)?;
+                let token = cur.word().to_string();
+                if token.is_empty() {
+                    return parse_err("Missing override type");
+                }
+                let (dest, _) = parse_machaddr(&mut cur, arch, false)?;
+                self.functions[cur_fn].overrides.push(OverrideCommand::Destination(addr, token, dest));
             }
             ["override", "prototype"] => {
                 let cur_fn = self.current_function()?;
@@ -939,7 +947,10 @@ impl ScriptSetup {
         }
         for command in &rec.overrides {
             match command {
-                OverrideCommand::Flow(addr, kind) => fd.override_mut().insert_flow_override(*addr, *kind),
+                OverrideCommand::Flow(addr, kind) => fd.override_mut().insert_flow_override(*addr, kind)?,
+                OverrideCommand::Destination(addr, kind, dest) => {
+                    fd.override_mut().insert_destination_override(*addr, *dest, kind)?
+                }
                 OverrideCommand::ForceGoto(target, dest) => fd.override_mut().insert_force_goto(*target, *dest),
                 OverrideCommand::Proto(callpoint, pieces) => {
                     // a prototype whose storage is internal, not backed by a real scope
@@ -978,6 +989,7 @@ impl ScriptSetup {
                 if env.db.symbol(sym).category() == category::FUNCTION_PARAMETER {
                     fd.func_proto_mut().set_input_lock(true, env);
                 }
+                fd.remap_conflict_symbol(env, sym)?;
                 let scope = env.db.symbol(sym).scope();
                 env.db.rename_symbol(scope, sym, &new)?;
                 env.db.set_attribute(sym, vf::NAMELOCK | vf::TYPELOCK, env.types);
@@ -992,6 +1004,7 @@ impl ScriptSetup {
                 if env.db.symbol(sym).category() == category::FUNCTION_PARAMETER {
                     fd.func_proto_mut().set_input_lock(true, env);
                 }
+                fd.remap_conflict_symbol(env, sym)?;
                 let scope = env.db.symbol(sym).scope();
                 env.db.retype_symbol(scope, sym, ct, env.arch.spaces(), env.types)?;
                 env.db.set_attribute(sym, vf::TYPELOCK, env.types);

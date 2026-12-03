@@ -509,7 +509,7 @@ impl Funcdata {
         self.op_set_input(env, op, vn, 0)?;
         self.op_set_opcode(op, OpCode::CpuiCall);
         let at = self.graph.ir.obank[op].addr();
-        self.localoverride.insert_indirect_override(at, callee.address);
+        self.localoverride.insert_deindirect(at, callee.address);
 
         // Try our best to merge existing prototype with the one we have just been handed
         if !newproto.is_no_return() && !newproto.is_inline() {

@@ -25,6 +25,64 @@ fn alive(d: &Funcdata, vn: VarnodeId) -> bool {
 /// `Architecture::readonly_propagate` (`readonlypropagate`, the `readonly` option) is set.
 pub struct ActionVarnodeProps;
 
+impl ActionVarnodeProps {
+    /// Try to eliminate a constant extended to be larger than the constant encoding (`handleExtendedZero`).
+    ///
+    /// If the big varnode `vn` is defined as `zext(#0)` (by `zext_op`), simplify the operations that read
+    /// it. Returns the number of changes made.
+    fn handle_extended_zero(
+        data: &mut Funcdata,
+        env: &mut FuncEnvMut<'_, '_>,
+        vn: VarnodeId,
+        zext_op: OpId,
+    ) -> CoreResult<i32> {
+        if data.graph.ir.obank[zext_op].code() != OpCode::CpuiIntZext {
+            return Ok(0);
+        }
+        let zin = inp(data, zext_op, 0)?;
+        if !data.graph.ir.vbank[zin].constant_match(0) {
+            return Ok(0);
+        }
+        let mut count = 0;
+        let readers: Vec<OpId> = data.graph.ir.vbank[vn].descend().to_vec();
+        for subop in readers {
+            let Some(slot) = data.graph.ir.obank[subop].get_slot(vn) else { continue };
+            match data.graph.ir.obank[subop].code() {
+                OpCode::CpuiIntAdd | OpCode::CpuiIntOr | OpCode::CpuiIntXor => {
+                    data.op_remove_input(&env.view(), subop, slot); // Convert to COPY of other slot
+                    data.op_set_opcode(subop, OpCode::CpuiCopy);
+                    count += 1;
+                }
+                OpCode::CpuiInt2comp => {
+                    data.op_set_opcode(subop, OpCode::CpuiCopy);
+                    count += 1;
+                }
+                OpCode::CpuiIntLeft
+                | OpCode::CpuiIntRight
+                | OpCode::CpuiIntSright
+                | OpCode::CpuiIntDiv
+                | OpCode::CpuiIntSdiv
+                | OpCode::CpuiIntRem
+                | OpCode::CpuiIntSrem => {
+                    if inp(data, subop, 0)? != vn {
+                        continue; // Check if zero is first input
+                    }
+                    data.op_remove_input(&env.view(), subop, 1); // Convert to COPY of zero
+                    data.op_set_opcode(subop, OpCode::CpuiCopy);
+                    count += 1;
+                }
+                OpCode::CpuiIntMult | OpCode::CpuiIntAnd => {
+                    data.op_remove_input(&env.view(), subop, 1 - slot); // Convert to COPY of zero
+                    data.op_set_opcode(subop, OpCode::CpuiCopy);
+                    count += 1;
+                }
+                _ => {}
+            }
+        }
+        Ok(count)
+    }
+}
+
 impl ActionLeaf for ActionVarnodeProps {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
         let cachereadonly = env.arch.readonly_propagate();
@@ -73,12 +131,17 @@ impl ActionLeaf for ActionVarnodeProps {
                 } else if v.is_volatile() && data.replace_volatile(env, vn)? {
                     count += 1; // Try to replace vn with pcode op
                 }
-            } else if (v.nz_mask() & v.consume()) == 0 && vn_size <= 8 {
+            } else if (v.nz_mask() & v.consume()) == 0 {
                 if v.is_constant() {
                     continue; // Don't replace a constant
                 }
                 if v.is_written() {
                     let d = v.def().ok_or_else(|| CoreError::low("written varnode without a def"))?;
+                    if vn_size > 8 {
+                        // The constant would be larger than the constant encoding can hold
+                        count += Self::handle_extended_zero(data, env, vn, d)?;
+                        continue;
+                    }
                     if data.graph.ir.obank[d].code() == OpCode::CpuiCopy {
                         let c = inp(data, d, 0)?;
                         let cv = &data.graph.ir.vbank[c];

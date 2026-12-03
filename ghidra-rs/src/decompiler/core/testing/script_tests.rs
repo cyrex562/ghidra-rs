@@ -300,13 +300,23 @@ fn flow_overrides_and_no_code_functions_are_recorded() {
     let program = program(&service);
     let mut w = world(
         &program,
-        &["map fun r0x400 extra", "override flow r0x404 callreturn", "map fun r0x500 hollow nocode", "lo fu extra"],
+        &[
+            "map fun r0x400 extra",
+            "override flow r0x404 callreturn",
+            "override destination r0x408 callother_branch r0x500",
+            "map fun r0x500 hollow nocode",
+            "lo fu extra",
+        ],
     )
     .unwrap();
     let fd = w.create_function().unwrap();
     assert_eq!(fd.name(), "extra");
     let ram = w.arch.spaces().space_by_name("ram").unwrap();
-    assert_eq!(fd.override_().flow_override(&Address::new(ram, 0x404)).to_str(), "callreturn");
+    assert_eq!(fd.override_().pcode_override(&Address::new(ram, 0x404)).map(|o| o.name()), Some("callreturn"));
+    assert_eq!(
+        fd.override_().pcode_override(&Address::new(ram, 0x408)),
+        Some(crate::decompiler::core::database::PcodeOverride::CallotherBranch(Address::new(ram, 0x500)))
+    );
     assert_eq!(w.setup.current_entry(), Some(Address::new(ram, 0x400)));
     let w = world(&program, &["map fun r0x500 hollow nocode"]).unwrap();
     assert_eq!(w.setup.current_entry(), None);

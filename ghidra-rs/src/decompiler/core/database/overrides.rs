@@ -23,48 +23,159 @@ use crate::decompiler::core::space_manager::{AddrSpaceManager, RegisterLookup};
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::encoder::Encoder;
 use crate::program::model::pcode::ids::{
-    ATTRIB_DELAY, ATTRIB_SPACE, ATTRIB_TYPE, ELEM_DEADCODEDELAY, ELEM_FLOW, ELEM_FORCEGOTO,
-    ELEM_INDIRECTOVERRIDE, ELEM_MULTISTAGEJUMP, ELEM_OVERRIDE, ELEM_PROTOOVERRIDE,
+    ATTRIB_DELAY, ATTRIB_SPACE, ATTRIB_TYPE, ELEM_CALLDEST, ELEM_DEADCODEDELAY, ELEM_FLOW, ELEM_FORCEGOTO,
+    ELEM_MULTISTAGEJUMP, ELEM_OVERRIDE, ELEM_PROTOOVERRIDE,
 };
 
-/// How a branch instruction is reinterpreted (`Override::NONE`..`RETURN`).
+/// An override of the raw p-code of one instruction (`Override::Record`): either the way a branch
+/// instruction is reinterpreted (`Branch`, `Call`, `CallReturn`, `Return`) or a new destination for
+/// a call (`CallotherCall`, `CallotherBranch`, `CallCall`).
+///
+/// The C++ class hierarchy is a closed set the container allocates by name, so it is an enum. The
+/// override acts on the raw p-code of the instruction before it is incorporated in the syntax tree
+/// (`Funcdata::perform_pcode_override`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum FlowOverride {
-    /// No override.
-    None = 0,
-    /// Replace the primary `CALL` or `RETURN` with a suitable `BRANCH`.
-    Branch = 1,
-    /// Replace the primary `BRANCH` or `RETURN` with a suitable `CALL`.
-    Call = 2,
-    /// Replace the primary `BRANCH` or `RETURN` with a suitable `CALL`/`RETURN`.
-    CallReturn = 3,
-    /// Replace the primary `BRANCH` or `CALL` with a suitable `RETURN`.
-    Return = 4,
+pub enum PcodeOverride {
+    /// Replace the primary `CALL`, `CALLIND` or `RETURN` with a suitable `BRANCH` (`Override::Branch`).
+    Branch,
+    /// Replace the primary `BRANCH` or `RETURN` with a suitable `CALL` (`Override::Call`).
+    Call,
+    /// Replace the primary `BRANCH` or `RETURN` with a suitable `CALL` followed by a `RETURN`
+    /// (`Override::CallReturn`).
+    CallReturn,
+    /// Replace the primary `BRANCHIND` or `CALLIND` with a `RETURN` (`Override::Return`).
+    Return,
+    /// Convert a `CALLOTHER` to a direct `CALL` to the address (`Override::CallotherCall`).
+    CallotherCall(Address),
+    /// Convert a `CALLOTHER` to a `BRANCH` to the address (`Override::CallotherBranch`).
+    CallotherBranch(Address),
+    /// Convert a `CALL` or `CALLIND` into a `CALL` with a new destination (`Override::CallCall`).
+    CallCall(Address),
 }
 
-impl FlowOverride {
-    /// The name of an override type (`typeToString`): `branch`, `call`, `callreturn`, `return`, or
-    /// `none`.
-    pub fn to_str(self) -> &'static str {
-        match self {
-            FlowOverride::Branch => "branch",
-            FlowOverride::Call => "call",
-            FlowOverride::CallReturn => "callreturn",
-            FlowOverride::Return => "return",
-            FlowOverride::None => "none",
+impl PcodeOverride {
+    /// The name of the `branch` override record (`Override::Branch::NAME`).
+    pub const BRANCH_NAME: &'static str = "branch";
+    /// The name of the `call` override record (`Override::Call::NAME`).
+    pub const CALL_NAME: &'static str = "call";
+    /// The name of the `callreturn` override record (`Override::CallReturn::NAME`).
+    pub const CALLRETURN_NAME: &'static str = "callreturn";
+    /// The name of the `return` override record (`Override::Return::NAME`).
+    pub const RETURN_NAME: &'static str = "return";
+    /// The name of the CALLOTHER -> CALL override record (`Override::CallotherCall::NAME`).
+    pub const CALLOTHER_CALL_NAME: &'static str = "callother_call";
+    /// The name of the CALLOTHER -> BRANCH override record (`Override::CallotherBranch::NAME`).
+    pub const CALLOTHER_BRANCH_NAME: &'static str = "callother_branch";
+    /// The name of the CALL -> CALL override record (`Override::CallCall::NAME`).
+    pub const CALLCALL_NAME: &'static str = "call_call";
+
+    /// The flow override record named `name`, which takes no further parameters
+    /// (`Record::allocateFlow`).
+    ///
+    /// # Errors
+    /// `Unknown flow override name`.
+    pub fn allocate_flow(name: &str) -> CoreResult<PcodeOverride> {
+        match name {
+            Self::BRANCH_NAME => Ok(PcodeOverride::Branch),
+            Self::CALL_NAME => Ok(PcodeOverride::Call),
+            Self::CALLRETURN_NAME => Ok(PcodeOverride::CallReturn),
+            Self::RETURN_NAME => Ok(PcodeOverride::Return),
+            _ => Err(CoreError::low(format!("Unknown flow override name: {name}"))),
         }
     }
 
-    /// The override type named by a string (`stringToType`); an unknown name is `None`.
-    pub fn from_name(nm: &str) -> FlowOverride {
-        match nm {
-            "branch" => FlowOverride::Branch,
-            "call" => FlowOverride::Call,
-            "callreturn" => FlowOverride::CallReturn,
-            "return" => FlowOverride::Return,
-            _ => FlowOverride::None,
+    /// The call destination override record named `name` with the new destination `dest`
+    /// (`Record::allocateCallDest`).
+    ///
+    /// # Errors
+    /// `Unknown call destination override name`.
+    pub fn allocate_call_dest(name: &str, dest: Address) -> CoreResult<PcodeOverride> {
+        match name {
+            Self::CALLOTHER_CALL_NAME => Ok(PcodeOverride::CallotherCall(dest)),
+            Self::CALLOTHER_BRANCH_NAME => Ok(PcodeOverride::CallotherBranch(dest)),
+            Self::CALLCALL_NAME => Ok(PcodeOverride::CallCall(dest)),
+            _ => Err(CoreError::low(format!("Unknown call destination override name: {name}"))),
         }
+    }
+
+    /// The name of this kind of record (its `NAME`).
+    pub fn name(&self) -> &'static str {
+        match self {
+            PcodeOverride::Branch => Self::BRANCH_NAME,
+            PcodeOverride::Call => Self::CALL_NAME,
+            PcodeOverride::CallReturn => Self::CALLRETURN_NAME,
+            PcodeOverride::Return => Self::RETURN_NAME,
+            PcodeOverride::CallotherCall(_) => Self::CALLOTHER_CALL_NAME,
+            PcodeOverride::CallotherBranch(_) => Self::CALLOTHER_BRANCH_NAME,
+            PcodeOverride::CallCall(_) => Self::CALLCALL_NAME,
+        }
+    }
+
+    /// The new destination of a call destination override, `None` for a flow override.
+    pub fn destination(&self) -> Option<&Address> {
+        match self {
+            PcodeOverride::CallotherCall(a) | PcodeOverride::CallotherBranch(a) | PcodeOverride::CallCall(a) => Some(a),
+            _ => None,
+        }
+    }
+
+    /// Encode this record for the instruction at `addr`: a `<flow>` element for a flow override, a
+    /// `<calldest>` element for a destination override (`Record::encode`).
+    ///
+    /// # Errors
+    /// Encoding fails.
+    pub fn encode(&self, encoder: &mut dyn Encoder, addr: &Address, spaces: &AddrSpaceManager) -> CoreResult<()> {
+        match self.destination() {
+            None => {
+                encoder.open_element(ELEM_FLOW)?;
+                encoder.write_string(ATTRIB_TYPE, self.name())?;
+                addr.encode(encoder, spaces)?;
+                encoder.close_element(ELEM_FLOW)?;
+            }
+            Some(dest) => {
+                encoder.open_element(ELEM_CALLDEST)?;
+                encoder.write_string(ATTRIB_TYPE, self.name())?;
+                addr.encode(encoder, spaces)?;
+                dest.encode(encoder, spaces)?;
+                encoder.close_element(ELEM_CALLDEST)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Describe this override as a console message for the instruction at `addr`
+    /// (`Record::printRaw`).
+    ///
+    /// # Errors
+    /// The writer fails.
+    pub fn print_raw(&self, s: &mut dyn fmt::Write, addr: &Address, spaces: &AddrSpaceManager) -> fmt::Result {
+        match self {
+            PcodeOverride::Branch => s.write_str("override CALL, CALLIND, or RETURN at ")?,
+            PcodeOverride::Call | PcodeOverride::CallReturn => s.write_str("override BRANCH, BRANCHIND, or RETURN at ")?,
+            PcodeOverride::Return => s.write_str("override BRANCHIND or CALLIND at ")?,
+            PcodeOverride::CallotherCall(_) | PcodeOverride::CallotherBranch(_) => s.write_str("override CALLOTHER at ")?,
+            PcodeOverride::CallCall(_) => s.write_str("override CALL at ")?,
+        }
+        addr.print_raw(spaces, s)?;
+        match self {
+            PcodeOverride::Branch => s.write_str(" to a BRANCH")?,
+            PcodeOverride::Call => s.write_str(" to a CALL")?,
+            PcodeOverride::CallReturn => s.write_str(" to a CALL followed by a RETURN")?,
+            PcodeOverride::Return => s.write_str(" to a RETURN")?,
+            PcodeOverride::CallotherCall(dest) => {
+                s.write_str(" to CALL directly to ")?;
+                dest.print_raw(spaces, s)?;
+            }
+            PcodeOverride::CallotherBranch(dest) => {
+                s.write_str(" to BRANCH directly to ")?;
+                dest.print_raw(spaces, s)?;
+            }
+            PcodeOverride::CallCall(dest) => {
+                s.write_str(" to call to a new address ")?;
+                dest.print_raw(spaces, s)?;
+            }
+        }
+        s.write_char('\n')
     }
 }
 
@@ -78,12 +189,12 @@ pub struct Override {
     forcegoto: BTreeMap<Address, Address>,
     /// Delay count indexed by address space, -1 for no override.
     deadcodedelay: Vec<i32>,
-    /// Override the indirect call at a call point into a direct call to an address.
-    indirectover: BTreeMap<Address, Address>,
+    /// Convert a `CALLIND` at a call point into a `CALL` with the recovered direct address.
+    deindirect: BTreeMap<Address, Address>,
     /// Addresses of indirect jumps that need multistage recovery.
     multistagejump: Vec<Address>,
-    /// Override the `CALL` <-> `BRANCH` interpretation.
-    flowoverride: BTreeMap<Address, FlowOverride>,
+    /// Raw p-code overrides for instructions.
+    pcodeover: BTreeMap<Address, PcodeOverride>,
 }
 
 impl Override {
@@ -102,9 +213,9 @@ impl Override {
         self.protoover.is_empty()
             && self.forcegoto.is_empty()
             && self.deadcodedelay.is_empty()
-            && self.indirectover.is_empty()
+            && self.deindirect.is_empty()
             && self.multistagejump.is_empty()
-            && self.flowoverride.is_empty()
+            && self.pcodeover.is_empty()
     }
 
     /// Force the branch at `targetpc` to be an unstructured `goto` to `destpc`
@@ -145,10 +256,9 @@ impl Override {
         val != spaces.space(spc).deadcode_delay()
     }
 
-    /// Make the indirect call at `callpoint` a direct call to `directcall`
-    /// (`insertIndirectOverride`).
-    pub fn insert_indirect_override(&mut self, callpoint: Address, directcall: Address) {
-        self.indirectover.insert(callpoint, directcall);
+    /// Make the indirect call at `call_point` a direct call to `direct_addr` (`insertDeindirect`).
+    pub fn insert_deindirect(&mut self, call_point: Address, direct_addr: Address) {
+        self.deindirect.insert(call_point, direct_addr);
     }
 
     /// Flag an indirect jump for multistage analysis (`insertMultistageJump`).
@@ -157,14 +267,32 @@ impl Override {
     }
 
     /// Give a `BRANCH`, `CALL` or `RETURN` a different flow type (`insertFlowOverride`).
-    pub fn insert_flow_override(&mut self, addr: Address, tp: FlowOverride) {
-        self.flowoverride.insert(addr, tp);
+    /// `type_name` is `branch`, `call`, `callreturn` or `return`.
+    ///
+    /// # Errors
+    /// `Unknown flow override name`.
+    pub fn insert_flow_override(&mut self, addr: Address, type_name: &str) -> CoreResult<()> {
+        let rec = PcodeOverride::allocate_flow(type_name)?;
+        self.pcodeover.insert(addr, rec);
+        Ok(())
+    }
+
+    /// Change a `CALL`, `CALLIND` or `CALLOTHER` instruction into a `CALL` (or, for `CALLOTHER`, a
+    /// `BRANCH`) with the destination `dest` (`insertDestinationOverride`). `type_name` is
+    /// `callother_call`, `callother_branch` or `call_call`.
+    ///
+    /// # Errors
+    /// `Unknown call destination override name`.
+    pub fn insert_destination_override(&mut self, addr: Address, dest: Address, type_name: &str) -> CoreResult<()> {
+        let rec = PcodeOverride::allocate_call_dest(type_name, dest)?;
+        self.pcodeover.insert(addr, rec);
+        Ok(())
     }
 
     /// The direct call target overriding the indirect call at a call point
     /// (the lookup of `applyIndirect`; the caller sets the target in its call specification).
-    pub fn indirect_override(&self, callpoint: &Address) -> Option<Address> {
-        self.indirectover.get(callpoint).copied()
+    pub fn deindirect(&self, call_point: &Address) -> Option<Address> {
+        self.deindirect.get(call_point).copied()
     }
 
     /// Is the indirect jump at `addr` marked for multistage recovery (`queryMultistageJumptable`)?
@@ -188,14 +316,14 @@ impl Override {
             .map(|(i, &d)| (SpaceId(i as _), d))
     }
 
-    /// Are there any flow overrides (`hasFlowOverride`)?
-    pub fn has_flow_override(&self) -> bool {
-        !self.flowoverride.is_empty()
+    /// Are there any p-code overrides (`hasPCodeOverride`)?
+    pub fn has_pcode_override(&self) -> bool {
+        !self.pcodeover.is_empty()
     }
 
-    /// The flow override at a branch instruction (`getFlowOverride`); `None` if there is no command.
-    pub fn flow_override(&self, addr: &Address) -> FlowOverride {
-        self.flowoverride.get(addr).copied().unwrap_or(FlowOverride::None)
+    /// The p-code override at an instruction (`getPCodeOverride`); `None` if there is no command.
+    pub fn pcode_override(&self, addr: &Address) -> Option<PcodeOverride> {
+        self.pcodeover.get(addr).copied()
     }
 
     /// Describe each override, one per line, for debugging (`printRaw`, without prototype overrides).
@@ -213,12 +341,15 @@ impl Override {
             }
             writeln!(s, "dead code delay on {} set to {}", spaces.space(SpaceId(i as _)).name(), d)?;
         }
-        for (a, b) in &self.indirectover {
+        for (a, b) in &self.deindirect {
             s.write_str("override indirect at ")?;
             a.print_raw(spaces, s)?;
             s.write_str(" to call directly to ")?;
             b.print_raw(spaces, s)?;
             s.write_char('\n')?;
+        }
+        for (a, rec) in &self.pcodeover {
+            rec.print_raw(s, a, spaces)?;
         }
         Ok(())
     }
@@ -286,13 +417,6 @@ impl Override {
             encoder.close_element(ELEM_DEADCODEDELAY)?;
         }
 
-        for (a, b) in &self.indirectover {
-            encoder.open_element(ELEM_INDIRECTOVERRIDE)?;
-            a.encode(encoder, spaces)?;
-            b.encode(encoder, spaces)?;
-            encoder.close_element(ELEM_INDIRECTOVERRIDE)?;
-        }
-
         if let Some(pe) = proto_encoder {
             for (a, p) in &self.protoover {
                 encoder.open_element(ELEM_PROTOOVERRIDE)?;
@@ -308,11 +432,8 @@ impl Override {
             encoder.close_element(ELEM_MULTISTAGEJUMP)?;
         }
 
-        for (a, t) in &self.flowoverride {
-            encoder.open_element(ELEM_FLOW)?;
-            encoder.write_string(ATTRIB_TYPE, t.to_str())?;
-            a.encode(encoder, spaces)?;
-            encoder.close_element(ELEM_FLOW)?;
+        for (a, rec) in &self.pcodeover {
+            rec.encode(encoder, a, spaces)?;
         }
         encoder.close_element(ELEM_OVERRIDE)?;
         Ok(())
@@ -321,7 +442,7 @@ impl Override {
     /// Decode an `<override>` element of commands (`decode`).
     ///
     /// # Errors
-    /// A malformed element, a bad `deadcodedelay` or `flow` tag, or a `<protooverride>` (use
+    /// A malformed element, a bad `deadcodedelay`, `flow` or `calldest` tag, or a `<protooverride>` (use
     /// [`decode_with_protos`](Self::decode_with_protos) for those).
     pub fn decode(
         &mut self,
@@ -357,12 +478,7 @@ impl Override {
             if sub_id == 0 {
                 break;
             }
-            if sub_id == ELEM_INDIRECTOVERRIDE.id {
-                let (spaces, regs) = env.spaces_and_regs();
-                let callpoint = Address::decode(decoder, spaces, regs)?;
-                let directcall = Address::decode(decoder, spaces, regs)?;
-                self.insert_indirect_override(callpoint, directcall);
-            } else if sub_id == ELEM_PROTOOVERRIDE.id {
+            if sub_id == ELEM_PROTOOVERRIDE.id {
                 let (spaces, regs) = env.spaces_and_regs();
                 let callpoint = Address::decode(decoder, spaces, regs)?;
                 let fp = env.decode_proto(decoder)?;
@@ -386,12 +502,21 @@ impl Override {
                 self.insert_multistage_jump(callpoint);
             } else if sub_id == ELEM_FLOW.id {
                 let (spaces, regs) = env.spaces_and_regs();
-                let tp = FlowOverride::from_name(&decoder.read_string_with_id(ATTRIB_TYPE)?);
+                let type_name = decoder.read_string_with_id(ATTRIB_TYPE)?;
                 let addr = Address::decode(decoder, spaces, regs)?;
-                if tp == FlowOverride::None || addr.is_invalid() {
-                    return Err(CoreError::low("Bad flowoverride tag"));
+                if addr.is_invalid() {
+                    return Err(CoreError::low("Bad flow override address"));
                 }
-                self.insert_flow_override(addr, tp);
+                self.pcodeover.insert(addr, PcodeOverride::allocate_flow(&type_name)?);
+            } else if sub_id == ELEM_CALLDEST.id {
+                let (spaces, regs) = env.spaces_and_regs();
+                let type_name = decoder.read_string_with_id(ATTRIB_TYPE)?;
+                let addr = Address::decode(decoder, spaces, regs)?;
+                let dest = Address::decode(decoder, spaces, regs)?;
+                if addr.is_invalid() || dest.is_invalid() {
+                    return Err(CoreError::low("Bad destination override address"));
+                }
+                self.pcodeover.insert(addr, PcodeOverride::allocate_call_dest(&type_name, dest)?);
             }
             decoder.close_element(sub_id)?;
         }

@@ -7,7 +7,7 @@
 //! `list<PcodeOp *>::iterator` is addressed by the op it goes *before* (`Option<OpId>`).
 
 use crate::decompiler::core::address::{calc_mask, Address};
-use crate::decompiler::core::database::FlowOverride;
+use crate::decompiler::core::database::PcodeOverride;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::{
     pcode_op_flags as of, varnode_flags as vf, BlockId, OpId, VarnodeId,
@@ -419,73 +419,82 @@ impl Funcdata {
 
     // ---- flow overrides ---------------------------------------------------------------------------
 
-    /// Find the primary branch operation of an instruction among `ops` (`findPrimaryBranch`).
-    /// The caller says whether to expect a branch, a call or a return.
+    /// Find the primary branch operation of the instruction at `addr` (`findPrimaryBranch`). The
+    /// caller says whether to expect a branch, a call, a `CALLOTHER` or a return.
     pub fn find_primary_branch(
         &self,
-        ops: impl IntoIterator<Item = OpId>,
-        findbranch: bool,
-        findcall: bool,
-        findreturn: bool,
+        addr: Address,
+        find_branch: bool,
+        find_call: bool,
+        find_callother: bool,
+        find_return: bool,
     ) -> Option<OpId> {
-        for op in ops {
+        for op in self.ops_at(addr) {
             let o = &self.graph.ir.obank[op];
-            match o.code() {
-                OpCode::CpuiBranch | OpCode::CpuiCbranch => {
-                    if findbranch {
-                        let internal = o.input(0).is_some_and(|vn| self.graph.ir.vbank[vn].is_constant());
-                        if !internal {
-                            return Some(op); // Make sure this is not an internal branch
-                        }
-                    }
+            if !(o.is_call_or_branch() || o.is_flow_break()) {
+                continue;
+            }
+            let opc = o.code();
+            if find_branch && matches!(opc, OpCode::CpuiBranch | OpCode::CpuiCbranch) {
+                let internal = o.input(0).is_some_and(|vn| self.graph.ir.vbank[vn].is_constant());
+                if !internal {
+                    return Some(op); // Make sure this is not an internal branch
                 }
-                OpCode::CpuiBranchind => {
-                    if findbranch {
-                        return Some(op);
-                    }
-                }
-                OpCode::CpuiCall | OpCode::CpuiCallind => {
-                    if findcall {
-                        return Some(op);
-                    }
-                }
-                OpCode::CpuiReturn => {
-                    if findreturn {
-                        return Some(op);
-                    }
-                }
-                _ => {}
+            }
+            if find_branch && opc == OpCode::CpuiBranchind {
+                return Some(op);
+            }
+            if find_call && matches!(opc, OpCode::CpuiCall | OpCode::CpuiCallind) {
+                return Some(op);
+            }
+            if find_return && opc == OpCode::CpuiReturn {
+                return Some(op);
+            }
+            if find_callother && opc == OpCode::CpuiCallother {
+                return Some(op);
             }
         }
         None
     }
 
-    /// Override the control-flow p-code of the instruction at `addr` (`overrideFlow`): the
-    /// (still dead) primary branch op is rewritten according to the override type.
+    /// Override the raw p-code of the instruction at `addr` (`Override::Record::performOverride`):
+    /// the (still dead) primary branch op is rewritten according to the override.
     ///
     /// # Errors
     /// No suitable dead op was found, or the override is not supported for that op.
-    pub fn override_flow(&mut self, env: &mut FuncEnvMut<'_, '_>, addr: Address, ty: FlowOverride) -> CoreResult<()> {
-        let ops: Vec<OpId> = self.ops_at(addr).collect();
-        let found = match ty {
-            FlowOverride::Branch => self.find_primary_branch(ops, false, true, true),
-            FlowOverride::Call => self.find_primary_branch(ops, true, false, true),
-            FlowOverride::CallReturn => self.find_primary_branch(ops, true, true, true),
-            FlowOverride::Return => self.find_primary_branch(ops, true, true, false),
-            FlowOverride::None => None,
+    pub fn perform_pcode_override(
+        &mut self,
+        env: &mut FuncEnvMut<'_, '_>,
+        addr: Address,
+        ov: &PcodeOverride,
+    ) -> CoreResult<()> {
+        let (what, found) = match ov {
+            PcodeOverride::Branch => ("BRANCH override", self.find_primary_branch(addr, false, true, false, true)),
+            PcodeOverride::Call => ("CALL override", self.find_primary_branch(addr, true, false, false, true)),
+            PcodeOverride::CallReturn => ("CALL_RETURN override", self.find_primary_branch(addr, true, true, false, true)),
+            PcodeOverride::Return => ("RETURN override", self.find_primary_branch(addr, true, true, false, false)),
+            PcodeOverride::CallotherCall(_) => {
+                ("CALLOTHER->CALL override", self.find_primary_branch(addr, false, false, true, false))
+            }
+            PcodeOverride::CallotherBranch(_) => {
+                ("CALLOTHER->BRANCH override", self.find_primary_branch(addr, false, false, true, false))
+            }
+            PcodeOverride::CallCall(_) => {
+                ("CALL destination override", self.find_primary_branch(addr, false, true, false, false))
+            }
         };
         let op = match found {
             Some(op) if self.graph.ir.obank[op].is_dead() => op,
-            _ => return Err(CoreError::low("Could not apply flowoverride")),
+            _ => return Err(CoreError::low(format!("Could not apply {what}"))),
         };
         let opc = self.graph.ir.obank[op].code();
-        match ty {
-            FlowOverride::Branch => match opc {
+        match ov {
+            PcodeOverride::Branch => match opc {
                 OpCode::CpuiCall => self.op_set_opcode(op, OpCode::CpuiBranch),
                 OpCode::CpuiCallind | OpCode::CpuiReturn => self.op_set_opcode(op, OpCode::CpuiBranchind),
                 _ => {}
             },
-            FlowOverride::Call | FlowOverride::CallReturn => {
+            PcodeOverride::Call | PcodeOverride::CallReturn => {
                 match opc {
                     OpCode::CpuiBranch => self.op_set_opcode(op, OpCode::CpuiCall),
                     OpCode::CpuiBranchind | OpCode::CpuiReturn => self.op_set_opcode(op, OpCode::CpuiCallind),
@@ -494,7 +503,7 @@ impl Funcdata {
                     }
                     _ => {}
                 }
-                if ty == FlowOverride::CallReturn {
+                if *ov == PcodeOverride::CallReturn {
                     // Insert a new return op after call
                     let new_return = self.new_op(1, addr);
                     self.op_set_opcode(new_return, OpCode::CpuiReturn);
@@ -503,14 +512,23 @@ impl Funcdata {
                     self.op_dead_insert_after(new_return, op)?;
                 }
             }
-            FlowOverride::Return => match opc {
+            PcodeOverride::Return => match opc {
                 OpCode::CpuiBranch | OpCode::CpuiCbranch | OpCode::CpuiCall => {
                     return Err(CoreError::low("Do not currently support complex overrides"));
                 }
                 OpCode::CpuiBranchind | OpCode::CpuiCallind => self.op_set_opcode(op, OpCode::CpuiReturn),
                 _ => {}
             },
-            FlowOverride::None => {}
+            PcodeOverride::CallotherCall(dest) | PcodeOverride::CallCall(dest) => {
+                self.op_set_opcode(op, OpCode::CpuiCall);
+                let code_ref = self.new_code_ref(env, dest)?;
+                self.op_set_input(env, op, code_ref, 0)?;
+            }
+            PcodeOverride::CallotherBranch(dest) => {
+                self.op_set_opcode(op, OpCode::CpuiBranch);
+                let code_ref = self.new_code_ref(env, dest)?;
+                self.op_set_input(env, op, code_ref, 0)?;
+            }
         }
         Ok(())
     }

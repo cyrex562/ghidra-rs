@@ -736,6 +736,10 @@ pub const ELEM_FORCEGOTO: ElementId = ElementId::new("forcegoto", 419);
 // Real Ghidra id is 221 (`ElementId.java`'s `ELEM_INDIRECTOVERRIDE`), continuing the local
 // counter above per the same non-wire-compatible numbering scheme as `ELEM_BHEAD`.
 pub const ELEM_INDIRECTOVERRIDE: ElementId = ElementId::new("indirectoverride", 420);
+// The released decompiler's `ELEM_CALLDEST` (its real id is 221, the one `ELEM_INDIRECTOVERRIDE` had; the
+// `ElementId.java` of this tree does not have it, so it is not in the table of Java constants),
+// continuing the local counter above.
+pub const ELEM_CALLDEST: ElementId = ElementId::new("calldest", 475);
 // Real Ghidra id is 222 (`ElementId.java`'s `ELEM_MULTISTAGEJUMP`), continuing the local
 // counter above per the same non-wire-compatible numbering scheme as `ELEM_BHEAD`.
 pub const ELEM_MULTISTAGEJUMP: ElementId = ElementId::new("multistagejump", 421);

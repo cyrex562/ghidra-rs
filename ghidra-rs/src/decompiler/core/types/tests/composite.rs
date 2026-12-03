@@ -435,22 +435,19 @@ fn nearest_arrayed_component_in_struct() {
     let s = struct_of(&mut f, "arrs", &[("a", int4), ("b", arr), ("c", int4)]);
     assert_eq!(f.get(s).as_struct().unwrap().fields[1].offset, 4);
     // forward from the start: the array begins 4 bytes in, 4 bytes per element
-    assert_eq!(f.nearest_arrayed_component_forward(s, 0, 128), Some((4, -4, 4)));
-    // not within the search distance
-    assert_eq!(f.nearest_arrayed_component_forward(s, 0, 3), None);
+    assert_eq!(f.nearest_component_forward(s, 0), Some(Nearest { distance: 4, offset: -4, el_size: 4 }));
     // forward from inside the array itself
-    assert_eq!(f.nearest_arrayed_component_forward(s, 4, 128), Some((0, 0, 4)));
-    assert_eq!(f.nearest_arrayed_component_forward(s, 8, 128), None);
+    assert_eq!(f.nearest_component_forward(s, 4), Some(Nearest { distance: 0, offset: 0, el_size: 4 }));
+    assert_eq!(f.nearest_component_forward(s, 8), None);
     // backward from just after the end of the structure: the array ended 4 bytes earlier
-    assert_eq!(f.nearest_arrayed_component_backward(s, 24, 128), Some((4, 20, 4)));
-    assert_eq!(f.nearest_arrayed_component_backward(s, 24, 2), None);
+    assert_eq!(f.nearest_component_backward(s, 24), Some(Nearest { distance: 4, offset: 20, el_size: 4 }));
     // nothing arrayed before the first field
-    assert_eq!(f.nearest_arrayed_component_backward(s, 0, 128), None);
+    assert_eq!(f.nearest_component_backward(s, 0), None);
     // plain data and a struct without arrays have none
     let plain = struct_of(&mut f, "noarr", &[("a", int4), ("b", int4)]);
-    assert_eq!(f.nearest_arrayed_component_forward(plain, 0, 128), None);
-    assert_eq!(f.nearest_arrayed_component_backward(plain, 8, 128), None);
-    assert_eq!(f.nearest_arrayed_component_forward(int4, 0, 128), None);
+    assert_eq!(f.nearest_component_forward(plain, 0), None);
+    assert_eq!(f.nearest_component_backward(plain, 8), None);
+    assert_eq!(f.nearest_component_forward(int4, 0), None);
     // array slack
     assert!(f.test_for_array_slack(arr, 100));
     assert!(f.test_for_array_slack(s, 24));

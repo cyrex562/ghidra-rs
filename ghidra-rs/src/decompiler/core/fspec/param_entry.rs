@@ -708,11 +708,10 @@ impl ParamEntry {
     /// Make adjustments for a *join* entry: cache the join record and adjust the group set
     /// based on the entries being overlapped (`resolveJoin`).
     fn resolve_join(&mut self, cur_list: &[ParamEntry], spaces: &AddrSpaceManager) -> CoreResult<()> {
-        if self.space_type != SpaceType::Join {
+        let Some(join) = spaces.find_join_in(self.space, self.addressbase).cloned() else {
             self.join = None;
             return Ok(());
-        }
-        let join = spaces.find_join(self.addressbase)?.clone();
+        };
         self.group_set.clear();
         for (i, piece) in join.pieces().iter().enumerate() {
             if let Some(entry) = Self::find_entry_by_storage(cur_list, piece) {

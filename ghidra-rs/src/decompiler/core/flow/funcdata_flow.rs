@@ -93,7 +93,7 @@ impl Funcdata {
             }
             return Ok(()); // Already translated
         }
-        let mut flow = FlowInfo::new(self.address(), self.override_().has_flow_override(), opts);
+        let mut flow = FlowInfo::new(self.address(), self.override_().has_pcode_override(), opts);
         flow.set_range(baddr, eaddr);
         let mut cx = FlowCx { fd: self, env, funcs, jump_root };
         flow.generate_ops(&mut cx)?;
@@ -230,7 +230,7 @@ impl Funcdata {
         }
 
         // Clone the flow, with its pending addresses and visited instructions
-        let mut partialflow = FlowInfo::new_from(flow, self.address(), self.override_().has_flow_override());
+        let mut partialflow = FlowInfo::new_from(flow, self.address(), self.override_().has_pcode_override());
         let mut cx = FlowCx { fd: self, env, funcs, jump_root: None };
         if partialflow.has_inject() {
             partialflow.inject_pcode(&mut cx)?;

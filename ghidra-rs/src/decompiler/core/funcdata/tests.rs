@@ -1148,7 +1148,7 @@ fn a_prototype_override_replaces_the_call_prototype() {
     assert_eq!(proto.output_type(), Some(int2));
     // an indirect call override sets the target
     let target = f.ram(0x7000);
-    f.fd.override_mut().insert_indirect_override(callpoint, target);
+    f.fd.override_mut().insert_deindirect(callpoint, target);
     f.fd.apply_indirect_override(fc);
     assert_eq!(*f.fd.call_spec(fc).unwrap().entry_address(), f.ram(0x7000));
     let _ = op;
@@ -1460,7 +1460,7 @@ fn encode_and_decode_round_trip_a_function() {
     f.fd.override_mut().insert_force_goto(from, to);
     let fixups: Vec<String> = Vec::new();
     let mut enc = PackedEncode::new(Vec::<u8>::new());
-    f.fd.encode(&mut enc, 0x1234, &f.w.view(), &NoPrototypes, &fixups).unwrap();
+    f.fd.encode(&mut enc, 0x1234, true, &f.w.view(), &NoPrototypes, &fixups).unwrap();
     let bytes = enc.into_inner();
 
     // decode into a fresh world with an empty function
@@ -1629,3 +1629,36 @@ mod dm;
 mod d24;
 mod d18b;
 mod s2;
+
+#[test]
+fn a_temporary_gets_a_conflict_entry_that_can_be_remapped_to_a_dynamic_one() {
+    let toy = toy();
+    let mut f = fx(&toy);
+    let bl = f.block(0x1000);
+    let at = f.code(0x1000);
+    let k = f.constant(4, 7);
+    let op = f.fd.new_op(1, at);
+    f.fd.op_set_opcode(op, OpCode::CpuiCopy);
+    let tmp = f.fd.new_unique_out(&mut f.w.env(), 4, op).unwrap();
+    f.fd.op_set_input(&mut f.w.env(), op, k, 0).unwrap();
+    f.fd.op_insert_end(op, bl).unwrap();
+    f.fd.set_high_level(&f.w.view()).unwrap();
+    // storage in the temporary space is automatically assumed to be shared
+    assert!(f.fd.detect_symbol_conflicts(&f.w.view(), tmp));
+    assert!(!f.fd.detect_symbol_conflicts(&f.w.view(), k), "a constant is not written");
+    let sym = f.fd.link_symbol(&mut f.w.env(), tmp).unwrap().expect("a local symbol is made");
+    let entry = f.fd.graph.ir.vbank[tmp].symbol_entry().unwrap();
+    assert!(f.w.db.entry(entry).is_conflict());
+    assert_eq!(f.w.db.entry(entry).symbol(), sym);
+    // a symbol without a conflict entry is left alone
+    let other = f.input("r10");
+    let osym = f.fd.link_symbol(&mut f.w.env(), other).unwrap().unwrap();
+    f.fd.remap_conflict_symbol(&mut f.w.env(), osym).unwrap();
+    assert!(!f.w.db.entry(f.w.db.first_whole_map(osym).unwrap()).is_conflict());
+    // the conflict entry becomes a dynamic one, found again by the hash of the varnode
+    f.fd.remap_conflict_symbol(&mut f.w.env(), sym).unwrap();
+    let e2 = f.w.db.first_whole_map(sym).unwrap();
+    assert!(f.w.db.entry(e2).is_dynamic() && !f.w.db.entry(e2).is_conflict());
+    assert_eq!(f.fd.graph.ir.vbank[tmp].symbol_entry(), Some(e2));
+    f.check();
+}

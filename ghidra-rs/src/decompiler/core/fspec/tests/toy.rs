@@ -453,7 +453,8 @@ fn model_effects_ranges_and_return_address() {
     let local: Vec<_> = m.local_range().iter().collect();
     assert_eq!(local.len(), 1);
     assert_eq!(local[0].space, STACK);
-    assert_eq!((local[0].first, local[0].last), (0xffff_ffff - 999_999, 0xffff_ffff));
+    // the default local range is half of the stack space, at most 0x7fffffff bytes (`defaultLocalRange`)
+    assert_eq!((local[0].first, local[0].last), (0xffff_ffff - 0x7fff_ffff, 0xffff_ffff));
     // the range of the stack parameters comes from the input list
     let params: Vec<_> = m.param_range().iter().collect();
     assert_eq!(params.len(), 1);
@@ -875,7 +876,7 @@ fn positive_stack_growth_reverses_the_stack_entry() {
     assert_eq!(stack.slot(&a(STACK, 4), 0), 6 + 24);
     // locals are positive offsets, parameters negative: this model has its own parameter range
     let local: Vec<_> = m.local_range().iter().collect();
-    assert_eq!((local[0].first, local[0].last), (0, 999_999));
+    assert_eq!((local[0].first, local[0].last), (0, 0x7fff_ffff));
 }
 
 // ------------------------------------------------------------------------------------------

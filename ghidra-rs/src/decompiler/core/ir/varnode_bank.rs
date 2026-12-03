@@ -578,6 +578,12 @@ impl VarnodeBank {
         LocPos(Some((LocKey::of(&self.varnodes[id]), id)))
     }
 
+    /// The position of a varnode in the definition index (the C++ `vn->defiter`). The varnode must
+    /// be in the index, which every varnode of the bank is.
+    pub fn def_pos(&self, id: VarnodeId) -> DefPos {
+        DefPos(Some((DefKey::of(&self.varnodes[id]), id)))
+    }
+
     /// The end of the location index (`endLoc()`).
     pub fn end_loc(&self) -> LocPos {
         LocPos::END

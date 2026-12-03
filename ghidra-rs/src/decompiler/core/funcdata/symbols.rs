@@ -10,7 +10,7 @@ use crate::decompiler::core::ir::high_variable::HighEnv;
 use crate::decompiler::core::ir::piece_node::PieceNode;
 use crate::decompiler::core::ir::varnode_flags as vf;
 use crate::decompiler::core::ir::{DynamicHash, GraphView, HighId, LocPos, VarnodeId};
-use crate::decompiler::core::space::SpaceId;
+use crate::decompiler::core::space::{SpaceId, SpaceType};
 use crate::decompiler::core::space_manager::AddrSpaceManager;
 use crate::decompiler::core::types::{Metatype, TypeId};
 use crate::decompiler::opcodes::op_code::OpCode;
@@ -388,48 +388,85 @@ impl Funcdata {
 
     // ---- linking symbols ------------------------------------------------------------------------
 
-    /// Handle two variables with matching storage when the symbol table maps the storage
-    /// (`handleSymbolConflict`): either map `vn` to the entry, or, if a different variable is
-    /// already at exactly that storage, give `vn` a dynamic symbol.
+    /// Convert any conflict entry of the symbol into a dynamic one (`remapConflictSymbol`).
+    ///
+    /// If the first whole entry of `sym` is not a conflict (`MapEntryConflict`), nothing happens. The
+    /// varnode the conflict entry names is found and the symbol is remapped onto it by a dynamic hash.
     ///
     /// # Errors
-    /// The symbol cannot be attached, or the dynamic symbol cannot be built.
-    pub fn handle_symbol_conflict(
-        &mut self,
-        env: &mut FuncEnvMut<'_, '_>,
-        entry: EntryId,
-        vn: VarnodeId,
-    ) -> CoreResult<SymbolId> {
-        let v = &self.graph.ir.vbank[vn];
-        let dynamic = env.db.entry(entry).is_dynamic();
-        if v.is_input() || v.is_addr_tied() || v.is_persist() || v.is_constant() || dynamic {
-            self.set_symbol_entry(env, vn, entry)?;
-            return Ok(env.db.entry(entry).symbol());
+    /// The varnode is gone, or it has no unique hash.
+    pub fn remap_conflict_symbol(&mut self, env: &mut FuncEnvMut<'_, '_>, sym: SymbolId) -> CoreResult<()> {
+        let entry = env.db.first_whole_map(sym)?;
+        let e = env.db.entry(entry);
+        if !e.is_conflict() {
+            return Ok(());
         }
-        let high = self.require_high(vn)?;
-        let (esize, eaddr) = (env.db.entry(entry).size(), *env.db.entry(entry).addr());
+        let (size, addr, first_use, uniq) = (e.size(), *e.addr(), e.first_use_address(), e.unique());
+        let name = env.db.symbol(sym).name().to_string();
+        let Some(vn) = self.find_varnode_written(size, &addr, &first_use, Some(uniq)) else {
+            return Err(CoreError::low(format!("Cannot resolve SymbolEntry conflict on {name}: no varnode")));
+        };
+        let mut dhash = DynamicHash::new();
+        dhash.unique_hash_varnode(&self.graph.ir, env.arch.spaces(), vn); // Calculate the dynamic hash
+        if dhash.hash() == 0 {
+            return Err(CoreError::low(format!("Cannot resolve SymbolEntry conflict on {name}: cannot generate hash")));
+        }
+        let usepoint = self.use_point(vn, env.arch.spaces());
+        self.remap_dynamic_varnode(env, vn, sym, &usepoint, dhash.hash())
+    }
+
+    /// If the varnode shares its storage and instruction with another varnode that has a different
+    /// variable, return `true` (`detectSymbolConflicts`).
+    pub fn detect_symbol_conflicts(&self, env: &FuncEnv<'_, '_>, vn: VarnodeId) -> bool {
+        let spaces = env.arch.spaces();
         let vbank = &self.graph.ir.vbank;
-        let mut other_high: Option<HighId> = None;
-        for other in vbank.loc_iter(vbank.begin_loc_size(esize, &eaddr), vbank.end_loc()) {
+        let v = &vbank[vn];
+        if v.is_addr_tied() || !v.is_written() {
+            return false;
+        }
+        if spaces.space(v.space()).space_type() == SpaceType::Internal {
+            return true; // Temporary registers are automatically assumed to be in conflict
+        }
+        let Some(def) = v.def() else { return false };
+        let defaddr = self.graph.ir.obank[def].seq_num().addr();
+        let conflicts = |other: VarnodeId| -> Option<bool> {
             let o = &vbank[other];
-            if o.size() != esize || o.addr() != eaddr {
-                break;
+            if !o.is_written() {
+                return None;
             }
-            let tmp = o.high().ok_or_else(|| CoreError::low("Variable does not have high-level representation"))?;
-            if tmp != high {
-                other_high = Some(tmp);
-                break;
+            let odef = o.def()?;
+            if defaddr != self.graph.ir.obank[odef].seq_num().addr() {
+                return None;
             }
+            if v.intersects(o, spaces) {
+                if let (Some(a), Some(b)) = (v.high(), o.high()) {
+                    if a != b && !self.highs.is_same_group(a, b) {
+                        return Some(true);
+                    }
+                }
+            }
+            Some(false)
+        };
+        let mut iter = vbank.def_next(vbank.def_pos(vn));
+        while let Some(other) = iter.id() {
+            match conflicts(other) {
+                None => break,
+                Some(true) => return true,
+                Some(false) => {}
+            }
+            iter = vbank.def_next(iter);
         }
-        if other_high.is_none() {
-            self.set_symbol_entry(env, vn, entry)?;
-            return Ok(env.db.entry(entry).symbol());
+        let mut iter = vbank.def_pos(vn);
+        while let Some(prev) = vbank.def_prev(iter) {
+            let Some(other) = prev.id() else { break };
+            match conflicts(other) {
+                None => break,
+                Some(true) => return true,
+                Some(false) => {}
+            }
+            iter = prev;
         }
-        self.build_dynamic_symbol(env, vn)?;
-        let e = self.graph.ir.vbank[vn]
-            .symbol_entry()
-            .ok_or_else(|| CoreError::low("Dynamic symbol was not attached"))?;
-        Ok(env.db.entry(e).symbol())
+        false
     }
 
     /// Replace the mapping of a varnode with the given symbol at the given use point
@@ -520,17 +557,26 @@ impl Funcdata {
         let addr = self.graph.ir.vbank[vn].addr();
         let (entry, _fl) = env.query_properties(scope, &addr, 1, &usepoint)?;
         if let Some(e) = entry {
-            return Ok(Some(self.handle_symbol_conflict(env, e, vn)?));
+            if !env.db.entry(e).is_conflict() {
+                self.set_symbol_entry(env, vn, e)?;
+                return Ok(Some(env.db.entry(e).symbol()));
+            }
         }
-        // Must create a symbol entry
         if self.graph.ir.vbank[vn].is_persist() {
             return Ok(None); // Only create local symbol
         }
-        if self.graph.ir.vbank[vn].is_addr_tied() {
-            usepoint = Address::invalid();
-        }
         let ct = self.high_type_of(&env.view(), high)?;
-        let e = env.db.add_symbol_at(scope, "", ct, &addr, &usepoint, env.arch.spaces(), env.types)?;
+        let e = if self.detect_symbol_conflicts(&env.view(), vn) {
+            let size = self.graph.ir.vbank[vn].size();
+            let def = self.graph.ir.vbank[vn].def().ok_or_else(|| CoreError::low("Conflict symbol created on illegal Varnode"))?;
+            let defseq = self.graph.ir.obank[def].seq_num();
+            env.db.add_symbol_with_conflict(scope, "", ct, &addr, size, &defseq, env.arch.spaces(), env.types)?
+        } else {
+            if self.graph.ir.vbank[vn].is_addr_tied() {
+                usepoint = Address::invalid();
+            }
+            env.db.add_symbol_at(scope, "", ct, &addr, &usepoint, env.arch.spaces(), env.types)?
+        };
         let sym = env.db.entry(e).symbol();
         self.set_symbol_entry(env, vn, e)?;
         Ok(Some(sym))
@@ -662,10 +708,6 @@ impl Funcdata {
     /// # Errors
     /// The varnode is locked, variables are off, or no unique hash exists.
     pub fn build_dynamic_symbol(&mut self, env: &mut FuncEnvMut<'_, '_>, vn: VarnodeId) -> CoreResult<()> {
-        let v = &self.graph.ir.vbank[vn];
-        if v.is_type_lock() || v.is_name_lock() {
-            return Err(CoreError::low("Trying to build dynamic symbol on locked varnode"));
-        }
         if !self.is_high_on() {
             return Err(CoreError::low("Cannot create dynamic symbols until decompile has completed"));
         }

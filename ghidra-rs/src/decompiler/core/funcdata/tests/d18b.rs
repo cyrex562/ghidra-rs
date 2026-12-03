@@ -436,7 +436,7 @@ fn deindirect_turns_an_indirect_call_into_a_direct_one_with_the_new_prototype() 
     assert_reads_output_of(&f, c.reader, 0, c.call);
     // the target is remembered for a restart
     let at = obank(&f)[c.call].addr();
-    assert_eq!(f.fd.override_().indirect_override(&at), Some(callee));
+    assert_eq!(f.fd.override_().deindirect(&at), Some(callee));
     f.check();
 }
 
