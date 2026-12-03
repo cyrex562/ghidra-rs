@@ -1,7 +1,7 @@
 //! `FlowInfo`: the state of control-flow generation and the walk that generates the raw ops
 //! (`flow.hh`, `flow.cc`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
 use crate::decompiler::core::address::{Address, SeqNum};
@@ -52,6 +52,18 @@ pub struct FlowInfo {
     flags: u32,
     baddata_count: u32,
     max_baddata: u32,
+    /// The architecture-wide options this flow started from (`glb->flowoptions` and friends),
+    /// which an in-lined function's flow starts from too.
+    pub(super) opts: FlowOptions,
+    /// The addresses of the functions of the active in-lining chain (`inline_recursion`); `None`
+    /// until the first in-lining. It is shared by the whole chain: a nested flow borrows it while
+    /// it runs (`forwardRecursion`).
+    pub(super) inline_recursion: Option<BTreeSet<Address>>,
+    /// Is this flow part of an in-lining chain below its head (`inline_head != &data`)? A nested
+    /// flow cannot reach the head function, so its in-lining warnings wait in `inline_warnings`.
+    pub(super) inline_nested: bool,
+    /// Warnings for the head of the in-lining chain, collected by a nested flow.
+    pub(super) inline_warnings: Vec<(String, Address)>,
 }
 
 impl FlowCx<'_, '_, '_> {
@@ -112,6 +124,10 @@ impl FlowInfo {
             flags: opts.flags,
             baddata_count: 0,
             max_baddata: opts.max_baddata,
+            opts: *opts,
+            inline_recursion: None,
+            inline_nested: false,
+            inline_warnings: Vec::new(),
         }
     }
 
@@ -137,6 +153,10 @@ impl FlowInfo {
             flags: op2.flags,
             baddata_count: op2.baddata_count,
             max_baddata: op2.max_baddata,
+            opts: op2.opts,
+            inline_recursion: op2.inline_recursion.clone(),
+            inline_nested: op2.inline_recursion.is_some(),
+            inline_warnings: Vec::new(),
         }
     }
 
@@ -164,6 +184,16 @@ impl FlowInfo {
     /// The number of bytes covered by the flow (`getSize`).
     pub fn size(&self) -> i32 {
         self.maxaddr.offset.wrapping_sub(self.minaddr.offset) as i32
+    }
+
+    /// May a `CALL` converted to a `BRANCH` have left unreachable code (`hasPossibleUnreachable`)?
+    pub fn has_possible_unreachable(&self) -> bool {
+        self.flags & ff::POSSIBLE_UNREACHABLE != 0
+    }
+
+    /// Note that unreachable ops may exist (`setPossibleUnreachable`).
+    pub(super) fn set_possible_unreachable(&mut self) {
+        self.flags |= ff::POSSIBLE_UNREACHABLE;
     }
 
     /// Does the flow have ops that need injection (`hasInject`)?

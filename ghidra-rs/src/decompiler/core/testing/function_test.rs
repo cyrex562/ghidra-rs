@@ -60,6 +60,30 @@ pub enum TestFileError {
     Image(#[from] CoreError),
 }
 
+/// Read a pattern as `std::regex` does (ECMAScript grammar) with the engine of the `regex` crate: the
+/// two grammars agree but for the escapes of `<` and `>`, which ECMAScript reads as the characters
+/// themselves (`std::regex("-\>")` matches `->`) and the `regex` crate reads as the word-boundary
+/// assertions `\<` and `\>`.
+fn ecmascript_pattern(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some(e @ ('<' | '>')) => out.push(e), // an identity escape
+            Some(e) => {
+                out.push('\\');
+                out.push(e);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
 /// One `<stringmatch>`: the output must contain between `min` and `max` matches of a pattern
 /// (`FunctionTestProperty`). A pattern of several lines matches that many consecutive lines of
 /// output, each against its own regular expression.
@@ -96,7 +120,7 @@ impl FunctionTestProperty {
                 Some(n) => (&pattern[pos..pos + n], Some(pos + n + 1)),
                 None => (&pattern[pos..], None),
             };
-            patterns.push(Regex::new(line).map_err(|e| TestFileError::Pattern {
+            patterns.push(Regex::new(&ecmascript_pattern(line)).map_err(|e| TestFileError::Pattern {
                 test: name.clone(),
                 pattern: line.to_string(),
                 message: e.to_string(),

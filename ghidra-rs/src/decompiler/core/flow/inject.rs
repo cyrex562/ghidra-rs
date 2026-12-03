@@ -1,8 +1,7 @@
 //! P-code injection during flow: call fixups and injected user-defined ops (`doInjection`,
 //! `injectUserOp`, `injectSubFunction`, `injectPcode`).
 //!
-//! In-lining a sub-function (`inlineSubFunction`) is not ported; see `docs/decompiler-shapes.md`
-//! (D15b).
+//! In-lining a sub-function (`inlineSubFunction`) is in `inline.rs`.
 
 use crate::decompiler::core::address::VarnodeData;
 use crate::decompiler::core::error::{CoreError, CoreResult};
@@ -127,8 +126,7 @@ impl FlowInfo {
     /// fixups of calls marked in-line with an injection id, and injected user-defined ops.
     /// Injected code may itself queue more ops, so the queue is re-examined as it grows.
     ///
-    /// A call marked in-line with no call fixup would be in-lined; in-lining is not ported, so
-    /// such a call stays a call.
+    /// A call marked in-line with no call fixup is in-lined (`inlineSubFunction`).
     ///
     /// # Errors
     /// The injection cannot be generated, or its p-code is malformed.
@@ -151,12 +149,17 @@ impl FlowInfo {
                 .get_call_specs(op, cx.env.arch.spaces())
                 .ok_or_else(|| CoreError::low("Injected call has no call specification"))?;
             let spec = cx.fd.call_spec(fc).ok_or_else(|| CoreError::low("Missing call specification"))?;
-            if spec.proto().is_inline() && spec.proto().inject_id() >= 0 {
+            if spec.proto().is_inline() {
                 let name = spec.name().to_string();
                 let inject_id = spec.proto().inject_id();
-                if self.inject_sub_function(cx, fc)? {
-                    let fixup = cx.env.arch.inject_library().call_fixup_name(inject_id).to_string();
-                    cx.fd.warning_header(&format!("Function: {name} replaced with injection: {fixup}"));
+                if inject_id >= 0 {
+                    if self.inject_sub_function(cx, fc)? {
+                        let fixup = cx.env.arch.inject_library().call_fixup_name(inject_id).to_string();
+                        cx.fd.warning_header(&format!("Function: {name} replaced with injection: {fixup}"));
+                        cx.fd.delete_call_specs(op);
+                    }
+                } else if self.inline_sub_function(cx, fc)? {
+                    cx.fd.warning_header(&format!("Inlined function: {name}"));
                     cx.fd.delete_call_specs(op);
                 }
             }

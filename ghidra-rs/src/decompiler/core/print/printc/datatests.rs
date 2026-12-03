@@ -69,6 +69,12 @@ fn function_text(program: &XmlTestProgram, commands: &[String], point: &Decompil
     for c in world.setup.instruction_comments() {
         comments.add_comment(comment_type::USER2, c.function, c.address, c.text.as_str());
     }
+    // the function's own warnings (`Funcdata::warning` / `warningHeader`) are comments of the
+    // architecture's comment database in C++, printed with the function
+    for w in fd.warnings() {
+        let tp = if w.header { comment_type::WARNINGHEADER } else { comment_type::WARNING };
+        comments.add_comment_no_duplicate(tp, point.entry, w.addr, &w.text);
+    }
     pr.set_comments(comments);
     let (print_raw, print_c) = print_kinds(commands);
     let mut text = String::new();
@@ -116,7 +122,7 @@ fn the_printed_data_test_functions_meet_the_string_matches() {
                 Err(e) => failures.push(format!("{name} at {:#x}: {e}", point.entry.offset)),
             }
         }
-        if dump.as_deref().is_some_and(|d| name.contains(d)) {
+        if dump.as_deref().is_some_and(|d| d.split(',').any(|d| name.contains(d))) {
             eprintln!("---- {name} ----");
             eprintln!("{output}");
         }
@@ -149,5 +155,5 @@ fn the_printed_data_test_functions_meet_the_string_matches() {
     // factory, not the symbol table, for the sub-type of a spacebase pointer)
     assert!(failures.is_empty(), "functions that could not be printed: {failures:?}");
     // the floor: what holds today; the classification of the rest is in docs/decompiler-shapes.md
-    assert!(passed >= 493, "only {passed} of {checked} string matches hold");
+    assert!(passed >= 528, "only {passed} of {checked} string matches hold");
 }
