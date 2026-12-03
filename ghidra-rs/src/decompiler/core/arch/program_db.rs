@@ -818,7 +818,7 @@ impl ProgramDbDecompilerProgram<'_> {
                     if self.memory.get_block(model).is_none() || listing.instruction_containing(model).is_some() {
                         return None;
                     }
-                    (model.clone(), "undefined".to_string(), 1, None)
+                    (model.clone(), "undefined".to_string(), 1, self.describe_default_data_type())
                 }
             }
         };
@@ -835,7 +835,15 @@ impl ProgramDbDecompilerProgram<'_> {
                 if is_default && mutability == Mutability::Normal {
                     return Some(self.hole_at(addr, model));
                 }
-                (format!("DAT_{}", label_address_string(&data_addr)), 0, 0)
+                // `SymbolUtilities.getDynamicName(program, address)`: `UNK_` for an address no
+                // reference reaches, `DAT_` for one a data reference does, a type's own prefix
+                // for defined data (`DWORD_`, `PTR_`, ...)
+                let dynamic = {
+                    let symbols = self.program.get_symbol_table();
+                    let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+                    symbols.dynamic_name_at(&data_addr).ok().flatten()
+                };
+                (dynamic.unwrap_or_else(|| format!("DAT_{}", label_address_string(&data_addr))), 0, 0)
             }
         };
         let data = self.to_address(&data_addr)?;

@@ -1022,6 +1022,16 @@ fn type_display_name(types: &TypeFactory, ty: TypeId) -> String {
         DatatypeKind::Pointer(p) => format!("{} *", type_display_name(types, p.ptrto)),
         DatatypeKind::PointerRel(r) => format!("{} *", type_display_name(types, r.ptr.ptrto)),
         DatatypeKind::Array(a) => format!("{}[{}]", type_display_name(types, a.arrayof), a.arraysize),
+        // An anonymous atomic type (`TypeFactory::getBase(size, metatype)`, such as the 10 bytes of an
+        // x87 value) has no name; `PcodeDataTypeManager.decodeDataType` then decodes it from its
+        // metatype and size, which is what the core names `int4`, `uint8`, `float10`, `undefined10` spell.
+        DatatypeKind::Base if t.name().is_empty() => match t.metatype() {
+            Metatype::Int => format!("int{}", t.size()),
+            Metatype::Uint => format!("uint{}", t.size()),
+            Metatype::Float => format!("float{}", t.size()),
+            Metatype::Unknown => format!("undefined{}", t.size()),
+            _ => String::new(),
+        },
         _ => t.name().to_string(),
     }
 }
