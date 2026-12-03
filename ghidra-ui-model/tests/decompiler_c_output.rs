@@ -69,13 +69,16 @@ fn diff(ours: &str, gold: &str) -> String {
 }
 
 /// Functions whose C is exactly stock's (a floor; raise it as the printer improves). Before the
-/// program's core type names, the warning comments and the name cleaning it was 2 of 14.
-const EXACT_FLOOR: usize = 11;
+/// program's core type names, the warning comments and the name cleaning it was 2 of 14; with the GOT
+/// pointer names and the variadic overrides 13.
+const EXACT_FLOOR: usize = 13;
 /// Functions whose C is stock's up to whitespace.
-const NORMALISED_FLOOR: usize = 11;
-/// Functions that must print exactly as stock's: no recovered-parameter or call-site signature
-/// override difference is involved in them.
-const MUST_MATCH: [&str; 11] = [
+const NORMALISED_FLOOR: usize = 13;
+/// Functions that must print exactly as stock's. The other, `_start`, differs in a recovered stack
+/// parameter. `die` and `main` match since the "Variadic Function Signature Override" analyzer writes the
+/// `printf` call-site prototype overrides (`param1` is the name the override gives the argument, and
+/// `die`'s parameter is the `int` the override types).
+const MUST_MATCH: [&str; 13] = [
     "_dl_relocate_static_pie",
     "deregister_tm_clones",
     "register_tm_clones",
@@ -85,6 +88,8 @@ const MUST_MATCH: [&str; 11] = [
     "triple",
     "apply",
     "classify",
+    "die",
+    "main",
     "_fini",
     "_init",
 ];

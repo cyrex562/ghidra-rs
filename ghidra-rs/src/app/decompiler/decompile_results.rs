@@ -115,6 +115,31 @@ pub struct HighFunctionResults {
     /// The program's global symbols that variables of the function are bound to
     /// (`HighFunction.getGlobalSymbolMap`), found through the program-backed global scope.
     pub global_symbols: Vec<GlobalSymbolUse>,
+    /// The `CALL` ops of the function's final p-code, in sequence-number order: what
+    /// `HighFunction.getPcodeOps` yields to `PcodeFunctionParser.parseFunctionForCallData`
+    /// (the only ops of the syntax tree that analysis reads).
+    pub call_ops: Vec<PcodeCallOp>,
+}
+
+/// One argument (input slot 1 and up) of a [`PcodeCallOp`]: the `Varnode.getAddress` of the input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallOpInput {
+    /// The input is a constant (its address is in the `const` space).
+    pub is_constant: bool,
+    /// The offset of the input's address (the value, for a constant).
+    pub offset: u64,
+}
+
+/// A `CALL` op of the decompiled function (`PcodeOpAST` with opcode `CALL`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PcodeCallOp {
+    /// The address of the call instruction (`getSeqnum().getTarget()`).
+    pub site: Address,
+    /// The call target, input 0 (`getInput(0).getAddress()`); `None` when it is in a space the
+    /// program model has no address for.
+    pub target: Option<Address>,
+    /// The arguments: inputs 1 and up, so `getNumInputs()` is one more than their number.
+    pub arguments: Vec<CallOpInput>,
 }
 
 /// A global symbol of the program that a decompiled function uses.

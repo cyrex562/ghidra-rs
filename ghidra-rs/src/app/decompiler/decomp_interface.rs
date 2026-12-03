@@ -28,9 +28,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::app::decompiler::decompile_options::DecompileOptions;
+use crate::app::plugin::core::string::variadic::format_string_parser::{fabricated_typedef_base, FormatTypeSizes};
+use crate::app::decompiler::call_overrides::{get_first_var_arg, read_overrides};
 use crate::app::decompiler::decompile_results::{
-    DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, RecoveredPrototype, RecoveredVariable,
-    VariableStorage,
+    CallOpInput, DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, PcodeCallOp, RecoveredPrototype,
+    RecoveredVariable, VariableStorage,
 };
 use crate::decompiler::core::actions::{run_root, standard_database};
 use crate::decompiler::core::address::Address as CoreAddress;
@@ -39,7 +41,8 @@ use crate::decompiler::core::database::{Database, FuncId, GhidraEnv, SymbolKind}
 use crate::decompiler::core::comment::{comment_type, CommentDatabase};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::flow::{FlowCallee, FlowFunctions};
-use crate::decompiler::core::fspec::{FuncProto, PrototypePieces, ProtoEnvMut};
+use crate::decompiler::core::fspec::{piece_flags, FuncProto, ParameterPieces, PrototypePieces, ProtoEnvMut};
+use crate::decompiler::opcodes::op_code::OpCode;
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::jumptable::NO_LABEL;
 use crate::decompiler::core::print::PrintC;
@@ -51,7 +54,7 @@ use crate::program::database::function::StoredSignature;
 use crate::program::database::ProgramDB;
 use crate::program::model::address::{Address, AddressSpace};
 use crate::program::model::data::function_definition_value::{
-    NamedTypeKind, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    FunctionDefinitionValue, NamedTypeKind, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::pcode::jump_table::LoadTable;
 use crate::program::model::pcode::JumpTable;
@@ -335,6 +338,7 @@ impl<'p> DecompInterface<'p> {
         let mut fd = Funcdata::new(FuncId::default(), name, name, glb, addr, symbol, size, &mut env).map_err(low)?;
         if let Some(facts) = facts {
             apply_facts(fd.func_proto_mut(), facts, &mut env, &org).map_err(low)?;
+            install_call_overrides(program, wrapper, entry, &mut fd, &mut env, &org).map_err(low)?;
         }
         let report = run_root(&mut adb, &self.style, &mut fd, &mut env).map_err(|e| e.to_string())?;
         let c_code = if self.print_c_code && self.style == "decompile" {
@@ -558,6 +562,178 @@ fn builtin_type(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramDataOrgan
     Ok(Some(env.types.get_program_builtin(&t)?))
 }
 
+/// The `CALL` ops of the function in sequence-number order, as `HighFunction.getPcodeOps` yields
+/// them to `PcodeFunctionParser`: the call-site address, the target (input 0) and the addresses of
+/// the arguments (inputs 1 and up).
+fn call_ops(fd: &Funcdata, env: &FuncEnvMut<'_, '_>, wrapper: &ProgramDbDecompilerProgram<'_>) -> Vec<PcodeCallOp> {
+    let ir = &fd.graph.ir;
+    let spaces = env.view().arch.spaces();
+    let mut calls: Vec<_> = fd
+        .ops_alive()
+        .filter(|&id| ir.obank[id].code() == OpCode::CpuiCall)
+        .filter_map(|id| {
+            let op = &ir.obank[id];
+            let site = wrapper.to_model_address(&op.addr())?;
+            // input 0 is a `fspec` varnode that stands for the call's specification; `PcodeOp::encode`
+            // writes the entry address of the callee instead
+            let target = match fd.get_call_specs(id, spaces).and_then(|spec| fd.call_spec(spec)) {
+                Some(spec) => wrapper.to_model_address(spec.entry_address()),
+                None => op.input(0).and_then(|v| wrapper.to_model_address(&ir.vbank[v].addr())),
+            };
+            let arguments = (1..op.num_input())
+                .filter_map(|slot| op.input(slot))
+                .map(|v| CallOpInput { is_constant: ir.vbank[v].is_constant(), offset: ir.vbank[v].addr().offset })
+                .collect();
+            Some((op.seq_num(), PcodeCallOp { site, target, arguments }))
+        })
+        .collect();
+    calls.sort_by_key(|(seq, _)| *seq);
+    calls.into_iter().map(|(_, call)| call).collect()
+}
+
+/// `HighFunction.grabOverrides` and the `<override>` of `HighFunction.encode`: the function's
+/// call-site prototype overrides go into the function's override table, where `FuncCallSpecs` finds
+/// them (`Override::applyPrototype`). An override whose types the decompiler cannot be given is left
+/// out, and the call keeps its callee's prototype.
+fn install_call_overrides(
+    program: &ProgramDB,
+    wrapper: &ProgramDbDecompilerProgram<'_>,
+    entry: &Address,
+    fd: &mut Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramDataOrganization,
+) -> CoreResult<()> {
+    let id = {
+        let store = program.get_function_store();
+        let store = store.read().unwrap_or_else(|p| p.into_inner());
+        store.function_at(entry).map(|f| f.id())
+    };
+    let Some(id) = id else { return Ok(()) };
+    for (callsite, signature) in read_overrides(program, id) {
+        let Some(addr) = wrapper.to_address(&callsite) else { continue };
+        let first_var_arg = get_first_var_arg(program, &callsite);
+        let built = override_proto(&signature, first_var_arg, env, org)?;
+        if let Some(proto) = built {
+            fd.override_mut().insert_proto_override(addr, proto);
+        }
+    }
+    Ok(())
+}
+
+/// The prototype of a call-site override: `new FunctionPrototype(sig, cspec, false)` as
+/// `encodePrototype(encoder, dtmanage, firstVarArg)` writes it, restored as `FuncProto::decode`
+/// restores it. The model is the signature's calling convention (the default one for `default` or
+/// none, a placeholder copy of it for a name the specification does not know, as `unknown`), locked;
+/// the return type and every parameter are type-locked and every named parameter name-locked;
+/// the signature's own `...` and `noreturn` are the prototype's; parameters take their storage from
+/// the model, told which is the first variable argument. `None` when a type of the signature cannot
+/// be given to the decompiler (see `resolve_override_type`) or storage cannot be assigned.
+fn override_proto(
+    signature: &FunctionDefinitionValue,
+    first_var_arg: i32,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramDataOrganization,
+) -> CoreResult<Option<FuncProto>> {
+    let name = signature.calling_convention.as_str();
+    let model = if name.is_empty() || name == "default" {
+        env.arch.default_model()
+    } else {
+        match env.arch.model_by_name(name) {
+            Some(model) => Some(model),
+            None => Some(env.arch.create_unknown_model(name)?),
+        }
+    };
+    let model = model.ok_or_else(|| CoreError::low("Architecture has no default prototype"))?;
+
+    let outtype = match resolve_override_type(&signature.return_type, env, org)? {
+        Some(t) => t,
+        None => return Ok(None),
+    };
+    let mut intypes = Vec::with_capacity(signature.parameters.len());
+    for p in &signature.parameters {
+        match resolve_override_type(&p.data_type, env, org)? {
+            Some(t) => intypes.push(t),
+            None => return Ok(None),
+        }
+    }
+    let pieces = PrototypePieces {
+        model: Some(model),
+        name: String::new(),
+        outtype,
+        intypes,
+        innames: signature.parameters.iter().map(|p| p.name.clone()).collect(),
+        first_var_arg_slot: first_var_arg,
+    };
+    let mut assigned = Vec::new();
+    match env.arch.assign_parameter_storage(model, env.types, &pieces, &mut assigned, true) {
+        Ok(()) => {}
+        Err(CoreError::ParamUnassigned(_)) => return Ok(None),
+        Err(e) => return Err(e),
+    }
+    if assigned.is_empty() {
+        return Ok(None);
+    }
+
+    let mut proto = FuncProto::new();
+    let void = env.types.get_type_void()?;
+    proto.set_internal(model, void, env.arch);
+    proto.set_model(Some(model), env.arch);
+    proto.set_model_lock(true);
+    proto.set_dotdotdot(signature.has_var_args);
+    proto.set_no_return(signature.has_no_return);
+
+    // the return value: its storage is the model's, its data-type is locked
+    let output = ParameterPieces { flags: assigned[0].flags | piece_flags::TYPELOCK, ..assigned[0].clone() };
+    proto.set_output(&output)?;
+    proto.set_output_lock(true, env);
+    let mut j = 0;
+    for i in 1..assigned.len() {
+        if assigned[i].flags & piece_flags::HIDDENRETPARM != 0 {
+            let hidden = ParameterPieces { flags: assigned[i].flags | piece_flags::TYPELOCK, ..assigned[i].clone() };
+            proto.set_param(i - 1, "rethidden", &hidden, env)?;
+            continue; // increment i but not j
+        }
+        let name = signature.parameters.get(j).map(|p| p.name.as_str()).unwrap_or_default();
+        let named = if name.is_empty() { 0 } else { piece_flags::NAMELOCK };
+        let piece = ParameterPieces { flags: piece_flags::TYPELOCK | named, ..assigned[i].clone() };
+        proto.set_param(i - 1, name, &piece, env)?;
+        j += 1;
+    }
+    if signature.parameters.is_empty() {
+        proto.set_input_lock(true, env); // "void" is locked
+    }
+    Ok(Some(proto))
+}
+
+/// A type of an override signature as the decompiler has it: those `resolve_type` knows, and the
+/// typedefs `FormatStringParser` fabricates when the program defines none of that name (`size_t`,
+/// `ptrdiff_t`, `intmax_t`, `uintmax_t`: [`fabricated_typedef_base`]), which
+/// `PcodeDataTypeManager.encodeType` sends as the typedef's base type.
+fn resolve_override_type(
+    sig: &SignatureDataType,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramDataOrganization,
+) -> CoreResult<Option<TypeId>> {
+    let sizes = FormatTypeSizes { pointer_size: org.pointer_size, int_size: org.int_size, long_size: org.long_size };
+    let base_of = |t: &SignatureDataType| match t {
+        SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => fabricated_typedef_base(name, &sizes),
+        _ => None,
+    };
+    match sig {
+        SignatureDataType::Pointer { target: Some(target), length } => match base_of(target) {
+            Some(base) => {
+                let pointee = SignatureDataType::Pointer { target: Some(Box::new(base)), length: *length };
+                resolve_type(&pointee, env, org)
+            }
+            None => resolve_type(sig, env, org),
+        },
+        _ => match base_of(sig) {
+            Some(base) => resolve_type(&base, env, org),
+            None => resolve_type(sig, env, org),
+        },
+    }
+}
+
 /// The other functions of the program, from its function manager (`Scope::queryFunction` of the
 /// program scope, `FunctionSymbol::getFunction`): name, no-return, inline and the prototype.
 struct ProgramFunctions {
@@ -644,7 +820,8 @@ fn high_function_results(
     // (`Funcdata::encode`); without it no symbol has a `HighVariable`
     let unknown_register_inputs = if send_syntax_tree { unknown_register_inputs(fd, env)? } else { Vec::new() };
     let global_symbols = global_symbols(fd, env, wrapper)?;
-    Ok(HighFunctionResults { jump_tables, prototype, unknown_register_inputs, global_symbols })
+    let call_ops = call_ops(fd, env, wrapper);
+    Ok(HighFunctionResults { jump_tables, prototype, unknown_register_inputs, global_symbols, call_ops })
 }
 
 /// The symbols of the program's global scope that the function's variables are bound to
