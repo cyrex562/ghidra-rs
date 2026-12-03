@@ -79,7 +79,7 @@ Stock-C parity (functions byte-identical to Ghidra 12.2's decompiler):
 | ELF x86-64 funcs-O0-g (DWARF) | — | 13/14 |
 | ELF AArch64 O0 / O2 | — | **11/11** / 10/11 |
 | ELF thumb O0 (user functions) | — | 5/7 |
-| PE funcs-O0.exe / O2.exe | — | 254/503, 253/503 |
+| PE funcs-O0.exe / O2.exe | — | 262/503, 261/503 |
 | C++ datatest stringmatches | 493/571 | **575/575** |
 | PE Parameter ID signatures identical | 453/503 | 492/503 (none left alone) |
 
@@ -88,8 +88,8 @@ Key finding: `orig_src` is a 2026-07-01 pre-release snapshot. The 12.2 release s
 the release (e.g. `BlockIfNoExit`, `ActionInputPrototype` stack refs, FormatStringAnalyzer default on).
 
 Next (slice 7) candidates:
-1. U1c (running at close): the rest of the release C++ (coreaction, funcdata*, override, fspec,
-   heritage, flow, add-tree `nearestArrayedComponent`).
+1. U1c merged after close (e6a083a8): the rest of the release C++ (coreaction, funcdata*, override, fspec,
+   heritage, flow, add-tree `nearestArrayedComponent`); left: `decodeFlowOverride`, spacebase scope ids.
 2. PE C differences (G3 buckets): variable naming/merging (191), register return values / SSE constant
    folding (81), `SUB`/`CONCAT` piece extraction (73), prototype/return type (71), stack array layout.
 3. Read-only constant folding stock does not do (aarch64-O2 `fact`, thumb), `_func_int_int *` named
