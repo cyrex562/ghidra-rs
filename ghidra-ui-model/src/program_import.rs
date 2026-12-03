@@ -766,6 +766,7 @@ mod tests {
                 "Shared Return Calls",
                 "Stack",
                 "Subroutine References",
+                "Variadic Function Signature Override",
                 "x86 Constant Reference Analyzer",
             ]
         );

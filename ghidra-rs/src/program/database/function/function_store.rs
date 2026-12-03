@@ -52,7 +52,7 @@ use crate::program::database::function::overlapping_function_exception::Overlapp
 use crate::program::database::symbol::{OverlappingNamespaceException, SymbolManagerDB};
 use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
 use crate::program::model::data::function_definition_value::{
-    format_prototype, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    format_prototype, FunctionDefinitionValue, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::listing::function::UNKNOWN_STACK_DEPTH_CHANGE;
 use crate::program::model::listing::AnalysisChanges;
@@ -222,6 +222,10 @@ pub struct FunctionStore {
     external_by_entry: BTreeMap<Address, FunctionId>,
     /// Function changes since the last [`take_changes`](Self::take_changes), for auto-analysis.
     changes: AnalysisChanges,
+    /// The call-site prototype overrides of each function (Java: the `prt_<address>_<hash>` label
+    /// symbols in the function's `override` namespace and the function-definition data types
+    /// they name), by call-site address. See [`FunctionStore::set_call_override`].
+    call_overrides: BTreeMap<FunctionId, BTreeMap<Address, FunctionDefinitionValue>>,
 }
 
 impl FunctionStore {
@@ -494,6 +498,7 @@ impl FunctionStore {
             self.remove(thunk, symbols);
         }
         let Some(record) = self.records.remove(&id) else { return false };
+        self.call_overrides.remove(&id);
         self.by_entry.remove(&record.entry);
         self.external_by_entry.remove(&record.entry);
         self.remove_ranges(&record.body);
@@ -579,6 +584,27 @@ impl FunctionStore {
             owner = next;
         }
         Some(owner)
+    }
+
+    /// `HighFunctionDBUtil.writeOverride`, as the store keeps it: record `signature` as the
+    /// prototype of the call at `callsite` in function `id`, replacing any override already at
+    /// that call site. Java writes a label `prt_<address>_<hash>` into the function's `override`
+    /// namespace whose hash names a function-definition data type holding the signature (the
+    /// program model here has neither function namespaces nor a data-type manager to put them
+    /// in); the override *is* the signature. False if there is no such function.
+    pub fn set_call_override(&mut self, id: FunctionId, callsite: Address, signature: FunctionDefinitionValue) -> bool {
+        if !self.records.contains_key(&id) {
+            return false;
+        }
+        self.call_overrides.entry(id).or_default().insert(callsite, signature);
+        true
+    }
+
+    /// The call-site prototype overrides of function `id` (`HighFunction.grabOverrides` reading
+    /// the `override` namespace back with `HighFunctionDBUtil.readOverride`), by call-site
+    /// address.
+    pub fn call_overrides(&self, id: FunctionId) -> impl Iterator<Item = (&Address, &FunctionDefinitionValue)> + '_ {
+        self.call_overrides.get(&id).into_iter().flat_map(|overrides| overrides.iter())
     }
 
     /// `Function.hasNoReturn`: the no-return flag of the function `id` is, or ultimately thunks.

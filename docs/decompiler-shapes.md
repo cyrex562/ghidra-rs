@@ -4214,3 +4214,50 @@ functions `_dl_relocate_static_pie`, `deregister_tm_clones`, `register_tm_clones
   (`isDecisionOut`). What remains is an input to the rule that the final graph no longer shows; finding it needs the stock decompiler's own
   trace of the structuring. Left out for that reason. The printed difference (`main`): ours
   `if ((int)uVar5 < 0x186a1) { return 0; }  die(uVar5 & 0xff);`, stock `if (100000 < (int)uVar5) { die(uVar5 & 0xff); }  return 0;`.
+
+## V1: Variadic Function Signature Override (`app/plugin/core/string/variadic/`, `app/decompiler/call_overrides.rs`, `app/decompiler/decomp_interface.rs`)
+
+Ports `FormatStringAnalyzer`, `FormatStringParser`, `FunctionCallData`, `PcodeFunctionParser` (and `FormatArgument`, changed:
+the length modifier is `Option<String>`, Java's `null`) and the concrete path of `HighFunctionDBUtil.writeOverride` / `readOverride` /
+`getFirstVarArg`. The core's `<protooverride>` handling (`Override::insertProtoOverride`, `applyPrototype`) was already ported.
+
+### Why stock runs it
+`orig_src` is Ghidra's development branch: there `FormatStringAnalyzer` is `setDefaultEnablement(false)` + `setPrototype()`. The 12.2
+release the goldens come from has `setDefaultEnablement(true)` and no `setPrototype()` (checked in `DecompilerDependent.jar`'s class
+and in `DecompilerDependent-src.zip`; the sources differ in nothing else that matters). A headless run of stock 12.2 on `funcs-O0` logs
+"Variadic Function Signature Override 1.6 secs" and leaves a `prt_<addr>_<hash>` label in the `override` namespace of `main` and `die`.
+This port follows the release: on by default, priority `LOW_PRIORITY`.
+
+### Shape decisions
+* **The override is a value in the function store**, not a label symbol plus a data type: the program model has no function
+  namespaces and no data-type manager. `FunctionStore::call_overrides: BTreeMap<FunctionId, BTreeMap<Address, FunctionDefinitionValue>>`,
+  removed with the function. `call_overrides::write_override(program, function_entry, callsite, sig)` replaces the override at a call site.
+  The `HighFunctionDBUtil::write_override` trait method keeps its seam.
+* **Program to core.** `DecompInterface::run` reads the function's overrides and gives each to `Funcdata::override_mut().insert_proto_override`
+  (what `HighFunction.encode`'s `<override><protooverride>` and `Override::decode` do). `override_proto` builds the prototype as
+  `FunctionPrototype(sig, cspec, false)` + `encodePrototype(.., firstVarArg)` + `FuncProto::decode` would: model by name (default for
+  none, `create_unknown_model` for `unknown`), model-locked, output and every parameter type-locked, named parameters name-locked
+  (`param0`..), `...` and `noreturn` from the signature, storage from the model told `firstVarArg` (`get_first_var_arg`).
+* **p-code out.** `HighFunctionResults::call_ops` (`PcodeCallOp`: call site, target address, argument offsets and constant flags) is
+  what `getPcodeOps` gives `PcodeFunctionParser`.
+* **Parser types are `SignatureDataType`s.** `new IntegerDataType()` is `BuiltIn("int")`; pointers have the data organization's size.
+  The program has no data-type manager, so `size_t`/`ptrdiff_t`/`intmax_t`/`uintmax_t` are always fabricated typedefs (Java's default
+  when the program defines none), `Named{Typedef}` with the base `fabricated_typedef_base` gives; `resolve_override_type` sends the base.
+* **Sequential**, in address order (Java: `ParallelDecompiler`), style `normalize`, no C.
+
+### Left out
+* `FormatStringParserTest.testSpecialLengthModifierFormatStringPredefined` (typedefs defined in the program): needs a data-type manager.
+* `FormatStringFinderTest` (a slow, program-builder integration test).
+* Strings inside arrays/structures as candidates (`DefinedStringIterator` descent); a typedef of `char` as a `char *` target.
+* Where Java throws (`%` ends the string; a `$` index past the end or too large for an `int`) the format string is unparseable (`None`).
+
+### What is checked (V1) and the result
+* Unit tests: the 11 cases of `FormatStringParserTest` that need no data-type manager (invalid formats, scanf, complex, asterisk,
+  length modifiers, special length modifiers, conversions, parameters) plus parser/analyzer/`PcodeFunctionParser`/store tests.
+* `elf_o0_c_against_the_stock_decompiler_window`: **10 -> 12 of 14 exact**; `die` (`int param_1`, `printf("..",param_1)`) and `main`
+  (`uint param1`, no `(ulong)` casts) now match, and are in `MUST_MATCH`; floors 12. `_init` and `_start` keep their other causes
+  (GOT-pointer import names; the stack parameter). `die`'s `int param_1` follows from the override: its argument is typed `int`.
+* `funcs-O2`: **10 of 14 before and after**; the `main`/`fact` difference is the `if` orientation of G2 (unchanged).
+* Found while wiring: `PcodeOpBank::iter_opcode` has dedicated lists only for `STORE`, `LOAD`, `RETURN`, `CALLOTHER` (as in C++), so
+  the `CALL` ops are found by filtering `ops_alive`; a `CALL`'s input 0 is a `fspec` varnode, and its target is the entry address of
+  its `FuncCallSpecs`.

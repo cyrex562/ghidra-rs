@@ -1,3 +1,4 @@
+pub mod call_overrides;
 pub mod clang_func_proto;
 pub mod clang_function;
 pub mod clang_line;
@@ -30,8 +31,8 @@ pub use decomp_interface::{DecompInterface, SIMPLIFICATION_STYLES};
 pub use decompile_exception::DecompileException;
 pub use decompile_options::{DecompileOptions, NanIgnore};
 pub use decompile_results::{
-    DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, RecoveredPrototype, RecoveredVariable,
-    VariableStorage,
+    CallOpInput, DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, PcodeCallOp,
+    RecoveredPrototype, RecoveredVariable, VariableStorage,
 };
 pub use decompiled_function::DecompiledFunction;
 pub use decompiler_highlight_service::DecompilerHighlightService;
