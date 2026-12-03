@@ -1625,8 +1625,8 @@ mod tests {
         assert!(gap.diff.missing.is_empty() && gap.diff.extra.is_empty(), "{}", gap.diff);
         // only names differ: no thunk flag, thunk target, external id, no-return flag or body
         assert!(gap.diff.mismatched.values().flatten().all(|m| matches!(m, Mismatch::Name { .. })), "{}", gap.diff);
-        assert_eq!(gap.assert_names_are_dwarf_names(), 47, "the functions the DWARF import leaves with their loader name");
-        assert_eq!(gap.diff.mismatched.len(), 47, "{}", gap.diff);
+        assert_eq!(gap.assert_names_are_dwarf_names(), 0, "the functions the DWARF import leaves with their loader name (47 before S7-E1: the DWARF reader lost the DIEs after a signed i64::MIN constant)");
+        assert_eq!(gap.diff.mismatched.len(), 0, "{}", gap.diff);
 
         // every call/jump reference matches: the PLT stubs' (0x5eab8.. to 0x7f000..), the jump
         // tables' computed jumps, and the calls and jumps of the code only the tables reach
