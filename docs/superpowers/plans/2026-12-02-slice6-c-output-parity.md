@@ -61,4 +61,50 @@ decompile. PE Parameter ID commits 453/503 stock signatures (50 left alone).
   stringmatches 558 → 571/571.
 - P3 merged (507f7cf9): stack parameter references from the release's `ActionInputPrototype`/varmap;
   ELF funcs-O0 and funcs-O2 C **14/14 identical to stock** each.
-- Running: U1a/U1b (sync the core with the release C++), G3 (PE C golden), G4 (AArch64 C golden).
+- U1b + U1a merged (9f6a392c): rules, jump tables, subflow, printc, database, types, addresses brought up
+  to the release C++; datatest stringmatches 575/575 (incl. the release-only `ifnoexit.xml`).
+- G4 merged: stock C goldens for AArch64 O0/O2, DWARF O0-g, thumb user functions; program stack locals
+  sent to the decompiler (`<localdb>`), DWARF unresolved-local comments, `UnknownProtoModel`.
+- G3 merged (10159284): stock C goldens for PE funcs-O0/O2 (503 functions each); goto labels from the
+  program; data-organization sizes only where Java sends them.
+
+## Final (06:10 EST)
+
+Stock-C parity (functions byte-identical to Ghidra 12.2's decompiler):
+
+| fixture | start of slice | end |
+|---|---|---|
+| ELF x86-64 funcs-O0 | 10/14 | **14/14** |
+| ELF x86-64 funcs-O2 | — | **14/14** |
+| ELF x86-64 funcs-O0-g (DWARF) | — | 13/14 |
+| ELF AArch64 O0 / O2 | — | **11/11** / 10/11 |
+| ELF thumb O0 (user functions) | — | 5/7 |
+| PE funcs-O0.exe / O2.exe | — | 254/503, 253/503 |
+| C++ datatest stringmatches | 493/571 | **575/575** |
+| PE Parameter ID signatures identical | 453/503 | 492/503 (none left alone) |
+
+Key finding: `orig_src` is a 2026-07-01 pre-release snapshot. The 12.2 release ships its own C++
+(`tools/ghidra-dist/.../decompile/cpp`, 64 files differ) and Java (`*-src.zip`); stock behaviour follows
+the release (e.g. `BlockIfNoExit`, `ActionInputPrototype` stack refs, FormatStringAnalyzer default on).
+
+Next (slice 7) candidates:
+1. U1c (running at close): the rest of the release C++ (coreaction, funcdata*, override, fspec,
+   heritage, flow, add-tree `nearestArrayedComponent`).
+2. PE C differences (G3 buckets): variable naming/merging (191), register return values / SSE constant
+   folding (81), `SUB`/`CONCAT` piece extraction (73), prototype/return type (71), stack array layout.
+3. Read-only constant folding stock does not do (aarch64-O2 `fact`, thumb), `_func_int_int *` named
+   code types (program-side data type store), thumb `sincosl` "join without pieces".
+4. Java side: diff the release `*-src.zip` against `orig_src` for ported classes (analyzers, loaders).
+5. Decide whether to update `orig_src` to the 12.2 release tag (user decision).
+
+For review:
+- `orig_src` vs release: ports now follow the release where they differ; `datatests.rs` reads the
+  release's newer datatest copies.
+- U1b: `opCollapseIndirectsForCopy` sizes the front `SUBPIECE` with `bytesBefore` (release passes
+  `bytesAfter`, 0 without a back piece); `RuleIndirectCollapse` tests replaced by tests of its release
+  replacement (`RuleAliasUpdate`), two old cases without counterpart.
+- P3: the `updateInputNoTypes` test case was removed with the function (absent from the release).
+- G3: the PE goldens are generated with the window's `DecompileOptions`; the ELF goldens with a bare
+  `DecompInterface` (C++ defaults). Regenerating ELF with options would change `_init`/`_start`.
+- Agents twice re-ported work already on main (P3/G4 stack parameter, G3/G4 stack locals) because
+  their worktrees started from an older commit; main kept one copy each.
