@@ -103,11 +103,12 @@ fn the_speculative_offsets_are_settable() {
 }
 
 #[test]
-fn set_min_store_load_offset_sets_the_maximum_speculative_offset_as_java_does() {
-    let Some(f) = Fixture::new("set_min_store_load_offset_sets_the_maximum") else { return };
+fn set_min_store_load_offset_sets_the_store_load_minimum_as_the_release_does() {
+    let Some(f) = Fixture::new("set_min_store_load_offset_sets_the_store_load_minimum") else { return };
+    let before = f.evaluator().max_speculative_offset();
     let eval = f.evaluator().set_min_store_load_offset(7);
-    assert_eq!(eval.max_speculative_offset(), 7);
-    assert_eq!(eval.min_store_load_offset(), 4, "the store/load minimum is only set at construction");
+    assert_eq!(eval.min_store_load_offset(), 7);
+    assert_eq!(eval.max_speculative_offset(), before, "the maximum speculative offset is left alone");
     assert_eq!(eval.min_speculative_offset(), 1024);
     let eval = ConstantPropagationContextEvaluator::with_offsets(f.program.clone(), &DummyMonitor, true, 9, 8, 7);
     assert_eq!((eval.min_store_load_offset(), eval.min_speculative_offset(), eval.max_speculative_offset()), (9, 8, 7));

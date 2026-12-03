@@ -24,6 +24,16 @@ fn ushr(value: i64, count: i64) -> i64 {
     ((value as u64).wrapping_shr(count as u32)) as i64
 }
 
+/// Java `Long.divideUnsigned`.
+fn div_unsigned(a: i64, b: i64) -> i64 {
+    ((a as u64) / (b as u64)) as i64
+}
+
+/// Java `Long.remainderUnsigned`.
+fn rem_unsigned(a: i64, b: i64) -> i64 {
+    ((a as u64) % (b as u64)) as i64
+}
+
 /// `getNewTruncatedAddress(wordOffset, true)` / `getTruncatedAddress(wordOffset, true)`: the
 /// address in `space` at the addressable word `word_offset`, wrapped into the space.
 pub(crate) fn truncated_address(space: &Arc<AddressSpace>, word_offset: i64) -> Address {
@@ -667,13 +677,14 @@ impl SymbolicPropogator {
                         v_context.put_value(out.as_ref(), result, must_clear_all);
                     }
 
-                    // (Java's INT_RIGHT uses the arithmetic shift and INT_SRIGHT the logical one)
-                    OpCode::IntRight => binop!(in_, out, false, false, |a, b| Some(shr(a, b))),
-                    OpCode::IntSright => binop!(in_, out, true, false, |a, b| Some(ushr(a, b))),
+                    // The release: INT_RIGHT is the logical shift and INT_SRIGHT the arithmetic one
+                    // (the development snapshot had them swapped); INT_DIV and INT_REM are unsigned.
+                    OpCode::IntRight => binop!(in_, out, false, false, |a, b| Some(ushr(a, b))),
+                    OpCode::IntSright => binop!(in_, out, true, false, |a, b| Some(shr(a, b))),
                     OpCode::IntMult => binop!(in_, out, true, true, |a, b| Some(a.wrapping_mul(b))),
-                    OpCode::IntDiv => binop!(in_, out, false, false, |a, b| (b != 0).then(|| a.wrapping_div(b))),
+                    OpCode::IntDiv => binop!(in_, out, false, false, |a, b| (b != 0).then(|| div_unsigned(a, b))),
                     OpCode::IntSdiv => binop!(in_, out, true, true, |a, b| (b != 0).then(|| a.wrapping_div(b))),
-                    OpCode::IntRem => binop!(in_, out, false, false, |a, b| (b != 0).then(|| a.wrapping_rem(b))),
+                    OpCode::IntRem => binop!(in_, out, false, false, |a, b| (b != 0).then(|| rem_unsigned(a, b))),
                     OpCode::IntSrem => binop!(in_, out, true, true, |a, b| (b != 0).then(|| a.wrapping_rem(b))),
 
                     OpCode::Subpiece => {
