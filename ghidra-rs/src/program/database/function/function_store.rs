@@ -82,6 +82,32 @@ pub struct StoredSignature {
     pub has_var_args: bool,
 }
 
+/// One place of the explicit storage of a function with custom variable storage
+/// (`VariableStorage` of one varnode): the address space by name, the offset in it (for the stack
+/// space the signed offset, as a two's complement `u64`) and the size in bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageLocation {
+    /// The name of the address space (`register`, `stack`, `ram`, ...).
+    pub space: String,
+    /// The offset in the space.
+    pub offset: u64,
+    /// The size in bytes.
+    pub size: u32,
+}
+
+/// The storage of a function that has `Function.hasCustomVariableStorage`: its return value and
+/// its formal parameters are where the decompiler found them, not where the calling convention
+/// would assign them (`HighFunctionDBUtil.commitParamsToDatabase` switches a function to custom
+/// storage when the two differ, for instance a `uint` returned in `XMM0`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomStorage {
+    /// The return value's storage; `None` keeps the one the calling convention assigns (a commit
+    /// that did not touch the return value).
+    pub return_storage: Option<StorageLocation>,
+    /// The storage of each formal parameter of the signature, in order.
+    pub parameters: Vec<StorageLocation>,
+}
+
 /// One stored function. It is a value: the store hands out references into its arena, and a copy
 /// taken before a change does not see the change (re-query by [`FunctionRecord::id`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +122,7 @@ pub struct FunctionRecord {
     stack_purge: i32,
     signature: Option<StoredSignature>,
     signature_source: SourceType,
+    custom_storage: Option<CustomStorage>,
     frame: FunctionFrame,
     symbol_id: Option<i64>,
     external: Option<ExtLocId>,
@@ -427,6 +454,7 @@ impl FunctionStore {
                 stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
                 signature: None,
                 signature_source: SourceType::Default,
+                custom_storage: None,
                 frame: FunctionFrame::new(),
                 symbol_id: Some(symbol.get_id()),
                 external: None,
@@ -472,6 +500,7 @@ impl FunctionStore {
                 stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
                 signature: None,
                 signature_source: SourceType::Default,
+                custom_storage: None,
                 frame: FunctionFrame::new(),
                 symbol_id: None,
                 external: Some(loc),
@@ -689,6 +718,30 @@ impl FunctionStore {
             Some(record) if record.thunk_target.is_none() => {
                 record.signature = Some(signature);
                 record.signature_source = source;
+                // `updateFunction(..., DYNAMIC_STORAGE_ALL_PARAMS, ...)` hands the storage back to
+                // the calling convention
+                record.custom_storage = None;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `Function.hasCustomVariableStorage` and the storage it holds: the custom storage of the
+    /// function `id` is, or ultimately thunks; `None` when its storage is the calling
+    /// convention's (or `id` is not in the store).
+    pub fn custom_storage(&self, id: FunctionId) -> Option<&CustomStorage> {
+        self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.custom_storage.as_ref())
+    }
+
+    /// `Function.updateFunction(..., CUSTOM_STORAGE, ...)` for the storage alone: puts the function
+    /// `id` in custom storage mode with `storage`, or back in dynamic storage mode for `None`
+    /// (applying a signature does the latter too). False when `id` is not in the store or is a
+    /// thunk, which has no storage of its own.
+    pub fn set_custom_storage(&mut self, id: FunctionId, storage: Option<CustomStorage>) -> bool {
+        match self.records.get_mut(&id) {
+            Some(record) if record.thunk_target.is_none() => {
+                record.custom_storage = storage;
                 true
             }
             _ => false,

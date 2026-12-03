@@ -169,9 +169,14 @@ fn compare_fixture(dir: &str, fixture: &str, import: Importer, min_functions: us
     let mut iface = DecompInterface::new();
     assert!(iface.open_program(program));
     assert!(iface.toggle_c_code(true));
+    // `GHIDRA_RS_C_ONLY=<substring>,<substring>` decompiles only the functions whose label contains one of them (triage).
+    let only: Vec<String> = std::env::var("GHIDRA_RS_C_ONLY").map(|v| v.split(',').map(str::to_string).collect()).unwrap_or_default();
     let (mut normalised, mut exact_names, mut different) = (0, Vec::new(), Vec::new());
     for (entry, name, stock) in &gold {
         let label = format!("{entry:x}_{name}");
+        if !only.is_empty() && !only.iter().any(|o| label.contains(o.as_str())) {
+            continue;
+        }
         let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
         if !res.decompile_completed() {
             eprintln!("{label} failed: {:?}", res.get_error_message());

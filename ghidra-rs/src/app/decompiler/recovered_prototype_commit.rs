@@ -16,20 +16,25 @@
 //!   and data type (`useDataTypes`, else `undefined<size>`), and whether it takes variable
 //!   arguments, with the given [`SourceType`];
 //! * the **stack parameters**: the parameters whose storage is on the stack become the frame's
-//!   parameter variables (replacing its previous ones), named as the decompiler named them.
+//!   parameter variables (replacing its previous ones), named as the decompiler named them;
+//! * **custom storage**: when the calling convention would not assign the committed types where
+//!   the decompiler has them (a `uint` it returns in `XMM0`, a `double` it takes in `RCX`), the
+//!   function keeps the decompiler's storage (`customStorageReqd`, then
+//!   `updateFunction(..., CUSTOM_STORAGE, ...)`).
 //!
 //! # Differences from Java
 //!
 //! The store keeps parameters as formal names and types, whose storage the calling convention
-//! assigns (Java's dynamic storage), and has no custom-storage mode. Java's second
-//! `updateFunction(..., CUSTOM_STORAGE, ...)` for a function whose dynamically assigned storage
-//! differs from the decompiler's therefore has nothing to switch on here: such a function keeps
-//! the convention's storage. The names of conflicting local symbols (`changeConflictingSymbolNames`
+//! assigns (Java's dynamic storage), and, for a function in custom storage mode, the list of the
+//! places the decompiler had them (`CustomStorage`: the address space by name, the offset and the
+//! size of the return value and of each parameter; there is no `VariableStorage` object, and a
+//! storage that joins several registers is not representable and is committed as that join's
+//! space and offset). The names of conflicting local symbols (`changeConflictingSymbolNames`
 //! on a `DuplicateNameException`) are not an issue: the store has no variable symbols to conflict
 //! with.
 
 use crate::app::decompiler::decompile_results::{RecoveredPrototype, RecoveredVariable};
-use crate::program::database::function::function_store::StoredSignature;
+use crate::program::database::function::function_store::{CustomStorage, StorageLocation, StoredSignature};
 use crate::program::database::function::{FrameDataType, StackVariable, StackVariableKind};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::Address;
@@ -243,6 +248,11 @@ fn return_type_to_commit(
     }
 }
 
+/// The [`StorageLocation`] of a recovered variable's storage.
+fn storage_location(storage: &crate::app::decompiler::VariableStorage) -> StorageLocation {
+    StorageLocation { space: storage.space.clone(), offset: storage.offset, size: storage.size }
+}
+
 /// The stack variable that holds a parameter of the recovered prototype, if it is on the stack.
 fn stack_parameter(
     var: &RecoveredVariable,
@@ -306,6 +316,19 @@ pub fn commit_params_to_database(
     };
     functions.set_calling_convention(id, model_name.as_deref());
     functions.set_signature(id, signature, source);
+    // `customStorageReqd`: the convention's own assignment of the committed types does not put a
+    // parameter, or a return value that is committed, where the decompiler has it
+    let dynamic = if use_data_types { prototype.dynamic_storage.typed } else { prototype.dynamic_storage.undefined };
+    let committed_return = return_commit != ReturnCommitOption::NoCommit;
+    if !dynamic.parameters || (committed_return && !dynamic.return_value) {
+        functions.set_custom_storage(
+            id,
+            Some(CustomStorage {
+                return_storage: prototype.return_value.as_ref().filter(|_| committed_return).map(|v| storage_location(&v.storage)),
+                parameters: prototype.params.iter().map(|p| storage_location(&p.storage)).collect(),
+            }),
+        );
+    }
     if let Some(frame) = functions.frame_mut(id) {
         // the parameters in registers come first: the stack ones are named after their place
         // among all the parameters
@@ -350,7 +373,60 @@ mod tests {
             no_return: false,
             extra_pop: 0,
             input_errors: false,
+            dynamic_storage: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_function_whose_storage_the_convention_would_not_assign_is_committed_in_custom_storage() {
+        use crate::app::decompiler::decompile_results::{DynamicStorage, StorageMatch};
+        use crate::app::plugin::core::analysis::test_support::{at, x86_program, Block};
+        let Some(program) = x86_program(
+            "a_function_whose_storage_the_convention_would_not_assign_is_committed_in_custom_storage",
+            &[Block { name: ".text", start: 0x1000, bytes: &[0xc3], execute: true }],
+        ) else {
+            return;
+        };
+        let entry = at(&program, 0x1000);
+        let body = crate::program::model::address::AddressSet::from_start_end(entry.clone(), entry.clone());
+        program.create_function("f", &entry, &body, SourceType::Analysis).unwrap();
+        let mismatch = StorageMatch { parameters: true, return_value: false };
+        // a `uint` returned in XMM0 (register space offset 0x1200 in the x86-64 language)
+        let mut p = prototype(
+            Some("nonexistent"),
+            vec![var("param_1", "int4", 4, "register", 8, Some("ECX"))],
+            Some(var("", "uint4", 4, "register", 0x1200, Some("XMM0_Da"))),
+        );
+        p.dynamic_storage = DynamicStorage { typed: mismatch, undefined: StorageMatch::default() };
+        let custom = |program: &ProgramDB| {
+            let store = program.get_function_store();
+            let functions = store.read().unwrap();
+            let id = functions.function_at(&at(program, 0x1000)).unwrap().id();
+            functions.custom_storage(id).cloned()
+        };
+        // the types decide which comparison counts
+        commit_params_to_database(&program, &entry, &p, false, ReturnCommitOption::Commit, SourceType::Analysis).unwrap();
+        assert_eq!(custom(&program), None);
+        commit_params_to_database(&program, &entry, &p, true, ReturnCommitOption::Commit, SourceType::Analysis).unwrap();
+        let storage = custom(&program).expect("the return value is not where the convention puts a uint");
+        assert_eq!(storage.return_storage, Some(StorageLocation { space: "register".into(), offset: 0x1200, size: 4 }));
+        assert_eq!(storage.parameters, [StorageLocation { space: "register".into(), offset: 8, size: 4 }]);
+        // a commit that leaves the return value alone does not need it to match
+        commit_params_to_database(&program, &entry, &p, true, ReturnCommitOption::NoCommit, SourceType::Analysis).unwrap();
+        assert_eq!(custom(&program), None);
+        // a parameter in the wrong place makes the storage custom whatever the return does
+        p.dynamic_storage.typed = StorageMatch { parameters: false, return_value: true };
+        commit_params_to_database(&program, &entry, &p, true, ReturnCommitOption::NoCommit, SourceType::Analysis).unwrap();
+        let storage = custom(&program).unwrap();
+        assert_eq!(storage.return_storage, None);
+        assert_eq!(storage.parameters.len(), 1);
+        // applying a signature the plain way gives the storage back to the convention
+        let store = program.get_function_store();
+        let mut functions = store.write().unwrap();
+        let id = functions.function_at(&entry).unwrap().id();
+        let signature = functions.signature(id).unwrap().clone();
+        functions.set_signature(id, signature, SourceType::UserDefined);
+        assert_eq!(functions.custom_storage(id), None);
     }
 
     #[test]

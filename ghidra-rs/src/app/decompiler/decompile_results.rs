@@ -75,6 +75,35 @@ pub struct RecoveredVariable {
     pub data_type_size: i32,
 }
 
+/// Whether the calling convention would put the recovered return value and parameters where the
+/// decompiler found them, were the function given the recovered types
+/// (`VariableUtilities.storageMatches` after `updateFunction(..., DYNAMIC_STORAGE_ALL_PARAMS, ...)`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StorageMatch {
+    /// Every parameter is where the convention assigns it.
+    pub parameters: bool,
+    /// The return value is where the convention assigns it.
+    pub return_value: bool,
+}
+
+impl Default for StorageMatch {
+    /// Everything matches: the function keeps dynamic storage.
+    fn default() -> Self {
+        StorageMatch { parameters: true, return_value: true }
+    }
+}
+
+/// The two storage comparisons a commit needs: with the recovered data-types, and with the
+/// `undefined<size>` types a commit without data types uses (those change what the convention
+/// assigns: a `double` goes in `XMM0`, an `undefined8` in `RCX`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DynamicStorage {
+    /// With the recovered data-types.
+    pub typed: StorageMatch,
+    /// With `undefined<size>` data-types.
+    pub undefined: StorageMatch,
+}
+
 /// The prototype the decompiler ended with (`FunctionPrototype` as `HighFunction` sees it).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecoveredPrototype {
@@ -98,6 +127,9 @@ pub struct RecoveredPrototype {
     pub extra_pop: i32,
     /// Parameter storage could not be assigned from the types (`hasInputErrors`).
     pub input_errors: bool,
+    /// Where the calling convention would assign the recovered types, against where the decompiler
+    /// has them; a commit puts the function in custom storage when they differ.
+    pub dynamic_storage: DynamicStorage,
 }
 
 /// What the decompile found out about one function (the part of `HighFunction` that the analysis

@@ -201,6 +201,12 @@ impl FuncProto {
         self.flags & pf::CUSTOM_STORAGE != 0
     }
 
+    /// Mark the prototype as having custom storage: the parameter storage is the program's own,
+    /// not derived from the model (the `custom` attribute `FuncProto::decode` reads).
+    pub fn set_custom_storage(&mut self, val: bool) {
+        self.set_flag(pf::CUSTOM_STORAGE, val);
+    }
+
     /// Does the function get in-lined during decompilation (`isInline`)?
     pub fn is_inline(&self) -> bool {
         self.flags & pf::IS_INLINE != 0

@@ -40,7 +40,9 @@ pub use function_frame::{
     FrameDataType, FrameError, FrameGeometry, FrameStackReference, FunctionFrame, StackVariable, StackVariableKind,
 };
 pub use function_manager_db::{FunctionManagerDb, SignatureUpgradeError};
-pub use function_store::{FunctionError, FunctionId, FunctionRecord, FunctionStore, StoredSignature};
+pub use function_store::{
+    CustomStorage, FunctionError, FunctionId, FunctionRecord, FunctionStore, StorageLocation, StoredSignature,
+};
 pub use function_stack_frame::FunctionStackFrame;
 pub use function_variables::{
     check_for_parameter_name_conflict, find_explicit_return_storage_ptr_parameter,
