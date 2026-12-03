@@ -75,3 +75,5 @@ compares the C printed through `DecompInterface` with these files.
 path of tools> scripts/fixtures/gen_decompiler_golden.sh funcs-O2`; `TOOLS_DIR` must not go through a junction, Ghidra's OSGi
 framework refuses such a settings directory). `ghidra-ui-model`'s `decompiler_c_output` test compares the C of `funcs-O2` too
 (`elf_o2_c_against_the_stock_decompiler_window`).
+
+`funcs-aarch64-O0`, `funcs-aarch64-O2`, `funcs-O0-g` and `funcs-thumb-O0` have the same two exports (`.ghidra-decompiler.tsv` and `.ghidra-c/`, slice 6 task G4, made with `TOOLS_DIR=<real path of tools> scripts/fixtures/gen_decompiler_golden.sh funcs-aarch64-O0 funcs-aarch64-O2 funcs-O0-g funcs-thumb-O0`). `decompiler_c_output` compares the C of each of them; see `docs/decompiler-shapes.md`, "G4".
