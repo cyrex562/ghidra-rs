@@ -46,10 +46,10 @@ use std::sync::Arc;
 
 use thiserror::Error;
 
-use crate::decompiler::core::address::{Address, Range};
+use crate::decompiler::core::address::{Address, Range, SeqNum};
 use crate::decompiler::core::arch::{Architecture, OptionDatabase, XmlTestProgram};
 use crate::decompiler::core::database::overrides::FlowOverride;
-use crate::decompiler::core::database::symbol::dispflags;
+use crate::decompiler::core::database::symbol::{category, dispflags};
 use crate::decompiler::core::database::{Database, FuncId, ScopeId, SymbolId};
 use crate::decompiler::core::error::CoreError;
 use crate::decompiler::core::flow::{FlowCallee, FlowFunctions};
@@ -955,6 +955,108 @@ impl ScriptSetup {
         Ok(fd)
     }
 
+    /// Carry out an edit command on the function after it was decompiled: `rename`, `retype` and
+    /// `force varnode` (`IfcRename`, `IfcRetype`, `IfcForceFormat`). They act on the symbols of the
+    /// function's local scope and on its varnodes, which exist only once the function has been
+    /// decompiled; `type varnode` (`IfcTypeVarnode`) is not carried out.
+    ///
+    /// # Errors
+    /// The symbol or varnode is not found, or the command is malformed.
+    pub fn apply_edit(&mut self, line: &str, fd: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> Result<(), ScriptError> {
+        let Some((cmd, rest)) = match_command(line.trim()) else { return exec_err(format!("Unknown command: {line}")) };
+        let mut cur = Cursor::new(rest);
+        match cmd {
+            ["rename"] => {
+                let (old, new) = (cur.word().to_string(), cur.word().to_string());
+                if old.is_empty() {
+                    return parse_err("Missing old symbol name");
+                }
+                if new.is_empty() {
+                    return parse_err("Missing new name");
+                }
+                let sym = Self::read_symbol(fd, env, &old)?;
+                if env.db.symbol(sym).category() == category::FUNCTION_PARAMETER {
+                    fd.func_proto_mut().set_input_lock(true, env);
+                }
+                let scope = env.db.symbol(sym).scope();
+                env.db.rename_symbol(scope, sym, &new)?;
+                env.db.set_attribute(sym, vf::NAMELOCK | vf::TYPELOCK, env.types);
+            }
+            ["retype"] => {
+                let name = cur.word().to_string();
+                if name.is_empty() {
+                    return parse_err("Must specify name of symbol");
+                }
+                let (ct, newname) = c_parse::parse_type(env.arch, env.types, &mut self.protos, cur.rest())?;
+                let sym = Self::read_symbol(fd, env, &name)?;
+                if env.db.symbol(sym).category() == category::FUNCTION_PARAMETER {
+                    fd.func_proto_mut().set_input_lock(true, env);
+                }
+                let scope = env.db.symbol(sym).scope();
+                env.db.retype_symbol(scope, sym, ct, env.arch.spaces(), env.types)?;
+                env.db.set_attribute(sym, vf::TYPELOCK, env.types);
+                if !newname.is_empty() && newname != name {
+                    env.db.rename_symbol(scope, sym, &newname)?;
+                    env.db.set_attribute(sym, vf::NAMELOCK, env.types);
+                }
+            }
+            ["force", "varnode"] => {
+                let vn = Self::read_constant_varnode(fd, env, &mut cur)?;
+                let meta = env.types.get(fd.graph.ir.vbank[vn].ty()).metatype();
+                if !matches!(meta, Metatype::Int | Metatype::Uint | Metatype::Unknown) {
+                    return exec_err("Can only force format on integer type constant");
+                }
+                fd.build_dynamic_symbol(env, vn)?;
+                let high = fd.require_high(vn)?;
+                let Some(sym) = fd.high_symbol(&env.view(), high)? else { return exec_err("Unable to create symbol") };
+                let format = crate::decompiler::core::types::datatype::encode_integer_format(cur.word())?;
+                env.db.set_display_format(sym, format);
+                env.db.set_attribute(sym, vf::TYPELOCK, env.types);
+            }
+            _ => return exec_err(format!("Not an edit command: {line}")),
+        }
+        Ok(())
+    }
+
+    /// The symbol a command names, searched for from the function's local scope
+    /// (`IfaceDecompData::readSymbol`); it must be the only one of the name.
+    fn read_symbol(fd: &Funcdata, env: &FuncEnvMut<'_, '_>, name: &str) -> Result<SymbolId, ScriptError> {
+        let Some(local) = fd.scope_local() else { return exec_err("The function has no local scope") };
+        let syms = env.db.query_by_name(local, name);
+        match syms.as_slice() {
+            [] => exec_err(format!("No symbol named: {name}")),
+            [one] => Ok(*one),
+            _ => exec_err(format!("More than one symbol named: {name}")),
+        }
+    }
+
+    /// A constant varnode of the decompiled function, named as `#0xaa(0x100619:7)`: the value, then
+    /// the address and sequence number of the op that reads it (`IfaceDecompData::readVarnode`).
+    fn read_constant_varnode(
+        fd: &Funcdata,
+        env: &FuncEnvMut<'_, '_>,
+        cur: &mut Cursor<'_>,
+    ) -> Result<crate::decompiler::core::ir::VarnodeId, ScriptError> {
+        let text = cur.word();
+        let Some(body) = text.strip_prefix('#') else { return exec_err("Can only force format on a constant") };
+        let Some((value, point)) = body.split_once('(') else { return parse_err("Missing the op that reads the constant") };
+        let point = point.strip_suffix(')').unwrap_or(point);
+        let (Some(value), Some((addr, time))) = (parse_auto(value), point.split_once(':')) else {
+            return parse_err("Bad varnode");
+        };
+        let (Some(offset), Some(time)) = (parse_auto(addr), parse_auto(time)) else { return parse_err("Bad varnode") };
+        let space = env.arch.spaces().default_code_space().ok_or_else(|| ScriptError::Parse("No code space".into()))?;
+        let Some(op) = fd.find_op(SeqNum::new(Address::new(space, offset), time as u32)) else {
+            return exec_err("Requested op does not exist");
+        };
+        let obank = &fd.graph.ir.obank;
+        let vbank = &fd.graph.ir.vbank;
+        (0..obank[op].num_input())
+            .filter_map(|i| obank[op].input(i))
+            .find(|&vn| vbank[vn].is_constant() && vbank[vn].offset() == value)
+            .map_or_else(|| exec_err("Could not find the constant varnode"), Ok)
+    }
+
     /// The `option` commands that belong to the printer, in script order.
     pub fn print_options(&self) -> &[PrintOption] {
         &self.print_options
@@ -1026,4 +1128,71 @@ pub fn decompile_points(program: &XmlTestProgram, commands: &[String]) -> Vec<De
         }
     }
     points
+}
+
+/// Does the command line carry out an edit on a decompiled function (`rename`, `retype`,
+/// `force varnode`, `type varnode`)?
+fn is_edit_command(line: &str) -> bool {
+    matches!(
+        match_command(line.trim()).map(|(c, _)| c),
+        Some(["rename"] | ["retype"] | ["force", "varnode"] | ["type", "varnode"])
+    )
+}
+
+/// What the script does around one `decompile`: the decompilations of the same function before it,
+/// with the edits that followed each, the edits that follow it, and what it prints.
+///
+/// The console runs a script once, so a `decompile` that follows an earlier `decompile` of the
+/// function has the earlier result's symbols and the edits to them (`rename`, `retype`) behind it
+/// (`IfcDecompile` clears the old analysis first); the tests build a world per `decompile`, so
+/// they replay that history ([`ScriptSetup::apply_edit`]) before the decompilation.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DecompileSteps {
+    /// For each earlier decompilation of the function, the edit commands that followed it.
+    pub history: Vec<Vec<String>>,
+    /// The edit commands that follow this decompilation, before the next one.
+    pub after: Vec<String>,
+    /// Does a `print C` follow this decompilation, before the next one?
+    pub print_c: bool,
+    /// Does a `print raw` follow it?
+    pub print_raw: bool,
+}
+
+/// The [`DecompileSteps`] of the `decompile` at `point` of `commands`.
+pub fn decompile_steps(program: &XmlTestProgram, commands: &[String], point: &DecompilePoint) -> DecompileSteps {
+    let points = decompile_points(program, commands);
+    // The commands of a decompilation run up to the next command that changes what is current
+    let window_end = |from: usize| -> usize {
+        (from + 1..commands.len())
+            .find(|&i| {
+                matches!(
+                    match_command(commands[i].trim()).map(|(c, _)| c),
+                    Some(["decompile"] | ["load", "function"] | ["map", "function"] | ["quit"])
+                )
+            })
+            .unwrap_or(commands.len())
+    };
+    let edits_after = |p: &DecompilePoint| -> Vec<String> {
+        commands[p.commands_before + 1..window_end(p.commands_before)]
+            .iter()
+            .filter(|c| is_edit_command(c))
+            .map(|c| c.trim().to_string())
+            .collect()
+    };
+    let mut steps = DecompileSteps::default();
+    for earlier in points.iter().filter(|p| p.entry == point.entry && p.commands_before < point.commands_before) {
+        steps.history.push(edits_after(earlier));
+    }
+    steps.after = edits_after(point);
+    let end = window_end(point.commands_before);
+    for command in &commands[(point.commands_before + 1).min(end)..end] {
+        if let Some((["print"], rest)) = match_command(command.trim()) {
+            match rest.split_whitespace().next() {
+                Some("C") => steps.print_c = true,
+                Some("raw" | "R") => steps.print_raw = true,
+                _ => {}
+            }
+        }
+    }
+    steps
 }

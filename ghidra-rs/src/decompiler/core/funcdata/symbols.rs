@@ -562,11 +562,14 @@ impl Funcdata {
         // TypeSpacebase::getMap: the global scope, or the scope of the function owning the frame
         let mut scope = env.db.global_scope().ok_or_else(|| CoreError::low("No global scope"))?;
         if !localframe.is_invalid() {
-            let own = env
-                .db
-                .query_function(scope, &localframe)
-                .and_then(|fsym| env.db.function_of(fsym))
-                .is_some_and(|f| f == self.id);
+            // the function at the frame's address is this one when the address is its entry (the
+            // function attached to the symbol is not recorded in this port)
+            let own = localframe == self.baseaddr
+                || env
+                    .db
+                    .query_function(scope, &localframe)
+                    .and_then(|fsym| env.db.function_of(fsym))
+                    .is_some_and(|f| f == self.id);
             if own {
                 scope = self.local_scope_id()?;
             }

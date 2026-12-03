@@ -10,7 +10,7 @@ pub use function_test::{
     FunctionTestCollection, FunctionTestProperty, ScriptContext, ScriptFunction, TestFileError, TestResult,
 };
 pub use script::{
-    apply_program_commands, decompile_points, DecompilePoint, InstructionComment, PrintOption, ScriptError,
+    apply_program_commands, decompile_points, decompile_steps, DecompilePoint, DecompileSteps, InstructionComment, PrintOption, ScriptError,
     ScriptFunctions, ScriptSetup,
 };
 

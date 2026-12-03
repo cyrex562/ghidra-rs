@@ -18,7 +18,8 @@ use crate::decompiler::core::load_image_xml::LoadImageXml;
 use crate::decompiler::core::testing::c_parse::{parse_c, parse_protopieces, parse_type, ParsedLine};
 use crate::decompiler::core::testing::world::ScriptWorld;
 use crate::decompiler::core::testing::{
-    apply_program_commands, decompile_points, DecompilePoint, FunctionTestCollection, ScriptError, ScriptSetup,
+    apply_program_commands, decompile_points, decompile_steps, DecompilePoint, FunctionTestCollection, ScriptError,
+    ScriptSetup,
 };
 use crate::decompiler::core::types::{DatatypeKind, Metatype, TypeFactory};
 use crate::program::util::default_language_service::DefaultLanguageService;
@@ -341,6 +342,41 @@ fn decompile_points_name_the_function_each_decompile_works_on() {
     let points = decompile_points(&program, &cmds);
     let names: Vec<(&str, usize)> = points.iter().map(|p| (p.name.as_str(), p.commands_before)).collect();
     assert_eq!(names, [("alpha", 1), ("gamma", 6), ("gamma", 7)]);
+}
+
+#[test]
+fn decompile_steps_replay_the_edits_between_two_decompiles_and_find_the_prints() {
+    let Some(service) = service("decompile_steps_replay_the_edits_between_two_decompiles_and_find_the_prints") else { return };
+    let program = program(&service);
+    let cmds = commands(&[
+        "lo fu gamma",
+        "dec",
+        "retype a int4 b",
+        "rename b c",
+        "dec",
+        "force varnode #0x1(0x600:3) bin",
+        "print C",
+        "print raw",
+        "lo fu alpha",
+        "decompile",
+        "quit",
+    ]);
+    let points = decompile_points(&program, &cmds);
+    assert_eq!(points.len(), 3);
+    // the first decompile: no history, the two edits follow it, nothing is printed
+    let first = decompile_steps(&program, &cmds, &points[0]);
+    assert!(first.history.is_empty());
+    assert_eq!(first.after, ["retype a int4 b", "rename b c"]);
+    assert!(!first.print_c && !first.print_raw);
+    // the second: the first decompile and its edits are history, `force varnode` follows, both prints
+    let second = decompile_steps(&program, &cmds, &points[1]);
+    assert_eq!(second.history, [vec!["retype a int4 b".to_string(), "rename b c".to_string()]]);
+    assert_eq!(second.after, ["force varnode #0x1(0x600:3) bin"]);
+    assert!(second.print_c && second.print_raw);
+    // another function's decompile has no history of gamma's, and no prints
+    let third = decompile_steps(&program, &cmds, &points[2]);
+    assert!(third.history.is_empty() && third.after.is_empty());
+    assert!(!third.print_c && !third.print_raw);
 }
 
 #[test]

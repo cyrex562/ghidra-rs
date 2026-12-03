@@ -57,6 +57,20 @@ fn single_line_pattern_counts_matching_lines() {
 }
 
 #[test]
+fn escaped_angle_brackets_are_the_characters_as_in_ecmascript() {
+    // `std::regex("ptr-\>a")` matches `ptr->a`; the `regex` crate reads `\>` as a word boundary
+    let mut p = FunctionTestProperty::new("t", 1, 1, r"iVar1 = ptr-\>a;").unwrap();
+    assert!(run(&mut p, &["iVar1 = ptr->a;"]));
+    let mut q = FunctionTestProperty::new("t", 1, 1, r"glob\.uintfield \>\> 3;").unwrap();
+    assert!(run(&mut q, &["glob.uintfield >> 3;"]));
+    let mut r = FunctionTestProperty::new("t", 1, 1, r"a\<b").unwrap();
+    assert!(run(&mut r, &["a<b"]));
+    // an escaped backslash before a bracket is a backslash, then the bracket
+    let mut s = FunctionTestProperty::new("t", 1, 1, r"a\\>").unwrap();
+    assert!(run(&mut s, &[r"a\>"]));
+}
+
+#[test]
 fn max_zero_means_the_pattern_must_not_appear() {
     let mut p = FunctionTestProperty::new("t", 0, 0, "while").unwrap();
     assert!(run(&mut p, &["for (;;) {", "}"]));
