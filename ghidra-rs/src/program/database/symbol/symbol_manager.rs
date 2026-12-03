@@ -193,6 +193,34 @@ impl SymbolManagerDB {
         Ok(Some(Arc::new(DynamicSymbol::new(id, name, addr.clone()))))
     }
 
+    /// Port of `SymbolUtilities.getDynamicName(Program, Address)` for an address that may have no
+    /// reference to it: an unreferenced address has the unknown reference level (`UNK_`), where
+    /// [`dynamic_symbol`](Self::dynamic_symbol) makes no symbol at all. `None` without a dynamic
+    /// symbol source or for a non-memory address.
+    pub fn dynamic_name_at(&self, addr: &Address) -> io::Result<Option<String>> {
+        let Some(source) = self.dynamic_source.as_ref() else { return Ok(None) };
+        if !addr.is_memory_address() {
+            return Ok(None);
+        }
+        let level = source.reference_level(addr).unwrap_or(0);
+        let start = source.instruction_containing(addr);
+        if start.is_none() {
+            if let Some(data) = source.defined_data_containing(addr) {
+                return Ok(Some(self.dynamic_data_name(addr, level, &data)?));
+            }
+        }
+        let mut start_label = None;
+        let mut is_function = false;
+        if let Some(start) = start.as_ref() {
+            if start != addr {
+                start_label = self.stored_primary_symbol(start)?.map(|s| s.get_name().to_string());
+            } else {
+                is_function = source.is_function_at(start);
+            }
+        }
+        Ok(Some(dynamic_name(addr, level, start.as_ref(), start_label.as_deref(), is_function)))
+    }
+
     /// Port of `SymbolUtilities.getDynamicDataName` for non-composite, non-string data:
     /// `<prefix>_<address>` at the data's start, `<label>+<offset>` (or
     /// `<prefix>_<start>+<offset>`) within it, the reference level's prefix for a type without

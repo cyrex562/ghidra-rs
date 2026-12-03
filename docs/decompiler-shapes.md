@@ -5045,8 +5045,12 @@ naming and merging, the cause that was in this bucket was one:
    (`to_switch_jump`); `ActionSwitchNorm` now refreshes the labels of the structured switch blocks after it labels a table
    (`BlockArena::refresh_switch_labels`). Result: 456 -> 460 of 503 at O0 and O2.
 
+3. **`UNK_<addr>` for `DAT_<addr>`** (5 functions): `DecompileCallback.encodeData` names a global with no primary symbol by
+   `SymbolUtilities.getDynamicName(program, data.getAddress())`, whose prefix follows the reference level of the address (`UNK_` where nothing
+   references it, `DAT_` for a data reference); the Rust program view wrote `DAT_` for every such global. `SymbolManager::dynamic_name_at` is that
+   name for an address that has no reference to it. Result: 460 -> 465 of 503 at O0 and O2.
+
 ### Not fixed
-* `UNK_<addr>` vs `DAT_<addr>` (5 functions): the name of an undefined data label comes from the program's symbol, not from the decompiler.
 * The declaration order of two registers of different size in one function (`14001a2f0`, `14001a7d0`): the order of `SymbolEntry`s that
   share an address in the rangemap; not investigated.
 * The rest of the 47 are prototype and return types of 16-byte and 10-byte values, `SUB`/`CONCAT` pieces and Windows API signatures (other

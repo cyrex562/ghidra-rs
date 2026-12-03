@@ -835,7 +835,10 @@ impl ProgramDbDecompilerProgram<'_> {
                 if is_default && mutability == Mutability::Normal {
                     return Some(self.hole_at(addr, model));
                 }
-                (format!("DAT_{}", label_address_string(&data_addr)), 0, 0)
+                // `SymbolUtilities.getDynamicName(program, data.getAddress())`
+                let symbols = self.program.get_symbol_table();
+                let dynamic = symbols.read().unwrap_or_else(|p| p.into_inner()).dynamic_name_at(&data_addr).ok().flatten();
+                (dynamic.unwrap_or_else(|| format!("DAT_{}", label_address_string(&data_addr))), 0, 0)
             }
         };
         let data = self.to_address(&data_addr)?;
