@@ -83,6 +83,7 @@ impl S {
                 Some(t) if list.len() == 1 => format!("IfGoto({}->B{})", kids[0], self.leaf(t)),
                 _ => format!("If({})", kids.join(",")),
             },
+            BlockKind::IfNoExit(_) => format!("IfNoExit({})", kids.join(",")),
             BlockKind::WhileDo { .. } => {
                 let ov = if a.has_overflow_syntax(bl) { "!" } else { "" };
                 format!("While{ov}({})", kids.join(","))
@@ -150,14 +151,26 @@ fn if_else() {
     assert_eq!(s.collapse(), "Ls(If(B0,B2,B1),B3)");
 }
 
-/// `ruleBlockIfNoExit`, applied only when nothing else applies: the clause has no way out.
+/// `ruleBlockIfNoExit`, applied only when nothing else applies: the clause has no way out and
+/// neither has the other branch, so both go into one if with two bodies (`BlockIfNoExit`).
 #[test]
 fn if_no_exit() {
     let mut s = setup(3, &[(0, 1), (0, 2)]);
     let mut cs = CollapseStructure::new(s.sg, 2);
     cs.collapse_all(&mut s.fg).unwrap();
     // B1 is the false branch and has no exit, so it is made the true branch of the if
-    assert_eq!(s.finish(), "Ls(If(B0,B1),B2)");
+    assert_eq!(s.finish(), "IfNoExit(B0,B1,B2)");
+    assert_eq!(cs.change_count(), 1);
+}
+
+/// `ruleBlockIfNoExit` when the other branch is a chain that ends without an exit too: `ruleBlockCat` has
+/// joined it first, so it is the second body.
+#[test]
+fn if_no_exit_with_a_chain_as_second_body() {
+    let mut s = setup(4, &[(0, 1), (0, 2), (2, 3)]);
+    let mut cs = CollapseStructure::new(s.sg, 2);
+    cs.collapse_all(&mut s.fg).unwrap();
+    assert_eq!(s.finish(), "IfNoExit(B0,B1,Ls(B2,B3))");
     assert_eq!(cs.change_count(), 1);
 }
 

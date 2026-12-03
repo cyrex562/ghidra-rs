@@ -72,7 +72,12 @@ impl BlockArena {
                 let sym = if data.opc == OpCode::CpuiBoolAnd { "&&" } else { "||" };
                 format!("Condition block({sym}) ")
             }
-            BlockKind::If { .. } => "If block ".to_string(),
+            BlockKind::If { list, .. } => match list.len() {
+                1 => "If goto block ".to_string(),
+                3 => "If/else block ".to_string(),
+                _ => "If block ".to_string(),
+            },
+            BlockKind::IfNoExit(_) => "If (no exit) block ".to_string(),
             BlockKind::WhileDo { .. } => {
                 if self.has_overflow_syntax(this) {
                     "Whiledo block (overflow) ".to_string()
