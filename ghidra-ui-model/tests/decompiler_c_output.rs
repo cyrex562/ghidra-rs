@@ -385,15 +385,16 @@ fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {
 }
 
 /// Functions of `pe/funcs-O0.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O0_EXACT_FLOOR: usize = 262;
+const PE_O0_EXACT_FLOOR: usize = 443;
 /// Functions of `pe/funcs-O0.exe` whose C is stock's up to whitespace.
-const PE_O0_NORMALISED_FLOOR: usize = 262;
+const PE_O0_NORMALISED_FLOOR: usize = 443;
 /// Functions of `pe/funcs-O0.exe` that must print exactly as stock's, as `entry_name`: the seven functions of
 /// `funcs.c` (`leaf_add`, `fact`, `triple`, `classify`, `apply`, `main`, `die`, at `140001000`..`140001200`, named
 /// `FUN_<entry>` since the PE has no symbols for them) and the first CRT ones (the stock C of the rest is in the
 /// golden directory; see `docs/decompiler-shapes.md`, "G3", for what differs). Of 503 functions the C is exactly
-/// stock's for 262 (floor below; 219 when G3 landed).
-const PE_O0_MUST_MATCH: [&str; 11] = [
+/// stock's for 443 (floor below; 262 before R2's custom return/parameter storage, 219 when G3 landed). The last four are the
+/// SSE functions R2 fixed: a `movq`/`xorps`/`andps` of a parameter the Parameter ID commit put in an XMM register.
+const PE_O0_MUST_MATCH: [&str; 15] = [
     "140001000_FUN_140001000",
     "140001020_FUN_140001020",
     "140001070_FUN_140001070",
@@ -405,6 +406,10 @@ const PE_O0_MUST_MATCH: [&str; 11] = [
     "1400015f0_entry",
     "140001610_FUN_140001610",
     "140001620_FUN_140001620",
+    "140002200_FUN_140002200",
+    "140002210_FUN_140002210",
+    "140015d60_FUN_140015d60",
+    "1400152b0_FUN_1400152b0",
 ];
 
 #[test]
@@ -420,13 +425,13 @@ fn pe_o0_c_against_the_stock_decompiler_window() {
 }
 
 /// Functions of `pe/funcs-O2.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O2_EXACT_FLOOR: usize = 261;
+const PE_O2_EXACT_FLOOR: usize = 443;
 /// Functions of `pe/funcs-O2.exe` whose C is stock's up to whitespace.
-const PE_O2_NORMALISED_FLOOR: usize = 261;
+const PE_O2_NORMALISED_FLOOR: usize = 443;
 /// Functions of `pe/funcs-O2.exe` that must print exactly as stock's, as `entry_name`: the user functions of
 /// `funcs.c` that match (`leaf_add`, `apply`, `triple`, `classify`, `die`; `fact` and `main` do not) and the first
-/// CRT ones. Of 503 functions the C is exactly stock's for 261 (218 when G3 landed).
-const PE_O2_MUST_MATCH: [&str; 10] = [
+/// CRT ones. Of 503 functions the C is exactly stock's for 443 (261 before R2, 218 when G3 landed); the last three are SSE functions R2 fixed (see the O0 list).
+const PE_O2_MUST_MATCH: [&str; 13] = [
     "140001000_FUN_140001000",
     "140001130_FUN_140001130",
     "140001140_FUN_140001140",
@@ -437,6 +442,9 @@ const PE_O2_MUST_MATCH: [&str; 10] = [
     "1400015f0_entry",
     "140001610_FUN_140001610",
     "140001620_FUN_140001620",
+    "140002200_FUN_140002200",
+    "140002210_FUN_140002210",
+    "140002230_FUN_140002230",
 ];
 
 #[test]
