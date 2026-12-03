@@ -4803,16 +4803,16 @@ converted to `nearest_component_forward/backward`, whose answer has no `max` and
 | ELF `funcs-O0` / `funcs-O2` stock C golden (`decompiler_c_output.rs`) | 14 / 14 exact (floors 14) | 14 / 14 (the floors hold) |
 | data-test C oracle (`datatests.rs`) | 575/575 string matches, 149/149 functions printed | 575/575, 149/149 |
 | 178-function sweep and the x86-64 roots (`decompiler::core::actions::tests`) | passes | passes |
-| `ghidra-rs` lib `decompiler::core` | 2278 pass at the branch point (U1a/U1b/P3) | 2282 pass, 0 fail |
-| `ghidra-ui-model` lib (`program_import`, the PE Parameter ID signatures among them) | 231 pass | 231 pass; no pin moved |
-| `ghidra-ui-model` integration (`decomp_interface` 11, `decompiler_c_output` 3, `decompiler_flow` 1, `decompiler_param_id` 4, `decompiler_program_seam` 2, ...) | pass | pass |
+| `ghidra-rs` lib `decompiler::core` | 2258 pass (U1b's report; U1a and P3 added tests since) | 2282 pass, 0 fail |
+| `ghidra-ui-model` lib (`program_import`, the PE Parameter ID signatures among them) | 231 pass (U1b's report) | 231 pass; no pin moved |
+| `ghidra-ui-model` integration (`decomp_interface` 11, `decompiler_c_output` 3, `decompiler_flow` 1, `decompiler_param_id` 4, `decompiler_program_seam` 2, ...) | 37 pass (U1b's report) | all pass |
 
 New tests: `lane_divide_default_lane_must_be_an_allowed_size`, `constant_ptr_retests_a_constant_that_missed_by_an_offset_once_it_is_a_pointer`,
 `var_props_simplifies_the_readers_of_a_zero_extended_past_the_constant_size`, `a_temporary_gets_a_conflict_entry_that_can_be_remapped_to_a_dynamic_one`,
 `destination_overrides_give_a_call_or_callother_a_new_target`, `pcode_override_names`, `<calldest>` round trip and its two rejections, the
 `override destination` script command. Tests that asserted `orig_src`-only behavior and were replaced by the release's: the default
 stack ranges (toy `model_effects_ranges_and_return_address`, `positive_stack_growth_reverses_the_stack_entry`, real `x86_64_gcc_models`:
-`0x7fffffff` and `highest>>1`, not 999999/`0xfffff` and 511), the encode round trip of an indirect override, the old `flowoverride` error text,
+a local range of `highest>>1` and a parameter range of `highest>>2`, both at most `0x7fffffff` bytes, not 999999 and 511), the encode round trip of an indirect override, the old `flowoverride` error text,
 and the `nearest_arrayed_component*` tests (now `nearest_component_forward/backward`). No test was removed or weakened and no floor lowered.
 
 ### Not ported, and why
