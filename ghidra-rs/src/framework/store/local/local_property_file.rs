@@ -488,6 +488,8 @@ mod tests {
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
         let mut path = std::env::temp_dir();
         path.push(format!("local_property_file_test_{}_{}_{}", std::process::id(), label, id));
+        // A process id is reused across runs, so a directory left by an earlier run may exist.
+        let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
     }
