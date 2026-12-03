@@ -101,16 +101,24 @@ impl DWARFAddressListHeader {
         self.end_offset
     }
 
-    /// Mirrors `DWARFAddressListHeader.getOffset(int, BinaryReader)`.
-    pub fn get_offset(&self, index: i32, reader: &BinaryReader) -> io::Result<i64> {
-        if index < 0 || self.addr_count <= index {
+    /// Mirrors `DWARFAddressListHeader.getOffset(int, long, BinaryReader)` (the release): `index`
+    /// is relative to `base_offset`, which may point anywhere into the table.
+    pub fn get_offset(&self, index: i32, base_offset: u64, reader: &BinaryReader) -> io::Result<i64> {
+        let element_size = i64::from(self.address_size + self.segment_selector_size);
+        let local_index = i64::from(index)
+            + if element_size == 0 {
+                0
+            } else {
+                (base_offset as i64).wrapping_sub(self.first_element_offset as i64) / element_size
+            };
+        let local_index = local_index as i32;
+        if local_index < 0 || self.addr_count <= local_index {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("Invalid address index: {index}"),
+                format!("Invalid address index: {local_index}"),
             ));
         }
-        let offset =
-            self.first_element_offset + ((self.address_size + self.segment_selector_size) * index) as u64;
+        let offset = self.first_element_offset + (element_size * i64::from(local_index)) as u64;
 
         if self.segment_selector_size > 0 {
             reader.read_unsigned_value(offset, self.segment_selector_size as usize)?;
@@ -174,8 +182,8 @@ mod tests {
         let mut reader = BinaryReader::from_bytes(bytes, true);
         let header = DWARFAddressListHeader::read(&mut reader, 4).unwrap().unwrap();
 
-        assert_eq!(header.get_offset(0, &reader).unwrap(), 0x1111_1111_2222_2222u64 as i64);
-        assert_eq!(header.get_offset(1, &reader).unwrap(), 0x3333_3333_4444_4444u64 as i64);
+        assert_eq!(header.get_offset(0, header.get_first_element_offset(), &reader).unwrap(), 0x1111_1111_2222_2222u64 as i64);
+        assert_eq!(header.get_offset(1, header.get_first_element_offset(), &reader).unwrap(), 0x3333_3333_4444_4444u64 as i64);
     }
 
     #[test]
@@ -184,11 +192,11 @@ mod tests {
         let mut reader = BinaryReader::from_bytes(bytes, true);
         let header = DWARFAddressListHeader::read(&mut reader, 4).unwrap().unwrap();
 
-        let err = header.get_offset(2, &reader).unwrap_err();
+        let err = header.get_offset(2, header.get_first_element_offset(), &reader).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
         assert!(err.to_string().contains("Invalid address index"));
 
-        let err = header.get_offset(-1, &reader).unwrap_err();
+        let err = header.get_offset(-1, header.get_first_element_offset(), &reader).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     }
 

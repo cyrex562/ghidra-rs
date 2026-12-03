@@ -135,7 +135,8 @@ pub use operand_representation_list::{
 };
 pub use parameter::Parameter;
 pub use program::{
-    Program, ANALYSIS_PROPERTIES, ANALYZED_OPTION_NAME, DISASSEMBLER_PROPERTIES, PROGRAM_INFO,
+    Program, ANALYSIS_PROPERTIES, ANALYZED_OPTION_NAME, CODE_MAP_NAME, COLD_ENTRY_MAP_NAME,
+    DISASSEMBLER_PROPERTIES, PROGRAM_INFO,
 };
 pub use program_change_set::ProgramChangeSet;
 pub use program_context::ProgramContext;

@@ -271,7 +271,8 @@ impl ExportDataDirectory {
 
             let mut lname = String::new();
             for j in 0..self.number_of_names {
-                let jth_ordinal_val = reader.read_short(pointer_to_ordinals as u64 + (j as u64) * 2)? as i32;
+                // unsigned, as the release reads it (the development snapshot sign-extended)
+                let jth_ordinal_val = reader.read_unsigned_short(pointer_to_ordinals as u64 + (j as u64) * 2)? as i32;
                 if jth_ordinal_val == i {
                     let jth_name_rva = reader.read_int(pointer_to_names as u64 + (j as u64) * 4)?;
                     let jth_name_ptr = nt.rva_to_pointer(jth_name_rva);

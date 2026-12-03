@@ -40,7 +40,7 @@ use crate::format::pe::machine_name;
 use crate::format::pe::nt_header::MAX_SANE_COUNT;
 use crate::format::pe::optional_header::OptionalHeader;
 use crate::format::pe::pe_type_builder as tb;
-use crate::format::pe::portable_executable::{compute_alignment, SectionLayout};
+use crate::format::pe::portable_executable::SectionLayout;
 use crate::format::pe::section_header::{self, SectionHeader};
 use crate::program::model::data::composite::Composite;
 use crate::program::model::data::data_type::DataType;
@@ -180,14 +180,24 @@ impl FileHeader {
         &self.symbols
     }
 
-    /// Port of `FileHeader.getSectionHeaderContaining(int)`: the section whose virtual range
-    /// holds `virtual_addr`.
-    pub fn get_section_header_containing(&self, virtual_addr: i32) -> Option<&SectionHeader> {
+    /// Port of `FileHeader.getSectionHeaderContaining(int, OptionalHeader)` (the release): the
+    /// first section whose range, from its aligned start to the end of its virtual size, holds
+    /// `virtual_addr`.
+    pub fn get_section_header_containing(
+        &self,
+        virtual_addr: i32,
+        optional_header: &OptionalHeader,
+    ) -> Option<&SectionHeader> {
         self.section_headers.iter().find(|s| {
-            let start = s.get_virtual_address();
-            let end = s.get_virtual_address().wrapping_add(s.get_virtual_size()).wrapping_sub(1);
-            virtual_addr >= start && virtual_addr <= end
+            virtual_addr >= s.get_aligned_virtual_address(optional_header)
+                && virtual_addr < s.get_virtual_address().wrapping_add(s.get_virtual_size())
         })
+    }
+
+    /// Port of `FileHeader.getDefaultPageSize()` (the release): `0x1000`; the architectures that
+    /// use another size (Alpha AXP, Itanium) are not supported.
+    pub fn get_default_page_size(&self) -> i32 {
+        0x1000
     }
 
     /// Port of `FileHeader.getSectionHeader(int)`: `None` for an out-of-range index.
@@ -263,57 +273,16 @@ impl FileHeader {
             Msg::error("FileHeader", &"File alignment == 0: section processing skipped");
         } else {
             let string_table_offset = if symbols_processed { self.get_string_table_offset(reader)? } else { -1 };
-            let length = reader.length()? as i64;
             let mut sections = Vec::with_capacity(self.number_of_sections.max(0) as usize);
-            for _ in 0..self.number_of_sections {
-                let mut section = SectionHeader::read_section_header(
+            for i in 0..self.number_of_sections {
+                // The release keeps the header as read: the aligned values are computed by the
+                // `getAligned*` methods when a section is used.
+                sections.push(SectionHeader::read_section_header(
                     reader,
                     tmp_index as u32 as u64,
                     string_table_offset,
-                )?;
-
-                let pointer_to_raw_data = section.get_pointer_to_raw_data();
-                let mut size_of_raw_data = section.get_size_of_raw_data();
-
-                // Ensure PointerToRawData + SizeOfRawData doesn't exceed the length of the file
-                if pointer_to_raw_data as i64 >= length {
-                    size_of_raw_data = 0;
-                    Msg::warn(
-                        "FileHeader",
-                        &format!("Section {} begins after end of file!", section.get_name()),
-                    );
-                } else if pointer_to_raw_data.wrapping_add(size_of_raw_data) as i64 > length {
-                    size_of_raw_data = (length - pointer_to_raw_data as i64) as i32;
-                    Msg::warn(
-                        "FileHeader",
-                        &format!(
-                            "Section {} exceeds file length...truncating from {} to {}",
-                            section.get_name(),
-                            section.get_size_of_raw_data(),
-                            size_of_raw_data
-                        ),
-                    );
-                }
-                section.set_size_of_raw_data(size_of_raw_data);
-
-                // Ensure VirtualSize is large enough to accommodate SizeOfRawData, but do not
-                // exceed the next alignment boundary. We can only do this if the VirtualAddress
-                // is already properly aligned, since we currently don't support moving sections
-                // to different addresses to enforce alignment.
-                let virtual_address = section.get_virtual_address();
-                let virtual_size = section.get_virtual_size();
-                let aligned_virtual_address =
-                    compute_alignment(virtual_address, opt_header.get_section_alignment());
-                let aligned_virtual_size = compute_alignment(virtual_size, opt_header.get_section_alignment());
-                if virtual_address == aligned_virtual_address {
-                    if size_of_raw_data > virtual_size {
-                        section.set_virtual_size(size_of_raw_data.min(aligned_virtual_size));
-                    }
-                } else {
-                    Msg::warn("FileHeader", &format!("Section {} is not aligned!", section.get_name()));
-                }
-
-                sections.push(section);
+                    i as usize,
+                )?);
                 tmp_index = tmp_index.wrapping_add(section_header::IMAGE_SIZEOF_SECTION_HEADER);
             }
             self.section_headers = sections;
@@ -571,6 +540,7 @@ mod tests {
         assert!(fh.get_section_header(0).is_none());
         assert!(fh.get_section_header(-1).is_none());
         assert!(fh.get_section_header_by_name(".text").is_none());
-        assert!(fh.get_section_header_containing(0x1000).is_none());
+        let optional_header = OptionalHeader::for_alignment_tests(0x1000, 0x200);
+        assert!(fh.get_section_header_containing(0x1000, &optional_header).is_none());
     }
 }

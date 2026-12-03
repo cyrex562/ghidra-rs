@@ -27,7 +27,8 @@ use crate::program::database::program_db::ProgramDB;
 use crate::program::database::references::reference_store::ReferenceRecord;
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
 use crate::program::model::block::flow_view::ProgramHandles;
-use crate::program::model::listing::FlowOverride;
+use crate::program::model::listing::{FlowOverride, COLD_ENTRY_MAP_NAME};
+use std::collections::HashSet;
 use crate::program::model::symbol::{RefType, Reference};
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
@@ -108,6 +109,11 @@ impl SharedReturnAnalysisCmd {
         let mut function_before_src = Nearest::Unknown;
         let mut to_create: Vec<Address> = Vec::new();
 
+        // `.cold` parts of functions (marked by the ELF loader) are not function starts
+        let cold_map = program.address_set_property(COLD_ENTRY_MAP_NAME);
+        let mut conditional_jump_targets: HashSet<Address> = HashSet::new();
+        let mut only_unconditional_jump_targets: HashSet<Address> = HashSet::new();
+
         for src_addr in reference_sources_in(program, jump_scan_set) {
             monitor.check_cancelled()?;
             let mut flow: Option<RefType> = None;
@@ -129,6 +135,34 @@ impl SharedReturnAnalysisCmd {
             }
             if !src_addr.same_address_space(&dest_addr) {
                 continue; // can't handle flows between different spaces/overlays
+            }
+
+            // skip .cold targets
+            if cold_map.contains(&dest_addr) {
+                continue;
+            }
+
+            if !self.consider_conditional_branches {
+                if conditional_jump_targets.contains(&dest_addr) {
+                    // destAddr is a conditional jump target, skip
+                    continue;
+                }
+                if !only_unconditional_jump_targets.contains(&dest_addr) {
+                    // haven't checked the types of flow refs to destAddr yet
+                    let references = program.get_reference_store();
+                    let to_refs = references.read().unwrap_or_else(|p| p.into_inner()).references_to(&dest_addr);
+                    let conditional_ref = to_refs
+                        .iter()
+                        .map(|r| r.reference_type())
+                        .any(|t| t.is_flow() && t.is_conditional());
+                    if conditional_ref {
+                        // found a conditional jump, record destAddr and skip
+                        conditional_jump_targets.insert(dest_addr);
+                        continue;
+                    }
+                    // no conditional flow refs to destAddr
+                    only_unconditional_jump_targets.insert(dest_addr.clone());
+                }
             }
 
             // Reset cached functions if we transition to a different space/overlay
@@ -636,6 +670,52 @@ mod tests {
         run(&program, &[0x1050], true, false);
         assert_eq!(override_at(&program, 0x1001), FlowOverride::CallReturn);
         assert_eq!(flow_ref_types(&program, 0x1001), vec![RefType::UnconditionalCall]);
+    }
+
+    #[test]
+    fn a_cold_part_of_a_function_is_not_made_a_function_start() {
+        // the 12.2 release: a destination the ELF loader marked as a `.cold` entry is skipped
+        let Some(program) = program("a_cold_part_of_a_function_is_not_made_a_function_start", jump_over_a_function())
+        else {
+            return;
+        };
+        disassemble(&program, 0x1000);
+        make_function(&program, 0x1010);
+        make_function(&program, 0x1000);
+        program.add_to_address_set_property(COLD_ENTRY_MAP_NAME, &at(&program, 0x1050));
+
+        run(&program, &[0x1000, 0x1010], true, false);
+
+        assert_eq!(function_entries(&program), vec![0x1000, 0x1010]);
+    }
+
+    /// ```text
+    /// 0x1000 A: push rbp; jmp 0x1050     0x1010 B: ret     0x1020: jz 0x1050     0x1050: nop; ret
+    /// ```
+    fn jump_over_a_function_that_a_conditional_jump_also_targets() -> &'static [(usize, &'static [u8])] {
+        &[(0x00, &[0x55, 0xe9, 0x4a, 0x00, 0x00, 0x00]), (0x10, &[0xc3]), (0x20, &[0x74, 0x2e]), (0x50, &[0x90, 0xc3])]
+    }
+
+    #[test]
+    fn a_destination_that_is_also_a_conditional_jump_target_is_not_a_function_start_unless_conditionals_count() {
+        let Some(program) = program(
+            "a_destination_that_is_also_a_conditional_jump_target",
+            jump_over_a_function_that_a_conditional_jump_also_targets(),
+        ) else {
+            return;
+        };
+        disassemble(&program, 0x1000);
+        disassemble(&program, 0x1020);
+        make_function(&program, 0x1010);
+        make_function(&program, 0x1000);
+
+        // the release skips a destination that a conditional jump also reaches...
+        run(&program, &[0x1000, 0x1010], true, false);
+        assert_eq!(function_entries(&program), vec![0x1000, 0x1010]);
+
+        // ...unless conditional branches are considered
+        run(&program, &[0x1000, 0x1010], true, true);
+        assert_eq!(function_entries(&program), vec![0x1000, 0x1010, 0x1050]);
     }
 
     #[test]

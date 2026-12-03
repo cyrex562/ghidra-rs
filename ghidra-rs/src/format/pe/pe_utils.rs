@@ -172,3 +172,53 @@ pub fn read_unsigned(program: &dyn Program, addr: &Address, length: usize) -> Op
     }
     Some(value)
 }
+
+/// Port of `PeUtils.alignUp(int, int)` (the release): `value` rounded up to a multiple of
+/// `alignment` (`Math.ceilDiv`, so negative values round toward positive infinity); `value`
+/// itself for an alignment of zero.
+pub fn align_up(value: i32, alignment: i32) -> i32 {
+    if alignment == 0 {
+        return value;
+    }
+    let (q, r) = (value.wrapping_div(alignment), value.wrapping_rem(alignment));
+    let ceil = if r != 0 && ((r > 0) == (alignment > 0)) { q.wrapping_add(1) } else { q };
+    ceil.wrapping_mul(alignment)
+}
+
+/// Port of `PeUtils.alignDown(int, int)` (the release): `value` rounded down to a multiple of
+/// `alignment` (`Math.floorDiv`); `value` itself for an alignment of zero.
+pub fn align_down(value: i32, alignment: i32) -> i32 {
+    if alignment == 0 {
+        return value;
+    }
+    let (q, r) = (value.wrapping_div(alignment), value.wrapping_rem(alignment));
+    let floor = if r != 0 && ((r < 0) != (alignment < 0)) { q.wrapping_sub(1) } else { q };
+    floor.wrapping_mul(alignment)
+}
+
+
+#[cfg(test)]
+mod align_tests {
+    use super::{align_down, align_up};
+
+    #[test]
+    fn align_up_rounds_to_the_next_multiple_and_keeps_multiples() {
+        assert_eq!(align_up(0, 0x1000), 0);
+        assert_eq!(align_up(1, 0x1000), 0x1000);
+        assert_eq!(align_up(0x1000, 0x1000), 0x1000);
+        assert_eq!(align_up(0x1234, 0x200), 0x1400);
+        assert_eq!(align_up(0x1234, 0), 0x1234);
+        // `Math.ceilDiv` rounds toward positive infinity
+        assert_eq!(align_up(-1, 0x200), 0);
+        assert_eq!(align_up(-0x201, 0x200), -0x200);
+    }
+
+    #[test]
+    fn align_down_rounds_to_the_previous_multiple() {
+        assert_eq!(align_down(0x1fff, 0x1000), 0x1000);
+        assert_eq!(align_down(0x1000, 0x1000), 0x1000);
+        assert_eq!(align_down(0x1234, 0), 0x1234);
+        // `Math.floorDiv` rounds toward negative infinity
+        assert_eq!(align_down(-1, 0x200), -0x200);
+    }
+}

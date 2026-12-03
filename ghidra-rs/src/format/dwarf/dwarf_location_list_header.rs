@@ -118,7 +118,13 @@ impl DWARFLocationListHeader {
     }
 
     /// Mirrors `DWARFLocationListHeader.getOffset(int, BinaryReader)`.
-    pub fn get_offset(&self, index: i32, reader: &BinaryReader) -> io::Result<u64> {
+    pub fn get_offset(&self, index: i32, base_offset: u64, reader: &BinaryReader) -> io::Result<u64> {
+        if base_offset != self.first_element_offset {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Unexpected baseOffset [0x{base_offset:x}] for loclist index: {index} [0x{index:x}]"),
+            ));
+        }
         if index < 0 || index as u32 >= self.offset_entry_count {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -180,9 +186,9 @@ mod tests {
         let header = DWARFLocationListHeader::read(&mut reader, 4).unwrap().unwrap();
 
         // offset[0] = firstElementOffset + rawValue(offsets[0]) = 12 + 0x10
-        assert_eq!(header.get_offset(0, &reader).unwrap(), 12 + 0x10);
+        assert_eq!(header.get_offset(0, header.get_first_element_offset(), &reader).unwrap(), 12 + 0x10);
         // offset[1] = firstElementOffset + rawValue(offsets[1]) = 12 + 0x20
-        assert_eq!(header.get_offset(1, &reader).unwrap(), 12 + 0x20);
+        assert_eq!(header.get_offset(1, header.get_first_element_offset(), &reader).unwrap(), 12 + 0x20);
     }
 
     #[test]
@@ -191,11 +197,11 @@ mod tests {
         let mut reader = BinaryReader::from_bytes(bytes, true);
         let header = DWARFLocationListHeader::read(&mut reader, 4).unwrap().unwrap();
 
-        let err = header.get_offset(2, &reader).unwrap_err();
+        let err = header.get_offset(2, header.get_first_element_offset(), &reader).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
         assert!(err.to_string().contains("Invalid location list index"));
 
-        let err = header.get_offset(-1, &reader).unwrap_err();
+        let err = header.get_offset(-1, header.get_first_element_offset(), &reader).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     }
 

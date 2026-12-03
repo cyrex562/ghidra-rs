@@ -45,8 +45,9 @@ impl DWARFIndirectTableHeaderBase {
 /// Concrete implementations should embed a `DWARFIndirectTableHeaderBase` and implement
 /// this trait to define the offset lookup behavior specific to their header type.
 pub trait DWARFIndirectTableHeader {
-    /// Mirrors `DWARFIndirectTableHeader.getOffset(int, BinaryReader)`.
-    fn get_offset(&self, index: i32, reader: &BinaryReader) -> io::Result<i64>;
+    /// Mirrors `DWARFIndirectTableHeader.getOffset(int, long, BinaryReader)`: `index` is relative
+    /// to `base_offset`, the compilation unit's base into the table.
+    fn get_offset(&self, index: i32, base_offset: u64, reader: &BinaryReader) -> io::Result<i64>;
 }
 
 #[cfg(test)]
