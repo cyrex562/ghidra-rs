@@ -5113,9 +5113,14 @@ Traced at `ActionInputPrototype` (after `deriveInputMap`), for `140020eb0`, `140
   have the same trial flags in ours. The golden signature of `140020eb0` has `ulonglong * param_1` (the pointer is RCX's) while the golden C has
   the parameter in XMM0, i.e. stock's committed signature and stock's final decompile disagree on the register for that function.
   `1400152e0`'s signature says `ulonglong param_1`, the C `double param_1` in XMM0: the commit keeps the ParamID-time storage and type.
-* What is left to find: whatever makes stock's trial for XMM0 inactive / not used in one of two same-shaped functions. Candidates not yet
-  checked: the `paramid` action group's own pipeline (return recovery and dead-code state of the `& 0xffffffffffff0000` passthrough at
-  `ActionInputPrototype` time), and `ProtoModelMerged` / per-function model copies giving a different entry-pointer order per function.
+* **The most likely cause is not a rule at all.** Stock's choice between the two entries rests on a pointer comparison (`entry < b.entry` over
+  `list<ParamEntry>` nodes), and Ghidra's Parameter ID runs its decompiles in several native decompiler processes, each with its own heap
+  layout. Same-shaped functions decided oppositely (`140020eb0` against `140022510`), the committed signatures and the final C disagree on the
+  register for `140020eb0` and `140022510` (the stock golden signatures and the golden C came from different native processes), and no
+  global ordering reproduces the golden (above: 7 fixed, 11 broken). A dependence on heap addresses cannot be ported; the port keeps the
+  cspec order (XMM0 first), which is what a deterministic decompiler would do, and those seven functions stay as a known residue. What was
+  not checked is the `paramid` action group's own pipeline (return recovery and the dead-code state of the `& 0xffffffffffff0000` passthrough
+  at `ActionInputPrototype` time), which could still make the XMM0 trial inactive in some of them.
 
 ### Not changed
 No floors moved (they are already 482 from V2's merge); `decompiler_param_id.rs` is untouched.
