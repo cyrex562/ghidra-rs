@@ -731,6 +731,29 @@ fn shift_piece_requires_the_shift_to_equal_the_low_size() {
     assert_eq!(f.code(add), CpuiIntOr);
 }
 
+#[test]
+fn shift_piece_also_accepts_a_multiplication_by_a_power_of_two() {
+    // Released 12.2: `(zext(V) * 0x10000) | zext(W)` is the same concatenation as with INT_LEFT.
+    let t = toy();
+    let mut f = fx(&t);
+    let (v, w) = (f.inp(2), f.inp(2));
+    let (_, zh) = f.op(CpuiIntZext, 4, &[v]);
+    let c = f.c(4, 0x10000);
+    let (_, sh) = f.op(CpuiIntMult, 4, &[zh, c]);
+    let (_, zl) = f.op(CpuiIntZext, 4, &[w]);
+    let (add, _) = f.op(CpuiIntAdd, 4, &[zl, sh]);
+    assert_eq!(f.apply(&mut RuleShiftPiece::new("analysis"), add), 1);
+    assert_eq!((f.code(add), f.ins(add)), (CpuiPiece, vec![v, w]));
+    // not a power of two: nothing
+    let (u, z) = (f.inp(2), f.inp(2));
+    let (_, zh2) = f.op(CpuiIntZext, 4, &[u]);
+    let c3 = f.c(4, 0x30000);
+    let (_, sh2) = f.op(CpuiIntMult, 4, &[zh2, c3]);
+    let (_, zl2) = f.op(CpuiIntZext, 4, &[z]);
+    let (add2, _) = f.op(CpuiIntAdd, 4, &[sh2, zl2]);
+    assert_eq!(f.apply(&mut RuleShiftPiece::new("analysis"), add2), 0);
+}
+
 // ================================================================================================
 // RuleCollapseConstants, RulePropagateCopy
 // ================================================================================================
@@ -772,30 +795,47 @@ fn propagate_copy_reads_the_copy_input_instead() {
     let t = toy();
     let mut f = fx(&t);
     let (x, y) = (f.inp(4), f.inp(4));
-    let (_, co) = f.op(CpuiCopy, 4, &[x]);
+    let (cop, co) = f.op(CpuiCopy, 4, &[x]);
     let (add, _) = f.op(CpuiIntAdd, 4, &[y, co]);
-    assert_eq!(f.apply(&mut RulePropagateCopy::new("analysis"), add), 1);
+    assert_eq!(f.apply(&mut RulePropagateCopy::new("analysis"), cop), 1);
     assert_eq!(f.ins(add), vec![y, x]);
 }
 
 #[test]
-fn propagate_copy_skips_return_copies_constants_into_markers_and_non_copies() {
+fn propagate_copy_reaches_every_reader_in_one_application() {
+    // The released rule is attached to the COPY and rewrites all the ops that read its output
+    // (it used to be attached to every op and rewrote one input of one op at a time).
     let t = toy();
     let mut f = fx(&t);
     let (x, y) = (f.inp(4), f.inp(4));
-    let (_, co) = f.op(CpuiCopy, 4, &[x]);
+    let (cop, co) = f.op(CpuiCopy, 4, &[x]);
+    let (add1, _) = f.op(CpuiIntAdd, 4, &[y, co]);
+    let (add2, _) = f.op(CpuiIntSub, 4, &[co, y]);
+    let (twice, _) = f.op(CpuiIntMult, 4, &[co, co]);
+    // an op that reads the output twice is on the list of readers twice, each visit takes one slot
+    assert_eq!(f.apply(&mut RulePropagateCopy::new("analysis"), cop), 4);
+    assert_eq!(f.ins(add1), vec![y, x]);
+    assert_eq!(f.ins(add2), vec![x, y]);
+    assert_eq!(f.ins(twice), vec![x, x]);
+    assert!(f.fd.graph.ir.vbank[co].descend().is_empty());
+}
+
+#[test]
+fn propagate_copy_skips_return_copies_constants_into_markers_and_free_inputs() {
+    let t = toy();
+    let mut f = fx(&t);
+    let (x, y) = (f.inp(4), f.inp(4));
+    let (cop, co) = f.op(CpuiCopy, 4, &[x]);
     let (add, _) = f.op(CpuiIntAdd, 4, &[y, co]);
     f.fd.mark_return_copy(add);
     let mut r = RulePropagateCopy::new("analysis");
-    assert_eq!(f.apply(&mut r, add), 0);
-    // no COPY among the inputs
-    let (plain, _) = f.op(CpuiIntAdd, 4, &[x, y]);
-    assert_eq!(f.apply(&mut r, plain), 0);
+    assert_eq!(f.apply(&mut r, cop), 0);
+    assert_eq!(f.ins(add), vec![y, co]);
     // a constant is not propagated into a MULTIEQUAL
     let c5 = f.c(4, 5);
-    let (_, cc) = f.op(CpuiCopy, 4, &[c5]);
+    let (ccop, cc) = f.op(CpuiCopy, 4, &[c5]);
     let (m, _) = f.op(CpuiMultiequal, 4, &[cc, y]);
-    assert_eq!(f.apply(&mut r, m), 0);
+    assert_eq!(f.apply(&mut r, ccop), 0);
     assert_eq!(f.ins(m)[0], cc);
 }
 
@@ -1258,6 +1298,19 @@ fn zext_shift_zext_collapses_double_extension() {
 }
 
 #[test]
+fn zext_shift_zext_collapses_a_double_extension_of_a_constant() {
+    // Released 12.2: a constant is not a free varnode that cannot be propagated
+    let t = toy();
+    let mut f = fx(&t);
+    let c = f.c(2, 7);
+    let (_, z1) = f.op(CpuiIntZext, 4, &[c]);
+    let (z2, _) = f.op(CpuiIntZext, 8, &[z1]);
+    assert_eq!(f.apply(&mut RuleZextShiftZext::new("analysis"), z2), 1);
+    let ins = f.ins(z2);
+    assert_eq!((ins.len(), f.size(ins[0]), f.val(ins[0])), (1, 2, 7), "a constant already read is copied");
+}
+
+#[test]
 fn zext_shift_zext_moves_the_shift_outside() {
     let t = toy();
     let mut f = fx(&t);
@@ -1363,6 +1416,18 @@ fn concat_zero_needs_a_zero_low_piece() {
     let one = f.c(2, 1);
     let (p, _) = f.op(CpuiPiece, 4, &[hi, one]);
     assert_eq!(f.apply(&mut RuleConcatZero::new("analysis"), p), 0);
+}
+
+#[test]
+fn concat_zero_declines_a_high_piece_that_is_zero_too() {
+    // Released 12.2: concat(#0,#0) is a constant for the collapse of constants, not a shift
+    let t = toy();
+    let mut f = fx(&t);
+    let hi = f.c(2, 0);
+    let zero = f.c(2, 0);
+    let (p, _) = f.op(CpuiPiece, 4, &[hi, zero]);
+    assert_eq!(f.apply(&mut RuleConcatZero::new("analysis"), p), 0);
+    assert_eq!(f.code(p), CpuiPiece);
 }
 
 #[test]
@@ -1983,8 +2048,9 @@ fn registering_batch_b_resolves_exactly_its_class_names() {
         assert!(!after.iter().any(|c| c == name), "{name} must now resolve");
     }
     assert_eq!(before.len() - after.len(), BATCH_B.len());
-    // the three rules left out stay unresolved, by name
-    for name in ["RuleIndirectCollapse", "RuleSwitchSingle", "RuleTransformCpool"] {
+    // the rules left out stay unresolved, by name (`RuleIndirectCollapse` is no longer part of the
+    // released decompiler: `RuleAliasUpdate` is registered in its place, by batch f)
+    for name in ["RuleAliasUpdate", "RuleSwitchSingle", "RuleTransformCpool"] {
         assert!(after.iter().any(|c| c == name), "{name} is not part of batch b");
     }
     assert!(register_batch_b(&mut db).is_err(), "a second registration is a duplicate");
@@ -1999,7 +2065,7 @@ fn rules_carry_the_group_of_the_spec_and_their_c_plus_plus_names() {
     assert_eq!(Rule2Comp2Mult::new("analysis").base().name(), "2comp2mult");
     // the rules that apply to every op-code keep the default list
     assert_eq!(RuleCollapseConstants::new("analysis").op_list().len(), OpCode::CpuiMax.ordinal());
-    assert_eq!(RulePropagateCopy::new("analysis").op_list().len(), OpCode::CpuiMax.ordinal());
+    assert_eq!(RulePropagateCopy::new("analysis").op_list(), vec![CpuiCopy], "attached to the COPY since 12.2");
     assert_eq!(RuleBooleanDedup::new("analysis").op_list(), vec![CpuiBoolAnd, CpuiBoolOr]);
     assert_eq!(
         RuleIdentityEl::new("analysis").op_list(),

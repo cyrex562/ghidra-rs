@@ -85,6 +85,7 @@ pub fn register_batch_c(db: &mut ActionDatabase) -> Result<(), ActionDbError> {
         RulePtrsubCharConstant,
         RuleExtensionPush,
         RulePieceStructure,
+        RuleAndStructure,
         RuleSubNormal,
         RulePositiveDiv,
         RuleDivTermAdd,

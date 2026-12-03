@@ -170,6 +170,7 @@ impl Rule for RuleStoreVarnode {
                 }
             }
         }
+        d.op_collapse_indirects_for_copy(env, op)?;
         Ok(1)
     }
 }

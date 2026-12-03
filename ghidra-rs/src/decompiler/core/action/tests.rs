@@ -889,7 +889,7 @@ fn universal_spec_has_the_structure_of_universal_action() {
     let SpecNode::Pool(oppool2) = main.members.iter().find(|m| m.name() == "oppool2").unwrap() else { panic!() };
     assert_eq!(oppool2.rules.iter().map(|r| r.class).collect::<Vec<_>>(), ["RulePushPtr", "RuleStructOffset0", "RulePtrArith", "RuleLoadVarnode", "RuleStoreVarnode"]);
     let SpecNode::Pool(cleanup) = u.members.iter().find(|m| m.name() == "cleanup").unwrap() else { panic!() };
-    assert_eq!(cleanup.rules.len(), 21);
+    assert_eq!(cleanup.rules.len(), 22); // 12.2 added RuleAndStructure
     assert!(!cleanup.extra_rules);
     // the bool arguments
     let SpecNode::Leaf(dw) = &main.members[7] else { panic!() };

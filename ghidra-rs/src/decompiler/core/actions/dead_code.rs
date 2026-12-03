@@ -156,7 +156,7 @@ impl ActionDeadCode {
                                 }
                             }
                             // If we reach here, there isn't a true block of INDIRECT
-                            // (RuleIndirectCollapse will convert it to COPY)
+                            // (opCollapseIndirectsForCopy will convert it to COPY)
                         } else {
                             d.graph.ir.obank[indop].set_indirect_source();
                         }

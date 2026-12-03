@@ -253,10 +253,16 @@ impl Funcdata {
     /// Remove the symbol mapping from every member of the varnode's variable
     /// (`Varnode::clearSymbolLinks`).
     ///
+    /// A varnode without a variable (released 12.2) just loses its own entry and properties.
+    ///
     /// # Errors
-    /// The varnode has no variable.
+    /// Never, kept as a `Result` for the callers' sake.
     pub fn clear_symbol_links(&mut self, vn: VarnodeId) -> CoreResult<()> {
-        let h = self.require_high(vn)?;
+        let Some(h) = self.graph.ir.vbank[vn].high() else {
+            self.graph.ir.vbank[vn].set_symbol_entry(None);
+            self.highs.clear_varnode_flags(&mut self.graph.ir.vbank, vn, vf::NAMELOCK | vf::TYPELOCK | vf::MAPPED);
+            return Ok(());
+        };
         let members: Vec<VarnodeId> = self.highs[h].instances().to_vec();
         let mut found_entry = false;
         for m in members {
@@ -326,7 +332,7 @@ impl Funcdata {
                 fl = 0;
             }
             let group_end: LocPos = self.graph.ir.vbank.end_loc_size(size, &addr);
-            if self.sync_varnodes_with_symbol(iter, group_end, fl, ct) {
+            if self.sync_varnodes_with_symbol(env.arch.spaces(), iter, group_end, fl, ct) {
                 updateoccurred = true;
             }
             iter = group_end;
@@ -336,7 +342,7 @@ impl Funcdata {
 
     /// Set the flags and (optionally) data-type of every varnode in `[iter, group_end)`, the
     /// varnodes with one storage address and size (`syncVarnodesWithSymbol`).
-    fn sync_varnodes_with_symbol(&mut self, iter: LocPos, group_end: LocPos, fl: u32, ct: Option<TypeId>) -> bool {
+    fn sync_varnodes_with_symbol(&mut self, spaces: &AddrSpaceManager, iter: LocPos, group_end: LocPos, fl: u32, ct: Option<TypeId>) -> bool {
         let mut fl = fl;
         let mut mask = vf::MAPPED;
         if fl & vf::ADDRTIED == 0 {
@@ -362,12 +368,14 @@ impl Funcdata {
                     updateoccurred = true;
                     self.highs.set_varnode_flags(&mut self.graph.ir.vbank, vn, local_flags);
                     self.highs.clear_varnode_flags(&mut self.graph.ir.vbank, vn, !local_flags & local_mask);
+                    self.mark_indirect_alias_update(spaces, vn);
                 }
             } else if vnflags & mask != fl {
                 // We have a change
                 updateoccurred = true;
                 self.highs.set_varnode_flags(&mut self.graph.ir.vbank, vn, fl);
                 self.highs.clear_varnode_flags(&mut self.graph.ir.vbank, vn, !fl & mask);
+                self.mark_indirect_alias_update(spaces, vn);
             }
             if let Some(ct) = ct {
                 if self.highs.set_varnode_type(&mut self.graph.ir.vbank, vn, ct) {

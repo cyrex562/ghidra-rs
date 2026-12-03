@@ -1,15 +1,16 @@
 //! `RulePieceStructure`: concatenating structure pieces gets printed as explicit write statements.
 
 use crate::decompiler::core::action::Rule;
+use crate::decompiler::core::address::{calc_mask, count_leading_zeros};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::ir::varnode_flags as vf;
 use crate::decompiler::core::ir::{resolve_in_flow, OpId, PieceNode, UnionContext, VarnodeId};
-use crate::decompiler::core::types::TypeId;
+use crate::decompiler::core::types::{Metatype, TypeId};
 use crate::decompiler::opcodes::op_code::OpCode;
 
-use super::support::{entry_key, structured_type, update_type};
-use super::{code, def_of, inp, is_const, outp, po, size_of, vn};
+use super::support::{entry_key, structured_type, type_read, update_type};
+use super::{code, def_of, inp, is_const, off_of, outp, po, size_of, vn};
 
 rule_struct!(
     /// Concatenating structure pieces gets printed as explicit write statements
@@ -42,6 +43,9 @@ fn determine_datatype(
             .ok_or_else(|| CoreError::low("Structured partial varnode has no symbol entry"))?;
         let (entry_addr, entry_offset) = {
             let e = env.db.entry(entry);
+            if e.is_dynamic() {
+                return Ok(None); // A dynamic entry has no address of its own to measure the offset from
+            }
             (*e.addr(), e.offset())
         };
         let Some(off) = vn(d, v).addr().overlap(env.arch.spaces(), 0, &entry_addr, ctsize) else {
@@ -325,6 +329,107 @@ impl Rule for RulePieceStructure {
         }
         if !any_addr_tied {
             d.register_proto_partial_root(outvn)?;
+        }
+        Ok(1)
+    }
+}
+
+rule_struct!(
+    /// Convert `and(x,#mask) => zext(sub(x,#c))` when the mask corresponds to a field access
+    /// (`RuleAndStructure`).
+    ///
+    /// The input must be a structure or array and the mask must cover exactly the bytes of the
+    /// smallest component starting at the first byte (in the storage order of the space). The
+    /// extraction is marked for special printing, so it is shown as a field access.
+    RuleAndStructure,
+    "andstructure"
+);
+
+/// The smallest component of `base` that contains the `sz` bytes starting at `off`, and the
+/// offset of the range within it (`Datatype::findSmallestContainer`). `base` itself, with `off`
+/// unchanged, if there is no smaller component.
+fn find_smallest_container(
+    env: &mut FuncEnvMut<'_, '_>,
+    base: TypeId,
+    off: i64,
+    sz: i64,
+) -> CoreResult<(TypeId, i64)> {
+    let (mut res, mut res_off) = (base, off);
+    let (mut next, mut cur_off) = (base, off);
+    loop {
+        let Some((sub, sub_off)) = env.types.get_sub_type(next, cur_off)? else { break }; // No smaller component
+        next = sub;
+        cur_off = sub_off;
+        if cur_off + sz > i64::from(env.types.get(next).size()) {
+            break; // Next component down does not contain
+        }
+        res = next;
+        res_off = cur_off;
+    }
+    Ok((res, res_off))
+}
+
+impl Rule for RuleAndStructure {
+    rule_base!();
+
+    fn op_list(&self) -> Vec<OpCode> {
+        vec![OpCode::CpuiIntAnd]
+    }
+
+    fn apply_op(&mut self, op: OpId, d: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<i32> {
+        let cvn = inp(d, op, 1)?;
+        if !is_const(d, cvn) {
+            return Ok(0);
+        }
+        let v = inp(d, op, 0)?;
+        let base_type = type_read(d, env, v, op)?;
+        let meta = env.types.get(base_type).metatype();
+        if meta != Metatype::Struct && meta != Metatype::PartialStruct && meta != Metatype::Array {
+            return Ok(0);
+        }
+        let mask = off_of(d, cvn);
+        let count = 64 - count_leading_zeros(mask);
+        let mut size = count / 8; // Number of bytes being masked off
+        if count % 8 != 0 {
+            size += 1;
+        }
+        let vsize = size_of(d, v);
+        let big = env.arch.spaces().space(vn(d, v).space()).is_big_endian();
+        let first = if big { i64::from(vsize - size) } else { 0 };
+        let (ct, struct_off) = find_smallest_container(env, base_type, first, i64::from(size))?;
+        let ct_size = env.types.get(ct).size();
+        if ct_size >= vsize || struct_off != 0 {
+            return Ok(0);
+        }
+        let pc = po(d, op).addr();
+        let sub_op = d.new_op(2, pc);
+        d.op_set_opcode(sub_op, OpCode::CpuiSubpiece);
+        let zero = d.new_constant(env, 4, 0)?;
+        d.op_set_input(env, sub_op, zero, 1)?;
+        d.op_mark_special_print(sub_op); // Mark SUBPIECE as a field extraction
+        let out = outp(d, op)?;
+        let mut addr = vn(d, out).addr();
+        if addr.is_big_endian(env.arch.spaces()) {
+            addr = addr.add(env.arch.spaces(), i64::from(vsize - ct_size));
+        }
+        addr.renormalize(env.arch.spaces_mut(), vsize)?; // Allow for possible join address
+        let outvn = d.new_varnode_out(env, ct_size, &addr, sub_op)?;
+        update_type(d, outvn, ct);
+        if calc_mask(size) == mask {
+            d.op_remove_input(&env.view(), op, 1);
+            d.op_set_input(env, op, outvn, 0)?;
+            d.op_set_opcode(op, OpCode::CpuiIntZext);
+            d.op_set_input(env, sub_op, v, 0)?;
+            d.op_insert_before(sub_op, op)?;
+        } else {
+            let new_zext = d.new_op(1, pc);
+            d.op_set_opcode(new_zext, OpCode::CpuiIntZext);
+            let outzext = d.new_unique_out(env, vsize, new_zext)?;
+            d.op_set_input(env, op, outzext, 0)?;
+            d.op_set_input(env, sub_op, v, 0)?;
+            d.op_set_input(env, new_zext, outvn, 0)?;
+            d.op_insert_before(new_zext, op)?;
+            d.op_insert_before(sub_op, new_zext)?;
         }
         Ok(1)
     }

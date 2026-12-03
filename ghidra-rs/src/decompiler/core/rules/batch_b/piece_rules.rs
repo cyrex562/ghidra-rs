@@ -129,12 +129,12 @@ fn cancel_extensions(
     let max_size;
     if size_of(d, ext0_in) == size_of(d, ext1_in) {
         max_size = size_of(d, ext0_in);
-        if is_free(d, ext0_in) || is_free(d, ext1_in) {
+        if (is_free(d, ext0_in) && !is_const(d, ext0_in)) || (is_free(d, ext1_in) && !is_const(d, ext1_in)) {
             return Ok(false); // Must be able to propagate inputs
         }
     } else if size_of(d, ext0_in) < size_of(d, ext1_in) {
         max_size = size_of(d, ext1_in);
-        if is_free(d, ext1_in) {
+        if is_free(d, ext1_in) && !is_const(d, ext1_in) {
             return Ok(false);
         }
         let l0 = inp(d, longform, 0)?;
@@ -145,7 +145,7 @@ fn cancel_extensions(
         ext0_in = shorten_extension(d, env, ext, max_size)?;
     } else {
         max_size = size_of(d, ext0_in);
-        if is_free(d, ext0_in) {
+        if is_free(d, ext0_in) && !is_const(d, ext0_in) {
             return Ok(false);
         }
         let l1 = inp(d, longform, 1)?;
@@ -512,7 +512,7 @@ impl Rule for RuleZextShiftZext {
         if code(d, shiftop) == OpCode::CpuiIntZext {
             // Check for ZEXT( ZEXT( a ) )
             let v = inp(d, shiftop, 0)?;
-            if is_free(d, v) {
+            if is_free(d, v) && !is_const(d, v) {
                 return Ok(0);
             }
             if vn(d, invn).lone_descend() != Some(op) {
@@ -577,6 +577,9 @@ impl Rule for RuleConcatZero {
         }
         let sa = 8 * size_of(d, lo);
         let highvn = inp(d, op, 0)?;
+        if is_const(d, highvn) && off_of(d, highvn) == 0 {
+            return Ok(0);
+        }
         let pc = po(d, op).addr();
         let newop = d.new_op(1, pc);
         let outsize = size_of(d, outp(d, op)?);
