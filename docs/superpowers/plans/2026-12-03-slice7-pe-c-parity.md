@@ -49,8 +49,47 @@ names 11.
 | X2 | 87d6c47fc | Unnamed base types named as `PcodeDataTypeManager` does, undefined data sent as `DataType.DEFAULT`, `UNK_`/`DAT_` dynamic names, `GHIDRA_RS_C_ONLY` triage filter. PE 443 → 465. |
 | V2 | 25c7babd8 | Locked parameters/stack locals isolated from merging (`merge="false"`), switch labels refreshed after `ActionSwitchNorm`. With X2: PE **482/482**. Duplicate `dynamic_name_at` (X2 and V2) resolved to one. |
 
-Round 2 started: E1 (ELF AArch64 O2 / thumb residuals), P4 (PE `RCX`/`XMM0` single-parameter choice;
-its switch-label half was already done by V2).
+| P4 | abd676305 | Findings only. The `RCX`/`XMM0` choice for a lone parameter in 7 PE functions follows no ordering stock is consistent with: flipping the same-group trial order fixes those 7 and breaks 11, and stock's own signature and C disagree for two of them. Recorded as a residue. |
+| S7-E1 | 9982316d8 | ELF goldens regenerated with the window's `DecompileOptions` (now the same as the PE ones; closes slice 6's review item), `PT_GNU_RELRO` read-only (`adjustReadOnlyMemoryRegions`), program-side named type store (typedefs, function definitions), `DWARFForm` LEB128 sizes. AArch64 O2 10 → 11/11, thumb 5 → 7/7, O0-g 13 → 14/14; the thumb DWARF name gap 47 → 0. |
+| T2 | 3a70748fd | Rangemap record list in `rangemap::insert`'s splice order, equal sub-range keys newest first; unknown program type names as pointees are incomplete structs (`encodePointer`). PE 482 → 486 (O0) / 487 (O2). |
+
+## Final (2026-12-03)
+
+| fixture | slice start | slice end |
+|---|---|---|
+| ELF x86-64 O0 / O2 | 14/14, 14/14 | 14/14, 14/14 |
+| ELF x86-64 O0-g (DWARF) | 13/14 | **14/14** |
+| ELF AArch64 O0 / O2 | 11/11, 10/11 | 11/11, **11/11** |
+| ELF thumb O0 (user functions) | 5/7 | **7/7** |
+| PE O0 / O2 | 262 / 261 of 503 | **486 / 487** of 503 |
+| PE Parameter ID signatures | 492 | 544 |
+
+Datatests 575/575 throughout. Final full suite: 38,813 passed, 0 failed.
+
+### Review items
+- T2 orders equal sub-range keys in the rangemap newest-first. That is inferred from four stock functions, not
+  from the library stock was built with. The unit test `range_map_equal_keys_follow_multiset_insertion` was
+  changed to expect that order.
+- E1's RELRO port does not split a block that extends past the range (the memory map has no `split`); such a block
+  stays writable and is logged. Named code types carry no prototype yet. The type store is keyed by name only.
+- R2 decides "custom storage" at prototype-build time, not at commit time, because the commit has no
+  architecture. Joined (multi-register) storage is not committed.
+- J1's PE zero-`VirtualSize` case uses the aligned raw size, where the release Java recurses until the stack
+  overflows.
+- The manifest lags the crate. `AutoAnalysisManager`, `PeLoader` and `ElfProgramBuilder` have Rust but are TODO
+  rows; J1's `--rust-src` option lists 273 such rows.
+
+### Left for a next slice
+- **PE, 17/16 functions:**
+  - The `RCX`/`XMM0` residue: 7 functions, possibly not portable (see P4).
+  - Windows API types: `FILE *`, `LPCRITICAL_SECTION`, `DWORD *`, `calloc`. These need a data-type archive
+    (`windows_vs12_64.gdt`) on the program side.
+  - The `ImageBaseOffset32` typedef cast (`ZEXT48` against `(ulonglong)(uint)`).
+  - `char *` against `longlong` in `140028b80`.
+  - The enum-name warning header comment.
+- **ELF:** the thumb `sincosl` `(f64)` cast.
+- **Release Java:** the 308 differing classes not ported yet (`RELEASE_JAVA_DIFF.tsv`, `docs/release-java-sync.md`).
+  `MingwRelocationAnalyzer`; `HighFunctionDBUtil`/`HighSymbol.resolveStorage` once their types are ported.
 
 Remaining PE (21 of 503): 10/16-byte prototype types (`undefined1 (*)[10]`, `unkbyte10`), `RCX`/`XMM0`
 input choice, Windows API program types (`FILE *`, `LPCRITICAL_SECTION`, `IMAGE_SECTION_HEADER`),
