@@ -236,6 +236,17 @@ impl ProgramDataOrganization {
     }
 }
 
+/// `DataOrganization.DEFAULT_INT_SIZE`: a data organization with this `int` size does not send it.
+const DEFAULT_INT_SIZE: i32 = 4;
+/// `DataOrganization.DEFAULT_LONG_SIZE`.
+const DEFAULT_LONG_SIZE: i32 = 4;
+/// `DataOrganization.DEFAULT_CHAR_SIZE`.
+const DEFAULT_CHAR_SIZE: i32 = 1;
+/// `DataOrganization.DEFAULT_WIDE_CHAR_SIZE`.
+const DEFAULT_WIDE_CHAR_SIZE: i32 = 2;
+/// `DataOrganization.DEFAULT_POINTER_SIZE`.
+const DEFAULT_POINTER_SIZE: i32 = 4;
+
 impl TypeFactory {
     /// Install the core data-types a Ghidra program sends (`PcodeDataTypeManager.encodeCoreTypes`,
     /// received by `TypeFactory::decodeCoreTypes`) and the sizes of its data organization
@@ -244,11 +255,25 @@ impl TypeFactory {
     /// # Errors
     /// The alignment map is not initialised ([`TypeFactory::setup_sizes`]), or two core types clash.
     pub fn setup_program_core_types(&mut self, org: &ProgramDataOrganization) -> CoreResult<()> {
-        self.set_size_of_int(org.int_size);
-        self.set_size_of_long(org.long_size);
-        self.set_size_of_char(org.char_size);
-        self.set_size_of_wchar(org.wide_char_size);
-        self.set_size_of_pointer(org.pointer_size);
+        // `DataOrganizationImpl.encode` writes a size only when it differs from the Java default
+        // (`DEFAULT_INT_SIZE` ...); one it leaves out the factory defaults as `setupSizes` does, so a
+        // Windows program (4-byte `int` and `long`) has a `long` of 8 bytes here, as in stock, which
+        // is what makes `PrintC` write `L` and not `LL` after a large constant
+        if org.int_size != DEFAULT_INT_SIZE {
+            self.set_size_of_int(org.int_size);
+        }
+        if org.long_size != DEFAULT_LONG_SIZE {
+            self.set_size_of_long(org.long_size);
+        }
+        if org.char_size != DEFAULT_CHAR_SIZE {
+            self.set_size_of_char(org.char_size);
+        }
+        if org.wide_char_size != DEFAULT_WIDE_CHAR_SIZE {
+            self.set_size_of_wchar(org.wide_char_size);
+        }
+        if org.pointer_size != DEFAULT_POINTER_SIZE {
+            self.set_size_of_pointer(org.pointer_size);
+        }
         for t in org.core_types() {
             self.set_core_type(&t.name, t.size, t.meta, matches!(t.kind, BuiltinKind::Char | BuiltinKind::Utf))?;
         }
@@ -573,6 +598,37 @@ mod tests {
         assert_eq!(ptr.as_pointer().unwrap().ptrto, id);
         // describing it again finds it
         assert_eq!(f.get_program_type(&node("node"), 1).unwrap(), id);
+    }
+
+    /// A size the data organization has at Java's default is not sent to the decompiler (`encode` writes
+    /// only the others), which then defaults it as `setupSizes` does: a Windows program's `long` (4 bytes
+    /// as its `int`) is 8 bytes to the factory, which is why `PrintC` ends a large constant in `L`.
+    #[test]
+    fn sizes_at_the_java_default_are_left_to_the_factory() {
+        let env = || TypeEnvironment {
+            big_endian: false,
+            default_size: 8,
+            default_data_addr_size: 8,
+            stack_pointer_size: Some(8),
+            far_pointer: None,
+            max_basetype_size: 10,
+        };
+        let mut win = TypeFactory::new(env());
+        win.setup_sizes();
+        win.setup_program_core_types(&windows_x86_64()).unwrap();
+        assert_eq!((win.size_of_int(), win.size_of_long()), (4, 8));
+        assert_eq!(win.size_of_pointer(), 8);
+        let mut linux = TypeFactory::new(env());
+        linux.setup_sizes();
+        linux.setup_program_core_types(&linux_x86_64()).unwrap();
+        assert_eq!((linux.size_of_int(), linux.size_of_long()), (4, 8));
+        // a 32-bit organization with 4-byte pointers and `long` sends none of them, and the factory
+        // takes the address size of the default data space
+        let mut x86 = TypeFactory::new(TypeEnvironment { default_data_addr_size: 4, stack_pointer_size: Some(4), ..env() });
+        x86.setup_sizes();
+        let org = ProgramDataOrganization { pointer_size: 4, long_size: 4, wide_char_size: 2, ..linux_x86_64() };
+        x86.setup_program_core_types(&org).unwrap();
+        assert_eq!((x86.size_of_int(), x86.size_of_pointer()), (4, 4));
     }
 
     #[test]

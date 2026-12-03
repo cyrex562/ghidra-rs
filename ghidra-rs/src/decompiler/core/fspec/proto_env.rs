@@ -7,7 +7,7 @@
 
 use crate::decompiler::core::arch::Architecture;
 use crate::decompiler::core::address::Address;
-use crate::decompiler::core::database::{Database, EntryId, GhidraEnv, ScopeId};
+use crate::decompiler::core::database::{Database, EntryId, GhidraEnv, ScopeId, SymbolId};
 use crate::decompiler::core::error::CoreResult;
 use crate::decompiler::core::space_manager::AddrSpaceManager;
 use crate::decompiler::core::types::TypeFactory;
@@ -119,6 +119,22 @@ impl<'e, 'a> ProtoEnvMut<'e, 'a> {
         let mut genv = GhidraEnv { program: self.arch.program(), spaces: self.arch.spaces(), types: &mut *self.types };
         self.db.ghidra_query_function(&mut genv, scope, addr)?;
         Ok(())
+    }
+
+    /// `Scope::queryCodeLabel` with the fetch built in: the code label at `addr`, asking the
+    /// program-backed global scope when it is not cached (`ScopeGhidra::findCodeLabel`; the program
+    /// names a referenced address with no label of its own by its default label, `LAB_<address>`).
+    /// With a global scope that is not backed by a program this is
+    /// [`Database::query_code_label`].
+    ///
+    /// # Errors
+    /// As [`fetch_container`](Self::fetch_container).
+    pub fn fetch_code_label(&mut self, scope: ScopeId, addr: &Address) -> CoreResult<Option<SymbolId>> {
+        if !self.db.global_scope().is_some_and(|g| self.db.is_program_scope(g)) {
+            return Ok(self.db.query_code_label(scope, addr));
+        }
+        let mut genv = GhidraEnv { program: self.arch.program(), spaces: self.arch.spaces(), types: &mut *self.types };
+        self.db.ghidra_query_code_label(&mut genv, scope, addr)
     }
 
     /// `Database::query_properties` after fetching what the program maps over the range.

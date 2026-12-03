@@ -339,6 +339,7 @@ impl<'p> DecompInterface<'p> {
         if let Some(facts) = facts {
             apply_facts(fd.func_proto_mut(), facts, &mut env, &org).map_err(low)?;
             install_call_overrides(program, wrapper, entry, &mut fd, &mut env, &org).map_err(low)?;
+            install_local_variables(program, entry, &mut fd, &mut env, &org).map_err(low)?;
         }
         let report = run_root(&mut adb, &self.style, &mut fd, &mut env).map_err(|e| e.to_string())?;
         let c_code = if self.print_c_code && self.style == "decompile" {
@@ -560,6 +561,65 @@ fn builtin_type(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramDataOrgan
     let Some(t) = org.builtin(name) else { return Ok(None) };
     debug_assert!(t.kind != BuiltinKind::Void);
     Ok(Some(env.types.get_program_builtin(&t)?))
+}
+
+/// The local variables of the function's stack frame, as the `<localdb>` of `HighFunction.encode`
+/// (`LocalSymbolMap.grabFromFunction`) gives them to the decompiler: one mapped symbol per local at
+/// its stack storage, name-locked (a local's name always is), and type-locked unless its data type
+/// is `undefined`. The scope then does what `ScopeLocal::decode` does at the end: a symbol locked
+/// by name only becomes a name recommendation (`collectNameRecs`), so the variable the decompiler
+/// builds at that storage is called `local_10` and not `iStack_10`.
+///
+/// A local whose defined type the decompiler cannot be given (a structure, union, enum or typedef:
+/// the program model keeps those by name only) is sent without the type, as if it were `undefined`.
+/// The stack parameters of the frame are not sent: the prototype carries them.
+fn install_local_variables(
+    program: &ProgramDB,
+    entry: &Address,
+    fd: &mut Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramDataOrganization,
+) -> CoreResult<()> {
+    use crate::decompiler::core::ir::varnode_flags as vf;
+    use crate::decompiler::core::database::Symbol;
+    use crate::decompiler::core::types::Metatype;
+    use crate::program::database::function::FrameDataType;
+
+    let (variables, names) = {
+        let store = program.get_function_store();
+        let store = store.read().unwrap_or_else(|p| p.into_inner());
+        let Some(rec) = store.function_at(entry) else { return Ok(()) };
+        let geometry = program.frame_geometry(store.calling_convention_of(rec.id()));
+        let frame = rec.frame();
+        let variables: Vec<_> = frame.locals().cloned().collect();
+        let names: Vec<String> = variables.iter().map(|v| frame.variable_name(v, &geometry)).collect();
+        (variables, names)
+    };
+    let (Some(scope), Some(stack)) = (fd.scope_local(), env.arch.stack_space()) else { return Ok(()) };
+    if variables.is_empty() {
+        return Ok(());
+    }
+    let mask = env.arch.spaces().space(stack).highest();
+    let owner = env.db.owner_of(scope);
+    for (var, name) in variables.iter().zip(names) {
+        let defined = match var.data_type() {
+            FrameDataType::Defined(type_name) => builtin_type(type_name, env, org)?,
+            FrameDataType::Undefined => None,
+        };
+        let (ty, typelock) = match defined {
+            Some(t) if env.types.get(t).size() == var.length() => (t, true),
+            _ => (env.types.get_base(var.length(), Metatype::Unknown)?, false),
+        };
+        let mut sym = Symbol::new(owner, &name, ty);
+        sym.flags |= vf::NAMELOCK;
+        if typelock {
+            sym.flags |= vf::TYPELOCK;
+        }
+        let sid = env.db.add_symbol_internal(scope, sym, env.types)?;
+        let addr = CoreAddress::new(stack, (var.offset() as i64 as u64) & mask);
+        env.db.add_map_point(scope, sid, &addr, &CoreAddress::invalid(), env.arch.spaces(), env.types)?;
+    }
+    env.db.collect_name_recs(scope, env.types)
 }
 
 /// The `CALL` ops of the function in sequence-number order, as `HighFunction.getPcodeOps` yields
