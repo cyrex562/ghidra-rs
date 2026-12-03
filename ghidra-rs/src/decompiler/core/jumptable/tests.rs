@@ -40,7 +40,8 @@ fn collect(v: &mut JumpValues) -> Vec<u64> {
 #[test]
 fn a_range_iterates_every_value_once_and_knows_its_size() {
     let mut v = JumpValues::Range(JumpValuesRange::new());
-    v.set_range(CircleRange::new(0, 5, 4, 1));
+    let (vn, _, op, _) = ids();
+    v.set_range(CircleRange::new(0, 5, 4, 1), vn, op);
     assert_eq!(v.size(), 5);
     assert_eq!(collect(&mut v), vec![0, 1, 2, 3, 4]);
     assert!(v.contains(4) && !v.contains(5));
@@ -52,7 +53,8 @@ fn a_range_iterates_every_value_once_and_knows_its_size() {
 #[test]
 fn a_range_with_a_stride_steps_by_it() {
     let mut v = JumpValues::Range(JumpValuesRange::new());
-    v.set_range(CircleRange::new(8, 24, 4, 4));
+    let (vn, _, op, _) = ids();
+    v.set_range(CircleRange::new(8, 24, 4, 4), vn, op);
     assert_eq!(v.size(), 4);
     assert_eq!(collect(&mut v), vec![8, 12, 16, 20]);
 }
@@ -60,14 +62,16 @@ fn a_range_with_a_stride_steps_by_it() {
 #[test]
 fn a_range_that_wraps_iterates_through_the_wrap() {
     let mut v = JumpValues::Range(JumpValuesRange::new());
-    v.set_range(CircleRange::new(0xfffffffe, 2, 4, 1));
+    let (vn, _, op, _) = ids();
+    v.set_range(CircleRange::new(0xfffffffe, 2, 4, 1), vn, op);
     assert_eq!(collect(&mut v), vec![0xfffffffe, 0xffffffff, 0, 1]);
 }
 
 #[test]
 fn truncating_a_range_keeps_the_start_and_the_step() {
     let mut v = JumpValues::Range(JumpValuesRange::new());
-    v.set_range(CircleRange::new(4, 36, 4, 4));
+    let (vn, _, op, _) = ids();
+    v.set_range(CircleRange::new(4, 36, 4, 4), vn, op);
     assert_eq!(v.size(), 8);
     v.truncate(3);
     assert_eq!(v.size(), 3);
@@ -90,9 +94,8 @@ fn a_default_range_adds_the_extra_value_last_and_it_is_not_reversible() {
     d.set_default_vn(extravn);
     d.set_default_op(extraop);
     let mut v = JumpValues::Default(d);
-    v.set_range(CircleRange::new(0, 3, 4, 1));
-    v.set_start_vn(vn);
-    v.set_start_op(op);
+    let (vn, _, op, _) = ids();
+    v.set_range(CircleRange::new(0, 3, 4, 1), vn, op);
     assert_eq!(v.size(), 4);
     assert!(v.contains(77) && v.contains(2) && !v.contains(3));
 

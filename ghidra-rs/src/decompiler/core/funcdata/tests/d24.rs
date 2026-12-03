@@ -127,6 +127,22 @@ fn classic(f: &mut Fx<'_>, n: u64) -> Sw {
     Sw { guard: b0, switch: b1, cases, default: Some(bdef), idx, cbranch, br }
 }
 
+/// A switch without a guard on `idx % n` (`INT_REM`): cases `0..n`.
+fn rem_switch(f: &mut Fx<'_>, n: u64) -> Sw {
+    let b1 = f.block(0x1010);
+    let cases: Vec<BlockId> = (0..n).map(|i| f.block(0x1100 + 0x100 * i)).collect();
+    let idx = f.input("r0");
+    let cn = f.constant(4, n);
+    let (_, m) = emit(f, b1, 0x1010, OpCode::CpuiIntRem, &[idx, cn], Some(4));
+    let br = emit_table_jump(f, b1, 0x1014, m.unwrap());
+    for (i, &c) in cases.iter().enumerate() {
+        emit_return(f, c, 0x1100 + 0x100 * i as u64);
+        link(f, b1, c);
+    }
+    start(f, b1);
+    Sw { guard: b1, switch: b1, cases, default: None, idx, cbranch: br, br }
+}
+
 /// The switch whose out-of-range index is replaced by the value `n + 1`: cases `0..=n+1`.
 fn with_default_path(f: &mut Fx<'_>, n: u64) -> Sw {
     let a = f.block(0x1000);
@@ -241,6 +257,20 @@ fn jump_basic_recovers_the_normalized_variable_its_range_and_the_addresses() {
     // the addresses are in the code space of the BRANCHIND
     assert_eq!(jt.address_by_index(0).space, f.w.arch.default_code_space());
     assert!(!jt.is_partial() && jt.is_recovered() && !jt.is_labelled());
+}
+
+#[test]
+fn a_remainder_by_a_constant_bounds_the_switch_variable_without_a_guard() {
+    // Released 12.2 (`getInitialRange`): the range of `x % 5` is 0..5, whatever the non-zero mask says
+    let toy = toy_with_table(&[0x1100, 0x1200, 0x1300, 0x1400, 0x1500]);
+    let mut f = fx(&toy);
+    let s = rem_switch(&mut f, 5);
+    let i = table_for(&mut f, &s);
+    recover(&mut f, i).unwrap();
+    assert_eq!(model_kind(&f, i), "basic");
+    assert_eq!(addresses(&f, i), vec![0x1100, 0x1200, 0x1300, 0x1400, 0x1500]);
+    let rng = *f.fd.jump_table(i).unwrap().model().unwrap().value_range().unwrap().range();
+    assert_eq!((rng.get_min(), rng.get_size()), (0, 5));
 }
 
 #[test]

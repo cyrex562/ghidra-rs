@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use crate::decompiler::core::address::{calc_mask, coveringmask, Address};
+use crate::decompiler::core::address::{signbit_negative, uintb_negate, Address};
 use crate::decompiler::core::emulate::{EmulateFunction, LoadTable, PcodeOpEnv};
 use crate::decompiler::core::emulate::MemoryBank;
 use crate::decompiler::core::error::CoreError;
@@ -214,53 +214,50 @@ impl JumpBasic {
         Ok(output)
     }
 
-    /// The maximum value of a varnode restricted by masking with `INT_AND`, or 0 for no
-    /// restriction (`getMaxValue`).
-    fn max_value(ir: &IrGraph, vn: VarnodeId) -> u64 {
-        let mut max_value = 0u64; // 0 indicates maximum possible value
+    /// The initial range of values of a varnode, from its size, its type of definition and its
+    /// non-zero mask (`getInitialRange`). A partially recovered table does not restrict a range
+    /// with the non-zero mask: it may have been restricted too far previously.
+    fn get_initial_range(ir: &IrGraph, vn: VarnodeId, partial: bool) -> CircleRange {
         let v = &ir.vbank[vn];
-        if !v.is_written() {
-            return max_value;
+        if v.is_constant() {
+            return CircleRange::single(v.offset(), v.size());
         }
-        let Some(def) = v.def() else { return max_value };
+        if v.is_written() && v.def().is_some_and(|d| ir.obank[d].is_bool_output()) {
+            return CircleRange::new(0, 2, 1, 1); // Only 0 or 1 possible
+        }
+        let step = Self::stride(ir, vn);
+        let Some(def) = v.def().filter(|_| v.is_written()) else {
+            return CircleRange::new(0, 0, v.size(), step);
+        };
+        let mut rng = if partial {
+            CircleRange::new(0, 0, v.size(), step) // Don't restrict with non-zero mask if we restricted too far previously
+        } else {
+            CircleRange::new(0, v.nz_mask().wrapping_add(step as u64), v.size(), step)
+        };
         let op = &ir.obank[def];
-        if op.code() == OpCode::CpuiIntAnd {
-            if let Some(constvn) = op.input(1) {
-                if ir.vbank[constvn].is_constant() {
-                    max_value = coveringmask(ir.vbank[constvn].offset());
-                    max_value = max_value.wrapping_add(1) & calc_mask(v.size());
-                }
-            }
-        } else if op.code() == OpCode::CpuiMultiequal {
-            // Its possible the AND is duplicated across multiple blocks
-            let mut i = 0;
-            while i < op.num_input() {
-                let Some(subvn) = op.input(i) else { break };
-                if !ir.vbank[subvn].is_written() {
-                    break;
-                }
-                let Some(and_op) = ir.vbank[subvn].def() else { break };
-                let a = &ir.obank[and_op];
-                if a.code() != OpCode::CpuiIntAnd {
-                    break;
-                }
-                let Some(constvn) = a.input(1) else { break };
-                if !ir.vbank[constvn].is_constant() {
-                    break;
-                }
-                if max_value < ir.vbank[constvn].offset() {
-                    max_value = ir.vbank[constvn].offset();
-                }
-                i += 1;
-            }
-            if i == op.num_input() {
-                max_value = coveringmask(max_value);
-                max_value = max_value.wrapping_add(1) & calc_mask(v.size());
-            } else {
-                max_value = 0;
-            }
+        if op.num_input() < 2 {
+            return rng;
         }
-        max_value
+        let Some(cvn) = op.input(1).filter(|&c| ir.vbank[c].is_constant()) else { return rng };
+        let cval = ir.vbank[cvn].offset();
+        let tmprange = match op.code() {
+            OpCode::CpuiIntAnd => CircleRange::new(0, cval.wrapping_add(step as u64), v.size(), step),
+            OpCode::CpuiIntRem => CircleRange::new(0, cval, v.size(), step),
+            OpCode::CpuiIntSrem => {
+                let mut val = cval;
+                let csize = ir.vbank[cvn].size();
+                if signbit_negative(val, csize) {
+                    val = uintb_negate(val, csize);
+                    val = val.wrapping_add(1);
+                }
+                CircleRange::new(val.wrapping_neg().wrapping_add(step as u64), val, v.size(), step)
+            }
+            _ => return rng,
+        };
+        if tmprange.get_size() < rng.get_size() {
+            rng = tmprange;
+        }
+        rng
     }
 
     /// Return `true` if all the array elements are the same varnode (`duplicateVarnodes`).
@@ -406,21 +403,10 @@ impl JumpBasic {
     /// Calculate the range of values of `vn` that direct control-flow to the switch: the
     /// varnode is evaluated against each guard to see if its range can be restricted
     /// (`calcRange`).
-    fn calc_range(&self, ir: &IrGraph, vn: VarnodeId) -> CircleRange {
+    fn calc_range(&self, ir: &IrGraph, vn: VarnodeId, partial: bool) -> CircleRange {
         // Get an initial range, based on the size/type of vn
         let v = &ir.vbank[vn];
-        let mut stride = 1;
-        let mut rng;
-        if v.is_constant() {
-            rng = CircleRange::single(v.offset(), v.size());
-        } else if v.is_written() && v.def().is_some_and(|d| ir.obank[d].is_bool_output()) {
-            rng = CircleRange::new(0, 2, 1, 1); // Only 0 or 1 possible
-        } else {
-            // Should we go ahead and use nzmask in all cases?
-            let max_value = JumpBasic::max_value(ir, vn);
-            stride = JumpBasic::stride(ir, vn);
-            rng = CircleRange::new(0, max_value, v.size(), stride);
-        }
+        let mut rng = Self::get_initial_range(ir, vn, partial);
 
         // Intersect any guard ranges which apply to vn
         let (base_vn, bits_preserved) = GuardRecord::quasi_copy(ir, vn);
@@ -436,7 +422,7 @@ impl JumpBasic {
         // It may be an assumption that the switch value is positive, in which case the guard
         // might not check for it. If the size is too big, we try only positive values
         if rng.get_size() > 0x10000 {
-            let mut positive = CircleRange::new(0, (rng.get_mask() >> 1).wrapping_add(1), v.size(), stride);
+            let mut positive = CircleRange::new(0, (rng.get_mask() >> 1).wrapping_add(1), v.size(), rng.get_step());
             positive.intersect(&rng);
             if !positive.is_empty() {
                 rng = positive;
@@ -445,42 +431,63 @@ impl JumpBasic {
         rng
     }
 
+    /// Is the `new_range` of the varnode at position `pos` of the path meld preferred over the
+    /// current range (`isPreferredRange`)? Equal ranges keep the old one; a smaller step, minimum
+    /// or varnode size is preferred, in that order.
+    fn is_preferred_range(&self, ir: &IrGraph, pos: usize, new_range: &CircleRange) -> bool {
+        let Some(old_range) = self.jrange.as_ref().map(JumpValues::range) else { return true };
+        if old_range.get_step() != new_range.get_step() {
+            return new_range.get_step() < old_range.get_step();
+        }
+        if old_range.get_min() != new_range.get_min() {
+            return new_range.get_min() < old_range.get_min();
+        }
+        let old_size = ir.vbank[self.path_meld.varnode(self.varnode_index)].size();
+        let new_size = ir.vbank[self.path_meld.varnode(pos)].size();
+        new_size < old_size
+    }
+
     /// Find the putative switch variable with the smallest range of values reaching the switch:
     /// the varnode with the smallest range and closest to the `BRANCHIND` is assumed to be the
-    /// normalized switch variable. An expected range size, `matchsize` (or 0), is used to prefer a
-    /// particular varnode. Whatever varnode is selected, the value iterator is set up for its range
-    /// (`findSmallestNormal`).
-    fn find_smallest_normal(&mut self, ir: &IrGraph, matchsize: u64) -> JumpResult<()> {
+    /// normalized switch variable. If a previously recovered model of the same switch is given,
+    /// the varnode whose range equals the range of that model is preferred. Whatever varnode is
+    /// selected, the value iterator is set up for its range (`findSmallestNormal`).
+    fn find_smallest_normal(&mut self, ir: &IrGraph, previous: Option<&JumpBasic>, partial: bool) -> JumpResult<()> {
+        let expected_range = previous.and_then(|p| p.jrange.as_ref()).map_or_else(CircleRange::empty, |j| *j.range());
         self.varnode_index = 0;
         let vn0 = self.path_meld.varnode(0);
-        let rng = self.calc_range(ir, vn0);
-        let jrange = self.jrange.as_mut().ok_or_else(|| JumpError::low("Jump model has no value range"))?;
-        jrange.set_range(rng);
-        jrange.set_start_vn(vn0);
-        jrange.set_start_op(self.path_meld.op(0));
+        let mut rng = self.calc_range(ir, vn0, partial);
+        let op0 = self.path_meld.op(0);
+        self.jrange.as_mut().ok_or_else(|| JumpError::low("Jump model has no value range"))?.set_range(rng, vn0, op0);
         let mut maxsize = rng.get_size();
         for i in 1..self.path_meld.num_common_varnode() {
-            if maxsize == matchsize {
-                return Ok(()); // Found a variable that gives the (already recovered) size
+            if rng == expected_range {
+                return Ok(()); // Found a variable that gives the (already recovered) range
             }
             let vn = self.path_meld.varnode(i);
-            let rng = self.calc_range(ir, vn);
+            rng = self.calc_range(ir, vn, partial);
             let sz = rng.get_size();
-            if sz < maxsize {
-                // Don't accept a 1-byte switch variable unless there is an explicit guard or a
-                // table lookup between the byte and the indirect jump.
-                // "goto *(#const + byteVar)" should not be interpreted as a 256 case switch
-                if sz != 256 || ir.vbank[vn].size() != 1 || self.path_meld.is_load_in_path(ir, i) {
-                    self.varnode_index = i;
-                    maxsize = sz;
-                    let jrange = self.jrange.as_mut().ok_or_else(|| JumpError::low("Jump model has no value range"))?;
-                    jrange.set_range(rng);
-                    jrange.set_start_vn(vn);
-                    if let Some(op) = self.path_meld.earliest_op(i) {
-                        jrange.set_start_op(op);
-                    }
-                }
+            if sz > maxsize {
+                continue;
             }
+            if sz == maxsize && !self.is_preferred_range(ir, i, &rng) {
+                continue; // The sizes are the same: prefer a smaller step, minimum or varnode size
+            }
+            self.varnode_index = i;
+            maxsize = sz;
+            if let Some(op) = self.path_meld.earliest_op(i) {
+                self.jrange.as_mut().ok_or_else(|| JumpError::low("Jump model has no value range"))?.set_range(rng, vn, op);
+            }
+        }
+        if maxsize == 256
+            && ir.vbank[self.path_meld.varnode(self.varnode_index)].size() == 1
+            && !self.path_meld.is_load_in_path(ir, self.varnode_index)
+        {
+            // Don't accept a 1-byte switch variable unless there is an explicit guard or a table
+            // lookup between the byte and the indirect jump.
+            // "goto *(#const + byteVar)" should not be interpreted as a 256 case switch
+            rng.set_full(ir.vbank[vn0].size());
+            self.jrange.as_mut().ok_or_else(|| JumpError::low("Jump model has no value range"))?.set_range(rng, vn0, op0);
         }
         Ok(())
     }
@@ -495,14 +502,14 @@ impl JumpBasic {
         env: &FuncEnv<'_, '_>,
         rootbl: BlockId,
         pathout: Option<usize>,
-        matchsize: u64,
+        previous: Option<&JumpModel>,
         maxtablesize: u64,
         partial: bool,
         indop: OpId,
     ) -> JumpResult<()> {
         self.analyze_guards(fd, rootbl, pathout, partial, indop)?;
         let ir = &fd.graph.ir;
-        self.find_smallest_normal(ir, matchsize)?;
+        self.find_smallest_normal(ir, previous.and_then(JumpModel::as_basic), partial)?;
         let sz = self.jrange.as_ref().map_or(0, JumpValues::size);
         if sz > maxtablesize && self.path_meld.num_common_varnode() == 1 {
             // Check for a jump through a readonly variable. Note the normal jumptable algorithms
@@ -520,9 +527,7 @@ impl JumpBasic {
                 let size = v.size();
                 let op0 = self.path_meld.op(0);
                 let jrange = self.jrange.as_mut().ok_or_else(|| JumpError::low("Jump model has no value range"))?;
-                jrange.set_range(CircleRange::single(val, size));
-                jrange.set_start_vn(vn);
-                jrange.set_start_op(op0);
+                jrange.set_range(CircleRange::single(val, size), vn, op0);
             }
         }
         Ok(())
@@ -698,14 +703,14 @@ impl JumpBasic {
         fd: &Funcdata,
         env: &FuncEnv<'_, '_>,
         indop: OpId,
-        matchsize: u64,
+        previous: Option<&JumpModel>,
         maxtablesize: u64,
         partial: bool,
     ) -> JumpResult<bool> {
         self.jrange = Some(JumpValues::Range(JumpValuesRange::new()));
         self.find_determining_varnodes(&fd.graph.ir, indop, 0)?;
         let rootbl = fd.graph.ir.obank[indop].parent().ok_or_else(|| JumpError::low("BRANCHIND is not in a block"))?;
-        self.find_normalized(fd, env, rootbl, None, matchsize, maxtablesize, partial, indop)?;
+        self.find_normalized(fd, env, rootbl, None, previous, maxtablesize, partial, indop)?;
         if self.jrange.as_ref().map_or(0, JumpValues::size) > maxtablesize {
             return Ok(false);
         }

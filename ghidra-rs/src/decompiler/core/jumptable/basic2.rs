@@ -18,6 +18,7 @@ use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::basic::JumpBasic;
 use super::error::{JumpError, JumpResult};
+use super::model::JumpModel;
 use super::path_meld::PathMeld;
 use super::values::{JumpValues, JumpValuesRangeDefault};
 
@@ -59,7 +60,7 @@ impl JumpBasic2 {
         fd: &Funcdata,
         env: &FuncEnv<'_, '_>,
         indop: OpId,
-        matchsize: u64,
+        previous: Option<&JumpModel>,
         maxtablesize: u64,
         partial: bool,
     ) -> JumpResult<bool> {
@@ -107,7 +108,7 @@ impl JumpBasic2 {
         self.basic.jrange = Some(JumpValues::Default(jdef));
 
         self.basic.find_determining_varnodes(ir, multiop, 1 - path)?;
-        self.basic.find_normalized(fd, env, rootbl, Some(pathout), matchsize, maxtablesize, partial, indop)?;
+        self.basic.find_normalized(fd, env, rootbl, Some(pathout), previous, maxtablesize, partial, indop)?;
         if self.basic.jrange.as_ref().map_or(0, JumpValues::size) > maxtablesize {
             return Ok(false); // We didn't find a good range
         }

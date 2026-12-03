@@ -47,10 +47,10 @@ impl JumpModelTrivial {
         JumpModelTrivial::default()
     }
 
-    fn recover_model(&mut self, fd: &Funcdata, indop: OpId, matchsize: u64) -> JumpResult<bool> {
+    fn recover_model(&mut self, fd: &Funcdata, indop: OpId, num_entries: usize) -> JumpResult<bool> {
         let bl = fd.graph.ir.obank[indop].parent().ok_or_else(|| JumpError::low("BRANCHIND is not in a block"))?;
         self.size = fd.graph.blocks[bl].size_out();
-        Ok(self.size != 0 && self.size as u64 <= matchsize)
+        Ok(self.size != 0 && self.size <= num_entries)
     }
 
     fn build_addresses(&self, fd: &Funcdata, indop: OpId, addresstable: &mut Vec<Address>) -> JumpResult<()> {
@@ -138,25 +138,41 @@ impl JumpModel {
     }
 
     /// Attempt to recover the details of the model, given a specific `BRANCHIND` (`recoverModel`):
-    /// generally the normalized switch variable and any guards. `matchsize` is the expected number
-    /// of address table entries (0 for no expectation), `maxtablesize` the maximum allowed, and
-    /// `partial` whether the owning table is incomplete (`JumpTable::isPartial`). Returns `true`
-    /// if the details were recovered.
+    /// generally the normalized switch variable and any guards. `previous` is a previously
+    /// recovered model of the same switch to match, if any (the released source passes it instead
+    /// of the expected table size), `num_entries` is the number of entries of the owning table
+    /// (`JumpTable::numEntries`, which only the trivial model looks at), `maxtablesize` the maximum
+    /// allowed, and `partial` whether the owning table is incomplete (`JumpTable::isPartial`).
+    /// Returns `true` if the details were recovered.
+    #[allow(clippy::too_many_arguments)]
     pub fn recover_model(
         &mut self,
         fd: &Funcdata,
         env: &FuncEnv<'_, '_>,
         indop: OpId,
-        matchsize: u64,
+        previous: Option<&JumpModel>,
+        num_entries: usize,
         maxtablesize: u64,
         partial: bool,
     ) -> JumpResult<bool> {
         match self {
-            JumpModel::Trivial(t) => t.recover_model(fd, indop, matchsize),
-            JumpModel::Basic(b) => b.recover_model(fd, env, indop, matchsize, maxtablesize, partial),
-            JumpModel::Basic2(b) => b.recover_model(fd, env, indop, matchsize, maxtablesize, partial),
+            JumpModel::Trivial(t) => t.recover_model(fd, indop, num_entries),
+            JumpModel::Basic(b) => b.recover_model(fd, env, indop, previous, maxtablesize, partial),
+            JumpModel::Basic2(b) => b.recover_model(fd, env, indop, previous, maxtablesize, partial),
             JumpModel::Override(o) => o.recover_model(fd, env, indop),
-            JumpModel::Assisted(a) => a.recover_model(fd, env, indop, matchsize, maxtablesize),
+            JumpModel::Assisted(a) => a.recover_model(fd, env, indop, previous, maxtablesize),
+        }
+    }
+
+    /// The basic model this one is, or is built on (what `dynamic_cast<const JumpBasic *>` finds):
+    /// the basic model itself and the models derived from it, none for the trivial and the
+    /// assisted ones.
+    pub(super) fn as_basic(&self) -> Option<&JumpBasic> {
+        match self {
+            JumpModel::Basic(b) => Some(b),
+            JumpModel::Basic2(b) => Some(&b.basic),
+            JumpModel::Override(o) => Some(&o.basic),
+            JumpModel::Trivial(_) | JumpModel::Assisted(_) => None,
         }
     }
 
