@@ -28,6 +28,11 @@
 //! `writeHeader`, `writeBytes` and `updatePointers`.
 
 use std::fmt;
+use std::sync::OnceLock;
+
+use crate::app::util::importer::message_log::MessageLog;
+use crate::format::pe::optional_header::OptionalHeader;
+use crate::format::pe::pe_utils::align_up;
 use std::io;
 
 use crate::app::util::bin::binary_reader::BinaryReader;
@@ -125,6 +130,15 @@ pub struct SectionHeader {
     number_of_relocations: i16,
     number_of_linenumbers: i16,
     characteristics: i32,
+    /// Index of this header in the section table (names a blank section `SECTION.<n>`).
+    section_number: usize,
+    /// Length of the file the header was read from (`reader.length()`).
+    file_length: i64,
+    // The release caches each aligned value (so a note is logged once); see `getAligned*`.
+    aligned_virtual_size: OnceLock<i32>,
+    aligned_virtual_address: OnceLock<i32>,
+    aligned_size_of_raw_data: OnceLock<i32>,
+    aligned_pointer_to_raw_data: OnceLock<i32>,
 }
 
 /// `String.trim()`: strips every leading/trailing char `<= U+0020`.
@@ -146,6 +160,7 @@ impl SectionHeader {
         reader: &mut BinaryReader,
         index: u64,
         string_table_offset: i64,
+        section_number: usize,
     ) -> io::Result<Self> {
         let mut name = java_trim(&reader.read_ascii_string_fixed(index, IMAGE_SIZEOF_SHORT_NAME)?).to_string();
         if name.starts_with('/') && string_table_offset != -1 {
@@ -185,6 +200,12 @@ impl SectionHeader {
             number_of_relocations,
             number_of_linenumbers,
             characteristics,
+            section_number,
+            file_length: reader.length()? as i64,
+            aligned_virtual_size: OnceLock::new(),
+            aligned_virtual_address: OnceLock::new(),
+            aligned_size_of_raw_data: OnceLock::new(),
+            aligned_pointer_to_raw_data: OnceLock::new(),
         })
     }
 
@@ -197,6 +218,9 @@ impl SectionHeader {
     /// Port of `getReadableName()`: the name with every non-printable-ASCII character replaced
     /// by an underscore.
     pub fn get_readable_name(&self) -> String {
+        if self.name.trim().is_empty() {
+            return format!("SECTION.{}", self.section_number);
+        }
         self.name
             .chars()
             .map(|c| if (' '..='~').contains(&c) { c } else { '_' })
@@ -213,13 +237,31 @@ impl SectionHeader {
         self.virtual_address
     }
 
-    /// Port of `getVirtualSize()`: the used size of the section, or `SizeOfRawData` when the
-    /// header says zero.
+    /// Port of `getAlignedVirtualAddress(OptionalHeader)` (the release): the RVA rounded up to
+    /// the section alignment of `optional_header`.
+    pub fn get_aligned_virtual_address(&self, optional_header: &OptionalHeader) -> i32 {
+        *self
+            .aligned_virtual_address
+            .get_or_init(|| align_up(self.virtual_address, optional_header.get_section_alignment()))
+    }
+
+    /// Port of `getVirtualSize()` (the release): the `VirtualSize` field as it is on disk.
     pub fn get_virtual_size(&self) -> i32 {
-        if self.virtual_size == 0 {
-            return self.size_of_raw_data;
-        }
         self.virtual_size
+    }
+
+    /// Port of `getAlignedVirtualSize(OptionalHeader, MessageLog)`: the virtual size rounded up to
+    /// the section alignment; the aligned `SizeOfRawData` when the header says zero.
+    pub fn get_aligned_virtual_size(&self, optional_header: &OptionalHeader, log: &MessageLog) -> i32 {
+        if let Some(size) = self.aligned_virtual_size.get() {
+            return *size;
+        }
+        let size = if self.virtual_size != 0 {
+            align_up(self.virtual_size, optional_header.get_section_alignment())
+        } else {
+            self.get_aligned_size_of_raw_data(optional_header, log)
+        };
+        *self.aligned_virtual_size.get_or_init(|| size)
     }
 
     /// Port of `getSizeOfRawData()`.
@@ -227,13 +269,81 @@ impl SectionHeader {
         self.size_of_raw_data
     }
 
-    /// Port of `getPointerToRawData()`: the file offset of the section data, or `0` when the
-    /// stored value is below `0x200` (an uninitialized section).
-    pub fn get_pointer_to_raw_data(&self) -> i32 {
-        if self.pointer_to_raw_data < 0x200 {
-            return 0;
+    /// Port of `getAlignedSizeOfRawData(OptionalHeader, MessageLog)`: `SizeOfRawData` rounded up
+    /// to the file alignment, no larger than the aligned virtual size and not extending past the
+    /// end of the file (each adjustment is noted in `log`).
+    pub fn get_aligned_size_of_raw_data(&self, optional_header: &OptionalHeader, log: &MessageLog) -> i32 {
+        if let Some(size) = self.aligned_size_of_raw_data.get() {
+            return *size;
         }
+        let file_alignment = optional_header.get_file_alignment();
+        if file_alignment != 0 && self.size_of_raw_data.wrapping_rem(file_alignment) != 0 {
+            log.append_msg(format!(
+                "NOTE: Section '{}' has SizeOfRawData (0x{:x}) that is not a multiple of the file alignment (0x{:x})",
+                self.name, self.size_of_raw_data, file_alignment
+            ));
+        }
+        let mut size = if file_alignment > 0 {
+            align_up(self.size_of_raw_data, file_alignment)
+        } else {
+            self.size_of_raw_data
+        };
+
+        // Malware can deliberately set invalid or abnormally large values of SizeOfRawData to
+        // break static analysis. If we suspect that is happening, default to the VirtualSize. This
+        // may result in padding bytes being replaced by garbage bytes, but it will allow the
+        // binary to be imported and analyzed.
+        if self.size_of_raw_data < 0 {
+            log.append_msg(format!(
+                "NOTE: Section '{}' has negative SizeOfRawData (0x{:x})",
+                self.name, self.size_of_raw_data
+            ));
+            log.append_msg(format!("Using '{}' VirtualSize (0x{:x}) in its place", self.name, self.virtual_size));
+            size = self.virtual_size;
+        }
+
+        // Ensure SizeOfRawData does not exceed the aligned VirtualSize. (With a zero VirtualSize the
+        // aligned virtual size *is* the aligned raw size, which the release computes by calling
+        // `getAlignedVirtualSize` from here and back until the stack overflows; the bound is then
+        // the value itself.)
+        if self.virtual_size != 0 {
+            size = size.min(self.get_aligned_virtual_size(optional_header, log));
+        }
+
+        // Ensure aligned PointerToRawData + SizeOfRawData doesn't exceed the length of the file
+        let ptr = self.get_aligned_pointer_to_raw_data(log);
+        if i64::from(ptr) + i64::from(size) > self.file_length {
+            let new_size = (self.file_length - i64::from(ptr)) as i32;
+            log.append_msg(format!(
+                "NOTE: Section '{}' exceeds file length...truncating aligned SizeOfRawData from {} to {}",
+                self.name, size, new_size
+            ));
+            size = new_size;
+        }
+        *self.aligned_size_of_raw_data.get_or_init(|| size)
+    }
+
+    /// Port of `getPointerToRawData()` (the release): the `PointerToRawData` field as it is on disk.
+    pub fn get_pointer_to_raw_data(&self) -> i32 {
         self.pointer_to_raw_data
+    }
+
+    /// Port of `getAlignedPointerToRawData(OptionalHeader, MessageLog)`: the file offset of the
+    /// section data, or `0` (with a note) when it begins after the end of the file.
+    ///
+    /// The release computes `alignDown(pointerToRawData, 0x200)` for a file alignment of at least
+    /// `0x200` but discards the result, so the value is not changed.
+    pub fn get_aligned_pointer_to_raw_data(&self, log: &MessageLog) -> i32 {
+        if let Some(ptr) = self.aligned_pointer_to_raw_data.get() {
+            return *ptr;
+        }
+        let mut ptr = self.pointer_to_raw_data;
+        // Ensure aligned PointerToRawData is within file bounds
+        if i64::from(ptr) >= self.file_length {
+            log.append_msg(format!("NOTE: Section '{}' begins after end of file!", self.name));
+            ptr = 0;
+        }
+        *self.aligned_pointer_to_raw_data.get_or_init(|| ptr)
     }
 
     /// Port of `getPointerToRelocations()`.
@@ -267,16 +377,6 @@ impl SectionHeader {
             self.get_pointer_to_raw_data() as u64,
             self.get_size_of_raw_data().max(0) as usize,
         )
-    }
-
-    /// Port of `setVirtualSize(int)`.
-    pub fn set_virtual_size(&mut self, size: i32) {
-        self.virtual_size = size;
-    }
-
-    /// Port of `setSizeOfRawData(int)`.
-    pub fn set_size_of_raw_data(&mut self, size: i32) {
-        self.size_of_raw_data = size;
     }
 }
 
@@ -351,7 +451,7 @@ mod tests {
         let bytes = header_bytes(b".text\0\0\0", 0x1234, 0x1000, 0x1400, 0x400, 0x60000020);
         assert_eq!(bytes.len(), IMAGE_SIZEOF_SECTION_HEADER as usize);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, -1).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
         assert_eq!(s.get_name(), ".text");
         assert_eq!(s.get_virtual_size(), 0x1234);
         assert_eq!(s.get_physical_address(), 0x1234);
@@ -364,12 +464,79 @@ mod tests {
     }
 
     #[test]
-    fn zero_virtual_size_falls_back_to_raw_size_and_small_raw_pointer_is_zero() {
+    fn the_getters_give_the_fields_as_on_disk_in_the_release() {
+        // the development snapshot answered a zero virtual size with SizeOfRawData and a raw
+        // pointer below 0x200 with zero; the release does neither
         let bytes = header_bytes(b".bss\0\0\0\0", 0, 0x5000, 0x800, 0x100, 0);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, -1).unwrap();
-        assert_eq!(s.get_virtual_size(), 0x800);
-        assert_eq!(s.get_pointer_to_raw_data(), 0);
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
+        assert_eq!(s.get_virtual_size(), 0);
+        assert_eq!(s.get_pointer_to_raw_data(), 0x100);
+    }
+
+    /// A 64-bit optional header with the given alignments (`x86_64` PE32+ layout).
+    fn optional_header(section_alignment: i32, file_alignment: i32) -> OptionalHeader {
+        OptionalHeader::for_alignment_tests(section_alignment, file_alignment)
+    }
+
+    #[test]
+    fn aligned_values_follow_the_release_rules() {
+        // .text: VirtualSize 0x1234 at 0x1000, 0x1400 raw bytes at 0x400 in a 0x2000 byte file
+        let mut bytes = header_bytes(b".text\0\0\0", 0x1234, 0x1000, 0x1400, 0x400, 0);
+        bytes.resize(0x2000, 0);
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
+        let oh = optional_header(0x1000, 0x200);
+        let log = MessageLog::new();
+
+        assert_eq!(s.get_aligned_virtual_address(&oh), 0x1000);
+        assert_eq!(s.get_aligned_virtual_size(&oh, &log), 0x2000);
+        assert_eq!(s.get_aligned_pointer_to_raw_data(&log), 0x400);
+        assert_eq!(s.get_aligned_size_of_raw_data(&oh, &log), 0x1400);
+        assert!(log.to_string().is_empty(), "nothing to note: {log}");
+    }
+
+    #[test]
+    fn a_zero_virtual_size_takes_the_aligned_raw_size_and_a_short_file_truncates_it() {
+        // 0x300 raw bytes (not a multiple of 0x200) at 0x400, but the file ends at 0x600
+        let mut bytes = header_bytes(b".data\0\0\0", 0, 0x3000, 0x300, 0x400, 0);
+        bytes.resize(0x600, 0);
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
+        let oh = optional_header(0x1000, 0x200);
+        let log = MessageLog::new();
+
+        // (the release recurses without end for a zero VirtualSize; here the aligned virtual size is
+        // the aligned raw size, truncated to the file)
+        assert_eq!(s.get_aligned_virtual_size(&oh, &log), 0x200);
+        assert_eq!(s.get_aligned_size_of_raw_data(&oh, &log), 0x200);
+        let text = log.to_string();
+        assert!(text.contains("not a multiple of the file alignment (0x200)"), "{text}");
+        assert!(text.contains("truncating aligned SizeOfRawData from 1024 to 512"), "{text}");
+    }
+
+    #[test]
+    fn a_section_that_begins_after_the_end_of_the_file_has_no_raw_data() {
+        let mut bytes = header_bytes(b".late\0\0\0", 0x100, 0x4000, 0x200, 0x5000, 0);
+        bytes.resize(0x400, 0);
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
+        let oh = optional_header(0x1000, 0x200);
+        let log = MessageLog::new();
+
+        assert_eq!(s.get_aligned_pointer_to_raw_data(&log), 0);
+        // the size is then checked against the file from offset 0 (as the release does), so it
+        // survives: 0x200 fits in the 0x400 byte file
+        assert_eq!(s.get_aligned_size_of_raw_data(&oh, &log), 0x200);
+        assert!(log.to_string().contains("begins after end of file"));
+    }
+
+    #[test]
+    fn a_blank_name_is_named_by_its_position_in_the_section_table() {
+        let bytes = header_bytes(&[0; 8], 1, 1, 1, 1, 0);
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 3).unwrap();
+        assert_eq!(s.get_readable_name(), "SECTION.3");
     }
 
     #[test]
@@ -380,12 +547,12 @@ mod tests {
         bytes.extend_from_slice(&[0, 0, 0, 0]);
         bytes.extend_from_slice(b".long_section\0");
         let mut reader = BinaryReader::from_bytes(bytes.clone(), true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, 0x30).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, 0x30, 0).unwrap();
         assert_eq!(s.get_name(), ".long_section");
 
         // Without a string table the name is left as written.
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, -1).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
         assert_eq!(s.get_name(), "/4");
     }
 
@@ -393,12 +560,12 @@ mod tests {
     fn unparsable_or_out_of_range_slash_name_is_kept() {
         let bytes = header_bytes(b"/zz\0\0\0\0\0", 1, 1, 1, 1, 0);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, 0x30).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, 0x30, 0).unwrap();
         assert_eq!(s.get_name(), "/zz");
 
         let bytes = header_bytes(b"/999999\0", 1, 1, 1, 1, 0);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, 0x30).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, 0x30, 0).unwrap();
         assert_eq!(s.get_name(), "/999999");
     }
 
@@ -406,7 +573,7 @@ mod tests {
     fn readable_name_replaces_non_printable_characters() {
         let bytes = header_bytes(b".te\x01t\x7f\0\0", 1, 1, 1, 1, 0);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, -1).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
         assert_eq!(s.get_readable_name(), ".te_t_");
     }
 
@@ -415,7 +582,7 @@ mod tests {
         let mut bytes = header_bytes(b".text\0\0\0", 1, 1, 1, 1, 0);
         bytes.truncate(30);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        assert!(SectionHeader::read_section_header(&mut reader, 0, -1).is_err());
+        assert!(SectionHeader::read_section_header(&mut reader, 0, -1, 0).is_err());
     }
 
     #[test]
@@ -424,7 +591,7 @@ mod tests {
         bytes.resize(0x200, 0);
         bytes.extend_from_slice(&[1, 2, 3, 4]);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, -1).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
         assert_eq!(s.to_bytes(&reader).unwrap(), vec![1, 2, 3, 4]);
     }
 
@@ -432,7 +599,7 @@ mod tests {
     fn to_data_type_builds_the_section_structure() {
         let bytes = header_bytes(b".text\0\0\0", 1, 1, 1, 1, 0);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, -1).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
         let dt = s.to_data_type().unwrap();
         assert_eq!(dt.get_name(), NAME);
         assert_eq!(dt.get_length(), IMAGE_SIZEOF_SECTION_HEADER);
@@ -442,7 +609,7 @@ mod tests {
     fn display_uses_hex_fields() {
         let bytes = header_bytes(b".text\0\0\0", 0x10, 0x1000, 0x10, 0x200, 0x20);
         let mut reader = BinaryReader::from_bytes(bytes, true);
-        let s = SectionHeader::read_section_header(&mut reader, 0, -1).unwrap();
+        let s = SectionHeader::read_section_header(&mut reader, 0, -1, 0).unwrap();
         let text = s.to_string();
         assert!(text.contains("virtualAddress:       1000"));
         assert!(text.contains("name:                 .text"));

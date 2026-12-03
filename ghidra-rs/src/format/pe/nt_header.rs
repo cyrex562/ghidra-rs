@@ -279,7 +279,18 @@ impl NTHeader {
 
     /// Port of `checkRVA(long)`: whether `rva` lies within the image.
     pub fn check_rva(&self, rva: i64) -> bool {
-        0 <= rva && rva <= self.optional_header.get_size_of_image()
+        // the release: below the image size, not up to it
+        0 <= rva && rva < self.optional_header.get_size_of_image()
+    }
+
+    /// Port of `getSectionAlignment()` (the release's `OffsetValidator`).
+    pub fn get_section_alignment(&self) -> i32 {
+        self.optional_header.get_section_alignment()
+    }
+
+    /// Port of `getFileAlignment()` (the release's `OffsetValidator`).
+    pub fn get_file_alignment(&self) -> i32 {
+        self.optional_header.get_file_alignment()
     }
 
     /// Port of `vaToPointer(int)`: the file offset of the given virtual address, or `-1`.

@@ -13,6 +13,7 @@
 
 use std::path::PathBuf;
 
+use crate::app::util::importer::message_log::MessageLog;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::format::pe::data_directory::DataDirectory;
 use crate::format::pe::image_runtime_function_entries_x86::ImageRuntimeFunctionEntriesX86;
@@ -192,8 +193,18 @@ fn fixture_sections_match_the_independent_dump() {
         for (s, row) in sections.iter().zip(rows) {
             assert_eq!(s.get_name(), row[1], "{exe}");
             assert_eq!(s.get_virtual_address() as i64, parse_num(&row[2]), "{exe} {}", row[1]);
-            // row[3] is the raw VirtualSize, row[4] what Ghidra's section processing makes of it.
-            assert_eq!(s.get_virtual_size() as i64, parse_num(&row[4]), "{exe} {}", row[1]);
+            // row[3] is the raw VirtualSize. The release leaves the headers as read (row[4] is what
+            // the development snapshot's section processing made of it); the aligned values are
+            // computed from them.
+            assert_eq!(s.get_virtual_size() as i64, parse_num(&row[3]), "{exe} {}", row[1]);
+            let optional_header = pe.get_nt_header().unwrap().get_optional_header();
+            let log = MessageLog::new();
+            assert_eq!(
+                s.get_aligned_virtual_size(optional_header, &log) as i64,
+                (parse_num(&row[3]) + 0xfff) & !0xfff,
+                "{exe} {} aligned virtual size",
+                row[1]
+            );
             assert_eq!(s.get_pointer_to_raw_data() as i64, parse_num(&row[5]), "{exe} {}", row[1]);
             assert_eq!(s.get_size_of_raw_data() as i64, parse_num(&row[6]), "{exe} {}", row[1]);
             assert_eq!(s.get_characteristics() as u32 as i64, parse_num(&row[7]), "{exe} {}", row[1]);
@@ -203,7 +214,8 @@ fn fixture_sections_match_the_independent_dump() {
         assert_eq!(fh.get_section_header_by_name(".text").unwrap().get_name(), ".text");
         assert!(fh.get_section_header_by_name(".nope").is_none());
         assert_eq!(fh.get_section_header(0).unwrap().get_name(), ".text");
-        assert_eq!(fh.get_section_header_containing(0x2a010).unwrap().get_name(), ".rdata");
+        let optional_header = nt.get_optional_header();
+        assert_eq!(fh.get_section_header_containing(0x2a010, optional_header).unwrap().get_name(), ".rdata");
     }
 }
 
@@ -871,11 +883,16 @@ fn section_running_past_the_end_of_the_file_is_truncated() {
     let mut bytes = PeBuilder::new(false).build();
     bytes.truncate(RDATA_FILE_OFFSET + 0x300);
     let pe = PortableExecutable::from_bytes(bytes, SectionLayout::File, true, false).unwrap();
-    let s = pe.get_nt_header().unwrap().get_file_header().get_section_header(0).unwrap();
-    assert_eq!(s.get_size_of_raw_data(), 0x300);
+    let nt = pe.get_nt_header().unwrap();
+    let s = nt.get_file_header().get_section_header(0).unwrap();
+    // The release leaves the fields as they are on disk...
+    assert_eq!(s.get_size_of_raw_data(), 0x1000);
     assert_eq!(s.get_pointer_to_raw_data(), RDATA_FILE_OFFSET as i32);
-    // The virtual size (0x1000) is left alone because it already exceeds the raw size.
     assert_eq!(s.get_virtual_size(), 0x1000);
+    // ...and truncates the aligned raw size to the file when it asks for it
+    let log = MessageLog::new();
+    assert_eq!(s.get_aligned_size_of_raw_data(nt.get_optional_header(), &log), 0x300);
+    assert!(log.to_string().contains("truncating aligned SizeOfRawData from 4096 to 768"), "{log}");
 }
 
 #[test]
@@ -885,9 +902,14 @@ fn section_starting_after_the_end_of_the_file_has_no_raw_data() {
     let pe = PortableExecutable::from_bytes(bytes, SectionLayout::File, true, false).unwrap();
     let nt = pe.get_nt_header().unwrap();
     let s = nt.get_file_header().get_section_header(0).unwrap();
-    assert_eq!(s.get_size_of_raw_data(), 0);
-    // Nothing of the section is backed by file bytes.
-    assert_eq!(nt.rva_to_pointer(RDATA_RVA as i32 + 4), -1);
+    // The release keeps the header's fields (the development snapshot zeroed the raw size)...
+    assert_eq!(s.get_size_of_raw_data(), 0x1000);
+    assert_eq!(nt.rva_to_pointer(RDATA_RVA as i32 + 4), RDATA_FILE_OFFSET as i32 + 4);
+    // ...and the aligned raw pointer is where the loader notices that the section begins past the
+    // end of the file
+    let log = MessageLog::new();
+    assert_eq!(s.get_aligned_pointer_to_raw_data(&log), 0);
+    assert!(log.to_string().contains("begins after end of file"), "{log}");
 }
 
 #[test]

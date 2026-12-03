@@ -167,6 +167,20 @@ impl PEx64UnwindInfo {
         offset: i64,
         nt_header: &dyn NTHeader,
     ) -> io::Result<PEx64UnwindInfo> {
+        Self::read_unwind_info_visiting(reader, offset, nt_header, &mut std::collections::HashSet::new())
+    }
+
+    /// The release's private overload: `visited_offsets` holds the offsets of the chain so far, so
+    /// a cyclic chain is an error instead of unbounded recursion.
+    fn read_unwind_info_visiting(
+        reader: &mut BinaryReader,
+        offset: i64,
+        nt_header: &dyn NTHeader,
+        visited_offsets: &mut std::collections::HashSet<i64>,
+    ) -> io::Result<PEx64UnwindInfo> {
+        if !visited_offsets.insert(offset) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Cyclic unwind info chain"));
+        }
         let orig_index = reader.get_pointer_index();
 
         let pointer = nt_header.rva_to_pointer_long(offset);
@@ -216,10 +230,11 @@ impl PEx64UnwindInfo {
             let unwind_info_address_or_data = reader.read_next_unsigned_int()?;
 
             // Follow the chain to the referenced UNWIND_INFO structure until we get to the end.
-            let info = PEx64UnwindInfo::read_unwind_info(
+            let info = PEx64UnwindInfo::read_unwind_info_visiting(
                 reader,
                 unwind_info_address_or_data as i64,
                 nt_header,
+                visited_offsets,
             )?;
             unwind_info.unwind_handler_chain_info = Some(ImageRuntimeFunctionEntryX86::new(
                 begin_address,
@@ -311,6 +326,21 @@ mod tests {
         );
         // Java's fromInt returns null for unrecognized ids.
         assert_eq!(UnwindCodeOpcode::from_id(0x0B), None);
+    }
+
+    #[test]
+    fn a_chained_unwind_info_that_points_back_at_itself_is_an_error_in_the_release() {
+        // version=1, flags=UNW_FLAG_CHAININFO, no codes; then begin, end and the chained info at RVA 0
+        let split_byte = (PEx64UnwindInfo::UNW_FLAG_CHAININFO << 3) | 1;
+        let mut bytes = vec![split_byte, 0, 0, 0];
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+
+        let err = PEx64UnwindInfo::read_unwind_info(&mut reader, 0, &FixtureNtHeader).unwrap_err();
+
+        assert!(err.to_string().contains("Cyclic unwind info chain"));
     }
 
     #[test]
