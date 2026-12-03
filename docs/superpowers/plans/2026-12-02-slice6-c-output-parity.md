@@ -52,5 +52,13 @@ decompile. PE Parameter ID commits 453/503 stock signatures (50 left alone).
   no `in_` inputs are seen; PE O0/O2 commit all 503 signatures, 492 identical to stock.
 - I1 merged (27185aea): flow in-lining, edits after a decompile, local-frame spacebase symbols,
   architecture strings in the printer, ECMAScript patterns; stringmatches 493 → 558/571.
-- Round 2 running: V1 (variadic overrides), S3 (if-no-exit arm), R1 (revisit/stackstring), P3
-  (`_start` stack parameter).
+- S3 merged (54e11646): `orig_src` is a 2026-07-01 pre-release snapshot; the 12.2 release ships its
+  own, newer C++ (64 files differ). `BlockIfNoExit`/`preferComplement` ported from the release; the
+  datatests read the release's newer copies. funcs-O2 `main`/`fact` match.
+- V1 merged (d70bf330): Variadic Function Signature Override (default on in the 12.2 release, off in
+  `orig_src`), call-site prototype overrides into the decompiler; `die`/`main` match.
+- R1 merged: processor spec and compiler-spec global ranges in the data-test world, iop raw printing;
+  stringmatches 558 → 571/571.
+- P3 merged (507f7cf9): stack parameter references from the release's `ActionInputPrototype`/varmap;
+  ELF funcs-O0 and funcs-O2 C **14/14 identical to stock** each.
+- Running: U1a/U1b (sync the core with the release C++), G3 (PE C golden), G4 (AArch64 C golden).
