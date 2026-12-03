@@ -11,14 +11,14 @@
 //! call fixups, call-mechanism payloads and injected user ops are expanded through the
 //! architecture's injection library.
 //!
-//! See `docs/decompiler-shapes.md` (D15b, D24a) for the shape decisions, what is not here (in-lining)
-//! and why.
+//! See `docs/decompiler-shapes.md` (D15b, D24a, I1) for the shape decisions, what is not here and why.
 //!
 //! | module | C++ |
 //! |---|---|
 //! | `info` | `FlowInfo`: state, op generation, the control-flow walk |
 //! | `calls` | `setupCallSpecs`, `setupCallindSpecs`, `queryCall`, `truncateIndirectJump`, `checkContainedCall` |
 //! | `inject` | `doInjection`, `injectUserOp`, `injectSubFunction`, `injectPcode` |
+//! | `inline` | `inlineSubFunction`, `Funcdata::inlineFlow`, `inlineClone`, `inlineEZClone`, `testHardInlineRestrictions`, `checkEZModel`, `forwardRecursion`, `xrefInlinedBranch` |
 //! | `blocks` | `generateBlocks` and its helpers |
 //! | `funcdata_flow` | `Funcdata::followFlow`, `truncatedFlow`, `overrideFlow`, `PcodeEmitFd::dump` |
 
@@ -27,6 +27,7 @@ mod calls;
 mod funcdata_flow;
 mod info;
 mod inject;
+mod inline;
 
 #[cfg(test)]
 mod tests;
@@ -69,6 +70,8 @@ pub mod flow_flags {
     pub const REINTERPRETED_PRESENT: u32 = 0x400;
     /// The maximum instruction threshold was reached.
     pub const TOOMANYINSTRUCTIONS_PRESENT: u32 = 0x800;
+    /// A `CALL` was converted to a `BRANCH` and some code may be unreachable.
+    pub const POSSIBLE_UNREACHABLE: u32 = 0x1000;
     /// Flow is being generated to in-line a function.
     pub const FLOW_FORINLINE: u32 = 0x2000;
     /// Jump-table recovery should record the table structure.

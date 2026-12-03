@@ -613,6 +613,12 @@ impl Funcdata {
         }
     }
 
+    /// Forget the warnings of an earlier analysis (`Architecture::clearAnalysis` clears the
+    /// `warning` and `warningheader` comments of the function's address).
+    pub fn clear_warnings(&mut self) {
+        self.warnings.clear();
+    }
+
     /// Add a warning comment in the function body at `ad` (`warning`).
     pub fn warning(&mut self, txt: &str, ad: Address) {
         self.add_warning(false, ad, txt);

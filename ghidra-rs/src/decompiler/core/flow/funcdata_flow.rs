@@ -235,9 +235,12 @@ impl Funcdata {
         if partialflow.has_inject() {
             partialflow.inject_pcode(&mut cx)?;
         }
-        // Clear error reporting flags. Keep possible unreachable flag (not present: no in-lining)
-        partialflow.clear_flags(!0);
+        // Clear error reporting flags. Keep possible unreachable flag
+        partialflow.clear_flags(!super::flow_flags::POSSIBLE_UNREACHABLE);
         partialflow.generate_blocks(&mut cx)?; // Generate basic blocks for partial flow
+        for (msg, addr) in std::mem::take(&mut partialflow.inline_warnings) {
+            cx.fd.warning(&msg, addr);
+        }
         let unreachable = self.has_unreachable_blocks();
         self.set_blocks_generated(unreachable);
         Ok(())
@@ -248,8 +251,21 @@ impl Funcdata {
     /// marks, the output and the inputs, whose varnodes are cloned with only the properties
     /// that carry between copies of a function.
     fn clone_op_raw(&mut self, env: &mut FuncEnvMut<'_, '_>, src: &Funcdata, op: OpId) -> CoreResult<OpId> {
+        let seq = src.graph.ir.obank[op].seq_num();
+        self.clone_op_raw_seq(env, src, op, seq)
+    }
+
+    /// [`clone_op_raw`](Self::clone_op_raw) giving the clone the sequence number `seq`
+    /// (`cloneOp(op, seq)`, which in-lining uses across two functions).
+    pub(super) fn clone_op_raw_seq(
+        &mut self,
+        env: &mut FuncEnvMut<'_, '_>,
+        src: &Funcdata,
+        op: OpId,
+        seq: crate::decompiler::core::address::SeqNum,
+    ) -> CoreResult<OpId> {
         let sop = &src.graph.ir.obank[op];
-        let newop = self.new_op_seq(sop.num_input(), sop.seq_num())?;
+        let newop = self.new_op_seq(sop.num_input(), seq)?;
         self.op_set_opcode(newop, sop.code());
         let fl = sop.flags() & (crate::decompiler::core::ir::pcode_op_flags::STARTMARK | crate::decompiler::core::ir::pcode_op_flags::STARTBASIC);
         self.graph.ir.obank[newop].set_flag(fl);

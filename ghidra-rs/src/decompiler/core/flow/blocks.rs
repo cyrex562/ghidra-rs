@@ -34,6 +34,9 @@ impl FlowInfo {
                 cx.fd.graph.blocks.set_initial_range(newfront, entry, entry)?;
             }
         }
+        if self.has_possible_unreachable() {
+            cx.fd.remove_unreachable_blocks(cx.env, false, true)?;
+        }
         Ok(())
     }
 

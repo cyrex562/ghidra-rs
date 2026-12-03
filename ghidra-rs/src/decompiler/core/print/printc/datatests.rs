@@ -20,7 +20,9 @@ use crate::decompiler::core::flow::FlowOptions;
 use crate::decompiler::core::fspec::ProtoEnvMut;
 use crate::decompiler::core::load_image::LoadImage;
 use crate::decompiler::core::testing::world::ScriptWorld;
-use crate::decompiler::core::testing::{apply_program_commands, decompile_points, DecompilePoint, FunctionTestCollection};
+use crate::decompiler::core::testing::{
+    apply_program_commands, decompile_points, decompile_steps, DecompilePoint, FunctionTestCollection,
+};
 use crate::program::util::default_language_service::DefaultLanguageService;
 
 use super::PrintC;
@@ -53,7 +55,13 @@ fn print_kinds(commands: &[String]) -> (bool, bool) {
 }
 
 /// Decompile the function of the `decompile` at `point` and print it as C (`print C` after `decompile`).
+///
+/// A `decompile` that follows an earlier one of the same function decompiles again after the edits
+/// to the first result's symbols (`rename`, `retype`), as `IfcDecompile` does on the same function
+/// (it clears the old analysis, which keeps the locked symbols); `force varnode` that follows the
+/// `decompile` is carried out on its result before it is printed.
 fn function_text(program: &XmlTestProgram, commands: &[String], point: &DecompilePoint) -> Result<String, String> {
+    let steps = decompile_steps(program, commands, point);
     let mut world = ScriptWorld::build(program, commands, point)?;
     let mut fd = world.create_function()?;
     let mut adb = standard_database(&world.arch, world.setup.flow_functions(), FlowOptions::default()).map_err(|e| e.to_string())?;
@@ -64,15 +72,37 @@ fn function_text(program: &XmlTestProgram, commands: &[String], point: &Decompil
         }
     }
     let mut env = ProtoEnvMut::new(&mut world.arch, &mut world.db, &mut world.types);
+    for edits in &steps.history {
+        run_root(&mut adb, "decompile", &mut fd, &mut env).map_err(|e| e.to_string())?;
+        for edit in edits {
+            world.setup.apply_edit(edit, &mut fd, &mut env).map_err(|e| format!("{edit}: {e}"))?;
+        }
+        fd.clear(&mut env).map_err(|e| e.to_string())?; // `Architecture::clearAnalysis`
+        fd.clear_warnings();
+    }
     run_root(&mut adb, "decompile", &mut fd, &mut env).map_err(|e| e.to_string())?;
+    for edit in &steps.after {
+        world.setup.apply_edit(edit, &mut fd, &mut env).map_err(|e| format!("{edit}: {e}"))?;
+    }
     let mut comments = CommentDatabase::new_internal();
     for c in world.setup.instruction_comments() {
         comments.add_comment(comment_type::USER2, c.function, c.address, c.text.as_str());
     }
+    // the function's own warnings (`Funcdata::warning` / `warningHeader`) are comments of the
+    // architecture's comment database in C++, printed with the function
+    for w in fd.warnings() {
+        let tp = if w.header { comment_type::WARNINGHEADER } else { comment_type::WARNING };
+        comments.add_comment_no_duplicate(tp, point.entry, w.addr, &w.text);
+    }
     pr.set_comments(comments);
-    let (print_raw, print_c) = print_kinds(commands);
+    // only what a `print` after this `decompile` asks for is printed (a script with no `print`
+    // at all is taken to want the C)
+    let (script_raw, script_c) = print_kinds(commands);
+    let (print_raw, print_c) = if script_raw || script_c { (steps.print_raw, steps.print_c) } else { (false, true) };
+    // GHIDRA_RS_DATATEST_RAW adds the p-code to the text, to see why a requirement is not met
+    let print_raw = print_raw || std::env::var_os("GHIDRA_RS_DATATEST_RAW").is_some();
     let mut text = String::new();
-    if print_c || !print_raw {
+    if print_c {
         let mut cx = fd.op_context(&mut env);
         text.push_str(&pr.doc_function(&mut cx).map_err(|e| format!("{e} printing the function"))?);
     }
@@ -116,7 +146,7 @@ fn the_printed_data_test_functions_meet_the_string_matches() {
                 Err(e) => failures.push(format!("{name} at {:#x}: {e}", point.entry.offset)),
             }
         }
-        if dump.as_deref().is_some_and(|d| name.contains(d)) {
+        if dump.as_deref().is_some_and(|d| d.split(',').any(|d| name.contains(d))) {
             eprintln!("---- {name} ----");
             eprintln!("{output}");
         }
@@ -148,6 +178,14 @@ fn the_printed_data_test_functions_meet_the_string_matches() {
     // every function prints (ptrtoarray.xml at 0x10129d once failed: `checkArrayDeref` asked the
     // factory, not the symbol table, for the sub-type of a spacebase pointer)
     assert!(failures.is_empty(), "functions that could not be printed: {failures:?}");
+    // every file but the three that still miss holds in full (inlining, `rename`/`retype`, `force varnode`,
+    // relative pointers, unions, stack/heap strings: see docs/decompiler-shapes.md, I1)
+    let still_short = ["heapstring.xml", "revisit.xml", "stackstring.xml"];
+    let broken: Vec<_> = by_file
+        .iter()
+        .filter(|(file, (total, ok))| ok != total && !still_short.contains(&file.as_str()))
+        .collect();
+    assert!(broken.is_empty(), "files that held in full no longer do: {broken:?}");
     // the floor: what holds today; the classification of the rest is in docs/decompiler-shapes.md
-    assert!(passed >= 493, "only {passed} of {checked} string matches hold");
+    assert!(passed >= 558, "only {passed} of {checked} string matches hold");
 }

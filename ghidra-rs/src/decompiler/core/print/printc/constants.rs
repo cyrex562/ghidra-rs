@@ -91,8 +91,16 @@ impl PrintC {
         };
         let (data, truncated) = {
             let arch = &*cx.env.arch;
-            let d = self.strings.get_string_data(addr, chartype, arch.loader(), arch.spaces())?;
-            (d.byte_data.clone(), d.is_truncated)
+            // `glb->stringManager` is one object in C++: a string registered by a rule
+            // (`registerInternalStringData`, the string-copy user-ops) is found in the
+            // architecture's manager, anything else is read from the image
+            match arch.string_manager().cached(addr) {
+                Some(d) => (d.byte_data.clone(), d.is_truncated),
+                None => {
+                    let d = self.strings.get_string_data(addr, chartype, arch.loader(), arch.spaces())?;
+                    (d.byte_data.clone(), d.is_truncated)
+                }
+            }
         };
         if data.is_empty() {
             return Ok(false);

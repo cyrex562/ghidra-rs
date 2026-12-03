@@ -57,6 +57,31 @@ fn single_line_pattern_counts_matching_lines() {
 }
 
 #[test]
+fn escaped_angle_brackets_are_the_characters_as_in_ecmascript() {
+    // `std::regex("ptr-\>a")` matches `ptr->a`; the `regex` crate reads `\>` as a word boundary
+    let mut p = FunctionTestProperty::new("t", 1, 1, r"iVar1 = ptr-\>a;").unwrap();
+    assert!(run(&mut p, &["iVar1 = ptr->a;"]));
+    let mut q = FunctionTestProperty::new("t", 1, 1, r"glob\.uintfield \>\> 3;").unwrap();
+    assert!(run(&mut q, &["glob.uintfield >> 3;"]));
+    let mut r = FunctionTestProperty::new("t", 1, 1, r"a\<b").unwrap();
+    assert!(run(&mut r, &["a<b"]));
+    // an escaped backslash before a bracket is a backslash, then the bracket
+    let mut s = FunctionTestProperty::new("t", 1, 1, r"a\\>").unwrap();
+    assert!(run(&mut s, &[r"a\>"]));
+}
+
+#[test]
+fn character_references_are_bytes_as_in_the_cpp_decoder() {
+    use super::function_test::char_refs_as_bytes;
+    // the two bytes of the UTF-8 pound sign, as the XML decoder of the C++ makes `&#xc2;&#xa3;`
+    assert_eq!(char_refs_as_bytes("valid\u{c2}\u{a3}"), "valid\u{a3}");
+    // plain text, text with wider characters and Latin-1 text that is not UTF-8 are left alone
+    assert_eq!(char_refs_as_bytes("plain"), "plain");
+    assert_eq!(char_refs_as_bytes("a\u{263a}\u{c2}"), "a\u{263a}\u{c2}");
+    assert_eq!(char_refs_as_bytes("caf\u{e9}"), "caf\u{e9}");
+}
+
+#[test]
 fn max_zero_means_the_pattern_must_not_appear() {
     let mut p = FunctionTestProperty::new("t", 0, 0, "while").unwrap();
     assert!(run(&mut p, &["for (;;) {", "}"]));

@@ -60,6 +60,41 @@ pub enum TestFileError {
     Image(#[from] CoreError),
 }
 
+/// Read a pattern as `std::regex` does (ECMAScript grammar) with the engine of the `regex` crate: the
+/// two grammars agree but for the escapes of `<` and `>`, which ECMAScript reads as the characters
+/// themselves (`std::regex("-\>")` matches `->`) and the `regex` crate reads as the word-boundary
+/// assertions `\<` and `\>`.
+fn ecmascript_pattern(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some(e @ ('<' | '>')) => out.push(e), // an identity escape
+            Some(e) => {
+                out.push('\\');
+                out.push(e);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// The C++ XML decoder turns a character reference into one *byte*: `&#xc2;&#xa3;` is the two bytes
+/// of the UTF-8 `£`, which the test then finds in the output, while the Rust decoder makes the two
+/// characters `Â£`. If every character is a byte (below 0x100) and the bytes are UTF-8, read them so.
+pub(super) fn char_refs_as_bytes(text: &str) -> String {
+    if text.is_ascii() || text.chars().any(|c| c as u32 > 0xff) {
+        return text.to_string();
+    }
+    let bytes: Vec<u8> = text.chars().map(|c| c as u32 as u8).collect();
+    String::from_utf8(bytes).unwrap_or_else(|_| text.to_string())
+}
+
 /// One `<stringmatch>`: the output must contain between `min` and `max` matches of a pattern
 /// (`FunctionTestProperty`). A pattern of several lines matches that many consecutive lines of
 /// output, each against its own regular expression.
@@ -96,7 +131,7 @@ impl FunctionTestProperty {
                 Some(n) => (&pattern[pos..pos + n], Some(pos + n + 1)),
                 None => (&pattern[pos..], None),
             };
-            patterns.push(Regex::new(line).map_err(|e| TestFileError::Pattern {
+            patterns.push(Regex::new(&ecmascript_pattern(line)).map_err(|e| TestFileError::Pattern {
                 test: name.clone(),
                 pattern: line.to_string(),
                 message: e.to_string(),
@@ -124,7 +159,7 @@ impl FunctionTestProperty {
                 .parse()
                 .map_err(|_| TestFileError::Parse(format!("Bad {key} value \"{text}\" in <stringmatch>")))
         };
-        Self::new(attr("name")?, number("min")?, number("max")?, &el.get_text())
+        Self::new(attr("name")?, number("min")?, number("max")?, &char_refs_as_bytes(&el.get_text()))
     }
 
     /// The name of the test.
