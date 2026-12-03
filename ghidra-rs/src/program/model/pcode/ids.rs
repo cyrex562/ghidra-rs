@@ -736,6 +736,9 @@ pub const ELEM_FORCEGOTO: ElementId = ElementId::new("forcegoto", 419);
 // Real Ghidra id is 221 (`ElementId.java`'s `ELEM_INDIRECTOVERRIDE`), continuing the local
 // counter above per the same non-wire-compatible numbering scheme as `ELEM_BHEAD`.
 pub const ELEM_INDIRECTOVERRIDE: ElementId = ElementId::new("indirectoverride", 420);
+// The released decompiler's `ELEM_CALLDEST` (its real id is 221, the one `ELEM_INDIRECTOVERRIDE` had),
+// continuing the local counter above.
+pub const ELEM_CALLDEST: ElementId = ElementId::new("calldest", 475);
 // Real Ghidra id is 222 (`ElementId.java`'s `ELEM_MULTISTAGEJUMP`), continuing the local
 // counter above per the same non-wire-compatible numbering scheme as `ELEM_BHEAD`.
 pub const ELEM_MULTISTAGEJUMP: ElementId = ElementId::new("multistagejump", 421);
@@ -1292,6 +1295,7 @@ mod tests {
             (ELEM_INCIDENTALCOPY, "incidentalcopy"),
             (ELEM_INDENTINCREMENT, "indentincrement"),
             (ELEM_INDIRECTOVERRIDE, "indirectoverride"),
+            (ELEM_CALLDEST, "calldest"),
             (ELEM_INFERCONSTPTR, "inferconstptr"),
             (ELEM_INFERPTRBOUNDS, "inferptrbounds"),
             (ELEM_INJECT, "inject"),

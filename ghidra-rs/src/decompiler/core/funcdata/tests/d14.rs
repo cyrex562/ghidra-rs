@@ -5,7 +5,7 @@
 //! mutation.
 
 use crate::decompiler::core::address::SeqNum;
-use crate::decompiler::core::database::FlowOverride;
+use crate::decompiler::core::database::PcodeOverride;
 use crate::decompiler::core::fspec::tests::funcproto::spec;
 use crate::decompiler::core::fspec::tests::toy::{build, Enc, RAM, REG, UNIQ};
 use crate::decompiler::core::inject::{InjectContext, InjectKind};
@@ -1099,12 +1099,12 @@ fn flow_overrides_rewrite_the_primary_branch_of_a_dead_instruction() {
     };
     // CALL -> BRANCH
     let call_op = mk(&mut f, OpCode::CpuiCall, at);
-    f.fd.override_flow(&mut f.w.env(), at, FlowOverride::Branch).unwrap();
+    f.fd.perform_pcode_override(&mut f.w.env(), at, &PcodeOverride::Branch).unwrap();
     assert_eq!(f.fd.graph.ir.obank[call_op].code(), OpCode::CpuiBranch);
     // BRANCH -> CALL, and with CALL_RETURN a RETURN follows
     let at2 = f.code(0x1100);
     let br = mk(&mut f, OpCode::CpuiBranch, at2);
-    f.fd.override_flow(&mut f.w.env(), at2, FlowOverride::CallReturn).unwrap();
+    f.fd.perform_pcode_override(&mut f.w.env(), at2, &PcodeOverride::CallReturn).unwrap();
     assert_eq!(f.fd.graph.ir.obank[br].code(), OpCode::CpuiCall);
     let dead: Vec<OpId> = f.fd.ops_dead().collect();
     let last = *dead.last().unwrap();
@@ -1112,16 +1112,66 @@ fn flow_overrides_rewrite_the_primary_branch_of_a_dead_instruction() {
     // BRANCHIND -> RETURN
     let at3 = f.code(0x1200);
     let bi = mk(&mut f, OpCode::CpuiBranchind, at3);
-    f.fd.override_flow(&mut f.w.env(), at3, FlowOverride::Return).unwrap();
+    f.fd.perform_pcode_override(&mut f.w.env(), at3, &PcodeOverride::Return).unwrap();
     assert_eq!(f.fd.graph.ir.obank[bi].code(), OpCode::CpuiReturn);
     // a CBRANCH cannot be made a call, and nothing at an address with no ops can be overridden
     let at4 = f.code(0x1300);
     mk(&mut f, OpCode::CpuiCbranch, at4);
-    let err = f.fd.override_flow(&mut f.w.env(), at4, FlowOverride::Call).unwrap_err();
+    let err = f.fd.perform_pcode_override(&mut f.w.env(), at4, &PcodeOverride::Call).unwrap_err();
     assert!(err.to_string().contains("Do not currently support CBRANCH overrides"));
     let nowhere = f.code(0x4000);
-    let err = f.fd.override_flow(&mut f.w.env(), nowhere, FlowOverride::Branch).unwrap_err();
-    assert!(err.to_string().contains("Could not apply flowoverride"));
+    let err = f.fd.perform_pcode_override(&mut f.w.env(), nowhere, &PcodeOverride::Branch).unwrap_err();
+    assert!(err.to_string().contains("Could not apply BRANCH override"));
+    check_all(&f);
+}
+
+#[test]
+fn destination_overrides_give_a_call_or_callother_a_new_target() {
+    let toy = toy();
+    let mut f = fx(&toy);
+    let target = f.code(0x2000);
+    let new_dest = f.code(0x3000);
+    let mk = |f: &mut Fx<'_>, opc: OpCode, addr: Address| {
+        let op = f.fd.new_op(1, addr);
+        f.fd.op_set_opcode(op, opc);
+        let cref = f.fd.new_code_ref(&mut f.w.env(), &target).unwrap();
+        f.fd.op_set_input(&mut f.w.env(), op, cref, 0).unwrap();
+        op
+    };
+    let dest_of = |f: &Fx<'_>, op: OpId| {
+        let vn = f.fd.graph.ir.obank[op].input(0).unwrap();
+        f.fd.graph.ir.vbank[vn].addr()
+    };
+    // CALL -> CALL with a new destination
+    let at = f.code(0x1000);
+    let call_op = mk(&mut f, OpCode::CpuiCall, at);
+    let ov = PcodeOverride::allocate_call_dest("call_call", new_dest).unwrap();
+    f.fd.perform_pcode_override(&mut f.w.env(), at, &ov).unwrap();
+    assert_eq!(f.fd.graph.ir.obank[call_op].code(), OpCode::CpuiCall);
+    assert_eq!(dest_of(&f, call_op).offset, 0x3000);
+    // CALLOTHER -> CALL, and CALLOTHER -> BRANCH
+    let at2 = f.code(0x1100);
+    let co = mk(&mut f, OpCode::CpuiCallother, at2);
+    let ov = PcodeOverride::allocate_call_dest("callother_call", new_dest).unwrap();
+    f.fd.perform_pcode_override(&mut f.w.env(), at2, &ov).unwrap();
+    assert_eq!(f.fd.graph.ir.obank[co].code(), OpCode::CpuiCall);
+    assert_eq!(dest_of(&f, co).offset, 0x3000);
+    let at3 = f.code(0x1200);
+    let co2 = mk(&mut f, OpCode::CpuiCallother, at3);
+    let ov = PcodeOverride::allocate_call_dest("callother_branch", new_dest).unwrap();
+    f.fd.perform_pcode_override(&mut f.w.env(), at3, &ov).unwrap();
+    assert_eq!(f.fd.graph.ir.obank[co2].code(), OpCode::CpuiBranch);
+    // a destination override of a CALLOTHER finds no CALL, and a CALL override finds no CALLOTHER
+    let at4 = f.code(0x1300);
+    mk(&mut f, OpCode::CpuiCall, at4);
+    let ov = PcodeOverride::allocate_call_dest("callother_call", new_dest).unwrap();
+    let err = f.fd.perform_pcode_override(&mut f.w.env(), at4, &ov).unwrap_err();
+    assert!(err.to_string().contains("Could not apply CALLOTHER->CALL override"));
+    // find_primary_branch finds a CALLOTHER only when asked
+    let at5 = f.code(0x1400);
+    mk(&mut f, OpCode::CpuiCallother, at5);
+    assert!(f.fd.find_primary_branch(at5, false, false, true, false).is_some());
+    assert!(f.fd.find_primary_branch(at5, true, true, false, true).is_none());
     check_all(&f);
 }
 

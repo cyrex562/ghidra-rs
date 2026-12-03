@@ -27,7 +27,8 @@ pub const ATTRIB_NOCODE: AttributeId = AttributeId::new("nocode", 1300);
 
 impl Funcdata {
     /// Encode a description of this function as a `<function>` element (`encode` without the tree):
-    /// `id` is the symbol id to record (0 for none).
+    /// `id` is the symbol id to record (0 for none), and `save_overrides` says whether the
+    /// overrides are written (`saveOverrides`).
     ///
     /// # Errors
     /// The prototype names an injection unknown to `fixups`, or an encoder fails.
@@ -35,6 +36,7 @@ impl Funcdata {
         &self,
         encoder: &mut dyn Encoder,
         id: u64,
+        save_overrides: bool,
         env: &FuncEnv<'_, '_>,
         protos: &P,
         fixups: &dyn CallFixupLibrary,
@@ -63,8 +65,10 @@ impl Funcdata {
         }
         self.encode_jump_table(encoder, spaces)?;
         self.funcp.encode(encoder, env, protos, fixups)?; // Must be saved after database
-        let pe = |p: &FuncProto, enc: &mut dyn Encoder| p.encode(enc, env, protos, fixups);
-        self.localoverride.encode_with_protos(encoder, spaces, Some(&pe))?;
+        if save_overrides {
+            let pe = |p: &FuncProto, enc: &mut dyn Encoder| p.encode(enc, env, protos, fixups);
+            self.localoverride.encode_with_protos(encoder, spaces, Some(&pe))?;
+        }
         encoder.close_element(ELEM_FUNCTION)?;
         Ok(())
     }

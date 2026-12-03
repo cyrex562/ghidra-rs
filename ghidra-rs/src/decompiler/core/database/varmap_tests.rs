@@ -19,7 +19,7 @@ use crate::program::model::pcode::packed::{PackedDecode, PackedEncode};
 
 use super::codec::{DbDecodeContext, DbEncodeContext, NoFunctions};
 use super::ids::{FuncId, ScopeId};
-use super::overrides::{FlowOverride, Override};
+use super::overrides::{Override, PcodeOverride};
 use super::symbol::category;
 use super::varmap::{
     find_spacebase_input, range_hint_flags as rf, AliasChecker, GuardView, LocalLayout, MapState,
@@ -1057,11 +1057,12 @@ fn ov_fixture() -> Override {
     o.insert_force_goto(Address::new(RAM, 0x1000), Address::new(RAM, 0x1100));
     o.insert_force_goto(Address::new(RAM, 0x900), Address::new(RAM, 0x980));
     o.insert_deadcode_delay(REG, 3);
-    o.insert_indirect_override(Address::new(RAM, 0x2000), Address::new(RAM, 0x3000));
+    o.insert_deindirect(Address::new(RAM, 0x2000), Address::new(RAM, 0x3000));
     o.insert_multistage_jump(Address::new(RAM, 0x4000));
     o.insert_multistage_jump(Address::new(RAM, 0x4004));
-    o.insert_flow_override(Address::new(RAM, 0x5000), FlowOverride::Call);
-    o.insert_flow_override(Address::new(RAM, 0x5004), FlowOverride::CallReturn);
+    o.insert_flow_override(Address::new(RAM, 0x5000), "call").unwrap();
+    o.insert_flow_override(Address::new(RAM, 0x5004), "callreturn").unwrap();
+    o.insert_destination_override(Address::new(RAM, 0x5008), Address::new(RAM, 0x6000), "callother_call").unwrap();
     o
 }
 
@@ -1070,20 +1071,24 @@ fn override_queries() {
     let f = fx();
     let mut o = Override::new();
     assert!(o.is_empty());
-    assert!(!o.has_flow_override());
+    assert!(!o.has_pcode_override());
     o = ov_fixture();
     assert!(!o.is_empty());
-    assert!(o.has_flow_override());
+    assert!(o.has_pcode_override());
     // forced gotos come out in address order
     let g: Vec<_> = o.force_gotos().map(|(a, b)| (a.offset, b.offset)).collect();
     assert_eq!(g, vec![(0x900, 0x980), (0x1000, 0x1100)]);
-    assert_eq!(o.indirect_override(&Address::new(RAM, 0x2000)), Some(Address::new(RAM, 0x3000)));
-    assert_eq!(o.indirect_override(&Address::new(RAM, 0x2004)), None);
+    assert_eq!(o.deindirect(&Address::new(RAM, 0x2000)), Some(Address::new(RAM, 0x3000)));
+    assert_eq!(o.deindirect(&Address::new(RAM, 0x2004)), None);
     assert!(o.query_multistage_jumptable(&Address::new(RAM, 0x4004)));
     assert!(!o.query_multistage_jumptable(&Address::new(RAM, 0x4008)));
-    assert_eq!(o.flow_override(&Address::new(RAM, 0x5000)), FlowOverride::Call);
-    assert_eq!(o.flow_override(&Address::new(RAM, 0x5004)), FlowOverride::CallReturn);
-    assert_eq!(o.flow_override(&Address::new(RAM, 0x5008)), FlowOverride::None);
+    assert_eq!(o.pcode_override(&Address::new(RAM, 0x5000)), Some(PcodeOverride::Call));
+    assert_eq!(o.pcode_override(&Address::new(RAM, 0x5004)), Some(PcodeOverride::CallReturn));
+    assert_eq!(
+        o.pcode_override(&Address::new(RAM, 0x5008)),
+        Some(PcodeOverride::CallotherCall(Address::new(RAM, 0x6000)))
+    );
+    assert_eq!(o.pcode_override(&Address::new(RAM, 0x500c)), None);
     // the delay table grows by space index with -1 holes
     assert_eq!(o.dead_code_delays().collect::<Vec<_>>(), vec![(REG, 3)]);
     assert!(o.has_deadcode_delay(REG, &f.spaces)); // differs from the space's own delay (0)
@@ -1107,23 +1112,36 @@ fn override_queries() {
     assert!(s.contains(&format!("force goto at {} jumping to {}\n", d(0x900), d(0x980))));
     assert!(s.contains("dead code delay on register set to 3\n"));
     assert!(s.contains(&format!("override indirect at {} to call directly to {}\n", d(0x2000), d(0x3000))));
+    assert!(s.contains(&format!("override BRANCH, BRANCHIND, or RETURN at {} to a CALL\n", d(0x5000))));
+    assert!(s.contains(&format!("override BRANCH, BRANCHIND, or RETURN at {} to a CALL followed by a RETURN\n", d(0x5004))));
+    assert!(s.contains(&format!("override CALLOTHER at {} to CALL directly to {}\n", d(0x5008), d(0x6000))));
     // replacing and clearing
-    o.insert_flow_override(Address::new(RAM, 0x5000), FlowOverride::Return);
-    assert_eq!(o.flow_override(&Address::new(RAM, 0x5000)), FlowOverride::Return);
+    o.insert_flow_override(Address::new(RAM, 0x5000), "return").unwrap();
+    assert_eq!(o.pcode_override(&Address::new(RAM, 0x5000)), Some(PcodeOverride::Return));
     o.clear();
     assert!(o.is_empty());
 }
 
 #[test]
-fn flow_override_names() {
-    for t in [FlowOverride::Branch, FlowOverride::Call, FlowOverride::CallReturn, FlowOverride::Return] {
-        assert_eq!(FlowOverride::from_name(t.to_str()), t);
+fn pcode_override_names() {
+    let dest = Address::new(RAM, 0x77);
+    for t in [PcodeOverride::Branch, PcodeOverride::Call, PcodeOverride::CallReturn, PcodeOverride::Return] {
+        assert_eq!(PcodeOverride::allocate_flow(t.name()).unwrap(), t);
+        assert!(t.destination().is_none());
     }
-    assert_eq!(FlowOverride::None.to_str(), "none");
-    assert_eq!(FlowOverride::from_name("none"), FlowOverride::None);
-    assert_eq!(FlowOverride::from_name("jump"), FlowOverride::None);
-    assert_eq!(FlowOverride::Branch as u32, 1);
-    assert_eq!(FlowOverride::Return as u32, 4);
+    for t in [PcodeOverride::CallotherCall(dest), PcodeOverride::CallotherBranch(dest), PcodeOverride::CallCall(dest)] {
+        assert_eq!(PcodeOverride::allocate_call_dest(t.name(), dest).unwrap(), t);
+        assert_eq!(t.destination(), Some(&dest));
+    }
+    // the released decompiler names the records, and rejects names it does not know
+    assert_eq!(PcodeOverride::CallCall(dest).name(), "call_call");
+    assert_eq!(PcodeOverride::CallotherBranch(dest).name(), "callother_branch");
+    assert!(PcodeOverride::allocate_flow("none").unwrap_err().to_string().contains("Unknown flow override name: none"));
+    assert!(PcodeOverride::allocate_flow("callother_call").is_err());
+    assert!(PcodeOverride::allocate_call_dest("branch", dest)
+        .unwrap_err()
+        .to_string()
+        .contains("Unknown call destination override name: branch"));
 }
 
 fn encode_override(f: &Fx, o: &Override) -> Vec<u8> {
@@ -1142,6 +1160,17 @@ fn override_round_trip() {
     let mut back = Override::new();
     back.decode(&dec, &mut f.spaces, &NoRegisters).unwrap();
     assert_eq!(encode_override(&f, &back), encode_override(&f, &o));
+    // the p-code records (a `<flow>` and a `<calldest>` element) come back, the deindirect does not
+    // travel (the released decompiler does not encode it)
+    assert_eq!(back.pcode_override(&Address::new(RAM, 0x5000)), Some(PcodeOverride::Call));
+    assert_eq!(
+        back.pcode_override(&Address::new(RAM, 0x5008)),
+        Some(PcodeOverride::CallotherCall(Address::new(RAM, 0x6000)))
+    );
+    assert_eq!(back.deindirect(&Address::new(RAM, 0x2000)), None);
+    let mut only_deindirect = Override::new();
+    only_deindirect.insert_deindirect(Address::new(RAM, 0x2000), Address::new(RAM, 0x3000));
+    assert!(!only_deindirect.is_empty());
     // an empty set of overrides encodes as nothing at all
     assert!(encode_override(&f, &Override::new()).is_empty());
 }
@@ -1161,7 +1190,7 @@ fn decode_manual(f: &mut Fx, bytes: Vec<u8>) -> crate::decompiler::core::error::
 
 #[test]
 fn override_decode_rejects_bad_elements() {
-    use crate::program::model::pcode::ids::{ATTRIB_TYPE, ELEM_DEADCODEDELAY, ELEM_FLOW};
+    use crate::program::model::pcode::ids::{ATTRIB_TYPE, ELEM_CALLDEST, ELEM_DEADCODEDELAY, ELEM_FLOW};
     let mut f = fx();
     // a negative delay
     let bytes = manual(|e| {
@@ -1182,7 +1211,18 @@ fn override_decode_rejects_bad_elements() {
         e.close_element(ELEM_FLOW).unwrap();
         e.close_element(ELEM_OVERRIDE).unwrap();
     });
-    assert!(decode_manual(&mut f, bytes).unwrap_err().to_string().contains("Bad flowoverride tag"));
+    assert!(decode_manual(&mut f, bytes).unwrap_err().to_string().contains("Unknown flow override name: teleport"));
+    // a destination override of an unknown type, and one without a destination
+    let bytes = manual(|e| {
+        e.open_element(ELEM_OVERRIDE).unwrap();
+        e.open_element(ELEM_CALLDEST).unwrap();
+        e.write_string(ATTRIB_TYPE, "call_call").unwrap();
+        Address::new(RAM, 0x10).encode(e, &f.spaces).unwrap();
+        Address::invalid().encode(e, &f.spaces).unwrap();
+        e.close_element(ELEM_CALLDEST).unwrap();
+        e.close_element(ELEM_OVERRIDE).unwrap();
+    });
+    assert!(decode_manual(&mut f, bytes).unwrap_err().to_string().contains("Bad destination override address"));
     // a prototype override cannot be decoded without the prototype environment (see `funcdata` for the full form)
     let bytes = manual(|e| {
         e.open_element(ELEM_OVERRIDE).unwrap();

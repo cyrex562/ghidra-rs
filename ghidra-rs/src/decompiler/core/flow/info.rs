@@ -6,7 +6,7 @@ use std::ops::Bound;
 
 use crate::decompiler::core::address::{Address, SeqNum};
 use crate::decompiler::core::arch::InstrPcodeError;
-use crate::decompiler::core::database::FlowOverride;
+use crate::decompiler::core::database::PcodeOverride;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::fspec::CallSpecId;
 use crate::decompiler::core::ir::{pcode_op_flags as of, Chain, OpId, PcodeOpBank};
@@ -48,7 +48,7 @@ pub struct FlowInfo {
     eaddr: Address,
     minaddr: Address,
     maxaddr: Address,
-    flowoverride_present: bool,
+    pcode_override_present: bool,
     flags: u32,
     baddata_count: u32,
     max_baddata: u32,
@@ -105,7 +105,7 @@ impl FlowCx<'_, '_, '_> {
 impl FlowInfo {
     /// Prepare to trace the flow of a new function whose entry point is `entry` and whose
     /// `override_flow` registry says whether flow overrides exist (the `FlowInfo` constructor).
-    pub fn new(entry: Address, flowoverride_present: bool, opts: &FlowOptions) -> FlowInfo {
+    pub fn new(entry: Address, pcode_override_present: bool, opts: &FlowOptions) -> FlowInfo {
         FlowInfo {
             unprocessed: Vec::new(),
             addrlist: Vec::new(),
@@ -120,7 +120,7 @@ impl FlowInfo {
             eaddr: Address::new(entry.space, u64::MAX),
             minaddr: entry,
             maxaddr: entry,
-            flowoverride_present,
+            pcode_override_present,
             flags: opts.flags,
             baddata_count: 0,
             max_baddata: opts.max_baddata,
@@ -134,7 +134,7 @@ impl FlowInfo {
     /// Prepare a new flow cloned from an existing flow (the cloning constructor): the
     /// configuration and the address information are copied; the ops must already be cloned
     /// within the new function, whose entry point is `entry`.
-    pub fn new_from(op2: &FlowInfo, entry: Address, flowoverride_present: bool) -> FlowInfo {
+    pub fn new_from(op2: &FlowInfo, entry: Address, pcode_override_present: bool) -> FlowInfo {
         FlowInfo {
             unprocessed: op2.unprocessed.clone(),
             addrlist: op2.addrlist.clone(),
@@ -149,7 +149,7 @@ impl FlowInfo {
             eaddr: op2.eaddr,
             minaddr: entry,
             maxaddr: entry,
-            flowoverride_present,
+            pcode_override_present,
             flags: op2.flags,
             baddata_count: op2.baddata_count,
             max_baddata: op2.max_baddata,
@@ -542,11 +542,7 @@ impl FlowInfo {
 
         // The op after which the new ops will appear
         let before = cx.fd.graph.ir.obank.iter_dead().next_back();
-        let flowoverride = if self.flowoverride_present {
-            cx.fd.override_().flow_override(&curaddr)
-        } else {
-            FlowOverride::None
-        };
+        let pcode_override = if self.pcode_override_present { cx.fd.override_().pcode_override(&curaddr) } else { None };
 
         let step: i32 = match cx.env.arch.instruction_pcode(&curaddr) {
             Ok(ip) => {
@@ -615,8 +611,8 @@ impl FlowInfo {
                 st.seqnum = seq;
             }
             cx.fd.op_mark_start_instruction(first); // Mark the first op in the instruction
-            if flowoverride != FlowOverride::None {
-                cx.fd.override_flow(cx.env, curaddr, flowoverride)?;
+            if let Some(ov) = &pcode_override {
+                cx.fd.perform_pcode_override(cx.env, curaddr, ov)?;
             }
             self.xref_control_flow(cx, Some(first), startbasic, &mut isfallthru, None)?;
         }

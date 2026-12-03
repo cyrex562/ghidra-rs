@@ -106,7 +106,7 @@ impl Funcdata {
     pub fn apply_indirect_override(&mut self, fc: CallSpecId) {
         let Some(spec) = self.calls.get(fc) else { return };
         let addr = self.graph.ir.obank[spec.op()].addr();
-        if let Some(target) = self.localoverride.indirect_override(&addr) {
+        if let Some(target) = self.localoverride.deindirect(&addr) {
             self.calls[fc].set_address(target);
         }
     }

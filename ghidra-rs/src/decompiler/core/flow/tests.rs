@@ -708,7 +708,6 @@ fn an_injected_call_other_is_replaced_by_its_payload() {
 
 #[test]
 fn a_flow_override_turns_a_call_into_a_branch() {
-    use crate::decompiler::core::database::FlowOverride;
     // 1000: call 1006; 1005: ret; 1006: ret
     let Some(decomp) = xml_program("flow_override", "x86:LE:64:default:gcc", &[(0x1000, &[0xe8, 0x01, 0x00, 0x00, 0x00, 0xc3, 0xc3])]) else { return };
     let mut arch = Architecture::from_program(&decomp).unwrap();
@@ -718,7 +717,7 @@ fn a_flow_override_turns_a_call_into_a_branch() {
     let code = arch.default_code_space();
     let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
     let mut fd = Funcdata::new(funcid(), "func", "func", glb, Address::new(code, 0x1000), None, 0, &mut env).unwrap();
-    fd.override_mut().insert_flow_override(Address::new(code, 0x1000), FlowOverride::Branch);
+    fd.override_mut().insert_flow_override(Address::new(code, 0x1000), "branch").unwrap();
     fd.follow_flow(&mut env, &NoFunctions, &FlowOptions::default(), Address::new(code, 0), Address::new(code, u64::MAX)).unwrap();
     check_flow(&fd, env.arch.spaces()).unwrap();
     assert_eq!(
