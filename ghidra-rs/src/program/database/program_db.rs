@@ -99,6 +99,9 @@ pub struct ProgramDB {
     compiler_spec_id: Arc<RwLock<Option<crate::program::model::lang::CompilerSpecID>>>,
     /// The loader's name (`Program.getExecutableFormat`); empty until set.
     executable_format: Arc<RwLock<String>>,
+    /// The named types the program's signatures mention, by name (what `DataTypeManager.getDataType`
+    /// holds for a type the program model keeps by name only); filled by the DWARF importer.
+    named_types: Arc<RwLock<Arc<HashMap<String, crate::program::model::data::function_definition_value::NamedTypeDefinition>>>>,
     /// The compiler the loader recognised (`Program.getCompiler`); empty until set.
     compiler: Arc<RwLock<String>>,
     /// The locations auto-analysis protects from clearing
@@ -196,6 +199,7 @@ impl ProgramDB {
             image_base: Arc::new(RwLock::new(image_base)),
             compiler_spec_id: Arc::new(RwLock::new(None)),
             executable_format: Arc::new(RwLock::new(String::new())),
+            named_types: Arc::new(RwLock::new(Arc::new(HashMap::new()))),
             compiler: Arc::new(RwLock::new(String::new())),
             analysis_protected_locations: Arc::new(RwLock::new(AddressSet::new())),
             address_set_properties: Arc::new(RwLock::new(HashMap::new())),
@@ -238,6 +242,7 @@ impl ProgramDB {
             image_base: self.image_base.clone(),
             compiler_spec_id: self.compiler_spec_id.clone(),
             executable_format: self.executable_format.clone(),
+            named_types: self.named_types.clone(),
             compiler: self.compiler.clone(),
             analysis_protected_locations: self.analysis_protected_locations.clone(),
             address_set_properties: self.address_set_properties.clone(),
@@ -476,6 +481,24 @@ impl ProgramDB {
     /// [`ProgramDB::set_analysis_protected_locations`]); empty outside analysis.
     pub fn analysis_protected_locations(&self) -> AddressSet {
         self.analysis_protected_locations.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// Records what a named type of the program's signatures is (a typedef's target, a function
+    /// definition's prototype), as the data type manager would hold it.
+    pub fn set_named_type_definition(
+        &self,
+        name: &str,
+        definition: crate::program::model::data::function_definition_value::NamedTypeDefinition,
+    ) {
+        std::sync::Arc::make_mut(&mut *self.named_types.write().unwrap_or_else(|p| p.into_inner())).insert(name.to_string(), definition);
+    }
+
+    /// The definitions recorded for the program's named types, by name, as of now (a snapshot a
+    /// decompile reads without holding the program).
+    pub fn named_type_definitions(
+        &self,
+    ) -> Arc<HashMap<String, crate::program::model::data::function_definition_value::NamedTypeDefinition>> {
+        self.named_types.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
     /// Records the executable format the loader read (`Program.setExecutableFormat`), e.g. the

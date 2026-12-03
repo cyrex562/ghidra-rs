@@ -330,16 +330,16 @@ fn aarch64_o2_c_against_the_stock_decompiler_window() {
     assert!(normalised >= AARCH64_O2_EXACT_FLOOR, "only {normalised} functions print as stock's up to whitespace");
 }
 
-/// Functions of `funcs-O0-g` (x86-64 with DWARF) whose C is exactly stock's. `apply` differs: the parameter
-/// `f` is `_func_int_int *` in stock (a named code type of the DWARF function definition) and `code *` here.
-const O0_G_EXACT_FLOOR: usize = 13;
+/// Functions of `funcs-O0-g` (x86-64 with DWARF) whose C is exactly stock's: all 14. `apply` joined since the
+/// program's data type store keeps the function definition behind `_func_int_int *` (E1).
+const O0_G_EXACT_FLOOR: usize = 14;
 
 #[test]
 fn elf_o0_g_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("elf_o0_g_c_against_the_stock_decompiler_window") else { return };
     let (total, exact_names, normalised) = compare_elf("funcs-O0-g", 11, &dist);
     assert_eq!(total, 14);
-    for name in ["_start", "leaf_add", "fact", "triple", "classify", "die", "main", "_init", "_fini"] {
+    for name in ["_start", "leaf_add", "fact", "triple", "classify", "apply", "die", "main", "_init", "_fini"] {
         assert!(exact_names.iter().any(|n| n == name), "{name} no longer prints exactly as stock Ghidra's");
     }
     assert!(exact_names.len() >= O0_G_EXACT_FLOOR, "only {} functions print exactly", exact_names.len());
@@ -347,10 +347,10 @@ fn elf_o0_g_c_against_the_stock_decompiler_window() {
 }
 
 /// The functions of `funcs-thumb-O0` (440, most of them the statically linked C library) that the source file
-/// defines, and the ones of them that print exactly as stock's. `die`, `main` and `_start` differ: stock leaves
-/// the PC-relative literal-pool words (`DAT_00027d4c + 0x27d44`) and we fold them into the string and function
-/// addresses (see "G4"). The library functions are not compared: one of them (`sincosl`) does not decompile
-/// ("Cannot create a join without pieces").
+/// defines, and the ones of them that print exactly as stock's: all seven (see "E1": the goldens had been made by
+/// a bare `DecompInterface`, which does not propagate read-only memory, so `die` and `main` seemed to differ).
+/// The library functions are not compared: one of them (`sincosl`) does not decompile ("Cannot create a join
+/// without pieces"; see "E1").
 const THUMB_USER_FUNCTIONS: [&str; 7] = ["leaf_add", "fact", "apply", "classify", "die", "main", "triple"];
 const THUMB_MUST_MATCH: [&str; 7] = ["leaf_add", "fact", "apply", "classify", "die", "main", "triple"];
 

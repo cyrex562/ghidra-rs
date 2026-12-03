@@ -33,7 +33,10 @@ use crate::format::dwarf::dwarf_name::DWARFName;
 use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::format::dwarf::dwarf_tag::DWARFTag;
 use crate::format::dwarf::dwarf_util;
-use crate::program::model::data::function_definition_value::{NamedTypeKind, SignatureDataType, NORETURN_DISPLAY_STRING};
+use crate::program::model::data::function_definition_value::{
+    FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue, SignatureDataType,
+    NORETURN_DISPLAY_STRING,
+};
 use crate::util::msg::Msg;
 
 /// `DataTypeNamingUtil.ANONYMOUS_FUNCTION_DEF_PREFIX`.
@@ -193,7 +196,26 @@ impl<'p> DWARFDataTypeImporter<'p> {
             dni = dni.replace_name(&mangled_name, dni.get_original_name());
         }
         // a function definition has no length of its own: a pointer to one is what is used
-        Some(Self::named(NamedTypeKind::FunctionDefinition, &dni, 1))
+        let result = Self::named(NamedTypeKind::FunctionDefinition, &dni, 1);
+        if let SignatureDataType::Named { category, name, .. } = &result.data_type {
+            self.dwarf_dtm.record_named_type(
+                name,
+                NamedTypeDefinition::FunctionDefinition(FunctionDefinitionValue {
+                    name: name.clone(),
+                    category: category.clone(),
+                    comment: None,
+                    return_type: return_type.data_type.clone(),
+                    parameters: params
+                        .iter()
+                        .map(|p| ParameterValue { name: String::new(), data_type: p.clone(), comment: None })
+                        .collect(),
+                    has_var_args,
+                    has_no_return,
+                    calling_convention: calling_convention.unwrap_or("default").to_string(),
+                }),
+            );
+        }
+        Some(result)
     }
 
     fn get_data_type_opt(&self, diea: Option<DIEAggregate<'_>>) -> Option<DWARFType> {
@@ -419,7 +441,12 @@ impl<'p> DWARFDataTypeImporter<'p> {
             let new_name = format!("{}_typedef", typedef_dni.get_name());
             typedef_dni = typedef_dni.replace_name(&new_name, Some(&new_name));
         }
-        Some(Self::named(NamedTypeKind::Typedef, &typedef_dni, refd_dt.length))
+        let result = Self::named(NamedTypeKind::Typedef, &typedef_dni, refd_dt.length);
+        self.dwarf_dtm.record_named_type(
+            &typedef_dni.get_name(),
+            NamedTypeDefinition::Typedef { target: refd_dt.data_type.clone(), length: refd_dt.length },
+        );
+        Some(result)
     }
 
     /// `makeDataTypeForUnspecifiedType`: the base type the unspecified type is named for, most
