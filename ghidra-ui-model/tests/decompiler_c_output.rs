@@ -161,14 +161,16 @@ fn compare_fixture(fixture: &str, dist: &Path) -> (usize, Vec<String>, usize) {
 }
 
 /// Functions of `funcs-O2` whose C is exactly stock's (a floor; raise it as the printer improves).
-const O2_EXACT_FLOOR: usize = 12;
+const O2_EXACT_FLOOR: usize = 13;
 /// Functions of `funcs-O2` whose C is stock's up to whitespace.
-const O2_NORMALISED_FLOOR: usize = 12;
-/// Functions of `funcs-O2` that must print exactly as stock's. The other two differ: `_init` and `_start` in the
-/// import-layer names of the GOT pointers (and `_start` in a recovered stack parameter). `main` and `fact`, whose
+const O2_NORMALISED_FLOOR: usize = 13;
+/// Functions of `funcs-O2` that must print exactly as stock's. The other one differs: `_start` in a recovered stack
+/// parameter (`param_3`). `_init` matches since the rule changes of the released decompiler were ported
+/// (`docs/decompiler-shapes.md`, "U1b"; the sweep found it, no single rule was isolated). `main` and `fact`, whose
 /// two arms both leave the function, match since the if-with-two-bodies-without-an-exit structure of the released
 /// decompiler (`BlockIfNoExit`, see `docs/decompiler-shapes.md`, "S3") was ported.
-const O2_MUST_MATCH: [&str; 12] = [
+const O2_MUST_MATCH: [&str; 13] = [
+    "_init",
     "_dl_relocate_static_pie",
     "deregister_tm_clones",
     "register_tm_clones",

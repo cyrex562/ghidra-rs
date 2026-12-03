@@ -4418,3 +4418,103 @@ for `orcompare.xml`). It now reads each file from the Ghidra release at `GHIDRA_
 release-only `ifnoexit.xml` (which pins this very behavior): 493/571 -> 497/575 (the same 78 string matches stay unmet; the floor is unchanged
 at 493). The other release-only tests (`offcut`, `overridedest`, `stackcorner`, `switchmask`) belong to other differences between `orig_src`
 and the release and are not read.
+
+## U1b: the rules, jump tables, sub-variable flow and the rest, brought up to the released 12.2 decompiler (slice 6)
+
+Same source as S3: `orig_src/` is older than the C++ the stock 12.2 release ships
+(`tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/`), and every golden comes from the release. U1b walks the
+`diff --strip-trailing-cr` of `ruleaction`, `jumptable`, `subflow`, `double`, `transform`, `condexe`, `op`, `varnode`, `multiprecision`, `printc`,
+`printlanguage`, `blockaction` and `block` hunk by hunk. Every hunk is one of: a behavior change in a ported class (ported, with a test where it
+shows), new API or a refactor (ported when a ported caller uses it), comment/format only (skipped), or code that is still unported or belongs to
+another task (noted). U1a (database, type, address, space, translate, architecture, marshal), R1 (heritage, constseq) and P3 (fspec, varmap,
+coreaction, funcdata) own the other files; where a hunk needed one line in their territory it is a minimal call-site edit, listed below.
+
+### Shape decisions
+
+* **`INDIRECT` collapse is event driven, as in the release.** `RuleIndirectCollapse` swept every `INDIRECT` on every pass; the release has no such
+  rule. Two events can make an `INDIRECT` collapsible, and each now acts on exactly that: a `STORE` that turned into a `COPY`
+  (`Funcdata::op_collapse_indirects_for_copy`, called by `RuleStoreVarnode`) and a change in what may alias the output of an `INDIRECT`
+  (`PcodeOp::has_alias_update`, set by heritage when it guards a `STORE` and by `sync_varnodes_with_symbol` when it flips the address-tied or
+  no-local-alias flags of a varnode an `INDIRECT` defines; `RuleAliasUpdate` then calls `Funcdata::op_collapse_indirects_for_alias` on that op
+  and clears the mark). `RuleIndirectCollapse` no longer exists, as in the release; `RuleAliasUpdate` takes its place in the `analysis` group of
+  the universal action, and its tests are rewritten against the two new operations (the old "blocker is gone" case has no counterpart: the release
+  does not look for dead effect ops). New: `ir::op_addl_flags::STORE_ALIASUPDATE`, `funcdata/indirect_collapse.rs`.
+* **`opCollapseIndirectsForCopy` builds a `PIECE` for a partial overlap** (the older rule warned "Ignoring partial resolution of indirect" and
+  kept the `INDIRECT`). One slip of the release source is not reproduced: the front piece (`subBefore`) is created with the size of the *back* piece
+  (`bytesAfter`), which is zero when there is no back piece. It is created with `bytesBefore`, the size of the bytes it extracts.
+* **`JumpModel::recover_model` takes the previous model, not a size.** The release matches a new model against the previous one
+  (`const JumpModel *previous`); the Rust `recover_model(.., previous: Option<&JumpModel>, num_entries, ..)` keeps `num_entries` for the one model
+  that still wants a count, `JumpModelTrivial` (`jumptable->numEntries()`). `dynamic_cast<const JumpBasic *>` is `JumpModel::as_basic`
+  (basic, basic2 and override models are all `JumpBasic`). `JumpValues::set_range(range, vn, op)` replaces `setRange` + `setStartVn` + `setStartOp`.
+* **`Varnode` symbol-check state replaces `ptrcheck`**: two bits (`SYMCHECK_INCOMPLETE = 0x20`, `SYMCHECK_COMPLETE = 0x30`), the higher flags move up
+  one place (`PTRFLOW = 0x40` ... `HAS_IMPLIED_FIELD = 0x2000`). `is_ptr_check`/`set_ptr_check`/`clear_ptr_check` became `get_symbol_check`/
+  `set_symbol_check`; the callers (`ActionConstantPtr`, `spacebase_constant`) keep their behavior and set `SYMCHECK_COMPLETE`.
+* **`PcodeOp::verify_mult_neg_one`** moved to the op (it was `SplitVarnode::verifyMultNegOne`); `RuleEqual2Zero` uses it too.
+
+### The hunks
+
+`ruleaction.cc` / `.hh` (13 hunks, plus signatures):
+
+| hunk | action |
+|---|---|
+| `RuleIndirectCollapse` -> `RuleAliasUpdate` | ported, with `opCollapseIndirectsForCopy/Alias`, `markIndirectAliasUpdate`, the `STORE_ALIASUPDATE` flag, the store-guard mark in heritage and the registration (`analysis` group, same place) |
+| `RuleShiftPiece::multPowerOf2` | ported: `INT_MULT` by a power of 2 is a shift here too, the shift is no longer required to be a constant `INT_LEFT` |
+| `RulePropagateCopy` | ported: attached to `COPY` only, rewrites every reader of the output (at most one slot per reader). Its op list is `[COPY]`; tests rewritten |
+| `RuleStoreVarnode` | ported: `opCollapseIndirectsForCopy` |
+| `RuleSubCommute::cancelExtensions` | ported: a constant input is not a free varnode |
+| `RuleZextShiftZext` | ported: same, for `zext(zext(c))` |
+| `RuleConcatZero` | ported: `concat(#0,#0)` is left to constant collapse |
+| `RuleEqual2Zero` | ported: `verifyMultNegOne`, and the second input is tried when the first one is another multiplication |
+| `AddTreeState::hasMatchingSubType` -> `Datatype::nearestArrayedComponent` | **not ported**: it is the call-site half of the `type.cc` rewrite of `nearestArrayedComponentForward/Backward` (the `Nearest` record, no `max`, arrays at distance 0 inside, unions), U1a's file; the Rust `hasMatchingSubType` stays |
+| `RulePieceStructure::determineDatatype` | ported: a dynamic entry has no address to measure from. (`MapEntry` vs `SymbolEntry` is U1a's database split: the Rust entry type already tells `is_dynamic`) |
+| `RuleAndStructure` | new rule ported (`piece_struct.rs`), registered in `cleanup` after `RulePieceStructure`; `Datatype::findSmallestContainer` is a private helper beside it (built on `get_sub_type`) |
+| `RuleDivTermAdd`, `RuleDivTermAdd2`, `RuleDivOpt` (`uint4`) | the unsigned compares ported (`n > 127` is true for a huge shift, `n > 127 ||` added to `RuleDivTermAdd2`); `findForm` and `calcDivisor` already range-check in `i32` |
+| `RuleSignForm` | ported: the extension's source must have the size of the result |
+
+`jumptable.cc` / `.hh`: `getMaxValue` -> `getInitialRange` (ported: `INT_AND`, `INT_REM`, `INT_SREM` constants bound the range, the non-zero mask
+bounds the rest unless the table is partial; the multiple-`INT_AND` form of `getMaxValue` is gone as in the release), `isPreferredRange` (ported:
+equal-size ranges prefer a smaller step, then minimum, then varnode size), `findSmallestNormal(previous)` (ported: stops on the range of the previous
+model, the one-byte-256 rule applies after the loop), `calcRange` (positive range keeps the step of the range), `JumpModelTrivial` count,
+`JumpAssisted` previous table size, `JumpTable::recoverModel(fd, matchModel)` / `matchModel` (ported), `JumpValuesRange::setRange(rng,vn,op)`
+(ported), `getRange` (existing `range()`).
+
+`subflow.cc` / `.hh`: `RuleDumptyHumpLate` `sub(sub(V,c),d) => sub(V,c+d)` (ported, the dead inner `SUBPIECE` is destroyed recursively), `LaneDivide::buildZext`
+with a zero constant input (ported). `double.cc` / `.hh`: `verifyMultNegOne` moved to `PcodeOp` (ported, `SplitVarnode::verify_mult_neg_one` removed).
+`transform.cc`: piece byte offset passed to `transferVarnodeProperties` is the unadjusted `lsbOffset` on a big-endian space, and `LanedRegister::parseSizes`
+rejects 0 and any size not smaller than the register (ported; the lane test of `parse_sizes` used 16-byte lanes in a 16-byte register and now uses a
+32-byte one). `condexe.cc`: `resolveIblockRead` returns the copied varnode when its definition is not in the iblock (ported).
+`op.cc` / `.hh`: `verifyMultNegOne`, `store_aliasupdate` (ported). `varnode.cc` / `.hh`: `clearSymbolLinks` of a varnode without a high variable, the symbol-check
+state (ported). `multiprecision.cc`: comments only. `printlanguage.cc`: `getCodepoint` takes the length (ported: `escape_character_data` hands over
+`buf[i..count]`, the Rust `get_codepoint` already checks the slice it is given). `printc.cc`: the endianness of a partial-symbol cast is the one of the
+space of the naming varnode of the variable (ported); `MapEntry`/`DynamicEntry` iteration is U1a's database split (the Rust scope iterates its entries
+as before); the `ifgoto`/`ifnoexit` hunks were S3. `blockaction.cc`, `block.cc` / `.hh`: all S3 (the `BlockIf` family stays one `BlockKind::If`; `numdesc`,
+`leafCount` and `structureDepth` initialisation is in the constructors of the arena); nothing was left.
+
+### Edits outside the files of U1b (reported)
+
+`actions/restrict.rs` and `funcdata/spacebase.rs` (P3: `ActionConstantPtr` call sites of the symbol-check API only; the release's
+`symcheck_incomplete` retest in `isPointer` is P3's), `heritage/stack_guards.rs` (R1's directory: the two-line store-guard mark),
+`funcdata/symbols.rs` (P3's directory: `clear_symbol_links`, the alias-update call in `sync_varnodes_with_symbol`), `funcdata/mod.rs` (the new module),
+`actions/dead_code.rs` (a comment).
+
+### Result
+
+| suite | before | after |
+|---|---|---|
+| data-test C oracle (`datatests.rs`) | 562/575 string matches (floor 558; every file but `heapstring`, `revisit`, `stackstring` in full) | 562/575, the same files short |
+| 178-function sweep (`the_decompile_root_runs_over_every_architecture_of_the_data_tests` and the x86-64 roots) | passes | passes |
+| ELF `funcs-O0` stock C golden | 11 of 14 exact (floor 11) | 11 of 14 |
+| ELF `funcs-O2` stock C golden | 12 of 14 exact (floor 12) | **13 of 14**: `_init` now matches; only `_start` (recovered stack parameter) differs. Floors raised 12 -> 13, `_init` added to the must-match list |
+| `ghidra-rs` lib `decompiler::core` | green at the branch point (count not taken) | 2258 pass, 0 fail (new tests: `RuleAndStructure` x3, `RuleAliasUpdate` x2, copy collapse x4, shift piece by multiplication, zext of a constant, concat of zeros, equal-to-zero second input, sign form size, sub of sub, zero-lane zext, remainder-bounded switch, lane sizes, symbol-check bits) |
+| `ghidra-ui-model` lib + the `decompiler_*`/`decomp_interface` integration tests (incl. the PE `program_import` paths) | pass | 231 lib + 37 integration, all pass |
+
+"Before" of the C goldens is what the committed floors assert at the branch point (O0 11, O2 12). The data-test number was measured with only the
+first U1b edits (the flag changes) compiled in, which do not change printed output.
+
+### Not ported, and why
+
+* `AddTreeState::hasMatchingSubType` -> `Datatype::nearestArrayedComponent` (and `testForArraySlack`, unions): the rewrite of `nearestArrayedComponentForward/Backward`
+  in `type.cc` (U1a). Until then the add-tree keeps the older tie-breaking, which only differs for a pointer into a structure whose arrays sit on both sides
+  of the offset.
+* `ActionConstantPtr` using `symcheck_incomplete` (retest a constant whose pointer-ness changes later): `coreaction.cc`, P3. The `Varnode` API for it is in.
+* `MapEntry`/`DynamicEntry` in `printc.cc` and `ruleaction.cc` (`PrintC::emitVarDeclStatement`, `RulePieceStructure`): the database split of U1a; the Rust scope has one entry type that answers `is_dynamic`.
