@@ -1,0 +1,44 @@
+# Slice 6 (2026-12-02 22:15 – 2026-12-03 06:15 EST): C output parity with stock Ghidra
+
+**Goal.** Make the decompiler's C output and recovered signatures match stock Ghidra 12.2 on real
+binaries, not just on the C++ datatests: every ELF funcs-O0 function byte-identical, the PE
+Parameter ID gap closed, program data types reaching the decompiler, and more stock C goldens.
+
+**Process.** As in slices 1–5: Opus plans and reviews; each task is one Sonnet subagent in its
+own worktree on `port/s6-<id>-<slug>` cut from `main`; Opus reviews against the C++/Java source,
+merges into `main`, runs the full suite (`bash scripts/test_windows.sh --workspace --exclude
+ghidra-qt -j 4 --no-fail-fast`), pushes. At most 4 concurrent agent builds. Clear each worktree's
+`target/` once its branch merges. Shape decisions in `docs/decompiler-shapes.md` before the code
+(merge conflicts there with `merge_shapes.py`). No `todo!`/`unimplemented!`/placeholder bodies,
+no `TODO` comments.
+
+## Starting point (main @ 9beaad19)
+
+ELF funcs-O0 C golden: 10/14 functions identical. Datatests: 493/571 stringmatches, 178/178
+decompile. PE Parameter ID commits 453/503 stock signatures (50 left alone).
+
+## Round 1 (parallel)
+
+- **C1 · ELF funcs-O0 C golden 14/14** — the remaining differences: library prototypes on calls
+  (`printf`, `exit` from `generic_clib_64.gdt`, applied by `ApplyDataArchiveAnalyzer`, not yet
+  seen by the decompiler), program stack-variable symbols in the local scope, GOT pointer names
+  (`PTR___gmon_start___…`), `_start`'s third stack parameter.
+- **F1 · float/register parameter recovery** — the 50 PE O0 functions Parameter ID leaves alone
+  (`in_XMM*`, `in_RCX` inputs not recovered as parameters). Diagnose against the C++ and port
+  what is missing; raise the PE frames pin.
+- **I1 · datatests short of stock** — flow inlining (`option inline`), `union_datatype`,
+  `stackstring`/`heapstring`, `pointerrel`, `revisit` (`print raw`).
+- **G2 · ELF funcs-O2 stock C golden** — generate with the Ghidra 12.2 distribution headless,
+  pin what is identical, fix core differences (not C1's causes).
+
+## Round 2 (candidates)
+
+- **D1 · program data types in the decompiler** — signatures with named structs/typedefs by
+  value, `<data_organization>`/`<enum>` decoding in Architecture (needs a fixture with structs).
+- **G3 · funcs-O0-g (DWARF) and PE stock C goldens** — after C1 (local names/types overlap).
+- **Q1 · speed** — Parameter ID (~2 min per PE import, debug) and switch analysis (~17 s).
+- Analyzer classes left partly ported in slice 5 (manifest TODO).
+
+## Progress
+
+(updated as tasks merge)
