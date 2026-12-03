@@ -4968,3 +4968,55 @@ and the `nearest_arrayed_component*` tests (now `nearest_component_forward/backw
 * `ParamEntry::getAddrBySlot(.., manager)`, `ProtoModel::glb`, `MapEntry`/`DynamicEntry` signatures, `RangeList::insertRange(Range)`: Rust already
   has the manager or the entry kind where C++ needs the extra argument or cast.
 * `ActionDynamicSymbols` over `list<DynamicEntry *>`, `ScopeLocal` `SymbolRange`: the database split is U1a's single `SymbolEntry` with a kind.
+
+## R2: return values and SSE constants of the PE C goldens (`program/database/function/function_store.rs`, `app/decompiler/recovered_prototype_commit.rs`, `app/decompiler/decomp_interface.rs`, `core/fspec/func_proto.rs`)
+
+PE C output identical to stock's **262 -> 443 of 503 (O0) and 261 -> 443 of 503 (O2)**. The G3 bucket "return value from a register"
+(81 functions: `return in_RAX;` where stock returns the value or `0`, mostly SSE code) was not in the decompiler core at all.
+
+### What it was
+A function the Parameter ID analyzer committed has its parameters and return value in the registers the *decompiler* recovered, not the
+registers the calling convention assigns to the types: `ulonglong FUN(ulonglong param_1)` whose argument arrives in `XMM0_Qa` (a `movq`,
+`xorps`, `andps` of an SSE register, a `float`/`double` passed to integer code, an `undefined8` returned from `XMM0`). Java keeps that: after
+the dynamic-storage update `HighFunctionDBUtil.commitParamsToDatabase` compares the storage with the decompiler's (`storageMatches`) and,
+where it differs, updates the function again with `FunctionUpdateType.CUSTOM_STORAGE`; `FunctionPrototype.grabFromFunction` then sends
+`custom="true"` and the stored locations (`getReturnStorage`, the parameter symbols). The Rust program model keeps only types for a
+signature (`StoredSignature`: "Java's dynamic-storage parameters, whose storage the calling convention assigns"), and
+`recovered_prototype_commit.rs` documented having no custom-storage mode. So every later decompile of such a function rebuilt the prototype from
+the types through the model: `ulonglong` went to `RCX`/`RAX`, the real `XMM0_Qa` input became an unused `in_XMM0_Qa`, the return read the
+never-written `RAX` (`return in_RAX;`), and the whole computation fell dead. 35 of the 81 had exactly that return line; the others
+(`undefined1 (*p)[16]`, `float in_XMM0_Da` for a `float` parameter) are the same prototype defect seen in a different place. Stock's
+lane-divide / read-only / `RuleXorCollapse` paths (the guesses in G3) were all already right: with no analysis (no committed signature) the same
+functions decompile to stock's C.
+
+### Shape decisions
+* **`CommittedStorage` on the function record, compared lazily.** `FunctionRecord` gets `committed_storage: Option<CommittedStorage>`
+  (`output: Option<StorageVarnode>`, `inputs: Vec<StorageVarnode>`; a varnode is space name, offset, size), written by
+  `commit_params_to_database` after the signature and cleared by `FunctionStore::set_signature` (a new signature gets dynamic storage,
+  as `updateFunction` without custom storage does). Java decides "custom" once, at commit, by comparing with the dynamic assignment
+  and stores a flag; the Rust commit has no architecture to ask, so the storage is kept whole and the decision is made where the model is
+  at hand, when the prototype is built: the same comparison, the same result, without a second source of truth that could go stale.
+  `ReturnCommitOption` is honoured as Java does (`NO_COMMIT`, and `COMMIT_NO_VOID` with a void return, keep the function's existing return
+  storage). A join (multi-register) storage cannot be held; a function with one keeps the model's storage.
+* **`FuncProto::set_custom_storage`** (`func_proto.rs`) is the `custom_storage` flag's one writer: after `update_all_types` assigned the model's
+  storage, it replaces the addresses of the output and inputs by the stored ones, keeping names, data-types and (later) locks, and sets
+  `custom_storage` (`FuncProto::decode`'s `ATTRIB_CUSTOM`; the flag also silences `ActionPrototypeWarnings`' "yet parameter storage is
+  locked" for an unknown model). It does nothing when the addresses all match, the count differs, or an input is a hidden return / `this` /
+  indirect-storage parameter (their markup is not carried by the stored storage). `apply_facts` calls it for the function being
+  decompiled and for every callee (`ProgramFunctions::query_function`), so a caller sees the callee's real argument registers as stock does.
+  A varargs signature is left alone.
+
+### Result
+| | before | after |
+|---|---|---|
+| `pe/funcs-O0.exe` C identical to stock | 262 | **443** |
+| `pe/funcs-O2.exe` C identical to stock | 261 | **443** |
+| PE Parameter ID signatures identical to stock (of 571 rows; `decompiler_param_id`) | 492 (floor) | **544** (floor raised) |
+
+No `return in_...;` is left in any differing function of either build (35 of the 81 before; the rest of the 81 printed correctly once the
+parameters were). The 60 functions that still differ per build are the other G3 buckets (counted by text, overlapping): `uVar`-style variable naming and merging (about 41, V2),
+`SUBxx`/`CONCATxx` extraction (3, X2), and 16-byte / `float10` prototypes the data-type side prints as `undefined1[10] *` (15; see the
+signature rows above: `float10`/`undefined1[10]` pointer types the core infers differently).
+
+### Left out
+* A joined storage (`RDX:RAX` returns, `XMM0:XMM1` pairs) is not stored; a Parameter ID commit of such a function keeps the model's storage.

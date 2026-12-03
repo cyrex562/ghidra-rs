@@ -41,7 +41,7 @@ pub use function_frame::{
 };
 pub use function_manager_db::{FunctionManagerDb, SignatureUpgradeError};
 pub use function_store::{
-    CustomStorage, FunctionError, FunctionId, FunctionRecord, FunctionStore, StorageLocation, StoredSignature,
+    CommittedStorage, FunctionError, FunctionId, FunctionRecord, FunctionStore, StorageVarnode, StoredSignature,
 };
 pub use function_stack_frame::FunctionStackFrame;
 pub use function_variables::{

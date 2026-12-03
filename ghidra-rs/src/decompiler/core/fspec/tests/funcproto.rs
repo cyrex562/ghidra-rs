@@ -794,6 +794,47 @@ fn param_shift_prepends_unknown_parameters() {
 }
 
 #[test]
+fn custom_storage_replaces_the_models_addresses_and_keeps_names_and_types() {
+    let toy = toy();
+    let mut w = World::new(&toy);
+    let (int4, float4) = (w.t("int4"), w.t("float4"));
+    let mut fp = proto_with(&mut w, "__model1", int4, &[int4, float4], &["a", "b"]);
+    assert!(!fp.has_custom_storage());
+    let model_inputs: Vec<Address> = {
+        let v = w.view();
+        (0..2).map(|i| fp.param(i, &v).unwrap().address(v.params())).collect()
+    };
+    let model_output = fp.output().unwrap().address(w.view().params());
+
+    // the storage the model assigned is not custom
+    assert!(!fp.set_custom_storage(Some(model_output), &model_inputs, &mut w.env()).unwrap());
+    assert!(!fp.has_custom_storage());
+    // a different number of inputs is not this prototype's storage
+    assert!(!fp.set_custom_storage(None, &model_inputs[..1], &mut w.env()).unwrap());
+
+    // the parameters in other registers: the addresses change, the names and data-types stay
+    let (r3, r4, r5) = (reg(&toy, "r3"), reg(&toy, "r4"), reg(&toy, "r5"));
+    assert!(fp.set_custom_storage(Some(r5), &[r3, r4], &mut w.env()).unwrap());
+    assert!(fp.has_custom_storage());
+    let v = w.view();
+    let got: Vec<(String, Address, TypeId)> = (0..2)
+        .map(|i| {
+            let p = fp.param(i, &v).unwrap();
+            (p.name(v.params()).to_string(), p.address(v.params()), p.ty(v.params()))
+        })
+        .collect();
+    assert_eq!(got, [("a".to_string(), r3, int4), ("b".to_string(), r4, float4)]);
+    let out = fp.output().unwrap();
+    assert_eq!((out.address(v.params()), out.ty(v.params())), (r5, int4));
+
+    // a void return keeps no storage even when the program records some
+    let void = w.types.get_type_void().unwrap();
+    let mut nv = proto_with(&mut w, "__model1", void, &[int4], &["a"]);
+    assert!(nv.set_custom_storage(Some(r5), &[r3], &mut w.env()).unwrap());
+    assert!(nv.output().unwrap().address(w.view().params()).is_invalid());
+}
+
+#[test]
 fn storage_queries_follow_locked_parameters_then_the_model() {
     let toy = toy();
     let mut w = World::new(&toy);

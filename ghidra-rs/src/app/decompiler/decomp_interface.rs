@@ -31,8 +31,7 @@ use crate::app::decompiler::decompile_options::DecompileOptions;
 use crate::app::plugin::core::string::variadic::format_string_parser::{fabricated_typedef_base, FormatTypeSizes};
 use crate::app::decompiler::call_overrides::{get_first_var_arg, read_overrides};
 use crate::app::decompiler::decompile_results::{
-    CallOpInput, DecompileResults, DecompileStatus, DynamicStorage, GlobalSymbolUse, HighFunctionResults, PcodeCallOp,
-    RecoveredPrototype, StorageMatch,
+    CallOpInput, DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, PcodeCallOp, RecoveredPrototype,
     RecoveredVariable, VariableStorage,
 };
 use crate::decompiler::core::actions::{run_root, standard_database};
@@ -42,7 +41,7 @@ use crate::decompiler::core::database::{Database, FuncId, GhidraEnv, SymbolKind}
 use crate::decompiler::core::comment::{comment_type, CommentDatabase};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::flow::{FlowCallee, FlowFunctions};
-use crate::decompiler::core::fspec::{piece_flags, FuncProto, ModelId, ParameterPieces, PrototypePieces, ProtoEnvMut};
+use crate::decompiler::core::fspec::{piece_flags, FuncProto, ParameterPieces, PrototypePieces, ProtoEnvMut};
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::jumptable::NO_LABEL;
@@ -51,7 +50,7 @@ use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::types::{
     BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeEnvironment, TypeFactory, TypeId,
 };
-use crate::program::database::function::{CustomStorage, StorageLocation, StoredSignature};
+use crate::program::database::function::{CommittedStorage, StorageVarnode, StoredSignature};
 use crate::program::database::ProgramDB;
 use crate::program::model::address::{Address, AddressSpace};
 use crate::program::model::data::function_definition_value::{
@@ -426,8 +425,9 @@ pub(crate) struct FunctionFacts {
     pub(crate) signature_set: bool,
     /// The local variables of the stack frame (`Function.getLocalVariables`).
     pub(crate) locals: Vec<LocalFact>,
-    /// The function's storage, when it is custom (`Function.hasCustomVariableStorage`).
-    pub(crate) custom_storage: Option<CustomStorage>,
+    /// The storage the signature was committed with (a function whose storage is custom has it
+    /// different from the calling convention's).
+    pub(crate) storage: Option<CommittedStorage>,
 }
 
 /// A local variable of the function's stack frame as `LocalSymbolMap.grabFromFunction` sends it:
@@ -475,7 +475,7 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
         signature: store.signature(id).cloned(),
         signature_set: store.signature_source(id) != SourceType::Default,
         locals,
-        custom_storage: store.custom_storage(id).cloned(),
+        storage: store.committed_storage(id).cloned(),
     })
 }
 
@@ -549,8 +549,8 @@ pub(crate) fn apply_facts(
         first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
     };
     proto.update_all_types(&pieces, env)?;
-    if let Some(custom) = &facts.custom_storage {
-        apply_custom_storage(proto, custom, &pieces, env)?;
+    if let Some(storage) = facts.storage.as_ref().filter(|_| !sig.has_var_args) {
+        apply_committed_storage(proto, storage, env)?;
     }
     proto.set_input_lock(true, env);
     if !matches!(sig.return_type, SignatureDataType::Default) {
@@ -559,49 +559,30 @@ pub(crate) fn apply_facts(
     Ok(())
 }
 
-/// The decompiler's address of a place of custom storage: `None` for a space the architecture
-/// does not have.
-fn custom_address(env: &FuncEnvMut<'_, '_>, loc: &StorageLocation) -> Option<CoreAddress> {
-    let spc = env.arch.spaces().space_by_name(&loc.space)?;
-    let mask = env.arch.spaces().space(spc).wrap_offset(u64::MAX);
-    Some(CoreAddress::new(spc, loc.offset & mask))
+/// The address in the architecture's spaces of a stored storage varnode; `None` for a space the
+/// architecture does not have.
+fn storage_address(storage: &StorageVarnode, env: &FuncEnvMut<'_, '_>) -> Option<CoreAddress> {
+    let space = env.arch.spaces().space_by_name(&storage.space)?;
+    Some(CoreAddress::new(space, storage.offset))
 }
 
-/// Put a function's custom storage in its prototype, over what the model assigned
-/// (`FunctionPrototype.grabFromFunction` sends the storage the function has, whichever way it got
-/// it, and `HighFunction.encode` writes it as the `<returnsym>` and parameter symbols' addresses).
-/// The storage applies only to the signature it was committed with: a different number of
-/// parameters than the stored ones (the model added a hidden return pointer, say), or a place in a
-/// space the architecture lacks, leaves the model's assignment.
-fn apply_custom_storage(
-    proto: &mut FuncProto,
-    custom: &CustomStorage,
-    pieces: &PrototypePieces,
-    env: &mut FuncEnvMut<'_, '_>,
-) -> CoreResult<()> {
-    if custom.parameters.len() != pieces.intypes.len() || proto.num_params(env.db) != custom.parameters.len() {
+/// A function whose program record carries storage the calling convention would not have assigned
+/// to its signature is a *custom storage* function to `FunctionPrototype.grabFromFunction`
+/// (`Function.hasCustomVariableStorage`): the decompiler is given the stored locations of the
+/// parameters and of the return value instead of the model's. Here that is decided by comparing
+/// the stored storage with what `update_all_types` just assigned.
+fn apply_committed_storage(proto: &mut FuncProto, storage: &CommittedStorage, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+    let Some(inputs) = storage.inputs.iter().map(|s| storage_address(s, env)).collect::<Option<Vec<_>>>() else {
         return Ok(());
-    }
-    let mut inputs = Vec::with_capacity(custom.parameters.len());
-    for (loc, ty) in custom.parameters.iter().zip(&pieces.intypes) {
-        let Some(addr) = custom_address(env, loc) else { return Ok(()) };
-        inputs.push(ParameterPieces { addr, ty: Some(*ty), flags: 0 });
-    }
-    let output = match &custom.return_storage {
-        Some(loc) => match custom_address(env, loc) {
-            Some(addr) => Some(ParameterPieces { addr, ty: Some(pieces.outtype), flags: 0 }),
+    };
+    let output = match &storage.output {
+        Some(s) => match storage_address(s, env) {
+            Some(addr) => Some(addr),
             None => return Ok(()),
         },
         None => None,
     };
-    for (i, piece) in inputs.iter().enumerate() {
-        let name = pieces.innames.get(i).map_or("", String::as_str);
-        proto.set_param(i, name, piece, env)?;
-    }
-    if let Some(piece) = output {
-        proto.set_output(&piece)?;
-    }
-    proto.set_custom_storage(true);
+    proto.set_custom_storage(output, &inputs, env)?;
     Ok(())
 }
 
@@ -1084,96 +1065,18 @@ fn recovered_prototype(
             Some(variable("", o.ty(pe), o.address(pe), o.size(pe)))
         }
     });
-    let calling_convention = proto.model_name(&view).map(str::to_string);
-    let (input_locked, output_locked) = (proto.is_input_locked(&view), proto.is_output_locked(&view));
-    let dynamic_storage = dynamic_storage_of(fd, env)?;
     Ok(RecoveredPrototype {
-        calling_convention,
+        calling_convention: proto.model_name(&view).map(str::to_string),
         params,
         return_value,
-        input_locked,
-        output_locked,
+        input_locked: proto.is_input_locked(&view),
+        output_locked: proto.is_output_locked(&view),
         model_locked: proto.is_model_locked(),
         has_var_args: proto.is_dotdotdot(),
         no_return: proto.is_no_return(),
         extra_pop: proto.extra_pop(),
         input_errors: proto.has_input_errors(),
-        dynamic_storage,
     })
-}
-
-/// The type, address and size of the return value or of a parameter of the recovered prototype.
-type Recovered = (TypeId, CoreAddress, i32);
-
-/// Where the calling convention would assign the recovered return value and parameters, against
-/// where the decompiler has them: `HighFunctionDBUtil.commitParamsToDatabase` commits the types
-/// to a function whose storage is dynamic, and asks `VariableUtilities.storageMatches` whether the
-/// convention put everything where the decompiler had it. Both for the recovered types and for
-/// the `undefined<size>` ones a commit without data types uses.
-fn dynamic_storage_of(fd: &Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<DynamicStorage> {
-    let proto = fd.func_proto();
-    let (out, ins) = {
-        let view = env.view();
-        let pe = view.params();
-        let out = proto
-            .output()
-            .filter(|o| view.types.get(o.ty(pe)).metatype() != Metatype::Void)
-            .map(|o| (o.ty(pe), o.address(pe), o.size(pe)));
-        let mut ins: Vec<Recovered> = Vec::new();
-        for i in 0..proto.num_params(view.db) {
-            // the hidden pointer to the return value is the model's, not a formal parameter
-            let Some(p) = proto.param(i, &view).filter(|p| p.name(pe) != "rethidden") else { continue };
-            ins.push((p.ty(pe), p.address(pe), p.size(pe)));
-        }
-        (out, ins)
-    };
-    let Some(model) = proto.model().or_else(|| env.arch.default_model()) else { return Ok(DynamicStorage::default()) };
-    Ok(DynamicStorage {
-        typed: storage_match(env, model, out, &ins, false)?,
-        undefined: storage_match(env, model, out, &ins, true)?,
-    })
-}
-
-/// One comparison of [`dynamic_storage_of`]: with the recovered types, or with an unknown type of
-/// each one's size (`undefined<size>`).
-fn storage_match(
-    env: &mut FuncEnvMut<'_, '_>,
-    model: ModelId,
-    out: Option<Recovered>,
-    ins: &[Recovered],
-    undefined: bool,
-) -> CoreResult<StorageMatch> {
-    let mut committed = |env: &mut FuncEnvMut<'_, '_>, (ty, _, size): Recovered| -> CoreResult<TypeId> {
-        if undefined {
-            env.types.get_base(size, Metatype::Unknown)
-        } else {
-            Ok(ty)
-        }
-    };
-    let outtype = match out {
-        Some(o) => committed(env, o)?,
-        None => env.types.get_type_void()?,
-    };
-    let mut intypes = Vec::with_capacity(ins.len());
-    for i in ins {
-        intypes.push(committed(env, *i)?);
-    }
-    let pieces = PrototypePieces { model: Some(model), name: String::new(), outtype, intypes, innames: Vec::new(), first_var_arg_slot: -1 };
-    let mut assigned = Vec::new();
-    match env.arch.assign_parameter_storage(model, env.types, &pieces, &mut assigned, false) {
-        Ok(()) => {}
-        Err(CoreError::ParamUnassigned(_)) => return Ok(StorageMatch { parameters: false, return_value: false }),
-        Err(e) => return Err(e),
-    }
-    let return_value = match (out, assigned.first()) {
-        (Some((_, addr, _)), Some(piece)) => piece.addr == addr,
-        (Some(_), None) => false,
-        (None, _) => true,
-    };
-    let formal: Vec<&ParameterPieces> =
-        assigned.iter().skip(1).filter(|p| p.flags & piece_flags::HIDDENRETPARM == 0).collect();
-    let parameters = formal.len() == ins.len() && formal.iter().zip(ins).all(|(piece, (_, addr, _))| piece.addr == *addr);
-    Ok(StorageMatch { parameters, return_value })
 }
 
 /// The `in_` register symbols of the function (`DecompilerParameterIdCmd.hasInconsistentResults`).

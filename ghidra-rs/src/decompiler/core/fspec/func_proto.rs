@@ -201,12 +201,6 @@ impl FuncProto {
         self.flags & pf::CUSTOM_STORAGE != 0
     }
 
-    /// Mark the prototype as having custom storage: the parameter storage is the program's own,
-    /// not derived from the model (the `custom` attribute `FuncProto::decode` reads).
-    pub fn set_custom_storage(&mut self, val: bool) {
-        self.set_flag(pf::CUSTOM_STORAGE, val);
-    }
-
     /// Does the function get in-lined during decompilation (`isInline`)?
     pub fn is_inline(&self) -> bool {
         self.flags & pf::IS_INLINE != 0
@@ -766,6 +760,65 @@ impl FuncProto {
         if let Some(mut param) = store.input_mut(index, &*senv.db) {
             param.set_this_pointer(true, &mut senv);
         }
+    }
+
+    /// Put parameter storage that the model did not assign into the prototype, as a function whose
+    /// program record keeps custom storage (`FunctionPrototype.custom`, `HighFunctionDBUtil.
+    /// commitParamsToDatabase`'s `CUSTOM_STORAGE` update) has it: `output` is the return value's
+    /// address (`None` leaves it), `inputs` the address of every input parameter in order. Names,
+    /// data-types and the types' locks stay; only the storage changes. The prototype is marked
+    /// `custom` (`custom_storage`) when any address differs from the one the model gave. Nothing
+    /// happens, and `false` is returned, when the number of inputs differs from `inputs`, or an
+    /// input is a hidden return, `this` or indirect-storage parameter (whose markup the pieces
+    /// here do not carry).
+    ///
+    /// # Errors
+    /// No store, or the store refuses a parameter.
+    pub fn set_custom_storage(
+        &mut self,
+        output: Option<Address>,
+        inputs: &[Address],
+        env: &mut ProtoEnvMut<'_, '_>,
+    ) -> CoreResult<bool> {
+        if inputs.len() != self.num_params(env.db) {
+            return Ok(false);
+        }
+        let mut pieces = Vec::with_capacity(inputs.len());
+        let mut differs = false;
+        {
+            let view = env.view();
+            let penv = view.params();
+            for (i, addr) in inputs.iter().enumerate() {
+                let Some(p) = self.param(i, &view) else { return Ok(false) };
+                if p.is_hidden_return(penv) || p.is_this_pointer(penv) || p.is_indirect_storage(penv) {
+                    return Ok(false);
+                }
+                differs |= p.address(penv) != *addr;
+                pieces.push((p.name(penv).to_string(), ParameterPieces { addr: *addr, ty: Some(p.ty(penv)), flags: 0 }));
+            }
+            if let (Some(addr), Some(out)) = (output.as_ref(), self.output()) {
+                if !out.address(penv).is_invalid() && out.address(penv) != *addr {
+                    differs = true;
+                }
+            }
+        }
+        if !differs {
+            return Ok(false);
+        }
+        let mut senv = env.store_env();
+        let store = self.store_mut()?;
+        for (i, (name, piece)) in pieces.iter().enumerate() {
+            store.set_input(i, name, piece, &mut senv)?;
+        }
+        if let Some(addr) = output {
+            let out = store.output();
+            if !out.address().is_invalid() {
+                let piece = ParameterPieces { addr, ty: Some(out.ty()), flags: out.flags() };
+                store.set_output(&piece)?;
+            }
+        }
+        self.flags |= pf::CUSTOM_STORAGE;
+        Ok(true)
     }
 
     /// Update the return value from the data-flow's trial (`updateOutputTypes`). If the output

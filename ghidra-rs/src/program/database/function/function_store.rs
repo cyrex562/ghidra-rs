@@ -82,12 +82,12 @@ pub struct StoredSignature {
     pub has_var_args: bool,
 }
 
-/// One place of the explicit storage of a function with custom variable storage
-/// (`VariableStorage` of one varnode): the address space by name, the offset in it (for the stack
-/// space the signed offset, as a two's complement `u64`) and the size in bytes.
+/// One varnode of storage a parameter or return value occupies: the address space by name, the
+/// offset in it (for the stack space the offset as the decompiler's address space holds it) and
+/// the size.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StorageLocation {
-    /// The name of the address space (`register`, `stack`, `ram`, ...).
+pub struct StorageVarnode {
+    /// The name of the address space (`register`, `stack`, ...).
     pub space: String,
     /// The offset in the space.
     pub offset: u64,
@@ -95,17 +95,18 @@ pub struct StorageLocation {
     pub size: u32,
 }
 
-/// The storage of a function that has `Function.hasCustomVariableStorage`: its return value and
-/// its formal parameters are where the decompiler found them, not where the calling convention
-/// would assign them (`HighFunctionDBUtil.commitParamsToDatabase` switches a function to custom
-/// storage when the two differ, for instance a `uint` returned in `XMM0`).
+/// The storage of the return value and of the formal parameters that a recovered prototype was
+/// committed with (`HighFunctionDBUtil.commitParamsToDatabase`). Java switches the function to
+/// custom storage when the calling convention would not have assigned this storage to the
+/// signature's types; here the storage is kept whole and compared with the model's assignment
+/// when the prototype is built (`FuncProto::set_custom_storage`), which finds the same
+/// difference. A signature applied afterwards drops it ([`FunctionStore::set_signature`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CustomStorage {
-    /// The return value's storage; `None` keeps the one the calling convention assigns (a commit
-    /// that did not touch the return value).
-    pub return_storage: Option<StorageLocation>,
-    /// The storage of each formal parameter of the signature, in order.
-    pub parameters: Vec<StorageLocation>,
+pub struct CommittedStorage {
+    /// The storage of the return value; `None` for no return value.
+    pub output: Option<StorageVarnode>,
+    /// The storage of each formal parameter, in order.
+    pub inputs: Vec<StorageVarnode>,
 }
 
 /// One stored function. It is a value: the store hands out references into its arena, and a copy
@@ -122,7 +123,7 @@ pub struct FunctionRecord {
     stack_purge: i32,
     signature: Option<StoredSignature>,
     signature_source: SourceType,
-    custom_storage: Option<CustomStorage>,
+    committed_storage: Option<CommittedStorage>,
     frame: FunctionFrame,
     symbol_id: Option<i64>,
     external: Option<ExtLocId>,
@@ -454,7 +455,7 @@ impl FunctionStore {
                 stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
                 signature: None,
                 signature_source: SourceType::Default,
-                custom_storage: None,
+                committed_storage: None,
                 frame: FunctionFrame::new(),
                 symbol_id: Some(symbol.get_id()),
                 external: None,
@@ -500,7 +501,7 @@ impl FunctionStore {
                 stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
                 signature: None,
                 signature_source: SourceType::Default,
-                custom_storage: None,
+                committed_storage: None,
                 frame: FunctionFrame::new(),
                 symbol_id: None,
                 external: Some(loc),
@@ -700,6 +701,25 @@ impl FunctionStore {
         }
     }
 
+    /// Records the storage a recovered prototype was committed with for the function `id` (see
+    /// [`CommittedStorage`]); call it after [`FunctionStore::set_signature`], which clears it.
+    /// False when `id` is not in the store or is a thunk.
+    pub fn set_committed_storage(&mut self, id: FunctionId, storage: Option<CommittedStorage>) -> bool {
+        match self.records.get_mut(&id) {
+            Some(record) if record.thunk_target.is_none() => {
+                record.committed_storage = storage;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The storage committed with the signature of the function `id` is, or ultimately thunks;
+    /// `None` when the signature's storage is the calling convention's.
+    pub fn committed_storage(&self, id: FunctionId) -> Option<&CommittedStorage> {
+        self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.committed_storage.as_ref())
+    }
+
     /// `Function.getSignatureSource`: the source of the signature of the function `id` is, or
     /// ultimately thunks; [`SourceType::Default`] when none was applied or `id` is not in the
     /// store.
@@ -718,30 +738,8 @@ impl FunctionStore {
             Some(record) if record.thunk_target.is_none() => {
                 record.signature = Some(signature);
                 record.signature_source = source;
-                // `updateFunction(..., DYNAMIC_STORAGE_ALL_PARAMS, ...)` hands the storage back to
-                // the calling convention
-                record.custom_storage = None;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// `Function.hasCustomVariableStorage` and the storage it holds: the custom storage of the
-    /// function `id` is, or ultimately thunks; `None` when its storage is the calling
-    /// convention's (or `id` is not in the store).
-    pub fn custom_storage(&self, id: FunctionId) -> Option<&CustomStorage> {
-        self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.custom_storage.as_ref())
-    }
-
-    /// `Function.updateFunction(..., CUSTOM_STORAGE, ...)` for the storage alone: puts the function
-    /// `id` in custom storage mode with `storage`, or back in dynamic storage mode for `None`
-    /// (applying a signature does the latter too). False when `id` is not in the store or is a
-    /// thunk, which has no storage of its own.
-    pub fn set_custom_storage(&mut self, id: FunctionId, storage: Option<CustomStorage>) -> bool {
-        match self.records.get_mut(&id) {
-            Some(record) if record.thunk_target.is_none() => {
-                record.custom_storage = storage;
+                // storage assigned to another signature's parameters is not this one's
+                record.committed_storage = None;
                 true
             }
             _ => false,
