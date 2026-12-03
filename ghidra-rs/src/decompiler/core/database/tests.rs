@@ -27,6 +27,7 @@ use super::names::{NameEnv, VarnodeNameInfo};
 use super::range_map::{RangeMap, Subsort};
 use super::scope::Scope;
 use super::symbol::{category, dispflags, SymbolKind, SYMBOL_ID_BASE};
+use super::symbol_entry::SymbolEntry;
 use super::Database;
 
 const RAM: SpaceId = SpaceId(2);
@@ -314,6 +315,28 @@ fn range_map_find_overlap_returns_the_first_overlapping_record() {
     assert_eq!(map.find_overlap(21, 30), Some(2));
     assert_eq!(map.find_overlap(15, 100), Some(1));
     assert_eq!(map.find_overlap(41, 100), None);
+}
+
+#[test]
+fn range_map_first_after_and_last_before_skip_the_records_that_contain_the_point() {
+    // partitions: [10,14] 1; [15,20] 1 3; [21,29] 3; [30,35] 2 3; [36,40] 2; [50,60] 4
+    let mut map: RangeMap<u64, S, u32> = RangeMap::new();
+    map.insert(1, 10, 20, S(0));
+    map.insert(2, 30, 40, S(0));
+    map.insert(3, 15, 35, S(1));
+    map.insert(4, 50, 60, S(0));
+    map.check_invariants();
+    // record 1 holds 12, so the walk starts at record 3, which begins after it, and then goes on
+    // through every later sub-range
+    assert_eq!(map.find_first_after(12).collect::<Vec<_>>(), vec![3, 3, 2, 3, 2, 4]);
+    assert_eq!(map.find_first_after(45).collect::<Vec<_>>(), vec![4]);
+    assert_eq!(map.find_first_after(60).count(), 0);
+    assert_eq!(map.find_first_after(5).next(), Some(1));
+    // record 3 holds 25 and record 2 holds 36: the first record ending before 45 is record 2
+    assert_eq!(map.find_last_before(45).collect::<Vec<_>>(), vec![2, 3, 2, 3, 3, 1, 1]);
+    assert_eq!(map.find_last_before(25).collect::<Vec<_>>(), vec![1, 1]);
+    assert_eq!(map.find_last_before(12).count(), 0);
+    assert_eq!(map.find_last_before(1000).next(), Some(4));
 }
 
 #[test]
@@ -1052,7 +1075,7 @@ fn dynamic_symbols_equates_and_union_facets() {
     assert_eq!(ents.len(), 3);
     assert!(f.db.scope(local).entries().next().is_none(), "no address-mapped entries");
     let e0 = f.db.entry(ents[0]);
-    assert!(e0.is_dynamic() && !e0.is_invalid());
+    assert!(e0.is_dynamic() && !e0.is_conflict());
     assert_eq!((e0.hash(), e0.size(), e0.extra_flags()), (0xabcdef, 4, vf::MAPPED));
     assert_eq!(e0.use_limit().first_range(), Some(Range::new(RAM, 0x401000, 0x401000)));
     assert_eq!(f.db.entry(ents[1]).size(), 1);
@@ -1770,4 +1793,132 @@ fn id_by_name_hash_survives_the_round_trip() {
     assert!(g.db.id_by_name_hash());
     let (leaf, _) = g.db.resolve_scope_from_symbol_name("a::b::c", None);
     assert_eq!(g.db.full_name(leaf.unwrap()), "a::b");
+}
+
+// ---------------------------------------------------------------------------------------------
+// 12.2: the kinds of entry, symbols before and after an address
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn the_pieces_of_a_join_carry_precision_flags_only_for_a_primitive_symbol() {
+    let mut f = fx();
+    let hi = VarnodeData::new(REG, 0x10, 4);
+    let lo = VarnodeData::new(REG, 0x20, 4);
+    let join = f.spaces.find_add_join(&[hi, lo], 0).unwrap().unified().addr();
+    // a structure is not a single primitive: its pieces are pieces all the same, with no flags
+    let pair = f.types.get_type_struct("pair").unwrap();
+    let mut fields = vec![TypeField::new(-1, -1, "a", f.int4), TypeField::new(-1, -1, "b", f.int4)];
+    f.types.assign_raw_struct_fields(pair, &mut fields, &mut Vec::new()).unwrap();
+    let e = f.db.add_symbol_at(f.glb, "p", pair, &join, &none(), &f.spaces, &f.types).unwrap();
+    let sym = f.sym_of(e);
+    assert_eq!(f.db.symbol(sym).num_entries(), 3);
+    for &piece in &f.db.symbol(sym).entries()[1..] {
+        let p = f.db.entry(piece);
+        assert!(p.is_piece());
+        assert_eq!(p.extra_flags(), 0);
+    }
+    assert!(!f.db.entry(e).is_piece());
+    assert_eq!(f.db.entry(e).extra_flags(), vf::MAPPED);
+}
+
+#[test]
+fn an_entry_for_a_conflicting_varnode_is_a_map_entry_that_saves_as_an_incomplete_dynamic_one() {
+    use super::symbol_entry::EntryKind;
+    use crate::decompiler::core::address::SeqNum;
+    let mut f = fx();
+    let local = f.function_scope("fn", 3, f.glb);
+    let def = SeqNum::new(ram(0x401020), 7);
+    let e = f.db.add_symbol_with_conflict(local, "tmp", f.int4, &reg(0x40), 4, &def, &f.spaces, &f.types).unwrap();
+    let entry = f.db.entry(e).clone();
+    assert_eq!(entry.kind(), EntryKind::Conflict);
+    assert!(entry.is_conflict() && !entry.is_dynamic() && !entry.is_piece());
+    assert_eq!(entry.unique(), 7);
+    assert_eq!((entry.addr(), entry.size(), entry.extra_flags()), (&reg(0x40), 4, vf::MAPPED));
+    // valid at the one code address of the op that writes the varnode, so not address tied
+    assert_eq!(entry.use_limit().first_range(), Some(Range::new(RAM, 0x401020, 0x401020)));
+    assert_eq!(f.db.symbol(f.sym_of(e)).flags() & vf::ADDRTIED, 0);
+    // it is found as any storage address is
+    assert_eq!(f.db.find_addr(local, &reg(0x40), &ram(0x401020)), Some(e));
+    // saved with a hash of zero, then the use limit
+    let dec = PackedDecode::new(f.spaces.marshal_factory(), {
+        let mut wrapped = PackedEncode::new(Vec::<u8>::new());
+        wrapped.open_element(ELEM_MAPSYM).unwrap();
+        f.db.encode_entry(&entry, &mut wrapped, &f.spaces).unwrap();
+        wrapped.close_element(ELEM_MAPSYM).unwrap();
+        wrapped.into_inner()
+    });
+    let elem = dec.open_element_with_id(ELEM_MAPSYM).unwrap();
+    assert_eq!(dec.peek_element().unwrap(), crate::program::model::pcode::ids::ELEM_HASH.id);
+    let h = dec.open_element().unwrap();
+    assert_eq!(dec.read_unsigned_integer_with_id(ATTRIB_VAL).unwrap(), 0);
+    dec.close_element(h).unwrap();
+    assert_eq!(dec.peek_element().unwrap(), ELEM_RANGELIST.id);
+    dec.close_element_skipping(elem).unwrap();
+    // a map entry may not be added as a dynamic one, nor the reverse
+    let mut plain = SymbolEntry::unplaced(f.sym_of(e));
+    plain.addr = reg(0x50);
+    assert!(f.db.add_dynamic(local, plain, &f.types).is_err());
+    assert!(f.db.add_map(local, SymbolEntry::unplaced_dynamic(f.sym_of(e)), &f.spaces, &f.types).is_err());
+}
+
+#[test]
+fn symbols_before_and_after_an_address_skip_the_entries_that_contain_it() {
+    let mut f = fx();
+    let a = f.global("a", f.int4, 0x100); // 0x100-0x103
+    let b = f.global("b", f.int8, 0x200); // 0x200-0x207
+    let c = f.global("c", f.int4, 0x300); // 0x300-0x303
+    let (glb, nopoint) = (f.glb, none());
+    assert_eq!(f.db.find_symbol_before(glb, &ram(0x200), &nopoint), Some(a));
+    assert_eq!(f.db.find_symbol_before(glb, &ram(0x204), &nopoint), Some(a)); // inside b: b is skipped
+    assert_eq!(f.db.find_symbol_before(glb, &ram(0x208), &nopoint), Some(b));
+    assert_eq!(f.db.find_symbol_before(glb, &ram(0x100), &nopoint), None);
+    assert_eq!(f.db.find_symbol_before(glb, &ram(0x1000), &nopoint), Some(c));
+    assert_eq!(f.db.find_symbol_after(glb, &ram(0x100), &nopoint), Some(b)); // inside a: a is skipped
+    assert_eq!(f.db.find_symbol_after(glb, &ram(0x0), &nopoint), Some(a));
+    assert_eq!(f.db.find_symbol_after(glb, &ram(0x207), &nopoint), Some(c));
+    assert_eq!(f.db.find_symbol_after(glb, &ram(0x300), &nopoint), None);
+    assert_eq!(f.db.find_symbol_after(glb, &reg(0), &nopoint), None); // nothing in that space
+    // an entry that is not valid at the use point is passed over
+    let local = f.function_scope("fn", 3, f.glb);
+    let limited = f.db.add_symbol_at(local, "t", f.int4, &reg(0x10), &ram(0x401000), &f.spaces, &f.types).unwrap();
+    let always = f.db.add_symbol_at(local, "u", f.int4, &reg(0x20), &none(), &f.spaces, &f.types).unwrap();
+    assert_eq!(f.db.find_symbol_before(local, &reg(0x30), &ram(0x401000)), Some(always));
+    assert_eq!(f.db.find_symbol_before(local, &reg(0x20), &ram(0x401000)), Some(limited));
+    assert_eq!(f.db.find_symbol_before(local, &reg(0x20), &ram(0x402000)), None);
+}
+
+#[test]
+fn a_dynamic_entry_is_not_a_mapping_at_an_address_and_an_equate_scope_saves_no_type_attribute() {
+    let mut f = fx();
+    let local = f.function_scope("fn", 3, f.glb);
+    let dynsym = f.db.add_dynamic_symbol(local, "tmp", f.int4, &ram(0x401000), 0xabcdef, &f.types).unwrap();
+    assert!(f.db.map_entry_at(dynsym, &ram(0x401000)).is_none());
+    assert!(f.db.map_entry_at(dynsym, &Address::invalid()).is_none());
+    // the `<mapsym>` of a dynamic or equate symbol has no `type` attribute any more
+    let mut enc = PackedEncode::new(Vec::<u8>::new());
+    let ctx = DbEncodeContext { spaces: &f.spaces, types: &f.types, protos: &NoPrototypes, functions: &NoFunctions };
+    f.db.encode_scope(local, &mut enc, &ctx).unwrap();
+    let dec = PackedDecode::new(f.spaces.marshal_factory(), enc.into_inner());
+    let scope = dec.open_element_with_id(ELEM_SCOPE).unwrap();
+    loop {
+        let a = dec.get_next_attribute_id().unwrap();
+        if a == 0 {
+            break;
+        }
+    }
+    loop {
+        match dec.peek_element().unwrap() {
+            id if id == ELEM_SYMBOLLIST.id => break,
+            _ => {
+                let e = dec.open_element().unwrap();
+                dec.close_element_skipping(e).unwrap();
+            }
+        }
+    }
+    let list = dec.open_element().unwrap();
+    let mapsym = dec.open_element_with_id(ELEM_MAPSYM).unwrap();
+    assert_eq!(dec.get_next_attribute_id().unwrap(), 0, "no attributes on <mapsym>");
+    dec.close_element_skipping(mapsym).unwrap();
+    dec.close_element_skipping(list).unwrap();
+    dec.close_element_skipping(scope).unwrap();
 }

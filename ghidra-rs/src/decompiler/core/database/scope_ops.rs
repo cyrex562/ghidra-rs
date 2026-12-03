@@ -1,7 +1,7 @@
 //! Adding, changing and removing symbols and their storage entries (the mutating half of
 //! `Scope` / `ScopeInternal`).
 
-use crate::decompiler::core::address::{Address, RangeList};
+use crate::decompiler::core::address::{Address, RangeList, SeqNum};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::varnode_flags as vf;
 use crate::decompiler::core::space_manager::AddrSpaceManager;
@@ -181,11 +181,17 @@ impl Database {
 
     /// Integrate an unintegrated storage entry into a scope's maps (`Scope::addMap`).
     ///
-    /// The entry's `offset`, `size` and extra flags are ignored: it is taken to map the entire
+    /// The entry's `offset`, `size` and extra flags are filled in: it is taken to map the entire
     /// symbol. Symbol properties follow from the scope: a symbol in a global scope is
     /// persistent, so is one in a local scope whose address the global scope owns; an entry
     /// with an empty use limit makes the symbol address tied and picks up the memory properties
-    /// of the address. A join address is unravelled into one extra entry per piece.
+    /// of the address. A join address is unravelled into one extra entry per piece, each marked as
+    /// a piece; the pieces carry the high/low precision flags only when the symbol's data-type is
+    /// a single primitive.
+    ///
+    /// # Errors
+    /// The entry is dynamic (use [`add_dynamic`](Self::add_dynamic)); the range extends beyond
+    /// its address space.
     pub fn add_map(
         &mut self,
         scope: ScopeId,
@@ -193,81 +199,104 @@ impl Database {
         spaces: &AddrSpaceManager,
         types: &TypeFactory,
     ) -> CoreResult<EntryId> {
+        if entry.is_dynamic() {
+            return Err(CoreError::low("Dynamic entry added as a map entry"));
+        }
         let sym = entry.symbol;
         if self.scopes[scope].is_global() {
             self.symbols[sym].flags |= vf::PERSIST;
-        } else if !entry.addr.is_invalid() {
-            // Not a global scope, but the address may be in the global discovery range
-            if let Some(glb) = self.global {
-                if self.in_scope(glb, &entry.addr, 1, &Address::invalid()) {
-                    self.symbols[sym].flags |= vf::PERSIST;
-                    entry.uselimit.clear(); // FIXME in C++: kludge for incorrectly generated XML
-                }
+        }
+        // If this is not a global scope, but the address is in the global discovery range
+        // we still mark the symbol as persistent
+        if let Some(glb) = self.global {
+            if self.in_scope(glb, &entry.addr, 1, &Address::invalid()) {
+                self.symbols[sym].flags |= vf::PERSIST;
+                entry.uselimit.clear(); // FIXME in C++: kludge for incorrectly generated XML
             }
         }
-        let consume_size = self.symbols[sym].bytes_consumed(types);
-        if entry.addr.is_invalid() {
-            return self.add_dynamic_map_internal(
-                scope,
-                sym,
-                vf::MAPPED,
-                entry.hash,
-                0,
-                consume_size,
-                entry.uselimit,
-                types,
-            );
-        }
+        entry.extraflags = vf::MAPPED;
+        entry.offset = 0;
+        entry.size = self.symbols[sym].bytes_consumed(types);
         if entry.uselimit.is_empty() {
             self.symbols[sym].flags |= vf::ADDRTIED;
             // Global properties (like readonly and volatile) can only happen if use is not limited
             let props = self.get_property(&entry.addr);
             self.symbols[sym].flags |= props;
         }
-        let res = self.add_map_internal(
-            scope,
-            sym,
-            vf::MAPPED,
-            &entry.addr,
-            0,
-            consume_size,
-            entry.uselimit.clone(),
-            spaces,
-            types,
-        )?;
-        if entry.addr.is_join(spaces) {
+        let (addr, uselimit) = (entry.addr, entry.uselimit.clone());
+        let res = self.add_map_entry_internal(scope, entry, spaces, types)?;
+        if addr.is_join(spaces) {
             // Add extra entries for each of the pieces
-            let rec = spaces.find_join(entry.addr.offset)?;
+            let rec = spaces.find_join(addr.offset)?;
             let num = rec.num_pieces();
-            let bigendian = entry.addr.is_big_endian(spaces);
+            let bigendian = addr.is_big_endian(spaces);
             let pieces: Vec<_> = (0..num).map(|i| *rec.piece(i)).collect();
+            let primitive = types.is_primitive_whole(self.symbols[sym].type_id);
             let mut off = 0i32;
             for j in 0..num {
                 let i = if bigendian { j } else { num - 1 - j }; // Take pieces in endian order
                 let vdat = pieces[i];
-                let exfl = if i == 0 {
-                    vf::PRECISHI // i==0 is most significant
-                } else if i == num - 1 {
-                    vf::PRECISLO
-                } else {
-                    vf::PRECISLO | vf::PRECISHI // Middle pieces have both flags set
-                };
+                let mut exfl = 0;
+                if primitive {
+                    exfl = if i == 0 {
+                        vf::PRECISHI // i==0 is most significant
+                    } else if i == num - 1 {
+                        vf::PRECISLO
+                    } else {
+                        vf::PRECISLO | vf::PRECISHI // Middle pieces have both flags set
+                    };
+                }
                 // NOTE: the mapped flag is not turned on for the pieces
-                self.add_map_internal(
-                    scope,
-                    sym,
-                    exfl,
-                    &vdat.addr(),
-                    off,
-                    vdat.size as i32,
-                    entry.uselimit.clone(),
-                    spaces,
-                    types,
-                )?;
+                let mut piece = SymbolEntry::mapped(sym, exfl, vdat.addr(), off, vdat.size as i32, uselimit.clone());
+                piece.is_piece = true;
+                self.add_map_entry_internal(scope, piece, spaces, types)?;
                 off += vdat.size as i32;
             }
         }
         Ok(res)
+    }
+
+    /// Integrate an unintegrated dynamic entry into a scope (`Scope::addDynamic`): its offset,
+    /// size and flags are filled in, and the symbol is persistent in a global scope.
+    ///
+    /// # Errors
+    /// The entry is not dynamic.
+    pub fn add_dynamic(&mut self, scope: ScopeId, mut entry: SymbolEntry, types: &TypeFactory) -> CoreResult<EntryId> {
+        if !entry.is_dynamic() {
+            return Err(CoreError::low("Map entry added as a dynamic entry"));
+        }
+        let sym = entry.symbol;
+        if self.scopes[scope].is_global() {
+            self.symbols[sym].flags |= vf::PERSIST;
+        }
+        entry.size = self.symbols[sym].bytes_consumed(types);
+        entry.extraflags = vf::MAPPED;
+        entry.offset = 0;
+        self.add_dynamic_entry_internal(scope, entry, types)
+    }
+
+    /// Create a symbol that maps to a varnode whose storage another symbol may share at the same
+    /// code point, with the one entry for the varnode (`Scope::addSymbolWithConflict`). The varnode
+    /// must be written; `defseq` is the sequence number of the op that writes it.
+    ///
+    /// # Errors
+    /// The symbol cannot be added.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_symbol_with_conflict(
+        &mut self,
+        scope: ScopeId,
+        nm: &str,
+        ct: TypeId,
+        vn_addr: &Address,
+        vn_size: i32,
+        defseq: &SeqNum,
+        spaces: &AddrSpaceManager,
+        types: &TypeFactory,
+    ) -> CoreResult<EntryId> {
+        let ct = types.stripped(ct).unwrap_or(ct);
+        let sym = Symbol::new(self.owner_of(scope), nm, ct);
+        let sid = self.add_symbol_internal(scope, sym, types)?;
+        self.add_map(scope, SymbolEntry::conflict(sid, *vn_addr, vn_size, defseq), spaces, types)
     }
 
     /// Create a storage entry for a symbol from a memory range (`addMapInternal`).
@@ -288,7 +317,21 @@ impl Database {
         spaces: &AddrSpaceManager,
         types: &TypeFactory,
     ) -> CoreResult<EntryId> {
+        let entry = SymbolEntry::mapped(sym, exfl, *addr, off, sz, uselim);
+        self.add_map_entry_internal(scope, entry, spaces, types)
+    }
+
+    /// Put a prepared storage entry into the range map of its address space
+    /// (`addMapInternal(sym, entry)`).
+    fn add_map_entry_internal(
+        &mut self,
+        scope: ScopeId,
+        entry: SymbolEntry,
+        spaces: &AddrSpaceManager,
+        types: &TypeFactory,
+    ) -> CoreResult<EntryId> {
         let table = self.table_scope(scope);
+        let (sym, addr, sz) = (entry.symbol, entry.addr, entry.size);
         let lastaddress = addr.add(spaces, sz as i64 - 1);
         if lastaddress.offset < addr.offset {
             return Err(CoreError::low(format!(
@@ -296,7 +339,6 @@ impl Database {
                 self.symbols[sym].name
             )));
         }
-        let entry = SymbolEntry::mapped(sym, exfl, *addr, off, sz, uselim);
         let subsort = entry.subsort(self.symbols[sym].flags)?;
         let eid = self.entries.insert(entry);
         self.scopes[table]
@@ -324,8 +366,19 @@ impl Database {
         uselim: RangeList,
         types: &TypeFactory,
     ) -> CoreResult<EntryId> {
+        self.add_dynamic_entry_internal(scope, SymbolEntry::dynamic(sym, exfl, hash, off, sz, uselim), types)
+    }
+
+    /// Put a prepared dynamic entry into the scope (`addDynamicMapInternal(sym, entry)`).
+    fn add_dynamic_entry_internal(
+        &mut self,
+        scope: ScopeId,
+        entry: SymbolEntry,
+        types: &TypeFactory,
+    ) -> CoreResult<EntryId> {
         let scope = self.table_scope(scope);
-        let eid = self.entries.insert(SymbolEntry::dynamic(sym, exfl, hash, off, sz, uselim));
+        let (sym, sz) = (entry.symbol, entry.size);
+        let eid = self.entries.insert(entry);
         self.scopes[scope].dynamicentry.push(eid);
         self.note_new_entry(scope, sym, eid, sz, types);
         Ok(eid)
@@ -527,8 +580,8 @@ impl Database {
         }
         for eid in std::mem::take(&mut s.mapentry) {
             let Some(e) = self.entries.remove(eid) else { continue };
-            if e.addr.is_invalid() {
-                sc.dynamicentry.retain(|d| *d != eid); // A null address is a dynamic mapping
+            if e.is_dynamic() {
+                sc.dynamicentry.retain(|d| *d != eid);
             } else if let Some(Some(map)) = sc.maptable.get_mut(e.addr.space.index()) {
                 map.erase(eid);
             }
@@ -712,7 +765,7 @@ impl Database {
         if s.mapentry.len() == 1 {
             let eid = s.mapentry[0];
             let addr = self.entries[eid].addr;
-            if SymbolEntry::is_addr_tied(s.flags) && !addr.is_invalid() {
+            if SymbolEntry::is_addr_tied(s.flags) && !self.entries[eid].is_dynamic() {
                 // Remove the map entry, then re-add it with the new size
                 if let Some(Some(map)) = self.scopes[scope].maptable.get_mut(addr.space.index()) {
                     map.erase(eid);

@@ -33,7 +33,7 @@ use super::db::Database;
 use super::ids::{FuncId, ScopeId, SymbolId, ATTRIB_INDIRECTSTORAGE, ATTRIB_SCOPEIDBYNAME};
 use super::scope::Scope;
 use super::symbol::{category, dispflags, Symbol, SymbolKind, SYMBOL_ID_BASE};
-use super::symbol_entry::SymbolEntry;
+use super::symbol_entry::{EntryKind, SymbolEntry};
 
 /// Marshals the body of a function symbol that owns its function (`Funcdata::encode`).
 ///
@@ -295,8 +295,9 @@ impl Database {
     }
 
     /// Encode the elements internal to a `<mapsym>` for one storage entry: the address, or the
-    /// `<hash>` of a dynamic entry, and the use limit (`SymbolEntry::encode`). A piece of a
-    /// join is not saved.
+    /// `<hash>` of a dynamic entry, and the use limit (`MapEntry::encode`, `DynamicEntry::encode`).
+    /// A piece of a join is not saved. An entry with conflicts is saved as an incomplete dynamic
+    /// entry, with a hash of zero (`MapEntryConflict::encode`).
     pub fn encode_entry(
         &self,
         entry: &SymbolEntry,
@@ -304,14 +305,16 @@ impl Database {
         spaces: &AddrSpaceManager,
     ) -> CoreResult<()> {
         if entry.is_piece() {
-            return Ok(());
+            return Ok(()); // Don't save a piece
         }
-        if entry.addr.is_invalid() {
-            encoder.open_element(ELEM_HASH)?;
-            encoder.write_unsigned_integer(ATTRIB_VAL, entry.hash)?;
-            encoder.close_element(ELEM_HASH)?;
-        } else {
-            entry.addr.encode(encoder, spaces)?;
+        match entry.kind() {
+            EntryKind::Map => entry.addr.encode(encoder, spaces)?,
+            EntryKind::Conflict | EntryKind::Dynamic => {
+                encoder.open_element(ELEM_HASH)?;
+                let hash = if entry.is_conflict() { 0 } else { entry.hash };
+                encoder.write_unsigned_integer(ATTRIB_VAL, hash)?;
+                encoder.close_element(ELEM_HASH)?;
+            }
         }
         entry.uselimit.encode(encoder, spaces)
     }
@@ -337,21 +340,10 @@ impl Database {
             encoder.open_element(ELEM_SYMBOLLIST)?;
             for &sym in sc.nametree.values() {
                 let s = &self.symbols[sym];
-                let mut symbol_type = 0;
-                if let Some(&first) = s.mapentry.first() {
-                    if self.entries[first].is_dynamic() {
-                        if s.category == category::UNION_FACET {
-                            continue; // Don't save override
-                        }
-                        symbol_type = if s.category == category::EQUATE { 2 } else { 1 };
-                    }
+                if s.category == category::UNION_FACET {
+                    continue; // Don't save override
                 }
                 encoder.open_element(ELEM_MAPSYM)?;
-                match symbol_type {
-                    1 => encoder.write_string(ATTRIB_TYPE, "dynamic")?,
-                    2 => encoder.write_string(ATTRIB_TYPE, "equate")?,
-                    _ => {}
-                }
                 self.encode_symbol(sym, encoder, ctx)?;
                 for &e in &s.mapentry {
                     self.encode_entry(&self.entries[e], encoder, ctx.spaces)?;
@@ -536,22 +528,29 @@ impl Database {
     }
 
     /// Decode the elements internal to a `<mapsym>` for one storage entry of `sym`
-    /// (`SymbolEntry::decode`): an address or a `<hash>`, then the use limit.
+    /// (`MapEntry::decode` or `DynamicEntry::decode`, by whether a `<hash>` comes next): an address
+    /// or a `<hash>`, then the use limit.
+    ///
+    /// # Errors
+    /// A malformed element, or an address that is invalid.
     pub fn decode_entry<P: PrototypeCodec + ?Sized>(
         &mut self,
         sym: SymbolId,
         decoder: &dyn Decoder,
         ctx: &mut DbDecodeContext<'_, P>,
     ) -> CoreResult<SymbolEntry> {
-        let mut entry = SymbolEntry::unplaced(sym);
+        let mut entry;
         if decoder.peek_element()? == ELEM_HASH.id {
-            let elem = decoder.open_element()?;
+            entry = SymbolEntry::unplaced_dynamic(sym);
+            let elem = decoder.open_element_with_id(ELEM_HASH)?;
             entry.hash = decoder.read_unsigned_integer_with_id(ATTRIB_VAL)?;
-            entry.addr = Address::invalid();
             decoder.close_element(elem)?;
         } else {
+            entry = SymbolEntry::unplaced(sym);
             entry.addr = Address::decode(decoder, &mut *ctx.spaces, ctx.regs)?;
-            entry.hash = 0;
+            if entry.addr.is_invalid() {
+                return Err(CoreError::low("Invalid address decoding MapEntry"));
+            }
         }
         entry.uselimit.decode(decoder, ctx.spaces, ctx.regs)?;
         Ok(entry)
@@ -573,16 +572,24 @@ impl Database {
         let owner = self.owner_of(scope);
         let sym = self.decode_symbol(owner, decoder, ctx)?;
         let sid = self.add_symbol_internal(scope, sym, ctx.types)?;
+        let mut failed = false;
         while decoder.peek_element()? != 0 {
-            let entry = self.decode_entry(sid, decoder, ctx)?;
-            if entry.is_invalid() {
-                let msg = format!("Throwing out symbol with invalid mapping: {}", self.symbols[sid].name);
-                self.warnings.push(msg);
-                self.remove_symbol(scope, sid);
-                decoder.close_element(elem)?;
-                return Ok(None);
+            let integrated = match self.decode_entry(sid, decoder, ctx) {
+                Ok(entry) if entry.is_dynamic() => self.add_dynamic(scope, entry, ctx.types),
+                Ok(entry) => self.add_map(scope, entry, ctx.spaces, ctx.types),
+                Err(e) => Err(e),
+            };
+            if integrated.is_err() {
+                failed = true;
+                break;
             }
-            self.add_map(scope, entry, ctx.spaces, ctx.types)?;
+        }
+        if failed {
+            let msg = format!("Throwing out symbol with invalid mapping: {}", self.symbols[sid].name);
+            self.warnings.push(msg);
+            self.remove_symbol(scope, sid);
+            decoder.close_element_skipping(elem)?;
+            return Ok(None);
         }
         decoder.close_element(elem)?;
         Ok(Some(sid))
@@ -674,14 +681,18 @@ impl Database {
                     let Some(sym) = self.add_map_sym(scope, decoder, ctx)? else { continue };
                     if rangeequalssymbols {
                         let e = &self.entries[self.first_whole_map(sym)?];
-                        let (space, first, last) = (e.addr.space, e.first(), e.last());
-                        self.add_range(scope, space, first, last);
+                        if !e.is_dynamic() {
+                            let (space, first, last) = (e.addr.space, e.first(), e.last());
+                            self.add_range(scope, space, first, last);
+                        }
                     }
                     let props = self.symbols[sym].flags & (vf::READONLY | vf::VOLATIL);
                     if props != 0 {
                         let e = &self.entries[self.first_whole_map(sym)?];
-                        let rng = Range::new(e.addr.space, e.first(), e.last());
-                        self.set_property_range(props, &rng, ctx.spaces);
+                        if !e.is_dynamic() {
+                            let rng = Range::new(e.addr.space, e.first(), e.last());
+                            self.set_property_range(props, &rng, ctx.spaces);
+                        }
                     }
                 } else if sym_id == ELEM_HOLE.id {
                     self.decode_hole(decoder, ctx)?;

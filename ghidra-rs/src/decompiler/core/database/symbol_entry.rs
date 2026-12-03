@@ -1,6 +1,6 @@
 //! A storage location of a symbol (`SymbolEntry` of `database.hh`).
 
-use crate::decompiler::core::address::{Address, RangeList};
+use crate::decompiler::core::address::{Address, RangeList, SeqNum};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::varnode_flags as vf;
 use crate::decompiler::core::types::{TypeFactory, TypeId};
@@ -32,8 +32,25 @@ impl Subsort for EntrySubsort {
     const MAX: Self = EntrySubsort { use_index: 0xffff, use_offset: u64::MAX };
 }
 
+/// Which of the three 12.2 `SymbolEntry` classes an entry is (`entrytype`).
+///
+/// Shape: C++ derives `MapEntry`, `MapEntryConflict` (a `MapEntry`) and `DynamicEntry` from
+/// `SymbolEntry` and downcasts with `isDynamic()`/`isConflict()`. Every field is held by the one
+/// [`SymbolEntry`] (an entry sits in the arena by [`EntryId`](super::ids::EntryId), where a
+/// closed hierarchy over one record costs nothing), and this tag says which meaning applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryKind {
+    /// A storage address (`MapEntry`).
+    Map,
+    /// A storage address that other symbols may also use at the same code point
+    /// (`MapEntryConflict`): later converted to a dynamic entry.
+    Conflict,
+    /// A temporary or constant found by hash (`DynamicEntry`).
+    Dynamic,
+}
+
 /// Where a [`Symbol`](super::symbol::Symbol) is stored, as a byte address and a size
-/// (`SymbolEntry`).
+/// (`SymbolEntry` with its `MapEntry`, `MapEntryConflict` and `DynamicEntry` subclasses).
 ///
 /// A single symbol split across several storage locations is supported by the `offset` and `size`
 /// fields. The `hash` supports *dynamic* storage, where a symbol is represented by a constant or
@@ -52,11 +69,16 @@ pub struct SymbolEntry {
     pub(crate) offset: i32,
     pub(crate) size: i32,
     pub(crate) uselimit: RangeList,
+    pub(crate) kind: EntryKind,
+    /// Is this a proper piece of the whole symbol (a part of a join) (`is_piece`)?
+    pub(crate) is_piece: bool,
+    /// Unique id of the p-code op defining the mapped varnode of a conflict (`uniq`).
+    pub(crate) uniq: u32,
 }
 
 impl SymbolEntry {
-    /// An unintegrated entry for a symbol, to be filled in by decoding or by the caller
-    /// (`SymbolEntry(Symbol *)`): invalid address, no hash, size -1.
+    /// An uninitialized entry for a symbol, to be filled in by decoding or by the caller
+    /// (`MapEntry(Symbol *)`): invalid address, size -1.
     pub fn unplaced(symbol: SymbolId) -> Self {
         SymbolEntry {
             symbol,
@@ -66,11 +88,19 @@ impl SymbolEntry {
             offset: 0,
             size: -1,
             uselimit: RangeList::new(),
+            kind: EntryKind::Map,
+            is_piece: false,
+            uniq: 0,
         }
     }
 
-    /// A (non-dynamic) entry covering `size` bytes from `addr` (the rangemap constructor
-    /// `SymbolEntry(EntryInitData, a, b)`).
+    /// An uninitialized dynamic entry, to be filled in by decoding (`DynamicEntry(Symbol *)`).
+    pub fn unplaced_dynamic(symbol: SymbolId) -> Self {
+        SymbolEntry { kind: EntryKind::Dynamic, ..Self::unplaced(symbol) }
+    }
+
+    /// A (non-dynamic) entry covering `size` bytes from `addr`
+    /// (`MapEntry(sym, exflags, ad, sz, off, use)`).
     pub fn mapped(
         symbol: SymbolId,
         extraflags: u32,
@@ -79,11 +109,28 @@ impl SymbolEntry {
         size: i32,
         uselimit: RangeList,
     ) -> Self {
-        SymbolEntry { symbol, extraflags, addr, hash: 0, offset, size, uselimit }
+        SymbolEntry { extraflags, addr, offset, size, uselimit, ..Self::unplaced(symbol) }
+    }
+
+    /// An entry for a varnode whose storage another symbol may share at the same code point
+    /// (`MapEntryConflict(sym, vn)`): the storage and size are the varnode's, the use limit is the
+    /// one code address of the op that writes it (`defseq`) and `uniq` is that op's time.
+    pub fn conflict(symbol: SymbolId, vn_addr: Address, vn_size: i32, defseq: &SeqNum) -> Self {
+        let mut uselimit = RangeList::new();
+        let a = defseq.addr();
+        uselimit.insert_range(a.space, a.offset, a.offset);
+        SymbolEntry {
+            addr: vn_addr,
+            size: vn_size,
+            uselimit,
+            kind: EntryKind::Conflict,
+            uniq: defseq.time(),
+            ..Self::unplaced(symbol)
+        }
     }
 
     /// A dynamic entry: the storage is the temporary or constant identified by `hash`
-    /// (`SymbolEntry(sym, exfl, h, off, sz, rnglist)`).
+    /// (`DynamicEntry(sym, exfl, h, off, sz, rnglist)`).
     pub fn dynamic(
         symbol: SymbolId,
         extraflags: u32,
@@ -92,22 +139,32 @@ impl SymbolEntry {
         size: i32,
         uselimit: RangeList,
     ) -> Self {
-        SymbolEntry { symbol, extraflags, addr: Address::invalid(), hash, offset, size, uselimit }
+        SymbolEntry { extraflags, hash, offset, size, uselimit, ..Self::unplaced_dynamic(symbol) }
     }
 
-    /// Is this a high or low piece of the whole symbol (`isPiece`)?
+    /// Is this a proper piece of the whole symbol, one part of a join (`isPiece`)?
     pub fn is_piece(&self) -> bool {
-        self.extraflags & (vf::PRECISLO | vf::PRECISHI) != 0
+        self.is_piece
     }
 
     /// Is the storage dynamic (`isDynamic`)?
     pub fn is_dynamic(&self) -> bool {
-        self.addr.is_invalid()
+        self.kind == EntryKind::Dynamic
     }
 
-    /// Is the storage invalid: neither an address nor a hash (`isInvalid`)?
-    pub fn is_invalid(&self) -> bool {
-        self.addr.is_invalid() && self.hash == 0
+    /// Does the storage have potential symbol conflicts (`isConflict`)?
+    pub fn is_conflict(&self) -> bool {
+        self.kind == EntryKind::Conflict
+    }
+
+    /// Which class of entry this is.
+    pub fn kind(&self) -> EntryKind {
+        self.kind
+    }
+
+    /// The id of the p-code op defining the varnode of a conflict (`MapEntryConflict::getUnique`).
+    pub fn unique(&self) -> u32 {
+        self.uniq
     }
 
     /// The symbol this is a storage location of (`getSymbol`).

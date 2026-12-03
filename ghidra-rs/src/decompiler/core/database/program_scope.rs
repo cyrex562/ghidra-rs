@@ -347,6 +347,9 @@ impl Database {
         let target = self.reresolve_scope(env, scope, ms.namespace)?;
         let sid = self.build_program_symbol(env, target, ms.body)?;
         let entry = self.first_whole_map(sid)?;
+        if self.entries[entry].is_dynamic() {
+            return Ok(sid); // a dynamic entry has no memory range to cache
+        }
         let (eaddr, esize, first, last) = {
             let e = &self.entries[entry];
             (e.addr, e.size, e.first(), e.last())
@@ -452,6 +455,57 @@ impl Database {
             let last = en.addr.offset.wrapping_add(en.size as i64 as u64).wrapping_sub(1);
             last >= addr.offset.wrapping_add(size as i64 as u64).wrapping_sub(1)
         }))
+    }
+
+    /// The entry before `addr`, found by probing for the symbol that holds each eighth byte below
+    /// the one `addr` is in, asking the program on a cache miss (`ScopeGhidra::findSymbolBefore`).
+    ///
+    /// # Errors
+    /// As [`ghidra_find_addr`](Self::ghidra_find_addr).
+    pub fn ghidra_find_symbol_before(
+        &mut self,
+        env: &mut GhidraEnv<'_>,
+        scope: ScopeId,
+        addr: &Address,
+        usepoint: &Address,
+    ) -> CoreResult<Option<EntryId>> {
+        let mut off = addr.offset;
+        if let Some(res) = self.ghidra_find_container(env, scope, addr, 1, usepoint)? {
+            off = self.entries[res].addr.offset;
+        }
+        if off == 0 {
+            return Ok(None);
+        }
+        off -= if off & 7 == 0 { 8 } else { off & 7 };
+        self.ghidra_find_container(env, scope, &Address::new(addr.space, off), 1, usepoint)
+    }
+
+    /// The entry after `addr`, found by probing for the symbol that holds the eighth byte above
+    /// the entry `addr` is in, asking the program on a cache miss (`ScopeGhidra::findSymbolAfter`).
+    ///
+    /// # Errors
+    /// As [`ghidra_find_addr`](Self::ghidra_find_addr).
+    pub fn ghidra_find_symbol_after(
+        &mut self,
+        env: &mut GhidraEnv<'_>,
+        scope: ScopeId,
+        addr: &Address,
+        usepoint: &Address,
+        highest: u64,
+    ) -> CoreResult<Option<EntryId>> {
+        let mut off = addr.offset;
+        if let Some(res) = self.ghidra_find_container(env, scope, addr, 1, usepoint)? {
+            let e = &self.entries[res];
+            off = e.addr.offset.wrapping_add(e.size as i64 as u64).wrapping_sub(1);
+        }
+        if off & 7 != 0 {
+            off -= off & 7;
+        }
+        off = off.wrapping_add(8);
+        if off < addr.offset || off > highest {
+            return Ok(None);
+        }
+        self.ghidra_find_container(env, scope, &Address::new(addr.space, off), 1, usepoint)
     }
 
     /// The function symbol that starts at `addr`, asking the program on a cache miss
