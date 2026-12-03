@@ -4727,3 +4727,97 @@ the `<mapsym>` attributes, `HighVariable::strip_type` of an array piece, `neares
 `assignFieldOffsets` messages now name the structure, and the toy architecture's `<global>` register space is no longer left out of
 the pointer-inference spaces (a decoded space carries no `addressable_none`), and `RulePtrArith`'s "no symbol there" test now gives the
 global scope the range a real architecture gives it.
+
+## U1c: coreaction, funcdata, override, fspec, varmap, heritage and flow of the released 12.2 decompiler (slice 6)
+
+Same source as S3, U1a and U1b: the release's C++ (`tools/ghidra-dist/ghidra_12.2_PUBLIC/.../decompile/cpp/`) is the reference and
+`orig_src/` the older snapshot. U1c walks `diff --strip-trailing-cr` of `coreaction`, `funcdata*`, `override`, `fspec`, `modelrules`,
+`varmap`, `heritage` and `flow` hunk by hunk (`orig_src` and `tools` are untouched). Most of `varmap`, `fspec` (`updateInputTypes`),
+`coreaction` (`ActionInputPrototype`), `heritage` and the INDIRECT halves of `funcdata_op.cc` were already in from P3, U1a and U1b; the
+table says which hunks that left.
+
+### Shape decisions
+* **`Override::Record` is `PcodeOverride`, an enum.** The C++ `Record` hierarchy (`Branch`, `Call`, `CallReturn`, `Return`,
+  `CallotherCall`, `CallotherBranch`, `CallCall`) is a closed set allocated by name (`allocateFlow`, `allocateCallDest`), i.e. a sealed
+  interface in the shape rules. `PcodeOverride::{allocate_flow, allocate_call_dest, name, encode, print_raw}` are the methods of `Record`;
+  `performOverride(addr, data)` is `Funcdata::perform_pcode_override`, which replaces `Funcdata::overrideFlow` (`FlowOverride` is gone;
+  the flow encodes as `<flow type=...>` and a destination override as the new `<calldest>`).
+* **`Override::deindirect` is not marshalled any more.** The release's `encode`/`decode` have no `<indirectoverride>` (its element id 221 is
+  now `ELEM_CALLDEST`), so a deindirect override does not survive an encode/decode: the test that round-tripped it now checks that
+  it does not travel (`insert_indirect_override` -> `insert_deindirect`, `indirect_override` -> `deindirect`).
+* **Conflict entries replace `handleSymbolConflict`.** `linkSymbol` (release) attaches a plain entry when the symbol table has one that is
+  not a conflict; otherwise, for a non-persistent varnode, `detectSymbolConflicts` (a temporary, or a written varnode sharing an
+  instruction and storage with another high variable) decides between `Scope::addSymbolWithConflict` (U1a) and the plain `addSymbol`.
+  `Funcdata::remapConflictSymbol` turns such a conflict entry into a dynamic one (the `rename` and `retype` commands of the console
+  script do it first, as `IfcRename`/`IfcRetype`). `handle_symbol_conflict` is removed; `buildDynamicSymbol` no longer refuses a
+  locked varnode.
+* **`TypeSpacebase` keys.** `getTypeSpacebase(spc, localmap->getId())` (and the scope id of `spacebaseConstant`) is still not ported:
+  U1a's decision stands (a `TypeFactory` has no database; the frame address finds the same scope, `owns_frame`), and the compare of two
+  spacebase types is already the release's. Nothing printed depends on it.
+
+### The hunks
+| file | hunk | class | what was done |
+|---|---|---|---|
+| `coreaction.cc` | `ActionLaneDivide::processVarnode`: the default lane is 4 or 8 only if `allowedLane` | behavior | `restrict.rs`; test |
+| | `ActionConstantPtr::isPointer`: `symcheck_complete` set on entry, `symcheck_incomplete` when an offset hit missed, `rampoint.highPtrPossible(1)`; `apply` retests an incomplete constant that became a pointer | behavior | `restrict.rs`; test (the constant is retried once it is a pointer; it then becomes `ptrsub + off`) |
+| | `ActionVarnodeProps::handleExtendedZero`, the `vnSize <= sizeof(uintb)` limit lifted | behavior | `misc.rs`; test |
+| | `ActionInputPrototype` (`InputRef`, `gatherParamSpacebaseRefs`, `markActiveInputRefs`, `addRefOnlySymbols`, `typeList`, persist trials) | behavior | P3 |
+| | `ActionInferTypes::buildLocaltypes`: a dynamic entry has offset only | behavior | `infer_types.rs` |
+| | `ActionDynamicSymbols` `list<DynamicEntry *>`, `RuleAliasUpdate`, `RuleAndStructure`, `MapEntry *` types | refactor / U1a, U1b | none |
+| | `ActionRestructureVarnode` | no hunk | none |
+| `funcdata_op.cc` | `opCollapseIndirectsForCopy/Alias` | behavior | U1b |
+| | `findPrimaryBranch(addr, branch, call, callother, return)`, `overrideFlow` removed | refactor | `op_edit.rs`: `find_primary_branch`, `perform_pcode_override`; tests |
+| `funcdata_varnode.cc` | `markIndirectAliasUpdate` | behavior | U1b |
+| | `handleSymbolConflict` -> `detectSymbolConflicts`, `remapConflictSymbol`, `linkSymbol`, `addSymbolWithConflict` | behavior | `symbols.rs`, `varnode_bank.rs` (`def_pos`); test |
+| | `buildDynamicSymbol`: no lock check | behavior | `symbols.rs` |
+| | `MapEntry`/`DynamicEntry` signatures | refactor / U1a | none |
+| `funcdata.cc/.hh` | `encode(.., saveTree, saveOverrides)` | API | `Funcdata::encode(.., save_overrides, ..)` (no tree to save here) |
+| | `getTypeSpacebase(spc, scopeId)`, `spacebaseConstant(MapEntry *)` | refactor | not ported (shape decision) |
+| | `setSymbolCheck` | U1b | none |
+| `override.cc/.hh` | the `Record` family, `pcodeover`, `<calldest>`, `insertDestinationOverride`, `insertDeindirect`, `hasPCodeOverride/getPCodeOverride`, `typeToString`/`stringToType` gone | refactor + behavior | `database/overrides.rs` (`PcodeOverride`), `ELEM_CALLDEST`, `flow/info.rs` (`pcode_override_present`), console script `override flow` / `override destination`; tests |
+| | `<indirectoverride>` no longer marshalled | behavior | see above |
+| `architecture.cc` | `Architecture::decodeFlowOverride` (`<flowoverridelist>` with `<flow>` and `<calldest>`) | behavior | not ported: it finds the function by address in the global scope and calls `insertFlowOverride` / `insertDestinationOverride`, but the Rust `Architecture` does not own the `Funcdata`s and nothing in the crate reads the element (only its id exists). The two `Override` methods it calls, and `Override::decode` of `<calldest>`, are in |
+| `flow.cc/.hh` | `pcode_override_present`, `performOverride` | refactor | `flow/info.rs`, `flow/funcdata_flow.rs` |
+| `fspec.cc/.hh` | `ParamEntry::resolveJoin` through `AddrSpace::findJoin` | behavior | `param_entry.rs` (`find_join_in`; an unknown join is no error) |
+| | `ProtoModel::defaultLocalRange/defaultParamRange` | behavior | `proto_model.rs`: half and a quarter of the stack space, at most `0x7fffffff`; four test expectations replaced (the old ones said 999999 and 511) |
+| | `getAddrBySlot(.., manager)`, `glb`, `insertRange(Range)` | refactor | none (the Rust entries hold the manager already) |
+| | dynamic entry `getAddr` is invalid | behavior | none: the Rust entry's address of a dynamic entry is the invalid address already |
+| | `updateInputTypes(typeList)`, `updateInputNoTypes` removed | API | P3 |
+| | `insertDeindirect` | refactor | `call_params.rs` |
+| `modelrules.cc` | `getAddrBySlot(.., manager)` | refactor | none |
+| `varmap.cc/.hh` | everything but `addTypeRecommendation` of a dynamic entry (backfill, `adjustOutOfRange`, `paramRange`, `openParamRefs`, `sawRaw`, open hints with negative size, `merge` of an endpoint) | behavior | P3; the dynamic-entry test in `local_scope.rs` |
+| `heritage.cc` | `guard.op->setAliasUpdate()`, `addr.highPtrPossible` | behavior | U1b and U1a |
+| `ruleaction.cc` (U1b's leftover) | `AddTreeState::hasMatchingSubType` -> `Datatype::nearestArrayedComponent`; `RuleAndStructure` -> `findSmallestContainer` | behavior | see below |
+
+### `RulePtrArith` on the release's array search
+`AddTreeState::calcSubtype` for a spacebase or a structure now asks for the component in three steps (the release's): the nearest
+arrayed component when the tree has array hints (`biggestNonMultCoeff`), else `getSubType`, and for a spacebase without hints the nearest
+arrayed component with hint 1. `support::nearest_arrayed_component` (the spacebase asks the symbol table) answers it; `has_matching_sub_type`
+and the max-bounded `nearest_arrayed_component_forward/backward` and `spacebase_nearest_forward/backward` are gone (their tests are
+converted to `nearest_component_forward/backward`, whose answer has no `max` and counts a point inside the array as distance 0).
+`RuleAndStructure` calls `TypeFactory::find_smallest_container` (its private copy is gone).
+
+### Result
+| suite | before | after |
+|---|---|---|
+| ELF `funcs-O0` / `funcs-O2` stock C golden (`decompiler_c_output.rs`) | 14 / 14 exact (floors 14) | 14 / 14 (the floors hold) |
+| data-test C oracle (`datatests.rs`) | 575/575 string matches, 149/149 functions printed | 575/575, 149/149 |
+| 178-function sweep and the x86-64 roots (`decompiler::core::actions::tests`) | passes | passes |
+| `ghidra-rs` lib `decompiler::core` | 2278 pass at the branch point (U1a/U1b/P3) | 2282 pass, 0 fail |
+| `ghidra-ui-model` lib (`program_import`, the PE Parameter ID signatures among them) | 231 pass | 231 pass; no pin moved |
+| `ghidra-ui-model` integration (`decomp_interface` 11, `decompiler_c_output` 3, `decompiler_flow` 1, `decompiler_param_id` 4, `decompiler_program_seam` 2, ...) | pass | pass |
+
+New tests: `lane_divide_default_lane_must_be_an_allowed_size`, `constant_ptr_retests_a_constant_that_missed_by_an_offset_once_it_is_a_pointer`,
+`var_props_simplifies_the_readers_of_a_zero_extended_past_the_constant_size`, `a_temporary_gets_a_conflict_entry_that_can_be_remapped_to_a_dynamic_one`,
+`destination_overrides_give_a_call_or_callother_a_new_target`, `pcode_override_names`, `<calldest>` round trip and its two rejections, the
+`override destination` script command. Tests that asserted `orig_src`-only behavior and were replaced by the release's: the default
+stack ranges (toy `model_effects_ranges_and_return_address`, `positive_stack_growth_reverses_the_stack_entry`, real `x86_64_gcc_models`:
+`0x7fffffff` and `highest>>1`, not 999999/`0xfffff` and 511), the encode round trip of an indirect override, the old `flowoverride` error text,
+and the `nearest_arrayed_component*` tests (now `nearest_component_forward/backward`). No test was removed or weakened and no floor lowered.
+
+### Not ported, and why
+* `architecture.cc` `decodeFlowOverride` (`<flowoverridelist>`): see the table; it needs a `Funcdata` registry the Rust `Architecture` does not have.
+* `getTypeSpacebase(spc, scopeId)`: the shape decision above (U1a's).
+* `ParamEntry::getAddrBySlot(.., manager)`, `ProtoModel::glb`, `MapEntry`/`DynamicEntry` signatures, `RangeList::insertRange(Range)`: Rust already
+  has the manager or the entry kind where C++ needs the extra argument or cast.
+* `ActionDynamicSymbols` over `list<DynamicEntry *>`, `ScopeLocal` `SymbolRange`: the database split is U1a's single `SymbolEntry` with a kind.
