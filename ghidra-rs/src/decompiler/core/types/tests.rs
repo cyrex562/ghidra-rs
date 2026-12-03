@@ -956,16 +956,16 @@ fn nearest_arrayed_component() {
     let int4 = ty(&f, "int4");
     let a = f.get_type_array(5, int4).unwrap();
     // forward: an array that starts at or after `off`
-    assert_eq!(f.nearest_arrayed_component_forward(a, 0, 100), Some((0, 0, 4)));
-    assert_eq!(f.nearest_arrayed_component_forward(a, -8, 100), Some((8, -8, 4)));
-    assert_eq!(f.nearest_arrayed_component_forward(a, 4, 100), None);
-    // backward: distance to the end of the array
-    assert_eq!(f.nearest_arrayed_component_backward(a, 4, 100), Some((16, 4, 4)));
-    assert_eq!(f.nearest_arrayed_component_backward(a, 20, 100), Some((0, 20, 4)));
-    assert_eq!(f.nearest_arrayed_component_backward(a, 24, 100), Some((4, 24, 4)));
-    assert_eq!(f.nearest_arrayed_component_backward(a, -1, 100), None);
-    assert_eq!(f.nearest_arrayed_component_forward(int4, 0, 100), None);
-    assert_eq!(f.nearest_arrayed_component_backward(int4, 0, 100), None);
+    assert_eq!(f.nearest_component_forward(a, 0), Some(super::datatype::Nearest { distance: 0, offset: 0, el_size: 4 }));
+    assert_eq!(f.nearest_component_forward(a, -8), Some(super::datatype::Nearest { distance: 8, offset: -8, el_size: 4 }));
+    assert_eq!(f.nearest_component_forward(a, 4), None);
+    // backward: inside the array the distance is 0, past its end the distance to the end
+    assert_eq!(f.nearest_component_backward(a, 4), Some(super::datatype::Nearest { distance: 0, offset: 4, el_size: 4 }));
+    assert_eq!(f.nearest_component_backward(a, 20), Some(super::datatype::Nearest { distance: 0, offset: 20, el_size: 4 }));
+    assert_eq!(f.nearest_component_backward(a, 24), Some(super::datatype::Nearest { distance: 4, offset: 24, el_size: 4 }));
+    assert_eq!(f.nearest_component_backward(a, -1), None);
+    assert_eq!(f.nearest_component_forward(int4, 0), None);
+    assert_eq!(f.nearest_component_backward(int4, 0), None);
 }
 
 #[test]

@@ -345,30 +345,6 @@ rule_struct!(
     "andstructure"
 );
 
-/// The smallest component of `base` that contains the `sz` bytes starting at `off`, and the
-/// offset of the range within it (`Datatype::findSmallestContainer`). `base` itself, with `off`
-/// unchanged, if there is no smaller component.
-fn find_smallest_container(
-    env: &mut FuncEnvMut<'_, '_>,
-    base: TypeId,
-    off: i64,
-    sz: i64,
-) -> CoreResult<(TypeId, i64)> {
-    let (mut res, mut res_off) = (base, off);
-    let (mut next, mut cur_off) = (base, off);
-    loop {
-        let Some((sub, sub_off)) = env.types.get_sub_type(next, cur_off)? else { break }; // No smaller component
-        next = sub;
-        cur_off = sub_off;
-        if cur_off + sz > i64::from(env.types.get(next).size()) {
-            break; // Next component down does not contain
-        }
-        res = next;
-        res_off = cur_off;
-    }
-    Ok((res, res_off))
-}
-
 impl Rule for RuleAndStructure {
     rule_base!();
 
@@ -396,7 +372,7 @@ impl Rule for RuleAndStructure {
         let vsize = size_of(d, v);
         let big = env.arch.spaces().space(vn(d, v).space()).is_big_endian();
         let first = if big { i64::from(vsize - size) } else { 0 };
-        let (ct, struct_off) = find_smallest_container(env, base_type, first, i64::from(size))?;
+        let (ct, struct_off) = env.types.find_smallest_container(base_type, first, i64::from(size))?;
         let ct_size = env.types.get(ct).size();
         if ct_size >= vsize || struct_off != 0 {
             return Ok(0);

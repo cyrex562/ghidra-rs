@@ -10,9 +10,7 @@ use crate::decompiler::core::types::{Metatype, TypeId};
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::decompiler::core::typeop::TypeOp;
 
-use super::support::{
-    pointer_parts, spacebase_nearest_backward, spacebase_nearest_forward, type_def, type_read, update_type,
-};
+use super::support::{nearest_arrayed_component, pointer_parts, type_def, type_read, update_type};
 use super::{code, def_of, inp, is_const, is_free, off_of, outp, po, size_of, vn};
 
 /// The state of one analysis of an `INT_ADD` tree rooted at `base_op` that adds to the pointer
@@ -190,68 +188,19 @@ impl<'x, 'e, 'a> AddTreeState<'x, 'e, 'a> {
         Ok(true)
     }
 
-    /// Given an offset into the base data-type and array hints, find the sub-component being
-    /// referenced: the offset of the best matching component, searching among components that are
-    /// nearby, preferring a matching array element size and a component start that is nearer to
-    /// the offset (`hasMatchingSubType`).
-    fn has_matching_sub_type(&mut self, off: i64, array_hint: u32) -> CoreResult<Option<i64>> {
+    /// `getSubType` of the base data-type (a spacebase asks the symbol table): the offset into the
+    /// sub-component holding `off`.
+    fn sub_type_offset(&mut self, off: i64) -> CoreResult<Option<i64>> {
         let bt = self.base_type;
-        if array_hint == 0 {
-            return Ok(self.sub_type_at(bt, off)?.map(|(_, n)| n));
-        }
-        let before = self.nearest_backward(bt, off)?;
-        let after = self.nearest_forward(bt, off)?;
-        let (Some((_, off_before, el_before)), Some((_, off_after, el_after))) = (before, after) else {
-            return match (before, after) {
-                (None, None) => Ok(self.sub_type_at(bt, off)?.map(|(_, n)| n)),
-                (None, Some((_, off_after, _))) => Ok(Some(off_after)), // Only array is after
-                (Some((_, off_before, _)), None) => Ok(Some(off_before)), // Only array is before
-                (Some(_), Some(_)) => unreachable!("both arrays are present"),
-            };
-        };
-        if off_after == off_before {
-            return Ok(Some(off_after));
-        }
-        // Reaching here we know there is an array before and an array after the offset point
-        let hint = array_hint as i64;
-        if array_hint != 1 && el_before != el_after {
-            // element sizes are different, try to distinguish by arrayHint
-            if el_before == hint {
-                return Ok(Some(off_before));
-            }
-            if el_after == hint {
-                return Ok(Some(off_after));
-            }
-        }
-        if let Some((_, newoff)) = self.sub_type_at(bt, off)? {
-            if newoff == off_before || newoff == off_after {
-                return Ok(Some(newoff)); // Offset is contained in one of the arrayed components
-            }
-        }
-        let dist_before = off_before.unsigned_abs();
-        let dist_after = off_after.unsigned_abs();
-        Ok(Some(if dist_after < dist_before { off_after } else { off_before }))
+        Ok(super::support::sub_type(self.data, self.env, bt, off)?.map(|(_, n)| n))
     }
 
-    /// `getSubType` of the base data-type (a spacebase asks the symbol table).
-    fn sub_type_at(&mut self, ct: TypeId, off: i64) -> CoreResult<Option<(TypeId, i64)>> {
-        super::support::sub_type(self.data, self.env, ct, off)
-    }
-
-    /// `nearestArrayedComponentBackward(off, 128)`.
-    fn nearest_backward(&mut self, ct: TypeId, off: i64) -> CoreResult<Option<(i64, i64, i64)>> {
-        if self.env.types.get(ct).metatype() == Metatype::Spacebase {
-            return spacebase_nearest_backward(self.data, self.env, ct, off, 128);
-        }
-        Ok(self.env.types.nearest_arrayed_component_backward(ct, off, 128))
-    }
-
-    /// `nearestArrayedComponentForward(off, 128)`.
-    fn nearest_forward(&mut self, ct: TypeId, off: i64) -> CoreResult<Option<(i64, i64, i64)>> {
-        if self.env.types.get(ct).metatype() == Metatype::Spacebase {
-            return spacebase_nearest_forward(self.data, self.env, ct, off, 128);
-        }
-        Ok(self.env.types.nearest_arrayed_component_forward(ct, off, 128))
+    /// `Datatype::nearestArrayedComponent` of the base data-type (a spacebase asks the symbol
+    /// table): the offset of the arrayed component nearest to `off`, preferring one whose element
+    /// size is `array_hint`.
+    fn nearest_arrayed(&mut self, off: i64, array_hint: u32) -> CoreResult<Option<i64>> {
+        let bt = self.base_type;
+        nearest_arrayed_component(self.data, self.env, bt, off, array_hint)
     }
 
     /// Examine an `INT_MULT` element in the middle of the add tree. Determine if we treat the
@@ -428,7 +377,17 @@ impl<'x, 'e, 'a> AddTreeState<'x, 'e, 'a> {
         } else if base_meta == Metatype::Spacebase {
             let offsetbytes = AddrSpace::address_to_byte_int(self.offset as i64, ws); // Convert to bytes
             // Get offset into mapped variable
-            let Some(extra) = self.has_matching_sub_type(offsetbytes, self.biggest_non_mult_coeff)? else {
+            let mut found = None;
+            if self.biggest_non_mult_coeff != 0 {
+                found = self.nearest_arrayed(offsetbytes, self.biggest_non_mult_coeff)?;
+            }
+            if found.is_none() {
+                found = self.sub_type_offset(offsetbytes)?;
+            }
+            if found.is_none() && self.biggest_non_mult_coeff == 0 {
+                found = self.nearest_arrayed(offsetbytes, 1)?;
+            }
+            let Some(extra) = found else {
                 self.valid = false; // Cannot find mapped variable but nonmult is non-empty
                 return Ok(());
             };
@@ -440,7 +399,14 @@ impl<'x, 'e, 'a> AddTreeState<'x, 'e, 'a> {
             let soffset = sign_extend(self.offset as i64, self.ptrsize * 8 - 1);
             let offsetbytes = AddrSpace::address_to_byte_int(soffset, ws); // Convert to bytes
             // Get offset into field in structure
-            let extra = match self.has_matching_sub_type(offsetbytes, self.biggest_non_mult_coeff)? {
+            let mut found = None;
+            if self.biggest_non_mult_coeff != 0 {
+                found = self.nearest_arrayed(offsetbytes, self.biggest_non_mult_coeff)?;
+            }
+            if found.is_none() {
+                found = self.sub_type_offset(offsetbytes)?;
+            }
+            let extra = match found {
                 Some(extra) => extra,
                 None => {
                     if offsetbytes < 0 || offsetbytes >= self.env.types.get(self.base_type).size() as i64 {
