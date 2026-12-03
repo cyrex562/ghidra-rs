@@ -77,6 +77,7 @@ pub struct DecompInterface<'p> {
     style: String,
     jump_loads: bool,
     print_c_code: bool,
+    send_syntax_tree: bool,
     last_message: Option<String>,
 }
 
@@ -96,6 +97,7 @@ impl<'p> DecompInterface<'p> {
             style: "decompile".to_string(),
             jump_loads: false,
             print_c_code: false,
+            send_syntax_tree: true,
             last_message: None,
         }
     }
@@ -171,6 +173,15 @@ impl<'p> DecompInterface<'p> {
     /// is one more way for a decompile to fail.
     pub fn toggle_c_code(&mut self, val: bool) -> bool {
         self.print_c_code = val;
+        true
+    }
+
+    /// `toggleSyntaxTree`: whether the results carry the syntax tree and its high-level variables
+    /// (`<ast>` and `<highlist>` of the core's output; on by default). With it off the symbols of
+    /// the results have no `HighVariable`, so nothing that looks at a symbol's variable, such as
+    /// `DecompilerParameterIdCmd.hasInconsistentResults`, finds anything.
+    pub fn toggle_syntax_tree(&mut self, val: bool) -> bool {
+        self.send_syntax_tree = val;
         true
     }
 
@@ -331,7 +342,7 @@ impl<'p> DecompInterface<'p> {
         } else {
             None
         };
-        let high = high_function_results(&mut fd, &mut env, wrapper).map_err(low)?;
+        let high = high_function_results(&mut fd, &mut env, wrapper, self.send_syntax_tree).map_err(low)?;
         let mut messages: Vec<String> = report.messages;
         messages.extend(fd.warnings().iter().filter(|w| !w.header).map(|w| w.text.clone()));
         let message = if messages.is_empty() { None } else { Some(messages.join("\n")) };
@@ -600,6 +611,7 @@ fn high_function_results(
     fd: &mut Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
     wrapper: &ProgramDbDecompilerProgram<'_>,
+    send_syntax_tree: bool,
 ) -> CoreResult<HighFunctionResults> {
     let mut jump_tables = Vec::new();
     for jt in fd.jump_tables() {
@@ -628,7 +640,9 @@ fn high_function_results(
     }
 
     let prototype = recovered_prototype(fd, env, wrapper)?;
-    let unknown_register_inputs = unknown_register_inputs(fd, env)?;
+    // the symbols' variables come from `<highlist>`, which the core writes with the syntax tree
+    // (`Funcdata::encode`); without it no symbol has a `HighVariable`
+    let unknown_register_inputs = if send_syntax_tree { unknown_register_inputs(fd, env)? } else { Vec::new() };
     let global_symbols = global_symbols(fd, env, wrapper)?;
     Ok(HighFunctionResults { jump_tables, prototype, unknown_register_inputs, global_symbols })
 }

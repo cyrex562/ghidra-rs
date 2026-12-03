@@ -255,14 +255,14 @@ fn pe_default_analysis_runs_parameter_id_and_matches_stock_signatures() {
         millis.get("Decompiler Parameter ID"),
         millis.get("Call Convention ID")
     );
-    // Parameter ID commits every function whose decompile leaves no input it cannot match to a
-    // parameter: all but the functions with an `in_` register (XMM arguments the core does not
-    // recover as parameters, mostly), which stock Ghidra's decompiler does recover
-    assert_eq!(skipped, 50, "functions stock Ghidra committed that were not committed here");
-    assert_eq!(analysis_ours, analysis_golden - skipped);
+    // Parameter ID commits every function it decompiles: its decompiler sends no syntax tree, so the
+    // symbols have no variables and `hasInconsistentResults` finds no `in_` input (the `in_XMM0`s
+    // the plain decompiles above list are still there)
+    assert_eq!(skipped, 0, "functions stock Ghidra committed that were not committed here");
+    assert_eq!(analysis_ours, analysis_golden);
     // rows identical to stock's (name, source and the whole prototype); the others differ in a
     // data type the core infers differently, or in a parameter it finds or misses
-    assert!(exact >= 430, "only {exact} of {} signatures are identical to stock Ghidra's", golden.len());
+    assert!(exact >= 492, "only {exact} of {} signatures are identical to stock Ghidra's", golden.len());
 }
 
 #[test]
