@@ -40,7 +40,7 @@ f16 __floattihf(i128 a)
                        Unresolved local var: u16 result@[???]
                        Unresolved local var: u8 exp@[???] */
   if ((uVar15 == 0 && uVar17 == 0) && (uVar16 == 0 && uVar22 == 0)) {
-    return (f16)DAT_00056c8c;
+    return (f16)0.0;
   }
   uVar1 = (int)uVar22 >> 0x1f;
   uVar18 = uVar15 ^ uVar1;

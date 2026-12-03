@@ -50,7 +50,7 @@ f32 add_f32(f32 a,f32 b)
     }
     if (fVar4 == INFINITY) {
       if (((uint)b ^ (uint)a) == 0x80000000) {
-        a = DAT_00050d68;
+        a = NAN;
       }
       return a;
     }
@@ -104,7 +104,7 @@ f32 add_f32(f32 a,f32 b)
   uVar6 = (uint)fVar1 & 0x80000000;
   if ((int)((uint)b ^ (uint)a) < 0) {
     if (uVar7 == uVar3) {
-      return DAT_00050d64;
+      return 0.0;
     }
     uVar7 = uVar7 - uVar3;
     if (uVar7 < 0x4000000) {

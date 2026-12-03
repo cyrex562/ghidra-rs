@@ -17,9 +17,9 @@ f64 floor(f64 x)
   uVar1 = (uint)((ulonglong)x >> 0x20);
   uVar2 = (uVar1 & 0x7fffffff) >> 0x14;
   if (((double)x != 0.0) && (uVar2 < 0x433)) {
-    dVar5 = (double)x + DAT_00044478 + DAT_00044470;
+    dVar5 = (double)x + -4503599627370496.0 + 4503599627370496.0;
     if (uVar1 < 0x80000000) {
-      dVar5 = (double)x + DAT_00044470 + DAT_00044478;
+      dVar5 = (double)x + 4503599627370496.0 + -4503599627370496.0;
     }
     if (uVar2 < 0x3ff) {
       fVar3 = -1.0;

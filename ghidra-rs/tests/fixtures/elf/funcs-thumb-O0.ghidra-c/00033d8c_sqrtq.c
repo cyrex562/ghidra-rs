@@ -108,7 +108,7 @@ void sqrtq(compiler_rt_f128__struct_0_Abi__struct_1 x)
   }
   bVar27 = (uVar10 & 1) == 0;
   uVar15 = (in_stack_00000004 & 0x1ffff) << 0xe | in_stack_00000000 >> 0x12;
-  uVar1 = *(ushort *)(DAT_00034284 + 0x33e0c + ((in_stack_00000004 & 0x1ffff) >> 10) * 2);
+  uVar1 = *(ushort *)(__anon_1006639863 + ((in_stack_00000004 & 0x1ffff) >> 10) * 2);
   if (bVar27) {
     uVar15 = in_stack_00000004 << 0xf | in_stack_00000000 >> 0x11 | 0x80000000;
   }

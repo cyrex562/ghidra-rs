@@ -1,4 +1,8 @@
 
+/* WARNING: Removing unreachable block (ram,0x00051db8) */
+/* WARNING: Removing unreachable block (ram,0x00051d80) */
+/* WARNING: Removing unreachable block (ram,0x00051d98) */
+
 compiler_rt_comparef_Order __gehf2(f16 a,f16 b)
 
 {
@@ -22,38 +26,22 @@ compiler_rt_comparef_Order __gehf2(f16 a,f16 b)
     in_r0 = b;
   }
   if (0x7c00 < uVar2) {
-    cVar1 = *(compiler_rt_comparef_Order *)(DAT_00051de4 + 0x51d24);
-    if ((*(uint *)(DAT_00051de4 + 0x51d28) & 1) == 0) {
-      cVar1 = lt;
-    }
-    return cVar1;
+    return lt;
   }
   if (in_r3 == 0 && ABS(a) == FLOAT_UNKNOWN) {
-    cVar1 = *(compiler_rt_comparef_Order *)(DAT_00051de8 + 0x51d94);
-    if ((*(uint *)(DAT_00051de8 + 0x51d98) & 1) == 0) {
-      cVar1 = lt;
-    }
-    return cVar1;
+    return eq;
   }
   if ((short)((ushort)in_r0 & (ushort)a) < 0) {
     if ((short)in_r0 < (short)a) {
-      cVar1 = *(compiler_rt_comparef_Order *)(DAT_00051df0 + 0x51db4);
-      if ((*(uint *)(DAT_00051df0 + 0x51db8) & 1) == 0) {
-        cVar1 = lt;
-      }
-      return cVar1;
+      return lt;
     }
   }
   else if ((short)a < (short)in_r0) {
-    cVar1 = *(compiler_rt_comparef_Order *)(DAT_00051dec + 0x51d7c);
-    if ((*(uint *)(DAT_00051dec + 0x51d80) & 1) == 0) {
-      cVar1 = lt;
-    }
-    return cVar1;
+    return lt;
   }
-  pcVar3 = (compiler_rt_comparef_Order *)(DAT_00051df8 + 0x51dd4);
+  pcVar3 = (compiler_rt_comparef_Order *)&__anon_1006648208;
   if (a != in_r0) {
-    pcVar3 = (compiler_rt_comparef_Order *)(DAT_00051df4 + 0x51dd0);
+    pcVar3 = (compiler_rt_comparef_Order *)&__anon_1006648211;
   }
   cVar1 = *pcVar3;
   if ((pcVar3[1] & gt) == eq) {

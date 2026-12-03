@@ -36,7 +36,7 @@ f16 __floatuntihf(u128 a)
                        Unresolved local var: u16 result@[???]
                        Unresolved local var: u8 exp@[???] */
   if ((local_38[0] == 0 && local_38[2] == 0) && (local_38[1] == 0 && local_38[3] == 0)) {
-    return (f16)DAT_000542fc;
+    return (f16)0.0;
   }
   uVar17 = LZCOUNT(local_38[2]) + 0x20;
   if (local_38[3] != 0) {
@@ -139,7 +139,7 @@ f16 __floatuntihf(u128 a)
     }
     uVar16 = (uVar14 & 0x7f) >> 5;
     if (0xf < uVar18) {
-      return (f16)DAT_00054300;
+      return (f16)4.44828e-41;
     }
     uVar18 = ~(uint)(uVar13 == (uVar14 & 0x7f)) &
              (((local_38[uVar16] >> (uVar14 & 0x1f) |

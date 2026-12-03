@@ -37,7 +37,7 @@ f64 tan_f64(f64 x)
                        Unresolved local var: f64 w0@[???]
                        Unresolved local var: f64 a0@[???] */
     uVar2 = uVar2 & 0x7ffffff8;
-    dVar5 = (DAT_0002c5a0 - ABS((double)x)) + DAT_0002c5a8;
+    dVar5 = (0.7853981633974483 - ABS((double)x)) + 3.061616997868383e-17;
     fVar4 = x;
     if (0x3fe59427 < uVar2) {
       fVar4 = (f64)dVar5;
@@ -45,17 +45,16 @@ f64 tan_f64(f64 x)
     dVar7 = (double)fVar4 * (double)fVar4;
     dVar6 = dVar7 * dVar7;
     dVar6 = dVar7 * ((double)fVar4 * dVar7 *
-                     (DAT_0002c608 +
-                      dVar6 * (DAT_0002c5f8 +
-                              dVar6 * (DAT_0002c5e8 +
-                                      dVar6 * (DAT_0002c5d8 +
-                                              dVar6 * (DAT_0002c5c8 + dVar6 * DAT_0002c5c0)))) +
-                     dVar7 * (DAT_0002c600 +
-                             dVar6 * (DAT_0002c5f0 +
-                                     dVar6 * (DAT_0002c5e0 +
-                                             dVar6 * (DAT_0002c5d0 +
-                                                     dVar6 * (DAT_0002c5b8 + dVar6 * DAT_0002c5b0)))
-                                     ))) + 0.0) + 0.0 + (double)fVar4 * dVar7 * DAT_0002c610;
+                     (dVar6 * (dVar6 * (dVar6 * (dVar6 * (dVar6 * -1.8558637485527546e-05 +
+                                                         7.817944429395571e-05) +
+                                                0.0005880412408202641) + 0.0035920791075913124) +
+                              0.021869488294859542) + 0.13333333333320124 +
+                     dVar7 * (dVar6 * (dVar6 * (dVar6 * (dVar6 * (dVar6 * 2.590730518636337e-05 +
+                                                                 7.140724913826082e-05) +
+                                                        0.0002464631348184699) +
+                                               0.0014562094543252903) + 0.0088632398235993) +
+                             0.05396825397622605)) + 0.0) + 0.0 +
+            (double)fVar4 * dVar7 * 0.3333333333333341;
     fVar4 = (f64)((double)fVar4 + dVar6);
     if (0x3fe59427 < uVar2) {
       dVar5 = dVar5 + (dVar6 - ((double)fVar4 * (double)fVar4) / ((double)fVar4 + 1.0));
@@ -90,7 +89,7 @@ f64 tan_f64(f64 x)
       if ((longlong)local_18 < 0) {
         local_10 = -local_10;
       }
-      local_18 = (DAT_0002c5a0 - ABS(local_18)) + (DAT_0002c5a8 - local_10);
+      local_18 = (0.7853981633974483 - ABS(local_18)) + (3.061616997868383e-17 - local_10);
       local_10 = 0.0;
     }
     dVar5 = local_18 * local_18;
@@ -98,17 +97,15 @@ f64 tan_f64(f64 x)
     dVar5 = local_10 +
             dVar5 * (local_10 +
                     local_18 * dVar5 *
-                    (DAT_0002c608 +
-                     dVar6 * (DAT_0002c5f8 +
-                             dVar6 * (DAT_0002c5e8 +
-                                     dVar6 * (DAT_0002c5d8 +
-                                             dVar6 * (DAT_0002c5c8 + dVar6 * DAT_0002c5c0)))) +
-                    dVar5 * (DAT_0002c600 +
-                            dVar6 * (DAT_0002c5f0 +
-                                    dVar6 * (DAT_0002c5e0 +
-                                            dVar6 * (DAT_0002c5d0 +
-                                                    dVar6 * (DAT_0002c5b8 + dVar6 * DAT_0002c5b0))))
-                            ))) + local_18 * dVar5 * DAT_0002c610;
+                    (dVar6 * (dVar6 * (dVar6 * (dVar6 * (dVar6 * -1.8558637485527546e-05 +
+                                                        7.817944429395571e-05) +
+                                               0.0005880412408202641) + 0.0035920791075913124) +
+                             0.021869488294859542) + 0.13333333333320124 +
+                    dVar5 * (dVar6 * (dVar6 * (dVar6 * (dVar6 * (dVar6 * 2.590730518636337e-05 +
+                                                                7.140724913826082e-05) +
+                                                       0.0002464631348184699) +
+                                              0.0014562094543252903) + 0.0088632398235993) +
+                            0.05396825397622605))) + local_18 * dVar5 * 0.3333333333333341;
     fVar4 = (f64)(local_18 + dVar5);
     if (bVar1) {
       dVar6 = -1.0;

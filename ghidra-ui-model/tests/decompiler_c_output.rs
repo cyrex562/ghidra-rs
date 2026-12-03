@@ -306,7 +306,7 @@ fn aarch64_o0_c_against_the_stock_decompiler_window() {
 /// Functions of `funcs-aarch64-O2` (11) whose C is exactly stock's. `fact` differs: stock does not fold the
 /// read-only vector constant at `0x01000440` that our flow does, and prints `_DAT_01000440` instead
 /// (see "G4").
-const AARCH64_O2_EXACT_FLOOR: usize = 10;
+const AARCH64_O2_EXACT_FLOOR: usize = 11;
 
 #[test]
 fn aarch64_o2_c_against_the_stock_decompiler_window() {
@@ -352,7 +352,7 @@ fn elf_o0_g_c_against_the_stock_decompiler_window() {
 /// addresses (see "G4"). The library functions are not compared: one of them (`sincosl`) does not decompile
 /// ("Cannot create a join without pieces").
 const THUMB_USER_FUNCTIONS: [&str; 7] = ["leaf_add", "fact", "apply", "classify", "die", "main", "triple"];
-const THUMB_MUST_MATCH: [&str; 5] = ["leaf_add", "fact", "apply", "classify", "triple"];
+const THUMB_MUST_MATCH: [&str; 7] = ["leaf_add", "fact", "apply", "classify", "die", "main", "triple"];
 
 #[test]
 fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {

@@ -57,7 +57,7 @@ f64 add_f64(f64 a,f64 b)
     }
     if (uVar6 == 0 && uVar10 == 0x7ff00000) {
       if (((ulonglong)a ^ (ulonglong)b) == 0x8000000000000000) {
-        a = DAT_00050b20;
+        a = NAN;
       }
       return a;
     }

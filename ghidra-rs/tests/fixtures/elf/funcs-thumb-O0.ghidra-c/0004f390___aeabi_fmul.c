@@ -63,7 +63,7 @@ f32 __aeabi_fmul(f32 a,f32 b)
     uVar5 = uVar2;
     if ((uVar8 == 0x7f800000) || (uVar5 = uVar8, uVar2 == 0x7f800000)) {
       if (uVar5 == 0) {
-        return DAT_0004f570;
+        return NAN;
       }
       return (f32)((uint)fVar9 | 0x7f800000);
     }

@@ -19,7 +19,7 @@ void __mulxc3(compiler_rt_f80__struct_2_Abi lhs_real,compiler_rt_f80__struct_2_A
   uint uVar6;
   ushort uVar7;
   uint uVar8;
-  int *piVar9;
+  undefined1 *puVar9;
   int iVar10;
   uint uVar11;
   ushort uVar12;
@@ -325,7 +325,7 @@ void __mulxc3(compiler_rt_f80__struct_2_Abi lhs_real,compiler_rt_f80__struct_2_A
     a_04._8_4_ = local_138;
     __mulxf3(a_04,b_04);
     local_54 = local_ac;
-    piVar9 = &local_38;
+    puVar9 = (undefined1 *)&local_38;
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u80 sign_bit_mask@[???] */
     local_44 = local_9c;
@@ -356,7 +356,7 @@ void __mulxc3(compiler_rt_f80__struct_2_Abi lhs_real,compiler_rt_f80__struct_2_A
         (uint)(local_34 < 0x80000000 || 0x80000000 - local_34 < (uint)(local_38 == 0))) {
       if ((local_38 == 0 && (local_30 & 0x7fff) == 0) && local_34 == 0) {
         local_164 = 0xc0000000;
-        piVar9 = (int *)(DAT_0004b8dc + 0x4b760);
+        puVar9 = __anon_1006647417;
         local_fc = 0;
         uVar6 = 0;
       }
@@ -373,7 +373,7 @@ void __mulxc3(compiler_rt_f80__struct_2_Abi lhs_real,compiler_rt_f80__struct_2_A
       local_164 = uVar6;
     }
     a_05.mantissa._0_4_ = &local_90;
-    uVar12 = *(ushort *)(piVar9 + 2);
+    uVar12 = *(ushort *)((int)puVar9 + 8);
     b_05._8_4_ = iVar10;
     b_05.mantissa = (ulonglong)local_130;
     b_05._12_4_ = local_15c;
@@ -418,14 +418,14 @@ void __mulxc3(compiler_rt_f80__struct_2_Abi lhs_real,compiler_rt_f80__struct_2_A
                        DW_OP_and; DW_OP_constu: 65535; DW_OP_and; DW_OP_stack_value]
                        Unresolved local var: u80 aAbs@[???]
                        Unresolved local var: u80 bAbs@[???] */
-    piVar9 = local_100;
+    puVar9 = (undefined1 *)local_100;
     if ((local_30 & 0x7fff) < 0x7fff ||
         0x7fff - (local_30 & 0x7fff) <
         (uint)(local_34 < 0x80000000 || 0x80000000 - local_34 < (uint)(local_38 == 0))) {
       if ((local_38 == 0 && (local_30 & 0x7fff) == 0) && local_34 == 0) {
         uVar6 = 0xc0000000;
         local_38 = 0;
-        piVar9 = (int *)(DAT_0004b8e0 + 0x4b89c);
+        puVar9 = __anon_1006647417;
       }
       else {
         uVar6 = 0x80000000;
@@ -437,7 +437,7 @@ void __mulxc3(compiler_rt_f80__struct_2_Abi lhs_real,compiler_rt_f80__struct_2_A
       uVar6 = local_34 | 0x40000000;
     }
     iVar5 = local_38;
-    uVar7 = *(ushort *)(piVar9 + 2);
+    uVar7 = *(ushort *)((int)puVar9 + 8);
   }
 LAB_0004b8a4:
   piVar4[4] = iVar5;

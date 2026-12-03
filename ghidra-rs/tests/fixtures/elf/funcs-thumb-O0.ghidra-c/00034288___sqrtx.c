@@ -125,8 +125,8 @@ void __sqrtx(compiler_rt_f80__struct_2_Abi x)
     uVar12 = local_54 << 0x10 | local_58 >> 0x10;
     uVar14 = local_58 << 0x10;
   }
-  uVar3 = *(ushort *)
-           (DAT_00034808 + 0x342ec + ((local_54 & 0x7fffffff) >> 0x19 | (uVar18 & 1) << 6) * 2);
+  uVar3 = *(ushort *)(__anon_1006639863 + ((local_54 & 0x7fffffff) >> 0x19 | (uVar18 & 1) << 6) * 2)
+  ;
   uVar19 = uVar12 >> 0x10 | uVar15 << 0x10;
   uVar9 = uVar14 >> 0x10 | uVar12 << 0x10;
   uVar16 = (int)((ulonglong)

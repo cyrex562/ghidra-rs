@@ -18,7 +18,7 @@ void exp(f128 x)
   bool bVar3;
   int *in_r0;
   uint uVar4;
-  int *piVar5;
+  undefined1 *puVar5;
   uint uVar6;
   u64 *in_r1;
   uint uVar7;
@@ -68,10 +68,9 @@ void exp(f128 x)
   int iStack_148;
   int iStack_144;
   undefined1 local_140 [16];
-  uint local_130;
-  uint uStack_12c;
-  uint uStack_128;
-  uint uStack_124;
+  undefined1 local_130 [8];
+  undefined4 uStack_128;
+  undefined4 uStack_124;
   undefined1 local_120 [16];
   undefined4 local_110;
   undefined4 local_10c;
@@ -89,8 +88,8 @@ void exp(f128 x)
   undefined1 local_a0 [16];
   u64 local_90;
   u64 local_88;
-  undefined8 local_80;
-  undefined8 local_78;
+  u64 local_80;
+  u64 local_78;
   int local_70;
   uint uStack_6c;
   uint local_68;
@@ -114,7 +113,7 @@ void exp(f128 x)
     if (uVar13 < 0x7fff0000 ||
         0x7fff0000 - uVar13 < (uint)((uint)-iVar14 < (uint)((uint)-iVar8 < (uint)(iVar10 == 0)))) {
       if ((int)uVar4 < 0) {
-        in_r1 = (u64 *)(DAT_00046940 + 0x45f14);
+        in_r1 = (u64 *)__anon_1006639106;
       }
       local_70 = (int)*in_r1;
       uStack_6c = *(uint *)((int)in_r1 + 4);
@@ -122,12 +121,12 @@ void exp(f128 x)
       local_64 = *(uint *)((int)in_r1 + 0xc);
       goto LAB_00045f54;
     }
-    piVar5 = (int *)(DAT_00046948 + 0x45e98);
+    puVar5 = __anon_1006639909;
 LAB_00045f50:
-    local_70 = *piVar5;
-    uStack_6c = piVar5[1];
-    local_68 = piVar5[2];
-    local_64 = piVar5[3];
+    local_70 = *(int *)puVar5;
+    uStack_6c = *(uint *)((int)puVar5 + 4);
+    local_68 = *(uint *)((int)puVar5 + 8);
+    local_64 = *(uint *)((int)puVar5 + 0xc);
   }
   else {
                     /* Unresolved local var: i128 bInt@[???]
@@ -147,7 +146,7 @@ LAB_00045f50:
           local_64 = *(uint *)((undefined1  [16])0x0 + (undefined1  [16])0xc);
           goto LAB_00045f54;
         }
-        piVar5 = (int *)(DAT_00046958 + 0x45f54);
+        puVar5 = __anon_1006639294;
         goto LAB_00045f50;
       }
                     /* Unresolved local var: u16 bits@[???]
@@ -157,17 +156,17 @@ LAB_00045f50:
                        Unresolved local var: i128 bInt@[???]
                        Unresolved local var: u128 bAbs@[???] */
       if (uVar13 < 0x3f8d0000) {
-        puVar11 = (uint *)(DAT_0004694c + 0x4601c);
+        puVar11 = (uint *)&__anon_1006648210;
       }
       else {
-        puVar11 = (uint *)(DAT_00046954 + 0x4603c);
+        puVar11 = (uint *)&__anon_1006648211;
         if ((iVar10 == 0 && iVar14 == 0) && (iVar8 == 0 && uVar13 == 0x3f8d0000)) {
-          puVar11 = (uint *)(DAT_00046950 + 0x46034);
+          puVar11 = (uint *)&__anon_1006648208;
         }
       }
     }
     else {
-      puVar11 = (uint *)(DAT_00046944 + 0x45eb8);
+      puVar11 = (uint *)&__anon_1006648206;
     }
     if ((~*puVar11 & 0x80000000) != 0 || (~puVar11[1] & 1) != 0) {
                     /* Unresolved local var: f128 n@[???]
@@ -217,14 +216,13 @@ LAB_00045f50:
       b_00.hi._0_4_ = 0x67300000;
       b_00.hi._4_4_ = 0xf35793c7;
       a_00.lo._4_4_ = 0x2fefa39e;
-      a_00.lo._0_4_ = &local_130;
+      a_00.lo._0_4_ = local_130;
       __multf3(a_00,b_00);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
       local_90 = *in_r1;
       local_88 = in_r1[1];
-      local_80 = CONCAT44(uStack_12c ^ DAT_000462c0._4_4_,local_130 ^ (uint)DAT_000462c0);
-      local_78 = CONCAT44(uStack_124 ^ DAT_000462c8._4_4_,uStack_128 ^ (uint)DAT_000462c8);
+      local_78 = CONCAT44(uStack_124,uStack_128) ^ 0x8000000000000000;
       add_f128(x,(f128)in_q1);
       a_01.lo._0_4_ = local_120;
       b_01.lo._4_4_ = uVar7;
@@ -373,8 +371,8 @@ LAB_0004642c:
       __multf3(a_03,b_03);
       local_80 = local_100;
       local_78 = uStack_f8;
-      local_90 = DAT_000462d0;
-      local_88 = DAT_000462d8;
+      local_90 = 0x6c17884f18399451;
+      local_88 = 0x3ff56c16c16c16c1;
       add_f128(x,(f128)in_q1);
       b_04.lo._4_4_ = uVar13;
       b_04.lo._0_4_ = local_68;
@@ -385,8 +383,8 @@ LAB_0004642c:
       __multf3(a_04,b_04);
       local_80 = local_f0;
       local_78 = uStack_e8;
-      local_90 = DAT_00046900;
-      local_88 = DAT_00046908;
+      local_90 = 0x5555555553d71c43;
+      local_88 = 0x3ffa555555555555;
       add_f128(x,(f128)in_q1);
       b_05.lo._4_4_ = uVar13;
       b_05.lo._0_4_ = local_68;
@@ -399,12 +397,12 @@ LAB_0004642c:
       __multf3(a_05,b_05);
       local_80 = local_e0;
       local_78 = uStack_d8;
-      local_90 = DAT_00046910;
-      local_88 = DAT_00046918;
+      local_90 = 1;
+      local_88 = 0x3ffe000000000000;
       add_f128(x,(f128)in_q1);
       dVar18 = (double)CONCAT44(uVar6 | uVar13 & 0x80000000,uVar9);
-      dVar18 = DAT_00046938 + dVar18 * DAT_00046930 +
-               dVar18 * dVar18 * (DAT_00046928 + dVar18 * DAT_00046920);
+      dVar18 = dVar18 * 2.7557319223981314e-06 + 2.4801587301583375e-05 +
+               dVar18 * dVar18 * (dVar18 * 2.505212251285768e-08 + 2.7557334529014434e-07);
       uVar13 = SUB84(dVar18,0);
                     /* Unresolved local var: u128 dstMinNormal@[???]
                        Unresolved local var: u64 aAbs@[???]
@@ -490,8 +488,8 @@ LAB_0004642c:
       in_r0[3] = iStack_144;
       return;
     }
-    local_90 = DAT_000462b0;
-    local_88 = DAT_000462b8;
+    local_90 = 0;
+    local_88 = 0x3fff000000000000;
     add_f128(x,(f128)in_q1);
   }
 LAB_00045f54:

@@ -202,7 +202,7 @@ LAB_0004173c:
                     /* Unresolved local var: u64 sign_bit_mask@[???]
                        Unresolved local var: u64 sgn@[???] */
     uVar18 = VectorShiftLeft(0x8000000080000000,0x20,0x40,0);
-    dVar13 = (double)VectorBitwiseInsertIfFalse(fVar12,DAT_000418e0,uVar18);
+    dVar13 = (double)VectorBitwiseInsertIfFalse(fVar12,0x10000000000000,uVar18);
   }
                     /* Unresolved local var: compiler_rt.fma.dd ret@[???]
                        Unresolved local var: f64 split@[???]
@@ -212,8 +212,8 @@ LAB_0004173c:
                        Unresolved local var: f64 lb@[???]
                        Unresolved local var: f64 la@[???]
                        Unresolved local var: f64 q@[???] */
-  dVar20 = dVar17 * DAT_000418e8 + (dVar17 - dVar17 * DAT_000418e8);
-  dVar19 = dVar16 * DAT_000418e8 + (dVar16 - dVar16 * DAT_000418e8);
+  dVar20 = dVar17 * 134217729.0 + (dVar17 - dVar17 * 134217729.0);
+  dVar19 = dVar16 * 134217729.0 + (dVar16 - dVar16 * 134217729.0);
   dVar22 = dVar19 * (dVar17 - dVar20) + (dVar16 - dVar19) * dVar20;
   dVar21 = dVar19 * dVar20 + dVar22;
                     /* Unresolved local var: compiler_rt.fma.dd ret@[???]

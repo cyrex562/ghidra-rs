@@ -26,7 +26,7 @@ f32 __aeabi_l2f(i64 a)
                        Unresolved local var: u64 abs_val@[???]
                        Unresolved local var: u7 exp@[???] */
   if (a == 0) {
-    return DAT_0005683c;
+    return 0.0;
   }
   uVar13 = (int)uVar10 >> 0x1f;
   uVar12 = (uint)a ^ uVar13;

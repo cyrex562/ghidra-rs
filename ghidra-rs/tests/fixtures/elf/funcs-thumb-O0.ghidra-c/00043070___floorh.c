@@ -21,10 +21,10 @@ f16 __floorh(f16 x)
     uVar4 = (uint)(short)x;
     if (uVar3 < 0xf) {
       fVar1 = (float)__aeabi_h2f((u16)x);
-      local_1e = __aeabi_f2h((u32)(fVar1 + DAT_00043184));
+      local_1e = __aeabi_f2h((u32)(fVar1 + INFINITY));
       local_1c = &local_1e;
       if (-1 < (int)uVar4) {
-        return (f16)DAT_00043188;
+        return (f16)0.0;
       }
       fVar2 = (float)__aeabi_h2f((u16)x);
       fVar1 = -NAN;
@@ -38,7 +38,7 @@ f16 __floorh(f16 x)
     uVar5 = ~(-1 << uVar3);
     if ((uVar5 & uVar4) != 0) {
       fVar1 = (float)__aeabi_h2f((u16)x);
-      __aeabi_f2h((u32)(fVar1 + DAT_00043184));
+      __aeabi_f2h((u32)(fVar1 + INFINITY));
       if ((int)uVar4 < 0) {
         uVar4 = uVar4 + uVar5;
       }

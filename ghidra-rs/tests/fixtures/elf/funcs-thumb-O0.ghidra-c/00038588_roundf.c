@@ -16,9 +16,9 @@ f32 roundf(f32 x)
   }
   fVar1 = ABS((float)x);
   if ((uint)ABS((float)x) >> 0x17 < 0x7e) {
-    return (f32)((float)x * DAT_00038638);
+    return (f32)((float)x * 0.0);
   }
-  fVar2 = (fVar1 + DAT_00038630 + DAT_00038634) - fVar1;
+  fVar2 = (fVar1 + 8388608.0 + -8388608.0) - fVar1;
   if (fVar2 <= 0.5) {
     fVar1 = fVar1 + fVar2;
     if (fVar2 <= -0.5) {

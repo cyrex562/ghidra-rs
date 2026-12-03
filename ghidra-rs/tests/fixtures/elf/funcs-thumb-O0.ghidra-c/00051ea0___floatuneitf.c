@@ -31,7 +31,6 @@ void __floatuneitf(u8 *a,usize bits)
   f128 in_q0;
   ulonglong uVar26;
   undefined1 auVar27 [16];
-  undefined1 auVar28 [16];
   uint local_120 [7];
   uint local_104;
   undefined4 local_100;
@@ -129,10 +128,8 @@ void __floatuneitf(u8 *a,usize bits)
     local_dc[0xb] = *(undefined4 *)bits;
     local_dc[0xc] = *(undefined4 *)(bits + 4);
     auVar27 = VectorCopyLong(*(undefined8 *)bits,4,1);
-    auVar28._8_8_ = DAT_00052468;
-    auVar28._0_8_ = DAT_00052460;
-    auVar28 = VectorShiftLeft(auVar27,auVar28,8,1);
-    uVar26 = auVar28._0_8_ | auVar28._8_8_;
+    auVar27 = VectorShiftLeft(auVar27,ZEXT816(0x20) << 0x40,8,1);
+    uVar26 = auVar27._0_8_ | auVar27._8_8_;
     local_dc[8] = (uint)(uVar26 >> 0x20);
     local_dc[7] = (uint)uVar26;
                     /* Unresolved local var: u128 implicit_bit@[???]

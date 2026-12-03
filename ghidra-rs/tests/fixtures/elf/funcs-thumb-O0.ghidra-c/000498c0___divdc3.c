@@ -107,8 +107,8 @@ joined_r0x0004997c:
                        Unresolved local var: u64 sgn@[???] */
       dVar14 = (double)VectorBitwiseSelect(uVar13,lhs_imag,uVar12);
       dVar11 = (double)VectorBitwiseSelect(uVar13,lhs_real,uVar15);
-      fVar9 = (f64)((dVar14 * (double)rhs_real - dVar11 * (double)rhs_imag) * DAT_00049b98);
-      fVar10 = (f64)((dVar11 * (double)rhs_real - dVar14 * (double)rhs_imag) * DAT_00049b98);
+      fVar9 = (f64)((dVar14 * (double)rhs_real - dVar11 * (double)rhs_imag) * INFINITY);
+      fVar10 = (f64)((dVar11 * (double)rhs_real - dVar14 * (double)rhs_imag) * INFINITY);
     }
     else {
       if (iVar8 != 0x7fffffff) goto LAB_00049a08;
@@ -144,7 +144,7 @@ joined_r0x0004997c:
                     /* Unresolved local var: u64 sign_bit_mask@[???]
                        Unresolved local var: u64 sgn@[???] */
     uVar12 = VectorShiftLeft(0x8000000080000000,0x20,0x40,0);
-    dVar11 = (double)VectorBitwiseSelect(uVar12,rhs_real,DAT_00049b98);
+    dVar11 = (double)VectorBitwiseSelect(uVar12,rhs_real,0x7ff0000000000000);
     fVar9 = (f64)((double)lhs_imag * dVar11);
     fVar10 = (f64)((double)lhs_real * dVar11);
   }

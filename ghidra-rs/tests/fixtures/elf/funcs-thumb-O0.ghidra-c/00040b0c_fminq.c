@@ -65,7 +65,7 @@ void fminq(compiler_rt_f128__struct_0_Abi__struct_1 x,compiler_rt_f128__struct_0
                        Unresolved local var: u128 infRep@[???]
                        Unresolved local var: u128 aAbs@[???]
                        Unresolved local var: u128 bAbs@[???] */
-  puVar3 = (uint *)(DAT_00040cfc + 0x40bd0);
+  puVar3 = (uint *)&__anon_1006648206;
   if ((uVar6 < 0x7fff0000 ||
        0x7fff0000 - uVar6 < (uint)(-(uint)y.lo < (uint)(-uStack_44 < (uint)(local_48 == 0)))) &&
      (uVar5 = in_stack_00000014 & 0x7fffffff,
@@ -74,7 +74,7 @@ void fminq(compiler_rt_f128__struct_0_Abi__struct_1 x,compiler_rt_f128__struct_0
      )) {
     if ((((uint)y.hi == 0 && local_48 == 0) && (in_stack_00000010 == 0 && (uint)y.lo == 0)) &&
         ((y.hi._4_4_ == 0 && uStack_44 == 0) && (uVar5 == 0 && uVar6 == 0))) {
-      puVar3 = (uint *)(DAT_00040d00 + 0x40c70);
+      puVar3 = (uint *)&__anon_1006648208;
     }
     else if ((int)(in_stack_00000014 & y.lo._4_4_) < 0) {
       bVar1 = (uint)(uStack_44 < y.hi._4_4_ ||
@@ -84,7 +84,7 @@ void fminq(compiler_rt_f128__struct_0_Abi__struct_1 x,compiler_rt_f128__struct_0
           == (SBORROW4(in_stack_00000014,y.lo._4_4_) !=
              SBORROW4(in_stack_00000014 - y.lo._4_4_,
                       (uint)(in_stack_00000010 <= (uint)y.lo && bVar1)))) goto LAB_00040c94;
-      puVar3 = (uint *)(DAT_00040d08 + 0x40c94);
+      puVar3 = (uint *)&__anon_1006648210;
     }
     else {
       bVar1 = (uint)(y.hi._4_4_ < uStack_44 ||
@@ -95,14 +95,14 @@ void fminq(compiler_rt_f128__struct_0_Abi__struct_1 x,compiler_rt_f128__struct_0
              SBORROW4(y.lo._4_4_ - in_stack_00000014,
                       (uint)((uint)y.lo <= in_stack_00000010 && bVar1)))) {
 LAB_00040c94:
-        puVar3 = (uint *)(DAT_00040d10 + 0x40cc0);
+        puVar3 = (uint *)&__anon_1006648211;
         if ((local_48 == (uint)y.hi && (uint)y.lo == in_stack_00000010) &&
             (uStack_44 == y.hi._4_4_ && y.lo._4_4_ == in_stack_00000014)) {
-          puVar3 = (uint *)(DAT_00040d0c + 0x40cb8);
+          puVar3 = (uint *)&__anon_1006648208;
         }
       }
       else {
-        puVar3 = (uint *)(DAT_00040d04 + 0x40c50);
+        puVar3 = (uint *)&__anon_1006648210;
       }
     }
   }

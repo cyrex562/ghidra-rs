@@ -14,7 +14,7 @@ f32 ceilf(f32 x)
   if ((uint)ABS((float)x) >> 0x17 < 0x96) {
     if ((uint)ABS((float)x) >> 0x17 < 0x7f) {
       if ((int)x < 0) {
-        return DAT_00043acc;
+        return -0.0;
       }
       fVar1 = 1.0;
       if (x == 0.0) {

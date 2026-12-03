@@ -48,7 +48,7 @@ f64 sqrt_f64(f64 x)
     if (uVar5 < uVar7 || uVar7 - uVar5 < (uint)(SUB84(x,0) != 0)) {
       return (f64)(((double)x - (double)x) / 0.0);
     }
-    x = (f64)((double)x * DAT_00033d80);
+    x = (f64)((double)x * 4503599627370496.0);
     uVar7 = (uint)((ulonglong)x >> 0x34) - 0x34;
   }
   uVar11 = (uint)((ulonglong)x >> 0x20);
@@ -58,7 +58,7 @@ f64 sqrt_f64(f64 x)
   if (bVar13) {
     uVar6 = uVar11 << 0xb | uVar5 >> 0x15 | 0x80000000;
   }
-  uVar1 = *(ushort *)(DAT_00033d88 + 0x33c28 + ((uVar11 & 0x1fffff) >> 0xe) * 2);
+  uVar1 = *(ushort *)(__anon_1006639863 + ((uVar11 & 0x1fffff) >> 0xe) * 2);
   uVar9 = (uint)((ulonglong)uVar1 * 0x10000 * (ulonglong)uVar6 >> 0x20);
   uVar8 = 0xc0000000 - (int)((ulonglong)uVar1 * 0x10000 * (ulonglong)uVar9 >> 0x20);
   uVar11 = (int)((ulonglong)uVar1 * 0x10000 * (ulonglong)uVar8 >> 0x20) << 1;

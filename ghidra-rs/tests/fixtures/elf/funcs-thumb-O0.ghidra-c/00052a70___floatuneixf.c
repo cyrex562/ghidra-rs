@@ -32,7 +32,6 @@ void __floatuneixf(u8 *a,usize bits)
   f80 in_q0;
   ulonglong uVar27;
   undefined1 auVar28 [16];
-  undefined1 auVar29 [16];
   uint local_120 [6];
   uint local_108;
   undefined4 local_104;
@@ -128,10 +127,8 @@ void __floatuneixf(u8 *a,usize bits)
     local_e0[4] = *(undefined4 *)bits;
     local_e0[5] = *(undefined4 *)(bits + 4);
     auVar28 = VectorCopyLong(*(undefined8 *)bits,4,1);
-    auVar29._8_8_ = DAT_00052fb8;
-    auVar29._0_8_ = DAT_00052fb0;
-    auVar29 = VectorShiftLeft(auVar28,auVar29,8,1);
-    uVar27 = auVar29._0_8_ | auVar29._8_8_;
+    auVar28 = VectorShiftLeft(auVar28,ZEXT816(0x20) << 0x40,8,1);
+    uVar27 = auVar28._0_8_ | auVar28._8_8_;
     local_e0[1] = (uint)(uVar27 >> 0x20);
     local_e0[0] = (uint)uVar27;
                     /* Unresolved local var: u80 result@[???]

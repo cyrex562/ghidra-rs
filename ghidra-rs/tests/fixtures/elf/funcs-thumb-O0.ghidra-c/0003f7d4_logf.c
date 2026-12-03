@@ -36,10 +36,10 @@ f32 logf(f32 a)
       return (f32)(-1.0 / ((float)a * (float)a));
     }
     if ((int)a < 0) {
-      return (f32)(((float)a - (float)a) / DAT_0003f8e8);
+      return (f32)(((float)a - (float)a) / 0.0);
     }
     iVar1 = -0x98;
-    a = (f32)((float)a * DAT_0003f8ec);
+    a = (f32)((float)a * 33554432.0);
   }
   else {
     if (0xfe < (uint)a >> 0x17) {
@@ -47,7 +47,7 @@ f32 logf(f32 a)
     }
     iVar1 = -0x7f;
     if (a == 1.0) {
-      return (f32)DAT_0003f8e8;
+      return 0.0;
     }
   }
   fVar2 = (float)(((int)a + 0x4afb0dU & 0x7fffff) + 0x3f3504f3) + -1.0;
@@ -57,8 +57,8 @@ f32 logf(f32 a)
   fVar5 = fVar4 * fVar4;
   fVar6 = (float)VectorSignedToFloat(iVar1 + ((int)a + 0x4afb0dU >> 0x17),
                                      (byte)(in_fpscr >> 0x16) & 3);
-  return (f32)(fVar2 + ((fVar3 * (fVar7 + fVar5 * (DAT_0003f8f4 + fVar5 * DAT_0003f8f0) +
-                                          fVar4 * (DAT_0003f8fc + fVar5 * DAT_0003f8f8)) +
-                        fVar6 * DAT_0003f900) - fVar7) + fVar6 * DAT_0003f904);
+  return (f32)(fVar2 + ((fVar3 * (fVar7 + fVar5 * (fVar5 * 0.24279079 + 0.40000972) +
+                                          fVar4 * (fVar5 * 0.28498787 + 0.6666666)) +
+                        fVar6 * 9.058001e-06) - fVar7) + fVar6 * 0.6931381);
 }
 

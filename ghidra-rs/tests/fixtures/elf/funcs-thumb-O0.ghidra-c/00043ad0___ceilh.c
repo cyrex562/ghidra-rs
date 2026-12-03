@@ -20,9 +20,9 @@ f16 __ceilh(f16 x)
     uVar4 = (uint)(short)x;
     if (uVar3 < 0xf) {
       fVar2 = (float)__aeabi_h2f((u16)x);
-      __aeabi_f2h((u32)(fVar2 + DAT_00043bc4));
+      __aeabi_f2h((u32)(fVar2 + INFINITY));
       if ((int)uVar4 < 0) {
-        return (f16)DAT_00043bc8;
+        return (f16)4.59177e-41;
       }
       if (uVar4 != 0) {
         fVar1 = 2.15239e-41;
@@ -34,7 +34,7 @@ f16 __ceilh(f16 x)
       uVar5 = ~(-1 << uVar3);
       if ((uVar5 & uVar4) != 0) {
         fVar1 = (float)__aeabi_h2f((u16)x);
-        __aeabi_f2h((u32)(fVar1 + DAT_00043bc4));
+        __aeabi_f2h((u32)(fVar1 + INFINITY));
         if (-1 < (int)uVar4) {
           uVar4 = uVar4 + uVar5;
         }

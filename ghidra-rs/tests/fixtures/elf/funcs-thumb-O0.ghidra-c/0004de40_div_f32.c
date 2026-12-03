@@ -113,7 +113,7 @@ LAB_0004df44:
   }
   if (fVar9 == INFINITY) {
     if (fVar6 == INFINITY) {
-      return DAT_0004e098;
+      return NAN;
     }
   }
   else {
@@ -122,7 +122,7 @@ LAB_0004df44:
     }
     if (fVar9 == 0.0) {
       if (fVar6 == 0.0) {
-        fVar10 = DAT_0004e098;
+        fVar10 = NAN;
       }
       return fVar10;
     }

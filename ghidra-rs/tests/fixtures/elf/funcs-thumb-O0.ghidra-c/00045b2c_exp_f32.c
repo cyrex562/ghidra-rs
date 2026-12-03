@@ -31,9 +31,9 @@ f32 exp_f32(f32 x_)
       if ((uint)fVar2 < 0x39000001) {
         return (f32)((float)x_ + 1.0);
       }
+      fVar4 = 0.0;
       n = 0;
-      fVar3 = (float)DAT_00045cb4;
-      fVar4 = (float)x_;
+      fVar3 = (float)x_;
       goto LAB_00045c48;
     }
                     /* Unresolved local var: f32 fk@[???] */
@@ -45,21 +45,21 @@ f32 exp_f32(f32 x_)
       return x_;
     }
     if ((-1 < (int)x_) && (0x42b17217 < (uint)fVar2)) {
-      return (f32)((float)x_ * DAT_00045cb8);
+      return (f32)((float)x_ * 1.7014118e+38);
     }
     if ((0x7fffffff < (uint)x_) && (0x42cff1b4 < (uint)fVar2)) {
-      return DAT_00045cb4;
+      return 0.0;
     }
 LAB_00045be8:
-    n = (i32)(*(float *)(DAT_00045cd4 + 0x45bf8 + iVar1 * -4) + (float)x_ * DAT_00045cc0);
+    n = (i32)(*(float *)((int)&__anon_1006646818 + iVar1 * -4) + (float)x_ * 1.442695);
   }
   fVar4 = (float)VectorSignedToFloat(n,(byte)((in_fpscr & 0xfffffff) >> 0x16) & 3);
-  x_ = (f32)((float)x_ + fVar4 * DAT_00045cc4);
-  fVar3 = fVar4 * DAT_00045cc8;
-  fVar4 = (float)x_ - fVar4 * DAT_00045cc8;
+  x_ = (f32)((float)x_ + fVar4 * -0.69314575);
+  fVar4 = fVar4 * 1.4286068e-06;
+  fVar3 = (float)x_ - fVar4;
 LAB_00045c48:
-  fVar5 = fVar4 - fVar4 * fVar4 * (DAT_00045cd0 + fVar4 * fVar4 * DAT_00045ccc);
-  fVar3 = (float)x_ + ((fVar4 * fVar5) / (2.0 - fVar5) - fVar3) + 1.0;
+  fVar5 = fVar3 - fVar3 * fVar3 * (fVar3 * fVar3 * -0.0027667333 + 0.16666625);
+  fVar3 = (float)x_ + ((fVar3 * fVar5) / (2.0 - fVar5) - fVar4) + 1.0;
   if (n == 0) {
     return (f32)fVar3;
   }

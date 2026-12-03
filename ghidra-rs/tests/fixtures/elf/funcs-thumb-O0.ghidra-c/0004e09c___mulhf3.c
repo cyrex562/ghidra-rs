@@ -67,13 +67,13 @@ f16 __mulhf3(f16 a,f16 b)
     }
     if (fVar8 == FLOAT_UNKNOWN) {
       if (ABS(b) == FLOAT_UNKNOWN) {
-        return (f16)DAT_0004e278;
+        return (f16)4.52003e-41;
       }
       goto LAB_0004e208;
     }
     if (fVar7 == FLOAT_UNKNOWN) {
       if (ABS(a) == FLOAT_UNKNOWN) {
-        return (f16)DAT_0004e278;
+        return (f16)4.52003e-41;
       }
       goto LAB_0004e208;
     }

@@ -20,7 +20,7 @@ f64 round(f64 x)
   if (uVar1 < 0x3fe) {
     return (f64)((double)x * 0.0);
   }
-  dVar3 = (dVar2 + DAT_00038578 + DAT_00038580) - dVar2;
+  dVar3 = (dVar2 + 4503599627370496.0 + -4503599627370496.0) - dVar2;
   if (dVar3 <= 0.5) {
     dVar2 = dVar2 + dVar3;
     if (dVar3 <= -0.5) {

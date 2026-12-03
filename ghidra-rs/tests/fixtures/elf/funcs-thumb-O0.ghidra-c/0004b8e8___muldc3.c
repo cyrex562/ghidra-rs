@@ -133,10 +133,8 @@ LAB_0004b964:
       rhs_imag = (f64)VectorBitwiseInsertIfFalse(rhs_imag,0,uVar12);
     }
   }
-  dVar5 = ((double)lhs_real * (double)rhs_imag + (double)lhs_imag * (double)rhs_real) * DAT_0004bb48
-  ;
-  dVar6 = ((double)lhs_real * (double)rhs_real - (double)lhs_imag * (double)rhs_imag) * DAT_0004bb48
-  ;
+  dVar5 = ((double)lhs_real * (double)rhs_imag + (double)lhs_imag * (double)rhs_real) * INFINITY;
+  dVar6 = ((double)lhs_real * (double)rhs_real - (double)lhs_imag * (double)rhs_imag) * INFINITY;
   pdVar2 = &local_18;
 LAB_0004ba54:
   *pdVar2 = dVar5;

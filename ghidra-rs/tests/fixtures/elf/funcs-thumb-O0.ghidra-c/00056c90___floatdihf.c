@@ -25,7 +25,7 @@ f16 __floatdihf(i64 a)
                        Unresolved local var: u16 result@[???]
                        Unresolved local var: u7 exp@[???] */
   if (a == 0) {
-    return (f16)DAT_00056d6c;
+    return (f16)0.0;
   }
   uVar1 = (int)uVar12 >> 0x1f;
   uVar11 = (uint)a ^ uVar1;

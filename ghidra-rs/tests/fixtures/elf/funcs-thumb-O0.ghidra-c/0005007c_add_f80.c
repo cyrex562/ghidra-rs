@@ -98,7 +98,7 @@ void add_f80(f80 a,f80 b)
     }
     if ((local_d8[0x14] == 0 && uVar5 == 0x7fff) && uVar7 == 0x80000000) {
       if ((local_78 == local_d8[0x14] && (local_70 ^ local_80) == 0x8000) && local_d8[9] == uVar7) {
-        in_r1 = (uint *)(DAT_00050790 + 0x504fc);
+        in_r1 = (uint *)__anon_1006647417;
       }
       in_r2 = in_r1;
       goto LAB_00050718;
@@ -233,7 +233,7 @@ void add_f80(f80 a,f80 b)
                     (uVar5 <= local_d8[1] &&
                     (uint)(local_d8[0] <= local_d8[0x10]) <= uVar5 - local_d8[1]));
     if ((local_d8[0x10] == local_d8[0] && uVar2 == local_d8[2]) && uVar5 == local_d8[1]) {
-      in_r2 = (uint *)(DAT_00050794 + 0x504a8);
+      in_r2 = (uint *)__anon_1006639106;
       goto LAB_00050718;
     }
     local_148[0xe] = uVar4 & 0xffff;

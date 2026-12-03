@@ -37,7 +37,7 @@ void __divxc3(compiler_rt_f80__struct_2_Abi lhs_real,compiler_rt_f80__struct_2_A
   undefined4 extraout_r1_01;
   undefined4 extraout_r1_02;
   int iVar11;
-  int *piVar12;
+  undefined1 *puVar12;
   undefined4 uVar13;
   int iVar14;
   int iVar15;
@@ -420,7 +420,7 @@ LAB_0004910c:
     b_08._12_4_ = local_1e0;
     a_08._8_8_ = (ulonglong)uVar7 << 0x20;
     __mulxf3(a_08,b_08);
-    piVar12 = &local_38;
+    puVar12 = (undefined1 *)&local_38;
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u80 sign_bit_mask@[???] */
     local_44 = local_84;
@@ -452,7 +452,7 @@ LAB_0004910c:
         (uint)(local_34 < 0x80000000 || 0x80000000 - local_34 < (uint)(local_38 == 0))) {
       if ((local_38 == 0 && (local_30 & 0x7fff) == 0) && local_34 == 0) {
         local_1e8 = 0xc0000000;
-        piVar12 = (int *)(DAT_000498b4 + 0x49740);
+        puVar12 = __anon_1006647417;
         local_1e4 = 0;
       }
       else {
@@ -465,7 +465,7 @@ LAB_0004910c:
       local_1e8 = local_34 | 0x40000000;
       local_1e4 = local_38;
     }
-    uVar3 = (undefined2)piVar12[2];
+    uVar3 = (undefined2)*(int *)((int)puVar12 + 8);
     b_15._8_4_ = rhs_real._8_4_;
     b_15.mantissa = (ulonglong)(uVar6 & 0xffff);
     b_15._12_4_ = uVar16;
@@ -511,7 +511,7 @@ LAB_0004910c:
     if ((local_38 == 0 && (local_30 & 0x7fff) == 0) && local_34 == 0) {
 LAB_00049864:
       local_1d8 = 0xc0000000;
-      piVar12 = (int *)(DAT_000498b8 + 0x4987c);
+      puVar12 = __anon_1006647417;
       local_c8 = 0;
       local_100._0_2_ = uVar3;
     }
@@ -520,7 +520,7 @@ LAB_00049864:
       local_1d8 = 0x80000000;
 LAB_0004985c:
       local_c8 = 0;
-      piVar12 = &local_38;
+      puVar12 = (undefined1 *)&local_38;
       local_100._0_2_ = uVar3;
     }
   }
@@ -567,7 +567,7 @@ LAB_0004985c:
     a_10.mantissa = CONCAT44(uVar6,&local_88) & 0xffffffffffff;
     __mulxf3(a_10,b_10);
     local_58 = local_98;
-    piVar12 = &local_38;
+    puVar12 = (undefined1 *)&local_38;
     local_44 = local_84;
     local_40 = local_80;
     local_48 = local_88;
@@ -597,7 +597,7 @@ LAB_0004985c:
         (uint)(local_34 < 0x80000000 || 0x80000000 - local_34 < (uint)(local_38 == 0))) {
       if ((local_38 == 0 && uVar6 == 0x7fff) && local_34 == 0x80000000) {
         local_1e8 = 0xc0000000;
-        piVar12 = (int *)(DAT_000498bc + 0x495d4);
+        puVar12 = __anon_1006647417;
         local_1e4 = 0;
         uVar6 = 0;
       }
@@ -613,7 +613,7 @@ LAB_0004985c:
       local_1e4 = local_38;
       local_1e8 = uVar6;
     }
-    uVar3 = (undefined2)piVar12[2];
+    uVar3 = (undefined2)*(int *)((int)puVar12 + 8);
     a_13.mantissa._0_4_ = &local_78;
     b_13._4_8_ = 0;
     b_13.mantissa._0_4_ = uVar9;
@@ -664,12 +664,12 @@ LAB_0004985c:
       goto LAB_0004985c;
     }
 LAB_0004982c:
-    piVar12 = &local_38;
+    puVar12 = (undefined1 *)&local_38;
     local_1d8 = local_34 | 0x40000000;
     local_c8 = local_38;
     local_100._0_2_ = uVar3;
   }
-  local_c0._0_2_ = (undefined2)piVar12[2];
+  local_c0._0_2_ = (undefined2)*(int *)((int)puVar12 + 8);
   local_104 = local_1e8;
   local_108 = local_1e4;
 LAB_0004988c:

@@ -24,25 +24,25 @@ i32 __aeabi_fcmplt(f32 a,f32 b)
     uVar2 = in_r1 & 0x7fffffff;
     in_r12 = uVar2;
   }
-  piVar1 = (int *)(DAT_00051c08 + 0x51b8c);
+  piVar1 = (int *)&__anon_1006648206;
   if (uVar2 < 0x7f800001) {
     if (in_r12 == 0 && uVar3 == 0) {
-      piVar1 = (int *)(DAT_00051c0c + 0x51bdc);
+      piVar1 = (int *)&__anon_1006648208;
     }
     else {
       if ((int)(in_r1 & in_r0) < 0) {
         if ((int)in_r1 < (int)in_r0) {
-          piVar1 = (int *)(DAT_00051c14 + 0x51bf0);
+          piVar1 = (int *)&__anon_1006648210;
           goto LAB_00051b94;
         }
       }
       else if ((int)in_r0 < (int)in_r1) {
-        piVar1 = (int *)(DAT_00051c10 + 0x51bd0);
+        piVar1 = (int *)&__anon_1006648210;
         goto LAB_00051b94;
       }
-      piVar1 = (int *)(DAT_00051c1c + 0x51c04);
+      piVar1 = (int *)&__anon_1006648208;
       if (in_r0 != in_r1) {
-        piVar1 = (int *)(DAT_00051c18 + 0x51c00);
+        piVar1 = (int *)&__anon_1006648211;
       }
     }
   }

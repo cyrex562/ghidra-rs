@@ -10,7 +10,6 @@ f16 __exp2h(f16 x)
   float fVar3;
   double dVar4;
   double dVar5;
-  double dVar6;
   
   a = (float)__aeabi_h2f((u16)x);
                     /* Unresolved local var: u32 tblsiz@[???]
@@ -37,21 +36,21 @@ f16 __exp2h(f16 x)
   else {
     if (0x7f800000 < (uint)fVar3) goto LAB_000446d4;
     if (0x42ffffff < (int)a) {
-      a = a * DAT_00044718;
+      a = a * 1.7014118e+38;
       goto LAB_000446d4;
     }
     if ((0x7fffffff < (uint)a) &&
        (((0xc315ffff < (uint)a || (((uint)a & 0xffff) != 0)) && (0xc315ffff < (uint)a)))) {
-      a = DAT_0004470c;
+      a = 0.0;
       goto LAB_000446d4;
     }
   }
-  dVar5 = (double)(a - (a + DAT_00044710 + DAT_00044714));
-  uVar2 = (int)(a + DAT_00044710) + 8;
-  dVar6 = *(double *)(DAT_0004471c + 0x4467c + (uVar2 & 0xf) * 8);
-  dVar4 = dVar6 * dVar5;
-  a = (float)((dVar6 + (DAT_000446f0 + dVar5 * DAT_000446e8) * dVar4 +
-              (DAT_00044700 + dVar5 * DAT_000446f8) * dVar5 * dVar5 * dVar4) *
+  dVar5 = (double)(a - (a + 786432.0 + -786432.0));
+  uVar2 = (int)(a + 786432.0) + 8;
+  dVar4 = *(double *)(__anon_1006646287 + (uVar2 & 0xf) * 8) * dVar5;
+  a = (float)((*(double *)(__anon_1006646287 + (uVar2 & 0xf) * 8) +
+               (dVar5 * 0.24022650718688965 + 0.6931471824645996) * dVar4 +
+              (dVar5 * 0.009618354961276054 + 0.055505409836769104) * dVar5 * dVar5 * dVar4) *
              (double)((ulonglong)(((uVar2 >> 4) + 0x3ff) * 0x100000) << 0x20));
 LAB_000446d4:
   uVar1 = __aeabi_f2h((u32)a);

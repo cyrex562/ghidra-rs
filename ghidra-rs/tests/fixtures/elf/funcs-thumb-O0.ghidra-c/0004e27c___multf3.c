@@ -149,9 +149,8 @@ void __multf3(compiler_rt_f128__struct_0_Abi__struct_1 a,compiler_rt_f128__struc
     }
     if ((local_180 == 0 && (uint)b.lo == 0) && (local_108[0x15] == 0 && uVar10 == 0x7fff0000)) {
       if (((uint)b.hi == 0 && in_stack_00000010 == 0) && (b.hi._4_4_ == 0 && uVar9 == 0)) {
-        uVar43 = *(undefined8 *)(DAT_0004ec90 + 0x4ec28);
-        *puVar7 = *(undefined8 *)(DAT_0004ec90 + 0x4ec20);
-        puVar7[1] = uVar43;
+        *puVar7 = 0;
+        puVar7[1] = 0x7fff800000000000;
         return;
       }
       puVar27 = local_98;
@@ -164,9 +163,8 @@ void __multf3(compiler_rt_f128__struct_0_Abi__struct_1 a,compiler_rt_f128__struc
     }
     if (((uint)b.hi == 0 && in_stack_00000010 == 0) && (b.hi._4_4_ == 0 && uVar9 == 0x7fff0000)) {
       if ((local_180 == 0 && (uint)b.lo == 0) && (local_108[0x15] == 0 && uVar10 == 0)) {
-        uVar43 = *(undefined8 *)(DAT_0004ec94 + 0x4ec40);
-        *puVar7 = *(undefined8 *)(DAT_0004ec94 + 0x4ec38);
-        puVar7[1] = uVar43;
+        *puVar7 = 0;
+        puVar7[1] = 0x7fff800000000000;
         return;
       }
       puVar27 = local_88;

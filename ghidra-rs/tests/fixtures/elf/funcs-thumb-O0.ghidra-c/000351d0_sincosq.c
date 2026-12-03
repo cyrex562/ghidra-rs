@@ -78,18 +78,18 @@ void sincosq(compiler_rt_f128__struct_0_Abi__struct_1 x,
                 (uint)(0x8469898c < a.lo._4_4_ ||
                       a.lo._4_4_ + 0x7b967674 < (uint)(0xc51701b7 < uVar1))) <= uVar5 + 0xc0016de1)
       {
-        puVar4 = (uint *)(DAT_00035564 + 0x352a8);
+        puVar4 = (uint *)&__anon_1006648210;
       }
       else {
-        puVar4 = (uint *)(DAT_00035568 + 0x352d0);
+        puVar4 = (uint *)&__anon_1006648211;
         if ((uVar1 == 0xc51701b8 && uVar2 == 0xb54442d1) &&
             (a.lo._4_4_ == 0x8469898c && uVar5 == 0x3ffe921f)) {
-          puVar4 = (uint *)(DAT_0003556c + 0x352d8);
+          puVar4 = (uint *)&__anon_1006648208;
         }
       }
     }
     else {
-      puVar4 = (uint *)(DAT_00035560 + 0x35268);
+      puVar4 = (uint *)&__anon_1006648206;
     }
     if ((~*puVar4 & 0x80000000) == 0 && (~puVar4[1] & 1) == 0) {
       if (uVar6 < 0x3f8f) {
@@ -100,8 +100,8 @@ void sincosq(compiler_rt_f128__struct_0_Abi__struct_1 x,
           a.hi = local_58;
           __multf3(a,b);
         }
-        local_58 = DAT_00035550;
-        uStack_50 = DAT_00035558;
+        local_58 = 0;
+        uStack_50 = 0x3fff000000000000;
         local_48 = uVar1;
         local_44 = a.lo._4_4_;
         local_40 = uVar2;

@@ -17,20 +17,13 @@ void cosq(f128 x)
   compiler_rt_f128__struct_0_Abi__struct_1 b_11;
   compiler_rt_f128__struct_0_Abi__struct_1 b_12;
   compiler_rt_f128__struct_0_Abi__struct_1 b_13;
-  uint uVar1;
-  uint uVar2;
-  uint uVar3;
-  uint uVar4;
-  undefined8 uVar5;
-  undefined8 uVar6;
-  uint *in_r0;
+  undefined4 *in_r0;
   u64 *in_r1;
   undefined4 extraout_r1;
   undefined4 in_r2;
   undefined4 in_r3;
   undefined1 in_q1 [16];
-  uint uVar7;
-  uint uVar8;
+  uint uVar1;
   compiler_rt_f128__struct_0_Abi__struct_1 a;
   compiler_rt_f128__struct_0_Abi__struct_1 a_00;
   compiler_rt_f128__struct_0_Abi__struct_1 a_01;
@@ -71,24 +64,22 @@ void cosq(f128 x)
   undefined8 uStack_e8;
   undefined4 local_e0;
   undefined4 local_dc;
-  uint local_d0;
-  uint uStack_cc;
-  uint uStack_c8;
+  undefined1 local_d0 [8];
+  undefined4 uStack_c8;
   uint uStack_c4;
   undefined8 local_c0;
   undefined8 uStack_b8;
-  uint local_b0;
-  uint uStack_ac;
-  uint uStack_a8;
-  uint uStack_a4;
+  undefined1 local_b0 [8];
+  undefined4 uStack_a8;
+  undefined4 uStack_a4;
   undefined8 local_a0;
   undefined8 uStack_98;
   undefined8 local_90;
   undefined8 uStack_88;
-  uint local_80;
-  uint uStack_7c;
-  uint uStack_78;
-  uint uStack_74;
+  undefined4 local_80;
+  undefined4 uStack_7c;
+  undefined4 uStack_78;
+  undefined4 uStack_74;
   
                     /* Unresolved local var: f64 C8@[???]
                        Unresolved local var: f64 C9@[???]
@@ -134,8 +125,8 @@ void cosq(f128 x)
   __multf3(a_00,b_00);
   local_90 = local_180;
   uStack_88 = uStack_178;
-  local_a0 = DAT_00035d00;
-  uStack_98 = DAT_00035d08;
+  local_a0 = 0;
+  uStack_98 = 0xbfb90ce20cd868a2;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_01.lo._4_4_ = uStack_184;
@@ -147,8 +138,8 @@ void cosq(f128 x)
   __multf3(a_01,b_01);
   local_90 = local_170;
   uStack_88 = uStack_168;
-  local_a0 = DAT_00035d10;
-  uStack_98 = DAT_00035d18;
+  local_a0 = 0x7000000000000000;
+  uStack_98 = 0x3fc1e542b8a108c0;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_02.lo._4_4_ = uStack_184;
@@ -160,8 +151,8 @@ void cosq(f128 x)
   __multf3(a_02,b_02);
   local_90 = local_160;
   uStack_88 = uStack_158;
-  local_a0 = DAT_00035d20;
-  uStack_98 = DAT_00035d28;
+  local_a0 = 0xc000000000000000;
+  uStack_98 = 0xbfca6827863b100e;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_03.lo._4_4_ = uStack_184;
@@ -173,8 +164,8 @@ void cosq(f128 x)
   __multf3(a_03,b_03);
   local_90 = local_150;
   uStack_88 = uStack_148;
-  local_a0 = DAT_00035d30;
-  uStack_98 = DAT_00035d38;
+  local_a0 = 0xdda73725a8cb76c2;
+  uStack_98 = 0x3fd2ae7f3e733b48;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_04.lo._4_4_ = uStack_184;
@@ -186,8 +177,8 @@ void cosq(f128 x)
   __multf3(a_04,b_04);
   local_90 = local_140;
   uStack_88 = uStack_138;
-  local_a0 = DAT_00035e30;
-  uStack_98 = DAT_00035e38;
+  local_a0 = 0xc2a38fc44bbc8df5;
+  uStack_98 = 0xbfda93974a8c07c9;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_05.lo._4_4_ = uStack_184;
@@ -199,8 +190,8 @@ void cosq(f128 x)
   __multf3(a_05,b_05);
   local_90 = local_130;
   uStack_88 = uStack_128;
-  local_a0 = DAT_00035e40;
-  uStack_98 = DAT_00035e48;
+  local_a0 = 0x7b51b5f62ea9599a;
+  uStack_98 = 0x3fe21eed8eff8d89;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_06.lo._4_4_ = uStack_184;
@@ -212,8 +203,8 @@ void cosq(f128 x)
   __multf3(a_06,b_06);
   local_90 = local_120;
   uStack_88 = uStack_118;
-  local_a0 = DAT_00035e50;
-  uStack_98 = DAT_00035e58;
+  local_a0 = 0xc72eef94869cac2a;
+  uStack_98 = 0xbfe927e4fb7789f5;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_07.lo._4_4_ = uStack_184;
@@ -225,8 +216,8 @@ void cosq(f128 x)
   __multf3(a_07,b_07);
   local_90 = local_110;
   uStack_88 = uStack_108;
-  local_a0 = DAT_00035e60;
-  uStack_98 = DAT_00035e68;
+  local_a0 = 0xa01a019fffc4b13d;
+  uStack_98 = 0x3fefa01a01a01a01;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_08.lo._4_4_ = uStack_184;
@@ -238,8 +229,8 @@ void cosq(f128 x)
   __multf3(a_08,b_08);
   local_90 = local_100;
   uStack_88 = uStack_f8;
-  local_a0 = DAT_00035e70;
-  uStack_98 = DAT_00035e78;
+  local_a0 = 0x6c16c16c16bf5c98;
+  uStack_98 = 0xbff56c16c16c16c1;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_09.lo._4_4_ = uStack_184;
@@ -251,8 +242,8 @@ void cosq(f128 x)
   __multf3(a_09,b_09);
   local_90 = local_f0;
   uStack_88 = uStack_e8;
-  local_a0 = DAT_00035e80;
-  uStack_98 = DAT_00035e88;
+  local_a0 = 0x5555555555555548;
+  uStack_98 = 0x3ffa555555555555;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   a_10.lo._0_4_ = &local_e0;
@@ -265,32 +256,23 @@ void cosq(f128 x)
   b_11.hi._0_4_ = local_190;
   b_11.lo = 0x3ffe000000000000;
   b_11.hi._4_4_ = uStack_18c;
-  __multf3((compiler_rt_f128__struct_0_Abi__struct_1)ZEXT416(&local_d0),b_11);
-  uVar6 = DAT_00035ea8;
-  uVar5 = DAT_00035ea0;
-  uVar4 = DAT_00035e98._4_4_;
-  uVar3 = (uint)DAT_00035e98;
-  uVar2 = DAT_00035e90._4_4_;
-  uVar1 = (uint)DAT_00035e90;
+  __multf3((compiler_rt_f128__struct_0_Abi__struct_1)ZEXT416(local_d0),b_11);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
-  uVar7 = uStack_c8 ^ (uint)DAT_00035e98;
-  uVar8 = uStack_c4 ^ DAT_00035e98._4_4_;
-  local_a0 = DAT_00035ea0;
-  uStack_98 = DAT_00035ea8;
-  local_90 = CONCAT44(uStack_cc ^ DAT_00035e90._4_4_,local_d0 ^ (uint)DAT_00035e90);
-  uStack_88 = CONCAT44(uVar8,uVar7);
+  uVar1 = uStack_c4 ^ 0x80000000;
+  local_a0 = 0;
+  uStack_98 = 0x3fff000000000000;
+  uStack_88 = CONCAT44(uStack_c4,uStack_c8) ^ 0x8000000000000000;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
-  local_a0 = uVar5;
-  uStack_98 = uVar6;
-  local_90 = CONCAT44(uStack_7c ^ uVar2,local_80 ^ uVar1);
-  uStack_88 = CONCAT44(uStack_74 ^ uVar4,uStack_78 ^ uVar3);
+  local_a0 = 0;
+  uStack_98 = 0x3fff000000000000;
+  uStack_88 = CONCAT44(uStack_74,uStack_78) ^ 0x8000000000000000;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
-  uStack_88 = CONCAT44(uVar8,uVar7);
+  uStack_88 = CONCAT44(uVar1,uStack_c8);
   add_f128(x,(f128)in_q1);
   b_12.lo._4_4_ = uStack_184;
   b_12.lo._0_4_ = uStack_188;
@@ -305,15 +287,14 @@ void cosq(f128 x)
   b_13.lo = in_r1[1];
   b_13.hi._4_4_ = in_r3;
   a_12.lo._4_4_ = in_r3;
-  a_12.lo._0_4_ = &local_b0;
+  a_12.lo._0_4_ = local_b0;
   a_12.hi = *in_r1;
   __multf3(a_12,b_13);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
   local_a0 = local_c0;
   uStack_98 = uStack_b8;
-  local_90 = CONCAT44(uStack_ac ^ uVar2,local_b0 ^ uVar1);
-  uStack_88 = CONCAT44(uStack_a4 ^ uVar4,uStack_a8 ^ uVar3);
+  uStack_88 = CONCAT44(uStack_a4,uStack_a8) ^ 0x8000000000000000;
   add_f128(x,(f128)in_q1);
   add_f128(x,(f128)in_q1);
   add_f128(x,(f128)in_q1);

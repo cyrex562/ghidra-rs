@@ -37,7 +37,7 @@ f32 __floattisf(i128 a)
                        Unresolved local var: u32 result@[???]
                        Unresolved local var: u8 exp@[???] */
   if ((uVar10 == 0 && uVar12 == 0) && (uVar11 == 0 && uVar13 == 0)) {
-    return DAT_00056778;
+    return 0.0;
   }
   uVar16 = (int)uVar13 >> 0x1f;
   uVar15 = uVar10 ^ uVar16;
