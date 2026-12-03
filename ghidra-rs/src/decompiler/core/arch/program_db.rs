@@ -57,6 +57,7 @@ use crate::program::model::symbol::{Namespace, Reference, SymbolTable, GLOBAL_NA
 
 mod data_types;
 mod inject;
+pub(super) use inject::encode_processor_spec;
 
 use super::program::{DecompilerProgram, InstrPcode, InstrPcodeError};
 use super::symbol_query::{

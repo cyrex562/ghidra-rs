@@ -4,7 +4,8 @@
 use std::fmt::Write;
 
 use crate::decompiler::core::error::{CoreError, CoreResult};
-use crate::decompiler::core::ir::{OpId, VarnodeId};
+use crate::decompiler::core::ir::{op_from_iop_offset, OpId, VarnodeId};
+use crate::decompiler::core::space::SpaceType;
 use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::context::TypeOpContext;
@@ -219,7 +220,16 @@ impl TypeOp {
                     print_in(cx, op, 0, w)?;
                     write!(w, " {} ", self.get_operator_name(cx, op)?).map_err(werr)?;
                 }
-                print_in(cx, op, 1, w)
+                // `IopSpace::printRaw`: the INDIRECT's target op is printed by its `SeqNum`
+                match cx.op(op).input(1).map(|v| cx.vn(v)) {
+                    Some(iop) if cx.spaces().space(iop.space()).space_type() == SpaceType::Iop => {
+                        let target = op_from_iop_offset(iop.offset());
+                        w.write_char('i').map_err(werr)?;
+                        cx.op(target).seq_num().print(cx.spaces(), w).map_err(werr)?;
+                        w.write_str("(free)").map_err(werr)
+                    }
+                    _ => print_in(cx, op, 1, w),
+                }
             }
             CpuiCast => {
                 print_vn(cx, out, w)?;

@@ -4465,3 +4465,36 @@ This port follows the release: on by default, priority `LOW_PRIORITY`.
 * Found while wiring: `PcodeOpBank::iter_opcode` has dedicated lists only for `STORE`, `LOAD`, `RETURN`, `CALLOTHER` (as in C++), so
   the `CALL` ops are found by filtering `ops_alive`; a `CALL`'s input 0 is a `fspec` varnode, and its target is the entry address of
   its `FuncCallSpecs`.
+
+## R1: the last 13 data-test string matches (`arch/xml_program.rs`, `arch/program_db/inject.rs`, `testing/world.rs`, `typeop/print.rs`)
+
+Data-test string matches **558 -> 571 of 571**; the floor is 571 and the per-file guard no longer excepts any file. None of the
+three causes was in the heritage or split rules the I1 notes suspected: each was a piece of the *test program's setup* that the C++
+`XmlArchitecture` gets from the language and that the Rust data-test program did not hand to the architecture.
+
+### 1. No processor specification: `XmlTestProgram::processor_spec` (stackstring #1 #2 #6 #8 #9, heapstring #2)
+`Architecture::parseProcessorConfig` reads the language's `.pspec`; `XmlTestProgram` returned the trait default (no document), so the
+architecture had no laned-register records. x86-64's `.pspec` marks `XMM0..`/`YMM0..`/`ZMM0..` `vector_lane_sizes="1,2,4,8"`. With
+the record, `Funcdata::checkForLanedRegister` (`funcdata_varnode.cc`) notes every 16-byte `XMM` varnode and `ActionLaneDivide`
+(`coreaction.cc`, `LaneDivide` in `subflow.cc`/`transform.cc`) splits `XMM0 = COPY ram:16` and the store to the stack into two 8-byte
+lanes. The read-only input then becomes two 8-byte inputs that `ActionVarnodeProps` -> `Funcdata::fillinReadOnly` (size <= 8) folds
+to constants, which `RuleStringCopy` merges. The earlier guess (`RuleSplitCopy` on the 16-byte copy) was wrong: `SplitDatatype::
+testCopyConstraints` rejects a COPY from an input, so it never applied. `encode_processor_spec` in `program_db/inject.rs` became a free
+function over `(&BasicCompilerSpec, &SleighLanguage)` shared by both programs (volatile ranges, segment ops and jump-assist scripts of
+the `.pspec` now also reach the data tests; the 178-function sweep stays green).
+
+### 2. The `<global>` ranges were not in the global scope (revisit #1 #3 #5 #6 #7 #8)
+`Architecture::addToGlobalScope` adds the compiler spec's `<global>` ranges (`ram`) to the global scope. `ScriptWorld::build` made an
+empty one, so `Scope::queryProperties` (`database.cc`) found no owning scope for a global with no symbol and returned `fl = 0`
+(no `persist`): `guardReturns` made no return-form `COPY`s, `guardCalls` made no address-forced `INDIRECT`s (`holdind`), the global's
+writes were dead code and `RulePullsubIndirect` (`if (vn->isAddrForce()) return 0`) narrowed the 4-byte value to 2 bytes. Now
+`world.rs` adds `arch.global_ranges()` to the global scope, as `DecompInterface` already did.
+
+### 3. `IopSpace::printRaw` (revisit #2)
+The iop operand of an `INDIRECT` prints as `i` + the target op's `SeqNum` (`op.cc`), not the raw offset. `TypeOp::print_raw` for
+`INDIRECT` now does so (`typeop/print.rs`).
+
+### Release-copy diffs checked (the release `cpp/` differs from `orig_src`)
+`heritage.cc` (a `setAliasUpdate()` call in `guardStores`, `addr.highPtrPossible`), `constseq.cc` (`MapEntry` rename) and `subflow.cc`
+(`RuleDumptyHumpLate` collapsing `SUBPIECE(SUBPIECE)`; `LaneDivide::traceForward` for a constant-zero `COPY`) differ. **Not ported**
+(none changed a data test): the `RuleDumptyHumpLate` SUBPIECE branch, the `LaneDivide` constant branch and `setAliasUpdate`.
