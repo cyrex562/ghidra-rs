@@ -21,7 +21,7 @@ f16 __floatundihf(u64 a)
                        Unresolved local var: u16 result@[???]
                        Unresolved local var: u7 exp@[???] */
   if (a == 0) {
-    return (f16)DAT_000543c8;
+    return (f16)0.0;
   }
   uVar7 = LZCOUNT(uVar5) + 0x20;
   if (uVar6 != 0) {
@@ -77,6 +77,6 @@ f16 __floatundihf(u64 a)
     return (f16)(float)((~(uint)(uVar10 == uVar8) & ((uVar5 ^ 0x800) + 1 & 0xffff) >> 1) +
                        (0x4e - uVar7) * 0x400);
   }
-  return (f16)DAT_000543cc;
+  return (f16)4.44828e-41;
 }
 

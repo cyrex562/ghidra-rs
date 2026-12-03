@@ -30,7 +30,6 @@ void __umodei4(u8 *r_p,u8 *u_p,u8 *v_p,usize bits)
   bool bVar22;
   ulonglong uVar23;
   undefined1 auVar24 [16];
-  undefined1 auVar25 [16];
   uint auStack_4030 [2048];
   uint uStack_2030;
   uint local_202c [2050];
@@ -168,10 +167,8 @@ void __umodei4(u8 *r_p,u8 *u_p,u8 *v_p,usize bits)
   do {
     iVar2 = uVar12 + iVar16;
     auVar24 = VectorCopyLong(*(undefined8 *)((int)local_202c + iVar2 * 4),4,1);
-    auVar25._8_8_ = DAT_0002a828;
-    auVar25._0_8_ = DAT_0002a820;
-    auVar25 = VectorShiftLeft(auVar24,auVar25,8,1);
-    uVar23 = auVar25._0_8_ | auVar25._8_8_;
+    auVar24 = VectorShiftLeft(auVar24,ZEXT816(0x20) << 0x40,8,1);
+    uVar23 = auVar24._0_8_ | auVar24._8_8_;
     uVar13 = (uint)uVar23;
     __aeabi_uldivmod();
     uVar11 = (uint)((ulonglong)uVar17 * (ulonglong)extraout_r0);

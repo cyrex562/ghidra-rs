@@ -85,49 +85,44 @@ void add_f128(f128 a,f128 b)
   uVar2 = *(ulonglong *)(in_r1 + 2);
   uVar10 = (uint)uVar2;
   uVar14 = (uint)(uVar2 >> 0x20);
-  local_d8[8] = *in_r2;
-  local_d8[9] = in_r2[1];
-  local_d8[10] = in_r2[2];
+  local_78 = *in_r2;
+  uStack_74 = in_r2[1];
+  uStack_70 = in_r2[2];
   uVar6 = in_r2[3];
   uVar12 = uVar14 & 0x7fffffff;
   uVar4 = uVar6 & 0x7fffffff;
   if ((uVar12 + 0x80010000 < 0x80010001 &&
        (uVar10 != 0 || uVar10 < (uVar8 != 0 || uVar8 < (uVar5 != 0))) <= uVar12) ||
      (uVar4 + 0x80010000 < 0x80010001 &&
-      (local_d8[10] != 0 || local_d8[10] < (local_d8[9] != 0 || local_d8[9] < (local_d8[8] != 0)))
-      <= uVar4)) {
+      (uStack_70 != 0 || uStack_70 < (uStack_74 != 0 || uStack_74 < (local_78 != 0))) <= uVar4)) {
     if (0x7ffeffff < uVar12 &&
         (uint)(-uVar10 < (uint)(-uVar8 < (uint)(uVar5 == 0))) <= 0x7fff0000 - uVar12) {
-      local_d8[0x14] = *in_r1 | (uint)DAT_0004fc40;
-      local_d8[0x15] = in_r1[1] | DAT_0004fc40._4_4_;
-      local_d8[0x16] = in_r1[2] | (uint)DAT_0004fc48;
-      uStack_7c = uVar14 | DAT_0004fc48._4_4_;
+      local_d8[0x14] = *in_r1;
+      local_d8[0x15] = in_r1[1];
+      local_d8[0x16] = in_r1[2];
+      uStack_7c = uVar14 | 0x8000;
       in_r2 = local_148 + 0x30;
       goto LAB_0004ff64;
     }
     if (0x7ffeffff < uVar4 &&
-        (uint)(-local_d8[10] < (uint)(-local_d8[9] < (uint)(local_d8[8] == 0))) <=
-        0x7fff0000 - uVar4) {
-      local_78 = local_d8[8] | (uint)DAT_0004fc40;
-      uStack_74 = local_d8[9] | DAT_0004fc40._4_4_;
-      uStack_70 = local_d8[10] | (uint)DAT_0004fc48;
-      uStack_6c = uVar6 | DAT_0004fc48._4_4_;
+        (uint)(-uStack_70 < (uint)(-uStack_74 < (uint)(local_78 == 0))) <= 0x7fff0000 - uVar4) {
+      uStack_6c = uVar6 | 0x8000;
       in_r2 = &local_78;
       goto LAB_0004ff64;
     }
     if ((uVar5 == 0 && uVar10 == 0) && (uVar8 == 0 && uVar12 == 0x7fff0000)) {
-      if ((local_d8[8] == uVar5 && local_d8[10] == uVar10) &&
-          (local_d8[9] == uVar8 && (uVar6 ^ uVar14) == 0x80000000)) {
-        in_r1 = (uint *)(DAT_0004fff0 + 0x4fdd8);
+      if ((local_78 == uVar5 && uStack_70 == uVar10) &&
+          (uStack_74 == uVar8 && (uVar6 ^ uVar14) == 0x80000000)) {
+        in_r1 = (uint *)__anon_1006639909;
       }
       in_r2 = in_r1;
       goto LAB_0004ff64;
     }
-    if ((local_d8[8] == 0 && local_d8[10] == 0) && (local_d8[9] == 0 && uVar4 == 0x7fff0000))
+    if ((local_78 == 0 && uStack_70 == 0) && (uStack_74 == 0 && uVar4 == 0x7fff0000))
     goto LAB_0004ff64;
     if ((uVar5 == 0 && uVar10 == 0) && (uVar8 == 0 && (uVar2 & 0x7fffffff00000000) == 0)) {
-      if ((local_d8[8] == 0 && local_d8[10] == 0) && (local_d8[9] == 0 && uVar4 == 0)) {
-        local_68[2] = local_d8[10] & uVar10;
+      if ((local_78 == 0 && uStack_70 == 0) && (uStack_74 == 0 && uVar4 == 0)) {
+        local_68[2] = uStack_70 & uVar10;
         local_68[1] = 0;
         local_68[0] = 0;
         local_5c = uVar6 & uVar14;
@@ -136,19 +131,18 @@ void add_f128(f128 a,f128 b)
       goto LAB_0004ff64;
     }
     in_r2 = in_r1;
-    if ((local_d8[8] == 0 && local_d8[10] == 0) && (local_d8[9] == 0 && uVar4 == 0))
-    goto LAB_0004ff64;
+    if ((local_78 == 0 && uStack_70 == 0) && (uStack_74 == 0 && uVar4 == 0)) goto LAB_0004ff64;
   }
   bVar15 = uVar12 <= uVar4;
-  bVar1 = (uint)(local_d8[10] < uVar10 ||
-                uVar10 - local_d8[10] <
-                (uint)(local_d8[9] < uVar8 || uVar8 - local_d8[9] < (uint)(local_d8[8] <= uVar5)))
-          <= uVar12 - uVar4;
+  bVar1 = (uint)(uStack_70 < uVar10 ||
+                uVar10 - uStack_70 <
+                (uint)(uStack_74 < uVar8 || uVar8 - uStack_74 < (uint)(local_78 <= uVar5))) <=
+          uVar12 - uVar4;
   local_d8[0x12] = uVar10;
   uVar4 = uVar6;
   if (bVar15 && bVar1) {
-    local_d8[0x12] = local_d8[10];
-    local_d8[10] = uVar10;
+    local_d8[0x12] = uStack_70;
+    uStack_70 = uVar10;
     uVar4 = uVar14;
   }
   local_d8[0xb] = uVar4 & 0xffff;
@@ -162,10 +156,10 @@ void add_f128(f128 a,f128 b)
   local_d8[0x10] = uVar5;
   local_d8[0x11] = uVar8;
   if (bVar15 && bVar1) {
-    local_d8[0x10] = local_d8[8];
-    local_d8[0x11] = local_d8[9];
-    local_d8[8] = uVar5;
-    local_d8[9] = uVar8;
+    local_d8[0x10] = local_78;
+    local_d8[0x11] = uStack_74;
+    local_78 = uVar5;
+    uStack_74 = uVar8;
   }
   if (local_158 == 0) {
                     /* Unresolved local var: u128 integerBit@[???]
@@ -204,38 +198,41 @@ void add_f128(f128 a,f128 b)
 LAB_0004fa48:
                     /* Unresolved local var: u128 integerBit@[???]
                        Unresolved local var: u8 shift@[???] */
+    local_d8[8] = local_78;
     local_d8[7] = 0;
     local_d8[6] = 0;
     local_d8[5] = 0;
-    iVar9 = LZCOUNT(local_d8[8]) + 0x20;
+    iVar9 = LZCOUNT(local_78) + 0x20;
     local_d8[4] = 0;
-    iVar7 = LZCOUNT(local_d8[10]) + 0x20;
+    iVar7 = LZCOUNT(uStack_70) + 0x20;
+    local_d8[9] = uStack_74;
     if (local_d8[0xb] != 0) {
       iVar7 = LZCOUNT(local_d8[0xb]);
     }
-    if (local_d8[9] != 0) {
-      iVar9 = LZCOUNT(local_d8[9]);
+    if (uStack_74 != 0) {
+      iVar9 = LZCOUNT(uStack_74);
     }
-    if (local_d8[10] == 0 && local_d8[0xb] == 0) {
+    if (uStack_70 == 0 && local_d8[0xb] == 0) {
       iVar7 = iVar9 + 0x40;
     }
     uVar12 = iVar7 - 0xf;
+    local_d8[10] = uStack_70;
     uVar8 = uVar12 & 0x1f;
     iVar7 = -(uVar12 >> 3 & 0xc);
-    local_d8[8] = *(uint *)((int)local_148 + iVar7 + 0x90);
+    local_78 = *(uint *)((int)local_148 + iVar7 + 0x90);
     uVar5 = uVar8 ^ 0x1f;
     uVar11 = *(uint *)((int)local_148 + iVar7 + 0x94);
     uVar10 = *(uint *)((int)local_148 + iVar7 + 0x98);
-    local_d8[9] = uVar11 << uVar8 | (local_d8[8] >> 1) >> uVar5;
+    uStack_74 = uVar11 << uVar8 | (local_78 >> 1) >> uVar5;
     local_d8[0xb] = *(int *)((int)local_148 + iVar7 + 0x9c) << uVar8 | (uVar10 >> 1) >> uVar5;
-    local_d8[10] = uVar10 << uVar8 | (uVar11 >> 1) >> uVar5;
-    local_d8[8] = local_d8[8] << uVar8;
+    uStack_70 = uVar10 << uVar8 | (uVar11 >> 1) >> uVar5;
+    local_78 = local_78 << uVar8;
     uVar12 = 1 - (uVar12 & 0xff);
   }
-  local_d8[1] = local_d8[9] << 3 | local_d8[8] >> 0x1d;
-  local_d8[2] = local_d8[10] << 3 | local_d8[9] >> 0x1d;
-  local_d8[3] = local_d8[0xb] << 3 | local_d8[10] >> 0x1d | 0x80000;
-  local_d8[0] = local_d8[8] << 3;
+  local_d8[1] = uStack_74 << 3 | local_78 >> 0x1d;
+  local_d8[2] = uStack_70 << 3 | uStack_74 >> 0x1d;
+  local_d8[3] = local_d8[0xb] << 3 | uStack_70 >> 0x1d | 0x80000;
+  local_d8[0] = local_78 << 3;
   if (local_158 != uVar12) {
     uVar12 = local_158 - uVar12;
     if (uVar12 < 0x80) {
@@ -288,7 +285,7 @@ LAB_0004fa48:
                            (uint)(local_d8[1] < uVar10 || bVar15) <= uVar5 - local_d8[2]));
     if ((uVar12 == local_d8[0] && uVar5 == local_d8[2]) &&
         (uVar10 == local_d8[1] && uVar8 == local_d8[3])) {
-      in_r2 = (uint *)(DAT_0004fff4 + 0x4fda0);
+      in_r2 = (uint *)__anon_1006639106;
       goto LAB_0004ff64;
     }
     if (0x7ffff < local_118[3]) goto joined_r0x0004ff40;

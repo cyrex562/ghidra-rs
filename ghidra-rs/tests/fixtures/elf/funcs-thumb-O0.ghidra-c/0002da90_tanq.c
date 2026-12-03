@@ -63,18 +63,18 @@ void tanq(compiler_rt_f128__struct_0_Abi__struct_1 x)
               in_stack_00000000 + 0x4abbbd2f <
               (uint)(0x8469898c < uStack_94 || uStack_94 + 0x7b967674 < (uint)(0xc51701b7 < uVar4)))
         <= uVar3 + 0xc0016de1) {
-      puVar5 = (uint *)(DAT_0002dd24 + 0x2db68);
+      puVar5 = (uint *)&__anon_1006648210;
     }
     else {
-      puVar5 = (uint *)(DAT_0002dd28 + 0x2db90);
+      puVar5 = (uint *)&__anon_1006648211;
       if ((uVar4 == 0xc51701b8 && in_stack_00000000 == 0xb54442d1) &&
           (uStack_94 == 0x8469898c && uVar3 == 0x3ffe921f)) {
-        puVar5 = (uint *)(DAT_0002dd2c + 0x2db98);
+        puVar5 = (uint *)&__anon_1006648208;
       }
     }
   }
   else {
-    puVar5 = (uint *)(DAT_0002dd20 + 0x2db28);
+    puVar5 = (uint *)&__anon_1006648206;
   }
   if ((~*puVar5 & 0x80000000) == 0 && (~puVar5[1] & 1) == 0) {
     if (uVar2 < 0x3fc7) {
@@ -90,8 +90,8 @@ void tanq(compiler_rt_f128__struct_0_Abi__struct_1 x)
       }
       else {
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
-        local_48 = DAT_0002dd10;
-        uStack_40 = DAT_0002dd18;
+        local_48 = 0;
+        uStack_40 = 0x4077000000000000;
         add_f128(in_q0,in_q1);
         local_88 = local_38;
         uStack_80 = uStack_30;

@@ -18,7 +18,7 @@ f32 __aeabi_i2f(i32 a)
                        Unresolved local var: u32 abs_val@[???]
                        Unresolved local var: u6 exp@[???] */
   if (a == 0) {
-    return DAT_000568cc;
+    return 0.0;
   }
   uVar7 = a;
   if (a < 0) {

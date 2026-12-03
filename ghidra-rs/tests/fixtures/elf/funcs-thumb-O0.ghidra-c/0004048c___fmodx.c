@@ -117,7 +117,7 @@ void __fmodx(compiler_rt_f80__struct_2_Abi a,compiler_rt_f80__struct_2_Abi b)
         0x7fff - uVar11 <
         (uint)(local_88[9] < 0x80000000 || 0x80000000 - local_88[9] < (uint)(local_88[8] == 0))) {
       if ((local_88[8] == 0 && uVar11 == 0x7fff) && local_88[9] == 0x80000000) {
-        uVar12 = (uint)*(ushort *)(DAT_00040a34 + 0x4072c);
+        uVar12 = 0x7fff;
         local_34 = 0xc0000000;
         local_38 = 0;
         goto LAB_0004062c;
@@ -230,18 +230,17 @@ LAB_0004057c:
                        Unresolved local var: i32 scale@[???]
                        Unresolved local var: u80 aAbs@[???] */
             uVar11 = (uint)b.mantissa & 0x7fff;
-            if (0x7ffe < uVar11 &&
-                (uint)(local_88[9] < 0x80000000 ||
-                      0x80000000 - local_88[9] < (uint)(local_88[8] == 0)) <= 0x7fff - uVar11) {
-              uVar12 = (uint)b.mantissa & 0xffff;
-              local_34 = local_88[9] | 0x40000000;
-              local_38 = local_88[8];
-              goto LAB_0004062c;
+            if (!(0x7ffe < uVar11 &&
+                 (uint)(local_88[9] < 0x80000000 ||
+                       0x80000000 - local_88[9] < (uint)(local_88[8] == 0)) <= 0x7fff - uVar11)) {
+              if (!((local_88[8] != 0 || uVar11 != 0x7fff) || local_88[9] != 0x80000000))
+              goto LAB_00040a00;
+              goto LAB_00040a1c;
             }
-            if ((local_88[8] != 0 || uVar11 != 0x7fff) || local_88[9] != 0x80000000)
-            goto LAB_00040a1c;
-            iVar4 = DAT_00040a38 + 0x409dc;
-            goto LAB_00040a00;
+            uVar12 = (uint)b.mantissa & 0xffff;
+            local_34 = local_88[9] | 0x40000000;
+            local_38 = local_88[8];
+            goto LAB_0004062c;
           }
           uVar11 = uVar7 << 1 | uVar3 >> 0x1f;
           uVar10 = uVar3 << 1 | uVar6 >> 0x1f;
@@ -286,9 +285,8 @@ LAB_0004057c:
             (uint)(local_88[9] < 0x80000000 || 0x80000000 - local_88[9] < (uint)(local_88[8] == 0)))
         {
           if ((local_88[8] == 0 && uVar11 == 0x7fff) && local_88[9] == 0x80000000) {
-            iVar4 = DAT_00040a3c + 0x40a04;
 LAB_00040a00:
-            uVar12 = (uint)*(ushort *)(iVar4 + 8);
+            uVar12 = 0x7fff;
             local_34 = 0xc0000000;
             local_38 = 0;
             goto LAB_0004062c;

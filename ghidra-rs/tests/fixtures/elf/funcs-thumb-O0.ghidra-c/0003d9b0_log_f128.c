@@ -33,7 +33,7 @@ void log_f128(f128 x)
   bool bVar3;
   uint *in_r0;
   uint uVar4;
-  uint *puVar5;
+  undefined1 *puVar5;
   int iVar6;
   uint *in_r1;
   undefined4 extraout_r1;
@@ -159,10 +159,9 @@ void log_f128(f128 x)
   uint uStack_14c;
   uint uStack_148;
   uint uStack_144;
-  uint local_140;
-  uint uStack_13c;
-  uint uStack_138;
-  uint uStack_134;
+  undefined1 local_140 [8];
+  undefined4 uStack_138;
+  undefined4 uStack_134;
   undefined4 local_130;
   undefined4 uStack_12c;
   undefined4 local_128;
@@ -181,20 +180,18 @@ void log_f128(f128 x)
   u64 local_e0;
   undefined4 local_d8;
   undefined4 local_d4;
-  uint local_d0;
-  uint uStack_cc;
-  uint uStack_c8;
-  uint uStack_c4;
-  uint local_c0;
-  uint uStack_bc;
-  uint uStack_b8;
-  uint uStack_b4;
+  undefined1 local_d0 [8];
+  undefined4 uStack_c8;
+  undefined4 uStack_c4;
+  undefined1 local_c0 [8];
+  undefined4 uStack_b8;
+  undefined4 uStack_b4;
   undefined8 local_b0;
   undefined8 uStack_a8;
   undefined8 local_a0;
   undefined8 local_98;
   undefined8 local_90;
-  undefined8 local_88;
+  ulonglong local_88;
   uint local_80;
   uint uStack_7c;
   uint local_78;
@@ -220,17 +217,17 @@ void log_f128(f128 x)
       if (uVar18 < 0x7fff0000 ||
           0x7fff0000 - uVar18 < (uint)(-uVar13 < (uint)(-uVar17 < (uint)(uVar12 == 0)))) {
         if ((int)uVar4 < 0x7fff0000) {
-          piVar8 = (int *)(DAT_0003eb70 + 0x3dd44);
+          piVar8 = (int *)&__anon_1006648210;
         }
         else {
-          piVar8 = (int *)(DAT_0003eda4 + 0x3df20);
+          piVar8 = (int *)&__anon_1006648211;
           if ((uVar12 == 0 && uVar13 == 0) && (uVar17 == 0 && uVar4 == 0x7fff0000)) {
-            piVar8 = (int *)(DAT_0003eda0 + 0x3df1c);
+            piVar8 = (int *)&__anon_1006648208;
           }
         }
       }
       else {
-        piVar8 = (int *)(DAT_0003ea04 + 0x3da20);
+        piVar8 = (int *)&__anon_1006648206;
       }
       if (((piVar8[1] & 1U) != 0) && (*piVar8 == 0)) {
         uVar12 = *in_r1;
@@ -242,12 +239,12 @@ void log_f128(f128 x)
       goto LAB_0003da34;
     }
 LAB_0003dd20:
-    puVar5 = (uint *)(DAT_0003eb6c + 0x3dd2c);
+    puVar5 = __anon_1006641386;
 LAB_0003dd28:
-    uVar12 = *puVar5;
-    uVar4 = puVar5[1];
-    uVar13 = puVar5[2];
-    uVar17 = puVar5[3];
+    uVar12 = *(uint *)puVar5;
+    uVar4 = *(uint *)((int)puVar5 + 4);
+    uVar13 = *(uint *)((int)puVar5 + 8);
+    uVar17 = *(uint *)((int)puVar5 + 0xc);
 LAB_0003df40:
     *in_r0 = uVar12;
     in_r0[1] = uVar4;
@@ -275,7 +272,7 @@ LAB_0003da34:
                        Unresolved local var: u128 bAbs@[???] */
       if ((int)uVar4 < 0 && ((uVar12 != 0 || uVar13 != 0) || (uVar17 != 0 || uVar18 != 0)))
       goto LAB_0003dd20;
-      puVar5 = (uint *)(DAT_0003eb68 + 0x3dd20);
+      puVar5 = __anon_1006641398;
       goto LAB_0003dd28;
     }
   }
@@ -394,13 +391,12 @@ LAB_0003da34:
       uVar18 = local_26c[uVar7 + 0x1b] >> uVar18 | (local_26c[uVar7 + 0x1c] << 1) << (uVar18 ^ 0x1f)
       ;
     }
-    ldexp__func_48(x,(i32)&local_140);
+    ldexp__func_48(x,(i32)local_140);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
     local_98 = CONCAT44(uVar4,uVar13) | 0x3fff000000000000;
     local_a0 = CONCAT44(uVar17,uVar12);
-    local_90 = CONCAT44(uStack_13c ^ DAT_0003def0._4_4_,local_140 ^ (uint)DAT_0003def0);
-    local_88 = CONCAT44(uStack_134 ^ DAT_0003def8._4_4_,uStack_138 ^ (uint)DAT_0003def8);
+    local_88 = CONCAT44(uStack_134,uStack_138) ^ 0x8000000000000000;
     add_f128(x,(f128)in_q1);
     add_f128(x,(f128)in_q1);
     uVar14 = local_74;
@@ -541,7 +537,8 @@ LAB_0003eb28:
                        Unresolved local var: u64 aAbs@[???]
                        Unresolved local var: u64 sign@[???]
                        Unresolved local var: u128 absResult@[???] */
-    dVar20 = DAT_0003e7d8 + (double)CONCAT44(uVar13 | local_114 & 0x80000000,uVar4) * DAT_0003e7d0;
+    dVar20 = (double)CONCAT44(uVar13 | local_114 & 0x80000000,uVar4) * 8.87792571878277e-05 +
+             0.00043402777776353004;
     iVar16 = SUB84(dVar20,0);
     uVar12 = (uint)((ulonglong)dVar20 >> 0x20) & 0x7fffffff;
     if ((uVar12 - 0x100000 < 0x7fe00000) || (0x7fefffff < uVar12)) {
@@ -583,8 +580,8 @@ LAB_0003eb28:
     __multf3(a_13,b_14);
     local_90 = local_110;
     local_88 = uStack_108;
-    local_a0 = DAT_0003ef20;
-    local_98 = DAT_0003ef28;
+    local_a0 = 0x28947afbb870a773;
+    local_98 = 0x3ff6249249249249;
     add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
     b_15.lo._4_4_ = local_114;
@@ -595,8 +592,8 @@ LAB_0003eb28:
     a_14.lo._0_4_ = &local_100;
     __multf3(a_14,b_15);
     local_90 = local_100;
-    local_a0 = DAT_0003ef30;
-    local_98 = DAT_0003ef38;
+    local_a0 = 0x99999961a50beb22;
+    local_98 = 0x3ff8999999999999;
     add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
     b_16.lo._4_4_ = local_114;
@@ -608,8 +605,8 @@ LAB_0003eb28:
     __multf3(a_15,b_16);
     local_90 = local_f0;
     local_88 = uStack_e8;
-    local_a0 = DAT_0003ef40;
-    local_98 = DAT_0003ef48;
+    local_a0 = 0x555555555555d428;
+    local_98 = 0x3ffb555555555555;
     add_f128(x,(f128)in_q1);
     uVar4 = uStack_7c;
     uVar12 = local_80;
@@ -628,7 +625,7 @@ LAB_0003eb28:
     b_18.hi._0_4_ = uVar12;
     b_18.hi._4_4_ = uVar4;
     a_17.lo._4_4_ = local_d4;
-    a_17.lo._0_4_ = &local_d0;
+    a_17.lo._0_4_ = local_d0;
     a_17.hi = local_e0;
     __multf3(a_17,b_18);
                     /* Unresolved local var: u128 implicit_bit@[???]
@@ -670,12 +667,12 @@ LAB_0003eb28:
     b_19.hi._0_4_ = 0x67300000;
     b_19.hi._4_4_ = 0xf35793c7;
     a_18.lo._4_4_ = 0x2fefa39e;
-    a_18.lo._0_4_ = &local_c0;
+    a_18.lo._0_4_ = local_c0;
     a_18.hi = 0;
     __multf3(a_18,b_19);
-    iVar10 = DAT_0003f7c0 + 0x3ee10 + uVar18 * 0x20;
-    local_90 = *(undefined8 *)(iVar10 + -0xfb0);
-    local_88 = *(undefined8 *)(iVar10 + -0xfa8);
+    iVar10 = uVar18 * 0x20;
+    local_90 = *(u64 *)(__anon_1006642956 + iVar10 + 0x50);
+    local_88 = *(ulonglong *)(__anon_1006642956 + iVar10 + 0x58);
     add_f128(x,(f128)in_q1);
     b_20.lo._4_4_ = uVar4;
     b_20.lo._0_4_ = uVar12;
@@ -685,8 +682,8 @@ LAB_0003eb28:
     a_19.lo._0_4_ = &local_b0;
     a_19.hi = 0;
     __multf3(a_19,b_20);
-    local_90 = *(undefined8 *)(iVar10 + -4000);
-    local_88 = *(undefined8 *)(iVar10 + -0xf98);
+    local_90 = *(u64 *)(__anon_1006642956 + iVar10 + 0x60);
+    local_88 = *(ulonglong *)(__anon_1006642956 + iVar10 + 0x68);
     local_a0 = local_b0;
     local_98 = uStack_a8;
     add_f128(x,(f128)in_q1);
@@ -713,15 +710,15 @@ LAB_0003eb28:
                        Unresolved local var: f128 u_hi@[???]
                        Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
-  local_90 = DAT_0003ded0;
-  local_88 = DAT_0003ded8;
+  local_90 = 0;
+  local_88 = 0xbfff000000000000;
   add_f128(x,(f128)in_q1);
   uVar17 = local_74;
   uVar13 = local_78;
   uVar4 = uStack_7c;
   uVar12 = local_80;
-  local_a0 = DAT_0003dee0;
-  local_98 = DAT_0003dee8;
+  local_a0 = 0;
+  local_98 = 0x4000000000000000;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   a.lo._0_4_ = &local_1b0;
@@ -878,7 +875,8 @@ LAB_0003e38c:
                        Unresolved local var: u64 sign@[???]
                        Unresolved local var: u128 absResult@[???] */
   dVar20 = (double)CONCAT44(uVar9 | local_174 & 0x80000000,uVar7);
-  dVar20 = DAT_0003e778 + (DAT_0003e770 + dVar20 * DAT_0003e768) * dVar20;
+  dVar20 = (dVar20 * 2.0165671588771828e-07 + 8.975685507554772e-07) * dVar20 + 4.06901044977428e-06
+  ;
   iVar10 = SUB84(dVar20,0);
   uVar18 = (uint)((ulonglong)dVar20 >> 0x20) & 0x7fffffff;
   if ((uVar18 - 0x100000 < 0x7fe00000) || (0x7fefffff < uVar18)) {
@@ -918,8 +916,8 @@ LAB_0003e38c:
   __multf3(a_05,b_06);
   local_90 = local_160;
   local_88 = uStack_158;
-  local_a0 = DAT_0003e780;
-  local_98 = DAT_0003e788;
+  local_a0 = 0x6ace1c146c6f5509;
+  local_98 = 0x3fef3b13b13b0d27;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_07.lo._4_4_ = local_174;
@@ -929,8 +927,8 @@ LAB_0003e38c:
   a_06.lo._4_4_ = uStack_7c;
   a_06.lo._0_4_ = &local_150;
   __multf3(a_06,b_07);
-  local_a0 = DAT_0003e790;
-  local_98 = DAT_0003e798;
+  local_a0 = 0x11eb1de500fc22ff;
+  local_98 = 0x3ff1745d1745d175;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_08.lo._4_4_ = local_174;
@@ -938,10 +936,10 @@ LAB_0003e38c:
   b_08.hi._0_4_ = local_80;
   b_08.hi._4_4_ = uStack_7c;
   a_07.lo._4_4_ = uStack_7c;
-  a_07.lo._0_4_ = &local_140;
+  a_07.lo._0_4_ = local_140;
   __multf3(a_07,b_08);
-  local_a0 = DAT_0003e7a0;
-  local_98 = DAT_0003e7a8;
+  local_a0 = 0xc710a5d434d9ab1a;
+  local_98 = 0x3ff3c71c71c71c71;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_09.lo._4_4_ = local_174;
@@ -951,8 +949,8 @@ LAB_0003e38c:
   a_08.lo._4_4_ = uStack_7c;
   a_08.lo._0_4_ = &local_130;
   __multf3(a_08,b_09);
-  local_a0 = DAT_0003e7b0;
-  local_98 = DAT_0003e7b8;
+  local_a0 = 0x2492495c4a1e29d3;
+  local_98 = 0x3ff6249249249249;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_10.lo._4_4_ = local_174;
@@ -962,8 +960,8 @@ LAB_0003e38c:
   a_09.lo._4_4_ = uStack_7c;
   a_09.lo._0_4_ = &local_120;
   __multf3(a_09,b_10);
-  local_a0 = DAT_0003e7c0;
-  local_98 = DAT_0003e7c8;
+  local_a0 = 0x99999999989792a1;
+  local_98 = 0x3ff8999999999999;
   add_f128(x,(f128)in_q1);
   uVar7 = uStack_7c;
   uVar18 = local_80;
@@ -1313,33 +1311,27 @@ LAB_0003f438:
   b_22.hi._0_4_ = iVar10;
   b_22.hi._4_4_ = uVar7;
   a_21.lo._4_4_ = a_20.lo._4_4_;
-  a_21.lo._0_4_ = &local_d0;
+  a_21.lo._0_4_ = local_d0;
   a_21.hi._4_4_ = uVar17;
   a_21.hi._0_4_ = iVar16;
   __multf3(a_21,b_22);
-  uVar14 = DAT_0003f7b8._4_4_;
-  uVar11 = (uint)DAT_0003f7b8;
-  uVar7 = DAT_0003f7b0._4_4_;
-  uVar18 = (uint)DAT_0003f7b0;
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
   local_a0 = local_e0;
-  local_90 = CONCAT44(uStack_cc ^ DAT_0003f7b0._4_4_,local_d0 ^ (uint)DAT_0003f7b0);
-  local_88 = CONCAT44(uStack_c4 ^ DAT_0003f7b8._4_4_,uStack_c8 ^ (uint)DAT_0003f7b8);
+  local_88 = CONCAT44(uStack_c4,uStack_c8) ^ 0x8000000000000000;
   add_f128(x,(f128)in_q1);
   b_23.lo._4_4_ = uVar13;
   b_23.lo._0_4_ = uVar9;
   b_23.hi._0_4_ = uVar12;
   b_23.hi._4_4_ = uVar4;
   a_22.lo._4_4_ = extraout_r1_00;
-  a_22.lo._0_4_ = &local_c0;
+  a_22.lo._0_4_ = local_c0;
   a_22.hi._4_4_ = uVar17;
   a_22.hi._0_4_ = iVar16;
   __multf3(a_22,b_23);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
-  local_90 = CONCAT44(uStack_bc ^ uVar7,local_c0 ^ uVar18);
-  local_88 = CONCAT44(uStack_b4 ^ uVar14,uStack_b8 ^ uVar11);
+  local_88 = CONCAT44(uStack_b4,uStack_b8) ^ 0x8000000000000000;
   add_f128(x,(f128)in_q1);
   a_23.hi._4_4_ = uStack_7c;
   a_23.hi._0_4_ = local_80;

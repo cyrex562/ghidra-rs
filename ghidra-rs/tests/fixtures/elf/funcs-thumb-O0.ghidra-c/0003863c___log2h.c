@@ -45,18 +45,18 @@ f16 __log2h(f16 a)
     else {
       if (-1 < (int)fVar2) {
         iVar4 = -0x98;
-        fVar2 = fVar2 * DAT_000387a0;
+        fVar2 = fVar2 * 33554432.0;
         goto LAB_000386c8;
       }
       fVar3 = fVar2 - fVar2;
-      fVar2 = DAT_0003879c;
+      fVar2 = 0.0;
     }
     fVar2 = fVar3 / fVar2;
   }
   else {
     if (0xfe < (uint)fVar2 >> 0x17) goto LAB_0003877c;
     if (fVar2 == 1.0) {
-      fVar2 = DAT_0003879c;
+      fVar2 = 0.0;
       goto LAB_0003877c;
     }
     iVar4 = -0x7f;
@@ -68,11 +68,11 @@ LAB_000386c8:
     fVar8 = fVar9 * fVar9;
     fVar3 = (float)((uint)(fVar5 - fVar7) & 0xfffff000);
     fVar5 = ((fVar5 - fVar3) - fVar7) +
-            fVar6 * (fVar7 + fVar8 * (DAT_000387a8 + fVar8 * DAT_000387a4) +
-                             fVar9 * (DAT_000387b0 + fVar8 * DAT_000387ac));
+            fVar6 * (fVar7 + fVar8 * (fVar8 * 0.24279079 + 0.40000972) +
+                             fVar9 * (fVar8 * 0.28498787 + 0.6666666));
     fVar2 = (float)VectorSignedToFloat(iVar4 + ((int)fVar2 + 0x4afb0dU >> 0x17),
                                        (byte)(in_fpscr >> 0x16) & 3);
-    fVar2 = (fVar5 + fVar3) * DAT_000387b4 + fVar5 * DAT_000387b8 + fVar3 * DAT_000387b8 + fVar2;
+    fVar2 = (fVar5 + fVar3) * -0.00017605285 + fVar5 * 1.4428711 + fVar3 * 1.4428711 + fVar2;
   }
 LAB_0003877c:
   uVar1 = __aeabi_f2h((u32)fVar2);

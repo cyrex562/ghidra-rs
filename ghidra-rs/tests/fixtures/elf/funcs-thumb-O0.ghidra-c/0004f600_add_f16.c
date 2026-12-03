@@ -106,7 +106,7 @@ f16 add_f16(f16 a,f16 b)
   uVar1 = (uint)fVar3 & 0x8000;
   if ((short)((ushort)b ^ (ushort)a) < 0) {
     if ((uVar11 << 3 & 0xffff | 0x2000) == (uVar6 & 0xffff)) {
-      return (f16)DAT_0004f82c;
+      return (f16)0.0;
     }
     uVar8 = uVar8 - uVar6;
     if ((uVar8 & 0xffff) >> 0xd != 0) goto LAB_0004f704;

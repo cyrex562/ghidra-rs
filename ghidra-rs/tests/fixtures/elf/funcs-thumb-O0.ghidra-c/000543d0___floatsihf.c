@@ -17,7 +17,7 @@ f16 __floatsihf(i32 a)
                        Unresolved local var: u16 result@[???]
                        Unresolved local var: u6 exp@[???] */
   if (a == 0) {
-    return (f16)DAT_00054478;
+    return (f16)0.0;
   }
   uVar5 = a;
   if (a < 0) {

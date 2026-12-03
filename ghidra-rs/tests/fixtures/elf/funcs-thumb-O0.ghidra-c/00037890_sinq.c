@@ -69,18 +69,18 @@ void sinq(compiler_rt_f128__struct_0_Abi__struct_1 x)
                 in_stack_00000000 + 0x4abbbd2f <
                 (uint)(0x8469898c < uVar6 || uVar6 + 0x7b967674 < (uint)(0xc51701b7 < uVar4))) <=
           uVar3 + 0xc0016de1) {
-        puVar5 = (uint *)(DAT_00037bb4 + 0x37978);
+        puVar5 = (uint *)&__anon_1006648210;
       }
       else {
-        puVar5 = (uint *)(DAT_00037bbc + 0x379a4);
+        puVar5 = (uint *)&__anon_1006648211;
         if ((uVar4 == 0xc51701b8 && in_stack_00000000 == 0xb54442d1) &&
             (uVar6 == 0x8469898c && uVar3 == 0x3ffe921f)) {
-          puVar5 = (uint *)(DAT_00037bb8 + 0x3799c);
+          puVar5 = (uint *)&__anon_1006648208;
         }
       }
     }
     else {
-      puVar5 = (uint *)(DAT_00037bb0 + 0x37938);
+      puVar5 = (uint *)&__anon_1006648206;
     }
     if ((~*puVar5 & 0x80000000) != 0 || (~puVar5[1] & 1) != 0) {
       uVar2 = rem_pio2l__func_42((f128)in_q0,(f128 (*) [2])&local_b8);
@@ -121,8 +121,8 @@ void sinq(compiler_rt_f128__struct_0_Abi__struct_1 x)
         __multf3(a,b);
       }
       else {
-        local_48 = DAT_00037ba0;
-        uStack_40 = DAT_00037ba8;
+        local_48 = 0;
+        uStack_40 = 0x4077000000000000;
         add_f128((f128)in_q0,in_q1);
         local_a8 = local_38;
         uStack_a0 = local_30;

@@ -32,9 +32,10 @@ f64 cos_f64(f64 x)
       dVar3 = 1.0 - dVar2 * 0.5;
       return (f64)(dVar3 + ((1.0 - dVar3) - dVar2 * 0.5) +
                            (dVar2 * (dVar4 * dVar4 *
-                                     (DAT_00046df0 + dVar2 * (DAT_00046dd8 + dVar2 * DAT_00046dd0))
-                                    + dVar2 * (DAT_00046df8 +
-                                              dVar2 * (DAT_00046de8 + dVar2 * DAT_00046de0))) -
+                                     (dVar2 * (dVar2 * -1.1359647557788195e-11 +
+                                              2.087572321298175e-09) + -2.7557314351390663e-07) +
+                                    dVar2 * (dVar2 * (dVar2 * 2.480158728947673e-05 +
+                                                     -0.001388888888887411) + 0.0416666666666666)) -
                            local_18 * local_10));
     case 1:
                     /* Unresolved local var: f64 z@[???]
@@ -44,9 +45,11 @@ f64 cos_f64(f64 x)
       return (f64)-(local_18 -
                    ((dVar2 * (local_10 * 0.5 -
                              local_18 * dVar2 *
-                             (DAT_00046dc0 + dVar2 * (DAT_00046da8 + dVar2 * DAT_00046da0) +
-                             dVar2 * dVar4 * (DAT_00046db8 + dVar2 * DAT_00046db0))) - local_10) +
-                   local_18 * dVar2 * DAT_00046dc8));
+                             (dVar2 * (dVar2 * 2.7557313707070068e-06 + -0.0001984126982985795) +
+                              0.00833333333332249 +
+                             dVar2 * dVar4 *
+                             (dVar2 * 1.58969099521155e-10 + -2.5050760253406863e-08))) - local_10)
+                   + local_18 * dVar2 * 0.16666666666666632));
     case 2:
                     /* Unresolved local var: f64 z@[???]
                        Unresolved local var: f64 zs@[???]
@@ -56,10 +59,11 @@ f64 cos_f64(f64 x)
       dVar3 = 1.0 - dVar2 * 0.5;
       return (f64)-(dVar3 + ((1.0 - dVar3) - dVar2 * 0.5) +
                             (dVar2 * (dVar4 * dVar4 *
-                                      (DAT_00046df0 + dVar2 * (DAT_00046dd8 + dVar2 * DAT_00046dd0))
-                                     + dVar2 * (DAT_00046df8 +
-                                               dVar2 * (DAT_00046de8 + dVar2 * DAT_00046de0))) -
-                            local_18 * local_10));
+                                      (dVar2 * (dVar2 * -1.1359647557788195e-11 +
+                                               2.087572321298175e-09) + -2.7557314351390663e-07) +
+                                     dVar2 * (dVar2 * (dVar2 * 2.480158728947673e-05 +
+                                                      -0.001388888888887411) + 0.0416666666666666))
+                            - local_18 * local_10));
     case 3:
                     /* Unresolved local var: f64 z@[???]
                        Unresolved local var: f64 w@[???]
@@ -68,9 +72,10 @@ f64 cos_f64(f64 x)
       return (f64)(local_18 -
                   ((dVar2 * (local_10 * 0.5 -
                             local_18 * dVar2 *
-                            (DAT_00046dc0 + dVar2 * (DAT_00046da8 + dVar2 * DAT_00046da0) +
-                            dVar2 * dVar4 * (DAT_00046db8 + dVar2 * DAT_00046db0))) - local_10) +
-                  local_18 * dVar2 * DAT_00046dc8));
+                            (dVar2 * (dVar2 * 2.7557313707070068e-06 + -0.0001984126982985795) +
+                             0.00833333333332249 +
+                            dVar2 * dVar4 * (dVar2 * 1.58969099521155e-10 + -2.5050760253406863e-08)
+                            )) - local_10) + local_18 * dVar2 * 0.16666666666666632));
     }
   }
   if (uVar1 < 0x3e46a09e) {
@@ -84,10 +89,11 @@ f64 cos_f64(f64 x)
   dVar2 = (double)x * (double)x;
   dVar4 = 1.0 - dVar2 * 0.5;
   return (f64)(dVar4 + ((1.0 - dVar4) - dVar2 * 0.5) +
-                       (double)x * DAT_00046e00 +
+                       (double)x * -0.0 +
                        dVar2 * (dVar2 * dVar2 * dVar2 * dVar2 *
-                                (DAT_00046df0 + dVar2 * (DAT_00046dd8 + dVar2 * DAT_00046dd0)) +
-                               dVar2 * (DAT_00046df8 + dVar2 * (DAT_00046de8 + dVar2 * DAT_00046de0)
-                                       )));
+                                (dVar2 * (dVar2 * -1.1359647557788195e-11 + 2.087572321298175e-09) +
+                                -2.7557314351390663e-07) +
+                               dVar2 * (dVar2 * (dVar2 * 2.480158728947673e-05 +
+                                                -0.001388888888887411) + 0.0416666666666666)));
 }
 

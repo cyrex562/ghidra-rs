@@ -10,7 +10,6 @@ f32 cos_f32(f32 x)
   double dVar4;
   double dVar5;
   double dVar6;
-  double dVar7;
   double local_10;
   
                     /* Unresolved local var: f64 c1pio2@[???]
@@ -37,11 +36,12 @@ f32 cos_f32(f32 x)
       local_10 = *pdVar3 + (double)(float)x;
 switchD_00046fdc_caseD_2:
       local_10 = local_10 * local_10;
-      return (f32)-(float)(local_10 * DAT_00047040 + 1.0 + local_10 * local_10 * DAT_00047058 +
-                          local_10 * local_10 * local_10 * (DAT_00047050 + local_10 * DAT_00047048))
-      ;
+      return (f32)-(float)(local_10 * -0.499999997251031 + 1.0 +
+                           local_10 * local_10 * 0.04166662332373906 +
+                          local_10 * local_10 * local_10 *
+                          (local_10 * 2.439044879627741e-05 + -0.001388676377460993));
     }
-    local_10 = DAT_00047078;
+    local_10 = 1.5707963267948966;
     if (-1 < (int)x) goto LAB_00046f58;
 LAB_00046f84:
     local_10 = (double)(float)x + local_10;
@@ -55,10 +55,12 @@ LAB_00046f84:
       local_10 = *pdVar3 + (double)(float)x;
 switchD_00046fdc_caseD_0:
       local_10 = local_10 * local_10;
-      return (f32)(float)(local_10 * DAT_00047040 + 1.0 + local_10 * local_10 * DAT_00047058 +
-                         local_10 * local_10 * local_10 * (DAT_00047050 + local_10 * DAT_00047048));
+      return (f32)(float)(local_10 * -0.499999997251031 + 1.0 +
+                          local_10 * local_10 * 0.04166662332373906 +
+                         local_10 * local_10 * local_10 *
+                         (local_10 * 2.439044879627741e-05 + -0.001388676377460993));
     }
-    local_10 = DAT_00047060;
+    local_10 = -4.71238898038469;
     if (-1 < (int)x) goto LAB_00046f84;
 LAB_00046f58:
     local_10 = local_10 - (double)(float)x;
@@ -76,11 +78,10 @@ LAB_00046f58:
                        Unresolved local var: f64 s@[???]
                        Unresolved local var: f64 r@[???]
                        Unresolved local var: f64 w@[???] */
-      dVar7 = local_10 * local_10;
-      dVar5 = -(local_10 * dVar7);
-      dVar6 = DAT_00047038 + dVar7 * DAT_00047030;
-      local_10 = dVar5 * (DAT_00047028 + dVar7 * DAT_00047020) - local_10;
-      dVar7 = dVar7 * dVar7;
+      dVar4 = local_10 * local_10;
+      dVar5 = -(local_10 * dVar4);
+      local_10 = dVar5 * (dVar4 * 0.008333329385889463 + -0.16666666641626524) - local_10;
+      dVar6 = dVar4 * dVar4;
       goto LAB_00046fb0;
     case 2:
       goto switchD_00046fdc_caseD_2;
@@ -88,10 +89,10 @@ LAB_00046f58:
   }
   dVar4 = local_10 * local_10;
   dVar5 = local_10 * dVar4;
-  dVar7 = dVar4 * dVar4;
-  dVar6 = DAT_00047038 + dVar4 * DAT_00047030;
-  local_10 = local_10 + dVar5 * (DAT_00047028 + dVar4 * DAT_00047020);
+  dVar6 = dVar4 * dVar4;
+  local_10 = local_10 + dVar5 * (dVar4 * 0.008333329385889463 + -0.16666666641626524);
 LAB_00046fb0:
-  return (f32)(float)(local_10 + dVar5 * dVar7 * dVar6);
+  return (f32)(float)(local_10 +
+                     dVar5 * dVar6 * (dVar4 * 2.718311493989822e-06 + -0.00019839334836096632));
 }
 

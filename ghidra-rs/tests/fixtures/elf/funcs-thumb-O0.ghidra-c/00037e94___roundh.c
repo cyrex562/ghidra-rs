@@ -19,10 +19,10 @@ f16 __roundh(f16 x)
   if ((uint)ABS(fVar2) >> 0x17 < 0x96) {
     fVar3 = ABS(fVar2);
     if ((uint)ABS(fVar2) >> 0x17 < 0x7e) {
-      fVar3 = fVar2 * DAT_00037f4c;
+      fVar3 = fVar2 * 0.0;
     }
     else {
-      fVar4 = (fVar3 + DAT_00037f44 + DAT_00037f48) - fVar3;
+      fVar4 = (fVar3 + 8388608.0 + -8388608.0) - fVar3;
       if (fVar4 <= 0.5) {
         fVar3 = fVar3 + fVar4;
         if (fVar4 <= -0.5) {

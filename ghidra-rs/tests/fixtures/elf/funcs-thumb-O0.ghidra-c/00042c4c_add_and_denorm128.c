@@ -1,6 +1,4 @@
 
-/* WARNING: Type propagation algorithm not settling */
-
 void add_and_denorm128(f128 a,f128 b,i32 scale)
 
 {

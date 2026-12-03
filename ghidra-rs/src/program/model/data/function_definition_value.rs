@@ -30,6 +30,21 @@ pub enum NamedTypeKind {
     FunctionDefinition,
 }
 
+/// What the program's data type store holds for a named type that a signature itself only names:
+/// the body the decompiler needs to be given the type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NamedTypeDefinition {
+    /// A typedef (or a DWARF base type under the name the DWARF gives it): its target and length.
+    Typedef {
+        /// The type the name stands for.
+        target: SignatureDataType,
+        /// The type's length in bytes.
+        length: i32,
+    },
+    /// A function definition, the pointee of a function pointer.
+    FunctionDefinition(FunctionDefinitionValue),
+}
+
 /// A data type as it appears in a function signature.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SignatureDataType {

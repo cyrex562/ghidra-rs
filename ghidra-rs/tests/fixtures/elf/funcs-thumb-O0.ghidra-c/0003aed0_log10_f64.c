@@ -54,7 +54,7 @@ f64 log10_f64(f64 x_)
       return (f64)(((double)x_ - (double)x_) / 0.0);
     }
     iVar3 = -0x435;
-    iVar2 = (int)((ulonglong)((double)x_ * DAT_0003b068) >> 0x20);
+    iVar2 = (int)((ulonglong)((double)x_ * 18014398509481984.0) >> 0x20);
   }
   else {
     if (0x7fefffffffffffff < (ulonglong)x_) {
@@ -73,15 +73,16 @@ f64 log10_f64(f64 x_)
   dVar8 = dVar4 * dVar4 * 0.5;
   dVar1 = (double)((ulonglong)(dVar4 - dVar8) & 0xffffffff00000000);
   dVar4 = ((dVar4 - dVar1) - dVar8) +
-          dVar5 * (dVar8 + dVar6 * (DAT_0003b098 +
-                                   dVar7 * (DAT_0003b080 +
-                                           dVar7 * (DAT_0003b078 + dVar7 * DAT_0003b070))) +
-                           dVar7 * (DAT_0003b0a0 + dVar7 * (DAT_0003b090 + dVar7 * DAT_0003b088)));
+          dVar5 * (dVar8 + dVar6 * (dVar7 * (dVar7 * (dVar7 * 0.14798198605116586 +
+                                                     0.1818357216161805) + 0.2857142874366239) +
+                                   0.6666666666666735) +
+                           dVar7 * (dVar7 * (dVar7 * 0.15313837699209373 + 0.22222198432149784) +
+                                   0.3999999999940942));
   dVar6 = (double)VectorSignedToFloat(iVar3 + (iVar2 + 0x95f62U >> 0x14),
                                       (byte)(in_fpscr >> 0x16) & 3);
-  dVar5 = dVar6 * DAT_0003b0b0 + dVar1 * DAT_0003b0b8;
-  return (f64)(dVar5 + dVar1 * DAT_0003b0b8 + (dVar6 * DAT_0003b0b0 - dVar5) +
-                       (dVar4 + dVar1) * DAT_0003b0a8 + dVar6 * DAT_0003b0c0 + dVar4 * DAT_0003b0b8)
-  ;
+  dVar5 = dVar6 * 0.30102999566361177 + dVar1 * 0.4342944818781689;
+  return (f64)(dVar5 + dVar1 * 0.4342944818781689 + (dVar6 * 0.30102999566361177 - dVar5) +
+                       (dVar4 + dVar1) * 2.5082946711645275e-11 + dVar6 * 3.694239077158931e-13 +
+                       dVar4 * 0.4342944818781689);
 }
 

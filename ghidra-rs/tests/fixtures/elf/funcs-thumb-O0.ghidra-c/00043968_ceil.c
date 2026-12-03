@@ -17,12 +17,12 @@ f64 ceil(f64 x)
   uVar1 = (uint)((ulonglong)x >> 0x20);
   uVar2 = (uVar1 & 0x7fffffff) >> 0x14;
   if (((double)x != 0.0) && (uVar2 < 0x433)) {
-    dVar5 = (double)x + DAT_00043a10 + DAT_00043a08;
+    dVar5 = (double)x + -4503599627370496.0 + 4503599627370496.0;
     if (uVar1 < 0x80000000) {
-      dVar5 = (double)x + DAT_00043a08 + DAT_00043a10;
+      dVar5 = (double)x + 4503599627370496.0 + -4503599627370496.0;
     }
     if (uVar2 < 0x3ff) {
-      fVar3 = DAT_00043a18;
+      fVar3 = -0.0;
       if (-1 < (longlong)x) {
         fVar3 = 1.0;
       }

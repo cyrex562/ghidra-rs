@@ -67,7 +67,7 @@ for name in "${names[@]}"; do
   # everything else is an ELF fixture, as before.
   case "$name" in
     *.exe) FIX="$FIXROOT/pe"; script_opts="options" ;;
-    *) FIX="$FIXROOT/elf"; script_opts="" ;;
+    *) FIX="$FIXROOT/elf"; script_opts="options" ;;
   esac
   proj="$work/proj-$name"
   mkdir -p "$proj"

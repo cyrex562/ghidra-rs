@@ -25,7 +25,7 @@ f32 __aeabi_ul2f(u64 a)
                        Unresolved local var: u32 result@[???]
                        Unresolved local var: u7 exp@[???] */
   if (a == 0) {
-    return DAT_00053f00;
+    return 0.0;
   }
   uVar12 = LZCOUNT(uVar9) + 0x20;
   if (uVar10 != 0) {

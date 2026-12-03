@@ -32,7 +32,6 @@ void __modei4(u8 *r_p,u8 *u_p,u8 *v_p,usize bits)
   bool bVar24;
   ulonglong uVar25;
   undefined1 auVar26 [16];
-  undefined1 auVar27 [16];
   uint auStack_4030 [2048];
   uint uStack_2030;
   uint local_202c [2050];
@@ -187,10 +186,8 @@ LAB_0002ba0c:
       do {
         iVar2 = uVar16 + iVar14;
         auVar26 = VectorCopyLong(*(undefined8 *)((int)local_202c + iVar2 * 4),4,1);
-        auVar27._8_8_ = DAT_0002bd38;
-        auVar27._0_8_ = DAT_0002bd30;
-        auVar27 = VectorShiftLeft(auVar26,auVar27,8,1);
-        uVar25 = auVar27._0_8_ | auVar27._8_8_;
+        auVar26 = VectorShiftLeft(auVar26,ZEXT816(0x20) << 0x40,8,1);
+        uVar25 = auVar26._0_8_ | auVar26._8_8_;
         uVar13 = (uint)uVar25;
         __aeabi_uldivmod();
         uVar23 = (uint)((ulonglong)uVar10 * (ulonglong)extraout_r0);

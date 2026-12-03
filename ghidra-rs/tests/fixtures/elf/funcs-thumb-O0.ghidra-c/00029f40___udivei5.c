@@ -25,7 +25,6 @@ void __udivei5(u8 *q_p,u8 *u_p,u8 *v_p,usize bits)
   bool bVar17;
   ulonglong uVar18;
   undefined1 auVar19 [16];
-  undefined1 auVar20 [16];
   uint in_stack_00000000;
   uint auStack_4030 [2048];
   uint uStack_2030;
@@ -158,10 +157,8 @@ void __udivei5(u8 *q_p,u8 *u_p,u8 *v_p,usize bits)
   do {
     iVar2 = uVar10 + iVar3;
     auVar19 = VectorCopyLong(*(undefined8 *)((int)local_202c + iVar2 * 4),4,1);
-    auVar20._8_8_ = DAT_0002a358;
-    auVar20._0_8_ = DAT_0002a350;
-    auVar20 = VectorShiftLeft(auVar19,auVar20,8,1);
-    uVar18 = auVar20._0_8_ | auVar20._8_8_;
+    auVar19 = VectorShiftLeft(auVar19,ZEXT816(0x20) << 0x40,8,1);
+    uVar18 = auVar19._0_8_ | auVar19._8_8_;
     uVar4 = (uint)uVar18;
     __aeabi_uldivmod();
     uVar14 = (uint)((ulonglong)uVar9 * (ulonglong)extraout_r0);

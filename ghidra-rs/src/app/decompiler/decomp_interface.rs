@@ -54,7 +54,7 @@ use crate::program::database::function::{CommittedStorage, StorageVarnode, Store
 use crate::program::database::ProgramDB;
 use crate::program::model::address::{Address, AddressSpace};
 use crate::program::model::data::function_definition_value::{
-    FunctionDefinitionValue, NamedTypeKind, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::pcode::jump_table::LoadTable;
 use crate::program::model::pcode::JumpTable;
@@ -302,10 +302,10 @@ impl<'p> DecompInterface<'p> {
         arch.set_split_datatype_config(self.options.split_config());
         // `TypeFactoryGhidra`: the core types are the ones the program's Java side names, from its
         // data organization, not the standalone `int4` / `xunknown8` list
-        let org = wrapper.data_organization().map_err(low)?;
+        let org = ProgramTypes { org: wrapper.data_organization().map_err(low)?, named: program.named_type_definitions() };
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).map_err(low)?);
         types.setup_sizes();
-        types.setup_program_core_types(&org).map_err(low)?;
+        types.setup_program_core_types(&org.org).map_err(low)?;
 
         // The global scope is the program's: ScopeGhidra over the whole of the global ranges
         let mut db = Database::new(false);
@@ -493,7 +493,7 @@ pub(crate) fn apply_facts(
     proto: &mut FuncProto,
     facts: &FunctionFacts,
     env: &mut FuncEnvMut<'_, '_>,
-    org: &ProgramDataOrganization,
+    org: &ProgramTypes,
 ) -> CoreResult<()> {
     proto.set_no_return(facts.no_return);
     proto.set_inline(facts.inline);
@@ -597,7 +597,7 @@ fn install_local_variables(
     fd: &Funcdata,
     facts: &FunctionFacts,
     env: &mut FuncEnvMut<'_, '_>,
-    org: &ProgramDataOrganization,
+    org: &ProgramTypes,
 ) -> CoreResult<()> {
     let (Some(scope), Some(stack)) = (fd.scope_local(), env.arch.stack_space()) else { return Ok(()) };
     if facts.locals.is_empty() {
@@ -606,7 +606,7 @@ fn install_local_variables(
     let mask = env.arch.spaces().space(stack).wrap_offset(u64::MAX);
     for local in &facts.locals {
         let defined = match &local.data_type {
-            Some(name) => resolve_type(&frame_signature_type(name), env, org)?,
+            Some(name) => resolve_type(&frame_signature_type(name, &org.named), env, org)?,
             None => None,
         };
         let ct = match defined {
@@ -636,6 +636,22 @@ fn install_local_variables(
     Ok(())
 }
 
+/// What the program tells the decompiler about its data types: the data organization, and the
+/// bodies of the named types its signatures only name (the program's data type store).
+#[derive(Clone)]
+pub(crate) struct ProgramTypes {
+    org: ProgramDataOrganization,
+    named: Arc<std::collections::HashMap<String, NamedTypeDefinition>>,
+}
+
+impl std::ops::Deref for ProgramTypes {
+    type Target = ProgramDataOrganization;
+
+    fn deref(&self) -> &ProgramDataOrganization {
+        &self.org
+    }
+}
+
 /// The type-locked parameter symbols are *isolated*: `HighSymbol.isIsolated` is its type lock and
 /// `HighSymbol.encodeHeader` sends `merge="false"` for it (`Symbol::decodeHeader` sets `isolate`),
 /// so `Merge::mergeTestAdjacent` never speculatively merges a variable with the parameter.
@@ -652,10 +668,28 @@ fn isolate_locked_parameters(fd: &Funcdata, env: &mut FuncEnvMut<'_, '_>) {
 
 /// The signature value of a stack variable's data-type name: a built-in, or a pointer to one
 /// (`char *`, `char * *`); anything else is a named type the decompiler cannot be given.
-fn frame_signature_type(name: &str) -> SignatureDataType {
+fn frame_signature_type(
+    name: &str,
+    named: &std::collections::HashMap<String, NamedTypeDefinition>,
+) -> SignatureDataType {
     match name.strip_suffix(" *") {
-        Some(target) => SignatureDataType::Pointer { target: Some(Box::new(frame_signature_type(target))), length: 0 },
-        None => SignatureDataType::BuiltIn(name.to_string()),
+        Some(target) => {
+            SignatureDataType::Pointer { target: Some(Box::new(frame_signature_type(target, named))), length: 0 }
+        }
+        None => match named.get(name) {
+            // a name the program's data type store defines is that named type
+            Some(NamedTypeDefinition::Typedef { .. }) => SignatureDataType::Named {
+                kind: NamedTypeKind::Typedef,
+                category: String::new(),
+                name: name.to_string(),
+            },
+            Some(NamedTypeDefinition::FunctionDefinition(def)) => SignatureDataType::Named {
+                kind: NamedTypeKind::FunctionDefinition,
+                category: def.category.clone(),
+                name: name.to_string(),
+            },
+            None => SignatureDataType::BuiltIn(name.to_string()),
+        },
     }
 }
 
@@ -671,19 +705,40 @@ fn frame_signature_type(name: &str) -> SignatureDataType {
 fn resolve_type(
     sig: &SignatureDataType,
     env: &mut FuncEnvMut<'_, '_>,
-    org: &ProgramDataOrganization,
+    org: &ProgramTypes,
 ) -> CoreResult<Option<TypeId>> {
     Ok(match sig {
         SignatureDataType::Default => Some(env.types.get_program_builtin(&org.default_type())?),
-        SignatureDataType::Bad | SignatureDataType::Named { .. } => None,
+        SignatureDataType::Bad => None,
+        SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => match org.named.get(name) {
+            // the program's data type store knows the typedef's target (`encodeTypedef`)
+            Some(NamedTypeDefinition::Typedef { target, .. }) => match resolve_type(target, env, org)? {
+                Some(base) if env.types.get(base).name() == name => Some(base),
+                Some(base) => Some(env.types.get_typedef(base, name, 0, 0).unwrap_or(base)),
+                None => None,
+            },
+            _ => None,
+        },
+        SignatureDataType::Named { .. } => None,
         SignatureDataType::BuiltIn(name) => builtin_type(name, env, org)?,
         SignatureDataType::Pointer { target, length } => {
             let pointee = match target {
                 // `ptrto == null`: a pointer to `DefaultDataType`
                 None => env.types.get_program_builtin(&org.default_type())?,
                 Some(t) => match &**t {
-                    SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, .. } => {
-                        env.types.get_type_code()?
+                    // a pointer to a function definition points at the named code type
+                    // (`encodeFunctionDefinition`)
+                    SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, name, .. } => {
+                        match org.named.get(name) {
+                            Some(NamedTypeDefinition::FunctionDefinition(_)) => env.types.get_type_code_named(name)?,
+                            _ => env.types.get_type_code()?,
+                        }
+                    }
+                    SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => {
+                        match resolve_type(t, env, org)? {
+                            Some(p) => p,
+                            None => env.types.get_type_struct(name)?,
+                        }
                     }
                     SignatureDataType::Named { name, .. } => env.types.get_type_struct(name)?,
                     t => match resolve_type(t, env, org)? {
@@ -706,7 +761,7 @@ fn resolve_type(
 
 /// A built-in type of Ghidra's data-type manager by name: the core type of that name, else the
 /// type `encodeType` makes of it (`long` on a program where `int` took its size, ...).
-fn builtin_type(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramDataOrganization) -> CoreResult<Option<TypeId>> {
+fn builtin_type(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
     if name == "void" {
         return Ok(Some(env.types.get_type_void()?));
     }
@@ -757,7 +812,7 @@ fn install_call_overrides(
     entry: &Address,
     fd: &mut Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
-    org: &ProgramDataOrganization,
+    org: &ProgramTypes,
 ) -> CoreResult<()> {
     let id = {
         let store = program.get_function_store();
@@ -788,7 +843,7 @@ fn override_proto(
     signature: &FunctionDefinitionValue,
     first_var_arg: i32,
     env: &mut FuncEnvMut<'_, '_>,
-    org: &ProgramDataOrganization,
+    org: &ProgramTypes,
 ) -> CoreResult<Option<FuncProto>> {
     let name = signature.calling_convention.as_str();
     let model = if name.is_empty() || name == "default" {
@@ -868,7 +923,7 @@ fn override_proto(
 fn resolve_override_type(
     sig: &SignatureDataType,
     env: &mut FuncEnvMut<'_, '_>,
-    org: &ProgramDataOrganization,
+    org: &ProgramTypes,
 ) -> CoreResult<Option<TypeId>> {
     let sizes = FormatTypeSizes { pointer_size: org.pointer_size, int_size: org.int_size, long_size: org.long_size };
     let base_of = |t: &SignatureDataType| match t {
@@ -896,7 +951,7 @@ struct ProgramFunctions {
     program: Arc<ProgramDB>,
     code_space: SpaceId,
     model_space: Arc<AddressSpace>,
-    org: ProgramDataOrganization,
+    org: ProgramTypes,
 }
 
 impl ProgramFunctions {
@@ -904,7 +959,7 @@ impl ProgramFunctions {
         program: &ProgramDB,
         wrapper: &ProgramDbDecompilerProgram<'_>,
         arch: &Architecture<'_>,
-        org: ProgramDataOrganization,
+        org: ProgramTypes,
     ) -> Result<Self, String> {
         let code_space = arch.default_code_space();
         let model_space = wrapper
@@ -1159,9 +1214,30 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_variable_type_name_the_program_defines_is_that_named_type() {
+        let mut named = std::collections::HashMap::new();
+        named.insert(
+            "c_longdouble".to_string(),
+            NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("double".to_string()), length: 8 },
+        );
+        assert!(matches!(
+            frame_signature_type("c_longdouble", &named),
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } if name == "c_longdouble"
+        ));
+        match frame_signature_type("c_longdouble *", &named) {
+            SignatureDataType::Pointer { target: Some(t), .. } => {
+                assert!(matches!(*t, SignatureDataType::Named { kind: NamedTypeKind::Typedef, .. }));
+            }
+            other => panic!("not a pointer: {other:?}"),
+        }
+        // a name the program does not define is a built-in
+        assert!(matches!(frame_signature_type("int", &named), SignatureDataType::BuiltIn(_)));
+    }
+
+    #[test]
     fn a_frame_variable_type_name_is_a_built_in_or_a_pointer_to_one() {
-        assert!(matches!(frame_signature_type("int"), SignatureDataType::BuiltIn(n) if n == "int"));
-        match frame_signature_type("char * *") {
+        assert!(matches!(frame_signature_type("int", &Default::default()), SignatureDataType::BuiltIn(n) if n == "int"));
+        match frame_signature_type("char * *", &Default::default()) {
             SignatureDataType::Pointer { target: Some(inner), .. } => match *inner {
                 SignatureDataType::Pointer { target: Some(base), .. } => {
                     assert!(matches!(*base, SignatureDataType::BuiltIn(n) if n == "char"));

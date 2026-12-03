@@ -20,10 +20,8 @@ void sinq(f128 x,i32 iy)
   compiler_rt_f128__struct_0_Abi__struct_1 b_14;
   compiler_rt_f128__struct_0_Abi__struct_1 b_15;
   compiler_rt_f128__struct_0_Abi__struct_1 b_16;
-  uint uVar1;
-  uint uVar2;
-  uint uVar3;
-  uint uVar4;
+  undefined4 uVar1;
+  undefined4 uVar2;
   u64 *in_r1;
   undefined4 extraout_r1;
   undefined4 in_r2;
@@ -84,23 +82,21 @@ void sinq(f128 x,i32 iy)
   undefined1 local_d0 [16];
   undefined8 local_c0;
   undefined8 uStack_b8;
-  uint local_b0;
-  uint uStack_ac;
-  uint uStack_a8;
-  uint uStack_a4;
+  undefined1 local_b0 [8];
+  undefined4 uStack_a8;
+  undefined4 uStack_a4;
   undefined1 local_a0 [16];
-  uint local_90;
-  uint uStack_8c;
-  uint uStack_88;
-  uint uStack_84;
+  undefined1 local_90 [8];
+  undefined4 uStack_88;
+  undefined4 uStack_84;
   u64 local_80;
   u64 uStack_78;
   undefined8 local_70;
-  undefined8 local_68;
-  uint local_60;
-  uint uStack_5c;
-  uint local_58;
-  uint local_54;
+  ulonglong local_68;
+  undefined4 local_60;
+  undefined4 uStack_5c;
+  undefined4 local_58;
+  undefined4 local_54;
   
                     /* Unresolved local var: f64 S9@[???]
                        Unresolved local var: f64 S10@[???]
@@ -154,8 +150,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_01,b_01);
   local_70 = local_180;
   local_68 = uStack_178;
-  local_80 = DAT_00036f00;
-  uStack_78 = DAT_00036f08;
+  local_80 = 0xd000000000000000;
+  uStack_78 = 0xbfb476190e2627fc;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_02.lo._4_4_ = local_194;
@@ -167,8 +163,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_02,b_02);
   local_70 = local_170;
   local_68 = uStack_168;
-  local_80 = DAT_00036f10;
-  uStack_78 = DAT_00036f18;
+  local_80 = 0xe000000000000000;
+  uStack_78 = 0x3fbd71b8ee2094ba;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_03.lo._4_4_ = local_194;
@@ -180,8 +176,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_03,b_03);
   local_70 = local_160;
   local_68 = uStack_158;
-  local_80 = DAT_00036f20;
-  uStack_78 = DAT_00036f28;
+  local_80 = 0x3000000000000000;
+  uStack_78 = 0xbfc62f49b46796fe;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_04.lo._4_4_ = local_194;
@@ -193,8 +189,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_04,b_04);
   local_70 = local_150;
   local_68 = uStack_148;
-  local_80 = DAT_00036f30;
-  uStack_78 = DAT_00036f38;
+  local_80 = 0x9d8ab423f5c47870;
+  uStack_78 = 0x3fce952c77030a96;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_05.lo._4_4_ = local_194;
@@ -206,8 +202,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_05,b_05);
   local_70 = local_140;
   local_68 = uStack_138;
-  local_80 = DAT_00036f40;
-  uStack_78 = DAT_00036f48;
+  local_80 = 0xdc97972aded68d8d;
+  uStack_78 = 0xbfd6ae7f3e733b81;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_06.lo._4_4_ = local_194;
@@ -219,8 +215,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_06,b_06);
   local_70 = local_130;
   local_68 = uStack_128;
-  local_80 = DAT_00036f50;
-  uStack_78 = DAT_00036f58;
+  local_80 = 0x97c5c00cfa3d6509;
+  uStack_78 = 0x3fde6124613a86d0;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_07.lo._4_4_ = local_194;
@@ -232,8 +228,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_07,b_07);
   local_70 = local_120;
   local_68 = uStack_118;
-  local_80 = DAT_00036f60;
-  uStack_78 = DAT_00036f68;
+  local_80 = 0x38fe73426974ae93;
+  uStack_78 = 0xbfe5ae64567f544e;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_08.lo._4_4_ = local_194;
@@ -245,8 +241,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_08,b_08);
   local_70 = local_110;
   local_68 = uStack_108;
-  local_80 = DAT_000371f0;
-  uStack_78 = DAT_000371f8;
+  local_80 = 0x38faac1c557167fe;
+  uStack_78 = 0x3fec71de3a556c73;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_09.lo._4_4_ = local_194;
@@ -258,8 +254,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_09,b_09);
   local_70 = local_100;
   local_68 = uStack_f8;
-  local_80 = DAT_00037200;
-  uStack_78 = DAT_00037208;
+  local_80 = 0xa01a01a019f8f785;
+  uStack_78 = 0xbff2a01a01a01a01;
   add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
   b_10.lo._4_4_ = local_194;
@@ -271,8 +267,8 @@ void sinq(f128 x,i32 iy)
   __multf3(a_10,b_10);
   local_70 = local_f0;
   local_68 = uStack_e8;
-  local_80 = DAT_00037210;
-  uStack_78 = DAT_00037218;
+  local_80 = 0x111111111111107f;
+  uStack_78 = 0x3ff8111111111111;
   add_f128(x,(f128)in_q1);
   uVar2 = uStack_5c;
   uVar1 = local_60;
@@ -289,8 +285,8 @@ void sinq(f128 x,i32 iy)
     __multf3(a_15,b_15);
     local_70 = local_e0;
     local_68 = uStack_d8;
-    local_80 = DAT_00037230;
-    uStack_78 = DAT_00037238;
+    local_80 = 0x5555555555555555;
+    uStack_78 = 0xbffc555555555555;
     add_f128(x,(f128)in_q1);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
     a_16.hi._4_4_ = local_18c;
@@ -323,18 +319,13 @@ void sinq(f128 x,i32 iy)
     b_12.hi._0_4_ = uVar1;
     b_12.hi._4_4_ = uVar2;
     a_12.lo._4_4_ = a_11.lo._4_4_;
-    a_12.lo._0_4_ = &local_b0;
+    a_12.lo._0_4_ = local_b0;
     __multf3(a_12,b_12);
-    uVar4 = DAT_00037228._4_4_;
-    uVar3 = (uint)DAT_00037228;
-    uVar2 = DAT_00037220._4_4_;
-    uVar1 = (uint)DAT_00037220;
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
     local_80 = local_c0;
     uStack_78 = uStack_b8;
-    local_70 = CONCAT44(uStack_ac ^ DAT_00037220._4_4_,local_b0 ^ (uint)DAT_00037220);
-    local_68 = CONCAT44(uStack_a4 ^ DAT_00037228._4_4_,uStack_a8 ^ (uint)DAT_00037228);
+    local_68 = CONCAT44(uStack_a4,uStack_a8) ^ 0x8000000000000000;
     add_f128(x,(f128)in_q1);
     a_13.hi._4_4_ = local_19c;
     a_13.hi._0_4_ = local_1a0;
@@ -354,25 +345,23 @@ void sinq(f128 x,i32 iy)
     b_14.hi._0_4_ = 0x55555555;
     b_14.hi._4_4_ = 0x55555555;
     a_14.lo._4_4_ = 0x55555555;
-    a_14.lo._0_4_ = &local_90;
+    a_14.lo._0_4_ = local_90;
     __multf3(a_14,b_14);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
-    local_70 = CONCAT44(uStack_8c ^ uVar2,local_90 ^ uVar1);
-    local_68 = CONCAT44(uStack_84 ^ uVar4,uStack_88 ^ uVar3);
+    local_68 = CONCAT44(uStack_84,uStack_88) ^ 0x8000000000000000;
     add_f128(x,(f128)in_q1);
                     /* Unresolved local var: u16 bits@[???]
                        Unresolved local var: u128 sign_bit_mask@[???] */
     local_80 = *in_r1;
     uStack_78 = in_r1[1];
-    local_70 = CONCAT44(uStack_5c ^ uVar2,local_60 ^ uVar1);
-    local_68 = CONCAT44(local_54 ^ uVar4,local_58 ^ uVar3);
+    local_68 = CONCAT44(local_54,local_58) ^ 0x8000000000000000;
     add_f128(x,(f128)in_q1);
   }
-  *(uint *)iy = local_60;
-  *(uint *)(iy + 4) = uStack_5c;
-  *(uint *)(iy + 8) = local_58;
-  *(uint *)(iy + 0xc) = local_54;
+  *(undefined4 *)iy = local_60;
+  *(undefined4 *)(iy + 4) = uStack_5c;
+  *(undefined4 *)(iy + 8) = local_58;
+  *(undefined4 *)(iy + 0xc) = local_54;
   return;
 }
 

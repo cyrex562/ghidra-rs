@@ -8,7 +8,6 @@ f32 exp2f(f32 x)
   f32 fVar2;
   double dVar3;
   double dVar4;
-  double dVar5;
   
                     /* Unresolved local var: u32 tblsiz@[???]
                        Unresolved local var: f32 redux@[???]
@@ -35,19 +34,19 @@ f32 exp2f(f32 x)
       return x;
     }
     if (0x42ffffff < (int)x) {
-      return (f32)((float)x * DAT_000458d0);
+      return (f32)((float)x * 1.7014118e+38);
     }
     if ((0x7fffffff < (uint)x) &&
        (((0xc315ffff < (uint)x || (((uint)x & 0xffff) != 0)) && (0xc315ffff < (uint)x)))) {
-      return DAT_000458c4;
+      return 0.0;
     }
   }
-  dVar4 = (double)((float)x - ((float)x + DAT_000458c8 + DAT_000458cc));
-  uVar1 = (int)((float)x + DAT_000458c8) + 8;
-  dVar5 = *(double *)(DAT_000458d4 + 0x45840 + (uVar1 & 0xf) * 8);
-  dVar3 = dVar5 * dVar4;
-  return (f32)(float)((dVar5 + (DAT_000458a8 + dVar4 * DAT_000458a0) * dVar3 +
-                      (DAT_000458b8 + dVar4 * DAT_000458b0) * dVar4 * dVar4 * dVar3) *
-                     (double)((ulonglong)(((uVar1 >> 4) + 0x3ff) * 0x100000) << 0x20));
+  dVar4 = (double)((float)x - ((float)x + 786432.0 + -786432.0));
+  uVar1 = (int)((float)x + 786432.0) + 8;
+  dVar3 = *(double *)(__anon_1006646287 + (uVar1 & 0xf) * 8) * dVar4;
+  return (f32)(float)((*(double *)(__anon_1006646287 + (uVar1 & 0xf) * 8) +
+                       (dVar4 * 0.24022650718688965 + 0.6931471824645996) * dVar3 +
+                      (dVar4 * 0.009618354961276054 + 0.055505409836769104) * dVar4 * dVar4 * dVar3)
+                     * (double)((ulonglong)(((uVar1 >> 4) + 0x3ff) * 0x100000) << 0x20));
 }
 

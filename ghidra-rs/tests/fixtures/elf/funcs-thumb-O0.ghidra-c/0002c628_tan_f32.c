@@ -46,10 +46,12 @@ LAB_0002c70c:
         }
         dVar4 = *pdVar3 + (double)(float)x;
         dVar5 = dVar4 * dVar4;
-        return (f32)(float)(-1.0 / (dVar4 + dVar4 * dVar5 * (DAT_0002c880 + dVar5 * DAT_0002c878) +
+        return (f32)(float)(-1.0 / (dVar4 + dVar4 * dVar5 *
+                                            (dVar5 * 0.13339200271297674 + 0.3333313950307914) +
                                    dVar4 * dVar5 * dVar5 * dVar5 *
-                                   (DAT_0002c870 + dVar5 * DAT_0002c868 +
-                                   dVar5 * dVar5 * (DAT_0002c860 + dVar5 * DAT_0002c858))));
+                                   (dVar5 * 0.024528318116654728 + 0.05338123784456704 +
+                                   dVar5 * dVar5 *
+                                   (dVar5 * 0.009465647849436732 + 0.002974357433599673))));
       }
       pdVar3 = (double *)&DAT_0002c8a8;
     }
@@ -67,10 +69,10 @@ LAB_0002c70c:
                        Unresolved local var: f64 s@[???]
                        Unresolved local var: f64 r0@[???] */
         dVar4 = local_10 * local_10;
-        dVar5 = local_10 + local_10 * dVar4 * (DAT_0002c880 + dVar4 * DAT_0002c878) +
+        dVar5 = local_10 + local_10 * dVar4 * (dVar4 * 0.13339200271297674 + 0.3333313950307914) +
                 local_10 * dVar4 * dVar4 * dVar4 *
-                (DAT_0002c870 + dVar4 * DAT_0002c868 +
-                dVar4 * dVar4 * (DAT_0002c860 + dVar4 * DAT_0002c858));
+                (dVar4 * 0.024528318116654728 + 0.05338123784456704 +
+                dVar4 * dVar4 * (dVar4 * 0.009465647849436732 + 0.002974357433599673));
         dVar4 = -1.0 / dVar5;
         if ((uVar1 & 1) == 0) {
           dVar4 = dVar5;
@@ -91,9 +93,9 @@ LAB_0002c70c:
     dVar7 = dVar5 * dVar5;
     dVar6 = dVar4 * dVar5;
   }
-  return (f32)(float)(dVar4 + dVar6 * (DAT_0002c880 + dVar5 * DAT_0002c878) +
+  return (f32)(float)(dVar4 + dVar6 * (dVar5 * 0.13339200271297674 + 0.3333313950307914) +
                      dVar6 * dVar7 *
-                     (DAT_0002c870 + dVar5 * DAT_0002c868 +
-                     dVar7 * (DAT_0002c860 + dVar5 * DAT_0002c858)));
+                     (dVar5 * 0.024528318116654728 + 0.05338123784456704 +
+                     dVar7 * (dVar5 * 0.009465647849436732 + 0.002974357433599673)));
 }
 

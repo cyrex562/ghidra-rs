@@ -113,7 +113,7 @@ f64 ldexp__func_38(f64 x,i32 n)
       else {
         if ((int)(0x7fe - uVar9) < n) {
           uVar15 = VectorShiftLeft(0x8000000080000000,0x20,0x40,0);
-          fVar14 = (f64)VectorBitwiseInsertIfFalse(x,DAT_0002da80,uVar15);
+          fVar14 = (f64)VectorBitwiseInsertIfFalse(x,0x7ff0000000000000,uVar15);
           return fVar14;
         }
         iVar8 = uVar9 + n;

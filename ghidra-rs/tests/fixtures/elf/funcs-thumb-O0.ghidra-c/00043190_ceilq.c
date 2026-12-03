@@ -41,28 +41,24 @@ void ceilq(compiler_rt_f128__struct_0_Abi__struct_1 x)
       0x7fff0000 - uVar5 <
       (uint)((uint)-in_stack_00000000 < (uint)((uint)-iVar3 < (uint)(iVar7 == 0)))) {
     if ((iVar7 == 0 && in_stack_00000000 == 0) && (iVar3 == 0 && uVar5 == 0)) {
-      piVar2 = (int *)(DAT_000435d4 + 0x43244);
-      uVar5 = *(uint *)(DAT_000435d4 + 0x43248);
+      piVar2 = (int *)&__anon_1006648208;
     }
     else {
-      piVar2 = (int *)(DAT_000435dc + 0x43228);
+      piVar2 = (int *)&__anon_1006648211;
       if ((int)in_stack_00000004 < 0) {
-        piVar2 = (int *)(DAT_000435d8 + 0x43224);
+        piVar2 = (int *)&__anon_1006648210;
       }
-      uVar5 = piVar2[1];
+      if ((piVar2[1] & 1U) == 0) goto LAB_00043268;
+    }
+    if (*piVar2 == 0) {
+      *piVar1 = iVar7;
+      piVar1[1] = iVar3;
+      piVar1[2] = in_stack_00000000;
+      piVar1[3] = in_stack_00000004;
+      return;
     }
   }
-  else {
-    piVar2 = (int *)(DAT_000435d0 + 0x431f4);
-    uVar5 = *(uint *)(DAT_000435d0 + 0x431f8);
-  }
-  if (((uVar5 & 1) != 0) && (*piVar2 == 0)) {
-    *piVar1 = iVar7;
-    piVar1[1] = iVar3;
-    piVar1[2] = in_stack_00000000;
-    piVar1[3] = in_stack_00000004;
-    return;
-  }
+LAB_00043268:
   iVar7 = -0x80000000;
   if ((int)in_stack_00000004 < 0) {
                     /* Unresolved local var: u16 bits@[???]
@@ -105,17 +101,17 @@ void ceilq(compiler_rt_f128__struct_0_Abi__struct_1 x)
       (uint)((uint)-(int)local_30 < (uint)((uint)-iStack_34 < (uint)(local_38 == 0)))) {
     if ((local_38 == 0 && (int)local_30 == 0) &&
         (iStack_34 == 0 && (local_30 & 0x7fffffff00000000) == 0)) {
-      puVar4 = (uint *)(DAT_000435e4 + 0x434d0);
+      puVar4 = (uint *)&__anon_1006648208;
     }
     else {
-      puVar4 = (uint *)(DAT_000435ec + 0x434c0);
+      puVar4 = (uint *)&__anon_1006648211;
       if ((longlong)local_30 < 0) {
-        puVar4 = (uint *)(DAT_000435e8 + 0x434bc);
+        puVar4 = (uint *)&__anon_1006648210;
       }
     }
   }
   else {
-    puVar4 = (uint *)(DAT_000435e0 + 0x4348c);
+    puVar4 = (uint *)&__anon_1006648206;
   }
   if ((~*puVar4 & 0x80000000) == 0 && (~puVar4[1] & 1) == 0) {
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */

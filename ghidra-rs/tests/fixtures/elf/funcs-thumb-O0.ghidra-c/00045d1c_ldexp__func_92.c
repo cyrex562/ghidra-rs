@@ -69,7 +69,7 @@ LAB_00045db4:
   }
   else {
     if ((int)(0xfe - uVar7) < n) {
-      uVar11 = VectorBitwiseInsertIfFalse(uVar10,CONCAT44(in_s3,DAT_00045e38),0x8000000080000000);
+      uVar11 = VectorBitwiseInsertIfFalse(uVar10,CONCAT44(in_s3,0x7f800000),0x8000000080000000);
       return (f32)uVar11;
     }
     if ((int)(uVar7 + n) < 1) {

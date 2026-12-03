@@ -24,25 +24,25 @@ i32 __aeabi_fcmpeq(f32 a,f32 b)
     uVar2 = in_r1 & 0x7fffffff;
     in_r12 = uVar2;
   }
-  piVar1 = (int *)(DAT_00051cbc + 0x51c44);
+  piVar1 = (int *)&__anon_1006648206;
   if (uVar2 < 0x7f800001) {
     if (in_r12 == 0 && uVar3 == 0) {
-      piVar1 = (int *)(DAT_00051cc0 + 0x51c90);
+      piVar1 = (int *)&__anon_1006648208;
     }
     else {
       if ((int)(in_r1 & in_r0) < 0) {
         if ((int)in_r1 < (int)in_r0) {
-          piVar1 = (int *)(DAT_00051cc8 + 0x51ca4);
+          piVar1 = (int *)&__anon_1006648210;
           goto LAB_00051c4c;
         }
       }
       else if ((int)in_r0 < (int)in_r1) {
-        piVar1 = (int *)(DAT_00051cc4 + 0x51c84);
+        piVar1 = (int *)&__anon_1006648210;
         goto LAB_00051c4c;
       }
-      piVar1 = (int *)(DAT_00051cd0 + 0x51cb8);
+      piVar1 = (int *)&__anon_1006648208;
       if (in_r0 != in_r1) {
-        piVar1 = (int *)(DAT_00051ccc + 0x51cb4);
+        piVar1 = (int *)&__anon_1006648211;
       }
     }
   }

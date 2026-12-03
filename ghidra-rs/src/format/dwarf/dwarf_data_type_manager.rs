@@ -28,7 +28,7 @@ use crate::format::dwarf::die_aggregate::DIEAggregate;
 use crate::format::dwarf::dwarf_encoding::DWARFEncoding;
 use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
-use crate::program::model::data::function_definition_value::{NamedTypeKind, SignatureDataType};
+use crate::program::model::data::function_definition_value::{NamedTypeDefinition, NamedTypeKind, SignatureDataType};
 
 const BASETYPE_MANGLE_PREFIX: &str = "__MANGLE__";
 
@@ -161,6 +161,9 @@ struct BaseType {
 struct State {
     offset_to_type: HashMap<u64, DWARFType>,
     base_data_types: HashMap<String, BaseType>,
+    /// What each named type this manager made stands for, by name (see
+    /// [`record_named_type`](DWARFDataTypeManager::record_named_type)).
+    named_types: HashMap<String, NamedTypeDefinition>,
 }
 
 /// Manages mappings between DWARF DIEs and data types. See the module docs.
@@ -425,6 +428,10 @@ impl DWARFDataTypeManager {
         if let Some(name) = name {
             // a typedef named for the DWARF type (a typedef that a built-in of the same name
             // replaces displays the same)
+            self.record_named_type(
+                name,
+                NamedTypeDefinition::Typedef { target: data_type.data_type.clone(), length: data_type.length },
+            );
             data_type = DWARFType::new(
                 SignatureDataType::Named {
                     kind: NamedTypeKind::Typedef,
@@ -450,6 +457,18 @@ impl DWARFDataTypeManager {
     /// stored in the same map as the regular named base types without conflicting.
     fn mangle_data_type_info(dwarf_length: i32, dwarf_encoding: i32) -> String {
         format!("{BASETYPE_MANGLE_PREFIX}_{dwarf_length}_{dwarf_encoding}")
+    }
+
+    /// Records what the named type `name` is: the data type manager Java commits the types to
+    /// holds each type's body, where a [`SignatureDataType`] only names it. The first definition
+    /// recorded for a name stays.
+    pub fn record_named_type(&self, name: &str, definition: NamedTypeDefinition) {
+        self.lock().named_types.entry(name.to_string()).or_insert(definition);
+    }
+
+    /// Every named type recorded, for the program's data type store.
+    pub fn named_types(&self) -> Vec<(String, NamedTypeDefinition)> {
+        self.lock().named_types.iter().map(|(n, d)| (n.clone(), d.clone())).collect()
     }
 
     /// `addDataType(long, DataType, DWARFSourceInfo)`: records the type a DIE converted to.

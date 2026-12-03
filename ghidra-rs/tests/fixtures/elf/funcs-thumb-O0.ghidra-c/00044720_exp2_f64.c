@@ -4,11 +4,10 @@
 f64 exp2_f64(f64 x)
 
 {
-  uint uVar1;
-  double *pdVar2;
-  double dVar3;
-  f64 fVar4;
-  double dVar5;
+  int iVar1;
+  uint uVar2;
+  f64 fVar3;
+  double dVar4;
   
                     /* Unresolved local var: u32 tblsiz@[???]
                        Unresolved local var: f64 redux@[???]
@@ -27,35 +26,34 @@ f64 exp2_f64(f64 x)
                        Unresolved local var: f64 t@[???]
                        Unresolved local var: f64 r@[???] */
   if (NAN((double)x)) {
-    return DAT_00044890;
+    return NAN;
   }
-  uVar1 = (uint)((ulonglong)x >> 0x20) & 0x7fffffff;
-  if (uVar1 < 0x408ff000) {
-    if (uVar1 < 0x3c900000) {
+  uVar2 = (uint)((ulonglong)x >> 0x20) & 0x7fffffff;
+  if (uVar2 < 0x408ff000) {
+    if (uVar2 < 0x3c900000) {
       return (f64)((double)x + 1.0);
     }
   }
   else {
-    if ((-1 < (longlong)x) && (0x408fffff < uVar1)) {
-      return (f64)((double)x * DAT_000448f0);
+    if ((-1 < (longlong)x) && (0x408fffff < uVar2)) {
+      return (f64)((double)x * 8.98846567431158e+307);
     }
-    if (0x7fefffff < uVar1) {
+    if (0x7fefffff < uVar2) {
       return (f64)(-1.0 / (double)x);
     }
-    if (((longlong)x < 0) && ((double)x <= DAT_000448a8)) {
+    if (((longlong)x < 0) && ((double)x <= -1075.0)) {
       return 0.0;
     }
   }
-  uVar1 = SUB84((double)x + DAT_000448b8,0) + 0x80;
-  pdVar2 = (double *)(DAT_000448f8 + 0x44838 + (uVar1 & 0xff) * 0x10);
-  dVar3 = *pdVar2;
-  dVar5 = ((double)x - ((double)x + DAT_000448b8 + DAT_000448c0)) - pdVar2[1];
-  fVar4 = ldexp__func_38((f64)(dVar3 + dVar3 * dVar5 *
-                                       (DAT_000448e8 +
-                                       dVar5 * (DAT_000448e0 +
-                                               dVar5 * (DAT_000448d8 +
-                                                       dVar5 * (DAT_000448d0 + dVar5 * DAT_000448c8)
-                                                       )))),(int)uVar1 >> 8);
-  return fVar4;
+  uVar2 = SUB84((double)x + 26388279066624.0,0) + 0x80;
+  iVar1 = (uVar2 & 0xff) * 0x10;
+  dVar4 = ((double)x - ((double)x + 26388279066624.0 + -26388279066624.0)) -
+          *(double *)(__anon_1006646218 + iVar1 + 8);
+  fVar3 = ldexp__func_38((f64)(*(double *)(__anon_1006646218 + iVar1) +
+                              *(double *)(__anon_1006646218 + iVar1) * dVar4 *
+                              (dVar4 * (dVar4 * (dVar4 * (dVar4 * 0.0013333559164630223 +
+                                                         0.009618129842126066) + 0.0555041086648214)
+                                       + 0.2402265069591) + 0.6931471805599453)),(int)uVar2 >> 8);
+  return fVar3;
 }
 

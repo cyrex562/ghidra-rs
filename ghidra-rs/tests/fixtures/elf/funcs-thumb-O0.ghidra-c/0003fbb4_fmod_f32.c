@@ -25,7 +25,7 @@ f32 fmod_f32(f32 x,f32 y)
   }
   if ((uint)((int)x << 1) <= uVar5) {
     if ((int)x * 2 == uVar5) {
-      x = (f32)((float)x * DAT_0003fd54);
+      x = (f32)((float)x * 0.0);
     }
     return x;
   }
@@ -78,7 +78,7 @@ LAB_0003fc20:
   uVar5 = uVar1;
   if (uVar1 == 0) {
 LAB_0003fd34:
-    return (f32)((float)x * DAT_0003fd54);
+    return (f32)((float)x * 0.0);
   }
 LAB_0003fcf8:
   uVar4 = uVar5;

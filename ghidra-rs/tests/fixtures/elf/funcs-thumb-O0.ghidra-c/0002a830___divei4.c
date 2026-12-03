@@ -29,7 +29,6 @@ void __divei4(u8 *q_p,u8 *u_p,u8 *v_p,usize bits)
   bool bVar21;
   ulonglong uVar22;
   undefined1 auVar23 [16];
-  undefined1 auVar24 [16];
   uint auStack_4030 [2048];
   uint uStack_2030;
   uint local_202c [2050];
@@ -187,10 +186,8 @@ LAB_0002a9e4:
   do {
     iVar2 = uVar9 + iVar16;
     auVar23 = VectorCopyLong(*(undefined8 *)((int)local_202c + iVar2 * 4),4,1);
-    auVar24._8_8_ = DAT_0002ad08;
-    auVar24._0_8_ = DAT_0002ad00;
-    auVar24 = VectorShiftLeft(auVar23,auVar24,8,1);
-    uVar22 = auVar24._0_8_ | auVar24._8_8_;
+    auVar23 = VectorShiftLeft(auVar23,ZEXT816(0x20) << 0x40,8,1);
+    uVar22 = auVar23._0_8_ | auVar23._8_8_;
     uVar12 = (uint)uVar22;
     __aeabi_uldivmod();
     uVar19 = (uint)((ulonglong)uVar14 * (ulonglong)extraout_r0);

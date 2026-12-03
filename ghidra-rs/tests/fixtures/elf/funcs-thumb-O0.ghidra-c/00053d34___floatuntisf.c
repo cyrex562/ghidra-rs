@@ -36,7 +36,7 @@ f32 __floatuntisf(u128 a)
                        Unresolved local var: u32 result@[???]
                        Unresolved local var: u8 exp@[???] */
   if ((local_38[0] == 0 && local_38[2] == 0) && (local_38[1] == 0 && local_38[3] == 0)) {
-    return DAT_00053e54;
+    return 0.0;
   }
   uVar16 = LZCOUNT(local_38[2]) + 0x20;
   if (local_38[3] != 0) {

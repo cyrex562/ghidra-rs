@@ -80,8 +80,8 @@ LAB_0002bff4:
     uVar9 = local_74[uVar4] >> uVar7 | (local_74[uVar4 + 1] << 1) << (uVar7 ^ 0x1f);
     uVar4 = local_74[uVar4 + 1] >> uVar7 | (uVar5 << 1) << (uVar7 ^ 0x1f);
     if ((uVar4 & uVar6) != 0 || ((uVar9 & uVar8) != 0 || (uVar3 & uVar5 >> uVar7) != 0)) {
-      local_48 = DAT_0002c1a0;
-      uStack_40 = DAT_0002c1a8;
+      local_48 = 0;
+      uStack_40 = 0x4077000000000000;
       local_74[7] = 0;
       local_74[8] = uVar8;
       local_50 = uVar6;

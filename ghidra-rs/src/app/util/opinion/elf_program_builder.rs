@@ -22,7 +22,7 @@
 //!
 //! # Not yet ported
 //!
-//! Other machines' relocations and the relocation table, PLT markup, read-only adjustments,
+//! Other machines' relocations and the relocation table, PLT markup,
 //! `addProgramProperties` and `setExecutableFormat`: the ported `ProgramDB` has no full
 //! listing, function/external managers, program options or relocation table to write them into.
 //! Where phase 2 reaches one of those (functions, data, equates, comments, external library
@@ -56,7 +56,7 @@ use crate::app::util::opinion::memory_section_resolver::{
 use crate::format::elf::elf_header::ElfHeader;
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::elf_program_header::ElfProgramHeader;
-use crate::format::elf::elf_program_header_constants::{PT_LOAD, PT_NOTE, PT_NULL};
+use crate::format::elf::elf_program_header_constants::{PT_GNU_RELRO, PT_LOAD, PT_NOTE, PT_NULL};
 use crate::format::elf::elf_section_header::ElfSectionHeader;
 use crate::format::elf::elf_section_header_constants::{SHT_NOBITS, SHT_NULL, SHT_PROGBITS};
 use crate::format::elf::elf_symbol::ElfSymbol;
@@ -312,10 +312,74 @@ impl<'a> ElfProgramBuilder<'a> {
 
         self.process_gnu(monitor)?;
 
-        // read-only adjustments are not ported
+        self.adjust_read_only_memory_regions(monitor)?;
+
         crate::format::elf::info::standard_elf_info_producer::StandardElfInfoProducer
             .markup_elf_info(&*self, monitor)?;
         Ok(())
+    }
+
+    /// Mirrors `adjustReadOnlyMemoryRegions`: the memory of each `PT_GNU_RELRO` segment becomes
+    /// read-only once the relocations are done.
+    fn adjust_read_only_memory_regions(&self, monitor: &dyn TaskMonitor) -> Result<(), ElfLoadError> {
+        monitor.set_message("Processing read-only memory changes");
+        for relro in self.elf.get_program_headers_of_type(PT_GNU_RELRO as i32) {
+            let size = relro.get_memory_size();
+            if size <= 0 {
+                self.log(&format!("PT_GNU_RELRO has unsupported memory size: {size}"));
+                continue;
+            }
+            let start = match self.get_segment_load_address(relro) {
+                Some(a) if a.is_loaded_memory_address() => a,
+                _ => {
+                    self.log(&format!(
+                        "Failed to identify PT_GNU_RELRO memory at address offset {:x}",
+                        relro.get_virtual_address()
+                    ));
+                    continue;
+                }
+            };
+            let Ok(end) = start.add(relro.get_adjusted_memory_size() - 1) else { continue };
+            self.set_read_only_memory(&start, &end);
+        }
+        Ok(())
+    }
+
+    /// Mirrors `setReadOnlyMemory(AddressRange)`: every loaded, initialized block that the range
+    /// covers is made read-only (`setReadOnlyBlockRange`).
+    fn set_read_only_memory(&self, start: &Address, end: &Address) {
+        let Some(memory) = self.program.get_memory_mut() else { return };
+        let handles = memory.get_block_handles();
+        let mut any = false;
+        for handle in handles {
+            let (block_start, block_end, loaded) = {
+                let b = handle.read().unwrap_or_else(|p| p.into_inner());
+                (b.get_start(), b.get_end(), b.is_initialized() && b.get_start().is_loaded_memory_address())
+            };
+            if !loaded || block_end < *start || block_start > *end {
+                continue;
+            }
+            any = true;
+            let mut b = handle.write().unwrap_or_else(|p| p.into_inner());
+            if !b.is_write() {
+                continue;
+            }
+            if block_end > *end {
+                // Java splits the block after the range here (`memory.split`); the memory map has no block split yet
+                self.log(&format!(
+                    "Leaving block {} writable: it extends outside the read-only range {}..{}",
+                    b.get_name(),
+                    start,
+                    end
+                ));
+                continue;
+            }
+            self.log(&format!("Setting block {} to read-only", b.get_name()));
+            b.set_write(false);
+        }
+        if !any {
+            self.log(&format!("Ignored attempt to set non-loaded memory as read-only: {start}..{end}"));
+        }
     }
 
     fn create_file_bytes(&mut self, monitor: &dyn TaskMonitor) -> Result<(), ElfLoadError> {

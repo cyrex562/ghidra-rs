@@ -8,12 +8,9 @@ void sincos_f64(f64 x)
   uint uVar1;
   double dVar2;
   f64 fVar3;
-  double dVar4;
-  f64 fVar5;
+  f64 fVar4;
+  double dVar5;
   double dVar6;
-  double dVar7;
-  double dVar8;
-  double dVar9;
   double local_20;
   double local_18;
   
@@ -42,35 +39,37 @@ void sincos_f64(f64 x)
                        Unresolved local var: f64 hz@[???]
                        Unresolved local var: f64 w@[???] */
     dVar6 = dVar2 * dVar2;
-    dVar4 = 1.0 - dVar2 * 0.5;
-    fVar5 = (f64)(dVar4 + ((1.0 - dVar4) - dVar2 * 0.5) +
+    dVar5 = 1.0 - dVar2 * 0.5;
+    fVar4 = (f64)(dVar5 + ((1.0 - dVar5) - dVar2 * 0.5) +
                           (dVar2 * (dVar6 * dVar6 *
-                                    (DAT_00034c40 + dVar2 * (DAT_00034c18 + dVar2 * DAT_00034c10)) +
-                                   dVar2 * (DAT_00034c60 +
-                                           dVar2 * (DAT_00034c38 + dVar2 * DAT_00034c30))) -
+                                    (dVar2 * (dVar2 * -1.1359647557788195e-11 +
+                                             2.087572321298175e-09) + -2.7557314351390663e-07) +
+                                   dVar2 * (dVar2 * (dVar2 * 2.480158728947673e-05 +
+                                                    -0.001388888888887411) + 0.0416666666666666)) -
                           local_20 * local_18));
     fVar3 = (f64)(local_20 -
                  ((dVar2 * (local_18 * 0.5 -
                            local_20 * dVar2 *
-                           (DAT_00034c58 + dVar2 * (DAT_00034c28 + dVar2 * DAT_00034c20) +
-                           dVar2 * dVar6 * (DAT_00034c50 + dVar2 * DAT_00034c48))) - local_18) +
-                 local_20 * dVar2 * DAT_00034c68));
+                           (dVar2 * (dVar2 * 2.7557313707070068e-06 + -0.0001984126982985795) +
+                            0.00833333333332249 +
+                           dVar2 * dVar6 * (dVar2 * 1.58969099521155e-10 + -2.5050760253406863e-08))
+                           ) - local_18) + local_20 * dVar2 * 0.16666666666666632));
     switch(uVar1 & 3) {
     case 1:
-      *in_r0 = fVar5;
+      *in_r0 = fVar4;
       in_r0[1] = (f64)-(double)fVar3;
       return;
     case 2:
-      fVar5 = (f64)-(double)fVar5;
+      fVar4 = (f64)-(double)fVar4;
       fVar3 = (f64)-(double)fVar3;
       break;
     case 3:
-      *in_r0 = (f64)-(double)fVar5;
+      *in_r0 = (f64)-(double)fVar4;
       in_r0[1] = fVar3;
       return;
     }
     *in_r0 = fVar3;
-    in_r0[1] = fVar5;
+    in_r0[1] = fVar4;
     return;
   }
   if (uVar1 < 0x3e46a09e) {
@@ -88,18 +87,21 @@ void sincos_f64(f64 x)
                        Unresolved local var: f64 hz@[???]
                        Unresolved local var: f64 r@[???]
                        Unresolved local var: f64 w@[???] */
-  dVar7 = dVar2 * dVar2;
-  dVar4 = DAT_00034c40 + dVar2 * (DAT_00034c18 + dVar2 * DAT_00034c10);
-  dVar9 = DAT_00034c60 + dVar2 * (DAT_00034c38 + dVar2 * DAT_00034c30);
-  dVar6 = (double)x * DAT_00034c70;
-  dVar8 = 1.0 - dVar2 * 0.5;
+  dVar5 = dVar2 * dVar2;
+  dVar6 = 1.0 - dVar2 * 0.5;
   *in_r0 = (f64)((double)x +
                 (double)x * dVar2 *
-                (DAT_00034c78 +
-                dVar2 * (DAT_00034c58 + dVar2 * (DAT_00034c28 + dVar2 * DAT_00034c20) +
-                        dVar2 * dVar7 * (DAT_00034c50 + dVar2 * DAT_00034c48))));
-  in_r0[1] = (f64)(dVar8 + ((1.0 - dVar8) - dVar2 * 0.5) +
-                           dVar6 + dVar2 * (dVar7 * dVar7 * dVar4 + dVar2 * dVar9));
+                (dVar2 * (dVar2 * (dVar2 * 2.7557313707070068e-06 + -0.0001984126982985795) +
+                          0.00833333333332249 +
+                         dVar2 * dVar5 * (dVar2 * 1.58969099521155e-10 + -2.5050760253406863e-08)) +
+                -0.16666666666666632));
+  in_r0[1] = (f64)(dVar6 + ((1.0 - dVar6) - dVar2 * 0.5) +
+                           (double)x * -0.0 +
+                           dVar2 * (dVar5 * dVar5 *
+                                    (dVar2 * (dVar2 * -1.1359647557788195e-11 +
+                                             2.087572321298175e-09) + -2.7557314351390663e-07) +
+                                   dVar2 * (dVar2 * (dVar2 * 2.480158728947673e-05 +
+                                                    -0.001388888888887411) + 0.0416666666666666)));
   return;
 }
 

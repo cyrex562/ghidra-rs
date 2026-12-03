@@ -4,36 +4,36 @@
 f32 floorf(f32 x)
 
 {
-  float fVar1;
+  uint uVar1;
   uint uVar2;
-  uint uVar3;
+  float fVar3;
   
                     /* Unresolved local var: f32 C@[???]
                        Unresolved local var: u32 u@[???]
                        Unresolved local var: i32 e@[???] */
   if ((uint)ABS((float)x) >> 0x17 < 0x96) {
     if ((uint)ABS((float)x) >> 0x17 < 0x7f) {
-      fVar1 = (float)x;
+      fVar3 = (float)x;
       if ((uint)x < 0x80000000) {
-        fVar1 = DAT_0004452c;
+        fVar3 = 0.0;
       }
       if (-1 < (int)x) {
-        return (f32)fVar1;
+        return (f32)fVar3;
       }
       x = (f32)-1.0;
-      if (fVar1 == 0.0) {
-        x = (f32)fVar1;
+      if (fVar3 == 0.0) {
+        x = (f32)fVar3;
       }
     }
     else {
                     /* Unresolved local var: u32 m@[???] */
-      uVar3 = 0x16 - ((uint)x >> 0x17) & 0x1f;
-      uVar2 = ~(-1 << uVar3);
-      if ((uVar2 & (uint)x) != 0) {
+      uVar2 = 0x16 - ((uint)x >> 0x17) & 0x1f;
+      uVar1 = ~(-1 << uVar2);
+      if ((uVar1 & (uint)x) != 0) {
         if ((int)x < 0) {
-          x = (f32)((int)x + uVar2);
+          x = (f32)((int)x + uVar1);
         }
-        return (f32)((uint)x & -1 << uVar3);
+        return (f32)((uint)x & -1 << uVar2);
       }
     }
   }

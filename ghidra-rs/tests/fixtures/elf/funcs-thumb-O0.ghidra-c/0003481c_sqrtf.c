@@ -33,15 +33,15 @@ f32 sqrtf(f32 x)
       return x;
     }
     if (bVar7 && (!bVar1 && x != INFINITY)) {
-      return (f32)(((float)x - (float)x) / DAT_00034928);
+      return (f32)(((float)x - (float)x) / 0.0);
     }
-    x = (f32)((int)((float)x * DAT_00034924) + 0xf4800000);
+    x = (f32)((int)((float)x * 8388608.0) + 0xf4800000);
   }
   uVar6 = ((uint)x & 0xffffff) << 7;
   if (((uint)x & 0x800000) == 0) {
     uVar6 = (int)x << 8 | 0x80000000;
   }
-  uVar2 = *(ushort *)(DAT_0003492c + 0x34890 + (((uint)x & 0xffffff) >> 0x11) * 2);
+  uVar2 = *(ushort *)(__anon_1006639863 + (((uint)x & 0xffffff) >> 0x11) * 2);
   uVar4 = (uint)((ulonglong)uVar2 * 0x10000 * (ulonglong)uVar6 >> 0x20);
   uVar3 = 0xc0000000 - (int)((ulonglong)uVar2 * 0x10000 * (ulonglong)uVar4 >> 0x20);
   uVar4 = (int)((ulonglong)uVar3 * (ulonglong)uVar4 >> 0x20) << 1;

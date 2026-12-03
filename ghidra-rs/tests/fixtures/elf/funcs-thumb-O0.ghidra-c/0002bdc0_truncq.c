@@ -48,8 +48,8 @@ void truncq(compiler_rt_f128__struct_0_Abi__struct_1 x)
     uVar5 = local_78[uVar7] >> uVar2 | (local_78[uVar7 + 1] << 1) << uVar5;
     if (!(((uVar5 & uVar3) == 0 && (uVar4 & in_stack_00000000) == 0) &&
          ((uVar6 & local_80) == 0 && (in_stack_00000004 & uVar8 >> uVar2) == 0))) {
-      local_48 = DAT_0002bf50;
-      uStack_40 = DAT_0002bf58;
+      local_48 = 0;
+      uStack_40 = 0x4077000000000000;
       local_78[8] = uVar3;
       local_54 = local_80;
       add_f128(in_q0,in_q1);

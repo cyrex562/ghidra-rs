@@ -30,46 +30,46 @@ i32 rem_pio2(f64 x,f64 (*y) [2])
     if ((uVar5 & 0xfffff) != 0x921fb) {
       if (uVar4 < 0x4002d97d) {
         if ((longlong)x < 0) {
+          dVar6 = 1.5707963267341256;
           iVar2 = -1;
-          dVar10 = DAT_0002ce00;
-          dVar6 = DAT_0002cd78;
+          dVar7 = 6.077100506506192e-11;
         }
         else {
+          dVar6 = -1.5707963267341256;
           iVar2 = 1;
-          dVar10 = DAT_0002cd10;
-          dVar6 = DAT_0002cd18;
+          dVar7 = -6.077100506506192e-11;
         }
       }
       else if ((longlong)x < 0) {
+        dVar6 = 3.1415926534682512;
         iVar2 = -2;
-        dVar10 = DAT_0002cde0;
-        dVar6 = DAT_0002cde8;
+        dVar7 = 1.2154201013012384e-10;
       }
       else {
+        dVar6 = -3.1415926534682512;
         iVar2 = 2;
-        dVar10 = DAT_0002cdf0;
-        dVar6 = DAT_0002cdf8;
+        dVar7 = -1.2154201013012384e-10;
       }
       goto LAB_0002cce8;
     }
 LAB_0002c98c:
-    dVar6 = DAT_0002cd60 + (double)x * DAT_0002cd58 + DAT_0002cd68;
-    dVar10 = (double)x + dVar6 * DAT_0002cd70;
-    dVar8 = dVar6 * DAT_0002cd78;
-    iVar3 = (int)(longlong)dVar6;
-    if (DAT_0002cd80 <= dVar10 - dVar8) {
-      if (DAT_0002cd88 < dVar10 - dVar8) {
+    dVar7 = (double)x * 0.6366197723675814 + 6755399441055744.0 + -6755399441055744.0;
+    dVar6 = (double)x + dVar7 * -1.5707963267341256;
+    dVar9 = dVar7 * 6.077100506506192e-11;
+    iVar3 = (int)(longlong)dVar7;
+    if (-0.7853981633974483 <= dVar6 - dVar9) {
+      if (0.7853981633974483 < dVar6 - dVar9) {
         iVar3 = iVar3 + 1;
-        dVar6 = dVar6 + 1.0;
-        dVar10 = (double)x + dVar6 * DAT_0002cd70;
-        dVar8 = dVar6 * DAT_0002cd78;
+        dVar7 = dVar7 + 1.0;
+        dVar6 = (double)x + dVar7 * -1.5707963267341256;
+        dVar9 = dVar7 * 6.077100506506192e-11;
       }
     }
     else {
       iVar3 = iVar3 + -1;
-      dVar6 = dVar6 + -1.0;
-      dVar10 = (double)x + dVar6 * DAT_0002cd70;
-      dVar8 = dVar6 * DAT_0002cd78;
+      dVar7 = dVar7 + -1.0;
+      dVar6 = (double)x + dVar7 * -1.5707963267341256;
+      dVar9 = dVar7 * 6.077100506506192e-11;
                     /* Unresolved local var: f64 w@[???]
                        Unresolved local var: f64 t@[???]
                        Unresolved local var: f64 r@[???]
@@ -79,16 +79,16 @@ LAB_0002c98c:
                        Unresolved local var: i32 ey@[???]
                        Unresolved local var: u64 ui@[???] */
     }
-    dVar7 = dVar10 - dVar8;
-    (*y)[0] = (f64)dVar7;
-    if ((int)((uVar4 >> 0x14) - (((uint)((ulonglong)dVar7 >> 0x20) & 0x7fffffff) >> 0x14)) < 0x11)
+    dVar8 = dVar6 - dVar9;
+    (*y)[0] = (f64)dVar8;
+    if ((int)((uVar4 >> 0x14) - (((uint)((ulonglong)dVar8 >> 0x20) & 0x7fffffff) >> 0x14)) < 0x11)
     goto LAB_0002ccb4;
-    dVar9 = dVar10 - dVar6 * DAT_0002cd90;
-    dVar8 = dVar6 * DAT_0002cd98 - ((dVar10 - dVar9) - dVar6 * DAT_0002cd90);
-    dVar7 = dVar9 - dVar8;
-    (*y)[0] = (f64)dVar7;
-    dVar10 = dVar9;
-    if ((int)((uVar4 >> 0x14) - (((uint)((ulonglong)dVar7 >> 0x20) & 0x7fffffff) >> 0x14)) < 0x32)
+    dVar10 = dVar6 - dVar7 * 6.077100506303966e-11;
+    dVar9 = dVar7 * 2.0222662487959506e-21 - ((dVar6 - dVar10) - dVar7 * 6.077100506303966e-11);
+    dVar8 = dVar10 - dVar9;
+    (*y)[0] = (f64)dVar8;
+    dVar6 = dVar10;
+    if ((int)((uVar4 >> 0x14) - (((uint)((ulonglong)dVar8 >> 0x20) & 0x7fffffff) >> 0x14)) < 0x32)
     goto LAB_0002ccb4;
   }
   else {
@@ -100,16 +100,16 @@ LAB_0002c98c:
           return 0;
         }
         pdVar1 = local_28;
-        dVar10 = (double)(((ulonglong)(uVar5 & 0xfffff | 0x41600000) << 0x20) +
-                         ((ulonglong)x & 0xffffffff));
-        local_38 = (double)VectorSignedToFloat((int)(longlong)dVar10,(byte)(in_fpscr >> 0x16) & 3);
-        dVar10 = (dVar10 - local_38) * DAT_0002cd50;
-        local_30 = (double)VectorSignedToFloat((int)(longlong)dVar10,(byte)(in_fpscr >> 0x16) & 3);
-        local_28[0] = (dVar10 - local_30) * DAT_0002cd50;
+        dVar6 = (double)(((ulonglong)(uVar5 & 0xfffff | 0x41600000) << 0x20) +
+                        ((ulonglong)x & 0xffffffff));
+        local_38 = (double)VectorSignedToFloat((int)(longlong)dVar6,(byte)(in_fpscr >> 0x16) & 3);
+        dVar6 = (dVar6 - local_38) * 16777216.0;
+        local_30 = (double)VectorSignedToFloat((int)(longlong)dVar6,(byte)(in_fpscr >> 0x16) & 3);
+        local_28[0] = (dVar6 - local_30) * 16777216.0;
         do {
-          dVar10 = *pdVar1;
+          dVar6 = *pdVar1;
           pdVar1 = pdVar1 + -1;
-        } while (dVar10 == 0.0);
+        } while (dVar6 == 0.0);
         iVar2 = rem_pio2_large((i32)&local_38,(i32)(local_28 + 1),(uVar4 >> 0x14) - 0x416);
         if ((longlong)x < 0) {
           (*y)[0] = (f64)-local_28[1];
@@ -125,52 +125,52 @@ LAB_0002c98c:
     if (uVar4 < 0x4015fdbd) {
       if (uVar4 != 0x4012d97c) {
         if ((longlong)x < 0) {
+          dVar6 = 4.712388980202377;
           iVar2 = -3;
-          dVar10 = DAT_0002cdd0;
-          dVar6 = DAT_0002cdd8;
+          dVar7 = 1.8231301519518578e-10;
         }
         else {
+          dVar6 = -4.712388980202377;
           iVar2 = 3;
-          dVar10 = DAT_0002cd40;
-          dVar6 = DAT_0002cd48;
+          dVar7 = -1.8231301519518578e-10;
         }
         goto LAB_0002cce8;
       }
     }
     else if (uVar4 != 0x401921fb) {
       if ((longlong)x < 0) {
+        dVar6 = 6.2831853069365025;
         iVar2 = -4;
-        dVar10 = DAT_0002cdb0;
-        dVar6 = DAT_0002cdb8;
+        dVar7 = 2.430840202602477e-10;
       }
       else {
+        dVar6 = -6.2831853069365025;
         iVar2 = 4;
-        dVar10 = DAT_0002cdc0;
-        dVar6 = DAT_0002cdc8;
+        dVar7 = -2.430840202602477e-10;
       }
 LAB_0002cce8:
-      dVar8 = (double)x + dVar10 + dVar6;
-      (*y)[0] = (f64)dVar8;
-      (*y)[1] = (f64)((((double)x + dVar10) - dVar8) + dVar6);
+      dVar9 = (double)x + dVar6 + dVar7;
+      (*y)[0] = (f64)dVar9;
+      (*y)[1] = (f64)((((double)x + dVar6) - dVar9) + dVar7);
       return iVar2;
     }
-    dVar6 = DAT_0002cd60 + (double)x * DAT_0002cd58 + DAT_0002cd68;
-    dVar10 = (double)x + dVar6 * DAT_0002cd70;
-    dVar8 = dVar6 * DAT_0002cd78;
-    iVar3 = (int)(longlong)dVar6;
-    if (DAT_0002cd80 <= dVar10 - dVar8) {
-      if (DAT_0002cd88 < dVar10 - dVar8) {
+    dVar7 = (double)x * 0.6366197723675814 + 6755399441055744.0 + -6755399441055744.0;
+    dVar6 = (double)x + dVar7 * -1.5707963267341256;
+    dVar9 = dVar7 * 6.077100506506192e-11;
+    iVar3 = (int)(longlong)dVar7;
+    if (-0.7853981633974483 <= dVar6 - dVar9) {
+      if (0.7853981633974483 < dVar6 - dVar9) {
         iVar3 = iVar3 + 1;
-        dVar6 = dVar6 + 1.0;
-        dVar10 = (double)x + dVar6 * DAT_0002cd70;
-        dVar8 = dVar6 * DAT_0002cd78;
+        dVar7 = dVar7 + 1.0;
+        dVar6 = (double)x + dVar7 * -1.5707963267341256;
+        dVar9 = dVar7 * 6.077100506506192e-11;
       }
     }
     else {
       iVar3 = iVar3 + -1;
-      dVar6 = dVar6 + -1.0;
-      dVar10 = (double)x + dVar6 * DAT_0002cd70;
-      dVar8 = dVar6 * DAT_0002cd78;
+      dVar7 = dVar7 + -1.0;
+      dVar6 = (double)x + dVar7 * -1.5707963267341256;
+      dVar9 = dVar7 * 6.077100506506192e-11;
                     /* Unresolved local var: f64 w@[???]
                        Unresolved local var: f64 t@[???]
                        Unresolved local var: f64 r@[???]
@@ -180,22 +180,22 @@ LAB_0002cce8:
                        Unresolved local var: i32 ey@[???]
                        Unresolved local var: u64 ui@[???] */
     }
-    dVar7 = dVar10 - dVar8;
-    (*y)[0] = (f64)dVar7;
-    if (0x3f0fffff < ((uint)((ulonglong)dVar7 >> 0x20) & 0x7ff00000)) goto LAB_0002ccb4;
-    dVar9 = dVar10 - dVar6 * DAT_0002cd90;
-    dVar8 = dVar6 * DAT_0002cd98 - ((dVar10 - dVar9) - dVar6 * DAT_0002cd90);
-    dVar7 = dVar9 - dVar8;
-    (*y)[0] = (f64)dVar7;
-    dVar10 = dVar9;
-    if (0x3c < ((uint)((ulonglong)dVar7 >> 0x20) & 0x7fffffff) >> 0x18) goto LAB_0002ccb4;
+    dVar8 = dVar6 - dVar9;
+    (*y)[0] = (f64)dVar8;
+    if (0x3f0fffff < ((uint)((ulonglong)dVar8 >> 0x20) & 0x7ff00000)) goto LAB_0002ccb4;
+    dVar10 = dVar6 - dVar7 * 6.077100506303966e-11;
+    dVar9 = dVar7 * 2.0222662487959506e-21 - ((dVar6 - dVar10) - dVar7 * 6.077100506303966e-11);
+    dVar8 = dVar10 - dVar9;
+    (*y)[0] = (f64)dVar8;
+    dVar6 = dVar10;
+    if (0x3c < ((uint)((ulonglong)dVar8 >> 0x20) & 0x7fffffff) >> 0x18) goto LAB_0002ccb4;
   }
-  dVar10 = dVar9 - dVar6 * DAT_0002cda0;
-  dVar8 = dVar6 * DAT_0002cda8 - ((dVar9 - dVar10) - dVar6 * DAT_0002cda0);
-  dVar7 = dVar10 - dVar8;
-  (*y)[0] = (f64)dVar7;
+  dVar6 = dVar10 - dVar7 * 2.0222662487111665e-21;
+  dVar9 = dVar7 * 8.4784276603689e-32 - ((dVar10 - dVar6) - dVar7 * 2.0222662487111665e-21);
+  dVar8 = dVar6 - dVar9;
+  (*y)[0] = (f64)dVar8;
 LAB_0002ccb4:
-  (*y)[1] = (f64)((dVar10 - dVar7) - dVar8);
+  (*y)[1] = (f64)((dVar6 - dVar8) - dVar9);
   return iVar3;
 }
 

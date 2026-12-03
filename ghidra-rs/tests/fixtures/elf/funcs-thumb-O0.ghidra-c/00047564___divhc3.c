@@ -143,22 +143,22 @@ joined_r0x00047634:
           if (((uint)fVar16 & 0x7fff) == 0x7c00) {
             uVar5 = uVar5 | 0x3c00;
           }
-          fVar7 = (float)__aeabi_h2f(uVar5);
-          fVar8 = (float)__aeabi_h2f((u16)lhs_imag);
-          fVar9 = (float)__aeabi_h2f((u16)lhs_real);
-          uVar1 = __aeabi_f2h((u32)(fVar8 * fVar7));
-          fVar16 = (float)__aeabi_h2f(uVar1);
-          uVar1 = __aeabi_f2h((u32)(fVar9 * fVar15));
+          fVar16 = (float)__aeabi_h2f(uVar5);
+          fVar7 = (float)__aeabi_h2f((u16)lhs_imag);
+          fVar8 = (float)__aeabi_h2f((u16)lhs_real);
+          uVar1 = __aeabi_f2h((u32)(fVar7 * fVar16));
+          fVar9 = (float)__aeabi_h2f(uVar1);
+          uVar1 = __aeabi_f2h((u32)(fVar8 * fVar15));
           fVar10 = (float)__aeabi_h2f(uVar1);
-          uVar1 = __aeabi_f2h((u32)(fVar10 + fVar16));
-          fVar10 = (float)__aeabi_h2f(uVar1);
-          fVar16 = DAT_00047b18;
-          uVar1 = __aeabi_f2h((u32)(fVar10 * DAT_00047b18));
-          uVar3 = __aeabi_f2h((u32)(fVar9 * fVar7));
-          fVar7 = (float)__aeabi_h2f(uVar3);
-          uVar3 = __aeabi_f2h((u32)(fVar8 * fVar15));
+          uVar1 = __aeabi_f2h((u32)(fVar10 + fVar9));
+          fVar9 = (float)__aeabi_h2f(uVar1);
+          fVar10 = 0.0;
+          uVar1 = __aeabi_f2h((u32)(fVar9 * 0.0));
+          uVar3 = __aeabi_f2h((u32)(fVar8 * fVar16));
+          fVar16 = (float)__aeabi_h2f(uVar3);
+          uVar3 = __aeabi_f2h((u32)(fVar7 * fVar15));
           fVar15 = (float)__aeabi_h2f(uVar3);
-          uVar3 = __aeabi_f2h((u32)(fVar15 - fVar7));
+          uVar3 = __aeabi_f2h((u32)(fVar15 - fVar16));
           fVar15 = (float)__aeabi_h2f(uVar3);
           auStack_66[3] = uVar1;
           goto LAB_00047aec;
@@ -179,26 +179,26 @@ LAB_00047990:
     if (uVar19 == 0x7c00) {
       uVar1 = uVar1 | 0x3c00;
     }
-    fVar7 = (float)__aeabi_h2f(uVar1);
-    fVar8 = (float)__aeabi_h2f(uVar5);
-    fVar9 = (float)__aeabi_h2f(uVar4);
-    uVar1 = __aeabi_f2h((u32)(fVar7 * fVar8));
     fVar16 = (float)__aeabi_h2f(uVar1);
-    uVar1 = __aeabi_f2h((u32)(fVar15 * fVar9));
+    fVar7 = (float)__aeabi_h2f(uVar5);
+    fVar8 = (float)__aeabi_h2f(uVar4);
+    uVar1 = __aeabi_f2h((u32)(fVar16 * fVar7));
+    fVar9 = (float)__aeabi_h2f(uVar1);
+    uVar1 = __aeabi_f2h((u32)(fVar15 * fVar8));
     fVar10 = (float)__aeabi_h2f(uVar1);
-    uVar1 = __aeabi_f2h((u32)(fVar10 - fVar16));
-    fVar10 = (float)__aeabi_h2f(uVar1);
-    fVar16 = DAT_00047b1c;
-    uVar1 = __aeabi_f2h((u32)(fVar10 * DAT_00047b1c));
-    uVar3 = __aeabi_f2h((u32)(fVar15 * fVar8));
+    uVar1 = __aeabi_f2h((u32)(fVar10 - fVar9));
+    fVar9 = (float)__aeabi_h2f(uVar1);
+    fVar10 = INFINITY;
+    uVar1 = __aeabi_f2h((u32)(fVar9 * INFINITY));
+    uVar3 = __aeabi_f2h((u32)(fVar15 * fVar7));
     fVar15 = (float)__aeabi_h2f(uVar3);
-    uVar3 = __aeabi_f2h((u32)(fVar7 * fVar9));
-    fVar7 = (float)__aeabi_h2f(uVar3);
-    uVar3 = __aeabi_f2h((u32)(fVar7 - fVar15));
+    uVar3 = __aeabi_f2h((u32)(fVar16 * fVar8));
+    fVar16 = (float)__aeabi_h2f(uVar3);
+    uVar3 = __aeabi_f2h((u32)(fVar16 - fVar15));
     fVar15 = (float)__aeabi_h2f(uVar3);
     auStack_66[1] = uVar1;
 LAB_00047aec:
-    fVar15 = fVar15 * fVar16;
+    fVar15 = fVar15 * fVar10;
   }
   else {
     puVar21 = auStack_66;

@@ -11,7 +11,7 @@ void __mulxf3(compiler_rt_f80__struct_2_Abi a,compiler_rt_f80__struct_2_Abi b)
   int iVar7;
   uint uVar8;
   uint uVar9;
-  uint *puVar10;
+  undefined1 *puVar10;
   uint uVar11;
   uint uVar12;
   uint uVar13;
@@ -185,7 +185,7 @@ LAB_0004efc8:
     if (0x7ffe < uVar13 &&
         (uint)(uVar12 < 0x80000000 || 0x80000000 - uVar12 < (uint)(local_38 == 0)) <=
         0x7fff - uVar13) {
-      puVar10 = &local_38;
+      puVar10 = (undefined1 *)&local_38;
       local_34 = uVar12 | 0x40000000;
       local_30 = (short)b.mantissa;
       goto LAB_0004f040;
@@ -193,7 +193,7 @@ LAB_0004efc8:
     if (0x7ffe < uVar16 &&
         (uint)((uint)b._12_4_ < 0x80000000 || 0x80000000 - b._12_4_ < (uint)(b._8_4_ == 0)) <=
         0x7fff - uVar16) {
-      puVar10 = &local_38;
+      puVar10 = (undefined1 *)&local_38;
       local_38 = b._8_4_;
       local_34 = b._12_4_ | 0x40000000;
       local_30 = (short)in_stack_00000010;
@@ -201,7 +201,7 @@ LAB_0004efc8:
     }
     if ((local_38 == 0 && uVar13 == 0x7fff) && uVar12 == 0x80000000) {
       if ((b._8_4_ == 0 && uVar16 == 0) && b._12_4_ == 0) {
-        puVar10 = (uint *)(DAT_0004f068 + 0x4ed8c);
+        puVar10 = __anon_1006647417;
         goto LAB_0004f040;
       }
     }
@@ -254,7 +254,7 @@ LAB_0004efc8:
         goto LAB_0004ef28;
       }
       if ((local_38 == 0 && uVar13 == 0) && uVar12 == 0) {
-        puVar10 = (uint *)((int)&DAT_0004f068 + DAT_0004f06c);
+        puVar10 = __anon_1006647417;
         goto LAB_0004f040;
       }
     }
@@ -263,11 +263,11 @@ LAB_0004eee0:
     local_38 = 0;
     local_30 = (ushort)(in_stack_00000010 ^ (uint)b.mantissa) | 0x7fff;
   }
-  puVar10 = &local_38;
+  puVar10 = (undefined1 *)&local_38;
 LAB_0004f040:
-  uVar6 = puVar10[1];
-  uVar12 = puVar10[2];
-  *puVar4 = *puVar10;
+  uVar6 = *(uint *)((int)puVar10 + 4);
+  uVar12 = *(uint *)((int)puVar10 + 8);
+  *puVar4 = *(uint *)puVar10;
   puVar4[1] = uVar6;
   *(short *)(puVar4 + 2) = (short)uVar12;
   return;
