@@ -249,11 +249,14 @@ impl ActionLaneDivide {
         if mode < 2 {
             Self::collect_lane_sizes(data, vn, laned, &mut check);
         } else {
-            let mut default_size = env.types.size_of_pointer(); // Default lane size
-            if default_size != 4 {
-                default_size = 8;
+            let default_size = env.types.size_of_pointer(); // Default lane size
+            if default_size == 4 && laned.allowed_lane(4) {
+                check.add_lane_size(4);
+            } else if laned.allowed_lane(8) {
+                check.add_lane_size(8);
+            } else if laned.allowed_lane(4) {
+                check.add_lane_size(4);
             }
-            check.add_lane_size(default_size);
         }
         for cur_size in check.iter() {
             let description = LaneDescription::uniform(laned.whole_size(), cur_size); // Lane scheme dictated by curSize
@@ -501,6 +504,8 @@ impl ActionConstantPtr {
         let opaddr = d.graph.ir.obank[op].addr();
         let mut needexacthit;
         let resolved;
+        // Checked once; `symcheck_incomplete` below asks for a retest if the constant later turns out to be a pointer
+        d.graph.ir.vbank[vn].set_symbol_check(crate::decompiler::core::ir::addl_flags::SYMCHECK_COMPLETE);
         if meta_read(d, env, vn, op)? == Metatype::Ptr {
             // Are we explicitly marked as a pointer
             resolved = env.arch.resolve_constant(spc, voff, vsize, &opaddr)?;
@@ -594,6 +599,9 @@ impl ActionConstantPtr {
         if rampoint.is_invalid() {
             return Ok(None);
         }
+        if !env.arch.high_ptr_possible(&rampoint, 1) {
+            return Ok(None);
+        }
         // Since we are looking for a global address assume it is address tied and use empty usepoint
         let local = local_scope(d)?;
         let Some(parent) = env.db.scope(local).parent() else { return Ok(None) };
@@ -612,6 +620,8 @@ impl ActionConstantPtr {
             }
         }
         if needexacthit && *env.db.entry(entry).addr() != rampoint {
+            // May need to retest if we later discover vn is a pointer
+            d.graph.ir.vbank[vn].set_symbol_check(crate::decompiler::core::ir::addl_flags::SYMCHECK_INCOMPLETE);
             return Ok(None);
         }
         Ok(Some((entry, rampoint, resolved.full_encoding)))
@@ -645,8 +655,14 @@ impl ActionLeaf for ActionConstantPtr {
             if v.offset() == 0 {
                 continue; // Never make constant 0 into spacebase
             }
-            if v.get_symbol_check() == crate::decompiler::core::ir::addl_flags::SYMCHECK_COMPLETE {
+            let check = v.get_symbol_check();
+            if check == crate::decompiler::core::ir::addl_flags::SYMCHECK_COMPLETE {
                 continue; // Have we checked this variable before
+            }
+            if check == crate::decompiler::core::ir::addl_flags::SYMCHECK_INCOMPLETE
+                && env.types.get(v.ty()).metatype() != Metatype::Ptr
+            {
+                continue;
             }
             if v.has_no_descend() {
                 continue;
@@ -669,7 +685,6 @@ impl ActionLeaf for ActionConstantPtr {
                 continue;
             }
             let found = Self::is_pointer(data, env, rspc, vn, op, slot)?;
-            data.graph.ir.vbank[vn].set_symbol_check(crate::decompiler::core::ir::addl_flags::SYMCHECK_COMPLETE); // Set check flag AFTER searching for symbol
             if let Some((entry, rampoint, full_encoding)) = found {
                 let size = data.graph.ir.vbank[vn].size();
                 data.spacebase_constant(env, op, slot, entry, &rampoint, full_encoding, size)?;

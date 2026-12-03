@@ -154,7 +154,10 @@ impl ActionInferTypes {
                 let sym = env.db.entry(entry).symbol();
                 if !v.is_type_lock() && env.db.symbol(sym).is_type_locked() {
                     let e = env.db.entry(entry);
-                    let cur_off = v.addr().offset.wrapping_sub(e.addr().offset).wrapping_add(e.offset() as u64) as i32;
+                    let mut cur_off = e.offset();
+                    if !e.is_dynamic() {
+                        cur_off = cur_off.wrapping_add(v.addr().offset.wrapping_sub(e.addr().offset) as i32);
+                    }
                     let symtype = env.db.symbol(sym).type_id();
                     let size = v.size();
                     let piece = env.types.get_exact_piece(symtype, cur_off, size)?;

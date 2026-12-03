@@ -603,3 +603,76 @@ fn constant_ptr_infers_pointers_from_comparisons_only_when_the_architecture_opti
         assert_eq!(f.ins(cmp)[1] != c, infer);
     }
 }
+
+// ================================================================================================
+// Release (12.2) behavior: lane default, symbol-check retest, extended zero
+// ================================================================================================
+
+#[test]
+fn lane_divide_default_lane_must_be_an_allowed_size() {
+    let t = toy();
+    let mut f = fx(&t);
+    // only 2 byte lanes are allowed: the default pointer-size lane (4 or 8 bytes) is not tried
+    f.fd.set_laned_registers(vec![LanedRegister::parse_sizes(8, "2").unwrap()]);
+    let (va, vb) = (f.inp(8), f.inp(8));
+    let (xor, x) = f.op(CpuiIntXor, 8, &[va, vb]);
+    let k4 = f.c(4, 4);
+    let (_, hi) = f.op(CpuiSubpiece, 4, &[x, k4]);
+    f.user(hi);
+    assert_eq!(run(&mut f, &mut ActionLaneDivide), 0);
+    assert!(alive(&f, xor));
+}
+
+#[test]
+fn constant_ptr_retests_a_constant_that_missed_by_an_offset_once_it_is_a_pointer() {
+    use crate::decompiler::core::ir::addl_flags::{SYMCHECK_COMPLETE, SYMCHECK_INCOMPLETE};
+    let t = pointer_toy();
+    let mut f = fx_with(World::new(&t));
+    // a 16 byte array at 0x1230: the constant 0x1234 is inside it, not at its start
+    let glb = f.w.db.global_scope().unwrap();
+    let int4 = f.w.t("int4");
+    let arr = f.w.types.get_type_array(4, int4).unwrap();
+    f.w.db.add_symbol_at(glb, "g_arr", arr, &a(RAM, 0x1230), &Address::invalid(), f.w.arch.spaces(), &f.w.types).unwrap();
+    let (store, c) = pointer_function(&mut f, false);
+    f.fd.start_type_recovery();
+    let mut act = ActionConstantPtr::default();
+    assert_eq!(run(&mut f, &mut act), 0, "a plain constant needs an exact hit");
+    assert_eq!(f.fd.graph.ir.vbank[c].get_symbol_check(), SYMCHECK_INCOMPLETE);
+    assert_eq!(run(&mut f, &mut act), 0, "not tried again while it is no pointer");
+    assert_eq!(f.fd.graph.ir.vbank[c].get_symbol_check(), SYMCHECK_INCOMPLETE);
+    assert_eq!(f.ins(store)[2], c);
+    // once the constant has a pointer data-type, an offset into the symbol is enough
+    let ptr = f.w.types.get_type_pointer(4, int4, 1).unwrap();
+    f.fd.graph.ir.vbank[c].update_type(ptr);
+    assert_eq!(run(&mut f, &mut act), 1);
+    let v = f.ins(store)[2];
+    assert_ne!(v, c);
+    // the symbol's own address plus the offset into it: PTRSUB(spacebase, #0x1230) + #4
+    let add = f.def(v);
+    assert_eq!(f.code(add), CpuiIntAdd);
+    let base = f.ins(add)[0];
+    assert_eq!(f.code(f.def(base)), CpuiPtrsub);
+    assert_eq!(f.fd.graph.ir.vbank[c].get_symbol_check(), SYMCHECK_COMPLETE);
+}
+
+#[test]
+fn var_props_simplifies_the_readers_of_a_zero_extended_past_the_constant_size() {
+    let t = toy();
+    let mut f = fx(&t);
+    let z = f.c(8, 0);
+    let (_, big) = f.op(CpuiIntZext, 16, &[z]);
+    let other = f.inp(16);
+    let (add, sum) = f.op(CpuiIntAdd, 16, &[big, other]);
+    let k4 = f.c(4, 4);
+    let (shift, sh) = f.op(CpuiIntLeft, 16, &[big, k4]);
+    let (mult, prod) = f.op(CpuiIntMult, 16, &[other, big]);
+    f.user(sum);
+    f.user(sh);
+    f.user(prod);
+    f.fd.graph.ir.vbank[big].set_consume(0); // no bit of it is read
+    assert!(run(&mut f, &mut ActionVarnodeProps) >= 3);
+    // x + 0 is a copy of x; 0 << k is a copy of the zero; x * 0 is a copy of the zero
+    assert_eq!((f.code(add), f.ins(add)), (CpuiCopy, vec![other]));
+    assert_eq!((f.code(shift), f.ins(shift)), (CpuiCopy, vec![big]));
+    assert_eq!((f.code(mult), f.ins(mult)), (CpuiCopy, vec![big]));
+}
