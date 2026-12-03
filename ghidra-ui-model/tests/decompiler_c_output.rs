@@ -128,3 +128,65 @@ fn elf_o0_c_against_the_stock_decompiler_window() {
     assert!(exact >= EXACT_FLOOR, "only {exact} functions print exactly as stock Ghidra's");
     assert!(normalised >= NORMALISED_FLOOR, "only {normalised} functions print as stock Ghidra's up to whitespace");
 }
+
+/// Decompiles every function of `elf/<fixture>` and compares the C with `elf/<fixture>.ghidra-c`.
+/// Returns `(total, exact names, whitespace-insensitive count)` and prints each mismatch.
+fn compare_fixture(fixture: &str, dist: &Path) -> (usize, Vec<String>, usize) {
+    let imported = import_elf(&fixtures().join("elf").join(fixture), dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let gold = golden_c(&fixtures().join("elf").join(format!("{fixture}.ghidra-c")));
+    assert!(gold.len() >= 14, "the golden C files are missing");
+    let mut iface = DecompInterface::new();
+    assert!(iface.open_program(program));
+    assert!(iface.toggle_c_code(true));
+    let (mut normalised, mut exact_names) = (0, Vec::new());
+    for (entry, name, stock) in &gold {
+        let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
+        assert!(res.decompile_completed(), "{name} failed: {:?}", res.get_error_message());
+        let ours = trimmed(res.get_c_code().unwrap_or_default());
+        let stock = trimmed(stock);
+        if ours == stock {
+            exact_names.push(name.clone());
+            normalised += 1;
+        } else if squeezed(&ours) == squeezed(&stock) {
+            normalised += 1;
+            eprintln!("{name} (whitespace only)\n{}", diff(&ours, &stock));
+        } else {
+            eprintln!("{name}\n{}", diff(&ours, &stock));
+        }
+    }
+    eprintln!("{fixture} C output: {} of {} exact, {normalised} whitespace-insensitive", exact_names.len(), gold.len());
+    (gold.len(), exact_names, normalised)
+}
+
+/// Functions of `funcs-O2` whose C is exactly stock's (a floor; raise it as the printer improves).
+const O2_EXACT_FLOOR: usize = 10;
+/// Functions of `funcs-O2` whose C is stock's up to whitespace.
+const O2_NORMALISED_FLOOR: usize = 10;
+/// Functions of `funcs-O2` that must print exactly as stock's. The other four differ: `_init` and `_start` in the
+/// import-layer names of the GOT pointers (and `_start` in a recovered stack parameter), and `main` and `fact` in
+/// which branch of a conditional whose arms both leave the function is printed as the `if` body (see
+/// `docs/decompiler-shapes.md`, "G2").
+const O2_MUST_MATCH: [&str; 10] = [
+    "_dl_relocate_static_pie",
+    "deregister_tm_clones",
+    "register_tm_clones",
+    "__do_global_dtors_aux",
+    "triple",
+    "leaf_add",
+    "apply",
+    "classify",
+    "die",
+    "_fini",
+];
+
+#[test]
+fn elf_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("elf_o2_c_against_the_stock_decompiler_window") else { return };
+    let (_, exact_names, normalised) = compare_fixture("funcs-O2", &dist);
+    for name in O2_MUST_MATCH {
+        assert!(exact_names.iter().any(|n| n == name), "{name} no longer prints exactly as stock Ghidra's");
+    }
+    assert!(exact_names.len() >= O2_EXACT_FLOOR, "only {} functions print exactly as stock Ghidra's", exact_names.len());
+    assert!(normalised >= O2_NORMALISED_FLOOR, "only {normalised} functions print as stock Ghidra's up to whitespace");
+}

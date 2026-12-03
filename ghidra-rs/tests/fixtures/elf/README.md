@@ -70,3 +70,8 @@ parameter recovery of the Rust decompiler with this file. Regenerate with
 each function of `funcs-O0` (`DecompileResults.getDecompiledFunction().getC()`, written by the same
 `gen_decompiler_golden.sh` run, with LF line ends). `ghidra-ui-model`'s `decompiler_c_output` test
 compares the C printed through `DecompInterface` with these files.
+
+`funcs-O2.ghidra-decompiler.tsv` and `funcs-O2.ghidra-c/` are the same two exports for the optimised build (`TOOLS_DIR=<real
+path of tools> scripts/fixtures/gen_decompiler_golden.sh funcs-O2`; `TOOLS_DIR` must not go through a junction, Ghidra's OSGi
+framework refuses such a settings directory). `ghidra-ui-model`'s `decompiler_c_output` test compares the C of `funcs-O2` too
+(`elf_o2_c_against_the_stock_decompiler_window`).
