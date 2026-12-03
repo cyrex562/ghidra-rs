@@ -1,0 +1,7 @@
+
+u32 __bswapsi2(u32 a)
+
+{
+  return a << 0x18 | (a >> 8 & 0xff) << 0x10 | (a >> 0x10 & 0xff) << 8 | a >> 0x18;
+}
+

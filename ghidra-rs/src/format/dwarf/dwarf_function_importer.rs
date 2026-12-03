@@ -172,11 +172,22 @@ impl<'p> DWARFFunctionImporter<'p> {
                 Some(DWARFTag::DwTagVariable) => {
                     if offset_from_func_start >= 0 {
                         let local_var = DWARFVariable::read_local_variable(&prog, &child_diea, dfunc, offset_from_func_start);
-                        if !local_var.is_missing_storage()
-                            && (prog.get_import_options().import_local_variables || local_var.is_ram_storage())
-                        {
-                            // only retain the local var if option is turned on, or global/static variable
-                            dfunc.local_vars.push(local_var);
+                        if !local_var.is_missing_storage() {
+                            if prog.get_import_options().import_local_variables || local_var.is_ram_storage() {
+                                // only retain the local var if option is turned on, or global/static variable
+                                dfunc.local_vars.push(local_var);
+                            }
+                        } else {
+                            let location = match local_var.comment.as_deref() {
+                                Some(comment) if !comment.is_empty() => comment,
+                                _ => "???",
+                            };
+                            let described =
+                                format!("{} {}@[{}]", local_var.data_type.display_name(), local_var.name.get_name(), location);
+                            if let Ok(at) = dfunc.address.add(offset_from_func_start) {
+                                self.append_pre_comment(&at, "Unresolved local var: ", &described, "
+");
+                            }
                         }
                     }
                 }
@@ -190,6 +201,26 @@ impl<'p> DWARFFunctionImporter<'p> {
                 _ => {}
             }
         }
+    }
+
+    /// `DWARFUtil.appendComment(currentProgram, address, CommentType.PRE, prefix, comment, sep)`: the
+    /// text is appended to the address's pre comment unless that already contains it.
+    fn append_pre_comment(&self, address: &crate::program::model::address::Address, prefix: &str, comment: &str, sep: &str) {
+        use crate::app::cmd::comments::SetCommentCmd;
+        use crate::program::model::listing::CommentType;
+        if comment.trim().is_empty() {
+            return;
+        }
+        let existing = self.current_program.get_comment(CommentType::Pre, address);
+        if existing.as_deref().is_some_and(|e| e.contains(comment)) {
+            return; // don't add same comment twice
+        }
+        let text = format!("{prefix}{comment}");
+        let merged = match existing {
+            Some(previous) => format!("{previous}{sep}{text}"),
+            None => text,
+        };
+        SetCommentCmd::new(address.clone(), CommentType::Pre, Some(&merged)).apply(self.current_program);
     }
 
     /// Processes the lexical block entries inside of a function, and recursively their children.

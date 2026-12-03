@@ -1,0 +1,13 @@
+# ghidra 12.2 funcs-aarch64-O0
+# entry	name	num_params	return_type	param_storage
+01010628	_start	1	void	x0:8
+01010660	leaf_add	2	int	w0:4,w1:4
+01010684	fact	1	int	w0:4
+010106e4	apply	2	void	x0:8,w1:4
+01010710	classify	1	undefined4	w0:4
+010107f4	die	1	void	w0:4
+0101081c	main	1	undefined8	w0:4
+010108d0	triple	1	int	w0:4
+010108ec	__libc_csu_init	3	void	w0:4,x1:8,x2:8
+01010960	__libc_csu_fini	0	void	
+01010970	FUN_01010970	0	void	
