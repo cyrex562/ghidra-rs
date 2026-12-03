@@ -29,7 +29,7 @@
 //! with.
 
 use crate::app::decompiler::decompile_results::{RecoveredPrototype, RecoveredVariable};
-use crate::program::database::function::function_store::StoredSignature;
+use crate::program::database::function::function_store::{CommittedStorage, StorageVarnode, StoredSignature};
 use crate::program::database::function::{FrameDataType, StackVariable, StackVariableKind};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::Address;
@@ -264,6 +264,40 @@ fn stack_parameter(
     Some(variable)
 }
 
+/// One varnode of the storage a recovered variable occupies; `None` for storage that is not one
+/// varnode of one address space (a join of registers).
+fn storage_varnode(var: &RecoveredVariable) -> Option<StorageVarnode> {
+    (var.storage.space != "join" && var.storage.size > 0).then(|| StorageVarnode {
+        space: var.storage.space.clone(),
+        offset: var.storage.offset,
+        size: var.storage.size,
+    })
+}
+
+/// The storage `commitParamsToDatabase` leaves on the function: every parameter's and, when the
+/// return is committed, the return value's own (`ReturnParameterImpl(returnDt, returnStorage)`);
+/// under `NO_COMMIT` the function keeps the return storage it had. `None` when some storage is a
+/// join, which the store does not hold: the function then keeps the calling convention's.
+fn committed_storage(
+    prototype: &RecoveredPrototype,
+    use_data_types: bool,
+    return_commit: ReturnCommitOption,
+    previous: Option<&CommittedStorage>,
+) -> Option<CommittedStorage> {
+    let inputs = prototype.params.iter().map(storage_varnode).collect::<Option<Vec<_>>>()?;
+    let keeps_return = return_commit == ReturnCommitOption::NoCommit
+        || (prototype.return_value.is_none() && use_data_types && return_commit == ReturnCommitOption::CommitNoVoid);
+    let output = if keeps_return {
+        previous.and_then(|p| p.output.clone())
+    } else {
+        match &prototype.return_value {
+            Some(var) => Some(storage_varnode(var)?),
+            None => None,
+        }
+    };
+    Some(CommittedStorage { output, inputs })
+}
+
 /// `HighFunctionDBUtil.commitParamsToDatabase`: commit the recovered prototype of the function at
 /// `entry` to the program (see the module documentation).
 ///
@@ -287,6 +321,7 @@ pub fn commit_params_to_database(
         return Err(CommitError::Thunk(entry.clone()));
     }
     let id = record.id();
+    let previous_storage = functions.committed_storage(id).cloned();
     let existing_return = record.own_signature().map_or(SignatureDataType::Default, |s| s.return_type.clone());
 
     let mut parameters = Vec::with_capacity(prototype.params.len());
@@ -304,8 +339,10 @@ pub fn commit_params_to_database(
         parameters,
         has_var_args: prototype.has_var_args,
     };
+    let committed = committed_storage(prototype, use_data_types, return_commit, previous_storage.as_ref());
     functions.set_calling_convention(id, model_name.as_deref());
     functions.set_signature(id, signature, source);
+    functions.set_committed_storage(id, committed);
     if let Some(frame) = functions.frame_mut(id) {
         // the parameters in registers come first: the stack ones are named after their place
         // among all the parameters
@@ -390,6 +427,11 @@ mod tests {
         let stack: Vec<_> = f.frame().parameters().collect();
         assert_eq!((stack.len(), stack[0].offset(), stack[0].length()), (1, 40, 8));
         assert_eq!(f.frame().leading_parameters(), 2);
+        // the storage the decompiler recovered goes with the signature
+        let committed = functions.committed_storage(f.id()).unwrap();
+        let place = |space: &str, offset: u64, size: u32| StorageVarnode { space: space.into(), offset, size };
+        assert_eq!(committed.output, Some(place("register", 0, 4)));
+        assert_eq!(committed.inputs, [place("register", 0, 4), place("register", 8, 8), place("stack", 40, 8)]);
         drop(functions);
 
         // a void return keeps the function's own return under CommitNoVoid, and is void under Commit
@@ -402,8 +444,17 @@ mod tests {
             functions.function_at(&at(program, 0x1000)).unwrap().own_signature().unwrap().return_type.display_name()
         };
         assert_eq!(sig_return(&program), "uint");
+        let return_storage = |program: &ProgramDB| {
+            let store = program.get_function_store();
+            let functions = store.read().unwrap();
+            let id = functions.function_at(&at(program, 0x1000)).unwrap().id();
+            functions.committed_storage(id).unwrap().output.clone()
+        };
+        // ... and the storage of that return with it
+        assert_eq!(return_storage(&program).map(|s| s.size), Some(4));
         commit_params_to_database(&program, &entry, &q, true, ReturnCommitOption::Commit, SourceType::Analysis).unwrap();
         assert_eq!(sig_return(&program), "void");
+        assert_eq!(return_storage(&program), None);
         // without data types the parameters are undefined of their size
         commit_params_to_database(&program, &entry, &p, false, ReturnCommitOption::Commit, SourceType::Analysis).unwrap();
         let store = program.get_function_store();

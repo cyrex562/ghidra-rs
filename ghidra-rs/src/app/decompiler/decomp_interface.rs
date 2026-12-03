@@ -50,7 +50,7 @@ use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::types::{
     BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeEnvironment, TypeFactory, TypeId,
 };
-use crate::program::database::function::StoredSignature;
+use crate::program::database::function::{CommittedStorage, StorageVarnode, StoredSignature};
 use crate::program::database::ProgramDB;
 use crate::program::model::address::{Address, AddressSpace};
 use crate::program::model::data::function_definition_value::{
@@ -425,6 +425,9 @@ pub(crate) struct FunctionFacts {
     pub(crate) signature_set: bool,
     /// The local variables of the stack frame (`Function.getLocalVariables`).
     pub(crate) locals: Vec<LocalFact>,
+    /// The storage the signature was committed with (a function whose storage is custom has it
+    /// different from the calling convention's).
+    pub(crate) storage: Option<CommittedStorage>,
 }
 
 /// A local variable of the function's stack frame as `LocalSymbolMap.grabFromFunction` sends it:
@@ -472,6 +475,7 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
         signature: store.signature(id).cloned(),
         signature_set: store.signature_source(id) != SourceType::Default,
         locals,
+        storage: store.committed_storage(id).cloned(),
     })
 }
 
@@ -545,10 +549,40 @@ pub(crate) fn apply_facts(
         first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
     };
     proto.update_all_types(&pieces, env)?;
+    if let Some(storage) = facts.storage.as_ref().filter(|_| !sig.has_var_args) {
+        apply_committed_storage(proto, storage, env)?;
+    }
     proto.set_input_lock(true, env);
     if !matches!(sig.return_type, SignatureDataType::Default) {
         proto.set_output_lock(true, env);
     }
+    Ok(())
+}
+
+/// The address in the architecture's spaces of a stored storage varnode; `None` for a space the
+/// architecture does not have.
+fn storage_address(storage: &StorageVarnode, env: &FuncEnvMut<'_, '_>) -> Option<CoreAddress> {
+    let space = env.arch.spaces().space_by_name(&storage.space)?;
+    Some(CoreAddress::new(space, storage.offset))
+}
+
+/// A function whose program record carries storage the calling convention would not have assigned
+/// to its signature is a *custom storage* function to `FunctionPrototype.grabFromFunction`
+/// (`Function.hasCustomVariableStorage`): the decompiler is given the stored locations of the
+/// parameters and of the return value instead of the model's. Here that is decided by comparing
+/// the stored storage with what `update_all_types` just assigned.
+fn apply_committed_storage(proto: &mut FuncProto, storage: &CommittedStorage, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+    let Some(inputs) = storage.inputs.iter().map(|s| storage_address(s, env)).collect::<Option<Vec<_>>>() else {
+        return Ok(());
+    };
+    let output = match &storage.output {
+        Some(s) => match storage_address(s, env) {
+            Some(addr) => Some(addr),
+            None => return Ok(()),
+        },
+        None => None,
+    };
+    proto.set_custom_storage(output, &inputs, env)?;
     Ok(())
 }
 

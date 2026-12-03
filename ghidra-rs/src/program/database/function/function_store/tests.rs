@@ -551,3 +551,24 @@ fn removing_an_external_function_removes_its_thunks() {
     assert_eq!(f.store.function_count(), 0);
     assert!(f.store.function_at(&f.at(0x100)).is_none());
 }
+
+#[test]
+fn committed_storage_follows_the_signature_it_was_committed_with() {
+    let mut f = Fixture::new();
+    let id = f.create("f", 0x100, 0x10f, SourceType::UserDefined).unwrap();
+    let thunk = f.thunk("t", 0x200, id, SourceType::UserDefined);
+    assert!(f.store.committed_storage(id).is_none());
+    let xmm0 = StorageVarnode { space: "register".into(), offset: 0x1200, size: 8 };
+    let rax = StorageVarnode { space: "register".into(), offset: 0, size: 8 };
+    let storage = CommittedStorage { output: Some(rax), inputs: vec![xmm0] };
+    let signature = StoredSignature { return_type: SignatureDataType::Default, parameters: Vec::new(), has_var_args: false };
+    assert!(f.store.set_signature(id, signature.clone(), SourceType::Analysis));
+    assert!(f.store.set_committed_storage(id, Some(storage.clone())));
+    assert_eq!(f.store.committed_storage(id), Some(&storage));
+    // a thunk reads its target's, and has none of its own to set
+    assert_eq!(f.store.committed_storage(thunk), Some(&storage));
+    assert!(!f.store.set_committed_storage(thunk, None));
+    // another signature's parameters are not stored at this storage
+    assert!(f.store.set_signature(id, signature, SourceType::UserDefined));
+    assert!(f.store.committed_storage(id).is_none());
+}
