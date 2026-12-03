@@ -42,3 +42,15 @@ decompile. PE Parameter ID commits 453/503 stock signatures (50 left alone).
 ## Progress
 
 (updated as tasks merge)
+
+- G2 merged (20c9c282): stock C golden for ELF funcs-O2, 10/14 identical; `main`/`fact` pick the
+  other no-exit arm as the `if` body (→ S3).
+- C1 merged (9aaded8f): GOT pointers named after their imports and sized by the program; funcs-O0
+  11/14. `main`/`die` differ by stock's variadic call-site overrides (FormatStringAnalyzer → V1);
+  library prototypes were already applied.
+- F1 merged: Parameter ID's decompiler sends no syntax tree (Java's `toggleSyntaxTree(false)`), so
+  no `in_` inputs are seen; PE O0/O2 commit all 503 signatures, 492 identical to stock.
+- I1 merged (27185aea): flow in-lining, edits after a decompile, local-frame spacebase symbols,
+  architecture strings in the printer, ECMAScript patterns; stringmatches 493 → 558/571.
+- Round 2 running: V1 (variadic overrides), S3 (if-no-exit arm), R1 (revisit/stackstring), P3
+  (`_start` stack parameter).
