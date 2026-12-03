@@ -387,6 +387,18 @@ impl BlockArena {
         self.new_block_if_parts(g, &[cond, tc, fc])
     }
 
+    /// Build a new if block in `g` collapsing the condition `cond` and its two bodies `tc` and
+    /// `fc`, neither of which has an exit (`newBlockIfNoExit`).
+    ///
+    /// # Errors
+    /// The blocks are not components of `g`.
+    pub fn new_block_if_no_exit(&mut self, g: BlockId, cond: BlockId, tc: BlockId, fc: BlockId) -> CoreResult<BlockId> {
+        let ret = self.alloc(BlockKind::IfNoExit(Vec::new()));
+        self.identify_internal(g, ret, &[cond, tc, fc])?;
+        self.add_block(g, ret)?;
+        Ok(ret)
+    }
+
     /// Build a new while-do block in `g` collapsing the condition and the loop body
     /// (`newBlockWhileDo`).
     ///
@@ -573,26 +585,63 @@ impl FuncGraph {
         }
     }
 
-    /// If `bl` is an if/else, make the choice between the symmetric structurings that flips the
-    /// condition when that can be done in place (`BlockIf::preferComplement`): the condition is
+    /// The halt code of the last op of block `bl` (`FlowBlock::getHaltType`): `halt`, `noreturn`,
+    /// `badinstruction` and the like, or 0 if the block has no last op or it is not a halt.
+    pub fn halt_type_of(&self, bl: BlockId) -> u32 {
+        self.blocks.last_op_of(bl).map_or(0, |op| self.ir.obank[op].halt_type())
+    }
+
+    /// If `bl` is an if/else or an if with two bodies that do not exit, make the choice between
+    /// the symmetric structurings that flips the condition when that can be done in place
+    /// (`BlockIfElse::preferComplement`, `BlockIfNoExit::preferComplement`): the condition is
     /// negated in place and the two clauses are swapped. Returns `true` if it did so.
+    ///
+    /// For an if/else the flip is made whenever the condition allows it. For two bodies without an
+    /// exit the body with the deeper structure goes first, then the one with more basic blocks, then
+    /// the one that halts the function with the lesser kind of halt; when the bodies are equal the
+    /// flip is made only if it costs no `BOOL_NEGATE`.
     pub fn prefer_complement<E: StructureEdits>(
         &mut self,
         bl: BlockId,
         allow_op_removal: bool,
         edits: &mut E,
     ) -> bool {
-        let BlockKind::If { list, .. } = &self.blocks[bl].kind else {
-            return false;
+        let (cond, diff) = match &self.blocks[bl].kind {
+            BlockKind::If { list, .. } if list.len() == 3 => (list[0], None),
+            BlockKind::IfNoExit(list) => {
+                let (body1, body2) = (list[1], list[2]);
+                let mut diff = self.blocks[body1].structure_depth() - self.blocks[body2].structure_depth();
+                if diff < 0 {
+                    return false;
+                }
+                if diff == 0 {
+                    diff = self.blocks[body1].basic_count() - self.blocks[body2].basic_count();
+                    if diff < 0 {
+                        return false;
+                    }
+                    if diff == 0 {
+                        let halt1 = self.halt_type_of(body1);
+                        let halt2 = self.halt_type_of(body2);
+                        if halt1 > halt2 {
+                            return false;
+                        }
+                        if halt1 < halt2 {
+                            diff = 1;
+                        }
+                    }
+                }
+                (list[0], Some(diff))
+            }
+            _ => return false, // Only if we are an if/else
         };
-        if list.len() != 3 {
-            return false; // Only if we are an if/else
-        }
-        let cond = list[0];
         let Some(split) = self.blocks.get_split_point(cond) else { return false };
         let mut fliplist = Vec::new();
-        if 0 != self.flip_in_place_test(split, &mut fliplist, allow_op_removal, edits) {
-            return false;
+        let test_result = self.flip_in_place_test(split, &mut fliplist, allow_op_removal, edits);
+        match diff {
+            None if test_result != 0 => return false,
+            Some(_) if test_result == 2 => return false,
+            Some(0) if test_result != 0 => return false,
+            _ => {}
         }
         self.blocks.flip_in_place_execute(split, &mut self.ir.obank);
         edits.op_flip_in_place_execute(self, &fliplist);

@@ -68,7 +68,7 @@ impl PrintC {
             BlockKind::MultiGoto { list, .. } => list.first().map_or(Emitter::Nothing, |&c| Emitter::Component(c)),
             BlockKind::List(_) => Emitter::List,
             BlockKind::Condition { .. } => Emitter::Condition,
-            BlockKind::If { .. } => Emitter::If,
+            BlockKind::If { .. } | BlockKind::IfNoExit(_) => Emitter::If,
             BlockKind::WhileDo { .. } => Emitter::WhileDo,
             BlockKind::DoWhile(_) => Emitter::DoWhile,
             BlockKind::InfLoop(_) => Emitter::InfLoop,
@@ -350,6 +350,7 @@ impl PrintC {
     ) -> CoreResult<()> {
         let list = cx.fd.graph.blocks.components(bl).to_vec();
         let cond_block = *list.first().ok_or_else(|| CoreError::low("If block has no condition"))?;
+        let no_exit = cx.fd.graph.blocks[bl].block_type() == BlockType::IfNoExit;
         self.lang.push_mod();
         self.lang.set_mod(modifiers::NO_BRANCH);
         let r = self.emit_block(cx, cond_block);
@@ -384,7 +385,7 @@ impl PrintC {
             self.emit_block(cx, then_block)?;
             self.lang.emit.end_block(id1);
             self.lang.emit.close_brace_indent(CLOSE_CURLY, id);
-            if list.len() == 3 {
+            if list.len() == 3 && !no_exit {
                 self.lang.emit.tag_line();
                 self.lang.emit.print(KEYWORD_ELSE, SyntaxHighlight::Keyword);
                 let else_block = list[2];
@@ -401,6 +402,13 @@ impl PrintC {
                     self.lang.emit.end_block(id3);
                     self.lang.emit.close_brace_indent(CLOSE_CURLY, id2);
                 }
+            } else if no_exit {
+                // Since the first body does not exit, we don't need an "else" and curly braces for
+                // the body on the alternate path
+                let follow_block = *list.get(2).ok_or_else(|| CoreError::low("If (no exit) block has no second body"))?;
+                let id2 = self.lang.emit.begin_block(cx.fd.graph.blocks[follow_block].index());
+                self.emit_block(cx, follow_block)?;
+                self.lang.emit.end_block(id2);
             }
         }
         Ok(())

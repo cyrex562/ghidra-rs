@@ -560,7 +560,8 @@ impl CollapseStructure {
     }
 
     /// Try to find an if structure, where the condition clause does not exit, starting with `bl`
-    /// (`ruleBlockIfNoExit`).
+    /// (`ruleBlockIfNoExit`). If the other out edge also leads to a block with no way out, both go
+    /// into one if with two bodies, and `ActionPreferComplement` chooses their order.
     fn rule_block_if_no_exit(&mut self, fg: &mut FuncGraph, bl: BlockId) -> CoreResult<bool> {
         let a = &fg.blocks;
         if a[bl].size_out() != 2 {
@@ -591,6 +592,17 @@ impl CollapseStructure {
                 continue;
             }
             if i == 0 {
+                let otherblock = a[bl].out_block(1);
+                if a[otherblock].size_in() == 1
+                    && a[otherblock].size_out() == 0
+                    && !a[otherblock].is_switch_out()
+                    && a[bl].is_decision_out(1)
+                {
+                    // Both out edges go to "no exit" blocks
+                    self.negate(fg, bl);
+                    fg.blocks.new_block_if_no_exit(self.graph, bl, clauseblock, otherblock)?;
+                    return Ok(true);
+                }
                 // clause must be true out of bl
                 self.negate(fg, bl);
             }
