@@ -1,0 +1,111 @@
+
+undefined8 FUN_140013ee0(undefined4 *param_1,undefined4 *param_2)
+
+{
+  undefined4 uVar1;
+  undefined4 uVar2;
+  undefined4 uVar3;
+  undefined4 uVar4;
+  undefined4 uVar5;
+  undefined4 uVar6;
+  ulonglong uVar7;
+  ulonglong uVar8;
+  bool bVar9;
+  undefined7 extraout_var;
+  undefined7 extraout_var_00;
+  undefined8 uVar10;
+  undefined4 uVar11;
+  undefined4 uVar12;
+  undefined4 local_a8;
+  undefined4 uStack_a4;
+  undefined4 uStack_a0;
+  undefined4 uStack_9c;
+  undefined4 local_98;
+  undefined4 uStack_94;
+  undefined4 uStack_90;
+  undefined4 uStack_8c;
+  undefined4 local_88;
+  undefined4 uStack_84;
+  undefined4 uStack_80;
+  undefined4 uStack_7c;
+  undefined4 local_78;
+  undefined4 uStack_74;
+  undefined4 uStack_70;
+  undefined4 uStack_6c;
+  undefined4 local_68;
+  undefined4 uStack_64;
+  undefined4 uStack_60;
+  undefined4 uStack_5c;
+  undefined4 local_58;
+  undefined4 uStack_54;
+  undefined4 uStack_50;
+  undefined4 uStack_4c;
+  undefined4 local_48;
+  undefined4 uStack_44;
+  undefined4 uStack_40;
+  undefined4 uStack_3c;
+  undefined4 local_38;
+  undefined4 uStack_34;
+  undefined4 uStack_30;
+  undefined4 uStack_2c;
+  
+  uVar1 = *param_1;
+  uVar2 = param_1[1];
+  uVar3 = (undefined4)*(ulonglong *)(param_1 + 2);
+  uVar4 = param_1[3];
+  uVar7 = *(ulonglong *)(param_1 + 2);
+  uVar11 = *param_2;
+  uVar12 = param_2[1];
+  uVar5 = (undefined4)*(ulonglong *)(param_2 + 2);
+  uVar6 = param_2[3];
+  uVar8 = *(ulonglong *)(param_2 + 2);
+  local_a8 = uVar1;
+  uStack_a4 = uVar2;
+  uStack_a0 = uVar3;
+  uStack_9c = uVar4;
+  local_98 = uVar1;
+  uStack_94 = uVar2;
+  uStack_90 = uVar3;
+  uStack_8c = uVar4;
+  bVar9 = FUN_14001f360((longlong *)&local_a8,(longlong *)&local_98);
+  if ((int)CONCAT71(extraout_var,bVar9) != 0) goto LAB_140013f60;
+  local_88 = uVar11;
+  uStack_84 = uVar12;
+  uStack_80 = uVar5;
+  uStack_7c = uVar6;
+  local_78 = uVar11;
+  uStack_74 = uVar12;
+  uStack_70 = uVar5;
+  uStack_6c = uVar6;
+  bVar9 = FUN_14001f360((longlong *)&local_88,(longlong *)&local_78);
+  if ((int)CONCAT71(extraout_var_00,bVar9) == 0) {
+    if ((longlong)(uVar8 ^ uVar7) < 0) {
+      if ((longlong)uVar7 < 0) goto LAB_140013f60;
+    }
+    else {
+      local_68 = uVar1;
+      uStack_64 = uVar2;
+      uStack_60 = uVar3;
+      uStack_5c = uVar4;
+      local_58 = uVar11;
+      uStack_54 = uVar12;
+      uStack_50 = uVar5;
+      uStack_4c = uVar6;
+      local_48 = uVar1;
+      uStack_44 = uVar2;
+      uStack_40 = uVar3;
+      uStack_3c = uVar4;
+      local_38 = uVar11;
+      uStack_34 = uVar12;
+      uStack_30 = uVar5;
+      uStack_2c = uVar6;
+      uVar10 = FUN_14001f490((ulonglong *)&local_48,(ulonglong *)&local_38);
+      if ((int)uVar10 < 0) goto LAB_140013f60;
+    }
+  }
+  uVar11 = uVar1;
+  uVar12 = uVar2;
+LAB_140013f60:
+  return CONCAT44(uVar12,uVar11);
+}
+

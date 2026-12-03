@@ -1,0 +1,30 @@
+
+ulonglong FUN_1400230d0(ulonglong *param_1)
+
+{
+  ushort uVar1;
+  byte bVar2;
+  ulonglong uVar3;
+  byte bVar4;
+  ushort uVar5;
+  
+  uVar1 = (ushort)param_1[1];
+  uVar5 = uVar1 & 0x7fff;
+  if (uVar5 < 0x3fff || (short)uVar1 < 0) {
+    return 0;
+  }
+  uVar3 = 0xffffffffffffffff;
+  if (uVar5 < 0x403f) {
+    bVar4 = 0x3e - (char)param_1[1];
+    bVar2 = bVar4 & 0x3f;
+    uVar3 = *param_1 >> bVar2 | 0L << 0x40 - bVar2;
+    if ((bVar4 & 0x40) != 0) {
+      uVar3 = 0;
+    }
+    if (uVar5 == 0x403e) {
+      uVar3 = *param_1;
+    }
+  }
+  return uVar3;
+}
+

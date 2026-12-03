@@ -15,6 +15,12 @@
 #
 #   scripts/fixtures/gen_decompiler_golden.sh [fixture-name ...]
 #
+# A fixture name ending in .exe (funcs-O0.exe) is read from, and written to, tests/fixtures/pe/ with the
+# same file names: pe/<name>.ghidra-decompiler.tsv and pe/<name>.ghidra-c/. The ELF fixtures are decompiled by
+# a bare DecompInterface (the decompiler's built-in option defaults, as their checked-in goldens were made);
+# the PE ones with DecompileOptions' defaults (setOptions), which is what the decompiler window uses. The
+# difference shows where read-only memory is read, as in the PE `.rdata` pointer slots of the MinGW CRT.
+#
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -30,7 +36,7 @@ if [ -n "$jdk" ]; then
   export PATH="$jdk/bin:$PATH"
 fi
 
-FIX="$REPO/ghidra-rs/tests/fixtures/elf"
+FIXROOT="$REPO/ghidra-rs/tests/fixtures"
 names=("$@")
 [ ${#names[@]} -gt 0 ] || names=(funcs-O0)
 
@@ -57,11 +63,17 @@ export GHIDRA_HEADLESS_JAVA_OPTIONS="-Dapplication.settingsdir=$(conv "$ghidra_h
 
 for name in "${names[@]}"; do
   echo "== $name"
+  # A name ending in .exe is a PE fixture (tests/fixtures/pe/funcs-O0.exe -> funcs-O0.exe.ghidra-c/);
+  # everything else is an ELF fixture, as before.
+  case "$name" in
+    *.exe) FIX="$FIXROOT/pe"; script_opts="options" ;;
+    *) FIX="$FIXROOT/elf"; script_opts="" ;;
+  esac
   proj="$work/proj-$name"
   mkdir -p "$proj"
   run "$(conv "$proj")" gen -import "$(conv "$FIX/$name")" \
       -scriptPath "$(conv "$REPO/scripts/fixtures")" \
-      -postScript DecompileSignatures.java "$(conv "$work/$name.tsv")" "$(conv "$work/$name.c")" \
+      -postScript DecompileSignatures.java "$(conv "$work/$name.tsv")" "$(conv "$work/$name.c")" $script_opts \
       -deleteProject > "$work/$name.log" 2>&1 \
     || { tail -40 "$work/$name.log"; echo "analyzeHeadless failed for $name"; exit 1; }
   [ -s "$work/$name.tsv" ] || { tail -40 "$work/$name.log"; echo "no output for $name"; exit 1; }

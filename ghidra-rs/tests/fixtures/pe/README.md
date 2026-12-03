@@ -1,0 +1,27 @@
+# PE fixtures
+
+`funcs-O0.exe` and `funcs-O2.exe` are x86-64 PE builds of `../elf/funcs.c` (the same program as the ELF
+fixtures) made by `build.sh` with Zig's bundled clang and MinGW-w64. Each carries about 500 functions,
+mostly MinGW CRT startup code, because the program is linked statically against the CRT objects.
+
+The `*.ghidra-functions.tsv`, `*.ghidra-calls.tsv`, `*.ghidra-data.tsv`, `*.ghidra-frames.tsv` and
+`*.ghidra-signatures.tsv` goldens are what stock Ghidra reports after its default analysis
+(`scripts/fixtures/gen_golden.sh`).
+
+## Decompiler goldens
+
+`<name>.exe.ghidra-decompiler.tsv` and `<name>.exe.ghidra-c/<entry>_<function>.c` come from
+`scripts/fixtures/gen_decompiler_golden.sh funcs-O0.exe funcs-O2.exe`: every non-thunk, non-external function
+of the program (503 per build, each with its C file, none fails) is run through stock Ghidra 12.2's
+`DecompInterface.decompileFunction` in headless mode after default analysis, and
+`getDecompiledFunction().getC()` (the decompiler window's text) is kept with LF line ends. The decompiler is
+set up with `DecompileOptions`' defaults, as the decompiler window does (the ELF goldens are made by a bare
+`DecompInterface`, which sends no options; see `docs/decompiler-shapes.md`, "G3"). All functions are kept
+(about 1 MB of C per build). The files are generated, never edited by hand.
+
+Run it from a checkout (not a junction) of the repository, or give the real location of `tools/`:
+
+    TOOLS_DIR=<real path of tools> bash scripts/fixtures/gen_decompiler_golden.sh funcs-O0.exe funcs-O2.exe
+
+`ghidra-ui-model`'s `decompiler_c_output` tests (`pe_o0_c_against_the_stock_decompiler_window`,
+`pe_o2_c_against_the_stock_decompiler_window`) compare the C of the Rust `DecompInterface` with these files.

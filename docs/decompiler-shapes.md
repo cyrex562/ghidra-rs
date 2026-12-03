@@ -4785,3 +4785,92 @@ decompiler with "Cannot create a join without pieces").
 `format/dwarf/dwarf_function_importer.rs` (the comment), `decompiler/core/{actions/param_recovery.rs, funcdata/proto_glue.rs, database/varmap.rs,
 database/local_scope.rs, address.rs}` (the release `ActionInputPrototype` / `MapState`). Unit tests: `varmap_tests.rs` (param-area hit, shift into
 range, backfill, `get_nearest_range`) and `decomp_interface.rs` (frame type names).
+
+## G3: the stock C golden for the PE fixtures (`ghidra-ui-model/tests/decompiler_c_output.rs`, `ghidra-rs/tests/fixtures/pe/*.ghidra-c/`)
+
+Shape decisions: none new. Three behaviors of the program-backed decompiler were wrong for PE and are fixed from the release sources:
+the function's stack locals are sent to the decompiler (`install_local_variables` in `app/decompiler/decomp_interface.rs`), the code
+labels of `goto` targets are fetched from the program at print time (`ProtoEnvMut::fetch_code_label`, used by `PrintC::emit_label`),
+and the sizes of the program's data organization are sent only where Java's `DataOrganizationImpl.encode` sends them
+(`TypeFactory::setup_program_core_types`).
+
+### The goldens
+`scripts/fixtures/gen_decompiler_golden.sh funcs-O0.exe funcs-O2.exe` (a name ending in `.exe` is read from and written to
+`ghidra-rs/tests/fixtures/pe/`; what it writes for ELF is unchanged) runs every non-thunk, non-external function of the PE through stock
+12.2's `DecompInterface` after default analysis: 503 functions and 503 C files per build, no failure; 1.02 MB of C per build, 2.1 MB
+for the two (all functions are kept, no subset). `DecompileSignatures.java` takes an optional third argument `options`, which the
+script passes for PE only: the script's ELF goldens come from a bare `DecompInterface`, which sends **no options at all**, so the C++ runs
+on its own defaults (`readonlypropagate = false`), while the decompiler window sends `DecompileOptions`' defaults (read-only memory
+propagates as constants, "Analysis.Respect readonly flags", default on). That only matters where read-only memory is read: a bare run keeps
+`*(undefined4 *)PTR_DAT_14002a058 = 1;` for the `.rdata` pointer slots the MinGW CRT uses, a run with the window's options folds them to
+`DAT_14003705c = 1;`. Regenerating the ELF goldens with the options changes four of their files (`_init` calls `__gmon_start__()`,
+`_start` calls `__libc_start_main(...)` once the GOT slots fold), so they were left as generated and are not touched; the PE ones follow
+what the decompiler window shows, which is what the Rust `DecompInterface` (default options) reproduces. Note for ELF: the Rust interface
+runs with the window's options but is compared with a bare-run golden; the four functions above would differ if the ELF goldens were
+regenerated with options, which is a task of its own (it needs the read-only folding of the `.got` slots to match, see below).
+
+### The tests
+`compare_fixture(dir, fixture, importer, min_functions, dist)` replaces the ELF-only helper (the ELF tests call it with
+`("elf", .., import_elf, 14, ..)`; their floors 13/13, their must-match lists and
+`elf_o0_c_against_the_stock_decompiler_window`, which keeps its own loop, are unchanged). It returns the exact labels
+(`<entry>_<name>`, since a PE has several functions of a name), the whitespace-insensitive count and the differing labels. With
+`GHIDRA_RS_C_DIFF_OUT=<dir>` set it also writes our C and the line diff of every differing function under `<dir>/<fixture>/`, which is how the
+buckets below were counted. `pe_o0_c_against_the_stock_decompiler_window` and `pe_o2_..` import with `import_pe`, pin
+**exact floors 219 (O0) and 218 (O2) of 503** (no function is equal only up to whitespace, so the normalised floors are the same) and a
+must-match list: the seven functions of `funcs.c` (named `FUN_<entry>`, the PE has no symbols for them) at O0, those of them that match at
+O2 (`fact` and `main` do not), and the first CRT functions. The import with default analysis takes minutes in a debug build; the two
+tests run in about six minutes.
+
+### What was wrong (fixed)
+* **Stack locals were not sent** (`LocalSymbolMap.grabFromFunction`, `HighFunction.encode`'s `<localdb>`): stock names a stack variable by the
+  name the program has for it (`local_10`, `local_res10`), the decompiler's own `iStack_10`/`uStackX_10` only where the program has none.
+  `install_local_variables` adds each local of the function's frame as a name-locked symbol at its stack storage (type-locked only for a
+  defined type, `undefined` is not), then `collect_name_recs` turns the name-locked, not-type-locked ones into name recommendations, as
+  `ScopeLocal::decode` ends. Stack parameters are not sent (the prototype carries them), and a defined type the decompiler cannot be given
+  (a structure, union, enum or typedef: the program model keeps those by name only) is sent as `undefined`.
+* **`goto` labels** (`code_r0x00014000217f` ours, `LAB_14000217f` stock; 90 functions): `PrintC::emitLabel` asks the scope for a code
+  label, and for the program-backed scope that is `ScopeGhidra::findCodeLabel`, a call to the program (`getCodeLabel` answers the primary
+  symbol, a referenced address with no label of its own gets its dynamic `LAB_<address>`). The Rust printer read the cache only.
+* **`0LL` for `0L`** (12 functions): `PrintC` writes `LL` when `getSizeOfLong() == getSizeOfInt()`. `DataOrganizationImpl.encode`
+  writes `integer_size` and `long_size` only when they differ from Java's defaults (4 and 4), so a Windows program (4 and 4) sends neither and
+  the C++ factory defaults `long` to 8 bytes (`setupSizes`): suffix `L`. Rust sent the program's sizes unconditionally. Applies to all five
+  sizes (`int`, `long`, `char`, `wchar_t`, pointer).
+
+### Result (identical to stock's C, of 503 functions)
+| | before | after |
+|---|---|---|
+| `pe/funcs-O0.exe` | 156 (against the first golden, made without options; no local sent) | **219** |
+| `pe/funcs-O2.exe` | not measured before the fixes | **218** |
+
+`funcs-O0`, between: 199 after sending the locals (against the golden with options), 219 after the labels and the suffix. The ELF C goldens
+stay 14/14 at O0 and O2 (their test floors are unchanged); see the test counts of the task report.
+
+### What differs, by cause (O0; O2 is within a function of it, the CRT is the same code in both builds)
+A function can fall in several buckets (a hunk is assigned to the first rule that matches; counts are functions with at least one such hunk;
+functions with that kind only in brackets). 284 functions differ at O0, 285 at O2.
+1. **Variable naming and merging** (191; 40 only): `uVar3`/`uVar4`, a parameter reused as a local (`param_1 = param_1 - ...` where stock has
+   `uVar1 = param_1 - ...`), which variable of a merge group takes the name. Data-flow and `HighVariable` merging differences in the core
+   (`Merge`, `ActionMergeCopy`/`ActionMarkImplied` ordering), not touched here.
+2. **Return value from a register** (81; 30 only): ours `return in_EAX;`/`in_RAX` where stock returns the computed value or `0`. Mostly SSE
+   code (`movq rax,xmm0`, `xorps xmm0,[.rdata]`): the 16-byte read-only constant of a `xorps` folds in stock (`param_1 ^ 0x8000000000000000`),
+   ours leaves the load (`fillinReadOnly` gives up on a varnode over 8 bytes in both; stock reaches the constant through a sub-piece
+   rule). Left out: needs the p-code of these functions side by side with the decompiler's own trace.
+3. **`SUBxx`/`CONCATxx` piece extraction** (73; 5 only): `(undefined2)((unkuint10)x >> 0x40)` ours, `SUB102(x >> 0x40,0)` stock; x87 and
+   SSE sub-pieces of float10 and 16-byte values.
+4. **Prototype and return type** (71; 2 only): `longlong *` vs `undefined8`, `void FUN(ulonglong)` vs `void FUN(void)`, `undefined1 (*p) [16]`
+   parameters. Return-value and input recovery (`ActionPrototypeTypes`, `ParamActive`) on SSE and 16-byte parameters; this is the PE half of
+   what F1/A2 left, and the next task for it.
+5. **Stack variable layout** (38 + 9): functions with arrays and SSE spills, where stock keeps several small stack symbols
+   (`undefined4 local_78; undefined4 uStack_74;`) and ours one large one (`ulonglong local_78;`), or the other way: the sizes of the frame
+   variables the program has differ from what the decompiler would merge them into.
+6. **Parameter reuse** (24), **globals named `_DAT_`/`_UNK_`/`_PTR_`** (11: stock's "Globals starting with '_' overlap smaller symbols"
+   warning and naming for a global the program has no symbol for), **warning comments** (5), **typed callees** (2: `FILE *_File`,
+   a parameter name the stock program takes from a Windows API signature in a data-type archive Rust does not have) and a long tail
+   (163 "other": mostly follow-on lines of the above).
+All of these are decompiler-core behaviors; none is special-cased for the fixture.
+
+### Left out
+* The ELF golden is a bare-interface run (see above); regenerating it with options makes four functions differ (GOT slots fold to the
+  import call). Stock folds them, ours does not (not investigated: the read-only decision is `MappedEntry.getMutabilityOfAddress`, block not
+  writable and no write reference, then `loadFill` of the pointer; which of the two differs on the ELF `.got` is open).
+* Buckets 1-6.

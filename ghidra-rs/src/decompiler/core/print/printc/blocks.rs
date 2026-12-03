@@ -735,19 +735,19 @@ impl PrintC {
             .sub_block(front, 0)
             .ok_or_else(|| CoreError::low("Copy block has no basic block"))?;
         let addr = blocks.entry_addr(bb, &cx.fd.graph.ir.obank);
-        let spaces = cx.env.arch.spaces();
-        let spc = SpaceTag::of(spaces.space(addr.space));
+        let spc = SpaceTag::of(cx.env.arch.spaces().space(addr.space));
         let off = addr.offset;
         let flags = &blocks[bb];
         if !flags.has_special_label() && flags.block_type() == BlockType::Basic {
             if let Some(scope) = cx.fd.scope_local() {
-                if let Some(sym) = cx.env.db.query_code_label(scope, &addr) {
+                if let Some(sym) = cx.env.fetch_code_label(scope, &addr)? {
                     let name = cx.env.db.symbol(sym).display_name().to_string();
                     self.lang.emit.tag_label(&name, SyntaxHighlight::NoColor, &spc, off);
                     return Ok(());
                 }
             }
         }
+        let spaces = cx.env.arch.spaces();
         let mut lb = String::new();
         if flags.is_joined() {
             lb.push_str("joined_");

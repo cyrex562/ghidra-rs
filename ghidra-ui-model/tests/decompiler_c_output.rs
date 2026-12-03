@@ -2,7 +2,8 @@
 //! Ghidra 12.2's decompiler prints for the same functions
 //! (`ghidra-rs/tests/fixtures/elf/funcs-O0.ghidra-c/<entry>_<name>.c`, written by
 //! `scripts/fixtures/gen_decompiler_golden.sh`, which runs `DecompInterface.decompileFunction` in
-//! headless mode and keeps `getDecompiledFunction().getC()`).
+//! headless mode and keeps `getDecompiledFunction().getC()`). The PE fixtures (`pe/funcs-O0.exe`,
+//! `pe/funcs-O2.exe`, about 500 functions each) are compared the same way, through the same helpers.
 
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,7 @@ use ghidra_rs::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram
 use ghidra_rs::program::database::ProgramDB;
 use ghidra_rs::program::model::address::Address;
 use ghidra_rs::util::task::DummyMonitor;
-use ghidra_ui_model::program_import::{import_elf, AnalysisMode};
+use ghidra_ui_model::program_import::{import_elf, import_pe, AnalysisMode};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
@@ -136,34 +137,79 @@ fn elf_o0_c_against_the_stock_decompiler_window() {
     assert!(normalised >= NORMALISED_FLOOR, "only {normalised} functions print as stock Ghidra's up to whitespace");
 }
 
-/// Decompiles every function of `elf/<fixture>` and compares the C with `elf/<fixture>.ghidra-c`.
-/// Returns `(total, exact names, whitespace-insensitive count)` and prints each mismatch.
-fn compare_fixture(fixture: &str, dist: &Path) -> (usize, Vec<String>, usize) {
-    let imported = import_elf(&fixtures().join("elf").join(fixture), dist, AnalysisMode::Default).unwrap();
+/// How a fixture is imported: [`import_elf`] or [`import_pe`].
+type Importer = fn(&Path, &Path, AnalysisMode) -> Result<ghidra_ui_model::program_import::ImportedProgram, String>;
+
+/// Per-function outcome of [`compare_fixture`].
+struct Comparison {
+    /// Number of golden functions.
+    total: usize,
+    /// Names (with the entry, since a PE has several functions of one name) of the exact ones.
+    exact: Vec<String>,
+    /// Count of the ones equal up to whitespace.
+    normalised: usize,
+    /// `entry_name` of every function that differs by more than whitespace, or failed.
+    different: Vec<String>,
+}
+
+/// Decompiles every function of `<dir>/<fixture>` and compares the C with `<dir>/<fixture>.ghidra-c`
+/// (`dir` is `elf` or `pe`; `import` the matching importer). `min_functions` guards against missing
+/// goldens. Prints each mismatch; with `GHIDRA_RS_C_DIFF_OUT` set to a directory, also writes our C
+/// for every differing function under `<dir>/<fixture>/` as `<entry>_<name>.ours.c` next to a `.diff`, for triage.
+/// A function the decompiler fails on counts as different (and prints its error).
+fn compare_fixture(dir: &str, fixture: &str, import: Importer, min_functions: usize, dist: &Path) -> Comparison {
+    let imported = import(&fixtures().join(dir).join(fixture), dist, AnalysisMode::Default).unwrap();
     let program = imported.live.as_ref().expect("a live program").program();
-    let gold = golden_c(&fixtures().join("elf").join(format!("{fixture}.ghidra-c")));
-    assert!(gold.len() >= 11, "the golden C files are missing");
+    let gold = golden_c(&fixtures().join(dir).join(format!("{fixture}.ghidra-c")));
+    assert!(gold.len() >= min_functions, "the golden C files are missing");
+    let out_dir = std::env::var_os("GHIDRA_RS_C_DIFF_OUT").map(|d| PathBuf::from(d).join(fixture));
+    if let Some(d) = &out_dir {
+        std::fs::create_dir_all(d).unwrap();
+    }
     let mut iface = DecompInterface::new();
     assert!(iface.open_program(program));
     assert!(iface.toggle_c_code(true));
-    let (mut normalised, mut exact_names) = (0, Vec::new());
+    let (mut normalised, mut exact_names, mut different) = (0, Vec::new(), Vec::new());
     for (entry, name, stock) in &gold {
+        let label = format!("{entry:x}_{name}");
         let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
-        assert!(res.decompile_completed(), "{name} failed: {:?}", res.get_error_message());
+        if !res.decompile_completed() {
+            eprintln!("{label} failed: {:?}", res.get_error_message());
+            different.push(label);
+            continue;
+        }
         let ours = trimmed(res.get_c_code().unwrap_or_default());
         let stock = trimmed(stock);
         if ours == stock {
-            exact_names.push(name.clone());
+            exact_names.push(label);
             normalised += 1;
-        } else if squeezed(&ours) == squeezed(&stock) {
-            normalised += 1;
-            eprintln!("{name} (whitespace only)\n{}", diff(&ours, &stock));
         } else {
-            eprintln!("{name}\n{}", diff(&ours, &stock));
+            let d = diff(&ours, &stock);
+            if squeezed(&ours) == squeezed(&stock) {
+                normalised += 1;
+                eprintln!("{label} (whitespace only)
+{d}");
+            } else {
+                eprintln!("{label}
+{d}");
+                different.push(label.clone());
+            }
+            if let Some(o) = &out_dir {
+                std::fs::write(o.join(format!("{label}.ours.c")), &ours).unwrap();
+                std::fs::write(o.join(format!("{label}.diff")), &d).unwrap();
+            }
         }
     }
     eprintln!("{fixture} C output: {} of {} exact, {normalised} whitespace-insensitive", exact_names.len(), gold.len());
-    (gold.len(), exact_names, normalised)
+    Comparison { total: gold.len(), exact: exact_names, normalised, different }
+}
+
+/// [`compare_fixture`] over an ELF fixture, with the exact functions by name: `(total, exact names,
+/// whitespace-insensitive count)`.
+fn compare_elf(fixture: &str, min_functions: usize, dist: &Path) -> (usize, Vec<String>, usize) {
+    let cmp = compare_fixture("elf", fixture, import_elf, min_functions, dist);
+    let names = cmp.exact.iter().map(|l| l.split_once('_').map_or(l.clone(), |(_, f)| f.to_string())).collect();
+    (cmp.total, names, cmp.normalised)
 }
 
 /// Functions of `funcs-O2` whose C is exactly stock's (a floor; raise it as the printer improves).
@@ -194,12 +240,12 @@ const O2_MUST_MATCH: [&str; 14] = [
 #[test]
 fn elf_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("elf_o2_c_against_the_stock_decompiler_window") else { return };
-    let (_, exact_names, normalised) = compare_fixture("funcs-O2", &dist);
+    let cmp = compare_fixture("elf", "funcs-O2", import_elf, 14, &dist);
     for name in O2_MUST_MATCH {
-        assert!(exact_names.iter().any(|n| n == name), "{name} no longer prints exactly as stock Ghidra's");
+        assert!(cmp.exact.iter().any(|n| n.split_once('_').map(|(_, f)| f) == Some(name)), "{name} no longer prints exactly as stock Ghidra's");
     }
-    assert!(exact_names.len() >= O2_EXACT_FLOOR, "only {} functions print exactly as stock Ghidra's", exact_names.len());
-    assert!(normalised >= O2_NORMALISED_FLOOR, "only {normalised} functions print as stock Ghidra's up to whitespace");
+    assert!(cmp.exact.len() >= O2_EXACT_FLOOR, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
+    assert!(cmp.normalised >= O2_NORMALISED_FLOOR, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
 }
 
 /// The GOT pointers `_init` and `_start` read are named after the import they point at (the
@@ -237,7 +283,7 @@ const AARCH64_O0_EXACT_FLOOR: usize = 11;
 #[test]
 fn aarch64_o0_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("aarch64_o0_c_against_the_stock_decompiler_window") else { return };
-    let (total, exact_names, normalised) = compare_fixture("funcs-aarch64-O0", &dist);
+    let (total, exact_names, normalised) = compare_elf("funcs-aarch64-O0", 11, &dist);
     assert_eq!(total, 11);
     for name in [
         "_start",
@@ -265,7 +311,7 @@ const AARCH64_O2_EXACT_FLOOR: usize = 10;
 #[test]
 fn aarch64_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("aarch64_o2_c_against_the_stock_decompiler_window") else { return };
-    let (total, exact_names, normalised) = compare_fixture("funcs-aarch64-O2", &dist);
+    let (total, exact_names, normalised) = compare_elf("funcs-aarch64-O2", 11, &dist);
     assert_eq!(total, 11);
     for name in [
         "_start",
@@ -291,7 +337,7 @@ const O0_G_EXACT_FLOOR: usize = 13;
 #[test]
 fn elf_o0_g_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("elf_o0_g_c_against_the_stock_decompiler_window") else { return };
-    let (total, exact_names, normalised) = compare_fixture("funcs-O0-g", &dist);
+    let (total, exact_names, normalised) = compare_elf("funcs-O0-g", 11, &dist);
     assert_eq!(total, 14);
     for name in ["_start", "leaf_add", "fact", "triple", "classify", "die", "main", "_init", "_fini"] {
         assert!(exact_names.iter().any(|n| n == name), "{name} no longer prints exactly as stock Ghidra's");
@@ -336,4 +382,71 @@ fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {
     for name in THUMB_MUST_MATCH {
         assert!(exact_names.iter().any(|n| n == name), "{name} no longer prints exactly as stock Ghidra's");
     }
+}
+
+/// Functions of `pe/funcs-O0.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
+const PE_O0_EXACT_FLOOR: usize = 254;
+/// Functions of `pe/funcs-O0.exe` whose C is stock's up to whitespace.
+const PE_O0_NORMALISED_FLOOR: usize = 254;
+/// Functions of `pe/funcs-O0.exe` that must print exactly as stock's, as `entry_name`: the seven functions of
+/// `funcs.c` (`leaf_add`, `fact`, `triple`, `classify`, `apply`, `main`, `die`, at `140001000`..`140001200`, named
+/// `FUN_<entry>` since the PE has no symbols for them) and the first CRT ones (the stock C of the rest is in the
+/// golden directory; see `docs/decompiler-shapes.md`, "G3", for what differs). Of 503 functions the C is exactly
+/// stock's for 254 (floor below; 219 when G3 landed).
+const PE_O0_MUST_MATCH: [&str; 11] = [
+    "140001000_FUN_140001000",
+    "140001020_FUN_140001020",
+    "140001070_FUN_140001070",
+    "1400010a0_FUN_1400010a0",
+    "140001120_FUN_140001120",
+    "140001150_FUN_140001150",
+    "140001200_FUN_140001200",
+    "140001220_FUN_140001220",
+    "1400015f0_entry",
+    "140001610_FUN_140001610",
+    "140001620_FUN_140001620",
+];
+
+#[test]
+fn pe_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("pe_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "funcs-O0.exe", import_pe, 500, &dist);
+    eprintln!("different: {}", cmp.different.len());
+    for label in PE_O0_MUST_MATCH {
+        assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert!(cmp.exact.len() >= PE_O0_EXACT_FLOOR, "only {} of {} functions print exactly as stock Ghidra's", cmp.exact.len(), cmp.total);
+    assert!(cmp.normalised >= PE_O0_NORMALISED_FLOOR, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
+}
+
+/// Functions of `pe/funcs-O2.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
+const PE_O2_EXACT_FLOOR: usize = 253;
+/// Functions of `pe/funcs-O2.exe` whose C is stock's up to whitespace.
+const PE_O2_NORMALISED_FLOOR: usize = 253;
+/// Functions of `pe/funcs-O2.exe` that must print exactly as stock's, as `entry_name`: the user functions of
+/// `funcs.c` that match (`leaf_add`, `apply`, `triple`, `classify`, `die`; `fact` and `main` do not) and the first
+/// CRT ones. Of 503 functions the C is exactly stock's for 253 (218 when G3 landed).
+const PE_O2_MUST_MATCH: [&str; 10] = [
+    "140001000_FUN_140001000",
+    "140001130_FUN_140001130",
+    "140001140_FUN_140001140",
+    "140001160_FUN_140001160",
+    "140001190_FUN_140001190",
+    "140001210_FUN_140001210",
+    "140001220_FUN_140001220",
+    "1400015f0_entry",
+    "140001610_FUN_140001610",
+    "140001620_FUN_140001620",
+];
+
+#[test]
+fn pe_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("pe_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "funcs-O2.exe", import_pe, 500, &dist);
+    eprintln!("different: {}", cmp.different.len());
+    for label in PE_O2_MUST_MATCH {
+        assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert!(cmp.exact.len() >= PE_O2_EXACT_FLOOR, "only {} of {} functions print exactly as stock Ghidra's", cmp.exact.len(), cmp.total);
+    assert!(cmp.normalised >= PE_O2_NORMALISED_FLOOR, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
 }

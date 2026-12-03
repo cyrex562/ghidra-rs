@@ -1,0 +1,49 @@
+
+/* WARNING: Removing unreachable block (ram,0x00014001f4b4) */
+
+undefined8 FUN_14001f450(ulonglong *param_1,ulonglong *param_2)
+
+{
+  ulonglong uVar1;
+  ulonglong uVar2;
+  ulonglong uVar3;
+  ulonglong uVar4;
+  undefined8 *puVar5;
+  ulonglong uVar6;
+  ulonglong uVar7;
+  
+  uVar1 = *param_1;
+  uVar2 = param_1[1];
+  uVar3 = param_2[1];
+  uVar7 = uVar2 & 0x7fffffffffffffff;
+  uVar6 = uVar3 & 0x7fffffffffffffff;
+  uVar4 = *param_2;
+  if ((0x7fff000000000000 < uVar6 || 0x7fff000000000000 - uVar6 < (ulonglong)(uVar4 != 0)) ||
+      (0x7fff000000000000 < uVar7 || 0x7fff000000000000 - uVar7 < (ulonglong)(uVar1 != 0))) {
+    return 1;
+  }
+  if ((uVar6 == 0 && uVar7 == 0) && (uVar4 == 0 && uVar1 == 0)) {
+    puVar5 = &DAT_140033228;
+    goto LAB_14001f4fa;
+  }
+  if ((longlong)(uVar3 & uVar2) < 0) {
+    if ((SBORROW8(uVar3,uVar2) != SBORROW8(uVar3 - uVar2,(ulonglong)(uVar4 < uVar1))) ==
+        (longlong)((uVar3 - uVar2) - (ulonglong)(uVar4 < uVar1)) < 0) goto LAB_14001f50c;
+  }
+  else if ((SBORROW8(uVar2,uVar3) != SBORROW8(uVar2 - uVar3,(ulonglong)(uVar1 < uVar4))) ==
+           (longlong)((uVar2 - uVar3) - (ulonglong)(uVar1 < uVar4)) < 0) {
+LAB_14001f50c:
+    puVar5 = &DAT_140033248;
+    if (uVar2 == uVar3 && uVar1 == uVar4) {
+      puVar5 = &DAT_140033228;
+    }
+    if ((*(byte *)(puVar5 + 1) & 1) == 0) {
+      return 1;
+    }
+    goto LAB_14001f4fa;
+  }
+  puVar5 = &DAT_140033238;
+LAB_14001f4fa:
+  return *puVar5;
+}
+
