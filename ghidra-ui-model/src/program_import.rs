@@ -2037,21 +2037,19 @@ mod tests {
     /// variable matches -- the functions with a `switch` through a jump table included, whose case
     /// blocks (and the stack variables and frame size they imply) the `DecompilerSwitchAnalyzer`
     /// reaches, and the stack parameter `param_5` (offset 40, 8 bytes, from a `[RBP + 0x60]` read
-    /// of the fifth argument) that "Decompiler Parameter ID" gives ten functions -- except
+    /// of the fifth argument) that "Decompiler Parameter ID" gives ten functions -- and the calling
+    /// convention of every function ("Decompiler Parameter ID" commits `__fastcall` to all 503, as
+    /// stock Ghidra does: its decompiler sends no syntax tree, so `hasInconsistentResults` finds no
+    /// `in_` input to leave a function alone for).
     ///
-    /// * the calling convention of the functions "Decompiler Parameter ID" leaves alone: stock
-    ///   Ghidra commits `__fastcall` to every function, where the convention stays unknown for a
-    ///   function whose decompile here leaves an input it cannot match to a parameter (`in_XMM0`,
-    ///   `in_RCX`, ... : floating-point and some integer arguments the core does not recover);
-    /// * the stack parameter `param_5` of those functions, if they have one.
-    ///
-    /// They are pinned exactly, so any other difference, or closing one of these, fails.
+    /// The pins below are ceilings on what may still differ: the functions left alone (and so the
+    /// ones whose `param_5` is missing) are none; any other difference fails.
     #[test]
     fn pe_frames_match_stock_ghidra_but_for_decompiler_parameter_results() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_frames, parse_frames_tsv, FrameMismatch};
         // (fixture, functions with `param_5` that Parameter ID leaves alone, functions it leaves alone)
         type Pinned = (&'static str, Vec<u64>, usize);
-        let pinned: Vec<Pinned> = vec![("funcs-O0.exe", vec![], 50), ("funcs-O2.exe", vec![], 50)];
+        let pinned: Vec<Pinned> = vec![("funcs-O0.exe", vec![], 0), ("funcs-O2.exe", vec![], 0)];
         let param_5 = ghidra_rs::app::plugin::core::analysis::parity::FrameVariableRow {
             offset: 40,
             length: 8,

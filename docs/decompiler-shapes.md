@@ -4267,3 +4267,26 @@ ports of what Java does, inside existing types.
 11 of 14 exact (10 before): `_init` joins the ten. `_start`, `die`, `main` remain, for the two causes above. Floors raised to exact >= 11 and
 normalised >= 11, `_init` added to `MUST_MATCH`; `got_pointers_are_named_after_their_imports_and_sized_by_the_program` pins the names and the
 8-byte pointer description.
+
+## F1: Parameter ID leaves no function alone (`app/decompiler/decomp_interface.rs`, `app/cmd/function/decompiler_parameter_id_cmd.rs`)
+
+The 50 functions of `funcs-O0.exe`/`funcs-O2.exe` that "Decompiler Parameter ID" left alone were not a parameter-recovery gap of the core.
+Each had an `in_` register input (`in_XMM0`, `in_RCX`, `in_RAX`, ...), and stock Ghidra's decompile of those functions has the same
+inputs: a stock decompile of the 50 with default signatures (headless, `analyzeAll` with the analyzer off) still lists `in_XMM0 XMM0:16`
+and the rest as `HighLocal` symbols, and so does one after the analyzer committed them. What differs is what the analyzer sees.
+
+### Shape decisions
+* **`DecompInterface::toggle_syntax_tree`** is a field of the interface (`send_syntax_tree`, on by default), as Java's `toggleSyntaxTree`.
+  It is plain state on a concrete struct, not a new type. It decides whether `HighFunctionResults::unknown_register_inputs` is filled.
+* **Why that field is the right place.** C++ `Funcdata::encode(encoder, id, savetree)` writes `<highlist>` (the `HighVariable`s, with the
+  `class` of each: param, local, global, other) only with the syntax tree (`encodeTree` + `encodeHigh`). Java's `HighSymbol.getHighVariable()`
+  is null for every symbol without it. `DecompilerParameterIdCmd.hasInconsistentResults` skips a symbol unless its variable is a `HighLocal`,
+  so with the tree off it can never find an `in_` symbol. `DecompilerParameterIdCmd.DecompilerFactory.doCreate` always calls
+  `toggleSyntaxTree(false)` (and `toggleCCode(false)`), in both the `decompile` and the `paramid` branches. `create_decompiler` now does the same.
+* `has_inconsistent_results` stays as the port of the Java method (it still bookmarks and says "inconsistent" for a result that does list
+  unknown inputs, which only a decompiler with the syntax tree on can produce); the command just never gets one.
+* Not ported: `toggleParamMeasures(true)` of the `paramid` branch (`ParamIDAnalysis`'s measures are not modelled here), so that branch
+  keeps its present style-only behaviour.
+
+### Result
+Stock commits an `ANALYSIS` signature on all 503 functions of both PE fixtures; "left alone" falls from 50 to 0 on both (frames: 0 of 503 differ; signatures: 492 rows identical to stock, up from 453).

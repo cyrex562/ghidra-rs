@@ -139,6 +139,9 @@ impl DecompilerParameterIdCmd {
     /// could be there.
     pub fn create_decompiler<'p>(&self, program: &'p ProgramDB) -> Result<DecompInterface<'p>, String> {
         let mut decompiler = DecompInterface::new();
+        decompiler.toggle_c_code(false);
+        // no syntax tree in the results, so no `HighVariable` on any symbol
+        decompiler.toggle_syntax_tree(false);
         decompiler.set_simplification_style(if self.commit_data_types { "decompile" } else { "paramid" });
         let mut options = DecompileOptions::new();
         options.set_eliminate_unreachable(false);
@@ -416,6 +419,47 @@ mod tests {
         let signature = functions.function_at(&at(&program, 0x1000)).unwrap().own_signature().unwrap();
         assert_eq!(signature.return_type.display_name(), "undefined4");
         assert!(signature.parameters.iter().all(|p| p.data_type.is_undefined()), "{signature:?}");
+    }
+
+    /// `rax = rax + 1`: the function reads `RAX`, which is no parameter register.
+    fn reads_rax_program(test: &str) -> Option<ProgramDB> {
+        let program = x86_program(test, &[Block { name: ".text", start: 0x1000, bytes: &[0x48, 0x83, 0xc0, 0x01, 0xc3], execute: true }])?;
+        let body = AddressSet::from_start_end(at(&program, 0x1000), at(&program, 0x1004));
+        program.create_function("probe", &at(&program, 0x1000), &body, SourceType::UserDefined).unwrap();
+        crate::app::plugin::core::analysis::test_support::disassemble(&program, 0x1000);
+        Some(program)
+    }
+
+    #[test]
+    fn the_commands_decompiler_sends_no_syntax_tree_so_no_input_is_unknown() {
+        let Some(program) = reads_rax_program("the_commands_decompiler_sends_no_syntax_tree_so_no_input_is_unknown") else { return };
+        let entry = at(&program, 0x1000);
+        // a plain decompiler (syntax tree on) finds the `in_RAX` input the core could not match
+        let mut plain = DecompInterface::new();
+        assert!(plain.open_program(&program));
+        let results = plain.decompile_function_at(&entry, 0, &DummyMonitor);
+        assert_eq!(results.high_function().unwrap().unknown_register_inputs, ["in_RAX"]);
+        // the command's has none of the symbols' variables, as in Java, where `hasInconsistentResults`
+        // therefore finds nothing
+        let cmd = command(&program, SourceType::Analysis, true);
+        let decompiler = cmd.create_decompiler(&program).unwrap();
+        let results = decompiler.decompile_function_at(&entry, 0, &DummyMonitor);
+        let high = results.high_function().unwrap();
+        assert!(high.unknown_register_inputs.is_empty());
+        assert!(!has_inconsistent_results(&program, &entry, "probe", high));
+        assert_eq!(program.get_bookmark_store().read().unwrap().get_bookmark_count(), 0);
+    }
+
+    #[test]
+    fn a_function_that_reads_a_register_that_is_no_parameter_is_still_committed() {
+        let Some(program) = reads_rax_program("a_function_that_reads_a_register_that_is_no_parameter_is_still_committed") else { return };
+        let mut cmd = command(&program, SourceType::Analysis, true);
+        assert!(cmd.apply_to(&program, &DummyMonitor), "{:?}", cmd.get_status_msg());
+        let store = program.get_function_store();
+        let functions = store.read().unwrap();
+        let probe = functions.function_at(&at(&program, 0x1000)).unwrap();
+        assert_eq!(probe.own_signature_source(), SourceType::Analysis);
+        assert!(probe.calling_convention().is_some());
     }
 
     #[test]
