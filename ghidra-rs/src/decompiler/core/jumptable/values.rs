@@ -28,24 +28,17 @@ impl JumpValuesRange {
         JumpValuesRange::default()
     }
 
-    /// Set the range of values explicitly (`setRange`).
-    pub fn set_range(&mut self, rng: CircleRange) {
+    /// Set the range of values, the normalized switch varnode and the starting op explicitly
+    /// (`setRange`).
+    pub fn set_range(&mut self, rng: CircleRange, vn: VarnodeId, op: OpId) {
         self.range = rng;
+        self.normqvn = Some(vn);
+        self.startop = Some(op);
     }
 
     /// The range of acceptable values for the normalized switch variable.
     pub fn range(&self) -> &CircleRange {
         &self.range
-    }
-
-    /// Set the normalized switch varnode explicitly (`setStartVn`).
-    pub fn set_start_vn(&mut self, vn: VarnodeId) {
-        self.normqvn = Some(vn);
-    }
-
-    /// Set the starting op explicitly (`setStartOp`).
-    pub fn set_start_op(&mut self, op: OpId) {
-        self.startop = Some(op);
     }
 
     /// Truncate the number of values to `nm`, keeping the start value and the step
@@ -164,19 +157,10 @@ impl JumpValues {
         &self.base().range
     }
 
-    /// Set the range of values explicitly (`setRange`).
-    pub fn set_range(&mut self, rng: CircleRange) {
-        self.base_mut().set_range(rng);
-    }
-
-    /// Set the normalized switch varnode explicitly (`setStartVn`).
-    pub fn set_start_vn(&mut self, vn: VarnodeId) {
-        self.base_mut().set_start_vn(vn);
-    }
-
-    /// Set the starting op explicitly (`setStartOp`).
-    pub fn set_start_op(&mut self, op: OpId) {
-        self.base_mut().set_start_op(op);
+    /// Set the range of values, the normalized switch varnode and the starting op explicitly
+    /// (`setRange`).
+    pub fn set_range(&mut self, rng: CircleRange, vn: VarnodeId, op: OpId) {
+        self.base_mut().set_range(rng, vn, op);
     }
 
     /// Truncate the number of values of the range to `nm` (`truncate`; the extra value of a

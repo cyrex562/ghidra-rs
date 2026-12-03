@@ -909,18 +909,6 @@ impl SplitVarnode {
         Ok(true)
     }
 
-    /// Is `op` an `INT_MULT` by the constant -1 (`verifyMultNegOne`)?
-    pub fn verify_mult_neg_one(d: &Funcdata, op: OpId) -> CoreResult<bool> {
-        if code(d, op) != OpCode::CpuiIntMult {
-            return Ok(false);
-        }
-        let in1 = inp(d, op, 1)?;
-        if !vn(d, in1).is_constant() {
-            return Ok(false);
-        }
-        Ok(vn(d, in1).offset() == calc_mask(vn(d, in1).size()))
-    }
-
     /// Generic checks that the logical version of a binary double precision op can be created:
     /// the input and output wholes must exist or be creatable. Returns the first op where the
     /// output whole must exist (`prepareBinaryOp`).

@@ -111,24 +111,26 @@ pub mod addl_flags {
     pub const VACCONSUME: u16 = 0x04;
     /// In consume worklist (`lisconsume`).
     pub const LISCONSUME: u16 = 0x08;
-    /// The value is NOT a pointer (`ptrcheck`).
-    pub const PTRCHECK: u16 = 0x10;
+    /// Checked for a symbol reference, but may require an additional check (`symcheck_incomplete`).
+    pub const SYMCHECK_INCOMPLETE: u16 = 0x20;
+    /// Checked for a symbol reference (`symcheck_complete`); the two bits of the symbol-check state.
+    pub const SYMCHECK_COMPLETE: u16 = 0x30;
     /// Flows to or from a pointer (`ptrflow`).
-    pub const PTRFLOW: u16 = 0x20;
+    pub const PTRFLOW: u16 = 0x40;
     /// Constant that must be printed as an unsigned token (`unsignedprint`).
-    pub const UNSIGNEDPRINT: u16 = 0x40;
+    pub const UNSIGNEDPRINT: u16 = 0x80;
     /// Constant that must be printed as a long token (`longprint`).
-    pub const LONGPRINT: u16 = 0x80;
+    pub const LONGPRINT: u16 = 0x100;
     /// Created by an explicit STORE (`stack_store`).
-    pub const STACK_STORE: u16 = 0x100;
+    pub const STACK_STORE: u16 = 0x200;
     /// Input that exists even if unused (`locked_input`).
-    pub const LOCKED_INPUT: u16 = 0x200;
+    pub const LOCKED_INPUT: u16 = 0x400;
     /// Inserted artificially to track a register value at a specific point (`spacebase_placeholder`).
-    pub const SPACEBASE_PLACEHOLDER: u16 = 0x400;
+    pub const SPACEBASE_PLACEHOLDER: u16 = 0x800;
     /// Data-types do not propagate from an output into this (`stop_uppropagation`).
-    pub const STOP_UPPROPAGATION: u16 = 0x800;
+    pub const STOP_UPPROPAGATION: u16 = 0x1000;
     /// Implied, but also has a data-type that needs resolution (`has_implied_field`).
-    pub const HAS_IMPLIED_FIELD: u16 = 0x1000;
+    pub const HAS_IMPLIED_FIELD: u16 = 0x2000;
 }
 
 use addl_flags as af;
@@ -464,9 +466,10 @@ impl Varnode {
     pub const fn is_proto_partial(&self) -> bool {
         self.any(vf::PROTO_PARTIAL)
     }
-    /// Has this been checked as a constant pointer to a mapped symbol (`isPtrCheck`)?
-    pub const fn is_ptr_check(&self) -> bool {
-        self.addl & af::PTRCHECK != 0
+    /// The state of the checks of this as a constant symbol reference (`getSymbolCheck`): `0`,
+    /// [`addl_flags::SYMCHECK_INCOMPLETE`] or [`addl_flags::SYMCHECK_COMPLETE`].
+    pub const fn get_symbol_check(&self) -> u16 {
+        self.addl & af::SYMCHECK_COMPLETE
     }
     /// Does this flow to or from a known pointer (`isPtrFlow`)?
     pub const fn is_ptr_flow(&self) -> bool {
@@ -621,13 +624,10 @@ impl Varnode {
     pub fn clear_return_address(&mut self) {
         self.flags &= !vf::RETURN_ADDRESS;
     }
-    /// Mark as checked for a constant symbol reference (`setPtrCheck`).
-    pub fn set_ptr_check(&mut self) {
-        self.addl |= af::PTRCHECK;
-    }
-    /// Clear the pointer check mark (`clearPtrCheck`).
-    pub fn clear_ptr_check(&mut self) {
-        self.addl &= !af::PTRCHECK;
+    /// Set the state of the checks for a constant symbol reference (`setSymbolCheck`); only the
+    /// two symbol-check bits of `val` are used.
+    pub fn set_symbol_check(&mut self, val: u16) {
+        self.addl = (self.addl & !af::SYMCHECK_COMPLETE) | (val & af::SYMCHECK_COMPLETE);
     }
     /// Mark as flowing to or from a pointer (`setPtrFlow`).
     pub fn set_ptr_flow(&mut self) {

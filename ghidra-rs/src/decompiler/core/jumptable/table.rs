@@ -294,17 +294,18 @@ impl JumpTable {
 
     // ---- model recovery ----------------------------------------------------------------------
 
-    /// Try to recover each model in turn, until one matches the specific `BRANCHIND`
-    /// (`recoverModel`).
-    fn recover_model(&mut self, fd: &Funcdata, env: &FuncEnv<'_, '_>) -> JumpResult<()> {
+    /// Try to recover each model in turn, until one matches the data-flow around the specific
+    /// `BRANCHIND` (`recoverModel`). `match_model` is a previously calculated model that the new
+    /// one is trying to match, if any.
+    fn recover_model(&mut self, fd: &Funcdata, env: &FuncEnv<'_, '_>, match_model: Option<&JumpModel>) -> JumpResult<()> {
         let max_table_size = u64::from(env.arch.max_jumptable_size());
         let indirect = self.require_indirect()?;
         let partial = self.partial_table;
-        let matchsize = self.addresstable.len() as u64;
+        let num_entries = self.addresstable.len();
         if let Some(m) = self.jmodel.as_mut() {
             if m.is_override() {
                 // If the preexisting model is an override
-                m.recover_model(fd, env, indirect, 0, max_table_size, partial)?;
+                m.recover_model(fd, env, indirect, None, num_entries, max_table_size, partial)?;
                 return Ok(());
             }
             self.jmodel = None; // Otherwise this is an old attempt we should remove
@@ -315,21 +316,21 @@ impl JumpTable {
                 && ir.vbank[vn].def().is_some_and(|op| ir.obank[op].code() == OpCode::CpuiCallother)
             {
                 let mut jassisted = JumpModel::Assisted(JumpAssisted::new());
-                if jassisted.recover_model(fd, env, indirect, matchsize, max_table_size, partial)? {
+                if jassisted.recover_model(fd, env, indirect, match_model, num_entries, max_table_size, partial)? {
                     self.jmodel = Some(jassisted);
                     return Ok(());
                 }
             }
         }
         let mut jbasic = JumpBasic::new();
-        if jbasic.recover_model(fd, env, indirect, matchsize, max_table_size, partial)? {
+        if jbasic.recover_model(fd, env, indirect, match_model, max_table_size, partial)? {
             self.jmodel = Some(JumpModel::Basic(jbasic));
             return Ok(());
         }
         let mut jbasic2 = JumpBasic2::new();
         jbasic2.initialize_start(jbasic.path_meld());
         drop(jbasic);
-        if jbasic2.recover_model(fd, env, indirect, matchsize, max_table_size, partial)? {
+        if jbasic2.recover_model(fd, env, indirect, match_model, max_table_size, partial)? {
             self.jmodel = Some(JumpModel::Basic2(jbasic2));
             return Ok(());
         }
@@ -429,7 +430,7 @@ impl JumpTable {
     /// No model matches ("Too many branches"), the table has no entries, the model cannot emulate
     /// its addresses, or the sanity check fails (a [`JumpError::Thunk`] for a likely thunk).
     pub fn recover_addresses(&mut self, fd: &mut Funcdata, env: &FuncEnv<'_, '_>) -> JumpResult<()> {
-        self.recover_model(fd, env)?;
+        self.recover_model(fd, env, None)?;
         let indirect = self.require_indirect()?;
         let Some(model) = self.jmodel.as_mut() else {
             return Err(JumpError::low(format!(
@@ -493,7 +494,11 @@ impl JumpTable {
                 fd.warning("Switch is manually overridden", self.opaddress);
             }
         }
-        self.recover_model(fd, env)?; // Create a current instance of the model
+        // Create a current instance of the model (matching the previous model)
+        let orig = self.origmodel.take();
+        let recovered = self.recover_model(fd, env, orig.as_ref());
+        self.origmodel = orig;
+        recovered?;
         if let Some(m) = &self.jmodel {
             if m.table_size() != self.addresstable.len() {
                 if self.addresstable.len() == 1 && m.table_size() > 1 {
@@ -521,7 +526,15 @@ impl JumpTable {
             model.build_labels(fd, env, &self.addresstable, &mut self.label, orig)?;
         } else {
             let mut model = JumpModel::Trivial(JumpModelTrivial::new());
-            model.recover_model(fd, env, indirect, self.addresstable.len() as u64, u64::from(env.arch.max_jumptable_size()), self.partial_table)?;
+            model.recover_model(
+                fd,
+                env,
+                indirect,
+                self.origmodel.as_ref(),
+                self.addresstable.len(),
+                u64::from(env.arch.max_jumptable_size()),
+                self.partial_table,
+            )?;
             model.build_addresses(fd, env, indirect, &mut self.addresstable, None, None)?;
             self.jmodel = Some(model);
             self.trivial_switch_over(&fd.graph)?;

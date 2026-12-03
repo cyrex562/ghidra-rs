@@ -353,6 +353,19 @@ fn sign_form_refuses_a_truncation_into_the_value() {
     f.no_change(&mut RuleSignForm::new("analysis"), s);
 }
 
+#[test]
+fn sign_form_refuses_a_value_of_another_size_than_the_result() {
+    // Released 12.2: the extracted sign must have the size of the SUBPIECE
+    let t = toy();
+    let mut f = fx(&t);
+    let av = f.inp(2);
+    let (_, w) = f.op(CpuiIntSext, 8, &[av]);
+    let c4 = f.c(4, 4);
+    let (s, so) = f.op(CpuiSubpiece, 4, &[w, c4]);
+    f.user(so);
+    f.no_change(&mut RuleSignForm::new("analysis"), s);
+}
+
 fn sign_form2(f: &mut Fx<'_>, k: u64, ksize: i32, c: u64) -> (VarnodeId, OpId) {
     let av = f.inp(4);
     let (_, w) = f.op(CpuiIntSext, 8, &[av]);

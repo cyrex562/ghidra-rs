@@ -181,7 +181,7 @@ use OpCode::*;
 // Registration
 // ================================================================================================
 
-const BATCH_C: [&str; 19] = [
+const BATCH_C: [&str; 20] = [
     "RuleEqual2Zero",
     "RuleEqual2Constant",
     "RulePtrArith",
@@ -196,6 +196,7 @@ const BATCH_C: [&str; 19] = [
     "RulePtrsubCharConstant",
     "RuleExtensionPush",
     "RulePieceStructure",
+    "RuleAndStructure",
     "RuleSubNormal",
     "RulePositiveDiv",
     "RuleDivTermAdd",

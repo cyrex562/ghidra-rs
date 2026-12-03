@@ -293,7 +293,7 @@ impl SubForm {
                 hineg2 = inp(d, add2, 1)?;
             }
             let (Some(neg1), Some(neg2)) = (def_of(d, hineg1), def_of(d, hineg2)) else { continue };
-            if !SplitVarnode::verify_mult_neg_one(d, neg1)? || !SplitVarnode::verify_mult_neg_one(d, neg2)? {
+            if !d.graph.ir.obank[neg1].verify_mult_neg_one(&d.graph.ir.vbank) || !d.graph.ir.obank[neg2].verify_mult_neg_one(&d.graph.ir.vbank) {
                 continue;
             }
             let hizext1 = inp(d, neg1, 0)?;
@@ -323,7 +323,7 @@ impl SubForm {
                     }
                     let tmpvn = inp(d, loadd, 1 - slot_of(d, loadd, self.lo1)?)?;
                     let Some(negop) = def_of(d, tmpvn) else { continue };
-                    if !SplitVarnode::verify_mult_neg_one(d, negop)? {
+                    if !d.graph.ir.obank[negop].verify_mult_neg_one(&d.graph.ir.vbank) {
                         continue;
                     }
                     if inp(d, negop, 0)? != lo2 {

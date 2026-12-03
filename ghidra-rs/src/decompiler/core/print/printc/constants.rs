@@ -62,7 +62,7 @@ impl PrintC {
         let mut i = 0usize;
         let mut codepoint = 0;
         while i < count {
-            let Some((cp, skip)) = StringManager::get_codepoint(&buf[i..], charsize, bigend) else {
+            let Some((cp, skip)) = StringManager::get_codepoint(&buf[i..count.min(buf.len())], charsize, bigend) else {
                 codepoint = -1;
                 break;
             };

@@ -54,6 +54,25 @@ fn equal2zero_turns_a_difference_into_a_comparison() {
 }
 
 #[test]
+fn equal2zero_tries_the_second_input_when_the_first_is_another_multiplication() {
+    // Released 12.2: the multiplication must really be by -1 (`verifyMultNegOne`), and a
+    // multiplication by something else in the first input does not stop the search
+    let t = toy();
+    let mut f = fx(&t);
+    let (v, w) = (f.inp(4), f.inp(4));
+    let c2 = f.c(4, 2);
+    let (_, twice) = f.op(CpuiIntMult, 4, &[v, c2]);
+    let m1 = f.c(4, 0xffff_ffff);
+    let (_, neg) = f.op(CpuiIntMult, 4, &[w, m1]);
+    let (_, sum) = f.op(CpuiIntAdd, 4, &[twice, neg]);
+    let c0 = f.c(4, 0);
+    let (eq, _) = f.op(CpuiIntEqual, 1, &[sum, c0]);
+    // 0 == V * 2 + W * -1  =>  V * 2 == W
+    assert_eq!(f.apply(&mut RuleEqual2Zero::new("analysis"), eq), 1);
+    assert_eq!(f.ins(eq), vec![twice, w]);
+}
+
+#[test]
 fn equal2zero_declines_when_the_sum_is_used_elsewhere() {
     let t = toy();
     let mut f = fx(&t);

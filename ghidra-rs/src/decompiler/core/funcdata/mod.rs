@@ -42,6 +42,7 @@ mod blocks;
 mod clone_ops;
 mod codec;
 mod heritage;
+mod indirect_collapse;
 mod inject;
 mod merge;
 mod jumptables;

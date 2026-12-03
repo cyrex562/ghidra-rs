@@ -226,9 +226,26 @@ impl Rule for RuleDumptyHumpLate {
     fn apply_op(&mut self, op: OpId, d: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<i32> {
         let in0 = inp(d, op, 0)?;
         let mut x = in0;
-        let Some(first_piece) = def_of(d, x).filter(|&p| d.graph.ir.obank[p].code() == OpCode::CpuiPiece) else {
-            return Ok(0);
-        };
+        let Some(first_piece) = def_of(d, x) else { return Ok(0) };
+        match d.graph.ir.obank[first_piece].code() {
+            OpCode::CpuiSubpiece => {
+                // SUB(SUB(base,#c),#d)   =>  SUB(base,#c+#d)
+                let base = inp(d, first_piece, 0)?;
+                d.op_set_input(env, op, base, 0)?;
+                let old_trunc = vn(d, inp(d, op, 1)?).offset();
+                let trunc = old_trunc.wrapping_add(vn(d, inp(d, first_piece, 1)?).offset());
+                if trunc != old_trunc {
+                    let c = d.new_constant(env, 4, trunc)?;
+                    d.op_set_input(env, op, c, 1)?;
+                }
+                if vn(d, in0).has_no_descend() && !vn(d, in0).is_auto_live() {
+                    d.op_destroy_recursive(&env.view(), first_piece)?;
+                }
+                return Ok(1);
+            }
+            OpCode::CpuiPiece => {}
+            _ => return Ok(0),
+        }
         let mut piece_op = first_piece;
         let out = outp(d, op)?;
         let out_size = vn(d, out).size();

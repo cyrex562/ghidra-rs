@@ -217,8 +217,8 @@ impl Rule for RuleDivTermAdd {
 
     fn apply_op(&mut self, op: OpId, d: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<i32> {
         let Some((subop, n, shiftopc)) = find_subshift(d, op)? else { return Ok(0) };
-        if n > 127 {
-            return Ok(0); // Up to 128-bits
+        if !(0..=127).contains(&n) {
+            return Ok(0); // Up to 128-bits (`n` is unsigned in the released source)
         }
 
         let multvn = inp(d, subop, 0)?;
@@ -338,7 +338,7 @@ impl Rule for RuleDivTermAdd2 {
             return Ok(0);
         }
         let n = (off_of(d, inp(d, subpieceop, 1)?) as i32).wrapping_mul(8);
-        if n != 8 * (size_of(d, inp(d, subpieceop, 0)?) - size_of(d, z)) {
+        if !(0..=127).contains(&n) || n != 8 * (size_of(d, inp(d, subpieceop, 0)?) - size_of(d, z)) {
             return Ok(0);
         }
         let multvn = inp(d, subpieceop, 0)?;

@@ -254,9 +254,17 @@ impl Heritage {
         vs_solver.solve(&fd.graph.ir, 10000, &WidenerNone::new());
         let no_read = || CoreError::low("Guard has no value set");
         let mut run_full_analysis = false;
-        for guard in self.load_guard[load_start..].iter_mut().chain(self.store_guard[store_start..].iter_mut()) {
+        for guard in self.load_guard[load_start..].iter_mut() {
             let seq = fd.graph.ir.obank[guard.op].seq_num();
             guard.establish_range(vs_solver.value_set_read(&seq).ok_or_else(no_read)?);
+            if guard.analysis_state == 0 {
+                run_full_analysis = true;
+            }
+        }
+        for guard in self.store_guard[store_start..].iter_mut() {
+            let seq = fd.graph.ir.obank[guard.op].seq_num();
+            guard.establish_range(vs_solver.value_set_read(&seq).ok_or_else(no_read)?);
+            fd.graph.ir.obank[guard.op].set_alias_update(); // Mark that alias information for the STORE has been changed
             if guard.analysis_state == 0 {
                 run_full_analysis = true;
             }

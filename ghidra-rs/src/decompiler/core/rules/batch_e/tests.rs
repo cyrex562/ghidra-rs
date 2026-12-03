@@ -686,6 +686,31 @@ fn dumpty_hump_late_replaces_a_subpiece_that_selects_a_whole_component() {
 }
 
 #[test]
+fn dumpty_hump_late_merges_a_subpiece_of_a_subpiece() {
+    // Released 12.2: sub( sub(V, c), d)  =>  sub(V, c+d)
+    let t = toy();
+    let mut f = fx(&t);
+    let v = f.inp(8);
+    let (inner, mid) = f.subpiece(4, v, 2);
+    let (sp, out) = f.subpiece(2, mid, 1);
+    let (user, _) = f.user(out);
+    assert_eq!(f.run(&mut RuleDumptyHumpLate::new("g"), sp), 1);
+    assert_eq!((f.code(sp), f.ins(sp)[0], f.val(f.ins(sp)[1])), (CpuiSubpiece, v, 3));
+    assert_eq!(f.ins(user)[0], out);
+    // the inner SUBPIECE read only by the outer one is destroyed
+    assert!(f.is_dead(inner));
+    // an inner SUBPIECE with another reader stays
+    let w = f.inp(8);
+    let (inner2, mid2) = f.subpiece(4, w, 4);
+    let (sp2, out2) = f.subpiece(2, mid2, 0);
+    f.user(out2);
+    f.user(mid2);
+    assert_eq!(f.run(&mut RuleDumptyHumpLate::new("g"), sp2), 1);
+    assert_eq!((f.ins(sp2)[0], f.val(f.ins(sp2)[1])), (w, 4), "the truncations add up");
+    assert!(!f.is_dead(inner2));
+}
+
+#[test]
 fn dumpty_hump_late_backtracks_through_nested_pieces() {
     let t = toy();
     let mut f = fx(&t);

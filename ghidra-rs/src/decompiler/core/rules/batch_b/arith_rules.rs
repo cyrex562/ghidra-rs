@@ -602,6 +602,30 @@ rule_struct!(
     "shiftpiece"
 );
 
+impl RuleShiftPiece {
+    /// Check for both `INT_LEFT` and `INT_MULT` forms of multiplying by a constant power of 2
+    /// (`RuleShiftPiece::multPowerOf2`): the power (shift amount), or -1 if the op does not match.
+    pub fn mult_power_of2(d: &Funcdata, op: OpId) -> i32 {
+        let opc = code(d, op);
+        if opc != OpCode::CpuiIntLeft && opc != OpCode::CpuiIntMult {
+            return -1;
+        }
+        let Ok(cvn) = inp(d, op, 1) else { return -1 };
+        if !is_const(d, cvn) {
+            return -1;
+        }
+        let val = off_of(d, cvn);
+        if opc == OpCode::CpuiIntLeft {
+            return val as i32;
+        }
+        let sa = leastsigbit_set(val);
+        if sa >= 0 && (val >> sa) == 1 {
+            return sa;
+        }
+        -1
+    }
+}
+
 impl Rule for RuleShiftPiece {
     rule_base!();
 
@@ -619,15 +643,13 @@ impl Rule for RuleShiftPiece {
             return Ok(0);
         }
         let (Some(mut shiftop), Some(mut zextloop)) = (vn(d, vn1).def(), vn(d, vn2).def()) else { return Ok(0) };
-        if code(d, shiftop) != OpCode::CpuiIntLeft {
-            if code(d, zextloop) != OpCode::CpuiIntLeft {
+        let mut sa = Self::mult_power_of2(d, shiftop);
+        if sa < 0 {
+            sa = Self::mult_power_of2(d, zextloop);
+            if sa < 0 {
                 return Ok(0);
             }
             std::mem::swap(&mut shiftop, &mut zextloop);
-        }
-        let shift_amount = inp(d, shiftop, 1)?;
-        if !is_const(d, shift_amount) {
-            return Ok(0);
         }
         vn1 = inp(d, shiftop, 0)?;
         let Some(zexthiop) = def_of(d, vn1) else { return Ok(0) };
@@ -643,7 +665,6 @@ impl Rule for RuleShiftPiece {
         } else if is_free(d, vn1) {
             return Ok(0);
         }
-        let sa = off_of(d, shift_amount) as i32;
         let concatsize = sa + 8 * size_of(d, vn1);
         let out = outp(d, op)?;
         if size_of(d, out) * 8 < concatsize {
@@ -768,49 +789,57 @@ rule_struct!(
 impl Rule for RulePropagateCopy {
     rule_base!();
 
+    fn op_list(&self) -> Vec<OpCode> {
+        vec![OpCode::CpuiCopy]
+    }
+
     fn apply_op(&mut self, op: OpId, d: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<i32> {
-        if po(d, op).is_return_copy() {
-            return Ok(0);
+        let v = outp(d, op)?;
+        let invn = inp(d, op, 0)?;
+        if invn == v {
+            return Err(CoreError::low("Self-defined varnode"));
         }
-        for i in 0..po(d, op).num_input() {
-            let v = inp(d, op, i)?;
-            let Some(copyop) = def_of(d, v) else { continue }; // Varnode must be written to
-            if code(d, copyop) != OpCode::CpuiCopy {
-                continue; // not a propagating instruction
+        if !vn(d, invn).is_heritage_known() {
+            return Ok(0); // Don't propagate free's away from their first use
+        }
+        let mut count = 0;
+        let readers_of_copy: Vec<OpId> = vn(d, v).descend().to_vec();
+        for other in readers_of_copy {
+            if po(d, other).is_return_copy() {
+                continue;
             }
-            let invn = inp(d, copyop, 0)?;
-            if !vn(d, invn).is_heritage_known() {
-                continue; // Don't propagate free's away from their first use
-            }
-            if invn == v {
-                return Err(CoreError::low("Self-defined varnode"));
-            }
-            if po(d, op).is_marker() {
-                if is_const(d, invn) {
-                    continue; // Don't propagate constants into markers
+            for slot in 0..po(d, other).num_input() {
+                if po(d, other).input(slot) != Some(v) {
+                    continue;
                 }
-                if vn(d, v).is_addr_force() {
-                    continue; // Don't propagate if we are keeping the COPY anyway
-                }
-                let out = outp(d, op)?;
-                if vn(d, invn).is_addr_tied()
-                    && vn(d, out).is_addr_tied()
-                    && vn(d, out).addr() != vn(d, invn).addr()
-                {
-                    continue; // We must not allow merging of different addrtieds
-                }
-                if code(d, op) == OpCode::CpuiMultiequal {
-                    if let Some(bl) = po(d, op).parent() {
-                        if po(d, copyop).parent() == Some(d.graph.blocks[bl].in_block(i)) {
-                            d.graph.set_copy_immed(op, i);
+                if po(d, other).is_marker() {
+                    if is_const(d, invn) {
+                        continue; // Don't propagate constants into markers
+                    }
+                    if vn(d, v).is_addr_force() {
+                        continue; // Don't propagate if we are keeping the COPY anyway
+                    }
+                    let out = outp(d, other)?;
+                    if vn(d, invn).is_addr_tied()
+                        && vn(d, out).is_addr_tied()
+                        && vn(d, out).addr() != vn(d, invn).addr()
+                    {
+                        continue; // We must not allow merging of different addrtieds
+                    }
+                    if code(d, other) == OpCode::CpuiMultiequal {
+                        if let Some(bl) = po(d, other).parent() {
+                            if po(d, op).parent() == Some(d.graph.blocks[bl].in_block(slot)) {
+                                d.graph.set_copy_immed(other, slot);
+                            }
                         }
                     }
                 }
+                d.op_set_input(env, other, invn, slot)?; // Propagate input of COPY into the reader
+                count += 1;
+                break; // Allow at most one propagation per descendant
             }
-            d.op_set_input(env, op, invn, i)?; // otherwise propagate just a single copy
-            return Ok(1);
         }
-        Ok(0)
+        Ok(count)
     }
 }
 

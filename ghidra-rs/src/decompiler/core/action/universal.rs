@@ -130,7 +130,7 @@ pub fn universal_spec() -> SpecNode {
     actprop.add_rule("RuleShift2Mult", "analysis");
     actprop.add_rule("RuleShiftPiece", "analysis");
     actprop.add_rule("RuleMultiCollapse", "analysis");
-    actprop.add_rule("RuleIndirectCollapse", "analysis");
+    actprop.add_rule("RuleAliasUpdate", "analysis");
     actprop.add_rule("Rule2Comp2Mult", "analysis");
     actprop.add_rule("RuleSub2Add", "analysis");
     actprop.add_rule("RuleCarryElim", "analysis");
@@ -278,6 +278,7 @@ pub fn universal_spec() -> SpecNode {
     actcleanup.add_rule("RulePtrsubCharConstant", "cleanup");
     actcleanup.add_rule("RuleExtensionPush", "cleanup");
     actcleanup.add_rule("RulePieceStructure", "cleanup");
+    actcleanup.add_rule("RuleAndStructure", "cleanup");
     actcleanup.add_rule("RuleSplitCopy", "splitcopy");
     actcleanup.add_rule("RuleSplitLoad", "splitpointer");
     actcleanup.add_rule("RuleSplitStore", "splitpointer");

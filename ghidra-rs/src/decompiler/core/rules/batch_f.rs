@@ -1,6 +1,7 @@
 //! Rules, batch f (task D18c): the rules of `ruleaction.cc` that were left out of the earlier
 //! batches because they read the state of heritage (`RuleEarlyRemoval`, `RuleSelectCse`,
-//! `RuleIndirectCollapse`). See `docs/decompiler-shapes.md`, D18c.
+//! `RuleAliasUpdate`, which replaces the older `RuleIndirectCollapse`). See
+//! `docs/decompiler-shapes.md`, D18c and U1b.
 
 use crate::decompiler::core::action::{ActionDatabase, ActionDbError, Rule};
 use crate::decompiler::core::error::CoreResult;
@@ -112,88 +113,29 @@ impl Rule for RuleSelectCse {
 }
 
 rule_struct!(
-    /// Remove an `INDIRECT` if its blocking `PcodeOp` is dead (`RuleIndirectCollapse`).
-    RuleIndirectCollapse,
-    "indirectcollapse"
+    /// Collapse `INDIRECT`s when there is no longer a possible alias of its output
+    /// (`RuleAliasUpdate`), the released replacement of `RuleIndirectCollapse`.
+    ///
+    /// It applies to the ops that cause indirect effects (`STORE`, `CALL`, `CALLIND`, `CALLOTHER`)
+    /// and only to those whose alias information changed (heritage guarded a `STORE`, or the
+    /// symbols changed what a varnode can alias): [`Funcdata::op_collapse_indirects_for_alias`]
+    /// then revisits the `INDIRECT`s before the op.
+    RuleAliasUpdate,
+    "aliasupdate"
 );
 
-impl Rule for RuleIndirectCollapse {
+impl Rule for RuleAliasUpdate {
     rule_base!();
 
     fn op_list(&self) -> Vec<OpCode> {
-        vec![OpCode::CpuiIndirect]
+        vec![OpCode::CpuiStore, OpCode::CpuiCall, OpCode::CpuiCallind, OpCode::CpuiCallother]
     }
 
     fn apply_op(&mut self, op: OpId, d: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<i32> {
-        let iopvn = inp(d, op, 1)?;
-        if env.arch.spaces().space(vn(d, iopvn).space()).space_type() != SpaceType::Iop {
+        if !po(d, op).has_alias_update() {
             return Ok(0);
         }
-        let indop = op_from_iop_offset(vn(d, iopvn).offset());
-        let out = outp(d, op)?;
-        // Is the indirect effect gone?
-        if !po(d, indop).is_dead() {
-            if code(d, indop) == OpCode::CpuiCopy {
-                // STORE resolved to a COPY
-                let vn1 = outp(d, indop)?;
-                let res = vn(d, vn1).characterize_overlap(vn(d, out));
-                if res > 0 {
-                    // Copy has an effect of some sort
-                    if res == 2 {
-                        // vn1 and vn2 are the same storage: convert INDIRECT to COPY
-                        d.op_uninsert(op)?;
-                        d.op_set_input(env, op, vn1, 0)?;
-                        d.op_remove_input(&env.view(), op, 1);
-                        d.op_set_opcode(op, OpCode::CpuiCopy);
-                        d.op_insert_after(op, indop)?;
-                        return Ok(1);
-                    }
-                    if vn(d, vn1).contains(vn(d, out), env.arch.spaces()) == 0 {
-                        // INDIRECT output is properly contained in COPY output: make it a SUBPIECE
-                        let (a, b) = (vn(d, vn1), vn(d, out));
-                        let trunc = if env.arch.spaces().space(a.space()).is_big_endian() {
-                            a.offset()
-                                .wrapping_add(a.size() as u64)
-                                .wrapping_sub(b.offset().wrapping_add(b.size() as u64))
-                        } else {
-                            b.offset().wrapping_sub(a.offset())
-                        };
-                        d.op_uninsert(op)?;
-                        d.op_set_input(env, op, vn1, 0)?;
-                        let c = d.new_constant(env, 4, trunc)?;
-                        d.op_set_input(env, op, c, 1)?;
-                        d.op_set_opcode(op, OpCode::CpuiSubpiece);
-                        d.op_insert_after(op, indop)?;
-                        return Ok(1);
-                    }
-                    let at = po(d, indop).addr();
-                    d.warning("Ignoring partial resolution of indirect", at);
-                    return Ok(0); // Partial overlap, not sure what to do
-                }
-            } else if vn(d, out).has_no_local_alias() {
-                if po(d, op).is_indirect_creation() || po(d, op).no_indirect_collapse() {
-                    return Ok(0);
-                }
-            } else if po(d, indop).uses_spacebase_ptr() {
-                if code(d, indop) == OpCode::CpuiStore {
-                    match d.store_guard(indop) {
-                        Some(guard) => {
-                            if guard.is_guarded(&vn(d, out).addr()) {
-                                return Ok(0);
-                            }
-                        }
-                        // A marked STORE that is not guarded should eventually get converted to a
-                        // COPY so we keep the INDIRECT until that happens
-                        None => return Ok(0),
-                    }
-                }
-            } else {
-                return Ok(0);
-            }
-        }
-        let inv = inp(d, op, 0)?;
-        d.total_replace(env, out, inv)?;
-        d.op_destroy(&env.view(), op)?; // Get rid of the INDIRECT
+        d.op_collapse_indirects_for_alias(env, op)?;
         Ok(1)
     }
 }
@@ -209,6 +151,6 @@ pub fn register_batch_f(db: &mut ActionDatabase) -> Result<(), ActionDbError> {
             $(db.register_rule(stringify!($t), Box::new(|ctx| Box::new($t::new(ctx.group))))?;)*
         };
     }
-    reg!(RuleEarlyRemoval, RuleSelectCse, RuleIndirectCollapse);
+    reg!(RuleEarlyRemoval, RuleSelectCse, RuleAliasUpdate);
     Ok(())
 }

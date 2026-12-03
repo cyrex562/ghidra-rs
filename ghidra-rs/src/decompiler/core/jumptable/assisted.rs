@@ -17,6 +17,7 @@ use crate::decompiler::core::userop::JumpAssistOp;
 use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::error::{JumpError, JumpResult};
+use super::model::JumpModel;
 use super::table::JumpTable;
 use super::values::NO_LABEL;
 
@@ -85,7 +86,7 @@ impl JumpAssisted {
         fd: &Funcdata,
         env: &FuncEnv<'_, '_>,
         indop: OpId,
-        matchsize: u64,
+        previous: Option<&JumpModel>,
         maxtablesize: u64,
     ) -> JumpResult<bool> {
         let ir = &fd.graph.ir;
@@ -129,8 +130,8 @@ impl JumpAssisted {
                 self.size_indices = JumpAssisted::evaluate(env, id, &inputs)? as i32;
             }
         }
-        // matchsize has 1 added to it for the default case
-        if matchsize != 0 && (matchsize as u32).wrapping_sub(1) != self.size_indices as u32 {
+        // the table size has 1 added to it for the default case
+        if previous.is_some_and(|p| (p.table_size() as u32).wrapping_sub(1) != self.size_indices as u32) {
             return Ok(false); // Not matching the size we saw previously
         }
         if u64::from(self.size_indices as u32) > maxtablesize {

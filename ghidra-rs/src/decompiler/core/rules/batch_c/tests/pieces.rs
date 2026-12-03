@@ -103,3 +103,92 @@ fn piece_structure_declines_what_is_not_the_root_of_a_structure() {
     f.user(zv);
     f.assert_no_change(&mut RulePieceStructure::new("analysis"), z);
 }
+
+// ================================================================================================
+// RuleAndStructure (released 12.2)
+// ================================================================================================
+
+/// `struct S { int1 a @0; int1 b @1; int2 c @2; int4 d @4 }`.
+fn small_fields(f: &mut Fx<'_>) -> TypeId {
+    let (i1, i2, i4) = (f.w.t("int1"), f.w.t("int2"), f.w.t("int4"));
+    struct_of(&mut f.w.types, "S", &[("a", i1), ("b", i1), ("c", i2), ("d", i4)])
+}
+
+#[test]
+fn and_structure_turns_a_mask_of_the_first_field_into_an_extension_of_a_field_extraction() {
+    let t = toy();
+    let mut f = fx(&t);
+    let p = pair(&mut f);
+    let x = f.inp(8);
+    f.set_type(x, p);
+    let mask = f.c(8, 0xffff_ffff);
+    let (and, out) = f.op(CpuiIntAnd, 8, &[x, mask]);
+    f.user(out);
+    // x & 0xffffffff on {int4 a; int4 b}  =>  zext( SUBPIECE(x,0) ) where the SUBPIECE reads the field a
+    assert_eq!(f.apply(&mut RuleAndStructure::new("analysis"), and), 1);
+    assert_eq!(f.code(and), CpuiIntZext);
+    let ins = f.ins(and);
+    assert_eq!(ins.len(), 1);
+    let sub = f.def(ins[0]);
+    let int4 = f.w.t("int4");
+    assert_eq!((f.code(sub), f.size(ins[0]), f.ty(ins[0])), (CpuiSubpiece, 4, int4));
+    let sins = f.ins(sub);
+    assert_eq!((sins[0], f.size(sins[1]), f.val(sins[1])), (x, 4, 0));
+    assert!(f.fd.graph.ir.obank[sub].does_special_printing(), "the SUBPIECE prints as a field");
+    assert_eq!(f.codes(), vec![CpuiSubpiece, CpuiIntZext, CpuiCopy]);
+}
+
+#[test]
+fn and_structure_keeps_the_and_for_a_mask_that_is_not_whole_bytes() {
+    let t = toy();
+    let mut f = fx(&t);
+    let s = small_fields(&mut f);
+    let x = f.inp(8);
+    f.set_type(x, s);
+    let mask = f.c(8, 0x7f);
+    let (and, out) = f.op(CpuiIntAnd, 8, &[x, mask]);
+    f.user(out);
+    // x & 0x7f on the structure: the one-byte field a is extracted and extended, then masked
+    assert_eq!(f.apply(&mut RuleAndStructure::new("analysis"), and), 1);
+    assert_eq!(f.code(and), CpuiIntAnd);
+    let ins = f.ins(and);
+    assert_eq!(ins[1], mask);
+    let ext = f.def(ins[0]);
+    assert_eq!((f.code(ext), f.size(ins[0])), (CpuiIntZext, 8));
+    let sub = f.def(f.ins(ext)[0]);
+    let int1 = f.w.t("int1");
+    assert_eq!((f.code(sub), f.size(f.out(sub)), f.ty(f.out(sub))), (CpuiSubpiece, 1, int1));
+    assert_eq!(f.ins(sub)[0], x);
+    assert_eq!(f.codes(), vec![CpuiSubpiece, CpuiIntZext, CpuiIntAnd, CpuiCopy]);
+}
+
+#[test]
+fn and_structure_declines_other_shapes() {
+    let t = toy();
+    let mut f = fx(&t);
+    let p = pair(&mut f);
+    // the input is not a structure
+    let y = f.inp(8);
+    let m = f.c(8, 0xffff_ffff);
+    let (plain, _) = f.op(CpuiIntAnd, 8, &[y, m]);
+    f.assert_no_change(&mut RuleAndStructure::new("analysis"), plain);
+    // the mask is not a constant
+    let x = f.inp(8);
+    f.set_type(x, p);
+    let z = f.inp(8);
+    let (var, _) = f.op(CpuiIntAnd, 8, &[x, z]);
+    f.assert_no_change(&mut RuleAndStructure::new("analysis"), var);
+    // the mask covers the whole structure: no component is smaller
+    let x2 = f.inp(8);
+    f.set_type(x2, p);
+    let big = f.c(8, u64::MAX);
+    let (whole, _) = f.op(CpuiIntAnd, 8, &[x2, big]);
+    f.assert_no_change(&mut RuleAndStructure::new("analysis"), whole);
+    // a mask over bytes that no field contains
+    let s = small_fields(&mut f);
+    let x3 = f.inp(8);
+    f.set_type(x3, s);
+    let wide = f.c(8, 0xff_ffff);
+    let (spans, _) = f.op(CpuiIntAnd, 8, &[x3, wide]);
+    f.assert_no_change(&mut RuleAndStructure::new("analysis"), spans);
+}

@@ -2,9 +2,9 @@
 
 use crate::decompiler::core::action::Rule;
 use crate::decompiler::core::address::{calc_mask, uintb_negate, Address};
-use crate::decompiler::core::error::CoreResult;
+use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
-use crate::decompiler::core::ir::OpId;
+use crate::decompiler::core::ir::{OpId, VarnodeId};
 use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::{code, def_of, inp, is_const, is_free, off_of, po, readers, size_of, vn};
@@ -55,23 +55,18 @@ impl Rule for RuleEqual2Zero {
             d.copy_symbol_if_valid(env, unnegvn, v2)?; // Propagate any markup
             posvn = v;
         } else {
-            let negvn;
-            if def_of(d, v).is_some_and(|o| code(d, o) == OpCode::CpuiIntMult) {
-                negvn = v;
+            // Released 12.2: the multiplication must really be by -1 (`verifyMultNegOne`), and
+            // when the first input is some other multiplication the second one is still tried.
+            let is_neg_one = |d: &Funcdata, x: VarnodeId| {
+                def_of(d, x).is_some_and(|o| d.graph.ir.obank[o].verify_mult_neg_one(&d.graph.ir.vbank))
+            };
+            if is_neg_one(d, v) {
                 posvn = v2;
-            } else if def_of(d, v2).is_some_and(|o| code(d, o) == OpCode::CpuiIntMult) {
-                negvn = v2;
+                unnegvn = inp(d, def_of(d, v).ok_or_else(|| CoreError::low("Written varnode has no op"))?, 0)?;
+            } else if is_neg_one(d, v2) {
                 posvn = v;
+                unnegvn = inp(d, def_of(d, v2).ok_or_else(|| CoreError::low("Written varnode has no op"))?, 0)?;
             } else {
-                return Ok(0);
-            }
-            let multop = vn(d, negvn).def().ok_or_else(|| crate::decompiler::core::error::CoreError::low("Written varnode has no op"))?;
-            if !is_const(d, inp(d, multop, 1)?) {
-                return Ok(0);
-            }
-            unnegvn = inp(d, multop, 0)?;
-            let multiplier = off_of(d, inp(d, multop, 1)?);
-            if multiplier != calc_mask(size_of(d, unnegvn)) {
                 return Ok(0);
             }
         }

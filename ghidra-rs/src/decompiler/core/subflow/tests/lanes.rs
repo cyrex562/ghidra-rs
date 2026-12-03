@@ -140,6 +140,30 @@ fn piece_and_zext_become_lane_copies() {
     assert_eq!(g.ins(g.def(g.ins(sp_lo)[0]))[0], l2);
 }
 
+/// Released 12.2: `z = ZEXT(#0)` needs no lanes for the input, so every lane of `z` is a zero.
+#[test]
+fn zext_of_a_zero_constant_writes_zero_to_every_lane() {
+    let t = toy();
+    let desc = two_lanes();
+    let mut g = fx(&t);
+    let zero = g.c(4, 0);
+    let (_, z) = g.op(CpuiIntZext, 8, &[zero]);
+    let (sp_hi, zh) = g.subpiece(4, z, 4);
+    let (sp_lo, zl) = g.subpiece(4, z, 0);
+    g.user(zh);
+    g.user(zl);
+    let mut flow = g.trace(|fd, env| LaneDivide::new(fd, env, z, &desc, false)).unwrap();
+    assert!(g.trace(|fd, env| flow.do_trace(fd, env)).unwrap());
+    flow.apply(&mut g.fd, &mut g.w.env()).unwrap();
+    g.verify();
+    for sp in [sp_hi, sp_lo] {
+        let lane_copy = g.def(g.ins(sp)[0]);
+        assert_eq!(g.code(lane_copy), CpuiCopy);
+        let k = g.ins(lane_copy)[0];
+        assert_eq!((g.size(k), g.val(k)), (4, 0));
+    }
+}
+
 /// A `SUBPIECE` smaller than a lane ends the flow only if downcasts are allowed.
 #[test]
 fn subpiece_smaller_than_a_lane_is_a_terminator_only_when_allowed() {

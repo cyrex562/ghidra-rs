@@ -166,6 +166,9 @@ impl Rule for RuleSignForm {
             return Ok(0);
         }
         let a = inp(d, sextop, 0)?;
+        if size_of(d, a) != size_of(d, outp(d, op)?) {
+            return Ok(0);
+        }
         let c = off_of(d, inp(d, op, 1)?) as i32;
         if c < size_of(d, a) {
             return Ok(0);
