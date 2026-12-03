@@ -743,8 +743,14 @@ fn resolve_type(
                     SignatureDataType::Named { name, .. } => env.types.get_type_struct(name)?,
                     t => match resolve_type(t, env, org)? {
                         Some(p) => p,
-                        // a pointer to a type the program cannot describe: an opaque byte
-                        None => env.types.get_program_builtin(&org.default_type())?,
+                        // a name the data organization does not know is a type of the program
+                        // (`IMAGE_SECTION_HEADER`): described to the decompiler as an incomplete
+                        // type of that name, which prints as the name
+                        None => match t {
+                            SignatureDataType::BuiltIn(name) if !name.is_empty() => env.types.get_type_struct(name)?,
+                            // a pointer to a type the program cannot describe: an opaque byte
+                            _ => env.types.get_program_builtin(&org.default_type())?,
+                        },
                     },
                 },
             };
