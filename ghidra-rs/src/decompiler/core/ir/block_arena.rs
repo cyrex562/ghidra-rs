@@ -75,6 +75,24 @@ impl BlockArena {
         self.blocks.get(id)
     }
 
+    /// Give every structured switch block the case labels of its (now recovered) jump table,
+    /// keyed by the `BRANCHIND` (`BlockSwitch::jump` is the live `JumpTable` in C++, so labels
+    /// recovered after the switch was structured are seen at once). Returns whether any switch
+    /// block changed.
+    pub fn refresh_switch_labels(&mut self, tables: &std::collections::HashMap<crate::decompiler::core::ir::OpId, super::SwitchJump>) -> bool {
+        let mut changed = false;
+        for block in self.blocks.values_mut() {
+            let BlockKind::Switch { data, .. } = &mut block.kind else { continue };
+            let Some(jump) = data.jump.as_mut() else { continue };
+            let Some(table) = jump.indirect_op.and_then(|op| tables.get(&op)) else { continue };
+            if jump.labels != table.labels {
+                jump.labels.clone_from(&table.labels);
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// Allocate a block of the given kind that belongs to no graph yet. Components are added to a
     /// graph with [`add_block`](Self::add_block) or the `new_block*` factories.
     pub fn alloc(&mut self, kind: BlockKind) -> BlockId {

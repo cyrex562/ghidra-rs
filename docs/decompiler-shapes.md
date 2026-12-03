@@ -5052,3 +5052,38 @@ the merge). What X2 adds on top of R2's 443/443 of 503 is 465/465, from three ca
 |---|---|---|
 | `pe/funcs-O0.exe` | 443 | **465** |
 | `pe/funcs-O2.exe` | 443 | **465** |
+
+## V2: variable naming and merging of the PE C golden (`app/decompiler/decomp_interface.rs`, `core/actions/switch.rs`, `core/ir/block_arena.rs`)
+
+Shape decisions: none new. Two behaviors of the Rust port differed from the released 12.2 decompiler plus its Java side; both are fixed
+from the sources (`merge.cc`, `database.cc` `Symbol::setIsolated`/`decodeHeader`, `HighSymbol.java`, `coreaction.cc` `ActionSwitchNorm`,
+`block.cc` `BlockSwitch::finalizePrinting`).
+
+### What was measured
+`GHIDRA_RS_C_DIFF_OUT` over `pe/funcs-O0.exe` with main at R2 (443 of 503 identical): 60 differing functions. Of the 41 R2 counted as
+naming and merging, the cause that was in this bucket was one:
+
+1. **A parameter reused as the target of its own op** (`param_1 = param_1 - (param_1 >> 1 & 0x55555555);` ours, `uVar1 = param_1 - ...;` stock;
+   13 functions at O0, the same at O2): `Merge::mergeAdjacent` merged the output of an op with its input when both are of the same data-type
+   and their covers only touch, and the input was a parameter. `mergeTestAdjacent` refuses a symbol that `isIsolated()`. `Symbol::isolate` is
+   set only by `Symbol::decodeHeader` for `merge="false"`, and `HighSymbol.encodeHeader` writes that for every symbol with `isIsolated()`,
+   which is its type lock (`HighSymbol.isIsolated`: "Currently, being isolated is equivalent to being typelocked"). The Rust interface builds
+   the locked parameters (`apply_facts`, through `FuncProto`'s store) and the locked stack locals (`install_local_variables`) without that
+   decode, so they were never isolated. `isolate_locked_parameters` and the lock branch of `install_local_variables` now call
+   `Symbol::set_isolated`, which is what the decode does. Result: 443 -> 456 of 503 at O0 and O2.
+2. **Case labels of a switch structured before its table is labelled** (`case 0xbad1abe1bad1abe1:` ours, `case 0:` stock; 4 functions):
+   the main loop's `ActionBlockStructure` runs before the full loop's `ActionSwitchNorm`, which recovers the labels. In C++ `BlockSwitch::jump`
+   is the live `JumpTable`, so `finalizePrinting` reads labels recovered after the switch was structured. The Rust `SwitchJump` is a snapshot
+   (`to_switch_jump`); `ActionSwitchNorm` now refreshes the labels of the structured switch blocks after it labels a table
+   (`BlockArena::refresh_switch_labels`). Result: 456 -> 460 of 503 at O0 and O2.
+
+3. **`UNK_<addr>` for `DAT_<addr>`** (5 functions): `DecompileCallback.encodeData` names a global with no primary symbol by
+   `SymbolUtilities.getDynamicName(program, data.getAddress())`, whose prefix follows the reference level of the address (`UNK_` where nothing
+   references it, `DAT_` for a data reference); the Rust program view wrote `DAT_` for every such global. `SymbolManager::dynamic_name_at` is that
+   name for an address that has no reference to it. Result: 460 -> 465 of 503 at O0 and O2.
+
+### Not fixed
+* The declaration order of two registers of different size in one function (`14001a2f0`, `14001a7d0`): the order of `SymbolEntry`s that
+  share an address in the rangemap; not investigated.
+* The rest of the 47 are prototype and return types of 16-byte and 10-byte values, `SUB`/`CONCAT` pieces and Windows API signatures (other
+  buckets).
