@@ -13,7 +13,7 @@ use crate::program::model::pcode::ids::{
 
 use super::super::cast::{CastLanguage, CastStrategy, IntPromotionCode};
 use super::super::composite::BitFieldTriple;
-use super::super::datatype::{PartialUnionData, TypeBitField, TypeField};
+use super::super::datatype::{Nearest, PartialUnionData, TypeBitField, TypeField};
 use super::*;
 
 // ---------------------------------------------------------------------------------------------
@@ -226,7 +226,7 @@ fn set_fields_validation_errors() {
     let err = f
         .assign_raw_struct_fields(v, &mut vec![TypeField::new(-1, -1, "x", void)], &mut Vec::new())
         .unwrap_err();
-    assert_eq!(err.to_string(), "Illegal field data-type: void");
+    assert_eq!(err.to_string(), "Illegal field void in structure: hasvoid");
     assert!(f.get(v).is_incomplete(), "a failed assignment leaves the structure incomplete");
     // bad alignment
     let err = f.set_fields_struct(vec![], vec![], v, 4, 0, 0).unwrap_err();
@@ -1105,7 +1105,7 @@ fn bitfield_layout() {
     let err = f
         .assign_raw_struct_fields(bad, &mut Vec::new(), &mut vec![TypeBitField::new(5, 3, false, "x", uint4)])
         .unwrap_err();
-    assert_eq!(err.to_string(), "Malformed bitfield description");
+    assert_eq!(err.to_string(), "Malformed bitfield description in structure: bfbad");
 }
 
 #[test]
@@ -1800,4 +1800,123 @@ fn subpiece_and_extension_casts() {
     assert!(!j.is_zext_cast(&f, int4, float4));
     // the sign extension rule is shared
     assert!(j.is_sext_cast(&f, int8, int4));
+}
+
+// ---------------------------------------------------------------------------------------------
+// 12.2: nearest arrayed component, array slack, smallest container, `isOffsetValid`
+// ---------------------------------------------------------------------------------------------
+
+/// `struct s2 { int4 pad; int4 a[4]; int4 tail; }`: `a` at 4 (size 16), `tail` at 20, size 24.
+fn arrayed_struct(f: &mut TypeFactory) -> (TypeId, TypeId) {
+    let int4 = ty(f, "int4");
+    let arr = f.get_type_array(4, int4).unwrap();
+    let s2 = struct_of(f, "s2", &[("pad", int4), ("a", arr), ("tail", int4)]);
+    (s2, arr)
+}
+
+#[test]
+fn nearest_component_forward_and_backward_report_distance_offset_and_element_size() {
+    let mut f = factory();
+    let (s2, arr) = arrayed_struct(&mut f);
+    let int4 = ty(&f, "int4");
+    // the array `a` starts 4 bytes ahead of offset 0
+    assert_eq!(f.nearest_component_forward(s2, 0), Some(Nearest { distance: 4, offset: -4, el_size: 4 }));
+    // ... and ends 4 bytes behind offset 24 (the end of the structure, so past `tail`)
+    assert_eq!(f.nearest_component_backward(s2, 24), Some(Nearest { distance: 4, offset: 20, el_size: 4 }));
+    // an array is in range (distance 0) up to its end, then the distance is what is left
+    assert_eq!(f.nearest_component_backward(arr, 8), Some(Nearest { distance: 0, offset: 8, el_size: 4 }));
+    assert_eq!(f.nearest_component_backward(arr, 16), Some(Nearest { distance: 0, offset: 16, el_size: 4 }));
+    assert_eq!(f.nearest_component_backward(arr, 20), Some(Nearest { distance: 4, offset: 20, el_size: 4 }));
+    assert_eq!(f.nearest_component_backward(arr, -1), None); // before the array
+    assert_eq!(f.nearest_component_forward(arr, 1), None); // in the middle of the array
+    assert_eq!(f.nearest_component_forward(arr, -8), Some(Nearest { distance: 8, offset: -8, el_size: 4 }));
+    // no limit on how far: 12.2 leaves that to the caller
+    assert_eq!(f.nearest_component_forward(arr, -5000).map(|n| n.distance), Some(5000));
+    // atomic types have none
+    assert_eq!(f.nearest_component_forward(int4, 0), None);
+    assert_eq!(f.nearest_component_backward(int4, 4), None);
+    // a union tries its fields in turn
+    let u = union_of(&mut f, "nu", &[("x", int4), ("y", arr)]);
+    assert_eq!(f.nearest_component_forward(u, 0), Some(Nearest { distance: 0, offset: 0, el_size: 4 }));
+    assert_eq!(f.nearest_component_backward(u, 20), Some(Nearest { distance: 4, offset: 20, el_size: 4 }));
+}
+
+#[test]
+fn nearest_arrayed_component_prefers_the_array_the_hint_names() {
+    let mut f = factory();
+    let (int2, int4) = (ty(&f, "int2"), ty(&f, "int4"));
+    let a4 = f.get_type_array(2, int4).unwrap(); // 8 bytes of int4
+    let a2 = f.get_type_array(4, int2).unwrap(); // 8 bytes of int2
+    // a4 at 0, a pad word at 8, a2 at 12
+    let s3 = struct_of(&mut f, "s3", &[("a", a4), ("pad", int4), ("b", a2)]);
+    // offset 8: an array ends exactly here, another begins 4 bytes later
+    assert_eq!(f.nearest_component_backward(s3, 8), Some(Nearest { distance: 0, offset: 8, el_size: 4 }));
+    assert_eq!(f.nearest_component_forward(s3, 8), Some(Nearest { distance: 4, offset: -4, el_size: 2 }));
+    // different element sizes: the hint decides
+    assert_eq!(f.nearest_arrayed_component(s3, 8, 2).unwrap(), Some(-4));
+    assert_eq!(f.nearest_arrayed_component(s3, 8, 4).unwrap(), Some(8));
+    // a hint of 1 says nothing: the closer array wins
+    assert_eq!(f.nearest_arrayed_component(s3, 8, 1).unwrap(), Some(8));
+    assert_eq!(f.nearest_arrayed_component(s3, 8, 3).unwrap(), Some(8));
+    // only one side has an array
+    let t = struct_of(&mut f, "t", &[("pad", int4), ("b", a2)]);
+    assert_eq!(f.nearest_arrayed_component(t, 0, 1).unwrap(), Some(-4));
+    // neither side does
+    let plain = struct_of(&mut f, "plain", &[("p", int4), ("q", int4)]);
+    assert_eq!(f.nearest_arrayed_component(plain, 4, 1).unwrap(), None);
+}
+
+#[test]
+fn array_slack_is_an_array_or_one_in_the_direction_of_the_offset() {
+    let mut f = factory();
+    let (s2, arr) = arrayed_struct(&mut f);
+    let int4 = ty(&f, "int4");
+    assert!(f.test_for_array_slack(arr, 100));
+    assert!(f.test_for_array_slack(s2, -2)); // the array is ahead
+    assert!(f.test_for_array_slack(s2, 30)); // the array is behind
+    assert!(!f.test_for_array_slack(int4, 5));
+    assert!(!f.test_for_array_slack(int4, -5));
+    let plain = struct_of(&mut f, "plain2", &[("p", int4), ("q", int4)]);
+    assert!(!f.test_for_array_slack(plain, 20));
+}
+
+#[test]
+fn find_smallest_container_walks_down_while_the_range_still_fits() {
+    let mut f = factory();
+    let (s2, arr) = arrayed_struct(&mut f);
+    let int4 = ty(&f, "int4");
+    assert_eq!(f.find_smallest_container(s2, 4, 4).unwrap(), (int4, 0)); // down to the first element
+    assert_eq!(f.find_smallest_container(s2, 4, 8).unwrap(), (arr, 0)); // two elements: the array
+    assert_eq!(f.find_smallest_container(s2, 6, 4).unwrap(), (arr, 2)); // straddles two elements
+    assert_eq!(f.find_smallest_container(s2, 4, 64).unwrap(), (s2, 4)); // fits nowhere smaller
+    assert_eq!(f.find_smallest_container(int4, 0, 4).unwrap(), (int4, 0));
+}
+
+#[test]
+fn offset_validity_per_kind_of_data_type() {
+    let mut f = factory();
+    let (s2, arr) = arrayed_struct(&mut f);
+    let int4 = ty(&f, "int4");
+    // an array: only offset 0, multiplier smaller than the array
+    assert!(f.is_offset_valid(arr, 0, 0, 0).unwrap());
+    assert!(f.is_offset_valid(arr, 0, 99, 15).unwrap());
+    assert!(!f.is_offset_valid(arr, 4, 0, 0).unwrap());
+    assert!(!f.is_offset_valid(arr, 0, 0, 16).unwrap());
+    // a structure: the offset must start a component, the extra stay in it or be array slack
+    assert!(f.is_offset_valid(s2, 4, 3, 0).unwrap());
+    assert!(f.is_offset_valid(s2, 4, 40, 0).unwrap()); // `a` is an array
+    assert!(!f.is_offset_valid(s2, 5, 0, 0).unwrap());
+    assert!(!f.is_offset_valid(s2, 0, 4, 0).unwrap()); // `pad` has no room for 4 more
+    assert!(!f.is_offset_valid(s2, 0, 0, 24).unwrap()); // multiplier as big as the structure
+    // code: any non-negative extra
+    let code = f.get_type_code().unwrap();
+    assert!(f.is_offset_valid(code, 0, 0, 0).unwrap());
+    assert!(!f.is_offset_valid(code, 0, -1, 0).unwrap());
+    // anything else has no components, a union among them
+    let u = union_of(&mut f, "vu", &[("a", int4)]);
+    assert!(!f.is_offset_valid(u, 0, 0, 0).unwrap());
+    assert!(!f.is_offset_valid(int4, 0, 0, 0).unwrap());
+    // a spacebase needs the symbol table
+    let sb = f.get_type_spacebase(STACK, crate::decompiler::core::address::Address::invalid()).unwrap();
+    assert!(f.is_offset_valid(sb, 0, 0, 0).is_err());
 }

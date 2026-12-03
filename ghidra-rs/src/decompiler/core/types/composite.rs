@@ -711,7 +711,7 @@ impl TypeFactory {
     /// Assign offsets to a list of fields and bitfields that define a structure
     /// (`TypeStruct::assignFieldOffsets`): each field starts at an aligned offset within the
     /// structure. Returns the calculated size, the calculated alignment, and any additional flags
-    /// that should be set on the structure.
+    /// that should be set on the structure. `st` names the structure in error messages.
     ///
     /// # Errors
     /// A field of `void` data-type, or a malformed bitfield description.
@@ -719,6 +719,7 @@ impl TypeFactory {
         &self,
         list: &mut [TypeField],
         bitlist: &mut [TypeBitField],
+        st: TypeId,
     ) -> CoreResult<(i32, i32, u32)> {
         let mut next_bit_pos: i32 = -1;
         let mut cur_bit_ind: i32 = -1;
@@ -745,7 +746,7 @@ impl TypeFactory {
             let cur_field = &mut list[pos as usize];
             let fty = self.get(cur_field.ty);
             if fty.metatype() == Metatype::Void {
-                return Err(CoreError::low("Illegal field data-type: void"));
+                return Err(CoreError::low(format!("Illegal field void in structure: {}", self.get(st).name())));
             }
             if cur_field.offset != -1 {
                 continue;
@@ -773,7 +774,10 @@ impl TypeFactory {
             );
         }
         if !bitlist.is_empty() && cur_bit_ind as usize != bitlist.len() {
-            return Err(CoreError::low("Malformed bitfield description"));
+            return Err(CoreError::low(format!(
+                "Malformed bitfield description in structure: {}",
+                self.get(st).name()
+            )));
         }
         if !bitlist.is_empty() {
             flags |= fl::HAS_BITFIELDS;
@@ -833,7 +837,7 @@ impl TypeFactory {
         fd: &mut Vec<TypeField>,
         bit: &mut Vec<TypeBitField>,
     ) -> CoreResult<()> {
-        let (new_size, new_align, flags) = self.assign_struct_field_offsets(fd, bit)?;
+        let (new_size, new_align, flags) = self.assign_struct_field_offsets(fd, bit, id)?;
         self.set_fields_struct(fd.clone(), bit.clone(), id, new_size, new_align, flags)
     }
 
@@ -914,16 +918,15 @@ impl TypeFactory {
     // ---- pointers ------------------------------------------------------------------------
 
     /// If the given data-type is an array, or has an arrayed component, return `true`
-    /// (`TypePointer::testForArraySlack`): does an out-of-bounds offset make sense as array
-    /// slack?
+    /// (`Datatype::testForArraySlack`): does an out-of-bounds offset make sense as array slack?
     pub fn test_for_array_slack(&self, dt: TypeId, off: i64) -> bool {
         if self.get(dt).metatype() == Metatype::Array {
             return true;
         }
         if off < 0 {
-            return self.nearest_arrayed_component_forward(dt, off, 128).is_some();
+            return self.nearest_component_forward(dt, off).is_some();
         }
-        self.nearest_arrayed_component_backward(dt, off, 128).is_some()
+        self.nearest_component_backward(dt, off).is_some()
     }
 
     /// If `id` is a pointer, the large data-type it points into (`getPtrInto`) and the offset
@@ -999,8 +1002,9 @@ impl TypeFactory {
     /// As [`down_chain`](Self::down_chain), for a pointer that may point into a spacebase: the
     /// component of a spacebase at offset 0 is a symbol of the symbol table, which the factory
     /// cannot look up, so the caller supplies it as `spacebase_sub`, the result of
-    /// `TypeSpacebase::getSubType(*off)` (data-type and renormalised offset) for the offset given
-    /// here. It is used only when the pointer targets a spacebase. (A spacebase has size 0, so
+    /// `TypeSpacebase::getSubType(*off)` (data-type and renormalised offset, or `None` where the
+    /// scope does not own the address) for the offset given here. It is used only when the pointer
+    /// targets a spacebase. (A spacebase has size 0, so
     /// `downChain` never wraps or rejects the offset before asking for the component.)
     ///
     /// # Errors
@@ -1013,7 +1017,7 @@ impl TypeFactory {
         par: &mut Option<TypeId>,
         par_off: &mut i64,
         allow_array_wrap: bool,
-        spacebase_sub: Option<(TypeId, i64)>,
+        spacebase_sub: Option<Option<(TypeId, i64)>>,
     ) -> CoreResult<Option<TypeId>> {
         let dt = self.get(ptr);
         let Some(rel) = dt.as_pointer_rel() else {
@@ -1052,7 +1056,7 @@ impl TypeFactory {
         par: &mut Option<TypeId>,
         par_off: &mut i64,
         allow_array_wrap: bool,
-        spacebase_sub: Option<(TypeId, i64)>,
+        spacebase_sub: Option<Option<(TypeId, i64)>>,
     ) -> CoreResult<Option<TypeId>> {
         let dt = self.get(ptr);
         let Some(pdata) = dt.as_pointer() else {
@@ -1096,7 +1100,7 @@ impl TypeFactory {
         let sub = if meta == Metatype::Spacebase {
             // `TypeSpacebase::getSubType` looks in the symbol table; the caller did that
             match spacebase_sub {
-                Some(s) => Some(s),
+                Some(s) => s,
                 None => {
                     return Err(CoreError::low("Sub-type of a spacebase data-type requires the symbol table"));
                 }
@@ -1144,84 +1148,57 @@ impl TypeFactory {
         }
         let Some(pdata) = dt.as_pointer() else { return Ok(false) };
         let (ptrto, wordsize) = (pdata.ptrto, pdata.wordsize);
-        let mut extra = extra;
-        let mut multiplier = multiplier;
-        let target = self.get(ptrto);
-        let meta = target.metatype();
-        match meta {
+        let off = AddrSpace::address_to_byte_int(off, wordsize);
+        let extra = AddrSpace::address_to_byte_int(extra, wordsize);
+        let multiplier = AddrSpace::address_to_byte_int(multiplier, wordsize);
+        self.is_offset_valid(ptrto, off, extra, multiplier)
+    }
+
+    /// Is a given offset into data-type `id` valid, given a sub-offset and a multiplier
+    /// (`isOffsetValid`, 12.2)? The companion of [`is_ptrsub_matching`](Self::is_ptrsub_matching),
+    /// all three in bytes: `off` reaches a component, `extra` is a further offset into that
+    /// component and `multiplier` the size of any index multiplier. An array takes only the offset
+    /// 0 and a multiplier smaller than its element, a structure the component that holds the offset
+    /// (the extra offset may run into array slack), code any non-negative extra. Any other
+    /// data-type, a union among them, has no sub-components: `false`.
+    ///
+    /// # Errors
+    /// A spacebase data-type resolves its component through the symbol table, which this layer does
+    /// not have (see [`TypeFactory::get_sub_type`]).
+    pub fn is_offset_valid(&mut self, id: TypeId, off: i64, extra: i64, multiplier: i64) -> CoreResult<bool> {
+        let target = self.get(id);
+        match target.metatype() {
             Metatype::Spacebase => {
-                let newoff = AddrSpace::address_to_byte_int(off, wordsize);
-                let Some((sub, newoff)) = self.get_sub_type(ptrto, newoff)? else {
-                    return Ok(false);
-                };
-                if newoff != 0 {
-                    return Ok(false);
-                }
-                extra = AddrSpace::address_to_byte_int(extra, wordsize);
-                let subty = self.get(sub);
-                if subty.metatype() == Metatype::Code {
-                    // When the pointer targets inside a function, consider PTRSUB to be
-                    // suitable when the extra is non-negative, as the size cannot be used (it
-                    // is always 1).
-                    if extra < 0 {
-                        return Ok(false);
-                    }
-                } else if (extra < 0 || extra >= subty.size() as i64)
-                    && !self.test_for_array_slack(sub, extra)
-                {
-                    return Ok(false);
-                }
+                Err(CoreError::low("Sub-type of a spacebase data-type requires the symbol table"))
             }
-            Metatype::Array => {
-                if off != 0 {
-                    return Ok(false);
-                }
-                multiplier = AddrSpace::address_to_byte_int(multiplier, wordsize);
+            Metatype::Array => Ok(off == 0 && multiplier < target.align_size() as i64),
+            Metatype::Struct => {
+                let typesize = target.size();
                 if multiplier >= target.align_size() as i64 {
                     return Ok(false);
                 }
-            }
-            Metatype::Struct => {
-                let typesize = target.size();
-                let align_size = target.align_size();
-                multiplier = AddrSpace::address_to_byte_int(multiplier, wordsize);
-                if multiplier >= align_size as i64 {
-                    return Ok(false);
-                }
-                let newoff = AddrSpace::address_to_byte_int(off, wordsize);
-                extra = AddrSpace::address_to_byte_int(extra, wordsize);
-                match self.get_sub_type(ptrto, newoff)? {
+                match self.get_sub_type(id, off)? {
                     Some((sub, newoff)) => {
                         if newoff != 0 {
                             return Ok(false);
                         }
                         let subsize = self.get(sub).size() as i64;
-                        if (extra < 0 || extra >= subsize) && !self.test_for_array_slack(sub, extra)
-                        {
+                        if (extra < 0 || extra >= subsize) && !self.test_for_array_slack(sub, extra) {
                             return Ok(false);
                         }
                     }
                     None => {
-                        extra += newoff;
+                        let extra = extra + off;
                         if (extra < 0 || extra >= typesize as i64) && typesize != 0 {
                             return Ok(false);
                         }
                     }
                 }
+                Ok(true)
             }
-            Metatype::Union => {
-                // A PTRSUB reaching here cannot be used for a union field resolution. These are
-                // created by ActionSetCasts::resolveUnion, so we always return false.
-                return Ok(false);
-            }
-            Metatype::Code => {
-                if extra < 0 {
-                    return Ok(false);
-                }
-            }
-            _ => return Ok(false), // Not a pointer to a structured data-type
+            Metatype::Code => Ok(extra >= 0), // Valid for any non-negative offset
+            _ => Ok(false),                   // By default assume no sub-components
         }
-        Ok(true)
     }
 
     // ---- enumerations --------------------------------------------------------------------
