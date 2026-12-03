@@ -70,15 +70,16 @@ fn diff(ours: &str, gold: &str) -> String {
 
 /// Functions whose C is exactly stock's (a floor; raise it as the printer improves). Before the
 /// program's core type names, the warning comments and the name cleaning it was 2 of 14; with the GOT
-/// pointer names and the variadic overrides 13.
-const EXACT_FLOOR: usize = 13;
+/// pointer names, the variadic overrides and the stack parameters of the released decompiler, 14.
+const EXACT_FLOOR: usize = 14;
 /// Functions whose C is stock's up to whitespace.
-const NORMALISED_FLOOR: usize = 13;
-/// Functions that must print exactly as stock's. The other, `_start`, differs in a recovered stack
-/// parameter. `die` and `main` match since the "Variadic Function Signature Override" analyzer writes the
-/// `printf` call-site prototype overrides (`param1` is the name the override gives the argument, and
-/// `die`'s parameter is the `int` the override types).
-const MUST_MATCH: [&str; 13] = [
+const NORMALISED_FLOOR: usize = 14;
+/// Functions that must print exactly as stock's: all of them. `die` and `main` match since the "Variadic
+/// Function Signature Override" analyzer writes the `printf` call-site prototype overrides (`param1` is the
+/// name the override gives the argument, and `die`'s parameter is the `int` the override types); `_start`
+/// since the parameter references into the stack (`ActionInputPrototype`, "P3").
+const MUST_MATCH: [&str; 14] = [
+    "_start",
     "_dl_relocate_static_pie",
     "deregister_tm_clones",
     "register_tm_clones",
@@ -166,14 +167,15 @@ fn compare_fixture(fixture: &str, dist: &Path) -> (usize, Vec<String>, usize) {
 }
 
 /// Functions of `funcs-O2` whose C is exactly stock's (a floor; raise it as the printer improves).
-const O2_EXACT_FLOOR: usize = 13;
+const O2_EXACT_FLOOR: usize = 14;
 /// Functions of `funcs-O2` whose C is stock's up to whitespace.
-const O2_NORMALISED_FLOOR: usize = 13;
-/// Functions of `funcs-O2` that must print exactly as stock's. The other, `_start`, differs in a recovered stack
-/// parameter (`_init` matches since the GOT pointers are named after their imports, "C1"). `main` and `fact`, whose
-/// two arms both leave the function, match since the if-with-two-bodies-without-an-exit structure of the released
-/// decompiler (`BlockIfNoExit`, see `docs/decompiler-shapes.md`, "S3") was ported.
-const O2_MUST_MATCH: [&str; 13] = [
+const O2_NORMALISED_FLOOR: usize = 14;
+/// Functions of `funcs-O2` that must print exactly as stock's: all of them. `_init` matches since the GOT
+/// pointers are named after their imports ("C1"), `_start` since its stack parameter ("P3"), and `main` and
+/// `fact`, whose two arms both leave the function, since the if-with-two-bodies-without-an-exit structure of
+/// the released decompiler (`BlockIfNoExit`, "S3").
+const O2_MUST_MATCH: [&str; 14] = [
+    "_start",
     "_dl_relocate_static_pie",
     "deregister_tm_clones",
     "register_tm_clones",

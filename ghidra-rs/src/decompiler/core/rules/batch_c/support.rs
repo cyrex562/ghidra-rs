@@ -87,16 +87,7 @@ pub(super) fn spacebase_map(d: &Funcdata, env: &FuncEnvMut<'_, '_>, sb: TypeId) 
     let localframe = sbd.localframe;
     let mut scope = env.db.global_scope().ok_or_else(|| CoreError::low("No global scope"))?;
     if !localframe.is_invalid() {
-        // `queryFunction(localframe)->getFunction()` is this function when its frame is the one the
-        // data-type describes: the function attached to the symbol there is not recorded in this port,
-        // so the entry address stands for it
-        let own = localframe == d.address()
-            || env
-                .db
-                .query_function(scope, &localframe)
-                .and_then(|fsym| env.db.function_of(fsym))
-                .is_some_and(|f| f == d.id());
-        if own {
+        if d.owns_frame(&*env.db, scope, &localframe) {
             if let Some(local) = d.scope_local() {
                 scope = local;
             }

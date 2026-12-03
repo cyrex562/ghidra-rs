@@ -291,15 +291,17 @@ impl ActionLeaf for ActionNameVars {
             let Some(sym) = data.high_symbol(&env.view(), high)? else { continue };
             if env.db.symbol(sym).is_name_undefined() {
                 let scope = env.db.symbol(sym).scope();
-                // a constant (the offset of a PTRSUB that refers to a symbol) names the symbol
-                // from the symbol's own map entry, not from the varnode (`buildDefaultName`)
+                // `Scope::buildDefaultName` only names after the Varnode when it is not a constant: the
+                // representative of a symbol reached through a spacebase `PTRSUB` is the constant offset
+                // (`linkSpacebaseSymbol`), and such a symbol is named from its own map entry
                 let info = if data.graph.ir.vbank[vn].is_constant() {
                     None
                 } else {
                     let v = &data.graph.ir.vbank[vn];
+                    let (addr, flags) = (v.addr(), v.flags());
                     Some(VarnodeNameInfo {
-                        addr: v.addr(),
-                        flags: v.flags(),
+                        addr,
+                        flags,
                         use_point: data.use_point(vn, env.arch.spaces()),
                         is_input: data.highs.is_input(high, &data.graph.ir.vbank),
                     })

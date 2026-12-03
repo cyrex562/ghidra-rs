@@ -227,38 +227,38 @@ fn attempt_join_extends_arrays_in_step() {
     let types = &f.types;
     let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, 3);
     // the element at index 2 is within the known bound: absorbed
-    assert!(arr.attempt_join(&hint(8, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(arr.attempt_join(&mut hint(8, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     assert_eq!(arr.range_type, RangeType::Open);
     // index 5 is beyond highind 3
     let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, 3);
-    assert!(!arr.attempt_join(&hint(20, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(20, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     // not on the element step
-    assert!(!arr.attempt_join(&hint(6, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(6, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     // a different element size
-    assert!(!arr.attempt_join(&hint(8, 8, f.int8, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(8, 8, f.int8, 0, RangeType::Fixed, -1), types).unwrap());
     // a locked data-type is not absorbed, and neither is an endpoint
-    assert!(!arr.attempt_join(&hint(8, 4, f.int4, rf::TYPELOCK, RangeType::Fixed, -1), types).unwrap());
-    assert!(!arr.attempt_join(&hint(8, 4, f.int4, 0, RangeType::Endpoint, -2), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(8, 4, f.int4, rf::TYPELOCK, RangeType::Fixed, -1), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(8, 4, f.int4, 0, RangeType::Endpoint, -2), types).unwrap());
     // a fixed hint cannot absorb
     let mut fixed = hint(0, 4, f.int4, 0, RangeType::Fixed, -1);
-    assert!(!fixed.attempt_join(&hint(4, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(!fixed.attempt_join(&mut hint(4, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     // an unknown element type takes the type of the one joined
     let mut arr = hint(0, 4, f.unk4, 0, RangeType::Open, 3);
-    assert!(arr.attempt_join(&hint(4, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(arr.attempt_join(&mut hint(4, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     assert_eq!(arr.ty, f.int4);
     // but two different known types are not joined
     let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, 3);
-    let float4 = hint(4, 4, f.float4, 0, RangeType::Fixed, -1);
-    assert!(!arr.attempt_join(&float4, types).unwrap());
+    let mut float4 = hint(4, 4, f.float4, 0, RangeType::Fixed, -1);
+    assert!(!arr.attempt_join(&mut float4, types).unwrap());
 }
 
 #[test]
 fn a_constant_copy_is_absorbed_into_a_primitive_array() {
     let f = fx();
     let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, -1);
-    let konst = hint(0, 8, f.unk4, rf::COPY_CONSTANT, RangeType::Fixed, -1);
+    let mut konst = hint(0, 8, f.unk4, rf::COPY_CONSTANT, RangeType::Fixed, -1);
     assert!(arr.is_const_absorbable(&konst, &f.types));
-    assert!(arr.attempt_join(&konst, &f.types).unwrap());
+    assert!(arr.attempt_join(&mut konst, &f.types).unwrap());
     // the constant is wider than one element: the index bound grows to cover it
     assert_eq!(arr.highind, 2);
     // a locked constant, a smaller one, or one that starts past the end is not absorbed

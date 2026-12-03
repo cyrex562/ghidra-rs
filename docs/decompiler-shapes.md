@@ -4498,3 +4498,33 @@ The iop operand of an `INDIRECT` prints as `i` + the target op's `SeqNum` (`op.c
 `heritage.cc` (a `setAliasUpdate()` call in `guardStores`, `addr.highPtrPossible`), `constseq.cc` (`MapEntry` rename) and `subflow.cc`
 (`RuleDumptyHumpLate` collapsing `SUBPIECE(SUBPIECE)`; `LaneDivide::traceForward` for a constant-zero `COPY`) differ. **Not ported**
 (none changed a data test): the `RuleDumptyHumpLate` SUBPIECE branch, the `LaneDivide` constant branch and `setAliasUpdate`.
+
+## P3: `_start`'s stack parameter (`core/actions/param_recovery.rs`, `core/database/varmap.rs`, `core/database/local_scope.rs`, `app/decompiler/decomp_interface.rs`)
+
+`_start` of ELF `funcs-O0` / `funcs-O2` now prints exactly as stock (`undefined1 param_3` at `Stack[0x8]`, `&param_3`, `auStack_8`): O0 12 of 14
+(11 before), O2 12 of 14 (10 before). No shape decision: ports of C++ into existing types.
+
+**Source of truth.** `orig_src`'s decompiler C++ is a 12.2 DEV snapshot; stock behaviour comes from the release's own C++ in
+`tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/` (64 files differ). A decompiler built from `orig_src`
+(zig c++) printed `_start` with two parameters and `&stack0x00000008`, like ours before this task; the release has the third. Ported from the release:
+* `MapState` (`varmap.cc`): `paramRange`, `paramRangeHit`, `adjustOutOfRange` (an open hint that is outside the mapped range is shifted into the
+  nearest range, or flags that a reference into the stack parameter region was seen), the `backfill` hint flag (`RangeHint::attemptBackfill`,
+  `backfillToPoint`, `backfillOpen`), `reconcile`'s earlier lock check, `merge` refusing the endpoint hint, an open hint with a negative size
+  taking the maximum size; `ScopeLocal::openParamRefs` (`hasOpenParamRefs`); `annotateRawStackPtr` also adds a symbol at offset 0.
+* `ActionInputPrototype` (`coreaction.cc`): when the scope saw such references, `gatherParamSpacebaseRefs` collects the `PTRSUB`/`PTRADD`
+  addresses off the stack pointer that are possible parameters, `markActiveInputRefs` makes each a parameter trial (unless it intersects an
+  input varnode), and `addRefOnlySymbols` gives each a symbol. `FuncProto::updateInputTypes` now takes a data-type list indexed by trial slot
+  (the release dropped `updateInputNoTypes`; its test case went with it) and unreferenced trials no longer create input varnodes.
+* `RangeList::getNearestRange`.
+
+**Divergences from the C++ that were ours** (each also present against the `orig_src` build, so not release differences):
+* `DecompInterface` built the local scope's window before the program's calling convention was applied; `Funcdata::decode` ends with
+  `resetLocalWindow()`. `_start`'s model is `processEntry` (stack parameters from offset 0), so the window and `MapState`'s parameter range disagreed.
+* `TypeSpacebase::getMap` (`owns_frame`): the frame is the function's own when the function symbol is the decompiled function's symbol; the
+  `Funcdata` there has no `FuncId` attached, so `PTRSUB`s into the function's own stack never resolved to local symbols (`&stack0x...`).
+* `ActionNameVars`: `Scope::buildDefaultName` ignores a constant representative (`!vn->isConstant()`), so the symbol of a `PTRSUB` offset is named
+  from its map entry (`auStack_8`, not `auVar1`).
+
+**Other release differences seen, not ported:** the release has classes absent from `orig_src` (`RuleAliasUpdate`, `RuleAndStructure`,
+`BlockIfElse`, `BlockIfGoto`, `BlockIfNoExit`, `MapEntry`/`DynamicEntry` replacing `SymbolEntry`), `PcodeOp::setAliasUpdate` in `Heritage`, symbol-check
+flags in `ActionConstantPtr`, `highPtrPossible` on `Address`. They are the likely cause of the `main`/`fact` if-clause difference in "G2".

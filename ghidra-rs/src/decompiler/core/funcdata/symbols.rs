@@ -528,6 +528,15 @@ impl Funcdata {
         Ok(Some(sym))
     }
 
+    /// Is the stack frame described by a spacebase data-type (`localframe`, the function's entry
+    /// address) the frame of *this* function (`TypeSpacebase::getMap`: `queryFunction(localframe)`
+    /// returns the `Funcdata` being decompiled)? The function symbol at the address is this
+    /// function's own symbol, or the one its `Funcdata` is attached to.
+    pub(crate) fn owns_frame(&self, db: &crate::decompiler::core::database::Database, global: ScopeId, localframe: &Address) -> bool {
+        db.query_function(global, localframe)
+            .is_some_and(|fsym| self.function_symbol == Some(fsym) || db.function_of(fsym) == Some(self.id))
+    }
+
     /// Discover and attach the symbol a constant refers to, when the constant is added to a
     /// pointer into a spacebase (`linkSymbolReference`).
     ///
@@ -562,15 +571,7 @@ impl Funcdata {
         // TypeSpacebase::getMap: the global scope, or the scope of the function owning the frame
         let mut scope = env.db.global_scope().ok_or_else(|| CoreError::low("No global scope"))?;
         if !localframe.is_invalid() {
-            // the function at the frame's address is this one when the address is its entry (the
-            // function attached to the symbol is not recorded in this port)
-            let own = localframe == self.baseaddr
-                || env
-                    .db
-                    .query_function(scope, &localframe)
-                    .and_then(|fsym| env.db.function_of(fsym))
-                    .is_some_and(|f| f == self.id);
-            if own {
+            if self.owns_frame(&*env.db, scope, &localframe) {
                 scope = self.local_scope_id()?;
             }
         }

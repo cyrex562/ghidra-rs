@@ -3,9 +3,8 @@
 //! model and the local scope window, and the `ScopeLocal`/`Override` pieces that D12 left for
 //! `Funcdata` (`annotateRawStackPtr`, the recommendations, `applyPrototype`, `applyIndirect`).
 
-use std::collections::HashSet;
 
-use crate::decompiler::core::address::VarnodeData;
+use crate::decompiler::core::address::{Address, VarnodeData};
 use crate::decompiler::core::database::{GuardView, LocalLayout, RestructureInput};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::fspec::{
@@ -14,7 +13,7 @@ use crate::decompiler::core::fspec::{
 use crate::decompiler::core::ir::varnode_flags as vf;
 use crate::decompiler::core::ir::{DynamicHash, OpId, VarnodeId};
 use crate::decompiler::core::load_image::LoadImage;
-use crate::decompiler::core::types::Metatype;
+use crate::decompiler::core::types::{Metatype, TypeId};
 use crate::decompiler::opcodes::op_code::OpCode;
 
 use super::{FuncEnv, FuncEnvMut, Funcdata};
@@ -61,81 +60,31 @@ impl Funcdata {
         self.reset_local_window(env)
     }
 
-    /// Build the input parameters of the prototype from the trial varnodes the input
-    /// trial loop selected (`FuncProto::updateInputTypes`): a used trial becomes a parameter
-    /// whose data-type is that of its varnode's high variable. `triallist[slot - 1]` is the
-    /// varnode of a trial. Nothing changes if the input is locked.
+    /// Build the input parameters of the prototype from the used trials, in order, grabbing each
+    /// parameter's data-type from `type_list[slot - 1]` (`FuncProto::updateInputTypes`). Any old
+    /// input parameters are cleared. Nothing changes if the input is locked.
     ///
     /// # Errors
-    /// A parameter cannot be stored, or a varnode has no high variable.
+    /// A parameter cannot be stored, or a trial slot is outside the type list.
     pub fn update_input_types(
         &mut self,
         env: &mut FuncEnvMut<'_, '_>,
-        triallist: &[VarnodeId],
+        type_list: &[TypeId],
         activeinput: &ParamActive,
-    ) -> CoreResult<()> {
-        self.update_input_from_trials(env, triallist, activeinput, true)
-    }
-
-    /// As [`update_input_types`](Self::update_input_types) but every parameter gets the unknown
-    /// data-type of its size (`FuncProto::updateInputNoTypes`).
-    ///
-    /// # Errors
-    /// A parameter cannot be stored.
-    pub fn update_input_no_types(
-        &mut self,
-        env: &mut FuncEnvMut<'_, '_>,
-        triallist: &[VarnodeId],
-        activeinput: &ParamActive,
-    ) -> CoreResult<()> {
-        self.update_input_from_trials(env, triallist, activeinput, false)
-    }
-
-    fn update_input_from_trials(
-        &mut self,
-        env: &mut FuncEnvMut<'_, '_>,
-        triallist: &[VarnodeId],
-        activeinput: &ParamActive,
-        use_types: bool,
     ) -> CoreResult<()> {
         if self.funcp.is_input_locked(&env.view()) {
             return Ok(()); // Input is locked, do no updating
         }
         let mut pieces: Vec<ParameterPieces> = Vec::new();
-        let mut used: HashSet<VarnodeId> = HashSet::new();
         for i in 0..activeinput.num_trials() {
             let trial = activeinput.trial(i);
             if !trial.is_used() {
                 continue;
             }
-            let vn = *triallist
+            let ty = *type_list
                 .get((trial.slot() - 1) as usize)
-                .ok_or_else(|| CoreError::low("Trial slot is outside the trial varnode list"))?;
-            if used.contains(&vn) {
-                continue; // Make sure vn is used only once
-            }
-            let v = &self.graph.ir.vbank[vn];
-            let (persist, vsize) = (v.is_persist(), v.size());
-            let piece = if persist {
-                let (addr, sz) = self.find_disjoint_cover(&env.view(), vn);
-                let ty = if use_types && sz == vsize {
-                    let h = self.require_high(vn)?;
-                    self.high_type_of(&env.view(), h)?
-                } else {
-                    env.types.get_base(sz, Metatype::Unknown)?
-                };
-                ParameterPieces { addr, ty: Some(ty), flags: 0 }
-            } else {
-                let ty = if use_types {
-                    let h = self.require_high(vn)?;
-                    self.high_type_of(&env.view(), h)?
-                } else {
-                    env.types.get_base(vsize, Metatype::Unknown)?
-                };
-                ParameterPieces { addr: *trial.address(), ty: Some(ty), flags: 0 }
-            };
-            pieces.push(piece);
-            used.insert(vn);
+                .ok_or_else(|| CoreError::low("Trial slot is outside the data-type list"))?;
+            pieces.push(ParameterPieces { addr: *trial.address(), ty: Some(ty), flags: 0 });
         }
         self.funcp.update_input_from_pieces(&pieces, env)
     }
@@ -234,15 +183,31 @@ impl Funcdata {
         let Some(sp_vn) = self.find_spacebase_input(&env.view(), space)? else { return Ok(()) };
         let obank = &self.graph.ir.obank;
         let mut ref_ops: Vec<OpId> = Vec::new();
+        let mut saw_raw = false;
         for &op in self.graph.ir.vbank[sp_vn].descend() {
             let o = &obank[op];
             if o.eval_type() == crate::decompiler::core::ir::pcode_op_flags::SPECIAL && !o.is_call() {
                 continue;
             }
-            if matches!(o.code(), OpCode::CpuiIntAdd | OpCode::CpuiPtrsub | OpCode::CpuiPtradd) {
+            if o.code() == OpCode::CpuiPtrsub {
+                if o.input(1).is_some_and(|c| self.graph.ir.vbank[c].offset() == 0) {
+                    saw_raw = true;
+                }
+                continue;
+            }
+            if matches!(o.code(), OpCode::CpuiIntAdd | OpCode::CpuiPtradd) {
                 continue;
             }
             ref_ops.push(op);
+            saw_raw = true;
+        }
+        if saw_raw {
+            // Make sure a symbol exists
+            let zeroaddr = Address::new(space, 0);
+            if env.query_container(scope, &zeroaddr, 1, &Address::invalid())?.is_none() {
+                let ct = env.types.get_base(1, Metatype::Unknown)?;
+                env.db.add_symbol_at(scope, "", ct, &zeroaddr, &Address::invalid(), env.arch.spaces(), env.types)?;
+            }
         }
         for op in ref_ops {
             let Some(slot) = self.graph.ir.obank[op].get_slot(sp_vn) else { continue };

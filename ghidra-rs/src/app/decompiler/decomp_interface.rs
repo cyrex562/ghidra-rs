@@ -339,6 +339,10 @@ impl<'p> DecompInterface<'p> {
         if let Some(facts) = facts {
             apply_facts(fd.func_proto_mut(), facts, &mut env, &org).map_err(low)?;
             install_call_overrides(program, wrapper, entry, &mut fd, &mut env, &org).map_err(low)?;
+            // `Funcdata::decode` ends with `localmap->resetLocalWindow()`, after `<prototype>` has set the
+            // function's model: the scope's mapped window is that of the program's calling convention, not
+            // of the default model the shell was built with
+            fd.reset_local_window(&mut env).map_err(low)?;
         }
         let report = run_root(&mut adb, &self.style, &mut fd, &mut env).map_err(|e| e.to_string())?;
         let c_code = if self.print_c_code && self.style == "decompile" {
