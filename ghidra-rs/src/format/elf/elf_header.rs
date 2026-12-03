@@ -1128,6 +1128,11 @@ impl ElfHeader {
             self.reader.read_int(symbol_hash_table_offset as u64 + 4)? // nchain from DT_HASH
         };
 
+        // the release: no symbols means no dynamic symbol table
+        if sym_count == 0 {
+            return Ok(None);
+        }
+
         // NOTE: When parsed from dynamic table and not found via section header parse it is
         // assumed that the extended symbol section table is not used.
 
@@ -1199,15 +1204,19 @@ impl ElfHeader {
     }
 
     fn get_max_offset_for_loaded_region_containing(&self, offset: i64, min_size: i64) -> i64 {
-        let mut max_offset = -1;
+        // the release: with section headers present but none containing the range, the program
+        // headers still decide
         if self.e_shnum != 0 {
             if let Some(s) = self.get_section_header_containing_file_range(offset, min_size) {
-                max_offset = s.get_offset() + s.get_size() - 1;
+                return s.get_offset() + s.get_size() - 1;
             }
-        } else if let Some(seg) = self.get_program_load_header_containing_file_offset(offset) {
-            max_offset = seg.get_offset() + seg.get_file_size() - 1;
         }
-        max_offset
+        if self.e_phnum != 0 {
+            if let Some(seg) = self.get_program_load_header_containing_file_offset(offset) {
+                return seg.get_offset() + seg.get_file_size() - 1;
+            }
+        }
+        -1
     }
 
     /// Walk `DT_GNU_XHASH` table to determine dynamic symbol count: `symndx + ngnusyms`.

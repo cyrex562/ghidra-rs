@@ -43,7 +43,7 @@ use crate::program::model::data::qword_data_type::QWordDataType;
 use crate::program::model::address::range::AddressRange;
 use crate::program::model::address::{Address, AddressSet, AddressSpace};
 use crate::program::model::listing::function::Function;
-use crate::program::model::listing::program::Program;
+use crate::program::model::listing::program::{Program, CODE_MAP_NAME, COLD_ENTRY_MAP_NAME};
 use crate::program::model::mem::memory_block::EXTERNAL_BLOCK_NAME;
 use crate::program::model::symbol::{Namespace, RefType, SourceType, Symbol, SymbolType};
 use crate::util::exception::InvalidInputException;
@@ -645,7 +645,13 @@ impl ElfProgramBuilder<'_> {
             self.add_external_entry_point(&address);
         }
 
-        if sym_type == STT_FUNC && !self.function_exists_at(&address) {
+        let function_exists = self.function_exists_at(&address);
+        if !function_exists && elf_symbol.is_function_with(false) && !elf_symbol.is_function_entry() {
+            // a `.cold` part of a function: code, but not an entry point (the release)
+            self.mark_property(&address, CODE_MAP_NAME);
+            self.mark_property(&address, COLD_ENTRY_MAP_NAME);
+        }
+        if elf_symbol.is_function_entry() && !function_exists {
             let f = self.create_one_byte_function(None, address.clone(), false);
             if is_fake_external {
                 match self.program.as_program_db() {
