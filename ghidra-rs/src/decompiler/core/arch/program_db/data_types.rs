@@ -31,6 +31,16 @@ impl ProgramDbDecompilerProgram<'_> {
     }
 }
 
+impl ProgramDbDecompilerProgram<'_> {
+    /// How the decompiler is told of `DataType.DEFAULT`, the type of undefined data: not a core
+    /// type but a one-byte unknown named `undefined` of its own (`encodeNameIdAttributes` of a
+    /// `DefaultDataType`), so it prints `undefined` where the core type prints `undefined1`.
+    pub fn describe_default_data_type(&self) -> Option<TypeDesc> {
+        let org = self.data_organization().ok()?;
+        Some(TypeDesc::Base(org.default_type()))
+    }
+}
+
 impl Describer<'_> {
     fn opaque(&self, name: &str, size: i32) -> TypeDesc {
         if size >= 16 {

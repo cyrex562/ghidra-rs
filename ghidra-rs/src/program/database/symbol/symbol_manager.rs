@@ -17,7 +17,7 @@ use crate::program::database::symbol::namespace_ref::{global_namespace, SymbolNa
 use crate::program::model::address::SpecialAddress;
 use crate::program::model::symbol::GetOrCreateNamespaceError;
 use crate::program::model::symbol::{SetSymbolNameError, SourceType, Symbol, SymbolIterator, SymbolTable, SymbolType};
-use crate::program::model::symbol::symbol_utilities::SymbolUtilities;
+use crate::program::model::symbol::symbol_utilities::{SymbolUtilities, UNK_LEVEL};
 use crate::util::exception::{DuplicateNameException, InvalidInputException};
 use crate::program::model::listing::variable_storage::VariableStorage;
 use crate::program::model::address::BoxedAddressIterator;
@@ -167,16 +167,30 @@ impl SymbolManagerDB {
     /// `SymbolUtilities.getDynamicName(Program, Address)`.
     fn dynamic_symbol(&self, addr: &Address) -> io::Result<Option<Arc<dyn Symbol>>> {
         let Some(source) = self.dynamic_source.as_ref() else { return Ok(None) };
+        if !addr.is_memory_address() || source.reference_level(addr).is_none() {
+            return Ok(None);
+        }
+        let Some(name) = self.dynamic_name_at(addr)? else { return Ok(None) };
+        let id = i64::MIN | self.addr_map.read().unwrap().get_key(addr, false);
+        Ok(Some(Arc::new(DynamicSymbol::new(id, name, addr.clone()))))
+    }
+
+    /// Port of `SymbolUtilities.getDynamicName(Program, Address)`: the name the address takes
+    /// when no symbol is stored there, from its code unit and the level of the references to it
+    /// (`UNK_` for an address nothing references, `DAT_` when data does, `LAB_`, ...). Unlike
+    /// [`dynamic_symbol`](Self::dynamic_symbol) it answers for an unreferenced address too:
+    /// the decompiler names the undefined data it is handed this way. `None` for a non-memory
+    /// address or when no dynamic symbol source is installed.
+    pub fn dynamic_name_at(&self, addr: &Address) -> io::Result<Option<String>> {
+        let Some(source) = self.dynamic_source.as_ref() else { return Ok(None) };
         if !addr.is_memory_address() {
             return Ok(None);
         }
-        let Some(level) = source.reference_level(addr) else { return Ok(None) };
+        let level = source.reference_level(addr).unwrap_or(UNK_LEVEL as i8);
         let start = source.instruction_containing(addr);
         if start.is_none() {
             if let Some(data) = source.defined_data_containing(addr) {
-                let name = self.dynamic_data_name(addr, level, &data)?;
-                let id = i64::MIN | self.addr_map.read().unwrap().get_key(addr, false);
-                return Ok(Some(Arc::new(DynamicSymbol::new(id, name, addr.clone()))));
+                return Ok(Some(self.dynamic_data_name(addr, level, &data)?));
             }
         }
         let mut start_label = None;
@@ -188,9 +202,7 @@ impl SymbolManagerDB {
                 is_function = source.is_function_at(start);
             }
         }
-        let name = dynamic_name(addr, level, start.as_ref(), start_label.as_deref(), is_function);
-        let id = i64::MIN | self.addr_map.read().unwrap().get_key(addr, false);
-        Ok(Some(Arc::new(DynamicSymbol::new(id, name, addr.clone()))))
+        Ok(Some(dynamic_name(addr, level, start.as_ref(), start_label.as_deref(), is_function)))
     }
 
     /// Port of `SymbolUtilities.getDynamicDataName` for non-composite, non-string data:
