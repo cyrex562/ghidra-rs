@@ -4214,6 +4214,7 @@ functions `_dl_relocate_static_pie`, `deregister_tm_clones`, `register_tm_clones
   (`isDecisionOut`). What remains is an input to the rule that the final graph no longer shows; finding it needs the stock decompiler's own
   trace of the structuring. Left out for that reason. The printed difference (`main`): ours
   `if ((int)uVar5 < 0x186a1) { return 0; }  die(uVar5 & 0xff);`, stock `if (100000 < (int)uVar5) { die(uVar5 & 0xff); }  return 0;`.
+  (Resolved in S3, below: the cause was a structuring construct the released decompiler has and `orig_src` does not.)
 
 ## C1: ELF `funcs-O0` C golden, GOT pointers (`program/database/symbol/`, `core/arch/program_db/data_types.rs`)
 
@@ -4376,3 +4377,44 @@ of `pointerrel.xml`) prints nothing. `apply_edit` is `readSymbol` (`query_by_nam
 `core/flow/{info,inject,blocks,funcdata_flow,mod}.rs` + new `flow/inline.rs`; `core/funcdata/symbols.rs`, `core/rules/batch_c/support.rs`
 (own frame); `core/funcdata/mod.rs` (`clear_warnings`); `core/actions/name_vars.rs`; `core/print/printc/constants.rs`;
 `core/testing/{function_test,script,mod,tests,script_tests}.rs`.
+
+## S3: `BlockIfNoExit`, the if with two bodies that do not exit (slice 6)
+
+Shape decision: `BlockKind::IfNoExit(Vec<BlockId>)` (three components: condition, first body, second body) and `BlockType::IfNoExit`
+(serialized as `ifelse`, as in C++). The rest of the `BlockIf` family stays one `BlockKind::If` told apart by its number of components
+(1 if-goto, 2 if, 3 if/else), which is how the crate already modelled it; C++ 12.2 splits it into `BlockIf`, `BlockIfElse`, `BlockIfGoto`
+and `BlockIfNoExit` with types `t_if`, `t_ifelse`, `t_ifgoto`, `t_ifnoexit`.
+
+### Root cause of the `main`/`fact` difference of G2
+Not an input of the rule: **`orig_src/` is older than the released 12.2 decompiler that made the goldens.** The release ships its C++ source in
+`tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/`, and `diff --strip-trailing-cr` of that tree against
+`orig_src/.../decompile/cpp/` is not empty (the structuring part: `blockaction.cc` `ruleBlockIfNoExit`, `block.cc`/`block.hh`, `printc.cc`;
+besides unrelated changes such as `MapEntry` and `store_aliasupdate`). In the release, `ruleBlockIfNoExit`, when out edge 0 qualifies, also tests
+whether the other out edge leads to a block with one in edge and no out edge: then both go into one `BlockIfNoExit` (`newBlockIfNoExit`),
+after the condition has been negated so edge 0 is the true branch. `ActionPreferComplement` then runs `BlockIfNoExit::preferComplement`, which
+orders the two bodies: the body with the less deep structure first (`getStructureDepth`), then the one with fewer basic blocks
+(`getBasicCount`, `leafCount`), then, for equal bodies, the one whose last op halts the function goes first (`getHaltType`, a larger code
+goes first); the condition is flipped in place with `flipInPlaceExecute` and the bodies swapped. Bodies that compare equal are swapped only
+when the flip costs no `BOOL_NEGATE`. `PrintC::emitBlockIf` prints the first body in braces and the second one after it without `else`.
+So in `main` the `return 0` body (no halt) goes behind `die` (noreturn), in `fact` the do-while body (two basic blocks, deeper) behind the
+early `return`, and in `classify` (equal bodies, the flip is not free) nothing moves: `if (param_1 < 7) { return ...; } return -1;` as stock.
+Everything G2 ruled out was right; the stock decompiler's final graph is un-negated because the two flips cancel (`negateCondition` in the
+rule, `flipInPlaceExecute` in `preferComplement`).
+
+### What was ported (from the release source)
+* `FlowBlock::leafCount`/`structureDepth` (`getBasicCount`, `getStructureDepth`), kept up to date by `addBlock`; `getHaltType`;
+* `BlockGraph::newBlockIfNoExit`, `BlockIfNoExit::{scopeBreak, printHeader, preferComplement, lastOp}` and the `nextFlowAfter` of `BlockIf`;
+* `CollapseStructure::ruleBlockIfNoExit`;
+* `PrintC::emitBlockIf` for the new type; the `printHeader` texts of the if family ("If goto block", "If/else block").
+
+Not ported: the other differences between `orig_src` and the release. Check that tree first when stock's output differs in structure.
+
+### Result
+`funcs-O2`: 10 -> 12 of 14 exact (`main`, `fact` now match; `_init` and `_start` remain: import-layer names, stack parameter). `funcs-O0` unchanged.
+
+The data-test oracle (`print/printc/datatests.rs`) read `orig_src`'s data tests, whose five string matches `Bitfields #7`, `Compare INT_OR #2`
+and `Signed byte #2..#4` the new structure turns around (the release's versions of these files expect the new text, e.g. `if (y == 200 || ...)`
+for `orcompare.xml`). It now reads each file from the Ghidra release at `GHIDRA_RS_GHIDRA_DIST` when the release has one, and adds the
+release-only `ifnoexit.xml` (which pins this very behavior): 493/571 -> 497/575 (the same 78 string matches stay unmet; the floor is unchanged
+at 493). The other release-only tests (`offcut`, `overridedest`, `stackcorner`, `switchmask`) belong to other differences between `orig_src`
+and the release and are not read.

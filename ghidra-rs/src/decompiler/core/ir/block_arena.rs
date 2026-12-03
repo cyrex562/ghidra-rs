@@ -531,6 +531,7 @@ impl BlockArena {
             BlockKind::List(list) => list.last().and_then(|&c| self.last_op_of(c)),
             BlockKind::Condition { list, .. } => list.get(1).and_then(|&c| self.last_op_of(c)),
             BlockKind::If { list, .. } if list.len() == 1 => self.last_op_of(list[0]),
+            BlockKind::IfNoExit(list) => list.get(2).and_then(|&c| self.last_op_of(c)),
             _ => None,
         }
     }
@@ -565,7 +566,7 @@ impl BlockArena {
             // The child of a multi-goto can never be a goto; and a condition or do-while does not
             // know where flow goes
             BlockKind::MultiGoto { .. } | BlockKind::Condition { .. } | BlockKind::DoWhile(_) => None,
-            BlockKind::If { list, .. } => {
+            BlockKind::If { list, .. } | BlockKind::IfNoExit(list) => {
                 if list.first() == Some(&bl) {
                     return None; // Do not know where flow goes
                 }
@@ -859,6 +860,11 @@ impl BlockArena {
         }
         self.blocks[bl].parent = Some(g);
         self.graph_list_mut(g)?.push(bl);
+        self.blocks[g].leaf_count += self.blocks[bl].leaf_count;
+        let depth = self.blocks[bl].structure_depth + 1;
+        if depth > self.blocks[g].structure_depth {
+            self.blocks[g].structure_depth = depth;
+        }
         Ok(())
     }
 
@@ -1421,6 +1427,13 @@ impl BlockArena {
                         }
                     }
                 }
+            }
+            BlockKind::IfNoExit(_) => {
+                self.scope_break(list[0], -1, curloopexit); // No fixed exit for condition block
+                let follow = list[2];
+                let follow_index = self.blocks[follow].index;
+                self.scope_break(list[1], follow_index, curloopexit); // First body: followBlock acts as "exit"
+                self.scope_break(follow, curexit, curloopexit);
             }
             BlockKind::WhileDo { .. } => {
                 // A new loop scope (current loop exit becomes curexit)

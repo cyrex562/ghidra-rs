@@ -380,6 +380,88 @@ fn prefer_complement_swaps_the_clauses() {
     assert!(!y.f.prefer_complement(ib2, true, &mut Edits::new(0)));
 }
 
+/// `newBlockIfNoExit`: three components, no out edges, and the counts `preferComplement` reads.
+#[test]
+fn if_no_exit_block() {
+    let mut x = func(3, &[(0, 1), (0, 2)]);
+    x.put(0, OpCode::CpuiCbranch, 2, 0x10);
+    x.put(1, OpCode::CpuiReturn, 0, 0x20);
+    let ret2 = x.put(2, OpCode::CpuiReturn, 0, 0x30);
+    let (c0, c1, c2) = (x.copy(0), x.copy(1), x.copy(2));
+    let ib = x.f.blocks.new_block_if_no_exit(x.sg, c0, c1, c2).unwrap();
+    assert_eq!(x.f.blocks.components(ib), &[c0, c1, c2]);
+    assert_eq!(x.f.blocks[ib].block_type(), BlockType::IfNoExit);
+    assert_eq!(BlockType::IfNoExit.name(), "ifelse");
+    assert_eq!(x.f.blocks[ib].size_out(), 0, "neither body has an exit");
+    assert_eq!(x.f.blocks[ib].basic_count(), 3);
+    assert_eq!(x.f.blocks[ib].structure_depth(), 1);
+    assert_eq!(x.f.blocks[c1].basic_count(), 1);
+    assert_eq!(x.f.blocks[c1].structure_depth(), 0);
+    assert_eq!(x.f.blocks.last_op_of(ib), Some(ret2), "the last op is that of the second body");
+}
+
+/// `BlockIfNoExit::preferComplement`: the body with the deeper structure, then the one with more
+/// basic blocks, then the one with the lesser halt, is printed first; equal bodies flip only for
+/// free.
+#[test]
+fn prefer_complement_orders_the_bodies_of_an_if_no_exit() {
+    // equal bodies: flipped only when the condition flips in place without new ops
+    let mut x = func(3, &[(0, 1), (0, 2)]);
+    let br = x.put(0, OpCode::CpuiCbranch, 2, 0x10);
+    x.put(1, OpCode::CpuiReturn, 0, 0x20);
+    x.put(2, OpCode::CpuiReturn, 0, 0x30);
+    let (c0, c1, c2) = (x.copy(0), x.copy(1), x.copy(2));
+    let ib = x.f.blocks.new_block_if_no_exit(x.sg, c0, c1, c2).unwrap();
+    assert!(!x.f.prefer_complement(ib, true, &mut Edits::new(1)), "needs a BOOL_NEGATE");
+    assert!(!x.f.prefer_complement(ib, true, &mut Edits::new(2)), "does not flip");
+    let mut yes = Edits::new(0);
+    assert!(x.f.prefer_complement(ib, true, &mut yes));
+    assert_eq!(x.f.blocks.components(ib), &[c0, c2, c1]);
+    assert_eq!(yes.executed, vec![br]);
+
+    // a body that halts goes first: the halting second body is flipped to the front, however
+    // costly the flip, the halting first body stays
+    let mut h = func(3, &[(0, 1), (0, 2)]);
+    h.put(0, OpCode::CpuiCbranch, 2, 0x10);
+    h.put(1, OpCode::CpuiReturn, 0, 0x20);
+    let halt = h.put(2, OpCode::CpuiReturn, 0, 0x30);
+    h.f.ir.op_mark_halt(halt, op_flags::NORETURN).unwrap();
+    let (c0, c1, c2) = (h.copy(0), h.copy(1), h.copy(2));
+    let ib = h.f.blocks.new_block_if_no_exit(h.sg, c0, c1, c2).unwrap();
+    assert!(!h.f.prefer_complement(ib, true, &mut Edits::new(2)), "does not flip");
+    assert!(h.f.prefer_complement(ib, true, &mut Edits::new(1)), "the halt goes first");
+    assert_eq!(h.f.blocks.components(ib), &[c0, c2, c1]);
+    assert!(!h.f.prefer_complement(ib, true, &mut Edits::new(0)), "and stays first");
+    assert_eq!(h.f.blocks.components(ib), &[c0, c2, c1]);
+}
+
+/// A body of two basic blocks goes before a body of one.
+#[test]
+fn prefer_complement_puts_the_bigger_body_of_an_if_no_exit_first() {
+    let mut x = func(4, &[(0, 1), (0, 2), (2, 3)]);
+    x.put(0, OpCode::CpuiCbranch, 2, 0x10);
+    x.put(1, OpCode::CpuiReturn, 0, 0x20);
+    x.put(3, OpCode::CpuiReturn, 0, 0x30);
+    let (c0, c1, c2, c3) = (x.copy(0), x.copy(1), x.copy(2), x.copy(3));
+    let list = x.f.blocks.new_block_list(x.sg, &[c2, c3]).unwrap();
+    assert_eq!(x.f.blocks[list].basic_count(), 2);
+    assert_eq!(x.f.blocks[list].structure_depth(), 1);
+    let ib = x.f.blocks.new_block_if_no_exit(x.sg, c0, c1, list).unwrap();
+    assert!(!x.f.prefer_complement(ib, true, &mut Edits::new(0)), "the small body is first already");
+    assert_eq!(x.f.blocks.components(ib), &[c0, c1, list]);
+
+    let mut y = func(4, &[(0, 2), (0, 1), (2, 3)]);
+    y.put(0, OpCode::CpuiCbranch, 2, 0x10);
+    y.put(1, OpCode::CpuiReturn, 0, 0x20);
+    y.put(3, OpCode::CpuiReturn, 0, 0x30);
+    let (c0, c1, c2, c3) = (y.copy(0), y.copy(1), y.copy(2), y.copy(3));
+    let list = y.f.blocks.new_block_list(y.sg, &[c2, c3]).unwrap();
+    let ib = y.f.blocks.new_block_if_no_exit(y.sg, c0, list, c1).unwrap();
+    // the bigger body is first: flipped to second even at the cost of a BOOL_NEGATE
+    assert!(y.f.prefer_complement(ib, true, &mut Edits::new(1)), "the bigger body first: diff > 0 flips");
+    assert_eq!(y.f.blocks.components(ib), &[c0, c1, list]);
+}
+
 /// `finalTransform` recurses once, normalizing flipped branches of basic blocks only.
 #[test]
 fn final_transform_normalizes_flipped_branches_once() {

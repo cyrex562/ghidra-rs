@@ -114,8 +114,11 @@ pub enum BlockType {
     List,
     /// Two conditions combined with `&&` or `||` (`t_condition`).
     Condition,
-    /// An if/else structure (`t_if`).
+    /// An if/else structure (`t_if`): the if, the if/else and the if-goto of C++ (`t_if`,
+    /// `t_ifelse`, `t_ifgoto`) are told apart by their number of components.
     If,
+    /// An "if" with two bodies, neither of which has an exit (`t_ifnoexit`).
+    IfNoExit,
     /// A `while` loop (`t_whiledo`).
     WhileDo,
     /// A `do ... while` loop (`t_dowhile`).
@@ -139,6 +142,7 @@ impl BlockType {
             BlockType::List => "list",
             BlockType::Condition => "condition",
             BlockType::If => "properif",
+            BlockType::IfNoExit => "ifelse",
             BlockType::WhileDo => "whiledo",
             BlockType::DoWhile => "dowhile",
             BlockType::Switch => "switch",
@@ -367,6 +371,9 @@ pub enum BlockKind {
         /// The unstructured edge of an if-goto.
         data: IfData,
     },
+    /// A `BlockIfNoExit`: condition, then two bodies, neither of which has an exit. The second body
+    /// is printed after the first without `else` syntax.
+    IfNoExit(Vec<BlockId>),
     /// A `BlockWhileDo`: condition block and loop body.
     WhileDo {
         /// The components: condition, body.
@@ -400,6 +407,7 @@ impl BlockKind {
             | BlockKind::MultiGoto { list, .. }
             | BlockKind::Condition { list, .. }
             | BlockKind::If { list, .. }
+            | BlockKind::IfNoExit(list)
             | BlockKind::WhileDo { list, .. }
             | BlockKind::Switch { list, .. } => Some(list),
             BlockKind::Plain | BlockKind::Basic(_) | BlockKind::Copy(_) => None,
@@ -417,6 +425,7 @@ impl BlockKind {
             | BlockKind::MultiGoto { list, .. }
             | BlockKind::Condition { list, .. }
             | BlockKind::If { list, .. }
+            | BlockKind::IfNoExit(list)
             | BlockKind::WhileDo { list, .. }
             | BlockKind::Switch { list, .. } => Some(list),
             BlockKind::Plain | BlockKind::Basic(_) | BlockKind::Copy(_) => None,
@@ -435,6 +444,7 @@ impl BlockKind {
             BlockKind::List(_) => BlockType::List,
             BlockKind::Condition { .. } => BlockType::Condition,
             BlockKind::If { .. } => BlockType::If,
+            BlockKind::IfNoExit(_) => BlockType::IfNoExit,
             BlockKind::WhileDo { .. } => BlockType::WhileDo,
             BlockKind::DoWhile(_) => BlockType::DoWhile,
             BlockKind::InfLoop(_) => BlockType::InfLoop,
@@ -457,6 +467,8 @@ pub struct FlowBlock {
     pub(super) index: i32,
     pub(super) visitcount: i32,
     pub(super) numdesc: i32,
+    pub(super) leaf_count: i32,
+    pub(super) structure_depth: i32,
     pub(super) intothis: Vec<BlockEdge>,
     pub(super) outofthis: Vec<BlockEdge>,
     pub(super) kind: BlockKind,
@@ -473,6 +485,9 @@ impl FlowBlock {
             index: 0,
             visitcount: 0,
             numdesc: 0,
+            // A graph starts out empty (`BlockGraph()`), any other block is a single leaf
+            leaf_count: if kind.list().is_some() { 0 } else { 1 },
+            structure_depth: 0,
             intothis: Vec::new(),
             outofthis: Vec::new(),
             kind,
@@ -495,6 +510,16 @@ impl FlowBlock {
     /// The block type (`getType`).
     pub fn block_type(&self) -> BlockType {
         self.kind.block_type()
+    }
+
+    /// The number of basic blocks under the structure at this point (`getBasicCount`).
+    pub fn basic_count(&self) -> i32 {
+        self.leaf_count
+    }
+
+    /// The nesting depth of the structure rooted at this block (`getStructureDepth`).
+    pub fn structure_depth(&self) -> i32 {
+        self.structure_depth
     }
 
     /// The basic-block part, if this is a basic block.

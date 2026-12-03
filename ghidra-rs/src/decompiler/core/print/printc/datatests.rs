@@ -27,15 +27,37 @@ use crate::program::util::default_language_service::DefaultLanguageService;
 
 use super::PrintC;
 
-fn datatest_files() -> Vec<PathBuf> {
+/// The data tests of the released decompiler that `orig_src` does not have, and that pin ported behavior.
+const RELEASE_ONLY_TESTS: [&str; 1] = ["ifnoexit.xml"];
+
+/// The data test files: those of `orig_src`, each replaced by the same file of the Ghidra release at `dist` when
+/// the release has one (the release's decompiler made the goldens and its string matches follow its behavior,
+/// e.g. `BlockIfNoExit` reorders the bodies of an if whose two arms both exit), and the release-only tests of
+/// [`RELEASE_ONLY_TESTS`].
+fn datatest_files(dist: &std::path::Path) -> Vec<PathBuf> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("orig_src/Ghidra/Features/Decompiler/src/decompile/datatests");
+    let release = dist.join("Ghidra/Features/Decompiler/src/decompile/datatests");
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .expect("orig_src datatests directory")
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|e| e == "xml"))
+        .map(|p| {
+            let newer = release.join(p.file_name().unwrap());
+            if newer.is_file() {
+                newer
+            } else {
+                p
+            }
+        })
         .collect();
+    for name in RELEASE_ONLY_TESTS {
+        let extra = release.join(name);
+        if extra.is_file() {
+            files.push(extra);
+        }
+    }
     files.sort();
     files
 }
@@ -123,7 +145,7 @@ fn the_printed_data_test_functions_meet_the_string_matches() {
     let mut not_met = Vec::new();
     let mut by_file: std::collections::BTreeMap<String, (usize, usize)> = std::collections::BTreeMap::new();
     let dump = std::env::var("GHIDRA_RS_DATATEST_DUMP").ok();
-    for file in datatest_files() {
+    for file in datatest_files(&dist) {
         let name = file.file_name().unwrap().to_string_lossy().to_string();
         let mut collection = FunctionTestCollection::load_test(&file).unwrap();
         if !collection.image().arch_type().starts_with("x86:LE:64") {
