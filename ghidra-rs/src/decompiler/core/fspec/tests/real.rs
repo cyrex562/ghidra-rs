@@ -101,7 +101,7 @@ fn x86_64_gcc_models() {
     // frame: locals are below the return address, parameters above it
     let local: Vec<_> = m.local_range().iter().collect();
     assert_eq!(local.len(), 1);
-    assert_eq!((local[0].space, local[0].first, local[0].last), (stack, 0u64.wrapping_sub(1_000_000), u64::MAX));
+    assert_eq!((local[0].space, local[0].first, local[0].last), (stack, u64::MAX - 0x7fff_ffff, u64::MAX));
     let params: Vec<_> = m.param_range().iter().collect();
     assert_eq!((params[0].space, params[0].first, params[0].last), (stack, 8, 507));
 

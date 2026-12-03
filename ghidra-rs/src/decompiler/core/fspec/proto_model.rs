@@ -142,7 +142,8 @@ impl ProtoModel {
         res
     }
 
-    /// Set the default stack range used for local variables (`defaultLocalRange`).
+    /// Set the default stack range used for local variables (`defaultLocalRange`): half of the
+    /// stack space, at most `0x7fffffff` bytes.
     fn default_local_range(&mut self, spaces: &AddrSpaceManager) {
         let Some(stack) = spaces.stack_space() else { return };
         let spc = spaces.space(stack);
@@ -150,28 +151,18 @@ impl ProtoModel {
         if self.stackgrowsnegative {
             // This the normal stack convention: default locals are negative offsets off the stack
             last = spc.highest();
-            first = if spc.addr_size() >= 4 {
-                last.wrapping_sub(999_999)
-            } else if spc.addr_size() >= 2 {
-                last.wrapping_sub(9_999)
-            } else {
-                last.wrapping_sub(99)
-            };
+            let size = (last >> 1).min(0x7fff_ffff);
+            first = last - size;
         } else {
             // This is the flipped stack convention
             first = 0;
-            last = if spc.addr_size() >= 4 {
-                999_999
-            } else if spc.addr_size() >= 2 {
-                9_999
-            } else {
-                99
-            };
+            last = (spc.highest() >> 1).min(0x7fff_ffff);
         }
         self.localrange.insert_range(stack, first, last);
     }
 
-    /// Set the default stack range used for input parameters (`defaultParamRange`).
+    /// Set the default stack range used for input parameters (`defaultParamRange`): a quarter of
+    /// the stack space, at most `0x7fffffff` bytes.
     fn default_param_range(&mut self, spaces: &AddrSpaceManager) {
         let Some(stack) = spaces.stack_space() else { return };
         let spc = spaces.space(stack);
@@ -179,23 +170,12 @@ impl ProtoModel {
         if self.stackgrowsnegative {
             // This the normal stack convention: default parameters are positive offsets off the stack
             first = 0;
-            last = if spc.addr_size() >= 4 {
-                511
-            } else if spc.addr_size() >= 2 {
-                255
-            } else {
-                15
-            };
+            last = (spc.highest() >> 2).min(0x7fff_ffff);
         } else {
             // This is the flipped stack convention: parameters are negative offsets
             last = spc.highest();
-            first = if spc.addr_size() >= 4 {
-                last.wrapping_sub(511)
-            } else if spc.addr_size() >= 2 {
-                last.wrapping_sub(255)
-            } else {
-                last.wrapping_sub(15)
-            };
+            let size = (last >> 2).min(0x7fff_ffff);
+            first = last - size;
         }
         self.paramrange.insert_range(stack, first, last);
     }

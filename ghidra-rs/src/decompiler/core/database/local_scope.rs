@@ -519,8 +519,10 @@ impl Database {
                         // If the "this" pointer points to a class, try to preserve the data-type
                         // even though the symbol is not preserved.
                         let eid = self.first_whole_map(sym)?;
-                        let addr = *self.entries[eid].addr();
-                        self.add_type_recommendation(scope, addr, dt)?;
+                        if !self.entries[eid].is_dynamic() {
+                            let addr = *self.entries[eid].addr();
+                            self.add_type_recommendation(scope, addr, dt)?;
+                        }
                     }
                 }
                 self.add_recommend_name(scope, sym)?; // This deletes the symbol
