@@ -96,7 +96,6 @@ pub struct Architecture<'a> {
     infer_ptr_spaces: Vec<SpaceId>,
     global_ranges: RangeList,
     readonly_ranges: RangeList,
-    no_high_ptr: RangeList,
     /// `splitrecords`: the registers to split in two before heritage (`<prefersplit>`), sorted.
     split_records: Vec<PreferSplitRecord>,
     models: Vec<ProtoModel>,
@@ -187,7 +186,6 @@ impl<'a> Architecture<'a> {
             infer_ptr_spaces: Vec::new(),
             global_ranges: RangeList::new(),
             readonly_ranges: RangeList::new(),
-            no_high_ptr: RangeList::new(),
             split_records: Vec::new(),
             models: Vec::new(),
             model_names: BTreeMap::new(),
@@ -412,7 +410,7 @@ impl<'a> Architecture<'a> {
                 let id = decoder.open_element()?;
                 while decoder.peek_element()? != 0 {
                     let r = Range::decode(decoder, &self.spaces, program)?;
-                    self.no_high_ptr.insert_range(r.space, r.first, r.last);
+                    self.spaces.add_no_high_ptr(&r);
                 }
                 decoder.close_element(id)?;
             } else if sub == ELEM_PREFERSPLIT.id {
@@ -816,7 +814,7 @@ impl<'a> Architecture<'a> {
         copy.dedup();
         for spc in copy {
             let s = self.spaces.space(spc);
-            if s.delay() == 0 || s.space_type() == SpaceType::SpaceBase {
+            if s.no_high_ptr_possible() || s.space_type() == SpaceType::SpaceBase {
                 continue; // don't put in a register space or a spacebase space
             }
             if s.is_other_space() || s.is_overlay() {
@@ -925,9 +923,14 @@ impl<'a> Architecture<'a> {
         &self.split_records
     }
 
-    /// The ranges no pointer into which is ever seen (`<nohighptr>`).
+    /// The ranges no pointer into which is ever seen (`<nohighptr>`), kept by the space manager.
     pub fn no_high_ptr(&self) -> &RangeList {
-        &self.no_high_ptr
+        self.spaces.no_high_ptr()
+    }
+
+    /// Are pointers possible to the `size` bytes at `loc` (`Address::highPtrPossible`)?
+    pub fn high_ptr_possible(&self, loc: &Address, size: i32) -> bool {
+        self.spaces.high_ptr_possible(loc, size)
     }
 
     /// The floating-point formats (`Translate::getFloatFormat`).

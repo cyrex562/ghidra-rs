@@ -501,14 +501,10 @@ impl Heritage {
         Ok(())
     }
 
-    /// Are pointers possible to the range (`Architecture::highPtrPossible`)? Not for an internal
-    /// space; not for a `<nohighptr>` range.
+    /// Are pointers possible to the range (`Address::highPtrPossible`)? Not for a space flagged as
+    /// unaddressable, not for a `<nohighptr>` range.
     fn high_ptr_possible(env: &FuncEnvMut<'_, '_>, addr: &Address, size: i32) -> bool {
-        use crate::decompiler::core::space::SpaceType;
-        if env.arch.spaces().space(addr.space).space_type() == SpaceType::Internal {
-            return false;
-        }
-        !env.arch.no_high_ptr().in_range(addr, size)
+        env.arch.high_ptr_possible(addr, size)
     }
 
     /// Build a refinement array from an address range and a list of varnodes (`buildRefinement`).

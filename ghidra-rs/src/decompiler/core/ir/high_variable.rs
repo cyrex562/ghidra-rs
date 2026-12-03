@@ -588,7 +588,7 @@ impl HighBank {
                     if v.symbol_offset != -1 {
                         // there is a bigger backing symbol: do not strip a partial of it
                         let sub = types.get(db.symbol(sym).type_id()).metatype();
-                        if matches!(sub, Metatype::Struct | Metatype::Union) {
+                        if matches!(sub, Metatype::Struct | Metatype::Union | Metatype::Array) {
                             return;
                         }
                     }

@@ -310,8 +310,10 @@ fn toy_architecture_decodes_spaces_and_the_stack_pointer() {
     assert!(arch.readonly_ranges().in_range(&Address::new(RAM, 0x150), 1));
     assert!(arch.no_high_ptr().in_range(&Address::new(REG, 0x50), 1));
     assert_eq!(arch.global_ranges().iter().count(), 2);
-    // <global> names ram and register; the register space (delay 0) cannot hold pointers
-    assert_eq!(arch.infer_ptr_spaces(), &[RAM]);
+    // <global> names ram and register. 12.2 asks the space whether pointers can exist into it
+    // (`noHighPtrPossible`), and a space that was decoded, as these were, carries no such flag:
+    // the register space is no longer left out for its delay
+    assert_eq!(arch.infer_ptr_spaces(), &[RAM, REG]);
 }
 
 #[test]

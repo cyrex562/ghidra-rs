@@ -610,6 +610,25 @@ fn destroying_a_variable_frees_its_piece_and_dirties_the_rest_of_the_group() {
 }
 
 #[test]
+fn a_piece_of_an_array_symbol_keeps_its_partial_data_type() {
+    // 12.2 `stripType` leaves a partial data-type alone when the backing symbol is an array, as it
+    // already did for a structure or a union
+    let mut f = fx();
+    let glb = f.db.global_scope().unwrap();
+    let arr = f.tf.get_type_array(4, f.int4).unwrap();
+    let e = f.db.add_symbol_at(glb, "tbl", arr, &reg(0x100), &Address::invalid(), &f.mgr, &f.tf).unwrap();
+    let (part, _) = f.written(8, reg(0x104), 0x10, 0, 1);
+    f.bank[part].set_symbol_entry(Some(e));
+    let h = f.high(part);
+    f.highs.symbol(h, &f.bank, henv!(f)).unwrap();
+    assert_eq!(f.highs[h].symbol_offset(), 4);
+    f.highs.finalize_datatype(h, &f.bank, &f.db, &mut f.tf).unwrap();
+    let ty = f.highs.get_type(h, &f.bank, henv!(f)).unwrap();
+    assert_eq!(f.tf.get(ty).metatype(), Metatype::PartialStruct);
+    assert_ne!(f.highs[h].highflags() & hf::TYPE_FINALIZED, 0);
+}
+
+#[test]
 fn finalizing_the_datatype_takes_the_symbols_type() {
     let mut f = fx();
     let glb = f.db.global_scope().unwrap();

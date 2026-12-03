@@ -1168,17 +1168,75 @@ impl RangeList {
     }
 
     /// Is the byte range `[addr, addr + size)` entirely inside one range (`inRange`)? An invalid
-    /// address is "in range" (the caller does not care).
+    /// address is "in range" (the caller does not care). A size that makes the end of the region
+    /// wrap around the end of the offsets is never in range (12.2: `size` is a `uintb`, so a
+    /// negative `int4` is a huge size).
     pub fn in_range(&self, addr: &Address, size: i32) -> bool {
+        self.in_range_sized(addr, size as i64 as u64)
+    }
+
+    /// [`in_range`](Self::in_range) with the size as the unsigned 64-bit value of the 12.2
+    /// `inRange(const Address &,uintb)`.
+    pub fn in_range_sized(&self, addr: &Address, size: u64) -> bool {
         if addr.is_invalid() {
             return true;
         }
         match self.floor_entry((addr.space, addr.offset)) {
             None => false,
             Some((k, last)) => {
-                k.0 == addr.space && last >= add_i32(addr.offset, size).wrapping_sub(1)
+                if k.0 != addr.space {
+                    return false;
+                }
+                let end = addr.offset.wrapping_add(size).wrapping_sub(1);
+                if end < addr.offset {
+                    return false; // size causes overflow
+                }
+                last >= end
             }
         }
+    }
+
+    /// Is the whole of `rng` inside one range of the list (`inRange(const Range &)`)?
+    pub fn in_range_of(&self, rng: &Range) -> bool {
+        match self.floor_entry((rng.space, rng.first)) {
+            Some((k, last)) => k.0 == rng.space && last >= rng.last,
+            None => false,
+        }
+    }
+
+    /// Insert a [`Range`] (`insertRange(const Range &)`).
+    pub fn insert_range_of(&mut self, rng: &Range) {
+        self.insert_range(rng.space, rng.first, rng.last);
+    }
+
+    /// Remove a [`Range`] (`removeRange(const Range &)`).
+    pub fn remove_range_of(&mut self, rng: &Range) {
+        self.remove_range(rng.space, rng.first, rng.last);
+    }
+
+    /// The range of the list in `spaceid` nearest to the byte `offset` (`getNearestRange`).
+    ///
+    /// `None` if the list has no range in the space. A range containing `offset` is returned; else
+    /// the range with a boundary closest to `offset`, the earlier one when two are equally far.
+    pub fn get_nearest_range(&self, spaceid: SpaceId, offset: u64) -> Option<Range> {
+        let after = self
+            .upper_bound((spaceid, offset))
+            .filter(|k| k.0 == spaceid)
+            .map(|k| Range::new(k.0, k.1, self.tree[&k]));
+        let Some((bk, blast)) = self.floor_entry((spaceid, offset)) else {
+            return after; // nothing earlier, after is closest
+        };
+        if bk.0 != spaceid {
+            return after;
+        }
+        let before = Range::new(bk.0, bk.1, blast);
+        let Some(after) = after else { return Some(before) };
+        if before.last >= offset {
+            return Some(before); // the range contains offset
+        }
+        let distafter = after.first.wrapping_sub(offset);
+        let distbefore = offset.wrapping_sub(before.last);
+        Some(if distafter < distbefore { after } else { before })
     }
 
     /// The range containing the byte at `(spaceid, offset)` (`getRange`).
@@ -2052,6 +2110,46 @@ mod tests {
         assert_eq!(l.last_range(), Some(Range::new(RAM, 0x100, 0x1ff)));
         assert_eq!(RangeList::new().first_range(), None);
         assert_eq!(RangeList::new().last_range(), None);
+    }
+
+    #[test]
+    fn range_list_in_range_overflow_and_range_forms() {
+        // 12.2: a size that wraps the end of the offsets is never in range
+        let mut l = RangeList::new();
+        l.insert_range(RAM, 0xffff_ffff_ffff_fff0, u64::MAX);
+        assert!(l.in_range(&Address::new(RAM, 0xffff_ffff_ffff_fff0), 16));
+        assert!(!l.in_range(&Address::new(RAM, 0xffff_ffff_ffff_fff0), 17));
+        assert!(!l.in_range(&Address::new(RAM, 0xffff_ffff_ffff_fff8), 0x20));
+        assert!(!l.in_range_sized(&Address::new(RAM, 0xffff_ffff_ffff_fff8), u64::MAX));
+        assert!(!l.in_range(&Address::new(RAM, 0xffff_ffff_ffff_fff8), -1)); // a negative int4 is a huge uintb
+
+        let mut m = RangeList::new();
+        m.insert_range(RAM, 0x10, 0x1f);
+        assert!(m.in_range_of(&Range::new(RAM, 0x12, 0x1f)));
+        assert!(!m.in_range_of(&Range::new(RAM, 0x12, 0x20)));
+        assert!(!m.in_range_of(&Range::new(RAM, 0x0, 0x10)));
+        assert!(!m.in_range_of(&Range::new(ROM, 0x12, 0x14)));
+        m.insert_range_of(&Range::new(RAM, 0x40, 0x4f));
+        assert_eq!(m.num_ranges(), 2);
+        m.remove_range_of(&Range::new(RAM, 0x40, 0x4f));
+        assert_eq!(ranges(&m), vec![(RAM.0, 0x10, 0x1f)]);
+    }
+
+    #[test]
+    fn range_list_nearest_range() {
+        let mut l = RangeList::new();
+        l.insert_range(RAM, 0x10, 0x1f);
+        l.insert_range(RAM, 0x41, 0x4f);
+        assert_eq!(l.get_nearest_range(RAM, 0x15), Some(Range::new(RAM, 0x10, 0x1f))); // contained
+        assert_eq!(l.get_nearest_range(RAM, 0x0), Some(Range::new(RAM, 0x10, 0x1f))); // nothing earlier
+        assert_eq!(l.get_nearest_range(RAM, 0x100), Some(Range::new(RAM, 0x41, 0x4f))); // nothing later
+        assert_eq!(l.get_nearest_range(RAM, 0x22), Some(Range::new(RAM, 0x10, 0x1f))); // closer to before
+        assert_eq!(l.get_nearest_range(RAM, 0x38), Some(Range::new(RAM, 0x41, 0x4f))); // closer to after
+        // equidistant (0x30 is 0x11 from both): the earlier one
+        assert_eq!(l.get_nearest_range(RAM, 0x30), Some(Range::new(RAM, 0x10, 0x1f)));
+        assert_eq!(l.get_nearest_range(RAM, 0x31), Some(Range::new(RAM, 0x41, 0x4f)));
+        assert_eq!(l.get_nearest_range(ROM, 0x30), None);
+        assert_eq!(RangeList::new().get_nearest_range(RAM, 0), None);
     }
 
     #[test]

@@ -88,6 +88,10 @@ pub mod space_flags {
     pub const HAS_NEARPOINTERS: u32 = 0x800;
     /// A memory range in this space can wrap from high addresses to low.
     pub const ALLOWS_WRAPPED_RANGE: u32 = 0x1000;
+    /// Pointers can address the entire space (12.2).
+    pub const ADDRESSABLE_ALL: u32 = 0x2000;
+    /// Pointers do not exist into this space (12.2).
+    pub const ADDRESSABLE_NONE: u32 = 0x4000;
 }
 
 use space_flags as fl;
@@ -284,6 +288,8 @@ impl AddrSpace {
             shortcut: b' ',
         };
         s.calc_scale_mask();
+        // A space with no delay is not a place a pointer can refer to (registers, internal temporaries)
+        s.flags |= if delay == 0 { fl::ADDRESSABLE_NONE } else { fl::ADDRESSABLE_ALL };
         s
     }
 
@@ -508,6 +514,10 @@ impl AddrSpace {
 
     pub(super) fn set_flags(&mut self, f: u32) {
         self.flags |= f;
+    }
+
+    pub(super) fn clear_flags(&mut self, f: u32) {
+        self.flags &= !f;
     }
 
     pub(super) fn set_shortcut(&mut self, c: u8) {
@@ -735,6 +745,11 @@ impl AddrSpace {
     /// A range in this space may wrap from the highest to the lowest addresses.
     pub fn allows_wrapped_range(&self) -> bool {
         self.flags & fl::ALLOWS_WRAPPED_RANGE != 0
+    }
+
+    /// Can there be no pointers into this space (`noHighPtrPossible`)?
+    pub fn no_high_ptr_possible(&self) -> bool {
+        self.flags & fl::ADDRESSABLE_NONE != 0
     }
 
     /// Number of base registers associated with this (virtual) space (`numSpacebase`).
@@ -1011,6 +1026,20 @@ mod tests {
         let mut v = vec![SpaceId::MAXIMAL, SpaceId(3), SpaceId::INVALID, SpaceId(0)];
         v.sort();
         assert_eq!(v, vec![SpaceId::INVALID, SpaceId(0), SpaceId(3), SpaceId::MAXIMAL]);
+    }
+
+    #[test]
+    fn a_constructed_space_is_flagged_by_its_delay_and_a_decoded_one_is_not() {
+        let any = fl::ADDRESSABLE_ALL | fl::ADDRESSABLE_NONE;
+        let ram = AddrSpace::processor("ram", false, 4, 1, SpaceId(2), 0, 1, 1);
+        assert_eq!(ram.flags() & any, fl::ADDRESSABLE_ALL);
+        assert!(!ram.no_high_ptr_possible());
+        let reg = AddrSpace::processor("register", false, 4, 1, SpaceId(3), 0, 0, 0);
+        assert_eq!(reg.flags() & any, fl::ADDRESSABLE_NONE);
+        assert!(reg.no_high_ptr_possible());
+        assert!(AddrSpace::unique(SpaceId(4), false, 0).no_high_ptr_possible());
+        // the partial constructor that a `decode` fills in leaves the question to `<nohighptr>`
+        assert_eq!(AddrSpace::partial(SpaceKind::Processor).flags() & any, 0);
     }
 
     #[test]
