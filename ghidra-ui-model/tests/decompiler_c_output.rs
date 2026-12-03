@@ -166,12 +166,17 @@ fn compare_fixture(dir: &str, fixture: &str, import: Importer, min_functions: us
     if let Some(d) = &out_dir {
         std::fs::create_dir_all(d).unwrap();
     }
+    // `GHIDRA_RS_C_ONLY=<entry>_<name>,..` restricts the run to those functions, for triage.
+    let only: Option<Vec<String>> = std::env::var("GHIDRA_RS_C_ONLY").ok().map(|v| v.split(',').map(str::to_string).collect());
     let mut iface = DecompInterface::new();
     assert!(iface.open_program(program));
     assert!(iface.toggle_c_code(true));
     let (mut normalised, mut exact_names, mut different) = (0, Vec::new(), Vec::new());
     for (entry, name, stock) in &gold {
         let label = format!("{entry:x}_{name}");
+        if only.as_ref().is_some_and(|o| !o.iter().any(|l| *l == label)) {
+            continue;
+        }
         let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
         if !res.decompile_completed() {
             eprintln!("{label} failed: {:?}", res.get_error_message());

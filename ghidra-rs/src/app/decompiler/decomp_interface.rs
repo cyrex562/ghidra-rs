@@ -339,6 +339,7 @@ impl<'p> DecompInterface<'p> {
         if let Some(facts) = facts {
             apply_facts(fd.func_proto_mut(), facts, &mut env, &org).map_err(low)?;
             install_local_variables(&fd, facts, &mut env, &org).map_err(low)?;
+            isolate_locked_parameters(&fd, &mut env);
             install_call_overrides(program, wrapper, entry, &mut fd, &mut env, &org).map_err(low)?;
             // `Funcdata::decode` ends with `localmap->resetLocalWindow()`, after `<prototype>` has set the
             // function's model: the scope's mapped window is that of the program's calling convention, not
@@ -626,9 +627,27 @@ fn install_local_variables(
         let lock = crate::decompiler::core::ir::varnode_flags::NAMELOCK
             | if type_locked { crate::decompiler::core::ir::varnode_flags::TYPELOCK } else { 0 };
         env.db.set_attribute(sym, lock, env.types);
+        if type_locked {
+            // `HighSymbol.isIsolated` is its type lock, sent as `merge="false"`
+            env.db.symbols[sym].set_isolated(true, env.types);
+        }
     }
     env.db.collect_name_recs(scope, env.types)?;
     Ok(())
+}
+
+/// The type-locked parameter symbols are *isolated*: `HighSymbol.isIsolated` is its type lock and
+/// `HighSymbol.encodeHeader` sends `merge="false"` for it (`Symbol::decodeHeader` sets `isolate`),
+/// so `Merge::mergeTestAdjacent` never speculatively merges a variable with the parameter.
+fn isolate_locked_parameters(fd: &Funcdata, env: &mut FuncEnvMut<'_, '_>) {
+    let Some(scope) = fd.scope_local() else { return };
+    let mut index = 0;
+    while let Some(sym) = env.db.scope(scope).category_symbol(i32::from(crate::decompiler::core::database::category::FUNCTION_PARAMETER), index) {
+        if env.db.symbol(sym).is_type_locked() {
+            env.db.symbols[sym].set_isolated(true, env.types);
+        }
+        index += 1;
+    }
 }
 
 /// The signature value of a stack variable's data-type name: a built-in, or a pointer to one
