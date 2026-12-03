@@ -13,21 +13,27 @@
 //! the order is whatever `std::multiset::insert` produced, and the port reproduces that exactly
 //! (libstdc++ and MSVC agree):
 //!
-//! * `insert(hint, x)` puts `x` immediately *before* the hint when the hint is not less than `x`
-//!   (so before every existing equal element when the hint starts the equal group), and
-//!   falls back to the upper bound (after every equal element) when the hint is not adjacent to
-//!   the insertion point. `rangemap::insert` uses a hint for every piece that coincides with an
-//!   existing partition, so an equal record inserted over an existing identical range sorts
-//!   *before* it (newest first).
+//! * `insert(hint, x)` puts `x` before every existing equal element (at the lower bound), also
+//!   when the hint is smaller than `x` and not adjacent to the insertion point, where libstdc++
+//!   would use the upper bound (the stock goldens show the lower bound). `rangemap::insert` uses
+//!   a hint for every piece that coincides with an existing partition, so an equal record
+//!   inserted over an existing identical range sorts *before* it (newest first).
 //! * `insert(x)` without a hint, which `rangemap::insert` uses for the trailing piece that lies
 //!   in no existing partition, puts `x` at the upper bound: *after* every equal element. This is
 //!   the case when the new interval ends strictly inside an existing partition (which `unzip`
 //!   splits) or in a gap: the older record then sorts first.
 //!
 //! The sub-range tie component implements that: each piece takes a tie below or above the
-//! equal-key group it joins. The record "list" of the C++ class (`begin_list`/`end_list`) is
-//! approximated by the order of each record's final sub-range and is reproduced by
-//! [`RangeMap::records`].
+//! equal-key group it joins.
+//!
+//! The record "list" of the C++ class (`begin_list`/`end_list`) is a linked list into which
+//! `insert` splices the new record immediately *before* the record of the first sub-range whose key
+//! is not less than `(b, subsort)` of the new record, and which is never re-sorted afterwards. It is
+//! therefore not the records sorted by their own `(b, subsort)`: the sub-range found may be a
+//! partial piece of a record that ends further on, and the new record then lands after records
+//! whose keys are greater than its own. The port keeps that list ([`RangeMap::records`]) with the
+//! same splice, since the order of the declarations of a function's locals is the order of this
+//! list.
 //!
 //! # Deviations
 //!
@@ -104,25 +110,32 @@ struct Part<L, K> {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct RecInfo<L, S> {
+struct RecInfo<L> {
     a: L,
     b: L,
-    sub: S,
-    tie: u64,
+}
+
+/// The neighbours of a record in the record list.
+#[derive(Clone, Copy, Debug)]
+struct Links<K> {
+    prev: Option<K>,
+    next: Option<K>,
 }
 
 /// An interval map from a linear domain `L` to records identified by `K`.
 #[derive(Clone, Debug)]
 pub struct RangeMap<L: LineType, S: Subsort, K: Copy + Eq + Hash> {
     tree: BTreeMap<Key<L, S>, Part<L, K>>,
-    order: BTreeMap<Key<L, S>, K>,
-    info: HashMap<K, RecInfo<L, S>>,
-    serial: u64,
+    /// The record list, front to back (`record`).
+    links: HashMap<K, Links<K>>,
+    head: Option<K>,
+    tail: Option<K>,
+    info: HashMap<K, RecInfo<L>>,
 }
 
 impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> Default for RangeMap<L, S, K> {
     fn default() -> Self {
-        RangeMap { tree: BTreeMap::new(), order: BTreeMap::new(), info: HashMap::new(), serial: 0 }
+        RangeMap { tree: BTreeMap::new(), links: HashMap::new(), head: None, tail: None, info: HashMap::new() }
     }
 }
 
@@ -145,7 +158,9 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
     /// Remove every record (`clear`).
     pub fn clear(&mut self) {
         self.tree.clear();
-        self.order.clear();
+        self.links.clear();
+        self.head = None;
+        self.tail = None;
         self.info.clear();
     }
 
@@ -154,10 +169,40 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
         self.info.contains_key(&rec)
     }
 
-    /// The records in "list" order: by the end of the record's interval, then sub-sort, then
-    /// most recent first (`begin_list`..`end_list`).
+    /// The records in "list" order (`begin_list`..`end_list`): each record was spliced in before
+    /// the record of the first sub-range not less than its own `(end, sub-sort)`.
     pub fn records(&self) -> impl Iterator<Item = K> + '_ {
-        self.order.values().copied()
+        std::iter::successors(self.head, move |k| self.links[k].next)
+    }
+
+    /// Put `rec` into the record list immediately before `spot` (at the end for `None`).
+    fn splice_before(&mut self, rec: K, spot: Option<K>) {
+        let prev = match spot {
+            Some(s) => self.links[&s].prev,
+            None => self.tail,
+        };
+        self.links.insert(rec, Links { prev, next: spot });
+        match prev {
+            Some(p) => self.links.get_mut(&p).expect("listed record").next = Some(rec),
+            None => self.head = Some(rec),
+        }
+        match spot {
+            Some(s) => self.links.get_mut(&s).expect("listed record").prev = Some(rec),
+            None => self.tail = Some(rec),
+        }
+    }
+
+    /// Take `rec` out of the record list.
+    fn unlink(&mut self, rec: K) {
+        let Some(l) = self.links.remove(&rec) else { return };
+        match l.prev {
+            Some(p) => self.links.get_mut(&p).expect("listed record").next = l.next,
+            None => self.head = l.next,
+        }
+        match l.next {
+            Some(n) => self.links.get_mut(&n).expect("listed record").prev = l.prev,
+            None => self.tail = l.prev,
+        }
     }
 
     /// First sub-range key at or after `(last, MIN)`: `tree.lower_bound(AddrRange(last))`.
@@ -216,10 +261,7 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
     /// `rec` must not already be in the map.
     pub fn insert(&mut self, rec: K, a: L, b: L, sub: S) {
         debug_assert!(!self.info.contains_key(&rec), "record inserted twice");
-        self.serial += 1;
-        let tie = u64::MAX - self.serial; // list order: most recent first
-        self.info.insert(rec, RecInfo { a, b, sub, tie });
-        self.order.insert((b, sub, tie), rec);
+        self.info.insert(rec, RecInfo { a, b });
 
         let mut f = a;
         let low = self.lower_bound(f);
@@ -228,6 +270,10 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
                 self.unzip(f.pred(), lk); // Left boundary refines an existing partition
             }
         }
+        // Where does the new record go in the full list: before the record of the first sub-range
+        // not less than (b, sub)
+        let spot = self.tree.range((b, sub, 0u64)..).next().map(|(_, p)| p.rec);
+        self.splice_before(rec, spot);
         let mut cur = low;
         while let Some(lk) = cur {
             let pf = self.tree[&lk].first;
@@ -237,12 +283,12 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
             let pl = lk.0;
             if f <= pl {
                 if f < pf {
-                    let t = self.hinted_tie(lk, pf.pred(), sub);
+                    let t = self.lower_tie(pf.pred(), sub);
                     self.tree.insert((pf.pred(), sub, t), Part { first: f, a, b, rec });
                     f = pf;
                 }
                 if pl <= b {
-                    let t = self.hinted_tie(lk, pl, sub);
+                    let t = self.lower_tie(pl, sub);
                     self.tree.insert((pl, sub, t), Part { first: f, a, b, rec });
                     if pl == b {
                         return; // The whole interval is in
@@ -271,7 +317,15 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
         }
     }
 
-    /// Tie component placing a new element before every element with key `(last, sub)`.
+    /// Tie component placing a new element before every element with key `(last, sub)`: what
+    /// `multiset::insert(hint, x)` does in `rangemap::insert`, whether or not the hint is adjacent
+    /// to the insertion point.
+    ///
+    /// A hint that is smaller than the key and not adjacent (the element after it is smaller too)
+    /// is the one case the C++ standard leaves to the library. libstdc++ then inserts at the upper
+    /// bound (after the equal elements); the order of the declarations of registers that share a
+    /// piece of storage in the stock goldens (`14001a7d0`, `140017db0`, `140022720` of
+    /// `pe/funcs-O0.exe`) is that of the lower bound.
     fn lower_tie(&self, last: L, sub: S) -> u64 {
         match self.tree.range((last, sub, 0u64)..=(last, sub, u64::MAX)).next() {
             Some((k, _)) => k.2 - TIE_STEP,
@@ -279,27 +333,11 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
         }
     }
 
-    /// Tie component for `multiset::insert(hint, x)` of key `(last, sub)` where `hint` is the
-    /// first element of its `last` group (libstdc++ `_M_get_insert_hint_equal_pos`).
-    fn hinted_tie(&self, hint: Key<L, S>, last: L, sub: S) -> u64 {
-        if (hint.0, hint.1) >= (last, sub) {
-            // hint is not less than the new key and its predecessor is smaller: just before it
-            return self.lower_tie(last, sub);
-        }
-        // hint is smaller: the new element goes right after it if the next element is not
-        // smaller than the new key, otherwise the hint is not adjacent and it is an upper-bound
-        // insertion.
-        match self.next_key(hint) {
-            Some(after) if (after.0, after.1) < (last, sub) => self.upper_tie(last, sub),
-            _ => self.lower_tie(last, sub),
-        }
-    }
-
     /// Remove a record (`erase`). Returns `false` if it was not in the map.
     pub fn erase(&mut self, rec: K) -> bool {
         let Some(info) = self.info.remove(&rec) else { return false };
         let (a, b) = (info.a, info.b);
-        self.order.remove(&(b, info.sub, info.tie));
+        self.unlink(rec);
         let mut leftsew = true;
         let mut rightsew = true;
         let mut rightoverlap = false;
@@ -489,6 +527,6 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
         for w in distinct.windows(2) {
             assert!(w[0].1 < w[1].0, "partially overlapping sub-ranges");
         }
-        assert_eq!(self.order.len(), self.info.len());
+        assert_eq!(self.links.len(), self.info.len());
     }
 }

@@ -224,11 +224,13 @@ fn range_map_matches_a_brute_force_model_under_random_edits() {
                 let got = normalized(&model, map.find_between(p, S::MIN, S(1)).collect());
                 assert_eq!(got, expected_find(&model, p, S(1)), "seed {seed} bounded point {p}");
             }
-            // list order: by end, sub-sort, newest first
-            let mut want: Vec<&Rec> = model.iter().collect();
-            want.sort_by_key(|r| (r.b, r.sub, std::cmp::Reverse(r.serial)));
-            let want: Vec<u32> = want.iter().map(|r| r.id).collect();
-            assert_eq!(map.records().collect::<Vec<_>>(), want);
+            // the record list holds every record once (its order is the splice order, see
+            // `range_map_record_list_is_the_splice_order`)
+            let mut listed: Vec<u32> = map.records().collect();
+            listed.sort();
+            let mut want: Vec<u32> = model.iter().map(|r| r.id).collect();
+            want.sort();
+            assert_eq!(listed, want);
         }
     }
 }
@@ -265,13 +267,14 @@ fn range_map_equal_keys_follow_multiset_insertion() {
     assert_eq!(m.find(17).collect::<Vec<_>>(), vec![2]);
 
     // a hint that is smaller than the new key and not adjacent (the element after it is also
-    // smaller) falls back to the upper bound: oldest first among the equals
+    // smaller): the stock goldens show the lower bound, newest first among the equals
+    // (libstdc++ would use the upper bound and give [2, 1, 3, 4])
     let mut m: RangeMap<u64, S, u32> = RangeMap::new();
     m.insert(1, 5, 5, S(0));
     m.insert(2, 5, 5, S(0));
     m.insert(3, 5, 5, S(1));
     m.insert(4, 5, 5, S(1));
-    assert_eq!(m.find(5).collect::<Vec<_>>(), vec![2, 1, 3, 4]);
+    assert_eq!(m.find(5).collect::<Vec<_>>(), vec![2, 1, 4, 3]);
     // a hint whose next element is not smaller sits adjacent: before the equal elements
     let mut m: RangeMap<u64, S, u32> = RangeMap::new();
     m.insert(1, 5, 5, S(0));
@@ -279,6 +282,32 @@ fn range_map_equal_keys_follow_multiset_insertion() {
     m.insert(3, 5, 5, S(1));
     assert_eq!(m.find(5).collect::<Vec<_>>(), vec![1, 3, 2]);
     m.check_invariants();
+}
+
+/// `begin_list` order is the order of `rangemap`'s record list, into which `insert` splices a new
+/// record before the record of the first sub-range not less than `(end, sub-sort)`; the list is not
+/// sorted by the records' own keys. Eight bytes at 0, then sixteen bytes at 0 (a later sub-sort),
+/// then the upper four bytes (an earlier sub-sort): the sub-range found for the last is a piece of
+/// the sixteen-byte record, so the four bytes land after the eight, not before as a sort by
+/// `(end, sub-sort)` would put them.
+#[test]
+fn range_map_record_list_is_the_splice_order() {
+    let mut m: RangeMap<u64, S, u32> = RangeMap::new();
+    m.insert(1, 0, 7, S(3)); // 8 bytes
+    m.insert(2, 0, 15, S(2)); // 16 bytes: pieces [0,7] and [8,15]
+    m.insert(3, 4, 7, S(1)); // upper half of the 8 bytes
+    m.check_invariants();
+    // 3 is spliced before the record of the first sub-range with key >= (7, S(1)): the piece
+    // (7, S(2)) of record 2, which sits after record 1
+    assert_eq!(m.records().collect::<Vec<_>>(), vec![1, 3, 2]);
+
+    // erasing a record unlinks it; clearing empties the list
+    assert!(m.erase(3));
+    assert_eq!(m.records().collect::<Vec<_>>(), vec![1, 2]);
+    assert!(m.erase(1));
+    assert_eq!(m.records().collect::<Vec<_>>(), vec![2]);
+    m.clear();
+    assert_eq!(m.records().count(), 0);
 }
 
 #[test]

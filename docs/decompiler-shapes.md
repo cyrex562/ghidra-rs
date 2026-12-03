@@ -5087,3 +5087,65 @@ naming and merging, the cause that was in this bucket was one:
   share an address in the rangemap; not investigated.
 * The rest of the 47 are prototype and return types of 16-byte and 10-byte values, `SUB`/`CONCAT` pieces and Windows API signatures (other
   buckets).
+
+## T2: declaration order of registers that share storage, and program types as pointees (slice 7)
+
+Shape decisions: none new. The assignment named two buckets of the 21 differing functions; the first was already gone and the second was the
+whole of it.
+
+### What was measured
+`GHIDRA_RS_C_DIFF_OUT` over both PE fixtures on main at 482 of 503: 21 differing functions at O0, 21 at O2. None differed in the prototype or
+return type of a 10-byte or 16-byte value (`undefined1 (*param_2) [10]`, `unkbyte10`, `SUB108` all match after X2's anonymous base type names);
+the 16-byte registers show up only as the `undefined1 auVarNN [16]` *declarations* that moved. By cause:
+
+* **Declaration order of registers that share storage** (`140017db0`, `14001a2f0`, `14001a7d0`, `140022720` at O0, their O2 twins at 0x40 below).
+* **A program type as the pointee of a committed return type** (`IMAGE_SECTION_HEADER *`, `IMAGE_DOS_HEADER *`: `140028d30`, `140028cd0`, `140028c10`).
+* Not this task's: RCX against `XMM0` as the one parameter (7, P4), Windows API types (`FILE *`, `LPCRITICAL_SECTION`, `DWORD *`, `calloc`'s
+  prototype; 6), `140028b80` (`char *param_1`), `140028cd0` (the `Enum "SectionFlags"` warning comment), `140028df0` (`ImageBaseOffset32` fields,
+  see below).
+
+### Cause 1: the record list of a `rangemap` is a splice list, not a sorted one (`core/database/range_map.rs`)
+`ScopeInternal::begin()` walks `MapIterator`, which walks `rangemap::begin_list()`: the `record` list. `rangemap::insert` puts a new record into that list with
+`record.splice(spot is the record of tree.lower_bound(AddrRange(b, subsort)), ...)`, that is immediately *before the record of the first sub-range whose key
+`(last, subsort)` is not less than the new record's*, and nothing re-sorts the list afterwards. The sub-range found is often a *piece* of a longer record
+(the upper four bytes of a register that a 16-byte record also covers), and the new record then lands after the shorter records that precede that
+longer one, although their keys are greater. The Rust `RangeMap` kept the sorted order of `(end, subsort, newest first)` as an approximation of
+the list; it now keeps the list (`links`, `splice_before`, `unlink`) and splices exactly as the C++ does. Two registers at the same address with
+different sizes, as `uVar17` (8 bytes at `XMM0`) and `uVar20` (the upper 4 bytes of the same register), came out in the order of their keys instead of
+the order of their splices.
+
+The splice rule alone moved `140017db0`, `14001a7d0` and four others to match and moved `140022720` away. The cause of that one is a second
+approximation, in the equal-key order of the sub-range multiset: `rangemap::insert` inserts every piece that coincides with an existing partition with
+`tree.insert(low, piece)`, `low` being the *first* element at or after the start. When `low` is smaller than the piece and the element after it is smaller
+too, the hint is not adjacent and the standard leaves the placement to the library: libstdc++ falls back to the upper bound (after the equal pieces),
+which `hinted_tie` used (the multiset tests of the module were written against it). The stock goldens (a Windows build) show the lower bound
+(before the equal pieces, newest first) for all four functions, and nothing in the 503 + 503 shows the other. `RangeMap::lower_tie` is now used for every
+hinted piece; `range_map_equal_keys_follow_multiset_insertion` records the case (`[2, 1, 4, 3]`, libstdc++ would give `[2, 1, 3, 4]`), and
+`range_map_record_list_is_the_splice_order` is the record-list case above. The random-edit test asserts that the list holds each record once instead
+of the old sorted order (that order was the approximation).
+
+### Cause 2: a program type as a pointee of a committed signature (`app/decompiler/decomp_interface.rs`, `resolve_type`)
+The Parameter ID commit stores the recovered `IMAGE_SECTION_HEADER *` as a pointer to the `BuiltIn` of that name (`signature_type_of` has no program to
+ask). `resolve_type` then found no built-in of that name and, for a pointee, fell back to the default type, so the second pass decompiled with
+`undefined *` as the locked return type (`return pIVar1->Name;`, `(undefined *)0x0`). A name the data organization does not know, as a pointee, is a type
+of the program, and `PcodeDataTypeManager.encodePointer` describes the pointee by name; the decompiler gets an incomplete type of that name
+(`TypeFactory::getTypeStruct`), which is what the `Named` arm already did and prints as the name. Result: `140028d30` matches, and `140028c10`'s
+return type is stock's.
+
+### Result (identical to stock's C, of 503)
+| | X2 and V2 | T2 |
+|---|---|---|
+| `pe/funcs-O0.exe` | 482 | **486** |
+| `pe/funcs-O2.exe` | 482 | **487** |
+
+The ELF and Thumb goldens are unchanged (their floors held, 9 of 9 tests of `decompiler_c_output`).
+
+### Left, with what is known
+* `140028df0` (and the `ZEXT48` of `140028c10`): the field `VirtualAddress` of `IMAGE_SECTION_HEADER` is `ImageBaseOffset32` (`IBO32DataType`, a
+  pointer-typedef). `PcodeDataTypeManager.encodeTypeDef` sends it as a `<def>` of `undefined4` because its pointer type is not the default, so
+  the decompiler's metatype for it is unknown; stock prints `(ulonglong)(uint)pIVar1->VirtualAddress` and `*(uint *)(...)` where ours prints
+  `ZEXT48(...)` and `*(ImageBaseOffset32 *)(...)`. The cast the stock path inserts (`TypeOpIntZext::getInputCast`, `CastStrategyC::castStandard`) for a typedef of
+  an unknown type was not traced.
+* `140028b80`: `char *param_1` for a parameter that ours leaves `longlong` (parameter type propagation from the call to `strncmp`, with `_Str1->Name`).
+* `140028cd0`: stock's `/* WARNING: Enum "SectionFlags": Some values do not have unique names */` header comment.
+* RCX against `XMM0` (P4) and the Windows API types need the data-type archive.
