@@ -457,10 +457,13 @@ struct CountingEvaluator<'a> {
 impl ContextEvaluator for CountingEvaluator<'_> {
     fn evaluate_context_before(
         &mut self,
-        context: &mut VarnodeContext,
+        _context: &mut VarnodeContext,
         instr: &dyn crate::program::model::listing::Instruction,
     ) -> bool {
-        self.adapter.evaluate_context_before(context, instr)
+        // The release: there shouldn't be any branching because a branch would split a block, but
+        // there could be internal p-code branches, as the basic block algorithm can't detect these
+        // cases correctly. Stop at an instruction that has one.
+        instr.get_pcode().iter().any(|op| op.opcode == OpCode::CBranch)
     }
 
     fn evaluate_context(
@@ -531,7 +534,8 @@ impl ContextEvaluator for CountingEvaluator<'_> {
     }
 
     fn follow_false_conditional_branches(&self) -> bool {
-        self.adapter.follow_false_conditional_branches()
+        // The release: a branch would split the block, but there could be internal branches.
+        false
     }
 
     fn evaluate_symbolic_reference(

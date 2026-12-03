@@ -288,6 +288,27 @@ fn constants_fold_through_add_shift_and_and() {
 }
 
 #[test]
+fn right_shifts_are_logical_for_shr_and_arithmetic_for_sar_as_in_the_release() {
+    // 401000: mov rax, -16 ; shr rax, 4 ; mov rbx, -16 ; sar rbx, 4 ; ret
+    let code = [
+        0x48, 0xc7, 0xc0, 0xf0, 0xff, 0xff, 0xff, // 401000 mov rax, -16
+        0x48, 0xc1, 0xe8, 0x04, // 401007 shr rax, 4
+        0x48, 0xc7, 0xc3, 0xf0, 0xff, 0xff, 0xff, // 40100b mov rbx, -16
+        0x48, 0xc1, 0xfb, 0x04, // 401012 sar rbx, 4
+        0xc3, // 401016 ret
+    ];
+    let Some(program) = program_with(&code, &CALLEE_CODE, false) else { return };
+    let mut propagator = propagator(&program);
+    let mut eval = TestEvaluator::new(false);
+
+    flow(&mut propagator, &program, TEXT, &mut eval);
+
+    // INT_RIGHT is `>>>` and INT_SRIGHT `>>` (the development snapshot had them the other way round)
+    assert_eq!(constant_at(&propagator, &program, 0x40100b, "RAX"), Some(0x0fff_ffff_ffff_ffff));
+    assert_eq!(constant_at(&propagator, &program, 0x401016, "RBX"), Some(-1));
+}
+
+#[test]
 fn xor_of_a_register_with_itself_is_zero_and_sub_folds() {
     // 401000: mov ecx, 9 ; sub ecx, 4 ; xor edx, edx ; ret
     let code = [0xb9, 9, 0, 0, 0, 0x83, 0xe9, 0x04, 0x31, 0xd2, 0xc3];

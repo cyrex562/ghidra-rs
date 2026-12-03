@@ -339,6 +339,7 @@ impl<'p> DecompInterface<'p> {
         if let Some(facts) = facts {
             apply_facts(fd.func_proto_mut(), facts, &mut env, &org).map_err(low)?;
             install_local_variables(&fd, facts, &mut env, &org).map_err(low)?;
+            isolate_locked_parameters(&fd, &mut env);
             install_call_overrides(program, wrapper, entry, &mut fd, &mut env, &org).map_err(low)?;
             // `Funcdata::decode` ends with `localmap->resetLocalWindow()`, after `<prototype>` has set the
             // function's model: the scope's mapped window is that of the program's calling convention, not
@@ -626,6 +627,10 @@ fn install_local_variables(
         let lock = crate::decompiler::core::ir::varnode_flags::NAMELOCK
             | if type_locked { crate::decompiler::core::ir::varnode_flags::TYPELOCK } else { 0 };
         env.db.set_attribute(sym, lock, env.types);
+        if type_locked {
+            // `HighSymbol.isIsolated` is its type lock, sent as `merge="false"`
+            env.db.symbols[sym].set_isolated(true, env.types);
+        }
     }
     env.db.collect_name_recs(scope, env.types)?;
     Ok(())
@@ -644,6 +649,20 @@ impl std::ops::Deref for ProgramTypes {
 
     fn deref(&self) -> &ProgramDataOrganization {
         &self.org
+    }
+}
+
+/// The type-locked parameter symbols are *isolated*: `HighSymbol.isIsolated` is its type lock and
+/// `HighSymbol.encodeHeader` sends `merge="false"` for it (`Symbol::decodeHeader` sets `isolate`),
+/// so `Merge::mergeTestAdjacent` never speculatively merges a variable with the parameter.
+fn isolate_locked_parameters(fd: &Funcdata, env: &mut FuncEnvMut<'_, '_>) {
+    let Some(scope) = fd.scope_local() else { return };
+    let mut index = 0;
+    while let Some(sym) = env.db.scope(scope).category_symbol(i32::from(crate::decompiler::core::database::category::FUNCTION_PARAMETER), index) {
+        if env.db.symbol(sym).is_type_locked() {
+            env.db.symbols[sym].set_isolated(true, env.types);
+        }
+        index += 1;
     }
 }
 
@@ -1077,6 +1096,16 @@ fn type_display_name(types: &TypeFactory, ty: TypeId) -> String {
         DatatypeKind::Pointer(p) => format!("{} *", type_display_name(types, p.ptrto)),
         DatatypeKind::PointerRel(r) => format!("{} *", type_display_name(types, r.ptr.ptrto)),
         DatatypeKind::Array(a) => format!("{}[{}]", type_display_name(types, a.arrayof), a.arraysize),
+        // An anonymous atomic type (`TypeFactory::getBase(size, metatype)`, such as the 10 bytes of an
+        // x87 value) has no name; `PcodeDataTypeManager.decodeDataType` then decodes it from its
+        // metatype and size, which is what the core names `int4`, `uint8`, `float10`, `undefined10` spell.
+        DatatypeKind::Base if t.name().is_empty() => match t.metatype() {
+            Metatype::Int => format!("int{}", t.size()),
+            Metatype::Uint => format!("uint{}", t.size()),
+            Metatype::Float => format!("float{}", t.size()),
+            Metatype::Unknown => format!("undefined{}", t.size()),
+            _ => String::new(),
+        },
         _ => t.name().to_string(),
     }
 }

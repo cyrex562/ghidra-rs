@@ -239,9 +239,10 @@ fn segments_only_image_keeps_execute_and_zero_extends() {
 }
 
 #[test]
-fn segment_with_sections_disables_execute_and_fragments() {
+fn segment_with_sections_keeps_its_execute_bit_and_fragments() {
     // A PT_LOAD that covers .text plus bytes no section claims: the segment's leftover bytes
-    // become `segment_0.N` blocks without execute (sections present => execute bit disabled).
+    // become `segment_0.N` blocks. The release keeps the segment's execute bit whether or not
+    // sections are present (the development snapshot disabled it when they were).
     let mut img = ElfImage::new(true, true);
     let pre: Vec<u8> = vec![0x90; 0x20];
     let pre_off = img.append(&pre);
@@ -258,13 +259,74 @@ fn segment_with_sections_disables_execute_and_fragments() {
                 "segment_0.1",
                 0x400000,
                 0x20,
-                "r--",
+                "r-x",
                 true,
-                "Loadable segment  [0x400000 - 0x40003f] (disabled execute bit)"
+                "Loadable segment  [0x400000 - 0x40003f]"
             ),
             b(".text", 0x400020, 0x20, "r-x", true, "SHT_PROGBITS  [0x400020 - 0x40003f]"),
         ]
     );
+}
+
+#[test]
+fn a_section_inside_a_load_segment_takes_the_segments_permissions_in_the_release() {
+    // .text is SHF_ALLOC|SHF_EXECINSTR but its PT_LOAD is read/write only: the release defers to
+    // the segment (the development snapshot used the section's flags)
+    let mut img = ElfImage::new(true, true);
+    let text: Vec<u8> = vec![0xC3; 0x20];
+    let t = img.add_section(".text", 1, (SHF_ALLOC | SHF_EXECINSTR) as u64, 0x400000, &text);
+    let t_off = img.section_mut(t).sh_offset;
+    img.add_segment(1, PF_R | PF_W, t_off, 0x400000, 0x20, 0x20);
+    let (program, _) = load(img.build(), 8, &image_base_option("400000"));
+    let blocks = blocks(program.as_ref());
+    let text = blocks.iter().find(|b| b.name == ".text").expect(".text block");
+    assert_eq!(text.rwx, "rw-");
+}
+
+/// A `.cold` part of a function (a local `STT_FUNC` symbol named `<function>.cold`) is code but
+/// not a function entry: the release marks it in the `CodeMap` and `ColdEntries` properties
+/// instead of creating a function there.
+mod cold_function_parts {
+    use super::*;
+    use crate::format::elf::elf_section_header_constants::{SHT_STRTAB, SHT_SYMTAB};
+    use crate::format::elf::elf_symbol::{STB_LOCAL, STT_FUNC};
+    use crate::format::elf::elf_test_image::StrTab;
+    use crate::program::model::address::Address;
+
+    const BASE: u64 = 0x400000;
+
+    #[test]
+    fn a_cold_symbol_is_marked_as_code_and_cold_and_is_not_a_function() {
+        let mut img = ElfImage::new(true, true);
+        let e = img.enc;
+        let t = img.add_section(".text", 1, (SHF_ALLOC | SHF_EXECINSTR) as u64, BASE + 0x1000, &[0x90; 0x40]);
+        let mut strtab = StrTab::new();
+        let hot = strtab.add("work");
+        let cold = strtab.add("work.cold");
+        let strtab_idx = img.add_section(".strtab", SHT_STRTAB, 0, 0, &strtab.bytes());
+        let mut syms = e.sym(0, 0, 0, 0, 0, 0);
+        syms.extend(e.sym(hot, BASE + 0x1000, 8, (STB_LOCAL << 4) | STT_FUNC, 0, t as u16));
+        syms.extend(e.sym(cold, BASE + 0x1020, 8, (STB_LOCAL << 4) | STT_FUNC, 0, t as u16));
+        let symtab = img.add_section(".symtab", SHT_SYMTAB, 0, 0, &syms);
+        img.section_mut(symtab).sh_link = strtab_idx;
+        img.section_mut(symtab).sh_info = 1;
+        img.section_mut(symtab).sh_entsize = e.sym_size();
+        let t_off = img.section_mut(t).sh_offset;
+        img.add_segment(1, PF_R | PF_X, t_off, BASE + 0x1000, 0x40, 0x40);
+        let (program, _) = load(img.build(), 8, &image_base_option("401000"));
+
+        let db = program.as_program_db().unwrap();
+        let ram = program.get_image_base().unwrap().space().clone();
+        let hot_addr = Address::new(ram.clone(), (BASE + 0x1000) as i64);
+        let cold_addr = Address::new(ram, (BASE + 0x1020) as i64);
+        let functions = db.get_function_store();
+        let functions = functions.read().unwrap();
+        assert!(functions.function_at(&hot_addr).is_some(), "the entry symbol is a function");
+        assert!(functions.function_at(&cold_addr).is_none(), "the .cold part is not");
+        assert!(db.address_set_property(crate::program::model::listing::COLD_ENTRY_MAP_NAME).contains(&cold_addr));
+        assert!(db.address_set_property(crate::program::model::listing::CODE_MAP_NAME).contains(&cold_addr));
+        assert!(!db.address_set_property(crate::program::model::listing::COLD_ENTRY_MAP_NAME).contains(&hot_addr));
+    }
 }
 
 #[test]

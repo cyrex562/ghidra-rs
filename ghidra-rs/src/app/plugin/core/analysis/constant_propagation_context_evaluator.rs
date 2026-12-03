@@ -16,10 +16,10 @@
 //!
 //! # Differences from Java
 //!
-//! * `setMinStoreLoadOffset` stores into the *maximum speculative* offset in Java (a copy/paste
-//!   slip in the original), so a chain that sets both leaves the maximum speculative offset at the
-//!   store/load minimum. [`set_min_store_load_offset`](ConstantPropagationContextEvaluator::set_min_store_load_offset)
-//!   does the same: the analyzers' results depend on it.
+//! * `setMinStoreLoadOffset` stored into the *maximum speculative* offset in the development
+//!   snapshot `orig_src` (a copy/paste slip); the 12.2 release, which stock analysis comes from,
+//!   stores into the store/load minimum. [`set_min_store_load_offset`](ConstantPropagationContextEvaluator::set_min_store_load_offset)
+//!   follows the release.
 //! * The data type a reference carries cannot be taken apart here (the data type trait has no
 //!   pointer target or typedef base accessor), and the propagator ports a function with no
 //!   signature, so references arrive with no data type. What is ported of `createPointedToData`
@@ -166,10 +166,10 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
         self
     }
 
-    /// `setMinStoreLoadOffset`. As in Java, this sets the *maximum speculative* offset (see the
-    /// module docs); the store/load minimum itself can only be given at construction.
+    /// `setMinStoreLoadOffset`: the minimum offset from the start or end of memory for computed
+    /// store/load references (the release; see the module docs).
     pub fn set_min_store_load_offset(mut self, min_store_load_ref_address: i64) -> Self {
-        self.max_speculative_offset = min_store_load_ref_address;
+        self.min_store_load_offset = min_store_load_ref_address;
         self
     }
 

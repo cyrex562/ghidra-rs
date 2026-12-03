@@ -169,9 +169,14 @@ fn compare_fixture(dir: &str, fixture: &str, import: Importer, min_functions: us
     let mut iface = DecompInterface::new();
     assert!(iface.open_program(program));
     assert!(iface.toggle_c_code(true));
+    // `GHIDRA_RS_C_ONLY=<substring>,<substring>` decompiles only the functions whose label contains one of them (triage).
+    let only: Vec<String> = std::env::var("GHIDRA_RS_C_ONLY").map(|v| v.split(',').map(str::to_string).collect()).unwrap_or_default();
     let (mut normalised, mut exact_names, mut different) = (0, Vec::new(), Vec::new());
     for (entry, name, stock) in &gold {
         let label = format!("{entry:x}_{name}");
+        if !only.is_empty() && !only.iter().any(|o| label.contains(o.as_str())) {
+            continue;
+        }
         let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
         if !res.decompile_completed() {
             eprintln!("{label} failed: {:?}", res.get_error_message());
@@ -408,16 +413,16 @@ fn thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast() {
 }
 
 /// Functions of `pe/funcs-O0.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O0_EXACT_FLOOR: usize = 443;
+const PE_O0_EXACT_FLOOR: usize = 482;
 /// Functions of `pe/funcs-O0.exe` whose C is stock's up to whitespace.
-const PE_O0_NORMALISED_FLOOR: usize = 443;
+const PE_O0_NORMALISED_FLOOR: usize = 482;
 /// Functions of `pe/funcs-O0.exe` that must print exactly as stock's, as `entry_name`: the seven functions of
 /// `funcs.c` (`leaf_add`, `fact`, `triple`, `classify`, `apply`, `main`, `die`, at `140001000`..`140001200`, named
 /// `FUN_<entry>` since the PE has no symbols for them) and the first CRT ones (the stock C of the rest is in the
 /// golden directory; see `docs/decompiler-shapes.md`, "G3", for what differs). Of 503 functions the C is exactly
-/// stock's for 443 (floor below; 262 before R2's custom return/parameter storage, 219 when G3 landed). The last four are the
+/// stock's for 482 (X2 and V2 together; 465 each alone: anonymous base type names, undefined data as DEFAULT, UNK_ names, locked symbols isolated, switch labels refreshed; 443 on R2's main; floor below; 262 before R2's custom return/parameter storage, 219 when G3 landed). The last four are the
 /// SSE functions R2 fixed: a `movq`/`xorps`/`andps` of a parameter the Parameter ID commit put in an XMM register.
-const PE_O0_MUST_MATCH: [&str; 15] = [
+const PE_O0_MUST_MATCH: [&str; 23] = [
     "140001000_FUN_140001000",
     "140001020_FUN_140001020",
     "140001070_FUN_140001070",
@@ -433,6 +438,14 @@ const PE_O0_MUST_MATCH: [&str; 15] = [
     "140002210_FUN_140002210",
     "140015d60_FUN_140015d60",
     "1400152b0_FUN_1400152b0",
+    "14001c4e0_FUN_14001c4e0",
+    "14001d930_FUN_14001d930",
+    "140028f00_FUN_140028f00",
+    "140008a80_FUN_140008a80",
+    "140002a10_FUN_140002a10",
+    "1400285f0_FUN_1400285f0",
+    "140028b30_FUN_140028b30",
+    "140017850_FUN_140017850",
 ];
 
 #[test]
@@ -448,13 +461,13 @@ fn pe_o0_c_against_the_stock_decompiler_window() {
 }
 
 /// Functions of `pe/funcs-O2.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O2_EXACT_FLOOR: usize = 443;
+const PE_O2_EXACT_FLOOR: usize = 482;
 /// Functions of `pe/funcs-O2.exe` whose C is stock's up to whitespace.
-const PE_O2_NORMALISED_FLOOR: usize = 443;
+const PE_O2_NORMALISED_FLOOR: usize = 482;
 /// Functions of `pe/funcs-O2.exe` that must print exactly as stock's, as `entry_name`: the user functions of
 /// `funcs.c` that match (`leaf_add`, `apply`, `triple`, `classify`, `die`; `fact` and `main` do not) and the first
-/// CRT ones. Of 503 functions the C is exactly stock's for 443 (261 before R2, 218 when G3 landed); the last three are SSE functions R2 fixed (see the O0 list).
-const PE_O2_MUST_MATCH: [&str; 13] = [
+/// CRT ones. Of 503 functions the C is exactly stock's for 482 (465 with X2 or V2 alone, 443 before them, 261 before R2, 218 when G3 landed); the last three are SSE functions R2 fixed (see the O0 list).
+const PE_O2_MUST_MATCH: [&str; 17] = [
     "140001000_FUN_140001000",
     "140001130_FUN_140001130",
     "140001140_FUN_140001140",
@@ -468,6 +481,10 @@ const PE_O2_MUST_MATCH: [&str; 13] = [
     "140002200_FUN_140002200",
     "140002210_FUN_140002210",
     "140002230_FUN_140002230",
+    "14000cf00_FUN_14000cf00",
+    "14000d9a0_FUN_14000d9a0",
+    "140002a10_FUN_140002a10",
+    "1400285f0_FUN_1400285f0",
 ];
 
 #[test]

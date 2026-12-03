@@ -69,7 +69,7 @@ use crate::program::model::address::{Address, AddressSetView, AddressSpace, Addr
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::listing::data::Data;
 use crate::program::model::listing::function::Function;
-use crate::program::model::listing::program::Program;
+use crate::program::model::listing::program::{Program, CODE_MAP_NAME};
 use crate::program::model::mem::memory::CreateBlockError;
 use crate::program::model::mem::memory_access_exception::MemoryAccessException;
 use crate::program::model::mem::MemoryBlockHandle;
@@ -202,6 +202,14 @@ pub struct ElfProgramBuilder<'a> {
 }
 
 impl<'a> ElfProgramBuilder<'a> {
+    /// `AbstractProgramLoader.markProperty`: the address joins the named address-set property.
+    pub(crate) fn mark_property(&self, address: &Address, property_map_name: &str) {
+        match self.program.as_program_db() {
+            Some(db) => db.add_to_address_set_property(property_map_name, address),
+            None => self.phase2_unavailable("code markup"),
+        }
+    }
+
     /// Mirrors the protected constructor.
     ///
     /// # Errors
@@ -827,7 +835,6 @@ impl<'a> ElfProgramBuilder<'a> {
         let load_size_bytes = header.get_adjusted_load_size();
         let mut full_size_bytes = header.get_adjusted_memory_size();
 
-        let maintain_execute_bit = self.elf.get_section_header_count() == 0;
         let description = header.get_description(&self.elf);
 
         if full_size_bytes <= 0 {
@@ -854,16 +861,13 @@ impl<'a> ElfProgramBuilder<'a> {
         // Only allow segment fragmentation if section headers are defined
         let is_fragmentation_ok = self.elf.get_section_header_count() != 0;
 
-        let mut comment = get_section_comment(
+        let comment = get_section_comment(
             addr,
             full_size_bytes,
             space.unit_size(),
             description.as_deref(),
             address.is_loaded_memory_address(),
         );
-        if !maintain_execute_bit && header.is_execute() {
-            comment.push_str(" (disabled execute bit)");
-        }
 
         let block_name = get_segment_name(header, segment_number);
         if load_size_bytes != 0 {
@@ -875,7 +879,7 @@ impl<'a> ElfProgramBuilder<'a> {
                 Some(&block_name),
                 header.is_read(),
                 header.is_write(),
-                if maintain_execute_bit { header.is_execute() } else { false },
+                header.is_execute(),
                 Some(comment),
                 is_fragmentation_ok,
                 header.get_type() == PT_LOAD as i32,
@@ -1000,10 +1004,11 @@ impl<'a> ElfProgramBuilder<'a> {
         let section = &self.elf.get_sections()[index];
         let name = section.get_name_as_string();
         let mut address: std::option::Option<Address> = None;
+        let load_header = self.elf.get_program_load_header_containing(addr);
 
         if section_byte_length == 0 && section.get_type() == SHT_PROGBITS as i32 {
             // Check for and consume uninitialized portion of PT_LOAD segment if possible
-            if let Some(load_header) = self.elf.get_program_load_header_containing(addr) {
+            if let Some(load_header) = load_header {
                 // NOTE: should never apply to relocatable ELF
                 if let Some(segment_start) = self.get_segment_load_address(load_header) {
                     let segment_space = Arc::clone(segment_start.space());
@@ -1043,6 +1048,13 @@ impl<'a> ElfProgramBuilder<'a> {
             return;
         }
 
+        // The release: a PT_LOAD segment containing the section decides its permissions, and
+        // every section is readable.
+        let (is_read, is_write, is_execute) = match load_header {
+            Some(header) => (header.is_read(), header.is_write(), header.is_execute()),
+            None => (true, section.is_writable(), section.is_executable()),
+        };
+
         let comment = get_section_comment(
             addr,
             section_byte_length,
@@ -1059,9 +1071,9 @@ impl<'a> ElfProgramBuilder<'a> {
                 section_byte_length,
                 &address,
                 Some(&name),
-                true,
-                section.is_writable(),
-                section.is_executable(),
+                is_read,
+                is_write,
+                is_execute,
                 Some(comment),
                 false,
             )
@@ -1072,9 +1084,9 @@ impl<'a> ElfProgramBuilder<'a> {
                 section_byte_length,
                 &address,
                 Some(&name),
-                section.is_alloc(),
-                section.is_writable(),
-                section.is_executable(),
+                is_read,
+                is_write,
+                is_execute,
                 Some(comment),
                 false,
                 section.is_alloc(),
@@ -1541,13 +1553,10 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
         self.log.append_exception(t, &[]);
     }
 
-    /// Mirrors `markAsCode`: the address joins the program's `CodeMap` address-set property, which
-    /// `EntryPointAnalyzer` disassembles from.
+    /// Mirrors `ElfLoadHelper.markAsCode` (a default method of the release): the address joins the
+    /// program's `CodeMap` address-set property, which `EntryPointAnalyzer` disassembles from.
     fn mark_as_code(&self, address: Address) {
-        match self.program.as_program_db() {
-            Some(db) => db.add_to_address_set_property("CodeMap", &address),
-            None => self.phase2_unavailable("code markup"),
-        }
+        self.mark_property(&address, CODE_MAP_NAME);
     }
 
     fn create_one_byte_function(

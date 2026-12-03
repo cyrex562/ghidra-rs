@@ -247,14 +247,13 @@ impl ElfSymbol {
         self.get_bind() == STB_WEAK
     }
 
-    /// Returns true if this is an external symbol, i.e. its binding is global (or weak) and it has
-    /// no value, size, type or defining section.
+    /// Returns true if this is an external symbol, i.e. its binding is global (or weak) and it is
+    /// not defined in a section.
+    ///
+    /// The release dropped the value, size and type conditions of the development snapshot: an
+    /// undefined global is external whatever those fields hold.
     pub fn is_external(&self) -> bool {
-        (self.is_global() || self.is_weak())
-            && self.get_value() == 0
-            && self.get_size() == 0
-            && self.get_type() == STT_NOTYPE
-            && self.get_section_header_index() == SHN_UNDEF
+        (self.is_global() || self.is_weak()) && self.get_section_header_index() == SHN_UNDEF
     }
 
     /// Returns true if this symbol defines a section.
@@ -262,9 +261,47 @@ impl ElfSymbol {
         self.get_type() == STT_SECTION
     }
 
-    /// Returns true if this symbol defines a function.
+    /// Returns true if this symbol has type [`STT_FUNC`]; compare [`Self::is_function_entry`].
     pub fn is_function(&self) -> bool {
-        self.get_type() == STT_FUNC
+        self.is_function_with(false)
+    }
+
+    /// `isFunction(entryPointsOnly)`: with `entry_points_only` false, whether the type is
+    /// [`STT_FUNC`]; with it true, additionally whether the symbol is an actual function entry point
+    /// (its name does not end in `.cold` or `.cold.N`).
+    pub fn is_function_with(&self, entry_points_only: bool) -> bool {
+        if self.get_type() != STT_FUNC {
+            return false;
+        }
+        if !entry_points_only {
+            return true;
+        }
+        !self.get_name_as_string().is_some_and(Self::is_cold_symbol_name)
+    }
+
+    /// `isFunction(true)`: an `STT_FUNC` symbol that is not a `.cold` part.
+    pub fn is_function_entry(&self) -> bool {
+        self.is_function_with(true)
+    }
+
+    /// `isColdSymbolName`: whether `name` matches `.+\.cold((\.[0-9]+)?)`, the name of a "cold"
+    /// part of a function split by the compiler.
+    pub fn is_cold_symbol_name(name: &str) -> bool {
+        // the pattern needs at least one character before ".cold"
+        let stem = match name.rfind(".cold") {
+            Some(at) if at + 5 == name.len() => at,
+            _ => match name.rfind(".cold.") {
+                Some(at) => {
+                    let tail = &name[at + 6..];
+                    if tail.is_empty() || !tail.bytes().all(|b| b.is_ascii_digit()) {
+                        return false;
+                    }
+                    at
+                }
+                None => return false,
+            },
+        };
+        stem > 0
     }
 
     /// Returns true if this symbol defines an object.
@@ -657,10 +694,37 @@ mod tests {
         let local = ElfSymbol::parse(&mut reader, 1, &header64()).unwrap();
         assert!(local.is_local() && !local.is_external());
 
-        // Non-zero size -> not external.
+        // The release no longer asks for a zero value, size and type: an undefined global is external.
         let mut reader = BinaryReader::from_bytes(sym64(1, 0x10, 0, SHN_UNDEF, 0, 8), true);
         let sized = ElfSymbol::parse(&mut reader, 1, &header64()).unwrap();
-        assert!(!sized.is_external());
+        assert!(sized.is_external());
+        let mut reader = BinaryReader::from_bytes(sym64(1, 0x12, 0, SHN_UNDEF, 0x10, 0), true);
+        let typed = ElfSymbol::parse(&mut reader, 1, &header64()).unwrap();
+        assert!(typed.is_function() && typed.is_external());
+    }
+
+    #[test]
+    fn cold_symbol_names_match_the_release_pattern() {
+        for name in ["foo.cold", "foo.cold.7", "a.cold.123", "x.y.cold", ".a.cold", "main.cold.0"] {
+            assert!(ElfSymbol::is_cold_symbol_name(name), "{name}");
+        }
+        // `.+` needs a character before ".cold", and the optional tail is `.` and digits only
+        for name in ["", ".cold", "cold", "foo.cold.", "foo.cold.x", "foo.cold.1x", "foo.colder", "foo.cold7", "foo.cold.1.2"] {
+            assert!(!ElfSymbol::is_cold_symbol_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_function_symbol_named_cold_is_a_function_but_not_an_entry_point() {
+        let func = |name: &str, info: u8| ElfSymbol { st_info: info, name_as_string: Some(name.to_string()), ..Default::default() };
+        let hot = func("main", 0x12);
+        assert!(hot.is_function() && hot.is_function_with(true) && hot.is_function_entry());
+        let cold = func("main.cold", 0x12);
+        assert!(cold.is_function() && cold.is_function_with(false));
+        assert!(!cold.is_function_with(true) && !cold.is_function_entry());
+        // not a function symbol at all
+        let object = func("table.cold", 0x11);
+        assert!(!object.is_function() && !object.is_function_with(false) && !object.is_function_entry());
     }
 
     #[test]

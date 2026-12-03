@@ -34,6 +34,18 @@ pub const ANALYSIS_PROPERTIES: &str = "Analyzers";
 /// Stands in for `Program.ANALYZED_OPTION_NAME`.
 pub const ANALYZED_OPTION_NAME: &str = "Analyzed";
 
+/// Name of the address-set property marking addresses a loader knows to be code (the entry point
+/// analyzer disassembles them).
+///
+/// Stands in for `Program.CODE_MAP_NAME`.
+pub const CODE_MAP_NAME: &str = "CodeMap";
+
+/// Name of the address-set property marking `.cold` function parts, which are not function entry
+/// points (shared-return analysis skips them).
+///
+/// Stands in for `Program.COLD_ENTRY_MAP_NAME` (added in the 12.2 release).
+pub const COLD_ENTRY_MAP_NAME: &str = "ColdEntries";
+
 /// Reference identity for programs, matching Java: `Program` (like every `DomainObject`) inherits
 /// `Object`'s `equals`/`hashCode`, so a `Set<Program>` or `Map<Program, ?>` keys on the instance,
 /// not on its contents. Two handles are the same program exactly when they point at the same

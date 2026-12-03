@@ -5061,3 +5061,107 @@ the data organization in `ProgramTypes` (a `Deref` to `ProgramDataOrganization`)
   read fail, which ended the compilation unit's DIEs at that point, so the types after it (`c_longdouble`) were missing and the parameters were
   `void` (a size-0 piece: "Cannot create a join without pieces"). It prints as stock's but for one cast (`sincos_f64((f64)x)`, we print
   `sincos_f64(x)`); not investigated further (`thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast`).
+
+## X2: PE piece extraction, anonymous base types, undefined data (slice 7)
+
+Shape decisions: none new. The 73 "`SUBxx`/`CONCATxx` piece extraction" functions of G3 turned out to be almost all consequences of a
+committed signature losing the storage the decompiler recovered (a `uint` returned in `XMM0`, a float parameter), which R2 fixed on `main`
+(`CommittedStorage`, `FuncProto::set_custom_storage`, `apply_facts`; X2 had written the same feature independently and dropped its copy at
+the merge). What X2 adds on top of R2's 443/443 of 503 is 465/465, from three causes found in the 241 differing functions:
+
+* **Anonymous base types in recovered prototypes** (`type_display_name`, `app/decompiler/decomp_interface.rs`): `TypeFactory::getBase(10, unknown)`
+  (the x87 `float10` operand) has no name, so the commit read the pointee of `param_2` as the default type and stored `undefined *`; Java's
+  `PcodeDataTypeManager.decodeDataType` decodes an unnamed type from its metatype and size (`Undefined.getUndefinedDataType(10)`, an
+  `undefined1[10]`), which stock prints `undefined1 (*param_2) [10]` and `SUB108(*param_2,0)` for. The name is now `undefined<size>` (`int`, `uint`,
+  `float` likewise), which `signature_type_of` already turns into that array.
+* **Undefined data is `DataType.DEFAULT`** (`program_db.rs` `data_query`, `describe_default_data_type`): the program-backed scope typed it with the core
+  one-byte unknown (prints `undefined1 *`); `DecompileCallback.encodeData` sends `DEFAULT`, a type of its own named `undefined` (`undefined *`).
+* **`UNK_` names** (`SymbolManagerDB::dynamic_name_at` = `SymbolUtilities.getDynamicName(Program, Address)`): data with no symbol is named by the
+  level of the references to it, `UNK_` when none, not always `DAT_`.
+`GHIDRA_RS_C_ONLY=<substr,..>` restricts `compare_fixture` to the functions whose label contains one of the substrings (triage).
+
+### What is left of the 38 differing functions at each of O0 and O2
+* RCX against `XMM0` as the one parameter (about 8: `140017a20`, `14000ef20`, `140020f80`, `140022510`, `14001fb70`, `140022600`, `14001f920`): both
+  trials are active with the same flags in our `fillinMap` (traced), `140020eb0` and `140020f80` have identical trials and stock keeps `XMM0` for the
+  first and `RCX` for the second, so the choice is made before `forceExclusionGroup` (what the input varnodes are at `ActionInputPrototype` time) or
+  after it; not found.
+* Jump table labels (`0xbad1abe1bad1abe1`, 4: `14000d7c0`, `14000ea20`, `140017580`, `140017850`): `buildLabels` is the release's; not traced.
+* Program types the store cannot give (`FILE *`, `IMAGE_SECTION_HEADER`, `LPCRITICAL_SECTION`, `calloc`'s prototype, about 10) and variable naming (V2).
+
+### Result (identical to stock's C, of 503)
+| | R2's main | X2 |
+|---|---|---|
+| `pe/funcs-O0.exe` | 443 | **465** |
+| `pe/funcs-O2.exe` | 443 | **465** |
+
+## V2: variable naming and merging of the PE C golden (`app/decompiler/decomp_interface.rs`, `core/actions/switch.rs`, `core/ir/block_arena.rs`)
+
+Shape decisions: none new. Two behaviors of the Rust port differed from the released 12.2 decompiler plus its Java side; both are fixed
+from the sources (`merge.cc`, `database.cc` `Symbol::setIsolated`/`decodeHeader`, `HighSymbol.java`, `coreaction.cc` `ActionSwitchNorm`,
+`block.cc` `BlockSwitch::finalizePrinting`).
+
+### What was measured
+`GHIDRA_RS_C_DIFF_OUT` over `pe/funcs-O0.exe` with main at R2 (443 of 503 identical): 60 differing functions. Of the 41 R2 counted as
+naming and merging, the cause that was in this bucket was one:
+
+1. **A parameter reused as the target of its own op** (`param_1 = param_1 - (param_1 >> 1 & 0x55555555);` ours, `uVar1 = param_1 - ...;` stock;
+   13 functions at O0, the same at O2): `Merge::mergeAdjacent` merged the output of an op with its input when both are of the same data-type
+   and their covers only touch, and the input was a parameter. `mergeTestAdjacent` refuses a symbol that `isIsolated()`. `Symbol::isolate` is
+   set only by `Symbol::decodeHeader` for `merge="false"`, and `HighSymbol.encodeHeader` writes that for every symbol with `isIsolated()`,
+   which is its type lock (`HighSymbol.isIsolated`: "Currently, being isolated is equivalent to being typelocked"). The Rust interface builds
+   the locked parameters (`apply_facts`, through `FuncProto`'s store) and the locked stack locals (`install_local_variables`) without that
+   decode, so they were never isolated. `isolate_locked_parameters` and the lock branch of `install_local_variables` now call
+   `Symbol::set_isolated`, which is what the decode does. Result: 443 -> 456 of 503 at O0 and O2.
+2. **Case labels of a switch structured before its table is labelled** (`case 0xbad1abe1bad1abe1:` ours, `case 0:` stock; 4 functions):
+   the main loop's `ActionBlockStructure` runs before the full loop's `ActionSwitchNorm`, which recovers the labels. In C++ `BlockSwitch::jump`
+   is the live `JumpTable`, so `finalizePrinting` reads labels recovered after the switch was structured. The Rust `SwitchJump` is a snapshot
+   (`to_switch_jump`); `ActionSwitchNorm` now refreshes the labels of the structured switch blocks after it labels a table
+   (`BlockArena::refresh_switch_labels`). Result: 456 -> 460 of 503 at O0 and O2.
+
+3. **`UNK_<addr>` for `DAT_<addr>`** (5 functions): `DecompileCallback.encodeData` names a global with no primary symbol by
+   `SymbolUtilities.getDynamicName(program, data.getAddress())`, whose prefix follows the reference level of the address (`UNK_` where nothing
+   references it, `DAT_` for a data reference); the Rust program view wrote `DAT_` for every such global. `SymbolManager::dynamic_name_at` is that
+   name for an address that has no reference to it. Result: 460 -> 465 of 503 at O0 and O2.
+
+### Not fixed
+* The declaration order of two registers of different size in one function (`14001a2f0`, `14001a7d0`): the order of `SymbolEntry`s that
+  share an address in the rangemap; not investigated.
+* The rest of the 47 are prototype and return types of 16-byte and 10-byte values, `SUB`/`CONCAT` pieces and Windows API signatures (other
+  buckets).
+
+## P4: jump-table labels and the RCX / XMM0 parameter choice (slice 7) -- findings, no code change
+
+PE C stays at **482 / 482 of 503** (O0 / O2) on main after X2 and V2. P4 changed no Rust code; what it established is below, so that the next
+attempt does not repeat it.
+
+### Jump-table labels (`14000d7c0`, `14000ea20`, `140017580`, `140017850`): fixed by V2, not by P4
+`JumpBasic::buildLabels`, `findUnnormalized` and `recoverLabels` are the release's and compute 0..3 correctly (traced: every table's
+`build_labels` loop saw reversible values 0..n and a `backup2_switch` that did not fail). The `0xbad1abe1bad1abe1` labels came from
+`ActionBlockStructure` snapshotting the table (`SwitchJump`) before `ActionSwitchNorm` had labelled it; C++'s `BlockSwitch` reads the live
+`JumpTable`. V2's `BlockArena::refresh_switch_labels` is the fix; P4 dropped the bucket when the lead merged it.
+
+### RCX against XMM0 as the only parameter (`140017a20`, `14000ef20`, `140020f80`, `140022510`, `14001fb70`, `140022600`, `14001f920`)
+Traced at `ActionInputPrototype` (after `deriveInputMap`), for `140020eb0`, `140020f80`, `140017a20`, `14000ef20`:
+* The RCX and XMM0_Qa input varnodes (size 8 each) both have descendants (`hasNoDescend` false), so both trials are *active*; the x64 `__fastcall`
+  has them in one `<group>` (`XMM0_Qa` is entry 0, `RCX` entry 1), so `forceExclusionGroup` keeps the first active trial of the group (the
+  float entry) and marks the other `markNoUse`. That is the whole of our choice, and `eb0` / `f80` take exactly the same path.
+* `ParamTrial::operator<` orders trials of one group by the *entry pointer* (`entry < b.entry`); ours is the entry index (cspec order).
+* **Experiment (reverted): order the same-group trials the other way round** (`ea > eb`). Fixes exactly the seven functions above and breaks
+  eleven others (`14000da20`, `140014ea0`, `1400152e0`, `140019fc0`, `140020c90`, `140020eb0`, `140021010`, `140022320`, `1400254d0`,
+  `140026190`, `140026330`): 482 -> 478. So no global ordering of the two entries explains stock.
+* Stock treats shapes that are identical in our core differently: `140020eb0` (stock `ulonglong param_1` in XMM0, `ulonglong *in_RCX` loaded
+  twice, `in_XMM0_Qa` passed through to the return) and `140022510` (stock `ulonglong *param_1` in RCX, the same loads, the same passthrough)
+  have the same trial flags in ours. The golden signature of `140020eb0` has `ulonglong * param_1` (the pointer is RCX's) while the golden C has
+  the parameter in XMM0, i.e. stock's committed signature and stock's final decompile disagree on the register for that function.
+  `1400152e0`'s signature says `ulonglong param_1`, the C `double param_1` in XMM0: the commit keeps the ParamID-time storage and type.
+* **The most likely cause is not a rule at all.** Stock's choice between the two entries rests on a pointer comparison (`entry < b.entry` over
+  `list<ParamEntry>` nodes), and Ghidra's Parameter ID runs its decompiles in several native decompiler processes, each with its own heap
+  layout. Same-shaped functions decided oppositely (`140020eb0` against `140022510`), the committed signatures and the final C disagree on the
+  register for `140020eb0` and `140022510` (the stock golden signatures and the golden C came from different native processes), and no
+  global ordering reproduces the golden (above: 7 fixed, 11 broken). A dependence on heap addresses cannot be ported; the port keeps the
+  cspec order (XMM0 first), which is what a deterministic decompiler would do, and those seven functions stay as a known residue. What was
+  not checked is the `paramid` action group's own pipeline (return recovery and the dead-code state of the `& 0xffffffffffff0000` passthrough
+  at `ActionInputPrototype` time), which could still make the XMM0 trial inactive in some of them.
+
+### Not changed
+No floors moved (they are already 482 from V2's merge); `decompiler_param_id.rs` is untouched.

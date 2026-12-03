@@ -186,6 +186,47 @@ impl OptionalHeader {
         Ok(h)
     }
 
+    /// A 64-bit header with no data directories and the given alignments, for tests of code that
+    /// only needs those (aligned section values).
+    #[cfg(test)]
+    pub(crate) fn for_alignment_tests(section_alignment: i32, file_alignment: i32) -> Self {
+        OptionalHeader {
+            magic: IMAGE_NT_OPTIONAL_HDR64_MAGIC as i16,
+            major_linker_version: 0,
+            minor_linker_version: 0,
+            size_of_code: 0,
+            size_of_initialized_data: 0,
+            size_of_uninitialized_data: 0,
+            address_of_entry_point: 0,
+            base_of_code: 0,
+            base_of_data: 0,
+            image_base: 0,
+            section_alignment,
+            file_alignment,
+            major_operating_system_version: 0,
+            minor_operating_system_version: 0,
+            major_image_version: 0,
+            minor_image_version: 0,
+            major_subsystem_version: 0,
+            minor_subsystem_version: 0,
+            win32_version_value: 0,
+            size_of_image: 0,
+            size_of_headers: 0,
+            check_sum: 0,
+            subsystem: 0,
+            dll_characteristics: 0,
+            size_of_stack_reserve: 0,
+            size_of_stack_commit: 0,
+            size_of_heap_reserve: 0,
+            size_of_heap_commit: 0,
+            loader_flags: 0,
+            number_of_rva_and_sizes: 0,
+            data_directory: Vec::new(),
+            start_index: 0,
+            start_of_data_dirs: 0,
+        }
+    }
+
     /// Port of `OptionalHeader.parse()`.
     fn parse(&mut self, reader: &mut BinaryReader, file_header: &FileHeader) -> io::Result<()> {
         reader.set_pointer_index(self.start_index as u64);

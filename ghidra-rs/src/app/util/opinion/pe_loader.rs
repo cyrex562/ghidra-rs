@@ -70,6 +70,8 @@ use crate::format::pe::optional_header::{
 use crate::format::pe::pe_subsystem::PeSubsystem;
 use crate::format::pe::portable_executable::{PortableExecutable, SectionLayout};
 use crate::format::pe::section_flags::SectionFlags;
+use crate::format::pe::pe_utils::align_up;
+use crate::format::pe::section_header::IMAGE_SIZEOF_SECTION_HEADER;
 use crate::framework::application::Application;
 use crate::program::database::external::external_store::ExternalStore;
 use crate::program::database::mem::file_bytes::FileBytes;
@@ -268,7 +270,7 @@ impl PeLoader {
         pe.get_nt_header_mut().expect("checked above").get_optional_header_mut().validate_data_directories(program);
 
         let nt = pe.get_nt_header().expect("checked above");
-        self.layout_headers(program, &pe, nt);
+        self.layout_headers(program, &pe, nt, log);
         for directory in nt.get_optional_header().get_data_directories().iter().flatten() {
             if !directory.has_parsed_correctly() {
                 continue;
@@ -284,11 +286,12 @@ impl PeLoader {
         self.process_relocations(nt, program, monitor);
         self.process_symbols(nt, &section_to_address, program, monitor, log);
 
-        self.process_entry_points(nt, program, monitor);
+        self.process_entry_points(nt, program, monitor, log);
         let compiler = CompilerOpinion::get_opinion(&pe, &provider)?;
         if let Some(db) = program.as_program_db() {
             db.set_compiler(compiler.label().unwrap_or("unknown"));
         }
+        self.report_anomalies(nt, log);
         monitor.set_message(&format!("[{}]: done!", Program::get_name(program)));
         Ok(())
     }
@@ -304,55 +307,64 @@ impl PeLoader {
     }
 
     /// `PeLoader.layoutHeaders(...)`: the DOS header, Rich header, NT headers and section headers
-    /// as data. The first structure that cannot be laid down ends the layout, as Java's `catch`
-    /// around the whole method does.
-    fn layout_headers(&self, program: &dyn Program, pe: &PortableExecutable, nt: &NTHeader) {
+    /// as data. As in the release, a structure that cannot be laid down is noted in `log` and the
+    /// layout goes on with the next one.
+    fn layout_headers(&self, program: &dyn Program, pe: &PortableExecutable, nt: &NTHeader, log: &MessageLog) {
         let Some(image_base) = program.get_image_base() else { return };
-        let mut create = |start: &Address, data_type: Box<dyn crate::program::model::data::data_type::DataType>| -> bool {
-            match program.create_data(start, Arc::from(data_type)) {
-                Ok(()) => true,
-                Err(e) => {
-                    Msg::error("PeLoader", &format!("Error laying down header structures {e}"));
-                    false
+        let create = |start: &Address, data_type: Box<dyn crate::program::model::data::data_type::DataType>| {
+            program.create_data(start, Arc::from(data_type)).map_err(|e| e.to_string())
+        };
+        match pe.get_dos_header().to_data_type() {
+            Ok(dos) => {
+                if let Err(e) = create(&image_base, dos) {
+                    log.append_msg(format!("Error laying down DOS header: {e}"));
                 }
             }
-        };
-        let Ok(dos) = pe.get_dos_header().to_data_type() else { return };
-        if !create(&image_base, dos) {
-            return;
+            Err(e) => log.append_msg(format!("Error laying down DOS header: {e}")),
         }
         if let Some(rich) = pe.get_rich_header() {
             if let Ok(data_type) = rich.to_data_type() {
                 let start = image_base.add_wrap(i64::from(rich.get_offset()));
-                if !create(&start, data_type) {
-                    return;
+                if let Err(e) = create(&start, data_type) {
+                    log.append_msg(format!("Error laying down Rich header: {e}"));
                 }
             }
         }
-        let Ok(nt_type) = nt.to_data_type() else { return };
         let start = image_base.add_wrap(i64::from(pe.get_dos_header().e_lfanew()));
-        if !create(&start, nt_type) {
-            return;
+        match nt.to_data_type() {
+            Ok(nt_type) => {
+                if let Err(e) = create(&start, nt_type) {
+                    log.append_msg(format!("Error laying down NT header: {e}"));
+                }
+            }
+            Err(e) => log.append_msg(format!("Error laying down NT header: {e}")),
         }
         let file_header = nt.get_file_header();
         let mut start =
             image_base.add_wrap(i64::from(file_header.get_pointer_to_sections(nt.get_optional_header().is64bit())));
         for section in file_header.get_section_headers() {
-            let Ok(data_type) = section.to_data_type() else { return };
-            let length = i64::from(data_type.get_length());
-            if !create(&start, data_type) {
-                return;
+            match section.to_data_type() {
+                Ok(data_type) => {
+                    if let Err(e) = create(&start, data_type) {
+                        log.append_msg(format!("Error laying down Section header: {e}"));
+                    }
+                }
+                Err(e) => log.append_msg(format!("Error laying down Section header: {e}")),
             }
-            start = start.add_wrap(length);
+            start = start.add_wrap(i64::from(IMAGE_SIZEOF_SECTION_HEADER));
         }
     }
 
     /// `PeLoader.processMemoryBlocks(...)`: the headers block and one block per section; the
     /// address each section's data was placed at, by section index.
     ///
+    /// The release lays each section out by its *aligned* values (`SectionHeader::get_aligned_*`):
+    /// the initialized part is the aligned raw size read from the file, and the rest of the
+    /// aligned virtual size is zero padding joined to it.
+    ///
     /// # Errors
-    /// Java's `AddressOverflowException`, and the `IllegalStateException` a block creation raises
-    /// when the file and section alignments differ.
+    /// Java's `AddressOverflowException`, the `IOException` a section block that cannot be created
+    /// raises, and the cancellation of the monitor.
     fn process_memory_blocks(
         &self,
         nt: &NTHeader,
@@ -362,28 +374,21 @@ impl PeLoader {
         log: &MessageLog,
     ) -> io::Result<HashMap<usize, Address>> {
         let mut section_to_address = HashMap::new();
-        if monitor.is_cancelled() {
-            return Ok(section_to_address);
-        }
-        monitor.set_message(&format!("[{}]: processing memory blocks...", Program::get_name(program)));
         let space = program
             .get_address_factory()
             .and_then(|f| f.get_default_address_space())
             .ok_or_else(|| io::Error::other("program has no default address space"))?;
         let optional_header = nt.get_optional_header();
         let sections = nt.get_file_header().get_section_headers();
-        if sections.is_empty() {
-            Msg::warn("PeLoader", &"No sections found");
-        }
 
         // Header block
-        let header_size = i64::from(self.get_virtual_size(nt)).min(file_bytes.get_size());
-        let mut address = Address::new(space.clone(), optional_header.get_image_base());
+        let header_size = i64::from(self.get_header_size(nt)).min(file_bytes.get_size());
+        let image_base = Address::new(space.clone(), optional_header.get_image_base());
         let created = memory_block_utils::create_initialized_block(
             program,
             false,
             HEADERS,
-            &address,
+            &image_base,
             file_bytes,
             0,
             header_size,
@@ -399,90 +404,66 @@ impl PeLoader {
         }
 
         // Section blocks
-        let file_bytes_size = file_bytes.get_size();
+        monitor.set_message(&format!("[{}]: processing sections...", Program::get_name(program)));
+        if sections.is_empty() {
+            log.append_msg("No sections found");
+        }
         for (i, section) in sections.iter().enumerate() {
             if monitor.is_cancelled() {
-                return Ok(section_to_address);
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
             }
-            let addr = i64::from(section.get_virtual_address()).wrapping_add(optional_header.get_image_base());
-            address = Address::new(space.clone(), addr);
+            let mut address = Address::new(
+                space.clone(),
+                image_base.offset().wrapping_add(i64::from(section.get_aligned_virtual_address(optional_header))),
+            );
 
-            let mut section_name = section.get_readable_name();
-            if section_name.trim().is_empty() {
-                section_name = format!("SECTION.{i}");
-            }
-
+            let section_name = section.get_readable_name();
+            let aligned_raw_size = section.get_aligned_size_of_raw_data(optional_header, log);
+            let aligned_raw_ptr = section.get_aligned_pointer_to_raw_data(log);
+            let mut aligned_virtual_size = section.get_aligned_virtual_size(optional_header, log);
+            let mut block = None;
             let characteristics = section.get_characteristics() as u32;
             let r = characteristics & SectionFlags::MemRead.mask() != 0;
             let w = characteristics & SectionFlags::MemWrite.mask() != 0;
             let x = characteristics & SectionFlags::MemExecute.mask() != 0;
 
-            let mut raw_size = section.get_size_of_raw_data();
-            let raw_ptr = section.get_pointer_to_raw_data();
-            let mut virtual_size = section.get_virtual_size();
-            let mut block = None;
-
-            if virtual_size == 0 {
-                Msg::error("PeLoader", &format!("Section '{section_name}' has size zero"));
-            }
-
-            // Malware can deliberately set invalid or abnormally large values of SizeOfRawData
-            // to break static analysis. If we suspect that is happening, default to the
-            // VirtualSize. This may result in padding bytes being replaced by garbage bytes, but
-            // it will allow the binary to be imported and analyzed.
-            if raw_size < 0 {
-                log.append_msg(format!(
-                    "WARNING: Section '{section_name}' has negative SizeOfRawData (0x{raw_size:x})"
-                ));
-                log.append_msg(format!("Using '{section_name}' VirtualSize (0x{virtual_size:x}) in its place"));
-                raw_size = virtual_size;
+            if section.get_virtual_size() == 0 {
+                log.append_msg(format!("NOTE: Section '{section_name}' has size zero"));
             }
 
             // If PointerToRawData and SizeOfRawData are set, make an initialized block from the
-            // FileBytes
-            if raw_size != 0 && raw_ptr != 0 {
-                let mut n = if raw_size > virtual_size && virtual_size > 0 { virtual_size } else { raw_size };
-                if i64::from(raw_ptr.wrapping_add(n)) > file_bytes_size {
-                    let orig = n;
-                    n = (file_bytes_size - i64::from(raw_ptr)) as i32;
-                    log.append_msg(format!(
-                        "WARNING: Section '{section_name}' (0x{orig:x}) extends beyond end of file...truncating to 0x{n:x}"
-                    ));
-                }
-                if n > 0 {
-                    let created = memory_block_utils::create_initialized_block(
-                        program,
-                        false,
-                        &section_name,
-                        &address,
-                        file_bytes,
-                        i64::from(raw_ptr),
-                        i64::from(n),
-                        Some(""),
-                        Some(""),
-                        r,
-                        w,
-                        x,
-                        log,
-                    );
-                    match created {
-                        Ok(handle) => block = handle,
-                        Err(e) => {
-                            if optional_header.get_file_alignment() != optional_header.get_section_alignment() {
-                                return Err(io::Error::other(e.to_string()));
-                            }
-                            log.append_msg("Section header processing aborted");
-                            return Ok(section_to_address);
-                        }
+            // FileBytes (check the original PointerToRawData value, not the aligned version)
+            if section.get_pointer_to_raw_data() != 0 && aligned_raw_size != 0 {
+                let created = memory_block_utils::create_initialized_block(
+                    program,
+                    false,
+                    &section_name,
+                    &address,
+                    file_bytes,
+                    i64::from(aligned_raw_ptr),
+                    i64::from(aligned_raw_size),
+                    Some(""),
+                    Some(""),
+                    r,
+                    w,
+                    x,
+                    log,
+                );
+                match created {
+                    Ok(handle) => block = handle,
+                    Err(_) => {
+                        return Err(io::Error::other(format!(
+                            "Failed to create memory block for section '{section_name}' (offset 0x{aligned_raw_ptr:x}, size 0x{aligned_raw_size:x}, addr {address}"
+                        )));
                     }
-                    section_to_address.insert(i, address.clone());
-                    virtual_size = virtual_size.wrapping_sub(n);
-                    address = address.add(i64::from(n)).map_err(|e| io::Error::other(e.to_string()))?;
                 }
+                section_to_address.insert(i, address.clone());
+                aligned_virtual_size = aligned_virtual_size.wrapping_sub(aligned_raw_size);
+                address = address.add(i64::from(aligned_raw_size)).map_err(|e| io::Error::other(e.to_string()))?;
             }
 
             // If there is any virtual size left, map in the padding bytes
-            if virtual_size > 0 {
+            if aligned_virtual_size > 0 {
                 match block {
                     Some(block) => {
                         // Put the padding bytes in the same block we created above
@@ -491,7 +472,7 @@ impl PeLoader {
                             false,
                             &section_name,
                             &address,
-                            i64::from(virtual_size),
+                            i64::from(aligned_virtual_size),
                             Some(""),
                             Some(""),
                             r,
@@ -515,7 +496,7 @@ impl PeLoader {
                             false,
                             &section_name,
                             &address,
-                            i64::from(virtual_size),
+                            i64::from(aligned_virtual_size),
                             Some(""),
                             Some(""),
                             r,
@@ -531,25 +512,58 @@ impl PeLoader {
         Ok(section_to_address)
     }
 
-    /// `PeLoader.getVirtualSize(...)`: the size of the headers block.
-    fn get_virtual_size(&self, nt: &NTHeader) -> i32 {
+    /// `PeLoader.getHeaderSize(...)` (the release's replacement of `getVirtualSize`): the size of
+    /// the headers block, from the DOS header, NT signature, file header, the optional header (at
+    /// least as large as `SizeOfOptionalHeader` says) and the section table, no smaller than
+    /// `SizeOfHeaders`, rounded up to the file alignment.
+    fn get_header_size(&self, nt: &NTHeader) -> i32 {
+        let file_header = nt.get_file_header();
         let optional_header = nt.get_optional_header();
-        let mut virtual_size = if optional_header.is64bit() {
-            crate::format::pe::constants::IMAGE_SIZEOF_NT_OPTIONAL64_HEADER as i32
-        } else {
-            crate::format::pe::constants::IMAGE_SIZEOF_NT_OPTIONAL32_HEADER as i32
-        };
-        virtual_size += IMAGE_SIZEOF_FILE_HEADER + 4;
-        virtual_size = virtual_size.wrapping_add(nt.get_index());
-        if optional_header.get_size_of_headers() > i64::from(virtual_size) {
-            virtual_size = optional_header.get_size_of_headers() as i32;
+
+        // The SizeOfOptionalHeader field can be defined to be much larger than the actual size of
+        // the structure, but we must respect it
+        let optional_header_size = i32::from(file_header.get_size_of_optional_header()).max(
+            if optional_header.is64bit() {
+                crate::format::pe::constants::IMAGE_SIZEOF_NT_OPTIONAL64_HEADER as i32
+            } else {
+                crate::format::pe::constants::IMAGE_SIZEOF_NT_OPTIONAL32_HEADER as i32
+            },
+        );
+
+        let mut size = nt.get_index();
+        size = size.wrapping_add(4); // NTHeader.SIZEOF_SIGNATURE
+        size = size.wrapping_add(IMAGE_SIZEOF_FILE_HEADER);
+        size = size.wrapping_add(optional_header_size);
+        size = size.wrapping_add(IMAGE_SIZEOF_SECTION_HEADER.wrapping_mul(file_header.get_number_of_sections()));
+
+        align_up(size.max(optional_header.get_size_of_headers() as i32), optional_header.get_file_alignment())
+    }
+
+    /// `PeLoader.reportAnomalies(...)` (the release): notes in `log` alignments that a Windows
+    /// loader would not accept.
+    fn report_anomalies(&self, nt: &NTHeader, log: &MessageLog) {
+        let optional_header = nt.get_optional_header();
+        let page_size = nt.get_file_header().get_default_page_size();
+
+        let file_alignment = optional_header.get_file_alignment();
+        if file_alignment < 0x200 || file_alignment > 0x10000 || file_alignment % 2 != 0 {
+            log.append_msg(format!(
+                "NOTE: File alignment is not a power of 2 between 512 and 64k: 0x{file_alignment:x}"
+            ));
         }
-        if optional_header.get_file_alignment() == optional_header.get_section_alignment()
-            && optional_header.get_file_alignment() <= 0x800
-        {
-            Msg::warn("PeLoader", &"File and section alignments identical - possible driver or sectionless image");
+
+        let section_alignment = optional_header.get_section_alignment();
+        if section_alignment < file_alignment {
+            log.append_msg(format!(
+                "NOTE: Section alignment (0x{section_alignment:x}) is not greater than or equal to file alignment (0x{file_alignment:x})"
+            ));
         }
-        virtual_size
+
+        if section_alignment < page_size && section_alignment != file_alignment {
+            log.append_msg(format!(
+                "NOTE: Section alignment (0x{section_alignment:x}) is less than page size (0x{page_size:x}) but doesn't match file alignment (0x{file_alignment:x})"
+            ));
+        }
     }
 
     /// `PeLoader.processExports(...)`: each export is an external entry point labelled with its
@@ -961,7 +975,13 @@ impl PeLoader {
     /// `PeLoader.processEntryPoints(...)`: the `entry` label (and external entry point) at the
     /// address of entry point, or at the IL entry point of a .NET image, whose native stub
     /// (`__x86_CIL_`) is kept as an entry point of its own.
-    fn process_entry_points(&self, nt: &NTHeader, program: &dyn Program, monitor: &dyn TaskMonitor) {
+    fn process_entry_points(
+        &self,
+        nt: &NTHeader,
+        program: &dyn Program,
+        monitor: &dyn TaskMonitor,
+        log: &MessageLog,
+    ) {
         if monitor.is_cancelled() {
             return;
         }
@@ -974,7 +994,7 @@ impl PeLoader {
         if ptr < 0
             && (entry != 0 || (i32::from(nt.get_file_header().get_characteristics()) & i32::from(IMAGE_FILE_DLL)) == 0)
         {
-            Msg::warn("PeLoader", &format!("Virtual entry point at {entry:x}"));
+            log.append_msg(format!("NOTE: Virtual entry point at 0x{entry:x}"));
         }
         let image_base = optional_header.get_image_base();
         let mut entry_addr = Address::new(space, entry).add_wrap(image_base);
@@ -991,10 +1011,7 @@ impl PeLoader {
                         mark_as_code(program, &entry_addr);
                         add_external_entry_point(program, &entry_addr);
                     } else {
-                        Msg::warn(
-                            "PeLoader",
-                            &"Backwards compatible native entry point in the CIL binary couldn't be processed",
-                        );
+                        log.append_msg("Backwards compatible native entry point in the CIL binary couldn't be processed");
                     }
                 }
             }
@@ -1057,7 +1074,7 @@ fn add_external_entry_point(program: &dyn Program, address: &Address) {
 /// the analyzers disassemble from.
 fn mark_as_code(program: &dyn Program, address: &Address) {
     if let Some(db) = program.as_program_db() {
-        db.add_to_address_set_property("CodeMap", address);
+        db.add_to_address_set_property(crate::program::model::listing::CODE_MAP_NAME, address);
     }
 }
 
@@ -1476,7 +1493,8 @@ mod tests {
         assert_eq!(program.get_compiler(), "clang:unknown");
         let at = |offset: i64| Address::new(program.get_image_base().unwrap().space().clone(), offset);
 
-        // memory blocks: the headers, then one per section at its virtual address and size
+        // memory blocks: the headers, then one per section at its aligned virtual address and
+        // size (the release lays sections out by their aligned values)
         let pe = PortableExecutable::from_bytes(bytes, SectionLayout::File, false, false).unwrap();
         let nt = pe.get_nt_header().unwrap();
         let memory = program.get_memory().unwrap();
@@ -1496,14 +1514,25 @@ mod tests {
         for section in nt.get_file_header().get_section_headers() {
             let block = find(&section.get_readable_name());
             let block = block.read().unwrap();
-            assert_eq!(block.get_start().offset(), image_base + i64::from(section.get_virtual_address()), "{}", block.get_name());
-            assert_eq!(block.get_size(), u64::from(section.get_virtual_size() as u32), "{}", block.get_name());
+            assert_eq!(
+                block.get_start().offset(),
+                image_base + i64::from(section.get_aligned_virtual_address(nt.get_optional_header())),
+                "{}",
+                block.get_name()
+            );
+            let aligned_size = section.get_aligned_virtual_size(nt.get_optional_header(), &MessageLog::new());
+            assert_eq!(block.get_size(), u64::from(aligned_size as u32), "{}", block.get_name());
+            assert_eq!(aligned_size % 0x1000, 0, "{} is a whole number of pages", block.get_name());
             let flags = section.get_characteristics() as u32;
             assert_eq!(block.is_execute(), flags & SectionFlags::MemExecute.mask() != 0, "{}", block.get_name());
             assert_eq!(block.is_write(), flags & SectionFlags::MemWrite.mask() != 0, "{}", block.get_name());
         }
-        // `.data` has 0x200 bytes in the file and 0x1138 in memory: the padding joins its block
-        assert_eq!(find(".data").read().unwrap().get_size(), 0x1138u64);
+        // `.data` has 0x200 bytes in the file and 0x1138 in memory, which the release rounds up to
+        // two pages: the padding joins its block
+        assert_eq!(find(".data").read().unwrap().get_size(), 0x2000u64);
+        // `.text` has 0x28176 bytes of virtual size and 0x28200 in the file: the release makes the
+        // block 0x29000 bytes (the development snapshot made it 0x28200)
+        assert_eq!(find(".text").read().unwrap().get_size(), 0x29000u64);
         let mut byte = [0u8; 1];
         assert_eq!(memory.get_bytes(&at(image_base + 0x37000 + 0x1137), &mut byte), 1);
 

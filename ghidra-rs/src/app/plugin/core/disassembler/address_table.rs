@@ -614,9 +614,17 @@ impl AddressTable {
     }
 }
 
-/// `Undefined.isUndefined(dt)`: the default data type, or one of `undefined1`..`undefined8`.
+/// `Undefined.isUndefined(dt)` (the release): the default data type, one of `undefined1`..
+/// `undefined8`, or an array of them (`isUndefinedArray`; the development snapshot's analyzers
+/// only asked `instanceof Undefined`).
 pub(crate) fn is_undefined_data_type(data_type: &dyn DataType) -> bool {
-    data_type.is_default_data_type() || data_type.get_name().starts_with("undefined")
+    if data_type.is_default_data_type() || data_type.is_undefined_type() {
+        return true;
+    }
+    data_type.as_array().is_some_and(|array| {
+        let element = array.get_data_type();
+        element.is_undefined_type() || element.is_default_data_type()
+    })
 }
 
 /// The first and last address of the contiguous memory containing `addr`
@@ -698,6 +706,20 @@ mod tests {
     use super::*;
     use crate::app::plugin::core::analysis::test_support::{at, disassemble, x86_program, Block};
     use crate::util::task::DummyMonitor;
+
+    #[test]
+    fn undefined_covers_the_default_type_undefined_n_and_arrays_of_them() {
+        use crate::program::model::data::default_data_type::DefaultDataType;
+        use crate::program::model::data::undefined1_data_type::Undefined1DataType;
+        assert!(is_undefined_data_type(&Undefined1DataType::new(None)));
+        assert!(is_undefined_data_type(&**DefaultDataType::instance()));
+        // an array of undefined bytes is undefined (`Undefined.isUndefinedArray`, the release)
+        let undefined_array = ArrayDataType::new(Arc::new(Undefined1DataType::new(None)) as Arc<dyn DataType>, 16).unwrap();
+        assert!(is_undefined_data_type(&undefined_array));
+        let byte_array = ArrayDataType::new(ByteDataType::data_type(), 16).unwrap();
+        assert!(!is_undefined_data_type(&byte_array));
+        assert!(!is_undefined_data_type(&*ByteDataType::data_type()));
+    }
 
     /// Four pointers into the code at 0x1000, then a non-pointer.
     fn table_bytes(targets: &[u64]) -> Vec<u8> {

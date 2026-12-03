@@ -40,3 +40,18 @@ names 11.
 ## Progress
 
 (updated as tasks merge)
+
+| task | merge | effect |
+|---|---|---|
+| R2 | a50b974e2 | Committed Parameter ID signatures keep the decompiler's recovered storage (custom storage, `HighFunctionDBUtil.commitParamsToDatabase`). All 81 "register return / SSE" diffs and most `SUB`/`CONCAT` ones were this. PE 262/261 → 443/443; Parameter ID 492 → 544. |
+| J1 | fe3b77f81 | `scripts/release_java_diff.py` + `RELEASE_JAVA_DIFF.tsv` (308 of 5167 DONE classes differ from the release); ported ELF externals/`.cold`/segment permissions, shared-return rules, constant propagation and `SymbolicPropogator` fixes, switch-analyzer evaluator, PE page-aligned sections, DWARF table bases. Triage in `docs/release-java-sync.md`. No pin moved. |
+| — | (test fix) | `local_property_file` scratch dirs start empty (reused process id met a stale dir). |
+| X2 | 87d6c47fc | Unnamed base types named as `PcodeDataTypeManager` does, undefined data sent as `DataType.DEFAULT`, `UNK_`/`DAT_` dynamic names, `GHIDRA_RS_C_ONLY` triage filter. PE 443 → 465. |
+| V2 | 25c7babd8 | Locked parameters/stack locals isolated from merging (`merge="false"`), switch labels refreshed after `ActionSwitchNorm`. With X2: PE **482/482**. Duplicate `dynamic_name_at` (X2 and V2) resolved to one. |
+
+Round 2 started: E1 (ELF AArch64 O2 / thumb residuals), P4 (PE `RCX`/`XMM0` single-parameter choice;
+its switch-label half was already done by V2).
+
+Remaining PE (21 of 503): 10/16-byte prototype types (`undefined1 (*)[10]`, `unkbyte10`), `RCX`/`XMM0`
+input choice, Windows API program types (`FILE *`, `LPCRITICAL_SECTION`, `IMAGE_SECTION_HEADER`),
+declaration order of same-address registers (`14001a2f0`, `14001a7d0`).
