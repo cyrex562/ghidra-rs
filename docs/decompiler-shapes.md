@@ -4465,3 +4465,61 @@ This port follows the release: on by default, priority `LOW_PRIORITY`.
 * Found while wiring: `PcodeOpBank::iter_opcode` has dedicated lists only for `STORE`, `LOAD`, `RETURN`, `CALLOTHER` (as in C++), so
   the `CALL` ops are found by filtering `ops_alive`; a `CALL`'s input 0 is a `fspec` varnode, and its target is the entry address of
   its `FuncCallSpecs`.
+
+## G4: the stock C goldens of the other ELF builds (`ghidra-ui-model/tests/decompiler_c_output.rs`, `ghidra-rs/tests/fixtures/elf/*.ghidra-c/`)
+
+`scripts/fixtures/gen_decompiler_golden.sh` (run with `TOOLS_DIR` the real path of `tools/`) wrote the decompiler's signature table and the C of
+every function for `funcs-aarch64-O0`, `funcs-aarch64-O2` (11 functions each), `funcs-O0-g` (14, x86-64 with DWARF) and `funcs-thumb-O0` (440).
+Tests: `aarch64_o0_c_...`, `aarch64_o2_c_...`, `elf_o0_g_c_...` (all functions, `compare_fixture`), and
+`thumb_o0_user_functions_c_...` (the seven functions of `funcs.c`: the library functions are not compared, one of them, `sincosl`, ends the
+decompiler with "Cannot create a join without pieces").
+
+### Result (functions that print exactly as stock's)
+| fixture | before | after |
+|---|---|---|
+| `funcs-aarch64-O0` | 5 of 11 | **11 of 11** |
+| `funcs-aarch64-O2` | 7 of 11 | **10 of 11** |
+| `funcs-O0-g` | 6 of 14 | **13 of 14** |
+| `funcs-thumb-O0`, the 7 user functions | not measured | **5 of 7** (floors: `leaf_add`, `fact`, `apply`, `classify`, `triple`) |
+| `funcs-O0` (x86-64) | 13 of 14 | **14 of 14** (`_start` joins; floors 14) |
+| `funcs-O2` (x86-64) | 13 of 14 | **14 of 14** (`_start` joins; floors 14) |
+
+### The buckets, and what fixed each
+1. **Stack parameter of `_start`** (all of `funcs-O0`, `funcs-O2`, `funcs-O0-g`, both AArch64 builds: the difference C1 left open). Cause: the
+   *release* `ActionInputPrototype` is not the one of `orig_src`. It gathers references into the stack region reserved for parameters
+   (`gatherParamSpacebaseRefs`: `PTRSUB`/`PTRADD` off the spacebase whose address is a possible parameter), makes them active parameter trials
+   (`markActiveInputRefs`), gives the leftovers a symbol (`addRefOnlySymbols`), and `updateInputTypes` takes a data-type per trial instead of a
+   varnode (an unreferenced parameter is no longer made an input varnode). It needs `ScopeLocal::openParamRefs`, which is set by the release
+   `MapState`: `adjustOutOfRange` (an open hint outside the locals is a parameter-area hit, is cut to the boundary, or is shifted into the
+   nearest range, as a *backfill* hint when shifted backward), `RangeHint::backfill` / `attemptBackfill` / `backfillOpen`, `RangeHint::merge` on an
+   endpoint, and the new order of tests in `RangeHint::reconcile`. All ported (`core/actions/param_recovery.rs`, `core/database/varmap.rs`,
+   `RangeList::get_nearest_range`, `Funcdata::update_input_type_list`; `attempt_join` takes the hint by `&mut` because the join backfills it).
+2. **The program's stack variables were not sent to the decompiler** (AArch64 O0 `fact`, `classify`, `main`: `iStack_18` for stock's `local_18`; in
+   `funcs-O0-g` the type-locked DWARF locals `n_local`, `x_local`, ... that stock declares). `LocalSymbolMap.grabFromFunction` makes a name-locked
+   symbol per local variable, type-locked unless its type is `undefined`; the decompiler turns the name-locked, not type-locked ones into name
+   recommendations (`collectNameRecs`). `FunctionFacts` now carries the frame's local variables (`LocalFact`) and `install_local_variables` adds them
+   to the function's local scope before the actions run. A type name the decompiler cannot be given (a structure by value, a typedef) leaves the
+   symbol unlocked in type; built-ins and pointers to them are resolved.
+3. **"Unresolved local var" comments** (`__libc_csu_init` of both AArch64 builds: the crt objects carry DWARF). `DWARFFunctionImporter` appended
+   nothing for a local variable with no storage; the release adds a PRE comment `Unresolved local var: <type> <name>@[<location or ???>]` at the
+   function entry (plus the lexical-block offset), which the decompiler prints at the top of the body.
+4. **Unknown calling convention with a locked prototype** (`__libc_csu_fini` of both AArch64 builds: "WARNING: Unknown calling convention -- yet
+   parameter storage is locked"). Java sends `model="unknown"` for a function whose convention was never set and `FuncProto::decode` makes an
+   `UnknownProtoModel` of that name; `apply_facts` used the default model. It now uses the (once created) unknown model when a signature is applied.
+
+### Not fixed, and why (precisely)
+* **Literal-pool / read-only constants folded by us and not by stock** (AArch64 O2 `fact`, and the Thumb `die`, `main` and `_start`). Stock keeps
+  `_DAT_01000440` (the vector constant of the unrolled loop) and `DAT_00027d4c + 0x27d44` (PC-relative literal) as global variables; we read the
+  bytes and fold them, so `fact` gets `param_1 + -1`, `die` prints the string. `ScopeGhidra`/`fillinReadOnly`/`MappedEntry.getMutabilityOfAddress`
+  are ported as in the release, and the program says the same thing in both (a read-only block, only `Read` references); the cause of stock not
+  setting `readonly` on these varnodes was not found. The 16-byte `LOAD` that the unrolled loop splits into two 8-byte global varnodes is the
+  common case (stock also prints "Globals starting with '_' overlap smaller symbols at the same address").
+* **A pointer to a function definition** (`funcs-O0-g` `apply`: stock `_func_int_int *f`, ours `code *f`). The decompiler is given a named
+  `code` type with the definition's prototype (`encodeFunctionDefinition`); the program model keeps signatures by type name only, so
+  `resolve_type` falls back to the unnamed `code` type.
+* **`sincosl` of `funcs-thumb-O0`** ("Cannot create a join without pieces", a `long double` function): not investigated.
+
+### Edits outside `app/decompiler/` (reported)
+`format/dwarf/dwarf_function_importer.rs` (the comment), `decompiler/core/{actions/param_recovery.rs, funcdata/proto_glue.rs, database/varmap.rs,
+database/local_scope.rs, address.rs}` (the release `ActionInputPrototype` / `MapState`). Unit tests: `varmap_tests.rs` (param-area hit, shift into
+range, backfill, `get_nearest_range`) and `decomp_interface.rs` (frame type names).

@@ -12,7 +12,7 @@
 
 use std::collections::HashSet;
 
-use crate::decompiler::core::address::{calc_mask, sign_extend, Address, RangeList};
+use crate::decompiler::core::address::{calc_mask, sign_extend, Address, Range, RangeList};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::ir::{OpView, VarnodeBank, VarnodeId};
 use crate::decompiler::core::space::{AddrSpace, SpaceId};
@@ -29,6 +29,8 @@ pub mod range_hint_flags {
     pub const TYPELOCK: u32 = 1;
     /// Only a constant is `COPY`ed into the range (`copy_constant`).
     pub const COPY_CONSTANT: u32 = 2;
+    /// The reference is at the end of the array, try to backfill (`backfill`).
+    pub const BACKFILL: u32 = 4;
 }
 
 /// The basic categorization of a [`RangeHint`] (`RangeHint::RangeType`). The derived order is the
@@ -110,6 +112,11 @@ impl RangeHint {
         self.flags & range_hint_flags::TYPELOCK != 0
     }
 
+    /// Does this hint want to back fill its data-type (`isBackfill`)?
+    pub fn is_backfill(&self) -> bool {
+        self.flags & range_hint_flags::BACKFILL != 0
+    }
+
     /// Can the other range be absorbed into this one as a constant (`isConstAbsorbable`)? This is
     /// assumed to be open. If this is a primitive integer or float and the other range is just a
     /// constant being copied, even a bigger constant is absorbed.
@@ -150,6 +157,9 @@ impl RangeHint {
         } else {
             (self, b)
         };
+        if b.is_type_lock() {
+            return Ok(false);
+        }
         let a_align = types.get(a.ty).align_size() as i64;
         let mut modv = (b.sstart - a.sstart)
             .checked_rem(a_align)
@@ -185,9 +195,6 @@ impl RangeHint {
         if b.range_type == RangeType::Open && b.is_const_absorbable(a, types) {
             return Ok(true);
         }
-        if b.is_type_lock() {
-            return Ok(false);
-        }
         let ameta = types.get(a.ty).metatype();
         if ameta != Metatype::Struct && ameta != Metatype::Union {
             if ameta != Metatype::Array {
@@ -199,7 +206,17 @@ impl RangeHint {
             }
         }
         // For structures, unions, and arrays, test if b looks like a partial/combined data-type
-        Ok(matches!(types.get(b.ty).metatype(), Metatype::Unknown | Metatype::Int | Metatype::Uint))
+        let bmeta = types.get(b.ty).metatype();
+        if matches!(bmeta, Metatype::Unknown | Metatype::Int | Metatype::Uint) {
+            return Ok(true);
+        }
+        if bmeta == Metatype::Array {
+            let base = types.get(b.ty).as_array().map(|d| d.arrayof);
+            if base.map(|t| types.get(t).metatype()) == Some(Metatype::Unknown) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Does this range or the other contain the other (`contain`)? Assumes this range starts at
@@ -258,7 +275,10 @@ impl RangeHint {
     ///
     /// # Errors
     /// A data-type with zero alignment size.
-    pub fn attempt_join(&mut self, b: &RangeHint, types: &TypeFactory) -> CoreResult<bool> {
+    pub fn attempt_join(&mut self, b: &mut RangeHint, types: &TypeFactory) -> CoreResult<bool> {
+        if b.is_backfill() && self.attempt_backfill(b, types)? {
+            return Ok(true);
+        }
         if self.range_type != RangeType::Open {
             return Ok(false);
         }
@@ -326,6 +346,59 @@ impl RangeHint {
         Ok(true)
     }
 
+    /// Move the start of this hint backward in increments of the data-type's aligned size, as close
+    /// as possible to `point` (`backfillToPoint`).
+    fn backfill_to_point(&mut self, point: i64, types: &TypeFactory) -> CoreResult<()> {
+        let align = types.get(self.ty).align_size() as i64;
+        let diff = self.sstart - point;
+        let num = diff
+            .checked_div(align)
+            .ok_or_else(|| CoreError::low("Data-type with zero alignment size in a range hint"))?;
+        let amount = num * align;
+        self.sstart -= amount;
+        self.start = self.start.wrapping_sub(amount as u64);
+        Ok(())
+    }
+
+    /// Backfill another hint into the space after this one (`attemptBackfill`): `true` if `b` is
+    /// treated as having been absorbed into this hint.
+    fn attempt_backfill(&mut self, b: &mut RangeHint, types: &TypeFactory) -> CoreResult<bool> {
+        let rightedge = self.sstart + self.size as i64;
+        if b.sstart < rightedge {
+            return Ok(true);
+        }
+        if self.range_type != RangeType::Open {
+            b.backfill_to_point(rightedge, types)?; // If not open, backfill all the way to right edge
+            return Ok(false);
+        }
+        if self.is_backfill() {
+            return Ok(true); // Throw out second backfill if there are two in a row
+        }
+        b.backfill_to_point((b.sstart - rightedge) / 2, types)?; // Backfill half way into open space
+        Ok(true)
+    }
+
+    /// Move the start of this hint backward by element sizes, up to `max_elements`, to the start of
+    /// `range`; no change is made if no start lies inside the range (`backfillOpen`).
+    fn backfill_open(&mut self, range: &Range, max_elements: u64, types: &TypeFactory) {
+        if self.start < range.first {
+            return;
+        }
+        let diff = self.start - range.first;
+        let align = types.get(self.ty).align_size() as u64;
+        if align == 0 {
+            return;
+        }
+        let num = (diff / align).min(max_elements);
+        let amount = num * align;
+        let tmp_start = self.start - amount;
+        if !range.contains(&Address::new(range.space, tmp_start)) {
+            return;
+        }
+        self.start = tmp_start;
+        self.sstart -= amount as i64;
+    }
+
     /// Absorb the details of the other range into this one, except the data-type (`absorb`): inherit
     /// an open range type and its indexing information. This range's data-type is assumed to be
     /// compatible with the other's and preferred, and is not changed.
@@ -377,6 +450,9 @@ impl RangeHint {
         let did_reconcile;
         let res_type; // 0=this, 1=b, 2=confuse
 
+        if b.range_type == RangeType::Endpoint {
+            return Err(CoreError::low("RangeHint overlaps endpoint"));
+        }
         if self.contain(b) {
             // Does one range contain the other
             did_reconcile = self.reconcile(b, types)?; // Can the data-type layout be reconciled
@@ -760,6 +836,10 @@ pub struct MapState {
     iter: usize,
     default_type: TypeId,
     checker: AliasChecker,
+    /// The addresses of the stack region reserved for parameters (`paramRange`).
+    param_range: RangeList,
+    /// An open reference into the region reserved for parameters was seen (`paramRangeHit`).
+    param_range_hit: bool,
 }
 
 impl MapState {
@@ -777,7 +857,63 @@ impl MapState {
             iter: 0,
             default_type,
             checker: AliasChecker::new(),
+            param_range: pm.clone(),
+            param_range_hit: false,
         }
+    }
+
+    /// Was an open reference into the region reserved for parameters seen (`hasParamRangeHit`)?
+    pub fn has_param_range_hit(&self) -> bool {
+        self.param_range_hit
+    }
+
+    /// Try to adjust a hint that is out of range (`adjustOutOfRange`): truncate its data-type so it
+    /// fits, or, assuming it is out of bounds because of array slack, shift it into the nearest legal
+    /// range, as a backfill hint if it is shifted backward. `false` if the hint cannot be used.
+    fn adjust_out_of_range(&mut self, types: &TypeFactory, st: &mut u64, ct: &mut TypeId, fl: &mut u32) -> bool {
+        let ct_size = types.get(*ct).size();
+        if self.param_range.in_range(&Address::new(self.spaceid, *st), ct_size) {
+            self.param_range_hit = true;
+            return false;
+        }
+        let default_size = types.get(self.default_type).size();
+        if default_size < ct_size && self.range.in_range(&Address::new(self.spaceid, *st), default_size) {
+            // Range starts valid but crosses over out of bounds
+            *ct = self.default_type; // Convert to unknown array extending to boundary
+            return true;
+        }
+        if *st == 0 {
+            return false; // Let annotateRawStackPtr handle this offset
+        }
+        // Assume this is an array reference with a constant offset folded in
+        // Try to shift the reference into the valid range
+        let Some(near) = self.range.get_nearest_range(self.spaceid, *st) else { return false };
+        let align = types.get(*ct).align_size() as u64;
+        if align == 0 {
+            return false;
+        }
+        let size = ct_size as u64;
+        if near.last < *st {
+            let num = (*st - near.last - 1) / align;
+            *st = st.wrapping_sub(align * (num + 1));
+            if !near.contains(&Address::new(self.spaceid, st.wrapping_add(size).wrapping_sub(1))) {
+                *st = st.wrapping_sub(align);
+            }
+            if !near.contains(&Address::new(self.spaceid, *st)) {
+                return false;
+            }
+            *fl |= range_hint_flags::BACKFILL;
+        } else {
+            let num = (near.first - *st + 1) / align;
+            *st = st.wrapping_add(align * (num + 1));
+            if !near.contains(&Address::new(self.spaceid, *st)) {
+                return false;
+            }
+            if !near.contains(&Address::new(self.spaceid, st.wrapping_add(size).wrapping_sub(1))) {
+                return false;
+            }
+        }
+        true
     }
 
     /// The hints collected so far, in collection order until [`initialize`](Self::initialize) sorts them.
@@ -797,13 +933,21 @@ impl MapState {
         rt: RangeType,
         hi: i32,
     ) {
-        let ct = match ct {
+        let mut st = st;
+        let mut fl = fl;
+        let mut ct = match ct {
             Some(c) if types.get(c).size() != 0 => c, // Must have a real type
             _ => self.default_type,
         };
-        let sz = types.get(ct).size();
+        let mut sz = types.get(ct).size();
         if !self.range.in_range(&Address::new(self.spaceid, st), sz) {
-            return;
+            if rt != RangeType::Open {
+                return;
+            }
+            if !self.adjust_out_of_range(types, &mut st, &mut ct, &mut fl) {
+                return;
+            }
+            sz = types.get(ct).size();
         }
         let spc = spaces.space(self.spaceid);
         let sst = AddrSpace::byte_to_address(st, spc.word_size()) as i64;
@@ -1001,6 +1145,12 @@ impl MapState {
         self.maplist.sort_by(|a, b| a.compare(b).cmp(&0)); // stable, as `stable_sort`
         self.reconcile_datatypes(types);
         self.iter = 0;
+        if self.maplist[0].is_backfill() {
+            // If there is an initial backfill into open space
+            if let Some(sub) = self.range.get_range(self.spaceid, self.maplist[0].start) {
+                self.maplist[0].backfill_open(&sub, 127, types); // go ahead and fill it now
+            }
+        }
         true
     }
 
@@ -1202,6 +1352,11 @@ impl MapState {
     /// The current hint (`next`). Valid after a successful [`initialize`](Self::initialize).
     pub fn next(&self) -> &RangeHint {
         &self.maplist[self.iter]
+    }
+
+    /// The current hint, for the joins that backfill it (`next`).
+    pub fn next_mut(&mut self) -> &mut RangeHint {
+        &mut self.maplist[self.iter]
     }
 
     /// Advance to the next hint; `false` when there is none (`getNext`).

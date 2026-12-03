@@ -142,6 +142,8 @@ pub struct LocalScope {
     stack_grows_negative: bool,
     range_locked: bool,
     overlap_problems: bool,
+    /// A reference into the stack region reserved for parameters was seen (`openParamRefs`).
+    open_param_refs: bool,
     /// The prototype's local range as of the last [`reset_local_window`](Database::reset_local_window)
     /// or [`set_local_range`](Database::set_local_range): what the virtual `buildVariableName` reads
     /// from the function prototype in C++.
@@ -157,6 +159,11 @@ impl LocalScope {
     /// (`hasOverlapProbems`)?
     pub fn has_overlap_problems(&self) -> bool {
         self.overlap_problems
+    }
+    /// Were references into the stack region reserved for parameters seen by the last restructure
+    /// (`hasOpenParamRefs`)?
+    pub fn has_open_param_refs(&self) -> bool {
+        self.open_param_refs
     }
     /// Is the set of addresses mapped to the scope locked?
     pub fn is_range_locked(&self) -> bool {
@@ -213,6 +220,7 @@ impl Scope {
             stack_grows_negative: true,
             range_locked: false,
             overlap_problems: false,
+            open_param_refs: false,
             local_range: RangeList::new(),
         });
         s
@@ -663,16 +671,20 @@ impl Database {
         }
         let mut cur = *state.next();
         while state.get_next() {
-            let next = *state.next();
+            let next = state.next_mut();
             if next.sstart < cur.sstart + cur.size as i64 {
                 // Do the ranges intersect
-                if cur.merge(&next, types)? {
+                if cur.merge(next, types)? {
                     // Union them
                     overlap_problems = true;
                 }
-            } else if !cur.attempt_join(&next, types)? {
+            } else if !cur.attempt_join(next, types)? {
+                let next = *next;
                 if cur.range_type == RangeType::Open {
                     cur.size = (next.sstart - cur.sstart) as i32;
+                    if cur.size < 0 {
+                        cur.size = 0x7fffffff; // Maximum size for a data-type
+                    }
                 }
                 if self.adjust_fit(scope, &mut cur, types)? {
                     self.create_entry(scope, &cur, spaces, types)?;
@@ -911,6 +923,7 @@ impl Database {
             input.store_guards,
         )?;
         state.gather_symbols(self, spaces, types, self.scopes[scope].entry_map(space.index()));
+        self.local_mut(scope)?.open_param_refs = state.has_param_range_hit();
         let overlap = self.restructure(scope, &mut state, spaces, types)?;
         self.local_mut(scope)?.overlap_problems = overlap;
 

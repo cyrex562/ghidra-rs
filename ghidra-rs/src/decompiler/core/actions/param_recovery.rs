@@ -188,32 +188,214 @@ fn input_varnodes(data: &Funcdata) -> Vec<VarnodeId> {
     vb.def_iter(vb.begin_def_class(DefClass::Input), vb.end_def_class(DefClass::Input)).collect()
 }
 
+/// A reference into the stack region reserved for parameters (`ActionInputPrototype::InputRef`): the
+/// address of the region referenced and the data-type associated with it.
+#[derive(Clone, Copy)]
+struct InputRef {
+    addr: Address,
+    data_type: TypeId,
+}
+
+/// Sort by address, then by data-type size (bigger first), then by data-type ordering
+/// (`InputRef::operator<`).
+fn compare_input_refs(a: &InputRef, b: &InputRef, env: &FuncEnvMut<'_, '_>) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    if a.addr != b.addr {
+        return a.addr.cmp(&b.addr);
+    }
+    if a.data_type == b.data_type {
+        return Ordering::Equal;
+    }
+    let (sa, sb) = (env.types.get(a.data_type).size(), env.types.get(b.data_type).size());
+    if sa != sb {
+        return sb.cmp(&sa); // Bigger data-types first
+    }
+    if env.types.type_order(a.data_type, b.data_type) <= 0 {
+        Ordering::Less
+    } else {
+        Ordering::Greater
+    }
+}
+
+/// Gather references into the region of the stack reserved for parameters (`gatherParamSpacebaseRefs`):
+/// look for `PTRSUB`s and `PTRADD`s off of the spacebase pointer of the local scope, calculate the base
+/// address being referenced and, if it is a possible parameter, store the address and the data-type
+/// associated with the reference. The references are sorted and deduplicated.
+fn gather_param_spacebase_refs(data: &Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<Vec<InputRef>> {
+    let mut refs: Vec<InputRef> = Vec::new();
+    let Some(scope) = data.scope_local() else { return Ok(refs) };
+    let Some(spcid) = env.db.local_scope(scope).map(|l| l.space()) else { return Ok(refs) };
+    let Some(spcvn) = data.find_spacebase_input(&env.view(), spcid)? else { return Ok(refs) };
+    let spctype = data.graph.ir.vbank[spcvn].ty();
+    let Some(ptr) = env.types.get(spctype).as_pointer().filter(|_| env.types.get(spctype).metatype() == Metatype::Ptr) else {
+        return Ok(refs);
+    };
+    let sbtype = ptr.ptrto;
+    let Some(sbdata) = env.types.get(sbtype).as_spacebase().filter(|_| env.types.get(sbtype).metatype() == Metatype::Spacebase)
+    else {
+        return Ok(refs);
+    };
+    let (sbspace, localframe) = (sbdata.space, sbdata.localframe);
+    let param_range = match data.func_proto().param_range(&env.view()) {
+        Some(r) => r.clone(),
+        None => return Ok(refs),
+    };
+    let (vbank, obank) = (&data.graph.ir.vbank, &data.graph.ir.obank);
+    for &op in vbank[spcvn].descend() {
+        let opc = obank[op].code();
+        let (off, sz) = if opc == OpCode::CpuiPtrsub {
+            let Some(vn) = obank[op].input(1) else { continue };
+            (vbank[vn].offset(), vbank[vn].size())
+        } else if opc == OpCode::CpuiPtradd {
+            let (Some(vn), Some(mult)) = (obank[op].input(1), obank[op].input(2)) else { continue };
+            if !vbank[vn].is_constant() {
+                continue;
+            }
+            (vbank[vn].offset().wrapping_mul(vbank[mult].offset()), vbank[vn].size())
+        } else {
+            continue;
+        };
+        // `TypeSpacebase::getAddress`: a global spacebase constant is a full pointer encoding
+        let size = if localframe.is_invalid() { -1 } else { sz };
+        let point = obank[op].addr();
+        let addr = env.arch.resolve_constant(sbspace, off, size, &point)?.address;
+        if !param_range.in_range(&addr, 1) {
+            continue;
+        }
+        let Some(out) = obank[op].output() else { continue };
+        let out_ty = vbank[out].ty();
+        let unknown1 = env.types.get_base(1, Metatype::Unknown)?;
+        let mut dt = if env.types.get(out_ty).metatype() == Metatype::Ptr {
+            let pointee = env.types.get(out_ty).as_pointer().map(|p| p.ptrto).unwrap_or(unknown1);
+            if env.types.get(pointee).size() == 0 {
+                unknown1
+            } else {
+                pointee
+            }
+        } else {
+            unknown1
+        };
+        let dt_size = env.types.get(dt).size();
+        if !data.func_proto().possible_input_param(&addr, dt_size, &env.view()) {
+            if let Some(vdata) = data.func_proto().unjustified_input_param(&addr, dt_size, &env.view()) {
+                if Address::new(vdata.space, vdata.offset) == addr && vdata.size as i32 > dt_size {
+                    // If the address range is unjustified but can be justified by just changing the size (big endian case)
+                    // Change the data-type to be the justified size
+                    dt = env.types.get_base(vdata.size as i32, Metatype::Unknown)?;
+                }
+            }
+        }
+        refs.push(InputRef { addr, data_type: dt });
+    }
+    {
+        let env_ref: &FuncEnvMut<'_, '_> = env;
+        refs.sort_by(|a, b| compare_input_refs(a, b, env_ref));
+    }
+    // `InputRef::dedup`: remove the later reference of any pairs that overlap
+    let mut deduped: Vec<InputRef> = Vec::with_capacity(refs.len());
+    let spaces = env.arch.spaces();
+    for r in refs {
+        if let Some(last) = deduped.last() {
+            let size = env.types.get(last.data_type).size();
+            if r.addr.overlap(spaces, 0, &last.addr, size).is_some() {
+                continue;
+            }
+        }
+        deduped.push(r);
+    }
+    Ok(deduped)
+}
+
+/// Add an active parameter trial for any reference that is a possible input and does not intersect an
+/// input varnode (`markActiveInputRefs`).
+fn mark_active_input_refs(
+    active: &mut ParamActive,
+    refs: &[InputRef],
+    type_list: &mut Vec<TypeId>,
+    data: &Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+) {
+    for r in refs {
+        let size = env.types.get(r.data_type).size();
+        if data.has_input_intersection(&env.view(), size, &r.addr) {
+            continue;
+        }
+        if !data.func_proto().possible_input_param(&r.addr, size, &env.view()) {
+            continue;
+        }
+        let slot = active.num_trials();
+        active.register_trial(env.arch.spaces(), r.addr, size);
+        type_list.push(r.data_type);
+        active.trial_mut(slot).mark_active();
+    }
+}
+
+/// Add a symbol for any reference that does not intersect an existing symbol (`addRefOnlySymbols`).
+fn add_ref_only_symbols(refs: &[InputRef], data: &Funcdata, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+    let Some(scope) = data.scope_local() else { return Ok(()) };
+    for r in refs {
+        let size = env.types.get(r.data_type).size();
+        if env.db.find_overlap(scope, &r.addr, size).is_some() {
+            continue;
+        }
+        env.db.add_symbol_at(scope, "", r.data_type, &r.addr, &Address::invalid(), env.arch.spaces(), env.types)?;
+    }
+    Ok(())
+}
+
 /// Derive the input parameters of the function from the input varnodes (`ActionInputPrototype`).
 pub struct ActionInputPrototype;
 
 impl ActionLeaf for ActionInputPrototype {
     fn apply(&mut self, data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> LeafResult {
+        let mut type_list: Vec<TypeId> = Vec::new();
+        let mut active = ParamActive::new(false);
+        let mut input_refs: Vec<InputRef> = Vec::new();
         if let Some(scope) = data.scope_local() {
             env.db.clear_category(scope, crate::decompiler::core::database::category::FAKE_INPUT as i32);
         }
         data.func_proto_mut().clear_unlocked_input(env);
+        let open_refs = data
+            .scope_local()
+            .and_then(|scope| env.db.local_scope(scope))
+            .is_some_and(|l| l.has_open_param_refs());
+        if open_refs {
+            input_refs = gather_param_spacebase_refs(data, env)?;
+        }
         if !data.func_proto().is_input_locked(&env.view()) {
-            let mut triallist: Vec<VarnodeId> = Vec::new();
-            let mut active = ParamActive::new(false);
+            let use_high = data.is_high_on();
             for vn in input_varnodes(data) {
-                let (addr, size, nodescend) = {
+                let (addr, size, nodescend, persist) = {
                     let v = &data.graph.ir.vbank[vn];
-                    (v.addr(), v.size(), v.has_no_descend())
+                    (v.addr(), v.size(), v.has_no_descend(), v.is_persist())
                 };
-                if data.func_proto().possible_input_param(&addr, size, &env.view()) {
-                    let slot = active.num_trials();
-                    active.register_trial(env.arch.spaces(), addr, size);
-                    if !nodescend {
-                        active.trial_mut(slot).mark_active(); // Mark as active if it has descendants
+                if !data.func_proto().possible_input_param(&addr, size, &env.view()) {
+                    continue;
+                }
+                let slot = active.num_trials();
+                let own_type = |data: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>| -> CoreResult<TypeId> {
+                    if use_high {
+                        let h = data.require_high(vn)?;
+                        data.high_type_of(&env.view(), h)
+                    } else {
+                        Ok(data.graph.ir.vbank[vn].ty())
                     }
-                    triallist.push(vn);
+                };
+                if persist {
+                    let (cover, sz) = data.find_disjoint_cover(&env.view(), vn);
+                    let ct = if sz == size { own_type(data, env)? } else { env.types.get_base(sz, Metatype::Unknown)? };
+                    active.register_trial(env.arch.spaces(), cover, sz);
+                    type_list.push(ct);
+                } else {
+                    active.register_trial(env.arch.spaces(), addr, size);
+                    let ct = own_type(data, env)?;
+                    type_list.push(ct);
+                }
+                if !nodescend {
+                    active.trial_mut(slot).mark_active(); // Mark as active if it has descendants
                 }
             }
+            mark_active_input_refs(&mut active, &input_refs, &mut type_list, data, env);
             data.func_proto_mut().resolve_model(&active, env.arch)?;
             data.func_proto().derive_input_map(&mut active, &env.view())?; // Derive the correct prototype from trials
             // Create any unreferenced input varnodes
@@ -229,19 +411,15 @@ impl ActionLeaf for ActionInputPrototype {
                     // There is something in the way of the unreferenced parameter, don't create it
                     active.trial_mut(i).mark_no_use();
                 } else {
-                    let vn = data.new_varnode(env, size, &addr, None)?;
-                    let vn = data.set_input_varnode(env, vn)?;
-                    let slot = triallist.len();
-                    triallist.push(vn);
+                    let slot = type_list.len();
+                    let unknown = env.types.get_base(size, Metatype::Unknown)?;
+                    type_list.push(unknown);
                     active.trial_mut(i).set_slot(slot as i32 + 1);
                 }
             }
-            if data.is_high_on() {
-                data.update_input_types(env, &triallist, &active)?;
-            } else {
-                data.update_input_no_types(env, &triallist, &active)?;
-            }
+            data.update_input_type_list(env, &type_list, &active)?;
         }
+        add_ref_only_symbols(&input_refs, data, env)?;
         data.clear_dead_varnodes()?;
         Ok(0)
     }

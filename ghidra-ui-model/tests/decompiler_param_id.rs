@@ -145,12 +145,12 @@ fn parameter_id_over_elf_funcs_o0_agrees_with_the_stock_decompiler() {
         "ELF funcs-O0, Parameter ID against the stock decompiler's results: {total} functions; parameter count {counts}/{total}, return {rets}/{total}, parameter storage {storages}/{total}"
     );
     assert_eq!(total, gold.len());
-    // the one that differs is `_start`: the core finds two of the three parameters of the
-    // `processEntry` convention (RDX and Stack[0x0]); stock Ghidra also has the one-byte
-    // Stack[0x8]
-    assert_eq!(counts, total - 1, "parameter count agrees on only {counts}/{total}");
+    // `_start` has the three parameters of the `processEntry` convention (RDX, Stack[0x0] and the
+    // one-byte Stack[0x8], which the release `ActionInputPrototype` finds from the reference to it:
+    // "G4" of `docs/decompiler-shapes.md`)
+    assert_eq!(counts, total, "parameter count agrees on only {counts}/{total}");
     assert_eq!(rets, total, "return agrees on only {rets}/{total}");
-    assert_eq!(storages, total - 1, "parameter storage agrees on only {storages}/{total}");
+    assert_eq!(storages, total, "parameter storage agrees on only {storages}/{total}");
     {
         let store = program.get_function_store();
         let functions = store.read().unwrap();

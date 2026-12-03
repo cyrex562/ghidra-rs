@@ -77,6 +77,32 @@ impl Funcdata {
         self.update_input_from_trials(env, triallist, activeinput, true)
     }
 
+    /// Build the input parameters of the prototype from the used trials and a data-type per trial
+    /// (`FuncProto::updateInputTypes(Funcdata &, const vector<Datatype *> &, ParamActive *)`):
+    /// `type_list[slot - 1]` is the data-type of a trial.
+    ///
+    /// # Errors
+    /// A parameter cannot be stored, or a trial's slot is outside the list.
+    pub fn update_input_type_list(
+        &mut self,
+        env: &mut FuncEnvMut<'_, '_>,
+        type_list: &[crate::decompiler::core::types::TypeId],
+        activeinput: &ParamActive,
+    ) -> CoreResult<()> {
+        let mut pieces: Vec<ParameterPieces> = Vec::new();
+        for i in 0..activeinput.num_trials() {
+            let trial = activeinput.trial(i);
+            if !trial.is_used() {
+                continue;
+            }
+            let ty = *type_list
+                .get((trial.slot() - 1) as usize)
+                .ok_or_else(|| CoreError::low("Trial slot is outside the data-type list"))?;
+            pieces.push(ParameterPieces { addr: *trial.address(), ty: Some(ty), flags: 0 });
+        }
+        self.funcp.update_input_from_pieces(&pieces, env)
+    }
+
     /// As [`update_input_types`](Self::update_input_types) but every parameter gets the unknown
     /// data-type of its size (`FuncProto::updateInputNoTypes`).
     ///

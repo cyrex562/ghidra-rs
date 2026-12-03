@@ -338,6 +338,7 @@ impl<'p> DecompInterface<'p> {
         let mut fd = Funcdata::new(FuncId::default(), name, name, glb, addr, symbol, size, &mut env).map_err(low)?;
         if let Some(facts) = facts {
             apply_facts(fd.func_proto_mut(), facts, &mut env, &org).map_err(low)?;
+            install_local_variables(&fd, facts, &mut env, &org).map_err(low)?;
             install_call_overrides(program, wrapper, entry, &mut fd, &mut env, &org).map_err(low)?;
         }
         let report = run_root(&mut adb, &self.style, &mut fd, &mut env).map_err(|e| e.to_string())?;
@@ -418,6 +419,22 @@ pub(crate) struct FunctionFacts {
     pub(crate) signature: Option<StoredSignature>,
     /// The signature's source is not `DEFAULT`: the types are locked.
     pub(crate) signature_set: bool,
+    /// The local variables of the stack frame (`Function.getLocalVariables`).
+    pub(crate) locals: Vec<LocalFact>,
+}
+
+/// A local variable of the function's stack frame as `LocalSymbolMap.grabFromFunction` sends it:
+/// named (name-locked, whatever the name), and type-locked when its data type is not `undefined`.
+#[derive(Clone, Debug)]
+pub(crate) struct LocalFact {
+    /// The variable's name (a default `local_<hex>` name too).
+    pub(crate) name: String,
+    /// The stack offset of the variable.
+    pub(crate) offset: i32,
+    /// The size in bytes.
+    pub(crate) length: i32,
+    /// The data type's name, `None` for `undefined`.
+    pub(crate) data_type: Option<String>,
 }
 
 /// The function that starts at `entry` in the program's function manager.
@@ -426,13 +443,31 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
     let store = store.read().unwrap_or_else(|p| p.into_inner());
     let rec = store.function_at(entry)?;
     let id = rec.id();
+    let convention = store.calling_convention_of(id).map(str::to_string);
+    let frame = rec.frame();
+    let geometry = program.frame_geometry(convention.as_deref());
+    let locals = frame
+        .variables()
+        .iter()
+        .filter(|v| !v.is_parameter())
+        .map(|v| LocalFact {
+            name: frame.variable_name(v, &geometry),
+            offset: v.offset(),
+            length: v.length(),
+            data_type: match v.data_type() {
+                crate::program::database::function::FrameDataType::Undefined => None,
+                crate::program::database::function::FrameDataType::Defined(name) => Some(name.clone()),
+            },
+        })
+        .collect();
     Some(FunctionFacts {
         name: program.function_name_at(entry).unwrap_or_default(),
         no_return: store.has_no_return(id),
         inline: rec.is_inline(),
-        convention: store.calling_convention_of(id).map(str::to_string),
+        convention,
         signature: store.signature(id).cloned(),
         signature_set: store.signature_source(id) != SourceType::Default,
+        locals,
     })
 }
 
@@ -462,9 +497,19 @@ pub(crate) fn apply_facts(
     if named.is_none() && signature.is_none() {
         return Ok(());
     }
-    let model = named
-        .or_else(|| env.arch.default_model())
-        .ok_or_else(|| CoreError::low("Architecture has no default prototype"))?;
+    // `FuncProto::decode` of `model="unknown"` (the name `getCallingConventionName` gives a function
+    // whose convention was never set) makes an `UnknownProtoModel`: it behaves as the default model
+    // but `isModelUnknown`, which `ActionPrototypeWarnings` reports for a locked prototype
+    let model = match named {
+        Some(model) => model,
+        None if facts.convention.as_deref().map_or(true, |n| n == UNKNOWN_CALLING_CONVENTION) => {
+            match env.arch.model_by_name(UNKNOWN_CALLING_CONVENTION) {
+                Some(model) => model,
+                None => env.arch.create_unknown_model(UNKNOWN_CALLING_CONVENTION)?,
+            }
+        }
+        None => env.arch.default_model().ok_or_else(|| CoreError::low("Architecture has no default prototype"))?,
+    };
     if proto.store().is_none() {
         let void = env.types.get_type_void()?;
         proto.set_internal(model, void, env.arch);
@@ -501,6 +546,60 @@ pub(crate) fn apply_facts(
         proto.set_output_lock(true, env);
     }
     Ok(())
+}
+
+/// The function's stack-frame variables as the local scope has them after `HighFunction.encode`
+/// (`LocalSymbolMap.grabFromFunction` and `ScopeLocal::decode`): each is a name-locked symbol at its
+/// stack storage, type-locked when its data type is not `undefined`; the name-locked ones whose
+/// type is not locked turn into name recommendations (`collectNameRecs`), which name a variable the
+/// decompiler creates at that storage. A data type the decompiler cannot be given by name leaves
+/// the symbol unlocked in type.
+fn install_local_variables(
+    fd: &Funcdata,
+    facts: &FunctionFacts,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramDataOrganization,
+) -> CoreResult<()> {
+    let (Some(scope), Some(stack)) = (fd.scope_local(), env.arch.stack_space()) else { return Ok(()) };
+    if facts.locals.is_empty() {
+        return Ok(());
+    }
+    let mask = env.arch.spaces().space(stack).wrap_offset(u64::MAX);
+    for local in &facts.locals {
+        let defined = match &local.data_type {
+            Some(name) => resolve_type(&frame_signature_type(name), env, org)?,
+            None => None,
+        };
+        let ct = match defined {
+            Some(t) if env.types.get(t).size() == local.length => t,
+            _ => {
+                if local.length > 8 {
+                    let byte = env.types.get_base(1, Metatype::Unknown)?;
+                    env.types.get_type_array(local.length, byte)?
+                } else {
+                    env.types.get_base(local.length, Metatype::Unknown)?
+                }
+            }
+        };
+        let type_locked = defined.is_some_and(|t| t == ct);
+        let addr = CoreAddress::new(stack, (local.offset as i64 as u64) & mask);
+        let entry = env.db.add_symbol_at(scope, &local.name, ct, &addr, &CoreAddress::invalid(), env.arch.spaces(), env.types)?;
+        let sym = env.db.entry(entry).symbol();
+        let lock = crate::decompiler::core::ir::varnode_flags::NAMELOCK
+            | if type_locked { crate::decompiler::core::ir::varnode_flags::TYPELOCK } else { 0 };
+        env.db.set_attribute(sym, lock, env.types);
+    }
+    env.db.collect_name_recs(scope, env.types)?;
+    Ok(())
+}
+
+/// The signature value of a stack variable's data-type name: a built-in, or a pointer to one
+/// (`char *`, `char * *`); anything else is a named type the decompiler cannot be given.
+fn frame_signature_type(name: &str) -> SignatureDataType {
+    match name.strip_suffix(" *") {
+        Some(target) => SignatureDataType::Pointer { target: Some(Box::new(frame_signature_type(target))), length: 0 },
+        None => SignatureDataType::BuiltIn(name.to_string()),
+    }
 }
 
 /// The decompiler's data-type for a type of a signature, as `PcodeDataTypeManager.encodeType` has
@@ -990,5 +1089,19 @@ mod tests {
         assert!(!r.decompile_completed());
         assert!(r.get_error_message().unwrap().contains("No program"));
         assert!(r.high_function().is_none());
+    }
+
+    #[test]
+    fn a_frame_variable_type_name_is_a_built_in_or_a_pointer_to_one() {
+        assert!(matches!(frame_signature_type("int"), SignatureDataType::BuiltIn(n) if n == "int"));
+        match frame_signature_type("char * *") {
+            SignatureDataType::Pointer { target: Some(inner), .. } => match *inner {
+                SignatureDataType::Pointer { target: Some(base), .. } => {
+                    assert!(matches!(*base, SignatureDataType::BuiltIn(n) if n == "char"));
+                }
+                other => panic!("not a pointer: {other:?}"),
+            },
+            other => panic!("not a pointer: {other:?}"),
+        }
     }
 }

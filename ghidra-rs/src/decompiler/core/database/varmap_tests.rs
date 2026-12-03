@@ -227,38 +227,38 @@ fn attempt_join_extends_arrays_in_step() {
     let types = &f.types;
     let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, 3);
     // the element at index 2 is within the known bound: absorbed
-    assert!(arr.attempt_join(&hint(8, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(arr.attempt_join(&mut hint(8, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     assert_eq!(arr.range_type, RangeType::Open);
     // index 5 is beyond highind 3
     let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, 3);
-    assert!(!arr.attempt_join(&hint(20, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(20, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     // not on the element step
-    assert!(!arr.attempt_join(&hint(6, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(6, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     // a different element size
-    assert!(!arr.attempt_join(&hint(8, 8, f.int8, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(8, 8, f.int8, 0, RangeType::Fixed, -1), types).unwrap());
     // a locked data-type is not absorbed, and neither is an endpoint
-    assert!(!arr.attempt_join(&hint(8, 4, f.int4, rf::TYPELOCK, RangeType::Fixed, -1), types).unwrap());
-    assert!(!arr.attempt_join(&hint(8, 4, f.int4, 0, RangeType::Endpoint, -2), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(8, 4, f.int4, rf::TYPELOCK, RangeType::Fixed, -1), types).unwrap());
+    assert!(!arr.attempt_join(&mut hint(8, 4, f.int4, 0, RangeType::Endpoint, -2), types).unwrap());
     // a fixed hint cannot absorb
     let mut fixed = hint(0, 4, f.int4, 0, RangeType::Fixed, -1);
-    assert!(!fixed.attempt_join(&hint(4, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(!fixed.attempt_join(&mut hint(4, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     // an unknown element type takes the type of the one joined
     let mut arr = hint(0, 4, f.unk4, 0, RangeType::Open, 3);
-    assert!(arr.attempt_join(&hint(4, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
+    assert!(arr.attempt_join(&mut hint(4, 4, f.int4, 0, RangeType::Fixed, -1), types).unwrap());
     assert_eq!(arr.ty, f.int4);
     // but two different known types are not joined
     let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, 3);
-    let float4 = hint(4, 4, f.float4, 0, RangeType::Fixed, -1);
-    assert!(!arr.attempt_join(&float4, types).unwrap());
+    let mut float4 = hint(4, 4, f.float4, 0, RangeType::Fixed, -1);
+    assert!(!arr.attempt_join(&mut float4, types).unwrap());
 }
 
 #[test]
 fn a_constant_copy_is_absorbed_into_a_primitive_array() {
     let f = fx();
     let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, -1);
-    let konst = hint(0, 8, f.unk4, rf::COPY_CONSTANT, RangeType::Fixed, -1);
+    let mut konst = hint(0, 8, f.unk4, rf::COPY_CONSTANT, RangeType::Fixed, -1);
     assert!(arr.is_const_absorbable(&konst, &f.types));
-    assert!(arr.attempt_join(&konst, &f.types).unwrap());
+    assert!(arr.attempt_join(&mut konst, &f.types).unwrap());
     // the constant is wider than one element: the index bound grows to cover it
     assert_eq!(arr.highind, 2);
     // a locked constant, a smaller one, or one that starts past the end is not absorbed
@@ -1192,4 +1192,61 @@ fn override_decode_rejects_bad_elements() {
         e.close_element(ELEM_OVERRIDE).unwrap();
     });
     assert!(decode_manual(&mut f, bytes).unwrap_err().to_string().contains("prototype environment"));
+}
+
+#[test]
+fn an_open_reference_into_the_parameter_area_is_noted_and_not_mapped() {
+    // `MapState::adjustOutOfRange`: the hint is in the region reserved for parameters
+    let f = fx();
+    let mut st = local_state(&f);
+    st.add_range(&f.spaces, &f.types, 0x10, Some(f.int4), 0, RangeType::Open, -1);
+    assert!(st.has_param_range_hit());
+    assert!(st.hints().is_empty());
+    // a fixed hint out of range is simply dropped and is not a parameter reference
+    let mut st = local_state(&f);
+    st.add_range(&f.spaces, &f.types, 0x10, Some(f.int4), 0, RangeType::Fixed, -1);
+    assert!(!st.has_param_range_hit());
+}
+
+#[test]
+fn an_open_reference_past_the_edge_of_the_locals_is_shifted_into_range() {
+    // array slack: the reference starts below the locals, a multiple of the element size shifts it in
+    let f = fx();
+    let mut st = local_state(&f);
+    st.add_range(&f.spaces, &f.types, (-0x108i64) as u64, Some(f.int4), 0, RangeType::Open, -1);
+    assert_eq!(st.hints().len(), 1);
+    assert_eq!(st.hints()[0].sstart, -0xfc);
+    assert!(!st.hints()[0].is_backfill());
+}
+
+#[test]
+fn a_backfill_hint_is_moved_back_into_the_space_after_an_array() {
+    let f = fx();
+    let types = &f.types;
+    // after an open array, the backfill goes half way into the open space and the join succeeds
+    let mut arr = hint(0, 4, f.int4, 0, RangeType::Open, -1);
+    let mut b = hint(40, 4, f.int4, rf::BACKFILL, RangeType::Open, -1);
+    assert!(arr.attempt_join(&mut b, types).unwrap());
+    assert_eq!(b.sstart, 20);
+    // after a fixed range it goes all the way to the right edge, and is not joined
+    let mut fixed = hint(0, 4, f.int4, 0, RangeType::Fixed, -1);
+    let mut b = hint(40, 4, f.int4, rf::BACKFILL, RangeType::Open, -1);
+    assert!(!fixed.attempt_join(&mut b, types).unwrap());
+    assert_eq!(b.sstart, 4);
+}
+
+#[test]
+fn the_nearest_range_is_the_one_holding_the_offset_else_the_closer_boundary() {
+    let mut list = RangeList::new();
+    list.insert_range(STACK, 0x10, 0x1f);
+    list.insert_range(STACK, 0x40, 0x4f);
+    let near = |off: u64| list.get_nearest_range(STACK, off).map(|r| (r.first, r.last));
+    assert_eq!(near(0x18), Some((0x10, 0x1f))); // contained
+    assert_eq!(near(0x05), Some((0x10, 0x1f))); // before everything
+    assert_eq!(near(0x60), Some((0x40, 0x4f))); // after everything
+    assert_eq!(near(0x22), Some((0x10, 0x1f))); // closer to the end of the first
+    assert_eq!(near(0x3e), Some((0x40, 0x4f))); // closer to the start of the second
+    assert_eq!(near(0x2f), Some((0x10, 0x1f))); // 0x10 from the first, 0x11 from the second
+    assert_eq!(RangeList::new().get_nearest_range(STACK, 0), None);
+    assert_eq!(list.get_nearest_range(RAM, 0x18), None); // another space has none
 }
