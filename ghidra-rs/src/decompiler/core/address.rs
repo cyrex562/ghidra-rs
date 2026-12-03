@@ -1191,6 +1191,30 @@ impl RangeList {
         }
     }
 
+    /// The range of `spaceid` nearest to `offset`: the one containing it, else the closer of its
+    /// neighbours (`getNearestRange`).
+    pub fn get_nearest_range(&self, spaceid: SpaceId, offset: u64) -> Option<Range> {
+        if self.tree.is_empty() {
+            return None;
+        }
+        let after = self
+            .upper_bound((spaceid, offset))
+            .filter(|k| k.0 == spaceid)
+            .map(|k| Range::new(k.0, k.1, self.tree[&k]));
+        let Some((bk, blast)) = self.floor_entry((spaceid, offset)) else { return after };
+        if bk.0 != spaceid {
+            return after;
+        }
+        let before = Range::new(bk.0, bk.1, blast);
+        let Some(after) = after else { return Some(before) };
+        if before.last >= offset {
+            return Some(before); // Range contains offset, it is closest
+        }
+        let distafter = after.first.wrapping_sub(offset);
+        let distbefore = offset.wrapping_sub(before.last);
+        Some(if distafter < distbefore { after } else { before })
+    }
+
     /// Size of the longest run of consecutive ranges containing `addr`, counted from `addr`, up
     /// to roughly `maxsize` (`longestFit`).
     pub fn longest_fit(&self, addr: &Address, maxsize: u64) -> u64 {

@@ -1106,8 +1106,10 @@ fn the_input_trial_loop_builds_the_parameters() {
     active.register_trial(f.w.arch.spaces(), r11, 4);
     active.trial_mut(0).mark_used();
     active.trial_mut(1).mark_used();
-    let triallist = [v12, v11];
-    f.fd.update_input_types(&mut f.w.env(), &triallist, &active).unwrap();
+    let _ = (v12, v11);
+    let unk4 = f.w.types.get_base(4, Metatype::Unknown).unwrap();
+    let typelist = [int4, unk4];
+    f.fd.update_input_types(&mut f.w.env(), &typelist, &active).unwrap();
     let view = f.w.view();
     assert_eq!(f.fd.func_proto().num_params(&f.w.db), 2);
     let p0 = f.fd.func_proto().param(0, &view).unwrap();
@@ -1116,15 +1118,14 @@ fn the_input_trial_loop_builds_the_parameters() {
     assert_eq!(p1.address(view.params()), r11);
     let scope = f.fd.scope_local().unwrap();
     assert_eq!(f.w.db.scope(scope).category_size(category::FUNCTION_PARAMETER as i32), 2);
-    // with no types the parameters are the unknown types of their sizes
-    f.fd.update_input_no_types(&mut f.w.env(), &triallist, &active).unwrap();
+    // the second parameter takes the data-type of its list entry
     let view = f.w.view();
-    let p0 = f.fd.func_proto().param(0, &view).unwrap();
-    assert_eq!(f.w.types.get(p0.ty(view.params())).metatype(), Metatype::Unknown);
+    let p1 = f.fd.func_proto().param(1, &view).unwrap();
+    assert_eq!(f.w.types.get(p1.ty(view.params())).metatype(), Metatype::Unknown);
     // a locked input is left alone
     f.fd.func_proto_mut().set_input_lock(true, &mut f.w.env());
     active.trial_mut(1).mark_no_use();
-    f.fd.update_input_types(&mut f.w.env(), &triallist, &active).unwrap();
+    f.fd.update_input_types(&mut f.w.env(), &typelist, &active).unwrap();
     assert_eq!(f.fd.func_proto().num_params(&f.w.db), 2);
 }
 

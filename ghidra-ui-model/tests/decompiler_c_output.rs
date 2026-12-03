@@ -70,12 +70,13 @@ fn diff(ours: &str, gold: &str) -> String {
 
 /// Functions whose C is exactly stock's (a floor; raise it as the printer improves). Before the
 /// program's core type names, the warning comments and the name cleaning it was 2 of 14.
-const EXACT_FLOOR: usize = 11;
+const EXACT_FLOOR: usize = 12;
 /// Functions whose C is stock's up to whitespace.
-const NORMALISED_FLOOR: usize = 11;
+const NORMALISED_FLOOR: usize = 12;
 /// Functions that must print exactly as stock's: no recovered-parameter or call-site signature
 /// override difference is involved in them.
-const MUST_MATCH: [&str; 11] = [
+const MUST_MATCH: [&str; 12] = [
+    "_start",
     "_dl_relocate_static_pie",
     "deregister_tm_clones",
     "register_tm_clones",
@@ -161,14 +162,15 @@ fn compare_fixture(fixture: &str, dist: &Path) -> (usize, Vec<String>, usize) {
 }
 
 /// Functions of `funcs-O2` whose C is exactly stock's (a floor; raise it as the printer improves).
-const O2_EXACT_FLOOR: usize = 10;
+const O2_EXACT_FLOOR: usize = 12;
 /// Functions of `funcs-O2` whose C is stock's up to whitespace.
-const O2_NORMALISED_FLOOR: usize = 10;
-/// Functions of `funcs-O2` that must print exactly as stock's. The other four differ: `_init` and `_start` in the
-/// import-layer names of the GOT pointers (and `_start` in a recovered stack parameter), and `main` and `fact` in
+const O2_NORMALISED_FLOOR: usize = 12;
+/// Functions of `funcs-O2` that must print exactly as stock's. The other two, `main` and `fact`, differ in
 /// which branch of a conditional whose arms both leave the function is printed as the `if` body (see
 /// `docs/decompiler-shapes.md`, "G2").
-const O2_MUST_MATCH: [&str; 10] = [
+const O2_MUST_MATCH: [&str; 12] = [
+    "_start",
+    "_init",
     "_dl_relocate_static_pie",
     "deregister_tm_clones",
     "register_tm_clones",
