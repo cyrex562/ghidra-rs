@@ -5021,7 +5021,7 @@ signature rows above: `float10`/`undefined1[10]` pointer types the core infers d
 ### Left out
 * A joined storage (`RDX:RAX` returns, `XMM0:XMM1` pairs) is not stored; a Parameter ID commit of such a function keeps the model's storage.
 
-## E1: ELF residuals (`scripts/fixtures/gen_decompiler_golden.sh`, `app/util/opinion/elf_program_builder.rs`, `app/decompiler/decomp_interface.rs`)
+## S7-E1: ELF AArch64/thumb residuals (`scripts/fixtures/gen_decompiler_golden.sh`, `app/util/opinion/elf_program_builder.rs`, `app/decompiler/decomp_interface.rs`)
 
 Shape decisions: `NamedTypeDefinition` (a `Typedef { target, length }` or a `FunctionDefinition(FunctionDefinitionValue)`) is the body of a named
 type that a `SignatureDataType::Named` only names; it is a plain enum (Java `DataType` of the data type manager, closed by what a signature can
@@ -5056,7 +5056,8 @@ the data organization in `ProgramTypes` (a `Deref` to `ProgramDataOrganization`)
    `ActionDeindirect` does not apply it to the call; no fixture is affected.
 
 ### Not fixed
-* **`sincosl` of `funcs-thumb-O0`** still fails with "Cannot create a join without pieces": `MultiSlotAssign::assignAddress` is given a parameter
-  whose data type has size 0 (`BuiltIn("void")` x 3, the signature applied to `sincosl`), so no piece is made, and C++ throws the same
-  `LowlevelError`. The three parameters are not from the DWARF importer (it sees no `c_longdouble` base type); stock names them `c_longdouble`
-  (a 64-bit float). Where the signature comes from, and why its `long double` reads as `void`, was not found.
+* **`sincosl` of `funcs-thumb-O0`** decompiles since the DWARF reader sizes a `DW_FORM_sdata`/`udata`/... attribute as `LEB128.getLength` does
+  (release `DWARFForm.getSize`: the number of bytes, not an unsigned 64-bit read of them). A signed `i64::MIN` constant (ten bytes) made the old
+  read fail, which ended the compilation unit's DIEs at that point, so the types after it (`c_longdouble`) were missing and the parameters were
+  `void` (a size-0 piece: "Cannot create a join without pieces"). It prints as stock's but for one cast (`sincos_f64((f64)x)`, we print
+  `sincos_f64(x)`); not investigated further (`thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast`).

@@ -413,7 +413,22 @@ impl DWARFForm {
 
             _ => match self.raw_size() {
                 DWARF_INTSIZE => Ok(context.dwarf_int_size as i64),
-                LEB128_SIZE => Ok(LEB128Info::unsigned(&mut *context.reader)?.get_length() as i64),
+                LEB128_SIZE => {
+                    // `LEB128.getLength`: the number of bytes of the encoding, whatever the value it
+                    // encodes (a signed 64-bit minimum is ten bytes that do not fit an unsigned
+                    // read), or -1 when no end is found within the supported length
+                    let mut length = 0i64;
+                    loop {
+                        if length >= crate::program::model::data::leb128::Leb128::MAX_SUPPORTED_LENGTH as i64 {
+                            break Ok(-1);
+                        }
+                        let byte = context.reader.read_next_unsigned_byte()?;
+                        length += 1;
+                        if byte & 0x80 == 0 {
+                            break Ok(length);
+                        }
+                    }
+                }
                 DYNAMIC_SIZE => Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     format!("Unimplemented size for {self}"),
@@ -808,6 +823,25 @@ mod tests {
         let mut reader = BinaryReader::from_bytes(vec![], true);
         let mut ctx = DWARFFormContext::new(&mut reader, &cu, &def, 4);
         assert_eq!(DWARFForm::DwFormAddr.get_size(&mut ctx).unwrap(), 4);
+    }
+
+    #[test]
+    fn the_size_of_a_leb128_form_is_its_encoded_length_for_any_value() {
+        let cu = MockCompUnit::new();
+        let def = MockAttrDef::new(DWARFForm::DwFormSdata);
+        // `i64::MIN` as an SLEB128: nine continuation bytes and 0x7f, which does not fit an unsigned
+        // 64-bit read but is ten bytes (`LEB128.getLength`)
+        let mut bytes = vec![0x80u8; 9];
+        bytes.push(0x7f);
+        bytes.push(0xaa); // the next value in the stream
+        let mut reader = BinaryReader::from_bytes(bytes, true);
+        let mut ctx = DWARFFormContext::new(&mut reader, &cu, &def, 4);
+        assert_eq!(DWARFForm::DwFormSdata.get_size(&mut ctx).unwrap(), 10);
+        assert_eq!(reader.get_pointer_index(), 10);
+        // an encoding that has no end within the supported length has no size
+        let mut reader = BinaryReader::from_bytes(vec![0x80u8; 11], true);
+        let mut ctx = DWARFFormContext::new(&mut reader, &cu, &def, 4);
+        assert_eq!(DWARFForm::DwFormUdata.get_size(&mut ctx).unwrap(), -1);
     }
 
     #[test]

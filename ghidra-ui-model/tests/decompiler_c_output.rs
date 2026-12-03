@@ -331,7 +331,7 @@ fn aarch64_o2_c_against_the_stock_decompiler_window() {
 }
 
 /// Functions of `funcs-O0-g` (x86-64 with DWARF) whose C is exactly stock's: all 14. `apply` joined since the
-/// program's data type store keeps the function definition behind `_func_int_int *` (E1).
+/// program's data type store keeps the function definition behind `_func_int_int *` (S7-E1).
 const O0_G_EXACT_FLOOR: usize = 14;
 
 #[test]
@@ -347,10 +347,11 @@ fn elf_o0_g_c_against_the_stock_decompiler_window() {
 }
 
 /// The functions of `funcs-thumb-O0` (440, most of them the statically linked C library) that the source file
-/// defines, and the ones of them that print exactly as stock's: all seven (see "E1": the goldens had been made by
+/// defines, and the ones of them that print exactly as stock's: all seven (see "S7-E1": the goldens had been made by
 /// a bare `DecompInterface`, which does not propagate read-only memory, so `die` and `main` seemed to differ).
-/// The library functions are not compared: one of them (`sincosl`) does not decompile ("Cannot create a join
-/// without pieces"; see "E1").
+/// The library functions are not compared, but `sincosl`, which once did not decompile ("Cannot create a join
+/// without pieces": the DWARF reader lost the types of the compilation unit past a signed `i64::MIN` constant),
+/// is below.
 const THUMB_USER_FUNCTIONS: [&str; 7] = ["leaf_add", "fact", "apply", "classify", "die", "main", "triple"];
 const THUMB_MUST_MATCH: [&str; 7] = ["leaf_add", "fact", "apply", "classify", "die", "main", "triple"];
 
@@ -382,6 +383,28 @@ fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {
     for name in THUMB_MUST_MATCH {
         assert!(exact_names.iter().any(|n| n == name), "{name} no longer prints exactly as stock Ghidra's");
     }
+}
+
+/// `sincosl` of `funcs-thumb-O0` (a library function over `long double`, a 64-bit float here) decompiles and
+/// prints as stock's but for one cast: stock calls `sincos_f64((f64)x)` (the callee's parameter is the typedef `f64`,
+/// the argument a `c_longdouble`) where we print `sincos_f64(x)`; the cause was not found ("S7-E1").
+#[test]
+fn thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast() {
+    let Some(dist) = require_ghidra_distribution("thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast") else {
+        return;
+    };
+    let imported = import_elf(&fixtures().join("elf/funcs-thumb-O0"), &dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let gold = golden_c(&fixtures().join("elf/funcs-thumb-O0.ghidra-c"));
+    let mut iface = DecompInterface::new();
+    assert!(iface.open_program(program));
+    assert!(iface.toggle_c_code(true));
+    let (entry, _, stock) = gold.iter().find(|(_, n, _)| n == "sincosl").expect("the golden has sincosl");
+    let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
+    assert!(res.decompile_completed(), "sincosl failed: {:?}", res.get_error_message());
+    let ours = trimmed(res.get_c_code().unwrap_or_default()).replace("sincos_f64(x);", "sincos_f64((f64)x);");
+    let stock = trimmed(stock);
+    assert_eq!(ours, stock, "{}", diff(&ours, &stock));
 }
 
 /// Functions of `pe/funcs-O0.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
