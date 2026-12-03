@@ -118,7 +118,13 @@ impl DWARFRangeListHeader {
     ///
     /// # Errors
     /// An error for an index outside the table.
-    pub fn get_offset(&self, index: i32, reader: &BinaryReader) -> io::Result<i64> {
+    pub fn get_offset(&self, index: i32, base_offset: u64, reader: &BinaryReader) -> io::Result<i64> {
+        if base_offset != self.first_element_offset {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Unexpected baseOffset [0x{base_offset:x}] for rnglist index: {index} [0x{index:x}]"),
+            ));
+        }
         if index < 0 || self.offset_entry_count <= index {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -163,10 +169,10 @@ mod tests {
         assert_eq!(header.get_first_element_offset(), 12);
         assert_eq!(header.get_address_size(), 8);
         assert_eq!(reader.get_pointer_index(), end);
-        assert_eq!(header.get_offset(0, &reader).unwrap(), 12 + 8);
-        assert_eq!(header.get_offset(1, &reader).unwrap(), 12 + 0xc);
-        assert!(header.get_offset(2, &reader).is_err());
-        assert!(header.get_offset(-1, &reader).is_err());
+        assert_eq!(header.get_offset(0, header.get_first_element_offset(), &reader).unwrap(), 12 + 8);
+        assert_eq!(header.get_offset(1, header.get_first_element_offset(), &reader).unwrap(), 12 + 0xc);
+        assert!(header.get_offset(2, header.get_first_element_offset(), &reader).is_err());
+        assert!(header.get_offset(-1, header.get_first_element_offset(), &reader).is_err());
     }
 
     #[test]
