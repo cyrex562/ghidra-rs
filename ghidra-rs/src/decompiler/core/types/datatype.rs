@@ -159,6 +159,17 @@ pub struct CodeData {
     pub proto: Option<ProtoRef>,
 }
 
+/// The answer to a sub-component query (`Datatype::Nearest`): the array component found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Nearest {
+    /// Distance in bytes of the sub-component to the query point.
+    pub distance: i64,
+    /// Offset from the query point to the start of the sub-component.
+    pub offset: i64,
+    /// Element size responsive to the query.
+    pub el_size: i32,
+}
+
 /// Fields of `TypeSpacebase`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpacebaseData {
@@ -1268,9 +1279,8 @@ pub fn compare_dependency(a: &Datatype, b: &Datatype) -> i32 {
             if x.space != y.space {
                 return cmp3(x.space, y.space);
             }
-            if x.localframe.is_invalid() {
-                return 0; // Global space base
-            }
+            // 12.2 orders by the id of the scope, the global scope first; here the frame of the
+            // function stands for it (the invalid address, which sorts first, for the global scope)
             if x.localframe != y.localframe {
                 return cmp3(x.localframe, y.localframe);
             }

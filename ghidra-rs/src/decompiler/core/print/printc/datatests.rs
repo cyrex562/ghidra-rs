@@ -205,5 +205,5 @@ fn the_printed_data_test_functions_meet_the_string_matches() {
     let broken: Vec<_> = by_file.iter().filter(|(_, (total, ok))| ok != total).collect();
     assert!(broken.is_empty(), "files that held in full no longer do: {broken:?}");
     // the floor: what holds today; the classification of the rest is in docs/decompiler-shapes.md
-    assert!(passed >= 571, "only {passed} of {checked} string matches hold");
+    assert!(passed >= 575, "only {passed} of {checked} string matches hold");
 }

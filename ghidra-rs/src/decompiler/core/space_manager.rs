@@ -27,7 +27,7 @@ use crate::program::model::pcode::ids::{
     ATTRIB_SIZE, ATTRIB_SPACE, ELEM_SPACES, ELEM_TRUNCATE_SPACE,
 };
 
-use super::address::{Address, Range, VarnodeData};
+use super::address::{Address, Range, RangeList, VarnodeData};
 use super::error::{CoreError, CoreResult};
 use super::space::{
     space_flags, AddrSpace, SpaceId, SpaceKind, SpaceType, CONSTANT_SPACE_INDEX,
@@ -294,6 +294,8 @@ pub struct AddrSpaceManager {
     join_index: BTreeMap<JoinKey, usize>,
     /// Join records indexed by allocation order, which is also ascending join offset.
     join_records: Vec<JoinRecord>,
+    /// Ranges for which high-level pointers are not possible (`nohighptr`).
+    no_high_ptr: RangeList,
 }
 
 impl fmt::Debug for AddrSpaceManager {
@@ -841,6 +843,15 @@ impl AddrSpaceManager {
         None
     }
 
+    /// The join record at `offset` if `space` is the join space, or `None` for any other space
+    /// (`AddrSpace::findJoin`).
+    pub fn find_join_in(&self, space: SpaceId, offset: u64) -> Option<&JoinRecord> {
+        if self.get_space(space)?.space_type() != SpaceType::Join {
+            return None;
+        }
+        self.find_join(offset).ok()
+    }
+
     /// The record that *starts* at join offset `offset` (`findJoin`). The offset must have come
     /// from a record returned by [`AddrSpaceManager::find_add_join`].
     ///
@@ -863,6 +874,40 @@ impl AddrSpaceManager {
             }
         }
         Err(CoreError::low("Unlinked join address"))
+    }
+
+    /// The ranges no pointer into which is possible (`nohighptr`).
+    pub fn no_high_ptr(&self) -> &RangeList {
+        &self.no_high_ptr
+    }
+
+    /// Add a region where pointers do not exist (`addNoHighPtr`). Meant for initialization: when the
+    /// whole of the space ends up covered, the space itself is flagged as having no pointers into it.
+    pub fn add_no_high_ptr(&mut self, rng: &Range) {
+        let Some(spc) = self.spaces.get_mut(rng.space.index()).and_then(Option::as_mut) else { return };
+        if spc.no_high_ptr_possible() {
+            return; // Whole space already unaddressable
+        }
+        spc.clear_flags(space_flags::ADDRESSABLE_ALL);
+        let whole = Range::new(rng.space, 0, spc.highest());
+        self.no_high_ptr.insert_range_of(rng);
+        if self.no_high_ptr.in_range_of(&whole) {
+            if let Some(spc) = self.spaces.get_mut(rng.space.index()).and_then(Option::as_mut) {
+                spc.set_flags(space_flags::ADDRESSABLE_NONE);
+            }
+        }
+    }
+
+    /// Are pointers possible to the `size` bytes at `loc` (`highPtrPossible`)? A space flagged as
+    /// fully addressable says yes and one flagged as unaddressable says no; any other space is
+    /// asked of the `<nohighptr>` ranges.
+    pub fn high_ptr_possible(&self, loc: &Address, size: i32) -> bool {
+        let fl = self.get_space(loc.space).map_or(0, AddrSpace::flags)
+            & (space_flags::ADDRESSABLE_ALL | space_flags::ADDRESSABLE_NONE);
+        if fl != 0 {
+            return fl == space_flags::ADDRESSABLE_ALL;
+        }
+        !self.no_high_ptr.in_range(loc, size)
     }
 
     /// Number of join records created so far.
@@ -2137,6 +2182,44 @@ mod tests {
         // little endian: most significant piece (index 0) is the one at the low addresses
         assert_eq!(rec.piece(0), &VarnodeData::new(STACK, 0, 0x10));
         assert_eq!(rec.piece(1), &VarnodeData::new(STACK, 0xffff_fff0, 0x10));
+    }
+
+    #[test]
+    fn pointers_into_a_space_follow_its_addressable_flags_and_the_nohighptr_ranges() {
+        let mut m = arch_manager();
+        // a space built with no delay (registers, temporaries) is flagged as not pointed into
+        assert!(!m.space(RAM).no_high_ptr_possible());
+        assert!(m.space(REG).no_high_ptr_possible());
+        assert!(m.space(UNIQ).no_high_ptr_possible());
+        assert!(m.high_ptr_possible(&Address::new(RAM, 0x100), 4));
+        assert!(!m.high_ptr_possible(&Address::new(REG, 0x100), 4));
+        assert!(!m.high_ptr_possible(&Address::new(UNIQ, 0x100), 4));
+        // a `<nohighptr>` range in ram: the space is no longer "all addressable"
+        m.add_no_high_ptr(&Range::new(RAM, 0x1000, 0x1fff));
+        assert!(!m.space(RAM).no_high_ptr_possible());
+        assert_eq!(m.space(RAM).flags() & fl::ADDRESSABLE_ALL, 0);
+        assert!(!m.high_ptr_possible(&Address::new(RAM, 0x1100), 4));
+        assert!(m.high_ptr_possible(&Address::new(RAM, 0x2000), 4));
+        assert!(m.high_ptr_possible(&Address::new(RAM, 0x1ffe), 4)); // sticks out of the range
+        assert_eq!(m.no_high_ptr().num_ranges(), 1);
+        // a range in an already unaddressable space is not recorded
+        m.add_no_high_ptr(&Range::new(REG, 0, 0xff));
+        assert_eq!(m.no_high_ptr().num_ranges(), 1);
+        // ranges that cover the whole space flag the space itself
+        m.add_no_high_ptr(&Range::new(RAM, 0, 0xffff_ffff));
+        assert!(m.space(RAM).no_high_ptr_possible());
+        assert!(!m.high_ptr_possible(&Address::new(RAM, 0x5000_0000), 1));
+    }
+
+    #[test]
+    fn a_join_record_is_found_only_through_the_join_space() {
+        let mut m = arch_manager();
+        let a = m.construct_wrapping_address(&Address::new(STACK, 0xffff_fff0), 0x20).unwrap();
+        assert_eq!(m.find_join_in(JOIN, a.offset).map(|r| r.num_pieces()), Some(2));
+        assert!(m.find_join_in(RAM, a.offset).is_none());
+        assert!(m.find_join_in(JOIN, a.offset + 0x1000).is_none());
+        m.insert_space(AddrSpace::processor("more", false, 4, 1, SpaceId(9), 0, 1, 1)).unwrap();
+        assert!(m.find_join_in(SpaceId(9), a.offset).is_none());
     }
 
     #[test]

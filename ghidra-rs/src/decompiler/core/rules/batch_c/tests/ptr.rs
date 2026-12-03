@@ -283,6 +283,9 @@ fn ptr_arith_pretends_there_is_something_where_no_symbol_is_mapped() {
     let mut f = fx(&t);
     f.fd.start_type_recovery();
     let spb = global_struct(&mut f);
+    // the global scope owns the address, as `Architecture::buildGlobalScope` makes it own all of ram
+    let glb = f.w.db.global_scope().unwrap();
+    f.w.db.add_range(glb, RAM, 0, 0xffff);
     let p = f.typed(4, spb);
     let addr = f.c(4, 0x5000);
     let (add, out) = f.op(CpuiIntAdd, 4, &[p, addr]);
@@ -293,6 +296,21 @@ fn ptr_arith_pretends_there_is_something_where_no_symbol_is_mapped() {
     let sub = f.def(out);
     let ins = f.ins(sub);
     assert_eq!((f.code(sub), ins[0], f.val(ins[1])), (CpuiPtrsub, p, 0x5000));
+}
+
+#[test]
+fn ptr_arith_finds_no_component_where_the_scope_does_not_own_the_address() {
+    let t = toy();
+    let mut f = fx(&t);
+    f.fd.start_type_recovery();
+    let spb = global_struct(&mut f);
+    let p = f.typed(4, spb);
+    let addr = f.c(4, 0x5000);
+    let (add, out) = f.op(CpuiIntAdd, 4, &[p, addr]);
+    f.user(out);
+    // 12.2 `TypeSpacebase::getSubType` answers null for an address outside the scope: no symbol and
+    // not even an unknown byte, so there is nothing to build a PTRSUB on
+    assert_eq!(f.apply(&mut RulePtrArith::new("analysis"), add), 0);
 }
 
 // ================================================================================================

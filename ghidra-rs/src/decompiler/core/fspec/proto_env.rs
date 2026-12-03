@@ -151,6 +151,45 @@ impl<'e, 'a> ProtoEnvMut<'e, 'a> {
         Ok(self.db.query_container(scope, addr, size, usepoint))
     }
 
+    /// The entry before `addr` that is valid at `usepoint` (`Scope::findSymbolBefore`): in a
+    /// program-backed scope, found by asking the program about the bytes below; in any other, by
+    /// walking the scope's own maps.
+    ///
+    /// # Errors
+    /// As [`fetch_container`](Self::fetch_container).
+    pub fn find_symbol_before(
+        &mut self,
+        scope: ScopeId,
+        addr: &Address,
+        usepoint: &Address,
+    ) -> CoreResult<Option<EntryId>> {
+        if !self.db.is_program_scope(scope) {
+            return Ok(self.db.find_symbol_before(scope, addr, usepoint));
+        }
+        let mut genv = GhidraEnv { program: self.arch.program(), spaces: self.arch.spaces(), types: &mut *self.types };
+        self.db.ghidra_find_symbol_before(&mut genv, scope, addr, usepoint)
+    }
+
+    /// The entry after `addr` that is valid at `usepoint` (`Scope::findSymbolAfter`): in a
+    /// program-backed scope, found by asking the program about the bytes above; in any other, by
+    /// walking the scope's own maps.
+    ///
+    /// # Errors
+    /// As [`fetch_container`](Self::fetch_container).
+    pub fn find_symbol_after(
+        &mut self,
+        scope: ScopeId,
+        addr: &Address,
+        usepoint: &Address,
+    ) -> CoreResult<Option<EntryId>> {
+        if !self.db.is_program_scope(scope) {
+            return Ok(self.db.find_symbol_after(scope, addr, usepoint));
+        }
+        let highest = self.arch.spaces().space(addr.space).highest();
+        let mut genv = GhidraEnv { program: self.arch.program(), spaces: self.arch.spaces(), types: &mut *self.types };
+        self.db.ghidra_find_symbol_after(&mut genv, scope, addr, usepoint, highest)
+    }
+
     /// `Database::is_read_only` after fetching what the program maps at the address.
     ///
     /// # Errors

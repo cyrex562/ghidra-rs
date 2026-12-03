@@ -99,9 +99,11 @@ impl CircleRange {
 
     /// Construct from explicit boundaries (`CircleRange(lft,rgt,size,stp)`). The first element is
     /// `lft`; the sequence proceeds by `stp` up to but not including `rgt`. The remainders of the
-    /// two boundaries modulo the step should agree.
+    /// two boundaries modulo the step should agree. The boundaries are reduced to the domain
+    /// (12.2).
     pub fn new(lft: u64, rgt: u64, size: i32, stp: i32) -> CircleRange {
-        CircleRange { left: lft, right: rgt, mask: calc_mask(size), is_empty: false, step: stp }
+        let mask = calc_mask(size);
+        CircleRange { left: lft & mask, right: rgt & mask, mask, is_empty: false, step: stp }
     }
 
     /// The range holding the single value 0 or 1 (`CircleRange(bool)`).

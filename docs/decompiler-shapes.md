@@ -4628,3 +4628,102 @@ first U1b edits (the flag changes) compiled in, which do not change printed outp
   of the offset.
 * `ActionConstantPtr` using `symcheck_incomplete` (retest a constant whose pointer-ness changes later): `coreaction.cc`, P3. The `Varnode` API for it is in.
 * `MapEntry`/`DynamicEntry` in `printc.cc` and `ruleaction.cc` (`PrintC::emitVarDeclStatement`, `RulePieceStructure`): the database split of U1a; the Rust scope has one entry type that answers `is_dynamic`.
+
+## U1a: the database, types, addresses and spaces of the released 12.2 decompiler (slice 6)
+
+`orig_src/` is older than the released 12.2 decompiler (see S3). U1a reads `database`, `database_ghidra`, `type`, `rangemap`, `address`,
+`space`, `translate`, `stringmanage`, `architecture`, `options`, `marshal`, `variable` and `rangeutil` of
+`tools/ghidra-dist/.../decompile/cpp/` against `orig_src/`'s copies (`diff -r --strip-trailing-cr`), classifies each hunk, and ports what
+changes behavior or is needed by a ported caller. The release is the reference; `orig_src` and `tools` are untouched.
+
+### Shape decisions
+* **One `SymbolEntry` with an `EntryKind` tag.** 12.2 splits `SymbolEntry` into `MapEntry` (an address), `MapEntryConflict` (a `MapEntry` for a
+  varnode other symbols may share) and `DynamicEntry` (a hash), told apart by `isDynamic()`/`isConflict()` and downcast. In Rust the entries
+  are one arena record, `SymbolEntry`, with `kind: EntryKind { Map, Conflict, Dynamic }`, `is_piece` (an explicit field now, not derived from
+  the `precislo/precishi` flags) and `uniq` (the conflict's op id). `addr()`/`hash()` stay readable on every kind, as the callers in
+  `funcdata/` read them; an entry that is not dynamic has an address. `Database::add_map` takes a map or conflict entry, the new
+  `add_dynamic` a dynamic one (each refuses the other kind), as `Scope::addMap`/`addDynamic`.
+* **`TypeSpacebase` keeps the function frame, not the scope id.** 12.2 keys a spacebase data-type by `scopeId` and resolves it with
+  `Database::resolveScope`. A `TypeFactory` here has no database (arena design), and a function's scope is found through the frame address in
+  `rules/batch_c/support.rs::spacebase_map`, which gives the same scope for every function the decompiler works on. The compare of two
+  spacebase data-types follows 12.2 (the global scope, which is the invalid frame, sorts first; it used to compare equal to every frame).
+* **`nearestArrayedComponent*` returns `Nearest`**, `Option<Nearest>` in place of the C++ `bool` plus out-parameter; the part that needs the
+  symbol table (`TypeSpacebase`) is in `rules/batch_c/support.rs` beside the other spacebase queries, as before.
+
+### Per-file hunks
+| file | hunk | class | what was done |
+|---|---|---|---|
+| `address.cc/.hh` | `Address::highPtrPossible` | behavior (replaces `Architecture::highPtrPossible`) | `AddrSpaceManager::high_ptr_possible`, `Architecture::high_ptr_possible`; `heritage/normalize.rs` calls it |
+| | `inRange(addr,size)`: `size` is a `uintb`, overflow of the end is never in range | behavior | `RangeList::in_range` (an `i32` size sign-extends as `int4 -> uintb` does), `in_range_sized`; test |
+| | `inRange(Range)`, `insertRange(Range)`, `removeRange(Range)` | new API, used by `addNoHighPtr` | `in_range_of`, `insert_range_of`, `remove_range_of` |
+| | `RangeList::getNearestRange` | new API, caller in `varmap.cc` (P3) | `get_nearest_range`; test |
+| | `renormalizeJoinAddress` call through `manage` | refactor | none |
+| `space.cc/.hh` | `addressable_all` / `addressable_none`, set by the constructor from the delay | behavior | `space_flags::ADDRESSABLE_*`, set in `AddrSpace::with_kind`; a decoded space (`partial`) gets neither, as in C++; `AddrSpace::no_high_ptr_possible`; tests |
+| | `AddrSpace::findJoin` | new API, caller in `fspec.cc` (P3) | `AddrSpaceManager::find_join_in(space, offset)`; test |
+| | `getManager()` removed, field order, `friend class Address` | refactor | none |
+| `translate.cc/.hh` | `nohighptr` moved from `Architecture` to `AddrSpaceManager`, `addNoHighPtr`, `highPtrPossible` by flags | behavior | `AddrSpaceManager::{add_no_high_ptr, high_ptr_possible, no_high_ptr}`; `Architecture::no_high_ptr()` forwards; test |
+| | `const` on `findAddJoin`, `constructWrappingAddress`, `renormalizeJoinAddress`, `stripJoinPiece`, `parseAddressSimple`, `mutable` join tables | refactor | none (the Rust methods already take `&self` where they can) |
+| `architecture.cc/.hh` | `highPtrPossible`, `addNoHighPtr` moved to the manager | see translate | `<nohighptr>` decode calls `add_no_high_ptr` |
+| | `cacheAddrSpaceProperties` skips `noHighPtrPossible()` spaces | behavior | `cache_addr_space_properties` |
+| | `decodeFlowOverride`: `<calldest>` element, `insertFlowOverride(string)` | touches unported code | not ported: the `<flowoverridelist>` decode and `Override::insertDestinationOverride` (`override.cc`) are not in the crate |
+| | `minorversion` 2 | none observable | none |
+| `stringmanage.cc/.hh` | `getCodepoint(buf,len,...)` refuses a character that runs past `len` | behavior | `get_codepoint` took a slice already; its three callers now cut the slice at the window (`size`/`count`); test |
+| | `getTrans()->getConstant` | refactor | none |
+| `marshal.cc/.hh` | `skip` of `advancePosition` is a `uint8` | behavior in C++ only | none (`advance_position` takes a `usize`) |
+| `options.cc` | doc comment | comment | none |
+| `variable.cc` | `stripType` keeps a partial of an array symbol | behavior | `HighVariable::strip_type`; test |
+| | `((MapEntry *)entry)->getAddr()` | refactor | none |
+| `rangeutil.cc` | `CircleRange(lft,rgt,size,stp)` and `setRange` mask the boundaries | behavior | `CircleRange::new`; test |
+| `rangemap.hh` | `find_first_after`, `find_last_before`, `friend` | new API, used by `findSymbolBefore/After` | `RangeMap::{find_first_after, find_last_before}` (record iterators that begin where C++'s iterator does); test |
+| `database.cc/.hh` | `SymbolEntry` split in `MapEntry`/`MapEntryConflict`/`DynamicEntry`, `SymbolRange` | refactor (shape above) | `EntryKind`, `SymbolEntry::{conflict, unplaced_dynamic}`, `is_conflict`, `kind`, `unique` |
+| | join pieces: `is_piece = true`; `precislo/precishi` only when `isPrimitiveWhole` | behavior | `Database::add_map`; test |
+| | `addMap`/`addDynamic` split; `addDynamic` for `<hash>` | behavior | `Database::{add_map, add_dynamic}` |
+| | `Scope::addSymbolWithConflict` | new API, caller in `funcdata_varnode.cc` (P3) | `Database::add_symbol_with_conflict`; test |
+| | `decodeMapSym`: any failure while decoding or adding an entry throws the symbol out | behavior | `Database::add_map_sym` |
+| | `MapEntry::decode` refuses an invalid address, `DynamicEntry`/`MapEntryConflict` encode (`<hash>` 0 for a conflict), a piece is never saved | behavior | `decode_entry`, `encode_entry` |
+| | `ScopeInternal::encode`: no `type` attribute on `<mapsym>`, a union facet is never saved | behavior | `encode_scope`; test |
+| | `ScopeInternal::decode`: `rangeequalssymbols` and the properties of a symbol skip a dynamic entry | behavior | `decode_scope_contents` |
+| | `Symbol::getMapEntry(addr)` skips dynamic entries | behavior | `Database::map_entry_at` |
+| | `ScopeInternal::findSymbolBefore/After` | new API, callers in `type.cc` | `Database::{find_symbol_before, find_symbol_after}`; test |
+| | `Symbol::~Symbol`, `getFunction()`, `Scope::buildDefaultName`, `retypeSymbol`, `removeSymbolMappings` | refactor | dynamic tests use `is_dynamic()` |
+| | `FunctionSymbol::encode`: `fd->encode(encoder,id,false,true)` | touches `funcdata.cc` | not ported (P3: `FunctionEncoder` in `database/codec.rs`) |
+| `database_ghidra.cc/.hh` | `findSymbolBefore/After`, probing the 8 byte grid | new API | `Database::ghidra_find_symbol_before/after`; `ProtoEnvMut::find_symbol_before/after` pick the program or the plain scope |
+| | `dump2Cache` keeps a dynamic entry out of the holes and properties | behavior | `Database::cache_symbol` |
+| | `holes.insertRange(range)`, `MapEntry *` returns | refactor | none |
+| `type.cc/.hh` | `Nearest`, `nearestArrayedComponentForward/Backward(off, Nearest &)` without `max`, `Union` too | behavior | `TypeFactory::{nearest_component_forward, nearest_component_backward}`; tests |
+| | `Datatype::nearestArrayedComponent`, `choose` between before and after | new API, callers in `ruleaction.cc` (U1b) | `TypeFactory::{nearest_arrayed_component, choose_nearest_component}` and `support::nearest_arrayed_component` (spacebase too) |
+| | `Datatype::testForArraySlack` (not `TypePointer`'s static) | behavior | `TypeFactory::test_for_array_slack` |
+| | `Datatype::findSmallestContainer` | new API, caller in `ruleaction.cc` (U1b) | `TypeFactory::find_smallest_container`; test |
+| | `isOffsetValid`, `TypePointer::isPtrsubMatching` delegates | behavior | `TypeFactory::is_offset_valid` (array, structure, code), `is_ptrsub_matching`; spacebase in `support::spacebase_offset_valid`; test |
+| | `TypeSpacebase::getSubType` returns null where the scope does not own the address | behavior | `support::spacebase_sub_type` returns an `Option`; `TypeOpContext::spacebase_sub_type`, `down_chain_with` carry it |
+| | `TypeSpacebase::nearestArrayedComponent*` walk the symbols before and after (`MAX_ARRAY_SLACK_*`) | behavior | `support::spacebase_nearest_component_forward/backward` |
+| | `TypeSpacebase::compare` by scope | behavior | `compare_dependency` of spacebases |
+| | `TypeSpacebase::scopeId`, `getTypeSpacebase(spc, scope)`, `getMap` by `resolveScope`, `encode` through the scope | refactor | see the shape decision; not ported |
+| | `assignFieldOffsets` names the structure in its errors, union `flags = 0` | behavior | `assign_struct_field_offsets` takes the structure; two test expectations carry the new message |
+
+### Left for the callers (other agents' files)
+* `rules/batch_c/add_tree.rs` (`ruleaction.cc` `AddTreeState`/`RulePtrArith`, U1b): the release no longer searches the arrayed components
+  in `RulePtrArith`; it calls `Datatype::nearestArrayedComponent` (`ruleaction.cc` 6218, 6222, 6239) and `findSmallestContainer`
+  (`ruleaction.cc` 7673). `support::nearest_arrayed_component(d, env, ct, off, hint)` (spacebase included) and
+  `TypeFactory::find_smallest_container` are the replacements. The old `TypeFactory::nearest_arrayed_component_forward/backward` (with `max`) and
+  `support::spacebase_nearest_*` remain only for `add_tree.rs` and can go once it switches.
+* `funcdata_varnode.cc` (P3): `MapEntryConflict` is used by `Funcdata::remapConflictSymbol` and `buildLocalSymbolFor`; the database side
+  (`add_symbol_with_conflict`, `SymbolEntry::is_conflict`, `unique`) is in. `funcdata.cc` also creates `getTypeSpacebase(spc, localmap->getId())`.
+* `fspec.cc` (P3) reads `spaceid->findJoin(...)`: `AddrSpaceManager::find_join_in`. `varmap.cc` (P3) uses `RangeList::getNearestRange`:
+  `RangeList::get_nearest_range`. `coreaction.cc` 1153 uses `rampoint.highPtrPossible(1)`: `Architecture::high_ptr_possible`.
+* `FunctionSymbol::encode` calls `fd->encode(encoder,id,false,true)`: `FunctionEncoder::encode_function` in `database/codec.rs` has no
+  matching argument (P3, `funcdata.cc`).
+* `architecture.cc` `decodeFlowOverride` with `<calldest>` and `Override::insertDestinationOverride` (`override.cc`) are not in the crate.
+
+### Result
+Nothing observable on the data tests moved, because the hunks that change the printed C wait for the callers in `ruleaction.cc`
+(`nearestArrayedComponent`, `findSmallestContainer`) that U1b ports: datatest string matches 562/575 before and after, 178/178 data-test
+functions built, 149/149 printed; `decompiler_c_output` (ELF `funcs-O0`/`funcs-O2` stock goldens) unchanged; the 8 `decompiler_*` integration
+targets and the 231 `ghidra-ui-model` lib tests (the `program_import` ones among them) pass. New tests: `RangeList` (overflow, `Range` forms,
+nearest range), `CircleRange` masking, `StringManager` window, `AddrSpace`/`AddrSpaceManager` flags, `nohighptr` and `find_join_in`,
+`RangeMap::find_first_after/last_before`, the join pieces of a structure, a conflict entry and its encoding, `find_symbol_before/after`,
+the `<mapsym>` attributes, `HighVariable::strip_type` of an array piece, `nearest_component_*`, `nearest_arrayed_component`,
+`test_for_array_slack`, `find_smallest_container`, `is_offset_valid`, and `RulePtrArith` outside the scope. Changed expectations: the two
+`assignFieldOffsets` messages now name the structure, and the toy architecture's `<global>` register space is no longer left out of
+the pointer-inference spaces (a decoded space carries no `addressable_none`), and `RulePtrArith`'s "no symbol there" test now gives the
+global scope the range a real architecture gives it.

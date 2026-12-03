@@ -86,6 +86,19 @@ fn utf8_codepoints_of_every_length_decode_and_report_their_size() {
 }
 
 #[test]
+fn a_character_is_not_read_past_the_size_of_the_window() {
+    // 12.2 passes the number of bytes left to `getCodepoint`: a character that starts inside the
+    // window but ends outside it is invalid, even when the buffer holds the rest of it
+    let buf = "\u{e9}a".as_bytes(); // c3 a9 61
+    assert_eq!(StringManager::check_characters(buf, 3, 1, false), 2);
+    assert_eq!(StringManager::check_characters(buf, 2, 1, false), 1);
+    assert_eq!(StringManager::check_characters(buf, 1, 1, false), -1);
+    let wide = [0x00u8, 0xd8, 0x00, 0xdc]; // a UTF-16 surrogate pair
+    assert_eq!(StringManager::check_characters(&wide, 4, 2, false), 1);
+    assert_eq!(StringManager::check_characters(&wide, 2, 2, false), -1);
+}
+
+#[test]
 fn invalid_utf8_is_rejected() {
     assert_eq!(StringManager::get_codepoint(&[0x80], 1, false), None); // stray continuation
     assert_eq!(StringManager::get_codepoint(&[0xc3, 0x41], 1, false), None); // bad continuation

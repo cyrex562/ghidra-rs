@@ -28,7 +28,7 @@ use crate::decompiler::core::space_manager::AddrSpaceManager;
 
 use super::datatype::{
     compare_dependency, compare_pointer_space, compare_proto_basic, hash_name,
-    hash_size, name_order, tree_order, type_flags as fl, Datatype, DatatypeKind,
+    hash_size, name_order, tree_order, type_flags as fl, Datatype, DatatypeKind, Nearest,
     PointerData, ProtoRef, TypeBitField, TypeField, TypeId,
 };
 use super::metatype::Metatype;
@@ -976,6 +976,161 @@ impl TypeFactory {
             }
             _ => None,
         }
+    }
+
+    /// The nearest component of `id` that is (or holds) an array starting at or after the offset
+    /// `off`, which may be negative: `Nearest::offset` is the offset into `id` of the component
+    /// chosen, `distance` how far away it is, `el_size` its element size
+    /// (`nearestArrayedComponentForward`, 12.2). `None` if there is none.
+    ///
+    /// A spacebase data-type is answered by the symbol table, not here (it has no array).
+    pub fn nearest_component_forward(&self, id: TypeId, off: i64) -> Option<Nearest> {
+        let dt = self.get(id);
+        match &dt.kind {
+            DatatypeKind::Array(a) => {
+                if off > 0 {
+                    return None; // Skip if we are in the middle of array
+                }
+                Some(Nearest { distance: -off, offset: off, el_size: self.get(a.arrayof).align_size })
+            }
+            DatatypeKind::Struct(s) => {
+                let mut i = self.struct_lower_bound_field(&s.fields, off as i32);
+                let mut remain;
+                if i < 0 {
+                    // No component starting before off
+                    i += 1; // First component starting after
+                    remain = 0;
+                } else {
+                    remain = off - s.fields[i as usize].offset as i64;
+                }
+                while (i as usize) < s.fields.len() {
+                    let subfield = &s.fields[i as usize];
+                    // The first struct field examined may have a negative diff
+                    let diff = subfield.offset as i64 - off;
+                    if let Some(mut res) = self.nearest_component_forward(subfield.ty, remain) {
+                        res.distance += diff + remain;
+                        res.offset = -diff;
+                        return Some(res);
+                    }
+                    i += 1;
+                    remain = 0;
+                }
+                None
+            }
+            DatatypeKind::Union(u) => u.fields.iter().find_map(|f| self.nearest_component_forward(f.ty, off)),
+            _ => None,
+        }
+    }
+
+    /// The nearest component of `id` that is (or holds) an array ending before the offset `off`
+    /// (`nearestArrayedComponentBackward`, 12.2): as
+    /// [`nearest_component_forward`](Self::nearest_component_forward), looking backward.
+    pub fn nearest_component_backward(&self, id: TypeId, off: i64) -> Option<Nearest> {
+        let dt = self.get(id);
+        match &dt.kind {
+            DatatypeKind::Array(a) => {
+                if off < 0 {
+                    return None; // Skip if we are before array
+                }
+                let size = dt.size as i64;
+                // In the array, the distance is 0
+                let distance = if off < size { 0 } else { off - size };
+                Some(Nearest { distance, offset: off, el_size: self.get(a.arrayof).align_size })
+            }
+            DatatypeKind::Struct(s) => {
+                let first_index = self.struct_lower_bound_field(&s.fields, off as i32);
+                let mut i = first_index;
+                while i >= 0 {
+                    let subfield = &s.fields[i as usize];
+                    let diff = off - subfield.offset as i64;
+                    let remain = if i == first_index { diff } else { self.get(subfield.ty).size as i64 };
+                    if let Some(mut res) = self.nearest_component_backward(subfield.ty, remain) {
+                        res.distance += diff - remain;
+                        res.offset = diff;
+                        return Some(res);
+                    }
+                    i -= 1;
+                }
+                None
+            }
+            DatatypeKind::Union(u) => u.fields.iter().find_map(|f| self.nearest_component_backward(f.ty, off)),
+            _ => None,
+        }
+    }
+
+    /// The offset into `id` of the array component nearest to the offset `off`, preferring one
+    /// whose element size is `array_hint` (`nearestArrayedComponent`, 12.2). `None` if `id` holds
+    /// no array on either side of `off`.
+    ///
+    /// # Errors
+    /// A spacebase data-type: it needs the symbol table to find a component.
+    pub fn nearest_arrayed_component(&mut self, id: TypeId, off: i64, array_hint: u32) -> CoreResult<Option<i64>> {
+        let before = self.nearest_component_backward(id, off);
+        let after = self.nearest_component_forward(id, off);
+        Self::choose_nearest_component(before, after, array_hint, || {
+            Ok(self.get_sub_type(id, off)?.map(|(_, newoff)| newoff))
+        })
+    }
+
+    /// The choice `nearestArrayedComponent` makes between the array component before an offset and
+    /// the one after it: the only one there is, else the one whose element size is `array_hint`
+    /// (unless the hint is 1), else the one that holds the offset, else the closer (the one
+    /// after when they tie). `containing` is asked for the offset of the component of the data-type
+    /// that holds the offset (`getSubType`), and only when both arrays exist.
+    ///
+    /// # Errors
+    /// As `containing`.
+    pub fn choose_nearest_component(
+        before: Option<Nearest>,
+        after: Option<Nearest>,
+        array_hint: u32,
+        containing: impl FnOnce() -> CoreResult<Option<i64>>,
+    ) -> CoreResult<Option<i64>> {
+        let (before, after) = match (before, after) {
+            (None, None) => return Ok(None),
+            (None, Some(a)) => return Ok(Some(a.offset)), // Only array is after
+            (Some(b), None) => return Ok(Some(b.offset)), // Only array is before
+            (Some(b), Some(a)) => (b, a),
+        };
+        // Reaching here we know there is an array before and an array after the offset point
+        if array_hint != 1 && before.el_size != after.el_size {
+            // element sizes are different, try to distinguish by arrayHint
+            if before.el_size as i64 == array_hint as i64 {
+                return Ok(Some(before.offset));
+            }
+            if after.el_size as i64 == array_hint as i64 {
+                return Ok(Some(after.offset));
+            }
+        }
+        if let Some(newoff) = containing()? {
+            if newoff == before.offset || newoff == after.offset {
+                return Ok(Some(newoff)); // Offset is contained in one of the arrayed components.
+            }
+        }
+        Ok(Some(if after.distance <= before.distance { after.offset } else { before.offset }))
+    }
+
+    /// Find the smallest component of `id` that contains the `sz` bytes at `off`, and the offset of
+    /// the range into it (`findSmallestContainer`, 12.2). That is `id` itself when no smaller
+    /// component contains the range.
+    ///
+    /// # Errors
+    /// A spacebase data-type: it needs the symbol table to find a component.
+    pub fn find_smallest_container(&mut self, id: TypeId, off: i64, sz: i64) -> CoreResult<(TypeId, i64)> {
+        let (mut res, mut off) = (id, off);
+        let mut cur_off = off;
+        let mut next = id;
+        loop {
+            let Some((sub, sub_off)) = self.get_sub_type(next, cur_off)? else { break }; // No smaller component
+            next = sub;
+            cur_off = sub_off;
+            if cur_off + sz > self.get(next).size as i64 {
+                break; // Next component down does not contain
+            }
+            res = next;
+            off = cur_off;
+        }
+        Ok((res, off))
     }
 
     /// The number of bytes at `off` that are padding, or 0 (`getHoleSize`).

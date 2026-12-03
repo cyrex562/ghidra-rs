@@ -873,3 +873,14 @@ fn display_matches_print_raw() {
     assert_eq!(f.to_string(), "(full)");
     assert_eq!(CircleRange::new(0, 0, 2, 2).to_string(), "(full,2)");
 }
+
+#[test]
+fn explicit_boundaries_are_reduced_to_the_domain() {
+    // 12.2 masks the boundaries given to the constructor and to `setRange`
+    let r = CircleRange::new(0x1_0000_0010, 0x2_0000_0020, 4, 1);
+    assert_eq!((r.get_min(), r.get_end(), r.get_mask()), (0x10, 0x20, 0xffff_ffff));
+    let mut s = CircleRange::default();
+    s.set_range(0xffff_ff00, 0x1_0000_0100, 2, 1);
+    assert_eq!((s.get_min(), s.get_end(), s.get_mask()), (0xff00, 0x100, 0xffff));
+    assert!(s.contains_val(0xff80));
+}

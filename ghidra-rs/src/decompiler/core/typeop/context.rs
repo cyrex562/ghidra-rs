@@ -158,12 +158,12 @@ pub trait TypeOpContext {
 
     /// `TypeSpacebase::getSubType`: the data-type of the symbol containing byte offset `off` of the
     /// spacebase data-type `sb`, and the offset into it (an `unknown` byte at 0 if no symbol is
-    /// there). The answer comes from the symbol table, so a context without one cannot give it and
+    /// there, `None` if the scope does not own the address). The answer comes from the symbol table, so a context without one cannot give it and
     /// reports an error.
     ///
     /// # Errors
     /// The context has no symbol table, or `sb` is not a spacebase data-type.
-    fn spacebase_sub_type(&mut self, _sb: TypeId, _off: i64) -> CoreResult<(TypeId, i64)> {
+    fn spacebase_sub_type(&mut self, _sb: TypeId, _off: i64) -> CoreResult<Option<(TypeId, i64)>> {
         Err(CoreError::low("Sub-type of a spacebase data-type requires the symbol table"))
     }
 

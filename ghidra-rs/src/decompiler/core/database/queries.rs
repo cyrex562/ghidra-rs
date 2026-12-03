@@ -205,6 +205,30 @@ impl Database {
         map.find_overlap(addr.offset, addr.offset.wrapping_add(size as i64 as u64).wrapping_sub(1))
     }
 
+    /// Find the last entry, valid at `usepoint`, that lies before the address in one scope
+    /// (`ScopeInternal::findSymbolBefore`): walking backward from the last sub-range of an entry
+    /// ending before `addr`.
+    pub fn find_symbol_before(&self, scope: ScopeId, addr: &Address, usepoint: &Address) -> Option<EntryId> {
+        let scope = self.table_scope(scope);
+        let map = self.scopes[scope].entry_map(addr.space.index())?;
+        map.find_last_before(addr.offset).find(|&eid| {
+            let e = &self.entries[eid];
+            e.in_use(usepoint, self.symbols[e.symbol].flags)
+        })
+    }
+
+    /// Find the first entry, valid at `usepoint`, that begins after the address in one scope
+    /// (`ScopeInternal::findSymbolAfter`): walking forward from the first sub-range of an entry
+    /// starting after `addr`.
+    pub fn find_symbol_after(&self, scope: ScopeId, addr: &Address, usepoint: &Address) -> Option<EntryId> {
+        let scope = self.table_scope(scope);
+        let map = self.scopes[scope].entry_map(addr.space.index())?;
+        map.find_first_after(addr.offset).find(|&eid| {
+            let e = &self.entries[eid];
+            e.in_use(usepoint, self.symbols[e.symbol].flags)
+        })
+    }
+
     /// Find the symbols with a name in one scope (`findByName`).
     pub fn find_by_name(&self, scope: ScopeId, nm: &str) -> Vec<SymbolId> {
         let scope = self.table_scope(scope);
@@ -678,11 +702,14 @@ impl Database {
         })
     }
 
-    /// The first mapping of a symbol that contains an address; it may be a partial entry
-    /// (`getMapEntry(addr)`).
+    /// The first non-dynamic mapping of a symbol that contains an address; it may be a partial
+    /// entry (`getMapEntry(addr)`).
     pub fn map_entry_at(&self, sym: SymbolId, addr: &Address) -> Option<EntryId> {
         for &eid in &self.symbols[sym].mapentry {
             let res = &self.entries[eid];
+            if res.is_dynamic() {
+                continue; // a dynamic entry has no address range
+            }
             if addr.space != res.addr.space || addr.offset < res.addr.offset {
                 continue;
             }

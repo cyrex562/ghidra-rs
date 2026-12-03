@@ -409,6 +409,53 @@ impl<L: LineType, S: Subsort, K: Copy + Eq + Hash> RangeMap<L, S, K> {
         }
     }
 
+    /// First sub-range after `point` that does not contain it (`find_end`).
+    fn find_end(&self, point: L) -> Option<Key<L, S>> {
+        let iter = self
+            .tree
+            .range((Bound::Excluded((point, S::MAX, u64::MAX)), Bound::Unbounded))
+            .next()
+            .map(|(k, p)| (*k, p.first))?;
+        if point < iter.1 {
+            return Some(iter.0);
+        }
+        // `point` is inside this sub-range: the first sub-range after the containing one
+        self.tree
+            .range((Bound::Excluded(((iter.0).0, S::MAX, u64::MAX)), Bound::Unbounded))
+            .next()
+            .map(|(k, _)| *k)
+    }
+
+    /// The records of the sub-ranges from the first one that belongs to a record that begins after
+    /// `point`, in sub-range order to the end of the map (`find_first_after` and the `++iter` that
+    /// follows it). The records of the sub-ranges that follow the first are not tested.
+    pub fn find_first_after(&self, point: L) -> impl Iterator<Item = K> + '_ {
+        let mut cur = self.find_end(point);
+        let start = loop {
+            let Some(k) = cur else { break None };
+            if point < self.tree[&k].a {
+                break Some(k); // skip records whose full range contains point (a <= point)
+            }
+            cur = self.next_key(k);
+        };
+        start.into_iter().flat_map(move |k| self.tree.range(k..).map(|(_, p)| p.rec))
+    }
+
+    /// The records of the sub-ranges from the last one that belongs to a record that ends before
+    /// `point`, backward in sub-range order to the start of the map (`find_last_before` and the
+    /// `--iter` that follows it). The records of the sub-ranges that precede the first are not
+    /// tested.
+    pub fn find_last_before(&self, point: L) -> impl Iterator<Item = K> + '_ {
+        let begin = self.tree.range((point, S::MIN, 0u64)..).next().map(|(k, _)| *k);
+        let before: Box<dyn Iterator<Item = (&Key<L, S>, &Part<L, K>)> + '_> = match begin {
+            Some(k) => Box::new(self.tree.range(..k).rev()),
+            None => Box::new(self.tree.iter().rev()),
+        };
+        let mut before = before;
+        let start = before.find(|(_, p)| p.b < point).map(|(k, _)| *k);
+        start.into_iter().flat_map(move |k| self.tree.range(..=k).rev().map(|(_, p)| p.rec))
+    }
+
     /// Number of sub-ranges (for tests of the partition invariants).
     #[cfg(test)]
     pub(crate) fn num_parts(&self) -> usize {

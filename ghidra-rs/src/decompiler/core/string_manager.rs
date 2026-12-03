@@ -107,7 +107,7 @@ impl StringManager {
         let mut i = 0usize;
         let mut count = 0;
         while i < size {
-            let Some((codepoint, skip)) = Self::get_codepoint(&buffer[i..], charsize, bigend) else {
+            let Some((codepoint, skip)) = Self::get_codepoint(&buffer[i..size.min(buffer.len())], charsize, bigend) else {
                 return Ok(None);
             };
             if codepoint < 0 {
@@ -373,7 +373,7 @@ impl StringManager {
         let mut i = 0usize;
         let mut count = 0;
         while i < size {
-            let Some((codepoint, skip)) = Self::get_codepoint(&buf[i..], charsize, bigend) else {
+            let Some((codepoint, skip)) = Self::get_codepoint(&buf[i..size.min(buf.len())], charsize, bigend) else {
                 return -1;
             };
             if codepoint < 0 {
@@ -389,8 +389,8 @@ impl StringManager {
     }
 
     /// Extract the next unicode codepoint from the bytes (`getCodepoint`): the codepoint and the
-    /// number of bytes it took, or `None` for an invalid encoding (C++ returns -1). A character
-    /// cut off by the end of `buf` is invalid. UTF-32 values with the top bit set come back
+    /// number of bytes it took, or `None` for an invalid encoding (C++ returns -1). `buf` is the
+    /// whole of the readable bytes (12.2 `len`): a character cut off by its end is invalid. UTF-32 values with the top bit set come back
     /// negative, as in C++, and callers reject them.
     pub fn get_codepoint(buf: &[u8], charsize: i32, bigend: bool) -> Option<(i32, i32)> {
         let mut codepoint: i32;

@@ -307,7 +307,7 @@ impl PrintC {
                         if let Some(root) = root {
                             // `getSubType` is virtual: a spacebase answers from the symbol table
                             let sub = if cx.types().get(root).metatype() == Metatype::Spacebase {
-                                Some(cx.spacebase_sub_type(root, off)?)
+                                cx.spacebase_sub_type(root, off)?
                             } else {
                                 cx.types_mut().get_sub_type(root, off)?
                             };

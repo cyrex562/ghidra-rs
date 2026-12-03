@@ -43,7 +43,7 @@ pub use composite::BitFieldTriple;
 pub use datatype::{
     calc_align_size, compare_dependency, decode_integer_format, encode_integer_format, hash_name,
     hash_size, name_order, tree_order, type_flags, ArrayData, CodeData, Datatype, DatatypeKind,
-    EnumData, PartialEnumData, PartialStructData, PartialUnionData, PointerData, PointerRelData,
+    EnumData, Nearest, PartialEnumData, PartialStructData, PartialUnionData, PointerData, PointerRelData,
     ProtoId, ProtoRef, ProtoSummary, SpacebaseData, StructData, TypeBitField, TypeField, TypeId,
     UnionData,
 };

@@ -65,7 +65,7 @@ pub use range_map::{LineType, RangeMap, Subsort};
 pub use program_scope::{GhidraEnv, ProgramScope};
 pub use scope::{EntryMap, NameTree, Scope, ScopeBacking};
 pub use symbol::{category, dispflags, Symbol, SymbolKind, SYMBOL_ID_BASE};
-pub use symbol_entry::{EntrySubsort, SymbolEntry};
+pub use symbol_entry::{EntryKind, EntrySubsort, SymbolEntry};
 pub use varmap::{
     find_spacebase_input, range_hint_flags, AddBase, AliasChecker, GuardView, LocalLayout, MapState, RangeHint,
     RangeType,
