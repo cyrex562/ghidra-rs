@@ -46,12 +46,13 @@ impl LanedRegister {
     /// is skipped and an item that is not a number reads as 0.
     ///
     /// # Errors
-    /// A size outside `0..=16` ("Bad lane size").
+    /// A size that is not positive, is not smaller than the register, or is over 16 ("Bad lane
+    /// size"). (The released decompiler checks the register size and rejects zero.)
     pub fn parse_sizes(register_size: i32, lane_sizes: &str) -> CoreResult<LanedRegister> {
         let mut record = LanedRegister::new(register_size, 0);
         for value in lane_sizes.split(',') {
             let size = read_integer(value);
-            if !(0..=MAX_LANE_SIZE as i64).contains(&size) {
+            if size <= 0 || size >= i64::from(register_size) || size > MAX_LANE_SIZE as i64 {
                 return Err(CoreError::low(format!("Bad lane size: {value}")));
             }
             record.add_lane_size(size as i32);
@@ -872,25 +873,27 @@ impl TransformManager {
             },
             TvKind::Piece => {
                 let vn = var.vn.ok_or_else(|| CoreError::low("Piece placeholder has no varnode"))?;
-                let mut byte_pos = var.val as i32;
-                if byte_pos & 7 != 0 {
+                let mut lsb_offset = var.val as i32; // Least significant bits to truncate
+                if lsb_offset & 7 != 0 {
                     return Err(CoreError::low("Varnode piece is not byte aligned"));
                 }
-                byte_pos >>= 3;
+                lsb_offset >>= 3; // Least significant bytes to truncate
                 let (vsize, vaddr, vspace) = {
                     let v = &fd.graph.ir.vbank[vn];
                     (v.size(), v.addr(), v.space())
                 };
-                if env.arch.spaces().space(vspace).is_big_endian() {
-                    byte_pos = vsize - byte_pos - var.byte_size;
-                }
-                let mut addr = vaddr.add(env.arch.spaces(), i64::from(byte_pos));
+                let addr_off = if env.arch.spaces().space(vspace).is_big_endian() {
+                    vsize - lsb_offset - var.byte_size
+                } else {
+                    lsb_offset
+                };
+                let mut addr = vaddr.add(env.arch.spaces(), i64::from(addr_off));
                 addr.renormalize(env.arch.spaces_mut(), var.byte_size)?;
                 let new_vn = match def_op {
                     None => fd.new_varnode(env, var.byte_size, &addr, None)?,
                     Some(op) => fd.new_varnode_out(env, var.byte_size, &addr, op)?,
                 };
-                fd.transfer_varnode_properties(vn, new_vn, byte_pos);
+                fd.transfer_varnode_properties(vn, new_vn, lsb_offset);
                 new_vn
             }
             TvKind::ConstantIop => {
@@ -1138,16 +1141,21 @@ mod tests {
 
     #[test]
     fn parse_sizes_reads_numbers_like_a_stream() {
-        let r = LanedRegister::parse_sizes(16, " 0x10, 010,2").unwrap();
+        let r = LanedRegister::parse_sizes(32, " 0x10, 010,2").unwrap();
         assert_eq!(r.iter().collect::<Vec<_>>(), [2, 8, 16]);
-        // an empty item reads as 0, as C++11 extraction does on failure
-        assert_eq!(LanedRegister::parse_sizes(16, "4,,8").unwrap().iter().collect::<Vec<_>>(), [0, 4, 8]);
+        // an empty item reads as 0, as C++11 extraction does on failure, and the released
+        // decompiler refuses a lane size of 0
+        assert!(LanedRegister::parse_sizes(16, "4,,8").unwrap_err().to_string().contains("Bad lane size: "));
     }
 
     #[test]
     fn parse_sizes_rejects_out_of_range_sizes() {
         assert!(LanedRegister::parse_sizes(16, "1,17").unwrap_err().to_string().contains("Bad lane size: 17"));
         assert!(LanedRegister::parse_sizes(16, "-1").is_err());
+        // released 12.2: not a lane of the whole register's size, and not zero
+        assert!(LanedRegister::parse_sizes(16, "16").unwrap_err().to_string().contains("Bad lane size: 16"));
+        assert!(LanedRegister::parse_sizes(16, "0").is_err());
+        assert!(LanedRegister::parse_sizes(32, "16").is_ok());
     }
 
     #[test]

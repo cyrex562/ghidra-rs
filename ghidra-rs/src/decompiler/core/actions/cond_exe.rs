@@ -316,14 +316,13 @@ impl ConditionalExecution {
         let iblock = self.iblock()?;
         if code(d, op) == OpCode::CpuiCopy {
             let vn = inp(d, op, 0)?;
-            if d.graph.ir.vbank[vn].is_written() {
-                if let Some(def_op) = d.graph.ir.vbank[vn].def() {
-                    if code(d, def_op) == OpCode::CpuiMultiequal && parent(d, def_op)? == iblock {
-                        op = def_op;
-                    }
-                }
-            } else {
+            let Some(def_op) = d.graph.ir.vbank[vn].def().filter(|_| d.graph.ir.vbank[vn].is_written()) else {
                 return Ok(vn);
+            };
+            if code(d, def_op) == OpCode::CpuiMultiequal && parent(d, def_op)? == iblock {
+                op = def_op;
+            } else {
+                return Ok(vn); // We know def_op is not in the iblock
             }
         }
         match code(d, op) {

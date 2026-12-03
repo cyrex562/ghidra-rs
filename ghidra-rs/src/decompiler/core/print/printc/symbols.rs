@@ -302,11 +302,10 @@ impl PrintC {
             } else if allow_cast {
                 let v = vn.ok_or_else(|| CoreError::low("Partial symbol cast without a varnode"))?;
                 let outtype = cx.high_type(v)?;
-                let first = cx.env.db.first_whole_map(sym)?;
-                let mut spc = cx.env.db.entry(first).addr().space;
-                if spc == crate::decompiler::core::space::SpaceId::INVALID {
-                    spc = cx.vn(v).space();
-                }
+                // The endianness is that of the space of the variable's naming varnode (released 12.2)
+                let high = cx.fd.require_high(v)?;
+                let name_rep = cx.fd.highs.name_representative(high, &cx.fd.graph.ir.vbank, cx.env.arch.spaces())?;
+                let spc = cx.vn(name_rep).space();
                 let big = cx.spaces().space(spc).is_big_endian();
                 if self.cast.is_subpiece_cast_endian(cx.types(), outtype, cur, off as u32, big) {
                     // Treat truncation as SUBPIECE style cast

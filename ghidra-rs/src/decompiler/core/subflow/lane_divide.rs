@@ -354,24 +354,31 @@ impl LaneDivide {
     /// input matches the lane boundaries (`buildZext`).
     fn build_zext(&mut self, cx: &Cx<'_, '_, '_>, op: OpId, out_vars: TvId, num_lanes: i32, skip_lanes: i32) -> CoreResult<bool> {
         let invn = cx.inp(op, 0)?;
-        let Some((in_lanes, in_skip)) = self.description.restriction(num_lanes, skip_lanes, 0, cx.vn(invn).size()) else {
-            return Ok(false);
-        };
-        // in_skip should always come back equal to skip_lanes
-        if in_lanes == 1 {
-            let rop = self.tm.new_op_replace(1, OpCode::CpuiCopy, op);
-            let in_var = self.tm.get_preexisting_varnode(cx.fd, invn);
-            self.tm.op_set_input(rop, in_var, 0);
-            self.tm.op_set_output(rop, out_vars);
-        } else {
-            let Some(in_rvn) = self.set_replacement(cx, invn, in_lanes, in_skip)? else {
+        let in_lanes;
+        if !cx.vn(invn).is_constant() || cx.vn(invn).offset() != 0 {
+            // (a zero constant needs no lanes of its own: all the lanes are zero)
+            let Some((lanes, in_skip)) = self.description.restriction(num_lanes, skip_lanes, 0, cx.vn(invn).size()) else {
                 return Ok(false);
             };
-            for i in 0..in_lanes {
+            in_lanes = lanes;
+            // in_skip should always come back equal to skip_lanes
+            if in_lanes == 1 {
                 let rop = self.tm.new_op_replace(1, OpCode::CpuiCopy, op);
-                self.tm.op_set_input(rop, in_rvn.lane(i), 0);
-                self.tm.op_set_output(rop, out_vars.lane(i));
+                let in_var = self.tm.get_preexisting_varnode(cx.fd, invn);
+                self.tm.op_set_input(rop, in_var, 0);
+                self.tm.op_set_output(rop, out_vars);
+            } else {
+                let Some(in_rvn) = self.set_replacement(cx, invn, in_lanes, in_skip)? else {
+                    return Ok(false);
+                };
+                for i in 0..in_lanes {
+                    let rop = self.tm.new_op_replace(1, OpCode::CpuiCopy, op);
+                    self.tm.op_set_input(rop, in_rvn.lane(i), 0);
+                    self.tm.op_set_output(rop, out_vars.lane(i));
+                }
             }
+        } else {
+            in_lanes = 0;
         }
         for i in 0..(num_lanes - in_lanes) {
             // write 0 constants to the remaining lanes
