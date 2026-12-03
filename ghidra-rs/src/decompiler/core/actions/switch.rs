@@ -34,6 +34,12 @@ impl ActionLeaf for ActionSwitchNorm {
                 }
                 count += 1;
             }
+            if !labelled {
+                // a switch structured earlier (the main loop's `ActionBlockStructure`) reads the labels just recovered
+                if let Ok(tables) = data.switch_jumps() {
+                    data.graph.blocks.refresh_switch_labels(&tables);
+                }
+            }
             let folded = data.with_jump_table(i, |fd, jt| jt.fold_in_guards(fd, env));
             if let Some(r) = folded {
                 if r? {
