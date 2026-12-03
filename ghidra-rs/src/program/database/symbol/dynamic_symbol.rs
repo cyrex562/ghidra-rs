@@ -34,6 +34,15 @@ pub trait DynamicSymbolSource: Send + Sync {
         false
     }
 
+    /// `Function.getName()` of the function starting at `addr`, read through `symbols`
+    /// (`FunctionSymbol.getName`: a DEFAULT function symbol reads as its function's name, which
+    /// for a thunk is its target's -- the import a linkage function stands for). `None` when no
+    /// function starts there or the source does not know functions.
+    fn function_name_at(&self, addr: &Address, symbols: &super::symbol_manager::SymbolManagerDB) -> Option<String> {
+        let _ = (addr, symbols);
+        None
+    }
+
     /// The defined data containing `addr`, described for naming (Java's
     /// `listing.getCodeUnitContaining(addr)` being a defined `Data`); `None` for undefined
     /// data and instructions. The default: the program has no defined data.

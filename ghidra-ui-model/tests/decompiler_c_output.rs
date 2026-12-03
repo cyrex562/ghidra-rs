@@ -70,12 +70,12 @@ fn diff(ours: &str, gold: &str) -> String {
 
 /// Functions whose C is exactly stock's (a floor; raise it as the printer improves). Before the
 /// program's core type names, the warning comments and the name cleaning it was 2 of 14.
-const EXACT_FLOOR: usize = 10;
+const EXACT_FLOOR: usize = 11;
 /// Functions whose C is stock's up to whitespace.
-const NORMALISED_FLOOR: usize = 10;
-/// Functions that must print exactly as stock's: no recovered-parameter, import-label or library-
-/// prototype difference is involved in them.
-const MUST_MATCH: [&str; 10] = [
+const NORMALISED_FLOOR: usize = 11;
+/// Functions that must print exactly as stock's: no recovered-parameter or call-site signature
+/// override difference is involved in them.
+const MUST_MATCH: [&str; 11] = [
     "_dl_relocate_static_pie",
     "deregister_tm_clones",
     "register_tm_clones",
@@ -86,6 +86,7 @@ const MUST_MATCH: [&str; 10] = [
     "apply",
     "classify",
     "_fini",
+    "_init",
 ];
 
 #[test]
@@ -189,4 +190,29 @@ fn elf_o2_c_against_the_stock_decompiler_window() {
     }
     assert!(exact_names.len() >= O2_EXACT_FLOOR, "only {} functions print exactly as stock Ghidra's", exact_names.len());
     assert!(normalised >= O2_NORMALISED_FLOOR, "only {normalised} functions print as stock Ghidra's up to whitespace");
+}
+
+/// The GOT pointers `_init` and `_start` read are named after the import they point at (the
+/// function's name, through the PLT thunk: `PointerDataType.getLabelString` takes
+/// `Symbol.getName()`), and the decompiler is told they are program-sized pointers to `undefined`.
+#[test]
+fn got_pointers_are_named_after_their_imports_and_sized_by_the_program() {
+    use ghidra_rs::decompiler::core::arch::DecompilerProgram;
+    let Some(dist) = require_ghidra_distribution("got_pointers_are_named_after_their_imports_and_sized_by_the_program")
+    else {
+        return;
+    };
+    let imported = import_elf(&fixtures().join("elf/funcs-O0"), &dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let decomp = ProgramDbDecompilerProgram::new(program).unwrap();
+    let code = Architecture::from_program(&decomp).unwrap().default_code_space();
+    for (offset, name) in [(0x403fd8u64, "PTR___libc_start_main_00403fd8"), (0x403fe0, "PTR___gmon_start___00403fe0")] {
+        let query = decomp.mapped_symbols(&CoreAddress::new(code, offset)).unwrap();
+        let text = format!("{query:?}");
+        assert!(text.contains(&format!("name: \"{name}\"")), "{text}");
+        assert!(text.contains("desc: Some(Pointer { size: 8"), "a generic pointer is 8 bytes on x86-64: {text}");
+    }
+    let labels: Vec<_> = imported.dynamic_labels.iter().filter(|l| l.address == 0x403fe0).collect();
+    assert_eq!(labels.len(), 1);
+    assert_eq!(labels[0].name, "PTR___gmon_start___00403fe0");
 }

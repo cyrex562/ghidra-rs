@@ -177,18 +177,22 @@ impl ProgramDB {
             .unwrap_or_else(|p| p.into_inner())
             .set_program_context(SharedProgramContext::new(program_context.clone()));
 
+        let functions = Arc::new(RwLock::new(FunctionStore::new()));
+        let externals = Arc::new(RwLock::new(ExternalStore::new()));
         symbol_mgr.write().unwrap_or_else(|p| p.into_inner()).set_dynamic_symbol_source(Arc::new(ProgramDynamicSymbols {
             listing: listing.clone(),
             references: references.clone(),
+            functions: functions.clone(),
+            externals: externals.clone(),
         }));
         Ok(Self {
             listing,
             program_context,
             references,
-            functions: Arc::new(RwLock::new(FunctionStore::new())),
+            functions,
             bookmarks: Arc::new(RwLock::new(BookmarkStore::new())),
             relocations,
-            externals: Arc::new(RwLock::new(ExternalStore::new())),
+            externals,
             image_base: Arc::new(RwLock::new(image_base)),
             compiler_spec_id: Arc::new(RwLock::new(None)),
             executable_format: Arc::new(RwLock::new(String::new())),
@@ -973,9 +977,20 @@ pub struct OperandDisplay {
 struct ProgramDynamicSymbols {
     listing: Arc<RwLock<ListingStore>>,
     references: Arc<RwLock<ReferenceStore>>,
+    functions: Arc<RwLock<FunctionStore>>,
+    externals: Arc<RwLock<ExternalStore>>,
 }
 
 impl DynamicSymbolSource for ProgramDynamicSymbols {
+    /// The function store's, then the external store's read lock; the caller is the symbol
+    /// manager, which passes itself in `symbols` rather than have this take its lock again.
+    fn function_name_at(&self, addr: &Address, symbols: &SymbolManagerDB) -> Option<String> {
+        let functions = self.functions.read().unwrap_or_else(|p| p.into_inner());
+        let externals = self.externals.read().unwrap_or_else(|p| p.into_inner());
+        let id = functions.function_at(addr)?.id();
+        functions.function_name(id, symbols, &externals)
+    }
+
     fn reference_level(&self, addr: &Address) -> Option<i8> {
         self.references.read().unwrap_or_else(|p| p.into_inner()).reference_level(addr)
     }
