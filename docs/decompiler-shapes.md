@@ -5020,3 +5020,35 @@ signature rows above: `float10`/`undefined1[10]` pointer types the core infers d
 
 ### Left out
 * A joined storage (`RDX:RAX` returns, `XMM0:XMM1` pairs) is not stored; a Parameter ID commit of such a function keeps the model's storage.
+
+## X2: PE piece extraction, anonymous base types, undefined data (slice 7)
+
+Shape decisions: none new. The 73 "`SUBxx`/`CONCATxx` piece extraction" functions of G3 turned out to be almost all consequences of a
+committed signature losing the storage the decompiler recovered (a `uint` returned in `XMM0`, a float parameter), which R2 fixed on `main`
+(`CommittedStorage`, `FuncProto::set_custom_storage`, `apply_facts`; X2 had written the same feature independently and dropped its copy at
+the merge). What X2 adds on top of R2's 443/443 of 503 is 465/465, from three causes found in the 241 differing functions:
+
+* **Anonymous base types in recovered prototypes** (`type_display_name`, `app/decompiler/decomp_interface.rs`): `TypeFactory::getBase(10, unknown)`
+  (the x87 `float10` operand) has no name, so the commit read the pointee of `param_2` as the default type and stored `undefined *`; Java's
+  `PcodeDataTypeManager.decodeDataType` decodes an unnamed type from its metatype and size (`Undefined.getUndefinedDataType(10)`, an
+  `undefined1[10]`), which stock prints `undefined1 (*param_2) [10]` and `SUB108(*param_2,0)` for. The name is now `undefined<size>` (`int`, `uint`,
+  `float` likewise), which `signature_type_of` already turns into that array.
+* **Undefined data is `DataType.DEFAULT`** (`program_db.rs` `data_query`, `describe_default_data_type`): the program-backed scope typed it with the core
+  one-byte unknown (prints `undefined1 *`); `DecompileCallback.encodeData` sends `DEFAULT`, a type of its own named `undefined` (`undefined *`).
+* **`UNK_` names** (`SymbolManagerDB::dynamic_name_at` = `SymbolUtilities.getDynamicName(Program, Address)`): data with no symbol is named by the
+  level of the references to it, `UNK_` when none, not always `DAT_`.
+`GHIDRA_RS_C_ONLY=<substr,..>` restricts `compare_fixture` to the functions whose label contains one of the substrings (triage).
+
+### What is left of the 38 differing functions at each of O0 and O2
+* RCX against `XMM0` as the one parameter (about 8: `140017a20`, `14000ef20`, `140020f80`, `140022510`, `14001fb70`, `140022600`, `14001f920`): both
+  trials are active with the same flags in our `fillinMap` (traced), `140020eb0` and `140020f80` have identical trials and stock keeps `XMM0` for the
+  first and `RCX` for the second, so the choice is made before `forceExclusionGroup` (what the input varnodes are at `ActionInputPrototype` time) or
+  after it; not found.
+* Jump table labels (`0xbad1abe1bad1abe1`, 4: `14000d7c0`, `14000ea20`, `140017580`, `140017850`): `buildLabels` is the release's; not traced.
+* Program types the store cannot give (`FILE *`, `IMAGE_SECTION_HEADER`, `LPCRITICAL_SECTION`, `calloc`'s prototype, about 10) and variable naming (V2).
+
+### Result (identical to stock's C, of 503)
+| | R2's main | X2 |
+|---|---|---|
+| `pe/funcs-O0.exe` | 443 | **465** |
+| `pe/funcs-O2.exe` | 443 | **465** |
