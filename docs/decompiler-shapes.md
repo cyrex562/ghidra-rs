@@ -5087,3 +5087,35 @@ naming and merging, the cause that was in this bucket was one:
   share an address in the rangemap; not investigated.
 * The rest of the 47 are prototype and return types of 16-byte and 10-byte values, `SUB`/`CONCAT` pieces and Windows API signatures (other
   buckets).
+
+## P4: jump-table labels and the RCX / XMM0 parameter choice (slice 7) -- findings, no code change
+
+PE C stays at **482 / 482 of 503** (O0 / O2) on main after X2 and V2. P4 changed no Rust code; what it established is below, so that the next
+attempt does not repeat it.
+
+### Jump-table labels (`14000d7c0`, `14000ea20`, `140017580`, `140017850`): fixed by V2, not by P4
+`JumpBasic::buildLabels`, `findUnnormalized` and `recoverLabels` are the release's and compute 0..3 correctly (traced: every table's
+`build_labels` loop saw reversible values 0..n and a `backup2_switch` that did not fail). The `0xbad1abe1bad1abe1` labels came from
+`ActionBlockStructure` snapshotting the table (`SwitchJump`) before `ActionSwitchNorm` had labelled it; C++'s `BlockSwitch` reads the live
+`JumpTable`. V2's `BlockArena::refresh_switch_labels` is the fix; P4 dropped the bucket when the lead merged it.
+
+### RCX against XMM0 as the only parameter (`140017a20`, `14000ef20`, `140020f80`, `140022510`, `14001fb70`, `140022600`, `14001f920`)
+Traced at `ActionInputPrototype` (after `deriveInputMap`), for `140020eb0`, `140020f80`, `140017a20`, `14000ef20`:
+* The RCX and XMM0_Qa input varnodes (size 8 each) both have descendants (`hasNoDescend` false), so both trials are *active*; the x64 `__fastcall`
+  has them in one `<group>` (`XMM0_Qa` is entry 0, `RCX` entry 1), so `forceExclusionGroup` keeps the first active trial of the group (the
+  float entry) and marks the other `markNoUse`. That is the whole of our choice, and `eb0` / `f80` take exactly the same path.
+* `ParamTrial::operator<` orders trials of one group by the *entry pointer* (`entry < b.entry`); ours is the entry index (cspec order).
+* **Experiment (reverted): order the same-group trials the other way round** (`ea > eb`). Fixes exactly the seven functions above and breaks
+  eleven others (`14000da20`, `140014ea0`, `1400152e0`, `140019fc0`, `140020c90`, `140020eb0`, `140021010`, `140022320`, `1400254d0`,
+  `140026190`, `140026330`): 482 -> 478. So no global ordering of the two entries explains stock.
+* Stock treats shapes that are identical in our core differently: `140020eb0` (stock `ulonglong param_1` in XMM0, `ulonglong *in_RCX` loaded
+  twice, `in_XMM0_Qa` passed through to the return) and `140022510` (stock `ulonglong *param_1` in RCX, the same loads, the same passthrough)
+  have the same trial flags in ours. The golden signature of `140020eb0` has `ulonglong * param_1` (the pointer is RCX's) while the golden C has
+  the parameter in XMM0, i.e. stock's committed signature and stock's final decompile disagree on the register for that function.
+  `1400152e0`'s signature says `ulonglong param_1`, the C `double param_1` in XMM0: the commit keeps the ParamID-time storage and type.
+* What is left to find: whatever makes stock's trial for XMM0 inactive / not used in one of two same-shaped functions. Candidates not yet
+  checked: the `paramid` action group's own pipeline (return recovery and dead-code state of the `& 0xffffffffffff0000` passthrough at
+  `ActionInputPrototype` time), and `ProtoModelMerged` / per-function model copies giving a different entry-pointer order per function.
+
+### Not changed
+No floors moved (they are already 482 from V2's merge); `decompiler_param_id.rs` is untouched.
