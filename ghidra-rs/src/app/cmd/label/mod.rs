@@ -1,4 +1,5 @@
 pub mod add_label_cmd;
+pub mod demangler_cmd;
 pub mod external_entry_cmd;
 pub mod pin_symbol_cmd;
 

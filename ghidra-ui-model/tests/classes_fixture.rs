@@ -150,36 +150,33 @@ fn classes_o2_exe_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_PE_O2);
 }
 
-/// `classes-O0`: 193 of 230 functions differ in name (stock demangles the symbol and drops the namespace and the parameters,
-/// `scale` for `_ZN3geo5scaleEi`; ours keeps the mangled name), and the frames and signatures of the same functions follow. Data: 10 rows
-/// are missing (the typeinfo and pure-virtual cells of the vtables, which stock's GNU demangler types `pointer`), 27 differ (19 vtable cells we have as `undefined *`, 8 type-info
-/// name strings the demangler types `TerminatedCString`), one is extra (the vtable `undefined1[56]` those 10 cells replace). Every one of
-/// the 38 is the demangler's (task D1): with "Demangler GNU" off, stock's data equals ours. Calls are exact.
+/// `classes-O0` (with the GNU demangler of task D1): functions, calls exact; five functions (`min<unsigned_long>`, `max<unsigned_long>`,
+/// `_Destroy<int*>`, `__relocate_a`, `__relocate_a_1`) get `__stdcall` from the calling-convention analysis where stock leaves `unknown`
+/// (5 frames, 5 signatures). Data: 4 rows missing, 18 differ, one extra (vtable cells and typeinfo names).
 const PIN_ELF_O0: Counts = Counts {
     functions: 230,
-    function_diff: (0, 0, 193),
+    function_diff: (0, 0, 0),
     calls: 594,
     call_diff: (0, 0),
     data: 2052,
-    data_diff: (10, 1, 27),
+    data_diff: (4, 1, 18),
     frames: 183,
-    frame_diff: (0, 0, 174),
+    frame_diff: (0, 0, 5),
     signatures: 255,
-    signature_diff: (0, 0, 202),
+    signature_diff: (0, 0, 5),
 };
-/// `classes-O2`: as `-O0`. The two `.cold` parts (`guarded(int) [clone .cold]`, `main.cold`) are no functions of their own, as in stock.
-/// Data: 4 missing and 17 differing rows, all the demangler's.
+/// `classes-O2`: functions, frames, signatures and calls exact; data 1 missing and 17 differing rows.
 const PIN_ELF_O2: Counts = Counts {
     functions: 77,
-    function_diff: (0, 0, 41),
+    function_diff: (0, 0, 0),
     calls: 200,
     call_diff: (0, 0),
     data: 615,
-    data_diff: (4, 0, 17),
+    data_diff: (1, 0, 17),
     frames: 33,
-    frame_diff: (0, 0, 25),
+    frame_diff: (0, 0, 0),
     signatures: 100,
-    signature_diff: (0, 0, 49),
+    signature_diff: (0, 0, 0),
 };
 /// `classes-O0.exe`: the functions and frames are exact (the PE has no symbols to demangle); 19 call references are missing, the data has
 /// 2 rows that differ (two `pointer` cells we make `undefined *`: `1400599d8`, `140063a88`), and 62 signature rows differ or are missing

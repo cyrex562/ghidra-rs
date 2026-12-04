@@ -7,10 +7,10 @@
 //! * The "parallel" is the caller's: the command works on one function with the
 //!   [`DecompInterface`] it is given, as Java's does; the analyzer runs the functions one after
 //!   another.
-//! * **Namespaces are not modelled** by the program's function store (every function is in the
-//!   global namespace), so the branches that read a function's parent namespace are left out:
-//!   `isInStdNamespace` (never true), the "decompiler found one more parameter in a class method:
-//!   `__thiscall`" promotion, and `NamespaceUtils.convertNamespaceToClass`.
+//! * The parent namespace of a function is the parent of its function symbol (a function in a
+//!   namespace is one the demangler put there), which `updateCallingConvention` reads: the std
+//!   namespace is not a class, a method the decompiler finds one more parameter in is
+//!   `__thiscall`, and a `__thiscall` function turns its namespace into a class.
 //! * **Custom variable storage is not modelled** (a function's parameters are formal, their
 //!   storage assigned by the convention), so `hasCustomVariableStorage` is never true.
 //! * `DecompileOptions.grabFromProgram` is not applied; see [`DecompilerParameterIdCmd`](super::DecompilerParameterIdCmd).
@@ -21,7 +21,8 @@ use crate::program::database::function::function_store::FunctionId;
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::Address;
 use crate::program::model::lang::compiler_spec::{
-    CompilerSpec, CALLING_CONVENTION_CDECL, CALLING_CONVENTION_DEFAULT, CALLING_CONVENTION_STDCALL, CALLING_CONVENTION_UNKNOWN,
+    CompilerSpec, CALLING_CONVENTION_CDECL, CALLING_CONVENTION_DEFAULT, CALLING_CONVENTION_STDCALL, CALLING_CONVENTION_THISCALL,
+    CALLING_CONVENTION_UNKNOWN,
 };
 use crate::program::model::listing::Program;
 use crate::program::model::symbol::SourceType;
@@ -131,7 +132,7 @@ impl<'a, 'p> DecompilerParallelConventionAnalysisCmd<'a, 'p> {
         if model_name == CALLING_CONVENTION_DEFAULT {
             return source;
         }
-        match update_calling_convention(program, id, source, model_name) {
+        match update_calling_convention(program, id, source, high.prototype.params.len(), model_name) {
             Ok(source) => source,
             Err(message) => {
                 self.status_msg = Some(message);
@@ -146,14 +147,45 @@ fn set_signature_source(program: &ProgramDB, id: FunctionId, source: SourceType)
     store.write().unwrap_or_else(|p| p.into_inner()).set_signature_source(id, source);
 }
 
-/// `updateCallingConvention`: set the convention the decompiler found. A `__stdcall` function
-/// with parameters and no stack purge cannot be one, in a 32-bit x86 program: it is `__cdecl`.
-/// A function whose signature had no source gets `ANALYSIS`; the source to keep is returned.
-fn update_calling_convention(program: &ProgramDB, id: FunctionId, source: SourceType, model_name: String) -> Result<SourceType, String> {
+/// `updateCallingConvention`: set the convention the decompiler found. A function in a namespace
+/// (not `std`) that has one parameter fewer than the decompiler found is `__thiscall` when the
+/// specification has that convention. A `__stdcall` function with parameters and no stack purge
+/// cannot be one, in a 32-bit x86 program: it is `__cdecl`. A `__thiscall` function turns the
+/// namespace it is in into a class. A function whose signature had no source gets `ANALYSIS`; the
+/// source to keep is returned.
+fn update_calling_convention(
+    program: &ProgramDB,
+    id: FunctionId,
+    source: SourceType,
+    decompiled_parameter_count: usize,
+    model_name: String,
+) -> Result<SourceType, String> {
+    use crate::program::model::symbol::{Symbol, SymbolTable, SymbolType, GLOBAL_NAMESPACE_ID};
     let mut model_name = model_name;
     let store = program.get_function_store();
     let mut functions = store.write().unwrap_or_else(|p| p.into_inner());
     let parameter_count = functions.signature(id).map_or(0, |s| s.parameters.len());
+    let spec = program.basic_compiler_spec();
+
+    // the parent namespace of the function: the parent of its symbol
+    let symbols = program.get_symbol_table();
+    let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+    let parent = functions
+        .function(id)
+        .and_then(|f| f.symbol_id())
+        .and_then(|symbol_id| symbols.get_symbol(symbol_id).ok().flatten())
+        .and_then(|symbol| symbols.get_symbol(symbol.get_parent_id()).ok().flatten());
+    let parent = parent.filter(|p| p.get_id() != GLOBAL_NAMESPACE_ID);
+
+    // do the number of parameters disagree and decompiler says there is one more
+    if parameter_count + 1 == decompiled_parameter_count {
+        // does it have a namespace; prevent accidental treatment of std namespace as class
+        if parent.as_ref().is_some_and(|p| p.get_name() != "std")
+            && spec.as_ref().is_some_and(|spec| spec.get_calling_convention(CALLING_CONVENTION_THISCALL).is_some())
+        {
+            model_name = CALLING_CONVENTION_THISCALL.to_string();
+        }
+    }
     if model_name == CALLING_CONVENTION_STDCALL
         && functions.stack_purge_size(id) == Some(0)
         && parameter_count > 0
@@ -162,7 +194,12 @@ fn update_calling_convention(program: &ProgramDB, id: FunctionId, source: Source
         // if it has parameters, and there is no purge, it can't be a stdcall
         model_name = CALLING_CONVENTION_CDECL.to_string();
     }
-    let known = program.basic_compiler_spec().is_some_and(|spec| spec.get_calling_convention(&model_name).is_some());
+    if let Some(parent) = &parent {
+        if parent.get_symbol_type() == SymbolType::Namespace && model_name == CALLING_CONVENTION_THISCALL {
+            let _ = symbols.convert_namespace_to_class(parent.get_id());
+        }
+    }
+    let known = spec.is_some_and(|spec| spec.get_calling_convention(&model_name).is_some());
     if !known {
         return Err(format!("Unknown calling convention: {model_name}"));
     }

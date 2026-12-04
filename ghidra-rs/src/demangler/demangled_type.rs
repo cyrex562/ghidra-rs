@@ -3,7 +3,8 @@
 //! Port of `ghidra.app.util.demangler.DemangledType`.
 
 use crate::demangler::demangled::Demangled;
-use crate::demangler::seam_stubs::{strip_superfluous_signature_spaces, DemangledTemplate};
+use crate::demangler::demangled_template::DemangledTemplate;
+use crate::demangler::seam_stubs::strip_superfluous_signature_spaces;
 use crate::program::model::symbol::namespace::DELIMITER;
 
 /// Represents a demangled string. This class is really just a placeholder for demangled
@@ -191,6 +192,19 @@ impl std::fmt::Display for DemangledType {
     }
 }
 
+/// A copy of a namespace chain: a [`DemangledType`] of the same mangled string, original demangled
+/// string and name for each link. Java shares one namespace object between the objects that name
+/// it; a chain of plain names is copied instead.
+pub fn copy_namespace_chain(namespace: &dyn Demangled) -> Box<dyn Demangled> {
+    let mut copy = DemangledType::new(
+        namespace.get_mangled_string(),
+        namespace.get_original_demangled(),
+        &namespace.get_demangled_name(),
+    );
+    copy.namespace = namespace.get_namespace().map(copy_namespace_chain);
+    Box::new(copy)
+}
+
 /// Mirrors `org.apache.commons.lang3.StringUtils.isBlank`: `true` for an empty string or one
 /// containing only whitespace.
 fn is_blank(s: &str) -> bool {
@@ -251,8 +265,8 @@ mod tests {
     #[test]
     fn template_is_appended_to_namespace_string() {
         let mut dt = DemangledType::new("m", "o", "Vector");
-        let mut template = DemangledTemplate::default();
-        template.add_parameter("int".to_string());
+        let mut template = DemangledTemplate::new();
+        template.add_parameter(crate::demangler::demangled_data_type::DemangledDataType::new("m", "o", "int"));
         dt.set_template(Some(template));
 
         assert_eq!(dt.get_namespace_string(), "Vector<int>");

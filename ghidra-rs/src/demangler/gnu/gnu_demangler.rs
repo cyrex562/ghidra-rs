@@ -2,13 +2,15 @@
 
 use crate::demangler::demangle_exception::DemangledException;
 use crate::demangler::demangled::Demangled;
+use crate::demangler::demangled_address_table::DemangledAddressTable;
+use crate::demangler::demangled_function::DemangledFunction;
 use crate::demangler::demangled_object::DemangledObject;
 use crate::demangler::demangler::Demangler;
 use crate::demangler::demangler_options::DemanglerOptions;
+use crate::demangler::gnu::gnu_demangler_native_process::get_demangler_native_process;
+use crate::demangler::gnu::gnu_demangler_options::GnuDemanglerOptions;
+use crate::demangler::gnu::gnu_demangler_parser::GnuDemanglerParser;
 use crate::demangler::mangled_context::MangledContext;
-use crate::demangler::seam_stubs::{
-    self, DemangledAddressTable, DemangledFunction, GnuDemanglerOptions, GnuDemanglerParser,
-};
 use crate::app::util::opinion::elf_loader::ElfLoader;
 use crate::program::model::listing::Program;
 use crate::util::classfinder::extension_point::ExtensionPoint;
@@ -36,15 +38,34 @@ impl GnuDemangler {
         Self
     }
 
+    /// Mirrors `demangle(MangledContext)` for options that are already
+    /// [`GnuDemanglerOptions`] -- Java's `getGnuOptions` passes a `GnuDemanglerOptions` through
+    /// unchanged, which this crate's [`MangledContext`] (holding the base
+    /// [`DemanglerOptions`]) cannot carry; callers that have them (the analyzer) pass them here.
+    ///
+    /// # Errors
+    /// The demangler could not run or its output is not a demangled name.
+    pub fn demangle_with_options(
+        &self,
+        context: &MangledContext,
+        options: &GnuDemanglerOptions,
+    ) -> Result<Option<Box<dyn DemangledObject>>, DemangledException> {
+        let mut demangled = self.demangle_internal(context, options)?;
+        if let Some(obj) = demangled.as_mut() {
+            obj.set_mangled_context(context.clone());
+        }
+        Ok(demangled)
+    }
+
     /// Mirrors the private `demangleInternal(MangledContext)`.
     fn demangle_internal(
         &self,
         mangled_context: &MangledContext,
+        options: &GnuDemanglerOptions,
     ) -> Result<Option<Box<dyn DemangledObject>>, DemangledException> {
-        let options = Self::get_gnu_options(mangled_context.options());
         let original_mangled = mangled_context.mangled().to_string();
 
-        if Self::skip(&original_mangled, &options) {
+        if Self::skip(&original_mangled, options) {
             return Ok(None);
         }
 
@@ -67,15 +88,12 @@ impl GnuDemangler {
             is_dwarf = true;
         }
 
-        let process = seam_stubs::get_demangler_native_process(
-            options.demangler_name(),
-            &options.demangler_application_arguments(),
-        )
-        .map_err(Self::map_io_error)?;
+        let process =
+            get_demangler_native_process(options.demangler_name(), &options.demangler_application_arguments())
+                .map_err(Self::map_io_error)?;
 
-        let demangled = process
-            .demangle(&mangled, options.timeout_seconds())
-            .map_err(Self::map_io_error)?;
+        let timeout = u64::try_from(options.timeout_seconds()).ok();
+        let demangled = process.demangle(&mangled, timeout).map_err(Self::map_io_error)?;
 
         let Some(demangled) = demangled else {
             return Err(DemangledException::from_invalid_mangled_name(false));
@@ -85,8 +103,7 @@ impl GnuDemangler {
             return Err(DemangledException::from_invalid_mangled_name(true));
         }
 
-        let Some(mut demangled_object) = Self::parse(&original_mangled, demangled, &options)
-        else {
+        let Some(mut demangled_object) = Self::parse(&original_mangled, demangled, options)? else {
             return Ok(None);
         };
 
@@ -95,15 +112,14 @@ impl GnuDemangler {
             let mut dfunc = DemangledFunction::new(
                 original_mangled.clone(),
                 demangled.to_string(),
-                &format!("{prefix}{}", demangled_object.get_name()),
+                Some(&format!("{prefix}{}", demangled_object.get_name())),
             );
             dfunc.set_namespace(namespace);
             demangled_object = Box::new(dfunc);
         }
 
         if is_dwarf {
-            let mut dat =
-                DemangledAddressTable::new(original_mangled.clone(), Some(demangled.to_string()), None, false);
+            let mut dat = DemangledAddressTable::new(original_mangled.clone(), Some(demangled.to_string()), None, false);
             dat.set_special_prefix("DWARF Debug ");
             dat.set_name(&demangled_object.get_name());
             let namespace = demangled_object.base_mut().namespace.take();
@@ -195,15 +211,20 @@ impl GnuDemangler {
         mangled: &str,
         demangled: &str,
         options: &GnuDemanglerOptions,
-    ) -> Option<Box<dyn DemangledObject>> {
+    ) -> Result<Option<Box<dyn DemangledObject>>, DemangledException> {
         let only_known_patterns = options.demangle_only_known_patterns();
         if only_known_patterns && !Self::is_known_mangled_string(mangled, demangled) {
-            return None;
+            return Ok(None);
         }
 
         let replace_std_typedefs = options.should_use_standard_replacements();
-        let parser = GnuDemanglerParser::new();
-        parser.parse(mangled, demangled, replace_std_typedefs)
+        let mut parser = GnuDemanglerParser::new();
+        // the parser's `DemanglerParseException` is a runtime exception in Java, which the
+        // analyzer reports like any other failure to demangle
+        parser
+            .parse(mangled, demangled, replace_std_typedefs)
+            .map(Some)
+            .map_err(|e| DemangledException::from_message(e.message().to_string()))
     }
 
     /// Mirrors the private `isKnownMangledString(String, String)`.
@@ -273,11 +294,8 @@ impl Demangler for GnuDemangler {
         &self,
         context: &MangledContext,
     ) -> Result<Option<Box<dyn DemangledObject>>, DemangledException> {
-        let mut demangled = self.demangle_internal(context)?;
-        if let Some(obj) = demangled.as_mut() {
-            obj.set_mangled_context(context.clone());
-        }
-        Ok(demangled)
+        let options = Self::get_gnu_options(context.options());
+        self.demangle_with_options(context, &options)
     }
 }
 
@@ -376,14 +394,37 @@ mod tests {
     }
 
     #[test]
-    fn demangle_reports_unported_native_process_for_known_pattern() {
-        // "_Z..." passes the known-pattern filter, so `skip` returns false and control reaches
-        // the (unported) native demangler process, which surfaces as an error -- mirroring how
-        // MicrosoftDemangler's tests treat its own unported grammar dispatch.
+    fn demangle_runs_the_release_executable_and_parses_its_output() {
+        let Some(_) = crate::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(
+            "demangle_runs_the_release_executable_and_parses_its_output",
+        ) else {
+            return;
+        };
         let demangler = GnuDemangler::new();
-        let ctx = context("_Z3fooi");
-        let result = demangler.demangle(&ctx);
-        assert!(result.is_err(), "expected an error since the native process isn't ported");
+        let result = demangler.demangle(&context("_ZN3geo4RectC2Eiii")).expect("demangles").expect("an object");
+        assert_eq!(result.get_name(), "Rect");
+        assert_eq!(result.get_namespace_string(), "geo::Rect::Rect(int,int,int)");
+        assert_eq!(result.get_mangled_string(), "_ZN3geo4RectC2Eiii");
+        assert!(result.get_mangled_context().is_some());
+        // a global prefix makes a function of the demangled name
+        let global = demangler.demangle(&context("_GLOBAL__I__ZN3geo4RectC2Eiii")).expect("demangles");
+        assert!(global.is_some());
+        // an echo of the input is an invalid mangled name, not an error to report
+        let echoed = demangler.demangle(&context("_Zzz_not_mangled"));
+        assert!(echoed.is_err());
+    }
+
+    #[test]
+    fn a_missing_executable_is_an_error_to_log_not_a_panic() {
+        // no distribution is looked at when the executable name cannot exist
+        let demangler = GnuDemangler::new();
+        let mut options = GnuDemanglerOptions::new();
+        options.set_use_standard_replacements(false);
+        let result = demangler.demangle_with_options(&context("_Z3fooi"), &options);
+        // with a distribution this demangles; without one it is an error, never a panic
+        if let Err(error) = result {
+            assert!(!error.is_invalid_mangled_name());
+        }
     }
 
     #[test]

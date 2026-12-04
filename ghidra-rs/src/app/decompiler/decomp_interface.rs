@@ -459,6 +459,18 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
     let rec = store.function_at(entry)?;
     let id = rec.id();
     let convention = store.calling_convention_of(id).map(str::to_string);
+    // the `this` auto-parameter of a method is a parameter of the prototype the decompiler is given
+    let this = {
+        let symbols = program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        store.this_parameter(id, &symbols)
+    };
+    let mut signature = store.signature(id).cloned();
+    if let Some(this) = this {
+        if let Some(signature) = signature.as_mut() {
+            signature.parameters.insert(0, this);
+        }
+    }
     let frame = rec.frame();
     let geometry = program.frame_geometry(convention.as_deref());
     let locals = frame
@@ -480,7 +492,7 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
         no_return: store.has_no_return(id),
         inline: rec.is_inline(),
         convention,
-        signature: store.signature(id).cloned(),
+        signature,
         signature_set: store.signature_source(id) != SourceType::Default,
         locals,
         storage: store.committed_storage(id).cloned(),
