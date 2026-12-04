@@ -1,0 +1,7 @@
+
+longlong FUN_140051e10(longlong param_1)
+
+{
+  return param_1 * 1000000;
+}
+

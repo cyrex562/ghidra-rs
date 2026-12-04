@@ -1,0 +1,185 @@
+# ghidra 12.2 classes-O0
+# entry	name	num_params	return_type	param_storage
+00402000	_init	1	int	RDI:8
+004022d0	_start	3	void	RDX:8,Stack[0x0]:8,Stack[0x8]:1
+00402300	_dl_relocate_static_pie	0	void	
+00402310	deregister_tm_clones	0	void	
+00402340	register_tm_clones	0	void	
+00402380	__do_global_dtors_aux	0	void	
+004023b6	scale	1	int	EDI:4
+004023cc	scale	2	int	EDI:4,ESI:4
+004023e3	scale	1	long	RDI:8
+004023ff	risky	1	int	EDI:4
+0040247e	guarded	1	undefined4	EDI:4
+0040250c	outer	1	undefined4	EDI:4
+0040256a	classify	1	int	RDI:8
+00402643	type_name_len	1	void	RDI:8
+00402673	heap_sum	1	int	EDI:4
+00402729	swap_ref	2	void	RDI:8,RSI:8
+0040275a	widget_total	1	int	EDI:4
+0040285c	shape_total	1	int	EDI:4
+00402a47	stack_total	1	int	EDI:4
+00402bac	operator_total	1	int	EDI:4
+00402c98	operator()	2	int	RDI:8 (auto),ESI:4
+00402cb5	template_total	1	int	EDI:4
+00402d1b	namespace_total	1	int	EDI:4
+00402d5d	exception_total	1	int	EDI:4
+00402de8	describe	1	string *	EDI:4
+00402efd	vector_total	1	int	EDI:4
+00403004	main	1	uint	EDI:4
+004031f2	apply_n<template_total(int)::{lambda(int)#1}>	2	int	EDI:4,ESI:4
+00403239	assign	2	void	RDI:8,RSI:8
+00403259	length	1	void	RDI:8
+0040328f	copy	3	char *	RDI:8,RSI:8,RDX:8
+004032d4	operator.new	2	void *	RDI:8,RSI:8
+004032ea	operator.delete	2	void	RDI:8,RSI:8
+004032fe	operator()	3	ulong	RDI:8 (auto),RSI:8,RDX:8
+0040334c	to_string	2	__cxx11 *	RDI:8 (auto),ESI:4
+004033e8	__to_chars_len<unsigned_int>	2	uint	EDI:4,ESI:4
+00403474	name	1	long	RDI:8 (auto)
+004034a8	Shape	2	void	RDI:8 (auto),ESI:4
+004034e2	~Shape	1	void	RDI:8 (auto)
+0040350e	~Shape	1	void	RDI:8 (auto)
+0040353e	kind	0	char *	
+00403553	live	0	undefined4	
+00403564	Rect	4	void	RDI:8 (auto),ESI:4,EDX:4,ECX:4
+004035b4	area	1	int	RDI:8 (auto)
+004035d4	perimeter	1	int	RDI:8 (auto)
+004035f4	kind	0	undefined *	
+0040360a	grow	2	void	RDI:8 (auto),ESI:4
+00403642	~Rect	1	void	RDI:8 (auto)
+00403670	~Rect	1	void	RDI:8 (auto)
+004036a0	Square	3	void	RDI:8 (auto),ESI:4,EDX:4
+004036e6	kind	0	char *	
+004036fc	side	1	undefined4	RDI:8 (auto)
+00403712	Circle	3	void	RDI:8 (auto),ESI:4,EDX:4
+00403754	area	1	int	RDI:8 (auto)
+0040377a	perimeter	1	int	RDI:8 (auto)
+00403798	kind	0	char *	
+004037ae	Named	2	void	RDI:8 (auto),RSI:8
+004037dc	~Named	1	void	RDI:8 (auto)
+004037fa	~Named	1	void	RDI:8 (auto)
+0040382a	name	1	undefined8	RDI:8 (auto)
+00403840	Counted	1	void	RDI:8 (auto)
+00403868	~Counted	1	void	RDI:8 (auto)
+00403886	~Counted	1	void	RDI:8 (auto)
+004038b6	bump	2	undefined4	RDI:8 (auto),ESI:4
+004038e2	Widget	3	void	RDI:8 (auto),RSI:8,EDX:4
+0040395a	~Widget	1	void	RDI:8 (auto)
+004039b1	~Widget	1	void	RDI:8 (auto)
+004039bc	~Widget	1	void	RDI:8 (auto)
+004039eb	~Widget	1	void	RDI:8 (auto)
+004039f6	name	1	undefined *	RDI:8 (auto)
+00403a28	bump	2	void	RDI:8 (auto),ESI:4
+00403a5b	bump	2	void	RDI:8 (auto),ESI:4
+00403a66	tag	1	undefined4	RDI:8 (auto)
+00403a7c	~Circle	1	void	RDI:8 (auto)
+00403aaa	~Circle	1	void	RDI:8 (auto)
+00403ada	Pair	3	void	RDI:8 (auto),ESI:4,EDX:4
+00403b28	total	1	int	RDI:8 (auto)
+00403b60	Vec2	3	void	RDI:8 (auto),ESI:4,EDX:4
+00403b88	operator+	2	undefined8	RDI:8 (auto),RSI:8
+00403bf2	operator==	2	undefined8	RDI:8 (auto),RSI:8
+00403c32	operator[]	2	undefined4	RDI:8 (auto),ESI:4
+00403c58	Failure	3	void	RDI:8 (auto),ESI:4,RDX:8
+00403c84	code	1	undefined4	RDI:8 (auto)
+00403c98	~_Vector_impl	1	void	RDI:8 (auto)
+00403cc0	_Vector_base	1	void	RDI:8 (auto)
+00403ce0	vector	1	void	RDI:8 (auto)
+00403d00	~Pair	1	void	RDI:8 (auto)
+00403d30	length	1	long	RDI:8
+00403d9e	c_str	1	void	RDI:8 (auto)
+00403dbc	~_Alloc_hider	1	void	RDI:8 (auto)
+00403de4	string	1	void	RDI:8 (auto)
+00403e76	~string	1	void	RDI:8 (auto)
+00403ea1	__to_chars_10_impl<unsigned_int>	3	void	RDI:8,ESI:4,EDX:4
+00404190	~_Terminator	1	void	RDI:8 (auto)
+004041be	__resize_and_overwrite<std::__cxx11::to_string(int)::{lambda(char*,unsigned_long)#1}>	4	void	RDI:8,RSI:8,RDX:8,ECX:4
+00404276	Stack	2	void	RDI:8 (auto),ESI:4
+004042d2	~Stack	1	void	RDI:8 (auto)
+00404300	Stack	2	void	RDI:8 (auto),ESI:4
+0040435c	~Stack	1	void	RDI:8 (auto)
+0040438a	push	2	bool	RDI:8 (auto),ESI:4
+004043e0	push	2	bool	RDI:8 (auto),RSI:8
+00404438	pop	1	undefined4	RDI:8 (auto)
+00404482	sum	1	int	RDI:8 (auto)
+004044cc	size	1	undefined4	RDI:8 (auto)
+004044e2	sum	1	long	RDI:8 (auto)
+00404530	size	1	undefined4	RDI:8 (auto)
+00404545	clamp_to<int>	3	int	EDI:4,ESI:4,EDX:4
+00404575	clamp_to<long>	3	long	RDI:8,RSI:8,RDX:8
+004045b0	string<std::allocator<char>>	3	void	RDI:8 (auto),RSI:8,RDX:8
+00404658	operator+=	2	void	RDI:8 (auto),RSI:8
+00404682	_Vector_impl	1	void	RDI:8 (auto)
+004046b4	~_Vector_base	1	void	RDI:8 (auto)
+00404706	~vector	1	void	RDI:8 (auto)
+00404760	push_back	2	void	RDI:8 (auto),RSI:8
+00404792	size	1	long	RDI:8 (auto)
+004047c6	operator[]	2	long	RDI:8 (auto),RSI:8
+00404830	size	1	undefined8	RDI:8 (auto)
+00404867	eq	2	bool	RDI:8,RSI:8
+0040488c	_M_data	1	undefined8	RDI:8 (auto)
+004048a2	_M_local_data	1	void	RDI:8 (auto)
+004048c4	_Alloc_hider	3	void	RDI:8 (auto),RSI:8,RDX:8
+00404910	_M_set_length	2	void	RDI:8 (auto),RSI:8
+00404984	_M_dispose	1	void	RDI:8 (auto)
+004049c2	reserve	2	void	RDI:8 (auto),RSI:8
+00404a7c	_M_get_allocator	1	string *	RDI:8 (auto)
+00404a8e	_M_is_local	1	bool	RDI:8 (auto)
+00404ae2	length	1	void	RDI:8 (auto)
+00404b00	_M_data	2	void	RDI:8 (auto),RSI:8
+00404b1e	_M_capacity	2	void	RDI:8 (auto),RSI:8
+00404b3e	_M_length	2	void	RDI:8 (auto),RSI:8
+00404b5e	~__new_allocator	1	void	RDI:8 (auto)
+00404b6e	_Alloc_hider	3	void	RDI:8 (auto),RSI:8,RDX:8
+00404bb2	string*)	2	void	RDI:8,RSI:8
+00404bd0	~_Guard	1	void	RDI:8 (auto)
+00404bfe	_M_construct<char_const*>	3	void	RDI:8,RSI:8,RDX:8
+00404d18	append	2	void	RDI:8 (auto),RSI:8
+00404d64	_Vector_impl_data	1	void	RDI:8 (auto)
+00404d96	~__new_allocator	1	void	RDI:8 (auto)
+00404da6	_M_deallocate	3	void	RDI:8 (auto),RSI:8,RDX:8
+00404df8	_M_get_Tp_allocator	1	_Vector_base<int,std::allocator<int>> *	RDI:8 (auto)
+00404e0a	emplace_back<int>	2	int *	RDI:8 (auto),RSI:8
+00404ef6	min<unsigned_long>	2	ulong *	RDI:8,RSI:8
+00404f26	max_size	1	long	RDI:8 (auto)
+00404fb3	pointer_to	1	char *	RDI:8
+00404fd6	_M_destroy	2	void	RDI:8 (auto),RSI:8
+0040503e	capacity	1	ulong	RDI:8 (auto)
+004050a2	_M_create	3	void	RDI:8 (auto),RSI:8,RDX:8
+0040516e	_S_copy	3	void	RDI:8,RSI:8,RDX:8
+004051bc	_M_local_data	1	void	RDI:8 (auto)
+004051de	_S_copy_chars<char_const*>	3	void	RDI:8,RSI:8,RDX:8
+00405220	append	3	void	RDI:8 (auto),RSI:8,RDX:8
+0040526d	_Destroy<int*>	2	void	RDI:8,RSI:8
+00405280	_M_realloc_append<int>	2	void	RDI:8 (auto),RSI:8
+0040551c	back	1	long	RDI:8 (auto)
+004055d0	_M_get_allocator	1	string *	RDI:8 (auto)
+004055e2	_S_allocate	2	undefined8	RDI:8,RSI:8
+00405629	pointer_to	1	char *	RDI:8
+0040564c	_M_check_length	4	void	RDI:8 (auto),RSI:8,RDX:8,RCX:8
+004056ae	_M_append	3	string *	RDI:8 (auto),RSI:8,RDX:8
+0040577c	deallocate	3	void	RDI:8 (auto),RSI:8,RDX:8
+004057b2	_M_check_len	3	ulong	RDI:8 (auto),RSI:8,RDX:8
+004058b6	end	1	undefined8	RDI:8 (auto)
+00405908	begin	1	undefined8	RDI:8 (auto)
+00405956	_M_allocate	2	undefined8	RDI:8 (auto),RSI:8
+004059a4	_Guard_alloc	4	void	RDI:8 (auto),RSI:8,RDX:8,RCX:8
+004059e2	~_Guard_alloc	1	void	RDI:8 (auto)
+00405a23	_S_relocate	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+00405a5a	empty	1	bool	RDI:8 (auto)
+00405ad4	deallocate	3	void	RDI:8 (auto),RSI:8,RDX:8
+00405b02	_M_mutate	5	void	RDI:8 (auto),RSI:8,RDX:8,RCX:8,R8:8
+00405c6e	max_size	1	void	RDI:8 (auto)
+00405c94	max<unsigned_long>	2	ulong *	RDI:8,RSI:8
+00405cc3	__relocate_a<int*,int*,std::allocator<int>>	4	int *	RDI:8,RSI:8,RDX:8,RCX:8
+00405d12	begin	1	undefined8	RDI:8 (auto)
+00405d60	end	1	undefined8	RDI:8 (auto)
+00405db2	allocate	2	void	RDI:8,RSI:8
+00405e04	_S_max_size	1	ulong	RDI:8
+00405e86	_M_get_Tp_allocator	1	_Vector_base<int,std::allocator<int>> *	RDI:8 (auto)
+00405e98	allocate	2	void	RDI:8,RSI:8
+00405f03	__relocate_a_1<int,int>	4	int *	RDI:8,RSI:8,RDX:8,RCX:8
+00405f70	~Square	1	void	RDI:8 (auto)
+00405f9e	~Square	1	void	RDI:8 (auto)
+00405fd0	_fini	0	void	

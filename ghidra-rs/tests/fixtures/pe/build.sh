@@ -9,5 +9,8 @@ zig cc -target x86_64-windows-gnu -O0 -fno-sanitize=all -o funcs-O0.exe ../elf/f
 zig cc -target x86_64-windows-gnu -O2 -fno-sanitize=all -o funcs-O2.exe ../elf/funcs.c
 zig cc -target x86_64-windows-gnu -O0 -fno-sanitize=all -o shapes-O0.exe ../elf/shapes.c
 zig cc -target x86_64-windows-gnu -O2 -fno-sanitize=all -o shapes-O2.exe ../elf/shapes.c
+zig c++ -target x86_64-windows-gnu -O0 -fno-sanitize=all -o classes-O0.exe ../elf/classes.cpp
+zig c++ -target x86_64-windows-gnu -O2 -fno-sanitize=all -o classes-O2.exe ../elf/classes.cpp
+rm -f classes-O0.pdb classes-O2.pdb classes-O0.lib classes-O2.lib
 rm -f shapes-O0.pdb shapes-O2.pdb shapes-O0.lib shapes-O2.lib
 rm -f funcs-O0.pdb funcs-O2.pdb funcs-O0.lib funcs-O2.lib

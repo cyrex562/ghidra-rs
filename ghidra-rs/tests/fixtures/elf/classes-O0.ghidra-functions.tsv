@@ -1,0 +1,232 @@
+# ghidra 12.2 classes-O0
+# entry	name	is_thunk	thunk_target	no_return	body
+00402000	_init	false		false	00402000-0040201a
+00402180	operator.new[]	true	0040b000	false	00402180-00402189
+00402190	printf	true	0040b008	false	00402190-00402199
+004021a0	__glibcxx_assert_fail	true	0040b010	false	004021a0-004021a9
+004021b0	__throw_bad_alloc	true	0040b018	false	004021b0-004021b9
+004021c0	__cxa_begin_catch	true	0040b020	false	004021c0-004021c9
+004021d0	strlen	true	0040b028	false	004021d0-004021d9
+004021e0	__cxa_allocate_exception	true	0040b030	false	004021e0-004021e9
+004021f0	__throw_length_error	true	0040b038	false	004021f0-004021f9
+00402200	__throw_logic_error	true	0040b048	false	00402200-00402209
+00402210	__throw_bad_array_new_length	true	0040b058	false	00402210-00402219
+00402220	memcpy	true	0040b060	false	00402220-00402229
+00402230	operator.new	true	0040b068	false	00402230-00402239
+00402240	operator.delete	true	0040b070	false	00402240-00402249
+00402250	__stack_chk_fail	true	0040b078	true	00402250-00402259
+00402260	__dynamic_cast	true	0040b080	false	00402260-00402269
+00402270	operator.delete[]	true	0040b088	false	00402270-00402279
+00402280	__cxa_throw_bad_array_new_length	true	0040b098	false	00402280-00402289
+00402290	__cxa_rethrow	true	0040b0a0	false	00402290-00402299
+004022a0	__cxa_end_catch	true	0040b0a8	false	004022a0-004022a9
+004022b0	__cxa_throw	true	0040b0b8	true	004022b0-004022b9
+004022c0	_Unwind_Resume	true	0040b0c8	true	004022c0-004022c9
+004022d0	_start	false		false	004022d0-004022f5
+00402300	_dl_relocate_static_pie	false		false	00402300-00402304
+00402310	deregister_tm_clones	false		false	00402310-0040232d,00402330-00402330
+00402340	register_tm_clones	false		false	00402340-00402370
+00402380	__do_global_dtors_aux	false		false	00402380-0040239e,004023a0-004023a0
+004023b0	frame_dummy	true	00402340	false	004023b0-004023b5
+004023b6	scale	false		false	004023b6-004023cb
+004023cc	scale	false		false	004023cc-004023e2
+004023e3	scale	false		false	004023e3-004023fe
+004023ff	risky	false		false	004023ff-0040247d
+0040247e	guarded	false		false	0040247e-0040249e,00402506-0040250b
+0040250c	outer	false		false	0040250c-0040252c,00402564-00402569
+0040256a	classify	false		false	0040256a-00402642
+00402643	type_name_len	false		false	00402643-00402672
+00402673	heap_sum	false		false	00402673-00402728
+00402729	swap_ref	false		false	00402729-00402759
+0040275a	widget_total	false		false	0040275a-0040285b
+0040285c	shape_total	false		false	0040285c-00402a46
+00402a47	stack_total	false		false	00402a47-00402b6e,00402ba1-00402bab
+00402bac	operator_total	false		false	00402bac-00402c97
+00402c98	operator()	false		false	00402c98-00402cb4
+00402cb5	template_total	false		false	00402cb5-00402d1a
+00402d1b	namespace_total	false		false	00402d1b-00402d5c
+00402d5d	exception_total	false		false	00402d5d-00402db1,00402de6-00402de7
+00402de8	describe	false		false	00402de8-00402e7c,00402eee-00402efc
+00402efd	vector_total	false		false	00402efd-00402fc6,00402ff9-00403003
+00403004	main	false		false	00403004-0040319f,004031e7-004031f1
+004031f2	apply_n<template_total(int)::{lambda(int)#1}>	false		false	004031f2-00403238
+00403239	assign	false		false	00403239-00403258
+00403259	length	false		false	00403259-0040328e
+0040328f	copy	false		false	0040328f-004032d3
+004032d4	operator.new	false		false	004032d4-004032e9
+004032ea	operator.delete	false		false	004032ea-004032fc
+004032fe	operator()	false		false	004032fe-0040334b
+0040334c	to_string	false		false	0040334c-004033e7
+004033e8	__to_chars_len<unsigned_int>	false		false	004033e8-00403473
+00403474	name	false		false	00403474-004034a6
+004034a8	Shape	false		false	004034a8-004034e0
+004034e2	~Shape	false		false	004034e2-0040350d
+0040350e	~Shape	false		false	0040350e-0040353c
+0040353e	kind	false		false	0040353e-00403552
+00403553	live	false		false	00403553-00403562
+00403564	Rect	false		false	00403564-004035b2
+004035b4	area	false		false	004035b4-004035d2
+004035d4	perimeter	false		false	004035d4-004035f3
+004035f4	kind	false		false	004035f4-00403608
+0040360a	grow	false		false	0040360a-00403641
+00403642	~Rect	false		false	00403642-0040366e
+00403670	~Rect	false		false	00403670-0040369e
+004036a0	Square	false		false	004036a0-004036e5
+004036e6	kind	false		false	004036e6-004036fa
+004036fc	side	false		false	004036fc-00403710
+00403712	Circle	false		false	00403712-00403753
+00403754	area	false		false	00403754-00403778
+0040377a	perimeter	false		false	0040377a-00403796
+00403798	kind	false		false	00403798-004037ac
+004037ae	Named	false		false	004037ae-004037da
+004037dc	~Named	false		false	004037dc-004037f8
+004037fa	~Named	false		false	004037fa-00403828
+0040382a	name	false		false	0040382a-0040383f
+00403840	Counted	false		false	00403840-00403867
+00403868	~Counted	false		false	00403868-00403884
+00403886	~Counted	false		false	00403886-004038b4
+004038b6	bump	false		false	004038b6-004038e0
+004038e2	Widget	false		false	004038e2-00403958
+0040395a	~Widget	false		false	0040395a-004039b0
+004039b1	~Widget	false		false	004039b1-004039ba
+004039bc	~Widget	false		false	004039bc-004039ea
+004039eb	~Widget	false		false	004039eb-004039f4
+004039f6	name	false		false	004039f6-00403a27
+00403a28	bump	false		false	00403a28-00403a5a
+00403a5b	bump	false		false	00403a5b-00403a64
+00403a66	tag	false		false	00403a66-00403a7a
+00403a7c	~Circle	false		false	00403a7c-00403aa8
+00403aaa	~Circle	false		false	00403aaa-00403ad8
+00403ada	Pair	false		false	00403ada-00403b26
+00403b28	total	false		false	00403b28-00403b5e
+00403b60	Vec2	false		false	00403b60-00403b87
+00403b88	operator+	false		false	00403b88-00403bf0
+00403bf2	operator==	false		false	00403bf2-00403c31
+00403c32	operator[]	false		false	00403c32-00403c57
+00403c58	Failure	false		false	00403c58-00403c82
+00403c84	code	false		false	00403c84-00403c97
+00403c98	~_Vector_impl	false		false	00403c98-00403cbf
+00403cc0	_Vector_base	false		false	00403cc0-00403cde
+00403ce0	vector	false		false	00403ce0-00403cfe
+00403d00	~Pair	false		false	00403d00-00403d2e
+00403d30	length	false		false	00403d30-00403d9c
+00403d9e	c_str	false		false	00403d9e-00403dbb
+00403dbc	~_Alloc_hider	false		false	00403dbc-00403de3
+00403de4	string	false		false	00403de4-00403e74
+00403e76	~string	false		false	00403e76-00403ea0
+00403ea1	__to_chars_10_impl<unsigned_int>	false		false	00403ea1-0040418f
+00404190	~_Terminator	false		false	00404190-004041bc
+004041be	__resize_and_overwrite<std::__cxx11::to_string(int)::{lambda(char*,unsigned_long)#1}>	false		false	004041be-00404275
+00404276	Stack	false		false	00404276-004042d1
+004042d2	~Stack	false		false	004042d2-004042ff
+00404300	Stack	false		false	00404300-0040435b
+0040435c	~Stack	false		false	0040435c-00404389
+0040438a	push	false		false	0040438a-004043de
+004043e0	push	false		false	004043e0-00404437
+00404438	pop	false		false	00404438-00404481
+00404482	sum	false		false	00404482-004044cb
+004044cc	size	false		false	004044cc-004044e0
+004044e2	sum	false		false	004044e2-0040452f
+00404530	size	false		false	00404530-00404544
+00404545	clamp_to<int>	false		false	00404545-00404574
+00404575	clamp_to<long>	false		false	00404575-004045ae
+004045b0	string<std::allocator<char>>	false		false	004045b0-00404633,00404652-00404657
+00404658	operator+=	false		false	00404658-00404680
+00404682	_Vector_impl	false		false	00404682-004046b2
+004046b4	~_Vector_base	false		false	004046b4-00404704
+00404706	~vector	false		false	00404706-0040475f
+00404760	push_back	false		false	00404760-00404791
+00404792	size	false		false	00404792-004047c5
+004047c6	operator[]	false		false	004047c6-0040482f
+00404830	size	false		false	00404830-00404866
+00404867	eq	false		false	00404867-0040488b
+0040488c	_M_data	false		false	0040488c-004048a0
+004048a2	_M_local_data	false		false	004048a2-004048c3
+004048c4	_Alloc_hider	false		false	004048c4-0040490f
+00404910	_M_set_length	false		false	00404910-00404982
+00404984	_M_dispose	false		false	00404984-004049c0
+004049c2	reserve	false		false	004049c2-00404a7b
+00404a7c	_M_get_allocator	false		false	00404a7c-00404a8d
+00404a8e	_M_is_local	false		false	00404a8e-00404ae1
+00404ae2	length	false		false	00404ae2-00404aff
+00404b00	_M_data	false		false	00404b00-00404b1d
+00404b1e	_M_capacity	false		false	00404b1e-00404b3c
+00404b3e	_M_length	false		false	00404b3e-00404b5c
+00404b5e	~__new_allocator	false		false	00404b5e-00404b6c
+00404b6e	_Alloc_hider	false		false	00404b6e-00404bb1
+00404bb2	string*)	false		false	00404bb2-00404bcf
+00404bd0	~_Guard	false		false	00404bd0-00404bfd
+00404bfe	_M_construct<char_const*>	false		false	00404bfe-00404d16
+00404d18	append	false		false	00404d18-00404d62
+00404d64	_Vector_impl_data	false		false	00404d64-00404d95
+00404d96	~__new_allocator	false		false	00404d96-00404da4
+00404da6	_M_deallocate	false		false	00404da6-00404df7
+00404df8	_M_get_Tp_allocator	false		false	00404df8-00404e09
+00404e0a	emplace_back<int>	false		false	00404e0a-00404ef5
+00404ef6	min<unsigned_long>	false		false	00404ef6-00404f24
+00404f26	max_size	false		false	00404f26-00404fb2
+00404fb3	pointer_to	false		false	00404fb3-00404fd5
+00404fd6	_M_destroy	false		false	00404fd6-0040503d
+0040503e	capacity	false		false	0040503e-004050a0
+004050a2	_M_create	false		false	004050a2-0040516d
+0040516e	_S_copy	false		false	0040516e-004051bb
+004051bc	_M_local_data	false		false	004051bc-004051dd
+004051de	_S_copy_chars<char_const*>	false		false	004051de-0040521e
+00405220	append	false		false	00405220-0040526c
+0040526d	_Destroy<int*>	false		false	0040526d-0040527f
+00405280	_M_realloc_append<int>	false		false	00405280-0040551a
+0040551c	back	false		false	0040551c-004055ce
+004055d0	_M_get_allocator	false		false	004055d0-004055e1
+004055e2	_S_allocate	false		false	004055e2-00405628
+00405629	pointer_to	false		false	00405629-0040564b
+0040564c	_M_check_length	false		false	0040564c-004056ac
+004056ae	_M_append	false		false	004056ae-0040577a
+0040577c	deallocate	false		false	0040577c-004057b0
+004057b2	_M_check_len	false		false	004057b2-004058b4
+004058b6	end	false		false	004058b6-00405906
+00405908	begin	false		false	00405908-00405954
+00405956	_M_allocate	false		false	00405956-004059a2
+004059a4	_Guard_alloc	false		false	004059a4-004059e1
+004059e2	~_Guard_alloc	false		false	004059e2-00405a22
+00405a23	_S_relocate	false		false	00405a23-00405a58
+00405a5a	empty	false		false	00405a5a-00405ad2
+00405ad4	deallocate	false		false	00405ad4-00405b00
+00405b02	_M_mutate	false		false	00405b02-00405c6c
+00405c6e	max_size	false		false	00405c6e-00405c93
+00405c94	max<unsigned_long>	false		false	00405c94-00405cc2
+00405cc3	__relocate_a<int*,int*,std::allocator<int>>	false		false	00405cc3-00405d10
+00405d12	begin	false		false	00405d12-00405d5e
+00405d60	end	false		false	00405d60-00405db0
+00405db2	allocate	false		false	00405db2-00405e03
+00405e04	_S_max_size	false		false	00405e04-00405e84
+00405e86	_M_get_Tp_allocator	false		false	00405e86-00405e97
+00405e98	allocate	false		false	00405e98-00405f02
+00405f03	__relocate_a_1<int,int>	false		false	00405f03-00405f6f
+00405f70	~Square	false		false	00405f70-00405f9c
+00405f9e	~Square	false		false	00405f9e-00405fcc
+00405fd0	_fini	false		false	00405fd0-00405fdc
+0040b000	operator.new[]	true	external:00000001	false	0040b000-0040b000
+0040b008	printf	true	external:00000002	false	0040b008-0040b008
+0040b010	__glibcxx_assert_fail	true	external:00000003	false	0040b010-0040b010
+0040b018	__throw_bad_alloc	true	external:00000004	false	0040b018-0040b018
+0040b020	__cxa_begin_catch	true	external:00000005	false	0040b020-0040b020
+0040b028	strlen	true	external:00000006	false	0040b028-0040b028
+0040b030	__cxa_allocate_exception	true	external:00000007	false	0040b030-0040b030
+0040b038	__throw_length_error	true	external:00000008	false	0040b038-0040b038
+0040b048	__throw_logic_error	true	external:00000009	false	0040b048-0040b048
+0040b050	__libc_start_main	true	external:0000000a	false	0040b050-0040b050
+0040b058	__throw_bad_array_new_length	true	external:0000000b	false	0040b058-0040b058
+0040b060	memcpy	true	external:0000000c	false	0040b060-0040b060
+0040b068	operator.new	true	external:0000000d	false	0040b068-0040b068
+0040b070	operator.delete	true	external:0000000e	false	0040b070-0040b070
+0040b078	__stack_chk_fail	true	external:0000000f	true	0040b078-0040b078
+0040b080	__dynamic_cast	true	external:00000010	false	0040b080-0040b080
+0040b088	operator.delete[]	true	external:00000011	false	0040b088-0040b088
+0040b098	__cxa_throw_bad_array_new_length	true	external:00000012	false	0040b098-0040b098
+0040b0a0	__cxa_rethrow	true	external:00000013	false	0040b0a0-0040b0a0
+0040b0a8	__cxa_end_catch	true	external:00000014	false	0040b0a8-0040b0a8
+0040b0b0	__gxx_personality_v0	true	external:00000015	false	0040b0b0-0040b0b0
+0040b0b8	__cxa_throw	true	external:00000016	true	0040b0b8-0040b0b8
+0040b0c8	_Unwind_Resume	true	external:00000017	true	0040b0c8-0040b0c8
+0040b0d0	__gmon_start__	true	external:00000019	false	0040b0d0-0040b0d0
+0040b0d8	__cxa_pure_virtual	true	external:00000018	false	0040b0d8-0040b0d8

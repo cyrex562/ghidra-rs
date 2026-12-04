@@ -1,0 +1,35 @@
+# ghidra 12.2 classes-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00401000	__stdcall	0	8	
+004014a0	unknown	2147483647	488	-480:8:local_1e0,-472:4:local_1d8,-468:4:local_1d4,-464:8:local_1d0,-456:8:local_1c8,-448:4:local_1c0,-444:4:local_1bc,-440:8:local_1b8,-432:8:local_1b0,-424:4:local_1a8,-420:4:local_1a4,-416:4:local_1a0,-412:4:local_19c,-408:8:local_198,-400:4:local_190,-396:4:local_18c,-392:4:local_188,-388:4:local_184,-384:8:local_180,-376:8:local_178,-368:8:local_170,-360:8:local_168,-344:8:local_158,-336:8:local_150,-328:2:local_148,-326:1:local_146,-312:8:local_138,-304:8:local_130,-296:8:local_128,-288:1:local_120,-280:16:local_118,-264:16:local_108,-248:16:local_f8,-232:16:local_e8,-216:16:local_d8,-200:16:local_c8,-184:16:local_b8,-168:16:local_a8,-152:16:local_98,-136:16:local_88,-120:16:local_78,-104:16:local_68,-64:8:local_40
+00401ff0	processEntry	2147483647	16	-16:8:local_10
+00402020	unknown	2147483647	8	
+00402030	unknown	2147483647	8	
+00402060	unknown	2147483647	8	
+004020a0	unknown	2147483647	8	
+004020e0	__stdcall	0	20	-12:4:local_c
+00402110	__stdcall	0	8	
+00402120	__stdcall	0	8	
+00402130	__stdcall	0	8	
+00402140	__thiscall	0	8	
+00402150	__thiscall	0	8	
+00402160	__stdcall	0	8	
+00402170	__thiscall	0	8	
+00402180	__stdcall	0	8	
+00402190	__thiscall	0	8	
+004021a0	__thiscall	0	8	
+004021b0	__stdcall	0	8	
+004021c0	__thiscall	0	8	
+004021d0	__thiscall	0	8	
+004021e0	__thiscall	0	8	
+00402200	__thiscall	0	8	
+00402210	__thiscall	0	8	
+00402220	__thiscall	0	8	
+00402230	__thiscall	0	8	
+00402240	__thiscall	0	8	
+00402250	__thiscall	0	8	
+00402270	__thiscall	0	8	
+00402290	__thiscall	0	8	
+004022b0	__thiscall	0	8	
+004022d0	__thiscall	0	8	
+004022f4	unknown	2147483647	8	

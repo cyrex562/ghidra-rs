@@ -1,0 +1,82 @@
+
+ulong FUN_14000df70(byte *param_1,undefined8 param_2,uint param_3,undefined8 param_4)
+
+{
+  int iVar1;
+  int iVar2;
+  ulong uVar3;
+  int *piVar4;
+  longlong *in_RDX;
+  char **_EndPtr;
+  byte *_Str;
+  ulonglong uVar5;
+  undefined8 uVar6;
+  undefined8 in_XMM3_Qa;
+  char *local_50;
+  byte local_48;
+  undefined4 local_47;
+  undefined1 local_43;
+  undefined6 local_42;
+  undefined1 uStack_3c;
+  undefined1 uStack_3b;
+  undefined2 uStack_3a;
+  undefined4 local_38;
+  undefined1 uStack_34;
+  undefined1 uStack_33;
+  undefined2 uStack_32;
+  
+  uVar5 = (ulonglong)param_3;
+  local_50 = (char *)0x0;
+  if ((*param_1 & 1) == 0) {
+    _Str = param_1 + 1;
+  }
+  else {
+    _Str = *(byte **)(param_1 + 0x10);
+  }
+  piVar4 = _errno();
+  iVar1 = *piVar4;
+  piVar4 = _errno();
+  *piVar4 = 0;
+  _EndPtr = &local_50;
+  uVar3 = strtoul((char *)_Str,_EndPtr,param_3);
+  piVar4 = _errno();
+  iVar2 = *piVar4;
+  *piVar4 = iVar1;
+  if (iVar2 == 0x22) {
+    local_48 = 0x26;
+    local_47 = 0x756f7473;
+    local_43 = 0x6c;
+    local_42 = 0x2074756f203a;
+    uStack_3c = 0x6f;
+    uStack_3b = 0x66;
+    uStack_3a = 0x7220;
+    local_38 = 0x65676e61;
+    uStack_34 = 0;
+                    /* WARNING: Subroutine does not return */
+    FUN_14000de90((undefined8 *)&local_47,_EndPtr,uVar5,param_4);
+  }
+  if ((longlong)local_50 - (longlong)_Str == 0) {
+    local_48 = 0x28;
+    local_47 = 0x756f7473;
+    local_43 = 0x6c;
+    local_42 = 0x63206f6e203a;
+    uStack_3c = 0x6f;
+    uStack_3b = 0x6e;
+    uStack_3a = 0x6576;
+    local_38 = 0x6f697372;
+    uStack_34 = 0x6e;
+    uStack_33 = 0;
+    uVar6 = FUN_140010890((undefined8 *)&local_47,_EndPtr,uVar5,param_4);
+    if ((local_48 & 1) != 0) {
+      uVar6 = FUN_140007720((void *)CONCAT26(uStack_32,
+                                             CONCAT15(uStack_33,CONCAT14(uStack_34,local_38))));
+    }
+                    /* WARNING: Subroutine does not return */
+    FUN_140011400(uVar6,param_2,uVar5,in_XMM3_Qa);
+  }
+  if (in_RDX != (longlong *)0x0) {
+    *in_RDX = (longlong)local_50 - (longlong)_Str;
+  }
+  return uVar3;
+}
+

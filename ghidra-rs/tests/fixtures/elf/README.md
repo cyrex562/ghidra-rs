@@ -97,3 +97,24 @@ Goldens, all stock Ghidra 12.2: `shapes-*.ghidra-{functions,calls,data,frames,si
 `TOOLS_DIR`, for a worktree whose `tools` is a junction). The PE builds (`../pe/shapes-O0.exe`, `shapes-O2.exe`) are the same
 source. `ghidra-ui-model/tests/shapes_fixture.rs` pins the number of analysis differences against these goldens, and
 `decompiler_c_output` the C; the causes of the differences are in `docs/decompiler-shapes.md`, "G5".
+
+## `classes.cpp` (slice 10, task G6)
+
+`classes.cpp` is the third fixture and the first C++ one, again original test code (about 330 lines, roughly 60 functions and methods once the
+templates are instantiated): an abstract `Shape` with two derived classes and a third level (`Square : Rect`), multiple inheritance (`Widget` over two
+polymorphic bases, deleted through the second one), virtual destructors, member objects with their own constructors (`Pair`), a class template used
+with `int` and `long long` (`Stack<T>`), a function template and a lambda passed to another (`clamp_to`, `apply_n`), a namespace with an overloaded
+function (`geo::scale`), `operator+`, `operator==` and `operator[]`, `new`/`delete` and `new[]`/`delete[]`, a custom exception class thrown and caught
+by reference with a rethrow, `dynamic_cast` and `typeid().name()`, a static member, const methods, references, and one `std::string` and one
+`std::vector`. `main` sums everything and depends on `argc`; it prints `n=<argc> total=<..> live=<..>`.
+
+| file | how it is built |
+|---|---|
+| `classes-O0` | `g++ -O0 -no-pie`, dynamically linked against libstdc++, symbols kept (`build.sh`, WSL g++ 15.2.0) |
+| `classes-O2` | `g++ -O2 -no-pie` |
+
+Goldens, all stock Ghidra 12.2: `classes-*.ghidra-{functions,calls,data,frames,signatures}.tsv` from
+`FIXTURE_DIR=elf TOOLS_DIR=<tools dir, /c/... form> scripts/fixtures/gen_golden.sh classes-O0 classes-O2` and `classes-*.ghidra-decompiler.tsv` plus
+`classes-*.ghidra-c/` from `TOOLS_DIR=<tools dir> scripts/fixtures/gen_decompiler_golden.sh classes-O0 classes-O2`. The PE builds
+(`../pe/classes-O0.exe`, `classes-O2.exe`) are the same source. `ghidra-ui-model/tests/classes_fixture.rs` pins the number of analysis differences
+and `decompiler_c_output` the C; the causes are in `docs/decompiler-shapes.md`, "G6".

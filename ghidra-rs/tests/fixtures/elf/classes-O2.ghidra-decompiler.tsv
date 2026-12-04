@@ -1,0 +1,35 @@
+# ghidra 12.2 classes-O2
+# entry	name	num_params	return_type	param_storage
+00401000	_init	1	int	RDI:8
+004014a0	main	1	uint	EDI:4
+00401ff0	_start	3	void	RDX:8,Stack[0x0]:8,Stack[0x8]:1
+00402020	_dl_relocate_static_pie	0	void	
+00402030	deregister_tm_clones	0	void	
+00402060	register_tm_clones	0	void	
+004020a0	__do_global_dtors_aux	0	void	
+004020e0	guarded	1	int	EDI:4
+00402110	scale	1	int	EDI:4
+00402120	scale	2	int	EDI:4,ESI:4
+00402130	scale	1	long	RDI:8
+00402140	area	1	int	RDI:8 (auto)
+00402150	perimeter	1	int	RDI:8 (auto)
+00402160	kind	0	undefined *	
+00402170	~Rect	1	void	RDI:8 (auto)
+00402180	kind	0	char *	
+00402190	area	1	int	RDI:8 (auto)
+004021a0	perimeter	1	int	RDI:8 (auto)
+004021b0	kind	0	char *	
+004021c0	~Widget	1	void	RDI:8 (auto)
+004021d0	~Widget	1	void	RDI:8 (auto)
+004021e0	name	1	undefined *	RDI:8 (auto)
+00402200	bump	2	void	RDI:8 (auto),ESI:4
+00402210	bump	2	void	RDI:8 (auto),ESI:4
+00402220	~Circle	1	void	RDI:8 (auto)
+00402230	~Square	1	void	RDI:8 (auto)
+00402240	~Widget	1	void	RDI:8 (auto)
+00402250	~Widget	1	void	RDI:8 (auto)
+00402270	~Rect	1	void	RDI:8 (auto)
+00402290	~Square	1	void	RDI:8 (auto)
+004022b0	~Circle	1	void	RDI:8 (auto)
+004022d0	~_Vector_base	1	void	RDI:8 (auto)
+004022f4	_fini	0	void	

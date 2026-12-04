@@ -1,0 +1,33 @@
+
+void FUN_140048a00(longlong param_1,longlong *param_2)
+
+{
+  void *pvVar1;
+  longlong lVar2;
+  ulonglong _NewSize;
+  
+  (**(code **)(*param_2 + 0x10))(param_2,*(undefined8 *)(param_1 + 0x10));
+  lVar2 = param_2[2];
+  if ((ulonglong)param_2[3] < lVar2 + 3U) {
+    _NewSize = param_2[3] * 2;
+    if (_NewSize <= lVar2 + 0x3e3U) {
+      _NewSize = lVar2 + 0x3e3U;
+    }
+    param_2[3] = _NewSize;
+    pvVar1 = realloc((void *)param_2[1],_NewSize);
+    param_2[1] = (longlong)pvVar1;
+    if (pvVar1 == (void *)0x0) {
+                    /* WARNING: Subroutine does not return */
+      abort();
+    }
+    lVar2 = param_2[2];
+  }
+  else {
+    pvVar1 = (void *)param_2[1];
+  }
+  *(undefined1 *)((longlong)pvVar1 + lVar2 + 2) = 0x2e;
+  *(undefined2 *)((longlong)pvVar1 + lVar2) = 0x2e2e;
+  param_2[2] = param_2[2] + 3;
+  return;
+}
+

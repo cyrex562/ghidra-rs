@@ -1,0 +1,76 @@
+
+void FUN_14004c1a0(longlong param_1,longlong *param_2)
+
+{
+  undefined8 *puVar1;
+  void *pvVar2;
+  ulonglong uVar3;
+  longlong lVar4;
+  ulonglong _NewSize;
+  ulonglong uVar5;
+  
+  (**(code **)(*param_2 + 0x10))(param_2,*(undefined8 *)(param_1 + 0x10));
+  lVar4 = param_2[2];
+  if ((ulonglong)param_2[3] < lVar4 + 5U) {
+    uVar5 = param_2[3] * 2;
+    if (uVar5 <= lVar4 + 0x3e5U) {
+      uVar5 = lVar4 + 0x3e5U;
+    }
+    param_2[3] = uVar5;
+    pvVar2 = realloc((void *)param_2[1],uVar5);
+    param_2[1] = (longlong)pvVar2;
+    if (pvVar2 == (void *)0x0) goto LAB_14004c2d1;
+    lVar4 = param_2[2];
+  }
+  else {
+    pvVar2 = (void *)param_2[1];
+  }
+  *(undefined1 *)((longlong)pvVar2 + lVar4 + 4) = 0x3a;
+  *(undefined4 *)((longlong)pvVar2 + lVar4) = 0x6962615b;
+  lVar4 = param_2[2] + 5;
+  param_2[2] = lVar4;
+  uVar5 = *(ulonglong *)(param_1 + 0x20);
+  if (uVar5 != 0) {
+    puVar1 = *(undefined8 **)(param_1 + 0x18);
+    if ((ulonglong)param_2[3] < lVar4 + uVar5) {
+      uVar3 = lVar4 + uVar5 + 0x3e0;
+      _NewSize = param_2[3] * 2;
+      if (_NewSize <= uVar3) {
+        _NewSize = uVar3;
+      }
+      param_2[3] = _NewSize;
+      pvVar2 = realloc((void *)param_2[1],_NewSize);
+      param_2[1] = (longlong)pvVar2;
+      if (pvVar2 == (void *)0x0) goto LAB_14004c2d1;
+      lVar4 = param_2[2];
+    }
+    else {
+      pvVar2 = (void *)param_2[1];
+    }
+    FUN_140012c40((undefined8 *)(lVar4 + (longlong)pvVar2),puVar1,uVar5);
+    lVar4 = uVar5 + param_2[2];
+    param_2[2] = lVar4;
+  }
+  if ((ulonglong)param_2[3] < lVar4 + 1U) {
+    uVar5 = param_2[3] * 2;
+    if (uVar5 <= lVar4 + 0x3e1U) {
+      uVar5 = lVar4 + 0x3e1U;
+    }
+    param_2[3] = uVar5;
+    pvVar2 = realloc((void *)param_2[1],uVar5);
+    param_2[1] = (longlong)pvVar2;
+    if (pvVar2 == (void *)0x0) {
+LAB_14004c2d1:
+                    /* WARNING: Subroutine does not return */
+      abort();
+    }
+    lVar4 = param_2[2];
+  }
+  else {
+    pvVar2 = (void *)param_2[1];
+  }
+  *(undefined1 *)((longlong)pvVar2 + lVar4) = 0x5d;
+  param_2[2] = param_2[2] + 1;
+  return;
+}
+
