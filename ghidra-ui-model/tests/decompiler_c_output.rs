@@ -646,10 +646,10 @@ fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
 /// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 and raised by W1
 /// of slice 9 (the archives' named types and the external functions' prototypes reach the call sites: PE exact 517/505 ->
 /// 523/511, and 515 at -O2 with N2's `caseD_` functions and `catalog_find`), ELF 39 -> 41 / 42) (the user functions are 36 per build; the PE ones are the 38 functions laid out before
-/// `entry`, `FUN_<entry>`). The differing ELF functions are `dispatch` and `table_lookup` (-O0) / `table_lookup` (-O2),
-/// the data typing of a pointer table; causes in `docs/decompiler-shapes.md`, "G5" and "W1".
-const SHAPES_O0: (usize, usize, usize, usize) = (43, 41, 41, 34);
-const SHAPES_O2: (usize, usize, usize, usize) = (43, 42, 42, 35);
+/// `entry`, `FUN_<entry>`). With D3's pointer tables as well, every function of both ELF builds prints exactly as stock's
+/// (43 of 43); causes of the earlier differences in `docs/decompiler-shapes.md`, "G5", "W1" and "D3".
+const SHAPES_O0: (usize, usize, usize, usize) = (43, 43, 43, 36);
+const SHAPES_O2: (usize, usize, usize, usize) = (43, 43, 43, 36);
 const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 523, 523, 37);
 const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 515, 515, 36);
 /// The `entry` function of each PE: the user functions come before it.

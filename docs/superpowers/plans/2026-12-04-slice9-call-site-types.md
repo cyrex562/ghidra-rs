@@ -40,4 +40,41 @@ Datatests 575/575; full suite 38,829 passed.
 
 ## Progress
 
-(updated as tasks merge)
+| task | merge | effect |
+|---|---|---|
+| N2 | 9fa825994 | **Switch-case functions:** a label in a namespace renames and moves the default function at its address (`tryUpdatingDefaultFunction`), so `switchD_…::caseD_<n>` functions are named as in stock. **String labels:** taken from the data's bytes (`s_<chars>`). Shapes PE O2: 505 → 509. |
+| X3 | d14b4413c | **`ExternalSymbolResolver` and its analyzer:** ported from the release, replacing the seam stub. They are inert until programs have a project domain file. **DWARF:** fixed-size floats are `float2`…`float16`, so the thumb `sincosl` output is now exactly stock's. |
+| W1 | f13648fec | **Archive named types:** wired into the analysis for ELF and PE. **External functions:** external locations become functions, import slots resolve to their function, and named parameters are name-locked. **Results:** PE funcs 489/490 → 494/495; Parameter ID 544 → 568 of 571; shapes ELF 39 → 41/42; shapes PE 517/505 → 523/515 (with N2). |
+| D3 | 112eb5de5 | **Data typing:** `AddressTableAnalyzer` ported, with `undefined *` table cells and unsized load-table pointers. **ELF:** `addProgramProperties`. **Returns:** bare primitives accepted in `PrimitiveExtractor`, so scalar returns get register storage. **Results:** shapes data rows exact on ELF O0/O2 and PE O0; funcs.exe defined data exact; `dispatch` prints `(&op_table)[i]`. |
+
+## Final
+
+| fixture | slice start | slice end |
+|---|---|---|
+| `funcs` ELF (x86-64, -g, AArch64, thumb) | all | all (thumb `sincosl` now exact too) |
+| `funcs` PE O0 / O2 (of 503) | 489 / 490 | **494 / 495** |
+| `shapes` ELF O0 / O2 (of 43) | 39 / 39 | **43 / 43** |
+| `shapes` PE O0 / O2 (of 532) | 517 / 505 | **523 / 515** |
+| Parameter ID signatures (`funcs` PE, of 571) | 544 | 568 |
+| `shapes` defined data | 7–9 differing rows per build | exact on ELF O0/O2 and PE O0; 3 rows on PE O2 |
+
+Datatests 575/575. Final full suite: 38,866 passed, 0 failed.
+
+### Review items
+- **X3's manifest rows:** `ExternalSymbolResolver*` is DONE in the manifest, but it never runs on the import
+  path, because `ProgramDB` has no domain file or project.
+- **D3's analyzer:** `AddressTableAnalyzer` deviates from the release in two places:
+  - it has no `scheduleOneTimeAnalysis`;
+  - it has no `mgr.codeDefined`.
+- **D3's rewritten test:** D3 rewrote a `PrimitiveExtractor` test that had asserted the wrong behaviour for a bare
+  `int`.
+- **W1's swallowed errors:** `callee_at` swallows `apply_facts` errors. W1 recorded this as a trap; it is not
+  fixed.
+
+### Next slice
+- PE: `140001d60` and `__tmainCRTStartup` need the PE loader's header structs (`IMAGE_SECTION_HEADER`, `NT_TIB`)
+  in the program's type store.
+- Parameter ID parameter types (P1): 3 signature rows in `funcs`, and 10 and 5 in `shapes` PE.
+- `table_lookup` (shapes ELF).
+- `140033600`: depends on the order threads propagate in.
+- A project / domain-file pipeline, so that `ExternalSymbolResolver` runs.
