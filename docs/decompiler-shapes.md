@@ -5424,11 +5424,29 @@ in `getDefaultEnablement`), which is why it looked as if nothing created them.
   fell back to "has relocations": an `ET_EXEC` with its two `.rela.dyn` entries was "relocatable", and `AddressTable.getEntry`'s `Relocation Table Guide` (a relocatable program
   has pointers only where it relocates) rejected every cell. With the flag the guide does what Java's does. The PE and the Mach-O builders already set it.
 
+* `protorules/primitive_extractor.rs`, `multi_slot_dual_assign.rs`, `symbolic_propogator/references.rs`: the return-value pointer analysis below.
+
+### The return-value pointer analysis (the `?washer` string of the ELF `-O2`)
+Stock has a `DATA` reference from `ADD RAX,0x18` (`004015dc`, the loop of `catalog_total`) to `004040b0`; we did not. It is `SymbolicPropogator.addReturnReferences` at the
+`RET`: RAX holds a constant and the instruction that last set it gets the reference. Because that reference exists, the `Reference` analyzer makes the string `washer\0` at `004040b0`
+(`clearAllUndefined` removes the `undefined1[72]` the loader laid on `catalog`), and the `ASCII Strings` analyzer then consumes it into the 9-byte `?washer` with its pad byte
+(`getValidPadLength` rejects the pad while the array is still there, which was our 8). Why we made no reference:
+
+* **`PrimitiveExtractor` rejected a bare primitive.** `getReturnLocationStorage` asks the calling convention where a pointer is returned. The `<output>` of the real
+  `x86-64-gcc.cspec` carries two model rules, `join_dual_class` for anything of up to 16 bytes and then `hidden_return` for anything else, and `MultiSlotDualAssign.assignAddress`
+  builds `new PrimitiveExtractor(dt, false, 0, 1024)` for **every** type. Java's `extract` stores a bare integer, float or pointer as one primitive; ours (`extract_top`) only
+  took arrays, structures and unions ("a bare primitive is out of scope", the module doc said: the other two callers only pass aggregates), so `join_dual_class` failed on a plain
+  `long` and the return fell through to `hidden_return`: **no register storage for any scalar return of the x86-64 System V convention**. `ParamListStandardOut`'s unit tests did not see it
+  because their output list has no rules. `PrimitiveExtractor::new_shared` (a shared bare primitive is stored as is, `Primitive.dt` is now an `Arc`) fixes it, with a test of the
+  `x86-64-gcc.cspec` rules (`the_model_rules_of_the_real_cspec_return_a_bare_integer_or_pointer_in_rax`); the old `assign_address_fails_when_primitive_extraction_is_invalid` test asserted
+  the wrong behaviour (a bare 4-byte `int` fails) and now uses a structure with a hole for the failing case, plus one for the scalar that succeeds.
+* `getReturnLocationStorage` asks for `new PointerDataType(Undefined.DEFAULT, pointerSize)`; ours asked for `undefined8`. Now the pointer.
+
 ### Result
 | | rows | before (missing, extra, differ) | **after** |
 |---|---|---|---|
 | ELF `-O0` data | 485 | 5, 0, 2 | **0, 0, 0 (exact)** |
-| ELF `-O2` data | 430 | 3, 0, 6 | **0, 0, 1** |
+| ELF `-O2` data | 430 | 3, 0, 6 | **0, 0, 0 (exact)** |
 | PE `-O0` data | 1915 | 2, 0, 7 | **0, 0, 0 (exact)** |
 | PE `-O2` data | 1892 | 2, 1, 5 | **0, 1, 2** |
 | `funcs-O0.exe`/`funcs-O2.exe` data | | 2 missing each | **exact** (`pe_defined_data_matches_stock_ghidra`, formerly `..._but_for_two_undefined_pointers`) |
@@ -5438,13 +5456,8 @@ Nothing else moved: `shapes-O2` 39, PE `shapes` 517 / 505 of 532, `funcs.exe` 48
 `table_lookup` (S3 together with S1, the `strlen` result type) and the other S1/S2/S4 functions are the call-site-prototype task's (W1), not this one's.
 
 ### Left, with what is known
-* ELF `-O2` `004040af`: stock's string (`?washer`: the last byte of the previous `double`, `0x3f`, then `washer `) is **9 bytes** (one zero of padding to the end alignment of 4),
-  ours 8. Traced in ours: the `ASCII Strings` analyzer finds it, computes one pad byte, and `getValidPadLength` rejects it because the pad byte `004040b7` lies inside the
-  `undefined1[72]` the ELF loader lays on the `catalog` symbol (72 bytes at `00404080`), which is defined data (`Data.isDefined()` is `!(dataType instanceof DefaultDataType)`, so an
-  array of `undefined1` is defined) and is only cleared by the string itself, after the check. Java's check is the same, so stock's array must be gone (or never made)
-  by the time `ASCII Strings` runs; what removes it was not found. Stock has no reference to `004040af`, only the `DATA` reference from `ADD RAX,0x18` to `004040b0`, which we lack.
-  The same string is S5's (`s__washer_...`); the string-label task (N2) may meet it.
-* PE `-O2` `140033600` (golden one `undefined8`, ours `undefined4` + `undefined4` at `140033604`, and `140033608`/`140033610`): stock's `ConstantPropagation` makes
-  `undefined8` of `MOV RAX,qword ptr [RDI]` at `1400021d9`, with three references from that one instruction (to `140033600`, `140033608`, `140033610`: the loop body is followed with `RDI`
-  stepping by 8) and the `MOV ECX,dword ptr [RBX]`/`[RBX+4]` at `1400027ea`/`1400027ad` make nothing because the 8-byte cell is already there. We do not follow the loop, so the 4-byte
-  reads are all we see. A constant-propagation task, not a data-typing one.
+* PE `-O2` `140033600` (golden one `undefined8`, ours `undefined4` at `140033600` and `140033604`, and `140033608` an `undefined1`, `140033610` missing): the references are the same
+  as stock's (the three `READ`s of `MOV RAX,qword ptr [RDI]` at `1400021d9`, to `140033600`, `140033608`, `140033610`, and the 4-byte reads at `1400027ea`/`1400027ad`); what differs is
+  which of the two undefined cells survives. `ConstantPropagationContextEvaluator.createData` replaces an undefined cell of any length (it does not compare lengths), so the last
+  creator wins, and stock's last is the 8-byte read while ours is the 4-byte one: the order in which the functions are propagated (stock runs `Max Threads = 2`, so its order
+  is not even fixed). Left.

@@ -177,6 +177,50 @@ mod tests {
         assert!(!res[0].is_indirect);
     }
 
+    /// The `<output>` of `x86-64-gcc.cspec`: the entries and the two model rules, the second of which
+    /// makes anything `join_dual_class` does not take a hidden return pointer.
+    const SYSV_OUTPUT_WITH_RULES: &str = r#"<output>
+  <pentry minsize="1" maxsize="8" metatype="float"><register name="XMM0_Qa"/></pentry>
+  <pentry minsize="1" maxsize="8" metatype="float"><register name="XMM0_Qa"/></pentry>
+  <pentry minsize="1" maxsize="8"><register name="RAX"/></pentry>
+  <pentry minsize="1" maxsize="8"><register name="RDX"/></pentry>
+  <rule><datatype name="any" maxsize="16"/><join_dual_class/></rule>
+  <rule><datatype name="any"/><hidden_return/></rule>
+</output>"#;
+
+    #[test]
+    fn the_model_rules_of_the_real_cspec_return_a_bare_integer_or_pointer_in_rax() {
+        use crate::program::model::data::default_data_type::DefaultDataType;
+        use crate::program::model::data::pointer_data_type::PointerDataType;
+        let mut list = ParamListStandardOut::new();
+        list.restore_xml(&mut parser(SYSV_OUTPUT_WITH_RULES), &TestCompilerSpec::x86_64()).unwrap();
+        assert_eq!(list.base().model_rules().len(), 2);
+        let pointer: Arc<dyn DataType> =
+            Arc::new(PointerDataType::new_with(Some(DefaultDataType::data_type()), 8, None).unwrap());
+        for (what, data_type) in [("a pointer", pointer), ("an 8-byte integer", int_type(8)), ("a 4-byte integer", int_type(4))] {
+            let res = assign(&list, data_type, false);
+            assert_eq!(res.len(), 1, "{what}");
+            assert!(!res[0].is_indirect, "{what} is returned in a register, not through a hidden pointer");
+            let addr = res[0].address.as_ref().unwrap_or_else(|| panic!("{what} has an address"));
+            assert_eq!(addr.space().space_type(), AddressSpaceType::Register, "{what}");
+            assert_eq!(addr.offset(), 0, "{what} is returned in RAX");
+        }
+    }
+
+    #[test]
+    fn a_pointer_to_undefined_returns_in_rax() {
+        use crate::program::model::data::default_data_type::DefaultDataType;
+        use crate::program::model::data::pointer_data_type::PointerDataType;
+        let pointer: Arc<dyn DataType> =
+            Arc::new(PointerDataType::new_with(Some(DefaultDataType::data_type()), 8, None).unwrap());
+        let res = assign(&sysv_output(), pointer, false);
+        assert_eq!(res.len(), 1);
+        assert!(!res[0].is_indirect, "a pointer fits RAX");
+        let addr = res[0].address.as_ref().expect("an address");
+        assert_eq!(addr.space().space_type(), AddressSpaceType::Register);
+        assert_eq!(addr.offset(), 0);
+    }
+
     #[test]
     fn integer_and_float_returns_use_rax_and_xmm0() {
         let res = assign(&sysv_output(), int_type(8), true);

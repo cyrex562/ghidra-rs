@@ -274,7 +274,7 @@ impl AssignAction for MultiSlotDualAssign {
         status: &mut [i32],
         res: &mut ParameterPieces,
     ) -> i32 {
-        let primitives = PrimitiveExtractor::new(dt.as_ref(), false, 0, 1024);
+        let primitives = PrimitiveExtractor::new_shared(dt, false, 0, 1024);
         if !primitives.is_valid() || primitives.size() == 0 || primitives.contains_holes() {
             return FAIL;
         }
@@ -736,9 +736,15 @@ mod tests {
             &dual_resource(),
         )
         .unwrap();
-        // A bare (non-array, non-struct, non-union) data-type is not something PrimitiveExtractor
-        // can decompose into members at all.
-        let dt: Arc<dyn DataType> = Arc::new(MockPrimitive { length: 4, floating_point: false });
+        // { int a; <4 bytes of padding>; int b; }: the extractor reports a hole, which the action
+        // refuses (`primitives.containsHoles()`).
+        let dt: Arc<dyn DataType> = Arc::new(MockStruct {
+            components: vec![
+                MockComponent { offset: 0, field: MockPrimitive { length: 4, floating_point: false } },
+                MockComponent { offset: 8, field: MockPrimitive { length: 4, floating_point: false } },
+            ],
+            length: 12,
+        });
         let dtm = dt_manager();
         let proto = PrototypePieces::default();
         let mut status = [0i32; 3];
@@ -746,6 +752,35 @@ mod tests {
 
         let code = action.assign_address(&dual_resource(), &dt, &proto, 0, &dtm, &mut status, &mut res);
         assert_eq!(code, FAIL);
+        assert_eq!(status, [0, 0, 0], "a failed assignment consumes nothing");
+    }
+
+    #[test]
+    fn a_bare_primitive_is_assigned_like_a_one_member_aggregate() {
+        // Java's `PrimitiveExtractor` stores a bare primitive (the constructor is not limited to
+        // aggregates), so a plain `int` takes the first general tile; this is how the x86-64
+        // `join_dual_class` rule returns an integer or a pointer in RAX
+        let action = MultiSlotDualAssign::new(
+            StorageClass::General,
+            StorageClass::Float,
+            false,
+            true,
+            false,
+            false,
+            &dual_resource(),
+        )
+        .unwrap();
+        let dt: Arc<dyn DataType> = Arc::new(MockPrimitive { length: 4, floating_point: false });
+        let dtm = dt_manager();
+        let proto = PrototypePieces::default();
+        let mut status = [0i32; 3];
+        let mut res = ParameterPieces::default();
+
+        let code = action.assign_address(&dual_resource(), &dt, &proto, 0, &dtm, &mut status, &mut res);
+        assert_eq!(code, SUCCESS);
+        assert_eq!(status[0], -1); // the general tile is consumed
+        assert_eq!(status[1], 0); // the float tile is not
+        assert_eq!(res.address.as_ref().map(|a| a.offset()), Some(0x1000));
     }
 
     #[test]

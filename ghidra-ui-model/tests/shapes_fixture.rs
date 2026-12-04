@@ -163,15 +163,16 @@ const PIN_ELF_O0: Counts = Counts {
     signatures: 69,
     signature_diff: (0, 0, 0),
 };
-/// `shapes-O2`: one `string` row of another length (`004040af`: stock's string of the catalog's `?washer` is 9 bytes,
-/// the Reference analyzer's 8); the `undefined *` cells of `names[]` and the `pointer` cells of `op_table[]` are exact.
+/// `shapes-O2`: the defined data is exact (the `undefined *` cells of `names[]`, the `pointer` cells of `op_table[]`, and
+/// the 9-byte string of the catalog's `?washer`, which needs the data reference the return-value pointer analysis puts on
+/// the `ADD RAX,0x18` of `catalog_total`).
 const PIN_ELF_O2: Counts = Counts {
     functions: 58,
     function_diff: (0, 0, 0),
     calls: 120,
     call_diff: (0, 0),
     data: 430,
-    data_diff: (0, 0, 1),
+    data_diff: (0, 0, 0),
     frames: 43,
     frame_diff: (0, 0, 0),
     signatures: 66,
