@@ -18,6 +18,7 @@ use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOp
 use crate::app::plugin::core::analysis::data_operand_reference_analyzer::DataOperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::external_symbol_resolver_analyzer::ExternalSymbolResolverAnalyzer;
+use crate::app::plugin::core::analysis::gnu_demangler_analyzer::GnuDemanglerAnalyzer;
 use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
 use crate::app::plugin::core::analysis::macho_function_starts_analyzer::MachoFunctionStartsAnalyzer;
@@ -80,6 +81,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(StringsAnalyzer::new()),
         Box::new(FormatStringAnalyzer::new()),
         Box::new(ExternalSymbolResolverAnalyzer::new()),
+        Box::new(GnuDemanglerAnalyzer::new()),
     ]
 }
 
@@ -328,6 +330,10 @@ mod tests {
                     "External Symbol Resolver".to_string(),
                     AnalysisPriority::data_type_propagation().before().before().before().before().priority(),
                 ),
+                (
+                    "Demangler GNU".to_string(),
+                    AnalysisPriority::data_type_propagation().before().before().before().priority(),
+                ),
             ]
         );
 
@@ -396,6 +402,7 @@ mod tests {
                 "Call-Fixup Installer",
                 "Create Address Tables",
                 "Decompiler Switch Analysis",
+                "Demangler GNU",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",

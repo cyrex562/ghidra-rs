@@ -12,8 +12,8 @@
 //!
 //! A function with an **unknown** calling convention that is not a thunk, inline or external,
 //! and that either has a **defined (not `undefined`) parameter type** or a non-default
-//! signature within a namespace. The program's function store has no namespaces, so only the
-//! first applies; and it has no call fixups or custom storage, so the "has a call fixup" and
+//! signature within a namespace (a function symbol whose parent namespace is not the global one:
+//! the demangler puts functions in their namespaces); and it has no call fixups or custom storage, so the "has a call fixup" and
 //! "custom storage" exclusions never exclude. A function that failed before carries a `WARNING`
 //! bookmark and is skipped, unless the analyzer was run over the whole of memory.
 //!
@@ -115,11 +115,34 @@ impl DecompilerCallConventionAnalyzer {
             if !is_unknown_calling_convention(function.calling_convention()) {
                 continue;
             }
-            if Self::has_defined_parameter_types(function.own_signature()) {
+            if Self::has_defined_parameter_types(function.own_signature())
+                || Self::has_non_default_signature_in_namespace(program, function)
+            {
                 function_entries.add_address(function.entry());
             }
         }
         Ok(function_entries)
+    }
+
+    /// `function.getSignatureSource() != SourceType.DEFAULT && !function.getParentNamespace().isGlobal()`:
+    /// a signature somebody applied (the demangler's, for one) to a function whose symbol lies in a
+    /// namespace.
+    fn has_non_default_signature_in_namespace(
+        program: &ProgramDB,
+        function: &crate::program::database::function::FunctionRecord,
+    ) -> bool {
+        use crate::program::model::symbol::{Symbol, SymbolTable, GLOBAL_NAMESPACE_ID};
+        if function.own_signature_source() == crate::program::model::symbol::SourceType::Default {
+            return false;
+        }
+        let Some(symbol_id) = function.symbol_id() else { return false };
+        let symbols = program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        symbols
+            .get_symbol(symbol_id)
+            .ok()
+            .flatten()
+            .is_some_and(|symbol| symbol.get_parent_id() != GLOBAL_NAMESPACE_ID)
     }
 
     /// `hasDefinedParameterTypes`: a parameter whose type is not the default or an `undefined`.

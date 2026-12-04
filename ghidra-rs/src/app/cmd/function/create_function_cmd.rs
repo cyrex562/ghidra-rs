@@ -192,6 +192,11 @@ impl CreateFunctionCmd {
         cmd
     }
 
+    /// Why the last application failed. Port of `getStatusMsg`.
+    pub fn status_msg(&self) -> Option<&str> {
+        self.base.get_status_msg()
+    }
+
     /// The function the last application created (the last one, when there were several entry
     /// points), `None` if none was. Port of `getFunction`.
     pub fn get_function(&self) -> Option<FunctionId> {

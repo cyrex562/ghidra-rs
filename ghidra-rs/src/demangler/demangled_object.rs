@@ -63,6 +63,8 @@ use crate::demangler::demangled::Demangled;
 use crate::demangler::demangler_options::DemanglerOptions;
 use crate::demangler::mangled_context::MangledContext;
 use crate::demangler::seam_stubs::{namespace_qualified_name, strip_superfluous_signature_spaces};
+use crate::program::database::program_db::ProgramDB;
+use crate::program::model::symbol::SymbolTable;
 use crate::program::model::address::Address;
 use crate::program::model::listing::{CommentType, Program};
 use crate::program::model::symbol::{
@@ -185,6 +187,10 @@ pub struct DemangledObjectBase {
     /// Whether the mangled string was converted successfully to a demangled string. Private in
     /// Java; derived by [`DemangledObjectBase::set_name`].
     demangled_name_succeeded: bool,
+
+    /// Whether the symbol being demangled is the primary symbol of its address (`setPrimary`);
+    /// defaults to true for backward compatibility. A non-primary object applies nothing by default.
+    pub is_primary: bool,
 }
 
 impl DemangledObjectBase {
@@ -216,6 +222,7 @@ impl DemangledObjectBase {
             error_message: None,
             plate_comment: None,
             demangled_name_succeeded: false,
+            is_primary: true,
         }
     }
 
@@ -329,6 +336,15 @@ impl DemangledObjectBase {
         };
 
         if address.is_external_address() {
+            if let Some(db) = program.as_program_db() {
+                let externals = db.get_external_store();
+                let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+                return externals
+                    .location_at(address)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|location| location.original_imported_name().is_some());
+            }
             let Some(symbol_table) = program.get_symbol_table() else {
                 return false;
             };
@@ -380,7 +396,14 @@ impl DemangledObjectBase {
         };
 
         if addr.is_external_address() {
+            if let Some(db) = prog.as_program_db() {
+                return Ok(self.update_external_symbol_db(db, addr, &symbol_name));
+            }
             return Ok(self.update_external_symbol(prog, addr, &symbol_name));
+        }
+
+        if let Some(db) = prog.as_program_db() {
+            return self.apply_demangled_name_db(db, prog, &symbol_name, addr, set_primary, function_namespace_permitted);
         }
 
         // Create the demangled symbol. If the name already exists at the address in the global
@@ -399,6 +422,148 @@ impl DemangledObjectBase {
         }
 
         Ok(set_label_primary(prog, addr, &symbol_name, ns))
+    }
+
+    /// [`apply_demangled_name`](Self::apply_demangled_name) for a program held by a [`ProgramDB`]:
+    /// `SymbolUtilities.createPreferredLabelOrFunctionSymbol` followed, when `set_primary`, by
+    /// `SetLabelPrimaryCmd`, over the program's symbol store.
+    ///
+    /// The label is created in the demangled namespace (a global label of the same name at the
+    /// address moves into it). When the primary symbol at the address is a function's, the command
+    /// deletes the new label and renames the function's symbol to the demangled name and
+    /// namespace, putting a label of the old name back unless one of the names is DEFAULT.
+    fn apply_demangled_name_db(
+        &self,
+        db: &ProgramDB,
+        prog: &dyn Program,
+        symbol_name: &str,
+        addr: &Address,
+        set_primary: bool,
+        function_namespace_permitted: bool,
+    ) -> Result<Option<Arc<dyn Symbol>>, InvalidInputException> {
+        if !addr.is_memory_address() {
+            return Err(InvalidInputException::with_message("expected memory address"));
+        }
+        let Some(ns) = Self::create_namespace(prog, self.namespace.as_deref(), None, function_namespace_permitted)
+        else {
+            return Err(InvalidInputException::with_message("no global namespace available"));
+        };
+        let ns_id = ns.get_id();
+        let invalid = |e: String| InvalidInputException::with_message(e);
+
+        let symbols = db.get_symbol_table();
+        let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+
+        // check for the symbol already existing at the address
+        let at_address = symbols.get_symbols(addr).map_err(|e| invalid(e.to_string()))?;
+        let existing = at_address
+            .iter()
+            .find(|s| s.get_name() == symbol_name && s.get_parent_id() == ns_id)
+            .cloned();
+        let symbol = if let Some(existing) = existing {
+            existing
+        } else if ns.is_global() {
+            // do not add global symbol if same name already exists at address
+            if at_address.iter().any(|s| s.get_name() == symbol_name) {
+                return Ok(None);
+            }
+            symbols
+                .create_label_in_namespace(addr, symbol_name, ns.clone(), SourceType::Analysis)
+                .map_err(|e| invalid(e.to_string()))?
+        } else {
+            // change namespace on the global symbol of the same name
+            let global = at_address
+                .iter()
+                .find(|s| {
+                    s.get_name() == symbol_name
+                        && s.get_parent_id() == crate::program::model::symbol::GLOBAL_NAMESPACE_ID
+                })
+                .cloned();
+            match global {
+                Some(global) => {
+                    symbols
+                        .set_symbol_name_and_namespace(global.get_id(), symbol_name, Some(ns_id), global.get_source())
+                        .map_err(|e| invalid(format!("{e:?}")))?;
+                    symbols.get_symbol(global.get_id()).ok().flatten().unwrap_or(global)
+                }
+                None => symbols
+                    .create_label_in_namespace(addr, symbol_name, ns.clone(), SourceType::Analysis)
+                    .map_err(|e| invalid(e.to_string()))?,
+            }
+        };
+        if !set_primary {
+            return Ok(Some(symbol));
+        }
+
+        // SetLabelPrimaryCmd
+        let Some(old_symbol) = symbols.get_primary_symbol(addr).ok().flatten() else {
+            return Ok(Some(symbol));
+        };
+        if old_symbol.get_id() == symbol.get_id() {
+            return Ok(Some(symbol));
+        }
+        if old_symbol.get_symbol_type() == SymbolType::Function {
+            // keep the function symbol and rename it to the new symbol name (first have to
+            // delete the new symbol)
+            let old_name = old_symbol.get_name().to_string();
+            let old_source = old_symbol.get_source();
+            let old_parent_id = old_symbol.get_parent_id();
+            let symbol_source = symbol.get_source();
+            symbols.delete_symbol(symbol.get_id());
+            symbols
+                .set_symbol_name_and_namespace(old_symbol.get_id(), symbol_name, Some(ns_id), symbol_source)
+                .map_err(|e| invalid(format!("{e:?}")))?;
+            let renamed = symbols.get_symbol(old_symbol.get_id()).ok().flatten();
+            // if the renamed symbol is now DEFAULT source, do not keep the old name
+            if old_source != SourceType::Default
+                && renamed.as_ref().is_some_and(|s| s.get_source() != SourceType::Default)
+            {
+                // put the other symbol back using the old namespace and old source
+                if let Ok(Some(old_namespace)) = symbols.get_namespace_by_id(old_parent_id) {
+                    let _ = symbols.create_label_in_namespace(addr, &old_name, old_namespace, old_source);
+                }
+            }
+            return Ok(symbols.get_primary_symbol(addr).ok().flatten());
+        }
+        let _ = symbols.set_primary_symbol(symbol.get_id());
+        Ok(symbols.get_primary_symbol(addr).ok().flatten())
+    }
+
+    /// [`update_external_symbol`](Self::update_external_symbol) for a program held by a
+    /// [`ProgramDB`]: the external location at `external_addr` is relabelled (`setName`, with the
+    /// original imported name remembered). The external store has no namespace for a location, so
+    /// the demangled namespace is not applied. The symbol answered stands for the location's
+    /// symbol, which is not in the symbol table.
+    fn update_external_symbol_db(
+        &self,
+        db: &ProgramDB,
+        external_addr: &Address,
+        symbol_name: &str,
+    ) -> Option<Arc<dyn Symbol>> {
+        let externals = db.get_external_store();
+        let mut externals = externals.write().unwrap_or_else(|p| p.into_inner());
+        let Some(location) = externals.location_at(external_addr).ok().flatten().map(|l| l.id()) else {
+            Msg::error(
+                LOG_ORIGINATOR,
+                &format!("No such external address {external_addr} for {symbol_name}"),
+            );
+            return None;
+        };
+        if let Err(e) = externals.set_label(location, symbol_name, SourceType::Imported) {
+            Msg::error(
+                LOG_ORIGINATOR,
+                &format!("Unexpected Exception setting name and namespace for {symbol_name}: {e}"),
+            );
+        }
+        Some(Arc::new(crate::program::database::symbol::symbol_db::SymbolDB::new(
+            -1,
+            symbol_name.to_string(),
+            external_addr.clone(),
+            SymbolType::Function,
+            crate::program::model::symbol::GLOBAL_NAMESPACE_ID,
+            true,
+            SourceType::Imported,
+        )))
     }
 
     /// Renames the external symbol at `external_addr`, moving it into the demangled namespace.
@@ -633,6 +798,15 @@ pub trait DemangledObject: Demangled {
         monitor: &dyn TaskMonitor,
     ) -> Result<bool, DemangledException> {
         let _ = (options, monitor);
+        self.apply_base_to(program, address)
+    }
+
+    /// The base class's `applyTo`, which an overriding `applyTo` reaches as `super.applyTo(...)`:
+    /// nothing to apply for a non-primary symbol, otherwise the plate comment only.
+    fn apply_base_to(&self, program: &dyn Program, address: &Address) -> Result<bool, DemangledException> {
+        if !self.base().is_primary {
+            return Ok(true);
+        }
         self.apply_plate_comment_only(program, address)
     }
 
@@ -685,6 +859,19 @@ pub trait DemangledObject: Demangled {
         }
 
         let new_comment = self.generate_plate_comment();
+        if let Some(db) = program.as_program_db() {
+            // a `ProgramDB` keeps its comments in its own store, not behind a `Listing`
+            let comment = db.get_comment(CommentType::Plate, address);
+            let updated = match comment {
+                Some(comment) if comment.contains(&new_comment) => None,
+                Some(comment) => Some(format!("{comment}\n{new_comment}")),
+                None => Some(new_comment),
+            };
+            if let Some(updated) = updated {
+                db.set_comment(address, CommentType::Plate, Some(&updated));
+            }
+            return Ok(true);
+        }
         let Some(mut listing) = program.get_listing() else {
             return Ok(true);
         };
@@ -700,6 +887,76 @@ pub trait DemangledObject: Demangled {
         Ok(true)
     }
 }
+
+/// Implements [`Demangled`] for a [`DemangledObject`] that holds its state in a `base:
+/// DemangledObjectBase` field, by delegating to the base (the delegation every Java subclass of
+/// `DemangledObject` gets by inheritance). The two-closure form replaces `getName()` and
+/// `getNamespaceName()`, which `DemangledVariable` and `DemangledFunction` override.
+macro_rules! impl_demangled_via_base {
+    ($ty:ty) => {
+        $crate::demangler::demangled_object::impl_demangled_via_base!(
+            $ty,
+            |this: &$ty| this.base.get_name().unwrap_or_default().to_string(),
+            |this: &$ty| this.base.get_name().unwrap_or_default().to_string()
+        );
+    };
+    ($ty:ty, $get_name:expr, $get_namespace_name:expr) => {
+        impl $crate::demangler::demangled::Demangled for $ty {
+            fn set_mangled_context(&mut self, mangled_context: $crate::demangler::mangled_context::MangledContext) {
+                self.base.mangled_context = Some(mangled_context);
+            }
+
+            fn get_mangled_context(&self) -> Option<$crate::demangler::mangled_context::MangledContext> {
+                self.base.mangled_context.clone()
+            }
+
+            fn get_mangled_string(&self) -> String {
+                self.base.get_mangled_string().to_string()
+            }
+
+            fn get_original_demangled(&self) -> String {
+                self.base.original_demangled.clone().unwrap_or_default()
+            }
+
+            fn get_name(&self) -> String {
+                ($get_name)(self)
+            }
+
+            fn set_name(&mut self, name: &str) {
+                self.base.set_name(Some(name));
+            }
+
+            fn get_demangled_name(&self) -> String {
+                self.base.get_demangled_name().unwrap_or_default().to_string()
+            }
+
+            fn get_namespace(&self) -> Option<&dyn $crate::demangler::demangled::Demangled> {
+                self.base.get_namespace()
+            }
+
+            fn get_namespace_mut(&mut self) -> Option<&mut (dyn $crate::demangler::demangled::Demangled + 'static)> {
+                self.base.namespace.as_deref_mut()
+            }
+
+            fn set_namespace(&mut self, namespace: Option<Box<dyn $crate::demangler::demangled::Demangled>>) {
+                self.base.set_namespace(namespace);
+            }
+
+            fn get_namespace_string(&self) -> String {
+                self.base.namespace_string_with(&$crate::demangler::demangled::Demangled::get_namespace_name(self))
+            }
+
+            fn get_namespace_name(&self) -> String {
+                ($get_namespace_name)(self)
+            }
+
+            fn get_signature(&self) -> String {
+                $crate::demangler::demangled_object::DemangledObject::get_signature_formatted(self, false)
+            }
+        }
+    };
+}
+pub(crate) use impl_demangled_via_base;
 
 #[cfg(test)]
 pub(crate) mod tests {

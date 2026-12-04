@@ -757,6 +757,7 @@ mod tests {
                 // that is no function (the `.plt` stubs), as the 12.2 release's `FrameDescriptionEntry`
                 // does through `AutoAnalysisManager.disassemble`
                 "Disassemble",
+                "Demangler GNU",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",

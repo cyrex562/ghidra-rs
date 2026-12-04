@@ -5868,3 +5868,37 @@ to the "differ" column (18 -> 27 at `-O0`) are 19 vtable cells that now exist as
 * the 38 + 21 data rows above, all D1 (the GNU demangler types vtables and `typeinfo name` strings); with D1 the extra `undefined1[56]` goes too (the demangler's pointers replace it, over undefined data the table analyzer left);
 * the `OffsetReference` of a pointer-typedef is a plain reference here (no `isOffsetReference`/base-offset record in the reference store);
 * the O2 claim "ours equals stock without the demangler" was checked for `-O0` row by row; for `-O2` the golden's remaining diff is the same kind of row.
+## D1: GNU demangling (slice 10)
+
+Shape decisions: `DemangledDataType` is a struct (a `DemangledType` base plus flags; a function pointer is the optional `DemangledFunctionPointer` it carries); `DemangledLambda` is the `is_lambda` flag of `DemangledFunction`;
+`DemangledObject`'s `Demangled` boilerplate is the `impl_demangled_via_base!` macro; `AbstractDemanglerAnalyzer` is a trait over `AbstractAnalyzer` (R11) with `demangle_added` as `added`; `GnuDemanglerFormat` is an enum.
+
+### What was ported (Ghidra 12.2 release)
+`GnuDemanglerAnalyzer`, `AbstractDemanglerAnalyzer`, `DemanglerCmd`, `GnuDemanglerOptions`, `GnuDemanglerFormat`, `GnuDemanglerNativeProcess` (spawns the dist's `GPL/DemanglerGnu/os/<platform>/demangler_gnu_v2_41(.exe)` with `std::process`,
+one reused process per name and arguments, timeout by reader thread; a missing executable is an `Err` that the analyzer logs per symbol, never a panic), `GnuDemanglerParser` (all builders, the standard replacement files),
+`DemangledFunction`/`Lambda`, `DataType`, `Parameter`, `Template`, `Variable`, `String`, `AddressTable`, `Thunk`, with their `applyTo`; the namespace/class symbol machinery (`apply_demangled_name_db` = `createPreferredLabelOrFunctionSymbol` + `SetLabelPrimaryCmd`;
+`SymbolManagerDB::convert_namespace_to_class`); `this` as the auto-parameter of a `__thiscall` method of a class symbol (`FunctionStore::this_parameter`, in prototypes and in the decompiler's prototype);
+`DecompilerCallConventionAnalyzer` now takes functions with a non-default signature in a namespace, and `DecompilerParallelConventionAnalysisCmd` ports its namespace branches (one more parameter found = `__thiscall`; a `__thiscall` function's namespace becomes a class).
+
+### Before / after (pins)
+| | before | after |
+|---|---|---|
+| `classes-O0` functions | 193 names differ | **exact** |
+| `classes-O0` frames / signatures | 174 / 202 differ | 5 / 5 differ (`__stdcall` where stock leaves `unknown`) |
+| `classes-O2` functions | 2 extra, 42 differ | 2 extra, 2 differ |
+| `classes-O2` frames / signatures | 2 extra + 25 / 2 extra + 49 | 2 extra + 1 / 2 extra + 0 |
+| `classes-O0` data (missing, extra, differ) | baseline measured (32,1,18) (pin said 30) | (14,1,18) |
+| `classes-O2` data | pin (18,0,18) | (11,0,20) |
+| `classes-O0/O2` C, exact | 7 of 183 / 7 of 33 | **75 of 183 / 16 of 33** |
+| PE builds | unchanged | unchanged (the base's `data_diff` pins fail there, not touched) |
+
+### Left
+* 5 `-O0` functions (`min<unsigned_long>`, `max<...>`, `_Destroy<int*>`, `__relocate_a`, `__relocate_a_1`) get `__stdcall` from Call Convention ID; stock leaves `unknown` (probably a failed decompile there).
+* One decompile (`risky`) panics in a BTreeMap range (caught per function); C bodies still differ from stock's (class structure fields, vtable typing).
+* C3 (`.cold` functions) is untouched; C4/C6 data rows remain.
+* External functions are renamed (`set_label`) but their namespaces are not modelled.
+
+### Deviations
+Types are `SignatureDataType` names (placeholder structures are names in `/Demangler/<ns>`, no data type objects); a typed `DemangledVariable` applies name only; thunk pre-function uses `CreateFunctionCmd`;
+externals are demangled by the analyzer's first run (the manager never adds the EXTERNAL space to a set); `GnuDemanglerOptions` reach `GnuDemangler` through `demangle_with_options`;
+a function-pointer type becomes a plain pointer; the replacement files and executable are found through `ghidra_distribution()` (`GHIDRA_RS_GHIDRA_DIST`).

@@ -743,6 +743,42 @@ impl SymbolManagerDB {
         format!("{DEFAULT_FUNCTION_PREFIX}{}", label_address_string(addr))
     }
 
+    /// `Symbol.delete()` of a stored label or function symbol: [`remove_record_and_repromote`]
+    /// (the last remaining symbol at the address takes over as primary when the deleted one was).
+    /// False when the symbol is dynamic or already gone.
+    pub fn delete_symbol(&mut self, symbol_id: i64) -> bool {
+        self.remove_record_and_repromote(symbol_id)
+    }
+
+    /// `NamespaceUtils.convertNamespaceToClass(Namespace)` for the namespace symbol `namespace_id`:
+    /// the symbol becomes a class symbol (`SymbolManager.convertNamespaceToClass`), keeping its
+    /// name, parent and the symbols inside it. Already a class: unchanged (`Ok(true)`). `Ok(false)`
+    /// for anything that is not a namespace symbol.
+    ///
+    /// # Errors
+    /// The symbol table could not be read or written.
+    pub fn convert_namespace_to_class(&mut self, namespace_id: i64) -> io::Result<bool> {
+        if namespace_id == GLOBAL_NAMESPACE_ID {
+            return Ok(false);
+        }
+        let record = {
+            let handle = self.db_handle.read().unwrap();
+            let Some(table) = handle.get_table(Self::SYMBOL_TABLE_NAME) else { return Ok(false) };
+            let record = table.read().unwrap().get_record(&Field::Long(Some(namespace_id)))?;
+            record
+        };
+        let Some(mut rec) = record else { return Ok(false) };
+        match SymbolType::get_symbol_type(rec.get_byte(Self::SYMBOL_TYPE_COL).unwrap_or(0) as i32) {
+            Some(SymbolType::Class) => Ok(true),
+            Some(SymbolType::Namespace) => {
+                rec.set_byte(Self::SYMBOL_TYPE_COL, SymbolType::Class.get_id() as i8);
+                self.put_record(rec)?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     /// `doRemoveSymbol`'s record removal for a stored symbol: the record goes, and when it
     /// was primary and the first remaining symbol at its memory address is not DEFAULT, the last
     /// remaining one becomes primary. False when the symbol is dynamic or already gone.

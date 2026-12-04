@@ -52,11 +52,11 @@ use crate::program::database::function::overlapping_function_exception::Overlapp
 use crate::program::database::symbol::{OverlappingNamespaceException, SymbolManagerDB};
 use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
 use crate::program::model::data::function_definition_value::{
-    format_prototype, FunctionDefinitionValue, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    format_prototype, FunctionDefinitionValue, NamedTypeKind, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::listing::function::UNKNOWN_STACK_DEPTH_CHANGE;
 use crate::program::model::listing::AnalysisChanges;
-use crate::program::model::symbol::{SetSymbolNameError, SourceType, SymbolTable};
+use crate::program::model::symbol::{SetSymbolNameError, SourceType, Symbol, SymbolTable, SymbolType};
 use crate::util::exception::InvalidInputException;
 
 /// Names a function in a [`FunctionStore`]: assigned in creation order and never reused.
@@ -687,6 +687,12 @@ impl FunctionStore {
         self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.signature.as_ref())
     }
 
+    /// Records that the signature of the function at `entry` changed (the `FUNCTION_CHANGED` event
+    /// of a parameters change, which makes auto-analysis run its signature analyzers there).
+    pub fn record_signature_changed(&mut self, entry: &Address) {
+        self.changes.function_signatures_changed.add_address(entry);
+    }
+
     /// `Function.setSignatureSource`: changes only the source of the signature of the function
     /// `id`, leaving the signature as it is (a function with none reads as returning `undefined`
     /// with no parameters). False when `id` is not in the store or is a thunk, which has no
@@ -746,6 +752,47 @@ impl FunctionStore {
         }
     }
 
+    /// The `this` auto-parameter of a function (`FunctionDB.getParameters` with an auto-parameter
+    /// for `__thiscall`): the function is `__thiscall` and its symbol's parent is a *class*, which
+    /// `VariableUtilities.findOrCreateClassStruct` makes a structure of, in the category of the
+    /// class's namespace; the parameter is a pointer to it. `None` for any other function.
+    pub fn this_parameter(&self, id: FunctionId, symbols: &SymbolManagerDB) -> Option<ParameterValue> {
+        let record = self.records.get(&id)?;
+        if record.calling_convention.as_deref() != Some("__thiscall") {
+            return None;
+        }
+        let symbol = symbols.get_symbol(record.symbol_id?).ok().flatten()?;
+        let class = symbols.get_symbol(symbol.get_parent_id()).ok().flatten()?;
+        if class.get_symbol_type() != SymbolType::Class {
+            return None;
+        }
+        // the category of the class's namespace
+        let mut names = Vec::new();
+        let mut parent_id = class.get_parent_id();
+        while parent_id != crate::program::model::symbol::GLOBAL_NAMESPACE_ID && names.len() < 64 {
+            let parent = symbols.get_symbol(parent_id).ok().flatten()?;
+            names.push(parent.get_name().to_string());
+            parent_id = parent.get_parent_id();
+        }
+        let mut category = String::from("/Demangler");
+        for name in names.iter().rev() {
+            category.push('/');
+            category.push_str(name);
+        }
+        Some(ParameterValue {
+            name: "this".to_string(),
+            data_type: SignatureDataType::Pointer {
+                target: Some(Box::new(SignatureDataType::Named {
+                    kind: NamedTypeKind::Structure,
+                    category,
+                    name: class.get_name().to_string(),
+                })),
+                length: record.entry.space().pointer_size(),
+            },
+            comment: None,
+        })
+    }
+
     /// `Function.getSignature().getPrototypeString(includeCallingConvention)`: the function's
     /// signature as C prototype text, by the function's current name. A function with no signature
     /// applied returns `undefined` and takes no parameters; a thunk shows its target's
@@ -759,12 +806,14 @@ impl FunctionStore {
     ) -> Option<String> {
         let name = self.function_name(id, symbols, externals)?;
         let calling_convention = self.calling_convention_of(id).unwrap_or(UNKNOWN_CALLING_CONVENTION);
+        // the auto-parameter `this` comes before the formal parameters
+        let this = self.this_parameter(id, symbols);
         Some(match self.signature(id) {
             Some(signature) => format_prototype(
                 &signature.return_type,
                 calling_convention,
                 &name,
-                &signature.parameters,
+                &this.into_iter().chain(signature.parameters.iter().cloned()).collect::<Vec<_>>(),
                 signature.has_var_args,
                 self.has_no_return(id),
                 include_calling_convention,
@@ -773,7 +822,7 @@ impl FunctionStore {
                 &SignatureDataType::Default,
                 calling_convention,
                 &name,
-                &[],
+                &this.into_iter().collect::<Vec<_>>(),
                 false,
                 self.has_no_return(id),
                 include_calling_convention,

@@ -2134,7 +2134,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/AddLabelCmd.jav
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/AddUniqueLabelCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/CreateNamespacesCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/DeleteLabelCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/DemanglerCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/DemanglerCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/ExternalEntryCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/PinSymbolCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/RenameLabelCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
@@ -2315,7 +2315,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/nav/NextRangeAction.java	
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/nav/PreviousRangeAction.java	TODO	orig_src Ghidra Features Base src main java ghidra app nav 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/ProgramPlugin.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/algorithmtree/ModuleAlgorithmPlugin.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core algorithmtree 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AbstractDemanglerAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AbstractDemanglerAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AnalysisBackgroundCommand.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AnalysisEnablementTableModel.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AnalysisOptionsDialog.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
@@ -4572,26 +4572,26 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/datatype/microsoft/W
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/AbstractDemangledFunctionDefinitionDataType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/CharacterIterator.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/Demangled.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledAddressTable.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledDataType.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledAddressTable.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledDataType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledException.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledFunction.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledFunction.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledFunctionIndirect.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledFunctionPointer.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledFunctionReference.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledLabel.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledLambda.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledLambda.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledList.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledNamespaceNode.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledObject.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledParameter.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledString.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledParameter.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledString.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledStructure.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledTemplate.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledThunk.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledTemplate.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledThunk.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledUnknown.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledVariable.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemangledVariable.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/Demangler.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemanglerOptions.java	DONE	orig_src Ghidra Features Base src main java ghidra app util demangler
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/demangler/DemanglerUtil.java	TODO	orig_src Ghidra Features Base src main java ghidra app util demangler 
@@ -7712,13 +7712,13 @@ orig_src/Ghidra/Features/GhidraServer/src/test.slow/java/ghidra/server/remote/Gh
 orig_src/Ghidra/Features/GhidraServer/src/test.slow/java/ghidra/server/remote/ThreadUtils.java	DONE	orig_src Ghidra Features GhidraServer src test.slow java ghidra server remote 
 orig_src/Ghidra/Features/GnuDemangler/ghidra_scripts/DemangleElfWithOptionScript.java	TODO	orig_src Ghidra Features GnuDemangler ghidra_scripts 
 orig_src/Ghidra/Features/GnuDemangler/ghidra_scripts/VxWorksSymTab_Finder.java	TODO	orig_src Ghidra Features GnuDemangler ghidra_scripts 
-orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/plugin/core/analysis/GnuDemanglerAnalyzer.java	TODO	orig_src Ghidra Features GnuDemangler src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/plugin/core/analysis/GnuDemanglerAnalyzer.java	DONE	orig_src Ghidra Features GnuDemangler src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/DemanglerParseException.java	DONE	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu
 orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemangler.java	DONE	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
-orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerFormat.java	TODO	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
-orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerNativeProcess.java	TODO	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
-orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerOptions.java	TODO	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
-orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerParser.java	TODO	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
+orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerFormat.java	DONE	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
+orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerNativeProcess.java	DONE	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
+orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerOptions.java	DONE	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
+orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerParser.java	DONE	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
 orig_src/Ghidra/Features/GnuDemangler/src/main/java/ghidra/app/util/demangler/gnu/GnuDemanglerReplacement.java	DONE	orig_src Ghidra Features GnuDemangler src main java ghidra app util demangler gnu 
 orig_src/Ghidra/Features/GnuDemangler/src/test/java/ghidra/app/plugin/core/analysis/GnuDemanglerAnalyzerTest.java	TODO	orig_src Ghidra Features GnuDemangler src test java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/GnuDemangler/src/test/java/ghidra/app/util/demangler/GnuDemanglerParser2Test.java	TODO	orig_src Ghidra Features GnuDemangler src test java ghidra app util demangler 

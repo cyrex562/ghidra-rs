@@ -879,8 +879,8 @@ fn classes_o2_exe_c_against_the_stock_decompiler_window() {
 /// `(total, exact, whitespace-insensitive)` floors, measured by task G6 of slice 10. Stock prints the demangled name of a C++ function in
 /// its header (`void scale(int param_1)`), ours the mangled symbol, which is why almost no ELF function is exact (the 7 exact ones are the
 /// CRT's `_init`, `_start` and friends); the PE builds have no symbols and print `FUN_<entry>` on both sides. Causes: `docs/decompiler-shapes.md`, "G6".
-const CLASSES_O0: (usize, usize, usize) = (183, 7, 7);
-const CLASSES_O2: (usize, usize, usize) = (33, 7, 7);
+const CLASSES_O0: (usize, usize, usize) = (183, 75, 75);
+const CLASSES_O2: (usize, usize, usize) = (33, 16, 16);
 const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1367, 1367);
 const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1226, 1226);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
