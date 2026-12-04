@@ -1583,6 +1583,34 @@ impl TypeFactory {
         self.find_add(tmp)
     }
 
+    /// Create an enumeration of `size` bytes with its named values, as `decodeEnum` restores it
+    /// from an `<type metatype="enum_int|enum_uint">` element: the values are masked to the size
+    /// and a second name for a value is dropped. An enumeration of that name that is already
+    /// present is returned as it is.
+    ///
+    /// # Errors
+    /// A size the decompiler does not allow.
+    pub fn get_type_enum_with(
+        &mut self,
+        n: &str,
+        size: i32,
+        signed: bool,
+        values: Vec<(String, i64)>,
+    ) -> CoreResult<TypeId> {
+        let meta = if signed { Metatype::EnumInt } else { Metatype::EnumUint };
+        let mut tmp = Datatype::new_enum(size, meta, n)?;
+        tmp.id = hash_name(n);
+        let mask = crate::decompiler::core::address::calc_mask(size);
+        let mut nmap = BTreeMap::new();
+        for (name, value) in values {
+            nmap.entry((value as u64) & mask).or_insert(name);
+        }
+        if let DatatypeKind::Enum(e) = &mut tmp.kind {
+            e.namemap = nmap;
+        }
+        self.find_add(tmp)
+    }
+
     /// Create the special spacebase data-type with an associated address space and scope
     /// (`getTypeSpacebase`). `addr` specifies the function scope, or is invalid for global scope.
     pub fn get_type_spacebase(

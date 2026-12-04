@@ -54,7 +54,8 @@ use crate::program::database::function::{CommittedStorage, StorageVarnode, Store
 use crate::program::database::ProgramDB;
 use crate::program::model::address::{Address, AddressSpace};
 use crate::program::model::data::function_definition_value::{
-    FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, SignatureDataType,
+    UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::pcode::jump_table::LoadTable;
 use crate::program::model::pcode::JumpTable;
@@ -302,7 +303,11 @@ impl<'p> DecompInterface<'p> {
         arch.set_split_datatype_config(self.options.split_config());
         // `TypeFactoryGhidra`: the core types are the ones the program's Java side names, from its
         // data organization, not the standalone `int4` / `xunknown8` list
-        let org = ProgramTypes { org: wrapper.data_organization().map_err(low)?, named: program.named_type_definitions() };
+        let org = ProgramTypes {
+            org: wrapper.data_organization().map_err(low)?,
+            named: program.named_type_definitions(),
+            building: Arc::default(),
+        };
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).map_err(low)?);
         types.setup_sizes();
         types.setup_program_core_types(&org.org).map_err(low)?;
@@ -642,6 +647,9 @@ fn install_local_variables(
 pub(crate) struct ProgramTypes {
     org: ProgramDataOrganization,
     named: Arc<std::collections::HashMap<String, NamedTypeDefinition>>,
+    /// The structures and unions whose fields are being described (a field may point back to the
+    /// type that holds it).
+    building: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 impl std::ops::Deref for ProgramTypes {
@@ -688,6 +696,15 @@ fn frame_signature_type(
                 category: def.category.clone(),
                 name: name.to_string(),
             },
+            Some(NamedTypeDefinition::Structure(_)) => {
+                SignatureDataType::Named { kind: NamedTypeKind::Structure, category: String::new(), name: name.to_string() }
+            }
+            Some(NamedTypeDefinition::Union(_)) => {
+                SignatureDataType::Named { kind: NamedTypeKind::Union, category: String::new(), name: name.to_string() }
+            }
+            Some(NamedTypeDefinition::Enum { .. }) => {
+                SignatureDataType::Named { kind: NamedTypeKind::Enum, category: String::new(), name: name.to_string() }
+            }
             None => SignatureDataType::BuiltIn(name.to_string()),
         },
     }
@@ -719,6 +736,13 @@ fn resolve_type(
             },
             _ => None,
         },
+        // a structure, union or enum the program's data type store defines (`encodeStructure`,
+        // `encodeUnion`, `encodeEnum`)
+        SignatureDataType::Named {
+            kind: NamedTypeKind::Structure | NamedTypeKind::Union | NamedTypeKind::Enum,
+            name,
+            ..
+        } => describe_composite(name, env, org)?,
         SignatureDataType::Named { .. } => None,
         SignatureDataType::BuiltIn(name) => builtin_type(name, env, org)?,
         SignatureDataType::Pointer { target, length } => {
@@ -740,7 +764,10 @@ fn resolve_type(
                             None => env.types.get_type_struct(name)?,
                         }
                     }
-                    SignatureDataType::Named { name, .. } => env.types.get_type_struct(name)?,
+                    SignatureDataType::Named { name, .. } => match describe_composite(name, env, org)? {
+                        Some(p) => p,
+                        None => env.types.get_type_struct(name)?,
+                    },
                     t => match resolve_type(t, env, org)? {
                         Some(p) => p,
                         // a name the data organization does not know is a type of the program
@@ -763,6 +790,86 @@ fn resolve_type(
             _ => None,
         },
     })
+}
+
+/// A structure, union or enum of the program's data type store as the decompiler is given it
+/// (`PcodeDataTypeManager.encodeStructure`, `encodeUnion`, `encodeEnum`): the named type with its
+/// size and its defined components or named values. A structure that is being described
+/// (reached again through a pointer in one of its own fields) is left incomplete, which prints
+/// as its name. `None` when the store defines no such type.
+fn describe_composite(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
+    match org.named.get(name) {
+        Some(NamedTypeDefinition::Structure(value)) => {
+            let id = env.types.get_type_struct(name)?;
+            complete_composite(id, name, value, false, env, org)?;
+            Ok(Some(id))
+        }
+        Some(NamedTypeDefinition::Union(value)) => {
+            let id = env.types.get_type_union(name)?;
+            complete_composite(id, name, value, true, env, org)?;
+            Ok(Some(id))
+        }
+        Some(NamedTypeDefinition::Enum { length, signed, values }) => {
+            let values = values.iter().map(|(n, v)| (n.clone(), *v)).collect();
+            Ok(Some(env.types.get_type_enum_with(name, *length, *signed, values)?))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// The fields of an incomplete structure or union (`TypeStruct::decodeFields`: a field out of
+/// offset order or overlapping the one before it is left out, a field of a type the decompiler
+/// cannot be given is left out, the size and alignment are the archive's).
+fn complete_composite(
+    id: TypeId,
+    name: &str,
+    value: &CompositeValue,
+    is_union: bool,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramTypes,
+) -> CoreResult<()> {
+    if !env.types.get(id).is_incomplete() {
+        return Ok(());
+    }
+    {
+        let mut building = org.building.lock().unwrap_or_else(|p| p.into_inner());
+        if building.iter().any(|n| n == name) {
+            return Ok(());
+        }
+        building.push(name.to_string());
+    }
+    let mut fields = Vec::new();
+    let mut end = 0;
+    for component in &value.components {
+        let Some(ty) = resolve_type(&component.data_type, env, org)? else { continue };
+        if env.types.get(ty).metatype() == Metatype::Void {
+            continue;
+        }
+        if !is_union {
+            // the decoder throws out an overlapping field and rejects one past the end
+            if component.offset < end || component.offset + env.types.get(ty).size() > value.length {
+                continue;
+            }
+            end = component.offset + env.types.get(ty).size();
+        }
+        let field_name = match &component.field_name {
+            Some(n) => n.clone(),
+            None if is_union => format!("field{}", component.ordinal),
+            None => format!("field{}_0x{:x}", component.ordinal, component.offset),
+        };
+        let ident = if is_union { component.ordinal } else { component.offset };
+        fields.push(crate::decompiler::core::types::datatype::TypeField::new(ident, component.offset, &field_name, ty));
+    }
+    org.building.lock().unwrap_or_else(|p| p.into_inner()).retain(|n| n != name);
+    // a type the archive gives no size (`encodeStructure` sends an empty structure as one byte)
+    let size = value.length.max(1);
+    // the archive's alignment, or the largest of the fields' (`TypeStruct::decodeFields`)
+    let alignment = fields.iter().map(|f| env.types.get(f.ty).alignment()).fold(value.alignment.max(1), i32::max);
+    if is_union {
+        env.types.set_fields_union(fields, id, size, alignment, 0)
+    } else {
+        env.types.set_fields_struct(fields, Vec::new(), id, size, alignment, 0)
+    }
 }
 
 /// A built-in type of Ghidra's data-type manager by name: the core type of that name, else the

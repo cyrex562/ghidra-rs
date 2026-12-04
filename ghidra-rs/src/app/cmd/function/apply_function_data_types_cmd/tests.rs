@@ -126,6 +126,52 @@ fn a_function_takes_the_definition_with_its_name() {
 }
 
 #[test]
+fn an_applied_signature_takes_the_named_types_it_mentions_into_the_program() {
+    use crate::program::model::data::function_definition_value::{
+        ComponentValue, CompositeValue, NamedTypeDefinition,
+    };
+    let Some((program, printf, _, _)) =
+        program_with_functions("an_applied_signature_takes_the_named_types_it_mentions_into_the_program")
+    else {
+        return;
+    };
+    let named = |kind, name: &str| SignatureDataType::Named { kind, category: "/".to_string(), name: name.to_string() };
+    let file = named(NamedTypeKind::Typedef, "FILE");
+    let mut types = HashMap::new();
+    types.insert(
+        "FILE".to_string(),
+        NamedTypeDefinition::Typedef { target: named(NamedTypeKind::Structure, "_iobuf"), length: 0 },
+    );
+    types.insert(
+        "_iobuf".to_string(),
+        NamedTypeDefinition::Structure(CompositeValue {
+            length: 8,
+            alignment: 8,
+            components: vec![ComponentValue {
+                ordinal: 0,
+                offset: 0,
+                field_name: Some("_ptr".to_string()),
+                data_type: pointer_to(builtin("char")),
+                length: 8,
+            }],
+        }),
+    );
+    // a type no applied signature mentions stays out of the program
+    types.insert("UNUSED".to_string(), NamedTypeDefinition::Enum { length: 4, signed: false, values: Vec::new() });
+    let definition = definition("printf", builtin("int"), vec![("_File", pointer_to(file))], false, false, "unknown");
+
+    let mut cmd = ApplyFunctionDataTypesCmd::new(vec![definition], None, SourceType::Imported, false, true)
+        .with_named_types(types);
+    assert!(cmd.apply(&program, &DummyMonitor));
+
+    assert_eq!(prototype(&program, printf), "int printf(FILE * _File)");
+    let stored = program.named_type_definitions();
+    assert!(matches!(stored.get("FILE"), Some(NamedTypeDefinition::Typedef { .. })));
+    assert!(matches!(stored.get("_iobuf"), Some(NamedTypeDefinition::Structure(c)) if c.components.len() == 1));
+    assert!(!stored.contains_key("UNUSED"));
+}
+
+#[test]
 fn a_known_calling_convention_sets_the_stack_purge_to_zero() {
     let Some((program, printf, _, _)) =
         program_with_functions("a_known_calling_convention_sets_the_stack_purge_to_zero")
