@@ -137,6 +137,7 @@ impl CieSource for DebugFrameSection<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::program::model::address::AddressSetView as _;
     use crate::app::plugin::core::analysis::test_support::{at, disassemble, x86_program, Block, CancelledMonitor};
     use crate::program::model::address::AddressRange;
     use crate::program::model::listing::CommentType;
@@ -183,7 +184,12 @@ mod tests {
         let regions = DebugFrameSection::new(&DummyMonitor, &p).analyze().unwrap();
         assert_eq!(regions.len(), 1);
         assert_eq!(regions[0].get_range(), Some(AddressRange::new(at(&p, 0x2000), at(&p, 0x200f))));
-        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_some());
+        // no function (the release schedules disassembly at the FDE's start instead)
+        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_none());
+        let requests = p.take_deferred_analyses();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].name, "Disassemble");
+        assert!(requests[0].set.contains(&at(&p, 0x2000)));
         assert_eq!(p.get_comment(CommentType::Plate, &at(&p, 0x1014)).as_deref(), Some("Frame Descriptor Entry"));
         // the FDE's CIE pointer is absolute in a debug frame
         let pointer = p.defined_data_at(&at(&p, 0x1018)).unwrap();

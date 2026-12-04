@@ -55,6 +55,19 @@ pub struct SymbolManagerDB {
 }
 
 impl SymbolManagerDB {
+    /// The first external entry point at or after `start` in `start`'s address space. Java's
+    /// `ReferenceDBManager` keeps an entry point as a reference from `EXT_FROM_ADDRESS`, so a
+    /// reference-destination iterator (`getReferenceDestinationIterator`) visits it; here the
+    /// entry points are the symbol manager's, and a caller that iterates destinations asks this
+    /// as well.
+    pub fn next_external_entry_point(&self, start: &Address) -> Option<Address> {
+        self.external_entry_points
+            .range(start.clone()..)
+            .next()
+            .filter(|found| found.same_address_space(start))
+            .cloned()
+    }
+
     pub const SYMBOL_TABLE_NAME: &'static str = "Symbols";
 
     pub const SYMBOL_NAME_COL: usize = 0;
@@ -1777,6 +1790,19 @@ mod symbol_manager_db_tests {
         assert_eq!(all, [0x100, 0x200]);
         mgr.remove_external_entry_point(&a).unwrap();
         assert!(!mgr.is_external_entry_point(&a).unwrap());
+    }
+
+    #[test]
+    fn the_next_external_entry_point_is_found_from_an_address_in_its_space() {
+        let (mut mgr, space) = manager();
+        let at = |offset| Address::new(space.clone(), offset);
+        assert_eq!(mgr.next_external_entry_point(&at(0)), None);
+        mgr.add_external_entry_point(&at(0x200)).unwrap();
+        mgr.add_external_entry_point(&at(0x100)).unwrap();
+        assert_eq!(mgr.next_external_entry_point(&at(0)), Some(at(0x100)));
+        assert_eq!(mgr.next_external_entry_point(&at(0x100)), Some(at(0x100)));
+        assert_eq!(mgr.next_external_entry_point(&at(0x101)), Some(at(0x200)));
+        assert_eq!(mgr.next_external_entry_point(&at(0x201)), None);
     }
 
     fn names_at(mgr: &SymbolManagerDB, addr: &Address) -> Vec<String> {

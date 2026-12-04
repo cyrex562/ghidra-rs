@@ -753,6 +753,10 @@ mod tests {
                 // stub, say) and restarts the analysis (`restartRemainingLater`) later
                 "Decompiler Switch Analysis",
                 "Decompiler Switch Analysis - One Time",
+                // the GCC exception analyzer asks for disassembly at the start of each FDE's range
+                // that is no function (the `.plt` stubs), as the 12.2 release's `FrameDescriptionEntry`
+                // does through `AutoAnalysisManager.disassemble`
+                "Disassemble",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",
