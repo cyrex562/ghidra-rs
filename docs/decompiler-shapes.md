@@ -5944,23 +5944,22 @@ All the missing `undefined *` cells, the strings that differ in extent and the `
 * `AddressTable.makeTable` (Java) refuses a table only if `listing.getDataContaining(addr)` is null (inside an instruction, off memory) or defined data that is neither a pointer nor undefined. Ours asked its
   map of *defined* data, where the undefined bytes between units are absent, and refused every table that began with a cell something else had already typed `pointer` (a typeinfo object: `[vtable, name]`,
   where `Reference` typed the first cell). 234 tables are bookmarked in both programs (the bookmark text is the same at every address); ours simply did not lay the cells of the ones that started on a pointer.
-  Fixed (`address_table.rs`, tests `make_table_lays_the_rest_of_a_table_whose_first_cell_is_already_a_pointer`, `make_table_refuses_a_table_over_an_instruction`).
+  Fixed in the same way by E2 (merged to `main` before this branch; R4 found it first, found the same bug, and dropped its own version and tests on rebasing onto E2's) (`address_table.rs`).
 * The string extents (`1400581d8 golden 9 ours 12`, `140058370 13 / 16`, ...) were a consequence: with the table's cell there, the `DATA` reference from it makes the string at its exact length before `ASCII Strings`
   runs; without it the analyzer made it and padded it to the 4-byte alignment (`getValidPadLength`). Stock with `Create Address Tables` switched off gives our old `12` and `16`. No separate "string extent rule"
   exists. The `1400580c0` string (13) the same.
 
 ### Before / after (`classes_fixture`, every count pinned exactly)
-Baseline = the measured values on the base commit (the pins on it were stale: M1's one-time analysis had moved the data rows).
+Rebased onto `245a078e8` (E2). E2's pins are the "before"; R4's own contribution on top of E2 is the call references only, because E2 contains the `makeTable` fix.
 
-| build | call_diff before | after | data_diff (missing, extra, differ) before | after |
-|---|---|---|---|---|
-| `classes-O0.exe` | (19, 0) | **(0, 0)** | (46, 0, 7) | **(0, 0, 2)** |
-| `classes-O2.exe` | (19, 0) | **(0, 0)** | (50, 0, 10) | **(0, 0, 5)** |
-| `classes-O0` (ELF) | (0, 0) | (0, 0) | (32, 1, 18) | **(10, 1, 37)** |
-| `classes-O2` (ELF) | (0, 0) | (0, 0) | (18, 0, 18) | **(4, 0, 27)** |
+| build | call_diff E2 -> R4 | data_diff E2 -> R4 |
+|---|---|---|
+| `classes-O0.exe` | (19, 0) -> **(0, 0)** | (0, 0, 2) -> (0, 0, 2) |
+| `classes-O2.exe` | (19, 0) -> **(0, 0)** | (0, 0, 5) -> (0, 0, 5) |
+| `classes-O0` (ELF) | (0, 0) -> (0, 0) | (10, 1, 27) -> (10, 1, 27) |
+| `classes-O2` (ELF) | (0, 0) -> (0, 0) | (4, 0, 17) -> (4, 0, 17) |
 
-The ELF rows trade *missing* for *differ*: the vtable and typeinfo cells exist now (`undefined *`), stock's are `pointer` (C4: the `R_X86_64_RELATIVE` fixup) or `pointer __((offset(0x10)))`; missing + differ is
-49 -> 47 rows (O0), 36 -> 31 (O2), but the `differ` component is worse, which the pin rule for this task allows only for components no worse than the baseline; reported for the reconciliation.
+Functions, frames and signatures of all four are as E2 pinned them. Measured against the base `37d6bce90` before E2 (PE data (46,0,7) / (50,0,10)), the table fix alone took the PE data to (0,0,2) / (0,0,5).
 
 The 2 / 5 PE rows left are `pointer` cells where ours has the table's `undefined *` (`1400599d8`, `140063a88` at `-O0`; `140055118`, `140055250`, `140056978`, `140060a28` at `-O2`) and `140070600` (`-O2`, golden
 `undefined8`, ours `undefined4`: D3's thread-order case, left). Stock has `pointer` there with `Create Address Tables` switched off too (a `Reference`-analyzer pointer on the value of a `READ`), so it is an ordering
