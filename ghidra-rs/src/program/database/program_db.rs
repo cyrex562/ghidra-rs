@@ -187,6 +187,8 @@ impl ProgramDB {
             references: references.clone(),
             functions: functions.clone(),
             externals: externals.clone(),
+            memory: memory.clone(),
+            big_endian: language.is_big_endian(),
         }));
         Ok(Self {
             listing,
@@ -1002,6 +1004,8 @@ struct ProgramDynamicSymbols {
     references: Arc<RwLock<ReferenceStore>>,
     functions: Arc<RwLock<FunctionStore>>,
     externals: Arc<RwLock<ExternalStore>>,
+    memory: Arc<RwLock<MemoryMapDB>>,
+    big_endian: bool,
 }
 
 impl DynamicSymbolSource for ProgramDynamicSymbols {
@@ -1026,15 +1030,14 @@ impl DynamicSymbolSource for ProgramDynamicSymbols {
     /// The listing's defined data (its read lock, released), then its primary operand-0
     /// memory reference (the reference read lock).
     fn defined_data_containing(&self, addr: &Address) -> Option<DynamicDataLabel> {
-        let (start, prefix) = {
-            let listing = self.listing.read().unwrap_or_else(|p| p.into_inner());
-            let data = listing.defined_data_containing(addr)?;
-            let prefix = if data.is_pointer() {
-                DataLabelPrefix::Pointer
-            } else {
-                DataLabelPrefix::Fixed(data.data_type().get_default_label_prefix())
-            };
-            (data.address().clone(), prefix)
+        let data = self.listing.read().unwrap_or_else(|p| p.into_inner()).defined_data_containing(addr)?.clone();
+        let start = data.address().clone();
+        let prefix = if data.is_pointer() {
+            DataLabelPrefix::Pointer
+        } else {
+            // the data's bytes are read once the listing's lock is released
+            let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+            DataLabelPrefix::Fixed(data.default_label_prefix_at(&*memory, self.big_endian, addr))
         };
         let reference_target = self
             .references
@@ -1589,6 +1592,36 @@ mod tests {
         assert_eq!(name(0).as_deref(), Some("PTR_answer_00001000"));
         program.get_symbol_table().write().unwrap().create_label(&addr, "table", SourceType::UserDefined).unwrap();
         assert_eq!(name(2).as_deref(), Some("table+2"));
+    }
+
+    #[test]
+    fn defined_strings_are_named_after_their_characters() {
+        use crate::program::model::symbol::RefType;
+        let (program, addr) = test_program();
+        // 0x1000: "_washer\0" (a string label is `s_` and the characters), 0x1008: "a b\0" (the
+        // space is dropped, an underscore marks the gap)
+        let bytes = *b"_washer\0a b\0";
+        program.get_memory().write().unwrap().create_initialized_block("b", &addr, Some(&mut &bytes[..]), 12, None, false).unwrap();
+        let string: Arc<dyn DataType> = Arc::new(crate::program::model::data::string_data_type::StringDataType::new(None));
+        program.create_data_with_length(&addr, string.clone(), 8).unwrap();
+        program.create_data_with_length(&addr.add_wrap(8), string, 4).unwrap();
+        // nothing reads the strings yet: a reference decides a dynamic symbol exists at all, so
+        // a reference to each, and one to the offcut byte of the second
+        for to in [addr.clone(), addr.add_wrap(8), addr.add_wrap(9)] {
+            program
+                .get_reference_store()
+                .write()
+                .unwrap()
+                .add_memory_reference(addr.add_wrap(11), to, RefType::Read, SourceType::UserDefined, 0)
+                .unwrap();
+        }
+        let name = |offset: i64| {
+            program.get_symbol_table().read().unwrap().get_primary_symbol(&addr.add_wrap(offset)).unwrap().map(|s| s.get_name().to_string())
+        };
+        assert_eq!(name(0).as_deref(), Some("s__washer_00001000"));
+        assert_eq!(name(8).as_deref(), Some("s_a_b_00001008"));
+        // StringDataInstance.getOffcutLabelString: the label of the string from that byte on
+        assert_eq!(name(9).as_deref(), Some("s_b_00001008+1"));
     }
 
     #[test]

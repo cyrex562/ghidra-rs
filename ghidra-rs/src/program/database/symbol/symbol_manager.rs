@@ -529,9 +529,9 @@ impl SymbolManagerDB {
     /// SourceType)`: when the function at `addr` has a DEFAULT-source symbol (`FUN_<addr>`), the
     /// new label's name and source become the function's, and that function symbol is returned.
     ///
-    /// Only for a label in the global namespace, the one namespace function symbols are created
-    /// in here (Java also moves the function into the label's namespace, unless that is itself a
-    /// function's); a label in any other namespace leaves the function alone.
+    /// Unless the label's namespace is a function's (or inside one), the function also moves
+    /// into the label's namespace (`setNameAndNamespace`): a switch's `caseD_<n>` label in its
+    /// `switchD_<addr>` namespace names the function at that address `switchD_<addr>::caseD_<n>`.
     fn try_updating_default_function(
         &mut self,
         addr: &Address,
@@ -539,7 +539,7 @@ impl SymbolManagerDB {
         namespace_id: i64,
         source: SourceType,
     ) -> io::Result<Option<Arc<dyn Symbol>>> {
-        if namespace_id != GLOBAL_NAMESPACE_ID {
+        if self.is_in_function_namespace(namespace_id)? {
             return Ok(None);
         }
         let default_function = self.records_at(addr)?.into_iter().find(|rec| {
@@ -549,8 +549,23 @@ impl SymbolManagerDB {
         });
         let Some(record) = default_function else { return Ok(None) };
         let id = record.get_key().get_long_value();
-        self.set_symbol_name(id, name, source).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("{e:?}")))?;
+        self.set_symbol_name_and_namespace(id, name, Some(namespace_id), source)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("{e:?}")))?;
         self.get_symbol(id)
+    }
+
+    /// `SymbolManager.isInFunctionNamespace`: whether `namespace_id` is a function's namespace
+    /// (a function symbol's id) or inside one.
+    fn is_in_function_namespace(&self, namespace_id: i64) -> io::Result<bool> {
+        let mut id = namespace_id;
+        while id != GLOBAL_NAMESPACE_ID {
+            let Some(symbol) = self.get_symbol(id)? else { return Ok(false) };
+            if symbol.get_symbol_type() == SymbolType::Function {
+                return Ok(true);
+            }
+            id = symbol.get_parent_id();
+        }
+        Ok(false)
     }
 
     /// Computes the java `String.hashCode()` equivalent for a string.
@@ -591,6 +606,102 @@ impl SymbolManagerDB {
         let mut storage_id = flags & 0x3;
         storage_id |= (flags & 0x8) >> 1;
         SourceType::from_storage_id(storage_id as i32).unwrap_or(SourceType::Default)
+    }
+
+    /// Mirrors `SymbolDB.setNameAndNamespace(String, Namespace, SourceType)` (`doSetNameAndNamespace`)
+    /// for labels and function symbols in memory: [`set_symbol_name`](SymbolTable::set_symbol_name),
+    /// and the symbol moves to the namespace `new_namespace_id` names when it is given and
+    /// differs from the parent now (the locator hash and the duplicate check use the new parent).
+    ///
+    /// Not ported: the circular-dependency check (a label or function symbol is never the
+    /// parent of the namespace it moves to), `checkEditOK`, external symbols, events and label
+    /// history.
+    pub fn set_symbol_name_and_namespace(
+        &mut self,
+        symbol_id: i64,
+        new_name: &str,
+        new_namespace_id: Option<i64>,
+        source: SourceType,
+    ) -> Result<(), SetSymbolNameError> {
+        struct Utils;
+        impl SymbolUtilities for Utils {}
+        let invalid = |msg: String| SetSymbolNameError::InvalidInput(InvalidInputException::with_message(msg));
+        let record = {
+            let handle = self.db_handle.read().unwrap();
+            let table = handle.get_table(Self::SYMBOL_TABLE_NAME).ok_or_else(|| invalid("Symbol table not found".into()))?;
+            let record = table.read().unwrap().get_record(&Field::Long(Some(symbol_id)));
+            record.map_err(|e| invalid(e.to_string()))?
+        };
+        let Some(mut rec) = record else {
+            return Err(invalid(format!("Symbol {symbol_id} has been deleted")));
+        };
+        let type_id = rec.get_byte(Self::SYMBOL_TYPE_COL).unwrap_or(0) as i32;
+        let symbol_type = SymbolType::get_symbol_type(type_id).unwrap_or(SymbolType::Label);
+        let old_name = rec.get_string(Self::SYMBOL_NAME_COL).unwrap_or("").to_string();
+        let addr_key = rec.get_long(Self::SYMBOL_ADDR_COL).unwrap_or(0);
+        let address = self.addr_map.read().unwrap().decode_address(addr_key);
+        let is_function = symbol_type == SymbolType::Function;
+        if !(symbol_type == SymbolType::Label || is_function) || !address.is_memory_address() {
+            return Err(invalid(format!("Renaming {symbol_type:?} symbol {old_name} is not supported")));
+        }
+        let old_source = Self::get_source_type_from_flags(rec.get_byte(Self::SYMBOL_FLAGS_COL).unwrap_or(0) as u8);
+        let default_function_name = Self::default_function_name(&address);
+        // the name the symbol shows now: a DEFAULT function's record holds none
+        let shown_name = if is_function && old_source == SourceType::Default {
+            default_function_name.clone()
+        } else {
+            old_name.clone()
+        };
+        let source = if is_function {
+            // FunctionSymbol.validateNameSource: an empty name or the default name is DEFAULT
+            if new_name.is_empty() || new_name == default_function_name {
+                SourceType::Default
+            } else {
+                source
+            }
+        } else if source == SourceType::Default {
+            // CodeSymbol.validateNameSource
+            SourceType::Analysis
+        } else {
+            source
+        };
+        if !symbol_type.is_valid_source_type(source, &address) {
+            return Err(invalid(format!(
+                "Can't set source to {source:?} for symbol '{new_name}' since it is a {symbol_type:?} symbol type."
+            )));
+        }
+        let default_function = is_function && source == SourceType::Default;
+        // a DEFAULT function keeps no stored name
+        let new_name = if default_function { "" } else { new_name };
+        if !default_function {
+            Utils.validate_name(Some(new_name)).map_err(SetSymbolNameError::InvalidInput)?;
+        }
+        let new_shown = if default_function { default_function_name } else { new_name.to_string() };
+        let old_parent_id = rec.get_long(Self::SYMBOL_PARENT_ID_COL).unwrap_or(0);
+        let parent_id = new_namespace_id.unwrap_or(old_parent_id);
+        if shown_name == new_shown && parent_id == old_parent_id {
+            return Ok(());
+        }
+        let records = self.records_at(&address).map_err(|e| invalid(e.to_string()))?;
+        if !default_function && records.iter().any(|other| {
+            other.get_string(Self::SYMBOL_NAME_COL) == Some(new_name)
+                && other.get_long(Self::SYMBOL_PARENT_ID_COL) == Some(parent_id)
+        }) {
+            return Err(SetSymbolNameError::Duplicate(DuplicateNameException(format!(
+                "A symbol named {new_name} already exists at this address!"
+            ))));
+        }
+        // labels allow duplicates: no namespace-wide check
+        rec.set_string(Self::SYMBOL_NAME_COL, Some(new_name.to_string()));
+        rec.set_long(Self::SYMBOL_PARENT_ID_COL, parent_id);
+        let mut flags = rec.get_byte(Self::SYMBOL_FLAGS_COL).unwrap_or(0) as u8;
+        flags &= !Self::SYMBOL_SOURCE_MASK;
+        flags |= Self::get_source_type_flags_bits(source);
+        rec.set_byte(Self::SYMBOL_FLAGS_COL, flags as i8);
+        if let Some(hash) = Self::compute_locator_hash(new_name, parent_id, addr_key) {
+            rec.set_long(Self::SYMBOL_HASH_COL, hash);
+        }
+        self.put_record(rec).map_err(|e| invalid(e.to_string()))
     }
 
     /// The symbols named exactly `name` in the global namespace whose type satisfies `keep`.
@@ -985,84 +1096,9 @@ impl SymbolTable for SymbolManagerDB {
     /// register-name check (`checkEditOK`), dynamic symbol conversion, label history and the
     /// rename event.
     fn set_symbol_name(&mut self, symbol_id: i64, new_name: &str, source: SourceType) -> Result<(), SetSymbolNameError> {
-        struct Utils;
-        impl SymbolUtilities for Utils {}
-        let invalid = |msg: String| SetSymbolNameError::InvalidInput(InvalidInputException::with_message(msg));
-        let record = {
-            let handle = self.db_handle.read().unwrap();
-            let table = handle.get_table(Self::SYMBOL_TABLE_NAME).ok_or_else(|| invalid("Symbol table not found".into()))?;
-            let record = table.read().unwrap().get_record(&Field::Long(Some(symbol_id)));
-            record.map_err(|e| invalid(e.to_string()))?
-        };
-        let Some(mut rec) = record else {
-            return Err(invalid(format!("Symbol {symbol_id} has been deleted")));
-        };
-        let type_id = rec.get_byte(Self::SYMBOL_TYPE_COL).unwrap_or(0) as i32;
-        let symbol_type = SymbolType::get_symbol_type(type_id).unwrap_or(SymbolType::Label);
-        let old_name = rec.get_string(Self::SYMBOL_NAME_COL).unwrap_or("").to_string();
-        let addr_key = rec.get_long(Self::SYMBOL_ADDR_COL).unwrap_or(0);
-        let address = self.addr_map.read().unwrap().decode_address(addr_key);
-        let is_function = symbol_type == SymbolType::Function;
-        if !(symbol_type == SymbolType::Label || is_function) || !address.is_memory_address() {
-            return Err(invalid(format!("Renaming {symbol_type:?} symbol {old_name} is not supported")));
-        }
-        let old_source = Self::get_source_type_from_flags(rec.get_byte(Self::SYMBOL_FLAGS_COL).unwrap_or(0) as u8);
-        let default_function_name = Self::default_function_name(&address);
-        // the name the symbol shows now: a DEFAULT function's record holds none
-        let shown_name = if is_function && old_source == SourceType::Default {
-            default_function_name.clone()
-        } else {
-            old_name.clone()
-        };
-        let source = if is_function {
-            // FunctionSymbol.validateNameSource: an empty name or the default name is DEFAULT
-            if new_name.is_empty() || new_name == default_function_name {
-                SourceType::Default
-            } else {
-                source
-            }
-        } else if source == SourceType::Default {
-            // CodeSymbol.validateNameSource
-            SourceType::Analysis
-        } else {
-            source
-        };
-        if !symbol_type.is_valid_source_type(source, &address) {
-            return Err(invalid(format!(
-                "Can't set source to {source:?} for symbol '{new_name}' since it is a {symbol_type:?} symbol type."
-            )));
-        }
-        let default_function = is_function && source == SourceType::Default;
-        // a DEFAULT function keeps no stored name
-        let new_name = if default_function { "" } else { new_name };
-        if !default_function {
-            Utils.validate_name(Some(new_name)).map_err(SetSymbolNameError::InvalidInput)?;
-        }
-        let new_shown = if default_function { default_function_name } else { new_name.to_string() };
-        if shown_name == new_shown {
-            return Ok(());
-        }
-        let parent_id = rec.get_long(Self::SYMBOL_PARENT_ID_COL).unwrap_or(0);
-        let records = self.records_at(&address).map_err(|e| invalid(e.to_string()))?;
-        if !default_function && records.iter().any(|other| {
-            other.get_string(Self::SYMBOL_NAME_COL) == Some(new_name)
-                && other.get_long(Self::SYMBOL_PARENT_ID_COL) == Some(parent_id)
-        }) {
-            return Err(SetSymbolNameError::Duplicate(DuplicateNameException(format!(
-                "A symbol named {new_name} already exists at this address!"
-            ))));
-        }
-        // labels allow duplicates: no namespace-wide check
-        rec.set_string(Self::SYMBOL_NAME_COL, Some(new_name.to_string()));
-        let mut flags = rec.get_byte(Self::SYMBOL_FLAGS_COL).unwrap_or(0) as u8;
-        flags &= !Self::SYMBOL_SOURCE_MASK;
-        flags |= Self::get_source_type_flags_bits(source);
-        rec.set_byte(Self::SYMBOL_FLAGS_COL, flags as i8);
-        if let Some(hash) = Self::compute_locator_hash(new_name, parent_id, addr_key) {
-            rec.set_long(Self::SYMBOL_HASH_COL, hash);
-        }
-        self.put_record(rec).map_err(|e| invalid(e.to_string()))
+        self.set_symbol_name_and_namespace(symbol_id, new_name, None, source)
     }
+
 
     /// Port of `SymbolManager.removeSymbolSpecial(Symbol)` for the symbols this manager stores
     /// (labels): `CodeSymbol.delete` through `doRemoveSymbol` -- the record goes, and when it

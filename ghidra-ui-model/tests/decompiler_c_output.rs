@@ -632,14 +632,14 @@ fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
     assert!(summary.3 >= SHAPES_PE_O2.3, "only {} user functions print exactly as stock Ghidra's", summary.3);
 }
 
-/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 (PE exact raised 514/502 -> 517/505 by R3) (the user functions
+/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 (PE exact raised 514/502 -> 517/505 by R3, the -O2 one to 509 by N2: the `caseD_<n>` functions and `catalog_find`) (the user functions
 /// are 36 per build; the PE ones are the 38 functions laid out before `entry`, `FUN_<entry>`). The four differing ELF
 /// functions are `copy_upper`, `table_lookup`, `list_push` and `dispatch` (-O0) / `catalog_find` (-O2); causes in
 /// `docs/decompiler-shapes.md`, "G5".
 const SHAPES_O0: (usize, usize, usize, usize) = (43, 39, 39, 32);
 const SHAPES_O2: (usize, usize, usize, usize) = (43, 39, 39, 32);
 const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 517, 517, 36);
-const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 505, 505, 32);
+const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 509, 509, 36);
 /// The `entry` function of each PE: the user functions come before it.
 const SHAPES_PE_O0_ENTRY: u64 = 0x140002380;
 const SHAPES_PE_O2_ENTRY: u64 = 0x140002100;
@@ -767,13 +767,14 @@ const SHAPES_PE_O0_MUST_MATCH: [&str; 37] = [
     "140001fb0_FUN_140001fb0",
     "140002380_entry",
 ];
-const SHAPES_PE_O2_MUST_MATCH: [&str; 33] = [
+const SHAPES_PE_O2_MUST_MATCH: [&str; 37] = [
     "140001000_FUN_140001000",
     "140001030_FUN_140001030",
     "140001050_FUN_140001050",
     "140001080_FUN_140001080",
     "140001090_FUN_140001090",
     "1400010a0_FUN_1400010a0",
+    "1400010f0_FUN_1400010f0",
     "140001160_FUN_140001160",
     "1400011a0_FUN_1400011a0",
     "140001380_FUN_140001380",
@@ -799,6 +800,9 @@ const SHAPES_PE_O2_MUST_MATCH: [&str; 33] = [
     "140001910_FUN_140001910",
     "140001930_FUN_140001930",
     "140001970_FUN_140001970",
+    "140001d00_caseD_0",
+    "140001d10_caseD_1",
+    "140001d20_caseD_2",
     "140001d30_FUN_140001d30",
     "140002100_entry",
 ];

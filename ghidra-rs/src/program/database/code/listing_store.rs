@@ -933,6 +933,27 @@ impl DefinedData {
         ByteMemBufferImpl::new(self.address.clone(), self.read_bytes(memory), big_endian)
     }
 
+    /// `Data.getDefaultLabelPrefix(DataTypeDisplayOptions.DEFAULT)` of this data when `at` is its
+    /// start, and `DataType.getDefaultOffcutLabelPrefix` for the offcut address `at` inside it
+    /// (`SymbolUtilities.generateOffcutDataName`), over its bytes read from `memory` now. A string
+    /// takes its label from its characters (`StringDataInstance.getLabel`: `s_` and the text);
+    /// the other types answer their fixed prefix. `None` for a type without one. A data whose
+    /// bytes cannot all be read answers the type's prefix that needs no bytes.
+    pub fn default_label_prefix_at(&self, memory: &dyn Memory, big_endian: bool, at: &Address) -> Option<String> {
+        let bytes = self.read_bytes(memory);
+        if bytes.len() < self.length {
+            return self.data_type.get_default_label_prefix();
+        }
+        let buf = ByteMemBufferImpl::new(self.address.clone(), bytes, big_endian);
+        let options = &crate::program::model::data::data_type_display_options::DEFAULT;
+        let diff = at.subtract(&self.address);
+        if diff == 0 {
+            self.data_type.get_default_label_prefix_for_data(&buf, &DefaultSettings, self.length as i32, options)
+        } else {
+            self.data_type.get_default_offcut_label_prefix(&buf, &DefaultSettings, self.length as i32, options, diff as i32)
+        }
+    }
+
     /// A pointer's value read from `memory` now (`Data.getValue` of pointer data); `None` for
     /// other data or an unreadable or invalid value.
     pub fn pointer_value(&self, memory: &dyn Memory, big_endian: bool) -> Option<Address> {

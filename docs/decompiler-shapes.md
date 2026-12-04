@@ -5385,3 +5385,50 @@ left out and the analysis is as it was. With it:
   prototype of those external functions is still not built. The cause was not found (`GHIDRA_RS_C_ONLY=1400287f0` reproduces it; look at `resolve_type` for
   `LPCRITICAL_SECTION` and `DWORD`).
 Floors are unchanged (486 / 487).
+
+## N2: functions named after switch cases, and string labels (slice 9) (`program/database/symbol/symbol_manager.rs`, `program/database/program_db.rs`, `program/database/code/listing_store.rs`)
+
+Shape decisions: none new.
+
+### N1: `caseD_<n>` functions (PE `shapes-O2.exe`: `140001d00`, `140001d10`, `140001d20`)
+The switch analysis was already complete: `DecompilerSwitchAnalyzer` / `DecompilerSwitchAnalysisCmd.labelSwitch` labels each case `caseD_<value>` inside a
+`switchD_<switch address>` namespace (`AddLabelCmd`), and the references and the dispatch `calls` rows already matched stock. What was missing is the next step, in
+`SymbolManager.createLabel` -> `tryUpdatingDefaultFunction`: when a function at the label's address still has its DEFAULT name (`FUN_<addr>`), Java calls
+`functionSymbol.setNameAndNamespace(name, namespace, source)` for any label namespace that is not a function's (`isInFunctionNamespace`). The port only handled the
+global namespace and left the function alone for any other, so the three `op_add`/`op_sub`/`op_mul` bodies kept `FUN_<entry>`.
+* `SymbolManagerDB::set_symbol_name_and_namespace` is `SymbolDB.setNameAndNamespace` for labels and function symbols in memory (`set_symbol_name` is the case without a
+  namespace change); the locator hash and the duplicate check use the new parent. `try_updating_default_function` uses it and `is_in_function_namespace` as Java does.
+* The decompiler needed nothing: `function_namespace` of `core/arch/program_db.rs` already encodes the function symbol's parent (`reresolveScope`), so the header prints
+  `int switchD_1400017ac::caseD_0(int param_1,int param_2)` as stock's. `createMemoryFunctionSymbol` (a function created after the label) already took the label's name
+  and namespace (`findSymbolToPromote`).
+* Test: `a_label_in_a_namespace_renames_and_moves_the_default_function_at_its_address`. (A function's own namespace cannot be built in this symbol store, so the
+  `isInFunctionNamespace` refusal has no test.)
+
+### S5: the name of a string label (`catalog_find`, `s__washer_14003703f`)
+`SymbolUtilities.getDynamicDataName` names a data unit `Data.getDefaultLabelPrefix(DataTypeDisplayOptions.DEFAULT)` + `_` + address, and for an offcut address
+`DataType.getDefaultOffcutLabelPrefix(buf, settings, length, options, offcutOffset)`. Both take the data's *bytes*: a string's prefix is
+`StringDataInstance.getLabel("s_", "STR", "STRING", options)`, `s_` and the (displayable) characters up to `labelStringLength`. The port gave
+`ProgramDynamicSymbols::defined_data_containing` only `DataType.getDefaultLabelPrefix()` (no bytes), which for a string is its abbreviated constant `STR`, so every string was
+`STR_<addr>`. `DefinedData::default_label_prefix_at` now reads the data's bytes from memory and calls the buffer variants (`get_default_label_prefix_for_data` /
+`get_default_offcut_label_prefix`, already ported for the string types, `StringDataInstance::get_label` / `make_string_label`); a data whose bytes cannot be read answers
+the old prefix. Pointers still take `PointerDataType.getLabelString` (the symbol manager). Test: `defined_strings_are_named_after_their_characters`.
+
+### Result
+| | before | after |
+|---|---|---|
+| `shapes-O2.exe` function rows | 3 names differ | **exact** |
+| `shapes-O2.exe` signature rows | 10 missing, 9 differ | 10 missing, **6 differ** (the namespace changes the decompiler's view of the three) |
+| `shapes-O2.exe` C exact | 505 of 532, user 32 | **509**, user **36** (`140001d00/10/20`, `1400010f0`) |
+
+The floors (`SHAPES_PE_O2` 509/509/36) and the must-match list (`1400010f0`, `140001d00`, `140001d10`, `140001d20`) and the `shapes_fixture` pin were raised. The PE `-O0` and
+the ELF builds are unchanged.
+
+### Left: the ELF `-O2` string rows (not the label)
+`0040203d: golden 6 string ours 7 string` and `004040af: golden 9 string ours 8 string` are the length the `StringsAnalyzer` gives a string with `String end alignment` 4
+(`getStringPadLength`, `getValidPadLength`). Measured (with debug output, removed):
+* `004040af` (`?washer`, inside `catalog`): we find the string and want one pad byte (9, as stock), but `getValidPadLength` refuses it because the byte after the string
+  is inside an `undefined1[72]` array (`catalog`'s symbol size) that still exists when the analyzer runs (`Data.isDefined()` of an array is true). Stock reaches 9, so there the
+  array is not in the way at that moment; which step of stock removes or never makes it was not found.
+* `0040203d` (`three`, referenced by `names[]`): we pad to 7 (the analyzer finds it first and the following byte is zero), stock has 6, i.e. stock made the string
+  by another path (a reference from a `names[]` cell: those cells are the `undefined *` rows, pointer-table typing) before the analyzer ran, so it is the same cause as the missing
+  `undefined *` rows and belongs with that work.
