@@ -38,6 +38,7 @@ pub use program::{DecompilerProgram, InstrPcode, InstrPcodeError};
 pub use symbol_query::{DataTypeRef, Hole, MappedSymbol, NamespaceNode, ProgramFunction, SymbolBody, SymbolQuery};
 pub use program_db::{encode_translator, ProgramDbDecompilerProgram};
 pub(crate) use program_db::external_reference_of;
+pub(crate) use program_db::describe_with_organization;
 pub use xml_program::XmlTestProgram;
 
 #[cfg(test)]

@@ -414,16 +414,16 @@ fn thumb_o0_sincosl_decompiles_exactly_as_stock_does() {
 }
 
 /// Functions of `pe/funcs-O0.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O0_EXACT_FLOOR: usize = 494;
+const PE_O0_EXACT_FLOOR: usize = 496;
 /// Functions of `pe/funcs-O0.exe` whose C is stock's up to whitespace.
-const PE_O0_NORMALISED_FLOOR: usize = 494;
+const PE_O0_NORMALISED_FLOOR: usize = 496;
 /// Functions of `pe/funcs-O0.exe` that must print exactly as stock's, as `entry_name`: the seven functions of
 /// `funcs.c` (`leaf_add`, `fact`, `triple`, `classify`, `apply`, `main`, `die`, at `140001000`..`140001200`, named
 /// `FUN_<entry>` since the PE has no symbols for them) and the first CRT ones (the stock C of the rest is in the
 /// golden directory; see `docs/decompiler-shapes.md`, "G3", for what differs). Of 503 functions the C is exactly
 /// stock's for 494 (W1: the archives' named types and the prototypes of the external functions reach the call sites; was 489; R3: 489; T2: the order of the declarations of registers that share storage, 482 on X2 and V2 together; 465 each alone: anonymous base type names, undefined data as DEFAULT, UNK_ names, locked symbols isolated, switch labels refreshed; 443 on R2's main; floor below; 262 before R2's custom return/parameter storage, 219 when G3 landed). The last four are the
 /// SSE functions R2 fixed: a `movq`/`xorps`/`andps` of a parameter the Parameter ID commit put in an XMM register.
-const PE_O0_MUST_MATCH: [&str; 35] = [
+const PE_O0_MUST_MATCH: [&str; 37] = [
     "140001000_FUN_140001000",
     "140001020_FUN_140001020",
     "140001070_FUN_140001070",
@@ -460,6 +460,9 @@ const PE_O0_MUST_MATCH: [&str; 35] = [
     "140028870_FUN_140028870",
     "140028900_FUN_140028900",
     "140028b80_FUN_140028b80",
+    // P5: the loader's header structures have bodies in the program's types; the TEB `Self` cell is constant
+    "140001d60_FUN_140001d60",
+    "140001240_FUN_140001240",
 ];
 
 #[test]
@@ -475,13 +478,13 @@ fn pe_o0_c_against_the_stock_decompiler_window() {
 }
 
 /// Functions of `pe/funcs-O2.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O2_EXACT_FLOOR: usize = 495;
+const PE_O2_EXACT_FLOOR: usize = 497;
 /// Functions of `pe/funcs-O2.exe` whose C is stock's up to whitespace.
-const PE_O2_NORMALISED_FLOOR: usize = 495;
+const PE_O2_NORMALISED_FLOOR: usize = 497;
 /// Functions of `pe/funcs-O2.exe` that must print exactly as stock's, as `entry_name`: the user functions of
 /// `funcs.c` that match (`leaf_add`, `apply`, `triple`, `classify`, `die`; `fact` and `main` do not) and the first
 /// CRT ones. Of 503 functions the C is exactly stock's for 495 (W1: the archives' named types and the prototypes of the external functions reach the call sites, was 490; R3: pointer-typedefs sent as typedefs of `undefined`, enum duplicate-name warnings; T2: record list order and a program type as a pointee, 482 on X2 and V2 together; 465 with X2 or V2 alone, 443 before them, 261 before R2, 218 when G3 landed); the last three are SSE functions R2 fixed (see the O0 list).
-const PE_O2_MUST_MATCH: [&str; 28] = [
+const PE_O2_MUST_MATCH: [&str; 30] = [
     "140001000_FUN_140001000",
     "140001130_FUN_140001130",
     "140001140_FUN_140001140",
@@ -511,6 +514,9 @@ const PE_O2_MUST_MATCH: [&str; 28] = [
     "140028830_FUN_140028830",
     "1400288c0_FUN_1400288c0",
     "140028b40_FUN_140028b40",
+    // P5
+    "140001d60_FUN_140001d60",
+    "140001240_FUN_140001240",
 ];
 
 #[test]
@@ -650,8 +656,8 @@ fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
 /// (43 of 43); causes of the earlier differences in `docs/decompiler-shapes.md`, "G5", "W1" and "D3".
 const SHAPES_O0: (usize, usize, usize, usize) = (43, 43, 43, 36);
 const SHAPES_O2: (usize, usize, usize, usize) = (43, 43, 43, 36);
-const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 523, 523, 37);
-const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 515, 515, 36);
+const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 525, 525, 38);
+const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 517, 517, 38);
 /// The `entry` function of each PE: the user functions come before it.
 const SHAPES_PE_O0_ENTRY: u64 = 0x140002380;
 const SHAPES_PE_O2_ENTRY: u64 = 0x140002100;

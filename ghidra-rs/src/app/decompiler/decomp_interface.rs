@@ -306,6 +306,7 @@ impl<'p> DecompInterface<'p> {
         let org = ProgramTypes {
             org: wrapper.data_organization().map_err(low)?,
             named: program.named_type_definitions(),
+            data_types: program.program_data_types(),
             building: Arc::default(),
         };
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).map_err(low)?);
@@ -649,6 +650,9 @@ fn install_local_variables(
 pub(crate) struct ProgramTypes {
     org: ProgramDataOrganization,
     named: Arc<std::collections::HashMap<String, NamedTypeDefinition>>,
+    /// The named structures, unions, enums and typedefs of the data the program holds (what the
+    /// data was resolved with into the program's data type manager, e.g. the loader's headers).
+    data_types: Arc<std::collections::HashMap<String, Arc<dyn crate::program::model::data::data_type::DataType>>>,
     /// The structures and unions whose fields are being described (a field may point back to the
     /// type that holds it).
     building: Arc<std::sync::Mutex<Vec<String>>>,
@@ -746,7 +750,10 @@ fn resolve_type(
             ..
         } => describe_composite(name, env, org)?,
         SignatureDataType::Named { .. } => None,
-        SignatureDataType::BuiltIn(name) => builtin_type(name, env, org)?,
+        SignatureDataType::BuiltIn(name) => match builtin_type(name, env, org)? {
+            Some(t) => Some(t),
+            None => program_data_type(name, env, org)?,
+        },
         SignatureDataType::Pointer { target, length } => {
             let pointee = match target {
                 // `ptrto == null`: a pointer to `DefaultDataType`
@@ -834,8 +841,18 @@ fn describe_composite(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTyp
             let values = values.iter().map(|(n, v)| (n.clone(), *v)).collect();
             Ok(Some(env.types.get_type_enum_with(name, *length, *signed, values)?))
         }
-        _ => Ok(None),
+        _ => program_data_type(name, env, org),
     }
+}
+
+/// A named type of the program's data (`DataTypeManager.getDataType(name)` of what the data was
+/// resolved with: a structure, union, enum or typedef) as `PcodeDataTypeManager.encodeType`
+/// describes it to the decompiler. `None` when the program holds no type of that name.
+fn program_data_type(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
+    let Some(dt) = org.data_types.get(name) else { return Ok(None) };
+    let desc = crate::decompiler::core::arch::describe_with_organization(&org.org, &**dt, dt.get_length());
+    let ws = env.arch.spaces().space(env.arch.default_code_space()).word_size();
+    Ok(Some(env.types.get_program_type(&desc, ws)?))
 }
 
 /// The fields of an incomplete structure or union (`TypeStruct::decodeFields`: a field out of

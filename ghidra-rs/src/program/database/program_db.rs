@@ -102,6 +102,14 @@ pub struct ProgramDB {
     /// The named types the program's signatures mention, by name (what `DataTypeManager.getDataType`
     /// holds for a type the program model keeps by name only); filled by the DWARF importer.
     named_types: Arc<RwLock<Arc<HashMap<String, crate::program::model::data::function_definition_value::NamedTypeDefinition>>>>,
+    /// The named structures, unions, enums and typedefs of the data created in the program, by
+    /// name: what `DataUtilities.createData` resolves into the program's data type manager.
+    /// A snapshot is handed out whole (see [`ProgramDB::program_data_types`]).
+    resolved_types: Arc<RwLock<Arc<HashMap<String, Arc<dyn DataType>>>>>,
+    /// The mutability setting (`MutabilitySettingsDefinition`) of the defined data that has one of
+    /// its own, by the data's address: `Data.setLong` / `setChoice` of the setting, which the
+    /// listing's data units do not carry.
+    data_mutability: Arc<RwLock<HashMap<Address, i32>>>,
     /// The compiler the loader recognised (`Program.getCompiler`); empty until set.
     compiler: Arc<RwLock<String>>,
     /// The locations auto-analysis protects from clearing
@@ -202,6 +210,8 @@ impl ProgramDB {
             compiler_spec_id: Arc::new(RwLock::new(None)),
             executable_format: Arc::new(RwLock::new(String::new())),
             named_types: Arc::new(RwLock::new(Arc::new(HashMap::new()))),
+            resolved_types: Arc::new(RwLock::new(Arc::new(HashMap::new()))),
+            data_mutability: Arc::new(RwLock::new(HashMap::new())),
             compiler: Arc::new(RwLock::new(String::new())),
             analysis_protected_locations: Arc::new(RwLock::new(AddressSet::new())),
             address_set_properties: Arc::new(RwLock::new(HashMap::new())),
@@ -245,6 +255,8 @@ impl ProgramDB {
             compiler_spec_id: self.compiler_spec_id.clone(),
             executable_format: self.executable_format.clone(),
             named_types: self.named_types.clone(),
+            resolved_types: self.resolved_types.clone(),
+            data_mutability: self.data_mutability.clone(),
             compiler: self.compiler.clone(),
             analysis_protected_locations: self.analysis_protected_locations.clone(),
             address_set_properties: self.address_set_properties.clone(),
@@ -483,6 +495,44 @@ impl ProgramDB {
     /// [`ProgramDB::set_analysis_protected_locations`]); empty outside analysis.
     pub fn analysis_protected_locations(&self) -> AddressSet {
         self.analysis_protected_locations.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// `DataUtilities.createData` resolves the data's type into the program's data type manager,
+    /// the named structures, unions, enums and typedefs it holds with it: the type is recorded
+    /// (and, through its components, array elements and pointees, the types it is made of) under
+    /// its name, the first type of a name staying. The decompiler describes a type its signatures
+    /// only name (`IMAGE_SECTION_HEADER *`) from here.
+    fn resolve_data_type(&self, data_type: &Arc<dyn DataType>) {
+        let mut found: Vec<(String, Arc<dyn DataType>)> = Vec::new();
+        collect_named_types(data_type, &mut found);
+        if found.is_empty() {
+            return;
+        }
+        let mut guard = self.resolved_types.write().unwrap_or_else(|p| p.into_inner());
+        for (name, dt) in found {
+            if !guard.contains_key(&name) {
+                Arc::make_mut(&mut *guard).insert(name, dt);
+            }
+        }
+    }
+
+    /// Sets the mutability setting of the data at `address` (`MutabilitySettingsDefinition.setChoice`
+    /// on the data): [`NORMAL`](crate::program::model::data::mutability_settings_definition::NORMAL),
+    /// `VOLATILE`, `CONSTANT` or `WRITABLE`.
+    pub fn set_data_mutability(&self, address: &Address, choice: i32) {
+        self.data_mutability.write().unwrap_or_else(|p| p.into_inner()).insert(address.clone(), choice);
+    }
+
+    /// The mutability setting the data at `address` holds of its own, if one was set (see
+    /// [`ProgramDB::set_data_mutability`]).
+    pub fn data_mutability(&self, address: &Address) -> Option<i32> {
+        self.data_mutability.read().unwrap_or_else(|p| p.into_inner()).get(address).copied()
+    }
+
+    /// The named data types the program's data resolved (see `resolve_data_type`), by name, as of
+    /// now (a snapshot a decompile reads without holding the program).
+    pub fn program_data_types(&self) -> Arc<HashMap<String, Arc<dyn DataType>>> {
+        self.resolved_types.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
     /// Records what a named type of the program's signatures is (a typedef's target, a function
@@ -846,7 +896,12 @@ impl ProgramDB {
     ) -> Result<DefinedData, CodeUnitInsertionException> {
         let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
-        listing.create_data(&*memory, address.clone(), data_type, -1)
+        let created = listing.create_data(&*memory, address.clone(), data_type.clone(), -1);
+        drop((memory, listing));
+        if created.is_ok() {
+            self.resolve_data_type(&data_type);
+        }
+        created
     }
 
     /// As [`ProgramDB::create_data`], first clearing the undefined data in the way (see
@@ -861,7 +916,12 @@ impl ProgramDB {
     ) -> Result<DefinedData, CodeUnitInsertionException> {
         let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
-        listing.create_data_clearing_undefined(&*memory, address.clone(), data_type, -1)
+        let created = listing.create_data_clearing_undefined(&*memory, address.clone(), data_type.clone(), -1);
+        drop((memory, listing));
+        if created.is_ok() {
+            self.resolve_data_type(&data_type);
+        }
+        created
     }
 
     /// As [`ProgramDB::create_data_clearing_undefined`] for a dynamic-length data type (a string):
@@ -878,7 +938,12 @@ impl ProgramDB {
     ) -> Result<DefinedData, CodeUnitInsertionException> {
         let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
-        listing.create_data_clearing_undefined(&*memory, address.clone(), data_type, length)
+        let created = listing.create_data_clearing_undefined(&*memory, address.clone(), data_type.clone(), length);
+        drop((memory, listing));
+        if created.is_ok() {
+            self.resolve_data_type(&data_type);
+        }
+        created
     }
 
     /// As [`ProgramDB::create_data`] for a dynamic-length data type (a string): `length` is the
@@ -895,7 +960,12 @@ impl ProgramDB {
     ) -> Result<DefinedData, CodeUnitInsertionException> {
         let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
-        listing.create_data(&*memory, address.clone(), data_type, length)
+        let created = listing.create_data(&*memory, address.clone(), data_type.clone(), length);
+        drop((memory, listing));
+        if created.is_ok() {
+            self.resolve_data_type(&data_type);
+        }
+        created
     }
 
     /// As [`ProgramDB::create_data_with_length`], first clearing the data in the way as
@@ -913,7 +983,12 @@ impl ProgramDB {
     ) -> Result<DefinedData, CodeUnitInsertionException> {
         let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
-        listing.create_data_clearing_conflicts(&*memory, address.clone(), data_type, length)
+        let created = listing.create_data_clearing_conflicts(&*memory, address.clone(), data_type.clone(), length);
+        drop((memory, listing));
+        if created.is_ok() {
+            self.resolve_data_type(&data_type);
+        }
+        created
     }
 
     /// The defined data containing `address`, if any (a copy; see
@@ -1557,6 +1632,45 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_structures_of_created_data_are_resolved_into_the_programs_types_by_name() {
+        use crate::program::model::data::composite::Composite;
+        use crate::program::model::data::structure_data_type::StructureDataType;
+        use crate::program::model::data::word_data_type::WordDataType;
+        let (program, addr) = test_program();
+        program.get_memory().write().unwrap().create_initialized_block("b", &addr, Some(&mut &[0u8; 16][..]), 16, None, false).unwrap();
+        let mut inner = StructureDataType::new("INNER", 0);
+        inner.add_with_name(Box::new(WordDataType::new(None)), Some("w".to_string()), None).unwrap();
+        let mut outer = StructureDataType::new("OUTER", 0);
+        outer
+            .add_with_name(Box::new(crate::program::model::data::dword_data_type::DWordDataType::new(None)), Some("d".to_string()), None)
+            .unwrap();
+        outer.add_with_name(Box::new(inner), Some("inner".to_string()), None).unwrap();
+        assert!(program.program_data_types().is_empty());
+        let outer: Arc<dyn DataType> = Arc::new(outer);
+        program.create_data(&addr, outer).unwrap();
+        let types = program.program_data_types();
+        // the structure and the structure it holds, each under its name
+        assert_eq!(types.get("OUTER").map(|t| t.get_length()), Some(6));
+        assert_eq!(types.get("INNER").map(|t| t.get_length()), Some(2));
+        assert_eq!(types.len(), 2);
+    }
+
+    #[test]
+    fn the_first_type_of_a_name_stays_resolved() {
+        use crate::program::model::data::composite::Composite;
+        use crate::program::model::data::structure_data_type::StructureDataType;
+        let (program, addr) = test_program();
+        program.get_memory().write().unwrap().create_initialized_block("b", &addr, Some(&mut &[0u8; 16][..]), 16, None, false).unwrap();
+        let mut first = StructureDataType::new("S", 0);
+        first.add_with_name(Box::new(crate::program::model::data::dword_data_type::DWordDataType::new(None)), None, None).unwrap();
+        let mut second = StructureDataType::new("S", 0);
+        second.add_with_name(Box::new(crate::program::model::data::qword_data_type::QWordDataType::new(None)), None, None).unwrap();
+        program.create_data(&addr, Arc::new(first)).unwrap();
+        program.create_data(&addr.add_wrap(8), Arc::new(second)).unwrap();
+        assert_eq!(program.program_data_types().get("S").map(|t| t.get_length()), Some(4));
+    }
+
+    #[test]
     fn referenced_data_is_named_as_javas_dynamic_data_names() {
         use crate::program::model::symbol::RefType;
         let (program, addr) = test_program();
@@ -1798,5 +1912,34 @@ pub(crate) mod tests {
         assert!(!program.is_external_block_address(&at(0x8010)));
         assert!(!program.is_external_block_address(&at(0x9000)), "another block");
         assert!(!program.is_external_block_address(&at(0x100)), "no block");
+    }
+}
+
+
+/// The named composites, enums and typedefs that `data_type` is or is made of: through the
+/// components of a structure or union, the element of an array, the target of a pointer and the
+/// base of a typedef (what `DataTypeManager.resolve` copies together with a type). A type already
+/// in `found` is not walked again, so a structure that points to itself ends the walk.
+fn collect_named_types(data_type: &Arc<dyn DataType>, found: &mut Vec<(String, Arc<dyn DataType>)>) {
+    let dt: &dyn DataType = &**data_type;
+    if dt.is_structure() || dt.is_union() || dt.as_enum().is_some() || dt.is_typedef() {
+        let name = dt.get_name();
+        if found.iter().any(|(n, _)| *n == name) {
+            return;
+        }
+        found.push((name, data_type.clone()));
+    }
+    if let Some(td) = dt.as_typedef() {
+        collect_named_types(&Arc::from(td.get_data_type()), found);
+    } else if let Some(c) = dt.as_composite() {
+        for comp in c.get_defined_components() {
+            collect_named_types(&Arc::from(comp.get_data_type()), found);
+        }
+    } else if let Some(a) = dt.as_array() {
+        collect_named_types(&Arc::from(a.get_data_type()), found);
+    } else if let Some(p) = dt.as_pointer() {
+        if let Some(target) = p.get_data_type() {
+            collect_named_types(&Arc::from(target), found);
+        }
     }
 }
