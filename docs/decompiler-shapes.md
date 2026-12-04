@@ -5661,3 +5661,39 @@ Per build: `funcs-O0.exe` 3 (`1400152e0`, `140017a20`, `140020eb0`), `shapes-O0.
 All 18 rows and the `in_XMM0_Qa` / `in_RCX` locals that follow from them. They stay because the target is not a deterministic function of the code (above);
 making any of them match would mean choosing a registration order by what the golden happens to say, which P4's experiment shows is a net loss. If the
 goldens are ever regenerated, expect this bucket to move by tens of rows in either direction without any code change.
+
+## P5: the PE loader's header types (slice 10)
+
+Shape decisions: none new.
+
+### The causes
+* **Header structures had no body for the decompiler.** `PeLoader.layoutHeaders` creates the DOS header, NT header and section headers with `DataUtilities.createData`, which resolves each type
+  (and every type it holds) into the program's data type manager; the decompiler then finds `IMAGE_SECTION_HEADER` by name when a committed signature (`IMAGE_SECTION_HEADER *`) only names it
+  (`PcodeDataTypeManager.encodeType`). Our `ProgramDB` kept the data's type only in the listing, and the decompiler's name lookup (`resolve_type`) saw an empty store (the DWARF/archive `named_types`
+  hold no loader types), so the pointee fell back to an incomplete struct that prints by name (`*(uint *)((longlong)pIVar5 + 0xc)` for `140001d60`).
+* **The TEB `Self` cell was not constant** (`__tmainCRTStartup`). `NT_TIB` is not involved and not from the `windows_vs12` archive: `StackBase` is a label of the `tdb` block that
+  `TEBAnalyzer` (`ThreadEnvironmentBlock.createBlocksAndSymbols`) creates, and the `FS/GS:[0x18/0x30]` load of `Self` folds to the TEB's own address because `markDataAsConstant` sets the cell's
+  `MutabilitySettingsDefinition` to CONSTANT (`MappedDataEntry.getMutability`: a setting the data holds beats the block's). Our port omitted that call and the data had nowhere to keep a setting.
+* `140028df0`, `140028c10`, `140028b80` (listed in R3/W1 as left) were already exact on this base.
+
+### What was ported
+* `ProgramDB::resolve_data_type` (called from every `create_data*`) records each named structure, union, enum and typedef of the created data's type, through components, array elements, pointer targets
+  and typedef bases, first definition of a name staying; `program_data_types()` hands out a snapshot. `ProgramTypes.data_types` carries it into a decompile; `program_data_type` describes a type by name
+  with the existing `Describer` (`describe_with_organization`) and `TypeFactory::get_program_type`, used by `describe_composite` and by-name built-ins/pointees in `resolve_type`.
+* `ProgramDB::set_data_mutability` / `data_mutability`: a per-data mutability setting; the decompiler's `data_query` uses it before the address-based rule. `ThreadEnvironmentBlock` calls it on `Self`
+  when the type has the mutability definition (`markDataAsConstant`).
+* Tests: `the_structures_of_created_data_are_resolved_into_the_programs_types_by_name`, `the_first_type_of_a_name_stays_resolved`; the C goldens' must-match lists gain `140001d60` and `140001240` (both builds).
+
+### Result (identical to stock's C)
+| | before | after |
+|---|---|---|
+| `pe/funcs-O0.exe` (of 503) | 494 | **496** |
+| `pe/funcs-O2.exe` (of 503) | 495 | **497** |
+| `pe/shapes-O0.exe` (of 532; user 38) | 523 | **525** |
+| `pe/shapes-O2.exe` | 515 | **517** (user 38) |
+| ELF `shapes-O0`, `shapes-O2` (of 43) | 43 | 43 |
+
+### Left
+* The remaining 7 (O0) and 6 (O2) `funcs` functions and 7 / 15 `shapes` functions are P1/P4 residue (`in_ECX` / `in_XMM0_Qa` parameter choice, SSE parameters) and others not touched here.
+* The ELF GOT markup (`elf_program_builder/symbols.rs`) still does not set CONSTANT on its pointers; `set_data_mutability` now exists for it, left because it changes the ELF goldens' behaviour unmeasured.
+* Deviation to review: the store is recorded on every `create_data*` (all loaders and analyzers), not only the PE loader, as `DataUtilities.createData` resolves for every caller.

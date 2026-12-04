@@ -67,6 +67,11 @@ pub enum TebError {
     CreateBlock(#[from] CreateBlockError),
 }
 
+/// The storage key of `MutabilitySettingsDefinition`, which `markDataAsConstant` looks for among a
+/// data type's settings definitions.
+const MUTABILITY_KEY: &str = "mutability";
+use crate::program::model::data::mutability_settings_definition::CONSTANT as MUTABILITY_CONSTANT;
+
 /// Port of `ThreadEnvironmentBlock.WinVersion`: a Windows release by name and by ordinal. The
 /// most significant 1 or 2 digits of the ordinal specify the major release, the least significant
 /// 4 digits the minor release.
@@ -721,8 +726,11 @@ impl ThreadEnvironmentBlock {
             block.set_artificial(true);
         }
 
+        let self_offset = if self.is_64_bit { 0x30 } else { 0x18 };
         for (offset, name, data_type) in self.fields() {
             let Ok(at) = address.add(i64::from(offset)) else { continue };
+            let is_self_field = offset == self_offset;
+            let settings = if is_self_field { data_type.get_settings_definitions() } else { Vec::new() };
             if program.create_data(&at, data_type).is_err() {
                 Msg::warn("ThreadEnvironmentBlock", &format!("Unable to insert TEB field: {name}"));
                 continue;
@@ -733,6 +741,13 @@ impl ThreadEnvironmentBlock {
                 .unwrap_or(false);
             if !created {
                 Msg::warn("ThreadEnvironmentBlock", &format!("Unable to create TEB symbol name: {name}"));
+            }
+            // `markDataAsConstant`: the `Self` pointer is the one cell of the block the decompiler may
+            // read as a constant (every `FS:[0x18]` / `GS:[0x30]` load is the TEB's own address)
+            if is_self_field && settings.iter().any(|d| d.get_storage_key() == MUTABILITY_KEY) {
+                if let Some(db) = program.as_program_db() {
+                    db.set_data_mutability(&at, MUTABILITY_CONSTANT);
+                }
             }
         }
         Ok(())

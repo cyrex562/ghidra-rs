@@ -56,6 +56,7 @@ use crate::program::database::symbol::dynamic_symbol::label_address_string;
 use crate::program::model::symbol::{Namespace, Reference, SymbolTable, GLOBAL_NAMESPACE_ID};
 
 mod data_types;
+pub(crate) use data_types::describe_with_organization;
 mod inject;
 pub(super) use inject::encode_processor_spec;
 
@@ -835,7 +836,14 @@ impl ProgramDbDecompilerProgram<'_> {
             let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
             symbols.get_primary_symbol(&data_addr).ok().flatten()
         };
-        let mutability = self.mutability_of(&data_addr);
+        // `MappedDataEntry.getMutability`: a setting the data holds of its own is the mutability,
+        // else that of the address
+        let mutability = match self.program.data_mutability(&data_addr) {
+            Some(crate::program::model::data::mutability_settings_definition::VOLATILE) => Mutability::Volatile,
+            Some(crate::program::model::data::mutability_settings_definition::CONSTANT) => Mutability::Constant,
+            Some(crate::program::model::data::mutability_settings_definition::WRITABLE) => Mutability::Normal,
+            _ => self.mutability_of(&data_addr),
+        };
         let (name, id, namespace) = match &symbol {
             Some(sym) => (sym.get_name().to_string(), sym.get_id() as u64, self.namespace_id_of(sym.get_parent_id())),
             None => {

@@ -32,6 +32,13 @@ struct Describer<'a> {
     visiting: Vec<String>,
 }
 
+/// How the decompiler is told of `dt`, a data-type of `length` bytes, by the program's data
+/// organization alone (`encodeType`): the description of a type that a signature only names,
+/// read from the program's data type store.
+pub(crate) fn describe_with_organization(org: &ProgramDataOrganization, dt: &dyn DataType, length: i32) -> TypeDesc {
+    Describer { org, visiting: Vec::new() }.describe(dt, length)
+}
+
 impl ProgramDbDecompilerProgram<'_> {
     /// How the decompiler is told of `dt`, a data-type of `length` bytes at the place it is used
     /// (`encodeType(encoder, dt, length)`); `None` for the data-type that is not described at all.
