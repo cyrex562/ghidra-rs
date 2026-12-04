@@ -1,0 +1,18 @@
+
+uint FUN_1400014a0(uint *param_1)
+
+{
+  uint uVar1;
+  uint uVar2;
+  uint uVar3;
+  
+  uVar1 = *param_1;
+  uVar3 = uVar1 + 0x10 & 0xfff0;
+  uVar2 = uVar1 & 0xffff000e;
+  if (uVar3 < 0xfa01) {
+    uVar2 = uVar1 & 0xffff000f;
+  }
+  *param_1 = uVar2 | uVar3;
+  return uVar3 >> 4;
+}
+

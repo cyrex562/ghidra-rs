@@ -25,3 +25,10 @@ Run it from a checkout (not a junction) of the repository, or give the real loca
 
 `ghidra-ui-model`'s `decompiler_c_output` tests (`pe_o0_c_against_the_stock_decompiler_window`,
 `pe_o2_c_against_the_stock_decompiler_window`) compare the C of the Rust `DecompInterface` with these files.
+
+## `shapes-O0.exe`, `shapes-O2.exe` (slice 8, task G5)
+
+x86-64 PE builds of `../elf/shapes.c` (36 user functions, one C shape each; see `../elf/README.md`), made by `build.sh` with
+`zig cc -target x86_64-windows-gnu` (zig 0.17.0), `-O0` and `-O2`. Their five analysis goldens come from
+`FIXTURE_DIR=pe TOOLS_DIR=<tools dir> scripts/fixtures/gen_golden.sh shapes-O0.exe shapes-O2.exe`, the C goldens
+(`*.ghidra-decompiler.tsv`, `*.ghidra-c/`) from `scripts/fixtures/gen_decompiler_golden.sh shapes-O0.exe shapes-O2.exe`.

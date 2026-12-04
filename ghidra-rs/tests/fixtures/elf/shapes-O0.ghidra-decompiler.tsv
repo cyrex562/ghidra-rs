@@ -1,0 +1,45 @@
+# ghidra 12.2 shapes-O0
+# entry	name	num_params	return_type	param_storage
+00401000	_init	1	int	RDI:8
+00401110	_start	3	void	RDX:8,Stack[0x0]:8,Stack[0x8]:1
+00401140	_dl_relocate_static_pie	0	void	
+00401150	deregister_tm_clones	0	void	
+00401180	register_tm_clones	0	void	
+004011c0	__do_global_dtors_aux	0	void	
+004011f6	point_dist2	2	int	RDI:8,RSI:8
+0040122e	rect_area	1	int	RDI:8
+00401262	rect_grow	2	void	RDI:8,ESI:4
+004012be	union_swap	1	undefined4	EDI:4
+00401325	union_float_bits	1	void	EDI:4
+00401368	catalog_total	0	double	
+004013ef	catalog_find	1	int	RDI:8
+0040144e	count_chars	2	int	RDI:8,SIL:1
+0040148d	copy_upper	2	void	RDI:8,RSI:8
+00401520	str_hash	1	uint	RDI:8
+0040156c	lerp	3	double	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8
+00401599	scale_f	2	undefined8	XMM0_Da:4,EDI:4
+004015c8	poly	1	double	XMM0_Qa:8
+0040161a	float_to_int_clamped	1	int	XMM0_Qa:8
+0040165e	flags_pack	3	short	DIL:1,SIL:1,DX:2
+00401720	flags_bump	1	ushort	RDI:8
+0040177f	sum_all	15	int	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,EDI:4,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:4
+004018ac	log_value	2	void	RDI:8,ESI:4
+004018e0	find_pair	3	int	RDI:8,ESI:4,EDX:4
+004019f3	nested_switch	2	int	EDI:4,ESI:4
+00401a8c	goto_retry	1	int	EDI:4
+00401ad8	op_add	2	int	EDI:4,ESI:4
+00401af0	op_sub	2	int	EDI:4,ESI:4
+00401b06	op_mul	2	int	EDI:4,ESI:4
+00401b1d	dispatch	3	undefined8	EDI:4,ESI:4,EDX:4
+00401b6b	list_push	2	undefined4 *	RDI:8,ESI:4
+00401ba7	list_sum	1	int	RDI:8
+00401bdd	list_free	1	void	RDI:8
+00401c1a	fib	1	int	EDI:4
+00401c59	mul64	2	long	RDI:8,RSI:8
+00401c74	div64	2	long	RDI:8,RSI:8
+00401c9e	mod64	2	ulong	RDI:8,RSI:8
+00401ccd	shifts	3	int	EDI:4,ESI:4,DL:1
+00401d15	next_id	0	int	
+00401d34	table_lookup	1	int	EDI:4
+00401d89	main	2	uint	EDI:4,RSI:8
+00402258	_fini	0	void	

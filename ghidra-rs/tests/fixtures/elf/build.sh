@@ -27,6 +27,10 @@ else
     echo "zig not found: skipping the AArch64 variants"
 fi
 
+# shapes.c: the richer second fixture (about thirty user functions, one shape each).
+gcc -O0 -no-pie -o shapes-O0 shapes.c
+gcc -O2 -no-pie -o shapes-O2 shapes.c
+
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):
 #   funcs-O0.insns.txt  every .text instruction: <addr> <length> <MNEMONIC> <direct branch/call target | ->
 #   funcs-O0.funcs.txt  every defined function symbol: <addr> <size> <name>
