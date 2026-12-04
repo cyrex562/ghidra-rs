@@ -1,0 +1,33 @@
+
+void FUN_14000a120(ulonglong *param_1,ulonglong param_2,byte *param_3,ulonglong param_4,
+                  ulonglong param_5)
+
+{
+  byte bVar1;
+  byte *pbVar2;
+  ulonglong uVar3;
+  
+  bVar1 = *param_3;
+  if ((bVar1 & 1) == 0) {
+    uVar3 = (ulonglong)(bVar1 >> 1);
+  }
+  else {
+    uVar3 = *(ulonglong *)(param_3 + 8);
+  }
+  if (uVar3 < param_4) {
+                    /* WARNING: Subroutine does not return */
+    FUN_140009340(param_1,param_2,param_3,param_4);
+  }
+  if ((bVar1 & 1) == 0) {
+    pbVar2 = param_3 + 1;
+  }
+  else {
+    pbVar2 = *(byte **)(param_3 + 0x10);
+  }
+  if (uVar3 - param_4 < param_5) {
+    param_5 = uVar3 - param_4;
+  }
+  FUN_140009e30(param_1,param_2,(undefined8 *)(pbVar2 + param_4),param_5);
+  return;
+}
+

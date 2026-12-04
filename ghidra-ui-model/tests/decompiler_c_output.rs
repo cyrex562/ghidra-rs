@@ -832,3 +832,287 @@ const SHAPES_PE_O2_MUST_MATCH: [&str; 38] = [
     "140001d30_FUN_140001d30",
     "140002100_entry",
 ];
+
+// ---- classes.cpp (slice 10, task G6): the C++ fixture; see `docs/decompiler-shapes.md`, "G6" ----
+
+/// `(total, exact, whitespace-insensitive)` of a comparison of one `classes` build; the floors are what the C is today
+/// (stock names the C++ functions by their demangled names, ours still by the mangled symbol, so the user functions are
+/// compared by address, not by name).
+fn classes_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&str], fixture: &str) {
+    eprintln!("{fixture} (total, exact, normalised): {:?}; different: {:?}", (cmp.total, cmp.exact.len(), cmp.normalised), cmp.different);
+    for label in must_match {
+        assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(cmp.total, expected.0);
+    assert!(cmp.exact.len() >= expected.1, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
+    assert!(cmp.normalised >= expected.2, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
+}
+
+#[test]
+fn classes_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("classes_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "classes-O0", import_elf, 150, &dist);
+    classes_check(&cmp, CLASSES_O0, &CLASSES_O0_MUST_MATCH, "classes-O0");
+}
+
+#[test]
+fn classes_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("classes_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "classes-O2", import_elf, 30, &dist);
+    classes_check(&cmp, CLASSES_O2, &CLASSES_O2_MUST_MATCH, "classes-O2");
+}
+
+#[test]
+fn classes_o0_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("classes_o0_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "classes-O0.exe", import_pe, 1400, &dist);
+    classes_check(&cmp, CLASSES_PE_O0, &CLASSES_PE_O0_MUST_MATCH, "classes-O0.exe");
+}
+
+#[test]
+fn classes_o2_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("classes_o2_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "classes-O2.exe", import_pe, 1300, &dist);
+    classes_check(&cmp, CLASSES_PE_O2, &CLASSES_PE_O2_MUST_MATCH, "classes-O2.exe");
+}
+
+/// `(total, exact, whitespace-insensitive)` floors, measured by task G6 of slice 10. Stock prints the demangled name of a C++ function in
+/// its header (`void scale(int param_1)`), ours the mangled symbol, which is why almost no ELF function is exact (the 7 exact ones are the
+/// CRT's `_init`, `_start` and friends); the PE builds have no symbols and print `FUN_<entry>` on both sides. Causes: `docs/decompiler-shapes.md`, "G6".
+const CLASSES_O0: (usize, usize, usize) = (183, 7, 7);
+const CLASSES_O2: (usize, usize, usize) = (33, 7, 7);
+const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1367, 1367);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1226, 1226);
+/// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
+const CLASSES_O0_MUST_MATCH: [&str; 7] = [
+    "402000__init",
+    "4022d0__start",
+    "402300__dl_relocate_static_pie",
+    "402310_deregister_tm_clones",
+    "402340_register_tm_clones",
+    "402380___do_global_dtors_aux",
+    "405fd0__fini",
+];
+const CLASSES_O2_MUST_MATCH: [&str; 7] = [
+    "401000__init",
+    "401ff0__start",
+    "402020__dl_relocate_static_pie",
+    "402030_deregister_tm_clones",
+    "402060_register_tm_clones",
+    "4020a0___do_global_dtors_aux",
+    "4022f4__fini",
+];
+const CLASSES_PE_O0_MUST_MATCH: [&str; 177] = [
+    "140001000_FUN_140001000",
+    "140001020_FUN_140001020",
+    "140001040_FUN_140001040",
+    "140001060_FUN_140001060",
+    "1400012b0_FUN_1400012b0",
+    "1400012f0_FUN_1400012f0",
+    "1400013d0_FUN_1400013d0",
+    "140001610_FUN_140001610",
+    "1400017c0_FUN_1400017c0",
+    "1400018b0_FUN_1400018b0",
+    "140001920_FUN_140001920",
+    "140001970_FUN_140001970",
+    "140001a50_FUN_140001a50",
+    "140001b10_FUN_140001b10",
+    "140001c30_FUN_140001c30",
+    "140001d50_FUN_140001d50",
+    "140001e60_FUN_140001e60",
+    "140001e90_FUN_140001e90",
+    "140001f10_FUN_140001f10",
+    "140001f40_FUN_140001f40",
+    "140001fe0_FUN_140001fe0",
+    "1400020a0_FUN_1400020a0",
+    "140002130_FUN_140002130",
+    "1400021b0_FUN_1400021b0",
+    "1400021f0_FUN_1400021f0",
+    "140002240_FUN_140002240",
+    "140002260_FUN_140002260",
+    "140002270_FUN_140002270",
+    "1400022a0_FUN_1400022a0",
+    "1400022f0_FUN_1400022f0",
+    "140002340_FUN_140002340",
+    "140002360_FUN_140002360",
+    "1400023a0_FUN_1400023a0",
+    "1400023d0_FUN_1400023d0",
+    "1400023f0_FUN_1400023f0",
+    "140002410_FUN_140002410",
+    "140002430_FUN_140002430",
+    "140002460_FUN_140002460",
+    "140002470_FUN_140002470",
+    "140002490_FUN_140002490",
+    "1400024b0_FUN_1400024b0",
+    "1400024e0_FUN_1400024e0",
+    "140002500_FUN_140002500",
+    "140002520_FUN_140002520",
+    "140002540_FUN_140002540",
+    "140002590_FUN_140002590",
+    "1400025c0_FUN_1400025c0",
+    "1400025e0_FUN_1400025e0",
+    "140002600_FUN_140002600",
+    "140002650_FUN_140002650",
+    "140002680_FUN_140002680",
+    "1400026a0_FUN_1400026a0",
+    "1400026f0_FUN_1400026f0",
+    "140002710_FUN_140002710",
+    "140002730_FUN_140002730",
+    "140002760_FUN_140002760",
+    "140002780_FUN_140002780",
+    "1400027d0_FUN_1400027d0",
+    "140002800_FUN_140002800",
+    "140002820_FUN_140002820",
+    "140002850_FUN_140002850",
+    "140002870_FUN_140002870",
+    "140002890_FUN_140002890",
+    "1400028c0_FUN_1400028c0",
+    "140002920_FUN_140002920",
+    "140002980_FUN_140002980",
+    "1400029e0_FUN_1400029e0",
+    "140002a40_FUN_140002a40",
+    "140002a90_FUN_140002a90",
+    "140002af0_FUN_140002af0",
+    "140002b10_FUN_140002b10",
+    "140002b70_FUN_140002b70",
+    "140002b90_FUN_140002b90",
+    "140002bc0_FUN_140002bc0",
+    "140002bf0_FUN_140002bf0",
+    "140002c20_FUN_140002c20",
+    "140002ca0_FUN_140002ca0",
+    "140002ce0_FUN_140002ce0",
+    "140002d30_FUN_140002d30",
+    "140002d80_FUN_140002d80",
+    "140002dd0_FUN_140002dd0",
+    "140002df0_FUN_140002df0",
+    "140002e10_FUN_140002e10",
+    "140002e40_FUN_140002e40",
+    "140002ed0_FUN_140002ed0",
+    "140002ef0_FUN_140002ef0",
+    "140002f30_FUN_140002f30",
+    "140002f60_FUN_140002f60",
+    "140002fc0_FUN_140002fc0",
+    "140002ff0_FUN_140002ff0",
+    "140003040_FUN_140003040",
+    "140003070_FUN_140003070",
+    "140003090_FUN_140003090",
+    "1400030b0_FUN_1400030b0",
+    "1400030e0_FUN_1400030e0",
+    "1400030f0_FUN_1400030f0",
+    "140003120_FUN_140003120",
+    "140003140_FUN_140003140",
+    "140003150_FUN_140003150",
+    "140003180_FUN_140003180",
+    "1400031b0_FUN_1400031b0",
+    "1400031e0_FUN_1400031e0",
+    "140003210_FUN_140003210",
+    "140003240_FUN_140003240",
+    "140003270_FUN_140003270",
+    "1400032e0_FUN_1400032e0",
+    "1400033a0_FUN_1400033a0",
+    "1400033f0_FUN_1400033f0",
+    "140003430_FUN_140003430",
+    "140003470_FUN_140003470",
+    "140003530_FUN_140003530",
+    "140003590_FUN_140003590",
+    "1400035c0_FUN_1400035c0",
+    "1400035e0_FUN_1400035e0",
+    "140003630_FUN_140003630",
+    "1400036c0_FUN_1400036c0",
+    "140003720_FUN_140003720",
+    "140003750_FUN_140003750",
+    "140003770_FUN_140003770",
+    "1400037a0_FUN_1400037a0",
+    "1400037d0_FUN_1400037d0",
+    "140003840_FUN_140003840",
+    "140003970_FUN_140003970",
+    "140003a30_FUN_140003a30",
+    "140003b00_FUN_140003b00",
+    "140003b20_FUN_140003b20",
+    "140003b50_FUN_140003b50",
+    "140003c70_FUN_140003c70",
+    "140003ce0_FUN_140003ce0",
+    "140003d70_FUN_140003d70",
+    "140003d90_FUN_140003d90",
+    "140003dc0_FUN_140003dc0",
+    "140003df0_FUN_140003df0",
+    "140003e10_FUN_140003e10",
+    "140003e30_FUN_140003e30",
+    "140003eb0_FUN_140003eb0",
+    "140003ee0_FUN_140003ee0",
+    "140003f00_FUN_140003f00",
+    "140003f10_FUN_140003f10",
+    "140003f80_FUN_140003f80",
+    "140003fc0_FUN_140003fc0",
+    "140004040_FUN_140004040",
+    "140004080_FUN_140004080",
+    "1400040d0_FUN_1400040d0",
+    "1400040f0_FUN_1400040f0",
+    "140004120_FUN_140004120",
+    "140004140_FUN_140004140",
+    "140004170_FUN_140004170",
+    "1400041a0_FUN_1400041a0",
+    "1400041f0_FUN_1400041f0",
+    "140004220_FUN_140004220",
+    "140004260_FUN_140004260",
+    "1400042c0_FUN_1400042c0",
+    "1400042e0_FUN_1400042e0",
+    "140004360_FUN_140004360",
+    "140004380_FUN_140004380",
+    "1400043e0_FUN_1400043e0",
+    "140004480_FUN_140004480",
+    "1400044f0_FUN_1400044f0",
+    "140004510_FUN_140004510",
+    "140004530_FUN_140004530",
+    "140004560_FUN_140004560",
+    "140004590_FUN_140004590",
+    "1400045c0_FUN_1400045c0",
+    "1400045f0_FUN_1400045f0",
+    "140004620_FUN_140004620",
+    "1400046a0_FUN_1400046a0",
+    "1400046d0_FUN_1400046d0",
+    "1400046f0_FUN_1400046f0",
+    "140004770_FUN_140004770",
+    "1400047a0_FUN_1400047a0",
+    "140004810_FUN_140004810",
+    "140004850_FUN_140004850",
+    "1400048d0_FUN_1400048d0",
+    "1400048f0_FUN_1400048f0",
+    "140004910_FUN_140004910",
+    "140004ce0_entry",
+];
+const CLASSES_PE_O2_MUST_MATCH: [&str; 33] = [
+    "140001000_FUN_140001000",
+    "140001010_FUN_140001010",
+    "140001020_FUN_140001020",
+    "140001030_FUN_140001030",
+    "140001a20_FUN_140001a20",
+    "140001ad0_FUN_140001ad0",
+    "140001af0_FUN_140001af0",
+    "140001b00_FUN_140001b00",
+    "140001b10_FUN_140001b10",
+    "140001b20_FUN_140001b20",
+    "140001b30_FUN_140001b30",
+    "140001b40_FUN_140001b40",
+    "140001b60_FUN_140001b60",
+    "140001b70_FUN_140001b70",
+    "140001b80_FUN_140001b80",
+    "140001b90_FUN_140001b90",
+    "140001bf0_FUN_140001bf0",
+    "140001c20_FUN_140001c20",
+    "140001c40_FUN_140001c40",
+    "140001c80_FUN_140001c80",
+    "140001ca0_FUN_140001ca0",
+    "140001cc0_FUN_140001cc0",
+    "140001cd0_FUN_140001cd0",
+    "140001d00_FUN_140001d00",
+    "140001d30_FUN_140001d30",
+    "140001d50_FUN_140001d50",
+    "140001d70_FUN_140001d70",
+    "140001da0_FUN_140001da0",
+    "140001dd0_FUN_140001dd0",
+    "140001df0_FUN_140001df0",
+    "140001ee0_FUN_140001ee0",
+    "140001f00_FUN_140001f00",
+    "1400022d0_entry",
+];

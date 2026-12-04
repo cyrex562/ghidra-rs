@@ -1,0 +1,81 @@
+
+undefined8 FUN_14000e090(byte *param_1,undefined8 param_2,ulonglong param_3,undefined8 param_4)
+
+{
+  int iVar1;
+  int iVar2;
+  int *piVar3;
+  undefined8 uVar4;
+  longlong *in_RDX;
+  longlong *plVar5;
+  byte *pbVar6;
+  ulonglong uVar7;
+  undefined8 in_XMM3_Qa;
+  longlong local_50;
+  byte local_48;
+  undefined4 local_47;
+  undefined1 local_43;
+  undefined6 local_42;
+  undefined1 uStack_3c;
+  undefined1 uStack_3b;
+  undefined2 uStack_3a;
+  undefined4 local_38;
+  undefined1 uStack_34;
+  undefined1 uStack_33;
+  undefined2 uStack_32;
+  
+  local_50 = 0;
+  if ((*param_1 & 1) == 0) {
+    pbVar6 = param_1 + 1;
+  }
+  else {
+    pbVar6 = *(byte **)(param_1 + 0x10);
+  }
+  piVar3 = _errno();
+  iVar1 = *piVar3;
+  piVar3 = _errno();
+  *piVar3 = 0;
+  plVar5 = &local_50;
+  uVar7 = param_3 & 0xffffffff;
+  uVar4 = strtoll(pbVar6);
+  piVar3 = _errno();
+  iVar2 = *piVar3;
+  *piVar3 = iVar1;
+  if (iVar2 == 0x22) {
+    local_48 = 0x26;
+    local_47 = 0x6c6f7473;
+    local_43 = 0x6c;
+    local_42 = 0x2074756f203a;
+    uStack_3c = 0x6f;
+    uStack_3b = 0x66;
+    uStack_3a = 0x7220;
+    local_38 = 0x65676e61;
+    uStack_34 = 0;
+                    /* WARNING: Subroutine does not return */
+    FUN_14000de90((undefined8 *)&local_47,plVar5,uVar7,param_4);
+  }
+  if (local_50 - (longlong)pbVar6 == 0) {
+    local_48 = 0x28;
+    local_47 = 0x6c6f7473;
+    local_43 = 0x6c;
+    local_42 = 0x63206f6e203a;
+    uStack_3c = 0x6f;
+    uStack_3b = 0x6e;
+    uStack_3a = 0x6576;
+    local_38 = 0x6f697372;
+    uStack_34 = 0x6e;
+    uStack_33 = 0;
+    uVar4 = FUN_140010890((undefined8 *)&local_47,plVar5,uVar7,param_4);
+    if ((local_48 & 1) != 0) {
+      uVar4 = FUN_140007720((void *)CONCAT26(uStack_32,
+                                             CONCAT15(uStack_33,CONCAT14(uStack_34,local_38))));
+    }
+                    /* WARNING: Subroutine does not return */
+    FUN_140011400(uVar4,param_2,uVar7,in_XMM3_Qa);
+  }
+  if (in_RDX != (longlong *)0x0) {
+    *in_RDX = local_50 - (longlong)pbVar6;
+  }
+  return uVar4;
+}
+

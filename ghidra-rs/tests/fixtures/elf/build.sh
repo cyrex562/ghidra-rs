@@ -31,6 +31,11 @@ fi
 gcc -O0 -no-pie -o shapes-O0 shapes.c
 gcc -O2 -no-pie -o shapes-O2 shapes.c
 
+# classes.cpp: the C++ fixture (vtables, RTTI, multiple inheritance, templates, exceptions, a little STL),
+# dynamically linked against libstdc++.
+g++ -O0 -no-pie -o classes-O0 classes.cpp
+g++ -O2 -no-pie -o classes-O2 classes.cpp
+
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):
 #   funcs-O0.insns.txt  every .text instruction: <addr> <length> <MNEMONIC> <direct branch/call target | ->
 #   funcs-O0.funcs.txt  every defined function symbol: <addr> <size> <name>

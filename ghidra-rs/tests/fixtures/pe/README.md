@@ -32,3 +32,11 @@ x86-64 PE builds of `../elf/shapes.c` (36 user functions, one C shape each; see 
 `zig cc -target x86_64-windows-gnu` (zig 0.17.0), `-O0` and `-O2`. Their five analysis goldens come from
 `FIXTURE_DIR=pe TOOLS_DIR=<tools dir> scripts/fixtures/gen_golden.sh shapes-O0.exe shapes-O2.exe`, the C goldens
 (`*.ghidra-decompiler.tsv`, `*.ghidra-c/`) from `scripts/fixtures/gen_decompiler_golden.sh shapes-O0.exe shapes-O2.exe`.
+
+## `classes-O0.exe`, `classes-O2.exe` (slice 10, task G6)
+
+x86-64 PE builds of `../elf/classes.cpp` (the C++ fixture; see `../elf/README.md`), made by `build.sh` with `zig c++ -target x86_64-windows-gnu`
+(zig 0.17.0, libc++ and the MinGW runtime linked statically, about 470 KB each), `-O0` and `-O2`. Goldens: `FIXTURE_DIR=pe TOOLS_DIR=<tools dir>
+scripts/fixtures/gen_golden.sh classes-O0.exe classes-O2.exe` (five analysis TSVs) and `scripts/fixtures/gen_decompiler_golden.sh classes-O0.exe
+classes-O2.exe` (`*.ghidra-decompiler.tsv`, `*.ghidra-c/`). Pinned by `ghidra-ui-model/tests/classes_fixture.rs` and `decompiler_c_output`;
+see `docs/decompiler-shapes.md`, "G6".
