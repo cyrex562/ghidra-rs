@@ -5385,3 +5385,63 @@ left out and the analysis is as it was. With it:
   prototype of those external functions is still not built. The cause was not found (`GHIDRA_RS_C_ONLY=1400287f0` reproduces it; look at `resolve_type` for
   `LPCRITICAL_SECTION` and `DWORD`).
 Floors are unchanged (486 / 487).
+
+## D3: the `undefined *` cells are the `Create Address Tables` analyzer's (slice 9)
+
+Shape decisions: none new. `AddressTableAnalyzer` is a concrete class nothing extends (R14), so a struct.
+
+### The cause
+The `undefined *` rows of the G5 data comparison (`names[]`, `op_table[]`, the two cells at `140037080`/`140037088` that `funcs.exe` has pinned since slice 6 as "what creates
+them in stock Ghidra is not known") are not made by the `Reference`/`Data Reference` analyzer, and not by `ConstantPropagationContextEvaluator.createData` (that makes
+`undefined<n>`). They are made by **`ghidra.app.plugin.core.disassembler.AddressTableAnalyzer`, "Create Address Tables"**. Its constructor calls `setDefaultEnablement(false)`
+and says so in its description, but it overrides `getDefaultEnablement`:
+
+```java
+return minimumTableSize != AddressTable.TOO_MANY_ENTRIES;   // a probability calculation over the size of memory
+```
+
+so it is **on for every program that is not huge** (headless 12.2 on `shapes-O0` lists `Create Address Tables = true` and `Minimum Table Size = 2`, and its analysis bookmarks
+`Address table[4] created` at `00404dc0` and `Address table[3] created` at `00404de0`: `names[4]` and `op_table[3]`, split at the first reference into the second).
+That is the reason the ELF cells exist at all: `OperandReferenceAnalyzer`'s own `Create Address Tables` option is off on an ELF (`addressTablesEnabled = PeLoader.PE_NAME.equals(...)`
+in `getDefaultEnablement`), which is why it looked as if nothing created them.
+
+### What was ported (`ghidra-rs/src/app/plugin/core/disassembler/`)
+* `address_table_analyzer.rs`: **`AddressTableAnalyzer`**, a byte analyzer at `DATA_TYPE_PROPOGATION.before()` (899). `added`: `removeNonSearchableMemory` (initialized memory of a
+  block that is read, write or execute), `removeDefined` (instructions and defined data that is neither undefined nor a pointer), then each address at the `Table Alignment` (4):
+  `AddressTable.getEntry(..., checkExisting = true, minimumTableSize, ptrAlignment = 1, 0, MINIMUM_SAFE_ADDRESS, relocationGuide)`, `processAddressTable` (`checkTable`: a
+  possible unicode string (`findPossibleStrings`/`getWStrLen`), a table entry below `Minimum Pointer Address`, entries more than `Maxmimum Pointer Distance` apart, a pointer
+  into the middle of a code unit; `makeTable`; the `Address table[n] created` bookmark, which also stops a second run; disassembly of the valid code the table points at;
+  `newRemainingAddressTable(tableLen + 1)` for what follows the entry that broke it). The nine options and their defaults are Java's. Divergences, in the module docs: no
+  `scheduleOneTimeAnalysis` (the search continues over the rest of the set at once), no `mgr.codeDefined` (the data reaches the manager through the change journal).
+* `address_table.rs`: **`getFunctionEntries`** (new), and **`makeTable` now makes what Java makes**: `new PointerDataType(DataType.DEFAULT, dtm)`, unsized when the entry is the
+  program's pointer size (so named `undefined *`, 8 bytes in a 64-bit program), through `DataUtilities.createData(..., CLEAR_ALL_UNDEFINED_CONFLICT_DATA)`. It was a `pointer64`
+  made with `createData`, which neither is the type of the cell nor replaces the `undefined1[N]` the loader leaves there; this is the "ours `pointer64`" of the PE rows, and why
+  the PE `-O0` table of the `Reference` analyzer was already typed (wrongly) while the ELF one did not exist.
+* `decompiler_switch_analysis_cmd.rs`: `labelLoadTable` made its pointer cells `pointer64` (`PointerDataType.getPointer(null, dtmanager)` is **unsized**, name `pointer`); the
+  three `pointer64` rows of the ELF `-O2` `op_table` (`jmp *op_table(,%rax,8)` is a switch to the decompiler) and the three of the PE `-O2`.
+* `elf_program_builder.rs`: **`addProgramProperties`** (new): `ELF File Type`, `ELF Original Image Base`, `ELF Prelinked`, the source files and the required libraries, and the
+  **`Relocatable`** flag, which Java sets from `e_type` (`ET_REL`, `ET_DYN` and `ET_CORE` are relocatable, `ET_EXEC` is not). We never set it for an ELF, so `RelocationStore::is_relocatable`
+  fell back to "has relocations": an `ET_EXEC` with its two `.rela.dyn` entries was "relocatable", and `AddressTable.getEntry`'s `Relocation Table Guide` (a relocatable program
+  has pointers only where it relocates) rejected every cell. With the flag the guide does what Java's does. The PE and the Mach-O builders already set it.
+
+### Result
+| | rows | before (missing, extra, differ) | **after** |
+|---|---|---|---|
+| ELF `-O0` data | 485 | 5, 0, 2 | **0, 0, 0 (exact)** |
+| ELF `-O2` data | 430 | 3, 0, 6 | **0, 0, 1** |
+| PE `-O0` data | 1915 | 2, 0, 7 | **0, 0, 0 (exact)** |
+| PE `-O2` data | 1892 | 2, 1, 5 | **0, 1, 2** |
+| `funcs-O0.exe`/`funcs-O2.exe` data | | 2 missing each | **exact** (`pe_defined_data_matches_stock_ghidra`, formerly `..._but_for_two_undefined_pointers`) |
+
+C against stock (`decompiler_c_output`): **`shapes-O0` 39 -> 40 of 43** (user functions 32 -> 33): `dispatch` now prints `(*(code *)(&op_table)[param_1])(param_2,param_3)`, the S3 line.
+Nothing else moved: `shapes-O2` 39, PE `shapes` 517 / 505 of 532, `funcs.exe` 489 / 490 of 503, the ELF `funcs` fixtures exact, the signature parity (`decompiler_param_id`) unchanged.
+`table_lookup` (S3 together with S1, the `strlen` result type) and the other S1/S2/S4 functions are the call-site-prototype task's (W1), not this one's.
+
+### Left, with what is known
+* ELF `-O2` `004040af`: stock's string (`?washer`: the last byte of the previous `double`, `0x3f`, then `washer\0`) is **9 bytes**, ours 8. Stock has no reference to `004040af`, only a
+  data reference to `004040b0` (`ADD RAX,0x18`), so the string is presumably the `ASCII Strings` analyzer's, whose end alignment of 4 would pad it to `004040b8`; ours stops at the terminator (the cause was not traced).
+  It is the same string as S5's (`s__washer_...`); the string-label task (N2) may meet it.
+* PE `-O2` `140033600` (golden one `undefined8`, ours `undefined4` + `undefined4` at `140033604`, and `140033608`/`140033610`): stock's `ConstantPropagation` makes
+  `undefined8` of `MOV RAX,qword ptr [RDI]` at `1400021d9`, with three references from that one instruction (to `140033600`, `140033608`, `140033610`: the loop body is followed with `RDI`
+  stepping by 8) and the `MOV ECX,dword ptr [RBX]`/`[RBX+4]` at `1400027ea`/`1400027ad` make nothing because the 8-byte cell is already there. We do not follow the loop, so the 4-byte
+  reads are all we see. A constant-propagation task, not a data-typing one.

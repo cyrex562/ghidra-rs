@@ -747,6 +747,7 @@ mod tests {
                 "Apply Data Archives",
                 "Call Convention ID",
                 "Call-Fixup Installer",
+                "Create Address Tables",
                 "Data Reference",
                 // the first run finds a thunk that does not return holding a computed jump (a PLT
                 // stub, say) and restarts the analysis (`restartRemainingLater`) later
@@ -2115,21 +2116,18 @@ mod tests {
     /// `0xff00000000`, and the `uint` entries of the jump tables of the `switch` functions, laid
     /// down by the `DecompilerSwitchAnalyzer`; the `undefined4`/`undefined8` rows and the `string`
     /// of the C runtime failure message that differed while the case blocks were not code match
-    /// now that they are) except
+    /// now that they are), and the two 8-byte `undefined *` rows in `.data`, at `0x140037028` and
+    /// `0x140037030` (the same addresses on `-O2`). Those two are what the `Create Address Tables`
+    /// analyzer (`AddressTableAnalyzer`) makes of a run of two pointers into the image that
+    /// nothing references; they were the two rows missing here until it was ported (slice 9, D3).
     ///
-    /// * two 8-byte `undefined *` rows in `.data`, at `0x140037028` and `0x140037030`
-    ///   (the same addresses on `-O2`): stock Ghidra types them as pointers to undefined data; in
-    ///   ours no reference points at them and no instruction names them, so nothing makes them
-    ///   data. They are not behind a jump table (they stayed missing when the case blocks became
-    ///   code); what creates them in stock Ghidra is not known.
-    ///
-    /// They are pinned exactly, so any other difference, or closing one of these, fails.
+    /// The comparison is exact: any difference fails.
     #[test]
-    fn pe_defined_data_matches_stock_ghidra_but_for_two_undefined_pointers() {
+    fn pe_defined_data_matches_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
         for fixture in ["funcs-O0.exe", "funcs-O2.exe"] {
             let Some(p) =
-                analyzed_pe("pe_defined_data_matches_stock_ghidra_but_for_two_undefined_pointers", fixture, AnalysisMode::Default)
+                analyzed_pe("pe_defined_data_matches_stock_ghidra", fixture, AnalysisMode::Default)
             else {
                 return;
             };
@@ -2138,13 +2136,7 @@ mod tests {
             let diff = diff_data(&golden, &parity_data_of(&p));
             assert!(diff.extra.is_empty(), "{fixture}: rows only we have: {:?}", diff.extra);
             assert!(diff.mismatched.is_empty(), "{fixture}: rows with another length or type: {:?}", diff.mismatched);
-            let missing: Vec<(&str, u32, &str)> =
-                diff.missing.iter().map(|r| (r.address.as_str(), r.length, r.data_type.as_str())).collect();
-            assert_eq!(
-                missing,
-                [("140037028", 8, "undefined *"), ("140037030", 8, "undefined *")],
-                "{fixture}: rows only stock Ghidra has"
-            );
+            assert!(diff.missing.is_empty(), "{fixture}: rows only stock Ghidra has: {:?}", diff.missing);
         }
     }
 

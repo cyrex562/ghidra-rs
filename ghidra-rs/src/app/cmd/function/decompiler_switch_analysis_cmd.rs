@@ -449,7 +449,9 @@ impl DecompilerSwitchAnalysisCmd {
             let default_ptr_size = program.get_language().get_default_space().pointer_size();
             if let Some(first_case) = switch_cases.first() {
                 if default_ptr_size == size && default_ptr_size == first_case.space().pointer_size() {
-                    let pointer = PointerDataType::new_with(None::<Arc<dyn DataType>>, size, None)
+                    // `PointerDataType.getPointer(null, dtmanager)`: unsized, so the listing gives it
+                    // the program's pointer size and its name is `pointer`
+                    let pointer = PointerDataType::new_with(None::<Arc<dyn DataType>>, -1, None)
                         .map_err(CmdError::Failed)?;
                     entry_dt = Arc::new(pointer);
                     using_pointers = true;

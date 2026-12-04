@@ -149,59 +149,58 @@ fn shapes_o2_exe_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_PE_O2);
 }
 
-/// `shapes-O0`: stock's five 8-byte `undefined *` rows (`catalog`'s tail and `names`' pointers, in `.data` at
-/// 0x404dc8..0x404df0) are missing, and two more rows differ (stock splits `undefined1[32]`/`undefined1[24]` into
-/// `undefined *` rows). Everything else is exact.
+/// `shapes-O0`: the defined data is exact, the 8-byte `undefined *` cells of `names[]` and `op_table[]` (the
+/// `Create Address Tables` analyzer, `AddressTableAnalyzer`) included. Everything is exact.
 const PIN_ELF_O0: Counts = Counts {
     functions: 60,
     function_diff: (0, 0, 0),
     calls: 158,
     call_diff: (0, 0),
     data: 485,
-    data_diff: (5, 0, 2),
+    data_diff: (0, 0, 0),
     frames: 43,
     frame_diff: (0, 0, 0),
     signatures: 69,
     signature_diff: (0, 0, 0),
 };
-/// `shapes-O2`: three missing `undefined *` rows, three `pointer` rows we type `pointer64`, two `string` rows of
-/// another length, and the `undefined1[32]` as above.
+/// `shapes-O2`: one `string` row of another length (`004040af`: stock's string of the catalog's `?washer` is 9 bytes,
+/// the Reference analyzer's 8); the `undefined *` cells of `names[]` and the `pointer` cells of `op_table[]` are exact.
 const PIN_ELF_O2: Counts = Counts {
     functions: 58,
     function_diff: (0, 0, 0),
     calls: 120,
     call_diff: (0, 0),
     data: 430,
-    data_diff: (3, 0, 6),
+    data_diff: (0, 0, 1),
     frames: 43,
     frame_diff: (0, 0, 0),
     signatures: 66,
     signature_diff: (0, 0, 0),
 };
-/// `shapes-O0.exe`: two missing `undefined *` rows (the two of `funcs-O0.exe`'s at another address), seven `undefined *`
-/// rows we type `pointer64`, eleven Parameter ID prototypes that differ in one parameter type and ten external rows of
-/// the signatures golden we do not list.
+/// `shapes-O0.exe`: the defined data is exact (the address tables of the `Reference` analyzer are `undefined *`), eleven
+/// Parameter ID prototypes that differ in one parameter type and ten external rows of the signatures golden we do not list.
 const PIN_PE_O0: Counts = Counts {
     functions: 562,
     function_diff: (0, 0, 0),
     calls: 5163,
     call_diff: (0, 0),
     data: 1915,
-    data_diff: (2, 0, 7),
+    data_diff: (0, 0, 0),
     frames: 532,
     frame_diff: (0, 0, 0),
     signatures: 602,
     signature_diff: (10, 0, 11),
 };
-/// `shapes-O2.exe`: three functions stock names `caseD_<n>` (the switch case blocks that became functions), two
-/// missing and one extra data row, five data rows of another type, nine prototypes, ten external signature rows.
+/// `shapes-O2.exe`: three functions stock names `caseD_<n>` (the switch case blocks that became functions), one extra
+/// data row and two of another type (`140033600`, which stock keeps as one `undefined8`), nine prototypes, ten external
+/// signature rows.
 const PIN_PE_O2: Counts = Counts {
     functions: 562,
     function_diff: (0, 0, 3),
     calls: 5140,
     call_diff: (0, 0),
     data: 1892,
-    data_diff: (2, 1, 5),
+    data_diff: (0, 1, 2),
     frames: 532,
     frame_diff: (0, 0, 0),
     signatures: 602,

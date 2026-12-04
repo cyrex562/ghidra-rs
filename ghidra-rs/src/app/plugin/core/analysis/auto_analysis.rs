@@ -23,6 +23,7 @@ use crate::app::plugin::core::analysis::macho_function_starts_analyzer::MachoFun
 use crate::app::plugin::core::analysis::constant_propagation_analyzer::ConstantPropagationAnalyzer;
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
 use crate::app::plugin::core::analysis::x86_analyzer::X86Analyzer;
+use crate::app::plugin::core::disassembler::address_table_analyzer::AddressTableAnalyzer;
 use crate::app::plugin::core::disassembler::call_fixup_analyzer::CallFixupAnalyzer;
 use crate::app::plugin::core::disassembler::entry_point_analyzer::EntryPointAnalyzer;
 use crate::app::plugin::core::function::create_thunk_analyzer::CreateThunkAnalyzer;
@@ -47,6 +48,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(AArch64PltThunkAnalyzer::new()),
         Box::new(DWARFAnalyzer::new()),
         Box::new(EntryPointAnalyzer::new()),
+        Box::new(AddressTableAnalyzer::new()),
         Box::new(CreateThunkAnalyzer::new()),
         Box::new(CallFixupAnalyzer::new()),
         Box::new(FindNoReturnFunctionsAnalyzer::new()),
@@ -277,6 +279,7 @@ mod tests {
                 ("AARCH64 ELF PLT Thunks".to_string(), AnalysisPriority::format_analysis().priority()),
                 ("DWARF".to_string(), AnalysisPriority::format_analysis().after().priority()),
                 ("Disassemble Entry Points".to_string(), 200),
+                ("Create Address Tables".to_string(), AnalysisPriority::data_type_propagation().before().priority()),
                 ("Subroutine References".to_string(), 202),
                 ("Call-Fixup Installer".to_string(), 301),
                 ("Non-Returning Functions - Discovered".to_string(), 302),
@@ -285,7 +288,7 @@ mod tests {
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
                 ("Decompiler Switch Analysis".to_string(), AnalysisPriority::code_analysis().priority()),
-                ("GCC Exception Handlers".to_string(), listed[12].1),
+                ("GCC Exception Handlers".to_string(), listed[13].1),
                 ("Mach-O Function Starts".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 (
                     "Windows x86 Thread Environment Block (TEB) Analyzer".to_string(),
@@ -327,7 +330,8 @@ mod tests {
         // the x86 and ARM constant analyzers decline a toy program, the generic constant propagation
         // analyzer runs on a processor no specific analyzer claimed
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
-        assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 3);
+        // one more byte analyzer than before: `Create Address Tables` analyzes any 32- or 64-bit space
+        assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 4);
         assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 8);
     }
 
@@ -383,6 +387,7 @@ mod tests {
                 "ASCII Strings",
                 "Apply Data Archives",
                 "Call-Fixup Installer",
+                "Create Address Tables",
                 "Decompiler Switch Analysis",
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",

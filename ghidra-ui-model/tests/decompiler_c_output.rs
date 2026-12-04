@@ -632,11 +632,11 @@ fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
     assert!(summary.3 >= SHAPES_PE_O2.3, "only {} user functions print exactly as stock Ghidra's", summary.3);
 }
 
-/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 (PE exact raised 514/502 -> 517/505 by R3) (the user functions
-/// are 36 per build; the PE ones are the 38 functions laid out before `entry`, `FUN_<entry>`). The four differing ELF
-/// functions are `copy_upper`, `table_lookup`, `list_push` and `dispatch` (-O0) / `catalog_find` (-O2); causes in
+/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 (PE exact raised 514/502 -> 517/505 by R3; `shapes-O0` 39 -> 40 and 32 -> 33 user functions by D3: `dispatch`) (the user functions
+/// are 36 per build; the PE ones are the 38 functions laid out before `entry`, `FUN_<entry>`). The differing ELF
+/// functions are `copy_upper`, `table_lookup` and `list_push` (-O0) / `catalog_find` (-O2, with those three); causes in
 /// `docs/decompiler-shapes.md`, "G5".
-const SHAPES_O0: (usize, usize, usize, usize) = (43, 39, 39, 32);
+const SHAPES_O0: (usize, usize, usize, usize) = (43, 40, 40, 33);
 const SHAPES_O2: (usize, usize, usize, usize) = (43, 39, 39, 32);
 const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 517, 517, 36);
 const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 505, 505, 32);
@@ -646,7 +646,7 @@ const SHAPES_PE_O2_ENTRY: u64 = 0x140002100;
 
 /// Functions that print exactly as stock's today: every one of the 39 exact functions of the ELF builds, and the user
 /// functions of the PE builds that match, plus `entry`.
-const SHAPES_O0_MUST_MATCH: [&str; 39] = [
+const SHAPES_O0_MUST_MATCH: [&str; 40] = [
     "_init",
     "_start",
     "_dl_relocate_static_pie",
@@ -676,6 +676,7 @@ const SHAPES_O0_MUST_MATCH: [&str; 39] = [
     "op_add",
     "op_sub",
     "op_mul",
+    "dispatch",
     "list_sum",
     "list_free",
     "fib",
