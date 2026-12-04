@@ -283,7 +283,14 @@ impl AddressTable {
             for k in 0..total_len {
                 let at = current_address.add_wrap(k);
                 match view.data_containing(&at) {
-                    None => return false,
+                    // `Listing.getDataContaining` answers an undefined `Data` for loaded bytes that
+                    // are neither instruction nor defined data (ok, it could be a pointer), and
+                    // `null` for an instruction or an address outside memory
+                    None => {
+                        if view.instruction_containing(&at).is_some() || !view.memory_contains(&at) {
+                            return false;
+                        }
+                    }
                     Some(data) => {
                         if !(data.is_pointer() || is_undefined_data_type(data.data_type().as_ref())) {
                             return false;
@@ -463,7 +470,15 @@ impl AddressTable {
                 break;
             }
             // if there is a ref in the middle of the table, then isn't a table, stops here...
-            if count > 1 && handles.lock().references.reference_count_to(&current_addr) > 0 {
+            if count > 1
+                && (handles.lock().references.reference_count_to(&current_addr) > 0
+                    || program
+                        .get_symbol_table()
+                        .read()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .is_external_entry_point(&current_addr)
+                        .unwrap_or(false))
+            {
                 break;
             }
             // also check what the address pointer points to, if the thing
@@ -495,7 +510,17 @@ impl AddressTable {
                 let to = top_addr.space().max_address();
                 let view = handles.lock();
                 let found = view.references.destination_addresses(&from, &to).next().cloned();
-                found
+                drop(view);
+                // an external entry point is a reference destination too (`EXT_FROM_ADDRESS`)
+                let entry_point = program
+                    .get_symbol_table()
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .next_external_entry_point(&from);
+                match (found, entry_point) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                }
             }
             Err(_) => None,
         };
@@ -880,6 +905,63 @@ mod tests {
         let name = primary.get_name();
         assert_eq!(name, table.get_table_name(0));
         drop(symbols);
+    }
+
+    /// `makeTable` over a table whose first cell is already a pointer (a vtable entry an operand
+    /// reference typed): `Listing.getDataContaining` answers an undefined `Data` for the bytes
+    /// after it, which are fine, so the rest of the table is made and the existing cell is kept.
+    #[test]
+    fn make_table_keeps_a_pointer_already_there_and_makes_the_undefined_rest() {
+        let Some(db) = program("make_table_keeps_a_pointer_already_there", &table_bytes(&[0x1000, 0x1010, 0x1000, 0x1010]))
+        else {
+            return;
+        };
+        db.create_data(&at(&db, 0x2000), Arc::new(PointerDataType::new(None))).unwrap();
+        let table = AddressTable::get_entry(&db, &at(&db, 0x2000), &DummyMonitor, true, 3, 1, 0, MINIMUM_SAFE_ADDRESS, true)
+            .expect("a table");
+        assert!(table.make_table(&db, 0, table.get_number_address_entries() - 1, false, false));
+        assert_eq!(db.defined_data_at(&at(&db, 0x2000)).unwrap().data_type().get_name(), "pointer");
+        for i in 1..4 {
+            let data = db.defined_data_at(&at(&db, 0x2000 + 8 * i)).expect("a pointer");
+            assert_eq!((data.data_type().get_name(), data.length()), ("undefined *".to_string(), 8));
+        }
+    }
+
+    /// A table is not made over an instruction, even one that starts after a pointer.
+    #[test]
+    fn make_table_refuses_a_range_with_an_instruction_in_it() {
+        let Some(db) = program("make_table_refuses_a_range_with_an_instruction", &table_bytes(&[0x1000, 0x1010, 0x1000, 0x1010]))
+        else {
+            return;
+        };
+        db.create_data(&at(&db, 0x2000), Arc::new(PointerDataType::new(None))).unwrap();
+        let table = AddressTable::get_entry(&db, &at(&db, 0x2000), &DummyMonitor, true, 3, 1, 0, MINIMUM_SAFE_ADDRESS, true)
+            .expect("a table");
+        // a defined cell that is no pointer in the way
+        db.create_data(&at(&db, 0x2010), ByteDataType::data_type()).unwrap();
+        assert!(!table.make_table(&db, 0, table.get_number_address_entries() - 1, false, false));
+        assert!(db.defined_data_at(&at(&db, 0x2008)).is_none());
+    }
+
+    /// An external entry point is a reference destination in Java (`EXT_FROM_ADDRESS`), so it ends
+    /// a table the way a reference does: here the table stops before the entry point.
+    #[test]
+    fn an_external_entry_point_ends_a_table() {
+        let Some(db) = program("an_external_entry_point_ends_a_table", &table_bytes(&[0x1000, 0x1010, 0x1000, 0x1010]))
+        else {
+            return;
+        };
+        let whole = AddressTable::get_entry(&db, &at(&db, 0x2000), &DummyMonitor, true, 2, 1, 0, MINIMUM_SAFE_ADDRESS, true)
+            .expect("a table");
+        assert_eq!(whole.get_number_address_entries(), 4);
+        db.get_symbol_table().write().unwrap().add_external_entry_point(&at(&db, 0x2010)).unwrap();
+        let cut = AddressTable::get_entry(&db, &at(&db, 0x2000), &DummyMonitor, true, 2, 1, 0, MINIMUM_SAFE_ADDRESS, true)
+            .expect("the cells before the entry point");
+        assert_eq!(cut.get_number_address_entries(), 2);
+        // an entry point right after the first cell leaves a run too short for the minimum
+        db.get_symbol_table().write().unwrap().add_external_entry_point(&at(&db, 0x2008)).unwrap();
+        assert!(AddressTable::get_entry(&db, &at(&db, 0x2000), &DummyMonitor, true, 2, 1, 0, MINIMUM_SAFE_ADDRESS, true)
+            .is_none());
     }
 
     #[test]

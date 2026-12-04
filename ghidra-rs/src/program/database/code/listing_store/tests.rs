@@ -376,6 +376,30 @@ fn pointer_data_gets_a_default_data_reference_to_its_value() {
     assert!(f.store.references().read().unwrap().references_from(&f.at(0x3008)).is_empty());
 }
 
+/// A pointer-typedef with a component offset (`pointer __((offset(6)))`, what the ELF relocation of a
+/// typeinfo's vtable pointer is) is pointer data: `DataDB.isPointer` looks at the base data type,
+/// an unsized one takes the address space's pointer size, and the reference it gets is to the start
+/// of the object the pointer points `offset` bytes into.
+#[test]
+fn a_pointer_typedef_with_a_component_offset_is_pointer_data_referring_to_the_start_of_the_object() {
+    use crate::program::model::data::pointer_typedef::PointerTypedef;
+    let mut f = Fixture::with_data();
+    let typedef: Arc<dyn DataType> = Arc::new(PointerTypedef::new_with_component_offset(None, None, -1, 6).unwrap());
+    let data = f.create_data(0x3000, Arc::clone(&typedef)).unwrap();
+    assert_eq!(data.data_type().get_name(), "pointer __((offset(0x6)))");
+    assert!(data.is_pointer());
+    assert_eq!(data.length() as i32, f.at(0x3000).space().pointer_size());
+    // the word at 0x3000 is 0x1006: the object starts 6 bytes before
+    let refs = f.store.references().read().unwrap().references_from(&f.at(0x3000));
+    use crate::program::model::symbol::Reference;
+    assert_eq!(refs.len(), 1);
+    assert_eq!((refs[0].to_address(), refs[0].reference_type(), refs[0].source()), (f.at(0x1000), RefType::Data, SourceType::Default));
+    // a null value gets no reference, with or without an offset
+    let plain: Arc<dyn DataType> = Arc::new(PointerTypedef::new(None, None, -1).unwrap());
+    f.create_data(0x3004, plain).unwrap();
+    assert!(f.store.references().read().unwrap().references_from(&f.at(0x3004)).is_empty());
+}
+
 #[test]
 fn data_conflicts_with_instructions_and_other_data_with_javas_messages() {
     let mut f = Fixture::with_data();

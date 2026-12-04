@@ -602,6 +602,7 @@ impl AutoAnalysisManagerListener<dyn AutoAnalysisManager> for GccExceptionAnalyz
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::program::model::address::AddressSetView as _;
     use crate::app::plugin::core::analysis::test_support::{at, run_added, x86_program, Block, ZR_CIE};
     use crate::framework::model::DomainObject;
     use crate::program::model::symbol::{Reference, Symbol};
@@ -913,13 +914,14 @@ mod tests {
             ])
         );
 
-        // labels, the CIE's personality function and the FDE's function
+        // labels, and the CIE's personality function; the FDE's code is not made a function (the
+        // release asks for disassembly there)
         let symbols = p.get_symbol_table();
         let name_at = |offset: i64| symbols.read().unwrap().stored_primary_symbol(&at(&p, offset)).unwrap().map(|s| s.get_name().to_string());
         assert_eq!(name_at(0x1000).as_deref(), Some("cie_00001000"));
         assert_eq!(name_at(0x101e).as_deref(), Some("fde_0000101e"));
         assert_eq!(name_at(0x1500).as_deref(), Some("lsda_exception_table_00001500"));
-        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_some());
+        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_none());
         assert_eq!(p.references_from(&at(&p, 0x1013))[0].to_address(), at(&p, 0x2080));
         assert_eq!(p.references_from(&at(&p, 0x102f))[0].to_address(), at(&p, 0x1500));
         assert_eq!(p.references_from(&at(&p, 0x150c))[0].to_address(), at(&p, 0x3000));
@@ -1004,10 +1006,12 @@ mod tests {
         };
         crate::app::plugin::core::analysis::test_support::disassemble(&p, 0x2000);
         assert!(run_added(&mut GccExceptionAnalyzer::new(), &mut p, None));
-        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_some());
+        // the FDE's code is no function either: the release only schedules disassembly there
+        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_none());
         assert!(p.get_comment(CommentType::Pre, &at(&p, 0x2000)).is_none());
 
-        // over bytes that are not code no function is made
+        // over bytes that are not code no function is made, but the FDE's start is disassembled
+        // by the analysis the analyzer asked for (`AutoAnalysisManager.disassemble`)
         let Some(mut q) = x86_program(
             "a_c_program_s_frame_over_undisassembled_code",
             &[
@@ -1018,6 +1022,13 @@ mod tests {
             return;
         };
         assert!(run_added(&mut GccExceptionAnalyzer::new(), &mut q, None));
+        assert!(q.get_function_store().read().unwrap().function_at(&at(&q, 0x2000)).is_none());
+        let requests = q.take_deferred_analyses();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].name, "Disassemble");
+        assert!(requests[0].set.contains(&at(&q, 0x2000)));
+        (requests[0].run)(&q, &requests[0].set, &crate::util::task::DummyMonitor);
+        assert!(q.instruction_summaries(&at(&q, 0x2000), &at(&q, 0x2000)).len() == 1);
         assert!(q.get_function_store().read().unwrap().function_at(&at(&q, 0x2000)).is_none());
     }
 

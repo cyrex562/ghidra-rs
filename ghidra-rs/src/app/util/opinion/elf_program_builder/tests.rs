@@ -1732,3 +1732,111 @@ mod same_address_function_symbols {
         assert_eq!(name, "beta");
     }
 }
+
+/// `X86_64_ElfRelocationHandler`'s `R_X86_64_64` with a symbol and a non-zero addend: the word is
+/// `S + A`, and `ElfRelocationHandler.applyComponentOffsetPointer` types it as a pointer-typedef
+/// with the component offset `A` (`pointer __((offset(0x10)))`, the C++ vtable pointer of a
+/// typeinfo object) unless the word is in an execute block or the symbol is a section symbol.
+mod x86_64_component_offset_pointers {
+    use super::*;
+    use crate::format::elf::elf_section_header_constants::{SHT_DYNSYM, SHT_RELA, SHT_STRTAB};
+    use crate::format::elf::elf_symbol::{STB_GLOBAL, STT_FUNC};
+    use crate::format::elf::elf_test_image::StrTab;
+
+    const BASE: u64 = 0x400000;
+    const R_X86_64_64: u64 = 1;
+    const DATA: u64 = BASE + 0x3000;
+    const TEXT: u64 = BASE + 0x1000;
+
+    /// `(address, type, symbol index, addend)` for each RELA entry.
+    type Entry = (u64, u64, u64, i64);
+
+    fn rela(entries: &[Entry]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for &(at, ty, sym, addend) in entries {
+            out.extend(at.to_le_bytes());
+            out.extend(((sym << 32) | ty).to_le_bytes());
+            out.extend(addend.to_le_bytes());
+        }
+        out
+    }
+
+    /// An x86-64 executable importing the object `vt` (dynsym 1), with a writable `.data.rel.ro`
+    /// of 8 words and an executable `.text`, relocated by `entries`.
+    fn image(entries: &[Entry]) -> Vec<u8> {
+        let mut img = ElfImage::new(true, true);
+        img.e_machine = 62;
+        img.e_entry = TEXT;
+        let e = img.enc;
+        let t = img.add_section(".text", 1, (SHF_ALLOC | SHF_EXECINSTR) as u64, TEXT, &[0; 0x40]);
+        let data = img.add_section(".data.rel.ro", 1, (SHF_ALLOC | SHF_WRITE) as u64, DATA, &[0; 0x40]);
+        let mut dynstr = StrTab::new();
+        let vt = dynstr.add("vt");
+        let dynstr_idx = img.add_section(".dynstr", SHT_STRTAB, 0, 0, &dynstr.bytes());
+        let mut dsyms = e.sym(0, 0, 0, 0, 0, 0);
+        dsyms.extend(e.sym(vt, 0, 0, (STB_GLOBAL << 4) | STT_FUNC, 0, 0));
+        let dynsym = img.add_section(".dynsym", SHT_DYNSYM, 0, 0, &dsyms);
+        img.section_mut(dynsym).sh_link = dynstr_idx;
+        img.section_mut(dynsym).sh_info = 1;
+        img.section_mut(dynsym).sh_entsize = e.sym_size();
+        let relocs = img.add_section(".rela.dyn", SHT_RELA, SHF_ALLOC as u64, 0, &rela(entries));
+        img.section_mut(relocs).sh_link = dynsym;
+        img.section_mut(relocs).sh_info = data;
+        img.section_mut(relocs).sh_entsize = 24;
+        let (t_off, d_off) = (img.section_mut(t).sh_offset, img.section_mut(data).sh_offset);
+        img.add_segment(1, PF_R | PF_X, t_off, TEXT, 0x40, 0x40);
+        img.add_segment(1, PF_R | PF_W, d_off, DATA, 0x40, 0x40);
+        img.build()
+    }
+
+    /// The loaded program, or `None` without a Ghidra distribution.
+    fn loaded(test: &str, entries: &[Entry]) -> std::option::Option<Arc<ProgramDB>> {
+        use crate::app::plugin::processors::sleigh::sleigh_language_provider::{
+            require_ghidra_distribution, SleighLanguageProvider,
+        };
+        use crate::program::model::lang::LanguageID;
+        use crate::program::util::default_language_service::DefaultLanguageService;
+        let dist = require_ghidra_distribution(test)?;
+        let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+        let language = service.get_sleigh_language(&LanguageID::new("x86:LE:64:default").unwrap()).unwrap();
+        let program = Arc::new(ProgramDB::new("elf".into(), language).unwrap());
+        let dynamic: Arc<dyn Program> = program.clone();
+        let log = Arc::new(MessageLog::new());
+        let elf = ElfHeader::new(provider(image(entries)), None).unwrap();
+        let options = image_base_option("401000");
+        let mut builder = ElfProgramBuilder::new(elf, dynamic, &options, Arc::clone(&log)).unwrap();
+        builder.load(&DummyMonitor).unwrap();
+        Some(program)
+    }
+
+    /// `(length, data type name)` of the data defined at `address`.
+    fn data_at(program: &ProgramDB, address: u64) -> std::option::Option<(usize, String)> {
+        let ram = program.get_image_base().unwrap().space().clone();
+        let listing = program.get_listing_store();
+        let listing = listing.read().unwrap();
+        listing.defined_data_at(&ram.address(address as i64)).map(|d| (d.length(), d.data_type().get_name()))
+    }
+
+    #[test]
+    fn a_symbol_relocation_with_an_addend_in_a_data_block_is_a_component_offset_pointer() {
+        let entries = [(DATA, R_X86_64_64, 1, 0x10), (DATA + 8, R_X86_64_64, 1, -8)];
+        let Some(program) = loaded("a_symbol_relocation_with_an_addend", &entries) else { return };
+        assert_eq!(data_at(&program, DATA), Some((8, "pointer __((offset(0x10)))".to_string())));
+        assert_eq!(data_at(&program, DATA + 8), Some((8, "pointer __((offset(-0x8)))".to_string())));
+    }
+
+    #[test]
+    fn a_relocation_without_an_addend_or_without_a_symbol_defines_no_data() {
+        let entries = [(DATA, R_X86_64_64, 1, 0), (DATA + 8, R_X86_64_64, 0, 0x20)];
+        let Some(program) = loaded("a_relocation_without_an_addend", &entries) else { return };
+        assert_eq!(data_at(&program, DATA), None);
+        assert_eq!(data_at(&program, DATA + 8), None);
+    }
+
+    #[test]
+    fn a_relocation_in_an_execute_block_defines_no_data() {
+        let entries = [(TEXT + 8, R_X86_64_64, 1, 0x10)];
+        let Some(program) = loaded("a_relocation_in_an_execute_block", &entries) else { return };
+        assert_eq!(data_at(&program, TEXT + 8), None);
+    }
+}

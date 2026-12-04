@@ -344,7 +344,7 @@ impl ListingStore {
     /// value is not a loaded memory address, or is 0 or all ones.
     ///
     /// Not here: factory, function-definition and bit-field data types, and
-    /// pointer-typedef offset references, and Java's 64-bit address-segment limit on pointer
+    /// the offset-reference flavour of a pointer-typedef's reference, and Java's 64-bit address-segment limit on pointer
     /// references.
     ///
     /// # Errors
@@ -373,6 +373,13 @@ impl ListingStore {
         Ok(data)
     }
 
+    /// Whether `data_type` is a pointer or a typedef of one (`pointer __((offset(0x10)))`), whose
+    /// unsized form takes the pointer size of the address space it is defined in.
+    pub(crate) fn is_pointer_or_pointer_typedef(data_type: &Arc<dyn DataType>) -> bool {
+        data_type.as_pointer().is_some()
+            || data_type.as_typedef().is_some_and(|typedef| typedef.get_base_data_type().as_pointer().is_some())
+    }
+
     /// The length data of `data_type` at `address` would have: the type's own, or for a dynamic
     /// type (a string) the length it measures from the bytes at the address, bounded by the
     /// caller's `length` when given (Java: `Dynamic.getLength(buf, length)`), or for an unsized
@@ -385,7 +392,7 @@ impl ListingStore {
         length: i32,
     ) -> Result<i32, CodeUnitInsertionException> {
         let length = match data_type.as_dynamic() {
-            None if data_type.as_pointer().is_some() && data_type.has_language_dependant_length() => {
+            None if Self::is_pointer_or_pointer_typedef(data_type) && data_type.has_language_dependant_length() => {
                 address.space().pointer_size()
             }
             Some(dynamic) => {
@@ -519,6 +526,12 @@ impl ListingStore {
         if offset == 0 || offset == to.space().max_address().offset() {
             return; // treat 0 and all f's as uninitialized pointer value
         }
+        // a pointer-typedef with a component offset points `offset` bytes into what it refers to:
+        // the reference is to the start of that object (Java adds an offset reference, which the
+        // reference store here does not distinguish from a memory reference)
+        let component_offset =
+            data.data_type.as_typedef().map_or(0, crate::program::database::data::pointer_typedef_inspector::get_pointer_component_offset);
+        let to = if component_offset != 0 { to.space().subtract_wrap(&to, component_offset) } else { to };
         let mut references = self.references.write().unwrap_or_else(|p| p.into_inner());
         let _ = references.add_memory_reference(data.address.clone(), to, RefType::Data, SourceType::Default, 0);
     }
@@ -917,9 +930,10 @@ impl DefinedData {
         &self.data_type
     }
 
-    /// Whether the data is a pointer (Java: its value class is `Address`).
+    /// Whether the data is a pointer (Java: `DataDB.isPointer`, the base data type, through a
+    /// typedef, is a `Pointer`).
     pub fn is_pointer(&self) -> bool {
-        self.data_type.as_pointer().is_some()
+        ListingStore::is_pointer_or_pointer_typedef(&self.data_type)
     }
 
     fn read_bytes(&self, memory: &dyn Memory) -> Vec<u8> {

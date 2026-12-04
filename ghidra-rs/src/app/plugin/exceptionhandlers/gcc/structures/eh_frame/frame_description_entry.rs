@@ -13,11 +13,9 @@
 //!   end unset (`NO_ADDRESS`), is reported as an [`ExceptionHandlerFrameException`]: the
 //!   ported [`AddressRange`] cannot have the sentinel as an end.
 //! * `AddressOutOfBoundsException` is [`CieSourceError::AddressOutOfBounds`].
-//! * The function at the start of the FDE's range is created only over an instruction and not in
-//!   a `.plt*` block. Java's `CreateFunctionCmd` would also make a one-byte function over
-//!   undisassembled bytes and one at the PLT header, and stock Ghidra's exports of the fixtures
-//!   (`*.ghidra-functions.tsv`) have neither; why Java ends up without them is not known from the
-//!   source, so the observable result is what is matched.
+//! * The function at the start of the FDE's range is not created: the 12.2 release only schedules
+//!   disassembly there when no function exists (see [`FrameDescriptionEntry::create`]), as a
+//!   [`DeferredAnalysis`] request on the program, since an analyzer is not handed the manager.
 //! * `region.setFrameDescriptorEntry(this)` hands the region a copy of the entry (the entry the
 //!   caller holds goes on to supply the next address), made once the entry's fields are final.
 
@@ -25,7 +23,7 @@ use std::sync::Arc;
 
 use crate::app::cmd::comments::SetCommentCmd;
 use crate::app::cmd::data::CreateArrayCmd;
-use crate::app::cmd::function::create_function_cmd::CreateFunctionCmd;
+use crate::app::cmd::disassemble::disassemble_command::DisassembleCommand;
 use crate::app::plugin::exceptionhandlers::gcc::gcc_analysis_class::{
     add_memory_reference, address_to_string, create_and_comment_data, create_data, dword_data_type, label_address,
 };
@@ -37,8 +35,9 @@ use crate::app::plugin::exceptionhandlers::gcc::structures::gccexcepttable::LSDA
 use crate::app::plugin::exceptionhandlers::gcc::dwarf_decoder_factory::get_decoder;
 use crate::app::plugin::exceptionhandlers::gcc::dwarf_eh_decoder::default_space;
 use crate::app::plugin::exceptionhandlers::gcc::{DwarfDecodeContext, ExceptionHandlerFrameException, RegionDescriptor};
-use crate::program::database::program_db::ProgramDB;
-use crate::program::model::address::{Address, AddressRange};
+use crate::app::services::analysis_priority::AnalysisPriority;
+use crate::program::database::program_db::{DeferredAnalysis, ProgramDB};
+use crate::program::model::address::{Address, AddressRange, AddressSet};
 use crate::program::model::data::array_data_type::ArrayDataType;
 use crate::program::model::data::byte_data_type::ByteDataType;
 use crate::program::model::data::data_type::DataType;
@@ -374,23 +373,26 @@ impl FrameDescriptionEntry {
         let pc_end_addr = self.pc_end_addr.clone().expect("PcRange is created");
         region.set_ip_range(AddressRange::new(pc_begin_addr.clone(), pc_end_addr));
 
-        // Create a function at the pcBegin Addr address. Only where code has been disassembled:
-        // `CreateFunctionCmd` makes a one-byte function over undefined bytes, and stock Ghidra's
-        // analysis leaves none of those (its exports have no function at the FDE of a PLT or of
-        // code only a pointer reaches), so none is made here.
-        let has_instruction = program
-            .get_listing_store()
+        // pcBeginAddr is not necessarily a function start, but it is code: the 12.2 release
+        // schedules disassembly if there is not already a function defined there (the snapshot
+        // created a function with `CreateFunctionCmd`, which made the `.cold` parts of functions
+        // functions of their own). `AutoAnalysisManager.disassemble(AddressSetView)` runs at the
+        // disassembly priority of the running task, two before the analyzer's.
+        let has_function = program
+            .get_function_store()
             .read()
             .unwrap_or_else(|p| p.into_inner())
-            .instruction_at(&pc_begin_addr)
+            .function_at(&pc_begin_addr)
             .is_some();
-        // The PLT is not given a function either: stock Ghidra's exports have none at the start of
-        // `.plt` although its FDE covers it (the stubs are thunks, and the header is no function).
-        let in_plt = Program::get_memory(program)
-            .and_then(|memory| memory.get_block(&pc_begin_addr))
-            .is_some_and(|block| block.get_name().starts_with(".plt"));
-        if has_instruction && !in_plt {
-            CreateFunctionCmd::for_entry(pc_begin_addr).apply(program, &DummyMonitor);
+        if !has_function {
+            let mut target = AddressSet::new();
+            target.add_range(&pc_begin_addr, &pc_begin_addr);
+            program.request_analysis(DeferredAnalysis {
+                name: "Disassemble".to_string(),
+                priority: AnalysisPriority::format_analysis().priority(),
+                set: target,
+                run: Arc::new(|db, set, monitor| DisassembleCommand::with_start_set(set.clone(), None, true).apply(db, monitor)),
+            });
         }
 
         // If some FDE data remains, then it is the augmentation fields or call frame instructions.

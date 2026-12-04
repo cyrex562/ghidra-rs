@@ -124,6 +124,7 @@ impl CieSource for EhFrameSection<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::program::model::address::AddressSetView as _;
     use crate::app::plugin::core::analysis::test_support::{at, x86_program, Block, CancelledMonitor, ZR_CIE};
     use crate::program::model::listing::CommentType;
     use crate::util::task::DummyMonitor;
@@ -176,11 +177,18 @@ mod tests {
         assert_eq!(layout, expected);
 
         // the terminator is marked as the end of the frame, the CIE and FDE are commented and
-        // labelled, and a function was made where the FDE begins
+        // labelled, and no function is made where the FDE begins: the release (12.2) schedules
+        // disassembly there when no function exists
         assert_eq!(p.get_comment(CommentType::Plate, &at(&p, 0x1030)).as_deref(), Some("END OF FRAME"));
         assert_eq!(p.get_comment(CommentType::Plate, &at(&p, 0x1000)).as_deref(), Some("Common Information Entry"));
         assert_eq!(p.get_comment(CommentType::Plate, &at(&p, 0x1018)).as_deref(), Some("Frame Descriptor Entry"));
-        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_some());
+        assert!(p.get_function_store().read().unwrap().function_at(&at(&p, 0x2000)).is_none());
+        let requests = p.take_deferred_analyses();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].name, "Disassemble");
+        assert_eq!(requests[0].priority, crate::app::services::analysis_priority::AnalysisPriority::format_analysis().priority());
+        assert_eq!(requests[0].set.num_addresses(), 1);
+        assert!(requests[0].set.contains(&at(&p, 0x2000)));
         let names: Vec<String> = [0x1000, 0x1018]
             .iter()
             .map(|&o| p.get_symbol_table().read().unwrap().stored_primary_symbol(&at(&p, o)).unwrap().unwrap().get_name().to_string())

@@ -5811,3 +5811,60 @@ so nothing was masking a real fault in them. There is no unit test of the failin
 ### Test run
 `bash scripts/test_windows.sh --workspace --exclude ghidra-qt -j 4 --no-fail-fast` on the committed code (the manifest flips change no code): **38869 passed, 0 failed, 13 ignored** (`ghidra-rs` lib 38571 passed, 4 ignored;
 `ghidra-ui-model` lib 231, `decompiler_c_output` 14, `shapes_fixture` 4, the other decompiler integration tests unchanged and green).
+
+## E2: C++ data on ELF and `.cold` fragments (slice 10)
+
+Shape decisions: none new. Closes G6's ELF buckets **C3** (`.cold` fragments) and the part of **C4** (`.data.rel.ro` data) that is not the demangler's; measured with `ghidra-ui-model/tests/classes_fixture.rs`
+(`classes-O0`, `classes-O2`). Every cause was found against stock 12.2 itself: its headless analysis (`scripts/fixtures/gen_golden.sh`'s setup) was rerun with single analyzers switched off
+(`setAnalysisOption(program, name, "false")` from a pre-script), which says which analyzer makes a row and does not depend on reading the Java alone.
+
+### C4 is the GNU demangler, and the rest of it was four loader and table defects
+Switching "Demangler GNU" off in stock turns `classes-O0`'s data golden into **exactly** what ours produced after this task (every row compared, by address, length and type). So the 30 missing, 18 differing and 1 extra rows of G6 were:
+
+| rows | what stock does | made by | here |
+|---|---|---|---|
+| 29 vtable cells `pointer` (`00409ba8`, `00409bb8`, ...), the 8 `typeinfo name` strings `TerminatedCString`, `undefined1[56]` over a vtable | the demangler of `_ZTV...`/`_ZTS...` symbols (`DemangledAddressTable`, `DemangledString`) types the whole vtable and the name string | `GnuDemanglerAnalyzer` | **D1**: not touched, 10 missing + 27 differing + 1 extra rows left (O2: 4 + 17) |
+| 8 `pointer __((offset(0x10)))` (`00409d28`, `00409d38`, `00409d70`, ...) | the `R_X86_64_64` relocation of a vtable-pointer slot against an imported symbol with an addend (`_ZTVN10__cxxabiv117__class_type_infoE + 0x10`) is typed by `ElfRelocationHandler.applyComponentOffsetPointer` | `X86_64_ElfRelocationHandler.relocate` | ported (below) |
+| 3 `undefined *` cells ours lacked (`00409dc8`, `00409dd0`, `00409de0`), and 19 of the 29 `pointer` cells above, where stock's table analyzer has made `undefined *` cells before its demangler types them `pointer` and ours made nothing | `AddressTableAnalyzer`: a table of pointers is made even over a pointer already there, and stops at a reference or an entry point | `AddressTable.makeTable`, `getEntry` and the pointer-typedef as pointer data: three defects (below) |
+| `0040a0b8`, `0040a0c0` `undefined8` where ours had `undefined *` | the table analyzer finds no table there: `0040a0c0` is an external entry point, which is a reference destination in Java | `AddressTable.getEntry` | ported (below) |
+
+Ported:
+* **`R_X86_64_64` with a symbol and an addend** (`app/util/opinion/elf_program_builder/got_markup.rs`): after the word is written, `symbolIndex != 0 && addend != 0 && !sym.isSection()` calls `warnExternalOffsetRelocation` (an import-block target
+  logs `EXTERNAL Data ELF Relocation with offset` at warn, or at error in an execute block, and bookmarks the word) and `applyComponentOffsetPointer`: a `PointerTypedef(null, null, -1, dtm, addend)`, `pointer __((offset(0x10)))`,
+  created over undefined data unless the word is in no block or in an execute block. Tests: `x86_64_component_offset_pointers` (3).
+* **Pointer-typedefs are pointer data** (`program/database/code/listing_store.rs`): `DataDB.isPointer` tests the base data type, so a typedef of a pointer is a pointer. `DefinedData::is_pointer` said no (so the table analyzer's `removeDefined`
+  dropped the cell from its search), an unsized one had length 4 (the typedef's own default) instead of the address space's pointer size, and a pointer with a component offset got a reference to its raw value; Java's
+  `createReference` refers to `value - offset`, the start of the object (as an `OffsetReference`, which the reference store here stores as a plain DATA reference). Test: `a_pointer_typedef_with_a_component_offset_is_pointer_data_...`.
+* **`AddressTable.makeTable` with a pointer already in the range** (`address_table.rs`): the "is anything in the way" loop treated the undefined bytes after an existing `pointer` as no data (`getDataContaining` is `null` in Java only for an
+  instruction or outside memory; for undefined bytes it is an undefined `Data`), so the table was refused whenever the operand-reference analyzer had typed the first cell. Tests: `make_table_keeps_a_pointer_already_there_...`, `make_table_refuses_a_range_with_an_instruction_in_it`.
+* **External entry points are reference destinations** (`address_table.rs`, `symbol_manager.rs`): `ReferenceDBManager.addExternalEntryPointRef` stores an entry point as a reference from `EXT_FROM_ADDRESS`, so
+  `getReferenceDestinationIterator` and `getReferenceCountTo` see it and it ends an address table; the symbol manager here keeps them in its own set, and `getEntry` now asks it (`SymbolManagerDB::next_external_entry_point`). Tests:
+  `an_external_entry_point_ends_a_table`, `the_next_external_entry_point_is_found_from_an_address_in_its_space`.
+
+### C3: the FDE of a `.cold` part made a function (`frame_description_entry.rs`)
+The two extra functions of `classes-O2` (`_ZL7guardedi.cold` at `004012c0`, `main.cold` at `00401341`) were made by the **GCC exception analyzer**, not by the loader (J1's ELF handling is right: the local `STT_FUNC` `*.cold` symbols create no function and
+join `CodeMap`/`ColdEntries`; a trace of `FunctionStore::create` named `FrameDescriptionEntry::create` as the caller). The 12.2 release's `FrameDescriptionEntry.create` does **not** create a function at `pcBegin` (the snapshot in `orig_src` ran
+`CreateFunctionCmd` there); it schedules `AutoAnalysisManager.disassemble(new AddressSet(pcBeginAddr))` when there is no function at `pcBegin`. The port had carried a workaround for what that made visible (no function over undisassembled bytes, none in
+`.plt*`, "why Java ends up without them is not known from the source"); it is now the release's code: a `DeferredAnalysis` named `Disassemble` at the format-analysis priority (two before the analyzer's, the running task's disassembly priority), whose
+body discovery then makes `main.cold` and `guarded.cold` parts of their callers (`main`'s body has the extra range `00401341-004013f0`, `guarded`'s `004012c0-004012f4`, as stock's). Tests: the FDE tests of `eh_frame_section`, `debug_frame_section`
+and `gcc_exception_analyzer` now assert no function and the queued request (they asserted the snapshot's function), and the analyzer test runs the request.
+The default-analysis task list of `program_import` gains `Disassemble` (the `.plt` FDEs), as stock's would.
+
+### Pins (`classes_fixture.rs`, lower is better; (missing, extra, differ))
+| | before (task's stated) | before (measured at `37d6bce90`) | after |
+|---|---|---|---|
+| `classes-O0` data | (30, 1, 18) | (32, 1, 18) | **(10, 1, 27)** |
+| `classes-O2` functions | (0, 2, 42) | same | **(0, 0, 41)** |
+| `classes-O2` frames | (0, 2, 25) | same | **(0, 0, 25)** |
+| `classes-O2` signatures | (0, 2, 49) | same | **(0, 0, 49)** |
+| `classes-O2` data | (18, 0, 18) | same | **(4, 0, 17)** |
+| `classes-O0.exe` data | (40, 0, 9) | (46, 0, 7) | **(0, 0, 2)** |
+| `classes-O2.exe` data | (46, 0, 11) | (50, 0, 10) | **(0, 0, 5)** |
+
+The measured `classes-O0` data row had drifted from the pin (the test failed at `37d6bce90`: 32 missing, the two cells `00409dc8`, `00409dd0` more than pinned). The PE rows moved too: the table-analyzer fixes below are the C6 "address tables" bucket of G6 (the 40/46 missing `undefined *` cells of the libc++/MinGW tables); what is left is four-to-two `pointer` cells we type `undefined *` and `140070600`. In `classes-O0` the *differ* component rose (18 -> 27) because 19 cells that were missing now exist with the table analyzer's type; the sum fell (51 -> 38), missing fell 32 -> 10. All other pins are unchanged (calls, `-O0` functions/frames/signatures). The row counts that moved
+to the "differ" column (18 -> 27 at `-O0`) are 19 vtable cells that now exist as `undefined *` where stock has `pointer` (they were missing before); the sum of differences is 49 -> 38 at `-O0` and 36 -> 21 at `-O2`.
+
+### What is left, and whose it is
+* the 38 + 21 data rows above, all D1 (the GNU demangler types vtables and `typeinfo name` strings); with D1 the extra `undefined1[56]` goes too (the demangler's pointers replace it, over undefined data the table analyzer left);
+* the `OffsetReference` of a pointer-typedef is a plain reference here (no `isOffsetReference`/base-offset record in the reference store);
+* the O2 claim "ours equals stock without the demangler" was checked for `-O0` row by row; for `-O2` the golden's remaining diff is the same kind of row.

@@ -64,6 +64,8 @@ use crate::format::elf::elf_section_header_constants::{DOT_GOT, DOT_PLT};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::pointer_data_type::PointerDataType;
+use crate::program::model::data::pointer_typedef::PointerTypedef;
+use crate::util::msg::Msg;
 use crate::program::model::symbol::SourceType;
 use crate::app::util::pseudo_disassembler::has_low_bit_code_mode_in_addr_values;
 use crate::program::disassemble::disassembler::Disassembler;
@@ -523,8 +525,76 @@ impl ElfProgramBuilder<'_> {
         let bytes = if self.elf.is_big_endian() { value.to_be_bytes() } else { value.to_le_bytes() };
         let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
         memory.set_bytes(reloc_addr, &bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+        drop(memory);
+        if ty == R_X86_64_64 && symbol_index != 0 && addend != 0 && !symbol.is_some_and(|s| s.is_section()) {
+            let symbol_addr = symbol.and_then(|s| self.get_elf_symbol_address(s));
+            self.warn_external_offset_relocation(reloc_addr, symbol_addr.as_ref(), &symbol_name, addend);
+            self.apply_component_offset_pointer(reloc_addr, addend);
+        }
         // every relocation handled here affects 8 bytes (`byteLength`'s default)
         Ok(RelocationResult::new(RelocationStatus::Applied, 8))
+    }
+
+    /// `ElfRelocationHandler.applyComponentOffsetPointer`: a pointer-typedef (`pointer
+    /// __((offset(N)))`) with the component offset `component_offset` at `addr`, unless `addr` is
+    /// not in a memory block or is in an execute block (where an instruction may reside). The
+    /// data replaces any undefined data it conflicts with.
+    pub(super) fn apply_component_offset_pointer(&self, addr: &Address, component_offset: i64) {
+        let is_data_block = self
+            .program
+            .get_memory()
+            .and_then(|memory| memory.get_block(addr).map(|block| !block.is_execute()))
+            .unwrap_or(false);
+        if !is_data_block {
+            return; // avoid pointer creation where instruction may reside
+        }
+        let Some(db) = self.program.as_program_db() else { return };
+        let typedef = match PointerTypedef::new_with_component_offset(None, None, -1, component_offset) {
+            Ok(typedef) => typedef,
+            Err(e) => {
+                Msg::error("ElfRelocationHandler", &format!("Failed to apply component-offset pointer at {addr}: {e}"));
+                return;
+            }
+        };
+        if db.create_data_clearing_undefined(addr, Arc::new(typedef)).is_err() {
+            Msg::error("ElfRelocationHandler", &format!("Failed to apply component-offset pointer at {addr}"));
+        }
+    }
+
+    /// `ElfRelocationHandler.warnExternalOffsetRelocation`: a relocation that adds a non-zero
+    /// `adjustment` to a symbol in the `EXTERNAL` block is logged, and bookmarked at `addr`
+    /// when `addr` is in a memory block (an error when that block is an execute block).
+    pub(super) fn warn_external_offset_relocation(
+        &self,
+        addr: &Address,
+        symbol_addr: Option<&Address>,
+        symbol_name: &str,
+        adjustment: i64,
+    ) {
+        let Some(symbol_addr) = symbol_addr else { return };
+        let Some(db) = self.program.as_program_db() else { return };
+        if adjustment == 0 || !db.is_external_block_address(symbol_addr) {
+            return;
+        }
+        let block = self.program.get_memory().and_then(|memory| memory.get_block(addr).map(|block| block.is_execute()));
+        let show_as_error = block.unwrap_or(true);
+        let sign = if adjustment < 0 { "-" } else { "+" };
+        let adj = format!("{sign}0x{:x}", adjustment.unsigned_abs());
+        let name = if symbol_name.is_empty() { FORMATTED_NO_NAME } else { symbol_name };
+        let msg = format!("EXTERNAL Data ELF Relocation with offset: at {addr} (External Location = {name}{adj})");
+        if show_as_error {
+            Msg::error("ElfRelocationHandler", &msg);
+        } else {
+            Msg::warn("ElfRelocationHandler", &msg);
+        }
+        if block.is_some() {
+            db.get_bookmark_store().write().unwrap_or_else(|p| p.into_inner()).set_bookmark(
+                addr,
+                bookmark_type::WARNING,
+                "EXTERNAL Relocation",
+                &format!("EXTERNAL Data ELF Relocation with offset: External Location = {name}{adj}"),
+            );
+        }
     }
 
     /// `AARCH64_ElfRelocationHandler.relocate` for the relocation types a linked (`ET_EXEC` /
@@ -672,7 +742,7 @@ impl ElfProgramBuilder<'_> {
     /// Java's `isThumb(symbol)` tests `symbol.getValue() % 1 == 1`, which is never true, so no
     /// relocation here sets the Thumb bit; this port does the same. Not ported: the
     /// `warnExternalOffsetRelocation`/`applyComponentOffsetPointer` markup of an `ABS32` with a
-    /// non-zero addend against a symbol.
+    /// non-zero addend against a symbol (the x86-64 `R_X86_64_64` does it, in `apply_relocation`).
     fn apply_arm_relocation(
         &self,
         reloc: &ElfRelocation,

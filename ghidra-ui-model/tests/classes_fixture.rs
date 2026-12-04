@@ -151,55 +151,60 @@ fn classes_o2_exe_analysis_against_stock_ghidra() {
 }
 
 /// `classes-O0`: 193 of 230 functions differ in name (stock demangles the symbol and drops the namespace and the parameters,
-/// `scale` for `_ZN3geo5scaleEi`; ours keeps the mangled name), and the frames and signatures of the same functions follow; 30 data
-/// rows are missing and 18 differ (the vtables, typeinfo and string tables of a C++ program), one is extra. Calls are exact.
+/// `scale` for `_ZN3geo5scaleEi`; ours keeps the mangled name), and the frames and signatures of the same functions follow. Data: 10 rows
+/// are missing (the typeinfo and pure-virtual cells of the vtables, which stock's GNU demangler types `pointer`), 27 differ (19 vtable cells we have as `undefined *`, 8 type-info
+/// name strings the demangler types `TerminatedCString`), one is extra (the vtable `undefined1[56]` those 10 cells replace). Every one of
+/// the 38 is the demangler's (task D1): with "Demangler GNU" off, stock's data equals ours. Calls are exact.
 const PIN_ELF_O0: Counts = Counts {
     functions: 230,
     function_diff: (0, 0, 193),
     calls: 594,
     call_diff: (0, 0),
     data: 2052,
-    data_diff: (30, 1, 18),
+    data_diff: (10, 1, 27),
     frames: 183,
     frame_diff: (0, 0, 174),
     signatures: 255,
     signature_diff: (0, 0, 202),
 };
-/// `classes-O2`: as `-O0`; 2 functions (and frames, signatures) exist only on our side.
+/// `classes-O2`: as `-O0`. The two `.cold` parts (`guarded(int) [clone .cold]`, `main.cold`) are no functions of their own, as in stock.
+/// Data: 4 missing and 17 differing rows, all the demangler's.
 const PIN_ELF_O2: Counts = Counts {
     functions: 77,
-    function_diff: (0, 2, 42),
+    function_diff: (0, 0, 41),
     calls: 200,
     call_diff: (0, 0),
     data: 615,
-    data_diff: (18, 0, 18),
+    data_diff: (4, 0, 17),
     frames: 33,
-    frame_diff: (0, 2, 25),
+    frame_diff: (0, 0, 25),
     signatures: 100,
-    signature_diff: (0, 2, 49),
+    signature_diff: (0, 0, 49),
 };
-/// `classes-O0.exe`: the functions and frames are exact (the PE has no symbols to demangle); 19 call references and 40 data rows are
-/// missing, 9 data rows differ, and 62 signature rows differ or are missing (Parameter ID).
+/// `classes-O0.exe`: the functions and frames are exact (the PE has no symbols to demangle); 19 call references are missing, the data has
+/// 2 rows that differ (two `pointer` cells we make `undefined *`: `1400599d8`, `140063a88`), and 62 signature rows differ or are missing
+/// (Parameter ID).
 const PIN_PE_O0: Counts = Counts {
     functions: 1522,
     function_diff: (0, 0, 0),
     calls: 13493,
     call_diff: (19, 0),
     data: 8425,
-    data_diff: (40, 0, 9),
+    data_diff: (0, 0, 2),
     frames: 1468,
     frame_diff: (0, 0, 0),
     signatures: 1610,
     signature_diff: (8, 0, 54),
 };
-/// `classes-O2.exe`: as `-O0.exe`.
+/// `classes-O2.exe`: as `-O0.exe`; the 5 data rows that differ are four `pointer` cells we make `undefined *` (`140055118`, `140055250`,
+/// `140056978`, `140060a28`) and `140070600`, `undefined8` in stock and `undefined4` here.
 const PIN_PE_O2: Counts = Counts {
     functions: 1377,
     function_diff: (0, 0, 0),
     calls: 13127,
     call_diff: (19, 0),
     data: 8115,
-    data_diff: (46, 0, 11),
+    data_diff: (0, 0, 5),
     frames: 1323,
     frame_diff: (0, 0, 0),
     signatures: 1465,
