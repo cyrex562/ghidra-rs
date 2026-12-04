@@ -193,11 +193,12 @@ const PIN_PE_O0: Counts = Counts {
     signatures: 602,
     signature_diff: (10, 0, 11),
 };
-/// `shapes-O2.exe`: three functions stock names `caseD_<n>` (the switch case blocks that became functions), two
-/// missing and one extra data row, five data rows of another type, nine prototypes, ten external signature rows.
+/// `shapes-O2.exe`: the functions are exact (the three switch case blocks are `switchD_1400017ac::caseD_<n>`, as in
+/// stock); two missing and one extra data row, five data rows of another type, six prototypes, ten external
+/// signature rows.
 const PIN_PE_O2: Counts = Counts {
     functions: 562,
-    function_diff: (0, 0, 3),
+    function_diff: (0, 0, 0),
     calls: 5140,
     call_diff: (0, 0),
     data: 1892,
@@ -205,5 +206,5 @@ const PIN_PE_O2: Counts = Counts {
     frames: 532,
     frame_diff: (0, 0, 0),
     signatures: 602,
-    signature_diff: (10, 0, 9),
+    signature_diff: (10, 0, 6),
 };

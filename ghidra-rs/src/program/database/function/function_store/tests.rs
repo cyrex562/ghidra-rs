@@ -572,3 +572,23 @@ fn committed_storage_follows_the_signature_it_was_committed_with() {
     assert!(f.store.set_signature(id, signature, SourceType::UserDefined));
     assert!(f.store.committed_storage(id).is_none());
 }
+
+#[test]
+fn a_label_in_a_namespace_renames_and_moves_the_default_function_at_its_address() {
+    // SymbolManager.tryUpdatingDefaultFunction: a switch's `caseD_1` label in its `switchD_`
+    // namespace names the default function at that address, which moves into the namespace.
+    let mut f = Fixture::new();
+    let id = f.create("", 0x1000, 0x1003, SourceType::Default).unwrap();
+    assert_eq!(f.name(id), "FUN_00001000");
+    let global = f.symbols.get_namespace_by_id(0).unwrap().unwrap();
+    let switch = f.symbols.get_or_create_name_space(global, "switchD_00001800", SourceType::Analysis).unwrap();
+    let entry = f.at(0x1000);
+    f.symbols.create_label_in_namespace(&entry, "caseD_1", switch.clone(), SourceType::Analysis).unwrap();
+    assert_eq!(f.name(id), "caseD_1");
+    let symbol = f.symbol_of(id);
+    assert_eq!(symbol.get_parent_id(), switch.get_id());
+    assert_eq!(symbol.get_symbol_type(), SymbolType::Function);
+    assert_eq!(symbol.get_source(), SourceType::Analysis);
+    // no label was left beside the function
+    assert_eq!(f.symbol_names_at(0x1000), vec![("caseD_1".to_string(), SymbolType::Function, true)]);
+}
