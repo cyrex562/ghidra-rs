@@ -77,3 +77,23 @@ framework refuses such a settings directory). `ghidra-ui-model`'s `decompiler_c_
 (`elf_o2_c_against_the_stock_decompiler_window`).
 
 `funcs-aarch64-O0`, `funcs-aarch64-O2`, `funcs-O0-g` and `funcs-thumb-O0` have the same two exports (`.ghidra-decompiler.tsv` and `.ghidra-c/`, slice 6 task G4, made with `TOOLS_DIR=<real path of tools> scripts/fixtures/gen_decompiler_golden.sh funcs-aarch64-O0 funcs-aarch64-O2 funcs-O0-g funcs-thumb-O0`). `decompiler_c_output` compares the C of each of them; see `docs/decompiler-shapes.md`, "G4".
+
+## `shapes.c` (slice 8, task G5)
+
+`shapes.c` is a second, richer program, again original test code: 36 small user functions (35 plus `main`), each a distinct C shape --
+structs, a nested struct, a union, a bitfield struct, an array of structs, string loops (`strlen`/`strcmp`), `float` and `double`
+arithmetic, a `stdarg` function and a `printf` call, nested loops with `break`/`continue`, a nested `switch`, `goto`, a function-pointer
+table, a `malloc`/`free` linked list, recursion, 64-bit multiply/divide/modulo, signed and unsigned shifts, initialized global tables
+and a function-local `static`. Most functions are `noinline` so `-O2` keeps them apart, and all are reachable from `main`.
+
+| File | Build |
+| --- | --- |
+| `shapes-O0` | `gcc -O0 -no-pie`, symbols kept (`build.sh`, WSL gcc 15.2.0) |
+| `shapes-O2` | `gcc -O2 -no-pie`, symbols kept |
+
+Goldens, all stock Ghidra 12.2: `shapes-*.ghidra-{functions,calls,data,frames,signatures}.tsv` from
+`TOOLS_DIR=<tools dir, /c/... form> scripts/fixtures/gen_golden.sh shapes-O0 shapes-O2` and `shapes-*.ghidra-decompiler.tsv` plus
+`shapes-*.ghidra-c/` from `TOOLS_DIR=<tools dir> scripts/fixtures/gen_decompiler_golden.sh shapes-O0 shapes-O2` (both scripts take
+`TOOLS_DIR`, for a worktree whose `tools` is a junction). The PE builds (`../pe/shapes-O0.exe`, `shapes-O2.exe`) are the same
+source. `ghidra-ui-model/tests/shapes_fixture.rs` pins the number of analysis differences against these goldens, and
+`decompiler_c_output` the C; the causes of the differences are in `docs/decompiler-shapes.md`, "G5".

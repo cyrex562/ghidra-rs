@@ -22,10 +22,11 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-install="$(find "$REPO/tools/ghidra-dist" -maxdepth 1 -type d -name 'ghidra_*_PUBLIC' 2>/dev/null | head -1 || true)"
+TOOLS_DIR="${TOOLS_DIR:-$REPO/tools}"
+install="$(find "$TOOLS_DIR/ghidra-dist" -maxdepth 1 -type d -name 'ghidra_*_PUBLIC' 2>/dev/null | head -1 || true)"
 [ -n "$install" ] || { echo "no Ghidra install -- run scripts/fixtures/setup_ghidra.sh first."; exit 1; }
 
-jdk="$(find "$REPO/tools/jdk" -maxdepth 1 -type d -name 'jdk-*' 2>/dev/null | sort -V | tail -1 || true)"
+jdk="$(find "$TOOLS_DIR/jdk" -maxdepth 1 -type d -name 'jdk-*' 2>/dev/null | sort -V | tail -1 || true)"
 if [ -n "$jdk" ]; then
   export JAVA_HOME="$jdk"
   export PATH="$jdk/bin:$PATH"
@@ -44,9 +45,9 @@ FIX="$REPO/ghidra-rs/tests/fixtures/${FIXTURE_DIR:-elf}"
 names=("$@")
 if [ ${#names[@]} -eq 0 ]; then
   case "${FIXTURE_DIR:-elf}" in
-    pe) names=(funcs-O0.exe funcs-O2.exe) ;;
+    pe) names=(funcs-O0.exe funcs-O2.exe shapes-O0.exe shapes-O2.exe) ;;
     macho) names=(funcs-x86_64-O0 funcs-x86_64-O2 funcs-arm64-O0 funcs-arm64-O2) ;;
-    *) names=(funcs-O0 funcs-O2 funcs-O0-pie funcs-O0-stripped) ;;
+    *) names=(funcs-O0 funcs-O2 funcs-O0-pie funcs-O0-stripped shapes-O0 shapes-O2) ;;
   esac
 fi
 

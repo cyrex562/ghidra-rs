@@ -507,3 +507,292 @@ fn pe_o2_c_against_the_stock_decompiler_window() {
     assert!(cmp.exact.len() >= PE_O2_EXACT_FLOOR, "only {} of {} functions print exactly as stock Ghidra's", cmp.exact.len(), cmp.total);
     assert!(cmp.normalised >= PE_O2_NORMALISED_FLOOR, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
 }
+
+// ---- shapes.c (slice 8, task G5): a richer program than funcs.c; see `docs/decompiler-shapes.md`, "G5" ----
+
+/// The user functions of `shapes-O0` / `shapes-O2`, which the ELF symbol table names.
+const SHAPES_USER_FUNCTIONS: [&str; 36] = [
+    "point_dist2",
+    "rect_area",
+    "rect_grow",
+    "union_swap",
+    "union_float_bits",
+    "catalog_total",
+    "catalog_find",
+    "count_chars",
+    "copy_upper",
+    "str_hash",
+    "lerp",
+    "scale_f",
+    "poly",
+    "float_to_int_clamped",
+    "flags_pack",
+    "flags_bump",
+    "sum_all",
+    "log_value",
+    "find_pair",
+    "nested_switch",
+    "goto_retry",
+    "op_add",
+    "op_sub",
+    "op_mul",
+    "dispatch",
+    "list_push",
+    "list_sum",
+    "list_free",
+    "fib",
+    "mul64",
+    "div64",
+    "mod64",
+    "shifts",
+    "next_id",
+    "table_lookup",
+    "main",
+];
+
+/// `(total, exact, whitespace-insensitive, user functions exact)` of a comparison; `is_user` says which labels
+/// (`entry_name`) are functions of `shapes.c`.
+fn shapes_summary(cmp: &Comparison, is_user: impl Fn(&str) -> bool) -> (usize, usize, usize, usize) {
+    let user_exact = cmp.exact.iter().filter(|l| is_user(l)).count();
+    (cmp.total, cmp.exact.len(), cmp.normalised, user_exact)
+}
+
+fn elf_user(label: &str) -> bool {
+    label.split_once('_').is_some_and(|(_, n)| SHAPES_USER_FUNCTIONS.contains(&n))
+}
+
+/// A PE's user functions are the ones laid out before `entry`, the first CRT function.
+fn pe_user(label: &str, entry: u64) -> bool {
+    label.split_once('_').and_then(|(e, _)| u64::from_str_radix(e, 16).ok()).is_some_and(|e| e < entry)
+}
+
+#[test]
+fn shapes_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-O0", import_elf, 40, &dist);
+    let summary = shapes_summary(&cmp, elf_user);
+    eprintln!("shapes-O0 (total, exact, normalised, user exact): {summary:?}; different: {:?}", cmp.different);
+    for label in SHAPES_O0_MUST_MATCH {
+        assert!(cmp.exact.iter().any(|n| n.split_once('_').map(|(_, f)| f) == Some(label)), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(summary.0, SHAPES_O0.0);
+    assert!(summary.1 >= SHAPES_O0.1, "only {} functions print exactly as stock Ghidra's", summary.1);
+    assert!(summary.2 >= SHAPES_O0.2, "only {} functions print as stock Ghidra's up to whitespace", summary.2);
+    assert!(summary.3 >= SHAPES_O0.3, "only {} user functions print exactly as stock Ghidra's", summary.3);
+}
+
+#[test]
+fn shapes_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-O2", import_elf, 40, &dist);
+    let summary = shapes_summary(&cmp, elf_user);
+    eprintln!("shapes-O2 (total, exact, normalised, user exact): {summary:?}; different: {:?}", cmp.different);
+    for label in SHAPES_O2_MUST_MATCH {
+        assert!(cmp.exact.iter().any(|n| n.split_once('_').map(|(_, f)| f) == Some(label)), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(summary.0, SHAPES_O2.0);
+    assert!(summary.1 >= SHAPES_O2.1, "only {} functions print exactly as stock Ghidra's", summary.1);
+    assert!(summary.2 >= SHAPES_O2.2, "only {} functions print as stock Ghidra's up to whitespace", summary.2);
+    assert!(summary.3 >= SHAPES_O2.3, "only {} user functions print exactly as stock Ghidra's", summary.3);
+}
+
+#[test]
+fn shapes_o0_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_o0_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-O0.exe", import_pe, 500, &dist);
+    let summary = shapes_summary(&cmp, |l| pe_user(l, SHAPES_PE_O0_ENTRY));
+    eprintln!("shapes-O0.exe (total, exact, normalised, user exact): {summary:?}; different: {:?}", cmp.different);
+    for label in SHAPES_PE_O0_MUST_MATCH {
+        assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(summary.0, SHAPES_PE_O0.0);
+    assert!(summary.1 >= SHAPES_PE_O0.1, "only {} functions print exactly as stock Ghidra's", summary.1);
+    assert!(summary.2 >= SHAPES_PE_O0.2, "only {} functions print as stock Ghidra's up to whitespace", summary.2);
+    assert!(summary.3 >= SHAPES_PE_O0.3, "only {} user functions print exactly as stock Ghidra's", summary.3);
+}
+
+#[test]
+fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_o2_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-O2.exe", import_pe, 500, &dist);
+    let summary = shapes_summary(&cmp, |l| pe_user(l, SHAPES_PE_O2_ENTRY));
+    eprintln!("shapes-O2.exe (total, exact, normalised, user exact): {summary:?}; different: {:?}", cmp.different);
+    for label in SHAPES_PE_O2_MUST_MATCH {
+        assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(summary.0, SHAPES_PE_O2.0);
+    assert!(summary.1 >= SHAPES_PE_O2.1, "only {} functions print exactly as stock Ghidra's", summary.1);
+    assert!(summary.2 >= SHAPES_PE_O2.2, "only {} functions print as stock Ghidra's up to whitespace", summary.2);
+    assert!(summary.3 >= SHAPES_PE_O2.3, "only {} user functions print exactly as stock Ghidra's", summary.3);
+}
+
+/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 (the user functions
+/// are 36 per build; the PE ones are the 38 functions laid out before `entry`, `FUN_<entry>`). The four differing ELF
+/// functions are `copy_upper`, `table_lookup`, `list_push` and `dispatch` (-O0) / `catalog_find` (-O2); causes in
+/// `docs/decompiler-shapes.md`, "G5".
+const SHAPES_O0: (usize, usize, usize, usize) = (43, 39, 39, 32);
+const SHAPES_O2: (usize, usize, usize, usize) = (43, 39, 39, 32);
+const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 514, 514, 36);
+const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 502, 502, 32);
+/// The `entry` function of each PE: the user functions come before it.
+const SHAPES_PE_O0_ENTRY: u64 = 0x140002380;
+const SHAPES_PE_O2_ENTRY: u64 = 0x140002100;
+
+/// Functions that print exactly as stock's today: every one of the 39 exact functions of the ELF builds, and the user
+/// functions of the PE builds that match, plus `entry`.
+const SHAPES_O0_MUST_MATCH: [&str; 39] = [
+    "_init",
+    "_start",
+    "_dl_relocate_static_pie",
+    "deregister_tm_clones",
+    "register_tm_clones",
+    "__do_global_dtors_aux",
+    "point_dist2",
+    "rect_area",
+    "rect_grow",
+    "union_swap",
+    "union_float_bits",
+    "catalog_total",
+    "catalog_find",
+    "count_chars",
+    "str_hash",
+    "lerp",
+    "scale_f",
+    "poly",
+    "float_to_int_clamped",
+    "flags_pack",
+    "flags_bump",
+    "sum_all",
+    "log_value",
+    "find_pair",
+    "nested_switch",
+    "goto_retry",
+    "op_add",
+    "op_sub",
+    "op_mul",
+    "list_sum",
+    "list_free",
+    "fib",
+    "mul64",
+    "div64",
+    "mod64",
+    "shifts",
+    "next_id",
+    "main",
+    "_fini",
+];
+const SHAPES_O2_MUST_MATCH: [&str; 39] = [
+    "_init",
+    "main",
+    "_start",
+    "_dl_relocate_static_pie",
+    "deregister_tm_clones",
+    "register_tm_clones",
+    "__do_global_dtors_aux",
+    "op_add",
+    "op_sub",
+    "op_mul",
+    "point_dist2",
+    "rect_area",
+    "rect_grow",
+    "union_swap",
+    "union_float_bits",
+    "catalog_total",
+    "count_chars",
+    "str_hash",
+    "lerp",
+    "scale_f",
+    "poly",
+    "float_to_int_clamped",
+    "flags_pack",
+    "flags_bump",
+    "sum_all",
+    "log_value",
+    "find_pair",
+    "nested_switch",
+    "goto_retry",
+    "dispatch",
+    "list_sum",
+    "list_free",
+    "fib",
+    "mul64",
+    "div64",
+    "mod64",
+    "shifts",
+    "next_id",
+    "_fini",
+];
+const SHAPES_PE_O0_MUST_MATCH: [&str; 37] = [
+    "140001000_FUN_140001000",
+    "140001040_FUN_140001040",
+    "140001070_FUN_140001070",
+    "1400010c0_FUN_1400010c0",
+    "140001100_FUN_140001100",
+    "140001130_FUN_140001130",
+    "1400011b0_FUN_1400011b0",
+    "140001210_FUN_140001210",
+    "140001260_FUN_140001260",
+    "140001300_FUN_140001300",
+    "140001350_FUN_140001350",
+    "140001390_FUN_140001390",
+    "1400013c0_FUN_1400013c0",
+    "140001420_FUN_140001420",
+    "140001480_FUN_140001480",
+    "140001540_FUN_140001540",
+    "1400015b0_FUN_1400015b0",
+    "140001650_FUN_140001650",
+    "140001680_FUN_140001680",
+    "140001750_FUN_140001750",
+    "140001810_FUN_140001810",
+    "140001870_FUN_140001870",
+    "140001900_FUN_140001900",
+    "140001940_FUN_140001940",
+    "140001980_FUN_140001980",
+    "1400019d0_FUN_1400019d0",
+    "140001a00_FUN_140001a00",
+    "140001a40_FUN_140001a40",
+    "140001a80_FUN_140001a80",
+    "140001ad0_FUN_140001ad0",
+    "140001af0_FUN_140001af0",
+    "140001b40_FUN_140001b40",
+    "140001f50_FUN_140001f50",
+    "140001f70_FUN_140001f70",
+    "140001f90_FUN_140001f90",
+    "140001fb0_FUN_140001fb0",
+    "140002380_entry",
+];
+const SHAPES_PE_O2_MUST_MATCH: [&str; 33] = [
+    "140001000_FUN_140001000",
+    "140001030_FUN_140001030",
+    "140001050_FUN_140001050",
+    "140001080_FUN_140001080",
+    "140001090_FUN_140001090",
+    "1400010a0_FUN_1400010a0",
+    "140001160_FUN_140001160",
+    "1400011a0_FUN_1400011a0",
+    "140001380_FUN_140001380",
+    "1400013d0_FUN_1400013d0",
+    "1400013f0_FUN_1400013f0",
+    "140001410_FUN_140001410",
+    "140001450_FUN_140001450",
+    "140001480_FUN_140001480",
+    "1400014a0_FUN_1400014a0",
+    "1400014e0_FUN_1400014e0",
+    "140001630_FUN_140001630",
+    "140001660_FUN_140001660",
+    "140001710_FUN_140001710",
+    "140001760_FUN_140001760",
+    "140001790_FUN_140001790",
+    "1400017e0_FUN_1400017e0",
+    "140001800_FUN_140001800",
+    "140001830_FUN_140001830",
+    "140001870_FUN_140001870",
+    "140001880_FUN_140001880",
+    "1400018b0_FUN_1400018b0",
+    "1400018e0_FUN_1400018e0",
+    "140001910_FUN_140001910",
+    "140001930_FUN_140001930",
+    "140001970_FUN_140001970",
+    "140001d30_FUN_140001d30",
+    "140002100_entry",
+];

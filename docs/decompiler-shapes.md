@@ -5227,3 +5227,91 @@ The ELF and Thumb goldens are unchanged (their floors held, 9 of 9 tests of `dec
 * `140028b80`: `char *param_1` for a parameter that ours leaves `longlong` (parameter type propagation from the call to `strncmp`, with `_Str1->Name`).
 * `140028cd0`: stock's `/* WARNING: Enum "SectionFlags": Some values do not have unique names */` header comment.
 * RCX against `XMM0` (P4) and the Windows API types need the data-type archive.
+
+
+## G5: a second end-to-end fixture, `shapes.c` (slice 8) -- measurement only, no decompiler or analysis change
+
+`funcs.c` has seven user functions; the C of the 503 CRT functions of the PE builds was the only broader check. `ghidra-rs/tests/fixtures/elf/shapes.c`
+(original code, 36 user functions, one C shape each: structs, a nested struct, a union, a bitfield struct, an array of structs, string loops,
+`float`/`double` arithmetic, a `stdarg` function with a `printf` call, nested loops with `break`/`continue`, a nested `switch`, `goto`, a
+function-pointer table, a `malloc`/`free` list, recursion, 64-bit multiply/divide/modulo, signed and unsigned shifts, initialized global tables, a
+function-local `static`) is built four ways (`build.sh` of both fixture directories): `elf/shapes-O0`, `elf/shapes-O2` (gcc 15.2.0 in WSL, `-no-pie`,
+symbols kept) and `pe/shapes-O0.exe`, `pe/shapes-O2.exe` (`zig cc -target x86_64-windows-gnu`). Goldens: the five analysis TSVs from `gen_golden.sh` and
+the C (`*.ghidra-c/`, `*.ghidra-decompiler.tsv`) from `gen_decompiler_golden.sh`, both made with the window's `DecompileOptions`. `gen_golden.sh` now
+also takes `TOOLS_DIR` like the decompiler script (a linked worktree reaches `tools/` through a junction, which Ghidra's OSGi framework refuses; give the
+`/c/...` form, so the JDK directory is a valid entry of the bash `PATH`). Tests: `ghidra-ui-model/tests/shapes_fixture.rs` (analysis) and the
+`shapes_*` tests of `tests/decompiler_c_output.rs` (C).
+
+### Analysis against stock (`shapes_fixture.rs`; every count is pinned exactly, nothing is lenient)
+| | functions | call/jump refs | data rows | frames | signatures |
+|---|---|---|---|---|---|
+| `shapes-O0` | 60, **exact** | 158, **exact** | 485: 5 missing, 2 differ | 43, **exact** | 69, **exact** |
+| `shapes-O2` | 58, **exact** | 120, **exact** | 430: 3 missing, 6 differ | 43, **exact** | 66, **exact** |
+| `shapes-O0.exe` | 562, **exact** | 5163, **exact** | 1915: 2 missing, 7 differ | 532, **exact** | 602: 10 missing, 11 differ |
+| `shapes-O2.exe` | 562: 3 names differ | 5140, **exact** | 1892: 2 missing, 1 extra, 5 differ | 532, **exact** | 602: 10 missing, 9 differ |
+
+The function, call and frame analyses are exact on all four builds, every user function of the new program included. What differs, with one example each:
+* **`undefined *` rows in the data sections.** Stock defines the cells of `names[]`/`op_table[]` and the pointer cells that follow `catalog` as 8-byte `undefined *`; we leave
+  an `undefined1[N]` there (ELF `-O0`: `data 00404de0: golden 8 undefined * ours 24 undefined1[24]`, 5 missing rows besides) or type them `pointer64` where stock says `pointer`
+  (ELF `-O2` `data 00403dc0: golden 8 pointer ours 8 pointer64`, 3 rows) or `undefined *` (PE `-O0` `data 14002a080: golden 8 undefined * ours 8 pointer64`, 7 rows).
+  The two PE rows missing in both builds (`140037080`, `140037088`) are the kind already pinned for `funcs.exe` (`pe_defined_data_matches_stock_ghidra_but_for_two_undefined_pointers`).
+* **String length** (ELF `-O2`: `0040203d: golden 6 string ours 7 string`, `004040af: golden 9 string ours 8 string`).
+* **PE `-O2` data**: `140033600: golden 8 undefined8 ours 4 undefined4` and an extra `140033604 4 undefined4` (we split an 8-byte cell stock keeps whole).
+* **PE `-O2` function names**: `140001d00`, `140001d10`, `140001d20` are `caseD_0`, `caseD_1`, `caseD_2` in stock (`switchD_1400017ac::caseD_<n>` in its C), `FUN_<entry>` in ours.
+  They are the `op_add`/`op_sub`/`op_mul` bodies, reached through the switch the compiler made of `dispatch`.
+* **PE signatures** (Decompiler Parameter ID; note `gen_golden.sh`: the PE `ANALYSIS` rows are not reproducible run to run): the same 10 `external:` rows of the golden we do not list in both builds,
+  and 11 (`-O0`) / 9 (`-O2`) prototypes with one parameter typed differently, all CRT functions: `FUN_140020900(uint param_1)` golden against `(ulonglong param_1)` ours;
+  `FUN_140021a20(ulonglong * param_1, ...)` against `(undefined8 param_1, ...)`; `FUN_14000e7b0(undefined8 param_1, ...)` against `(double param_1, ...)`;
+  `FUN_140029910(char * param_1)` against `(longlong param_1)`.
+
+### C against stock's decompiler window (`decompiler_c_output.rs`, the `shapes_*` tests)
+| | functions | exact | up to whitespace | user functions exact |
+|---|---|---|---|---|
+| `shapes-O0` | 43 | **39** | 39 | **32** of 36 |
+| `shapes-O2` | 43 | **39** | 39 | **32** of 36 |
+| `shapes-O0.exe` | 532 | **514** | 514 | **36** of the 38 before `entry` |
+| `shapes-O2.exe` | 532 | **502** | 502 | **32** of the 38 before `entry` |
+
+The floors are these numbers; the must-match lists hold every exact ELF function and every exact PE function before `entry`, plus `entry`. The PE user region is the first 38 functions
+of `.text`, before `entry` (the user functions of `shapes.c` and the MinGW `printf` wrapper; a PE has no symbols for them, so they are not mapped one by one). Every differing function is below; the ELF builds differ in 4 user functions
+each and in no CRT function. To reproduce one:
+`GHIDRA_RS_C_DIFF_OUT=<dir> GHIDRA_RS_C_ONLY=<entry_name,...> cargo test -p ghidra-ui-model --test decompiler_c_output shapes_ -- --nocapture`.
+
+#### ELF (8 functions: 4 at `-O0`, 4 at `-O2`, all user functions)
+| cause | functions | one diff line |
+|---|---|---|
+| **S1** a callee's `size_t` return typedef (`strlen`) types the result, and the callee's `char *` parameter types the argument (so the indexing prints `param_2[i]`) | `copy_upper`, `table_lookup`, each at -O0 and -O2 (4) | ours `void copy_upper(long param_1,long param_2)`, `int iVar1;` / stock `void copy_upper(long param_1,char *param_2)`, `size_t sVar1;` and `return (int)sVar1 + ...` |
+| **S2** the result of `malloc` is not cast: the callee's `void *` return meets the `struct node *` use | `list_push` at -O0 and -O2 (2) | ours `puVar1 = (undefined4 *)malloc(0x10);` / stock `puVar1 = malloc(0x10);` |
+| **S3** a global array of pointers: stock types its cells `undefined *` (the data rows above) and prints `(&name)[i]` | `dispatch` -O0; `table_lookup` -O0 and -O2 (the last two together with S1) | ours `(**(code **)(op_table + (long)param_1 * 8))(param_2,param_3)` / stock `(*(code *)(&op_table)[param_1])(param_2,param_3)` |
+| **S4** a local is named after the parameter of the callee it is passed to (`__s1` of `strcmp`) | `catalog_find` at -O2 (1) | ours `char *pcVar3;` / stock `char *__s1;` |
+
+S1, S2 and S4 are one family: how the callee's prototype (an imported function's `FuncProto`, from the data-type archive; the signature goldens already agree: `strlen` is
+`size_t strlen(char * __s)` on both sides) is used at the call site, for the type and the name of what meets it. S3 is the data typing of a pointer table.
+
+#### PE `-O0` (18 of 532: 2 of the user region, 16 CRT)
+| cause | functions | one diff line |
+|---|---|---|
+| **S2** allocator result cast | `1400018c0` (`list_push`), `140029580` (`calloc`, together with W1) | ours `puVar1 = (undefined4 *)calloc(1,0x18);` / stock `puVar1 = calloc(1,0x18);` |
+| **W1** Windows API and CRT prototypes and types (`FILE *`, `void *`, `DWORD`, `LPCRITICAL_SECTION`; our call through the `_exref` pointer is a named API call in stock; parameter names `_File`, `_Memory`) | `140001fd0` (the MinGW `printf` wrapper), `140002af0`, `140002c90`, `140029580`, `140029600`, `140029690` (6) | ours `(*EnterCriticalSection_exref)(&DAT_1400370c8);` / stock `EnterCriticalSection((LPCRITICAL_SECTION)&DAT_1400370c8);` |
+| **P1** the Parameter ID parameter type (the signature rows above): `uint`, `ulonglong *`, `char *` where we have `ulonglong`/`undefined8`/`longlong`, and with it an `in_RCX`/`in_ECX` local where stock has `param_1` | `140020900`, `140021d10`, `140021da0`, `1400232a0`, `140023390`, `140026260`, `140026f20`, `140029910` (8) | ours `ulonglong FUN_140020900(ulonglong param_1)` / stock `ulonglong FUN_140020900(uint param_1)` |
+| **T1** `ImageBaseOffset32` fields (the T2 leftover) | `1400299a0`, `140029b80` (2) | ours `... < ZEXT48(pIVar1->VirtualAddress)` / stock `(ulonglong)(uint)pIVar1->VirtualAddress` |
+| **H1** the `/* WARNING: Enum "SectionFlags": Some values do not have unique names */` header | `140029a60` (1) | stock's first line is the comment |
+
+#### PE `-O2` (30 of 532: 6 of the user region, 24 CRT)
+| cause | functions | one diff line |
+|---|---|---|
+| **N1** the functions named after a switch case (`switchD_<addr>::caseD_<n>`), in the C header too | `140001d00`, `140001d10`, `140001d20` (3; an analysis difference first, see the function rows) | ours `int FUN_140001d00(int param_1,int param_2)` / stock `int switchD_1400017ac::caseD_0(int param_1,int param_2)` |
+| **S2** allocator result cast | `1400017b0` (`list_push`), `1400292c0` (`calloc`) | as at -O0 |
+| **S5** the name of a string label: `s__washer_14003703f` in stock, `STR_14003703f` in ours (not investigated; the ELF `-O2` string rows above are the same area) | `1400010f0` (`catalog_find`) (1) | ours `strcmp(STR_14003703f + 1,param_1)` / stock `strcmp(s__washer_14003703f + 1,param_1)` |
+| **W1** Windows API / CRT prototypes and types | `140001d50` (the `printf` wrapper), `140002870`, `140002a10`, `140029340`, `1400293d0`, `1400298c0` (6) | as at -O0 |
+| **P1** the Parameter ID parameter type, the floating-point ones included (stock keeps `undefined8 param_1` / `in_XMM0_Qa` where we recover `double param_1`; see P4 above) | `14000e4f0`, `14000f9f0`, `140015db0`, `14001aa90`, `1400203f0`, `140020640`, `140021760`, `140021980`, `140021a50`, `140021ae0`, `140022df0`, `140022fe0`, `1400230d0`, `140025fa0`, `140029650` (15) | ours `double FUN_14000f9f0(double param_1)` / stock `double FUN_14000f9f0(undefined8 param_1)` |
+| **T1** `ImageBaseOffset32` | `1400296e0` (1) | as at -O0 |
+| **H1** the Enum warning header | `1400297a0` (1) | as at -O0 |
+| **V1** merging of locals: stock reuses `dVar4` for `ABS(dVar4)`, we declare `dVar6` | `140015970` (1) | ours `dVar6 = ABS(dVar4);` / stock `dVar4 = ABS(dVar4);` |
+
+#### Input for the next tasks
+* Largest group by what a user sees: **S1, S2, S4** (use of the callee's prototype at a call site: type and name of the result, argument and local). It decides 8 of the 8 ELF functions and 3 PE user functions, and would take both ELF builds to 43 of 43.
+* **S3** and the data rows (`undefined *` tables, `pointer64` against `pointer`, the string length, the `undefined8` cell): the data analysis; one task for both.
+* **W1** needs the Windows data-type archive (known since slice 7). **P1** is Parameter ID's typing of 11 / 9 CRT functions (the signature rows move with it); **N1** the `caseD_<n>` naming.
+* Only CRT functions, low priority: T1, H1, V1; S5 touches one user function.
+* The shapes with no difference at all (bitfields, union, structs, floats, varargs, nested loops, nested `switch`, `goto`, recursion, 64-bit arithmetic, shifts, the local `static`) are the evidence the printer already handles them: they are in the must-match lists.
