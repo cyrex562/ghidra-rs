@@ -320,6 +320,11 @@ mod tests {
                     AnalysisPriority::data_type_propagation().after().after().after().after().after().priority(),
                 ),
                 ("Variadic Function Signature Override".to_string(), AnalysisPriority::low_priority().priority()),
+                // before the demangler; only analyzes ELF and Mach-O programs saved in a project
+                (
+                    "External Symbol Resolver".to_string(),
+                    AnalysisPriority::data_type_propagation().before().before().before().before().priority(),
+                ),
             ]
         );
 
