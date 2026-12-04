@@ -5385,3 +5385,57 @@ left out and the analysis is as it was. With it:
   prototype of those external functions is still not built. The cause was not found (`GHIDRA_RS_C_ONLY=1400287f0` reproduces it; look at `resolve_type` for
   `LPCRITICAL_SECTION` and `DWORD`).
 Floors are unchanged (486 / 487).
+
+## W1: the archives' named types and the external functions' prototypes, wired into the analysis and the call sites (slice 9)
+
+Shape decisions: none new. `ApplyDataArchiveAnalyzer` now hands `DataTypeArchiveReader::named_types_of` of each archive to
+`ApplyFunctionDataTypesCmd::with_named_types` (A1's code, "Not wired" there); the first archive to define a name keeps it.
+
+### The causes, found against the release Java and C++
+A1 listed two symptoms, an `fflush(0)` regression and calls that stayed `(*X_exref)(...)`. They are four defects, three of them older than the wiring and masked by it:
+1. **A signature the decompiler cannot be given was dropped silently.** `callee_at` (`ProgramFunctions`) builds a callee's prototype with `apply_facts`, and on an error "calls like one with no signature".
+   `describe_composite` / the pointee fallbacks called `TypeFactory::get_type_struct(name)` for a structure the factory had already completed. `getTypeStruct` is `findAdd` of an empty
+   structure of that name, which `compareDependency` refuses against the completed one (`Trying to alter definition of type: _iobuf`). The first prototype of a decompile (flow) built, the second
+   (`ActionDefaultParams`, which copies the callee's prototype into the call) failed, so `fflush` had no parameter at the call and the constant `0` stayed `undefined8` (`fflush(0)`). Stock sends the
+   pointee as a `<typeref>` that `findById` resolves to the one type. `struct_named` / `union_named` find the existing structure first. With the old fallback (an incomplete `FILE`, never completed) the
+   error could not happen, which is why A1 saw a regression from "FILE is now complete": the completion was fine, creating it twice was not.
+2. **An external location that is not a function got no signature.** `ApplyFunctionDataTypesCmd.createSymMap` takes `getExternalSymbols()`, and `checkDoApplyFunctionDefinition` turns an external symbol
+   into a function (`CreateFunctionCmd` -> `ExternalLocation.createFunction`) before applying. The Rust command listed only external *functions* (the CRT imports that a thunk had made functions), so
+   `EnterCriticalSection`, `Sleep`, `GetLastError`, `TlsGetValue`, `VirtualProtect`, ... (the DLL imports nothing thunks to) never had a function, let alone a prototype. Now every external location with
+   a label is a symbol, and an external address with no function gets one (`ProgramDB::create_ext_location_function`). All the `external:` rows of the signatures golden are listed (10 missing -> 0).
+3. **A call through an import slot never reached the callee.** `ActionDeindirect` asks `queryExternalRefFunction(vn->getAddr())` for a `CALLIND` through a pointer slot whose reference is external;
+   `ScopeGhidra::resolveExternalRefFunction` caches the function `DecompileCallback.getExternalRef` builds at the slot's address (`listing.getFunctionAt(extRef.getToAddress())`, a `HighFunctionSymbol` at
+   the slot). `FlowFunctions::query_external_ref_function` defaulted to `Ok(None)` and `ProgramFunctions` did not override it, so the call kept printing `(*Sleep_exref)(...)`. It now answers with the
+   function the slot refers to (`external_reference_of`, the free function behind `ProgramDbDecompilerProgram::external_reference_at`), and `query_function` of the slot's address finds the same function,
+   as the cached symbol does once the deindirected call is queried.
+4. **Parameter names of a callee were not name-locked.** `FunctionPrototype.encodePrototype` sends every named parameter with `namelock="true"`; `ActionNameVars::lookForFuncParamNames` (`makeRec`) uses only
+   name-locked parameters, so a local passed to `strncmp` is named `_Str1`, one passed to `strcmp` `__s1`, `free(_Memory)`, `fwrite(..., _File)`. `apply_facts` built the prototype through
+   `FuncProto::updateAllTypes` (no name lock) and locked only types. `FuncProto::set_input_name_locks` does what the encoded `<param name=...>` does.
+
+### Result (functions that print exactly as stock's)
+| fixture | before | after |
+|---|---|---|
+| `pe/funcs-O0.exe` (of 503) | 489 | **494** |
+| `pe/funcs-O2.exe` (of 503) | 490 | **495** |
+| `elf/shapes-O0` (of 43; user functions of 36) | 39 (32) | **41 (34)** |
+| `elf/shapes-O2` | 39 (32) | **42 (35)** |
+| `pe/shapes-O0.exe` (of 532; user region of 38) | 517 (36) | **523 (37)** |
+| `pe/shapes-O2.exe` | 505 (32) | **511 (33)** |
+| `funcs-O0`, `funcs-O2`, `funcs-O0-g`, `funcs-aarch64-*`, `funcs-thumb-O0` | all | all (unchanged) |
+
+Signatures: `decompiler_param_id` (PE `funcs-O0.exe`, 571 rows) 544 -> **568** identical (3 mismatched, 0 missing); `shapes_fixture` PE signature rows
+`-O0.exe` (10 missing, 0 extra, 11 differ) -> **(0, 0, 10)**, `-O2.exe` (10, 0, 9) -> **(0, 0, 8)**. The ELF and Mach-O signature, function, call and frame tests of `program_import` are unchanged.
+
+What closed, by the buckets of G5: S1 (`size_t sVar1` from `strlen`, `char *` parameters of `copy_upper` and `table_lookup`'s `strlen`), S2 (`malloc(0x10)` without the cast, `list_push`; `calloc`), S4
+(`char *__s1` of `catalog_find`) and the call-site part of W1 on the ELF and PE builds (`EnterCriticalSection((LPCRITICAL_SECTION)&DAT_...)`, `Sleep`, `GetLastError`, `strncmp(_Str1->Name,...)`,
+`fflush((FILE *)0x0)`, `free(_Memory)`); on the PE user region only `list_push` (both builds) moved.
+
+### Left, with what is known
+* **`__tmainCRTStartup` and its twin in the shapes builds** (`140001240`, `140001fd0`, `140002af0`; `-O2`: the same code): stock prints `pvVar1 = StackBase` and a `void *` global
+  (`DAT_1400370a0 == (void *)0x0`), ours `*(longlong *)((longlong)Self + 8)` and a `longlong` global. The access is the `NT_TIB` of the segment block, not an archive prototype; not investigated.
+* **`140001d60`** (the MinGW pseudo-relocation code that calls `VirtualQuery` and `VirtualProtect`): ours declares `LPCVOID lpAddress` for the argument of `VirtualQuery` where stock keeps the expression `pIVar6->e_magic + uVar1` (a `char *`):
+  the data-type of the argument ends up the parameter's `void *` typedef, not the expression's `char *`. Probably the order of a named pointer type against `char *` in the type propagation
+  (stock sends a pointer typedef as a *named pointer*, `encodePointer(typeDef)`, where `resolve_type` makes a `TypeDef` wrapper); not traced.
+* P1 (Parameter ID's parameter types, the three signature rows above and the `in_XMM0_Qa` / `in_RCX` locals of 8 + 7 functions), S3 (pointer tables, D3), N1 and S5 (N2), T1/H1/V1 are as G5 left them.
+* The two traps for the next task: `apply_facts` errors are swallowed by `callee_at` ("called like one with no signature"); and a program type that a prototype builds more than once must be looked up by name
+  first (`struct_named`).

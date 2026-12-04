@@ -36,7 +36,7 @@ use super::proto_ids::{
     ATTRIB_CUSTOM, ATTRIB_DESTRUCTOR, ATTRIB_DOTDOTDOT, ATTRIB_INLINE, ATTRIB_MODEL, ATTRIB_MODELLOCK, ATTRIB_NORETURN,
 };
 use super::proto_model::{ModelId, ModelKind, ProtoModel, EXTRAPOP_UNKNOWN};
-use super::proto_param::ProtoParameter;
+use super::proto_param::{ProtoParameter, ProtoParameterMut};
 use super::proto_store::{ProtoStore, ProtoStoreInternal, ProtoStoreSymbol};
 
 /// Boolean properties of a [`FuncProto`] (the C++ anonymous enumeration).
@@ -677,6 +677,25 @@ impl FuncProto {
         for i in 0..num {
             if let Some(mut param) = store.input_mut(i, &*senv.db) {
                 param.set_type_lock(val, &mut senv);
+            }
+        }
+    }
+
+    /// Lock the name of every input parameter that has one (`namelock="true"` of a `<param>` with a
+    /// `name` attribute, as `FunctionPrototype.encodePrototype` sends it).
+    pub fn set_input_name_locks(&mut self, env: &mut ProtoEnvMut<'_, '_>) {
+        let num = self.num_params(env.db);
+        let mut senv = env.store_env();
+        let Some(store) = self.store.as_mut() else { return };
+        for i in 0..num {
+            if let Some(mut param) = store.input_mut(i, &*senv.db) {
+                let named = match &param {
+                    ProtoParameterMut::Basic(p) => !p.is_name_undefined(),
+                    ProtoParameterMut::Symbol(_) => true,
+                };
+                if named {
+                    param.set_name_lock(true, &mut senv);
+                }
             }
         }
     }

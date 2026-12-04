@@ -559,6 +559,8 @@ pub(crate) fn apply_facts(
         apply_committed_storage(proto, storage, env)?;
     }
     proto.set_input_lock(true, env);
+    // `FunctionPrototype.encodePrototype` sends a parameter with a name as name-locked
+    proto.set_input_name_locks(env);
     if !matches!(sig.return_type, SignatureDataType::Default) {
         proto.set_output_lock(true, env);
     }
@@ -761,12 +763,12 @@ fn resolve_type(
                     SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => {
                         match resolve_type(t, env, org)? {
                             Some(p) => p,
-                            None => env.types.get_type_struct(name)?,
+                            None => struct_named(env, name)?,
                         }
                     }
                     SignatureDataType::Named { name, .. } => match describe_composite(name, env, org)? {
                         Some(p) => p,
-                        None => env.types.get_type_struct(name)?,
+                        None => struct_named(env, name)?,
                     },
                     t => match resolve_type(t, env, org)? {
                         Some(p) => p,
@@ -774,7 +776,7 @@ fn resolve_type(
                         // (`IMAGE_SECTION_HEADER`): described to the decompiler as an incomplete
                         // type of that name, which prints as the name
                         None => match t {
-                            SignatureDataType::BuiltIn(name) if !name.is_empty() => env.types.get_type_struct(name)?,
+                            SignatureDataType::BuiltIn(name) if !name.is_empty() => struct_named(env, name)?,
                             // a pointer to a type the program cannot describe: an opaque byte
                             _ => env.types.get_program_builtin(&org.default_type())?,
                         },
@@ -792,6 +794,25 @@ fn resolve_type(
     })
 }
 
+/// The structure of that name that the decompiler's type factory already has, else a new
+/// incomplete one (`getTypeStruct`). `getTypeStruct` of a name whose structure has been completed
+/// is a different definition to `findAdd` ("Trying to alter definition of type"), so a structure
+/// the program described before is found, not created again.
+fn struct_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> {
+    match env.types.find_by_name(name) {
+        Some(t) if env.types.get(t).metatype() == Metatype::Struct => Ok(t),
+        _ => env.types.get_type_struct(name),
+    }
+}
+
+/// As [`struct_named`], for a union.
+fn union_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> {
+    match env.types.find_by_name(name) {
+        Some(t) if env.types.get(t).metatype() == Metatype::Union => Ok(t),
+        _ => env.types.get_type_union(name),
+    }
+}
+
 /// A structure, union or enum of the program's data type store as the decompiler is given it
 /// (`PcodeDataTypeManager.encodeStructure`, `encodeUnion`, `encodeEnum`): the named type with its
 /// size and its defined components or named values. A structure that is being described
@@ -800,12 +821,12 @@ fn resolve_type(
 fn describe_composite(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
     match org.named.get(name) {
         Some(NamedTypeDefinition::Structure(value)) => {
-            let id = env.types.get_type_struct(name)?;
+            let id = struct_named(env, name)?;
             complete_composite(id, name, value, false, env, org)?;
             Ok(Some(id))
         }
         Some(NamedTypeDefinition::Union(value)) => {
-            let id = env.types.get_type_union(name)?;
+            let id = union_named(env, name)?;
             complete_composite(id, name, value, true, env, org)?;
             Ok(Some(id))
         }
@@ -1083,16 +1104,11 @@ impl ProgramFunctions {
     }
 }
 
-impl FlowFunctions for ProgramFunctions {
-    fn query_function(&self, env: &mut FuncEnvMut<'_, '_>, addr: &CoreAddress) -> CoreResult<Option<FlowCallee>> {
-        if addr.space != self.code_space {
-            return Ok(None);
-        }
-        let model = Address::new(
-            Arc::clone(&self.model_space),
-            (addr.offset as i64).wrapping_mul(self.model_space.unit_size() as i64),
-        );
-        let Some(facts) = function_facts(&self.program, &model) else { return Ok(None) };
+impl ProgramFunctions {
+    /// The callee at the program address `model`: the facts of the function there, as the
+    /// decompiler is given them (`HighFunction.grabFromFunction`).
+    fn callee_at(&self, env: &mut FuncEnvMut<'_, '_>, addr: &CoreAddress, model: &Address) -> CoreResult<Option<FlowCallee>> {
+        let Some(facts) = function_facts(&self.program, model) else { return Ok(None) };
         let mut proto = FuncProto::new();
         if apply_facts(&mut proto, &facts, env, &self.org).is_err() {
             // a callee whose prototype cannot be built is called like one with no signature
@@ -1101,6 +1117,42 @@ impl FlowFunctions for ProgramFunctions {
             proto.set_inline(facts.inline);
         }
         Ok(Some(FlowCallee { id: FuncId::default(), address: *addr, display_name: facts.name, proto }))
+    }
+
+    /// The program address of a decompiler address of the code space.
+    fn model_address(&self, addr: &CoreAddress) -> Option<Address> {
+        (addr.space == self.code_space).then(|| {
+            Address::new(
+                Arc::clone(&self.model_space),
+                (addr.offset as i64).wrapping_mul(self.model_space.unit_size() as i64),
+            )
+        })
+    }
+}
+
+impl FlowFunctions for ProgramFunctions {
+    fn query_function(&self, env: &mut FuncEnvMut<'_, '_>, addr: &CoreAddress) -> CoreResult<Option<FlowCallee>> {
+        let Some(model) = self.model_address(addr) else { return Ok(None) };
+        // the function symbol an external reference resolved to is cached at the slot's address
+        // (`ScopeGhidra::resolveExternalRefFunction`), so a call to the slot finds it there
+        let target = match crate::decompiler::core::arch::external_reference_of(&self.program, &model) {
+            Some((to, _)) => to,
+            None => model,
+        };
+        self.callee_at(env, addr, &target)
+    }
+
+    /// `Scope::queryExternalRefFunction`: the function an external reference slot (a pointer data
+    /// item whose primary reference is external) stands for
+    /// (`DecompileCallback.getExternalRef`: `listing.getFunctionAt(extRef.getToAddress())`), with
+    /// the symbol at the slot's address.
+    fn query_external_ref_function(&self, env: &mut FuncEnvMut<'_, '_>, addr: &CoreAddress) -> CoreResult<Option<FlowCallee>> {
+        let Some(model) = self.model_address(addr) else { return Ok(None) };
+        let target = match crate::decompiler::core::arch::external_reference_of(&self.program, &model) {
+            Some((to, _)) => to,
+            None => model,
+        };
+        self.callee_at(env, addr, &target)
     }
 }
 

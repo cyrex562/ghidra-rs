@@ -179,8 +179,8 @@ const PIN_ELF_O2: Counts = Counts {
     signature_diff: (0, 0, 0),
 };
 /// `shapes-O0.exe`: two missing `undefined *` rows (the two of `funcs-O0.exe`'s at another address), seven `undefined *`
-/// rows we type `pointer64`, eleven Parameter ID prototypes that differ in one parameter type and ten external rows of
-/// the signatures golden we do not list.
+/// rows we type `pointer64`, and ten Parameter ID prototypes that differ in one parameter type (the external rows of the
+/// signatures golden are all listed since W1: a signature applied to an external location makes it a function).
 const PIN_PE_O0: Counts = Counts {
     functions: 562,
     function_diff: (0, 0, 0),
@@ -191,10 +191,10 @@ const PIN_PE_O0: Counts = Counts {
     frames: 532,
     frame_diff: (0, 0, 0),
     signatures: 602,
-    signature_diff: (10, 0, 11),
+    signature_diff: (0, 0, 10),
 };
 /// `shapes-O2.exe`: three functions stock names `caseD_<n>` (the switch case blocks that became functions), two
-/// missing and one extra data row, five data rows of another type, nine prototypes, ten external signature rows.
+/// missing and one extra data row, five data rows of another type, eight prototypes (W1: the external signature rows are all listed).
 const PIN_PE_O2: Counts = Counts {
     functions: 562,
     function_diff: (0, 0, 3),
@@ -205,5 +205,5 @@ const PIN_PE_O2: Counts = Counts {
     frames: 532,
     frame_diff: (0, 0, 0),
     signatures: 602,
-    signature_diff: (10, 0, 9),
+    signature_diff: (0, 0, 8),
 };

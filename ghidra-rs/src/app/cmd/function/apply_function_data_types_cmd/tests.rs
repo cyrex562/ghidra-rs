@@ -375,3 +375,36 @@ fn a_definition_with_a_calling_convention_replaces_an_unknown_one() {
     let functions = functions.read().unwrap();
     assert_eq!(functions.stack_purge_size(other), Some(0));
 }
+
+#[test]
+fn an_external_location_that_is_not_a_function_becomes_one_with_the_definitions_signature() {
+    let Some((program, ..)) =
+        program_with_functions("an_external_location_that_is_not_a_function_becomes_one_with_the_definitions_signature")
+    else {
+        return;
+    };
+    // `Sleep`, an import with an external location and no function (what a PE import of a DLL
+    // function that nothing thunks to leaves)
+    let location = {
+        let factory = program.get_language().get_address_factory();
+        let externals = program.get_external_store();
+        let mut externals = externals.write().unwrap();
+        externals.add_location(Some("KERNEL32.DLL"), Some("Sleep"), None, SourceType::Imported, &*factory).unwrap().0
+    };
+    assert!(program.get_external_store().read().unwrap().location(location).unwrap().function().is_none());
+
+    let sleep = definition("Sleep", builtin("void"), vec![("dwMilliseconds", builtin("uint"))], false, false, "unknown");
+    apply(&program, vec![sleep], SourceType::Imported, false);
+
+    let function = program
+        .get_external_store()
+        .read()
+        .unwrap()
+        .location(location)
+        .unwrap()
+        .function()
+        .expect("the signature makes the location a function");
+    assert_eq!(prototype(&program, function), "void Sleep(uint dwMilliseconds)");
+    let functions = program.get_function_store();
+    assert_eq!(functions.read().unwrap().signature_source(function), SourceType::Imported);
+}

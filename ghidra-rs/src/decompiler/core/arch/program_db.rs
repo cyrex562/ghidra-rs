@@ -597,6 +597,30 @@ impl DecompilerProgram for ProgramDbDecompilerProgram<'_> {
     }
 }
 
+/// `DecompileCallback.getExternalReference`: a pointer data item at exactly `addr` whose primary
+/// reference is external gives the external address referred to and the external location's
+/// label.
+pub(crate) fn external_reference_of(program: &ProgramDB, addr: &ModelAddress) -> Option<(ModelAddress, String)> {
+    {
+        let listing = program.get_listing_store();
+        let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+        let data = listing.defined_data_at(addr)?;
+        if !data.is_pointer() {
+            return None;
+        }
+    }
+    let reference = program.references_from(addr).into_iter().find(|r| r.is_primary())?;
+    let to = reference.to_address();
+    if !to.is_external_address() {
+        return None;
+    }
+    let externals = program.get_external_store();
+    let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+    let loc = externals.location_at(&to).ok().flatten()?;
+    let label = externals.display_name(loc.id())?;
+    Some((to, label))
+}
+
 /// The distance from a function's entry within which a query still returns the function symbol
 /// (`DecompileCallback.MAX_FUNCTION_OFFCUT`).
 const MAX_FUNCTION_OFFCUT: u64 = 8;
@@ -614,24 +638,7 @@ impl ProgramDbDecompilerProgram<'_> {
     /// (`getExternalReference`): the external address referred to and the external location's
     /// label.
     fn external_reference_at(&self, addr: &ModelAddress) -> Option<(ModelAddress, String)> {
-        {
-            let listing = self.program.get_listing_store();
-            let listing = listing.read().unwrap_or_else(|p| p.into_inner());
-            let data = listing.defined_data_at(addr)?;
-            if !data.is_pointer() {
-                return None;
-            }
-        }
-        let reference = self.program.references_from(addr).into_iter().find(|r| r.is_primary())?;
-        let to = reference.to_address();
-        if !to.is_external_address() {
-            return None;
-        }
-        let externals = self.program.get_external_store();
-        let externals = externals.read().unwrap_or_else(|p| p.into_inner());
-        let loc = externals.location_at(&to).ok().flatten()?;
-        let label = externals.display_name(loc.id())?;
-        Some((to, label))
+        external_reference_of(self.program, addr)
     }
 
     /// The id of the symbol of an external location, else the dynamic symbol id of `addr`.
