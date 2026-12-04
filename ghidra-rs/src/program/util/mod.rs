@@ -27,6 +27,7 @@ pub mod deleted_exception;
 pub mod discoverable_address_correlator;
 pub mod dummy_listing_address_correlation;
 pub mod equate_info;
+pub mod external_symbol_resolver;
 pub mod function_change_record;
 pub mod function_merge;
 pub mod function_open_close_location;

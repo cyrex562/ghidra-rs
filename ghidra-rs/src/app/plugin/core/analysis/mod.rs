@@ -14,6 +14,7 @@ pub mod arm_analyzer;
 pub mod auto_analysis;
 pub mod analyzer_enablement_state;
 pub mod elf_scalar_operand_analyzer;
+pub mod external_symbol_resolver_analyzer;
 pub mod auto_analysis_manager;
 pub mod auto_analysis_manager_listener;
 pub mod deferred_analysis_command;

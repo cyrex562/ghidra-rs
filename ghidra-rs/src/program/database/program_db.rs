@@ -1380,7 +1380,7 @@ impl Program for ProgramDB {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::program::model::address::factory::AddressFactory;
     use crate::program::model::address::Address;
@@ -1441,7 +1441,7 @@ mod tests {
         assert_eq!(symbols[0].get_name(), "test_label");
     }
 
-    fn test_program() -> (ProgramDB, Address) {
+    pub(crate) fn test_program() -> (ProgramDB, Address) {
         let mut data = vec![];
         data.extend_from_slice(&[0x60, 0xA1, 0xE0, 0xA2, 0x21, 4, 0xE0, 0xA3, 0x10]);
         data.extend_from_slice(&[0x60, 0xA2, 0xE0, 0xA9, 0x71, 3, b'r', b'a', b'm']);

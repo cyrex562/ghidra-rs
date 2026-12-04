@@ -390,11 +390,12 @@ fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {
     }
 }
 
-/// `sincosl` of `funcs-thumb-O0` (a library function over `long double`, a 64-bit float here) decompiles and
-/// prints as stock's but for one cast: stock calls `sincos_f64((f64)x)` (the callee's parameter is the typedef `f64`,
-/// the argument a `c_longdouble`) where we print `sincos_f64(x)`; the cause was not found ("S7-E1").
+/// `sincosl` of `funcs-thumb-O0` (a library function over `long double`, a 64-bit float here) prints exactly as
+/// stock's, including the cast in `sincos_f64((f64)x)`: the callee's parameter is the typedef `f64` (a Zig base type
+/// with a bit size in its name, so a typedef of the fixed-size `float8`), the argument a `c_longdouble` (a typedef of
+/// `double`), and the two are different types to the decompiler ("X3" in `docs/decompiler-shapes.md`).
 #[test]
-fn thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast() {
+fn thumb_o0_sincosl_decompiles_exactly_as_stock_does() {
     let Some(dist) = require_ghidra_distribution("thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast") else {
         return;
     };
@@ -407,7 +408,7 @@ fn thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast() {
     let (entry, _, stock) = gold.iter().find(|(_, n, _)| n == "sincosl").expect("the golden has sincosl");
     let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
     assert!(res.decompile_completed(), "sincosl failed: {:?}", res.get_error_message());
-    let ours = trimmed(res.get_c_code().unwrap_or_default()).replace("sincos_f64(x);", "sincos_f64((f64)x);");
+    let ours = trimmed(res.get_c_code().unwrap_or_default());
     let stock = trimmed(stock);
     assert_eq!(ours, stock, "{}", diff(&ours, &stock));
 }

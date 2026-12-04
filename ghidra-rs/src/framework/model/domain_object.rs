@@ -194,6 +194,15 @@ pub trait DomainObject {
         None
     }
 
+    /// This domain object as a [`Program`](crate::program::model::listing::Program), when it is
+    /// one: Java's `domainObject instanceof Program` followed by the cast. A domain object that
+    /// is a program (or a handle owning one) overrides this to hand out the shared program; every
+    /// other domain object answers `None`. `ExternalSymbolResolver` uses it to turn what
+    /// `DomainFile.getDomainObject` opened into a library program.
+    fn as_program(&self) -> Option<Arc<dyn crate::program::model::listing::Program>> {
+        None
+    }
+
     /// Adds the given object as a consumer, returning false if this domain object has already
     /// been closed.
     fn add_consumer(&mut self, consumer: DomainObjectConsumer) -> bool {

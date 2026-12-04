@@ -342,12 +342,12 @@ impl DWARFDataTypeManager {
                 }
             }
         }
+        // `getFloatTypes().get(size)`: the fixed-size float types (`Float2DataType` .. `Float16DataType`,
+        // named `float2`, `float4`, `float8`, `float10`, `float16`), else `Undefined.getUndefinedDataType`.
+        // These are not `float` and `double`: a typedef of `f64` (fixed size) is a typedef of `float8`, a
+        // type of its own to the decompiler, so a `double` argument is cast to it.
         match raw_format_byte_size {
-            2 => DWARFType::built_in("float2", 2),
-            4 => DWARFType::built_in("float", 4),
-            8 => DWARFType::built_in("double", 8),
-            10 => DWARFType::built_in("float10", 10),
-            16 => DWARFType::built_in("float16", 16),
+            n @ (2 | 4 | 8 | 10 | 16) => DWARFType::built_in(&format!("float{n}"), n),
             n => DWARFType::built_in(&format!("undefined{n}"), n),
         }
     }
@@ -587,7 +587,45 @@ mod tests {
         // without the special casing, a generic type is wrapped just the same, but not a fixed one
         assert_eq!(dtm.unsigned_integer(4, true).display_name(), "dword");
         assert_eq!(dtm.signed_integer(4, true).display_name(), "sdword");
-        assert_eq!(dtm.float_type(4, true).display_name(), "float");
+        // a fixed-size float is `Float4DataType` .. `Float16DataType` (`getFloatTypes().get(size)`), not
+        // `float`/`double`: those are what the data organization's sizes give
+        assert_eq!(dtm.float_type(4, true).display_name(), "float4");
+        assert_eq!(dtm.float_type(8, true).display_name(), "float8");
+        assert_eq!(dtm.float_type(10, true).display_name(), "float10");
+        assert_eq!(dtm.float_type(16, true).display_name(), "float16");
+        assert_eq!(dtm.float_type(3, true).display_name(), "undefined3");
+        assert_eq!(dtm.float_type(8, false).display_name(), "double");
+    }
+
+    /// Zig's `f64` and `c_longdouble` (the thumb `sincosl`): both are 8-byte floats, but `f64` has a bit size in its
+    /// name, so its typedef is over the fixed-size `float8`, where `c_longdouble`'s is over `double` (the data
+    /// organization's 8-byte float). They are different types to the decompiler, so `sincos_f64((f64)x)` casts.
+    #[test]
+    fn a_float_with_a_bit_size_in_its_name_is_a_typedef_of_the_fixed_size_float() {
+        let float = DWARFEncoding::Float.value() as i32;
+        let target = |dtm: &DWARFDataTypeManager, name: &str| match dtm.named_types().into_iter().find(|(n, _)| n == name) {
+            Some((_, NamedTypeDefinition::Typedef { target, .. })) => target,
+            other => panic!("{name} is not a recorded typedef: {other:?}"),
+        };
+        let dtm = lp64();
+        let f64_t = dtm.get_base_type(Some("f64"), 8, float, false, false, true);
+        assert_eq!(f64_t.display_name(), "f64");
+        assert_eq!(target(&dtm, "f64"), SignatureDataType::BuiltIn("float8".into()));
+        let long_double = dtm.get_base_type(Some("c_longdouble"), 8, float, false, false, true);
+        assert_eq!(long_double.display_name(), "c_longdouble");
+        assert_eq!(target(&dtm, "c_longdouble"), SignatureDataType::BuiltIn("double".into()));
+        // `f32` the same, 4 bytes: `float4`; `f16` has no data organization type: `float2`
+        dtm.get_base_type(Some("f32"), 4, float, false, false, true);
+        assert_eq!(target(&dtm, "f32"), SignatureDataType::BuiltIn("float4".into()));
+        dtm.get_base_type(Some("f16"), 2, float, false, false, true);
+        assert_eq!(target(&dtm, "f16"), SignatureDataType::BuiltIn("float2".into()));
+        // with the special casing of sized names off, `f64` follows the data organization like any name
+        let dtm = lp64();
+        dtm.get_base_type(Some("f64"), 8, float, false, false, false);
+        assert_eq!(target(&dtm, "f64"), SignatureDataType::BuiltIn("double".into()));
+        // `long double` itself (size 8 here) is the program's `longdouble`
+        let ld = dtm.get_base_type(Some("long double"), 8, float, false, false, true);
+        assert_eq!(ld, DWARFType::built_in("longdouble", 8));
     }
 
     #[test]

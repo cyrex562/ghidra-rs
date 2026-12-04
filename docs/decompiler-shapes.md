@@ -5353,7 +5353,8 @@ name won and issued no warning. It now masks the value to the size, keeps the fi
   `longdouble` for this typedef, so the program's named-type store reaches `double` another way (the DWARF named base type `long double`: the
   `get_base_type` branch that falls to `float_type(size)` and wraps the result in a typedef named `long double`, rather than the by-name
   `longdouble` built-in); the cause of that branch being taken was not found, and
-  `thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast` still documents the gap.
+  `thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast` still documents the gap. (Solved by X3, which found that this trace was looking
+  at the wrong typedef: the cast is between `f64` and `c_longdouble`, and it is `f64` whose base was wrong.)
 
 ## A1: named types of the data type archives (slice 8) -- partly landed, not wired into the analysis
 
@@ -5432,3 +5433,37 @@ the ELF builds are unchanged.
 * `0040203d` (`three`, referenced by `names[]`): we pad to 7 (the analyzer finds it first and the following byte is zero), stock has 6, i.e. stock made the string
   by another path (a reference from a `names[]` cell: those cells are the `undefined *` rows, pointer-table typing) before the analyzer ran, so it is the same cause as the missing
   `undefined *` rows and belongs with that work.
+
+## X3: fixed-size floats of the DWARF base types, and `sincosl`'s cast (`format/dwarf/dwarf_data_type_manager.rs`) (slice 9)
+
+Shape decisions: none (a function of an existing struct).
+
+### What it was
+Stock prints `sincos_f64((f64)x)` for `sincosl` of `funcs-thumb-O0`; we printed `sincos_f64(x)`. R3 traced the decompiler side (`castStandard` strips typedefs, and
+both types reached `double`) and guessed that the DWARF reader gave `c_longdouble` the wrong base. The trace had the wrong operand. The binary is Zig's, and the
+callee's parameter type `f64` is a DWARF *base type* named `f64`, 8 bytes, `DW_ATE_float`; `c_longdouble` is a base type of the same size and encoding. Neither is
+`long double` (that name is looked up first, in `baseDataTypes`, and a typedef's own name is never `long double`). Both go through
+`DWARFDataTypeManager.getBaseType(name, 8, DW_ATE_float, ..)`, which returns a typedef of the float of that size:
+
+* `c_longdouble`: no bit size in the name, so `AbstractFloatDataType.getFloatDataType(8, dtm)`, which answers by the data organization's sizes (float, then
+  double, then long double): a typedef of `double`.
+* `f64`: `getCorrectDTMForFixedLengthTypes`: the name matches `\D+(8|16|32|64|128)\D*` and `64 / 8` is the DWARF size, so the DTM is null and
+  `getFloatDataType(8, null)` is `getFloatTypes().get(8)`, which is `Float8DataType`, named **`float8`**: a typedef of `float8`.
+
+`float8` is not `double` to the decompiler (`PcodeDataTypeManager.encodeAbstractFloatDataType` writes `<type name="float8" metatype="float" size="8">`; the core
+types hold `float`, `double`, `float2`, `float10`, `float16`: sizes taken by the data organization's types are skipped, so no core `float4` or `float8`), so
+`castStandard` finds two different bases and casts the `double` argument to `f64`.
+
+### The fix
+`DWARFDataTypeManager::float_type` had the fixed-size table as `4 => float`, `8 => double`; the release's `getFloatTypes()` is `float2`, `float4`, `float8`,
+`float10`, `float16` (`Float2DataType` .. `Float16DataType`), anything else `Undefined.getUndefinedDataType(size)`. It now answers those names. (`signed_integer` and
+`unsigned_integer` already matched `AbstractIntegerDataType`'s fixed tables: checked against the release's `getSignedDataType`/`getUnsignedDataType`.) The rest
+of `getBaseType` (the name lookup and `isEncodingCompatible`, the mangled-name cache, the `switch` over the encoding, the untyped and array fallbacks, the typedef
+wrapper) was compared with the release and is the same.
+
+### Result
+`thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast` is now `thumb_o0_sincosl_decompiles_exactly_as_stock_does`: the `.replace("sincos_f64(x);", "sincos_f64((f64)x);")`
+that papered over the gap is gone and the C of `sincosl` equals stock's. New unit tests in `dwarf_data_type_manager.rs`:
+`float_type(n, true)` for 2, 4, 8, 10, 16 and 3 bytes; `f64`/`f32`/`f16` are typedefs of `float8`/`float4`/`float2`, `c_longdouble` of `double`, `f64` of `double` with
+the sized-name special casing off, and `long double` at the data organization's size is the program's `longdouble`. The old assertion
+`float_type(4, true) == "float"` pinned the wrong table and is now `"float4"`.
