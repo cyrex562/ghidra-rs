@@ -60,6 +60,7 @@ use crate::program::model::data::function_definition_value::{
 use crate::program::model::pcode::jump_table::LoadTable;
 use crate::program::model::pcode::JumpTable;
 use crate::program::model::symbol::{IllegalCharCppTransformer, NameTransformer, SourceType};
+use crate::util::msg::Msg;
 use crate::util::task::TaskMonitor;
 
 /// The simplification styles of the core: the roots of the action database that Java's
@@ -1127,11 +1128,12 @@ impl ProgramFunctions {
     fn callee_at(&self, env: &mut FuncEnvMut<'_, '_>, addr: &CoreAddress, model: &Address) -> CoreResult<Option<FlowCallee>> {
         let Some(facts) = function_facts(&self.program, model) else { return Ok(None) };
         let mut proto = FuncProto::new();
-        if apply_facts(&mut proto, &facts, env, &self.org).is_err() {
-            // a callee whose prototype cannot be built is called like one with no signature
-            proto = FuncProto::new();
-            proto.set_no_return(facts.no_return);
-            proto.set_inline(facts.inline);
+        if let Err(error) = apply_facts(&mut proto, &facts, env, &self.org) {
+            // `DecompileProcess` catches ANY exception a query generates (`HighFunction.grabFromFunction`
+            // and the encoding of the prototype included), logs it with `Msg.error("Unexpected
+            // Exception: ...")` and hands it down to the decompiler, which fails the query
+            Msg::error("DecompileProcess", &format!("Unexpected Exception: {error}"));
+            return Err(error);
         }
         Ok(Some(FlowCallee { id: FuncId::default(), address: *addr, display_name: facts.name, proto }))
     }

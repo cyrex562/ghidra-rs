@@ -5757,3 +5757,57 @@ The PE builds, with no symbols to demangle, are already as close as `shapes.exe`
 3. C4: the `R_X86_64_RELATIVE` relocation of the `.data.rel.ro` words (`ElfRelocationFixupHandler`).
 4. C5: the 38 missing PE references need a look at which analyzer reaches the code after the libc++ throw helper (`NoReturnFunctionAnalyzer`).
 5. C6/C7 are G5's D3, W1 and P1 again, on bigger input.
+
+## M1: manifest audit and review debt (slice 10)
+
+Shape decisions: none new. `scripts/manifest_audit.py` (new) finds the manifest rows that disagree with the crate; `MANIFEST_AUDIT.tsv` (new, one row per examined class) holds the verdicts.
+
+### The manifest audit
+The slice plan expected about 273 TODO rows to have a Rust implementation. They have a Rust *file* of the class's name, but most of those are partial ports whose own headers say what is not ported, or
+a different class that shares the name. Applying `AGENTS.md`'s DONE definition (a real implementation, covering the 12.2 release class, with tests that exercise it) to every one of them:
+
+| | rows |
+|---|---|
+| TODO rows examined | 273 (all of them) |
+| TODO -> **DONE** | **37** |
+| left TODO: partial, the Rust header lists what is not ported (PE data directories, DWARF importer, MD demangler, `DisassembleCommand`, `AutoAnalysisManager`, `PeLoader`, `ElfProgramBuilder`, ...) | 131 |
+| left TODO: the same-named Rust file ports a different Java class (`Option`, `Handle`, `Token`, `Path`, `Module`, `SectionHeader` of PEF vs PE, the sleigh runtime `*Symbol`/`*Pattern` vs the `pcodeCPort` ones, the iOS vs DMG `BTree*` records, ...), or the class is a third-party compile stub (5) | 59 |
+| left TODO: method coverage gap with nothing documented | 27 |
+| left TODO: other (a trait with no implementer, a partly tested class, ...) | 8 |
+| left TODO: `ClassTranslator.put` legacy-name registration not ported | 6 |
+| left TODO: tests assert only priority/name (the five DWARF function fixups) | 5 |
+| `unexamined` | 0 |
+| DONE -> **TODO** | **22** |
+
+The 37 flipped to DONE are the fixed-shape built-in data types (`Complex*`, `Pascal*`, `Terminated*`, `Unicode*`, `WideChar*`, `SignedChar`/`UnsignedChar`, `MissingBuiltIn`, `RepeatedString`, `StringUTF8`: every constructor
+literal of the release class is in the port, and the release class registers no legacy name), `DataTypeArchiveUtility`, `MenuGroupMap`, `HtmlLineSplitter`, `OldGenericNamespaceAddress`, `SpecialAddress`, `AddressLabelPair`,
+`InMemoryRangeMapAdapter`, `ParameterPieces`, `AbstractStoredProgramContext`, `ApplicationIdentifier` (a trait where Java has a class: shape debt, behaviour complete), `DecompilerCallConventionAnalyzer` and the four
+`InjectPayload*` classes. The DONE -> TODO ones are rows whose class code contains `unimplemented!()` for behaviour the Java implements (`JitCompiler.compile_passage`, the float paths of the JIT var handlers, `VTMarkupType`,
+`VTAssociationDB`, `DecoderExecutor.execute_callother`, `DyldCacheLoader.load`, ...). Only five DONE rows were defined solely in a `seam_stubs.rs`, and each has a real implementation under another name or file
+(`DWARFUtil`, `IDFLookup`, `NamespaceManager`, `Option`, `AbstractDemangledFunctionDefinitionDataType`); they stay DONE. `TickSpecificTraceView.java` declares `SnapSpecificTraceView`, which is what the Rust ports. 94 DONE rows
+have no `#[test]` in their own file (tests may live elsewhere); they are listed in `MANIFEST_AUDIT.tsv`, not changed.
+
+Frontier (`sync_check.py --port-order`): TODO files with 0 remaining dependencies **532 -> 524**, DONE entries 5170 -> 5185. Ten of the flipped rows left the 0 bucket for DONE; `MenuResourceDataType` joined it (its dependencies are
+now DONE); `TracePropertyMap` and `DefaultLocalGhidraProtocolConnector` joined it as DONE -> TODO rows with nothing unported below them; `SearchSettings` left it, because `SearchFormat` is TODO again.
+
+### B1: `callee_at` no longer swallows `apply_facts` errors (`app/decompiler/decomp_interface.rs`)
+In the release `DecompileProcess` catches **any** exception a query generates (`getMappedSymbols` / `getExternalRef` build the `HighFunction` and encode the prototype in `DecompileCallback`), logs it with
+`Msg.error(this, "Unexpected Exception: " + e.getMessage(), e)` and passes it to the decompiler, where it fails the query and with it the decompile of the caller. Ours turned the error into "called like one with no
+signature". `ProgramFunctions::callee_at` now logs `Unexpected Exception: <error>` at `Msg::error` and returns the error (the flow query fails, as in the release). No C-output count moved
+(`decompiler_c_output` before and after: ELF/AArch64 fixtures exact, `funcs-O0.exe` 494, `funcs-O2.exe` 495, `shapes-O0.exe` 523, `shapes-O2.exe` 515 of 532), and no `Unexpected Exception` was logged by any fixture,
+so nothing was masking a real fault in them. There is no unit test of the failing path: no function the fixtures build makes `apply_facts` fail, and a hand-built failing prototype would test the stub, not the release.
+
+### B2: `AddressTableAnalyzer` schedules the rest of its set and reports the table as code (`app/plugin/core/disassembler/address_table_analyzer.rs`)
+* `mgr.scheduleOneTimeAnalysis(this, set)`: the analyzer's `added` now stops after the first table it makes (`while (!didTable && ...)`) and requests a one-time analysis of the remaining set
+  (`"Create Address Tables - One Time"`, at the analyzer's priority) as a `DeferredAnalysis`, which `AutoAnalysisManager::run_task` queues after the analyzer returns, as `OneShotAnalysisCommand`. The one-time
+  run is a copy of the analyzer's settings (Java's `this`) and does not run `removeDefined` again (Java's `lastID` test). The manager needed no change: `DeferredAnalysis` already is its `scheduleOneTimeAnalysis`.
+* `mgr.codeDefined(new AddressSet(startTableAddr, endTableAddr))`: `ProgramDB::code_defined` records the table's range, `Program::take_analysis_changes` reports it among `code_added`, and
+  `AutoAnalysisManager::drain_program_changes` hands it to the instruction analyzers, the way the stores' own changes travel.
+* `mgr.disassemble(validCodeSet, DATA_TYPE_PROPOGATION.before())` is a `DeferredAnalysis` at that priority instead of an immediate `DisassembleCommand` (the set is empty for any pointer into memory, as before).
+* Tests: the first table is made by the call and the second by the one-time analysis, the request carries the remaining set and not the searched one, a search that finds no table schedules nothing, and the table range is reported once as code.
+  Shapes/funcs fixtures: no count moved (C output as above; the data fixtures in `shapes_fixture` unchanged), so no floor was raised.
+* Left as before: Java compares the transaction id (`lastID`) and the program here has none, so a second `added` call of one run filters the set again.
+
+### Test run
+`bash scripts/test_windows.sh --workspace --exclude ghidra-qt -j 4 --no-fail-fast` on the committed code (the manifest flips change no code): **38869 passed, 0 failed, 13 ignored** (`ghidra-rs` lib 38571 passed, 4 ignored;
+`ghidra-ui-model` lib 231, `decompiler_c_output` 14, `shapes_fixture` 4, the other decompiler integration tests unchanged and green).

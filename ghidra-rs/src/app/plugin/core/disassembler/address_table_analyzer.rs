@@ -11,17 +11,25 @@
 //!
 //! # Divergences
 //!
-//! * Java hands the table's code (`mgr.codeDefined`) and any valid code the table points at
-//!   (`mgr.disassemble`) to the manager, and, after one table, reschedules itself for the rest of
-//!   the set (`scheduleOneTimeAnalysis`). An analyzer here is not handed the manager: the data it
-//!   creates reaches the manager through the program's change journal, the code is disassembled
-//!   at once, and the search continues with the rest of the set. Java's `getCodeUnitContaining(addr) == null`
-//!   test for "no code there yet" is true only outside memory (undefined data is a code unit), so
-//!   the disassembly is a no-op for any pointer into memory, as it is in Java.
-//! * Java skips `removeDefined` after the first call of one transaction (`lastID`); a call here
-//!   is a whole run, so it filters the set once per call of `added` with a fresh set.
+//! * An analyzer here is not handed the `AutoAnalysisManager` Java looks up
+//!   (`AutoAnalysisManager.getAnalysisManager(program)`); what it asks of the manager travels on
+//!   the program instead. `mgr.codeDefined(table range)` is [`ProgramDB::code_defined`], which the
+//!   manager reports to the instruction analyzers with the changes the stores recorded.
+//!   `mgr.disassemble(set, DATA_TYPE_PROPOGATION.before())` and
+//!   `mgr.scheduleOneTimeAnalysis(this, set)` are [`DeferredAnalysis`] requests, which the manager
+//!   queues at that priority once the analyzer returns, as `OneShotAnalysisCommand` ("<name> -
+//!   One Time"). After the first table the search stops and the rest of the set is rescheduled,
+//!   as in Java. The one-time run is a copy of the analyzer's settings ([`TableSettings`]), Java's
+//!   `this`.
+//! * Java's `getCodeUnitContaining(addr) == null` test for "no code there yet" is true only
+//!   outside memory (undefined data is a code unit), so the disassembly request is empty for
+//!   any pointer into memory, as it is in Java.
+//! * Java skips `removeDefined` after the first call of one transaction (`lastID`). The program
+//!   has no transaction identity here: the first call of a run filters the set, and the one-time
+//!   runs this analyzer schedules (same transaction in Java) do not.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::Arc;
 
 use crate::app::cmd::disassemble::disassemble_command::DisassembleCommand;
 use crate::app::plugin::core::disassembler::address_table::{
@@ -33,7 +41,7 @@ use crate::app::services::analyzer_type::AnalyzerType;
 use crate::app::util::importer::message_log::MessageLog;
 use crate::app::util::pseudo_disassembler::{has_low_bit_code_mode_in_addr_values, set_target_context_for_disassembly};
 use crate::framework::options::Options;
-use crate::program::database::program_db::ProgramDB;
+use crate::program::database::program_db::{DeferredAnalysis, ProgramDB};
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
 use crate::program::model::block::flow_view::ProgramHandles;
 use crate::program::model::lang::language::Language as _;
@@ -45,6 +53,22 @@ use crate::util::task::TaskMonitor;
 
 /// The bookmark category `ADDRESS_TABLE_BOOKMARK_TYPENAME`.
 const ADDRESS_TABLE_BOOKMARK_TYPENAME: &str = "Address Table";
+
+/// What a one-time run of the analyzer needs of the analyzer that scheduled it (Java's one-time
+/// command holds `this`): its settings, as they were when it was scheduled.
+#[derive(Clone, Copy)]
+struct TableSettings {
+    minimum_table_size: i32,
+    table_alignment: i32,
+    ptr_alignment: i32,
+    auto_label_table: bool,
+    create_bookmarks_enabled: bool,
+    min_pointer_address: i64,
+    max_pointer_distance: i64,
+    relocation_guide_enabled: bool,
+    allow_offcut_references: bool,
+    processor_has_low_bit_code: bool,
+}
 
 /// The analyzer. Port of `AddressTableAnalyzer`.
 pub struct AddressTableAnalyzer {
@@ -105,10 +129,135 @@ impl AddressTableAnalyzer {
         self.minimum_table_size.load(Ordering::Relaxed)
     }
 
+    fn settings(&self) -> TableSettings {
+        TableSettings {
+            minimum_table_size: self.minimum_table_size(),
+            table_alignment: self.table_alignment,
+            ptr_alignment: self.ptr_alignment,
+            auto_label_table: self.auto_label_table,
+            create_bookmarks_enabled: self.create_bookmarks_enabled,
+            min_pointer_address: self.min_pointer_address,
+            max_pointer_distance: self.max_pointer_distance,
+            relocation_guide_enabled: self.relocation_guide_enabled,
+            allow_offcut_references: self.allow_offcut_references,
+            processor_has_low_bit_code: self.processor_has_low_bit_code.load(Ordering::Relaxed),
+        }
+    }
+
+    /// An analyzer with the settings of the one that scheduled a one-time analysis.
+    fn with_settings(settings: TableSettings) -> Self {
+        let mut analyzer = Self::new();
+        analyzer.minimum_table_size = AtomicI32::new(settings.minimum_table_size);
+        analyzer.table_alignment = settings.table_alignment;
+        analyzer.ptr_alignment = settings.ptr_alignment;
+        analyzer.auto_label_table = settings.auto_label_table;
+        analyzer.create_bookmarks_enabled = settings.create_bookmarks_enabled;
+        analyzer.min_pointer_address = settings.min_pointer_address;
+        analyzer.max_pointer_distance = settings.max_pointer_distance;
+        analyzer.relocation_guide_enabled = settings.relocation_guide_enabled;
+        analyzer.allow_offcut_references = settings.allow_offcut_references;
+        analyzer.processor_has_low_bit_code = AtomicBool::new(settings.processor_has_low_bit_code);
+        analyzer
+    }
+
     fn calculate_minimum_table_size(&self, program: &dyn Program) {
         let Some(db) = program.as_program_db() else { return };
         let size = AddressTable::get_threshold_run_of_valid_pointers(db, BILLION_CASES).max(2);
         self.minimum_table_size.store(size, Ordering::Relaxed);
+    }
+}
+
+impl AddressTableAnalyzer {
+    /// `added`: finds the first table of `set` and makes it, then reschedules the rest of the set
+    /// as a one-time analysis (`scheduleOneTimeAnalysis`). `filter_defined` is Java's
+    /// `id != lastID`: whether this is the first call of the transaction, which removes what is
+    /// already defined from the set.
+    fn added_to(
+        &self,
+        db: &ProgramDB,
+        set: &dyn AddressSetView,
+        monitor: &dyn TaskMonitor,
+        filter_defined: bool,
+    ) -> Result<bool, CancelledException> {
+        // remove memory blocks that should not be searched
+        let mut addr_set = Self::remove_non_searchable_memory(db, set);
+
+        // remove defined locations that can't be part of an address table
+        // only do this the first time entering
+        if filter_defined {
+            addr_set = Self::remove_defined(db, &addr_set);
+        }
+
+        let Some(min_addr) = addr_set.min_address() else { return Ok(true) };
+
+        monitor.initialize(addr_set.num_addresses() as i64);
+        monitor.set_message("Analyze Address Tables");
+
+        let minimum_table_size = self.minimum_table_size().max(0) as usize;
+        let table_alignment = self.table_alignment.max(1) as u64;
+
+        let mut max_addr = min_addr.clone();
+
+        // Iterate over all addresses in the new address set, at the table alignment
+        let mut cursor = Some(min_addr.clone());
+        let mut did_table = false;
+        while !did_table {
+            let Some(from) = cursor.take() else { break };
+            monitor.check_cancelled()?;
+            let Some(start) = next_aligned(&addr_set, &from, table_alignment) else {
+                // every address left was looked at
+                max_addr = addr_set.max_address().unwrap_or(max_addr);
+                break;
+            };
+            max_addr = start.clone();
+
+            let address_table = AddressTable::get_entry(
+                db,
+                &start,
+                monitor,
+                true,
+                minimum_table_size,
+                self.ptr_alignment,
+                0,
+                MINIMUM_SAFE_ADDRESS,
+                self.relocation_guide_enabled,
+            );
+            let Some(address_table) = address_table else {
+                cursor = start.next().ok();
+                continue;
+            };
+
+            // Assumes that the entire table found was processed
+            let table_byte_len = i64::from(address_table.get_byte_length());
+
+            did_table = self.process_address_table(db, address_table, monitor)?;
+
+            // update maximum addresses consumed by table
+            if let Ok(end) = start.add_no_wrap(table_byte_len - 1) {
+                max_addr = end;
+            }
+            cursor = max_addr.add_no_wrap(1).ok();
+        }
+
+        // Set up a one time analysis to get us back into here if
+        //   there are still addresses on the set
+        let mut done = AddressSet::new();
+        if max_addr.space() == min_addr.space() {
+            done.add_range(&min_addr, &max_addr);
+        }
+        let remaining = addr_set.subtract(&done);
+        if !remaining.is_empty() {
+            let settings = self.settings();
+            db.request_analysis(DeferredAnalysis {
+                name: format!("{} - One Time", Self::NAME),
+                priority: self.base.get_priority().priority(),
+                set: remaining,
+                run: Arc::new(move |db, set, monitor| {
+                    Self::with_settings(settings).added_to(db, set, monitor, false).unwrap_or(false)
+                }),
+            });
+        }
+        Ok(true)
     }
 }
 
@@ -342,6 +491,13 @@ impl AddressTableAnalyzer {
             // make the table
             table.make_table(db, 0, table_len - 1, self.auto_label_table, false);
 
+            let table_byte_len = table.get_byte_length_range(0, table_len as i32 - 1, false);
+            if let Ok(end_table_addr) = table.get_top_address().add_no_wrap(i64::from(table_byte_len) - 1) {
+                let mut table_range = AddressSet::new();
+                table_range.add_range(table.get_top_address(), &end_table_addr);
+                db.code_defined(&table_range);
+            }
+
             // put info bookmark in
             if self.create_bookmarks_enabled {
                 db.get_bookmark_store().write().unwrap_or_else(|p| p.into_inner()).set_bookmark(
@@ -371,7 +527,14 @@ impl AddressTableAnalyzer {
                 }
                 // disassemble valid code
                 if !valid_code_set.is_empty() {
-                    DisassembleCommand::with_start_set(valid_code_set, None, true).apply(db, monitor);
+                    db.request_analysis(DeferredAnalysis {
+                        name: "Disassemble".to_string(),
+                        priority: AnalysisPriority::data_type_propagation().before().priority(),
+                        set: valid_code_set.clone(),
+                        run: Arc::new(|db, set, monitor| {
+                            DisassembleCommand::with_start_set(set.clone(), None, true).apply(db, monitor)
+                        }),
+                    });
                 }
             }
 
@@ -422,51 +585,7 @@ impl AbstractAnalyzer for AddressTableAnalyzer {
             self.calculate_minimum_table_size(program);
         }
         let Some(db) = program.as_program_db() else { return Ok(false) };
-
-        // remove memory blocks that should not be searched
-        let addr_set = Self::remove_non_searchable_memory(db, set);
-        // remove defined locations that can't be part of an address table
-        let addr_set = Self::remove_defined(db, &addr_set);
-        if addr_set.is_empty() {
-            return Ok(true);
-        }
-
-        monitor.initialize(addr_set.num_addresses() as i64);
-        monitor.set_message("Analyze Address Tables");
-
-        let minimum_table_size = self.minimum_table_size().max(0) as usize;
-        let table_alignment = self.table_alignment.max(1) as u64;
-
-        // Iterate over all addresses in the new address set, at the table alignment
-        let mut cursor = addr_set.min_address();
-        while let Some(from) = cursor.take() {
-            monitor.check_cancelled()?;
-            let Some(start) = next_aligned(&addr_set, &from, table_alignment) else { break };
-
-            let address_table = AddressTable::get_entry(
-                db,
-                &start,
-                monitor,
-                true,
-                minimum_table_size,
-                self.ptr_alignment,
-                0,
-                MINIMUM_SAFE_ADDRESS,
-                self.relocation_guide_enabled,
-            );
-            let Some(address_table) = address_table else {
-                cursor = start.next().ok();
-                continue;
-            };
-
-            // Assumes that the entire table found was processed
-            let table_byte_len = i64::from(address_table.get_byte_length());
-            self.process_address_table(db, address_table, monitor)?;
-
-            // continue after the maximum address consumed by the table
-            cursor = start.add_no_wrap(table_byte_len).ok();
-        }
-        Ok(true)
+        self.added_to(db, set, monitor, true)
     }
 
     fn register_options(&self, options: &mut dyn Options, program: &dyn Program) {
@@ -640,7 +759,10 @@ mod tests {
             0,
         );
         run_added(&mut AddressTableAnalyzer::new(), &mut db, None);
+        // the first table is made by the call; the search for the rest is the one-time analysis
         assert_eq!(bookmark(&db, 0x2000).as_deref(), Some("Address table[2] created"));
+        assert_eq!(bookmark(&db, 0x2010), None);
+        run_requests(&db);
         assert_eq!(bookmark(&db, 0x2010).as_deref(), Some("Address table[3] created"));
         for i in 0..5 {
             assert_eq!(data_row(&db, 0x2000 + 8 * i), Some((8, "undefined *".to_string())), "cell {i}");
@@ -751,5 +873,79 @@ mod tests {
         let Some(mut db) = program("a_unicode_string_is_not_part_of_a_table", &text) else { return };
         run_added(&mut AddressTableAnalyzer::new(), &mut db, None);
         assert_eq!(data_row(&db, 0x2000), None);
+    }
+
+    /// What the analyzer asked the manager for: the deferred analyses, run in order until none is
+    /// left (a one-time analysis may ask for more). Returns their names.
+    fn run_requests(db: &ProgramDB) -> Vec<String> {
+        let mut names = Vec::new();
+        loop {
+            let requests = db.take_deferred_analyses();
+            if requests.is_empty() {
+                return names;
+            }
+            for request in requests {
+                names.push(request.name.clone());
+                (request.run)(db, &request.set, &crate::util::task::DummyMonitor);
+            }
+        }
+    }
+
+    #[test]
+    fn the_rest_of_the_set_is_a_one_time_analysis_after_the_first_table() {
+        // two tables with a value that is no pointer between them
+        let mut bytes = table_bytes(&[0x1000, 0x1010]);
+        bytes.extend(table_bytes(&[0x1000, 0x1010, 0x1000]));
+        let Some(mut db) = program("the_rest_of_the_set_is_a_one_time_analysis", &bytes) else { return };
+        run_added(&mut AddressTableAnalyzer::new(), &mut db, None);
+        // the search stopped after the first table, as `while (!didTable ...)` does
+        assert_eq!(bookmark(&db, 0x2000).as_deref(), Some("Address table[2] created"));
+        assert_eq!(bookmark(&db, 0x2018), None);
+        assert_eq!(data_row(&db, 0x2018), None);
+
+        let requests = db.take_deferred_analyses();
+        assert_eq!(requests.len(), 1);
+        let request = &requests[0];
+        assert_eq!(request.name, "Create Address Tables - One Time");
+        assert_eq!(request.priority, AnalysisPriority::data_type_propagation().before().priority());
+        assert!(request.set.contains(&at(&db, 0x2018)));
+        assert!(!request.set.contains(&at(&db, 0x2000)), "what was searched is not asked for again");
+
+        // the one-time run finds the second table
+        assert!((request.run)(&db, &request.set, &crate::util::task::DummyMonitor));
+        assert_eq!(bookmark(&db, 0x2018).as_deref(), Some("Address table[3] created"));
+        assert_eq!(data_row(&db, 0x2018), Some((8, "undefined *".to_string())));
+        // that run made a table too, so what follows it is searched once more, and finds nothing
+        assert_eq!(run_requests(&db), vec!["Create Address Tables - One Time".to_string()]);
+        assert_eq!(bookmark(&db, 0x2000).as_deref(), Some("Address table[2] created"));
+    }
+
+    #[test]
+    fn a_search_that_finds_no_table_schedules_nothing() {
+        let Some(mut db) = program("a_search_that_finds_no_table_schedules_nothing", &table_bytes(&[0x1000])) else {
+            return;
+        };
+        run_added(&mut AddressTableAnalyzer::new(), &mut db, None);
+        assert!(db.take_deferred_analyses().is_empty());
+    }
+
+    #[test]
+    fn the_table_is_reported_to_the_manager_as_code_defined() {
+        let Some(mut db) = program(
+            "the_table_is_reported_to_the_manager_as_code_defined",
+            &table_bytes(&[0x1000, 0x1010, 0x1000, 0x1010]),
+        ) else {
+            return;
+        };
+        let _ = Program::take_analysis_changes(&db);
+        run_added(&mut AddressTableAnalyzer::new(), &mut db, None);
+        // `mgr.codeDefined(new AddressSet(startTableAddr, endTableAddr))`: the four cells, not the
+        // value after them
+        let changes = Program::take_analysis_changes(&db);
+        assert!(changes.code_added.contains(&at(&db, 0x2000)));
+        assert!(changes.code_added.contains(&at(&db, 0x201f)));
+        assert!(!changes.code_added.contains(&at(&db, 0x2020)));
+        // reported once
+        assert!(Program::take_analysis_changes(&db).code_added.is_empty());
     }
 }
