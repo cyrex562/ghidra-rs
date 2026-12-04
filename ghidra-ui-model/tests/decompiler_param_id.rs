@@ -293,3 +293,51 @@ fn pe_frames_carry_the_parameter_id_conventions_and_stack_parameters() {
     }
     eprintln!("{by_kind:?}");
 }
+
+/// The register stock Ghidra's Parameter ID commits for a lone `RCX`/`XMM0` parameter is not a function of
+/// the code: two of its own runs over the same binary disagree, in both directions.
+///
+/// `*.ghidra-signatures.tsv` (the analysis run of `gen_golden.sh`) and `*.ghidra-c/` (the analysis run of
+/// `gen_decompiler_golden.sh`, whose decompile starts from what its own Parameter ID committed) are two runs of
+/// the same stock analysis. For the functions below the first parameter lives in `RCX` in one run and in `XMM0`
+/// in the other, and which run took which differs per function. `ParamTrial::operator<` orders the two
+/// entries of one `<group>` by the address of the `ParamEntry` node (`fspec.cc`), which no port can
+/// reproduce; this test pins the evidence so that nobody flips the order to fit one golden.
+#[test]
+fn stock_commits_rcx_or_xmm0_for_a_lone_parameter_differently_from_run_to_run() {
+    fn first_parameter(prototype: &str) -> String {
+        let params = &prototype[prototype.find('(').unwrap() + 1..];
+        params.split(',').next().unwrap().trim_end_matches(')').replace(' ', "")
+    }
+    fn c_prototype(c_dir: &Path, entry: &str) -> String {
+        let file = std::fs::read_dir(c_dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.file_name().unwrap().to_string_lossy().starts_with(&format!("{entry}_")))
+            .unwrap_or_else(|| panic!("no C golden for {entry}"));
+        let text = std::fs::read_to_string(file).unwrap();
+        text.lines().find(|l| l.contains("FUN_")).expect("a prototype line").to_string()
+    }
+    // (build, entry, first parameter of the signatures golden, first parameter of the C golden)
+    let cases = [
+        ("funcs-O0.exe", "140020eb0", "ulonglong*param_1", "ulonglongparam_1"),
+        ("funcs-O0.exe", "140022510", "ulonglongparam_1", "ulonglong*param_1"),
+        ("funcs-O0.exe", "14000ef20", "doubleparam_1", "undefined8param_1"),
+        ("funcs-O0.exe", "14001fb70", "ulonglongparam_1", "uintparam_1"),
+        ("shapes-O0.exe", "140021a20", "ulonglong*param_1", "undefined8param_1"),
+        ("shapes-O0.exe", "14000e7b0", "undefined8param_1", "doubleparam_1"),
+        ("shapes-O2.exe", "140021760", "undefined8param_1", "ulonglong*param_1"),
+        ("shapes-O2.exe", "14000e4f0", "doubleparam_1", "undefined8param_1"),
+    ];
+    let dir = fixtures().join("pe");
+    for (build, entry, in_signatures, in_c) in cases {
+        let text = std::fs::read_to_string(dir.join(format!("{build}.ghidra-signatures.tsv"))).unwrap();
+        let rows = parse_signatures_tsv(&text).unwrap();
+        let row = rows.iter().find(|r| r.entry == entry).unwrap_or_else(|| panic!("{build} {entry}"));
+        let from_signatures = first_parameter(&row.prototype);
+        let from_c = first_parameter(&c_prototype(&dir.join(format!("{build}.ghidra-c")), entry));
+        assert_eq!(from_signatures, in_signatures, "{build} {entry} signatures golden");
+        assert_eq!(from_c, in_c, "{build} {entry} C golden");
+        assert_ne!(from_signatures, from_c, "{build} {entry}: the two stock runs agree, so this is no evidence");
+    }
+}
