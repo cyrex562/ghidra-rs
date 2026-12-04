@@ -5431,11 +5431,12 @@ What closed, by the buckets of G5: S1 (`size_t sVar1` from `strlen`, `char *` pa
 `fflush((FILE *)0x0)`, `free(_Memory)`); on the PE user region only `list_push` (both builds) moved.
 
 ### Left, with what is known
-* **`__tmainCRTStartup` and its twin in the shapes builds** (`140001240`, `140001fd0`, `140002af0`; `-O2`: the same code): stock prints `pvVar1 = StackBase` and a `void *` global
-  (`DAT_1400370a0 == (void *)0x0`), ours `*(longlong *)((longlong)Self + 8)` and a `longlong` global. The access is the `NT_TIB` of the segment block, not an archive prototype; not investigated.
-* **`140001d60`** (the MinGW pseudo-relocation code that calls `VirtualQuery` and `VirtualProtect`): ours declares `LPCVOID lpAddress` for the argument of `VirtualQuery` where stock keeps the expression `pIVar6->e_magic + uVar1` (a `char *`):
-  the data-type of the argument ends up the parameter's `void *` typedef, not the expression's `char *`. Probably the order of a named pointer type against `char *` in the type propagation
-  (stock sends a pointer typedef as a *named pointer*, `encodePointer(typeDef)`, where `resolve_type` makes a `TypeDef` wrapper); not traced.
+* **Structures of the PE loader's own types have no body in the program's type store** (the T2 leftover: `IMAGE_SECTION_HEADER`, `NT_TIB`, ... reach the decompiler as incomplete structures
+  that print by name). Probably what is left of the W1 bucket on the PE builds (traced for `140001d60`, inferred for the startup code), not a prototype: `140001d60` (the MinGW pseudo-relocation code; ours `*(uint *)((longlong)pIVar5 + 0xc)` and a
+  `LPCVOID lpAddress` local of the argument of `VirtualQuery`, stock `pIVar5->VirtualAddress` and the inline expression), and `__tmainCRTStartup` (`140001240`; shapes `140001fd0`, `140002af0`;
+  `-O2`: the same code; ours `*(longlong *)((longlong)Self + 8)` and a `longlong` global, stock `StackBase` and a `void *` global). The archives give the decompiler `_RTL_CRITICAL_SECTION`,
+  `_MEMORY_BASIC_INFORMATION` (`local_68.Protect` already matches), `_iobuf`; the loader's header structures would have to be recorded the way the DWARF importer records its types
+  (`record_named_type`) from `format/pe` (`section_header.rs` etc.).
 * P1 (Parameter ID's parameter types, the three signature rows above and the `in_XMM0_Qa` / `in_RCX` locals of 8 + 7 functions), S3 (pointer tables, D3), N1 and S5 (N2), T1/H1/V1 are as G5 left them.
 * The two traps for the next task: `apply_facts` errors are swallowed by `callee_at` ("called like one with no signature"); and a program type that a prototype builds more than once must be looked up by name
   first (`struct_named`).
