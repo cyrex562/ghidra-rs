@@ -41,6 +41,15 @@ impl DyldChainedStartsInImage {
                 format!("negative dyld_chained_starts_in_image seg_count {seg_count}"),
             ));
         }
+        // Release 12.2: the offset array must lie inside the file (a hostile `seg_count` used to
+        // allocate before failing).
+        let array_size = seg_count as u64 * 4;
+        if array_size > 0 && !reader.is_valid_index(reader.get_pointer_index() + array_size - 1) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("dyld_chained_starts_in_image.seg_count is too large: {seg_count}"),
+            ));
+        }
         let seg_info_offset = reader.read_next_int_array(seg_count as usize)?;
 
         let mut chained_starts = Vec::new();
@@ -143,6 +152,16 @@ mod tests {
         assert_eq!(v.len(), 16);
         v.extend(segment_bytes(6, 0x4000, &[0x20]));
         v
+    }
+
+    #[test]
+    fn seg_count_larger_than_the_file_is_rejected_before_reading_the_array() {
+        let mut v = Vec::new();
+        v.extend_from_slice(&0x1000_0000i32.to_le_bytes());
+        v.extend_from_slice(&[0; 8]);
+        let mut r = BinaryReader::from_bytes(v, true);
+        let err = DyldChainedStartsInImage::new(&mut r).unwrap_err();
+        assert!(err.to_string().contains("seg_count is too large"));
     }
 
     #[test]

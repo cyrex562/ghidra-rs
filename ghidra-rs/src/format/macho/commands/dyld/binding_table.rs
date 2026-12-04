@@ -110,6 +110,10 @@ impl Binding {
     }
 }
 
+/// Release 12.2 `BindingTable.COUNT_LIMIT`: a `BIND_OPCODE_DO_BIND_ULEB_TIMES_SKIPPING_ULEB` count
+/// outside `0..=COUNT_LIMIT` makes the table invalid (the snapshot expanded any count).
+const COUNT_LIMIT: i64 = 100_000;
+
 /// A Mach-O binding table.
 ///
 /// Port of `ghidra.app.util.bin.format.macho.commands.dyld.BindingTable`.
@@ -224,6 +228,12 @@ impl BindingTable {
                 Some(BindOpcode::BIND_OPCODE_DO_BIND_ULEB_TIMES_SKIPPING_ULEB) => {
                     table.data.uleb_offsets.push(reader.get_pointer_index() - orig_index);
                     let count = LEB128Info::unsigned(reader)?.as_long();
+                    if !(0..=COUNT_LIMIT).contains(&count) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!("BIND_OPCODE count exceeds limit ({}): {}", COUNT_LIMIT, count),
+                        ));
+                    }
                     table.data.uleb_offsets.push(reader.get_pointer_index() - orig_index);
                     let skip = LEB128Info::unsigned(reader)?.as_long();
                     // Java: `for (int i = 0; i < count; ++i)` with a long `count`.
@@ -401,6 +411,15 @@ mod tests {
         assert_eq!(threaded[0].get_symbol_name(), Some("_t"));
         let offs: Vec<i64> = t.get_bindings().iter().map(Binding::get_segment_offset).collect();
         assert_eq!(offs, vec![0, 0]);
+    }
+
+    #[test]
+    fn bind_times_skipping_count_over_the_release_limit_is_an_error() {
+        // 12.2 added COUNT_LIMIT (100_000): DO_BIND_ULEB_TIMES_SKIPPING_ULEB(100_001, 0) is rejected,
+        // (100_000, 0) still expands.
+        let ok = parse(vec![0xC0, 0xA0, 0x8D, 0x06, 0x00], 8, false).unwrap();
+        assert_eq!(ok.get_bindings().len(), 100_000);
+        assert!(parse(vec![0xC0, 0xA1, 0x8D, 0x06, 0x00], 8, false).is_err());
     }
 
     #[test]

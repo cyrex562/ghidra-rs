@@ -22,7 +22,7 @@ use std::any::{Any, TypeId};
 use crate::docking::settings::number_settings_definition::NumberSettingsDefinition;
 use crate::docking::settings::settings::Settings;
 use crate::docking::settings::string_settings_definition::StringSettingsDefinition;
-use crate::program::model::address::{Address, AddressSpace};
+use crate::program::model::address::{Address, AddressSpace, AddressSpaceType};
 use crate::program::model::data::address_space_settings_definition::AddressSpaceSettingsDefinition;
 use crate::program::model::data::category_path::{CategoryPath, ROOT};
 use crate::program::model::data::component_offset_settings_definition::ComponentOffsetSettingsDefinition;
@@ -932,7 +932,8 @@ pub fn get_address_value(
                 return None;
             }
             let Some(program) = mem.as_ref().and_then(|m| m.get_program()) else {
-                error_handler("Memory not specified".to_string());
+                // 12.2: the old code fell through to a null dereference after reporting.
+                error_handler("Unable to compute IBO address - Program memory not specified".to_string());
                 return None;
             };
             let image_base = program.get_image_base()?;
@@ -949,11 +950,11 @@ pub fn get_address_value(
         }
         PointerTypeKind::FileOffset => {
             let Some(mem) = mem.as_ref() else {
-                error_handler("Memory not specified".to_string());
+                error_handler("File offset lookup failed - Memory not specified".to_string());
                 return None;
             };
             if !mem.has_file_bytes() {
-                error_handler("No File bytes used".to_string());
+                error_handler("File offset lookup failed - No File bytes used".to_string());
                 return None;
             }
             let matches = mem.locate_addresses_for_file_offset(addr_offset);
@@ -975,14 +976,23 @@ pub fn get_address_value(
     let target_space = match &space_name {
         Some(space_name) => {
             let Some(program) = mem.as_ref().and_then(|m| m.get_program()) else {
-                error_handler("Memory not specified".to_string());
+                error_handler("Address space lookup failed - Program memory not specified".to_string());
                 return None;
             };
             let space = program
                 .get_address_factory()
                 .and_then(|factory| factory.get_address_space_by_name(space_name));
             match space {
-                Some(space) => space,
+                Some(space) if space.is_loaded_memory_space() => space,
+                Some(_) => {
+                    // 12.2: a pointer cannot target a non-loaded (overlay-less register, unique,
+                    // constant, other) space chosen by a setting.
+                    error_handler(format!(
+                        "Address space is not loaded memory space: {space_name}:{}",
+                        format_offset(addr_offset)
+                    ));
+                    return None;
+                }
                 None => {
                     error_handler(format!(
                         "Address space not defined: {space_name}:{}",
@@ -993,6 +1003,18 @@ pub fn get_address_value(
             }
         }
         None => buf.get_address().space().clone(),
+    };
+    // 12.2: a pointer stored in the register space targets the language's default space.
+    let target_space = if target_space.space_type() == AddressSpaceType::Register {
+        match mem.as_ref().and_then(|m| m.get_program()).and_then(|p| p.get_language()) {
+            Some(language) => language.get_default_space(),
+            None => {
+                error_handler("Unable to identify default Address space".to_string());
+                return None;
+            }
+        }
+    } else {
+        target_space
     };
 
     // NOTE: addrOffset treated as word offset when targetSpace addressable unitsize > 1.
@@ -1206,6 +1228,22 @@ mod tests {
         let settings = MockSettings;
         let addr = get_address_value_default(&buf, 4, &settings).expect("address decoded");
         assert_eq!(addr.offset(), 0x1000);
+    }
+
+    #[test]
+    fn get_address_value_in_register_space_needs_a_language_default_space() {
+        // 12.2: a pointer read at a register-space address targets the language's default space;
+        // with no program/language behind the buffer it reports and yields no address.
+        let register = AddressSpace::new("register", 32, 1, AddressSpaceType::Register, 0);
+        let buf = MockMemBuffer {
+            bytes: vec![0x78, 0x56, 0x34, 0x12],
+            big_endian: false,
+            address: register.address(0),
+        };
+        let mut messages = Vec::new();
+        let addr = get_address_value(&buf, 4, &MockSettings, &mut |m| messages.push(m));
+        assert!(addr.is_none());
+        assert_eq!(messages, vec!["Unable to identify default Address space".to_string()]);
     }
 
     #[test]

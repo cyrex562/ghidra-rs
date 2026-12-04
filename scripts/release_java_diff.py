@@ -15,7 +15,9 @@ The release zips are extracted into a temporary directory (removed afterwards un
 given). The output has one row per DONE manifest class whose release copy differs, sorted by
 descending size of the difference:
 
-    java_path <TAB> diff_lines <TAB> package
+    java_path <TAB> diff_lines <TAB> package [<TAB> status] [<TAB> sync]
+
+`sync` appears when `RELEASE_JAVA_SYNC.tsv` (hand-kept, `java_path<TAB>state<TAB>note`) exists.
 
 `diff_lines` is the number of added plus removed lines of `diff -w -B --strip-trailing-cr`
 (whitespace and blank lines ignored). `-1` means the release has no file of that name (moved, renamed or dev-only).
@@ -104,7 +106,19 @@ def main():
         help="also include TODO rows whose snake_case class name is a .rs file under this directory "
         "(the manifest lags the crate); the output then gains a fourth `status` column",
     )
+    ap.add_argument(
+        "--sync",
+        default="RELEASE_JAVA_SYNC.tsv",
+        help="optional hand-kept file `java_path<TAB>state<TAB>note` (state: ported, refactor, "
+        "not-ported, left); when it exists the output gains a trailing `sync` column (`state: note`)",
+    )
     args = ap.parse_args()
+    sync = {}
+    if os.path.isfile(args.sync):
+        for line in open(args.sync, encoding="utf-8"):
+            c = line.rstrip("\n").split("\t")
+            if len(c) >= 2 and not line.startswith("#"):
+                sync[c[0]] = c[1] + (": " + c[2] if len(c) > 2 and c[2] else "")
 
     tmp = args.keep or tempfile.mkdtemp(prefix="ghidra_release_src_")
     os.makedirs(tmp, exist_ok=True)
@@ -137,9 +151,16 @@ def main():
                 rows.append((path, n, pkg, cols[1]))
         rows.sort(key=lambda r: (-r[1], r[0]))
         with open(args.out, "w", encoding="utf-8", newline="\n") as out:
-            out.write("java_path\tdiff_lines\tpackage" + ("\tstatus\n" if have_rust is not None else "\n"))
+            out.write(
+                "java_path\tdiff_lines\tpackage"
+                + ("\tstatus" if have_rust is not None else "")
+                + ("\tsync" if sync else "")
+                + "\n"
+            )
             for r in rows:
                 extra = f"\t{r[3]}" if have_rust is not None else ""
+                if sync:
+                    extra += "\t" + sync.get(r[0], "unreviewed")
                 out.write(f"{r[0]}\t{r[1]}\t{r[2]}{extra}\n")
         print(f"{done} rows checked, {len(rows)} differ or are missing -> {args.out}", file=sys.stderr)
     finally:

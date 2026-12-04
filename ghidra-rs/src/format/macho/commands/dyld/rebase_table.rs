@@ -150,6 +150,9 @@ impl RebaseTable {
                 Some(RebaseOpcode::REBASE_OPCODE_DO_REBASE_ULEB_TIMES) => {
                     table.data.uleb_offsets.push(reader.get_pointer_index() - orig_index);
                     let count = read_uleb_exact(reader)?;
+                    if count > COUNT_LIMIT {
+                        return Err(count_limit_error(count));
+                    }
                     for _ in 0..count {
                         table.rebases.push(rebase.clone());
                         rebase.segment_offset = rebase.segment_offset.wrapping_add(pointer_size);
@@ -164,6 +167,9 @@ impl RebaseTable {
                 Some(RebaseOpcode::REBASE_OPCODE_DO_REBASE_ULEB_TIMES_SKIPPING_ULEB) => {
                     table.data.uleb_offsets.push(reader.get_pointer_index() - orig_index);
                     let count = read_uleb_exact(reader)?;
+                    if count > COUNT_LIMIT {
+                        return Err(count_limit_error(count));
+                    }
                     table.data.uleb_offsets.push(reader.get_pointer_index() - orig_index);
                     let skip = read_uleb_exact(reader)? as i64;
                     for _ in 0..count {
@@ -188,6 +194,18 @@ impl RebaseTable {
     pub fn get_rebases(&self) -> &[Rebase] {
         &self.rebases
     }
+}
+
+/// Release 12.2 `RebaseTable.COUNT_LIMIT`: a `REBASE_OPCODE_DO_REBASE_ULEB_TIMES*` repeat count above
+/// it makes the table invalid (the snapshot expanded whatever a hostile file asked for).
+const COUNT_LIMIT: u32 = 100_000;
+
+/// The release's `MachException("REBASE_OPCODE count exceeds limit (%d): %d")`.
+fn count_limit_error(count: u32) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!("REBASE_OPCODE count exceeds limit ({}): {}", COUNT_LIMIT, count as i32),
+    )
 }
 
 /// Java `reader.readNextUnsignedVarIntExact(LEB128::unsigned)`.
@@ -218,6 +236,21 @@ mod tests {
         let len = bytes.len() as i64;
         let mut reader = BinaryReader::from_bytes(bytes, true);
         RebaseTable::parse_with_pointer_size(&mut reader, pointer_size, len).unwrap()
+    }
+
+    #[test]
+    fn rebase_uleb_times_count_over_the_release_limit_is_an_error() {
+        // 12.2 added COUNT_LIMIT (100_000) to both ULEB-times opcodes; 100_000 is still accepted.
+        let run = |count: [u8; 3], opcode: u8| {
+            let bytes = vec![0x11, opcode, count[0], count[1], count[2], 0x00, 0x00];
+            let len = bytes.len() as i64;
+            let mut reader = BinaryReader::from_bytes(bytes, true);
+            RebaseTable::parse_with_pointer_size(&mut reader, 8, len)
+        };
+        assert_eq!(run([0xA0, 0x8D, 0x06], 0x60).unwrap().get_rebases().len(), 100_000);
+        assert!(run([0xA1, 0x8D, 0x06], 0x60).is_err());
+        // ULEB_TIMES_SKIPPING_ULEB: count then skip (skip is the next byte; 0x00 here)
+        assert!(run([0xA1, 0x8D, 0x06], 0x80).is_err());
     }
 
     #[test]

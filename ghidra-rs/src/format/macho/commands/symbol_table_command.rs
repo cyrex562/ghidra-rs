@@ -119,7 +119,7 @@ impl SymbolTableCommand {
     }
 
     /// Java: `getSymbolAt(int)`. `None` for indirect local/absolute indexes and for indexes past
-    /// the end (Java returns `null` for `index > size` and throws for `index == size`).
+    /// the end (the 12.2 release returns `null` for `index >= size`; the snapshot threw at `== size`).
     pub fn get_symbol_at(&self, index: i32) -> Option<&NList> {
         let bits = index as u32;
         if (bits & INDIRECT_SYMBOL_LOCAL) != 0 || (bits & INDIRECT_SYMBOL_ABS) != 0 {
