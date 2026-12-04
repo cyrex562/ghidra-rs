@@ -178,3 +178,45 @@ impl ImageRuntimeFunctionEntries for ImageRuntimeFunctionEntriesX86 {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::plugin::core::analysis::test_support::{x86_program, Block};
+    use crate::program::model::lang::language::Language as _;
+    use crate::program::model::symbol::Reference as _;
+
+    /// `CodeManager.addDataReferences` over the components of a structure: the two
+    /// `ImageBaseOffset32` fields of a `.pdata` entry (`BeginAddress`, `UnwindInfoAddressOrData`)
+    /// get a data reference from their own address, the `DWORD` between them none. This is the
+    /// reference the clear-and-repair command finds on a function's entry to analyze it again.
+    #[test]
+    fn the_image_base_offsets_of_a_runtime_function_entry_get_data_references() {
+        let mut entry_bytes = Vec::new();
+        for value in [0x1000u32, 0x1010, 0x1008] {
+            entry_bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        entry_bytes.resize(0x20, 0);
+        let Some(db) = x86_program(
+            "the_image_base_offsets_of_a_runtime_function_entry_get_data_references",
+            &[
+                Block { name: ".text", start: 0x1000, bytes: &[0xc3; 0x20], execute: true },
+                Block { name: ".pdata", start: 0x2000, bytes: &entry_bytes, execute: false },
+            ],
+        ) else {
+            return;
+        };
+        let entry = ImageRuntimeFunctionEntryX86::with_optional_unwind_info(0x1000, 0x1010, 0x1008, None);
+        let data_type: Arc<dyn DataType> = Arc::from(entry.to_data_type().unwrap());
+        let at = |offset: i64| Address::new(db.get_language().get_default_space(), offset);
+        db.create_data(&at(0x2000), data_type).unwrap();
+
+        let refs = |to: i64| -> Vec<i64> {
+            db.references_to(&at(to)).iter().map(|r| r.from_address().offset()).collect()
+        };
+        assert_eq!(refs(0x1000), vec![0x2000]);
+        assert_eq!(refs(0x1008), vec![0x2008]);
+        // the `EndAddress` DWORD is no address
+        assert!(refs(0x1010).is_empty());
+    }
+}

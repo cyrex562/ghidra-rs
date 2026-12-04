@@ -11,6 +11,7 @@ use crate::app::plugin::core::clear::clear_cmd::tests::{
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::pointer_data_type::PointerDataType;
 use crate::program::model::lang::sleigh::SleighLanguage;
+use crate::program::model::listing::Program;
 use crate::util::task::DummyMonitor;
 
 const BAD: &str = "Bad Instruction";
@@ -350,11 +351,13 @@ fn the_fall_through_search_looks_back_over_at_most_12_undefined_bytes() {
 /// ```text
 /// 0x408000: pointer to 0x408020
 /// 0x408020: ret
+/// 0x408030: ret             (not disassembled)
 /// ```
 fn pointer_program(language: Arc<SleighLanguage>) -> ProgramDB {
-    let mut code = vec![0xcc; 0x30];
+    let mut code = vec![0xcc; 0x40];
     code[0..8].copy_from_slice(&0x408020u64.to_le_bytes());
     code[0x20] = 0xc3;
+    code[0x30] = 0xc3;
     let program = program_with(language, 0x408000, &code, &[], false);
     disassemble(&program, 0x408020, false);
     let pointer = PointerDataType::new_with(None::<Arc<dyn DataType>>, 8, None).unwrap();
@@ -371,6 +374,41 @@ fn clearing_a_pointer_clears_the_code_only_it_refers_to() {
     run(&mut cmd, &program);
     assert!(!has_data(&program, 0x408000));
     assert!(!has_instruction(&program, 0x408020));
+}
+
+/// `repairFlowsInto` hands the sources of the data references to the cleared code to the analysis
+/// (`analysisMgr.codeDefined(dataRefSet)`), so the `Reference` analyzer looks at what the pointer
+/// refers to again. A flow reference to the cleared code is disassembled at once instead.
+#[test]
+fn repair_reports_the_sources_of_data_references_to_the_cleared_code() {
+    let Some(language) = x86() else { return };
+    let program = pointer_program(language);
+    // a second start, so that the repair does not skip the data reference to the first one
+    disassemble(&program, 0x408030, false);
+    let _ = Program::take_analysis_changes(&program);
+    let mut starts = one(&program, 0x408020);
+    starts.add_address(&at(&program, 0x408030));
+    let mut cmd = ClearFlowAndRepairCmd::for_set(starts, false, false, true);
+    run(&mut cmd, &program);
+
+    assert!(!has_instruction(&program, 0x408020), "the code the pointer refers to is cleared");
+    let changes = Program::take_analysis_changes(&program);
+    assert!(changes.code_added.contains(&at(&program, 0x408000)), "the pointer's cell is reported as code defined");
+}
+
+#[test]
+fn repair_does_not_report_a_data_reference_to_the_lone_start() {
+    let Some(language) = x86() else { return };
+    let program = pointer_program(language);
+    let _ = Program::take_analysis_changes(&program);
+    let mut cmd = ClearFlowAndRepairCmd::new(at(&program, 0x408020), false, false, true);
+    run(&mut cmd, &program);
+
+    // the start the command was asked to clear is not repaired: a data reference that is neither a read nor a write
+    // to it is not analyzed again
+    assert!(!has_instruction(&program, 0x408020));
+    let changes = Program::take_analysis_changes(&program);
+    assert!(!changes.code_added.contains(&at(&program, 0x408000)));
 }
 
 #[test]
