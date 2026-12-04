@@ -60,3 +60,9 @@ Datatests 575/575. Parameter ID 568/571. Full suite 38,866 passed.
 
 | task | merge | effect |
 |---|---|---|
+| P1 | eb2260e95 | Findings only. All 18 differing Parameter ID rows are stock nondeterminism: `ParamTrial::operator<` compares `ParamEntry` node addresses (fspec.cc), and stock's own two runs disagree on 33 of 2100 functions. A test pins 8 cases where stock's signature and C goldens disagree. |
+| P5 | 1a1576e92 | Created data resolves its named types into the program's type store (`DataUtilities.createData`); the decompiler describes program types by name; the TEB `Self` cell is constant (`markDataAsConstant`). PE funcs 494/495 → 496/497, shapes PE 523/515 → 525/517. |
+| G6 | b2b9420c4 | `classes.cpp`: an original C++ program (inheritance, virtuals, ctors/dtors, a template, exceptions, operators, a lambda), built as ELF and PE at O0/O2, with stock goldens. Triage C1–C7 in `docs/decompiler-shapes.md` "G6". |
+| M1 | 37d6bce90 | `MANIFEST_AUDIT.tsv` + `scripts/manifest_audit.py`: 37 rows TODO → DONE, 22 DONE → TODO (`unimplemented!` paths). `callee_at` reports `apply_facts` errors. `AddressTableAnalyzer` one-time analysis and `codeDefined`. Together with G6 this exposed a `makeTable` bug (fixed by E2). |
+| E2 | 245a078e8 | `R_X86_64_64` component-offset pointers, pointer-typedefs as pointer data, `makeTable` over existing pointers and external entries, FDEs schedule disassembly as in the 12.2 release (no `.cold` functions). Classes PE data (46,0,7)/(50,0,10) → (0,0,2)/(0,0,5). |
+| D1 | 5d564f381 | GNU demangler ported (analyzer, native process running the dist's `demangler_gnu_v2_41`, parser, `Demangled*` `applyTo`, `DemanglerCmd`), `__thiscall`/class namespaces in calling-convention analysis. Classes ELF O0 functions 193 → 0 differing, O2 all exact; C classes-O0 7 → 75 of 183, classes-O2 7 → 16 of 33. Six `Demangled*` rows stay TODO as partial. |
