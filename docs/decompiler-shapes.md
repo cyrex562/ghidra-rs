@@ -5438,9 +5438,12 @@ Nothing else moved: `shapes-O2` 39, PE `shapes` 517 / 505 of 532, `funcs.exe` 48
 `table_lookup` (S3 together with S1, the `strlen` result type) and the other S1/S2/S4 functions are the call-site-prototype task's (W1), not this one's.
 
 ### Left, with what is known
-* ELF `-O2` `004040af`: stock's string (`?washer`: the last byte of the previous `double`, `0x3f`, then `washer\0`) is **9 bytes**, ours 8. Stock has no reference to `004040af`, only a
-  data reference to `004040b0` (`ADD RAX,0x18`), so the string is presumably the `ASCII Strings` analyzer's, whose end alignment of 4 would pad it to `004040b8`; ours stops at the terminator (the cause was not traced).
-  It is the same string as S5's (`s__washer_...`); the string-label task (N2) may meet it.
+* ELF `-O2` `004040af`: stock's string (`?washer`: the last byte of the previous `double`, `0x3f`, then `washer `) is **9 bytes** (one zero of padding to the end alignment of 4),
+  ours 8. Traced in ours: the `ASCII Strings` analyzer finds it, computes one pad byte, and `getValidPadLength` rejects it because the pad byte `004040b7` lies inside the
+  `undefined1[72]` the ELF loader lays on the `catalog` symbol (72 bytes at `00404080`), which is defined data (`Data.isDefined()` is `!(dataType instanceof DefaultDataType)`, so an
+  array of `undefined1` is defined) and is only cleared by the string itself, after the check. Java's check is the same, so stock's array must be gone (or never made)
+  by the time `ASCII Strings` runs; what removes it was not found. Stock has no reference to `004040af`, only the `DATA` reference from `ADD RAX,0x18` to `004040b0`, which we lack.
+  The same string is S5's (`s__washer_...`); the string-label task (N2) may meet it.
 * PE `-O2` `140033600` (golden one `undefined8`, ours `undefined4` + `undefined4` at `140033604`, and `140033608`/`140033610`): stock's `ConstantPropagation` makes
   `undefined8` of `MOV RAX,qword ptr [RDI]` at `1400021d9`, with three references from that one instruction (to `140033600`, `140033608`, `140033610`: the loop body is followed with `RDI`
   stepping by 8) and the `MOV ECX,dword ptr [RBX]`/`[RBX+4]` at `1400027ea`/`1400027ad` make nothing because the 8-byte cell is already there. We do not follow the loop, so the 4-byte
