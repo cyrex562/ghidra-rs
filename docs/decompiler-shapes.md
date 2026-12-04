@@ -5227,3 +5227,34 @@ The ELF and Thumb goldens are unchanged (their floors held, 9 of 9 tests of `dec
 * `140028b80`: `char *param_1` for a parameter that ours leaves `longlong` (parameter type propagation from the call to `strncmp`, with `_Str1->Name`).
 * `140028cd0`: stock's `/* WARNING: Enum "SectionFlags": Some values do not have unique names */` header comment.
 * RCX against `XMM0` (P4) and the Windows API types need the data-type archive.
+
+## A1: named types of the data type archives (slice 8) -- partly landed, not wired into the analysis
+
+Shape decisions: `NamedTypeDefinition` (the body of a named type that a `SignatureDataType::Named` only names) grows to the closed set of what an
+archive signature can reach: `Typedef`, `FunctionDefinition`, **`Structure(CompositeValue)`, `Union(CompositeValue)` and `Enum { length, signed, values }`**.
+A `CompositeValue` is the size, the alignment and the defined components (`ComponentValue`: ordinal, offset, field name, type, length), which is what
+`PcodeDataTypeManager.encodeStructure` / `encodeUnion` send. They stay plain values (no arena): a signature only reads them.
+
+### What was ported
+* `program/database/data/data_type_archive_reader.rs`: `DataTypeArchiveReader::named_types_of(&definitions)` walks the types the definitions mention
+  (through pointers, arrays, typedef targets and component types) and reads each typedef (`Typedefs`), structure and union (`Composite Data Types`
+  with `Component Data Types`: columns `Parent`, `Offset`, `Data Type ID`, `Field Name`, `Component Size`, `Ordinal`; a bit-field component, kind 9,
+  and a zero-length one are left out, the latter as `encodeStructure` does) and enum (`Enumeration Data Types` with `Enumeration Values`).
+  `Alignment` is absent before composite schema version 5 (the decompiler then takes the largest field alignment).
+* `app/cmd/function/apply_function_data_types_cmd.rs`: `with_named_types` gives the command the archive's types; a signature that is applied takes the named types
+  it mentions into the program's store (`ProgramDB::set_named_type_definition`), as `DataTypeManager.resolve` copies them. Test:
+  `an_applied_signature_takes_the_named_types_it_mentions_into_the_program`.
+* `app/decompiler/decomp_interface.rs`: `describe_composite` / `complete_composite` give the decompiler a structure, union or enum of the store the way
+  `encodeStructure`, `encodeUnion` and `encodeEnum` do (out-of-order and overlapping fields dropped as `TypeStruct::decodeFields` does; a structure reached
+  again through a pointer in one of its own fields is left incomplete); `TypeFactory::get_type_enum_with` builds the enum.
+
+### Not wired: `ApplyDataArchiveAnalyzer` does not call `with_named_types`
+Wiring it (the analyzer reads `named_types_of` of each archive and hands it to the command) moved the PE fixtures from 486 / 487 to **485 / 486** of 503, so it is
+left out and the analysis is as it was. With it:
+* `1400287f0` (`calloc`'s `void *` return, through the `size_t` typedef) gained its stock prototype (`calloc(1,0x18)` without the `(undefined4 *)`).
+* `140001620` (`fflush((FILE *)0x0)`) **regressed** to `fflush(0)`: with `FILE` a typedef of the complete structure `_iobuf` the constant is no longer typed as a
+  pointer. With `FILE` the incomplete structure that the old pointee fallback makes, it printed as stock's.
+* `EnterCriticalSection`, `LeaveCriticalSection`, `Sleep`, `GetLastError`, `TlsGetValue` (`LPCRITICAL_SECTION`, `DWORD`, `LPVOID`) still call through `*_exref`: the
+  prototype of those external functions is still not built. The cause was not found (`GHIDRA_RS_C_ONLY=1400287f0` reproduces it; look at `resolve_type` for
+  `LPCRITICAL_SECTION` and `DWORD`).
+Floors are unchanged (486 / 487).

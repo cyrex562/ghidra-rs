@@ -20,14 +20,15 @@
 //! older than the adapters' current version is read through the column *names* it stores, and one
 //! that lacks the table a column belongs to reports [`ArchiveError::MissingTable`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use thiserror::Error;
 
 use crate::framework::db::read_only_database::{ReadOnlyDatabase, ReadOnlyDatabaseError, Record, TableSchema};
 use crate::program::model::data::function_definition_value::{
-    FunctionDefinitionValue, NamedTypeKind, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    ComponentValue, CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue,
+    SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
 
 /// `DataTypeManagerDB.DATA_TYPE_KIND_SHIFT`.
@@ -39,6 +40,8 @@ const POINTER: i64 = 4;
 const TYPEDEF: i64 = 5;
 const FUNCTION_DEF: i64 = 6;
 const ENUM: i64 = 8;
+/// `DataTypeManagerDB.BITFIELD`: a bit-field's ID encodes its base type and has no table.
+const BITFIELD: i64 = 9;
 
 /// `DataTypeManager.NULL_DATATYPE_ID`.
 const NULL_DATATYPE_ID: i64 = -1;
@@ -121,6 +124,8 @@ pub struct DataTypeArchiveReader {
     enums: Option<TableData>,
     pointers: Option<TableData>,
     arrays: Option<TableData>,
+    components: Option<TableData>,
+    enum_values: Option<TableData>,
     function_defs: Option<TableData>,
     parameters: Option<TableData>,
     calling_conventions: HashMap<i8, String>,
@@ -152,6 +157,8 @@ impl DataTypeArchiveReader {
             enums: TableData::load(&db, "Enumeration Data Types")?,
             pointers: TableData::load(&db, "Pointers")?,
             arrays: TableData::load(&db, "Arrays")?,
+            components: TableData::load(&db, "Component Data Types")?,
+            enum_values: TableData::load(&db, "Enumeration Values")?,
             function_defs: TableData::load(&db, "Function Definitions")?,
             parameters: TableData::load(&db, "Function Parameters")?,
             calling_conventions,
@@ -265,6 +272,189 @@ impl DataTypeArchiveReader {
             other => return Self::unreadable(id, format!("data type table {other} is not read")),
         };
         Ok(Some(resolved))
+    }
+
+    /// The ID of each typedef, composite and enum of the archive, by kind, category and name.
+    fn named_type_index(&self) -> Result<HashMap<(NamedTypeKind, String, String), i64>, ArchiveError> {
+        let mut index = HashMap::new();
+        let mut add = |table: &Option<TableData>,
+                       kind_of: &dyn Fn(&TableData, &Record) -> Result<NamedTypeKind, ArchiveError>|
+         -> Result<(), ArchiveError> {
+            let Some(table) = table else { return Ok(()) };
+            let name_col = table.column("Name")?;
+            let category_col = table.column("Category ID")?;
+            for key in &table.keys {
+                let record = &table.records[key];
+                let kind = kind_of(table, record)?;
+                let category = self.category_path(record.long(category_col))?;
+                index.insert((kind, category, record.string(name_col).unwrap_or("").to_string()), *key);
+            }
+            Ok(())
+        };
+        add(&self.typedefs, &|_, _| Ok(NamedTypeKind::Typedef))?;
+        add(&self.enums, &|_, _| Ok(NamedTypeKind::Enum))?;
+        add(&self.composites, &|table, record| {
+            Ok(if record.boolean(table.column("Is Union")?) { NamedTypeKind::Union } else { NamedTypeKind::Structure })
+        })?;
+        Ok(index)
+    }
+
+    /// The defined components of composite `parent`, by ordinal
+    /// (`ComponentDBAdapter.getComponentIdsInComposite`, `CompositeDB.initialize`). A bit-field
+    /// component is left out: its ID encodes a base type and bit position, which this
+    /// description does not carry.
+    fn components_of(&self, parent: i64, by_parent: &HashMap<i64, Vec<i64>>) -> Result<Vec<ComponentValue>, ArchiveError> {
+        let Some(table) = &self.components else { return Ok(Vec::new()) };
+        let (offset_col, type_col, name_col, size_col, ordinal_col) = (
+            table.column("Offset")?,
+            table.column("Data Type ID")?,
+            table.column("Field Name")?,
+            table.column("Component Size")?,
+            table.column("Ordinal")?,
+        );
+        let mut components = Vec::new();
+        for key in by_parent.get(&parent).map(Vec::as_slice).unwrap_or(&[]) {
+            let record = &table.records[key];
+            let type_id = record.long(type_col);
+            if type_id >> DATA_TYPE_KIND_SHIFT == BITFIELD {
+                continue;
+            }
+            let length = record.integer(size_col) as i32;
+            // `encodeStructure`: a component of length 0 is not sent
+            if length == 0 {
+                continue;
+            }
+            let Some(data_type) = self.resolve(type_id, 0)? else { continue };
+            components.push(ComponentValue {
+                ordinal: record.integer(ordinal_col) as i32,
+                offset: record.integer(offset_col) as i32,
+                field_name: record.string(name_col).filter(|n| !n.is_empty()).map(str::to_string),
+                data_type,
+                length,
+            });
+        }
+        components.sort_by_key(|c| c.ordinal);
+        Ok(components)
+    }
+
+    /// The body of the named type of kind `kind` the archive holds under `id`.
+    fn named_type_body(
+        &self,
+        kind: NamedTypeKind,
+        id: i64,
+        components_by_parent: &HashMap<i64, Vec<i64>>,
+    ) -> Result<Option<NamedTypeDefinition>, ArchiveError> {
+        Ok(match kind {
+            NamedTypeKind::Typedef => {
+                let (table, record) = Self::record(&self.typedefs, id, "typedef")?;
+                let target = self.resolve(record.long(table.column("Data Type ID")?), 0)?.unwrap_or(SignatureDataType::Default);
+                let length = Self::own_length(&target);
+                Some(NamedTypeDefinition::Typedef { target, length })
+            }
+            NamedTypeKind::Structure | NamedTypeKind::Union => {
+                let (table, record) = Self::record(&self.composites, id, "composite data type")?;
+                let value = CompositeValue {
+                    length: record.integer(table.column("Length")?) as i32,
+                    // the tables before version 5 hold no alignment: the decompiler computes it from the fields
+                    alignment: table.schema.column_index("Alignment").map_or(1, |col| record.integer(col).max(1)) as i32,
+                    components: self.components_of(id, components_by_parent)?,
+                };
+                Some(if kind == NamedTypeKind::Union {
+                    NamedTypeDefinition::Union(value)
+                } else {
+                    NamedTypeDefinition::Structure(value)
+                })
+            }
+            NamedTypeKind::Enum => {
+                let (table, record) = Self::record(&self.enums, id, "enum")?;
+                let length = record.integer(table.column("Size")?) as i32;
+                let mut values = Vec::new();
+                if let Some(value_table) = &self.enum_values {
+                    let (name_col, value_col, enum_col) =
+                        (value_table.column("Name")?, value_table.column("Value")?, value_table.column("Enum ID")?);
+                    for key in &value_table.keys {
+                        let record = &value_table.records[key];
+                        if record.long(enum_col) == id {
+                            values.push((record.string(name_col).unwrap_or("").to_string(), record.long(value_col)));
+                        }
+                    }
+                }
+                values.sort();
+                let signed = values.iter().any(|(_, v)| *v < 0);
+                Some(NamedTypeDefinition::Enum { length, signed, values })
+            }
+            NamedTypeKind::FunctionDefinition => None,
+        })
+    }
+
+    /// The length a signature type has of itself: a pointer's, an array's, and `0` for a
+    /// built-in or named type, whose size is the program data organization's or its own
+    /// definition's.
+    fn own_length(sig: &SignatureDataType) -> i32 {
+        match sig {
+            SignatureDataType::Pointer { length, .. } => *length,
+            SignatureDataType::Array { element, count } => Self::own_length(element) * *count,
+            _ => 0,
+        }
+    }
+
+    /// The named types of the archive that `definitions` mention, directly or through the
+    /// bodies of other named types: what `DataTypeManager.resolve` copies into the program's
+    /// manager together with a function signature. Keyed by type name; where a typedef and a
+    /// structure share a name the structure is kept (the typedef then adds nothing).
+    ///
+    /// Function definitions mentioned as pointees are not described (the decompiler is given a
+    /// plain `code` type for them).
+    ///
+    /// # Errors
+    /// [`ArchiveError`] if a type or one of its components cannot be read.
+    pub fn named_types_of(
+        &self,
+        definitions: &[FunctionDefinitionValue],
+    ) -> Result<HashMap<String, NamedTypeDefinition>, ArchiveError> {
+        let index = self.named_type_index()?;
+        let mut components_by_parent: HashMap<i64, Vec<i64>> = HashMap::new();
+        if let Some(table) = &self.components {
+            let parent_col = table.column("Parent")?;
+            for key in &table.keys {
+                components_by_parent.entry(table.records[key].long(parent_col)).or_default().push(*key);
+            }
+        }
+        let mut out: HashMap<String, NamedTypeDefinition> = HashMap::new();
+        let mut seen: HashSet<(NamedTypeKind, String, String)> = HashSet::new();
+        let mut work: Vec<SignatureDataType> = Vec::new();
+        for definition in definitions {
+            work.push(definition.return_type.clone());
+            work.extend(definition.parameters.iter().map(|p| p.data_type.clone()));
+        }
+        while let Some(sig) = work.pop() {
+            match sig {
+                SignatureDataType::Pointer { target: Some(target), .. } => work.push(*target),
+                SignatureDataType::Array { element, .. } => work.push(*element),
+                SignatureDataType::Named { kind, category, name } => {
+                    let key = (kind, category, name.clone());
+                    if !seen.insert(key.clone()) {
+                        continue;
+                    }
+                    let Some(&id) = index.get(&key) else { continue };
+                    let Some(body) = self.named_type_body(kind, id, &components_by_parent)? else { continue };
+                    match &body {
+                        NamedTypeDefinition::Typedef { target, .. } => work.push(target.clone()),
+                        NamedTypeDefinition::Structure(c) | NamedTypeDefinition::Union(c) => {
+                            work.extend(c.components.iter().map(|c| c.data_type.clone()))
+                        }
+                        _ => {}
+                    }
+                    // a structure outranks a typedef of the same name
+                    let is_composite = matches!(body, NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_));
+                    if is_composite || !out.contains_key(&name) {
+                        out.insert(name, body);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
     }
 
     /// Every function definition in the archive, in data type ID order
@@ -397,6 +587,47 @@ mod tests {
         let wcsupr = find(&defs, "_wcsupr");
         assert_eq!(wcsupr[0].prototype_string(true), "wchar_t * __cdecl _wcsupr(wchar_t * _String)");
         assert!(defs.iter().any(|d| d.calling_convention == "__stdcall"));
+    }
+
+    /// The named types the Windows archive's `fflush`, `EnterCriticalSection` and `GetLastError`
+    /// mention: `FILE` is a typedef of a structure with fields, `LPCRITICAL_SECTION` of a pointer to
+    /// one, `DWORD` of `unsigned long`.
+    #[test]
+    fn windows_archive_named_types_of_signatures() {
+        let Some(dist) = require_ghidra_distribution("windows_archive_named_types_of_signatures") else { return };
+        let path = dist.join("Ghidra/Features/Base/data/typeinfo/win32/windows_vs12_64.gdt");
+        let reader = DataTypeArchiveReader::open(&path).unwrap();
+        let defs: Vec<_> = reader
+            .function_definitions()
+            .unwrap()
+            .into_iter()
+            .filter(|d| ["fflush", "EnterCriticalSection", "GetLastError"].contains(&d.name.as_str()))
+            .collect();
+        assert!(defs.len() >= 3);
+        let types = reader.named_types_of(&defs).unwrap();
+
+        let Some(NamedTypeDefinition::Typedef { target, .. }) = types.get("FILE") else { panic!("{:?}", types.get("FILE")) };
+        assert!(matches!(target, SignatureDataType::Named { kind: NamedTypeKind::Structure, name, .. } if name == "_iobuf"));
+        let Some(NamedTypeDefinition::Structure(iobuf)) = types.get("_iobuf") else { panic!() };
+        assert!(iobuf.length > 0 && !iobuf.components.is_empty());
+
+        // a typedef of a pointer, possibly through another typedef (`PRTL_CRITICAL_SECTION`)
+        let mut target = match types.get("LPCRITICAL_SECTION") {
+            Some(NamedTypeDefinition::Typedef { target, .. }) => target.clone(),
+            other => panic!("{other:?}"),
+        };
+        while let SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } = &target {
+            target = match types.get(name) {
+                Some(NamedTypeDefinition::Typedef { target, .. }) => target.clone(),
+                other => panic!("{name}: {other:?}"),
+            };
+        }
+        assert!(matches!(target, SignatureDataType::Pointer { target: Some(_), .. }), "{target:?}");
+        let Some(NamedTypeDefinition::Structure(section)) = types.get("_RTL_CRITICAL_SECTION") else { panic!() };
+        assert_eq!(section.length, 40);
+
+        let Some(NamedTypeDefinition::Typedef { target, .. }) = types.get("DWORD") else { panic!() };
+        assert!(matches!(target, SignatureDataType::BuiltIn(name) if name == "ulong"), "{target:?}");
     }
 
     /// Every archive of the distribution opens and yields its function definitions.

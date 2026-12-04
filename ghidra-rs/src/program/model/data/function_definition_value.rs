@@ -43,6 +43,47 @@ pub enum NamedTypeDefinition {
     },
     /// A function definition, the pointee of a function pointer.
     FunctionDefinition(FunctionDefinitionValue),
+    /// A structure of a data type archive (`Structure`): its size, alignment and defined
+    /// components.
+    Structure(CompositeValue),
+    /// A union of a data type archive (`Union`).
+    Union(CompositeValue),
+    /// An enum of a data type archive (`Enum`): its size and named values.
+    Enum {
+        /// The enum's size in bytes.
+        length: i32,
+        /// Whether a value is negative (`Enum.isSigned`).
+        signed: bool,
+        /// The named values in name order (`Enum.getNames`).
+        values: Vec<(String, i64)>,
+    },
+}
+
+/// A defined component of a structure or union (`DataTypeComponent`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComponentValue {
+    /// The component's position in its parent (`getOrdinal`).
+    pub ordinal: i32,
+    /// The component's offset (`getOffset`).
+    pub offset: i32,
+    /// The component's field name; `None` is the default name (`getDefaultFieldName`).
+    pub field_name: Option<String>,
+    /// The component's data type.
+    pub data_type: SignatureDataType,
+    /// The component's length in bytes (`getLength`).
+    pub length: i32,
+}
+
+/// What a structure or union of a data type archive holds that the decompiler is given
+/// (`PcodeDataTypeManager.encodeStructure`, `encodeUnion`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompositeValue {
+    /// The size in bytes (`getLength`).
+    pub length: i32,
+    /// The alignment in bytes (`getAlignment`).
+    pub alignment: i32,
+    /// The defined components in ordinal order.
+    pub components: Vec<ComponentValue>,
 }
 
 /// A data type as it appears in a function signature.

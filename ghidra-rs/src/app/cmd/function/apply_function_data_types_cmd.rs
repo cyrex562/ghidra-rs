@@ -24,7 +24,8 @@
 //! * An external symbol that is not a function is not turned into one (the external store
 //!   creates external functions with their locations).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use crate::app::cmd::disassemble::DisassembleCommand;
 use crate::app::cmd::function::apply_function_signature_cmd::ApplyFunctionSignatureCmd;
@@ -34,7 +35,9 @@ use crate::program::database::function::FunctionId;
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
 use crate::program::model::block::flow_view::ProgramHandles;
-use crate::program::model::data::function_definition_value::FunctionDefinitionValue;
+use crate::program::model::data::function_definition_value::{
+    FunctionDefinitionValue, NamedTypeDefinition, SignatureDataType,
+};
 use crate::program::model::listing::bookmark_type;
 use crate::program::model::mem::Memory;
 use crate::program::model::symbol::{Reference, SourceType, Symbol, SymbolIterator, SymbolTable, SymbolType};
@@ -68,6 +71,9 @@ pub struct ApplyFunctionDataTypesCmd {
     source: SourceType,
     always_replace: bool,
     create_bookmarks_enabled: bool,
+    /// The named types of the source archives, by name: a signature that is applied takes the
+    /// ones it mentions into the program's data type store (`DataTypeManager.resolve`).
+    named_types: Arc<HashMap<String, NamedTypeDefinition>>,
 }
 
 impl ApplyFunctionDataTypesCmd {
@@ -81,7 +87,49 @@ impl ApplyFunctionDataTypesCmd {
         always_replace: bool,
         create_bookmarks_enabled: bool,
     ) -> Self {
-        ApplyFunctionDataTypesCmd { definitions, addresses, source, always_replace, create_bookmarks_enabled }
+        ApplyFunctionDataTypesCmd {
+            definitions,
+            addresses,
+            source,
+            always_replace,
+            create_bookmarks_enabled,
+            named_types: Arc::default(),
+        }
+    }
+
+    /// The named types (typedefs, structures, unions, enums) of the archives `definitions` come
+    /// from, by name. A signature that is applied to a function takes the named types it
+    /// mentions, and those they mention, into the program's data type store, as resolving the
+    /// signature's data types into the program's `DataTypeManager` does.
+    pub fn with_named_types(mut self, named_types: HashMap<String, NamedTypeDefinition>) -> Self {
+        self.named_types = Arc::new(named_types);
+        self
+    }
+
+    /// `DataTypeManager.resolve` of `sig` into the program: every named type it reaches that the
+    /// store does not already define.
+    fn resolve_into_program(&self, program: &ProgramDB, sig: &SignatureDataType) {
+        match sig {
+            SignatureDataType::Pointer { target: Some(target), .. } => self.resolve_into_program(program, target),
+            SignatureDataType::Array { element, .. } => self.resolve_into_program(program, element),
+            SignatureDataType::Named { name, .. } => {
+                if program.named_type_definitions().contains_key(name) {
+                    return;
+                }
+                let Some(body) = self.named_types.get(name) else { return };
+                program.set_named_type_definition(name, body.clone());
+                match body {
+                    NamedTypeDefinition::Typedef { target, .. } => self.resolve_into_program(program, target),
+                    NamedTypeDefinition::Structure(c) | NamedTypeDefinition::Union(c) => {
+                        for component in &c.components {
+                            self.resolve_into_program(program, &component.data_type);
+                        }
+                    }
+                    NamedTypeDefinition::FunctionDefinition(_) | NamedTypeDefinition::Enum { .. } => {}
+                }
+            }
+            _ => {}
+        }
     }
 
     /// `applyTo`: always true; a cancelled monitor just stops the application.
@@ -349,6 +397,10 @@ impl ApplyFunctionDataTypesCmd {
             }
             Some(definition) => {
                 ApplyFunctionSignatureCmd::new(symbol.address.clone(), definition.clone(), self.source).apply(program);
+                self.resolve_into_program(program, &definition.return_type);
+                for parameter in &definition.parameters {
+                    self.resolve_into_program(program, &parameter.data_type);
+                }
             }
         }
     }
