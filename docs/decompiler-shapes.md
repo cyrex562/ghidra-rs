@@ -5598,3 +5598,66 @@ Nothing else moved: `shapes-O2` 39, PE `shapes` 517 / 505 of 532, `funcs.exe` 48
   which of the two undefined cells survives. `ConstantPropagationContextEvaluator.createData` replaces an undefined cell of any length (it does not compare lengths), so the last
   creator wins, and stock's last is the 8-byte read while ours is the 4-byte one: the order in which the functions are propagated (stock runs `Max Threads = 2`, so its order
   is not even fixed). Left.
+
+## P1: Parameter ID's parameter types (slice 10)
+
+Shape decisions: none. **No decompiler or analysis code changed, no floor moved**: every one of the 18 differing signature rows is the same
+`RCX`-against-`XMM0` choice that P4 left (slice 7), and the evidence below is that the golden is not reproducible *by stock itself*, so
+there is no behaviour to port. What P1 adds is the evidence (a test, a table) so that the bucket is closed rather than re-opened by the next slice.
+
+### The rows
+`decompiler_param_id` (PE `funcs-O0.exe`, 568 of 571 identical) and `shapes_fixture` PE `signature_diff` (O0 (0,0,10), O2 (0,0,5)), listed with
+`--nocapture`. Grouped by what differs:
+
+| cause | rows | example (golden / ours) |
+|---|---|---|
+| parameter type: the first parameter is in `RCX` in the golden, in `XMM0` here (`double`, `float`, `ulonglong`, `uint`-sized `XMM0_Da`/`Qa` become the 8- or 4-byte integer or the pointer of `RCX`) | **all 18** | `funcs.exe` `140020eb0` `ulonglong * param_1` / `ulonglong param_1`; `shapes-O0.exe` `14000e7b0` `undefined8 param_1` / `double param_1`; `140020900` `uint param_1` / `ulonglong param_1`; `shapes-O2.exe` `140021980` `ulonglong * param_1` / `ulonglong param_1` |
+| return type | 0 | |
+| parameter count | 0 | |
+| storage other than the `RCX`/`XMM0` pair | 0 | |
+
+Per build: `funcs-O0.exe` 3 (`1400152e0`, `140017a20`, `140020eb0`), `shapes-O0.exe` 10 (`14000e7b0`, `14001ad50`, `1400206b0`, `140020900`, `140021a20`,
+`140021da0`, `1400230b0`, `140026260`, `140026f20`, `1400270c0`), `shapes-O2.exe` 5 (`14000f9f0`, `1400184f0`, `140021980`, `140021ae0`, `140025fa0`). The `in_XMM0_Qa` /
+`in_RCX` locals of the callers in the C goldens are the same choice seen from the decompile (G5's P1 bucket).
+
+### What the release does (and where it stops being portable)
+* `DecompilerParameterIdCmd.analyzeFunction` (release `Decompiler-src.zip`, `ghidra/app/cmd/function/DecompilerParameterIdCmd.java`) decompiles with the
+  `decompile` simplification style and calls `HighFunctionDBUtil.commitParamsToDatabase(hfunc, true, returnCommit, SourceType.ANALYSIS)`
+  (`SoftwareModeling-src.zip`, `ghidra/program/model/pcode/HighFunctionDBUtil.java`): the committed types are `HighSymbol.getDataType()` and the storage
+  `HighSymbol.getStorage()` of the decompiler's own recovered prototype, then `CUSTOM_STORAGE` when the dynamic assignment differs. The Rust port
+  already does exactly this (R2); a committed parameter is whatever `ActionInputPrototype` leaves.
+* The x64 `__fastcall` has `XMM0_Qa` and `RCX` in one `<group>`. `ParamListStandard::fillinMap` sorts the trials with `ParamTrial::operator<`
+  (`fspec.cc` 1894), whose last discriminator for two trials of one group is `entry < b.entry`, a comparison of the **addresses of the `ParamEntry`
+  nodes** of the model's `std::list`. `forceExclusionGroup` keeps the first active trial of the group, so the register of a lone parameter is decided by
+  where the allocator put two list nodes.
+
+### Evidence that stock does not decide it from the code
+1. **Two runs of stock's own analysis disagree on the same binary, in both directions.** The signatures golden (`gen_golden.sh`) and the C golden
+   (`gen_decompiler_golden.sh`, whose decompile starts from what that run's own Parameter ID committed) are two Parameter ID runs. Comparing the
+   parameter list of the signatures row with the header of the C file for every ANALYSIS function, 33 of the 2,100 functions of the four PE builds
+   disagree in the register of the first parameter (7 `funcs-O0.exe`, 8 `funcs-O2.exe`, 8 `shapes-O0.exe`, 10 `shapes-O2.exe`), and the direction is not
+   constant: `funcs-O0.exe` `140020eb0` is `ulonglong *param_1` in the signatures and `ulonglong param_1` in the C, `140022510` is the reverse.
+   `stock_commits_rcx_or_xmm0_for_a_lone_parameter_differently_from_run_to_run` (`decompiler_param_id.rs`) pins eight of them, reading only the goldens.
+2. **Byte-identical functions get different prototypes in different goldens.** Matching functions of equal bytes between builds
+   (`funcs-O0` / `shapes-O0` 268 matches, `funcs-O2` / `shapes-O2` 267, `funcs-O0` / `funcs-O2` 279; position-independent, so the callees are the same code too):
+   `1400152e0` (`funcs-O0`) / `140016070` (`shapes-O0`) / `1400152a0` (`funcs-O2`) are `ulonglong param_1, double param_2, uint param_3`, then `double param_1, ...`,
+   then `double param_1, ...`; `140021010` / `140021da0` (and `140020fd0` / `140021ae0` at O2) are `ulonglong param_1` against `uint param_1`;
+   `140026190` / `140026f20` and `140026330` / `1400270c0` are `ulonglong param_1` against `ulonglong * param_1`.
+3. **The port's rule gives the same answer for all of them**, so it cannot match a golden that varies: it keeps the cspec order (`XMM0_Qa` first,
+   what `std::list` gives when nodes are allocated in increasing address order), and P4 measured that the opposite order fixes 7 functions and breaks
+   11 (482 -> 478 of 503 in the C goldens). Whether stock's variation is the allocator (nodes of the same size from a randomized low-fragmentation
+   heap, one native process per decompiler thread; Parameter ID runs with `Max Threads` 2) or the order in which committed callee signatures become
+   visible to a caller on two threads, it is not a function of the program, and neither can be ported.
+
+### Before / after
+| test | before | after |
+|---|---|---|
+| `decompiler_param_id` PE `funcs-O0.exe` signatures identical | 568 of 571 | 568 of 571 |
+| `shapes_fixture` `signature_diff` PE `-O0` / `-O2` (missing, extra, differ) | (0,0,10) / (0,0,5) | (0,0,10) / (0,0,5) |
+| `decompiler_c_output` floors | unchanged | unchanged |
+| new: `stock_commits_rcx_or_xmm0_for_a_lone_parameter_differently_from_run_to_run` | | 1 test, golden-only |
+
+### Left, and why
+All 18 rows and the `in_XMM0_Qa` / `in_RCX` locals that follow from them. They stay because the target is not a deterministic function of the code (above);
+making any of them match would mean choosing a registration order by what the golden happens to say, which P4's experiment shows is a net loss. If the
+goldens are ever regenerated, expect this bucket to move by tens of rows in either direction without any code change.
