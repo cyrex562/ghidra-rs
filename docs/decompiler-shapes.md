@@ -5902,3 +5902,16 @@ one reused process per name and arguments, timeout by reader thread; a missing e
 Types are `SignatureDataType` names (placeholder structures are names in `/Demangler/<ns>`, no data type objects); a typed `DemangledVariable` applies name only; thunk pre-function uses `CreateFunctionCmd`;
 externals are demangled by the analyzer's first run (the manager never adds the EXTERNAL space to a set); `GnuDemanglerOptions` reach `GnuDemangler` through `demangle_with_options`;
 a function-pointer type becomes a plain pointer; the replacement files and executable are found through `ghidra_distribution()` (`GHIDRA_RS_GHIDRA_DIST`).
+
+### D1 after rebase onto E2 (245a078e8)
+Combined pins (E2's pins -> D1 on top): ELF O0 data (10,1,27) -> (4,1,18), functions (0,0,193) -> (0,0,0), frames (0,0,174) -> (0,0,5), signatures (0,0,202) -> (0,0,5);
+ELF O2 data (4,0,17) -> (1,0,17), functions (0,0,41) -> (0,0,0), frames (0,0,25) -> (0,0,0), signatures (0,0,49) -> (0,0,0); PE pins are E2's, unchanged. C exact 7 -> 75 of 183 (O0), 7 -> 16 of 33 (O2).
+No component rose.
+
+### Manifest: classes known partial (TODO again)
+* `DemangledFunction`: no `ProgramBasedDataTypeManagerDB.getCallingConventionID`; signature uses `SignatureDataType` names; class structure is a class symbol plus a derived `this`, not a DB structure; `isThisCall` reads the stored signature's parameter count (no auto-parameters).
+* `DemangledDataType`: `getDataType` answers names, not `DataType` objects; function pointers become plain pointers; enum sizes are not applied.
+* `DemangledVariable`: a typed variable gets name and comment only (no `CreateDataCmd` with its type); external data type not set.
+* `DemangledString`: string created with the default `string` type via `create_data_clearing_undefined`, not `CreateStringCmd` (no unicode type).
+* `DemangledAddressTable`: guesses table length from the next IMPORTED symbol as Java, but pointer cells are default `pointer`; no external-block comment test.
+* `DemangledThunk`: pre-thunk function by `CreateFunctionCmd` (body by flow, not fall-through walk). Its `applyTo` is tested (`a_non_virtual_thunk_is_demangled_into_the_class_of_the_function_it_thunks`).

@@ -469,4 +469,39 @@ mod tests {
         run_added(&mut analyzer, &mut db, None);
         assert_eq!((symbol_names_at(&db, 0x1000), prototype(&db, 0x1000)), before);
     }
+
+    #[test]
+    fn a_non_virtual_thunk_is_demangled_into_the_class_of_the_function_it_thunks() {
+        let Some(mut db) = x86_program(
+            "a_non_virtual_thunk_is_demangled_into_the_class_of_the_function_it_thunks",
+            &[Block {
+                name: ".text",
+                start: 0x1000,
+                // 0x1000: ret; 0x1010: ret; 0x1020: jmp 0x1010
+                bytes: &{
+                    let mut code = vec![0xccu8; 0x40];
+                    code[0x00] = 0xc3;
+                    code[0x10] = 0xc3;
+                    code[0x20..0x25].copy_from_slice(&[0xe9, 0xeb, 0xff, 0xff, 0xff]);
+                    code
+                },
+                execute: true,
+            }],
+        ) else {
+            return;
+        };
+        label(&db, 0x1010, "_ZN6Widget4nameEv");
+        create_function(&db, 0x1010);
+        label(&db, 0x1020, "_ZThn16_N6Widget4nameEv");
+        crate::app::plugin::core::analysis::test_support::disassemble(&db, 0x1020);
+        create_function(&db, 0x1020);
+        let log = analyze(&mut db);
+        assert_eq!(log.to_string(), "");
+        let names = symbol_names_at(&db, 0x1020);
+        let (name, _, parent) = names.iter().find(|(_, primary, _)| *primary).cloned().unwrap();
+        assert_eq!(name, "name");
+        let symbols = db.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        assert_eq!(symbols.get_symbol(parent).unwrap().unwrap().get_name(), "Widget");
+    }
 }

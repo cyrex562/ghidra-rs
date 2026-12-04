@@ -150,35 +150,33 @@ fn classes_o2_exe_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_PE_O2);
 }
 
-/// `classes-O0`: the names, frames and signatures of the demangled functions are exact (the GNU demangler of slice 10, D1); five
-/// functions (`min<unsigned_long>`, `max<unsigned_long>`, `_Destroy<int*>`, `__relocate_a`, `__relocate_a_1`) get `__stdcall` from the
-/// calling-convention analysis where stock leaves `unknown`. 14 data rows are missing and 18 differ (vtable cells, typeinfo and string
-/// tables of a C++ program), one is extra. Calls are exact.
+/// `classes-O0` (with the GNU demangler of task D1): functions, calls exact; five functions (`min<unsigned_long>`, `max<unsigned_long>`,
+/// `_Destroy<int*>`, `__relocate_a`, `__relocate_a_1`) get `__stdcall` from the calling-convention analysis where stock leaves `unknown`
+/// (5 frames, 5 signatures). Data: 4 rows missing, 18 differ, one extra (vtable cells and typeinfo names).
 const PIN_ELF_O0: Counts = Counts {
     functions: 230,
     function_diff: (0, 0, 0),
     calls: 594,
     call_diff: (0, 0),
     data: 2052,
-    data_diff: (14, 1, 18),
+    data_diff: (4, 1, 18),
     frames: 183,
     frame_diff: (0, 0, 5),
     signatures: 255,
     signature_diff: (0, 0, 5),
 };
-/// `classes-O2`: as `-O0`; 2 functions (and frames, signatures) exist only on our side (the `.cold` split functions), two more
-/// differ in their bodies.
+/// `classes-O2`: functions, frames, signatures and calls exact; data 1 missing and 17 differing rows.
 const PIN_ELF_O2: Counts = Counts {
     functions: 77,
-    function_diff: (0, 2, 2),
+    function_diff: (0, 0, 0),
     calls: 200,
     call_diff: (0, 0),
     data: 615,
-    data_diff: (11, 0, 20),
+    data_diff: (1, 0, 17),
     frames: 33,
-    frame_diff: (0, 2, 1),
+    frame_diff: (0, 0, 0),
     signatures: 100,
-    signature_diff: (0, 2, 0),
+    signature_diff: (0, 0, 0),
 };
 /// `classes-O0.exe`: the functions and frames are exact (the PE has no symbols to demangle); 19 call references are missing, the data has
 /// 2 rows that differ (two `pointer` cells we make `undefined *`: `1400599d8`, `140063a88`), and 62 signature rows differ or are missing
