@@ -152,3 +152,47 @@ release, so none moved; no pin has to change to follow the port, and none could 
   refactor): hardening or refactors of formats outside the stock path under test.
 * **Framework, file systems, server, debugger, trace, emulator JIT**: nothing in them feeds the import, analysis or
   decompiler pins.
+
+## Slice 8, J2: second pass over loaders, binary formats, program model
+
+`RELEASE_JAVA_SYNC.tsv` (hand-kept, `java_path  state  note`) now records, per differing class, whether it is
+`ported`, a `refactor` (no behaviour change) or `left` (with the reason). `scripts/release_java_diff.py` reads it and
+appends a `sync` column to `RELEASE_JAVA_DIFF.tsv` (`unreviewed` for rows with no entry; the script still
+regenerates the file unchanged without the sync file).
+
+### Ported (each with a test; tests that pinned the snapshot were changed to the release)
+* **NE `InformationBlock`**: `OTHER_FLAGS_*` values are `0x01/0x02/0x04/0x08` (the snapshot had `LONG_NAMES = 0x00`, so
+  "Long Name Support" could never be reported) and `OTHER_FLAGS_WLO_APP = 0x80` ("WLO Application") exists. The test
+  that documented the zero-flag quirk now pins the release.
+* **Mach-O `SymbolTableCommand.getSymbolAt`**: `index >= size` is `null`.
+* **Mach-O `RebaseTable` / `BindingTable`**: `COUNT_LIMIT = 100_000` on `DO_REBASE_ULEB_TIMES`,
+  `DO_REBASE_ULEB_TIMES_SKIPPING_ULEB` and `DO_BIND_ULEB_TIMES_SKIPPING_ULEB`; a larger count is an error (`io::Error`,
+  `InvalidData`, the release's message; the Rust parsers return `io::Result`, which `MachException` already wraps).
+* **Mach-O `DyldChainedStartsInImage`**: `seg_count` whose offset array does not fit in the file is rejected before
+  reading.
+* **`CoffArchiveMemberHeader`**: a negative size and a `#1/<n>` name longer than the member are errors.
+* **`UnixAoutProgramLoader.loadSymbols`**: a symbol's address is `block.start + (value - header.get<Text|Data|Bss>Addr())`
+  (the snapshot added the raw value, wrong for a section linked above 0).
+* **`PointerDataType.getAddressValue`**: IBO pointers with no program report "Unable to compute IBO address" and return
+  null (Java fell through to an NPE); a setting-chosen address space that is not a loaded memory space is an error; a
+  pointer read in register space targets the language's default space (error "Unable to identify default Address space"
+  without a language); the error texts carry the release's prefixes.
+
+### Left, and why
+* **`ExternalSymbolResolver`** (skip `Library.UNKNOWN`, skip libraries with no program, look the symbol up in the
+  library's program rather than the importing one): the class is a `TODO` row that exists only as a `seam_stubs.rs`
+  placeholder, so there is no body to fix; porting it is a task of its own (needs `ExtLibInfo`, `ProjectData` lookups).
+* **Mach-O `DyldChainedFixups` visited sets, `Set<DyldFixup>`**: unreachable cycle (chain `next` strides only move
+  forward) and no ordering contract; unchanged from J1's call.
+* **`getDefinedComponent(int)` on `Composite`/`StructureDB`/`UnionDB`/`StructureDataType`/`UnionDataType`**,
+  `StructureDB.getNumDefinedComponents` refresh, **`Bookmark.isDeleted`**, **`MemBuffer.getLanguage`**: new trait
+  methods across every implementer with no consumer in the import/analysis path.
+* **`ProgramDB` metadata locking / `saveMetadata`**, **`FunctionDB.getTags` copy** (Rust already returns a copy),
+  `ImageRuntimeFunctionEntries_X86` null unwind info (already null-safe), `DelayImportDescriptor` INT/IAT mismatch
+  warning (log only), loader-service API (`getAssociatedFileExtensions`, `supportsLoadIntoProgram(Program)`),
+  `DbgLoader`, `AbstractOrdinalSupportLoader` message text, `LibraryLookupTable` exception wrapping, NE `Resource`
+  (TODO row).
+* **Refactors only**: `Omf2or4`/`BuildVersionCommand` records, `DyldCache*` (`monitor.increment`, no preallocation),
+  deprecation churn (`Data.getComponentAt`, `DataTypeManager.remove(dt, monitor)`, `Memory.getInitializedAddressSet`,
+  `SymbolType.CODE`, `Strings.CS.equals`).
+* **Third item (`OpBehavior*` / p-code)**: still enum refactors with no behaviour change (see J1's table).

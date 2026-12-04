@@ -540,13 +540,13 @@ impl<'a> UnixAoutProgramLoader<'a> {
 
             match symbol.symbol_type {
                 SymbolType::NText => {
-                    placement = Self::place(text_start.as_ref(), symbol.value, DOT_TEXT)?;
+                    placement = Self::place(text_start.as_ref(), symbol.value, self.header.get_text_addr(), DOT_TEXT)?;
                 }
                 SymbolType::NData => {
-                    placement = Self::place(data_start.as_ref(), symbol.value, DOT_DATA)?;
+                    placement = Self::place(data_start.as_ref(), symbol.value, self.header.get_data_addr(), DOT_DATA)?;
                 }
                 SymbolType::NBss => {
-                    placement = Self::place(bss_start.as_ref(), symbol.value, DOT_BSS)?;
+                    placement = Self::place(bss_start.as_ref(), symbol.value, self.header.get_bss_addr(), DOT_BSS)?;
                 }
                 SymbolType::NUndf => {
                     if symbol.value > 0 {
@@ -891,14 +891,18 @@ impl<'a> UnixAoutProgramLoader<'a> {
         self.symtab.as_ref().map(|s| s.iterator().cloned().collect())
     }
 
-    /// `block.getStart().add(symbol.value)`, or `None` when the block is absent.
+    /// `block.getStart().add(symbol.value - header.get<Section>Addr())`, or `None` when the block
+    /// is absent. The snapshot added the raw symbol value to the block start, which is only right
+    /// for a section loaded at address 0; the 12.2 release makes the value relative to the
+    /// section's link address.
     fn place(
         block_start: Option<&Address>,
         value: u64,
+        section_addr: i64,
         block_name: &'static str,
     ) -> Result<Option<(Address, &'static str)>, AddressOverflowException> {
         match block_start {
-            Some(start) => Ok(Some((start.add(value as i64)?, block_name))),
+            Some(start) => Ok(Some((start.add((value as i64).wrapping_sub(section_addr))?, block_name))),
             None => Ok(None),
         }
     }

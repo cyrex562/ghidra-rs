@@ -1,492 +1,492 @@
-java_path	diff_lines	package
-orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/sevenzip/SevenZipFileSystem.java	585	orig_src Ghidra Features FileFormats src main java ghidra file formats sevenzip 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/util/Op.java	561	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen util 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/FileHeader.java	422	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
-orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/zip/ZipFileSystem.java	276	orig_src Ghidra Features FileFormats src main java ghidra file formats zip 
-orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/CommandProcessor.java	265	orig_src Ghidra Features GhidraServer src main java ghidra server 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/DecoderExecutor.java	246	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/AnnotatedPcodeUseropLibrary.java	231	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/EmuSyscallLibrary.java	207	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeUseropLibrary.java	199	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/Conv.java	173	orig_src Ghidra Framework Generic src main java ghidra util
-orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/ServerConfig.java	171	orig_src Ghidra Features BSim src main java ghidra features bsim query
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/framework/Platform.java	152	orig_src Ghidra Framework Generic src main java ghidra framework 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeArithmetic.java	148	orig_src Ghidra Framework Emulation src main java ghidra pcode exec
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/AbstractEmuUnixSyscallUseropLibrary.java	140	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix 
-orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/remote/GhidraServer.java	118	orig_src Ghidra Features GhidraServer src main java ghidra server remote
-orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/elastic/ElasticConnection.java	113	orig_src Ghidra Features BSim src main java ghidra features bsim query elastic 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheHeader.java	112	orig_src Ghidra Features Base src main java ghidra app util bin format macho dyld 
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/DefaultEmuUnixFileHandle.java	98	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/extensions/ExtensionUtils.java	98	orig_src Ghidra Framework Generic src main java ghidra util extensions 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeUseropLibraryFactory.java	96	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/DecoderUseropLibrary.java	89	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehavior.java	88	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeProgram.java	85	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/AnnotatedEmuSyscallUseropLibrary.java	71	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitControlFlowModel.java	69	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitTypeModel.java	66	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/JitCompiler.java	65	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit 
-orig_src/Ghidra/Framework/Pty/src/main/java/ghidra/pty/windows/AnsiBufferedInputStream.java	62	orig_src Ghidra Framework Pty src main java ghidra pty windows 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeExecutor.java	59	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitVarScopeModel.java	57	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/SleighPcodeUseropDefinition.java	56	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Framework/Generic/src/main/java/generic/expressions/ExpressionEvaluator.java	53	orig_src Ghidra Framework Generic src main java generic expressions 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/JitConfiguration.java	50	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeFrame.java	50	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfSymbol.java	49	orig_src Ghidra Features Base src main java ghidra app util bin format elf 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/FileSystemIndexHelper.java	47	orig_src Ghidra Features Base src main java ghidra formats gfilesystem 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/AbstractSleighPcodeUseropDefinition.java	47	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidService.java	46	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/plugintool/util/PluginDescription.java	46	orig_src Ghidra Framework Project src main java ghidra framework plugintool util
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/util/ByteArrayUtils.java	45	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace util 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/LibraryRecord.java	45	orig_src Ghidra Features FunctionID src main java ghidra feature fid db
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/EmuUnixFileDescriptor.java	45	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/analysis/SharedReturnAnalysisCmd.java	44	orig_src Ghidra Features Base src main java ghidra app cmd analysis 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/viewer/util/PersistentOpenCloseManager.java	43	orig_src Ghidra Features Base src main java ghidra app util viewer util
-orig_src/Ghidra/Framework/DB/src/main/java/db/DBHandle.java	43	orig_src Ghidra Framework DB src main java db 
-orig_src/Ghidra/Features/Swift/src/main/java/ghidra/app/util/demangler/swift/SwiftNativeDemangler.java	42	orig_src Ghidra Features Swift src main java ghidra app util demangler swift 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/SleighProgramCompiler.java	42	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/BinaryOpBehavior.java	42	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/PointerDataType.java	40	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data 
-orig_src/Ghidra/Framework/Docking/src/main/java/docking/widgets/fieldpanel/support/RowColLocation.java	35	orig_src Ghidra Framework Docking src main java docking widgets fieldpanel support
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/UnaryOpBehavior.java	35	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/BuildVersionCommand.java	33	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitOp.java	33	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFIndirectTable.java	32	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf 
-orig_src/Ghidra/Framework/DB/src/main/java/db/buffers/DataBuffer.java	31	orig_src Ghidra Framework DB src main java db buffers 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/SpecialOpBehavior.java	31	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/data/DomainObjectAdapterDB.java	31	orig_src Ghidra Framework Project src main java ghidra framework data
-orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/pcode/exec/DebuggerPcodeUtils.java	30	orig_src Ghidra Debug Debugger src main java ghidra pcode exec 
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/model/memory/TraceMemoryOperations.java	30	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace model memory 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheLocalSymbolsInfo.java	30	orig_src Ghidra Features Base src main java ghidra app util bin format macho dyld 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/services/ProgramManager.java	28	orig_src Ghidra Features Base src main java ghidra app services 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/op/CBranchOpGen.java	28	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen op 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/var/VarGen.java	27	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen var 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSext.java	27	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/utils/ManagedDomainObject.java	26	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug utils
-orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/RepositoryManager.java	26	orig_src Ghidra Features GhidraServer src main java ghidra server
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/EmuUnixFile.java	26	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix
-orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/android/dex/format/ModifiedUTF8.java	25	orig_src Ghidra Features FileFormats src main java ghidra file formats android dex format 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/DefaultPcodeThread.java	25	orig_src Ghidra Framework Emulation src main java ghidra pcode emu 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/chained/DyldChainedFixups.java	24	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands chained 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/datatype/microsoft/GuidUtil.java	24	orig_src Ghidra Features Base src main java ghidra app util datatype microsoft 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/DecoderForOneStride.java	24	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/util/Lbl.java	24	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen util 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/omf/Omf2or4.java	23	orig_src Ghidra Features Base src main java ghidra app util bin format omf 
-orig_src/Ghidra/Features/Swift/src/main/java/ghidra/app/util/demangler/swift/SwiftDemanglerOptions.java	23	orig_src Ghidra Features Swift src main java ghidra app util demangler swift 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/pcode/HighFunctionDBUtil.java	23	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model pcode 
-orig_src/Ghidra/Framework/Utility/src/main/java/ghidra/util/task/TaskMonitor.java	23	orig_src Ghidra Framework Utility src main java ghidra util task 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfHeader.java	22	orig_src Ghidra Features Base src main java ghidra app util bin format elf 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/OffsetValidator.java	22	orig_src Ghidra Features Base src main java ghidra app util bin format pe
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/Loader.java	22	orig_src Ghidra Features Base src main java ghidra app util opinion 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/pcode/HighSymbol.java	22	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model pcode 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/CommentTypes.java	21	orig_src Ghidra Features Base src main java ghidra app util
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/RichHeader.java	21	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
-orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/service/emulation/data/InternalPcodeDebuggerDataAccess.java	20	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug service emulation data
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/factory/FileSystemInfoRec.java	20	orig_src Ghidra Features Base src main java ghidra formats gfilesystem factory 
-orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/UserManager.java	19	orig_src Ghidra Features GhidraServer src main java ghidra server 
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/AbstractEmuUnixFile.java	19	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix 
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/protocol/ghidra/GhidraURLConnection.java	19	orig_src Ghidra Framework Project src main java ghidra framework protocol ghidra 
-orig_src/Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java	18	orig_src Ghidra Framework DB src main java db buffers 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntZext.java	18	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/database/listing/DBTraceCodeSpace.java	17	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace database listing
-orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/BSimClientFactory.java	17	orig_src Ghidra Features BSim src main java ghidra features bsim query
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/DbgLoader.java	17	orig_src Ghidra Features Base src main java ghidra app util opinion 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitDataFlowArithmetic.java	17	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/JitPassageDecoder.java	17	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/services/BlockModelService.java	16	orig_src Ghidra Features Base src main java ghidra app services 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/FSRL.java	16	orig_src Ghidra Features Base src main java ghidra formats gfilesystem
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/UnionDB.java	16	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database data 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFAddressListHeader.java	15	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/ne/InformationBlock.java	15	orig_src Ghidra Features Base src main java ghidra app util bin format ne 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/FidQueryService.java	15	orig_src Ghidra Features FunctionID src main java ghidra feature fid db 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/generic/util/datastruct/SemisparseByteArray.java	15	orig_src Ghidra Framework Emulation src main java ghidra generic util datastruct 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorCopy.java	15	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/database/memory/DBTraceMemoryManager.java	14	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace database memory
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/dyld/RebaseTable.java	14	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands dyld 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/FileCache.java	14	orig_src Ghidra Features Base src main java ghidra formats gfilesystem 
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/EmuProcessExitedException.java	14	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/JitPcodeEmulator.java	14	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/pcodeCPort/slghpatexpress/EqualEquation.java	14	orig_src Ghidra Framework SoftwareModeling src main java ghidra pcodeCPort slghpatexpress 
-orig_src/Ghidra/Debug/Debugger-api/src/main/java/ghidra/debug/api/tracemgr/DebuggerCoordinates.java	13	orig_src Ghidra Debug Debugger-api src main java ghidra debug api tracemgr 
-orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/stack/StackUnwindWarning.java	13	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug stack 
-orig_src/Ghidra/Features/Sarif/src/main/java/sarif/managers/MemoryMapSarifMgr.java	13	orig_src Ghidra Features Sarif src main java sarif managers 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitPhiOp.java	13	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java	13	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Data.java	13	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/mem/MemBuffer.java	13	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model mem 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/PEx64UnwindInfo.java	12	orig_src Ghidra Features Base src main java ghidra app util bin format pe
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/UnixAoutProgramLoader.java	12	orig_src Ghidra Features Base src main java ghidra app util opinion 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/ModifiedPcodeThread.java	12	orig_src Ghidra Framework Emulation src main java ghidra pcode emu
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntDiv.java	12	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/protocol/ghidra/GhidraURL.java	12	orig_src Ghidra Framework Project src main java ghidra framework protocol ghidra 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionDB.java	12	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database function 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Function.java	12	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/exceptionhandlers/gcc/structures/ehFrame/FrameDescriptionEntry.java	11	orig_src Ghidra Features Base src main java ghidra app plugin exceptionhandlers gcc structures ehFrame 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/factory/FileSystemFactoryMgr.java	11	orig_src Ghidra Features Base src main java ghidra formats gfilesystem factory 
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/EmuFileContents.java	11	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/JitPcodeThread.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorBoolAnd.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorBoolNegate.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorBoolOr.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorBoolXor.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatAbs.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatAdd.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatCeil.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatDiv.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatFloat2Float.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatFloor.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatInt2Float.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatLess.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatLessEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatNan.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatNeg.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatNotEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatRound.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatSqrt.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatSub.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatTrunc.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorInt2Comp.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntAdd.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntAnd.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntLeft.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntLess.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntLessEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntMult.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntNegate.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntOr.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntRight.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSborrow.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntScarry.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSdiv.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSless.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSlessEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSrem.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSright.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSub.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntXor.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorNotEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorPiece.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorSubpiece.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/StructureDB.java	11	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database data
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/DataTypeManager.java	11	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/UnionDataType.java	11	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data 
-orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/service/breakpoint/LogicalBreakpointInternal.java	10	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug service breakpoint 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/DelayImportDescriptor.java	10	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitBinOp.java	10	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatMult.java	10	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/UniversalIdGenerator.java	10	orig_src Ghidra Framework Generic src main java ghidra util 
-orig_src/Ghidra/Framework/Gui/src/main/java/gui/event/MouseBinding.java	10	orig_src Ghidra Framework Gui src main java gui event 
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/data/DefaultProjectData.java	10	orig_src Ghidra Framework Project src main java ghidra framework data
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/model/DefaultLaunchMode.java	10	orig_src Ghidra Framework Project src main java ghidra framework model
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/protocol/ghidra/GhidraProtocolConnector.java	10	orig_src Ghidra Framework Project src main java ghidra framework protocol ghidra
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/Composite.java	10	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/VariableImpl.java	10	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/SharedReturnAnalyzer.java	9	orig_src Ghidra Features Base src main java ghidra app plugin core function 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFStringOffsetTableHeader.java	9	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/dyld/BindingTable.java	9	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands dyld 
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/BytesEmuFileContents.java	9	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitCallOtherOpIf.java	9	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitUnOp.java	9	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeExpression.java	9	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/client/RepositoryServerAdapter.java	9	orig_src Ghidra Framework FileSystem src main java ghidra framework client 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/StringUtilities.java	9	orig_src Ghidra Framework Generic src main java ghidra util
-orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/facade/SimilarFunctionQueryService.java	8	orig_src Ghidra Features BSim src main java ghidra features bsim query facade 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/coff/archive/CoffArchiveMemberHeader.java	8	orig_src Ghidra Features Base src main java ghidra app util bin format coff archive 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/DyldChainedFixupsCommand.java	8	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheAccelerateInfo.java	8	orig_src Ghidra Features Base src main java ghidra app util bin format macho dyld 
-orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/gzip/GZipFileSystem.java	8	orig_src Ghidra Features FileFormats src main java ghidra file formats gzip 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/FidDB.java	8	orig_src Ghidra Features FunctionID src main java ghidra feature fid db 
-orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/PairedEmuFileContents.java	8	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/AbstractPcodeMachine.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode emu 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitNopOp.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/var/JitVal.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit var
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntCarry.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntRem.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorLzcount.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorPopcount.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 
-orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/remote/SignatureCallback.java	8	orig_src Ghidra Framework FileSystem src main java ghidra framework remote
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/symbol/SymbolDatabaseAdapterV4.java	8	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database symbol 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/mem/Memory.java	8	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model mem 
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/util/TraceEvents.java	7	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace util 
-orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/BSimServerInfo.java	7	orig_src Ghidra Features BSim src main java ghidra features bsim query 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/LibraryLookupTable.java	7	orig_src Ghidra Features Base src main java ghidra app util opinion 
-orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/cpio/CpioFileSystem.java	7	orig_src Ghidra Features FileFormats src main java ghidra file formats cpio 
-orig_src/Ghidra/Features/MicrosoftDmang/src/main/java/mdemangler/MDMangUtils.java	7	orig_src Ghidra Features MicrosoftDmang src main java mdemangler
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/util/Misc.java	7	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen util
-orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/model/ServerInfo.java	7	orig_src Ghidra Framework FileSystem src main java ghidra framework model 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/StructureDataType.java	7	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/exceptionhandlers/gcc/structures/gccexcepttable/LSDAHeader.java	6	orig_src Ghidra Features Base src main java ghidra app plugin exceptionhandlers gcc structures gccexcepttable 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFLocationListHeader.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFRangeListHeader.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfLoadHelper.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format elf
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/DyldInfoCommand.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/SymbolTableCommand.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/GFileSystem.java	6	orig_src Ghidra Features Base src main java ghidra formats gfilesystem
-orig_src/Ghidra/Features/MicrosoftDmang/src/main/java/mdemangler/datatype/MDDataTypeParser.java	6	orig_src Ghidra Features MicrosoftDmang src main java mdemangler datatype
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitDataFlowBlockAnalyzer.java	6	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis
-orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/remote/GhidraSerialFilterFactory.java	6	orig_src Ghidra Framework FileSystem src main java ghidra framework remote 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/net/SignedToken.java	6	orig_src Ghidra Framework Generic src main java ghidra net 
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/model/DomainObject.java	6	orig_src Ghidra Framework Project src main java ghidra framework model
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/model/Project.java	6	orig_src Ghidra Framework Project src main java ghidra framework model 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/pcode/Appender.java	6	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util pcode
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/lang/PrototypeModel.java	6	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model lang 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Program.java	6	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/pcode/ElementId.java	6	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model pcode 
-orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/stack/StackUnwinder.java	5	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug stack 
-orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/stack/SymPcodeExecutorState.java	5	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug stack 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/exceptionhandlers/gcc/structures/gccexcepttable/LSDATypeTable.java	5	orig_src Ghidra Features Base src main java ghidra app plugin exceptionhandlers gcc structures gccexcepttable 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/services/VSCodeIntegrationService.java	5	orig_src Ghidra Features Base src main java ghidra app services 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/chained/DyldChainedStartsInImage.java	5	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands chained 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/DebugDataDirectory.java	5	orig_src Ghidra Features Base src main java ghidra app util bin format pe
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/symbol/VariableSymbolDB.java	5	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database symbol 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Bookmark.java	5	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/symbol/SymbolType.java	5	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model symbol 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/services/GoToService.java	4	orig_src Ghidra Features Base src main java ghidra app services
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/codesignature/CodeSignatureSuperBlob.java	4	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands codesignature 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/ne/Resource.java	4	orig_src Ghidra Features Base src main java ghidra app util bin format ne 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/headless/HeadlessTimedTaskMonitor.java	4	orig_src Ghidra Features Base src main java ghidra app util headless 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/ElfLoader.java	4	orig_src Ghidra Features Base src main java ghidra app util opinion
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/annotations/FileSystemInfo.java	4	orig_src Ghidra Features Base src main java ghidra formats gfilesystem annotations
-orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/stream/RemoteBlockStreamHandle.java	4	orig_src Ghidra Features GhidraServer src main java ghidra server stream 
-orig_src/Ghidra/Framework/DB/src/main/java/db/IndexField.java	4	orig_src Ghidra Framework DB src main java db
-orig_src/Ghidra/Framework/Docking/src/main/java/docking/widgets/filter/MatchesPatternTextFilter.java	4	orig_src Ghidra Framework Docking src main java docking widgets filter 
-orig_src/Ghidra/Framework/Docking/src/main/java/docking/widgets/tree/TreeTaskMonitor.java	4	orig_src Ghidra Framework Docking src main java docking widgets tree 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/DecodedStride.java	4	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/tgt/JitCompiledPassageClass.java	4	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen tgt
-orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/remote/GhidraObjectInputFilter.java	4	orig_src Ghidra Framework FileSystem src main java ghidra framework remote 
-orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/store/local/LocalFolderItem.java	4	orig_src Ghidra Framework FileSystem src main java ghidra framework store local
-orig_src/Ghidra/Framework/Generic/src/main/java/generic/concurrent/FutureTaskMonitor.java	4	orig_src Ghidra Framework Generic src main java generic concurrent 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/task/TaskMonitorSplitter.java	4	orig_src Ghidra Framework Generic src main java ghidra util task 
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/model/ProjectData.java	4	orig_src Ghidra Framework Project src main java ghidra framework model 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/assembler/GenericAssembler.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra app plugin assembler 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoCodeUnit.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/bookmark/BookmarkDB.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database bookmark
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/DataDB.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database code
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytes.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database mem
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/VariableUtilities.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/mem/StubMemory.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model mem 
-orig_src/Ghidra/Framework/Utility/src/main/java/ghidra/util/task/StubTaskMonitor.java	4	orig_src Ghidra Framework Utility src main java ghidra util task
-orig_src/Ghidra/Processors/JVM/src/main/java/ghidra/app/util/opinion/JavaLoader.java	4	orig_src Ghidra Processors JVM src main java ghidra app util opinion 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFIndirectTableHeader.java	3	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/LoadConfigDirectory.java	3	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/AbstractOrdinalSupportLoader.java	3	orig_src Ghidra Features Base src main java ghidra app util opinion 
-orig_src/Ghidra/Features/DecompilerDependent/src/main/java/ghidra/app/plugin/core/string/variadic/FormatStringAnalyzer.java	3	orig_src Ghidra Features DecompilerDependent src main java ghidra app plugin core string variadic 
-orig_src/Ghidra/Framework/Emulation/src/main/java/utilities/util/AnnotationUtilities.java	3	orig_src Ghidra Framework Emulation src main java utilities util
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/JavaSourceFile.java	3	orig_src Ghidra Framework Generic src main java ghidra util
-orig_src/Ghidra/Framework/Pty/src/main/java/ghidra/pty/PtyFactory.java	3	orig_src Ghidra Framework Pty src main java ghidra pty 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/assembler/sleigh/symbol/AssemblyNumericTerminal.java	3	orig_src Ghidra Framework SoftwareModeling src main java ghidra app plugin assembler sleigh symbol
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/ContextCache.java	3	orig_src Ghidra Framework SoftwareModeling src main java ghidra app plugin processors sleigh 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/sourcemap/UserDataPathTransformer.java	3	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database sourcemap 
-orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/service/modules/DebuggerStaticMappingContext.java	2	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug service modules 
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/database/map/DBTraceAddressSnapRangePropertyMapTree.java	2	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace database map 
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/model/listing/TraceData.java	2	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace model listing
-orig_src/Ghidra/Debug/ProposedUtils/src/main/java/ghidra/util/datastruct/PrivatelyQueuedListener.java	2	orig_src Ghidra Debug ProposedUtils src main java ghidra util datastruct
-orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/FunctionDatabase.java	2	orig_src Ghidra Features BSim src main java ghidra features bsim query 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/script/GhidraScriptUtil.java	2	orig_src Ghidra Features Base src main java ghidra app script 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/golang/rtti/JsonPatch.java	2	orig_src Ghidra Features Base src main java ghidra app util bin format golang rtti 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImageRuntimeFunctionEntries_X86.java	2	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/XmlLoader.java	2	orig_src Ghidra Features Base src main java ghidra app util opinion 
-orig_src/Ghidra/Features/DecompilerDependent/src/main/java/ghidra/app/plugin/core/string/variadic/FormatStringParser.java	2	orig_src Ghidra Features DecompilerDependent src main java ghidra app plugin core string variadic 
-orig_src/Ghidra/Features/Swift/src/main/java/ghidra/app/util/demangler/swift/SwiftDemangler.java	2	orig_src Ghidra Features Swift src main java ghidra app util demangler swift 
-orig_src/Ghidra/Features/WildcardAssembler/src/main/java/ghidra/asm/wild/tree/WildAssemblyParseToken.java	2	orig_src Ghidra Features WildcardAssembler src main java ghidra asm wild tree 
-orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/util/NamingUtilities.java	2	orig_src Ghidra Framework FileSystem src main java ghidra util 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/app/util/importer/MessageLog.java	2	orig_src Ghidra Framework Generic src main java ghidra app util importer 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/framework/generic/auth/Password.java	2	orig_src Ghidra Framework Generic src main java ghidra framework generic auth
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/project/DefaultProjectManager.java	2	orig_src Ghidra Framework Project src main java ghidra framework project 
-orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/protocol/ghidra/DefaultLocalGhidraProtocolConnector.java	2	orig_src Ghidra Framework Project src main java ghidra framework protocol ghidra 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/pcodeCPort/slgh_compile/ConsistencyChecker.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra pcodeCPort slgh_compile
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/DataType.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/pcode/PcodeOverride.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model pcode 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/util/SimpleDiffUtility.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra program util
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/service/graph/GraphDisplay.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra service graph
-orig_src/Ghidra/Debug/AnnotationValidator/src/main/java/ghidra/util/database/annotproc/DBAnnotatedObjectProcessor.java	1	orig_src Ghidra Debug AnnotationValidator src main java ghidra util database annotproc 
-orig_src/Ghidra/Features/ByteViewer/src/main/java/ghidra/app/plugin/core/byteviewer/ProgramByteBlockSet.java	1	orig_src Ghidra Features ByteViewer src main java ghidra app plugin core byteviewer 
-orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeExecutorStatePiece.java	1	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesAdapterV0.java	1	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database mem 
-orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/GenericCallingConvention.java	1	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data 
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeHeaderRecord.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeHeaderRecordAttributes.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeMapRecord.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeNodeDescriptor.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree 
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeNodeKinds.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeNodeRecord.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree 
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeTypes.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeUserDataRecord.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/decmpfs/DecmpfsCompressionTypes.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg decmpfs
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/decmpfs/DecmpfsConstants.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg decmpfs
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/decmpfs/DecmpfsHeader.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg decmpfs
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/decmpfs/DecmpfsStates.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg decmpfs
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GBinaryReader.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GByteProvider.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GConv.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GDataConverter.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GDataConverterBE.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GDataConverterLE.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra 
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GFileUtilityMethods.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GRandomAccessFile.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GStringUtilities.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra 
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GSystemUtilities.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/reader/DmgInputStream.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg reader
-orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/xattr/XattrConstants.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg xattr
-orig_src/Ghidra/Debug/Debugger-rmi-trace/src/test/java/ghidra/app/plugin/core/debug/service/tracermi/ProtobufSocket.java	-1	orig_src Ghidra Debug Debugger-rmi-trace src test java ghidra app plugin core debug service tracermi 
-orig_src/Ghidra/Debug/Debugger/src/screen/java/ghidra/app/plugin/core/debug/gui/CheckImagesTest.java	-1	orig_src Ghidra Debug Debugger src screen java ghidra app plugin core debug gui
-orig_src/Ghidra/Debug/Debugger/src/test/java/ghidra/app/plugin/core/debug/opinion/DebuggerOpinionsTest.java	-1	orig_src Ghidra Debug Debugger src test java ghidra app plugin core debug opinion
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/test/java/ghidra/trace/model/target/path/KeyPathTest.java	-1	orig_src Ghidra Debug Framework-TraceModeling src test java ghidra trace model target path
-orig_src/Ghidra/Debug/Framework-TraceModeling/src/test/java/ghidra/trace/model/target/path/PathFilterTest.java	-1	orig_src Ghidra Debug Framework-TraceModeling src test java ghidra trace model target path
-orig_src/Ghidra/Debug/ProposedUtils/src/test/java/generic/depends/DependentServiceResolverTest.java	-1	orig_src Ghidra Debug ProposedUtils src test java generic depends 
-orig_src/Ghidra/Debug/ProposedUtils/src/test/java/utilities/util/deeper/ProxyUtilitiesTest.java	-1	orig_src Ghidra Debug ProposedUtils src test java utilities util deeper
-orig_src/Ghidra/Extensions/Jython/src/main/java/ghidra/jython/JythonScriptExecutionThread.java	-1	orig_src Ghidra Extensions Jython src main java ghidra jython
-orig_src/Ghidra/Extensions/Jython/src/main/java/ghidra/jython/PyDevUtils.java	-1	orig_src Ghidra Extensions Jython src main java ghidra jython 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/PcodeBranch.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/PcodeFeatures.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/WorkItem.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/LongInterval.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeNonRelationalValueDomain.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeParity.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeSign.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeStability.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeTaint.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeThreeLevelTaint.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeUpperBounds.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/BinaryExprContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/ConditionContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/HighStatementContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/InstructionContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/MemLocContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/PcodeContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/StatementContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/SymbolVarnodeContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/TernaryExprContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/UnaryExprContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/VarDefContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/VarargsExprContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/VarnodeContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/expressions/PcodeBinaryExpression.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode expressions 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/expressions/PcodeTernaryExpression.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode expressions 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/expressions/PcodeUnaryExpression.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode expressions 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/expressions/PcodeVarargsExpression.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode expressions 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/locations/InstLocation.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode locations 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/locations/PcodeLocation.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode locations 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/statements/PcodeBinaryOperator.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode statements 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/statements/PcodeNop.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode statements
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/statements/PcodeTernaryOperator.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode statements 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/statements/PcodeUnaryOperator.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode statements 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/types/PcodeInferredTypes.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode types 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/types/PcodeStaticTypes.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode types 
-orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/types/PcodeTypeSystem.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode types
-orig_src/Ghidra/Extensions/MachineLearning/src/main/java/ghidra/machinelearning/functionfinding/FunctionStartAlignmentRowObject.java	-1	orig_src Ghidra Extensions MachineLearning src main java ghidra machinelearning functionfinding 
-orig_src/Ghidra/Extensions/MachineLearning/src/main/java/ghidra/machinelearning/functionfinding/RandomForestFunctionFinderPlugin.java	-1	orig_src Ghidra Extensions MachineLearning src main java ghidra machinelearning functionfinding
-orig_src/Ghidra/Extensions/MachineLearning/src/main/java/ghidra/machinelearning/functionfinding/RandomForestRowObject.java	-1	orig_src Ghidra Extensions MachineLearning src main java ghidra machinelearning functionfinding 
-orig_src/Ghidra/Extensions/MachineLearning/src/main/java/ghidra/machinelearning/functionfinding/SimilarStartRowObject.java	-1	orig_src Ghidra Extensions MachineLearning src main java ghidra machinelearning functionfinding
-orig_src/Ghidra/Extensions/SleighDevTools/src/main/java/ghidra/app/util/disassemble/ExternalDisassembler.java	-1	orig_src Ghidra Extensions SleighDevTools src main java ghidra app util disassemble 
-orig_src/Ghidra/Extensions/SleighDevTools/src/main/java/ghidra/app/util/disassemble/ExternalDisassemblyFieldLocation.java	-1	orig_src Ghidra Extensions SleighDevTools src main java ghidra app util disassemble 
-orig_src/Ghidra/Extensions/SleighDevTools/src/main/java/ghidra/app/util/disassemble/GnuDisassembledInstruction.java	-1	orig_src Ghidra Extensions SleighDevTools src main java ghidra app util disassemble 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/InternalSymZ3RecordsExecution.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/InternalSymZ3RecordsPreconditions.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3MemoryMap.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PairedPcodeExecutorState.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PartsFactory.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeArithmetic.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeEmulatorTrait.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeExecutorStatePiece.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeThread.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeThreadExecutor.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeUseropLibrary.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3RecordsExecution.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3RecordsPreconditions.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3RegisterMap.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/lib/Z3InfixPrinter.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 lib 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/lib/Z3MemoryWitness.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 lib 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3MemorySpace.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3PcodeEmulator.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3PcodeExecutorState.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3Preconditions.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3RegisterSpace.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3Space.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3UniqueSpace.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/trace/SymZ3TraceSpace.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 trace 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/trace/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 trace
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/symz3/gui/field/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra symz3 gui field
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/symz3/model/SymValueZ3.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra symz3 model
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/symz3/model/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra symz3 model 
-orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/symz3/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra symz3 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/RandomAccessMutableByteProvider.java	-1	orig_src Ghidra Features Base src main java ghidra app util bin
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/Writeable.java	-1	orig_src Ghidra Features Base src main java ghidra app util bin format
-orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/PseudoDisassemblerTest.java	-1	orig_src Ghidra Features Base src test.slow java ghidra app util 
-orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/program/database/properties/TestSaveable.java	-1	orig_src Ghidra Features Base src test.slow java ghidra program database properties 
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/services/TestDummyProgramManager.java	-1	orig_src Ghidra Features Base src test java ghidra app services 
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/bin/format/golang/rtti/GoVerTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util bin format golang rtti 
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/opinion/DefExportLineTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util opinion
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/opinion/IntelHexRecordReaderTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util opinion
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/opinion/IntelHexRecordTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util opinion 
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/opinion/QueryOpinionServiceTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util opinion
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/features/base/memsearch/bytesequence/ByteArrayByteSequence.java	-1	orig_src Ghidra Features Base src test java ghidra features base memsearch bytesequence
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/features/base/memsearch/bytesequence/ByteArrayByteSequenceTest.java	-1	orig_src Ghidra Features Base src test java ghidra features base memsearch bytesequence 
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/formats/gfilesystem/FSRLTest.java	-1	orig_src Ghidra Features Base src test java ghidra formats gfilesystem 
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/formats/gfilesystem/FSUtilitiesTest.java	-1	orig_src Ghidra Features Base src test java ghidra formats gfilesystem 
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/program/database/MergeProgramGenerator.java	-1	orig_src Ghidra Features Base src test java ghidra program database
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/program/database/ProgramModifierListener.java	-1	orig_src Ghidra Features Base src test java ghidra program database
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/util/TestBuffer.java	-1	orig_src Ghidra Features Base src test java ghidra util
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/util/bytesearch/BulkPatternSearcherTest.java	-1	orig_src Ghidra Features Base src test java ghidra util bytesearch
-orig_src/Ghidra/Features/Base/src/test/java/ghidra/util/html/HtmlLineSplitterTest.java	-1	orig_src Ghidra Features Base src test java ghidra util html
-orig_src/Ghidra/Features/BytePatterns/src/test/java/ghidra/bitpatterns/info/DataGatheringParamsTest.java	-1	orig_src Ghidra Features BytePatterns src test java ghidra bitpatterns info 
-orig_src/Ghidra/Features/BytePatterns/src/test/java/ghidra/util/bytesearch/DittedBitSequenceTest.java	-1	orig_src Ghidra Features BytePatterns src test java ghidra util bytesearch 
-orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/ios/hfs/HFSPlusVolumeHeader.java	-1	orig_src Ghidra Features FileFormats src main java ghidra file formats ios hfs 
-orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/sevenzip/SZByteProviderStream.java	-1	orig_src Ghidra Features FileFormats src main java ghidra file formats sevenzip
-orig_src/Ghidra/Features/FileFormats/src/test/java/ghidra/file/formats/lzss/LzssCodecTest.java	-1	orig_src Ghidra Features FileFormats src test java ghidra file formats lzss
-orig_src/Ghidra/Features/GhidraServer/src/test.slow/java/ghidra/server/remote/ThreadUtils.java	-1	orig_src Ghidra Features GhidraServer src test.slow java ghidra server remote 
-orig_src/Ghidra/Features/PDB/src/test/java/ghidra/app/util/pdb/AddressNameBytes.java	-1	orig_src Ghidra Features PDB src test java ghidra app util pdb 
-orig_src/Ghidra/Features/PDB/src/test/java/ghidra/app/util/pdb/AddressNameLength.java	-1	orig_src Ghidra Features PDB src test java ghidra app util pdb 
-orig_src/Ghidra/Features/PDB/src/test/java/ghidra/app/util/pdb/ListingResult.java	-1	orig_src Ghidra Features PDB src test java ghidra app util pdb 
-orig_src/Ghidra/Features/VersionTracking/src/test.slow/java/ghidra/feature/vt/gui/provider/VTAssociationPair.java	-1	orig_src Ghidra Features VersionTracking src test.slow java ghidra feature vt gui provider 
-orig_src/Ghidra/Framework/Docking/src/test/java/docking/widgets/table/threaded/TestRowObject.java	-1	orig_src Ghidra Framework Docking src test java docking widgets table threaded 
-orig_src/Ghidra/Framework/Docking/src/test/java/ghidra/docking/spy/SpyEventRecorder.java	-1	orig_src Ghidra Framework Docking src test java ghidra docking spy 
-orig_src/Ghidra/Framework/FileSystem/src/test.slow/java/db/buffers/RecoveryFileTest.java	-1	orig_src Ghidra Framework FileSystem src test.slow java db buffers
-orig_src/Ghidra/Framework/FileSystem/src/test/java/db/RecoveryDBTest.java	-1	orig_src Ghidra Framework FileSystem src test java db 
-orig_src/Ghidra/Framework/Generic/src/main/java/generic/expressions/LongExpressionValue.java	-1	orig_src Ghidra Framework Generic src main java generic expressions 
-orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/graph/AddableLongDoubleHashtable.java	-1	orig_src Ghidra Framework Generic src main java ghidra util graph 
-orig_src/Ghidra/Framework/Generic/src/test/java/generic/algorithms/ReducingLCSTest.java	-1	orig_src Ghidra Framework Generic src test java generic algorithms 
-orig_src/Ghidra/Framework/Generic/src/test/java/generic/hash/FNV1a32MessageDigestTest.java	-1	orig_src Ghidra Framework Generic src test java generic hash
-orig_src/Ghidra/Framework/Generic/src/test/java/generic/hash/FNV1a64MessageDigestTest.java	-1	orig_src Ghidra Framework Generic src test java generic hash 
-orig_src/Ghidra/Framework/Generic/src/test/java/generic/util/FlattenedIteratorTest.java	-1	orig_src Ghidra Framework Generic src test java generic util 
-orig_src/Ghidra/Framework/Generic/src/test/java/ghidra/framework/plugintool/TestDummyServiceProvider.java	-1	orig_src Ghidra Framework Generic src test java ghidra framework plugintool 
-orig_src/Ghidra/Framework/Generic/src/test/java/ghidra/util/DateUtilsTest.java	-1	orig_src Ghidra Framework Generic src test java ghidra util 
-orig_src/Ghidra/Framework/Generic/src/test/java/ghidra/util/UserSearchUtilsTest.java	-1	orig_src Ghidra Framework Generic src test java ghidra util
-orig_src/Ghidra/Framework/Generic/src/test/java/util/CollectionUtilsTest.java	-1	orig_src Ghidra Framework Generic src test java util 
-orig_src/Ghidra/Framework/Graph/src/test.slow/java/ghidra/graph/GraphMVCTest.java	-1	orig_src Ghidra Framework Graph src test.slow java ghidra graph 
-orig_src/Ghidra/Framework/Graph/src/test.slow/java/ghidra/graph/GraphPathTest.java	-1	orig_src Ghidra Framework Graph src test.slow java ghidra graph
-orig_src/Ghidra/Framework/Graph/src/test/java/ghidra/service/graph/AttributedGraphTest.java	-1	orig_src Ghidra Framework Graph src test java ghidra service graph 
-orig_src/Ghidra/Framework/Graph/src/test/java/ghidra/service/graph/GraphTypeBuilderTest.java	-1	orig_src Ghidra Framework Graph src test java ghidra service graph 
-orig_src/Ghidra/Framework/Graph/src/test/java/ghidra/service/graph/GraphTypeTest.java	-1	orig_src Ghidra Framework Graph src test java ghidra service graph 
-orig_src/Ghidra/Framework/Gui/src/test/java/generic/theme/ThemeValueUtilsTest.java	-1	orig_src Ghidra Framework Gui src test java generic theme 
-orig_src/Ghidra/Framework/Pty/src/test/java/ghidra/pty/AbstractPtyTest.java	-1	orig_src Ghidra Framework Pty src test java ghidra pty
-orig_src/Ghidra/Framework/Pty/src/test/java/ghidra/pty/StreamPumper.java	-1	orig_src Ghidra Framework Pty src test java ghidra pty 
-orig_src/Ghidra/Framework/Pty/src/test/java/ghidra/pty/windows/NamedPipeTest.java	-1	orig_src Ghidra Framework Pty src test java ghidra pty windows
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/app/util/SymbolPathParserTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra app util 
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/register/AddressRangeObjectMapTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program database register 
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/AddressIteratorTestStub.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/ReferenceIteratorTestStub.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/CharDataTypesRenderTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/CompositeTestUtils.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/IntegerDataTypeTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/StringDataTypeTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/StringRenderBuilderTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/sleigh/grammar/FileSearcher.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra sleigh grammar 
-orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/util/charset/CharsetInfoManagerTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra util charset 
-orig_src/Ghidra/Processors/JVM/src/test/java/ghidra/javaclass/test/MethodsInfoAccessFlagsTest.java	-1	orig_src Ghidra Processors JVM src test java ghidra javaclass test
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/PluginManagerTest.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool 
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/TestingPlugin.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool 
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/CircularPluginA.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/CircularServiceB.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/DiamondServiceB.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/DiamondServiceC.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/DiamondServiceD.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/InitFailServiceB.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/MissingDepServiceB.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/pcodeCPort/slgh_compile/regression/PushbackEntireLine.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra pcodeCPort slgh_compile regression 
-orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/server/remote/SSHKeyUtil.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra server remote
-orig_src/GhidraBuild/MarkdownSupport/src/main/java/ghidra/markdown/MarkdownToHtml.java	-1	orig_src GhidraBuild MarkdownSupport src main java ghidra markdown
+java_path	diff_lines	package	sync
+orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/sevenzip/SevenZipFileSystem.java	585	orig_src Ghidra Features FileFormats src main java ghidra file formats sevenzip 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/util/Op.java	561	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen util 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/FileHeader.java	422	orig_src Ghidra Features Base src main java ghidra app util bin format pe 	ported: slice 7 J1
+orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/zip/ZipFileSystem.java	276	orig_src Ghidra Features FileFormats src main java ghidra file formats zip 	unreviewed
+orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/CommandProcessor.java	265	orig_src Ghidra Features GhidraServer src main java ghidra server 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/DecoderExecutor.java	246	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/AnnotatedPcodeUseropLibrary.java	231	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/EmuSyscallLibrary.java	207	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeUseropLibrary.java	199	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/Conv.java	173	orig_src Ghidra Framework Generic src main java ghidra util	unreviewed
+orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/ServerConfig.java	171	orig_src Ghidra Features BSim src main java ghidra features bsim query	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/framework/Platform.java	152	orig_src Ghidra Framework Generic src main java ghidra framework 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeArithmetic.java	148	orig_src Ghidra Framework Emulation src main java ghidra pcode exec	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/AbstractEmuUnixSyscallUseropLibrary.java	140	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix 	unreviewed
+orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/remote/GhidraServer.java	118	orig_src Ghidra Features GhidraServer src main java ghidra server remote	unreviewed
+orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/elastic/ElasticConnection.java	113	orig_src Ghidra Features BSim src main java ghidra features bsim query elastic 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheHeader.java	112	orig_src Ghidra Features Base src main java ghidra app util bin format macho dyld 	refactor: monitor.increment, javadoc
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/DefaultEmuUnixFileHandle.java	98	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/extensions/ExtensionUtils.java	98	orig_src Ghidra Framework Generic src main java ghidra util extensions 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeUseropLibraryFactory.java	96	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/DecoderUseropLibrary.java	89	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehavior.java	88	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeProgram.java	85	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/AnnotatedEmuSyscallUseropLibrary.java	71	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitControlFlowModel.java	69	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitTypeModel.java	66	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/JitCompiler.java	65	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit 	unreviewed
+orig_src/Ghidra/Framework/Pty/src/main/java/ghidra/pty/windows/AnsiBufferedInputStream.java	62	orig_src Ghidra Framework Pty src main java ghidra pty windows 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeExecutor.java	59	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitVarScopeModel.java	57	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/SleighPcodeUseropDefinition.java	56	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/generic/expressions/ExpressionEvaluator.java	53	orig_src Ghidra Framework Generic src main java generic expressions 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/JitConfiguration.java	50	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeFrame.java	50	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfSymbol.java	49	orig_src Ghidra Features Base src main java ghidra app util bin format elf 	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/FileSystemIndexHelper.java	47	orig_src Ghidra Features Base src main java ghidra formats gfilesystem 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/AbstractSleighPcodeUseropDefinition.java	47	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidService.java	46	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/plugintool/util/PluginDescription.java	46	orig_src Ghidra Framework Project src main java ghidra framework plugintool util	unreviewed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/util/ByteArrayUtils.java	45	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace util 	unreviewed
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/LibraryRecord.java	45	orig_src Ghidra Features FunctionID src main java ghidra feature fid db	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/EmuUnixFileDescriptor.java	45	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/analysis/SharedReturnAnalysisCmd.java	44	orig_src Ghidra Features Base src main java ghidra app cmd analysis 	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/viewer/util/PersistentOpenCloseManager.java	43	orig_src Ghidra Features Base src main java ghidra app util viewer util	unreviewed
+orig_src/Ghidra/Framework/DB/src/main/java/db/DBHandle.java	43	orig_src Ghidra Framework DB src main java db 	unreviewed
+orig_src/Ghidra/Features/Swift/src/main/java/ghidra/app/util/demangler/swift/SwiftNativeDemangler.java	42	orig_src Ghidra Features Swift src main java ghidra app util demangler swift 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/SleighProgramCompiler.java	42	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/BinaryOpBehavior.java	42	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/PointerDataType.java	40	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data 	ported: slice 8 J2: IBO/address-space/register-space getAddressValue rules and messages
+orig_src/Ghidra/Framework/Docking/src/main/java/docking/widgets/fieldpanel/support/RowColLocation.java	35	orig_src Ghidra Framework Docking src main java docking widgets fieldpanel support	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/UnaryOpBehavior.java	35	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/BuildVersionCommand.java	33	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands 	refactor: record
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitOp.java	33	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFIndirectTable.java	32	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf 	ported: slice 7 J1
+orig_src/Ghidra/Framework/DB/src/main/java/db/buffers/DataBuffer.java	31	orig_src Ghidra Framework DB src main java db buffers 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/SpecialOpBehavior.java	31	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/data/DomainObjectAdapterDB.java	31	orig_src Ghidra Framework Project src main java ghidra framework data	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/pcode/exec/DebuggerPcodeUtils.java	30	orig_src Ghidra Debug Debugger src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/model/memory/TraceMemoryOperations.java	30	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace model memory 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheLocalSymbolsInfo.java	30	orig_src Ghidra Features Base src main java ghidra app util bin format macho dyld 	refactor: monitor.increment, no preallocation
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/services/ProgramManager.java	28	orig_src Ghidra Features Base src main java ghidra app services 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/op/CBranchOpGen.java	28	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen op 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/var/VarGen.java	27	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen var 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSext.java	27	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/utils/ManagedDomainObject.java	26	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug utils	unreviewed
+orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/RepositoryManager.java	26	orig_src Ghidra Features GhidraServer src main java ghidra server	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/EmuUnixFile.java	26	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix	unreviewed
+orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/android/dex/format/ModifiedUTF8.java	25	orig_src Ghidra Features FileFormats src main java ghidra file formats android dex format 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/DefaultPcodeThread.java	25	orig_src Ghidra Framework Emulation src main java ghidra pcode emu 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/chained/DyldChainedFixups.java	24	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands chained 	left: visited-set cycle guard unreachable (chain offsets only move forward); Set vs Vec is not behaviour
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/datatype/microsoft/GuidUtil.java	24	orig_src Ghidra Features Base src main java ghidra app util datatype microsoft 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/DecoderForOneStride.java	24	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/util/Lbl.java	24	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen util 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/omf/Omf2or4.java	23	orig_src Ghidra Features Base src main java ghidra app util bin format omf 	refactor: record
+orig_src/Ghidra/Features/Swift/src/main/java/ghidra/app/util/demangler/swift/SwiftDemanglerOptions.java	23	orig_src Ghidra Features Swift src main java ghidra app util demangler swift 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/pcode/HighFunctionDBUtil.java	23	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model pcode 	unreviewed
+orig_src/Ghidra/Framework/Utility/src/main/java/ghidra/util/task/TaskMonitor.java	23	orig_src Ghidra Framework Utility src main java ghidra util task 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfHeader.java	22	orig_src Ghidra Features Base src main java ghidra app util bin format elf 	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/OffsetValidator.java	22	orig_src Ghidra Features Base src main java ghidra app util bin format pe	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/Loader.java	22	orig_src Ghidra Features Base src main java ghidra app util opinion 	left: loader-service API (getAssociatedFileExtensions; deprecated supportsLoadIntoProgram removed)
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/pcode/HighSymbol.java	22	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model pcode 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/CommentTypes.java	21	orig_src Ghidra Features Base src main java ghidra app util	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/RichHeader.java	21	orig_src Ghidra Features Base src main java ghidra app util bin format pe 	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/service/emulation/data/InternalPcodeDebuggerDataAccess.java	20	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug service emulation data	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/factory/FileSystemInfoRec.java	20	orig_src Ghidra Features Base src main java ghidra formats gfilesystem factory 	unreviewed
+orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/UserManager.java	19	orig_src Ghidra Features GhidraServer src main java ghidra server 	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/unix/AbstractEmuUnixFile.java	19	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu unix 	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/protocol/ghidra/GhidraURLConnection.java	19	orig_src Ghidra Framework Project src main java ghidra framework protocol ghidra 	unreviewed
+orig_src/Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java	18	orig_src Ghidra Framework DB src main java db buffers 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntZext.java	18	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/database/listing/DBTraceCodeSpace.java	17	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace database listing	unreviewed
+orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/BSimClientFactory.java	17	orig_src Ghidra Features BSim src main java ghidra features bsim query	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/DbgLoader.java	17	orig_src Ghidra Features Base src main java ghidra app util opinion 	left: FileByteProvider and try-with-resources refactor
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitDataFlowArithmetic.java	17	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/JitPassageDecoder.java	17	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/services/BlockModelService.java	16	orig_src Ghidra Features Base src main java ghidra app services 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/FSRL.java	16	orig_src Ghidra Features Base src main java ghidra formats gfilesystem	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/UnionDB.java	16	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database data 	left: see StructureDB
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFAddressListHeader.java	15	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/ne/InformationBlock.java	15	orig_src Ghidra Features Base src main java ghidra app util bin format ne 	ported: slice 8 J2: OTHER_FLAGS_* values corrected, WLO_APP added
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/FidQueryService.java	15	orig_src Ghidra Features FunctionID src main java ghidra feature fid db 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/generic/util/datastruct/SemisparseByteArray.java	15	orig_src Ghidra Framework Emulation src main java ghidra generic util datastruct 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorCopy.java	15	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/database/memory/DBTraceMemoryManager.java	14	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace database memory	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/dyld/RebaseTable.java	14	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands dyld 	ported: slice 8 J2: COUNT_LIMIT
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/FileCache.java	14	orig_src Ghidra Features Base src main java ghidra formats gfilesystem 	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/EmuProcessExitedException.java	14	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/JitPcodeEmulator.java	14	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/pcodeCPort/slghpatexpress/EqualEquation.java	14	orig_src Ghidra Framework SoftwareModeling src main java ghidra pcodeCPort slghpatexpress 	unreviewed
+orig_src/Ghidra/Debug/Debugger-api/src/main/java/ghidra/debug/api/tracemgr/DebuggerCoordinates.java	13	orig_src Ghidra Debug Debugger-api src main java ghidra debug api tracemgr 	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/stack/StackUnwindWarning.java	13	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug stack 	unreviewed
+orig_src/Ghidra/Features/Sarif/src/main/java/sarif/managers/MemoryMapSarifMgr.java	13	orig_src Ghidra Features Sarif src main java sarif managers 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitPhiOp.java	13	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java	13	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database 	left: metadata write lock and saveMetadata ordering; no observable pin
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Data.java	13	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing	refactor: deprecated getComponentAt removed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/mem/MemBuffer.java	13	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model mem 	left: getLanguage default: read through Memory.getProgram().getLanguage() in PointerDataType instead
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/PEx64UnwindInfo.java	12	orig_src Ghidra Features Base src main java ghidra app util bin format pe	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/UnixAoutProgramLoader.java	12	orig_src Ghidra Features Base src main java ghidra app util opinion 	ported: slice 8 J2: symbol address = block start + (value - section address)
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/ModifiedPcodeThread.java	12	orig_src Ghidra Framework Emulation src main java ghidra pcode emu	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntDiv.java	12	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/protocol/ghidra/GhidraURL.java	12	orig_src Ghidra Framework Project src main java ghidra framework protocol ghidra 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionDB.java	12	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database function 	ported: Rust getTags already returns a copy
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Function.java	12	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/exceptionhandlers/gcc/structures/ehFrame/FrameDescriptionEntry.java	11	orig_src Ghidra Features Base src main java ghidra app plugin exceptionhandlers gcc structures ehFrame 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/factory/FileSystemFactoryMgr.java	11	orig_src Ghidra Features Base src main java ghidra formats gfilesystem factory 	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/EmuFileContents.java	11	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/JitPcodeThread.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorBoolAnd.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorBoolNegate.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorBoolOr.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorBoolXor.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatAbs.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatAdd.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatCeil.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatDiv.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatFloat2Float.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatFloor.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatInt2Float.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatLess.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatLessEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatNan.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatNeg.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatNotEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatRound.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatSqrt.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatSub.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatTrunc.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorInt2Comp.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntAdd.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntAnd.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntLeft.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntLess.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntLessEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntMult.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntNegate.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntOr.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntRight.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSborrow.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntScarry.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSdiv.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSless.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSlessEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSrem.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSright.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntSub.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntXor.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorNotEqual.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorPiece.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorSubpiece.java	11	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/StructureDB.java	11	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database data	left: getDefinedComponent and refreshIfNeeded on DB-backed structures
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/DataTypeManager.java	11	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data	refactor: deprecated remove(dt, monitor) removed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/UnionDataType.java	11	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data 	left: getDefinedComponent new API
+orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/service/breakpoint/LogicalBreakpointInternal.java	10	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug service breakpoint 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/DelayImportDescriptor.java	10	orig_src Ghidra Features Base src main java ghidra app util bin format pe 	left: only a Msg.warn on INT/IAT count mismatch
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitBinOp.java	10	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorFloatMult.java	10	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/UniversalIdGenerator.java	10	orig_src Ghidra Framework Generic src main java ghidra util 	unreviewed
+orig_src/Ghidra/Framework/Gui/src/main/java/gui/event/MouseBinding.java	10	orig_src Ghidra Framework Gui src main java gui event 	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/data/DefaultProjectData.java	10	orig_src Ghidra Framework Project src main java ghidra framework data	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/model/DefaultLaunchMode.java	10	orig_src Ghidra Framework Project src main java ghidra framework model	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/protocol/ghidra/GhidraProtocolConnector.java	10	orig_src Ghidra Framework Project src main java ghidra framework protocol ghidra	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/Composite.java	10	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data	left: getDefinedComponent is new API across all Composite implementers
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/VariableImpl.java	10	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/function/SharedReturnAnalyzer.java	9	orig_src Ghidra Features Base src main java ghidra app plugin core function 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFStringOffsetTableHeader.java	9	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf 	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/dyld/BindingTable.java	9	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands dyld 	ported: slice 8 J2: COUNT_LIMIT
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/BytesEmuFileContents.java	9	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitCallOtherOpIf.java	9	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitUnOp.java	9	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeExpression.java	9	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/client/RepositoryServerAdapter.java	9	orig_src Ghidra Framework FileSystem src main java ghidra framework client 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/StringUtilities.java	9	orig_src Ghidra Framework Generic src main java ghidra util	unreviewed
+orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/facade/SimilarFunctionQueryService.java	8	orig_src Ghidra Features BSim src main java ghidra features bsim query facade 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/coff/archive/CoffArchiveMemberHeader.java	8	orig_src Ghidra Features Base src main java ghidra app util bin format coff archive 	ported: slice 8 J2: negative size and #1 name length checks
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/DyldChainedFixupsCommand.java	8	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands 	left: Set<DyldFixup> vs Vec: no behaviour change
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheAccelerateInfo.java	8	orig_src Ghidra Features Base src main java ghidra app util bin format macho dyld 	refactor: no preallocation
+orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/gzip/GZipFileSystem.java	8	orig_src Ghidra Features FileFormats src main java ghidra file formats gzip 	unreviewed
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/FidDB.java	8	orig_src Ghidra Features FunctionID src main java ghidra feature fid db 	unreviewed
+orig_src/Ghidra/Features/SystemEmulation/src/main/java/ghidra/pcode/emu/sys/PairedEmuFileContents.java	8	orig_src Ghidra Features SystemEmulation src main java ghidra pcode emu sys 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/AbstractPcodeMachine.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode emu 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/op/JitNopOp.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit op 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/var/JitVal.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit var	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntCarry.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorIntRem.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorLzcount.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/opbehavior/OpBehaviorPopcount.java	8	orig_src Ghidra Framework Emulation src main java ghidra pcode opbehavior 	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/remote/SignatureCallback.java	8	orig_src Ghidra Framework FileSystem src main java ghidra framework remote	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/symbol/SymbolDatabaseAdapterV4.java	8	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database symbol 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/mem/Memory.java	8	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model mem 	refactor: deprecated getInitializedAddressSet removed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/util/TraceEvents.java	7	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace util 	unreviewed
+orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/BSimServerInfo.java	7	orig_src Ghidra Features BSim src main java ghidra features bsim query 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/LibraryLookupTable.java	7	orig_src Ghidra Features Base src main java ghidra app util opinion 	left: exception wrapping around XML write
+orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/cpio/CpioFileSystem.java	7	orig_src Ghidra Features FileFormats src main java ghidra file formats cpio 	unreviewed
+orig_src/Ghidra/Features/MicrosoftDmang/src/main/java/mdemangler/MDMangUtils.java	7	orig_src Ghidra Features MicrosoftDmang src main java mdemangler	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/util/Misc.java	7	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen util	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/model/ServerInfo.java	7	orig_src Ghidra Framework FileSystem src main java ghidra framework model 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/StructureDataType.java	7	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data 	left: getDefinedComponent new API
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/exceptionhandlers/gcc/structures/gccexcepttable/LSDAHeader.java	6	orig_src Ghidra Features Base src main java ghidra app plugin exceptionhandlers gcc structures gccexcepttable 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFLocationListHeader.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFRangeListHeader.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf 	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfLoadHelper.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format elf	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/DyldInfoCommand.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands	left: MachException signature; errors surface as io errors
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/SymbolTableCommand.java	6	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands 	ported: slice 8 J2: getSymbolAt index >= size is null
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/GFileSystem.java	6	orig_src Ghidra Features Base src main java ghidra formats gfilesystem	unreviewed
+orig_src/Ghidra/Features/MicrosoftDmang/src/main/java/mdemangler/datatype/MDDataTypeParser.java	6	orig_src Ghidra Features MicrosoftDmang src main java mdemangler datatype	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/analysis/JitDataFlowBlockAnalyzer.java	6	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit analysis	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/remote/GhidraSerialFilterFactory.java	6	orig_src Ghidra Framework FileSystem src main java ghidra framework remote 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/net/SignedToken.java	6	orig_src Ghidra Framework Generic src main java ghidra net 	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/model/DomainObject.java	6	orig_src Ghidra Framework Project src main java ghidra framework model	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/model/Project.java	6	orig_src Ghidra Framework Project src main java ghidra framework model 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/pcode/Appender.java	6	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util pcode	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/lang/PrototypeModel.java	6	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model lang 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Program.java	6	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/pcode/ElementId.java	6	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model pcode 	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/stack/StackUnwinder.java	5	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug stack 	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/stack/SymPcodeExecutorState.java	5	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug stack 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/exceptionhandlers/gcc/structures/gccexcepttable/LSDATypeTable.java	5	orig_src Ghidra Features Base src main java ghidra app plugin exceptionhandlers gcc structures gccexcepttable 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/services/VSCodeIntegrationService.java	5	orig_src Ghidra Features Base src main java ghidra app services 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/chained/DyldChainedStartsInImage.java	5	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands chained 	ported: slice 8 J2: seg_count bounds check
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/DebugDataDirectory.java	5	orig_src Ghidra Features Base src main java ghidra app util bin format pe	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/symbol/VariableSymbolDB.java	5	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database symbol 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Bookmark.java	5	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing 	left: isDeleted() is new API; see docs/release-java-sync.md
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/symbol/SymbolType.java	5	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model symbol 	refactor: deprecated CODE removed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/services/GoToService.java	4	orig_src Ghidra Features Base src main java ghidra app services	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/codesignature/CodeSignatureSuperBlob.java	4	orig_src Ghidra Features Base src main java ghidra app util bin format macho commands codesignature 	refactor: no preallocation
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/ne/Resource.java	4	orig_src Ghidra Features Base src main java ghidra app util bin format ne 	left: NE Resource not ported (TODO row)
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/headless/HeadlessTimedTaskMonitor.java	4	orig_src Ghidra Features Base src main java ghidra app util headless 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/ElfLoader.java	4	orig_src Ghidra Features Base src main java ghidra app util opinion	left: getAssociatedFileExtensions only
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/formats/gfilesystem/annotations/FileSystemInfo.java	4	orig_src Ghidra Features Base src main java ghidra formats gfilesystem annotations	unreviewed
+orig_src/Ghidra/Features/GhidraServer/src/main/java/ghidra/server/stream/RemoteBlockStreamHandle.java	4	orig_src Ghidra Features GhidraServer src main java ghidra server stream 	unreviewed
+orig_src/Ghidra/Framework/DB/src/main/java/db/IndexField.java	4	orig_src Ghidra Framework DB src main java db	unreviewed
+orig_src/Ghidra/Framework/Docking/src/main/java/docking/widgets/filter/MatchesPatternTextFilter.java	4	orig_src Ghidra Framework Docking src main java docking widgets filter 	unreviewed
+orig_src/Ghidra/Framework/Docking/src/main/java/docking/widgets/tree/TreeTaskMonitor.java	4	orig_src Ghidra Framework Docking src main java docking widgets tree 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/decode/DecodedStride.java	4	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit decode 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/emu/jit/gen/tgt/JitCompiledPassageClass.java	4	orig_src Ghidra Framework Emulation src main java ghidra pcode emu jit gen tgt	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/remote/GhidraObjectInputFilter.java	4	orig_src Ghidra Framework FileSystem src main java ghidra framework remote 	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/store/local/LocalFolderItem.java	4	orig_src Ghidra Framework FileSystem src main java ghidra framework store local	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/generic/concurrent/FutureTaskMonitor.java	4	orig_src Ghidra Framework Generic src main java generic concurrent 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/task/TaskMonitorSplitter.java	4	orig_src Ghidra Framework Generic src main java ghidra util task 	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/model/ProjectData.java	4	orig_src Ghidra Framework Project src main java ghidra framework model 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/assembler/GenericAssembler.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra app plugin assembler 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/util/PseudoCodeUnit.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra app util 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/bookmark/BookmarkDB.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database bookmark	left: see Bookmark
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/DataDB.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database code	refactor: deprecated getComponentAt removed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytes.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database mem	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/VariableUtilities.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model listing	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/mem/StubMemory.java	4	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model mem 	unreviewed
+orig_src/Ghidra/Framework/Utility/src/main/java/ghidra/util/task/StubTaskMonitor.java	4	orig_src Ghidra Framework Utility src main java ghidra util task	unreviewed
+orig_src/Ghidra/Processors/JVM/src/main/java/ghidra/app/util/opinion/JavaLoader.java	4	orig_src Ghidra Processors JVM src main java ghidra app util opinion 	left: getAssociatedFileExtensions only
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFIndirectTableHeader.java	3	orig_src Ghidra Features Base src main java ghidra app util bin format dwarf	ported: slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/LoadConfigDirectory.java	3	orig_src Ghidra Features Base src main java ghidra app util bin format pe 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/AbstractOrdinalSupportLoader.java	3	orig_src Ghidra Features Base src main java ghidra app util opinion 	left: log message text only
+orig_src/Ghidra/Features/DecompilerDependent/src/main/java/ghidra/app/plugin/core/string/variadic/FormatStringAnalyzer.java	3	orig_src Ghidra Features DecompilerDependent src main java ghidra app plugin core string variadic 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/utilities/util/AnnotationUtilities.java	3	orig_src Ghidra Framework Emulation src main java utilities util	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/JavaSourceFile.java	3	orig_src Ghidra Framework Generic src main java ghidra util	unreviewed
+orig_src/Ghidra/Framework/Pty/src/main/java/ghidra/pty/PtyFactory.java	3	orig_src Ghidra Framework Pty src main java ghidra pty 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/assembler/sleigh/symbol/AssemblyNumericTerminal.java	3	orig_src Ghidra Framework SoftwareModeling src main java ghidra app plugin assembler sleigh symbol	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/ContextCache.java	3	orig_src Ghidra Framework SoftwareModeling src main java ghidra app plugin processors sleigh 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/sourcemap/UserDataPathTransformer.java	3	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database sourcemap 	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/main/java/ghidra/app/plugin/core/debug/service/modules/DebuggerStaticMappingContext.java	2	orig_src Ghidra Debug Debugger src main java ghidra app plugin core debug service modules 	unreviewed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/database/map/DBTraceAddressSnapRangePropertyMapTree.java	2	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace database map 	unreviewed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/main/java/ghidra/trace/model/listing/TraceData.java	2	orig_src Ghidra Debug Framework-TraceModeling src main java ghidra trace model listing	unreviewed
+orig_src/Ghidra/Debug/ProposedUtils/src/main/java/ghidra/util/datastruct/PrivatelyQueuedListener.java	2	orig_src Ghidra Debug ProposedUtils src main java ghidra util datastruct	unreviewed
+orig_src/Ghidra/Features/BSim/src/main/java/ghidra/features/bsim/query/FunctionDatabase.java	2	orig_src Ghidra Features BSim src main java ghidra features bsim query 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/script/GhidraScriptUtil.java	2	orig_src Ghidra Features Base src main java ghidra app script 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/golang/rtti/JsonPatch.java	2	orig_src Ghidra Features Base src main java ghidra app util bin format golang rtti 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImageRuntimeFunctionEntries_X86.java	2	orig_src Ghidra Features Base src main java ghidra app util bin format pe 	ported: Rust markup is already null-safe
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/XmlLoader.java	2	orig_src Ghidra Features Base src main java ghidra app util opinion 	left: supportsLoadIntoProgram(Program) signature
+orig_src/Ghidra/Features/DecompilerDependent/src/main/java/ghidra/app/plugin/core/string/variadic/FormatStringParser.java	2	orig_src Ghidra Features DecompilerDependent src main java ghidra app plugin core string variadic 	unreviewed
+orig_src/Ghidra/Features/Swift/src/main/java/ghidra/app/util/demangler/swift/SwiftDemangler.java	2	orig_src Ghidra Features Swift src main java ghidra app util demangler swift 	unreviewed
+orig_src/Ghidra/Features/WildcardAssembler/src/main/java/ghidra/asm/wild/tree/WildAssemblyParseToken.java	2	orig_src Ghidra Features WildcardAssembler src main java ghidra asm wild tree 	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/main/java/ghidra/util/NamingUtilities.java	2	orig_src Ghidra Framework FileSystem src main java ghidra util 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/app/util/importer/MessageLog.java	2	orig_src Ghidra Framework Generic src main java ghidra app util importer 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/framework/generic/auth/Password.java	2	orig_src Ghidra Framework Generic src main java ghidra framework generic auth	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/project/DefaultProjectManager.java	2	orig_src Ghidra Framework Project src main java ghidra framework project 	unreviewed
+orig_src/Ghidra/Framework/Project/src/main/java/ghidra/framework/protocol/ghidra/DefaultLocalGhidraProtocolConnector.java	2	orig_src Ghidra Framework Project src main java ghidra framework protocol ghidra 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/pcodeCPort/slgh_compile/ConsistencyChecker.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra pcodeCPort slgh_compile	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/DataType.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/pcode/PcodeOverride.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model pcode 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/util/SimpleDiffUtility.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra program util	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/service/graph/GraphDisplay.java	2	orig_src Ghidra Framework SoftwareModeling src main java ghidra service graph	unreviewed
+orig_src/Ghidra/Debug/AnnotationValidator/src/main/java/ghidra/util/database/annotproc/DBAnnotatedObjectProcessor.java	1	orig_src Ghidra Debug AnnotationValidator src main java ghidra util database annotproc 	unreviewed
+orig_src/Ghidra/Features/ByteViewer/src/main/java/ghidra/app/plugin/core/byteviewer/ProgramByteBlockSet.java	1	orig_src Ghidra Features ByteViewer src main java ghidra app plugin core byteviewer 	unreviewed
+orig_src/Ghidra/Framework/Emulation/src/main/java/ghidra/pcode/exec/PcodeExecutorStatePiece.java	1	orig_src Ghidra Framework Emulation src main java ghidra pcode exec 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesAdapterV0.java	1	orig_src Ghidra Framework SoftwareModeling src main java ghidra program database mem 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/GenericCallingConvention.java	1	orig_src Ghidra Framework SoftwareModeling src main java ghidra program model data 	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeHeaderRecord.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeHeaderRecordAttributes.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeMapRecord.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeNodeDescriptor.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree 	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeNodeKinds.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeNodeRecord.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree 	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeTypes.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/btree/BTreeUserDataRecord.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg btree	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/decmpfs/DecmpfsCompressionTypes.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg decmpfs	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/decmpfs/DecmpfsConstants.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg decmpfs	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/decmpfs/DecmpfsHeader.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg decmpfs	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/decmpfs/DecmpfsStates.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg decmpfs	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GBinaryReader.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GByteProvider.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GConv.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GDataConverter.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GDataConverterBE.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GDataConverterLE.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra 	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GFileUtilityMethods.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GRandomAccessFile.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GStringUtilities.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra 	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/ghidra/GSystemUtilities.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg ghidra	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/reader/DmgInputStream.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg reader	unreviewed
+orig_src/GPL/DMG/src/dmg/java/mobiledevices/dmg/xattr/XattrConstants.java	-1	orig_src GPL DMG src dmg java mobiledevices dmg xattr	unreviewed
+orig_src/Ghidra/Debug/Debugger-rmi-trace/src/test/java/ghidra/app/plugin/core/debug/service/tracermi/ProtobufSocket.java	-1	orig_src Ghidra Debug Debugger-rmi-trace src test java ghidra app plugin core debug service tracermi 	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/screen/java/ghidra/app/plugin/core/debug/gui/CheckImagesTest.java	-1	orig_src Ghidra Debug Debugger src screen java ghidra app plugin core debug gui	unreviewed
+orig_src/Ghidra/Debug/Debugger/src/test/java/ghidra/app/plugin/core/debug/opinion/DebuggerOpinionsTest.java	-1	orig_src Ghidra Debug Debugger src test java ghidra app plugin core debug opinion	unreviewed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/test/java/ghidra/trace/model/target/path/KeyPathTest.java	-1	orig_src Ghidra Debug Framework-TraceModeling src test java ghidra trace model target path	unreviewed
+orig_src/Ghidra/Debug/Framework-TraceModeling/src/test/java/ghidra/trace/model/target/path/PathFilterTest.java	-1	orig_src Ghidra Debug Framework-TraceModeling src test java ghidra trace model target path	unreviewed
+orig_src/Ghidra/Debug/ProposedUtils/src/test/java/generic/depends/DependentServiceResolverTest.java	-1	orig_src Ghidra Debug ProposedUtils src test java generic depends 	unreviewed
+orig_src/Ghidra/Debug/ProposedUtils/src/test/java/utilities/util/deeper/ProxyUtilitiesTest.java	-1	orig_src Ghidra Debug ProposedUtils src test java utilities util deeper	unreviewed
+orig_src/Ghidra/Extensions/Jython/src/main/java/ghidra/jython/JythonScriptExecutionThread.java	-1	orig_src Ghidra Extensions Jython src main java ghidra jython	unreviewed
+orig_src/Ghidra/Extensions/Jython/src/main/java/ghidra/jython/PyDevUtils.java	-1	orig_src Ghidra Extensions Jython src main java ghidra jython 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/PcodeBranch.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/PcodeFeatures.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/WorkItem.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/LongInterval.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeNonRelationalValueDomain.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeParity.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeSign.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeStability.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeTaint.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeThreeLevelTaint.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/analyses/PcodeUpperBounds.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode analyses 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/BinaryExprContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/ConditionContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/HighStatementContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/InstructionContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/MemLocContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/PcodeContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/StatementContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/SymbolVarnodeContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/TernaryExprContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/UnaryExprContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/VarDefContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/VarargsExprContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/contexts/VarnodeContext.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode contexts 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/expressions/PcodeBinaryExpression.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode expressions 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/expressions/PcodeTernaryExpression.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode expressions 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/expressions/PcodeUnaryExpression.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode expressions 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/expressions/PcodeVarargsExpression.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode expressions 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/locations/InstLocation.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode locations 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/locations/PcodeLocation.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode locations 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/statements/PcodeBinaryOperator.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode statements 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/statements/PcodeNop.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode statements	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/statements/PcodeTernaryOperator.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode statements 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/statements/PcodeUnaryOperator.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode statements 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/types/PcodeInferredTypes.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode types 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/types/PcodeStaticTypes.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode types 	unreviewed
+orig_src/Ghidra/Extensions/Lisa/src/main/java/ghidra/lisa/pcode/types/PcodeTypeSystem.java	-1	orig_src Ghidra Extensions Lisa src main java ghidra lisa pcode types	unreviewed
+orig_src/Ghidra/Extensions/MachineLearning/src/main/java/ghidra/machinelearning/functionfinding/FunctionStartAlignmentRowObject.java	-1	orig_src Ghidra Extensions MachineLearning src main java ghidra machinelearning functionfinding 	unreviewed
+orig_src/Ghidra/Extensions/MachineLearning/src/main/java/ghidra/machinelearning/functionfinding/RandomForestFunctionFinderPlugin.java	-1	orig_src Ghidra Extensions MachineLearning src main java ghidra machinelearning functionfinding	unreviewed
+orig_src/Ghidra/Extensions/MachineLearning/src/main/java/ghidra/machinelearning/functionfinding/RandomForestRowObject.java	-1	orig_src Ghidra Extensions MachineLearning src main java ghidra machinelearning functionfinding 	unreviewed
+orig_src/Ghidra/Extensions/MachineLearning/src/main/java/ghidra/machinelearning/functionfinding/SimilarStartRowObject.java	-1	orig_src Ghidra Extensions MachineLearning src main java ghidra machinelearning functionfinding	unreviewed
+orig_src/Ghidra/Extensions/SleighDevTools/src/main/java/ghidra/app/util/disassemble/ExternalDisassembler.java	-1	orig_src Ghidra Extensions SleighDevTools src main java ghidra app util disassemble 	unreviewed
+orig_src/Ghidra/Extensions/SleighDevTools/src/main/java/ghidra/app/util/disassemble/ExternalDisassemblyFieldLocation.java	-1	orig_src Ghidra Extensions SleighDevTools src main java ghidra app util disassemble 	unreviewed
+orig_src/Ghidra/Extensions/SleighDevTools/src/main/java/ghidra/app/util/disassemble/GnuDisassembledInstruction.java	-1	orig_src Ghidra Extensions SleighDevTools src main java ghidra app util disassemble 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/InternalSymZ3RecordsExecution.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/InternalSymZ3RecordsPreconditions.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3MemoryMap.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PairedPcodeExecutorState.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PartsFactory.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeArithmetic.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeEmulatorTrait.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeExecutorStatePiece.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeThread.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeThreadExecutor.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3PcodeUseropLibrary.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3RecordsExecution.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3RecordsPreconditions.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/SymZ3RegisterMap.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/lib/Z3InfixPrinter.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 lib 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/lib/Z3MemoryWitness.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 lib 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3MemorySpace.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3PcodeEmulator.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3PcodeExecutorState.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3Preconditions.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3RegisterSpace.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3Space.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/SymZ3UniqueSpace.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/state/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 state 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/trace/SymZ3TraceSpace.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 trace 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/pcode/emu/symz3/trace/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra pcode emu symz3 trace	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/symz3/gui/field/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra symz3 gui field	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/symz3/model/SymValueZ3.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra symz3 model	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/symz3/model/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra symz3 model 	unreviewed
+orig_src/Ghidra/Extensions/SymbolicSummaryZ3/src/main/java/ghidra/symz3/package-info.java	-1	orig_src Ghidra Extensions SymbolicSummaryZ3 src main java ghidra symz3 	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/RandomAccessMutableByteProvider.java	-1	orig_src Ghidra Features Base src main java ghidra app util bin	unreviewed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/Writeable.java	-1	orig_src Ghidra Features Base src main java ghidra app util bin format	unreviewed
+orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/app/util/PseudoDisassemblerTest.java	-1	orig_src Ghidra Features Base src test.slow java ghidra app util 	unreviewed
+orig_src/Ghidra/Features/Base/src/test.slow/java/ghidra/program/database/properties/TestSaveable.java	-1	orig_src Ghidra Features Base src test.slow java ghidra program database properties 	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/services/TestDummyProgramManager.java	-1	orig_src Ghidra Features Base src test java ghidra app services 	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/bin/format/golang/rtti/GoVerTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util bin format golang rtti 	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/opinion/DefExportLineTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util opinion	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/opinion/IntelHexRecordReaderTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util opinion	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/opinion/IntelHexRecordTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util opinion 	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/app/util/opinion/QueryOpinionServiceTest.java	-1	orig_src Ghidra Features Base src test java ghidra app util opinion	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/features/base/memsearch/bytesequence/ByteArrayByteSequence.java	-1	orig_src Ghidra Features Base src test java ghidra features base memsearch bytesequence	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/features/base/memsearch/bytesequence/ByteArrayByteSequenceTest.java	-1	orig_src Ghidra Features Base src test java ghidra features base memsearch bytesequence 	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/formats/gfilesystem/FSRLTest.java	-1	orig_src Ghidra Features Base src test java ghidra formats gfilesystem 	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/formats/gfilesystem/FSUtilitiesTest.java	-1	orig_src Ghidra Features Base src test java ghidra formats gfilesystem 	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/program/database/MergeProgramGenerator.java	-1	orig_src Ghidra Features Base src test java ghidra program database	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/program/database/ProgramModifierListener.java	-1	orig_src Ghidra Features Base src test java ghidra program database	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/util/TestBuffer.java	-1	orig_src Ghidra Features Base src test java ghidra util	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/util/bytesearch/BulkPatternSearcherTest.java	-1	orig_src Ghidra Features Base src test java ghidra util bytesearch	unreviewed
+orig_src/Ghidra/Features/Base/src/test/java/ghidra/util/html/HtmlLineSplitterTest.java	-1	orig_src Ghidra Features Base src test java ghidra util html	unreviewed
+orig_src/Ghidra/Features/BytePatterns/src/test/java/ghidra/bitpatterns/info/DataGatheringParamsTest.java	-1	orig_src Ghidra Features BytePatterns src test java ghidra bitpatterns info 	unreviewed
+orig_src/Ghidra/Features/BytePatterns/src/test/java/ghidra/util/bytesearch/DittedBitSequenceTest.java	-1	orig_src Ghidra Features BytePatterns src test java ghidra util bytesearch 	unreviewed
+orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/ios/hfs/HFSPlusVolumeHeader.java	-1	orig_src Ghidra Features FileFormats src main java ghidra file formats ios hfs 	unreviewed
+orig_src/Ghidra/Features/FileFormats/src/main/java/ghidra/file/formats/sevenzip/SZByteProviderStream.java	-1	orig_src Ghidra Features FileFormats src main java ghidra file formats sevenzip	unreviewed
+orig_src/Ghidra/Features/FileFormats/src/test/java/ghidra/file/formats/lzss/LzssCodecTest.java	-1	orig_src Ghidra Features FileFormats src test java ghidra file formats lzss	unreviewed
+orig_src/Ghidra/Features/GhidraServer/src/test.slow/java/ghidra/server/remote/ThreadUtils.java	-1	orig_src Ghidra Features GhidraServer src test.slow java ghidra server remote 	unreviewed
+orig_src/Ghidra/Features/PDB/src/test/java/ghidra/app/util/pdb/AddressNameBytes.java	-1	orig_src Ghidra Features PDB src test java ghidra app util pdb 	unreviewed
+orig_src/Ghidra/Features/PDB/src/test/java/ghidra/app/util/pdb/AddressNameLength.java	-1	orig_src Ghidra Features PDB src test java ghidra app util pdb 	unreviewed
+orig_src/Ghidra/Features/PDB/src/test/java/ghidra/app/util/pdb/ListingResult.java	-1	orig_src Ghidra Features PDB src test java ghidra app util pdb 	unreviewed
+orig_src/Ghidra/Features/VersionTracking/src/test.slow/java/ghidra/feature/vt/gui/provider/VTAssociationPair.java	-1	orig_src Ghidra Features VersionTracking src test.slow java ghidra feature vt gui provider 	unreviewed
+orig_src/Ghidra/Framework/Docking/src/test/java/docking/widgets/table/threaded/TestRowObject.java	-1	orig_src Ghidra Framework Docking src test java docking widgets table threaded 	unreviewed
+orig_src/Ghidra/Framework/Docking/src/test/java/ghidra/docking/spy/SpyEventRecorder.java	-1	orig_src Ghidra Framework Docking src test java ghidra docking spy 	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/test.slow/java/db/buffers/RecoveryFileTest.java	-1	orig_src Ghidra Framework FileSystem src test.slow java db buffers	unreviewed
+orig_src/Ghidra/Framework/FileSystem/src/test/java/db/RecoveryDBTest.java	-1	orig_src Ghidra Framework FileSystem src test java db 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/generic/expressions/LongExpressionValue.java	-1	orig_src Ghidra Framework Generic src main java generic expressions 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/main/java/ghidra/util/graph/AddableLongDoubleHashtable.java	-1	orig_src Ghidra Framework Generic src main java ghidra util graph 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/test/java/generic/algorithms/ReducingLCSTest.java	-1	orig_src Ghidra Framework Generic src test java generic algorithms 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/test/java/generic/hash/FNV1a32MessageDigestTest.java	-1	orig_src Ghidra Framework Generic src test java generic hash	unreviewed
+orig_src/Ghidra/Framework/Generic/src/test/java/generic/hash/FNV1a64MessageDigestTest.java	-1	orig_src Ghidra Framework Generic src test java generic hash 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/test/java/generic/util/FlattenedIteratorTest.java	-1	orig_src Ghidra Framework Generic src test java generic util 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/test/java/ghidra/framework/plugintool/TestDummyServiceProvider.java	-1	orig_src Ghidra Framework Generic src test java ghidra framework plugintool 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/test/java/ghidra/util/DateUtilsTest.java	-1	orig_src Ghidra Framework Generic src test java ghidra util 	unreviewed
+orig_src/Ghidra/Framework/Generic/src/test/java/ghidra/util/UserSearchUtilsTest.java	-1	orig_src Ghidra Framework Generic src test java ghidra util	unreviewed
+orig_src/Ghidra/Framework/Generic/src/test/java/util/CollectionUtilsTest.java	-1	orig_src Ghidra Framework Generic src test java util 	unreviewed
+orig_src/Ghidra/Framework/Graph/src/test.slow/java/ghidra/graph/GraphMVCTest.java	-1	orig_src Ghidra Framework Graph src test.slow java ghidra graph 	unreviewed
+orig_src/Ghidra/Framework/Graph/src/test.slow/java/ghidra/graph/GraphPathTest.java	-1	orig_src Ghidra Framework Graph src test.slow java ghidra graph	unreviewed
+orig_src/Ghidra/Framework/Graph/src/test/java/ghidra/service/graph/AttributedGraphTest.java	-1	orig_src Ghidra Framework Graph src test java ghidra service graph 	unreviewed
+orig_src/Ghidra/Framework/Graph/src/test/java/ghidra/service/graph/GraphTypeBuilderTest.java	-1	orig_src Ghidra Framework Graph src test java ghidra service graph 	unreviewed
+orig_src/Ghidra/Framework/Graph/src/test/java/ghidra/service/graph/GraphTypeTest.java	-1	orig_src Ghidra Framework Graph src test java ghidra service graph 	unreviewed
+orig_src/Ghidra/Framework/Gui/src/test/java/generic/theme/ThemeValueUtilsTest.java	-1	orig_src Ghidra Framework Gui src test java generic theme 	unreviewed
+orig_src/Ghidra/Framework/Pty/src/test/java/ghidra/pty/AbstractPtyTest.java	-1	orig_src Ghidra Framework Pty src test java ghidra pty	unreviewed
+orig_src/Ghidra/Framework/Pty/src/test/java/ghidra/pty/StreamPumper.java	-1	orig_src Ghidra Framework Pty src test java ghidra pty 	unreviewed
+orig_src/Ghidra/Framework/Pty/src/test/java/ghidra/pty/windows/NamedPipeTest.java	-1	orig_src Ghidra Framework Pty src test java ghidra pty windows	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/app/util/SymbolPathParserTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra app util 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/register/AddressRangeObjectMapTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program database register 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/AddressIteratorTestStub.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/ReferenceIteratorTestStub.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/CharDataTypesRenderTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/CompositeTestUtils.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/IntegerDataTypeTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/StringDataTypeTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/model/data/StringRenderBuilderTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra program model data 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/sleigh/grammar/FileSearcher.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra sleigh grammar 	unreviewed
+orig_src/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/util/charset/CharsetInfoManagerTest.java	-1	orig_src Ghidra Framework SoftwareModeling src test java ghidra util charset 	unreviewed
+orig_src/Ghidra/Processors/JVM/src/test/java/ghidra/javaclass/test/MethodsInfoAccessFlagsTest.java	-1	orig_src Ghidra Processors JVM src test java ghidra javaclass test	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/PluginManagerTest.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool 	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/TestingPlugin.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool 	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/CircularPluginA.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/CircularServiceB.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/DiamondServiceB.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/DiamondServiceC.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/DiamondServiceD.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/InitFailServiceB.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/framework/plugintool/testplugins/MissingDepServiceB.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra framework plugintool testplugins 	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/pcodeCPort/slgh_compile/regression/PushbackEntireLine.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra pcodeCPort slgh_compile regression 	unreviewed
+orig_src/Ghidra/Test/IntegrationTest/src/test.slow/java/ghidra/server/remote/SSHKeyUtil.java	-1	orig_src Ghidra Test IntegrationTest src test.slow java ghidra server remote	unreviewed
+orig_src/GhidraBuild/MarkdownSupport/src/main/java/ghidra/markdown/MarkdownToHtml.java	-1	orig_src GhidraBuild MarkdownSupport src main java ghidra markdown	unreviewed

@@ -1,0 +1,56 @@
+# java_path	state	note  (state: ported | refactor | not-ported | left); read by scripts/release_java_diff.py
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/FileHeader.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheHeader.java	refactor	monitor.increment, javadoc
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfSymbol.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/analysis/SharedReturnAnalysisCmd.java	ported	slice 7 J1
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/PointerDataType.java	ported	slice 8 J2: IBO/address-space/register-space getAddressValue rules and messages
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/BuildVersionCommand.java	refactor	record
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFIndirectTable.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheLocalSymbolsInfo.java	refactor	monitor.increment, no preallocation
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/chained/DyldChainedFixups.java	left	visited-set cycle guard unreachable (chain offsets only move forward); Set vs Vec is not behaviour
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/omf/Omf2or4.java	refactor	record
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfHeader.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/OffsetValidator.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/Loader.java	left	loader-service API (getAssociatedFileExtensions; deprecated supportsLoadIntoProgram removed)
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/DbgLoader.java	left	FileByteProvider and try-with-resources refactor
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/UnionDB.java	left	see StructureDB
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFAddressListHeader.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/ne/InformationBlock.java	ported	slice 8 J2: OTHER_FLAGS_* values corrected, WLO_APP added
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/dyld/RebaseTable.java	ported	slice 8 J2: COUNT_LIMIT
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java	left	metadata write lock and saveMetadata ordering; no observable pin
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Data.java	refactor	deprecated getComponentAt removed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/mem/MemBuffer.java	left	getLanguage default: read through Memory.getProgram().getLanguage() in PointerDataType instead
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/PEx64UnwindInfo.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/UnixAoutProgramLoader.java	ported	slice 8 J2: symbol address = block start + (value - section address)
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionDB.java	ported	Rust getTags already returns a copy
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/StructureDB.java	left	getDefinedComponent and refreshIfNeeded on DB-backed structures
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/DataTypeManager.java	refactor	deprecated remove(dt, monitor) removed
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/UnionDataType.java	left	getDefinedComponent new API
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/DelayImportDescriptor.java	left	only a Msg.warn on INT/IAT count mismatch
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/Composite.java	left	getDefinedComponent is new API across all Composite implementers
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFStringOffsetTableHeader.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/dyld/BindingTable.java	ported	slice 8 J2: COUNT_LIMIT
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/coff/archive/CoffArchiveMemberHeader.java	ported	slice 8 J2: negative size and #1 name length checks
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/DyldChainedFixupsCommand.java	left	Set<DyldFixup> vs Vec: no behaviour change
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/dyld/DyldCacheAccelerateInfo.java	refactor	no preallocation
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/mem/Memory.java	refactor	deprecated getInitializedAddressSet removed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/LibraryLookupTable.java	left	exception wrapping around XML write
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/StructureDataType.java	left	getDefinedComponent new API
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFLocationListHeader.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFRangeListHeader.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/elf/ElfLoadHelper.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/DyldInfoCommand.java	left	MachException signature; errors surface as io errors
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/SymbolTableCommand.java	ported	slice 8 J2: getSymbolAt index >= size is null
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/chained/DyldChainedStartsInImage.java	ported	slice 8 J2: seg_count bounds check
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/listing/Bookmark.java	left	isDeleted() is new API; see docs/release-java-sync.md
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/symbol/SymbolType.java	refactor	deprecated CODE removed
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/macho/commands/codesignature/CodeSignatureSuperBlob.java	refactor	no preallocation
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/ne/Resource.java	left	NE Resource not ported (TODO row)
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/ElfLoader.java	left	getAssociatedFileExtensions only
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/bookmark/BookmarkDB.java	left	see Bookmark
+orig_src/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/DataDB.java	refactor	deprecated getComponentAt removed
+orig_src/Ghidra/Processors/JVM/src/main/java/ghidra/app/util/opinion/JavaLoader.java	left	getAssociatedFileExtensions only
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/dwarf/DWARFIndirectTableHeader.java	ported	slice 7 J1
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/AbstractOrdinalSupportLoader.java	left	log message text only
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImageRuntimeFunctionEntries_X86.java	ported	Rust markup is already null-safe
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/XmlLoader.java	left	supportsLoadIntoProgram(Program) signature

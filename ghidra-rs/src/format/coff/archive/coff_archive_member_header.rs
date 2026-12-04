@@ -149,11 +149,25 @@ impl CoffArchiveMemberHeader {
         let mut size: i64 = size_str
             .parse()
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Bad size value: {size_str}")))?;
+        // Release 12.2: a negative size is rejected up front.
+        if size < 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("Invalid CoffArchiveMember size string: {size_str}"),
+            ));
+        }
 
         if let Some(len_str) = name.strip_prefix("#1/") {
             let name_len: usize = len_str
                 .parse()
                 .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Bad name len value: {name}")))?;
+            // Release 12.2: the embedded name cannot be longer than the member itself.
+            if name_len as i64 > size {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("Bad CoffArchiveMember #1 name length: {name}"),
+                ));
+            }
             // name seems to be padded with trailing nulls to put payload at aligned offset
             name = reader.read_ascii_string_fixed(payload_offset, name_len)?;
             size -= name_len as i64;
@@ -352,6 +366,18 @@ mod tests {
         assert_eq!(header.payload_offset(), CAMH_PAYLOAD_OFF as i64);
         assert_eq!(reader.get_pointer_index(), CAMH_PAYLOAD_OFF);
         assert!(header.is_coff());
+    }
+
+    #[test]
+    fn read_rejects_negative_size_and_name_longer_than_member_as_in_the_release() {
+        // 12.2 added both checks; the snapshot accepted a negative size and read the name anyway.
+        let mut bytes = build_header_bytes("foo.o/", "0", "0", "0", "0", "-5");
+        bytes.extend(b"PAYLOAD");
+        assert!(CoffArchiveMemberHeader::read(&mut make_reader(bytes), None).is_err());
+
+        let mut bytes = build_header_bytes("#1/16", "0", "0", "0", "0", "8");
+        bytes.extend(b"0123456789ABCDEFGHIJ");
+        assert!(CoffArchiveMemberHeader::read(&mut make_reader(bytes), None).is_err());
     }
 
     #[test]

@@ -133,13 +133,15 @@ impl InformationBlock {
     pub const EXETYPE_PHARLAP_286_WIN: i8 = -0x7e; // 0x82 as i8
 
     /// Supports long names.
-    pub const OTHER_FLAGS_SUPPORTS_LONG_NAMES: i8 = 0x00;
+    pub const OTHER_FLAGS_SUPPORTS_LONG_NAMES: i8 = 0x01;
     /// Protected mode.
-    pub const OTHER_FLAGS_PROTECTED_MODE: i8 = 0x01;
+    pub const OTHER_FLAGS_PROTECTED_MODE: i8 = 0x02;
     /// Proportional font.
-    pub const OTHER_FLAGS_PROPORTIONAL_FONT: i8 = 0x02;
+    pub const OTHER_FLAGS_PROPORTIONAL_FONT: i8 = 0x04;
     /// Gangload area.
-    pub const OTHER_FLAGS_GANGLOAD_AREA: i8 = 0x04;
+    pub const OTHER_FLAGS_GANGLOAD_AREA: i8 = 0x08;
+    /// WLO application (release 12.2 addition).
+    pub const OTHER_FLAGS_WLO_APP: i8 = 0x80u8 as i8;
 
     /// Constructs a new information block.
     ///
@@ -290,6 +292,11 @@ impl InformationBlock {
     /// Returns a string representation of the other flags.
     pub fn get_other_flags_as_string(&self) -> String {
         let mut buffer = String::new();
+        if (self.ne_flagsothers & Self::OTHER_FLAGS_WLO_APP) != 0 {
+            buffer.push_str(TAB);
+            buffer.push_str("WLO Application
+");
+        }
         if (self.ne_flagsothers & Self::OTHER_FLAGS_GANGLOAD_AREA) != 0 {
             buffer.push_str(TAB);
             buffer.push_str("Gangload Area\n");
@@ -688,20 +695,26 @@ mod tests {
     }
 
     #[test]
-    fn other_flags_as_string_empty_when_value_is_zero_flag_only() {
-        // OTHER_FLAGS_SUPPORTS_LONG_NAMES == 0x00, so `(flags & 0x00) != 0` is always false: the
-        // Java code can never actually append "Long Name Support" via that check. This is a
-        // genuine quirk in the original (the mask being tested is 0, so the bitwise AND is
-        // always 0), preserved here as-is.
+    fn other_flags_as_string_names_long_names_and_wlo_in_release_values() {
+        // The 12.2 release fixed the flag values (the snapshot had SUPPORTS_LONG_NAMES == 0x00, so
+        // "Long Name Support" could never be reported) and added WLO_APP (0x80).
         let mut data = build_information_block();
-        data[55] = 0; // ne_flagsothers = 0
+        data[55] = (InformationBlock::OTHER_FLAGS_SUPPORTS_LONG_NAMES
+            | InformationBlock::OTHER_FLAGS_WLO_APP) as u8;
         let mut reader = BinaryReader::from_bytes(data, true);
 
         let ib = InformationBlock::new(&mut reader, 0).unwrap();
         let s = ib.get_other_flags_as_string();
 
-        assert!(s.is_empty());
-        assert!(!s.contains("Long Name Support"));
+        assert!(s.contains("Long Name Support"));
+        assert!(s.contains("WLO Application"));
+        assert!(!s.contains("Protected Mode"));
+
+        let mut data = build_information_block();
+        data[55] = 0;
+        let mut reader = BinaryReader::from_bytes(data, true);
+        let ib = InformationBlock::new(&mut reader, 0).unwrap();
+        assert!(ib.get_other_flags_as_string().is_empty());
     }
 
     #[test]
