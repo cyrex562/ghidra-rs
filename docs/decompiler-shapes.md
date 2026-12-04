@@ -5228,7 +5228,6 @@ The ELF and Thumb goldens are unchanged (their floors held, 9 of 9 tests of `dec
 * `140028cd0`: stock's `/* WARNING: Enum "SectionFlags": Some values do not have unique names */` header comment.
 * RCX against `XMM0` (P4) and the Windows API types need the data-type archive.
 
-
 ## G5: a second end-to-end fixture, `shapes.c` (slice 8) -- measurement only, no decompiler or analysis change
 
 `funcs.c` has seven user functions; the C of the 503 CRT functions of the PE builds was the only broader check. `ghidra-rs/tests/fixtures/elf/shapes.c`
@@ -5315,3 +5314,43 @@ S1, S2 and S4 are one family: how the callee's prototype (an imported function's
 * **W1** needs the Windows data-type archive (known since slice 7). **P1** is Parameter ID's typing of 11 / 9 CRT functions (the signature rows move with it); **N1** the `caseD_<n>` naming.
 * Only CRT functions, low priority: T1, H1, V1; S5 touches one user function.
 * The shapes with no difference at all (bitfields, union, structs, floats, varargs, nested loops, nested `switch`, `goto`, recursion, 64-bit arithmetic, shifts, the local `static`) are the evidence the printer already handles them: they are in the must-match lists.
+
+## R3: pointer-typedefs and enum warnings of the PE C goldens (`app/decompiler`/`core/arch/program_db/data_types.rs`, `core/types/program_core.rs`) (slice 8)
+
+Shape decisions: none new.
+
+### Cause 1: `ImageBaseOffset32` is a typedef of `undefined4` (`140028df0`, the `ZEXT48` of `140028c10`)
+`PcodeDataTypeManager.encodeTypeDef` sends a pointer-typedef whose settings the decompiler does not support (`hasUnsupportedTypedefSettings`: a
+pointer type other than `DEFAULT`, a bit shift or a bit mask, which an image-base-relative `ImageBaseOffset32` has) as a `<def>` of
+`Undefined.getUndefinedDataType(size)`. `Describer::describe` described the typedef's target, a pointer, so the decompiler saw a typedef of a
+pointer: `TypeOpIntZext::getInputCast` calls `castStandard(uint, curtype, care_uint_int = true, care_ptr_uint = false)`, which does not cast a pointer
+to a `uint` (so `ZEXT48(x)`), and the typedef printed by name as a pointee. With the typedef of `undefined4` the type is `TYPE_UNKNOWN`, `castStandard`
+casts it (`(ulonglong)(uint)x`) and a load through it prints `*(uint *)`, which are stock's lines. `describe` now applies
+`has_unsupported_typedef_settings` (`PointerTypedefInspector.getPointerType` / `hasPointerBitShift` / `hasPointerBitMask`) before describing the target.
+A pointer-typedef with a component offset or an address space (`encodePointerRelative`, `encodePointer` with a space) still takes the old path.
+
+### Cause 2: the enum warning (`140028cd0`)
+`TypeEnum::decode` keeps the first name of a value and, for a later name of the same value, only issues
+`Enum "<name>": Some values do not have unique names` (`TypeFactory::insertWarning`), which `Funcdata::printHeader`
+prints as a header comment. The program-backed path (`TypeFactory::get_program_type`, `TypeDesc::Enum`) collected the values into a map in which the *last*
+name won and issued no warning. It now masks the value to the size, keeps the first name and inserts the warning, as `decode_enum` does.
+
+### Result (identical to stock's C, of 503)
+| | T2 | R3 |
+|---|---|---|
+| `pe/funcs-O0.exe` | 486 | **489** |
+| `pe/funcs-O2.exe` | 487 | **490** |
+
+`140028c10`, `140028cd0`, `140028df0` (and their O2 twins `140028bd0`, `140028c90`, `140028db0`) are now in the must-match lists.
+
+### Left, with what is known
+* `140028b80`: stock's `char *param_1` and `strncmp(_Str1->Name,param_1,8)` come from the signature of `strncmp` (`int __cdecl strncmp(char *_Str1,
+  char *_Str2, size_t _MaxCount)`, source `IMPORTED`, i.e. applied from a Windows data-type archive to the external); the
+  signature parity test (`decompiler_param_id.rs`) reports `140028b80`'s prototype as the mismatch and 10 golden rows missing, so the archive
+  signatures of the externals are what is missing, which is the data-type archive work (not touched here).
+* Thumb `sincosl`: stock casts `sincos_f64((f64)x)`. Traced: the argument's type `c_longdouble` strips (`castStandard` strips every typedef level) to the
+  core `double` here, as does `f64`, so `curbase == reqbase` and no cast is made; in stock the two bases differ. `builtin_type` is never called with
+  `longdouble` for this typedef, so the program's named-type store reaches `double` another way (the DWARF named base type `long double`: the
+  `get_base_type` branch that falls to `float_type(size)` and wraps the result in a typedef named `long double`, rather than the by-name
+  `longdouble` built-in); the cause of that branch being taken was not found, and
+  `thumb_o0_sincosl_decompiles_as_stock_does_but_for_a_cast` still documents the gap.

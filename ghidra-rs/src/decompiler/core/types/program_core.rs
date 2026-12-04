@@ -443,7 +443,26 @@ impl TypeFactory {
                     let mut tmp = Datatype::new_enum(*size, meta, name)?;
                     tmp.id = hash_name(name);
                     let id = self.find_add(tmp)?;
-                    self.set_enum_values(id, values.iter().map(|(n, v)| (*v, n.clone())).collect())?;
+                    // `TypeEnum::decode`: the value is masked to the size of the enumeration, the first
+                    // name of a value keeps it, and a later name of the same value only raises the
+                    // warning that is printed in the header of a function using the type
+                    let mask = crate::decompiler::core::address::calc_mask(*size);
+                    let mut nmap = std::collections::BTreeMap::new();
+                    let mut warning = String::new();
+                    for (n, v) in values {
+                        let v = *v & mask;
+                        if nmap.contains_key(&v) {
+                            if warning.is_empty() {
+                                warning = format!("Enum \"{name}\": Some values do not have unique names");
+                            }
+                        } else {
+                            nmap.insert(v, n.clone());
+                        }
+                    }
+                    self.set_enum_values(id, nmap)?;
+                    if !warning.is_empty() {
+                        self.insert_warning(id, warning)?;
+                    }
                     id
                 }
             },
@@ -666,6 +685,27 @@ mod tests {
         assert_eq!(f.get_program_type(&full, 1).unwrap(), ph);
         assert!(!f.get(ph).is_incomplete());
         assert_eq!(f.get(ph).as_struct().unwrap().fields.len(), 2);
+    }
+
+    #[test]
+    fn an_enum_with_two_names_for_a_value_keeps_the_first_and_warns() {
+        // `TypeEnum::decode`: the first name of a value wins and the type carries the warning
+        // that the header of a function using it prints
+        let mut f = program_factory();
+        let flags = TypeDesc::Enum {
+            name: "SectionFlags".into(),
+            size: 4,
+            signed: false,
+            values: vec![("A".into(), 1), ("B".into(), 2), ("A_ALIAS".into(), 1)],
+        };
+        let e = f.get_program_type(&flags, 1).unwrap();
+        assert_eq!(f.find_warning(e), "Enum \"SectionFlags\": Some values do not have unique names");
+        let map = &f.get(e).as_enum().unwrap().namemap;
+        assert_eq!(map.get(&1).map(String::as_str), Some("A"));
+        assert_eq!(map.len(), 2);
+        let unique = TypeDesc::Enum { name: "Plain".into(), size: 4, signed: false, values: vec![("X".into(), 0)] };
+        let p = f.get_program_type(&unique, 1).unwrap();
+        assert_eq!(f.find_warning(p), "");
     }
 
     #[test]
