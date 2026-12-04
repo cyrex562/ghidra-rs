@@ -167,6 +167,30 @@ fn elf64_x86_64_sections_become_blocks() {
     assert!(program.get_memory().unwrap().has_file_bytes());
 }
 
+/// `addProgramProperties`: the file type and whether the image is relocatable come from `e_type`: an
+/// executable is not (so the address-table analyzers' relocation guide does not apply to it, though
+/// its `.rela.dyn` has entries), a shared object and a relocatable object are.
+#[test]
+fn the_elf_file_type_decides_the_relocatable_property() {
+    for (e_type, file_type, relocatable) in [
+        (1u16, "relocatable", "true"),
+        (2, "executable", "false"),
+        (3, "shared object", "true"),
+        (4, "core", "true"),
+        (9, "unknown", "false"),
+    ] {
+        let (mut img, _) = typical_image(true, 62, 0x400000);
+        img.e_type = e_type;
+        let bytes = img.build();
+        let (program, _) = load(bytes, 8, &image_base_option("401000"));
+        let db = program.as_program_db().expect("a ProgramDB");
+        assert_eq!(db.get_program_info("ELF File Type").as_deref(), Some(file_type), "e_type {e_type}");
+        assert_eq!(db.get_program_info("Relocatable").as_deref(), Some(relocatable), "e_type {e_type}");
+        assert_eq!(db.get_program_info("ELF Original Image Base").as_deref(), Some("0x401000"));
+        assert_eq!(db.get_program_info("ELF Prelinked").as_deref(), Some("false"));
+    }
+}
+
 /// `AddressSpace.OTHER_SPACE`.
 fn ghidra_rs_other_space() -> Arc<AddressSpace> {
     Arc::clone(AddressSpace::other_space())

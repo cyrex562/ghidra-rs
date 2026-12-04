@@ -5522,3 +5522,79 @@ What closed, by the buckets of G5: S1 (`size_t sVar1` from `strlen`, `char *` pa
 * P1 (Parameter ID's parameter types, the three signature rows above and the `in_XMM0_Qa` / `in_RCX` locals of 8 + 7 functions), S3 (pointer tables, D3), N1 and S5 (N2), T1/H1/V1 are as G5 left them.
 * The two traps for the next task: `apply_facts` errors are swallowed by `callee_at` ("called like one with no signature"); and a program type that a prototype builds more than once must be looked up by name
   first (`struct_named`).
+
+## D3: the `undefined *` cells are the `Create Address Tables` analyzer's (slice 9)
+
+Shape decisions: none new. `AddressTableAnalyzer` is a concrete class nothing extends (R14), so a struct.
+
+### The cause
+The `undefined *` rows of the G5 data comparison (`names[]`, `op_table[]`, the two cells at `140037080`/`140037088` that `funcs.exe` has pinned since slice 6 as "what creates
+them in stock Ghidra is not known") are not made by the `Reference`/`Data Reference` analyzer, and not by `ConstantPropagationContextEvaluator.createData` (that makes
+`undefined<n>`). They are made by **`ghidra.app.plugin.core.disassembler.AddressTableAnalyzer`, "Create Address Tables"**. Its constructor calls `setDefaultEnablement(false)`
+and says so in its description, but it overrides `getDefaultEnablement`:
+
+```java
+return minimumTableSize != AddressTable.TOO_MANY_ENTRIES;   // a probability calculation over the size of memory
+```
+
+so it is **on for every program that is not huge** (headless 12.2 on `shapes-O0` lists `Create Address Tables = true` and `Minimum Table Size = 2`, and its analysis bookmarks
+`Address table[4] created` at `00404dc0` and `Address table[3] created` at `00404de0`: `names[4]` and `op_table[3]`, split at the first reference into the second).
+That is the reason the ELF cells exist at all: `OperandReferenceAnalyzer`'s own `Create Address Tables` option is off on an ELF (`addressTablesEnabled = PeLoader.PE_NAME.equals(...)`
+in `getDefaultEnablement`), which is why it looked as if nothing created them.
+
+### What was ported (`ghidra-rs/src/app/plugin/core/disassembler/`)
+* `address_table_analyzer.rs`: **`AddressTableAnalyzer`**, a byte analyzer at `DATA_TYPE_PROPOGATION.before()` (899). `added`: `removeNonSearchableMemory` (initialized memory of a
+  block that is read, write or execute), `removeDefined` (instructions and defined data that is neither undefined nor a pointer), then each address at the `Table Alignment` (4):
+  `AddressTable.getEntry(..., checkExisting = true, minimumTableSize, ptrAlignment = 1, 0, MINIMUM_SAFE_ADDRESS, relocationGuide)`, `processAddressTable` (`checkTable`: a
+  possible unicode string (`findPossibleStrings`/`getWStrLen`), a table entry below `Minimum Pointer Address`, entries more than `Maxmimum Pointer Distance` apart, a pointer
+  into the middle of a code unit; `makeTable`; the `Address table[n] created` bookmark, which also stops a second run; disassembly of the valid code the table points at;
+  `newRemainingAddressTable(tableLen + 1)` for what follows the entry that broke it). The nine options and their defaults are Java's. Divergences, in the module docs: no
+  `scheduleOneTimeAnalysis` (the search continues over the rest of the set at once), no `mgr.codeDefined` (the data reaches the manager through the change journal).
+* `address_table.rs`: **`getFunctionEntries`** (new), and **`makeTable` now makes what Java makes**: `new PointerDataType(DataType.DEFAULT, dtm)`, unsized when the entry is the
+  program's pointer size (so named `undefined *`, 8 bytes in a 64-bit program), through `DataUtilities.createData(..., CLEAR_ALL_UNDEFINED_CONFLICT_DATA)`. It was a `pointer64`
+  made with `createData`, which neither is the type of the cell nor replaces the `undefined1[N]` the loader leaves there; this is the "ours `pointer64`" of the PE rows, and why
+  the PE `-O0` table of the `Reference` analyzer was already typed (wrongly) while the ELF one did not exist.
+* `decompiler_switch_analysis_cmd.rs`: `labelLoadTable` made its pointer cells `pointer64` (`PointerDataType.getPointer(null, dtmanager)` is **unsized**, name `pointer`); the
+  three `pointer64` rows of the ELF `-O2` `op_table` (`jmp *op_table(,%rax,8)` is a switch to the decompiler) and the three of the PE `-O2`.
+* `elf_program_builder.rs`: **`addProgramProperties`** (new): `ELF File Type`, `ELF Original Image Base`, `ELF Prelinked`, the source files and the required libraries, and the
+  **`Relocatable`** flag, which Java sets from `e_type` (`ET_REL`, `ET_DYN` and `ET_CORE` are relocatable, `ET_EXEC` is not). We never set it for an ELF, so `RelocationStore::is_relocatable`
+  fell back to "has relocations": an `ET_EXEC` with its two `.rela.dyn` entries was "relocatable", and `AddressTable.getEntry`'s `Relocation Table Guide` (a relocatable program
+  has pointers only where it relocates) rejected every cell. With the flag the guide does what Java's does. The PE and the Mach-O builders already set it.
+
+* `protorules/primitive_extractor.rs`, `multi_slot_dual_assign.rs`, `symbolic_propogator/references.rs`: the return-value pointer analysis below.
+
+### The return-value pointer analysis (the `?washer` string of the ELF `-O2`)
+Stock has a `DATA` reference from `ADD RAX,0x18` (`004015dc`, the loop of `catalog_total`) to `004040b0`; we did not. It is `SymbolicPropogator.addReturnReferences` at the
+`RET`: RAX holds a constant and the instruction that last set it gets the reference. Because that reference exists, the `Reference` analyzer makes the string `washer\0` at `004040b0`
+(`clearAllUndefined` removes the `undefined1[72]` the loader laid on `catalog`), and the `ASCII Strings` analyzer then consumes it into the 9-byte `?washer` with its pad byte
+(`getValidPadLength` rejects the pad while the array is still there, which was our 8). Why we made no reference:
+
+* **`PrimitiveExtractor` rejected a bare primitive.** `getReturnLocationStorage` asks the calling convention where a pointer is returned. The `<output>` of the real
+  `x86-64-gcc.cspec` carries two model rules, `join_dual_class` for anything of up to 16 bytes and then `hidden_return` for anything else, and `MultiSlotDualAssign.assignAddress`
+  builds `new PrimitiveExtractor(dt, false, 0, 1024)` for **every** type. Java's `extract` stores a bare integer, float or pointer as one primitive; ours (`extract_top`) only
+  took arrays, structures and unions ("a bare primitive is out of scope", the module doc said: the other two callers only pass aggregates), so `join_dual_class` failed on a plain
+  `long` and the return fell through to `hidden_return`: **no register storage for any scalar return of the x86-64 System V convention**. `ParamListStandardOut`'s unit tests did not see it
+  because their output list has no rules. `PrimitiveExtractor::new_shared` (a shared bare primitive is stored as is, `Primitive.dt` is now an `Arc`) fixes it, with a test of the
+  `x86-64-gcc.cspec` rules (`the_model_rules_of_the_real_cspec_return_a_bare_integer_or_pointer_in_rax`); the old `assign_address_fails_when_primitive_extraction_is_invalid` test asserted
+  the wrong behaviour (a bare 4-byte `int` fails) and now uses a structure with a hole for the failing case, plus one for the scalar that succeeds.
+* `getReturnLocationStorage` asks for `new PointerDataType(Undefined.DEFAULT, pointerSize)`; ours asked for `undefined8`. Now the pointer.
+
+### Result
+| | rows | before (missing, extra, differ) | **after** |
+|---|---|---|---|
+| ELF `-O0` data | 485 | 5, 0, 2 | **0, 0, 0 (exact)** |
+| ELF `-O2` data | 430 | 3, 0, 6 | **0, 0, 0 (exact)** |
+| PE `-O0` data | 1915 | 2, 0, 7 | **0, 0, 0 (exact)** |
+| PE `-O2` data | 1892 | 2, 1, 5 | **0, 1, 2** |
+| `funcs-O0.exe`/`funcs-O2.exe` data | | 2 missing each | **exact** (`pe_defined_data_matches_stock_ghidra`, formerly `..._but_for_two_undefined_pointers`) |
+
+C against stock (`decompiler_c_output`): **`shapes-O0` 39 -> 40 of 43** (user functions 32 -> 33): `dispatch` now prints `(*(code *)(&op_table)[param_1])(param_2,param_3)`, the S3 line.
+Nothing else moved: `shapes-O2` 39, PE `shapes` 517 / 505 of 532, `funcs.exe` 489 / 490 of 503, the ELF `funcs` fixtures exact, the signature parity (`decompiler_param_id`) unchanged.
+`table_lookup` (S3 together with S1, the `strlen` result type) and the other S1/S2/S4 functions are the call-site-prototype task's (W1), not this one's.
+
+### Left, with what is known
+* PE `-O2` `140033600` (golden one `undefined8`, ours `undefined4` at `140033600` and `140033604`, and `140033608` an `undefined1`, `140033610` missing): the references are the same
+  as stock's (the three `READ`s of `MOV RAX,qword ptr [RDI]` at `1400021d9`, to `140033600`, `140033608`, `140033610`, and the 4-byte reads at `1400027ea`/`1400027ad`); what differs is
+  which of the two undefined cells survives. `ConstantPropagationContextEvaluator.createData` replaces an undefined cell of any length (it does not compare lengths), so the last
+  creator wins, and stock's last is the 8-byte read while ours is the 4-byte one: the order in which the functions are propagated (stock runs `Max Threads = 2`, so its order
+  is not even fixed). Left.

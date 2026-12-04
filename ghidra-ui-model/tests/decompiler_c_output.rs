@@ -658,7 +658,7 @@ const SHAPES_PE_O2_ENTRY: u64 = 0x140002100;
 
 /// Functions that print exactly as stock's today: every one of the 39 exact functions of the ELF builds, and the user
 /// functions of the PE builds that match, plus `entry`.
-const SHAPES_O0_MUST_MATCH: [&str; 41] = [
+const SHAPES_O0_MUST_MATCH: [&str; 42] = [
     "_init",
     "_start",
     "_dl_relocate_static_pie",
@@ -690,6 +690,7 @@ const SHAPES_O0_MUST_MATCH: [&str; 41] = [
     "op_sub",
     "op_mul",
     "list_push",
+    "dispatch",
     "list_sum",
     "list_free",
     "fib",

@@ -10,7 +10,8 @@ use crate::program::model::data::abstract_integer_data_type::get_unsigned_data_t
 use crate::program::model::data::built_in_data_type_manager::BuiltInDataTypeManager;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::data_type_manager::DataTypeManager;
-use crate::program::model::data::undefined::get_undefined_data_type;
+use crate::program::model::data::default_data_type::DefaultDataType;
+use crate::program::model::data::pointer_data_type::PointerDataType;
 use crate::program::model::data::undefined1_data_type::Undefined1DataType;
 use crate::program::model::data::void_data_type::VoidDataType;
 use crate::program::model::lang::operand_type::OperandType;
@@ -154,7 +155,15 @@ impl SymbolicPropogator {
     fn get_return_location_storage(&self, func: Option<&FunctionRecord>) -> Option<Box<dyn VariableStorage>> {
         let conv = self.calling_convention_of(func)?;
         let dtm: &dyn DataTypeManager = BuiltInDataTypeManager::get_data_type_manager();
-        let pointer_type = get_undefined_data_type(self.language.get_default_space().pointer_size());
+        // `new PointerDataType(Undefined.DEFAULT, pointerSize)`
+        let pointer_type: Arc<dyn DataType> = Arc::new(
+            PointerDataType::new_with(
+                Some(DefaultDataType::data_type()),
+                self.language.get_default_space().pointer_size(),
+                None,
+            )
+            .expect("a pointer to undefined data is valid"),
+        );
         let proto = PrototypePieces::with_out_type(None, Some(pointer_type));
         let mut pieces = Vec::new();
         conv.get_output_params()?.assign_map(&proto, dtm, &mut pieces, false);

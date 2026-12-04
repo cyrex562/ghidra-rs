@@ -25,6 +25,8 @@
 //! `Primitive` (metatype, aligned length, and -- per that module's own doc -- a structural
 //! `is_equivalent` stand-in for Java's reference-identity comparison).
 
+use std::sync::Arc;
+
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::union::Union;
 use crate::program::model::pcode::pcode_data_type_manager::{
@@ -37,7 +39,7 @@ use crate::program::model::pcode::pcode_data_type_manager::{
 /// Port of the nested `PrimitiveExtractor.Primitive` class.
 pub(crate) struct Primitive {
     /// The primitive data-type (`Primitive.dt`).
-    pub dt: Box<dyn DataType>,
+    pub dt: Arc<dyn DataType>,
     /// Offset within the container (`Primitive.offset`).
     pub offset: i32,
 }
@@ -85,6 +87,38 @@ impl PrimitiveExtractor {
             extractor.valid = false;
         }
         extractor
+    }
+
+    /// Port of the public constructor, for a shared top-level data-type: as [`new`](Self::new),
+    /// but a bare primitive (an integer, a float, a pointer, ...) is stored as is, as Java's
+    /// `extract` stores it. [`MultiSlotDualAssign`](super::multi_slot_dual_assign::MultiSlotDualAssign)
+    /// asks about every data-type of up to 16 bytes, so a plain `long` or a pointer reaches it;
+    /// without this it would fail on them (a return value then fell through to the rule that
+    /// makes it a hidden return pointer).
+    pub(crate) fn new_shared(dt: &Arc<dyn DataType>, union_illegal: bool, offset: i32, max: i32) -> Self {
+        let leaf: Option<Arc<dyn DataType>> = if dt.is_typedef() {
+            dt.typedef_base_data_type().map(|base| Arc::from(base))
+        } else {
+            Some(Arc::clone(dt))
+        };
+        if let Some(leaf) = leaf {
+            if matches!(
+                get_metatype(leaf.as_ref()),
+                TYPE_UNKNOWN | TYPE_INT | TYPE_UINT | TYPE_BOOL | TYPE_CODE | TYPE_FLOAT | TYPE_PTR | TYPE_PTRREL
+            ) {
+                let mut extractor = Self::empty(union_illegal);
+                if get_metatype(leaf.as_ref()) == TYPE_UNKNOWN {
+                    extractor.unknown_elements = true;
+                }
+                if extractor.primitives.len() as i32 >= max {
+                    extractor.valid = false;
+                } else {
+                    extractor.primitives.push(Primitive { dt: leaf, offset });
+                }
+                return extractor;
+            }
+        }
+        Self::new(dt.as_ref(), union_illegal, offset, max)
     }
 
     /// Port of the public constructor, for an owned top-level data-type.
@@ -156,7 +190,7 @@ impl PrimitiveExtractor {
     /// ever borrows primitives via [`get`](Self::get) -- this method just converts each one to
     /// an `Arc` at the boundary via the standard `Box<dyn T> -> Arc<dyn T>` conversion.
     pub(crate) fn into_arc_types(self) -> Vec<std::sync::Arc<dyn DataType>> {
-        self.primitives.into_iter().map(|p| std::sync::Arc::from(p.dt)).collect()
+        self.primitives.into_iter().map(|p| p.dt).collect()
     }
 
     /// Top-level dispatch, operating on a borrow. Only reached once, from
@@ -206,7 +240,7 @@ impl PrimitiveExtractor {
                 if self.primitives.len() as i32 >= max {
                     return false;
                 }
-                self.primitives.push(Primitive { dt, offset });
+                self.primitives.push(Primitive { dt: Arc::from(dt), offset });
                 true
             }
             TYPE_ARRAY => self.extract_array(dt.as_ref(), max, offset),
@@ -606,6 +640,20 @@ mod tests {
         let p = MockPrimitive { length: 4, floating_point: false };
         let ex = PrimitiveExtractor::new(&p, true, 0, 8);
         assert!(!ex.is_valid());
+    }
+
+    #[test]
+    fn new_shared_extracts_a_bare_top_level_primitive() {
+        // Java's `extract` stores a bare primitive; `MultiSlotDualAssign` asks about a plain `long`
+        let p: Arc<dyn DataType> = Arc::new(MockPrimitive { length: 8, floating_point: false });
+        let ex = PrimitiveExtractor::new_shared(&p, false, 0, 1024);
+        assert!(ex.is_valid());
+        assert_eq!(ex.size(), 1);
+        assert_eq!(ex.get(0).offset, 0);
+        assert_eq!(ex.get(0).dt.get_length(), 8);
+        assert!(!ex.contains_holes());
+        // the maximum number of primitives is respected
+        assert!(!PrimitiveExtractor::new_shared(&p, false, 0, 0).is_valid());
     }
 
     #[test]

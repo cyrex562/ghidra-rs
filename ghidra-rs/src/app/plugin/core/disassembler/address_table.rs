@@ -12,7 +12,7 @@
 //! # Not ported
 //!
 //! * `createSwitchTable` with `labelTable`, `fixupFunctionBody`, `disassemble`, the in-progress
-//!   marker and `isFunctionTable`/`getFunctionEntries`/`getTableTypeString`: they build a switch
+//!   marker and `isFunctionTable`/`getTableTypeString`: they build a switch
 //!   statement out of mnemonic references and `AddLabelCmd`s. [`OperandReferenceAnalyzer`] only
 //!   asks for them when its `Switch Table References` option (off by default) is on.
 //! * Shifted pointers (`ShiftedAddressDataType`, `getPointerShift`): the program's data
@@ -24,7 +24,8 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::app::util::pseudo_disassembler::has_low_bit_code_mode_in_addr_values;
+use crate::app::plugin::core::disassembler::entry_point_analyzer::execute_set;
+use crate::app::util::pseudo_disassembler::{has_low_bit_code_mode_in_addr_values, PseudoDisassembler};
 use crate::program::database::mem::MemoryMapDB;
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
@@ -32,6 +33,7 @@ use crate::program::model::block::flow_view::{Instr, ProgramHandles};
 use crate::program::model::data::array_data_type::ArrayDataType;
 use crate::program::model::data::byte_data_type::ByteDataType;
 use crate::program::model::data::data_type::DataType;
+use crate::program::model::data::default_data_type::DefaultDataType;
 use crate::program::model::data::pointer_data_type::PointerDataType;
 use crate::program::model::lang::language::Language as _;
 use crate::program::model::listing::Program;
@@ -186,6 +188,44 @@ impl AddressTable {
         self.table_elements.truncate(table_len);
     }
 
+    /// The entries from `offset` on that are valid code: those that start an instruction already,
+    /// and those that are undefined and disassemble as valid code (an entry outside executable
+    /// memory, in the middle of an instruction or in defined data is left out). Port of
+    /// `getFunctionEntries`.
+    pub fn get_function_entries(&self, program: &ProgramDB, offset: usize) -> Vec<Address> {
+        let mut pdis = PseudoDisassembler::new(program);
+        let mut disassemble_list = Vec::new();
+
+        // get the set of addresses that are marked executable
+        let exec_set = execute_set(program);
+        let exec_set = (!exec_set.is_empty()).then_some(exec_set);
+
+        let handles = ProgramHandles::of(program);
+
+        // check all addresses for valid pointers
+        for test_addr in self.table_elements.iter().skip(offset) {
+            if exec_set.as_ref().is_some_and(|set| !set.contains(test_addr)) {
+                continue;
+            }
+            // if it is already an instruction, assume it is valid.
+            let instruction = handles.lock().instruction_containing(test_addr);
+            if let Some(instr) = instruction {
+                // doesn't start the instruction, not valid
+                if instr.min == *test_addr {
+                    disassemble_list.push(test_addr.clone());
+                }
+                continue;
+            }
+            if handles.lock().data_containing(test_addr).is_some() {
+                continue;
+            }
+            if pdis.is_valid_code(test_addr) {
+                disassemble_list.push(test_addr.clone());
+            }
+        }
+        disassemble_list
+    }
+
     /// The addresses the table consumes.
     pub fn get_table_body(&self) -> AddressSet {
         let mut set = AddressSet::new();
@@ -217,7 +257,14 @@ impl AddressTable {
         let len = end - start + 1;
         let current_address = self.top_address.add_wrap((start as i64) * i64::from(self.addr_size));
 
-        let Ok(pointer) = PointerDataType::new_with(None::<Arc<dyn DataType>>, self.addr_size, None) else {
+        // `new PointerDataType(DataType.DEFAULT, dtm)` (unsized, so the listing gives it the
+        // program's pointer size), or of `addrSize` bytes if that is not the pointer size
+        let length = if self.addr_size == program.get_language().get_default_space().pointer_size() {
+            -1
+        } else {
+            self.addr_size
+        };
+        let Ok(pointer) = PointerDataType::new_with(Some(DefaultDataType::data_type()), length, None) else {
             return false;
         };
         let pointer: Arc<dyn DataType> = Arc::new(pointer);
@@ -249,8 +296,10 @@ impl AddressTable {
         //  make the pointers
         let mut new_address = current_address.clone();
         for _ in 0..len {
-            // a unit that cannot be made (`CodeUnitInsertionException`) is skipped
-            let _ = program.create_data(&new_address, pointer.clone());
+            // `DataUtilities.createData(..., CLEAR_ALL_UNDEFINED_CONFLICT_DATA)`: the undefined data
+            // in the way goes; a unit that still cannot be made (`CodeUnitInsertionException`) is
+            // skipped
+            let _ = program.create_data_clearing_undefined(&new_address, pointer.clone());
             new_address = new_address.add_wrap(i64::from(self.addr_size + self.skip_amount));
         }
 
@@ -820,6 +869,10 @@ mod tests {
         for i in 0..4 {
             let data = db.defined_data_at(&at(&db, 0x2000 + 8 * i)).expect("a pointer");
             assert!(data.is_pointer());
+            // `new PointerDataType(DataType.DEFAULT, dtm)`: a pointer to undefined, of the program's
+            // pointer size
+            assert_eq!(data.data_type().get_name(), "undefined *");
+            assert_eq!(data.length(), 8);
         }
         let symbols = db.get_symbol_table();
         let symbols = symbols.read().unwrap();
@@ -827,6 +880,29 @@ mod tests {
         let name = primary.get_name();
         assert_eq!(name, table.get_table_name(0));
         drop(symbols);
+    }
+
+    #[test]
+    fn the_function_entries_are_the_valid_code_and_the_instructions_the_table_points_at() {
+        // 0x1000 and 0x1010 are `ret`s; 0x1020 is not code; 0x2008 is not executable
+        let Some(db) = program(
+            "the_function_entries_are_the_valid_code",
+            &table_bytes(&[0x1000, 0x1010, 0x1020, 0x2008, 0x1000]),
+        ) else {
+            return;
+        };
+        let table = AddressTable::get_entry(&db, &at(&db, 0x2000), &DummyMonitor, true, 2, 1, 0, MINIMUM_SAFE_ADDRESS, true)
+            .expect("a table");
+        assert_eq!(table.get_number_address_entries(), 5);
+        // 0x06 is no instruction in 64-bit mode
+        db.get_memory().write().unwrap().set_bytes(&at(&db, 0x1020), &[0x06, 0x06, 0x06]).unwrap();
+        let offsets =|entries: Vec<Address>| entries.iter().map(|a| a.offset()).collect::<Vec<_>>();
+        assert_eq!(offsets(table.get_function_entries(&db, 0)), vec![0x1000, 0x1010, 0x1000]);
+        // from an offset on
+        assert_eq!(offsets(table.get_function_entries(&db, 1)), vec![0x1010, 0x1000]);
+        // an entry that already starts an instruction counts; one inside an instruction does not
+        disassemble(&db, 0x1010);
+        assert_eq!(offsets(table.get_function_entries(&db, 0)), vec![0x1000, 0x1010, 0x1000]);
     }
 
     #[test]

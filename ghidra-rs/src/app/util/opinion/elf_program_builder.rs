@@ -56,7 +56,12 @@ use crate::app::util::opinion::memory_section_resolver::{
 use crate::format::elf::elf_header::ElfHeader;
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::elf_program_header::ElfProgramHeader;
+use crate::app::util::opinion::elf_loader::{
+    ELF_FILE_TYPE_PROPERTY, ELF_ORIGINAL_IMAGE_BASE_PROPERTY, ELF_PRELINKED_PROPERTY, ELF_SOURCE_FILE_PROPERTY_PREFIX,
+};
+use crate::format::elf::elf_constants::{ET_CORE, ET_DYN, ET_EXEC, ET_NONE, ET_REL};
 use crate::format::elf::elf_program_header_constants::{PT_GNU_RELRO, PT_LOAD, PT_NOTE, PT_NULL};
+use crate::program::model::reloc::RELOCATABLE_PROP_NAME;
 use crate::format::elf::elf_section_header::ElfSectionHeader;
 use crate::format::elf::elf_section_header_constants::{SHT_NOBITS, SHT_NULL, SHT_PROGBITS};
 use crate::format::elf::elf_symbol::ElfSymbol;
@@ -249,6 +254,7 @@ impl<'a> ElfProgramBuilder<'a> {
         monitor.set_cancel_enabled(true);
 
         monitor.check_cancelled()?;
+        self.add_program_properties(monitor)?;
         self.set_image_base();
 
         self.create_file_bytes(monitor)?;
@@ -316,6 +322,52 @@ impl<'a> ElfProgramBuilder<'a> {
 
         crate::format::elf::info::standard_elf_info_producer::StandardElfInfoProducer
             .markup_elf_info(&*self, monitor)?;
+        Ok(())
+    }
+
+    /// Mirrors `addProgramProperties`: the `Program Information` entries for the original image
+    /// base, the pre-link state, the file type, whether the image is relocatable (only a
+    /// relocatable object, a shared object or a core file is: `RelocationTable.isRelocatable`
+    /// and so the address-table analyzers' relocation guide read it), the source files of the
+    /// symbol tables and the required libraries.
+    fn add_program_properties(&self, monitor: &dyn TaskMonitor) -> Result<(), ElfLoadError> {
+        monitor.check_cancelled()?;
+        monitor.set_message("Adding program properties...");
+
+        let Some(db) = self.program.as_program_db() else { return Ok(()) };
+
+        // Preserve original image base which may be required for DWARF address fixup.
+        // String is used to avoid decimal rendering of long values in display.
+        db.set_program_info(ELF_ORIGINAL_IMAGE_BASE_PROPERTY, &format!("0x{:x}", self.elf.get_image_base()));
+        db.set_program_info(ELF_PRELINKED_PROPERTY, &self.elf.is_pre_linked().to_string());
+
+        let (elf_file_type, is_relocatable) = match self.elf.e_type() as u16 {
+            ET_NONE => ("unspecified", false),
+            ET_REL => ("relocatable", true),
+            ET_EXEC => ("executable", false),
+            ET_DYN => ("shared object", true),
+            ET_CORE => ("core", true),
+            _ => ("unknown", false),
+        };
+        db.set_program_info(ELF_FILE_TYPE_PROPERTY, elf_file_type);
+        db.set_program_info(RELOCATABLE_PROP_NAME, &is_relocatable.to_string());
+
+        let mut file_index = 0;
+        for symbol_table in self.elf.get_symbol_tables() {
+            monitor.check_cancelled()?;
+            for file in symbol_table.get_source_files() {
+                monitor.check_cancelled()?;
+                db.set_program_info(&format!("{ELF_SOURCE_FILE_PROPERTY_PREFIX}{file_index:>4}]"), &file);
+                file_index += 1;
+            }
+        }
+
+        if self.elf.get_dynamic_table().is_some() {
+            for (library_index, needed_lib) in self.elf.get_dynamic_library_names().iter().enumerate() {
+                monitor.check_cancelled()?;
+                db.set_program_info(&format!("Required Library [{library_index:>4}]"), needed_lib);
+            }
+        }
         Ok(())
     }
 
