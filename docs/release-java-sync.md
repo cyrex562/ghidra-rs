@@ -178,10 +178,29 @@ regenerates the file unchanged without the sync file).
   pointer read in register space targets the language's default space (error "Unable to identify default Address space"
   without a language); the error texts carry the release's prefixes.
 
+### External symbol resolution (slice 9, X3)
+* **`ExternalSymbolResolver`** and **`ExternalSymbolResolverAnalyzer`** were `TODO` rows with only a `seam_stubs.rs`
+  placeholder, so J1 had no body to fix. Both are now ported from the release (`program/util/external_symbol_resolver.rs`,
+  `app/plugin/core/analysis/external_symbol_resolver_analyzer.rs`), with the release's three guards: the log skips
+  `Library.UNKNOWN`; a library with no program is not searched (`extLib.libProgram != null`); the symbol is looked up in
+  the *library's* program (`isExportedSymbol(extLib.libProgram, ..)`, a null program publishes nothing), where the
+  snapshot searched the importing program. `ElfLoader.postLoadProgramFixups` now runs the real resolver (it returns a
+  `Result` since `fixUnresolvedExternalSymbols` throws `CancelledException`).
+  * Shape: a struct (R14); `ProgramSymbolResolver`/`ExtLibInfo` are private structs the resolver drives by index; Java's
+    consumer pinning of opened programs is `Arc` ownership, `close()` also runs as `Drop`. `Symbol.setNamespace(library)`
+    on an external function is `ExternalStore::move_location_to_library`, a symbol id is an `ExtLocId`.
+  * Analyzer: byte analyzer, default **on**, one-time analysis supported, priority `DATA_TYPE_PROPOGATION` minus four
+    (checked against the release; same in the snapshot); `canAnalyze` needs a domain file with a parent folder and an ELF
+    or Mach-O format. A `ProgramDB` has no domain file in this crate's pipeline (there is no project storage yet), so the
+    analyzer is registered in `default_analyzers` and is skipped by `canAnalyze` on every program the import path makes:
+    no analysis pin moves.
+  * Not modeled, and why: `ProjectData`/`DomainFile` have no implementation backed by project storage (only the trait
+    defaults), so opening a library is exercised through test doubles; `DomainObject::as_program` (new, defaults to
+    `None`) is Java's `instanceof Program`. `ProgramDB` has no transactions, so the `openTransaction("Resolve External
+    Symbols")` around the moves is not reproduced. A program that is not a `ProgramDB` has no external store and so
+    nothing to resolve.
+
 ### Left, and why
-* **`ExternalSymbolResolver`** (skip `Library.UNKNOWN`, skip libraries with no program, look the symbol up in the
-  library's program rather than the importing one): the class is a `TODO` row that exists only as a `seam_stubs.rs`
-  placeholder, so there is no body to fix; porting it is a task of its own (needs `ExtLibInfo`, `ProjectData` lookups).
 * **Mach-O `DyldChainedFixups` visited sets, `Set<DyldFixup>`**: unreachable cycle (chain `next` strides only move
   forward) and no ordering contract; unchanged from J1's call.
 * **`getDefinedComponent(int)` on `Composite`/`StructureDB`/`UnionDB`/`StructureDataType`/`UnionDataType`**,

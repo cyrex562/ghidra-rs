@@ -495,6 +495,20 @@ impl ExternalStore {
         Ok(())
     }
 
+    /// `Symbol.setNamespace(library)` on an external location's symbol: moves the location into
+    /// the existing library called `library`, keeping its label, source and original imported
+    /// name. (Function symbols allow duplicate names, so a same-named location already in the
+    /// library is no conflict.)
+    ///
+    /// # Errors
+    /// [`ExternalError::InvalidInput`] for an unknown location or a library the store lacks.
+    pub fn move_location_to_library(&mut self, id: ExtLocId, library: &str) -> Result<(), ExternalError> {
+        let library_id = self.library_named(library).map(|l| l.id).ok_or_else(|| invalid("external library not found"))?;
+        let loc = self.locations.get_mut(&id).ok_or_else(|| invalid("external location not found"))?;
+        loc.library = library_id;
+        Ok(())
+    }
+
     /// Records the function created for a location (`ExternalLocationDB.createFunction`). The
     /// function store makes the function; this keeps the link.
     pub(crate) fn set_function(&mut self, id: ExtLocId, function: crate::program::database::function::FunctionId) {

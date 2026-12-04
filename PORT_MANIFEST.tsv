@@ -2342,7 +2342,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/Data
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/DefaultDataTypeManagerService.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ElfScalarOperandAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/EmbeddedMediaAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ExternalSymbolResolverAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ExternalSymbolResolverAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/FindNoReturnFunctionsAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/FindPossibleReferencesPlugin.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/FindReferencesTableModel.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
@@ -5234,7 +5234,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/ContextEvaluator
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/DataTypeCleaner.java	TODO	orig_src Ghidra Features Base src main java ghidra program util 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/DefaultAddressTranslator.java	TODO	orig_src Ghidra Features Base src main java ghidra program util 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/DiffUtility.java	TODO	orig_src Ghidra Features Base src main java ghidra program util 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/ExternalSymbolResolver.java	TODO	orig_src Ghidra Features Base src main java ghidra program util 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/ExternalSymbolResolver.java	DONE	orig_src Ghidra Features Base src main java ghidra program util 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/FunctionMerge.java	DONE	orig_src Ghidra Features Base src main java ghidra program util 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/FunctionUtility.java	TODO	orig_src Ghidra Features Base src main java ghidra program util 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/program/util/GhidraProgramUtilities.java	TODO	orig_src Ghidra Features Base src main java ghidra program util 

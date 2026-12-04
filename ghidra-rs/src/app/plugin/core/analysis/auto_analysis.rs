@@ -17,6 +17,7 @@ use crate::app::plugin::core::analysis::dwarf_analyzer::DWARFAnalyzer;
 use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::data_operand_reference_analyzer::DataOperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
+use crate::app::plugin::core::analysis::external_symbol_resolver_analyzer::ExternalSymbolResolverAnalyzer;
 use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
 use crate::app::plugin::core::analysis::macho_function_starts_analyzer::MachoFunctionStartsAnalyzer;
@@ -76,6 +77,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(StackVariableAnalyzer::new()),
         Box::new(StringsAnalyzer::new()),
         Box::new(FormatStringAnalyzer::new()),
+        Box::new(ExternalSymbolResolverAnalyzer::new()),
     ]
 }
 

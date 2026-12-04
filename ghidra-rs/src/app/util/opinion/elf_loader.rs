@@ -38,9 +38,8 @@
 //!   `ElfLoadHelper` it implements hands the program out that way.
 //! * `postLoadProgramFixups`'s `ImporterSettings settings` parameter belongs to the [`Loader`]
 //!   trait this port doesn't implement (see above), so it is unpacked into the individual pieces
-//!   Java actually reads from it (`project`, `log`, `monitor`). `ExternalSymbolResolver` is a
-//!   large unported subsystem in its own right; see
-//!   [`crate::app::seam_stubs::ExternalSymbolResolver`]'s docs for what is and is not modeled.
+//!   Java actually reads from it (`project`, `log`, `monitor`). The external-symbol fixup is
+//!   [`ExternalSymbolResolver`]; see its docs for what the crate's project model supports.
 
 use std::collections::HashSet;
 use std::io;
@@ -48,7 +47,21 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::app::util::importer::message_log::MessageLog;
-use crate::app::seam_stubs::{ExternalSymbolResolver, LoadSpec, Option, QueryResult};
+use crate::app::seam_stubs::{LoadSpec, Option, QueryResult};
+use crate::program::util::external_symbol_resolver::{AddProgramError, ExternalSymbolResolver};
+use crate::util::exception::CancelledException;
+
+/// What can stop [`ElfLoader::post_load_program_fixups`]: the `CancelledException` Java declares,
+/// or a loaded object that is not a program (Java's `ClassCastException`).
+#[derive(Debug, thiserror::Error)]
+pub enum PostLoadFixupError {
+    /// A loaded object cannot be queued for the external-symbol fixup.
+    #[error(transparent)]
+    AddProgram(#[from] AddProgramError),
+    /// The monitor was cancelled.
+    #[error(transparent)]
+    Cancelled(#[from] CancelledException),
+}
 use crate::app::util::opinion::elf_program_builder;
 use crate::app::util::opinion::elf_loader_options_factory;
 use crate::app::util::opinion::loaded::Loaded;
@@ -279,19 +292,15 @@ impl ElfLoader {
         project: std::option::Option<&dyn Project>,
         log: &MessageLog,
         monitor: &dyn TaskMonitor,
-    ) {
+    ) -> Result<(), PostLoadFixupError> {
         let project_data = project.map(|p| p.get_project_data());
         let mut esr = ExternalSymbolResolver::new(project_data, monitor);
         for loaded in loaded_programs {
-            esr.add_program_to_fixup(loaded.as_ref());
+            esr.add_loaded_program_to_fixup(loaded.as_ref())?;
         }
-        // Java's `esr.fixUnresolvedExternalSymbols()` declares `throws CancelledException`, which
-        // `postLoadProgramFixups` also declares; propagating it would change this method's
-        // signature for a path this stub never actually takes (see
-        // `ExternalSymbolResolver::fix_unresolved_external_symbols`'s docs), so it is unwrapped.
-        esr.fix_unresolved_external_symbols()
-            .expect("fix_unresolved_external_symbols placeholder never returns Err");
+        esr.fix_unresolved_external_symbols()?;
         esr.log_info(&mut |msg| log.append_msg(msg), true);
+        Ok(())
     }
 
     /// `ElfLoader.getName()`.
