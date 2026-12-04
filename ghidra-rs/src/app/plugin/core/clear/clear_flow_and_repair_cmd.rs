@@ -37,8 +37,8 @@
 //!   fall-through's context back is not ported, and Java never uses the seed context built from
 //!   flow references (its own comment says so). The re-disassembly starts from the context the
 //!   disassembler derives.
-//! * Re-analysis of the data references (`AutoAnalysisManager.codeDefined`/`startAnalysis`):
-//!   analysis learns of the code the repair creates from the listing's own change record.
+//! * `startAnalysis` after reporting the data references (`AutoAnalysisManager.codeDefined`) is
+//!   [`ProgramDB::code_defined`]: the set joins the change record the running analysis takes.
 //! * The `data.getExternalReference(0)` check when deciding to clear data a cleared reference
 //!   points at: the reference store holds no external references.
 //! * Undefined bytes in memory that is not initialized are not visited as undefined code units.
@@ -352,17 +352,31 @@ impl ClearFlowAndRepairCmd {
         let dis_addrs = self.repair_fall_throughs_into(program, clear_set, ignore_start, monitor)?;
 
         let mut disassemble_points = AddressSet::new();
+        let mut data_ref_set = AddressSet::new();
 
         let clear_set = clear_set.subtract(&dis_addrs);
         for addr in reference_destinations_in(program, &clear_set) {
             monitor.check_cancelled()?;
+            let mut data_ref_addr: Option<Address> = None;
             for reference in program.references_to(&addr) {
-                if reference.reference_type().is_flow() {
+                let ref_type = reference.reference_type();
+                if ref_type.is_flow() {
                     if Some(&addr) == ignore_start {
                         continue;
                     }
                     disassemble_points.add_address(&addr);
                     break;
+                } else if data_ref_addr.is_none() {
+                    if Some(&addr) == ignore_start && !ref_type.is_read() && !ref_type.is_write() {
+                        continue;
+                    }
+                    // remember a single data reference for possible analysis
+                    data_ref_addr = Some(reference.from_address());
+                }
+            }
+            if let Some(from) = data_ref_addr {
+                if !disassemble_points.contains(&addr) {
+                    data_ref_set.add_address(&from);
                 }
             }
         }
@@ -382,7 +396,14 @@ impl ClearFlowAndRepairCmd {
         }
 
         DisassembleCommand::with_start_set(disassemble_points, None, true).apply(program, monitor);
-        monitor.check_cancelled()
+        monitor.check_cancelled()?;
+
+        // analyze the new data reference points (the disassembly has already been analyzed): the
+        // sources of the data references to the cleared code are reported as code defined, so
+        // the instruction analyzers (the `Reference` analyzer, which disassembles what a pointer
+        // refers to when it looks like a subroutine) look at them again
+        program.code_defined(&data_ref_set);
+        Ok(())
     }
 
     /// `repairFallThroughsInto`: repairs the fall-through flows that fall into the cleared area,

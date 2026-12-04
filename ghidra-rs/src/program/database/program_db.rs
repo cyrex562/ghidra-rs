@@ -171,7 +171,9 @@ impl ProgramDB {
         let program_info = Arc::new(RwLock::new(std::collections::BTreeMap::new()));
         let relocations = Arc::new(RwLock::new(RelocationStore::new(memory.clone(), program_info.clone())));
         let references = Arc::new(RwLock::new(ReferenceStore::new()));
+        let image_base = Arc::new(RwLock::new(image_base));
         let listing = Arc::new(RwLock::new(ListingStore::with_references(language.clone(), references.clone())));
+        listing.write().unwrap_or_else(|p| p.into_inner()).set_image_base_handle(image_base.clone());
 
         // `ProgramDB` creation: the language's default context, then the compiler spec's (which
         // takes precedence); context writes over instructions are refused from here on
@@ -209,7 +211,7 @@ impl ProgramDB {
             bookmarks: Arc::new(RwLock::new(BookmarkStore::new())),
             relocations,
             externals,
-            image_base: Arc::new(RwLock::new(image_base)),
+            image_base,
             compiler_spec_id: Arc::new(RwLock::new(None)),
             executable_format: Arc::new(RwLock::new(String::new())),
             named_types: Arc::new(RwLock::new(Arc::new(HashMap::new()))),

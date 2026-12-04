@@ -5915,3 +5915,75 @@ No component rose.
 * `DemangledString`: string created with the default `string` type via `create_data_clearing_undefined`, not `CreateStringCmd` (no unicode type).
 * `DemangledAddressTable`: guesses table length from the next IMPORTED symbol as Java, but pointer cells are default `pointer`; no external-block comment test.
 * `DemangledThunk`: pre-thunk function by `CreateFunctionCmd` (body by flow, not fall-through walk). Its `applyTo` is tested (`a_non_virtual_thunk_is_demangled_into_the_class_of_the_function_it_thunks`).
+## R4: the C++ fixture's PE references and data (slice 10)
+
+Shape decisions: none. Everything is a function or a field of an existing type.
+
+### C5: the 19 missing call references (`pe/classes-O0.exe`, `pe/classes-O2.exe`)
+The code at `140007a10` / `14003a0a0` / `140057040` (`-O0`) and `140005000` / `140037650` / `1400545f0` (`-O2`) is the code of **three `.pdata` functions of each build that
+stock's function list does not have**, and the 19 references are the calls inside them. Run on the release (headless 12.2 with a probe script, analyzers switched off one at a time):
+
+* `PeLoader` (`ImageRuntimeFunctionEntries_X86.markup`) makes a one-byte function at every `BeginAddress` of `.pdata` and lays `_IMAGE_RUNTIME_FUNCTION_ENTRY` over the entry. With
+  `Non-Returning Functions - Discovered` switched off, all three functions stay and are disassembled; with it on they are gone, `LAB_<entry>` labels are left and **the code is still there**.
+* The three functions sit right behind a call to a no-return function (`__cxa_*`-style helper `140005b00`, `terminate` `140002df0`) and a run of `INT3`. `FindNoReturnFunctionsAnalyzer` clears the flow after
+  those calls (`ClearFlowAndRepairCmd`), which reaches the function (it has a data reference only, from its `.pdata` entry, so `findInstructionFlow` does not prune it) and removes it with `ClearCmd`.
+  Then `repairFlowsInto` finds the destination of the entry's data reference inside the cleared set and puts **the source of that reference** into `dataRefSet`; `analysisMgr.codeDefined(dataRefSet)`
+  and `startAnalysis` run the instruction analyzers on it, and `OperandReferenceAnalyzer` (`Reference`) sees a pointer to something that `isValidSubroutine(target, true)` and disassembles it. No function is
+  made (`Reference` only disassembles), which is why the code is in no function of the golden.
+
+Ours had two gaps, and both had to be closed:
+1. `ClearFlowAndRepairCmd.repairFlowsInto` did not collect `dataRefSet` or report it (the module doc listed it as not ported: "analysis learns of the code the repair creates from the listing's own change
+   record", which is true of the code, not of the data cell). It does now: `ProgramDB::code_defined(&data_ref_set)`, with Java's condition (`ignoreStart` and a reference that is neither read nor write).
+2. **The data reference did not exist.** `CodeManager.addDataReferences` makes a `DATA` reference for an address-valued *component* of a structure as well as for pointer data (`containsAddressComponents`);
+   ours made them for top-level pointers only, so the `ImageBaseOffset32` fields of the `.pdata` entries (`BeginAddress`, `UnwindInfoAddressOrData`) had none (`references_to(140007a10)` was empty, where
+   stock lists `140074df8 DATA DEFAULT` before analysis starts). `ListingStore::add_component_references` does it for the components of a structure (pointer and `ImageBaseOffset32/64` components; the image
+   base is shared with the program through a handle).
+
+### C6: the data rows
+All the missing `undefined *` cells, the strings that differ in extent and the `pointer` cells **have one cause**, not the three the G6 table guessed:
+* `AddressTable.makeTable` (Java) refuses a table only if `listing.getDataContaining(addr)` is null (inside an instruction, off memory) or defined data that is neither a pointer nor undefined. Ours asked its
+  map of *defined* data, where the undefined bytes between units are absent, and refused every table that began with a cell something else had already typed `pointer` (a typeinfo object: `[vtable, name]`,
+  where `Reference` typed the first cell). 234 tables are bookmarked in both programs (the bookmark text is the same at every address); ours simply did not lay the cells of the ones that started on a pointer.
+  Fixed in the same way by E2 (merged to `main` before this branch; R4 found it first, found the same bug, and dropped its own version and tests on rebasing onto E2's) (`address_table.rs`).
+* The string extents (`1400581d8 golden 9 ours 12`, `140058370 13 / 16`, ...) were a consequence: with the table's cell there, the `DATA` reference from it makes the string at its exact length before `ASCII Strings`
+  runs; without it the analyzer made it and padded it to the 4-byte alignment (`getValidPadLength`). Stock with `Create Address Tables` switched off gives our old `12` and `16`. No separate "string extent rule"
+  exists. The `1400580c0` string (13) the same.
+
+### Before / after (`classes_fixture`, every count pinned exactly)
+Rebased onto `5d564f381` (E2, then D1). The pins there are the "before"; R4's own contribution on top is the PE call references only, because E2 contains the `makeTable` fix.
+
+| build | call_diff before -> R4 | data_diff before -> R4 (D1's pins) |
+|---|---|---|
+| `classes-O0.exe` | (19, 0) -> **(0, 0)** | (0, 0, 2) -> (0, 0, 2) |
+| `classes-O2.exe` | (19, 0) -> **(0, 0)** | (0, 0, 5) -> (0, 0, 5) |
+| `classes-O0` (ELF) | (0, 0) -> (0, 0) | (4, 1, 18) -> (4, 1, 18) |
+| `classes-O2` (ELF) | (0, 0) -> (0, 0) | (1, 0, 17) -> (1, 0, 17) |
+
+Functions, frames and signatures of all four are as D1 pinned them. Measured against the base `37d6bce90` before E2 (PE data (46,0,7) / (50,0,10)), the table fix alone took the PE data to (0,0,2) / (0,0,5).
+
+The 2 / 5 PE rows left are `pointer` cells where ours has the table's `undefined *` (`1400599d8`, `140063a88` at `-O0`; `140055118`, `140055250`, `140056978`, `140060a28` at `-O2`) and `140070600` (`-O2`, golden
+`undefined8`, ours `undefined4`: D3's thread-order case, left). Stock has `pointer` there with `Create Address Tables` switched off too (a `Reference`-analyzer pointer on the value of a `READ`), so it is an ordering
+difference between `Reference` and the table that is not the table's.
+
+No other fixture moved: `shapes_fixture` (4 tests, all exact where they were), `ghidra-ui-model` lib (231, the PE `funcs` data exact), the ELF `funcs`/`shapes` goldens.
+
+### The rest of the PE C diffs (100 `-O0`, 96 `-O2`)
+Sampled (`GHIDRA_RS_C_DIFF_OUT`). One failure (below) and one family located; no decompiler change was made:
+* **`Trying to alter definition of type: _RTL_RUN_ONCE`** decompile failures (`140052200` at `-O0`, `14004f7b0` at `-O2`; the only two functions of the four C comparisons that fail rather than differ): the
+  type of `PINIT_ONCE` (a pointer to the typedef `INIT_ONCE`, union `_RTL_RUN_ONCE`) is described to the decompiler twice with a different definition (the archive's union and the program type). Two attempts
+  (accept an existing union in `struct_named`; an incomplete union as the fallback of a pointee) changed nothing (the same error, same counts) and were reverted. Not found; `140052200` in stock is a
+  four-line function (`InitOnceExecuteOnce`).
+* **34 of the 100 `-O0` differences print `(*X_exref)(...)`** (`EnterCriticalSection`, `LeaveCriticalSection`, `Sleep`, `GetLastError`, `_aligned_free`, `DeleteCriticalSection`) where stock prints the named
+  call. They are exactly the **8 `external:` rows of the signatures golden that ours does not have** (the 6 `IMPORTED` ones above and the `DEFAULT` `GetSystemTimePreciseAsFileTime`, `RtlCaptureContext`):
+  stock has an external *function* for every import that is called through its IAT slot; Which stock analysis creates the function for the other 8
+  (not `NoReturnFunctionAnalyzer`, not the decompiler callback, not `CreateExternalFunctionCmd`, none of which an analyzer calls) was not found; W1's `createSymMap` makes them only for a name with a
+  definition and its sources were all in place for `funcs.exe`. Left, with the list.
+* `140007930`/`140007b20` (`FUN_140038e30()` without its argument) and the `FUN_14000def0`... `undefined8` parameters are P1 / the same missing external functions (`_aligned_free`).
+* The RCX / XMM0 choice was not touched (P1).
+
+### Left
+* The 8 external functions above (and with them ~34 `-O0` / ~30 `-O2` C functions).
+* The 2 / 5 PE data rows and `140070600`; ELF C4 (relocation fixup of `.data.rel.ro`).
+* `ClearFlowAndRepairCmd` stays `TODO` in the manifest (context repair is still not ported), `AddressTable` too (`createSwitchTable`...): no row changed.
+* Deviations to review: `add_component_references` covers structure components only (arrays of pointers/ibo and nested structures, and pointer typedefs other than `ImageBaseOffset32/64`, are
+  `addDataReferences` in Java and are not made here); it applies to every structure created in any program, as Java's does.

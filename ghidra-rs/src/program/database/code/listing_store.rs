@@ -91,6 +91,9 @@ pub struct ListingStore {
     /// is saved into (Java's `CodeManager.contextMgr`). Lock order: the listing before the
     /// context.
     program_context: Option<SharedProgramContext>,
+    /// The program's image base (shared with the program), which the image-base-offset
+    /// components of structures are relative to.
+    image_base: Option<Arc<RwLock<Address>>>,
 }
 
 impl ListingStore {
@@ -111,7 +114,14 @@ impl ListingStore {
             references,
             changes: AnalysisChanges::new(),
             program_context: None,
+            image_base: None,
         }
+    }
+
+    /// Gives the listing the program's image base, so that the references of the
+    /// image-base-offset components of created structures can be made.
+    pub fn set_image_base_handle(&mut self, image_base: Arc<RwLock<Address>>) {
+        self.image_base = Some(image_base);
     }
 
     /// Gives the listing the program's register context: from here on every created instruction
@@ -518,6 +528,10 @@ impl ListingStore {
 
     /// Port of `CodeManager.addDataReferences` / `createReference` for pointer data.
     fn add_data_references(&self, data: &DefinedData, memory: &dyn Memory) {
+        if let Some(structure) = data.data_type.as_structure() {
+            self.add_component_references(data, structure, memory);
+            return;
+        }
         let Some(to) = data.pointer_value(memory, self.language.is_big_endian()) else { return };
         if !to.is_loaded_memory_address() {
             return;
@@ -534,6 +548,61 @@ impl ListingStore {
         let to = if component_offset != 0 { to.space().subtract_wrap(&to, component_offset) } else { to };
         let mut references = self.references.write().unwrap_or_else(|p| p.into_inner());
         let _ = references.add_memory_reference(data.address.clone(), to, RefType::Data, SourceType::Default, 0);
+    }
+
+    /// `CodeManager.addDataReferences` for the components of a structure: each defined component
+    /// whose value is an address (a pointer, or an image-base offset, as the `ImageBaseOffset32`
+    /// fields of a PE's `.pdata` entries) gets the data reference a pointer data gets, from the
+    /// component's own address. Not ported: components inside arrays and nested structures, and
+    /// pointer typedefs other than the two built-in image-base offsets.
+    fn add_component_references(
+        &self,
+        data: &DefinedData,
+        structure: &dyn crate::program::model::data::structure::Structure,
+        memory: &dyn Memory,
+    ) {
+        use crate::program::model::data::composite::Composite as _;
+        use crate::program::model::data::data_type_component::DataTypeComponent as _;
+        use crate::program::model::data::ibo32_data_type::IBO32_NAME;
+        use crate::program::model::data::ibo64_data_type::IBO64_NAME;
+        let big_endian = self.language.is_big_endian();
+        for component in structure.get_defined_components() {
+            let dt = component.get_data_type();
+            let from = data.address.add_wrap(i64::from(component.get_offset()));
+            let length = component.get_length().max(0) as usize;
+            let mut bytes = vec![0u8; length];
+            if memory.get_bytes(&from, &mut bytes) != length {
+                continue;
+            }
+            let to = if dt.as_pointer().is_some() {
+                let buf = ByteMemBufferImpl::new(from.clone(), bytes, big_endian);
+                pointer_data_type::get_address_value_default(&buf, length as i32, &DefaultSettings)
+            } else if dt.get_name() == IBO32_NAME || dt.get_name() == IBO64_NAME {
+                let Some(base) = &self.image_base else { continue };
+                let offset = bytes.iter().enumerate().fold(0u64, |acc, (i, b)| {
+                    let shift = if big_endian { 8 * (length - 1 - i) } else { 8 * i };
+                    acc | (u64::from(*b) << shift)
+                });
+                // a zero offset is not an address (`getAddressValue`)
+                if offset == 0 {
+                    None
+                } else {
+                    Some(base.read().unwrap_or_else(|p| p.into_inner()).add_wrap(offset as i64))
+                }
+            } else {
+                None
+            };
+            let Some(to) = to else { continue };
+            if !to.is_loaded_memory_address() {
+                continue;
+            }
+            let value = to.offset();
+            if value == 0 || value == to.space().max_address().offset() {
+                continue; // treat 0 and all f's as uninitialized pointer value
+            }
+            let mut references = self.references.write().unwrap_or_else(|p| p.into_inner());
+            let _ = references.add_memory_reference(from, to, RefType::Data, SourceType::Default, 0);
+        }
     }
 
     /// The defined data starting at `address`. Port of `CodeManager.getDefinedDataAt`.
