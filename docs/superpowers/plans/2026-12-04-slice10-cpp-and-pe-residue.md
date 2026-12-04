@@ -66,3 +66,48 @@ Datatests 575/575. Parameter ID 568/571. Full suite 38,866 passed.
 | M1 | 37d6bce90 | `MANIFEST_AUDIT.tsv` + `scripts/manifest_audit.py`: 37 rows TODO → DONE, 22 DONE → TODO (`unimplemented!` paths). `callee_at` reports `apply_facts` errors. `AddressTableAnalyzer` one-time analysis and `codeDefined`. Together with G6 this exposed a `makeTable` bug (fixed by E2). |
 | E2 | 245a078e8 | `R_X86_64_64` component-offset pointers, pointer-typedefs as pointer data, `makeTable` over existing pointers and external entries, FDEs schedule disassembly as in the 12.2 release (no `.cold` functions). Classes PE data (46,0,7)/(50,0,10) → (0,0,2)/(0,0,5). |
 | D1 | 5d564f381 | GNU demangler ported (analyzer, native process running the dist's `demangler_gnu_v2_41`, parser, `Demangled*` `applyTo`, `DemanglerCmd`), `__thiscall`/class namespaces in calling-convention analysis. Classes ELF O0 functions 193 → 0 differing, O2 all exact; C classes-O0 7 → 75 of 183, classes-O2 7 → 16 of 33. Six `Demangled*` rows stay TODO as partial. |
+| R4 | 49d0d82e2 | PE call references: `ClearFlowAndRepairCmd` reports the sources of data references into cleared code as code defined, and structure components get data references (`CodeManager.addDataReferences`: pointers, `ImageBaseOffset32/64`). Classes PE `call_diff` (19,0) → (0,0) at O0 and O2. Found the same `makeTable` bug as E2 independently. |
+
+## Final
+
+| fixture | slice start | slice end |
+|---|---|---|
+| `funcs` ELF (all builds) | all | all |
+| `funcs` PE O0 / O2 (of 503) | 494 / 495 | **496 / 497** |
+| `shapes` ELF O0 / O2 (of 43) | 43 / 43 | 43 / 43 |
+| `shapes` PE O0 / O2 (of 532) | 523 / 515 | **525 / 517** |
+| `classes` ELF O0 / O2 C (new) | — (7 / 7 at G6) | **75 of 183 / 16 of 33** |
+| `classes` PE O0 / O2 C (new) | — | 1367 of 1467 / 1226 of 1322 |
+| `classes` ELF O0 functions / frames / signatures differing | 193 / 174 / 202 at G6 | **0 / 5 / 5** |
+| `classes` ELF O2 functions / frames / signatures | 42 / 25 / 49 differing, 2 extra at G6 | **all exact** |
+| `classes` data (missing, extra, differ) ELF O0 / O2 / PE O0 / PE O2 | (30,1,18) / (18,0,18) / (40,0,9) / (46,0,11) at G6 | (4,1,18) / (1,0,17) / (0,0,2) / (0,0,5) |
+| `classes` PE call references missing | 19 / 19 | **0 / 0** |
+
+Full suite on 245a078e8 (through E2): 38,888 passed, 0 failed. D1 (5d564f381) and R4 (49d0d82e2) were merged
+as the exact trees their own green full suites ran on (R4's merge adds only this plan file).
+
+### Review items
+- **P5:** data mutability is an address-keyed map, not cleared when the data is cleared; types are resolved on
+  every `create_data`; the ELF GOT is not marked constant.
+- **M1:** some DONE → TODO flips are for `unimplemented!` paths, beyond seam-stub placeholders.
+  `ApplicationIdentifier` is DONE with a trait shape; a stale `InjectPayloadCallother` placeholder remains in
+  `program/seam_stubs.rs`.
+- **E2:** a pointer-typedef's offset reference is stored as a plain data reference to `value - offset`; the
+  coordinator's "no component worse" rule was waived for one interim ELF pin (since superseded by D1's).
+- **D1:** types are `SignatureDataType` names, placeholder structures are names only, function-pointer types
+  become plain pointers; externals are demangled on the first run only; six `Demangled*` classes stay TODO
+  (what each lacks is in `docs/decompiler-shapes.md`). One decompile (`risky`) panics inside the decompiler
+  (BTreeMap range) and is caught per function.
+- **R4:** structure-component references do not cover arrays or nested structures.
+- The 4 `default_transaction_coalescer` tests are still flaky under load.
+
+### Next slice
+- `classes` C bodies: 108 of 183 (ELF O0) and 17 of 33 (O2) still differ; triage them now that names and
+  signatures are exact.
+- The 5 template functions Call Convention ID marks `__stdcall` where stock leaves `unknown`.
+- PE: the 8 Windows API externals stock creates and we lack (`GetLastError`, `Sleep`, critical sections, …),
+  behind about 34 `(*X_exref)` C diffs; the `_RTL_RUN_ONCE` redefinition failures (2 decompiles); 2 / 5 cells
+  typed `pointer` in stock and `undefined *` here.
+- The `risky` decompiler panic.
+- Carried over: `table_lookup` (shapes ELF), `140033600` thread order, a domain-file pipeline for
+  `ExternalSymbolResolver`, the RCX/XMM0 residue (stock nondeterminism, per P1).
