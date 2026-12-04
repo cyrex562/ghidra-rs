@@ -5950,16 +5950,16 @@ All the missing `undefined *` cells, the strings that differ in extent and the `
   exists. The `1400580c0` string (13) the same.
 
 ### Before / after (`classes_fixture`, every count pinned exactly)
-Rebased onto `245a078e8` (E2). E2's pins are the "before"; R4's own contribution on top of E2 is the call references only, because E2 contains the `makeTable` fix.
+Rebased onto `5d564f381` (E2, then D1). The pins there are the "before"; R4's own contribution on top is the PE call references only, because E2 contains the `makeTable` fix.
 
-| build | call_diff E2 -> R4 | data_diff E2 -> R4 |
+| build | call_diff before -> R4 | data_diff before -> R4 (D1's pins) |
 |---|---|---|
 | `classes-O0.exe` | (19, 0) -> **(0, 0)** | (0, 0, 2) -> (0, 0, 2) |
 | `classes-O2.exe` | (19, 0) -> **(0, 0)** | (0, 0, 5) -> (0, 0, 5) |
-| `classes-O0` (ELF) | (0, 0) -> (0, 0) | (10, 1, 27) -> (10, 1, 27) |
-| `classes-O2` (ELF) | (0, 0) -> (0, 0) | (4, 0, 17) -> (4, 0, 17) |
+| `classes-O0` (ELF) | (0, 0) -> (0, 0) | (4, 1, 18) -> (4, 1, 18) |
+| `classes-O2` (ELF) | (0, 0) -> (0, 0) | (1, 0, 17) -> (1, 0, 17) |
 
-Functions, frames and signatures of all four are as E2 pinned them. Measured against the base `37d6bce90` before E2 (PE data (46,0,7) / (50,0,10)), the table fix alone took the PE data to (0,0,2) / (0,0,5).
+Functions, frames and signatures of all four are as D1 pinned them. Measured against the base `37d6bce90` before E2 (PE data (46,0,7) / (50,0,10)), the table fix alone took the PE data to (0,0,2) / (0,0,5).
 
 The 2 / 5 PE rows left are `pointer` cells where ours has the table's `undefined *` (`1400599d8`, `140063a88` at `-O0`; `140055118`, `140055250`, `140056978`, `140060a28` at `-O2`) and `140070600` (`-O2`, golden
 `undefined8`, ours `undefined4`: D3's thread-order case, left). Stock has `pointer` there with `Create Address Tables` switched off too (a `Reference`-analyzer pointer on the value of a `READ`), so it is an ordering
