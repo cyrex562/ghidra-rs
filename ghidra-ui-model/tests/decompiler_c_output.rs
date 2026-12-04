@@ -414,16 +414,16 @@ fn thumb_o0_sincosl_decompiles_exactly_as_stock_does() {
 }
 
 /// Functions of `pe/funcs-O0.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O0_EXACT_FLOOR: usize = 489;
+const PE_O0_EXACT_FLOOR: usize = 494;
 /// Functions of `pe/funcs-O0.exe` whose C is stock's up to whitespace.
-const PE_O0_NORMALISED_FLOOR: usize = 489;
+const PE_O0_NORMALISED_FLOOR: usize = 494;
 /// Functions of `pe/funcs-O0.exe` that must print exactly as stock's, as `entry_name`: the seven functions of
 /// `funcs.c` (`leaf_add`, `fact`, `triple`, `classify`, `apply`, `main`, `die`, at `140001000`..`140001200`, named
 /// `FUN_<entry>` since the PE has no symbols for them) and the first CRT ones (the stock C of the rest is in the
 /// golden directory; see `docs/decompiler-shapes.md`, "G3", for what differs). Of 503 functions the C is exactly
-/// stock's for 486 (T2: the order of the declarations of registers that share storage, 482 on X2 and V2 together; 465 each alone: anonymous base type names, undefined data as DEFAULT, UNK_ names, locked symbols isolated, switch labels refreshed; 443 on R2's main; floor below; 262 before R2's custom return/parameter storage, 219 when G3 landed). The last four are the
+/// stock's for 494 (W1: the archives' named types and the prototypes of the external functions reach the call sites; was 489; R3: 489; T2: the order of the declarations of registers that share storage, 482 on X2 and V2 together; 465 each alone: anonymous base type names, undefined data as DEFAULT, UNK_ names, locked symbols isolated, switch labels refreshed; 443 on R2's main; floor below; 262 before R2's custom return/parameter storage, 219 when G3 landed). The last four are the
 /// SSE functions R2 fixed: a `movq`/`xorps`/`andps` of a parameter the Parameter ID commit put in an XMM register.
-const PE_O0_MUST_MATCH: [&str; 31] = [
+const PE_O0_MUST_MATCH: [&str; 35] = [
     "140001000_FUN_140001000",
     "140001020_FUN_140001020",
     "140001070_FUN_140001070",
@@ -455,6 +455,11 @@ const PE_O0_MUST_MATCH: [&str; 31] = [
     "140028c10_FUN_140028c10",
     "140028cd0_FUN_140028cd0",
     "140028df0_FUN_140028df0",
+    // W1: the archive's prototypes of the Windows API and the CRT reach the call sites
+    "1400287f0_FUN_1400287f0",
+    "140028870_FUN_140028870",
+    "140028900_FUN_140028900",
+    "140028b80_FUN_140028b80",
 ];
 
 #[test]
@@ -470,13 +475,13 @@ fn pe_o0_c_against_the_stock_decompiler_window() {
 }
 
 /// Functions of `pe/funcs-O2.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O2_EXACT_FLOOR: usize = 490;
+const PE_O2_EXACT_FLOOR: usize = 495;
 /// Functions of `pe/funcs-O2.exe` whose C is stock's up to whitespace.
-const PE_O2_NORMALISED_FLOOR: usize = 490;
+const PE_O2_NORMALISED_FLOOR: usize = 495;
 /// Functions of `pe/funcs-O2.exe` that must print exactly as stock's, as `entry_name`: the user functions of
 /// `funcs.c` that match (`leaf_add`, `apply`, `triple`, `classify`, `die`; `fact` and `main` do not) and the first
-/// CRT ones. Of 503 functions the C is exactly stock's for 490 (R3: pointer-typedefs sent as typedefs of `undefined`, enum duplicate-name warnings; T2: record list order and a program type as a pointee, 482 on X2 and V2 together; 465 with X2 or V2 alone, 443 before them, 261 before R2, 218 when G3 landed); the last three are SSE functions R2 fixed (see the O0 list).
-const PE_O2_MUST_MATCH: [&str; 24] = [
+/// CRT ones. Of 503 functions the C is exactly stock's for 495 (W1: the archives' named types and the prototypes of the external functions reach the call sites, was 490; R3: pointer-typedefs sent as typedefs of `undefined`, enum duplicate-name warnings; T2: record list order and a program type as a pointee, 482 on X2 and V2 together; 465 with X2 or V2 alone, 443 before them, 261 before R2, 218 when G3 landed); the last three are SSE functions R2 fixed (see the O0 list).
+const PE_O2_MUST_MATCH: [&str; 28] = [
     "140001000_FUN_140001000",
     "140001130_FUN_140001130",
     "140001140_FUN_140001140",
@@ -501,6 +506,11 @@ const PE_O2_MUST_MATCH: [&str; 24] = [
     "140028bd0_FUN_140028bd0",
     "140028c90_FUN_140028c90",
     "140028db0_FUN_140028db0",
+    // W1: the archive's prototypes of the Windows API and the CRT reach the call sites
+    "1400287b0_FUN_1400287b0",
+    "140028830_FUN_140028830",
+    "1400288c0_FUN_1400288c0",
+    "140028b40_FUN_140028b40",
 ];
 
 #[test]
@@ -633,21 +643,22 @@ fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
     assert!(summary.3 >= SHAPES_PE_O2.3, "only {} user functions print exactly as stock Ghidra's", summary.3);
 }
 
-/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 (PE exact raised 514/502 -> 517/505 by R3, the -O2 one to 509 by N2: the `caseD_<n>` functions and `catalog_find`) (the user functions
-/// are 36 per build; the PE ones are the 38 functions laid out before `entry`, `FUN_<entry>`). The four differing ELF
-/// functions are `copy_upper`, `table_lookup`, `list_push` and `dispatch` (-O0) / `catalog_find` (-O2); causes in
-/// `docs/decompiler-shapes.md`, "G5".
-const SHAPES_O0: (usize, usize, usize, usize) = (43, 39, 39, 32);
-const SHAPES_O2: (usize, usize, usize, usize) = (43, 39, 39, 32);
-const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 517, 517, 36);
-const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 509, 509, 36);
+/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 and raised by W1
+/// of slice 9 (the archives' named types and the external functions' prototypes reach the call sites: PE exact 517/505 ->
+/// 523/511 (and N2: -O2 caseD_ functions and catalog_find), ELF 39 -> 41 / 42) (the user functions are 36 per build; the PE ones are the 38 functions laid out before
+/// `entry`, `FUN_<entry>`). The differing ELF functions are `dispatch` and `table_lookup` (-O0) / `table_lookup` (-O2),
+/// the data typing of a pointer table; causes in `docs/decompiler-shapes.md`, "G5" and "W1".
+const SHAPES_O0: (usize, usize, usize, usize) = (43, 41, 41, 34);
+const SHAPES_O2: (usize, usize, usize, usize) = (43, 42, 42, 35);
+const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 523, 523, 37);
+const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 511, 511, 36);
 /// The `entry` function of each PE: the user functions come before it.
 const SHAPES_PE_O0_ENTRY: u64 = 0x140002380;
 const SHAPES_PE_O2_ENTRY: u64 = 0x140002100;
 
 /// Functions that print exactly as stock's today: every one of the 39 exact functions of the ELF builds, and the user
 /// functions of the PE builds that match, plus `entry`.
-const SHAPES_O0_MUST_MATCH: [&str; 39] = [
+const SHAPES_O0_MUST_MATCH: [&str; 41] = [
     "_init",
     "_start",
     "_dl_relocate_static_pie",
@@ -662,6 +673,7 @@ const SHAPES_O0_MUST_MATCH: [&str; 39] = [
     "catalog_total",
     "catalog_find",
     "count_chars",
+    "copy_upper",
     "str_hash",
     "lerp",
     "scale_f",
@@ -677,6 +689,7 @@ const SHAPES_O0_MUST_MATCH: [&str; 39] = [
     "op_add",
     "op_sub",
     "op_mul",
+    "list_push",
     "list_sum",
     "list_free",
     "fib",
@@ -688,7 +701,7 @@ const SHAPES_O0_MUST_MATCH: [&str; 39] = [
     "main",
     "_fini",
 ];
-const SHAPES_O2_MUST_MATCH: [&str; 39] = [
+const SHAPES_O2_MUST_MATCH: [&str; 42] = [
     "_init",
     "main",
     "_start",
@@ -705,7 +718,9 @@ const SHAPES_O2_MUST_MATCH: [&str; 39] = [
     "union_swap",
     "union_float_bits",
     "catalog_total",
+    "catalog_find",
     "count_chars",
+    "copy_upper",
     "str_hash",
     "lerp",
     "scale_f",
@@ -719,6 +734,7 @@ const SHAPES_O2_MUST_MATCH: [&str; 39] = [
     "nested_switch",
     "goto_retry",
     "dispatch",
+    "list_push",
     "list_sum",
     "list_free",
     "fib",
@@ -729,7 +745,7 @@ const SHAPES_O2_MUST_MATCH: [&str; 39] = [
     "next_id",
     "_fini",
 ];
-const SHAPES_PE_O0_MUST_MATCH: [&str; 37] = [
+const SHAPES_PE_O0_MUST_MATCH: [&str; 38] = [
     "140001000_FUN_140001000",
     "140001040_FUN_140001040",
     "140001070_FUN_140001070",
@@ -751,6 +767,7 @@ const SHAPES_PE_O0_MUST_MATCH: [&str; 37] = [
     "140001680_FUN_140001680",
     "140001750_FUN_140001750",
     "140001810_FUN_140001810",
+    "1400018c0_FUN_1400018c0",
     "140001870_FUN_140001870",
     "140001900_FUN_140001900",
     "140001940_FUN_140001940",
@@ -768,7 +785,7 @@ const SHAPES_PE_O0_MUST_MATCH: [&str; 37] = [
     "140001fb0_FUN_140001fb0",
     "140002380_entry",
 ];
-const SHAPES_PE_O2_MUST_MATCH: [&str; 37] = [
+const SHAPES_PE_O2_MUST_MATCH: [&str; 38] = [
     "140001000_FUN_140001000",
     "140001030_FUN_140001030",
     "140001050_FUN_140001050",
@@ -791,6 +808,7 @@ const SHAPES_PE_O2_MUST_MATCH: [&str; 37] = [
     "140001710_FUN_140001710",
     "140001760_FUN_140001760",
     "140001790_FUN_140001790",
+    "1400017b0_FUN_1400017b0",
     "1400017e0_FUN_1400017e0",
     "140001800_FUN_140001800",
     "140001830_FUN_140001830",

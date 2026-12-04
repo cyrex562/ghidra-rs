@@ -24,7 +24,7 @@
 //! * The options' file chooser and project path editors: the user archive path is a plain
 //!   string option.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -40,7 +40,7 @@ use crate::app::util::importer::message_log::MessageLog;
 use crate::framework::options::Options;
 use crate::program::database::data::data_type_archive_reader::DataTypeArchiveReader;
 use crate::program::model::address::{AddressSet, AddressSetView};
-use crate::program::model::data::function_definition_value::FunctionDefinitionValue;
+use crate::program::model::data::function_definition_value::{FunctionDefinitionValue, NamedTypeDefinition};
 use crate::program::model::listing::Program;
 use crate::program::model::symbol::SourceType;
 use crate::util::exception::CancelledException;
@@ -119,7 +119,11 @@ impl ApplyDataArchiveAnalyzer {
     }
 
     /// `getDataTypeArchives`: the function definitions of the archives to apply, one list each.
-    fn get_data_type_archives(&self, program: &dyn Program, log: &mut MessageLog) -> Vec<Vec<FunctionDefinitionValue>> {
+    fn get_data_type_archives(
+        &self,
+        program: &dyn Program,
+        log: &mut MessageLog,
+    ) -> Vec<(Vec<FunctionDefinitionValue>, HashMap<String, NamedTypeDefinition>)> {
         let files: Vec<(String, PathBuf)> = match self.archive_chooser.as_str() {
             Self::CHOOSER_AUTO_DETECT => self.auto_archive_files(program, log),
             Self::CHOOSER_USER_FILE_ARCHIVE => match &self.user_gdt_file_archive {
@@ -142,8 +146,13 @@ impl ApplyDataArchiveAnalyzer {
 
         let mut archives = Vec::new();
         for (name, path) in files {
-            match DataTypeArchiveReader::open(&path).and_then(|reader| reader.function_definitions()) {
-                Ok(definitions) => archives.push(definitions),
+            let read = DataTypeArchiveReader::open(&path).and_then(|reader| {
+                let definitions = reader.function_definitions()?;
+                let named_types = reader.named_types_of(&definitions)?;
+                Ok((definitions, named_types))
+            });
+            match read {
+                Ok(archive) => archives.push(archive),
                 Err(error) => {
                     log.append_msg_from(
                         Some("Apply Data Archives"),
@@ -209,7 +218,15 @@ impl AbstractAnalyzer for ApplyDataArchiveAnalyzer {
             monitor.set_message("Applying Function Signatures...");
             // the source type is not exactly right here: the signatures are not imported, but
             // there is no other source of this standing (as Java's comment says)
-            let definitions: Vec<FunctionDefinitionValue> = archives.into_iter().flatten().collect();
+            let mut definitions: Vec<FunctionDefinitionValue> = Vec::new();
+            let mut named_types: HashMap<String, NamedTypeDefinition> = HashMap::new();
+            for (archive_definitions, archive_types) in archives {
+                definitions.extend(archive_definitions);
+                // the first archive to define a name keeps it (the archives are applied in order)
+                for (name, body) in archive_types {
+                    named_types.entry(name).or_insert(body);
+                }
+            }
             ApplyFunctionDataTypesCmd::new(
                 definitions,
                 Some(AddressSet::from_set(set)),
@@ -217,6 +234,7 @@ impl AbstractAnalyzer for ApplyDataArchiveAnalyzer {
                 false,
                 self.create_bookmarks_enabled,
             )
+            .with_named_types(named_types)
             .apply(db, monitor);
         }
         Ok(true)

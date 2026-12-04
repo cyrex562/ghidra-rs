@@ -174,6 +174,16 @@ impl ApplyFunctionDataTypesCmd {
                     .push(SymbolEntry { address: record.entry().clone(), name });
             }
         }
+        // `getExternalSymbols`: the external locations that are not functions (yet) too; a
+        // signature that is applied to one makes it a function (`CreateFunctionCmd`)
+        for location in externals.locations().filter(|l| l.function().is_none()) {
+            if let Some(name) = location.label() {
+                map.entry(valid_name(name).to_string()).or_default().push(SymbolEntry {
+                    address: crate::program::database::external::ExternalStore::external_address(location.ext_addr()),
+                    name: name.to_string(),
+                });
+            }
+        }
         map
     }
 
@@ -294,7 +304,22 @@ impl ApplyFunctionDataTypesCmd {
                 && view.memory_contains(address);
             (has_instruction, is_undefined)
         };
-        if address.is_external_address() || has_instruction {
+        if address.is_external_address() {
+            // an external location: create its function (`ExternalLocation.createFunction`),
+            // change its signature
+            let location = {
+                let externals = program.get_external_store();
+                let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+                externals.location_at(address).ok().flatten().map(|l| l.id())
+            };
+            if let Some(location) = location {
+                if program.create_ext_location_function(location).is_ok() {
+                    self.apply_function(program, symbol, definition);
+                }
+            }
+            return;
+        }
+        if has_instruction {
             // an instruction: create the function, change its signature
             CreateFunctionCmd::for_entry(address.clone()).apply(program, monitor);
             self.apply_function(program, symbol, definition);

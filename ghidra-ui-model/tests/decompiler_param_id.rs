@@ -261,7 +261,7 @@ fn pe_default_analysis_runs_parameter_id_and_matches_stock_signatures() {
     assert_eq!(analysis_ours, analysis_golden);
     // rows identical to stock's (name, source and the whole prototype); the others differ in a
     // data type the core infers differently, or in a parameter it finds or misses
-    assert!(exact >= 544, "only {exact} of {} signatures are identical to stock Ghidra's", golden.len());
+    assert!(exact >= 568, "only {exact} of {} signatures are identical to stock Ghidra's", golden.len());
 }
 
 #[test]
