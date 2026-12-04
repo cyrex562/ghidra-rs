@@ -13,7 +13,18 @@ use super::ProgramDbDecompilerProgram;
 use crate::decompiler::core::types::{
     BuiltinKind, BuiltinType, FieldDesc, Metatype, ProgramDataOrganization, TypeDesc,
 };
+use crate::program::database::data::pointer_typedef_inspector as inspector;
 use crate::program::model::data::data_type::DataType;
+use crate::program::model::data::pointer_type::{DefaultPointerType, PointerType};
+use crate::program::model::data::typedef::TypeDef;
+
+/// `PcodeDataTypeManager.hasUnsupportedTypedefSettings`: the pointer-typedef has a pointer type
+/// other than the default, or a bit shift or mask.
+fn has_unsupported_typedef_settings(td: &dyn TypeDef) -> bool {
+    inspector::get_pointer_type(td).is_some_and(|t| t.value() != DefaultPointerType.value())
+        || inspector::has_pointer_bit_shift(td)
+        || inspector::has_pointer_bit_mask(td)
+}
 
 /// The state of one description: the composites being described, and the data organization.
 struct Describer<'a> {
@@ -97,7 +108,19 @@ impl Describer<'_> {
             return TypeDesc::Void;
         }
         if let Some(td) = dt.as_typedef() {
-            let target = self.describe(&*td.get_data_type(), if length > 0 { length } else { size });
+            let sz = if length > 0 { length } else { size };
+            if TypeDef::is_pointer(td) && has_unsupported_typedef_settings(td) {
+                // `encodeTypeDef`: a pointer-typedef whose settings the decompiler does not
+                // support (an image-base-relative offset, a bit shift or mask) is sent as a
+                // typedef of the undefined type of its size
+                let undefined = format!("undefined{sz}");
+                let target = match self.org.builtin(&undefined) {
+                    Some(b) => TypeDesc::Base(b),
+                    None => self.opaque(&undefined, sz),
+                };
+                return TypeDesc::Typedef { name: dt.get_name(), target: Box::new(target) };
+            }
+            let target = self.describe(&*td.get_data_type(), sz);
             return TypeDesc::Typedef { name: dt.get_name(), target: Box::new(target) };
         }
         if let Some(p) = dt.as_pointer() {
