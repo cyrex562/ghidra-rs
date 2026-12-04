@@ -632,14 +632,14 @@ fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
     assert!(summary.3 >= SHAPES_PE_O2.3, "only {} user functions print exactly as stock Ghidra's", summary.3);
 }
 
-/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 (the user functions
+/// `(total, exact, whitespace-insensitive, user functions exact)` floors, measured by task G5 of slice 8 (PE exact raised 514/502 -> 517/505 by R3) (the user functions
 /// are 36 per build; the PE ones are the 38 functions laid out before `entry`, `FUN_<entry>`). The four differing ELF
 /// functions are `copy_upper`, `table_lookup`, `list_push` and `dispatch` (-O0) / `catalog_find` (-O2); causes in
 /// `docs/decompiler-shapes.md`, "G5".
 const SHAPES_O0: (usize, usize, usize, usize) = (43, 39, 39, 32);
 const SHAPES_O2: (usize, usize, usize, usize) = (43, 39, 39, 32);
-const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 514, 514, 36);
-const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 502, 502, 32);
+const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 517, 517, 36);
+const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 505, 505, 32);
 /// The `entry` function of each PE: the user functions come before it.
 const SHAPES_PE_O0_ENTRY: u64 = 0x140002380;
 const SHAPES_PE_O2_ENTRY: u64 = 0x140002100;
