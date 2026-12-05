@@ -165,9 +165,13 @@ impl Write for SslSocket {
 mod tests {
     use super::*;
 
+    /// Tests bind the loopback interface: a socket on every interface makes Windows ask for a
+    /// firewall exception for each new test binary.
+    const LOOPBACK: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+
     #[test]
     fn test_create_ssl_server_socket_on_any_port() {
-        let result = GhidraSSLServerSocket::new(0, None, None, None, false);
+        let result = GhidraSSLServerSocket::new(0, Some(LOOPBACK), None, None, false);
         assert!(
             result.is_ok(),
             "Creating SSL server socket should succeed with valid parameters"
@@ -176,7 +180,7 @@ mod tests {
 
     #[test]
     fn test_socket_binds_to_specified_port() {
-        let socket = GhidraSSLServerSocket::new(0, None, None, None, false)
+        let socket = GhidraSSLServerSocket::new(0, Some(LOOPBACK), None, None, false)
             .expect("create socket");
         let port = socket.port().expect("get port");
         assert!(port > 0, "OS should assign a valid port");
@@ -195,7 +199,7 @@ mod tests {
     #[test]
     fn test_none_cipher_suites_accepted() {
         let socket =
-            GhidraSSLServerSocket::new(0, None, None, None, true).expect("create socket");
+            GhidraSSLServerSocket::new(0, Some(LOOPBACK), None, None, true).expect("create socket");
         assert!(
             socket.enabled_cipher_suites().is_none(),
             "cipher suites should be None when not provided"
@@ -205,7 +209,7 @@ mod tests {
     #[test]
     fn test_none_protocols_accepted() {
         let socket =
-            GhidraSSLServerSocket::new(0, None, None, None, false).expect("create socket");
+            GhidraSSLServerSocket::new(0, Some(LOOPBACK), None, None, false).expect("create socket");
         assert!(
             socket.enabled_protocols().is_none(),
             "protocols should be None when not provided"
@@ -215,11 +219,11 @@ mod tests {
     #[test]
     fn test_client_auth_flag_stored() {
         let socket_no_auth =
-            GhidraSSLServerSocket::new(0, None, None, None, false).expect("create socket");
+            GhidraSSLServerSocket::new(0, Some(LOOPBACK), None, None, false).expect("create socket");
         assert!(!socket_no_auth.need_client_auth());
 
         let socket_with_auth =
-            GhidraSSLServerSocket::new(0, None, None, None, true).expect("create socket");
+            GhidraSSLServerSocket::new(0, Some(LOOPBACK), None, None, true).expect("create socket");
         assert!(socket_with_auth.need_client_auth());
     }
 
@@ -230,7 +234,7 @@ mod tests {
 
         let socket = GhidraSSLServerSocket::new(
             0,
-            None,
+            Some(LOOPBACK),
             Some(&suites),
             Some(&protocols),
             false,

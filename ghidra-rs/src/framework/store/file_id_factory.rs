@@ -1,4 +1,4 @@
-use std::net::{TcpListener, IpAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, ToSocketAddrs};
 use std::thread;
 use std::time::Duration;
 
@@ -28,21 +28,37 @@ impl FileIDFactory {
     }
 }
 
-fn get_local_ipv4() -> Option<std::net::Ipv4Addr> {
-    UdpSocket::bind("0.0.0.0:0")
-        .ok()
-        .and_then(|socket| {
-            socket.connect("8.8.8.8:80").ok();
-            socket.local_addr().ok()
-        })
-        .and_then(|addr| match addr.ip() {
+/// The local host's IPv4 address, as Java's `InetAddress.getLocalHost()` finds it: the host name
+/// resolved through the system resolver, with no socket opened. `None` (Java's
+/// `UnknownHostException`) when the name is unknown or resolves to no IPv4 address.
+fn get_local_ipv4() -> Option<Ipv4Addr> {
+    let host = local_host_name()?;
+    (host.as_str(), 0)
+        .to_socket_addrs()
+        .ok()?
+        .find_map(|addr| match addr.ip() {
             IpAddr::V4(ipv4) => Some(ipv4),
             IpAddr::V6(_) => None,
         })
 }
 
+/// The machine's host name, from the environment (`COMPUTERNAME` on Windows, `HOSTNAME`
+/// elsewhere) or `/etc/hostname`.
+fn local_host_name() -> Option<String> {
+    ["COMPUTERNAME", "HOSTNAME"]
+        .iter()
+        .filter_map(|var| std::env::var(var).ok())
+        .chain(std::fs::read_to_string("/etc/hostname").ok())
+        .map(|name| name.trim().to_string())
+        .find(|name| !name.is_empty())
+}
+
 fn create_file_id_with_network() -> Option<String> {
-    let listener = TcpListener::bind("0.0.0.0:0").ok()?;
+    // Java binds an ephemeral server socket on every interface (`bind(null)`) only to be handed a
+    // port no other socket holds. A loopback socket gets a port from the same ephemeral range
+    // without listening on the network, which on Windows would raise a firewall prompt for every
+    // new build of the program.
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
     let addr = listener.local_addr().ok()?;
     let unique_port = addr.port();
 
