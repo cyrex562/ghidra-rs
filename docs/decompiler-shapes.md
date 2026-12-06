@@ -5987,3 +5987,38 @@ Sampled (`GHIDRA_RS_C_DIFF_OUT`). One failure (below) and one family located; no
 * `ClearFlowAndRepairCmd` stays `TODO` in the manifest (context repair is still not ported), `AddressTable` too (`createSwitchTable`...): no row changed.
 * Deviations to review: `add_component_references` covers structure components only (arrays of pointers/ibo and nested structures, and pointer typedefs other than `ImageBaseOffset32/64`, are
   `addDataReferences` in Java and are not made here); it applies to every structure created in any program, as Java's does.
+
+## T1: decompiler residue (slice 11)
+
+Shape decisions: none. Two defects found against the 12.2 release source, one fixed in each of two places that were not the decompiler.
+
+### The `risky` "decompiler panic" was not the decompiler
+The panic ("range start is greater than range end in BTreeMap", seen twice per ELF `classes` build) is raised at **import**, inside the Demangler GNU analyzer, and is caught there per symbol; `risky`
+decompiles fine (its only difference from stock is the demangled header and the `Failure::Failure(...)` constructor name, C1). Backtrace: `DemangledAddressTable::apply_to` -> `is_undefined_in_range` ->
+`ListingStore::defined_data_in` -> `BTreeMap::range(start..=end)`. The address table at `0040a0b8` (`classes-O0`; the `-O2` build panics the same way) is created with `calculate_length = false` (`gnu_demangler.rs`, the DWARF
+case), so its length stays at the "unknown" value, and Java's `address.add(length - 1)` is `[start, start - 2]` here. In Java that is an empty `AddressSet`/a `getDefinedData(start, true)` iteration that stops at the
+first unit past `end`, i.e. "undefined"; the pointer count is `length / 8 = 0` and nothing is created. Rust's `BTreeMap::range` panics on a reversed range, and the analyzer's catch-all dropped the table's remaining work.
+* Fix: `ListingStore` ranges over `[start, end]` go through one helper, `range_inclusive`, that yields nothing when `start > end` (7 sites: `defined_data_in`, `is_undefined`, and the range queries over instructions and data). Test: `a_reversed_address_range_holds_nothing_instead_of_panicking`.
+* No file of the demangler classes was touched (K1's area); the table's initial `length` of -1 (Java's field is 0, its javadoc says -1) is unchanged and harmless now.
+
+### The 5 `__stdcall` template functions: `isInStdNamespace`
+`DecompilerParallelConventionAnalysisCmd.analyzeFunction` (Java) returns before decompiling when `f.isThunk() || isInStdNamespace(f)`, `isInStdNamespace` being "the parent namespace is named `std` and its
+parent is the global namespace". The Rust port had only the thunk test (and the unknown-convention, external and glue ones). The five functions (`std::min<unsigned long>`, `std::max<unsigned long>`,
+`std::_Destroy<int*>`, `std::__relocate_a<...>`, `std::__relocate_a_1<...>`) are the only `-O0` functions of the build that the demangler puts straight into `std`, so they were the only ones the analysis
+went on to decompile and mark `__stdcall`; stock never asks the decompiler about them and leaves `unknown`.
+* Fix: `is_in_std_namespace` in `decompiler_parallel_convention_analysis_cmd.rs`, checked first (`std::detail::f` and `geo::std::f` are not in `std`). Tests: `only_a_function_directly_in_the_global_std_namespace_is_in_std`,
+  `the_calling_convention_analysis_leaves_a_std_function_alone_and_identifies_another` (the same function is identified once it is moved out of `std`).
+* The Java also returns on `hasCustomVariableStorage()`; that is never true here (custom storage is not modelled), so nothing changed there.
+
+### Before / after
+| | before | after |
+|---|---|---|
+| `classes-O0` frames (missing, extra, differ) | (0, 0, 5) | **(0, 0, 0)** |
+| `classes-O0` signatures | (0, 0, 5) | **(0, 0, 0)** |
+| everything else in `classes_fixture` (O2, both PE) | as pinned | unchanged |
+| `risky` / import panics (`classes-O0`, `-O2`) | 2 per build | 0 |
+| `table_lookup` (`shapes-O0`, `shapes-O2`) | listed as S1/S3 above | already exact (closed by the later call-site-prototype and table-analyzer work; measured with `GHIDRA_RS_C_ONLY=table_lookup`) |
+
+### Left
+* The C bodies of the C++ functions still differ from stock's by C1/C2 (demangled headers, `this`, class structures); not part of this task.
+

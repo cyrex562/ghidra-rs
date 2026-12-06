@@ -543,3 +543,16 @@ fn a_flow_override_leaves_an_unchanged_flow_type_and_other_references_alone() {
     let refs = f.store.references().read().unwrap().references_from(&f.at(0x1004));
     assert!(refs.iter().any(|r| r.reference_type() == RefType::Data && r.to_address() == f.at(0x1000)));
 }
+
+/// A reversed range is an empty address set in Java, not an error; `BTreeMap::range` panics on it. The
+/// `DemangledAddressTable` of `classes-O0` asks for `[0x40a0b8, 0x40a0b6]` (length -1 of a table that is
+/// not measured), which used to panic inside the GNU demangler analyzer (reported as a failure near `risky`).
+#[test]
+fn a_reversed_address_range_holds_nothing_instead_of_panicking() {
+    let mut f = Fixture::with_data();
+    f.create_data(0x3000, pointer32()).unwrap();
+    assert_eq!(f.store.defined_data_in(&f.at(0x3000), &f.at(0x3000)).count(), 1);
+    assert_eq!(f.store.defined_data_in(&f.at(0x3004), &f.at(0x3002)).count(), 0);
+    assert_eq!(f.store.defined_data_in(&f.at(0x3000), &f.at(0x2fff)).count(), 0);
+    assert!(f.store.is_undefined(&f.at(0x3008), &f.at(0x3006)));
+}

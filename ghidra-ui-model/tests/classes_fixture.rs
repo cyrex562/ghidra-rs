@@ -150,9 +150,9 @@ fn classes_o2_exe_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_PE_O2);
 }
 
-/// `classes-O0` (with the GNU demangler of task D1): functions, calls exact; five functions (`min<unsigned_long>`, `max<unsigned_long>`,
-/// `_Destroy<int*>`, `__relocate_a`, `__relocate_a_1`) get `__stdcall` from the calling-convention analysis where stock leaves `unknown`
-/// (5 frames, 5 signatures). Data: 4 rows missing, 18 differ, one extra (vtable cells and typeinfo names).
+/// `classes-O0` (with the GNU demangler of task D1): functions, calls, frames and signatures exact (the five `std::` templates `min`, `max`,
+/// `_Destroy<int*>`, `__relocate_a`, `__relocate_a_1` stay `unknown`, as `DecompilerParallelConventionAnalysisCmd.isInStdNamespace` leaves them,
+/// task T1 of slice 11). Data: 4 rows missing, 18 differ, one extra (vtable cells and typeinfo names).
 const PIN_ELF_O0: Counts = Counts {
     functions: 230,
     function_diff: (0, 0, 0),
@@ -161,9 +161,9 @@ const PIN_ELF_O0: Counts = Counts {
     data: 2052,
     data_diff: (4, 1, 18),
     frames: 183,
-    frame_diff: (0, 0, 5),
+    frame_diff: (0, 0, 0),
     signatures: 255,
-    signature_diff: (0, 0, 5),
+    signature_diff: (0, 0, 0),
 };
 /// `classes-O2`: functions, frames, signatures and calls exact; data 1 missing and 17 differing rows.
 const PIN_ELF_O2: Counts = Counts {
