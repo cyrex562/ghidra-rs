@@ -19,15 +19,12 @@
 //!
 //! Java's `InjectMultiANewArray extends InjectPayloadJava extends InjectPayloadCallother extends
 //! InjectPayloadSleigh`. This crate's [`InjectPayloadJavaBase`] only models the
-//! `InjectPayloadJava` layer (the `language`/`unique_base` fields `getPcode` needs) -- its own
-//! `base` field is [`crate::program::seam_stubs::InjectPayloadCallother`], an old placeholder
-//! with just a `source_name` string, not the real, now-ported
-//! [`InjectPayloadCallother`](crate::program::model::lang::inject_payload_callother::InjectPayloadCallother).
-//! So this struct composes *both*: [`java_base`](Self::java_base) for the `getPcode` override,
-//! and a real [`InjectPayloadCallother`] for every other [`InjectPayload`] method (name, type,
-//! param shift, input/output parameters, `inject`, `encode`, `restoreXml`, ...) -- exactly what
-//! Java gets for free by inheriting from that class, and exactly the fields `getPcode` itself
-//! does *not* need.
+//! `InjectPayloadJava` layer (the `language`/`unique_base` fields `getPcode` needs) and holds
+//! the real [`InjectPayloadCallother`](crate::program::model::lang::inject_payload_callother::InjectPayloadCallother)
+//! it extends. So this struct is [`java_base`](Self::java_base) for the `getPcode` override,
+//! and that base's [`InjectPayloadCallother`] for every other [`InjectPayload`] method (name,
+//! type, param shift, input/output parameters, `inject`, `encode`, `restoreXml`, ...) -- exactly
+//! what Java gets for free by inheriting from that class.
 //!
 //! # Deviations
 //!
@@ -120,11 +117,6 @@ pub struct InjectMultiANewArray {
     /// The `extends InjectPayloadJava` layer: `language` and `unique_base`, which
     /// [`Self::get_pcode`] needs directly.
     java_base: InjectPayloadJavaBase,
-    /// The rest of the real Java inheritance chain (`InjectPayloadCallother`/`InjectPayloadSleigh`)
-    /// that [`InjectPayloadJavaBase`] does not itself model. Supplies every [`InjectPayload`]
-    /// method except `get_pcode`, which this struct overrides completely -- exactly as Java's
-    /// `InjectMultiANewArray` overrides `getPcode` while inheriting everything else.
-    callother_base: InjectPayloadCallother,
     /// Bridges [`java_base`](Self::java_base)'s `language` to the real [`PcodeOpEmitterLanguage`]
     /// [`PcodeOpEmitter`] needs. See this module's "Deviations" doc for why this is a separate
     /// field rather than derived from `java_base.language`.
@@ -142,8 +134,7 @@ impl InjectMultiANewArray {
     ) -> Self {
         let source_name = source_name.into();
         InjectMultiANewArray {
-            java_base: InjectPayloadJavaBase::new(source_name.clone(), language, unique_base),
-            callother_base: InjectPayloadCallother::new(source_name),
+            java_base: InjectPayloadJavaBase::new(source_name, language, unique_base),
             emitter_language,
         }
     }
@@ -157,31 +148,31 @@ impl InjectPayloadJava for InjectMultiANewArray {
 
 impl InjectPayload for InjectMultiANewArray {
     fn get_name(&self) -> String {
-        self.callother_base.get_name()
+        self.java_base.callother().get_name()
     }
 
     fn get_type(&self) -> i32 {
-        self.callother_base.get_type()
+        self.java_base.callother().get_type()
     }
 
     fn get_source(&self) -> String {
-        self.callother_base.get_source()
+        self.java_base.callother().get_source()
     }
 
     fn get_param_shift(&self) -> i32 {
-        self.callother_base.get_param_shift()
+        self.java_base.callother().get_param_shift()
     }
 
     fn get_input(&self) -> Vec<InjectParameter> {
-        self.callother_base.get_input()
+        self.java_base.callother().get_input()
     }
 
     fn get_output(&self) -> Vec<InjectParameter> {
-        self.callother_base.get_output()
+        self.java_base.callother().get_output()
     }
 
     fn is_error_placeholder(&self) -> bool {
-        self.callother_base.is_error_placeholder()
+        self.java_base.callother().is_error_placeholder()
     }
 
     fn inject(
@@ -189,7 +180,7 @@ impl InjectPayload for InjectMultiANewArray {
         context: &InjectContext,
         emit: &mut dyn PcodeEmit,
     ) -> Result<(), InjectPayloadError> {
-        self.callother_base.inject(context, emit)
+        self.java_base.callother().inject(context, emit)
     }
 
     /// Port of `InjectMultiANewArray.getPcode(Program, InjectContext)`.
@@ -242,15 +233,15 @@ impl InjectPayload for InjectMultiANewArray {
     }
 
     fn is_fall_thru(&self) -> bool {
-        self.callother_base.is_fall_thru()
+        self.java_base.callother().is_fall_thru()
     }
 
     fn is_incidental_copy(&self) -> bool {
-        self.callother_base.is_incidental_copy()
+        self.java_base.callother().is_incidental_copy()
     }
 
     fn encode(&self, encoder: &mut dyn Encoder) -> std::io::Result<()> {
-        self.callother_base.encode(encoder)
+        self.java_base.callother().encode(encoder)
     }
 
     fn restore_xml<P: XmlPullParser>(
@@ -261,7 +252,7 @@ impl InjectPayload for InjectMultiANewArray {
     where
         Self: Sized,
     {
-        self.callother_base.restore_xml(parser)
+        self.java_base.callother_mut().restore_xml(parser)
     }
 
     /// Port of `InjectPayloadJava.isEquivalent(InjectPayload)`: real Java also checks
@@ -273,7 +264,7 @@ impl InjectPayload for InjectMultiANewArray {
     /// [`InjectPayloadCallother::is_equivalent`]), this compares by the field values the trait
     /// *does* expose.
     fn is_equivalent(&self, other: &dyn InjectPayload) -> bool {
-        self.callother_base.is_equivalent(other)
+        self.java_base.callother().is_equivalent(other)
     }
 }
 
