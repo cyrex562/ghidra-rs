@@ -6320,3 +6320,33 @@ Left:
 - PE O2 `140070600`, `undefined8` in stock and `undefined4` here, and shapes PE O2 `140033600` (pinned (0,1,2)). `ConstantPropagationAnalyzer` walks its functions through a `HashSet` and `runParallelAddressAnalysis` on threads, so which of two overlapping undefined cells survives is a race in stock too. Not made deterministic here.
 - ELF O2 `405078`, the `pointer` in `.got.plt` for `__cxa_rethrow`, missing here. The ELF loader makes the cell; CallFixup's `ClearFlowAndRepairCmd` (clear data, keep labels, repair) clears the code of the no-return callers, and with it the PLT stub `401260` and its GOT cell, and nothing makes the pointer again (`DecompilerSwitchAnalysisCmd.labelLoadTable` only runs for load tables). Stock probed headless keeps the `pointer`, one INDIRECTION reference from `401264` and a thunk `__cxa_rethrow` at `401260`. What keeps it there in stock was not found; the stub is neither a no-return function (only `__cxa_throw` and `_Unwind_Resume` are) nor in the protected set we could find.
 - The `shapes` and `funcs` data pins (shapes (0,0,0), (0,0,0), (0,0,0), (0,1,2); the funcs `defined_data_matches_stock_ghidra` tests) held unchanged under these fixes, and the C-output floors held (classes ELF 183/183 and 33/33, classes PE 1398/1256, funcs PE 496/497, shapes PE 525/517).
+
+## Y2: typedef names in Parameter ID signatures (slice 12) (`app/decompiler/decomp_interface.rs`)
+
+### Triage of the 45 / 41 `classes` PE signature rows
+| cause | rows `-O0` | fixed |
+|---|---|---|
+| a typedef of a pointer (`LPCRITICAL_SECTION`, `PSRWLOCK`, `PCONDITION_VARIABLE`, `PINIT_ONCE`, `PEXCEPTION_RECORD`, `PVOID`, `PFLS_CALLBACK_FUNCTION`) printed as the pointer it names | 17 | yes |
+| a parameter typed (`byte *`, `longlong *`, `ulonglong *`, `undefined8 *`) in the signatures golden but `undefined8` in the C golden of the same function (stock's two runs disagree: P1's variation, callee signatures becoming visible to a caller in a different order) | 22 | no (not deterministic) |
+| `RCX` / `XMM0` choice, `uint` against `undefined4` / `ulonglong` (P1) | 6 | no |
+
+### Cause
+`type_display_name` (the name of a recovered parameter's type, which `signature_type_of` turns back into the program's type) printed a `Pointer` / `Array` as `<target> *`, ignoring that `TypeFactory::get_typedef`
+clones the target and *names the clone* (`Datatype::name`, `typedef()` set). `PcodeDataTypeManager.decodeDataType` finds the program's typedef by that name. A typedef of a pointer now prints as its name. The candidate cause of
+the X1 notes (`get_typedef`'s "existing type" error swallowed by `.unwrap_or(base)`) was not the cause: no error occurred.
+
+Naming the typedef exposed a second gap, found because `FUN_140008150` lost its four parameters: a caller's decompile resolves its callee's committed prototype, and `PEXCEPTION_RECORD` arrives as a bare name that
+`program_data_type` (the program's data types) does not hold; `resolve_type` then dropped the whole call prototype. A `BuiltIn` name that the signature-named types define as a typedef is now described as that typedef.
+Test: `a_typedef_of_a_pointer_is_named_by_the_typedef`.
+
+### Before / after
+| | before | after |
+|---|---|---|
+| `classes` PE `signature_diff` `-O0` | (0, 0, 45) | (0, 0, 28) |
+| `classes` PE `signature_diff` `-O2` | (0, 0, 41) | (0, 0, 24) |
+| `classes` PE C exact `-O0` (of 1467) | 1398 | 1420 |
+| `classes` PE C exact `-O2` (of 1322) | 1256 | 1278 |
+| `funcs` PE C `-O0` / `-O2` (of 503), `shapes` PE C (of 532) | 496 / 497, 525 / 517 | unchanged: they do not share the cause |
+| `funcs` / `shapes` PE `signature_diff` | unchanged | unchanged (all P1) |
+
+Floors and pins raised: `CLASSES_PE_O0/O2` and `PIN_PE_O0/O2.signature_diff`. No manifest row changed. No deviation from Java: `type_display_name` has no Java counterpart (it is the Rust way of handing a core type to the program).
