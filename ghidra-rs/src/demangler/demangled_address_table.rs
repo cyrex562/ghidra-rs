@@ -143,8 +143,9 @@ impl DemangledAddressTable {
             }
         }
         for data in listing.defined_data_in(start, end) {
-            if !is_undefined_data_type(data.data_type().as_ref()) && !data.is_pointer() {
-                // ok if pointer is already applied
+            if !is_undefined_data_type(data.data_type().as_ref()) && data.data_type().as_pointer().is_none() {
+                // ok if a pointer is already applied (`instanceof Pointer`: a typedef of a pointer,
+                // `pointer __((offset(0x10)))`, is not one, though `Data.isPointer` says it is)
                 return false;
             }
         }
@@ -307,6 +308,30 @@ mod tests {
         assert!(at(1).is_some_and(|d| d.is_pointer()));
         assert!(at(2).is_some_and(|d| d.is_pointer()));
         assert!(!listing.defined_data_containing(&start).is_some_and(|d| d.length() as usize == bytes.len()), "the array is gone");
+    }
+
+    #[test]
+    fn a_pointer_typedef_is_not_a_pointer_for_the_undefined_check_but_a_pointer_is() {
+        // `isUndefinedInRange` tests `instanceof Pointer`: a typedef of a pointer
+        // (`pointer __((offset(0x10)))`) does not count, though `Data.isPointer` says it is one
+        use crate::program::database::program_db::tests::test_program;
+        use crate::program::model::data::pointer_data_type::PointerDataType;
+        use crate::program::model::data::pointer_typedef::PointerTypedef;
+        let (program, start) = test_program();
+        let pointer = i64::from(start.space().pointer_size());
+        let bytes = vec![0u8; (pointer * 2) as usize];
+        program
+            .get_memory()
+            .write()
+            .unwrap()
+            .create_initialized_block("cells", &start, Some(&mut &bytes[..]), bytes.len() as i64, None, false)
+            .unwrap();
+        let second = start.add(pointer).unwrap();
+        program.create_data(&start, PointerDataType::data_type()).unwrap();
+        let typedef = PointerTypedef::new_with_component_offset(None, None, pointer as i32, 0x10).unwrap();
+        program.create_data(&second, std::sync::Arc::new(typedef)).unwrap();
+        assert!(DemangledAddressTable::is_undefined_in_range(&program, &start, &start), "a pointer is fine");
+        assert!(!DemangledAddressTable::is_undefined_in_range(&program, &second, &second), "a pointer typedef is not");
     }
 
     #[test]

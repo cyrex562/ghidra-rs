@@ -524,6 +524,34 @@ impl ListingStore {
         self.create_data(memory, address, data_type, length)
     }
 
+    /// Creates data as [`create_data`](Self::create_data) does, clearing the code unit at `address`
+    /// when it cannot be created otherwise: Java's `DataUtilities.createData(...,
+    /// ClearDataMode.CLEAR_SINGLE_DATA)`, whose `catch (CodeUnitInsertionException)` runs
+    /// `listing.clearCodeUnits(addr, addr, false)` and tries again. Data of the same type already
+    /// there is returned as it is; data of another type (a `string` where a `TerminatedCString` is
+    /// asked for) is replaced when the new data does not reach past it.
+    ///
+    /// # Errors
+    /// As [`create_data`](Self::create_data), for the second attempt.
+    pub fn create_data_clearing_single(
+        &mut self,
+        memory: &dyn Memory,
+        address: Address,
+        data_type: Arc<dyn DataType>,
+        length: i32,
+    ) -> Result<DefinedData, CodeUnitInsertionException> {
+        if let Some(existing) = self.defined_data_containing(&address) {
+            if existing.address() == &address && existing.data_type().is_equivalent(data_type.as_ref()) {
+                return Ok(existing.clone());
+            }
+        }
+        if let Ok(created) = self.create_data(memory, address.clone(), data_type.clone(), length) {
+            return Ok(created);
+        }
+        self.clear_code_units(&address, &address);
+        self.create_data(memory, address, data_type, length)
+    }
+
     /// Whether `[start, end]` holds only undefined data: no instruction, and no defined data but
     /// of an undefined type (an `undefined4`, an array of them). The listing half of
     /// `DataUtilities.isUndefinedRange`, which first checks that both addresses are in the same
