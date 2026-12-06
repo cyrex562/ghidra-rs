@@ -171,15 +171,20 @@ fn global_data_comes_with_its_type_size_and_mutability() {
     let Some(program) = funcs_o0("global_data_comes_with_its_type_size_and_mutability") else { return };
     let prog = ProgramDbDecompilerProgram::new(&program).unwrap();
     let mut w = World::new(&prog);
-    // 0x404000 is an 8-byte pointer (`__data_start`/`data_start` area) in `.data`, writable
+    // 0x404000 is an 8-byte pointer in `.got.plt`: ElfDefaultGotPltMarkup.processGOTSections makes the block read-only
     let addr = w.ram(0x404000);
     let Some(SymbolQuery::Symbol(ms)) = prog.mapped_symbols(&addr).unwrap() else { panic!("expected data") };
     let SymbolBody::Data { name, addr: at, data_type, read_only, .. } = ms.body else { panic!("expected data") };
     assert_eq!(at, addr);
     assert_eq!(data_type.size, 8);
     assert!(!data_type.name.is_empty());
-    assert!(!read_only, "`.data` is writable");
+    assert!(read_only, "`.got.plt` is read-only");
     assert!(!name.is_empty());
+    // `data_start` at the start of `.data` stays writable
+    let data_start = w.ram(0x404010);
+    let Some(SymbolQuery::Symbol(ds)) = prog.mapped_symbols(&data_start).unwrap() else { panic!("expected data") };
+    let SymbolBody::Data { read_only: data_read_only, .. } = ds.body else { panic!("expected data") };
+    assert!(!data_read_only, "`.data` is writable");
 
     let entry = scope_call!(w.ghidra_find_addr(&addr, &none())).expect("an entry at the data");
     let sym = w.db.entry(entry).symbol();
@@ -187,7 +192,7 @@ fn global_data_comes_with_its_type_size_and_mutability() {
     assert_eq!(w.types.get(w.db.symbol(sym).type_id()).size(), 8);
     assert!(w.db.symbol(sym).is_type_locked());
     assert_ne!(w.db.symbol(sym).flags() & vf::PERSIST, 0, "a global symbol is persistent");
-    assert_eq!(w.db.symbol(sym).flags() & vf::READONLY, 0);
+    assert_ne!(w.db.symbol(sym).flags() & vf::READONLY, 0);
     // the second query is from the cache
     let q = w.db.program_scope(w.glb).unwrap().query_count();
     assert_eq!(scope_call!(w.ghidra_find_addr(&addr, &none())), Some(entry));
