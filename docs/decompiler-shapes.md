@@ -5758,6 +5758,61 @@ The PE builds, with no symbols to demangle, are already as close as `shapes.exe`
 4. C5: the 38 missing PE references need a look at which analyzer reaches the code after the libc++ throw helper (`NoReturnFunctionAnalyzer`).
 5. C6/C7 are G5's D3, W1 and P1 again, on bigger input.
 
+## G7: a fourth fixture, `features.c` (slice 12) -- measurement only, no decompiler or analysis change
+
+`ghidra-rs/tests/fixtures/elf/features.c` (original code, about 300 lines, 59 user functions) covers what `funcs`, `shapes` and `classes` do not: **floating point** (`float` and `double`
+arithmetic, every int/unsigned/long long/float/double conversion, comparisons, a union bit-twiddle, a Newton iteration, a weighted sum over a `const double` table: SSE code
+and a constant pool), **structures by value** (`vec2` and `mixed` in XMM/GPR, `small` packed in one register, `pair64` in RAX:RDX, `vec3d` and the 72-byte `big` through memory, a
+bitfield `struct reg` packed and unpacked), **switches** (a dense 8-way `day_name`, a dense 11-way `dense_switch`, a sparse `sparse_switch` with `-7`, 65536 and 4096, and a
+`char_class` with grouped cases), **recursion** (mutual `is_even`/`is_odd`, `ackermann`, the tail-recursive `gcd_tail`), **`setjmp`/`longjmp`** (`try_jump`, `jump_out`), **varargs** (a
+`va_list` consumer `vsum_doubles`, `sum_doubles`, a `vsnprintf` wrapper), a **table of function pointers taking structures** (`small_ops`, `apply_small`) and a function taking a
+`double (*)(double)`, **2-D arrays** (`grid[4][5]`, `matmul2`), **static locals** (`counter_next`), a global **const lookup table** (`crc_table`, a CRC-16) and **string handling** (`strlen`,
+`strstr`, reversal, case-insensitive compare, word count). `main` depends on `argc`; both optimization levels print the same line (`./features-O0 a b`: `3:x:1.50 ereh sdroW esaC dexiM -999919162.226`).
+Built four ways by the `build.sh` of both directories: `elf/features-O0`, `elf/features-O2` (`gcc -O0|-O2 -no-pie`, gcc 15.2.0 in WSL, 26 KB and 22 KB, dynamically linked against glibc) and
+`pe/features-O0.exe`, `pe/features-O2.exe` (`zig cc -target x86_64-windows-gnu`, zig 0.17.0 from the winget package on `PATH`; MinGW CRT statically linked, 225 KB and 223 KB, 581 functions).
+Goldens: `gen_golden.sh` (functions, calls, data, frames, signatures; the default name lists of the script now include `features-*`) and `gen_decompiler_golden.sh` (decompiler signatures and the
+C of every function: 59 per ELF build, 550 per PE build). Tests: `ghidra-ui-model/tests/features_fixture.rs` (analysis) and the `features_*` tests of `tests/decompiler_c_output.rs` (C).
+
+### Analysis against stock (`features_fixture.rs`; every count pinned exactly)
+| | functions | call/jump refs | data rows | frames | signatures |
+|---|---|---|---|---|---|
+| `features-O0` | 80, **exact** | 288, **exact** | 636, **exact** | 59, **exact** | 91, **exact** |
+| `features-O2` | 78, **exact** | 190, **exact** | 575: 2 missing, 1 differ | 59, **exact** | 88, **exact** |
+| `features-O0.exe` | 581, **exact** | 5255: 1 missing, 1 extra (one reference differs in type) | 1998, **exact** | 550, **exact** | 624: 7 differ |
+| `features-O2.exe` | 581: 1 body differs | 5175: 1 missing, 1 extra (same) | 2096: 1 extra, 2 differ | 550, **exact** | 624: 15 differ |
+
+Both ELF builds are as close as `shapes` after slices 8-11; the new shapes cost the ELF side three data rows and nothing else.
+
+### C against stock's decompiler window (`features_*_c_*` tests)
+| | functions | exact | up to whitespace | user functions (before `entry`) |
+|---|---|---|---|---|
+| `features-O0` | 59 | **59** | 59 | all |
+| `features-O2` | 59 | **57** | 57 | |
+| `features-O0.exe` | 550 | **540** | 540 | **54 of 55** exact (the 55th is `jump_out`) |
+| `features-O2.exe` | 550 | **536** | 536 | **53 of 55** exact (`jump_out` and `apply_small`) |
+
+The floors are the exact counts; `MUST_MATCH` lists every exact function of the ELF builds and of the PE builds the exact ones up to and including `entry` (54 and 53).
+
+### The buckets
+| id | bucket | where | count | responsible |
+|---|---|---|---|---|
+| **F1** | **Data cells typed by reference, inside a `.bss` array or a constant pool.** `static int grid[4][5]` (80 bytes, `.bss`) is, in stock, a set of `undefined4` cells at the offsets the code references (`00405180`, `00405198`, `004051a0`, taken as `int` pointers by the decompiler: `piVar3 = &grid`, `(int *)&DAT_00405190`); ours stays `undefined1[80]` and the decompiler prints `(int *)grid`, `puVar3 = grid; puVar3 + 0x18` and an `undefined1 *` local. The same rule in `.rdata` of `-O2.exe`: two 8-byte constants at `140034970`/`140034978` are `undefined8` in stock; ours has `undefined4` at `140034970`, an extra `undefined4` at `140034974` and `undefined1` at `140034978` (a 4-byte reference into a pair that another instruction reads as 8). | ELF `-O2`: data 2 missing + 1 differ; C: `grid_fill`, `grid_trace`. PE `-O2`: data 1 extra + 2 differ | 3 + 3 data, 2 C | presumably the reference-driven data creation of the operand analyzers (`ReferenceManager`/`DataTypeManager` sizes of `DATA` references; stock creates data of the *largest* referenced size at an address and never splits a cell another reference covers), `ConstantPropagationAnalyzer`'s reference sizes |
+| **F2** | **No-return external called through the import table.** `longjmp` is reached as `call [__imp_longjmp]`. Stock's reference is `COMPUTED_CALL_TERMINATOR` (the callee is on its no-return list), ours is `COMPUTED_CALL`, so the flow continues past the call: in `-O2.exe` the body of `140001790` gets one more byte than stock's. The ELF builds (`call longjmp@plt`) are exact. | PE both: 1 missing + 1 extra reference (`140001bde -> external:00000007` in `-O0`, `1400017b1` in `-O2`); 1 body in `-O2` | 2 refs, 1 body | `NoReturnFunctionAnalyzer` (`TODO`; it also marks a call through a pointer to a known no-return external) |
+| **F3** | **A typedef name from the archive: `_JBTYPE` against `jmp_buf`.** The call `longjmp((_JBTYPE *)&DAT_140038070, ...)` in the user function that calls `longjmp` prints the type of the external function's parameter; stock's `longjmp` signature names the parameter `_JBTYPE *` (the MinGW header's type), ours prints `jmp_buf *` (a typedef of the same array type that we pick instead). | PE `-O0` `140001bc0`, `-O2` `140001790` (the only user functions that differ, apart from F4) | 2 C | the W1 external-function prototype lookup (`FunctionSignature` of an `external` resolved against the PE archives rather than the generic ones; the symbol name `longjmp` exists in both) |
+| **F4** | **A jump-table warning in a tail call through a pointer table.** `apply_small` is `jmp [small_ops + rax*8]` at `-O2`; stock sees a switch whose table runs into data, prints `halt_baddata()` (so does ours) and a third comment `/* WARNING (jumptable): Sanity check requires truncation of jumptable */`, which we do not. | PE `-O2` `140001910` | 1 C | the jump-table recovery's truncation message (`JumpTable.recoverModel` / `JumpTable::sanityCheck`'s warning reaching the function's comments: `Funcdata::warning` in the decompiler core, task D-series) |
+| **F5** | **Parameter ID of MinGW floating-point and printf internals** (P1 of G5/G6 again; the double/float versions of it). A libm kernel (`FUN_140010c10`) reads `XMM0` as `double`; stock prints `in_XMM0_Qa` and the parameter `undefined8 param_1`, ours the parameter `double param_1`. The printf/float-formatting helpers read `RCX` as `uint`/`ulonglong *` in stock (`FUN_140021860(uint param_1)`), `ulonglong`/`undefined8` in ours, with the `in_RCX`/`in_ECX` local that follows; 5 more libgcc functions have `in_XMM0_Qa` in one and not the other. | PE `-O0`: 7 signature rows, 9 C functions (`140010c10`, `14001bcb0`, `140021860`, `140022980`, `140022ba0`, `140022c70`, `140022d00`, `140024200`, `140028020`); `-O2`: 15 rows, 12 C (`140010240`, `14001b2e0`, `140020c40`, `140020e90`, `1400221d0`, `1400222a0`, `140022330`, `140023640`, `140023830`, `140023920`, `1400267f0`, `1400274b0`) | 22 rows, 21 C | `DecompilerParameterIdAnalyzer`/`ParamListStandard` assignment of XMM/GPR storage for the unknown-prototype functions (C7 of G6 is the same item) |
+
+None of the user functions of the program differs in the **ELF** builds apart from F1 (`grid_fill`, `grid_trace` at `-O2`). On PE the user functions (the 55 before `entry`) differ only in F3 and F4.
+Nothing in the new shapes fails outright: floating-point conversions, the by-value structures (small, `RAX:RDX`, `XMM`-packed and memory-returned), dense and sparse jump tables, `va_list`
+code, `setjmp`, recursion and function-pointer tables all print exactly as stock's in both ELF builds and in both PE builds, user functions included.
+
+### What to do next (input to the next tasks)
+1. **F5 (22 signature rows, 21 C functions) is the largest remaining item and is not specific to this fixture**: it is C7 of G6 and P1 of G5; fixing XMM/GPR parameter-storage assignment in Parameter ID should close all three fixtures' PE rows at once.
+2. **F1** is a small data fix with a reproducer in `features-O2` (three data rows, two C functions) and in the `-O2.exe` constant pool: do not split a cell that a wider reference covers.
+3. **F2 and F3 are one `longjmp`**: `NoReturnFunctionAnalyzer` for a call through the IAT, and the PE archive's `longjmp(_JBTYPE *)` prototype.
+4. F4 is a single comment line.
+5. After 1-4 the fourth fixture would be exact on every ELF build and on all but the CRT part of the PE builds; the next fixture should leave the C language (Rust or Go output, or a 32-bit x86 program) rather than add more C shapes.
+
 ## M1: manifest audit and review debt (slice 10)
 
 Shape decisions: none new. `scripts/manifest_audit.py` (new) finds the manifest rows that disagree with the crate; `MANIFEST_AUDIT.tsv` (new, one row per examined class) holds the verdicts.

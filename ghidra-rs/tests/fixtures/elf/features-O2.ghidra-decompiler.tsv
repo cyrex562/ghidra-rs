@@ -1,0 +1,61 @@
+# ghidra 12.2 features-O2
+# entry	name	num_params	return_type	param_storage
+00401000	_init	1	int	RDI:8
+00401150	main	2	uint	RDI:8,RSI:8
+00401830	_start	3	void	RDX:8,Stack[0x0]:8,Stack[0x8]:1
+00401860	_dl_relocate_static_pie	0	void	
+00401870	deregister_tm_clones	0	void	
+004018a0	register_tm_clones	0	void	
+004018e0	__do_global_dtors_aux	0	void	
+00401940	small_first	1	int	DI:2
+00401950	small_second	1	int	EDI:4
+00401960	small_both	1	int	EDI:4
+00401970	twice	1	double	XMM0_Qa:8
+00401980	negate	1	ulong	XMM0_Qa:8
+00401990	vec2_dot	2	undefined8	XMM0_Qa:8,XMM1_Qa:8
+004019b0	vec2_add	0	void	
+004019c0	vec2_scale	2	undefined8	XMM0_Qa:8,XMM1_Da:4
+004019e0	vec3d_len2	0	double	
+00401a10	vec3d_cross	1	double *	RDI:8
+00401a80	mix_conv	5	double	XMM0_Da:4,XMM1_Qa:8,EDI:4,ESI:4,RDX:8
+00401ac0	round_trip	1	int	XMM0_Qa:8
+00401af0	weighted	2	double	RDI:8,ESI:4
+00401b80	dmax	2	double	XMM0_Qa:8,XMM1_Qa:8
+00401b90	fclamp	3	undefined8	XMM0_Da:4,XMM1_Qa:8,XMM2_Qa:8
+00401bb0	float_cmp	2	int	XMM0_Qa:8,XMM1_Qa:8
+00401be0	float_bits_sum	1	double	XMM0_Qa:8
+00401c20	newton_sqrt	0	void	
+00401ca0	small_sum	1	int	EDI:4
+00401cb0	small_swap	1	uint	EDI:4
+00401cc0	pair_add	4	undefined1[16]	RDI:8,RSI:8,RDX:8,RCX:8
+00401ce0	mixed_make	2	undefined8	XMM0_Da:4,EDI:4
+00401d00	big_make	3	ulong *	XMM0_Qa:8,RDI:8,ESI:4
+00401e00	big_total	0	double	
+00401e40	reg_pack	1	uint	EDI:4
+00401e60	reg_unpack	1	uint	EDI:4
+00401e80	day_name	1	undefined *	EDI:4
+00401f20	dense_switch	3	undefined1[16]	EDI:4,ESI:4,RDX:8
+00401fc0	sparse_switch	1	int	EDI:4
+00402030	char_class	1	char	EDI:4
+00402090	is_even	1	undefined8	EDI:4
+004020b0	is_odd	1	undefined8	EDI:4
+004020d0	ackermann	2	long	EDI:4,ESI:4
+00402130	gcd_tail	3	void	EDI:4,ESI:4,EDX:4
+00402160	jump_out	1	void	EDI:4
+00402190	try_jump	1	void	EDI:4
+004021c0	vsum_doubles	2	double	EDI:4,RSI:8
+00402250	sum_doubles	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+00402310	format_into	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+004023d0	apply_small	2	undefined *	EDI:4,ESI:4
+00402400	apply_unary	2	double	XMM0_Qa:8,RDI:8
+00402440	grid_fill	0	void	
+00402480	grid_trace	1	int	EDI:4
+004024d0	matmul2	3	void	RDI:8,RSI:8,RDX:8
+00402510	counter_next	1	void	EDI:4
+00402540	crc16	2	uint	RDI:8,ESI:4
+004025d0	month_of	1	undefined *	EDI:4
+00402600	word_count	1	int	RDI:8
+00402690	reverse_in_place	1	void	RDI:8
+004026e0	compare_ci	2	int	RDI:8,RSI:8
+00402760	find_sub	2	ulong	RDI:8,RSI:8
+00402780	_fini	0	void	

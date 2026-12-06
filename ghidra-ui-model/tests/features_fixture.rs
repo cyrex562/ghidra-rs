@@ -1,0 +1,209 @@
+//! The default analysis of the fourth end-to-end fixture, `features.c` (an original C program: float and double
+//! arithmetic and conversions, structures by value, dense and sparse switches, setjmp/longjmp, a `va_list` consumer,
+//! function-pointer tables, 2-D arrays, static locals, const tables, string handling; see
+//! `ghidra-rs/tests/fixtures/elf/README.md`), against the stock Ghidra 12.2 goldens: the ELF builds `features-O0`,
+//! `features-O2` (gcc, dynamically linked against glibc) and the PE builds `features-O0.exe`, `features-O2.exe`
+//! (`zig cc`, MinGW).
+//!
+//! This is measurement (task G7 of slice 12): every comparison pins the *number of differences* that exist today,
+//! so a fix shows up as a failing test that asks for the pin to be lowered, and a regression fails it too.
+//! Nothing here is lenient: a count that is not exactly the pinned one fails. The differences themselves are
+//! printed (run with `--nocapture`) and triaged in `docs/decompiler-shapes.md`, "G7".
+
+use std::path::{Path, PathBuf};
+
+use ghidra_rs::app::plugin::core::analysis::parity::{
+    calls_from_store, data_from_program, diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store,
+    parse_calls_tsv, parse_data_tsv, parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv, rows_from_store,
+    signatures_from_program,
+};
+use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
+use ghidra_ui_model::program_import::{import_elf, import_pe, AnalysisMode, ImportedProgram};
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
+}
+
+/// The sizes of the differences between our default analysis and stock Ghidra's, per analysis.
+#[derive(Debug, PartialEq, Eq)]
+struct Counts {
+    /// Functions in the golden.
+    functions: usize,
+    /// Functions only one side has, functions on both sides whose entry, name, thunk, no-return flag or body differ.
+    function_diff: (usize, usize, usize),
+    /// Call/jump references in the golden.
+    calls: usize,
+    /// References only stock has, references only we have.
+    call_diff: (usize, usize),
+    /// Rows of the defined-data golden.
+    data: usize,
+    /// Data rows only stock has, only we have, and at one address with another length or type.
+    data_diff: (usize, usize, usize),
+    /// Functions of the frames golden.
+    frames: usize,
+    /// Frames only stock has, only we have, whose calling convention, purge, local size or variables differ.
+    frame_diff: (usize, usize, usize),
+    /// Rows of the signatures golden.
+    signatures: usize,
+    /// Signature rows only stock has, only we have, whose source or prototype differ.
+    signature_diff: (usize, usize, usize),
+}
+
+fn measure(dir: &str, fixture: &str, program: &ImportedProgram) -> Counts {
+    let live = program.live.as_ref().expect("a live program");
+    let db = live.program();
+    let golden = |ext: &str| std::fs::read_to_string(fixtures().join(dir).join(format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+
+    let functions = parse_functions_tsv(&golden("functions")).unwrap();
+    let ours = {
+        let store = db.get_function_store();
+        let store = store.read().unwrap();
+        let symbols = db.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        let externals = db.get_external_store();
+        let externals = externals.read().unwrap();
+        rows_from_store(&store, &symbols, &externals)
+    };
+    let fd = diff_functions(&functions, &ours);
+    eprintln!("---- {fixture} functions\n{fd}");
+
+    let calls = parse_calls_tsv(&golden("calls")).unwrap();
+    let ours_calls = {
+        let references = db.get_reference_store();
+        let references = references.read().unwrap();
+        calls_from_store(&references)
+    };
+    let (missing, extra) = diff_calls(&calls, &ours_calls);
+    for r in &missing {
+        eprintln!("{fixture} calls missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+    }
+    for r in &extra {
+        eprintln!("{fixture} calls extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+    }
+
+    let data = parse_data_tsv(&golden("data")).unwrap();
+    let dd = diff_data(&data, &data_from_program(db));
+    eprintln!("---- {fixture} data\n{dd}");
+
+    let frames = parse_frames_tsv(&golden("frames")).unwrap();
+    let frd = diff_frames(&frames, &frames_from_store(db));
+    eprintln!("---- {fixture} frames\n{frd}");
+
+    let signatures = parse_signatures_tsv(&golden("signatures")).unwrap();
+    let sd = diff_signatures(&signatures, &signatures_from_program(db));
+    for (entry, ms) in &sd.mismatched {
+        for m in ms {
+            eprintln!("{fixture} signature {entry}: {m:?}");
+        }
+    }
+    eprintln!("{fixture} signatures missing {:?} extra {:?}", sd.missing, sd.extra);
+
+    Counts {
+        functions: functions.len(),
+        function_diff: (fd.missing.len(), fd.extra.len(), fd.mismatched.len()),
+        calls: calls.len(),
+        call_diff: (missing.len(), extra.len()),
+        data: data.len(),
+        data_diff: (dd.missing.len(), dd.extra.len(), dd.mismatched.len()),
+        frames: frames.len(),
+        frame_diff: (frd.missing.len(), frd.extra.len(), frd.mismatched.len()),
+        signatures: signatures.len(),
+        signature_diff: (sd.missing.len(), sd.extra.len(), sd.mismatched.len()),
+    }
+}
+
+fn elf_counts(test: &str, fixture: &str) -> Option<Counts> {
+    let dist = require_ghidra_distribution(test)?;
+    let imported = import_elf(&fixtures().join("elf").join(fixture), &dist, AnalysisMode::Default).unwrap();
+    Some(measure("elf", fixture, &imported))
+}
+
+fn pe_counts(test: &str, fixture: &str) -> Option<Counts> {
+    let dist = require_ghidra_distribution(test)?;
+    let imported = import_pe(&fixtures().join("pe").join(fixture), &dist, AnalysisMode::Default).unwrap();
+    Some(measure("pe", fixture, &imported))
+}
+
+#[test]
+fn features_o0_analysis_against_stock_ghidra() {
+    let Some(c) = elf_counts("features_o0_analysis_against_stock_ghidra", "features-O0") else { return };
+    eprintln!("features-O0: {c:#?}");
+    assert_eq!(c, PIN_ELF_O0);
+}
+
+#[test]
+fn features_o2_analysis_against_stock_ghidra() {
+    let Some(c) = elf_counts("features_o2_analysis_against_stock_ghidra", "features-O2") else { return };
+    eprintln!("features-O2: {c:#?}");
+    assert_eq!(c, PIN_ELF_O2);
+}
+
+#[test]
+fn features_o0_exe_analysis_against_stock_ghidra() {
+    let Some(c) = pe_counts("features_o0_exe_analysis_against_stock_ghidra", "features-O0.exe") else { return };
+    eprintln!("features-O0.exe: {c:#?}");
+    assert_eq!(c, PIN_PE_O0);
+}
+
+#[test]
+fn features_o2_exe_analysis_against_stock_ghidra() {
+    let Some(c) = pe_counts("features_o2_exe_analysis_against_stock_ghidra", "features-O2.exe") else { return };
+    eprintln!("features-O2.exe: {c:#?}");
+    assert_eq!(c, PIN_PE_O2);
+}
+
+/// `features-O0`: functions, calls, data, frames and signatures all exact.
+const PIN_ELF_O0: Counts = Counts {
+    functions: 80,
+    function_diff: (0, 0, 0),
+    calls: 288,
+    call_diff: (0, 0),
+    data: 636,
+    data_diff: (0, 0, 0),
+    frames: 59,
+    frame_diff: (0, 0, 0),
+    signatures: 91,
+    signature_diff: (0, 0, 0),
+};
+/// `features-O2`: everything exact but the data: the 80-byte `grid` (`.bss`, 4x5 ints) is one `undefined1[80]` here, while stock has the
+/// `undefined4` cells it found referenced at `00405180`, `00405198`, `004051a0` (2 missing, 1 differing).
+const PIN_ELF_O2: Counts = Counts {
+    functions: 78,
+    function_diff: (0, 0, 0),
+    calls: 190,
+    call_diff: (0, 0),
+    data: 575,
+    data_diff: (2, 0, 1),
+    frames: 59,
+    frame_diff: (0, 0, 0),
+    signatures: 88,
+    signature_diff: (0, 0, 0),
+};
+/// `features-O0.exe`: functions, frames and data exact; one call reference differs in kind (`140001bde -> external 7`, the `longjmp` call through the
+/// IAT: stock `COMPUTED_CALL_TERMINATOR`, ours `COMPUTED_CALL`); 7 signature rows differ (Parameter ID).
+const PIN_PE_O0: Counts = Counts {
+    functions: 581,
+    function_diff: (0, 0, 0),
+    calls: 5255,
+    call_diff: (1, 1),
+    data: 1998,
+    data_diff: (0, 0, 0),
+    frames: 550,
+    frame_diff: (0, 0, 0),
+    signatures: 624,
+    signature_diff: (0, 0, 7),
+};
+/// `features-O2.exe`: as `-O0.exe` (`1400017b1`, the same `longjmp` call, which also makes the body of `140001790` one byte longer than stock's);
+/// 15 signature rows differ; data: `140034970`/`140034978` (stock two `undefined8`, ours `undefined4`, a hole, `undefined1`).
+const PIN_PE_O2: Counts = Counts {
+    functions: 581,
+    function_diff: (0, 0, 1),
+    calls: 5175,
+    call_diff: (1, 1),
+    data: 2096,
+    data_diff: (0, 1, 2),
+    frames: 550,
+    frame_diff: (0, 0, 0),
+    signatures: 624,
+    signature_diff: (0, 0, 15),
+};

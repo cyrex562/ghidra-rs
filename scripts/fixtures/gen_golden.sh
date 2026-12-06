@@ -45,9 +45,9 @@ FIX="$REPO/ghidra-rs/tests/fixtures/${FIXTURE_DIR:-elf}"
 names=("$@")
 if [ ${#names[@]} -eq 0 ]; then
   case "${FIXTURE_DIR:-elf}" in
-    pe) names=(funcs-O0.exe funcs-O2.exe shapes-O0.exe shapes-O2.exe classes-O0.exe classes-O2.exe) ;;
+    pe) names=(funcs-O0.exe funcs-O2.exe shapes-O0.exe shapes-O2.exe classes-O0.exe classes-O2.exe features-O0.exe features-O2.exe) ;;
     macho) names=(funcs-x86_64-O0 funcs-x86_64-O2 funcs-arm64-O0 funcs-arm64-O2) ;;
-    *) names=(funcs-O0 funcs-O2 funcs-O0-pie funcs-O0-stripped shapes-O0 shapes-O2 classes-O0 classes-O2) ;;
+    *) names=(funcs-O0 funcs-O2 funcs-O0-pie funcs-O0-stripped shapes-O0 shapes-O2 classes-O0 classes-O2 features-O0 features-O2) ;;
   esac
 fi
 
