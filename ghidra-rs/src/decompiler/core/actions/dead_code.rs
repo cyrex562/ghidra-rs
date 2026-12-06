@@ -474,9 +474,13 @@ impl ActionLeaf for ActionDeadCode {
                         push_consumed(data, return_consume, v, &mut worklist);
                     }
                 } else if opc == OpCode::CpuiBranchind {
-                    // No jump table is ever recovered here (D24), so the whole switch variable is consumed
+                    // A recovered jump table says which bits of its switch variable it consumes
+                    let mask = data
+                        .find_jump_table_index(op)
+                        .and_then(|i| data.jump_table(i))
+                        .map_or(u64::MAX, |jt| jt.switch_var_consume());
                     let v0 = inp(data, op, 0)?;
-                    push_consumed(data, u64::MAX, v0, &mut worklist);
+                    push_consumed(data, mask, v0, &mut worklist);
                 } else {
                     for i in 0..nin {
                         let v = inp(data, op, i)?;

@@ -6155,3 +6155,39 @@ Diagnosed only. Stock and ours both have the same `READ` reference to the cell (
   existing type" being swallowed by `.unwrap_or(base)` in the type export.
 * `ApplyFunctionDataTypesCmd` and `OperandReferenceAnalyzer` remain `TODO`; the same effect is reached through the analyzers that exist. `CreateFunctionCmd` stays `DONE`: no manifest row changed.
 * Deviations: none from `CreateFunctionCmd.java`'s external branch; `incomplete_named` has no Java counterpart (it is the Rust type factory's way of reaching `PcodeDataTypeManager`'s single namespace for structs and unions).
+
+## S2: the "switch" PE C diffs (slice 11)
+
+### The six `-O0` functions were not (all) switch recovery
+
+`1400308b0`, `140031f40`, `14003ae30`, `14003c760`, `140041e40`, `140038520` were bucketed by G6 as "switch recovery" from their first differing line. Dumped (`GHIDRA_RS_C_DIFF_OUT`,
+`GHIDRA_RS_C_ONLY`), the cause of each is:
+
+| function | first difference | cause |
+|---|---|---|
+| `1400308b0`, `140031f40` | `undefined8 param_1` / `in_RCX` against stock's `ulonglong *param_1` | the RCX against `XMM0_Qa` parameter choice (P4 / P1): not a switch problem. Left. |
+| `140038520` | `code *pcVar3` against `DWORD DVar3` | the missing external functions (X1's). Left. |
+| `14003ae30`, `140041e40`, `14003c760` | `switch((uint)bVar4)` and `case 0x41:` against stock's `switch(bVar4)` and `case 'A':` | the switch variable was never narrowed; fixed below. What remains in each is a different, later cause. |
+
+### The defect: `ActionDeadCode` ignored the jump table's consume mask
+
+`JumpTable::foldInNormalization` records `switchVarConsume = minimalmask(switchvn->getNZMask())` (the bits of the switch variable the table reads; for a `SEXT` the width of the extended value), and
+`ActionDeadCode::apply` (`coreaction.cc`) pushes that mask, not `~0`, as the consumption of a `BRANCHIND`'s input, so that subvariable flow can truncate the zero-extension away and the switch is
+printed on the byte (`switch(bVar4)`, case labels by the byte's data-type). Our `dead_code.rs` carried a stale comment, "no jump table is ever recovered here (D24)", and consumed everything. It now
+finds the table with `find_jump_table_index` and uses `switch_var_consume()` (`~0` for a `BRANCHIND` without a table, as in C++). The `switch((uint)bVar4)` and `case 0x41:` lines of the three functions
+above are now stock's.
+
+### Not found: a size-1 pointer data-type on a byte load (`14003ae30`, `140041e40`, `14003c760`)
+
+What remains in those three is one cause: stock prints `*(char *)local_30 == 'n'` and `(int)(char)*(byte *)p` where we print `*local_30 == (undefined1 *)0x6e` and `(char)*(undefined1 **)p`. Traced on
+`140041e40`: the one-byte `LOAD` output `u0x23a00:1` has a pointer data-type of *size 1* (`TypePointer(size 1, ptrto TypeId(1), wordsize 1)`), so `getOutputToken` and `castOutput` see a pointer where
+stock sees `char`. It is written once, by the `write_back` of the first `ActionInferTypes` pass, from the varnode's temporary type. Ruled out by tracing: no `propagateTypeEdge` produces a data-type
+whose size differs from its output varnode; `buildLocaltypes` produces none either; `propagateToPointer`, `propagateFromPointer`, `getOutputToken`, `getInputCast` of `LOAD` and
+`propagateAcrossCompare` read the same as C++. The only size-1 pointers the factory is asked for come from `getInputLocal` of `CBRANCH` slot 0 / `CALLIND` slot 0 / `INDIRECT` slot 1 (a pointer to
+`code` of the size of the destination varnode, which is 1), so the next step is to find which edge hands one of those to a load output. Not found in the time; no change was made for it (the
+debug-only tracing used was removed).
+
+### Before / after (pins unchanged: every component equal)
+
+`classes-O0.exe` 1367 of 1467 and `classes-O2.exe` 1226 of 1322 exact (the three functions still differ, further down); funcs PE 496 / 497 of 503, shapes PE 525 / 517 of 532 and the ELF
+comparisons are unchanged.
