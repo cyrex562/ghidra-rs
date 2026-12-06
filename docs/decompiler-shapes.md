@@ -6277,3 +6277,31 @@ Deviations from Java: `DemangledDataType.getDataType` still answers a `Signature
 `DataType` objects for a demangled placeholder, a function pointer's anonymous `FunctionDefinitionDataType` or a class structure in a category, so `CreateDataCmd` of a demangled type has nothing to lay down. The only
 parser that makes typed variables is the Microsoft demangler, which is not ported (the GNU parser's variables are untyped and follow the release exactly), so no fixture exercises the typed path; both manifest rows
 stay TODO. Moving the store to `DataType` objects is a change to `function_definition_value`, the function store and the decompiler bridge, and belongs to its own task.
+
+## Y1: the size-1 pointer on a byte load (slice 12)
+
+Shape decisions: none.
+
+The open item of "S2" above (`*p == (undefined1 *)0x6e` where stock prints `*(char *)p == 'n'`) was not in the type propagation at all. Tracing every `TypeFactory::getTypePointer` call of size 1 with a backtrace
+(the propagation edges, `buildLocaltypes`, `propagateRef` and `propagateAcrossReturns` were checked against `typeop.cc`/`coreaction.cc` again and read the same) showed the size-1 pointers are
+made while the decompiler is being told about a callee: `decomp_interface::apply_facts` -> `resolve_type` of a `SignatureDataType::Pointer { length: 1 }`. A callee's recovered prototype (`FUN_14003ae30`
+returns `undefined1 **`, and the prototype of the functions that call it takes one) had been committed to the program by `signature_type_of` (`recovered_prototype_commit.rs`) with the *target* of a pointer
+built from `signature_type_of(target, 1, ..)`. The core's name of a variable is a string (`undefined1 * *`); only the outermost pointer has its size (the variable's), and the inner `undefined1 *` was given
+length 1, which `resolve_type` honours (`length > 0`). So the decompiler read the callee's `T **` as a pointer to a *one byte pointer*; the byte load through a `local_30` of that type then had exactly the
+size the pointee has, `propagateFromPointer` handed the pointee, a size-1 pointer, to the load's output, and `propagateAcrossCompare` to the `'n'` constant (`(undefined1 *)0x6e`). Stock encodes each pointer
+with its own size (`PcodeDataTypeManager.encodePointer`), the size of every pointer in a chain being the architecture's.
+
+The fix: the target of a pointer takes the length of the pointer (the only size the name does not carry), and the element of an array of pointers one `count`th of the array's size. Unit test
+`nested_pointers_keep_the_pointer_size`. This also explains why `local_30 + 1` printed as pointer arithmetic where stock prints `(char *)((longlong)local_30 + 1)` (the pointee was one byte).
+
+### Before / after (pins: every component equal or better)
+
+| fixture | before (exact) | after (exact) |
+|---|---|---|
+| `classes-O0.exe` | 1398 of 1467 | **1405** (`14003ae30`, `140041e40`, `14003c760` and four more) |
+| `classes-O2.exe` | 1256 of 1322 | **1263** |
+| funcs PE O0 / O2 | 496 / 497 of 503 | unchanged |
+| shapes PE O0 / O2 | 525 / 517 of 532 | unchanged |
+| ELF comparisons (classes, funcs, shapes, aarch64, thumb) | all exact | unchanged |
+
+Floors `CLASSES_PE_O0` (1467, 1405, 1405) and `CLASSES_PE_O2` (1322, 1263, 1263); `CLASSES_PE_O0_MUST_MATCH` 178 -> 181 and `CLASSES_PE_O2_MUST_MATCH` 34 -> 45 names.

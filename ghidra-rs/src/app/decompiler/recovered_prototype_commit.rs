@@ -187,12 +187,17 @@ fn sized_suffix(name: &str, prefix: &str) -> Option<i32> {
 pub fn signature_type_of(name: &str, size: i32, sizes: Option<&TypeSizes>) -> SignatureDataType {
     if let Some(target) = name.strip_suffix(" *") {
         let length = if size > 0 { size } else { 8 };
-        return SignatureDataType::Pointer { target: Some(Box::new(signature_type_of(target, 1, sizes))), length };
+        // The target of a pointer to a pointer is a pointer of the same size, not a one byte one:
+        // the core encodes each pointer with its size and the size of the target is the only one
+        // the name does not carry, so a pointer's target takes the size of the pointer itself.
+        return SignatureDataType::Pointer { target: Some(Box::new(signature_type_of(target, length, sizes))), length };
     }
     if let Some(stripped) = name.strip_suffix(']') {
         if let Some((element, count)) = stripped.rsplit_once('[') {
             if let Ok(count) = count.parse::<i32>() {
-                return SignatureDataType::Array { element: Box::new(signature_type_of(element, 1, sizes)), count };
+                // an element is one `count`th of the array, which is what a pointer element's size is
+                let element_size = if count > 0 && size > 0 { size / count } else { 0 };
+                return SignatureDataType::Array { element: Box::new(signature_type_of(element, element_size, sizes)), count };
             }
         }
     }
@@ -527,6 +532,28 @@ mod tests {
         assert_eq!(name("uint4[3]", 12), "uint[3]");
         match signature_type_of("int4 *", 4, Some(&lin)) {
             SignatureDataType::Pointer { length, .. } => assert_eq!(length, 4),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The target of a pointer to a pointer, and the element of an array of pointers, are
+    /// pointers of the full size: a one byte pointer there made the decompiler read a byte
+    /// load through a `T **` as a pointer (`*p == (undefined1 *)0x6e`, not `*(char *)p == 'n'`).
+    #[test]
+    fn nested_pointers_keep_the_pointer_size() {
+        let lin = linux64();
+        match signature_type_of("undefined1 * *", 8, Some(&lin)) {
+            SignatureDataType::Pointer { length: 8, target: Some(inner) } => match *inner {
+                SignatureDataType::Pointer { length, .. } => assert_eq!(length, 8),
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+        match signature_type_of("char *[3]", 24, Some(&lin)) {
+            SignatureDataType::Array { element, count: 3 } => match *element {
+                SignatureDataType::Pointer { length, .. } => assert_eq!(length, 8),
+                other => panic!("{other:?}"),
+            },
             other => panic!("{other:?}"),
         }
     }
