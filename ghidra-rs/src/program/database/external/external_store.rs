@@ -99,6 +99,9 @@ pub struct ExternalLocation {
     source: SourceType,
     function: Option<crate::program::database::function::FunctionId>,
     ext_addr: u32,
+    /// The namespace the location's symbol is in below its library (`getParentNameSpace`): the
+    /// id of a namespace of the symbol table, `None` for the library itself.
+    namespace: Option<i64>,
 }
 
 impl ExternalLocation {
@@ -141,6 +144,13 @@ impl ExternalLocation {
     /// `isFunction`.
     pub fn is_function(&self) -> bool {
         self.function.is_some()
+    }
+
+    /// The id of the namespace of the symbol table the location lies in (a class or namespace of
+    /// a demangled name, such as `std` for `std::__throw_length_error`), `None` when it is in its
+    /// library directly (`getParentNameSpace`).
+    pub fn namespace_id(&self) -> Option<i64> {
+        self.namespace
     }
 
     /// The offset of the location in the `EXTERNAL` space (`getExternalSpaceAddress`): 1, 2, 3, ...
@@ -444,6 +454,7 @@ impl ExternalStore {
                 source,
                 function: None,
                 ext_addr,
+                namespace: None,
             },
         );
         Ok((id, true))
@@ -506,6 +517,17 @@ impl ExternalStore {
         let library_id = self.library_named(library).map(|l| l.id).ok_or_else(|| invalid("external library not found"))?;
         let loc = self.locations.get_mut(&id).ok_or_else(|| invalid("external location not found"))?;
         loc.library = library_id;
+        Ok(())
+    }
+
+    /// `ExternalLocationDB.setName(namespace, label, source)`'s namespace: the location moves into
+    /// the namespace `namespace` of the symbol table (`None`: its library).
+    ///
+    /// # Errors
+    /// [`ExternalError::InvalidInput`] for an unknown location.
+    pub fn set_location_namespace(&mut self, id: ExtLocId, namespace: Option<i64>) -> Result<(), ExternalError> {
+        let loc = self.locations.get_mut(&id).ok_or_else(|| invalid("external location not found"))?;
+        loc.namespace = namespace;
         Ok(())
     }
 

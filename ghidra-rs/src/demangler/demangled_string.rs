@@ -6,7 +6,7 @@ use crate::demangler::demangled::Demangled;
 use crate::demangler::demangled_object::{impl_demangled_via_base, DemangledObject, DemangledObjectBase};
 use crate::demangler::demangler_options::DemanglerOptions;
 use crate::program::model::address::Address;
-use crate::program::model::data::string_data_type::StringDataType;
+use crate::app::cmd::data::CreateStringCmd;
 use crate::program::model::listing::Program;
 use crate::program::model::symbol::{Symbol, SymbolTable, SymbolType};
 use crate::util::task::TaskMonitor;
@@ -131,10 +131,9 @@ impl DemangledObject for DemangledString {
             return Err(DemangledException::from_message(message));
         }
 
-        if let Some(db) = program.as_program_db() {
-            // CreateStringCmd(address, -1, unicode): a null terminated string
-            let _ = db.create_data_clearing_undefined(address, StringDataType::data_type());
-        }
+        // CreateStringCmd(address, -1, isUnicode()): a null terminated string; a failure is not
+        // reported, as Java ignores the command's result
+        let _ = CreateStringCmd::with_unicode(address.clone(), -1, self.is_unicode()).apply_to_program(program);
         let demangled_symbol = self
             .base
             .apply_demangled_name(Some(&label), address, self.base.is_primary, false, program)

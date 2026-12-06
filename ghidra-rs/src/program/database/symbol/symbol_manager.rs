@@ -490,6 +490,31 @@ impl SymbolManagerDB {
         Ok(Some(Arc::new(SymbolNamespace::new(symbol, parent))))
     }
 
+    /// The namespace of the library symbol named `name` (a child of the global namespace),
+    /// made when the program has none: `SymbolManager.createExternalLibrary`'s library symbol,
+    /// which is the root of the namespaces of that library's external locations.
+    pub fn get_or_create_library_namespace(
+        &self,
+        name: &str,
+        source: SourceType,
+    ) -> io::Result<Option<Arc<dyn Namespace>>> {
+        for rec in self.records_named_in(GLOBAL_NAMESPACE_ID, name)? {
+            let type_id = rec.get_byte(Self::SYMBOL_TYPE_COL).unwrap_or(0) as i32;
+            if SymbolType::get_symbol_type(type_id) == Some(SymbolType::Library) {
+                return self.get_namespace_by_id(rec.get_key().get_long_value());
+            }
+        }
+        let rec = self.create_symbol_record(
+            name,
+            GLOBAL_NAMESPACE_ID,
+            &SpecialAddress::no_address(),
+            SymbolType::Library,
+            true,
+            source,
+        )?;
+        self.get_namespace_by_id(rec.get_key().get_long_value())
+    }
+
     /// The symbol records named `name` directly inside the namespace `namespace_id`.
     fn records_named_in(&self, namespace_id: i64, name: &str) -> io::Result<Vec<DBRecord>> {
         Ok(self

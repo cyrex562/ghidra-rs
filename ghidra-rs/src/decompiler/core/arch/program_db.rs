@@ -670,14 +670,38 @@ impl ProgramDbDecompilerProgram<'_> {
     }
 
     /// The namespace id of the symbol of a function.
+    ///
+    /// `HighFunctionSymbol.getNamespace`: a thunk in the global namespace takes the namespace of
+    /// the function it thunks, which for an external function is the namespace of its location.
     fn function_namespace(&self, f: &FunctionRecord) -> u64 {
-        let Some(id) = f.symbol_id() else { return 0 };
-        let parent = {
-            let symbols = self.program.get_symbol_table();
-            let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
-            symbols.get_symbol(id).ok().flatten().map(|s| s.get_parent_id())
-        };
-        parent.map_or(0, |p| self.namespace_id_of(p))
+        let functions = self.program.get_function_store();
+        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+        let mut current = f.clone();
+        for _ in 0..=functions.function_count() {
+            let parent = match current.external() {
+                Some(location) => {
+                    let externals = self.program.get_external_store();
+                    let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+                    externals.location(location).and_then(|l| l.namespace_id())
+                }
+                None => current.symbol_id().and_then(|id| {
+                    let symbols = self.program.get_symbol_table();
+                    let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+                    symbols.get_symbol(id).ok().flatten().map(|s| s.get_parent_id())
+                }),
+            };
+            let namespace = parent.map_or(0, |p| self.namespace_id_of(p));
+            if namespace != 0 {
+                return namespace;
+            }
+            // Thunks can be in a different namespace than the thunked function. We choose the
+            // thunk's namespace unless it is the global namespace
+            match current.thunk_target().and_then(|target| functions.function(target)) {
+                Some(next) => current = next.clone(),
+                None => return 0,
+            }
+        }
+        0
     }
 
     /// `getNamespacePrefix`: the names of the namespaces down to `ns` joined by `_`, nothing for

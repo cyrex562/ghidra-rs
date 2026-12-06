@@ -473,6 +473,12 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
     };
     let mut signature = store.signature(id).cloned();
     if let Some(this) = this {
+        // `FunctionDB.getParameters` makes the structure of the class (`findOrCreateClassStruct`)
+        if let SignatureDataType::Pointer { target: Some(target), .. } = &this.data_type {
+            if let SignatureDataType::Named { name, .. } = &**target {
+                program.find_or_create_class_structure(name);
+            }
+        }
         if let Some(signature) = signature.as_mut() {
             signature.parameters.insert(0, this);
         }

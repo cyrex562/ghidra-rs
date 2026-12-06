@@ -223,6 +223,11 @@ fn update_calling_convention(
         if parent.get_symbol_type() == SymbolType::Namespace && model_name == CALLING_CONVENTION_THISCALL {
             let _ = symbols.convert_namespace_to_class(parent.get_id());
         }
+        if model_name == CALLING_CONVENTION_THISCALL {
+            // the `this` of the function points to the structure of its class, which the type store
+            // gets when the function's parameters are first asked for (`findOrCreateClassStruct`)
+            program.find_or_create_class_structure(parent.get_name());
+        }
     }
     let known = spec.is_some_and(|spec| spec.get_calling_convention(&model_name).is_some());
     if !known {

@@ -6022,3 +6022,27 @@ went on to decompile and mark `__stdcall`; stock never asks the decompiler about
 ### Left
 * The C bodies of the C++ functions still differ from stock's by C1/C2 (demangled headers, `this`, class structures); not part of this task.
 
+
+## K1: the C++ bodies of `classes` (slice 11)
+
+Shape decisions: none (a library namespace is a symbol of the existing `Library` type; the external location's namespace is a field).
+
+Measured by `decompiler_c_output.rs`: `classes-O0` 75 -> 167 of 183 exact, `classes-O2` 16 -> 33 of 33; the PE builds are unchanged (1367 / 1226 exact). The pins of `classes_fixture.rs` are unchanged (every
+component equal). The causes of the first differing line, biggest first:
+
+* **Scope of the function.** The decompiler gets a function's scope from its symbol's namespace (`HighFunctionSymbol.getNamespace`), and callees are resolved by `query_function` against the program scope
+  so that `Shape::area` prints `Shape::area(...)` and a call inside the same class prints unqualified (`PrintC::get_resolution_depth`: a symbol is qualified only when its scope is not an ancestor of the use scope).
+  A thunk in the global namespace takes the namespace of the function it thunks; an external function's namespace is its location's.
+* **`this` is a typed parameter.** `FunctionStore::this_parameter` makes a pointer to the class structure, so `*(long *)((long)this + 8)` becomes `this->field`. The class structure is made when the demangler
+  applies a member function and when the convention analysis turns a function into `__thiscall` (`ProgramDB::find_or_create_class_structure`; an empty class is sent to the decompiler with size 1, as `encodeStructure` does).
+* **Demangled types.** `DemangledDataType` placeholders (category `/Demangler/<ns>`) are resolved into the program's types when the signature is applied (`resolve_into_program`).
+* **Comment order.** Warnings are added before the program's comments are filled (`fillCache`), as in `DecompileCallback`.
+* **External namespaces.** `ExternalLocation` has a namespace, set by `DemangledObject::update_external_symbol`; the namespaces are made inside the symbol of the location's library
+  (`SymbolManagerDB::get_or_create_library_namespace`) so that `std::__throw_length_error` is a sibling of a global `std` and prints qualified, as stock does.
+* **`DemangledString`** applies `CreateStringCmd` (new, `app/cmd/data/create_string_cmd.rs`: unicode -> `unicode`, length > 0 -> `string`, else `TerminatedCString`), as the release does.
+
+Remaining differences (16 `-O0` functions): `std::to_string` and `_M_construct` (a type-id order of the structures the decompiler is sent, `describe`, which follows Java's data-type-manager
+creation order), the by-value lambda parameter, heritage warnings in `empty` and `_M_realloc_append`, and the vtable `&DAT_` operands (M2) and unknown-convention warnings (T1), which belong to other tasks.
+
+Deviations from Java: `CreateStringCmd`'s `ClearDataMode` maps to the listing's three clearing entry points instead of `DataUtilities.createData`'s one; `DemangledVariable` still applies a `SignatureDataType`
+name instead of a real `DataType` through `CreateDataCmd`, so its manifest row stays TODO.

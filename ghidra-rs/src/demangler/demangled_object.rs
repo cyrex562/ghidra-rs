@@ -397,7 +397,7 @@ impl DemangledObjectBase {
 
         if addr.is_external_address() {
             if let Some(db) = prog.as_program_db() {
-                return Ok(self.update_external_symbol_db(db, addr, &symbol_name));
+                return Ok(self.update_external_symbol_db(db, prog, addr, &symbol_name));
             }
             return Ok(self.update_external_symbol(prog, addr, &symbol_name));
         }
@@ -531,15 +531,40 @@ impl DemangledObjectBase {
 
     /// [`update_external_symbol`](Self::update_external_symbol) for a program held by a
     /// [`ProgramDB`]: the external location at `external_addr` is relabelled (`setName`, with the
-    /// original imported name remembered). The external store has no namespace for a location, so
-    /// the demangled namespace is not applied. The symbol answered stands for the location's
+    /// original imported name remembered). The demangled namespace is the location's namespace. The symbol answered stands for the location's
     /// symbol, which is not in the symbol table.
     fn update_external_symbol_db(
         &self,
         db: &ProgramDB,
+        prog: &dyn Program,
         external_addr: &Address,
         symbol_name: &str,
     ) -> Option<Arc<dyn Symbol>> {
+        // the namespaces of the demangled name (`createNamespace(program, demangledNamespace,
+        // s.getParentNamespace(), false)`), made before the external store is locked
+        // The namespaces of an external location are inside the symbol of its library.
+        let library_name = {
+            let externals = db.get_external_store();
+            let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+            externals
+                .location_at(external_addr)
+                .ok()
+                .flatten()
+                .and_then(|l| externals.library(l.library()).map(|lib| lib.name().to_string()))
+        };
+        let library_namespace = match (&self.namespace, library_name) {
+            (Some(_), Some(name)) => db
+                .get_symbol_table()
+                .read()
+                .unwrap_or_else(|p| p.into_inner())
+                .get_or_create_library_namespace(&name, SourceType::Imported)
+                .ok()
+                .flatten(),
+            _ => None,
+        };
+        let namespace_id = Self::create_namespace(prog, self.namespace.as_deref(), library_namespace, false)
+            .map(|ns| ns.get_id())
+            .filter(|id| *id != crate::program::model::symbol::GLOBAL_NAMESPACE_ID);
         let externals = db.get_external_store();
         let mut externals = externals.write().unwrap_or_else(|p| p.into_inner());
         let Some(location) = externals.location_at(external_addr).ok().flatten().map(|l| l.id()) else {
@@ -549,7 +574,10 @@ impl DemangledObjectBase {
             );
             return None;
         };
-        if let Err(e) = externals.set_label(location, symbol_name, SourceType::Imported) {
+        let renamed = externals
+            .set_label(location, symbol_name, SourceType::Imported)
+            .and_then(|()| externals.set_location_namespace(location, namespace_id));
+        if let Err(e) = renamed {
             Msg::error(
                 LOG_ORIGINATOR,
                 &format!("Unexpected Exception setting name and namespace for {symbol_name}: {e}"),
