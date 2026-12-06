@@ -1149,6 +1149,26 @@ mod plt_got_markup {
         assert!(!slot_refs.is_empty(), "no GOT slot refers to the EXTERNAL block");
     }
 
+    /// `processGOTSections`: "Assume the .got section is read_only. This is not true, but it
+    /// helps with analysis" -- every initialized `.got*` block loses its write permission, which
+    /// is what makes its pointers constant to the decompiler (`setConstant` leaves them alone).
+    #[test]
+    fn funcs_o0_got_blocks_are_read_only() {
+        use crate::program::model::mem::memory::Memory;
+        use crate::program::model::mem::memory_block::MemoryBlock;
+        let Some((program, _, _)) = load_funcs_fixture("funcs-O0", "funcs_o0_got_blocks_are_read_only") else { return };
+        let memory = program.get_memory();
+        let memory = memory.read().unwrap();
+        let got: Vec<_> = Memory::get_blocks(&*memory).into_iter().filter(|b| b.get_name().starts_with(".got")).collect();
+        assert!(!got.is_empty());
+        for block in &got {
+            assert!(block.is_initialized() && block.is_read() && !block.is_write(), "{}", block.get_name());
+        }
+        // a block that is not a GOT keeps its permissions
+        let data = Memory::get_block_by_name(&*memory, ".data").expect(".data");
+        assert!(data.is_write());
+    }
+
     #[test]
     fn plt_entries_in_all_images_jump_to_the_head() {
         for (fixture, head) in [("funcs-O2", 0x401020u64), ("funcs-O0-stripped", 0x401020), ("funcs-O0-pie", 0x101020)] {

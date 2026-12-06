@@ -103,6 +103,11 @@ impl ListingStore {
     }
 
     /// An empty listing for a program in `language` that maintains the default references of
+    /// The mutability setting (`MutabilitySettingsDefinition`) of the defined data that has one
+    /// of its own, by the data's address: `Data.setLong` of the setting. Java keeps a data's
+    /// settings in the data type manager's settings table, which `clearCodeUnits` deletes the
+    /// range of (`dataManager.deleteAddressRange`); here they go with the data they are of.
+    mutability: BTreeMap<Address, i32>,
     /// its instructions in `references` (the program's reference store).
     pub fn with_references(language: Arc<SleighLanguage>, references: Arc<RwLock<ReferenceStore>>) -> Self {
         ListingStore {
@@ -124,6 +129,7 @@ impl ListingStore {
         self.image_base = Some(image_base);
     }
 
+            mutability: BTreeMap::new(),
     /// Gives the listing the program's register context: from here on every created instruction
     /// saves the context register value it was decoded under over its range
     /// (`CodeManager.saveInstructionContext`).
@@ -451,7 +457,7 @@ impl ListingStore {
         }
         for start in overlapping {
             if self.data.get(&start).is_some_and(|d| is_undefined_data_type(d.data_type().as_ref())) {
-                self.data.remove(&start);
+                self.remove_data(&start);
             }
         }
         self.create_data(memory, address, data_type, length)
@@ -724,6 +730,31 @@ impl ListingStore {
 
     /// Removes every instruction and defined data intersecting `[start, end]`, and every
     /// reference from `[start, end]` widened to the start of the code unit containing `start`
+        let _ = references.add_memory_reference(from.clone(), to, RefType::Data, SourceType::Default, 0);
+    }
+
+    /// Sets the mutability setting of the defined data starting at `address`
+    /// (`MutabilitySettingsDefinition.setChoice` on the data): `NORMAL`, `VOLATILE`, `CONSTANT`
+    /// or `WRITABLE`. The setting lives as long as the data: clearing the data clears it.
+    /// Returns whether there is defined data starting at `address` to hold it.
+    pub fn set_data_mutability(&mut self, address: &Address, choice: i32) -> bool {
+        if !self.data.contains_key(address) {
+            return false;
+        }
+        self.mutability.insert(address.clone(), choice);
+        true
+    }
+
+    /// The mutability setting the data starting at `address` holds of its own, if one was set
+    /// (see [`ListingStore::set_data_mutability`]).
+    pub fn data_mutability(&self, address: &Address) -> Option<i32> {
+        self.mutability.get(address).copied()
+    }
+
+    /// Removes the defined data starting at `address`, and the settings it held.
+    fn remove_data(&mut self, address: &Address) {
+        self.data.remove(address);
+        self.mutability.remove(address);
     /// (default and
     /// user references alike, as Java's `refManager.removeAllReferencesFrom(start, end)`). Port
     /// of `CodeManager.clearCodeUnits(Address, Address, boolean, TaskMonitor)` without clearing
@@ -742,7 +773,7 @@ impl ListingStore {
             doomed_data.push(refs_start.clone());
         }
         for addr in doomed_data {
-            self.data.remove(&addr);
+            self.remove_data(&addr);
         }
         self.references
             .write()

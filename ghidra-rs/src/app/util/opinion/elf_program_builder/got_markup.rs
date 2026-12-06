@@ -63,6 +63,7 @@ use crate::format::elf::elf_relocation_table::ElfRelocationTable;
 use crate::format::elf::elf_section_header_constants::{DOT_GOT, DOT_PLT};
 use crate::program::model::address::Address;
 use crate::program::model::data::data_type::DataType;
+use crate::program::model::data::mutability_settings_definition;
 use crate::program::model::data::pointer_data_type::PointerDataType;
 use crate::program::model::data::pointer_typedef::PointerTypedef;
 use crate::util::msg::Msg;
@@ -866,13 +867,17 @@ impl ElfProgramBuilder<'_> {
             self.phase2_unavailable("dynamic PLT/GOT markup (no section headers)");
             return Ok(());
         }
-        let Some(memory) = self.program.get_memory() else { return Ok(()) };
-        let got_blocks: Vec<(Address, Address)> = memory
-            .get_blocks()
-            .iter()
-            .filter(|b| b.get_name().starts_with(DOT_GOT) && b.is_initialized())
-            .map(|b| (b.get_start(), b.get_end()))
-            .collect();
+        let Some(memory) = self.program.get_memory_mut() else { return Ok(()) };
+        let mut got_blocks: Vec<(Address, Address)> = Vec::new();
+        for handle in memory.get_block_handles() {
+            let mut block = handle.write().unwrap_or_else(|p| p.into_inner());
+            if !block.get_name().starts_with(DOT_GOT) || !block.is_initialized() {
+                continue;
+            }
+            // Assume the .got section is read_only.  This is not true, but it helps with analysis
+            block.set_write(false);
+            got_blocks.push((block.get_start(), block.get_end()));
+        }
         drop(memory);
         for (start, end) in got_blocks {
             monitor.check_cancelled()?;
@@ -1056,13 +1061,32 @@ impl ElfProgramBuilder<'_> {
         if !self.program.has_defined_data_at(addr) {
             self.program.create_data(addr, Arc::clone(pointer)).map_err(|e| e.message().to_string())?;
         }
-        if !self.is_valid_pointer(addr, pointer.get_length()) {
+        if self.is_valid_pointer(addr, pointer.get_length()) {
+            self.set_constant(addr);
+        } else {
             // removeMemRefs
             if let Some(mut references) = self.program.get_reference_manager() {
                 references.remove_all_references_from(addr.clone());
             }
         }
         Ok(true)
+    }
+
+    /// Port of `ElfDefaultGotPltMarkup.setConstant`: the data at `addr` becomes constant when
+    /// it is in a writable block that is not a `.got*` block (those are forced read-only by
+    /// the GOT markup, which is what makes their pointers constant to the decompiler).
+    fn set_constant(&self, addr: &Address) {
+        let writable = self
+            .program
+            .get_memory()
+            .and_then(|memory| memory.get_block(addr))
+            .is_some_and(|block| block.is_write() && !block.get_name().starts_with(DOT_GOT));
+        if !writable {
+            return;
+        }
+        if let Some(db) = self.program.as_program_db() {
+            db.set_data_mutability(addr, mutability_settings_definition::CONSTANT);
+        }
     }
 
     /// Port of `ElfDefaultGotPltMarkup.isValidPointer`: the pointer at `addr` refers to memory

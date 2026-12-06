@@ -556,3 +556,36 @@ fn a_reversed_address_range_holds_nothing_instead_of_panicking() {
     assert_eq!(f.store.defined_data_in(&f.at(0x3000), &f.at(0x2fff)).count(), 0);
     assert!(f.store.is_undefined(&f.at(0x3008), &f.at(0x3006)));
 }
+
+// ---- settings follow the data ----
+
+#[test]
+fn mutability_is_a_setting_of_the_data_and_goes_when_the_data_is_cleared() {
+    use crate::program::model::data::mutability_settings_definition::CONSTANT;
+    let mut f = Fixture::with_data();
+    // nothing to hold the setting where no data is defined
+    assert!(!f.store.set_data_mutability(&f.at(0x3000), CONSTANT));
+    f.create_data(0x3000, pointer32()).unwrap();
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), None);
+    assert!(f.store.set_data_mutability(&f.at(0x3000), CONSTANT));
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), Some(CONSTANT));
+    // clearing any byte of the data clears its settings with it, and the data created again has none
+    f.store.clear_code_units(&f.at(0x3002), &f.at(0x3002));
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), None);
+    f.create_data(0x3000, pointer32()).unwrap();
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), None);
+    // undefined data created over loses its settings too
+    f.store.clear_code_units(&f.at(0x3000), &f.at(0x3003));
+    let undefined4: Arc<dyn DataType> = Arc::new(crate::program::model::data::undefined4_data_type::Undefined4DataType::new(None));
+    f.create_data(0x3000, undefined4).unwrap();
+    assert!(f.store.set_data_mutability(&f.at(0x3000), CONSTANT));
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    f.store.create_data_clearing_undefined(&*mem, f.at(0x3000), dword(), -1).unwrap();
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), None);
+    // a neighbour keeps its setting when only the first data is cleared
+    f.store.create_data(&*mem, f.at(0x3004), dword(), -1).unwrap();
+    assert!(f.store.set_data_mutability(&f.at(0x3004), CONSTANT));
+    f.store.clear_code_units(&f.at(0x3000), &f.at(0x3003));
+    assert_eq!(f.store.data_mutability(&f.at(0x3004)), Some(CONSTANT));
+}

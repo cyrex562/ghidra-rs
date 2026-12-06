@@ -106,10 +106,6 @@ pub struct ProgramDB {
     /// name: what `DataUtilities.createData` resolves into the program's data type manager.
     /// A snapshot is handed out whole (see [`ProgramDB::program_data_types`]).
     resolved_types: Arc<RwLock<Arc<HashMap<String, Arc<dyn DataType>>>>>,
-    /// The mutability setting (`MutabilitySettingsDefinition`) of the defined data that has one of
-    /// its own, by the data's address: `Data.setLong` / `setChoice` of the setting, which the
-    /// listing's data units do not carry.
-    data_mutability: Arc<RwLock<HashMap<Address, i32>>>,
     /// The compiler the loader recognised (`Program.getCompiler`); empty until set.
     compiler: Arc<RwLock<String>>,
     /// The locations auto-analysis protects from clearing
@@ -216,7 +212,6 @@ impl ProgramDB {
             executable_format: Arc::new(RwLock::new(String::new())),
             named_types: Arc::new(RwLock::new(Arc::new(HashMap::new()))),
             resolved_types: Arc::new(RwLock::new(Arc::new(HashMap::new()))),
-            data_mutability: Arc::new(RwLock::new(HashMap::new())),
             compiler: Arc::new(RwLock::new(String::new())),
             analysis_protected_locations: Arc::new(RwLock::new(AddressSet::new())),
             address_set_properties: Arc::new(RwLock::new(HashMap::new())),
@@ -262,7 +257,6 @@ impl ProgramDB {
             executable_format: self.executable_format.clone(),
             named_types: self.named_types.clone(),
             resolved_types: self.resolved_types.clone(),
-            data_mutability: self.data_mutability.clone(),
             compiler: self.compiler.clone(),
             analysis_protected_locations: self.analysis_protected_locations.clone(),
             address_set_properties: self.address_set_properties.clone(),
@@ -533,15 +527,16 @@ impl ProgramDB {
 
     /// Sets the mutability setting of the data at `address` (`MutabilitySettingsDefinition.setChoice`
     /// on the data): [`NORMAL`](crate::program::model::data::mutability_settings_definition::NORMAL),
-    /// `VOLATILE`, `CONSTANT` or `WRITABLE`.
-    pub fn set_data_mutability(&self, address: &Address, choice: i32) {
-        self.data_mutability.write().unwrap_or_else(|p| p.into_inner()).insert(address.clone(), choice);
+    /// `VOLATILE`, `CONSTANT` or `WRITABLE`. The setting is the data's: it is cleared with the
+    /// data (`clearCodeUnits`). Returns whether there is defined data at `address` to hold it.
+    pub fn set_data_mutability(&self, address: &Address, choice: i32) -> bool {
+        self.listing.write().unwrap_or_else(|p| p.into_inner()).set_data_mutability(address, choice)
     }
 
     /// The mutability setting the data at `address` holds of its own, if one was set (see
     /// [`ProgramDB::set_data_mutability`]).
     pub fn data_mutability(&self, address: &Address) -> Option<i32> {
-        self.data_mutability.read().unwrap_or_else(|p| p.into_inner()).get(address).copied()
+        self.listing.read().unwrap_or_else(|p| p.into_inner()).data_mutability(address)
     }
 
     /// The named data types the program's data resolved (see `resolve_data_type`), by name, as of
