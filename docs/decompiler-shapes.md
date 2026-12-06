@@ -6191,3 +6191,31 @@ debug-only tracing used was removed).
 
 `classes-O0.exe` 1367 of 1467 and `classes-O2.exe` 1226 of 1322 exact (the three functions still differ, further down); funcs PE 496 / 497 of 503, shapes PE 525 / 517 of 532 and the ELF
 comparisons are unchanged.
+
+## K2: the leftovers of the C++ bodies of `classes` (slice 11)
+
+Shape decisions: none.
+
+Measured by `decompiler_c_output.rs`: `classes-O0` 167 -> 181 of 183 exact (floor `CLASSES_O0` (183,167,167) -> (183,181,181), `CLASSES_O0_MUST_MATCH` 167 -> 181 names); `classes-O2` 33 of 33 unchanged;
+the PE builds are unchanged (1367 / 1226 exact). The two functions left are the `Shape` constructor and destructor, whose vtable operand prints `0x409d00` instead of `&DAT_00409d00` (M2).
+The causes were found by dumping the parameters of the stock program (`Parameter.isValid`, storage, data-type class) with a headless post-script rather than by reading output:
+
+* **Heritage warnings in `empty` and `_M_realloc_append`.** `Architecture::clearAnalysis` clears the `warning` and `warningheader` comments of the function when `ActionRestartGroup` restarts it, so a
+  warning of the analysis that is thrown away ("Heritage AFTER dead removal" of the pass that asked for the restart) is not printed; only "Restarted to delay deadcode elimination" is, from the override.
+  `Funcdata::clear` here did not do that part: `ActionRestartGroup` now calls `clear_warnings` after `clear` (`datatests.rs` already did it by hand).
+* **By-value placeholder classes and `undefined` typedefs have no storage.** `ParamListStandard.assignAddress` answers `NO_ASSIGNMENT` for a zero-length structure or union, for `DataType.DEFAULT` and for a typedef whose
+  base is `DataType.DEFAULT` (what `DemangledDataType.getDataType` makes of a type the program does not know: `forward_iterator_tag`, `{lambda(int)#1}`, `type`), and `assignMap` leaves every later parameter
+  unassigned too. The parameter's storage is `<UNASSIGNED>`, `Parameter.isValid()` is false, and `LocalSymbolMap.grabFromFunction` sends only the parameters before it, with their types unlocked ("Can only send down
+  a partial prototype"); an invalid return storage is sent as an unlocked `void` (`FunctionPrototype.grabFromFunction`). `apply_facts` (`decomp_interface.rs`) now does the same (`has_no_storage`), so the decompiler
+  recovers those prototypes from the data flow: `_M_construct(string *, char *, char *)`, `apply_n(int, undefined4)`, `__relocate_a_1` returning `int *`. This is what the K1 note took for a "type-id order"
+  difference (`to_string`, `_M_construct`) and for the by-value lambda parameter: the locked placeholder type was wrong, not the order the structures were described in.
+* **The class structure and the by-value placeholder are one name here.** The release keeps `findOrCreateClassStruct`'s structure (in the class's namespace category) apart from the typedef a by-value use of the
+  same name made in `/Demangler`; the program's type store holds a type by name, so `find_or_create_class_structure` lets the structure take over a placeholder typedef of `undefined` (any other typedef is the
+  program's own type and is left alone). That makes `this + 4` in `{lambda(char*,unsigned_long)#1}::operator()` a pointer to a size-1 structure instead of an incomplete one, and removes the "Trying to alter
+  definition of type" failure of `__resize_and_overwrite`.
+* **Unknown-convention warnings:** none remain in the classes ELF output.
+
+Deviations from Java: `DemangledDataType.getDataType` still answers a `SignatureDataType` name and `DemangledVariable` still applies no typed data. The program's type store (`NamedTypeDefinition` by name) has no
+`DataType` objects for a demangled placeholder, a function pointer's anonymous `FunctionDefinitionDataType` or a class structure in a category, so `CreateDataCmd` of a demangled type has nothing to lay down. The only
+parser that makes typed variables is the Microsoft demangler, which is not ported (the GNU parser's variables are untyped and follow the release exactly), so no fixture exercises the typed path; both manifest rows
+stay TODO. Moving the store to `DataType` objects is a change to `function_definition_value`, the function store and the decompiler bridge, and belongs to its own task.
