@@ -6344,9 +6344,9 @@ Test: `a_typedef_of_a_pointer_is_named_by_the_typedef`.
 |---|---|---|
 | `classes` PE `signature_diff` `-O0` | (0, 0, 45) | (0, 0, 28) |
 | `classes` PE `signature_diff` `-O2` | (0, 0, 41) | (0, 0, 24) |
-| `classes` PE C exact `-O0` (of 1467) | 1398 | 1420 |
-| `classes` PE C exact `-O2` (of 1322) | 1256 | 1278 |
+| `classes` PE C exact `-O0` (of 1467) | 1398 (1405 with Y1) | 1420 (1427 with Y1) |
+| `classes` PE C exact `-O2` (of 1322) | 1256 (1263 with Y1) | 1278 (1285 with Y1) |
 | `funcs` PE C `-O0` / `-O2` (of 503), `shapes` PE C (of 532) | 496 / 497, 525 / 517 | unchanged: they do not share the cause |
 | `funcs` / `shapes` PE `signature_diff` | unchanged | unchanged (all P1) |
 
-Floors and pins raised: `CLASSES_PE_O0/O2` and `PIN_PE_O0/O2.signature_diff`. No manifest row changed. No deviation from Java: `type_display_name` has no Java counterpart (it is the Rust way of handing a core type to the program).
+`features` (G7) counts unchanged (C ELF 59/57, PE 540/536; its `_JBTYPE *` / `jmp_buf *` bucket F3 is not this cause: that is a typedef of an *array* declared in the C headers, not a recovered parameter). Floors and pins raised (to the numbers of the rebase on Y1, 1427 / 1285): `CLASSES_PE_O0/O2` and `PIN_PE_O0/O2.signature_diff`. No manifest row changed. No deviation from Java: `type_display_name` has no Java counterpart (it is the Rust way of handing a core type to the program).

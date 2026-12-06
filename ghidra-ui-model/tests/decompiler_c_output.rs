@@ -881,8 +881,8 @@ fn classes_o2_exe_c_against_the_stock_decompiler_window() {
 /// namespaces). The PE builds have no symbols and print `FUN_<entry>` on both sides. Causes: `docs/decompiler-shapes.md`, "G6" and "K1".
 const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
 const CLASSES_O2: (usize, usize, usize) = (33, 33, 33);
-const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1420, 1420);
-const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1278, 1278);
+const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1427, 1427);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1285, 1285);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
