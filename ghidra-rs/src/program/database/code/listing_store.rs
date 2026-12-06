@@ -58,6 +58,15 @@ use crate::program::model::listing::AnalysisChanges;
 use crate::program::model::data::pointer_data_type;
 use crate::program::model::symbol::{RefType, RefTypeFactory, Reference, SourceType};
 
+/// What makes a data type's value an address (`getValueClass` is `Address.class`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AddressKind {
+    /// A pointer, or a typedef of one: the value is the address the bytes name.
+    Pointer,
+    /// An `ImageBaseOffset32/64`: the value is the program's image base plus the bytes.
+    ImageBaseOffset,
+}
+
 /// Names an instruction in a [`ListingStore`]: the record key, assigned in creation order and
 /// never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -94,6 +103,11 @@ pub struct ListingStore {
     /// The program's image base (shared with the program), which the image-base-offset
     /// components of structures are relative to.
     image_base: Option<Arc<RwLock<Address>>>,
+    /// The mutability setting (`MutabilitySettingsDefinition`) of the defined data that has one
+    /// of its own, by the data's address: `Data.setLong` of the setting. Java keeps a data's
+    /// settings in the data type manager's settings table, which `clearCodeUnits` deletes the
+    /// range of (`dataManager.deleteAddressRange`); here they go with the data they are of.
+    mutability: BTreeMap<Address, i32>,
 }
 
 impl ListingStore {
@@ -103,11 +117,6 @@ impl ListingStore {
     }
 
     /// An empty listing for a program in `language` that maintains the default references of
-    /// The mutability setting (`MutabilitySettingsDefinition`) of the defined data that has one
-    /// of its own, by the data's address: `Data.setLong` of the setting. Java keeps a data's
-    /// settings in the data type manager's settings table, which `clearCodeUnits` deletes the
-    /// range of (`dataManager.deleteAddressRange`); here they go with the data they are of.
-    mutability: BTreeMap<Address, i32>,
     /// its instructions in `references` (the program's reference store).
     pub fn with_references(language: Arc<SleighLanguage>, references: Arc<RwLock<ReferenceStore>>) -> Self {
         ListingStore {
@@ -120,6 +129,7 @@ impl ListingStore {
             changes: AnalysisChanges::new(),
             program_context: None,
             image_base: None,
+            mutability: BTreeMap::new(),
         }
     }
 
@@ -129,7 +139,6 @@ impl ListingStore {
         self.image_base = Some(image_base);
     }
 
-            mutability: BTreeMap::new(),
     /// Gives the listing the program's register context: from here on every created instruction
     /// saves the context register value it was decoded under over its range
     /// (`CodeManager.saveInstructionContext`).
@@ -532,13 +541,159 @@ impl ListingStore {
             .all(|data| is_undefined_data_type(data.data_type().as_ref()))
     }
 
-    /// Port of `CodeManager.addDataReferences` / `createReference` for pointer data.
+    /// Port of `CodeManager.addDataReferences`: the references of the new data.
     fn add_data_references(&self, data: &DefinedData, memory: &dyn Memory) {
-        if let Some(structure) = data.data_type.as_structure() {
-            self.add_component_references(data, structure, memory);
+        let mut long_segment_addresses = Vec::new();
+        self.add_references_of(&data.address, data.data_type.as_ref(), data.length, memory, &mut long_segment_addresses);
+    }
+
+    /// The private `addDataReferences(Data, List<Address>)` on the data (or component) of
+    /// `data_type` and `length` at `address`: a value that is an address (a pointer, a pointer
+    /// typedef, an image-base offset) gets its data reference, and any other type that can hold
+    /// one (`containsAddressComponents`: an array, a structure, through typedefs) is walked
+    /// component by component, the components of arrays and nested structures too.
+    fn add_references_of(
+        &self,
+        address: &Address,
+        data_type: &dyn DataType,
+        length: usize,
+        memory: &dyn Memory,
+        long_segment_addresses: &mut Vec<Address>,
+    ) {
+        use crate::program::model::data::array::Array as _;
+        use crate::program::model::data::composite::Composite as _;
+        use crate::program::model::data::data_type_component::DataTypeComponent as _;
+        use crate::program::model::data::typedef::TypeDef as _;
+        let big_endian = self.language.is_big_endian();
+        if Self::has_address_value(data_type) {
+            let mut bytes = vec![0u8; length];
+            if memory.get_bytes(address, &mut bytes) != length {
+                return;
+            }
+            if let Some(to) = self.address_value_of(data_type, address, bytes, big_endian) {
+                self.create_reference(address, data_type, to, long_segment_addresses);
+            }
             return;
         }
-        let Some(to) = data.pointer_value(memory, self.language.is_big_endian()) else { return };
+        if !Self::contains_address_components(data_type) {
+            return;
+        }
+        // the type the components are of: through typedefs
+        let owned = Self::through_typedefs(data_type);
+        let base: &dyn DataType = owned.as_deref().unwrap_or(data_type);
+        if let Some(array) = base.as_array() {
+            let element = array.get_data_type();
+            let element_length = array.get_element_length().max(0) as usize;
+            if element_length == 0 {
+                return;
+            }
+            for i in 0..array.get_num_elements().max(0) as usize {
+                let from = address.add_wrap((i * element_length) as i64);
+                self.add_references_of(&from, element.as_ref(), element_length, memory, long_segment_addresses);
+            }
+        } else if let Some(structure) = base.as_structure() {
+            for component in structure.get_defined_components() {
+                let from = address.add_wrap(i64::from(component.get_offset()));
+                let component_length = component.get_length().max(0) as usize;
+                self.add_references_of(&from, component.get_data_type().as_ref(), component_length, memory, long_segment_addresses);
+            }
+        }
+    }
+
+    /// The type under the typedefs of `data_type`; `None` when it is not a typedef.
+    fn through_typedefs(data_type: &dyn DataType) -> Option<Box<dyn DataType>> {
+        use crate::program::model::data::typedef::TypeDef as _;
+        let mut owned: Option<Box<dyn DataType>> = None;
+        loop {
+            let current: &dyn DataType = owned.as_deref().unwrap_or(data_type);
+            let Some(next) = current.as_typedef().map(|typedef| typedef.get_base_data_type()) else { return owned };
+            owned = Some(next);
+        }
+    }
+
+    /// What makes the value of `data_type` an `Address` (`getValueClass` is `Address.class`):
+    /// a pointer or an image-base offset, either itself or under typedefs. `None` for any
+    /// other type.
+    fn address_kind(data_type: &dyn DataType) -> Option<AddressKind> {
+        use crate::program::model::data::ibo32_data_type::IBO32_NAME;
+        use crate::program::model::data::ibo64_data_type::IBO64_NAME;
+        use crate::program::model::data::typedef::TypeDef as _;
+        let mut owned: Option<Box<dyn DataType>> = None;
+        loop {
+            let current: &dyn DataType = owned.as_deref().unwrap_or(data_type);
+            if current.as_pointer().is_some() {
+                return Some(AddressKind::Pointer);
+            }
+            if current.get_name() == IBO32_NAME || current.get_name() == IBO64_NAME {
+                return Some(AddressKind::ImageBaseOffset);
+            }
+            let next = current.as_typedef().map(|typedef| typedef.get_base_data_type())?;
+            owned = Some(next);
+        }
+    }
+
+    /// Whether a value of `data_type` is an `Address` (see [`ListingStore::address_kind`]).
+    fn has_address_value(data_type: &dyn DataType) -> bool {
+        Self::address_kind(data_type).is_some()
+    }
+
+    /// The private `containsAddressComponents`: the type, through arrays and typedefs, is a
+    /// type with an address value or a structure with a defined component that contains one.
+    fn contains_address_components(data_type: &dyn DataType) -> bool {
+        use crate::program::model::data::array::Array as _;
+        use crate::program::model::data::composite::Composite as _;
+        use crate::program::model::data::data_type_component::DataTypeComponent as _;
+        use crate::program::model::data::typedef::TypeDef as _;
+        if Self::has_address_value(data_type) {
+            return true;
+        }
+        if let Some(typedef) = data_type.as_typedef() {
+            return Self::contains_address_components(typedef.get_base_data_type().as_ref());
+        }
+        if let Some(array) = data_type.as_array() {
+            return Self::contains_address_components(array.get_data_type().as_ref());
+        }
+        if let Some(structure) = data_type.as_structure() {
+            return structure
+                .get_defined_components()
+                .iter()
+                .any(|component| Self::contains_address_components(component.get_data_type().as_ref()));
+        }
+        false
+    }
+
+    /// `Data.getValue()` as an address: a pointer's value, or an image-base offset's (the
+    /// image base plus the offset; a zero offset is not an address, as in `getAddressValue`).
+    fn address_value_of(&self, data_type: &dyn DataType, at: &Address, bytes: Vec<u8>, big_endian: bool) -> Option<Address> {
+        let length = bytes.len();
+        match Self::address_kind(data_type)? {
+            AddressKind::Pointer => {
+                let buf = ByteMemBufferImpl::new(at.clone(), bytes, big_endian);
+                pointer_data_type::get_address_value_default(&buf, length as i32, &DefaultSettings)
+            }
+            AddressKind::ImageBaseOffset => {
+                let image_base = self.image_base.as_ref()?;
+                let offset = bytes.iter().enumerate().fold(0u64, |acc, (i, b)| {
+                    let shift = if big_endian { 8 * (length - 1 - i) } else { 8 * i };
+                    acc | (u64::from(*b) << shift)
+                });
+                if offset == 0 {
+                    return None;
+                }
+                Some(image_base.read().unwrap_or_else(|p| p.into_inner()).add_wrap(offset as i64))
+            }
+        }
+    }
+
+    /// The private `CodeManager.createReference`: a DATA reference from `from` to `to`, none
+    /// when `to` is not a loaded memory address, is 0 or all ones, or (64-bit address spaces)
+    /// would be a third distinct upper half among this data's references
+    /// (`exceedsLimitOn64BitAddressSegments`). A pointer-typedef with a component offset makes an
+    /// offset reference whose base address is `to` less the offset, so that the reference
+    /// still ends at the pointer's value (`addOffsetMemReference`).
+    fn create_reference(&self, from: &Address, data_type: &dyn DataType, to: Address, long_segment_addresses: &mut Vec<Address>) {
+        // `CodeManager.MAX_SEGMENT_LIMIT`
+        const MAX_SEGMENT_LIMIT: usize = 2;
         if !to.is_loaded_memory_address() {
             return;
         }
@@ -546,69 +701,60 @@ impl ListingStore {
         if offset == 0 || offset == to.space().max_address().offset() {
             return; // treat 0 and all f's as uninitialized pointer value
         }
-        // a pointer-typedef with a component offset points `offset` bytes into what it refers to:
-        // the reference is to the start of that object (Java adds an offset reference, which the
-        // reference store here does not distinguish from a memory reference)
-        let component_offset =
-            data.data_type.as_typedef().map_or(0, crate::program::database::data::pointer_typedef_inspector::get_pointer_component_offset);
-        let to = if component_offset != 0 { to.space().subtract_wrap(&to, component_offset) } else { to };
+        // for 64 bit programs, no pointers on random bytes may pollute the 32 bit segment map
+        if to.space().size() > 32 {
+            let masked = to.offset() as u64 & 0xffff_ffff_0000_0000;
+            let known = long_segment_addresses.iter().any(|a| a.offset() as u64 & 0xffff_ffff_0000_0000 == masked);
+            if !known {
+                if long_segment_addresses.len() >= MAX_SEGMENT_LIMIT {
+                    return; // don't add the reference - probably garbage
+                }
+                long_segment_addresses.push(to.clone());
+            }
+        }
         let mut references = self.references.write().unwrap_or_else(|p| p.into_inner());
-        let _ = references.add_memory_reference(data.address.clone(), to, RefType::Data, SourceType::Default, 0);
+        if let Some(typedef) = data_type.as_typedef() {
+            let component_offset =
+                crate::program::database::data::pointer_typedef_inspector::get_pointer_component_offset(typedef);
+            if component_offset != 0 {
+                let base = to.subtract_wrap(component_offset);
+                let _ = references.add_offset_mem_reference(
+                    from.clone(),
+                    base,
+                    true,
+                    component_offset,
+                    RefType::Data,
+                    SourceType::Default,
+                    0,
+                );
+                return;
+            }
+        }
+        let _ = references.add_memory_reference(from.clone(), to, RefType::Data, SourceType::Default, 0);
     }
 
-    /// `CodeManager.addDataReferences` for the components of a structure: each defined component
-    /// whose value is an address (a pointer, or an image-base offset, as the `ImageBaseOffset32`
-    /// fields of a PE's `.pdata` entries) gets the data reference a pointer data gets, from the
-    /// component's own address. Not ported: components inside arrays and nested structures, and
-    /// pointer typedefs other than the two built-in image-base offsets.
-    fn add_component_references(
-        &self,
-        data: &DefinedData,
-        structure: &dyn crate::program::model::data::structure::Structure,
-        memory: &dyn Memory,
-    ) {
-        use crate::program::model::data::composite::Composite as _;
-        use crate::program::model::data::data_type_component::DataTypeComponent as _;
-        use crate::program::model::data::ibo32_data_type::IBO32_NAME;
-        use crate::program::model::data::ibo64_data_type::IBO64_NAME;
-        let big_endian = self.language.is_big_endian();
-        for component in structure.get_defined_components() {
-            let dt = component.get_data_type();
-            let from = data.address.add_wrap(i64::from(component.get_offset()));
-            let length = component.get_length().max(0) as usize;
-            let mut bytes = vec![0u8; length];
-            if memory.get_bytes(&from, &mut bytes) != length {
-                continue;
-            }
-            let to = if dt.as_pointer().is_some() {
-                let buf = ByteMemBufferImpl::new(from.clone(), bytes, big_endian);
-                pointer_data_type::get_address_value_default(&buf, length as i32, &DefaultSettings)
-            } else if dt.get_name() == IBO32_NAME || dt.get_name() == IBO64_NAME {
-                let Some(base) = &self.image_base else { continue };
-                let offset = bytes.iter().enumerate().fold(0u64, |acc, (i, b)| {
-                    let shift = if big_endian { 8 * (length - 1 - i) } else { 8 * i };
-                    acc | (u64::from(*b) << shift)
-                });
-                // a zero offset is not an address (`getAddressValue`)
-                if offset == 0 {
-                    None
-                } else {
-                    Some(base.read().unwrap_or_else(|p| p.into_inner()).add_wrap(offset as i64))
-                }
-            } else {
-                None
-            };
-            let Some(to) = to else { continue };
-            if !to.is_loaded_memory_address() {
-                continue;
-            }
-            let value = to.offset();
-            if value == 0 || value == to.space().max_address().offset() {
-                continue; // treat 0 and all f's as uninitialized pointer value
-            }
-            let mut references = self.references.write().unwrap_or_else(|p| p.into_inner());
-            let _ = references.add_memory_reference(from, to, RefType::Data, SourceType::Default, 0);
+    /// Sets the mutability setting of the defined data starting at `address`
+    /// (`MutabilitySettingsDefinition.setChoice` on the data): `NORMAL`, `VOLATILE`, `CONSTANT`
+    /// or `WRITABLE`. The setting lives as long as the data: clearing the data clears it.
+    /// Returns whether there is defined data starting at `address` to hold it.
+    pub fn set_data_mutability(&mut self, address: &Address, choice: i32) -> bool {
+        if !self.data.contains_key(address) {
+            return false;
         }
+        self.mutability.insert(address.clone(), choice);
+        true
+    }
+
+    /// The mutability setting the data starting at `address` holds of its own, if one was set
+    /// (see [`ListingStore::set_data_mutability`]).
+    pub fn data_mutability(&self, address: &Address) -> Option<i32> {
+        self.mutability.get(address).copied()
+    }
+
+    /// Removes the defined data starting at `address`, and the settings it held.
+    fn remove_data(&mut self, address: &Address) {
+        self.data.remove(address);
+        self.mutability.remove(address);
     }
 
     /// The defined data starting at `address`. Port of `CodeManager.getDefinedDataAt`.
@@ -730,31 +876,6 @@ impl ListingStore {
 
     /// Removes every instruction and defined data intersecting `[start, end]`, and every
     /// reference from `[start, end]` widened to the start of the code unit containing `start`
-        let _ = references.add_memory_reference(from.clone(), to, RefType::Data, SourceType::Default, 0);
-    }
-
-    /// Sets the mutability setting of the defined data starting at `address`
-    /// (`MutabilitySettingsDefinition.setChoice` on the data): `NORMAL`, `VOLATILE`, `CONSTANT`
-    /// or `WRITABLE`. The setting lives as long as the data: clearing the data clears it.
-    /// Returns whether there is defined data starting at `address` to hold it.
-    pub fn set_data_mutability(&mut self, address: &Address, choice: i32) -> bool {
-        if !self.data.contains_key(address) {
-            return false;
-        }
-        self.mutability.insert(address.clone(), choice);
-        true
-    }
-
-    /// The mutability setting the data starting at `address` holds of its own, if one was set
-    /// (see [`ListingStore::set_data_mutability`]).
-    pub fn data_mutability(&self, address: &Address) -> Option<i32> {
-        self.mutability.get(address).copied()
-    }
-
-    /// Removes the defined data starting at `address`, and the settings it held.
-    fn remove_data(&mut self, address: &Address) {
-        self.data.remove(address);
-        self.mutability.remove(address);
     /// (default and
     /// user references alike, as Java's `refManager.removeAllReferencesFrom(start, end)`). Port
     /// of `CodeManager.clearCodeUnits(Address, Address, boolean, TaskMonitor)` without clearing

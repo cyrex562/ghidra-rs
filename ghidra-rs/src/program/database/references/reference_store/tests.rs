@@ -175,3 +175,65 @@ fn invalid_from_addresses_and_operands_are_rejected() {
     );
     assert!(store.is_empty());
 }
+
+/// `addOffsetMemReference` with `toAddrIsBase`: the destination is the base plus the offset (the
+/// reference ends at the pointer's value), and the base address is the destination less the offset.
+#[test]
+fn an_offset_reference_ends_at_base_plus_offset_and_knows_its_base() {
+    let s = ram();
+    let mut store = ReferenceStore::new();
+    let r = store.add_offset_mem_reference(a(&s, 0x100), a(&s, 0x200), true, 0x10, RefType::Data, SourceType::Default, 0).unwrap();
+    assert!(r.is_offset_reference());
+    assert_eq!(r.to_address(), a(&s, 0x210));
+    assert_eq!((r.offset(), r.base_address()), (Some(0x10), Some(a(&s, 0x200))));
+    assert!(r.is_primary());
+    assert_eq!(store.references_to(&a(&s, 0x210)).len(), 1);
+    // not a base: the destination is the address given
+    let r = store.add_offset_mem_reference(a(&s, 0x110), a(&s, 0x300), false, 0x10, RefType::Data, SourceType::Default, 0).unwrap();
+    assert_eq!((r.to_address(), r.base_address()), (a(&s, 0x300), Some(a(&s, 0x2f0))));
+    // a plain reference is not an offset reference
+    let plain = store.add_memory_reference(a(&s, 0x120), a(&s, 0x300), RefType::Data, SourceType::Default, 0).unwrap();
+    assert!(!plain.is_offset_reference());
+    assert_eq!((plain.offset(), plain.base_address()), (None, None));
+    // the base wraps below the start of the space
+    let r = store.add_offset_mem_reference(a(&s, 0x130), a(&s, 0x4), false, 0x10, RefType::Data, SourceType::Default, 0).unwrap();
+    assert_eq!(r.base_address(), Some(a(&s, 0xffff_fff4)));
+}
+
+/// `isIncompatible`: an offset reference and a plain or differently offset one to the same
+/// destination do not combine; the new one replaces the old and keeps its primary flag. The same
+/// offset combines types as plain references do.
+#[test]
+fn offset_and_plain_references_to_one_destination_replace_each_other() {
+    let s = ram();
+    let mut store = ReferenceStore::new();
+    let from = a(&s, 0x100);
+    let plain = store.add_memory_reference(from.clone(), a(&s, 0x210), RefType::Data, SourceType::Default, 0).unwrap();
+    assert!(plain.is_primary());
+    let offset = store.add_offset_mem_reference(from.clone(), a(&s, 0x200), true, 0x10, RefType::Data, SourceType::Default, 0).unwrap();
+    assert!(offset.is_offset_reference() && offset.is_primary());
+    assert_eq!(store.reference_count_from(&from), 1);
+    // another offset to the same destination replaces it
+    let moved = store.add_offset_mem_reference(from.clone(), a(&s, 0x208), true, 0x8, RefType::Data, SourceType::Default, 0).unwrap();
+    assert_eq!((moved.to_address(), moved.offset(), moved.base_address()), (a(&s, 0x210), Some(8), Some(a(&s, 0x208))));
+    assert_eq!(store.reference_count_from(&from), 1);
+    // the same offset to the same destination combines the types
+    let again = store.add_offset_mem_reference(from.clone(), a(&s, 0x208), true, 0x8, RefType::Data, SourceType::Default, 0).unwrap();
+    assert_eq!(again.id(), moved.id());
+    let read = store.add_offset_mem_reference(from.clone(), a(&s, 0x208), true, 0x8, RefType::Read, SourceType::Default, 0).unwrap();
+    assert_eq!((read.reference_type(), read.offset()), (RefType::Read, Some(8)));
+    assert_eq!(store.reference_count_from(&from), 1);
+    // a plain reference replaces an offset one to its destination
+    let back = store.add_memory_reference(from.clone(), a(&s, 0x210), RefType::Data, SourceType::Default, 0).unwrap();
+    assert!(!back.is_offset_reference());
+    assert_eq!(store.reference_count_from(&from), 1);
+}
+
+/// An offset reference needs a valid operand and a memory address at the from end.
+#[test]
+fn an_offset_reference_needs_a_valid_operand() {
+    let s = ram();
+    let mut store = ReferenceStore::new();
+    let err = store.add_offset_mem_reference(a(&s, 0x100), a(&s, 0x200), true, 1, RefType::Data, SourceType::Default, -2).unwrap_err();
+    assert_eq!(err.to_string(), "Invalid opIndex specified: -2");
+}

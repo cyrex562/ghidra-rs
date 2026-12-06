@@ -89,17 +89,35 @@ impl ReferenceStore {
 impl ReferenceManager for ReferenceStore {
     /// Adds a memory reference like `reference`; other kinds panic (see the module docs).
     fn add_reference(&mut self, reference: Arc<dyn Reference>) -> Arc<dyn Reference> {
-        if !reference.is_memory_reference() || reference.is_offset_reference() || reference.is_shifted_reference() {
-            unsupported("non-memory, offset or shifted references");
+        if !reference.is_memory_reference() || reference.is_shifted_reference() {
+            unsupported("non-memory or shifted references");
         }
-        let added = ReferenceManager::add_memory_reference(
-            self,
-            reference.from_address(),
-            reference.to_address(),
-            reference.reference_type(),
-            reference.source(),
-            reference.operand_index(),
-        );
+        let added = if reference.is_offset_reference() {
+            // `addReference` of an offset reference keeps its base address and offset
+            let Some(record) = reference.as_any().downcast_ref::<ReferenceRecord>() else {
+                unsupported("offset references that are not this store's");
+            };
+            let (base, offset) = (record.base_address().expect("offset reference"), record.offset().expect("offset reference"));
+            ReferenceManager::add_offset_mem_reference(
+                self,
+                reference.from_address(),
+                base,
+                true,
+                offset,
+                reference.reference_type(),
+                reference.source(),
+                reference.operand_index(),
+            )
+        } else {
+            ReferenceManager::add_memory_reference(
+                self,
+                reference.from_address(),
+                reference.to_address(),
+                reference.reference_type(),
+                reference.source(),
+                reference.operand_index(),
+            )
+        };
         if reference.is_primary() {
             if let Some(id) = self.reference(&reference.from_address(), &reference.to_address(), reference.operand_index()).map(|r| r.id()) {
                 ReferenceStore::set_primary(self, id, true);
@@ -132,8 +150,22 @@ impl ReferenceManager for ReferenceStore {
         }
     }
 
-    fn add_offset_mem_reference(&mut self, _: Address, _: Address, _: bool, _: i64, _: RefType, _: SourceType, _: i32) -> Arc<dyn Reference> {
-        unsupported("offset references")
+    /// # Panics
+    /// When the store rejects the reference (Java's `IllegalArgumentException`).
+    fn add_offset_mem_reference(
+        &mut self,
+        from_addr: Address,
+        to_addr: Address,
+        to_addr_is_base: bool,
+        offset: i64,
+        ref_type: RefType,
+        source: SourceType,
+        op_index: i32,
+    ) -> Arc<dyn Reference> {
+        match ReferenceStore::add_offset_mem_reference(self, from_addr, to_addr, to_addr_is_base, offset, ref_type, source, op_index) {
+            Ok(record) => Arc::new(record),
+            Err(e) => panic!("{e}"),
+        }
     }
 
     fn add_shifted_mem_reference(&mut self, _: Address, _: Address, _: i32, _: RefType, _: SourceType, _: i32) -> Arc<dyn Reference> {

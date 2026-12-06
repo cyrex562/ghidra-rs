@@ -16,7 +16,10 @@
 //! References are kept in the order they were added per from (and per to) address, as Java's
 //! `RefListV0` appends. Deleting a primary reference does not promote another, as in Java.
 //!
-//! Not here yet: offset and shifted references, stack / register / external references (their
+//! Offset references (`addOffsetMemReference`) are here, without the `EXTERNAL` block
+//! transformation.
+//!
+//! Not here yet: shifted references, stack / register / external references (their
 //! own `add*Reference` entry points), symbol association (`setAssociation`), overlay to-address
 //! translation, and the change events Java fires through the program.
 
@@ -42,12 +45,26 @@ pub struct ReferenceRecord {
     source: SourceType,
     primary: bool,
     symbol_id: i64,
+    /// The offset of an offset reference (`OffsetReferenceDB.offsetOrShift`): the reference's
+    /// `to` address is its base address plus this offset. `None` for a plain reference.
+    offset: Option<i64>,
 }
 
 impl ReferenceRecord {
     /// The record's key in its store.
     pub fn id(&self) -> ReferenceId {
         self.id
+    }
+
+    /// The offset of an offset reference (`OffsetReference.getOffset`), `None` for any other.
+    pub fn offset(&self) -> Option<i64> {
+        self.offset
+    }
+
+    /// The base address of an offset reference (`OffsetReference.getBaseAddress`: the `to`
+    /// address less the offset, wrapping), `None` for any other.
+    pub fn base_address(&self) -> Option<Address> {
+        self.offset.map(|offset| self.to.subtract_wrap(offset))
     }
 }
 
@@ -105,7 +122,7 @@ impl Reference for ReferenceRecord {
     }
 
     fn is_offset_reference(&self) -> bool {
-        false
+        self.offset.is_some()
     }
 
     fn is_shifted_reference(&self) -> bool {
@@ -126,6 +143,8 @@ impl Reference for ReferenceRecord {
 pub enum ReferenceError {
     /// "From address must be memory addresses".
     FromNotMemory(Address),
+    /// "From and To addresses must be memory addresses" (an offset reference's `to`).
+    ToNotMemory(Address),
     /// "Invalid opIndex specified: n" (below [`RefType::MNEMONIC`]).
     InvalidOperandIndex(i32),
 }
@@ -134,6 +153,7 @@ impl fmt::Display for ReferenceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ReferenceError::FromNotMemory(_) => write!(f, "From address must be memory addresses"),
+            ReferenceError::ToNotMemory(_) => write!(f, "From and To addresses must be memory addresses"),
             ReferenceError::InvalidOperandIndex(i) => write!(f, "Invalid opIndex specified: {i}"),
         }
     }
@@ -191,16 +211,61 @@ impl ReferenceStore {
         } else {
             self.remove_matching_from(&from, |r| r.op_index == op_index);
         }
-        Ok(self.add_ref(from, to, ref_type, source, op_index))
+        Ok(self.add_ref(from, to, ref_type, source, op_index, None))
     }
 
-    fn add_ref(&mut self, from: Address, to: Address, ref_type: RefType, source: SourceType, op_index: i32) -> ReferenceRecord {
+    /// Adds an offset reference from `from` (operand `op_index`) whose destination is `to` when
+    /// `to_is_base` is false, or `to + offset` (wrapping) when `to_is_base` is true: the base
+    /// address is `to` then. Port of `ReferenceDBManager.addOffsetMemReference` (the `EXTERNAL`
+    /// block transformation is not here: this store does not know the block). The reference
+    /// replaces a plain or differently offset reference to the same destination, as the private
+    /// `isIncompatible` decides, and replaces the operand's non-memory references.
+    ///
+    /// # Errors
+    /// `from` or `to` not a memory address, or `op_index` below [`RefType::MNEMONIC`].
+    pub fn add_offset_mem_reference(
+        &mut self,
+        from: Address,
+        to: Address,
+        to_is_base: bool,
+        offset: i64,
+        ref_type: RefType,
+        source: SourceType,
+        op_index: i32,
+    ) -> Result<ReferenceRecord, ReferenceError> {
+        if !from.is_memory_address() {
+            return Err(ReferenceError::FromNotMemory(from));
+        }
+        if !to.is_memory_address() {
+            return Err(ReferenceError::ToNotMemory(to));
+        }
+        if op_index < RefType::MNEMONIC {
+            return Err(ReferenceError::InvalidOperandIndex(op_index));
+        }
+        let to = if to_is_base { to.add_wrap(offset) } else { to };
+        self.remove_matching_from(&from, |r| r.op_index == op_index && !r.to.is_memory_address());
+        Ok(self.add_ref(from, to, ref_type, source, op_index, Some(offset)))
+    }
+
+    fn add_ref(
+        &mut self,
+        from: Address,
+        to: Address,
+        ref_type: RefType,
+        source: SourceType,
+        op_index: i32,
+        offset: Option<i64>,
+    ) -> ReferenceRecord {
         let mut ref_type = ref_type;
         let mut primary = false;
         if let Some(old) = self.reference(&from, &to, op_index).cloned() {
-            ref_type = combine_reference_type(ref_type, old.ref_type);
-            if ref_type == old.ref_type {
-                return old;
+            // `isIncompatible`: a plain, an offset and a differently offset reference to one
+            // destination cannot combine; the old one is replaced
+            if old.offset == offset {
+                ref_type = combine_reference_type(ref_type, old.ref_type);
+                if ref_type == old.ref_type {
+                    return old;
+                }
             }
             self.delete(old.id);
             primary = old.primary;
@@ -213,7 +278,7 @@ impl ReferenceStore {
 
         let id = ReferenceId(self.next_id);
         self.next_id += 1;
-        let record = ReferenceRecord { id, from: from.clone(), to: to.clone(), ref_type, op_index, source, primary, symbol_id: -1 };
+        let record = ReferenceRecord { id, from: from.clone(), to: to.clone(), ref_type, op_index, source, primary, symbol_id: -1, offset };
         self.records.insert(id, record.clone());
         self.from.entry(from).or_default().push(id);
         if !(to.is_stack_address() || to.is_register_address()) {
