@@ -6305,3 +6305,18 @@ The fix: the target of a pointer takes the length of the pointer (the only size 
 | ELF comparisons (classes, funcs, shapes, aarch64, thumb) | all exact | unchanged |
 
 Floors `CLASSES_PE_O0` (1467, 1405, 1405) and `CLASSES_PE_O2` (1322, 1263, 1263); `CLASSES_PE_O0_MUST_MATCH` 178 -> 181 and `CLASSES_PE_O2_MUST_MATCH` 34 -> 45 names.
+
+## Y3: the data rows of `classes` (slice 12)
+
+The data diff of the four `classes` builds went from ELF O0 (0,0,18), ELF O2 (1,0,17), PE O0 (0,0,2), PE O2 (0,0,5) to (0,0,0), (1,0,0), (0,0,0), (0,0,1). Four causes, each against the 12.2 release source:
+
+- **Typedefs of pointers are not `Pointer`** (ELF, 10 + 9 rows). `DemangledAddressTable.isUndefinedInRange` tests `instanceof Pointer`. A vtable slot holding an offset pointer is `pointer __((offset(0x10)))`, a `TypeDef`, so Java does not count it as an applied pointer, finds the range not undefined and leaves the cell to the later pass that makes `undefined *`/`pointer`. Ours asked `Data.isPointer`, which is true for the typedef. `is_undefined_in_range` now asks `as_pointer()`.
+- **`CLEAR_SINGLE_DATA` clears and retries** (ELF, 8 typeinfo-name rows). `DataUtilities.createData` with `ClearDataMode.CLEAR_SINGLE_DATA` catches the `CodeUnitInsertionException`, runs `listing.clearCodeUnits(addr, addr, false)` and creates again; `CreateStringCmd`'s default mode is that one. Ours called the plain create for it, so a `string` laid down earlier stayed where `TerminatedCString` was asked for. `ListingStore::create_data_clearing_single` and `ProgramDB::create_data_clearing_single_with_length` port the mode; `CreateStringCmd` uses them. This changes the default mode of every caller of the command.
+- **`Instruction.getAddress(opIndex)` is the primary reference first** (PE, 2 + 4 rows). `OperandReferenceAnalyzer.getAddressTable` returns `null` for a computed call or jump with one operand when `getAddress(0) != null`, so the Reference analyzer goes on to `checkForPointer` and makes a `pointer`; a computed call through a vtable slot has a READ reference from the constant propagator and no typed address. Ours consulted only the operand type, found no address, and built an `undefined *` table. `get_address_table` also counts a primary reference from the operand.
+- Together these also settle the PE `pointer` cells `1400599d8` and `140063a88` pinned by X1.
+
+Left:
+
+- PE O2 `140070600`, `undefined8` in stock and `undefined4` here, and shapes PE O2 `140033600` (pinned (0,1,2)). `ConstantPropagationAnalyzer` walks its functions through a `HashSet` and `runParallelAddressAnalysis` on threads, so which of two overlapping undefined cells survives is a race in stock too. Not made deterministic here.
+- ELF O2 `405078`, the `pointer` in `.got.plt` for `__cxa_rethrow`, missing here. The ELF loader makes the cell; CallFixup's `ClearFlowAndRepairCmd` (clear data, keep labels, repair) clears the code of the no-return callers, and with it the PLT stub `401260` and its GOT cell, and nothing makes the pointer again (`DecompilerSwitchAnalysisCmd.labelLoadTable` only runs for load tables). Stock probed headless keeps the `pointer`, one INDIRECTION reference from `401264` and a thunk `__cxa_rethrow` at `401260`. What keeps it there in stock was not found; the stub is neither a no-return function (only `__cxa_throw` and `_Unwind_Resume` are) nor in the protected set we could find.
+- The `shapes` and `funcs` data pins (shapes (0,0,0), (0,0,0), (0,0,0), (0,1,2); the funcs `defined_data_matches_stock_ghidra` tests) held unchanged under these fixes, and the C-output floors held (classes ELF 183/183 and 33/33, classes PE 1398/1256, funcs PE 496/497, shapes PE 525/517).

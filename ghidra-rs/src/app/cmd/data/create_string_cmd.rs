@@ -121,7 +121,8 @@ fn apply_to_db(
         ClearDataMode::ClearAllConflictData => {
             db.create_data_clearing_conflicts_with_length(addr, Arc::clone(data_type), length)
         }
-        ClearDataMode::CheckForSpace | ClearDataMode::ClearSingleData | ClearDataMode::ClearAllDefaultConflictData => {
+        ClearDataMode::ClearSingleData => db.create_data_clearing_single_with_length(addr, Arc::clone(data_type), length),
+        ClearDataMode::CheckForSpace | ClearDataMode::ClearAllDefaultConflictData => {
             db.create_data_with_length(addr, Arc::clone(data_type), length)
         }
     };
@@ -176,6 +177,28 @@ mod tests {
         let second = db.defined_data_at(&at(db, 0x3005)).expect("a string");
         assert_eq!(second.data_type().get_name(), "string");
         assert_eq!(second.length(), 7);
+    }
+
+    #[test]
+    fn a_string_of_another_type_at_the_address_is_replaced_in_clear_single_data_mode() {
+        // `DataUtilities.createData(CLEAR_SINGLE_DATA)` clears the code unit and retries: a fixed
+        // `string` an earlier pass left gives way to the terminated string asked for
+        use crate::app::plugin::core::analysis::test_support::{at, x86_program, Block};
+        let Some(mut db) = x86_program(
+            "a_string_of_another_type_at_the_address_is_replaced_in_clear_single_data_mode",
+            &[Block { name: ".rodata", start: 0x3000, bytes: b"Rect\0Circle\0\0\0", execute: false }],
+        ) else {
+            return;
+        };
+        let program: &mut dyn Program = &mut db;
+        let mut fixed = CreateStringCmd::with_length(at_of(program, 0x3000), 5);
+        assert!(fixed.apply_to(program), "{:?}", fixed.status_msg());
+        let mut terminated = CreateStringCmd::at(at_of(program, 0x3000));
+        assert!(terminated.apply_to(program), "{:?}", terminated.status_msg());
+        let db = program.as_program_db().unwrap();
+        let data = db.defined_data_at(&at(db, 0x3000)).expect("a string");
+        assert_eq!(data.data_type().get_name(), "TerminatedCString");
+        assert_eq!(data.length(), 5);
     }
 
     #[test]

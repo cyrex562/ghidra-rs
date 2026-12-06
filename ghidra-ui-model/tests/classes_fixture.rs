@@ -152,34 +152,33 @@ fn classes_o2_exe_analysis_against_stock_ghidra() {
 
 /// `classes-O0` (with the GNU demangler of task D1): functions, calls, frames and signatures exact (the five `std::` templates `min`, `max`,
 /// `_Destroy<int*>`, `__relocate_a`, `__relocate_a_1` stay `unknown`, as `DecompilerParallelConventionAnalysisCmd.isInStdNamespace` leaves them,
-/// task T1 of slice 11). Data: 18 differ (vtable cells and typeinfo names); K2 cleared the missing and extra rows.
+/// task T1 of slice 11). Data exact: K2 cleared the missing and extra rows, Y3 the 18 that differed (10 vtable `pointer` cells, 8 typeinfo-name strings).
 const PIN_ELF_O0: Counts = Counts {
     functions: 230,
     function_diff: (0, 0, 0),
     calls: 594,
     call_diff: (0, 0),
     data: 2052,
-    data_diff: (0, 0, 18),
+    data_diff: (0, 0, 0),
     frames: 183,
     frame_diff: (0, 0, 0),
     signatures: 255,
     signature_diff: (0, 0, 0),
 };
-/// `classes-O2`: functions, frames, signatures and calls exact; data 1 missing and 17 differing rows.
+/// `classes-O2`: functions, frames, signatures and calls exact; data exact but one missing row: the `pointer` of the `__cxa_rethrow` GOT slot at `405078`, which ClearFlowAndRepair clears here along with its PLT stub and stock keeps.
 const PIN_ELF_O2: Counts = Counts {
     functions: 77,
     function_diff: (0, 0, 0),
     calls: 200,
     call_diff: (0, 0),
     data: 615,
-    data_diff: (1, 0, 17),
+    data_diff: (1, 0, 0),
     frames: 33,
     frame_diff: (0, 0, 0),
     signatures: 100,
     signature_diff: (0, 0, 0),
 };
-/// `classes-O0.exe`: the functions, frames and calls are exact (the PE has no symbols to demangle), the data has 2 rows that differ (two
-/// `pointer` cells we make `undefined *`: `1400599d8`, `140063a88`), and 45 signature rows differ (Parameter ID; none is missing: slice 11's X1
+/// `classes-O0.exe`: the functions, frames and calls are exact (the PE has no symbols to demangle), the data is exact (Y3), and 45 signature rows differ (Parameter ID; none is missing: slice 11's X1
 /// made the 8 external functions `CreateFunctionCmd` makes at the calls through the import address table).
 const PIN_PE_O0: Counts = Counts {
     functions: 1522,
@@ -187,21 +186,21 @@ const PIN_PE_O0: Counts = Counts {
     calls: 13493,
     call_diff: (0, 0),
     data: 8425,
-    data_diff: (0, 0, 2),
+    data_diff: (0, 0, 0),
     frames: 1468,
     frame_diff: (0, 0, 0),
     signatures: 1610,
     signature_diff: (0, 0, 45),
 };
-/// `classes-O2.exe`: as `-O0.exe` (41 signature rows differ); the 5 data rows that differ are four `pointer` cells we make `undefined *` (`140055118`, `140055250`,
-/// `140056978`, `140060a28`) and `140070600`, `undefined8` in stock and `undefined4` here.
+/// `classes-O2.exe`: as `-O0.exe` (41 signature rows differ); the one data row that differs is `140070600`, `undefined8` in stock and `undefined4` here (which of two undefined cells
+/// survives depends on the thread order of the constant propagator, as for `140033600` in shapes).
 const PIN_PE_O2: Counts = Counts {
     functions: 1377,
     function_diff: (0, 0, 0),
     calls: 13127,
     call_diff: (0, 0),
     data: 8115,
-    data_diff: (0, 0, 5),
+    data_diff: (0, 0, 1),
     frames: 1323,
     frame_diff: (0, 0, 0),
     signatures: 1465,

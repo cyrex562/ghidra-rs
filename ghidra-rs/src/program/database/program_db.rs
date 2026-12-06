@@ -1029,6 +1029,28 @@ impl ProgramDB {
         created
     }
 
+    /// As [`ProgramDB::create_data_with_length`], clearing the code unit at `address` when the data
+    /// cannot be created otherwise, as `DataUtilities.createData(program, addr, dataType, length,
+    /// ClearDataMode.CLEAR_SINGLE_DATA)` does (see [`ListingStore::create_data_clearing_single`]).
+    ///
+    /// # Errors
+    /// As [`ListingStore::create_data_clearing_single`].
+    pub fn create_data_clearing_single_with_length(
+        &self,
+        address: &Address,
+        data_type: Arc<dyn DataType>,
+        length: i32,
+    ) -> Result<DefinedData, CodeUnitInsertionException> {
+        let mut listing = self.listing.write().unwrap_or_else(|p| p.into_inner());
+        let memory = self.memory.read().unwrap_or_else(|p| p.into_inner());
+        let created = listing.create_data_clearing_single(&*memory, address.clone(), data_type.clone(), length);
+        drop((memory, listing));
+        if created.is_ok() {
+            self.resolve_data_type(&data_type);
+        }
+        created
+    }
+
     /// The defined data containing `address`, if any (a copy; see
     /// [`ListingStore::defined_data_containing`]). Takes the listing read lock for the call.
     pub fn defined_data_containing(&self, address: &Address) -> Option<DefinedData> {

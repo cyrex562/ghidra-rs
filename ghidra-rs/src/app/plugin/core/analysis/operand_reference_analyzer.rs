@@ -628,9 +628,15 @@ impl Run<'_> {
         // if this is a computed jump or call, with just 1 address operand, it can't be a jump/call table
         let ftype = instr.flow_type;
         if (ftype.is_jump() || ftype.is_call()) && ftype.is_computed() {
-            let single_address = with_instruction(self.program, instr.id, |view| {
-                view.num_operands() == 1 && view.operand_address(0).is_some()
+            let (one_operand, typed_address) = with_instruction(self.program, instr.id, |view| {
+                (view.num_operands() == 1, view.operand_address(0).is_some())
             });
+            // `Instruction.getAddress(0)` answers the to-address of the operand's primary
+            // reference first (`InstructionDB.getAddress`), so a computed call or jump whose
+            // operand has a reference (the READ of a vtable slot the constant propagator found)
+            // is a single-address operand as well
+            let single_address = one_operand
+                && (typed_address || self.handles.lock().references.primary_reference_from(&instr.min, 0).is_some());
             if single_address {
                 return None;
             }
