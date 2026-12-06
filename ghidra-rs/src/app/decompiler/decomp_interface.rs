@@ -342,7 +342,10 @@ impl<'p> DecompInterface<'p> {
         self.apply_group_options(&mut adb);
 
         let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
-        let mut fd = Funcdata::new(FuncId::default(), name, name, glb, addr, symbol, size, &mut env).map_err(low)?;
+        // `FunctionSymbol::getFunction`: the function's scope hangs from the scope of its symbol (the
+        // namespace of a method), which the printer resolves names against
+        let function_scope = symbol.map_or(glb, |s| env.db.symbol(s).scope());
+        let mut fd = Funcdata::new(FuncId::default(), name, name, function_scope, addr, symbol, size, &mut env).map_err(low)?;
         if let Some(facts) = facts {
             apply_facts(fd.func_proto_mut(), facts, &mut env, &org).map_err(low)?;
             install_local_variables(&fd, facts, &mut env, &org).map_err(low)?;
@@ -404,13 +407,16 @@ fn print_c(
     }));
     let mut comments = CommentDatabase::new_program();
     let filter = (printer.lang.instr_comment_type | printer.lang.head_comment_type) & 0xf;
-    comments.fill_cache(wrapper, entry, filter)?;
     // the function's own warnings (`Funcdata::warning` / `warningHeader`) are comments of the
-    // architecture's comment database in C++: `/* WARNING: ... */` in the header or at the op
+    // architecture's comment database in C++: `/* WARNING: ... */` in the header or at the op.
+    // They are added while the function is analysed, before the printer's first query makes the
+    // program's comments (`CommentDatabaseGhidra::fillCache`) join them, so a warning sorts ahead
+    // of the function's own plate comment
     for w in fd.warnings() {
         let tp = if w.header { comment_type::WARNINGHEADER } else { comment_type::WARNING };
         comments.add_comment_no_duplicate(tp, *entry, w.addr, &w.text);
     }
+    comments.fill_cache(wrapper, entry, filter)?;
     printer.set_comments(comments);
     let mut cx = fd.op_context(env);
     let signature = printer.function_signature(&mut cx)?;
@@ -1170,6 +1176,11 @@ impl FlowFunctions for ProgramFunctions {
             Some((to, _)) => to,
             None => model,
         };
+        // `Scope::queryFunction`: the callee's function symbol, in the scope of its namespace, comes
+        // into the cache, which is where the printer finds the namespace path of a call
+        if let Some(global) = env.db.global_scope() {
+            env.fetch_function(global, addr)?;
+        }
         self.callee_at(env, addr, &target)
     }
 
