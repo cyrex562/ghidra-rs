@@ -757,6 +757,7 @@ fn apply_restart(
             return Ok(0);
         }
         data.clear(env)?; // Architecture::clearAnalysis
+        data.clear_warnings(); // ... which also clears the analysis-generated `warning`/`warningheader` comments
         for ac in &mut r.group.list {
             ac.reset(data, env)?; // Reset everything but ourselves
         }

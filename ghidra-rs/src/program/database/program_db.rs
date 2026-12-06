@@ -559,9 +559,19 @@ impl ProgramDB {
     /// `class_name`, made (an empty structure, one byte to the decompiler) when the type store has
     /// no type of that name. True when the store holds a structure of that name afterwards.
     pub fn find_or_create_class_structure(&self, class_name: &str) -> bool {
-        use crate::program::model::data::function_definition_value::{CompositeValue, NamedTypeDefinition};
+        use crate::program::model::data::function_definition_value::{CompositeValue, NamedTypeDefinition, SignatureDataType};
         match self.named_type_definitions().get(class_name) {
             Some(NamedTypeDefinition::Structure(_)) => true,
+            // the program's store holds a type by its name, where the release keeps the class's own
+            // structure (in its namespace's category) apart from the placeholder typedef a by-value
+            // use of the name made in `/Demangler`: the class structure takes the name over
+            Some(NamedTypeDefinition::Typedef { target: SignatureDataType::Default, .. }) => {
+                self.set_named_type_definition(
+                    class_name,
+                    NamedTypeDefinition::Structure(CompositeValue { length: 0, alignment: 1, components: Vec::new() }),
+                );
+                true
+            }
             Some(_) => false,
             None => {
                 self.set_named_type_definition(
@@ -1941,6 +1951,24 @@ pub(crate) mod tests {
         assert!(!program.is_external_block_address(&at(0x8010)));
         assert!(!program.is_external_block_address(&at(0x9000)), "another block");
         assert!(!program.is_external_block_address(&at(0x100)), "no block");
+    }
+
+    #[test]
+    fn a_class_structure_takes_over_the_name_of_a_placeholder_typedef_only() {
+        use crate::program::model::data::function_definition_value::{NamedTypeDefinition, SignatureDataType};
+        let (program, _) = test_program();
+        // no type of the name: an empty structure is made
+        assert!(program.find_or_create_class_structure("Fresh"));
+        assert!(matches!(program.named_type_definitions().get("Fresh"), Some(NamedTypeDefinition::Structure(v)) if v.length == 0));
+        // a placeholder typedef of `undefined` (a by-value use of the class name) gives way to it
+        program.set_named_type_definition("Tag", NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        assert!(program.find_or_create_class_structure("Tag"));
+        assert!(matches!(program.named_type_definitions().get("Tag"), Some(NamedTypeDefinition::Structure(_))));
+        // any other typedef is the program's own type, not a class structure
+        let word = NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 };
+        program.set_named_type_definition("Word", word.clone());
+        assert!(!program.find_or_create_class_structure("Word"));
+        assert_eq!(program.named_type_definitions().get("Word"), Some(&word));
     }
 }
 

@@ -266,6 +266,35 @@ impl ActionLeaf for RestartOnce {
     }
 }
 
+/// A leaf that warns, and asks for a restart on its first call only.
+struct WarnThenRestart {
+    calls: usize,
+}
+
+impl ActionLeaf for WarnThenRestart {
+    fn apply(&mut self, data: &mut Funcdata, _env: &mut FuncEnvMut<'_, '_>) -> Result<i32, CoreError> {
+        data.warning_header(&format!("pass {}", self.calls));
+        if self.calls == 0 {
+            data.set_restart_pending(true);
+        }
+        self.calls += 1;
+        Ok(0)
+    }
+}
+
+#[test]
+fn restart_group_forgets_the_warnings_of_the_analysis_it_restarts() {
+    // `Architecture::clearAnalysis` clears the `warning` and `warningheader` comments, so only the
+    // warnings of the analysis that completes are printed
+    let t = toy();
+    let mut f = fx(&t);
+    let mut g = Action::restart_group(0, "rg", 1);
+    g.add_action(Action::leaf(0, "W", "g", Box::new(WarnThenRestart { calls: 0 }))).unwrap();
+    assert_eq!(run(&mut g, &mut f).unwrap(), 0);
+    let texts: Vec<&str> = f.fd.warnings().iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, ["WARNING: pass 1"]);
+}
+
 #[test]
 fn restart_group_gives_up_after_max_restarts_with_a_warning() {
     let t = toy();
