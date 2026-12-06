@@ -178,7 +178,7 @@ const PIN_ELF_O2: Counts = Counts {
     signatures: 100,
     signature_diff: (0, 0, 0),
 };
-/// `classes-O0.exe`: the functions, frames and calls are exact (the PE has no symbols to demangle), the data is exact (Y3), and 45 signature rows differ (Parameter ID; none is missing: slice 11's X1
+/// `classes-O0.exe`: the functions, frames and calls are exact (the PE has no symbols to demangle), the data is exact (Y3), and 28 signature rows differ (Y2: the typedef names are fixed; the rest is stock's run-to-run Parameter ID variation) (Parameter ID; none is missing: slice 11's X1
 /// made the 8 external functions `CreateFunctionCmd` makes at the calls through the import address table).
 const PIN_PE_O0: Counts = Counts {
     functions: 1522,
@@ -190,9 +190,9 @@ const PIN_PE_O0: Counts = Counts {
     frames: 1468,
     frame_diff: (0, 0, 0),
     signatures: 1610,
-    signature_diff: (0, 0, 45),
+    signature_diff: (0, 0, 28),
 };
-/// `classes-O2.exe`: as `-O0.exe` (41 signature rows differ); the one data row that differs is `140070600`, `undefined8` in stock and `undefined4` here (which of two undefined cells
+/// `classes-O2.exe`: as `-O0.exe` (24 signature rows differ); the one data row that differs is `140070600`, `undefined8` in stock and `undefined4` here (which of two undefined cells
 /// survives depends on the thread order of the constant propagator, as for `140033600` in shapes).
 const PIN_PE_O2: Counts = Counts {
     functions: 1377,
@@ -204,5 +204,5 @@ const PIN_PE_O2: Counts = Counts {
     frames: 1323,
     frame_diff: (0, 0, 0),
     signatures: 1465,
-    signature_diff: (0, 0, 41),
+    signature_diff: (0, 0, 24),
 };

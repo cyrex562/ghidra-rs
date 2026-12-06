@@ -819,7 +819,18 @@ fn resolve_type(
         SignatureDataType::Named { .. } => None,
         SignatureDataType::BuiltIn(name) => match builtin_type(name, env, org)? {
             Some(t) => Some(t),
-            None => program_data_type(name, env, org)?,
+            None => match program_data_type(name, env, org)? {
+                Some(t) => Some(t),
+                // a typedef the decompiler's own recovered prototype names (`PEXCEPTION_RECORD`,
+                // committed back by Parameter ID as the bare name) that the program's data type
+                // store defines: `encodeTypedef` describes it as that typedef
+                None if matches!(org.named.get(name), Some(NamedTypeDefinition::Typedef { .. })) => resolve_type(
+                    &SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: String::new(), name: name.clone() },
+                    env,
+                    org,
+                )?,
+                None => None,
+            },
         },
         SignatureDataType::Pointer { target, length } => {
             let pointee = match target {
@@ -1364,6 +1375,14 @@ fn storage_of(
 fn type_display_name(types: &TypeFactory, ty: TypeId) -> String {
     let t = types.get(ty);
     match t.kind() {
+        // A typedef of a pointer or an array (`LPCRITICAL_SECTION`) is a pointer (array) of the
+        // typedef's name (`TypeFactory::getTypedef` clones the target and names the clone):
+        // `PcodeDataTypeManager.decodeDataType` finds the program's typedef by that name.
+        DatatypeKind::Pointer(_) | DatatypeKind::PointerRel(_) | DatatypeKind::Array(_)
+            if t.typedef().is_some() && !t.name().is_empty() =>
+        {
+            t.name().to_string()
+        }
         DatatypeKind::Pointer(p) => format!("{} *", type_display_name(types, p.ptrto)),
         DatatypeKind::PointerRel(r) => format!("{} *", type_display_name(types, r.ptr.ptrto)),
         DatatypeKind::Array(a) => format!("{}[{}]", type_display_name(types, a.arrayof), a.arraysize),
@@ -1450,6 +1469,29 @@ fn unknown_register_inputs(fd: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> C
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typedef_of_a_pointer_is_named_by_the_typedef() {
+        use crate::decompiler::core::types::CoreTypeSet;
+        let mut f = TypeFactory::new(TypeEnvironment {
+            big_endian: false,
+            default_size: 8,
+            default_data_addr_size: 8,
+            stack_pointer_size: Some(8),
+            far_pointer: None,
+            max_basetype_size: 10,
+        });
+        f.setup_sizes();
+        f.setup_core_types(CoreTypeSet::Sleigh).unwrap();
+        let int4 = f.find_by_name("int4").unwrap();
+        let ptr = f.get_type_pointer(8, int4, 1).unwrap();
+        assert_eq!(type_display_name(&f, ptr), "int4 *");
+        // `LPCRITICAL_SECTION`: `getTypedef` clones the pointer under the typedef's name
+        let td = f.get_typedef(ptr, "LPINT", 0, 0).unwrap();
+        assert_eq!(type_display_name(&f, td), "LPINT");
+        let to_td = f.get_type_pointer(8, td, 1).unwrap();
+        assert_eq!(type_display_name(&f, to_td), "LPINT *");
+    }
 
     #[test]
     fn simplification_styles_are_checked() {
