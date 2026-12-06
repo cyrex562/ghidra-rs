@@ -125,7 +125,7 @@ impl DemangledAddressTable {
                 // within program memory).
                 return;
             }
-            if let Err(e) = db.create_data(&addr, PointerDataType::data_type()) {
+            if let Err(e) = db.create_data_clearing_undefined(&addr, PointerDataType::data_type()) {
                 Msg::debug("DemangledAddressTable", &format!("Unable to demangled address table pointer at {addr}: {}", e.message()));
                 return;
             }
@@ -269,6 +269,44 @@ mod tests {
         table.set_namespace(Some(Box::new(DemangledType::new("m", "o", "Rect"))));
         assert_eq!(table.get_signature_formatted(false), "vtable for Rect::vtable");
         assert_eq!(table.get_length(), 0);
+    }
+
+    #[test]
+    fn pointers_replace_the_undefined_array_a_sized_symbol_left_and_zero_slots_stay_undefined() {
+        // `CreateDataCmd(addr, false, false, pointer)` clears undefined data in the way: the ELF
+        // loader's `undefined1[n]` at a sized symbol gives way to the table's pointers, and a
+        // slot holding 0 (an offset-to-top, a null typeinfo) is left undefined
+        use crate::program::database::program_db::tests::test_program;
+        use crate::program::model::data::array_data_type::ArrayDataType;
+        use crate::program::model::data::undefined::get_undefined_data_type;
+        use crate::util::task::DummyMonitor;
+        let (program, start) = test_program();
+        let pointer = i64::from(start.space().pointer_size()) as usize;
+        let mut bytes = vec![0u8; pointer * 3];
+        // slot 0 holds 0; slots 1 and 2 hold the table's own address (little endian)
+        for slot in 1..3 {
+            for (i, b) in start.offset().to_le_bytes().iter().take(pointer).enumerate() {
+                bytes[slot * pointer + i] = *b;
+            }
+        }
+        program
+            .get_memory()
+            .write()
+            .unwrap()
+            .create_initialized_block("table", &start, Some(&mut &bytes[..]), bytes.len() as i64, None, false)
+            .unwrap();
+        let array = ArrayDataType::new(get_undefined_data_type(1), bytes.len() as i32).unwrap();
+        program.create_data(&start, std::sync::Arc::new(array)).unwrap();
+
+        DemangledAddressTable::create_pointers(&program, &start, 3, &DummyMonitor);
+
+        let listing = program.get_listing_store();
+        let listing = listing.read().unwrap();
+        let at = |slot: usize| listing.defined_data_at(&start.add((slot * pointer) as i64).unwrap()).cloned();
+        assert!(at(0).is_none(), "the zero slot is not a pointer");
+        assert!(at(1).is_some_and(|d| d.is_pointer()));
+        assert!(at(2).is_some_and(|d| d.is_pointer()));
+        assert!(!listing.defined_data_containing(&start).is_some_and(|d| d.length() as usize == bytes.len()), "the array is gone");
     }
 
     #[test]

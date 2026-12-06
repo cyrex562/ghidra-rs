@@ -879,12 +879,12 @@ fn classes_o2_exe_c_against_the_stock_decompiler_window() {
 /// `(total, exact, whitespace-insensitive)` floors: G6 of slice 10 measured 75 of 183 and 16 of 33 (stock prints the demangled name of a C++ function in its
 /// header, ours printed the mangled symbol); K1 of slice 11 raised them to 167 and 33 (class scopes, `this` as a typed parameter, demangled types, external
 /// namespaces). The PE builds have no symbols and print `FUN_<entry>` on both sides. Causes: `docs/decompiler-shapes.md`, "G6" and "K1".
-const CLASSES_O0: (usize, usize, usize) = (183, 181, 181);
+const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
 const CLASSES_O2: (usize, usize, usize) = (33, 33, 33);
 const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1398, 1398);
 const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1256, 1256);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
-const CLASSES_O0_MUST_MATCH: [&str; 181] = [
+const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
     "4022d0__start",
     "402300__dl_relocate_static_pie",
@@ -922,6 +922,8 @@ const CLASSES_O0_MUST_MATCH: [&str; 181] = [
     "40334c_to_string",
     "4033e8___to_chars_len_unsigned_int_",
     "403474_name",
+    "4034a8_Shape",
+    "4034e2__Shape",
     "40350e__Shape",
     "40353e_kind",
     "403553_live",

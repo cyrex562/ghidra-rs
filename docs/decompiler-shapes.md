@@ -6196,8 +6196,8 @@ comparisons are unchanged.
 
 Shape decisions: none.
 
-Measured by `decompiler_c_output.rs`: `classes-O0` 167 -> 181 of 183 exact (floor `CLASSES_O0` (183,167,167) -> (183,181,181), `CLASSES_O0_MUST_MATCH` 167 -> 181 names); `classes-O2` 33 of 33 unchanged;
-the PE builds are unchanged (1367 / 1226 exact). The two functions left are the `Shape` constructor and destructor, whose vtable operand prints `0x409d00` instead of `&DAT_00409d00` (M2).
+Measured by `decompiler_c_output.rs`: `classes-O0` 167 -> 183 of 183 exact (floor `CLASSES_O0` (183,167,167) -> (183,183,183), `CLASSES_O0_MUST_MATCH` 167 -> 183 names); `classes-O2` 33 of 33 unchanged;
+the PE builds are unchanged (1367 / 1226 exact). `classes_fixture` O0 data diff (4 missing, 1 extra, 18 differ) -> (0, 0, 18).
 The causes were found by dumping the parameters of the stock program (`Parameter.isValid`, storage, data-type class) with a headless post-script rather than by reading output:
 
 * **Heritage warnings in `empty` and `_M_realloc_append`.** `Architecture::clearAnalysis` clears the `warning` and `warningheader` comments of the function when `ActionRestartGroup` restarts it, so a
@@ -6213,6 +6213,9 @@ The causes were found by dumping the parameters of the stock program (`Parameter
   same name made in `/Demangler`; the program's type store holds a type by name, so `find_or_create_class_structure` lets the structure take over a placeholder typedef of `undefined` (any other typedef is the
   program's own type and is left alone). That makes `this + 4` in `{lambda(char*,unsigned_long)#1}::operator()` a pointer to a size-1 structure instead of an incomplete one, and removes the "Trying to alter
   definition of type" failure of `__resize_and_overwrite`.
+* **Vtable `&DAT_` operands.** `DemangledAddressTable.createPointers` lays pointers down with `CreateDataCmd`, which clears undefined data under them. The ELF symbol table's sized symbol had left an
+  `undefined1[56]` array at the vtable; `create_pointers` kept it, so the address had no data symbol and the operand printed `0x409d00`. It now uses `create_data_clearing_undefined` (zero slots stay undefined),
+  which gives the `Shape` constructor and destructor `&DAT_00409d00` and the four missing data rows.
 * **Unknown-convention warnings:** none remain in the classes ELF output.
 
 Deviations from Java: `DemangledDataType.getDataType` still answers a `SignatureDataType` name and `DemangledVariable` still applies no typed data. The program's type store (`NamedTypeDefinition` by name) has no
