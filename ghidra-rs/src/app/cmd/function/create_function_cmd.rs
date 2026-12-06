@@ -19,8 +19,6 @@
 //!
 //! # Not ported
 //!
-//! * External functions: an external entry address is reported as unsupported (Java renames or
-//!   creates the external function); the program has no external manager.
 //! * Namespaces other than global: Java keeps the namespace of the label the function replaces;
 //!   the function store creates every function in the global namespace.
 //! * `getSignatureSource`: the function store keeps no signature, so a function always counts as
@@ -220,9 +218,7 @@ impl CreateFunctionCmd {
             monitor.set_progress(count);
 
             if orig_entry.is_external_address() {
-                self.base.set_status_msg(format!(
-                    "Unable to create function at {orig_entry}: external functions are not supported"
-                ));
+                self.create_external_function(program, &orig_entry);
                 continue;
             }
 
@@ -260,6 +256,34 @@ impl CreateFunctionCmd {
         }
 
         functions_created == self.orig_entries.num_addresses()
+    }
+
+    /// The external branch of `applyTo`: the external location at `entry` becomes a function
+    /// (`ExternalLocation.createFunction`; one that already is a function stays it) and, if the
+    /// command carries a name, takes that name. A location that does not exist is a bad external
+    /// address and is skipped. As in Java this counts neither as a created function nor sets
+    /// [`CreateFunctionCmd::get_function`], so `apply` reports `false` for such an entry.
+    fn create_external_function(&mut self, program: &ProgramDB, entry: &Address) {
+        let location = {
+            let externals = program.get_external_store();
+            let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+            externals.location_at(entry).ok().flatten().map(|l| l.id())
+        };
+        let Some(location) = location else { return };
+        if let Err(e) = program.create_ext_location_function(location) {
+            self.base.set_status_msg(e.to_string());
+            return;
+        }
+        if let Some(name) = &self.name {
+            let renamed = program
+                .get_external_store()
+                .write()
+                .unwrap_or_else(|p| p.into_inner())
+                .set_label(location, name, self.source);
+            if let Err(e) = renamed {
+                self.base.set_status_msg(e.to_string());
+            }
+        }
     }
 
     /// `createFunction(TaskMonitor, String, Namespace, Address, AddressSetView, SourceType)`.

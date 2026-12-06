@@ -795,12 +795,12 @@ fn resolve_type(
                     SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => {
                         match resolve_type(t, env, org)? {
                             Some(p) => p,
-                            None => struct_named(env, name)?,
+                            None => incomplete_named(env, org, name)?,
                         }
                     }
                     SignatureDataType::Named { name, .. } => match describe_composite(name, env, org)? {
                         Some(p) => p,
-                        None => struct_named(env, name)?,
+                        None => incomplete_named(env, org, name)?,
                     },
                     t => match resolve_type(t, env, org)? {
                         Some(p) => p,
@@ -808,7 +808,7 @@ fn resolve_type(
                         // (`IMAGE_SECTION_HEADER`): described to the decompiler as an incomplete
                         // type of that name, which prints as the name
                         None => match t {
-                            SignatureDataType::BuiltIn(name) if !name.is_empty() => struct_named(env, name)?,
+                            SignatureDataType::BuiltIn(name) if !name.is_empty() => incomplete_named(env, org, name)?,
                             // a pointer to a type the program cannot describe: an opaque byte
                             _ => env.types.get_program_builtin(&org.default_type())?,
                         },
@@ -834,6 +834,22 @@ fn struct_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> 
     match env.types.find_by_name(name) {
         Some(t) if env.types.get(t).metatype() == Metatype::Struct => Ok(t),
         _ => env.types.get_type_struct(name),
+    }
+}
+
+/// The incomplete type a pointer to the named type `name` points at when the program cannot
+/// describe the type itself (`getTypeStruct`/`getTypeUnion` of the name): the structure or union
+/// the decompiler already has under that name, else a new incomplete union if the program's
+/// named types define the name as one and a new incomplete structure otherwise. A pointee named
+/// by only its name (a parameter's `_RTL_RUN_ONCE *`) must agree with the definition the archive's
+/// signatures give the same name, or `findAdd` finds "a different definition of the type".
+fn incomplete_named(env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes, name: &str) -> CoreResult<TypeId> {
+    match env.types.find_by_name(name) {
+        Some(t) if matches!(env.types.get(t).metatype(), Metatype::Struct | Metatype::Union) => Ok(t),
+        _ => match org.named.get(name) {
+            Some(NamedTypeDefinition::Union(_)) => union_named(env, name),
+            _ => struct_named(env, name),
+        },
     }
 }
 
