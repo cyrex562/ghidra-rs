@@ -178,9 +178,9 @@ const PIN_ELF_O2: Counts = Counts {
     signatures: 100,
     signature_diff: (0, 0, 0),
 };
-/// `classes-O0.exe`: the functions and frames are exact (the PE has no symbols to demangle); 19 call references are missing, the data has
-/// 2 rows that differ (two `pointer` cells we make `undefined *`: `1400599d8`, `140063a88`), and 62 signature rows differ or are missing
-/// (Parameter ID).
+/// `classes-O0.exe`: the functions, frames and calls are exact (the PE has no symbols to demangle), the data has 2 rows that differ (two
+/// `pointer` cells we make `undefined *`: `1400599d8`, `140063a88`), and 45 signature rows differ (Parameter ID; none is missing: slice 11's X1
+/// made the 8 external functions `CreateFunctionCmd` makes at the calls through the import address table).
 const PIN_PE_O0: Counts = Counts {
     functions: 1522,
     function_diff: (0, 0, 0),
@@ -191,9 +191,9 @@ const PIN_PE_O0: Counts = Counts {
     frames: 1468,
     frame_diff: (0, 0, 0),
     signatures: 1610,
-    signature_diff: (8, 0, 54),
+    signature_diff: (0, 0, 45),
 };
-/// `classes-O2.exe`: as `-O0.exe`; the 5 data rows that differ are four `pointer` cells we make `undefined *` (`140055118`, `140055250`,
+/// `classes-O2.exe`: as `-O0.exe` (41 signature rows differ); the 5 data rows that differ are four `pointer` cells we make `undefined *` (`140055118`, `140055250`,
 /// `140056978`, `140060a28`) and `140070600`, `undefined8` in stock and `undefined4` here.
 const PIN_PE_O2: Counts = Counts {
     functions: 1377,
@@ -205,5 +205,5 @@ const PIN_PE_O2: Counts = Counts {
     frames: 1323,
     frame_diff: (0, 0, 0),
     signatures: 1465,
-    signature_diff: (8, 0, 50),
+    signature_diff: (0, 0, 41),
 };

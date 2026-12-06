@@ -765,3 +765,65 @@ fn creating_a_function_at_a_lone_external_block_label_makes_an_external_thunk() 
     assert!(labels_at(&program, 0x500010).is_empty());
     assert_eq!(name_of(&program, function), "exit");
 }
+
+/// A program with one external location, `name` in `KERNEL32.DLL`, that is not a function (as the PE
+/// loader leaves an import), and the location's address in the external space.
+fn program_with_external_location(name: &str) -> (ProgramDB, Address) {
+    let program = ProgramDB::new("externals".into(), toy()).unwrap();
+    let factory = program.get_language().get_address_factory();
+    let location = {
+        let store = program.get_external_store();
+        let mut store = store.write().unwrap();
+        store.add_location(Some("KERNEL32.DLL"), Some(name), None, SourceType::Imported, &*factory).unwrap().0
+    };
+    let ext_addr = {
+        let store = program.get_external_store();
+        let store = store.read().unwrap();
+        crate::program::database::external::ExternalStore::external_address(store.location(location).unwrap().ext_addr())
+    };
+    (program, ext_addr)
+}
+
+#[test]
+fn creating_a_function_at_an_external_location_makes_it_an_external_function() {
+    // `CreateFunctionCmd.applyTo`, `origEntry.isExternalAddress()`: `ExternalLocation.createFunction()`
+    let (program, ext_addr) = program_with_external_location("Sleep");
+    assert_eq!(external_function_count(&program), 0);
+    let mut cmd = CreateFunctionCmd::for_entry(ext_addr.clone());
+    // as in Java the external branch counts no created function and sets none
+    assert!(!cmd.apply(&program, &DummyMonitor));
+    assert_eq!(cmd.get_function(), None);
+    assert_eq!(external_function_count(&program), 1);
+    let store = program.get_external_store();
+    let store = store.read().unwrap();
+    let location = store.location_at(&ext_addr).unwrap().expect("the location");
+    assert!(location.function().is_some());
+    assert_eq!(location.label(), Some("Sleep"));
+
+    // a second command keeps the function that is there
+    drop(store);
+    let mut again = CreateFunctionCmd::for_entry(ext_addr);
+    again.apply(&program, &DummyMonitor);
+    assert_eq!(external_function_count(&program), 1);
+}
+
+#[test]
+fn creating_a_named_function_at_an_external_location_names_the_location() {
+    let (program, ext_addr) = program_with_external_location("Sleep");
+    let mut cmd = CreateFunctionCmd::with_entry(Some("SleepEx"), ext_addr.clone(), None, SourceType::UserDefined, false, false);
+    cmd.apply(&program, &DummyMonitor);
+    assert_eq!(external_function_count(&program), 1);
+    let store = program.get_external_store();
+    let store = store.read().unwrap();
+    assert_eq!(store.location_at(&ext_addr).unwrap().unwrap().label(), Some("SleepEx"));
+}
+
+#[test]
+fn an_external_address_without_a_location_is_skipped() {
+    // `oldSym == null` -- "skip bad external address"
+    let (program, _) = program_with_external_location("Sleep");
+    let bad = crate::program::database::external::ExternalStore::external_address(0x7000);
+    let mut cmd = CreateFunctionCmd::for_entry(bad);
+    assert!(!cmd.apply(&program, &DummyMonitor));
+    assert_eq!(external_function_count(&program), 0);
+}

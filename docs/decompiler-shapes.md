@@ -6115,3 +6115,43 @@ Shape decisions: none new. Every item is a function or a field of an existing ty
 
 No pin moved, either way: the changes are correctness work (Java parity of the data model) with no effect on the measured rows. Deviations: the `EXTERNAL`-block branch of `addOffsetMemReference`, `DynamicDataType` components of
 `addDataReferences`, `processDynamicPLTGOT`.
+
+## X1: PE external functions, `_RTL_RUN_ONCE`, and the pointer data cells (slice 11)
+
+### Cause of the 8 missing external functions
+Stock creates them through the analysis chain, not a dedicated analyzer: `OperandReferenceAnalyzer.added` finds a computed call whose target (the IAT slot, whose pointer was turned into an `EXTERNAL` reference by the
+PE loader) has no function, and a one-time `FunctionAnalyzer` hands it to `AutoAnalysisManager.createFunction`, which runs `CreateFunctionCmd.applyTo`. That command has an **external branch**
+(`entry.isExternalAddress()`): it calls `ExternalLocation.createFunction()` (no `functionsCreated` count, no `newFunc`), skips when the location has no symbol, and applies the command's name
+(`extFunc.setName(name, source)`) when it has one. Ours skipped the branch ("External functions: not ported"), so the external locations of the 8 imports stayed plain labels. Found by running stock headless with only
+subsets of the analyzers (`ONLY:` lists); "disable one analyzer" runs found nothing because the two paths are redundant. `ApplyFunctionDataTypesCmd` is not the creator (`GetSystemTimePreciseAsFileTime` and
+`RtlCaptureContext` have no archive definition and still get a function).
+
+### What was ported
+* `CreateFunctionCmd.applyTo` external branch (`create_function_cmd.rs`, `create_external_function`): `create_ext_location_function` on the location at the address, then the rename when the command carries a name.
+  Three tests (an unnamed and a named external location become external functions; an external address without a location is skipped).
+* `_RTL_RUN_ONCE`: the decompiler type export described a pointee known only by name (`PINIT_ONCE` -> `INIT_ONCE` -> `_RTL_RUN_ONCE *`) as a new incomplete *structure*, while the program's type store defines
+  `_RTL_RUN_ONCE` as a *union*; `TypeFactory::find_add` then found "a different definition" (struct vs union, `compare_dependency`) and the decompile failed. `incomplete_named` (`decomp_interface.rs`) now finds an existing
+  struct/union of that name, else creates a union when the store defines the name as one, else a struct. Used by the three pointee fallbacks (typedef/None, named/None, built-in name).
+* The failure cannot be reproduced without a Ghidra distribution and the classes fixtures, so its regression tests are the C comparison's must-match entries `140052200_FUN_140052200` (`-O0`) and
+  `14004f7b0_FUN_14004f7b0` (`-O2`).
+
+### Before / after (X1)
+| | before | after |
+|---|---|---|
+| PE `signature_diff` `-O0` (missing, extra, differing) | (8, 0, 54) | (0, 0, 45) |
+| PE `signature_diff` `-O2` | (8, 0, 50) | (0, 0, 41) |
+| PE C exact `-O0` (of 1467) | 1367 | 1398 |
+| PE C exact `-O2` (of 1322) | 1226 | 1256 |
+| `_RTL_RUN_ONCE` decompile failures | 2 | 0 |
+
+`PIN_PE_O0/O2.signature_diff` in `classes_fixture.rs` and `CLASSES_PE_O0/O2` (+ the two must-match entries) in `decompiler_c_output.rs` were raised; no other pin changed.
+
+### The 2 / 5 PE `pointer` data rows (not fixed)
+Diagnosed only. Stock and ours both have the same `READ` reference to the cell (`1400599d8`, `140063a88`), so the cause is not the reference; the cell's final type differs, which is the order between
+`Reference` / `Data Reference` / `x86 Constant Reference` (596 / 600 / 602) and `Create Address Tables`, and whether the `undefined8` is created before the pointer check. Not the same cause as the two items above.
+
+### Left
+* The data rows above, and the typedef-pointer names in Parameter ID signatures (`LPCRITICAL_SECTION`, `PSRWLOCK`, ...: the 45 / 41 differing signatures); a candidate is `get_typedef`'s "Trying to create typedef of
+  existing type" being swallowed by `.unwrap_or(base)` in the type export.
+* `ApplyFunctionDataTypesCmd` and `OperandReferenceAnalyzer` remain `TODO`; the same effect is reached through the analyzers that exist. `CreateFunctionCmd` stays `DONE`: no manifest row changed.
+* Deviations: none from `CreateFunctionCmd.java`'s external branch; `incomplete_named` has no Java counterpart (it is the Rust type factory's way of reaching `PcodeDataTypeManager`'s single namespace for structs and unions).
