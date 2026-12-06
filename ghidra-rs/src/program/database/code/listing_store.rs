@@ -517,7 +517,7 @@ impl ListingStore {
         if start > end || self.instruction_containing(start).is_some() {
             return false;
         }
-        if self.by_address.range(start.clone()..=end.clone()).next().is_some() {
+        if range_inclusive(&self.by_address, start, end).next().is_some() {
             return false;
         }
         self.defined_data_containing(start)
@@ -622,7 +622,7 @@ impl ListingStore {
 
     /// The defined data starting in `[start, end]`, in address order.
     pub fn defined_data_in<'a>(&'a self, start: &Address, end: &Address) -> impl Iterator<Item = &'a DefinedData> + 'a {
-        self.data.range(start.clone()..=end.clone()).map(|(_, d)| d)
+        range_inclusive(&self.data, start, end).map(|(_, d)| d)
     }
 
     /// Every defined data unit, in address order. Port of `Listing.getDefinedData(true)`.
@@ -685,7 +685,7 @@ impl ListingStore {
         start: &Address,
         end: &Address,
     ) -> impl Iterator<Item = InstructionId> + 'a {
-        self.by_address.range(start.clone()..=end.clone()).map(|(_, id)| *id)
+        range_inclusive(&self.by_address, start, end).map(|(_, id)| *id)
     }
 
     /// The number of instructions. Port of `CodeManager.getNumInstructions`.
@@ -696,9 +696,9 @@ impl ListingStore {
     /// Whether no instruction or defined data intersects `[start, end]`. Port of
     /// `CodeManager.isUndefined`.
     pub fn is_undefined(&self, start: &Address, end: &Address) -> bool {
-        self.by_address.range(start.clone()..=end.clone()).next().is_none()
+        range_inclusive(&self.by_address, start, end).next().is_none()
             && self.instruction_containing(start).is_none()
-            && self.data.range(start.clone()..=end.clone()).next().is_none()
+            && range_inclusive(&self.data, start, end).next().is_none()
             && self.defined_data_containing(start).is_none()
     }
 
@@ -730,9 +730,9 @@ impl ListingStore {
     /// context or delay-slot range adjustment.
     pub fn clear_code_units(&mut self, start: &Address, end: &Address) {
         let mut doomed: Vec<Address> =
-            self.by_address.range(start.clone()..=end.clone()).map(|(a, _)| a.clone()).collect();
+            range_inclusive(&self.by_address, start, end).map(|(a, _)| a.clone()).collect();
         let mut doomed_data: Vec<Address> =
-            self.data.range(start.clone()..=end.clone()).map(|(a, _)| a.clone()).collect();
+            range_inclusive(&self.data, start, end).map(|(a, _)| a.clone()).collect();
         let mut refs_start = start.clone();
         if let Some(id) = self.instruction_containing(start) {
             refs_start = self.records[&id].record.address().clone();
@@ -1228,6 +1228,19 @@ impl Iterator for CodeUnits<'_> {
             return Some(CodeUnitSummary::undefined(cur, byte));
         }
     }
+}
+
+/// The entries of `map` whose address lies in `[start, end]`, in address order; empty when `start > end`.
+///
+/// `BTreeMap::range` panics on a reversed range, while Java's `AddressSet(start, end)` and
+/// `Listing.getDefinedData(start, true)` followed up to `end` simply yield nothing (for instance a
+/// `DemangledAddressTable` of length 0 asks for `[start, start - 1]`).
+fn range_inclusive<'a, V>(
+    map: &'a BTreeMap<Address, V>,
+    start: &Address,
+    end: &Address,
+) -> impl Iterator<Item = (&'a Address, &'a V)> + 'a {
+    (start <= end).then(|| map.range(start.clone()..=end.clone())).into_iter().flatten()
 }
 
 #[cfg(test)]

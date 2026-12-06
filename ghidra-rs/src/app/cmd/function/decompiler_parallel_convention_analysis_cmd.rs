@@ -28,6 +28,9 @@ use crate::program::model::listing::Program;
 use crate::program::model::symbol::SourceType;
 use crate::util::task::TaskMonitor;
 
+/// `STD_NAMESPACE`.
+const STD_NAMESPACE: &str = "std";
+
 /// The command. Port of `DecompilerParallelConventionAnalysisCmd`.
 pub struct DecompilerParallelConventionAnalysisCmd<'a, 'p> {
     function: Address,
@@ -88,6 +91,11 @@ impl<'a, 'p> DecompilerParallelConventionAnalysisCmd<'a, 'p> {
             let store = program.get_function_store();
             let functions = store.read().unwrap_or_else(|p| p.into_inner());
             let Some(record) = functions.function_at(&entry) else { return };
+            // `isInStdNamespace`: the functions of the C++ standard library (`std::min<unsigned long>`, ...) are left
+            // as the demangler made them, so the decompiler is never asked about them
+            if is_in_std_namespace(program, &functions, record.id()) {
+                return;
+            }
             // if the calling convention is known, there is nothing to find out
             if record.is_thunk()
                 || functions.calling_convention_of(record.id()).is_some_and(|c| c != CALLING_CONVENTION_UNKNOWN)
@@ -142,6 +150,23 @@ impl<'a, 'p> DecompilerParallelConventionAnalysisCmd<'a, 'p> {
     }
 }
 
+/// `isInStdNamespace`: the parent namespace of the function is `std`, a namespace of the global one.
+fn is_in_std_namespace(
+    program: &ProgramDB,
+    functions: &crate::program::database::function::function_store::FunctionStore,
+    id: FunctionId,
+) -> bool {
+    use crate::program::model::symbol::{Symbol, SymbolTable, GLOBAL_NAMESPACE_ID};
+    let symbols = program.get_symbol_table();
+    let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+    let parent = functions
+        .function(id)
+        .and_then(|f| f.symbol_id())
+        .and_then(|symbol_id| symbols.get_symbol(symbol_id).ok().flatten())
+        .and_then(|symbol| symbols.get_symbol(symbol.get_parent_id()).ok().flatten());
+    parent.is_some_and(|p| p.get_name() == STD_NAMESPACE && p.get_parent_id() == GLOBAL_NAMESPACE_ID)
+}
+
 fn set_signature_source(program: &ProgramDB, id: FunctionId, source: SourceType) {
     let store = program.get_function_store();
     store.write().unwrap_or_else(|p| p.into_inner()).set_signature_source(id, source);
@@ -180,7 +205,7 @@ fn update_calling_convention(
     // do the number of parameters disagree and decompiler says there is one more
     if parameter_count + 1 == decompiled_parameter_count {
         // does it have a namespace; prevent accidental treatment of std namespace as class
-        if parent.as_ref().is_some_and(|p| p.get_name() != "std")
+        if parent.as_ref().is_some_and(|p| p.get_name() != STD_NAMESPACE)
             && spec.as_ref().is_some_and(|spec| spec.get_calling_convention(CALLING_CONVENTION_THISCALL).is_some())
         {
             model_name = CALLING_CONVENTION_THISCALL.to_string();
@@ -205,4 +230,84 @@ fn update_calling_convention(
     }
     functions.set_calling_convention(id, Some(&model_name));
     Ok(if source == SourceType::Default { SourceType::Analysis } else { source })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::plugin::core::analysis::test_support::{at, disassemble, x86_program, Block};
+    use crate::program::model::address::AddressSet;
+    use crate::program::model::symbol::SymbolTable;
+    use crate::util::task::DummyMonitor;
+
+    /// `int add(int a, int b)` at -O0, at 0x1000 in `.text`.
+    const ADD_O0: [u8; 18] =
+        [0x55, 0x48, 0x89, 0xe5, 0x89, 0x7d, 0xfc, 0x89, 0x75, 0xf8, 0x8b, 0x45, 0xfc, 0x03, 0x45, 0xf8, 0x5d, 0xc3];
+
+    fn program(test: &str) -> Option<ProgramDB> {
+        let program = x86_program(test, &[Block { name: ".text", start: 0x1000, bytes: &ADD_O0, execute: true }])?;
+        let body = AddressSet::from_start_end(at(&program, 0x1000), at(&program, 0x1011));
+        program.create_function("add", &at(&program, 0x1000), &body, SourceType::UserDefined).unwrap();
+        disassemble(&program, 0x1000);
+        Some(program)
+    }
+
+    /// Moves the function at 0x1000 into the namespace path `path` (each a child of the one before, the first of
+    /// the global namespace).
+    fn move_into(program: &ProgramDB, path: &[&str]) -> FunctionId {
+        let id = program.get_function_store().read().unwrap().function_at(&at(program, 0x1000)).unwrap().id();
+        let symbols = program.get_symbol_table();
+        let mut symbols = symbols.write().unwrap();
+        let mut namespace = symbols.get_namespace_by_id(0).unwrap().unwrap();
+        for name in path {
+            namespace = symbols.get_or_create_name_space(namespace, name, SourceType::Analysis).unwrap();
+        }
+        let symbol_id = program.get_function_store().read().unwrap().function(id).unwrap().symbol_id().unwrap();
+        symbols.set_symbol_name_and_namespace(symbol_id, "add", Some(namespace.get_id()), SourceType::Analysis).unwrap();
+        id
+    }
+
+    fn in_std(program: &ProgramDB, id: FunctionId) -> bool {
+        let store = program.get_function_store();
+        let functions = store.read().unwrap();
+        is_in_std_namespace(program, &functions, id)
+    }
+
+    #[test]
+    fn only_a_function_directly_in_the_global_std_namespace_is_in_std() {
+        let Some(program) = program("only_a_function_directly_in_the_global_std_namespace_is_in_std") else { return };
+        let id = program.get_function_store().read().unwrap().function_at(&at(&program, 0x1000)).unwrap().id();
+        assert!(!in_std(&program, id), "global namespace");
+        move_into(&program, &["geo"]);
+        assert!(!in_std(&program, id), "geo");
+        move_into(&program, &["geo", "std"]);
+        assert!(!in_std(&program, id), "geo::std is not std");
+        move_into(&program, &["std", "detail"]);
+        assert!(!in_std(&program, id), "std::detail is not std itself");
+        move_into(&program, &["std"]);
+        assert!(in_std(&program, id), "std");
+    }
+
+    #[test]
+    fn the_calling_convention_analysis_leaves_a_std_function_alone_and_identifies_another() {
+        let Some(program) = program("the_calling_convention_analysis_leaves_a_std_function_alone_and_identifies_another") else {
+            return;
+        };
+        let id = move_into(&program, &["std"]);
+        let decompiler = create_decompiler_interface(&program).unwrap();
+        let mut cmd = DecompilerParallelConventionAnalysisCmd::new(at(&program, 0x1000), &decompiler, 60);
+        assert!(cmd.apply_to(&program, &DummyMonitor));
+        let convention = |program: &ProgramDB| {
+            let store = program.get_function_store();
+            let functions = store.read().unwrap();
+            let name = functions.calling_convention_of(id).map(str::to_string);
+            name
+        };
+        assert!(convention(&program).map_or(true, |c| c == CALLING_CONVENTION_UNKNOWN), "std function: {:?}", convention(&program));
+
+        move_into(&program, &["geo"]);
+        let mut cmd = DecompilerParallelConventionAnalysisCmd::new(at(&program, 0x1000), &decompiler, 60);
+        assert!(cmd.apply_to(&program, &DummyMonitor), "{:?}", cmd.get_status_msg());
+        assert!(convention(&program).is_some_and(|c| c != CALLING_CONVENTION_UNKNOWN), "geo function: {:?}", convention(&program));
+    }
 }
