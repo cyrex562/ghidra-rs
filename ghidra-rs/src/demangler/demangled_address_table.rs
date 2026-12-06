@@ -30,7 +30,7 @@ pub struct DemangledAddressTable {
 impl DemangledAddressTable {
     /// Mirrors `DemangledAddressTable(String mangled, String originalDemangled, String name,
     /// boolean calculateLength)`: `calculate_length` is true if the length of this address table
-    /// should be calculated at analysis time. The length is unknown (-1) until then.
+    /// should be calculated at analysis time. The length starts at 0, as the release does (its javadoc says -1).
     pub fn new(
         mangled: impl Into<String>,
         original_demangled: Option<String>,
@@ -39,10 +39,10 @@ impl DemangledAddressTable {
     ) -> Self {
         let mut base = DemangledObjectBase::new(mangled, original_demangled);
         base.set_name(name);
-        DemangledAddressTable { base, calculate_length, length: -1 }
+        DemangledAddressTable { base, calculate_length, length: 0 }
     }
 
-    /// The length of the address table; -1 indicates the length is unknown. Mirrors
+    /// The length of the address table; the release starts it at 0 (its javadoc says -1). Mirrors
     /// `getLength()`.
     pub fn get_length(&self) -> i32 {
         self.length
@@ -268,13 +268,13 @@ mod tests {
         table.set_special_prefix("vtable for");
         table.set_namespace(Some(Box::new(DemangledType::new("m", "o", "Rect"))));
         assert_eq!(table.get_signature_formatted(false), "vtable for Rect::vtable");
-        assert_eq!(table.get_length(), -1);
+        assert_eq!(table.get_length(), 0);
     }
 
     #[test]
-    fn the_length_is_unknown_until_the_table_is_applied() {
+    fn the_length_starts_at_zero_as_the_release_does() {
         let table = DemangledAddressTable::new("m", None, Some("typeinfo"), false);
-        assert_eq!(table.get_length(), -1);
+        assert_eq!(table.get_length(), 0);
         assert_eq!(table.get_name(), "typeinfo");
     }
 }
