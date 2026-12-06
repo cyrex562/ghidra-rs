@@ -560,37 +560,79 @@ pub(crate) fn apply_facts(
     }
     let Some(sig) = signature else { return Ok(()) };
 
+    // `ParamListStandard.assignAddress` assigns no storage to a zero-length structure or union, to
+    // `DataType.DEFAULT` or to a typedef of it (what a demangled type the program does not know
+    // is), and `assignMap` then leaves every later parameter unassigned. A function whose return
+    // storage is unassigned is sent with an unlocked `void` output
+    // (`FunctionPrototype.grabFromFunction`), and one whose parameter storage is invalid has only
+    // the parameters before it sent, with their types unlocked (`LocalSymbolMap.grabFromFunction`:
+    // "Can only send down a partial prototype").
+    let output_assigned = !has_no_storage(&sig.return_type, &org.named);
     let out = match &sig.return_type {
+        _ if !output_assigned => Some(env.types.get_type_void()?),
         SignatureDataType::Default => Some(env.types.get_type_void()?),
         t => resolve_type(t, env, org)?,
     };
     let mut intypes = Vec::with_capacity(sig.parameters.len());
+    let mut inputs_assigned = true;
     for p in &sig.parameters {
+        if has_no_storage(&p.data_type, &org.named) {
+            inputs_assigned = false;
+            break;
+        }
         match resolve_type(&p.data_type, env, org)? {
             Some(t) => intypes.push(t),
             None => return Ok(()),
         }
     }
     let Some(outtype) = out else { return Ok(()) };
+    let innames = sig.parameters.iter().take(intypes.len()).map(|p| p.name.clone()).collect();
     let pieces = PrototypePieces {
         model: Some(model),
         name: String::new(),
         outtype,
         intypes,
-        innames: sig.parameters.iter().map(|p| p.name.clone()).collect(),
+        innames,
         first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
     };
     proto.update_all_types(&pieces, env)?;
-    if let Some(storage) = facts.storage.as_ref().filter(|_| !sig.has_var_args) {
-        apply_committed_storage(proto, storage, env)?;
+    if inputs_assigned {
+        if let Some(storage) = facts.storage.as_ref().filter(|_| !sig.has_var_args) {
+            apply_committed_storage(proto, storage, env)?;
+        }
+        proto.set_input_lock(true, env);
+        // `FunctionPrototype.encodePrototype` sends a parameter with a name as name-locked
+        proto.set_input_name_locks(env);
     }
-    proto.set_input_lock(true, env);
-    // `FunctionPrototype.encodePrototype` sends a parameter with a name as name-locked
-    proto.set_input_name_locks(env);
-    if !matches!(sig.return_type, SignatureDataType::Default) {
+    if output_assigned && !matches!(sig.return_type, SignatureDataType::Default) {
         proto.set_output_lock(true, env);
     }
     Ok(())
+}
+
+/// Does `ParamListStandard.assignAddress` give a parameter or return value of this type no
+/// storage: the default data type, a typedef whose base type is the default data type, or a
+/// structure or union of zero length (what a demangled class the program has no definition of
+/// is)?
+fn has_no_storage(sig: &SignatureDataType, named: &std::collections::HashMap<String, NamedTypeDefinition>) -> bool {
+    let mut current = sig;
+    for _ in 0..32 {
+        match current {
+            SignatureDataType::Default => return true,
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => match named.get(name) {
+                Some(NamedTypeDefinition::Typedef { target, .. }) => current = target,
+                _ => return false,
+            },
+            SignatureDataType::Named { kind: NamedTypeKind::Structure | NamedTypeKind::Union, name, .. } => {
+                return matches!(
+                    named.get(name),
+                    Some(NamedTypeDefinition::Structure(v) | NamedTypeDefinition::Union(v)) if v.length == 0
+                );
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// The address in the architecture's spaces of a stored storage varnode; `None` for a space the
@@ -1418,6 +1460,33 @@ mod tests {
         assert!(!d.set_simplification_style("nonsense"));
         assert_eq!(d.get_simplification_style(), "normalize");
         assert!(d.get_last_message().unwrap().contains("nonsense"));
+    }
+
+    #[test]
+    fn storage_is_not_assigned_to_zero_length_composites_or_the_default_type() {
+        use crate::program::model::data::function_definition_value::CompositeValue;
+        use std::collections::HashMap;
+        let composite = |length| CompositeValue { length, alignment: 1, components: Vec::new() };
+        let named = |kind, name: &str| SignatureDataType::Named { kind, category: "/Demangler".into(), name: name.into() };
+        let mut types = HashMap::new();
+        types.insert("empty".to_string(), NamedTypeDefinition::Structure(composite(0)));
+        types.insert("empty_union".to_string(), NamedTypeDefinition::Union(composite(0)));
+        types.insert("sized".to_string(), NamedTypeDefinition::Structure(composite(12)));
+        types.insert("tag".to_string(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        types.insert("tag2".to_string(), NamedTypeDefinition::Typedef { target: named(NamedTypeKind::Typedef, "tag"), length: 1 });
+        types.insert("word".to_string(), NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 });
+        assert!(has_no_storage(&SignatureDataType::Default, &types));
+        assert!(has_no_storage(&named(NamedTypeKind::Structure, "empty"), &types));
+        assert!(has_no_storage(&named(NamedTypeKind::Union, "empty_union"), &types));
+        assert!(has_no_storage(&named(NamedTypeKind::Typedef, "tag"), &types));
+        assert!(has_no_storage(&named(NamedTypeKind::Typedef, "tag2"), &types), "a typedef of a typedef of the default type");
+        assert!(!has_no_storage(&named(NamedTypeKind::Structure, "sized"), &types));
+        assert!(!has_no_storage(&named(NamedTypeKind::Typedef, "word"), &types));
+        assert!(!has_no_storage(&named(NamedTypeKind::Typedef, "unknown"), &types));
+        assert!(!has_no_storage(&SignatureDataType::BuiltIn("int".into()), &types));
+        // a pointer to an empty class (`this`) is an ordinary pointer
+        let ptr = SignatureDataType::Pointer { target: Some(Box::new(named(NamedTypeKind::Structure, "empty"))), length: 8 };
+        assert!(!has_no_storage(&ptr, &types));
     }
 
     #[test]

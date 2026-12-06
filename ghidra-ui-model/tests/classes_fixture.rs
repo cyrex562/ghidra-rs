@@ -152,14 +152,14 @@ fn classes_o2_exe_analysis_against_stock_ghidra() {
 
 /// `classes-O0` (with the GNU demangler of task D1): functions, calls, frames and signatures exact (the five `std::` templates `min`, `max`,
 /// `_Destroy<int*>`, `__relocate_a`, `__relocate_a_1` stay `unknown`, as `DecompilerParallelConventionAnalysisCmd.isInStdNamespace` leaves them,
-/// task T1 of slice 11). Data: 4 rows missing, 18 differ, one extra (vtable cells and typeinfo names).
+/// task T1 of slice 11). Data: 18 differ (vtable cells and typeinfo names); K2 cleared the missing and extra rows.
 const PIN_ELF_O0: Counts = Counts {
     functions: 230,
     function_diff: (0, 0, 0),
     calls: 594,
     call_diff: (0, 0),
     data: 2052,
-    data_diff: (4, 1, 18),
+    data_diff: (0, 0, 18),
     frames: 183,
     frame_diff: (0, 0, 0),
     signatures: 255,
