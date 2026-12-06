@@ -1,6 +1,6 @@
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::listing::program::Program;
-use crate::program::seam_stubs::InjectPayloadCallother;
+use crate::program::model::lang::inject_payload_callother::InjectPayloadCallother;
 use crate::program::model::lang::inject_payload::InjectPayload;
 use crate::format::javaclass::class_file_analysis_state::ClassFileAnalysisState;
 use crate::format::javaclass::constantpool::abstract_constant_pool_info_java::AbstractConstantPoolInfoJava;
@@ -38,9 +38,20 @@ impl InjectPayloadJavaBase {
         }
     }
 
+    /// The `InjectPayloadCallother` this payload extends.
+    pub fn callother(&self) -> &InjectPayloadCallother {
+        &self.base
+    }
+
+    /// The `InjectPayloadCallother` this payload extends, for the methods that change it
+    /// (`restoreXml`).
+    pub fn callother_mut(&mut self) -> &mut InjectPayloadCallother {
+        &mut self.base
+    }
+
     /// Returns the source name for this inject payload.
-    pub fn get_source_name(&self) -> &str {
-        self.base.get_source_name()
+    pub fn get_source_name(&self) -> String {
+        self.base.get_source()
     }
 
     /// Static method to extract the constant pool from a program.
@@ -72,12 +83,12 @@ mod tests {
     fn test_inject_payload_callother_creation() {
         let source_name = "test_inject".to_string();
         let callother = InjectPayloadCallother::new(source_name.clone());
-        assert_eq!(callother.get_source_name(), "test_inject");
+        assert_eq!(callother.get_source(), "test_inject");
     }
 
     #[test]
     fn test_inject_payload_callother_source_accessor() {
         let callother = InjectPayloadCallother::new("my_source".to_string());
-        assert_eq!(callother.get_source_name(), "my_source");
+        assert_eq!(callother.get_source(), "my_source");
     }
 }

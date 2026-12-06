@@ -982,12 +982,16 @@ impl ElfProgramBuilder<'_> {
         let mut memory = self.program.get_memory_mut().ok_or_else(|| LinkageError::Failed("program has no memory".into()))?;
         memory.set_bytes(pointer_addr, &bytes).map_err(|e| LinkageError::Failed(e.to_string()))?;
         drop(memory);
-        // Create pointer data (the constant-mutability setting has no settings store to land in)
+        // Create constant pointer
         let pointer = PointerDataType::new_with(None::<Arc<dyn DataType>>, pointer_size, None)
             .map_err(|e| LinkageError::Failed(e.to_string()))?;
         self.program
             .create_data(pointer_addr, Arc::new(pointer))
-            .map_err(|e| LinkageError::Failed(e.message().to_string()))
+            .map_err(|e| LinkageError::Failed(e.message().to_string()))?;
+        if let Some(db) = self.program.as_program_db() {
+            db.set_data_mutability(pointer_addr, crate::program::model::data::mutability_settings_definition::CONSTANT);
+        }
+        Ok(())
     }
 
     /// Mirrors `removeOldSymbol(Address, String)`: removes the symbol at `address` when it is

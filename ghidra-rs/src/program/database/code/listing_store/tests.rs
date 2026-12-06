@@ -378,10 +378,11 @@ fn pointer_data_gets_a_default_data_reference_to_its_value() {
 
 /// A pointer-typedef with a component offset (`pointer __((offset(6)))`, what the ELF relocation of a
 /// typeinfo's vtable pointer is) is pointer data: `DataDB.isPointer` looks at the base data type,
-/// an unsized one takes the address space's pointer size, and the reference it gets is to the start
-/// of the object the pointer points `offset` bytes into.
+/// an unsized one takes the address space's pointer size, and the reference it gets is an offset
+/// reference (`addOffsetMemReference`): it ends at the pointer's value, and its base address is the
+/// start of the object the pointer points `offset` bytes into.
 #[test]
-fn a_pointer_typedef_with_a_component_offset_is_pointer_data_referring_to_the_start_of_the_object() {
+fn a_pointer_typedef_with_a_component_offset_is_pointer_data_with_an_offset_reference_to_the_object() {
     use crate::program::model::data::pointer_typedef::PointerTypedef;
     let mut f = Fixture::with_data();
     let typedef: Arc<dyn DataType> = Arc::new(PointerTypedef::new_with_component_offset(None, None, -1, 6).unwrap());
@@ -393,7 +394,9 @@ fn a_pointer_typedef_with_a_component_offset_is_pointer_data_referring_to_the_st
     let refs = f.store.references().read().unwrap().references_from(&f.at(0x3000));
     use crate::program::model::symbol::Reference;
     assert_eq!(refs.len(), 1);
-    assert_eq!((refs[0].to_address(), refs[0].reference_type(), refs[0].source()), (f.at(0x1000), RefType::Data, SourceType::Default));
+    assert_eq!((refs[0].to_address(), refs[0].reference_type(), refs[0].source()), (f.at(0x1006), RefType::Data, SourceType::Default));
+    assert!(refs[0].is_offset_reference());
+    assert_eq!((refs[0].offset(), refs[0].base_address()), (Some(6), Some(f.at(0x1000))));
     // a null value gets no reference, with or without an offset
     let plain: Arc<dyn DataType> = Arc::new(PointerTypedef::new(None, None, -1).unwrap());
     f.create_data(0x3004, plain).unwrap();
@@ -555,4 +558,145 @@ fn a_reversed_address_range_holds_nothing_instead_of_panicking() {
     assert_eq!(f.store.defined_data_in(&f.at(0x3004), &f.at(0x3002)).count(), 0);
     assert_eq!(f.store.defined_data_in(&f.at(0x3000), &f.at(0x2fff)).count(), 0);
     assert!(f.store.is_undefined(&f.at(0x3008), &f.at(0x3006)));
+}
+
+// ---- settings follow the data; references of arrays and nested structures ----
+
+/// Six words at 0x4000: pointers to 0x1000, 0x1006, none, 0x2000, then 7 (not an address in
+/// memory), then a pointer to 0x1002.
+const POINTERS: [u8; 24] = [
+    0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x07,
+    0x00, 0x00, 0x10, 0x02,
+];
+
+impl Fixture {
+    fn with_pointers() -> Self {
+        let f = Fixture::new();
+        f.memory
+            .write()
+            .unwrap()
+            .create_initialized_block("ptrs", &f.at(0x4000), Some(&mut &POINTERS[..]), POINTERS.len() as i64, None, false)
+            .unwrap();
+        f
+    }
+
+    /// Where the references from `offset` go (sorted).
+    fn data_refs_from(&self, offset: i64) -> Vec<Address> {
+        use crate::program::model::symbol::Reference;
+        let mut to: Vec<Address> =
+            self.store.references().read().unwrap().references_from(&self.at(offset)).iter().map(|r| r.to_address()).collect();
+        to.sort();
+        to
+    }
+}
+
+#[test]
+fn mutability_is_a_setting_of_the_data_and_goes_when_the_data_is_cleared() {
+    use crate::program::model::data::mutability_settings_definition::CONSTANT;
+    let mut f = Fixture::with_data();
+    // nothing to hold the setting where no data is defined
+    assert!(!f.store.set_data_mutability(&f.at(0x3000), CONSTANT));
+    f.create_data(0x3000, pointer32()).unwrap();
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), None);
+    assert!(f.store.set_data_mutability(&f.at(0x3000), CONSTANT));
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), Some(CONSTANT));
+    // clearing any byte of the data clears its settings with it, and the data created again has none
+    f.store.clear_code_units(&f.at(0x3002), &f.at(0x3002));
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), None);
+    f.create_data(0x3000, pointer32()).unwrap();
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), None);
+    // undefined data created over loses its settings too
+    f.store.clear_code_units(&f.at(0x3000), &f.at(0x3003));
+    let undefined4: Arc<dyn DataType> = Arc::new(crate::program::model::data::undefined4_data_type::Undefined4DataType::new(None));
+    f.create_data(0x3000, undefined4).unwrap();
+    assert!(f.store.set_data_mutability(&f.at(0x3000), CONSTANT));
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    f.store.create_data_clearing_undefined(&*mem, f.at(0x3000), dword(), -1).unwrap();
+    assert_eq!(f.store.data_mutability(&f.at(0x3000)), None);
+    // a neighbour keeps its setting when only the first data is cleared
+    f.store.create_data(&*mem, f.at(0x3004), dword(), -1).unwrap();
+    assert!(f.store.set_data_mutability(&f.at(0x3004), CONSTANT));
+    f.store.clear_code_units(&f.at(0x3000), &f.at(0x3003));
+    assert_eq!(f.store.data_mutability(&f.at(0x3004)), Some(CONSTANT));
+}
+
+/// `addDataReferences` of an array of pointers: a reference from each element that has a value
+/// (not 0, not off memory), as for a pointer.
+#[test]
+fn an_array_of_pointers_gets_a_data_reference_from_each_element() {
+    use crate::program::model::data::array_data_type::ArrayDataType;
+    let mut f = Fixture::with_pointers();
+    let array: Arc<dyn DataType> = Arc::new(ArrayDataType::new(pointer32(), 4).unwrap());
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    f.store.create_data(&*mem, f.at(0x4000), array, -1).unwrap();
+    assert_eq!(f.data_refs_from(0x4000), vec![f.at(0x1000)]);
+    assert_eq!(f.data_refs_from(0x4004), vec![f.at(0x1006)]);
+    assert!(f.data_refs_from(0x4008).is_empty());
+    assert_eq!(f.data_refs_from(0x400c), vec![f.at(0x2000)]);
+}
+
+/// An array of dwords holds no address: no references.
+#[test]
+fn an_array_of_integers_gets_no_references() {
+    use crate::program::model::data::array_data_type::ArrayDataType;
+    let mut f = Fixture::with_pointers();
+    let array: Arc<dyn DataType> = Arc::new(ArrayDataType::new(dword(), 4).unwrap());
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    f.store.create_data(&*mem, f.at(0x4000), array, -1).unwrap();
+    assert!(f.store.references().read().unwrap().is_empty());
+}
+
+/// A structure holding an array of structures, a typedef of a structure, and a pointer typedef
+/// with a component offset, each walked to its pointers.
+#[test]
+fn nested_structures_arrays_and_pointer_typedefs_get_references_from_their_pointer_components() {
+    use crate::program::model::data::array_data_type::ArrayDataType;
+    use crate::program::model::data::composite::Composite;
+    use crate::program::model::data::pointer_typedef::PointerTypedef;
+    use crate::program::model::data::structure_data_type::StructureDataType;
+    use crate::program::model::data::typedef_data_type::TypedefDataType;
+    use crate::program::model::symbol::Reference;
+    let mut f = Fixture::with_pointers();
+    // struct PAIR { dword tag; pointer p; }, 8 bytes
+    let mut pair = StructureDataType::new("PAIR", 0);
+    pair.add_with_name(Box::new(crate::program::model::data::dword_data_type::DWordDataType::new(None)), Some("tag".into()), None).unwrap();
+    pair.add_with_name(Box::new(crate::program::model::data::pointer_data_type::PointerDataType::new_with(None::<Arc<dyn DataType>>, 4, None).unwrap()), Some("p".into()), None).unwrap();
+    let pair: Arc<dyn DataType> = Arc::new(pair);
+    // struct OUTER { PAIR pairs[2]; pointer __((offset(2))) tail; }
+    let mut outer = StructureDataType::new("OUTER", 0);
+    outer.add_with_name(Box::new(ArrayDataType::new(Arc::clone(&pair), 2).unwrap()), Some("pairs".into()), None).unwrap();
+    outer
+        .add_with_name(Box::new(PointerTypedef::new_with_component_offset(None, None, 4, 2).unwrap()), Some("tail".into()), None)
+        .unwrap();
+    let outer: Arc<dyn DataType> = Arc::new(outer);
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    // 0x4000 pairs[0] = (tag 0x1000, p 0x1006), 0x4008 pairs[1] = (tag 0, p 0x2000),
+    // 0x4010 tail = 7 (an address of the loaded space, in memory or not: `isLoadedMemoryAddress`)
+    f.store.create_data(&*mem, f.at(0x4000), Arc::clone(&outer), -1).unwrap();
+    // the dword tags are not addresses; the pointers inside the array elements are
+    assert!(f.data_refs_from(0x4000).is_empty());
+    assert_eq!(f.data_refs_from(0x4004), vec![f.at(0x1006)]);
+    assert_eq!(f.data_refs_from(0x400c), vec![f.at(0x2000)]);
+    assert_eq!(f.data_refs_from(0x4010), vec![f.at(7)]);
+    // a typedef of a structure is walked as the structure is
+    f.store.clear_code_units(&f.at(0x4000), &f.at(0x4017));
+    assert!(f.store.references().read().unwrap().is_empty());
+    let alias: Arc<dyn DataType> = Arc::new(TypedefDataType::new_in_root("PAIR_T", Arc::clone(&pair)).unwrap());
+    f.store.create_data(&*mem, f.at(0x4000), alias, -1).unwrap();
+    assert_eq!(f.data_refs_from(0x4004), vec![f.at(0x1006)]);
+    // an offset pointer inside a structure is an offset reference to the value: 0x4014 holds
+    // 0x1002, an object starting at 0x1000
+    let mut holder = StructureDataType::new("HOLDER", 0);
+    holder
+        .add_with_name(Box::new(PointerTypedef::new_with_component_offset(None, None, 4, 2).unwrap()), Some("tail".into()), None)
+        .unwrap();
+    f.store.create_data(&*mem, f.at(0x4014), Arc::new(holder), -1).unwrap();
+    let refs = f.store.references().read().unwrap().references_from(&f.at(0x4014));
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].to_address(), f.at(0x1002));
+    assert_eq!((refs[0].offset(), refs[0].base_address()), (Some(2), Some(f.at(0x1000))));
 }

@@ -6046,3 +6046,72 @@ creation order), the by-value lambda parameter, heritage warnings in `empty` and
 
 Deviations from Java: `CreateStringCmd`'s `ClearDataMode` maps to the listing's three clearing entry points instead of `DataUtilities.createData`'s one; `DemangledVariable` still applies a `SignatureDataType`
 name instead of a real `DataType` through `CreateDataCmd`, so its manifest row stays TODO.
+
+## M2: slice 10 review debt (slice 11)
+
+Shape decisions: none new. Every item is a function or a field of an existing type; the 12.2 release's Java (`CodeManager`, `ReferenceDBManager`, `ElfDefaultGotPltMarkup`, `ElfProgramBuilder`) is the reference.
+
+### P5: data mutability follows the data; the ELF GOT is constant
+* **Java.** `markDataAsConstant` / `MutabilitySettingsDefinition.setChoice(data, ...)` store a setting in the data type manager's settings table, keyed by address. `CodeManager.clearCodeUnits` calls
+  `dataManager.deleteAddressRange(start, end)` (after widening `start` to the code unit containing it), which deletes the settings with the code units; creating data over undefined data clears through the
+  same path.
+* **Ported.** The setting is the listing's now (`ListingStore::set_data_mutability` / `data_mutability`, keyed by the defined data's start and only for defined data); `remove_data` is the one way data leaves the
+  listing, in `clear_code_units` and `create_data_clearing_undefined`, and it takes the setting with it. `ProgramDB`'s address-keyed map is gone (its `set_data_mutability` / `data_mutability` delegate; the TEB `Self`
+  cell and the decompiler read through them as before).
+* **Types resolved on every `create_data`.** Java does the same: `createCodeUnit` clones the type into the manager and `getResolvedID` goes through `DataTypeManagerDB.resolve`, which returns the equivalent type
+  already in the manager (`contains` / `getCachedResolve`) on every call, so there is no resolve-once cache to match. `ProgramDB::resolve_data_type` (first type of a name stays) is that behaviour; left as it is.
+* **The ELF GOT.** Java does not mark GOT cells one by one: `ElfDefaultGotPltMarkup.processGOTSections` calls `gotBlock.setWrite(false)` on every initialized `.got*` block ("this is not true, but it helps with
+  analysis"), and `setConstant` (applied by `createPointer` to a valid pointer) deliberately leaves `.got*` blocks alone. `got_markup.rs` now makes the blocks read-only before `processGOT` and ports `setConstant`
+  for the writable non-`.got` blocks (`process_got_plt`, `create_pointer`, `set_constant`). `ElfProgramBuilder.createExternalFunctionLinkage`'s indirect-linkage pointer is marked `CONSTANT` (it had a comment that
+  there was nowhere to put the setting).
+* **Tests.** `mutability_is_a_setting_of_the_data_and_goes_when_the_data_is_cleared`, `funcs_o0_got_blocks_are_read_only` (every `.got*` block of `funcs-O0` is read, not write; `.data` keeps its write).
+* **Left.** `ElfDefaultGotPltMarkup` stays `TODO`: `processDynamicPLTGOT` (no section headers) is not ported. `ConstantPropagationAnalyzer.markDataAsConstant` (a public helper no analyzer calls) is not ported.
+
+### R4: `addDataReferences` for arrays, nested structures and typedefs
+* **Java.** `CodeManager.addDataReferences(data, longSegmentAddressList)`: a value whose class is `Address` (pointer, pointer typedef, `ImageBaseOffset32/64`, under typedefs) gets a reference via `createReference`;
+  any other type for which `containsAddressComponents` holds (through arrays and typedefs, a structure with a defined component that does; a `DynamicDataType`) is walked with `data.getComponent(i)`, recursively, so arrays of
+  pointers, structures in structures and typedefs of structures are covered. `createReference` skips non-loaded addresses, 0 and all ones, and (64-bit spaces) a third distinct upper 32-bit half among one
+  data's references (`exceedsLimitOn64BitAddressSegments`, `MAX_SEGMENT_LIMIT` 2).
+* **Ported.** `ListingStore::add_references_of` does the same walk over the data type (`address_kind` peels typedefs *and* checks the type at each level: `ImageBaseOffset32/64` are themselves pointer-typedef built-ins (Java: `AbstractPointerTypedefBuiltIn`),
+  so a first version that peeled typedefs before looking lost the `.pdata` references and with them the 19 PE call references of R4), `contains_address_components`, `create_reference` with the segment limit. Top-level `ImageBaseOffset` data
+  gets its reference too (Java's `getValueClass` test is on the type, not on the nesting).
+* **Not here.** `DynamicDataType` components (a dynamic composite that produces addresses: none of the loaders here creates one that does).
+* **Tests.** `an_array_of_pointers_gets_a_data_reference_from_each_element`, `an_array_of_integers_gets_no_references`,
+  `nested_structures_arrays_and_pointer_typedefs_get_references_from_their_pointer_components` (array of structures, typedef of a structure, offset pointer in a structure); the `.pdata` entry test of
+  `image_runtime_function_entries_x86` still passes.
+
+### E2: a pointer-typedef's offset reference is an offset reference
+* **Java.** `createReference`: for a `TypeDef` with `PointerTypedefInspector.getPointerComponentOffset(dt) != 0`, `refManager.addOffsetMemReference(from, toAddr.subtractWrap(offset), true, offset, DATA, DEFAULT, 0)`.
+  With `toAddrIsBase` the manager stores `toAddr + offset` as the reference's destination, so the reference **ends at the pointer's value** and `OffsetReference.getBaseAddress()` is `value - offset`.
+  E2's note ("refers to `value - offset`") had the destination wrong: it is the value; `value - offset` is the base.
+* **Ported.** `ReferenceStore::add_offset_mem_reference` (+ `ReferenceRecord::offset` / `base_address`, `is_offset_reference`, `ReferenceManager::add_offset_mem_reference`, and `add_reference` of an offset reference),
+  with `isIncompatible`'s rule in `add_ref`: a plain, an offset and a differently-offset reference to one destination replace each other (keeping the primary flag); the same offset combines types. The `EXTERNAL` block
+  transformation of `addOffsetMemReference` is not here (the store does not know the block; no caller can reach it: offset references are made from data pointers into loaded memory).
+* **Tests.** reference store: `an_offset_reference_ends_at_base_plus_offset_and_knows_its_base`, `offset_and_plain_references_to_one_destination_replace_each_other`, `an_offset_reference_needs_a_valid_operand`;
+  listing: the typedef test now asserts the destination (`0x1006`), `is_offset_reference`, offset 6 and base `0x1000`.
+
+### ELF C4: nothing to fix with a relocation; the residue is `Demangled*` (K1's)
+* **The premise does not hold for these fixtures.** `classes-O0` / `classes-O2` are `-no-pie` executables: their `.rela.dyn` holds 11 / 9 `R_X86_64_64`, 2 `GLOB_DAT` and `.rela.plt` 21 / 20 `JUMP_SLOT`, **no
+  `R_X86_64_RELATIVE`** at all. The `.data.rel.ro` words are prelinked; the `R_X86_64_64` cells are E2's (`applyComponentOffsetPointer`). `ElfRelocationFixupHandler` is the rebase fixup
+  (`ghidra.app.plugin.core.reloc`, run when an image base is moved), not part of import, so it cannot produce any of the rows.
+* **The residue, row by row** (`classes_fixture` pins, unchanged): (4, 1, 18) at `-O0`, (1, 0, 17) at `-O2`.
+  | rows | cause | whose |
+  |---|---|---|
+  | 8 + 8 `TerminatedCString` ours `string` (`00406258`.., `00403070`..) | string data type of `DemangledString` / `CreateStringCmd` | K1 |
+  | 4 missing `pointer` + 1 extra `undefined1[56]` (`00409cf0`, `00409cf8`, `00409d10`..`00409d20`) | `DemangledAddressTable.createPointers` creates its cells with `new CreateDataCmd(addr, false, false, pointerDt)`, i.e. `CLEAR_ALL_UNDEFINED_CONFLICT_DATA`: the ELF loader's `undefined1[56]` over the `_ZTV` object symbol is cleared whole at the first non-null cell (`clearCodeUnits` widens to the containing code unit, which is why stock has *nothing* at `00409cf0`/`d00`/`d08`). `demangler/demangled_address_table.rs::create_pointers` calls `db.create_data(...)`, which refuses over the array and ends the table (`Unable to demangled address table pointer`). The fix is one call, `create_data_clearing_undefined`; not made here because the file is K1's | K1 |
+  | 10 + 9 `undefined *` in stock, `pointer` ours (`00409d30`, `00409d40`, `00409d78`..) | the same method: `d.isPointer()` skips a cell the table analyzer made `undefined *`; ours types them `pointer` (an ordering or `is_pointer` difference between `AddressTableAnalyzer` and the demangler pass) | K1 |
+
+### Stale placeholder
+`program/seam_stubs.rs::InjectPayloadCallother` (a struct with a source name) is removed. Its only user, `InjectPayloadJavaBase`, holds the ported `InjectPayloadCallother`
+(`program/model/lang/inject_payload_callother.rs`); `InjectMultiANewArray` no longer carries a second copy and takes its `InjectPayload` metadata from that base.
+
+### Before / after (`classes_fixture`, exact tuples)
+| | before | after |
+|---|---|---|
+| `classes-O0` data / functions / calls / frames / signatures | (4,1,18) / (0,0,0) / (0,0) / (0,0,5) / (0,0,5) | same |
+| `classes-O2` data / functions / calls / frames / signatures | (1,0,17) / (0,0,0) / (0,0) / (0,0,0) / (0,0,0) | same |
+| `classes-O0.exe` data / calls | (0,0,2) / (0,0) | same |
+| `classes-O2.exe` data / calls | (0,0,5) / (0,0) | same |
+
+No pin moved, either way: the changes are correctness work (Java parity of the data model) with no effect on the measured rows. Deviations: the `EXTERNAL`-block branch of `addOffsetMemReference`, `DynamicDataType` components of
+`addDataReferences`, `processDynamicPLTGOT`.
