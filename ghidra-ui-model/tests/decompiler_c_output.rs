@@ -881,8 +881,8 @@ fn classes_o2_exe_c_against_the_stock_decompiler_window() {
 /// namespaces). The PE builds have no symbols and print `FUN_<entry>` on both sides. Causes: `docs/decompiler-shapes.md`, "G6" and "K1".
 const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
 const CLASSES_O2: (usize, usize, usize) = (33, 33, 33);
-const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1398, 1398);
-const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1256, 1256);
+const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1405, 1405);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1263, 1263);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
@@ -1104,7 +1104,7 @@ const CLASSES_O2_MUST_MATCH: [&str; 33] = [
     "4022d0___Vector_base",
     "4022f4__fini",
 ];
-const CLASSES_PE_O0_MUST_MATCH: [&str; 178] = [
+const CLASSES_PE_O0_MUST_MATCH: [&str; 181] = [
     "140001000_FUN_140001000",
     "140001020_FUN_140001020",
     "140001040_FUN_140001040",
@@ -1283,8 +1283,11 @@ const CLASSES_PE_O0_MUST_MATCH: [&str; 178] = [
     "140004910_FUN_140004910",
     "140004ce0_entry",
     "140052200_FUN_140052200",
+    "14003ae30_FUN_14003ae30",
+    "140041e40_FUN_140041e40",
+    "14003c760_FUN_14003c760",
 ];
-const CLASSES_PE_O2_MUST_MATCH: [&str; 34] = [
+const CLASSES_PE_O2_MUST_MATCH: [&str; 45] = [
     "140001000_FUN_140001000",
     "140001010_FUN_140001010",
     "140001020_FUN_140001020",
@@ -1319,6 +1322,17 @@ const CLASSES_PE_O2_MUST_MATCH: [&str; 34] = [
     "140001f00_FUN_140001f00",
     "1400022d0_entry",
     "14004f7b0_FUN_14004f7b0",
+    "140003bf0_FUN_140003bf0",
+    "140004050_FUN_140004050",
+    "140038290_FUN_140038290",
+    "14003b0f0_FUN_14003b0f0",
+    "14003f3f0_FUN_14003f3f0",
+    "140040590_FUN_140040590",
+    "140040d00_FUN_140040d00",
+    "140043390_FUN_140043390",
+    "140043fa0_FUN_140043fa0",
+    "1400465d0_FUN_1400465d0",
+    "140048000_FUN_140048000",
 ];
 
 // ---- features.c (slice 12, task G7): the fourth fixture (floating point, structures by value, switches, setjmp, varargs); see
