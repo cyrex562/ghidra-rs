@@ -560,6 +560,24 @@ impl ProgramDB {
         std::sync::Arc::make_mut(&mut *self.named_types.write().unwrap_or_else(|p| p.into_inner())).insert(name.to_string(), definition);
     }
 
+    /// `VariableUtilities.findOrCreateClassStruct`: the structure of the class called
+    /// `class_name`, made (an empty structure, one byte to the decompiler) when the type store has
+    /// no type of that name. True when the store holds a structure of that name afterwards.
+    pub fn find_or_create_class_structure(&self, class_name: &str) -> bool {
+        use crate::program::model::data::function_definition_value::{CompositeValue, NamedTypeDefinition};
+        match self.named_type_definitions().get(class_name) {
+            Some(NamedTypeDefinition::Structure(_)) => true,
+            Some(_) => false,
+            None => {
+                self.set_named_type_definition(
+                    class_name,
+                    NamedTypeDefinition::Structure(CompositeValue { length: 0, alignment: 1, components: Vec::new() }),
+                );
+                true
+            }
+        }
+    }
+
     /// The definitions recorded for the program's named types, by name, as of now (a snapshot a
     /// decompile reads without holding the program).
     pub fn named_type_definitions(

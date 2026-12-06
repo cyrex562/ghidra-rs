@@ -41,7 +41,7 @@ use crate::program::database::function::function_store::{FunctionId, FunctionRec
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSetView};
 use crate::program::model::data::function_definition_value::{
-    FunctionDefinitionValue, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    FunctionDefinitionValue, NamedTypeDefinition, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::lang::CompilerSpec;
 use crate::program::model::listing::Program;
@@ -796,18 +796,39 @@ impl DemangledFunction {
 
         // the parent symbol of the function's symbol, when it is a namespace, becomes a class
         let Some(symbol_id) = function.symbol_id() else { return false };
-        let symbols = db.get_symbol_table();
-        let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
-        let Ok(Some(symbol)) = symbols.get_symbol(symbol_id) else { return false };
-        let parent_id = symbol.get_parent_id();
-        if let Ok(Some(parent)) = symbols.get_symbol(parent_id) {
-            if parent.get_symbol_type() == SymbolType::Namespace {
-                if let Err(e) = symbols.convert_namespace_to_class(parent_id) {
-                    // unexpected condition (AssertException in Java)
-                    Msg::error("DemangledFunction", &format!("Unexpected exception converting a namespace to a class: {e}"));
-                    return false;
+        {
+            let symbols = db.get_symbol_table();
+            let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+            let Ok(Some(symbol)) = symbols.get_symbol(symbol_id) else { return false };
+            let parent_id = symbol.get_parent_id();
+            if let Ok(Some(parent)) = symbols.get_symbol(parent_id) {
+                if parent.get_symbol_type() == SymbolType::Namespace {
+                    if let Err(e) = symbols.convert_namespace_to_class(parent_id) {
+                        // unexpected condition (AssertException in Java)
+                        Msg::error("DemangledFunction", &format!("Unexpected exception converting a namespace to a class: {e}"));
+                        return false;
+                    }
                 }
             }
+        }
+        // Store class structure in parent namespace: the class is a structure in the category of
+        // its own namespace (`DemangledDataType.createPlaceHolderStructure`), unless the store
+        // already holds a type of that name that is not a structure
+        let class_name = self.base.namespace.as_ref().map(|ns| ns.get_name()).unwrap_or_default();
+        if let Some(existing) = db.named_type_definitions().get(&class_name) {
+            if !matches!(existing, NamedTypeDefinition::Structure(_)) {
+                db.get_bookmark_store().write().unwrap_or_else(|p| p.into_inner()).set_bookmark(
+                    function.entry(),
+                    "Analysis",
+                    "Demangler",
+                    &format!("Could not create class structure, data type already exists: {class_name}"),
+                );
+                return false;
+            }
+        } else {
+            let namespace = self.base.namespace.as_deref().and_then(|ns| ns.get_namespace());
+            let structure = DemangledDataType::create_place_holder_structure(&class_name, namespace);
+            DemangledDataType::resolve_into_program(db, &structure, &type_context(db));
         }
         true
     }
@@ -1121,6 +1142,11 @@ impl DemangledObject for DemangledFunction {
         if let Some(resolved_return_type) = self.resolve_return_type(db, &function, &context) {
             signature.return_type = resolved_return_type;
         }
+        // `ApplyFunctionSignatureCmd` resolves the signature's types into the program's type store
+        for parameter in &signature.parameters {
+            DemangledDataType::resolve_into_program(db, &parameter.data_type, &context);
+        }
+        DemangledDataType::resolve_into_program(db, &signature.return_type, &context);
 
         let mut cmd = ApplyFunctionSignatureCmd::with_options(
             function.entry().clone(),

@@ -631,6 +631,44 @@ impl DemangledDataType {
         self.add_pointers(dt.unwrap_or(SignatureDataType::Default), ctx)
     }
 
+    /// `DataTypeManager.resolve(dt, DEFAULT_HANDLER)` of a type this class made, into the
+    /// program's type store: every placeholder it names (a structure or union with no fields, an
+    /// enum with no values, a typedef of `undefined`) that the store does not define yet becomes
+    /// that definition; a name the store defines is kept. Applying a signature resolves the types
+    /// of its parameters and return value this way, which is how `/Demangler/<namespace>/<name>`
+    /// comes to hold the class structures of a program.
+    pub fn resolve_into_program(
+        program: &crate::program::database::program_db::ProgramDB,
+        dt: &SignatureDataType,
+        ctx: &DemangledTypeContext,
+    ) {
+        use crate::program::model::data::function_definition_value::CompositeValue;
+        match dt {
+            SignatureDataType::Pointer { target: Some(target), .. } => Self::resolve_into_program(program, target, ctx),
+            SignatureDataType::Array { element, .. } => Self::resolve_into_program(program, element, ctx),
+            SignatureDataType::Named { kind, category, name } if category.starts_with("/Demangler") => {
+                if program.named_type_definitions().contains_key(name) {
+                    return;
+                }
+                let definition = match kind {
+                    NamedTypeKind::Structure => {
+                        NamedTypeDefinition::Structure(CompositeValue { length: 0, alignment: 1, components: Vec::new() })
+                    }
+                    NamedTypeKind::Union => {
+                        NamedTypeDefinition::Union(CompositeValue { length: 0, alignment: 1, components: Vec::new() })
+                    }
+                    NamedTypeKind::Enum => {
+                        NamedTypeDefinition::Enum { length: ctx.integer_size, signed: false, values: Vec::new() }
+                    }
+                    NamedTypeKind::Typedef => NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 },
+                    NamedTypeKind::FunctionDefinition => return,
+                };
+                program.set_named_type_definition(name, definition);
+            }
+            _ => {}
+        }
+    }
+
     fn add_pointers(&self, mut dt: SignatureDataType, ctx: &DemangledTypeContext) -> SignatureDataType {
         let pointer_size = if ctx.pointer_size > 0 { ctx.pointer_size } else { 8 };
         for _ in 0..self.pointer_levels {
