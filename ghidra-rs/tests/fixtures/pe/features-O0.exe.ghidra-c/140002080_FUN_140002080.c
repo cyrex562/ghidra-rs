@@ -1,0 +1,9 @@
+
+int FUN_140002080(int param_1)
+
+{
+  DAT_1400381c0 = DAT_1400381c0 + 1;
+  DAT_140038000 = param_1 * DAT_1400381c0 + DAT_140038000;
+  return DAT_140038000;
+}
+

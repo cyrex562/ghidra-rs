@@ -118,3 +118,20 @@ Goldens, all stock Ghidra 12.2: `classes-*.ghidra-{functions,calls,data,frames,s
 `classes-*.ghidra-c/` from `TOOLS_DIR=<tools dir> scripts/fixtures/gen_decompiler_golden.sh classes-O0 classes-O2`. The PE builds
 (`../pe/classes-O0.exe`, `classes-O2.exe`) are the same source. `ghidra-ui-model/tests/classes_fixture.rs` pins the number of analysis differences
 and `decompiler_c_output` the C; the causes are in `docs/decompiler-shapes.md`, "G6".
+
+## `features.c` (slice 12, task G7)
+
+`features.c` is the fourth fixture, original C again (about 300 lines, 59 functions): float and double arithmetic and conversions, structures passed and
+returned by value (small, two registers, large), a dense and a sparse switch, `setjmp`/`longjmp`, a `va_list` consumer, a table of function pointers
+taking structures, 2-D arrays, static locals, a const lookup table (CRC-16) and string handling. `main` depends on `argc`; both builds print the same line.
+
+| file | how it is built |
+|---|---|
+| `features-O0` | `gcc -O0 -no-pie`, dynamically linked against glibc, symbols kept (`build.sh`, WSL gcc 15.2.0) |
+| `features-O2` | `gcc -O2 -no-pie` |
+
+Goldens, all stock Ghidra 12.2: `features-*.ghidra-{functions,calls,data,frames,signatures}.tsv` from
+`TOOLS_DIR=<tools dir, /c/... form> scripts/fixtures/gen_golden.sh features-O0 features-O2` and `features-*.ghidra-decompiler.tsv` plus
+`features-*.ghidra-c/` from `TOOLS_DIR=<tools dir> scripts/fixtures/gen_decompiler_golden.sh features-O0 features-O2`. The PE builds
+(`../pe/features-O0.exe`, `features-O2.exe`, `zig cc -target x86_64-windows-gnu`) are the same source. `ghidra-ui-model/tests/features_fixture.rs` pins the
+number of analysis differences and `decompiler_c_output` the C; the causes are in `docs/decompiler-shapes.md`, "G7".

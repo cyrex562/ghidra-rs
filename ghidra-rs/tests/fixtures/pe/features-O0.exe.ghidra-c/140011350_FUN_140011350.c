@@ -1,0 +1,32 @@
+
+float FUN_140011350(float param_1)
+
+{
+  uint uVar1;
+  float fVar2;
+  float fVar3;
+  
+  uVar1 = (uint)param_1 >> 0x17 & 0xff;
+  if (uVar1 < 0x96) {
+    fVar2 = ABS(param_1);
+    if (0x7d < uVar1) {
+      fVar3 = (fVar2 + 8388608.0 + -8388608.0) - fVar2;
+      if (fVar3 <= 0.5) {
+        fVar2 = fVar2 + fVar3;
+        if (fVar3 <= -0.5) {
+          fVar2 = fVar2 + 1.0;
+        }
+      }
+      else {
+        fVar2 = fVar2 + fVar3 + -1.0;
+      }
+      if ((int)param_1 < 0) {
+        return -fVar2;
+      }
+      return fVar2;
+    }
+    param_1 = param_1 * 0.0;
+  }
+  return param_1;
+}
+

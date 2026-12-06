@@ -1,0 +1,19 @@
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_1400019c0(void)
+
+{
+  _DAT_140038170 = 0x100000000;
+  uRam0000000140038178 = 0x300000002;
+  _DAT_140038180 = 0xa00000004;
+  _DAT_140038188 = 0xc0000000b;
+  _DAT_140038190 = 0xe0000000d;
+  uRam0000000140038198 = 0x1500000014;
+  _DAT_1400381a0 = 0x1700000016;
+  uRam00000001400381a8 = 0x1e00000018;
+  _DAT_1400381b0 = 0x200000001f;
+  _DAT_1400381b8 = 0x2200000021;
+  return;
+}
+

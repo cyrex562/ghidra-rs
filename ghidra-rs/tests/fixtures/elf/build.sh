@@ -36,6 +36,11 @@ gcc -O2 -no-pie -o shapes-O2 shapes.c
 g++ -O0 -no-pie -o classes-O0 classes.cpp
 g++ -O2 -no-pie -o classes-O2 classes.cpp
 
+# features.c: the fourth fixture (float/double and SSE conversions, structures by value, dense and sparse switches,
+# setjmp/longjmp, va_list, function-pointer tables, 2-D arrays, static locals, const tables, strings).
+gcc -O0 -no-pie -o features-O0 features.c
+gcc -O2 -no-pie -o features-O2 features.c
+
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):
 #   funcs-O0.insns.txt  every .text instruction: <addr> <length> <MNEMONIC> <direct branch/call target | ->
 #   funcs-O0.funcs.txt  every defined function symbol: <addr> <size> <name>

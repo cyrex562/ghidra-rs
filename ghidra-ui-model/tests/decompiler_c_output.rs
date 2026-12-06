@@ -1320,3 +1320,287 @@ const CLASSES_PE_O2_MUST_MATCH: [&str; 34] = [
     "1400022d0_entry",
     "14004f7b0_FUN_14004f7b0",
 ];
+
+// ---- features.c (slice 12, task G7): the fourth fixture (floating point, structures by value, switches, setjmp, varargs); see
+// `docs/decompiler-shapes.md`, "G7" ----
+
+/// `(total, exact, whitespace-insensitive)` of a comparison of one `features` build; the floors are what the C is today.
+fn features_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&str], fixture: &str) {
+    eprintln!("{fixture} (total, exact, normalised): {:?}; different: {:?}", (cmp.total, cmp.exact.len(), cmp.normalised), cmp.different);
+    for label in must_match {
+        assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(cmp.total, expected.0);
+    assert!(cmp.exact.len() >= expected.1, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
+    assert!(cmp.normalised >= expected.2, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
+}
+
+#[test]
+fn features_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("features_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "features-O0", import_elf, 50, &dist);
+    features_check(&cmp, FEATURES_O0, &FEATURES_O0_MUST_MATCH, "features-O0");
+}
+
+#[test]
+fn features_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("features_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "features-O2", import_elf, 50, &dist);
+    features_check(&cmp, FEATURES_O2, &FEATURES_O2_MUST_MATCH, "features-O2");
+}
+
+#[test]
+fn features_o0_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("features_o0_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "features-O0.exe", import_pe, 500, &dist);
+    features_check(&cmp, FEATURES_PE_O0, &FEATURES_PE_O0_MUST_MATCH, "features-O0.exe");
+}
+
+#[test]
+fn features_o2_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("features_o2_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "features-O2.exe", import_pe, 500, &dist);
+    features_check(&cmp, FEATURES_PE_O2, &FEATURES_PE_O2_MUST_MATCH, "features-O2.exe");
+}
+
+/// `(total, exact, whitespace-insensitive)` floors, measured by task G7 of slice 12 (every function of the golden is compared; the PE builds have no symbols
+/// for the user functions, which come before `entry`). ELF `-O0`: every function; `-O2`: all but `grid_fill` and `grid_trace` (stock types `grid` as `int`
+/// cells, ours is `undefined1[80]`: the data bucket); `-O0.exe`: all but ten functions, one of them a user function (`jump_out`, `_JBTYPE` against `jmp_buf`)
+/// and the other nine MinGW libm/printf internals (Parameter ID); `-O2.exe`: all but 14, two of them user functions (`jump_out` and `apply_small`, a table jump
+/// stock warns about). Causes: `docs/decompiler-shapes.md`, "G7".
+const FEATURES_O0: (usize, usize, usize) = (59, 59, 59);
+const FEATURES_O2: (usize, usize, usize) = (59, 57, 57);
+const FEATURES_PE_O0: (usize, usize, usize) = (550, 540, 540);
+const FEATURES_PE_O2: (usize, usize, usize) = (550, 536, 536);
+/// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
+const FEATURES_O0_MUST_MATCH: [&str; 59] = [
+    "401000__init",
+    "401150__start",
+    "401180__dl_relocate_static_pie",
+    "401190_deregister_tm_clones",
+    "4011c0_register_tm_clones",
+    "401200___do_global_dtors_aux",
+    "401236_vec2_dot",
+    "40126a_vec2_add",
+    "4012ad_vec2_scale",
+    "4012e8_vec3d_len2",
+    "401324_vec3d_cross",
+    "4013c0_mix_conv",
+    "401465_round_trip",
+    "4014b7_weighted",
+    "401553_dmax",
+    "40157f_fclamp",
+    "4015c1_float_cmp",
+    "40161f_float_bits_sum",
+    "40167c_newton_sqrt",
+    "4016ff_small_sum",
+    "40171a_small_swap",
+    "40173a_pair_add",
+    "40178b_mixed_make",
+    "4017bf_big_make",
+    "4018d7_big_total",
+    "40193b_reg_pack",
+    "40197f_reg_unpack",
+    "4019e9_day_name",
+    "401aa7_dense_switch",
+    "401bee_sparse_switch",
+    "401c91_char_class",
+    "401d16_is_odd",
+    "401d41_is_even",
+    "401d6c_ackermann",
+    "401dcd_gcd_tail",
+    "401e13_jump_out",
+    "401e57_try_jump",
+    "401e98_vsum_doubles",
+    "401f27_sum_doubles",
+    "402006_format_into",
+    "4020eb_small_first",
+    "4020fd_small_second",
+    "40210f_small_both",
+    "40212b_apply_small",
+    "402181_apply_unary",
+    "4021ce_twice",
+    "4021e6_negate",
+    "402206_grid_fill",
+    "402277_grid_trace",
+    "4022fe_matmul2",
+    "4023b4_counter_next",
+    "4023f0_crc16",
+    "4024b3_month_of",
+    "4024f0_word_count",
+    "402546_reverse_in_place",
+    "4025d3_compare_ci",
+    "4026a0_find_sub",
+    "4026e3_main",
+    "40324c__fini",
+];
+const FEATURES_O2_MUST_MATCH: [&str; 57] = [
+    "401000__init",
+    "401150_main",
+    "401830__start",
+    "401860__dl_relocate_static_pie",
+    "401870_deregister_tm_clones",
+    "4018a0_register_tm_clones",
+    "4018e0___do_global_dtors_aux",
+    "401940_small_first",
+    "401950_small_second",
+    "401960_small_both",
+    "401970_twice",
+    "401980_negate",
+    "401990_vec2_dot",
+    "4019b0_vec2_add",
+    "4019c0_vec2_scale",
+    "4019e0_vec3d_len2",
+    "401a10_vec3d_cross",
+    "401a80_mix_conv",
+    "401ac0_round_trip",
+    "401af0_weighted",
+    "401b80_dmax",
+    "401b90_fclamp",
+    "401bb0_float_cmp",
+    "401be0_float_bits_sum",
+    "401c20_newton_sqrt",
+    "401ca0_small_sum",
+    "401cb0_small_swap",
+    "401cc0_pair_add",
+    "401ce0_mixed_make",
+    "401d00_big_make",
+    "401e00_big_total",
+    "401e40_reg_pack",
+    "401e60_reg_unpack",
+    "401e80_day_name",
+    "401f20_dense_switch",
+    "401fc0_sparse_switch",
+    "402030_char_class",
+    "402090_is_even",
+    "4020b0_is_odd",
+    "4020d0_ackermann",
+    "402130_gcd_tail",
+    "402160_jump_out",
+    "402190_try_jump",
+    "4021c0_vsum_doubles",
+    "402250_sum_doubles",
+    "402310_format_into",
+    "4023d0_apply_small",
+    "402400_apply_unary",
+    "4024d0_matmul2",
+    "402510_counter_next",
+    "402540_crc16",
+    "4025d0_month_of",
+    "402600_word_count",
+    "402690_reverse_in_place",
+    "4026e0_compare_ci",
+    "402760_find_sub",
+    "402780__fini",
+];
+const FEATURES_PE_O0_MUST_MATCH: [&str; 54] = [
+    "140001000_FUN_140001000",
+    "140001040_FUN_140001040",
+    "140001080_FUN_140001080",
+    "1400010c0_FUN_1400010c0",
+    "140001100_FUN_140001100",
+    "1400011d0_FUN_1400011d0",
+    "140001250_FUN_140001250",
+    "1400012a0_FUN_1400012a0",
+    "140001320_FUN_140001320",
+    "140001370_FUN_140001370",
+    "1400013e0_FUN_1400013e0",
+    "140001450_FUN_140001450",
+    "140001490_FUN_140001490",
+    "140001530_FUN_140001530",
+    "140001550_FUN_140001550",
+    "140001580_FUN_140001580",
+    "1400015c0_FUN_1400015c0",
+    "140001600_FUN_140001600",
+    "1400016b0_FUN_1400016b0",
+    "140001720_FUN_140001720",
+    "140001760_FUN_140001760",
+    "1400017d0_FUN_1400017d0",
+    "140001880_FUN_140001880",
+    "140001970_FUN_140001970",
+    "140001a20_FUN_140001a20",
+    "140001a80_FUN_140001a80",
+    "140001ac0_FUN_140001ac0",
+    "140001b00_FUN_140001b00",
+    "140001b70_FUN_140001b70",
+    "140001c00_FUN_140001c00",
+    "140001c50_FUN_140001c50",
+    "140001cb0_FUN_140001cb0",
+    "140001d30_FUN_140001d30",
+    "140001db0_FUN_140001db0",
+    "140001dd0_FUN_140001dd0",
+    "140001df0_FUN_140001df0",
+    "140001e10_FUN_140001e10",
+    "140001e50_FUN_140001e50",
+    "140001ea0_FUN_140001ea0",
+    "140001ec0_FUN_140001ec0",
+    "140001ef0_FUN_140001ef0",
+    "140001f50_FUN_140001f50",
+    "140001fe0_FUN_140001fe0",
+    "140002080_FUN_140002080",
+    "1400020c0_FUN_1400020c0",
+    "140002180_FUN_140002180",
+    "1400021d0_FUN_1400021d0",
+    "140002240_FUN_140002240",
+    "1400022d0_FUN_1400022d0",
+    "1400023d0_FUN_1400023d0",
+    "140002420_FUN_140002420",
+    "140002e60_FUN_140002e60",
+    "140002e80_FUN_140002e80",
+    "140003230_entry",
+];
+const FEATURES_PE_O2_MUST_MATCH: [&str; 53] = [
+    "140001000_FUN_140001000",
+    "140001030_FUN_140001030",
+    "140001070_FUN_140001070",
+    "1400010a0_FUN_1400010a0",
+    "1400010d0_FUN_1400010d0",
+    "140001120_FUN_140001120",
+    "140001160_FUN_140001160",
+    "140001180_FUN_140001180",
+    "140001280_FUN_140001280",
+    "140001290_FUN_140001290",
+    "1400012b0_FUN_1400012b0",
+    "1400012e0_FUN_1400012e0",
+    "140001300_FUN_140001300",
+    "1400013f0_FUN_1400013f0",
+    "140001400_FUN_140001400",
+    "140001410_FUN_140001410",
+    "140001430_FUN_140001430",
+    "140001450_FUN_140001450",
+    "1400014f0_FUN_1400014f0",
+    "140001530_FUN_140001530",
+    "140001550_FUN_140001550",
+    "140001570_FUN_140001570",
+    "1400015a0_FUN_1400015a0",
+    "140001610_FUN_140001610",
+    "140001690_FUN_140001690",
+    "1400016d0_FUN_1400016d0",
+    "1400016f0_FUN_1400016f0",
+    "140001710_FUN_140001710",
+    "140001760_FUN_140001760",
+    "1400017c0_FUN_1400017c0",
+    "140001800_FUN_140001800",
+    "140001870_FUN_140001870",
+    "1400018a0_FUN_1400018a0",
+    "1400018d0_FUN_1400018d0",
+    "1400018e0_FUN_1400018e0",
+    "1400018f0_FUN_1400018f0",
+    "140001950_FUN_140001950",
+    "1400019a0_FUN_1400019a0",
+    "1400019b0_FUN_1400019b0",
+    "1400019c0_FUN_1400019c0",
+    "140001a10_FUN_140001a10",
+    "140001a60_FUN_140001a60",
+    "140001ac0_FUN_140001ac0",
+    "140001af0_FUN_140001af0",
+    "140001b60_FUN_140001b60",
+    "140001b90_FUN_140001b90",
+    "140001bd0_FUN_140001bd0",
+    "140001c70_FUN_140001c70",
+    "140001cd0_FUN_140001cd0",
+    "140001d00_FUN_140001d00",
+    "1400024d0_FUN_1400024d0",
+    "1400024f0_FUN_1400024f0",
+    "1400028a0_entry",
+];
