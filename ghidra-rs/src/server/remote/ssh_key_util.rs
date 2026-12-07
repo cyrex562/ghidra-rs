@@ -30,7 +30,7 @@
 //! equivalent in structure to the Java output for any given key material.
 
 use rsa::pkcs1::{EncodeRsaPrivateKey, LineEnding};
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey as RsaPrivateKey;
 use ssh_key::public::RsaPublicKey as SshRsaPublicKey;
 use ssh_key::PublicKey;
 
@@ -39,6 +39,37 @@ pub const RSA_KEY_BITS: usize = 2048;
 
 /// Comment appended to the generated public key line (matches the Java `" test"`).
 const PUBLIC_KEY_COMMENT: &str = "test";
+
+/// Operating-system entropy source for the RustCrypto 0.10 generation (`rand_core` 0.10).
+///
+/// `rsa` 0.10 takes a `TryCryptoRng` from `rand_core` 0.10, while the rest of this crate uses
+/// `rand` 0.8 (`rand_core` 0.6). This adapter forwards to the OS generator (`rand::rngs::OsRng`)
+/// so key generation draws from the same operating-system entropy as `rsa`'s own
+/// `getrandom` default, for a caller-chosen modulus size (`Generate::generate` is fixed at 3072).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct OsEntropy;
+
+impl rsa::rand_core::TryRng for OsEntropy {
+    type Error = rand::Error;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        let mut b = [0u8; 4];
+        rand::RngCore::try_fill_bytes(&mut rand::rngs::OsRng, &mut b)?;
+        Ok(u32::from_le_bytes(b))
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        let mut b = [0u8; 8];
+        rand::RngCore::try_fill_bytes(&mut rand::rngs::OsRng, &mut b)?;
+        Ok(u64::from_le_bytes(b))
+    }
+
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+        rand::RngCore::try_fill_bytes(&mut rand::rngs::OsRng, dst)
+    }
+}
+
+impl rsa::rand_core::TryCryptoRng for OsEntropy {}
 
 /// Error type for SSH key generation.
 #[derive(Debug)]
@@ -92,8 +123,7 @@ impl From<ssh_key::Error> for SshKeyError {
 ///
 /// Keys are randomly generated, so callers must not rely on exact bytes.
 pub fn generate_ssh_rsa_keys() -> Result<[String; 2], SshKeyError> {
-    let mut rng = rand::thread_rng();
-    let private_key = RsaPrivateKey::new(&mut rng, RSA_KEY_BITS)?;
+    let private_key = RsaPrivateKey::new(&mut OsEntropy, RSA_KEY_BITS)?;
 
     let private_pem = get_rsa_private_key(&private_key)?;
     let public_ssh = get_rsa_public_key(&private_key)?;
@@ -149,7 +179,7 @@ mod tests {
         // Parses back as a valid OpenSSH public key (trim trailing newline).
         let parsed = PublicKey::from_openssh(public_ssh.trim_end())
             .expect("public key should parse via from_openssh");
-        assert_eq!(parsed.comment(), "test");
+        assert_eq!(parsed.comment().as_str().expect("utf-8 comment"), "test");
         assert!(
             parsed.key_data().rsa().is_some(),
             "parsed key should be RSA"

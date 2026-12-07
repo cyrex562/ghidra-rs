@@ -102,7 +102,8 @@ impl SshSignatureCallback {
     pub fn sign(&mut self, private_key: &PrivateKey) -> Result<(), SshSignError> {
         match private_key.key_data() {
             ssh_key::private::KeypairData::Rsa(rsa_keypair) => {
-                let mut priv_key = rsa_private_key_from_keypair(rsa_keypair)?;
+                let mut priv_key = rsa::PrivateKey::try_from(rsa_keypair)
+                    .map_err(|e| SshSignError::SignatureFailed(e.to_string()))?;
                 // The key is reconstructed from components without CRT precomputation;
                 // signing requires the precomputed CRT values.
                 priv_key
@@ -112,7 +113,7 @@ impl SshSignatureCallback {
                 // BouncyCastle RSADigestSigner(SHA1Digest).
                 let digest = Sha1::digest(&self.token);
                 let raw = priv_key
-                    .sign(rsa::Pkcs1v15Sign::new::<Sha1>(), &digest)
+                    .sign(sha1_pkcs1v15_scheme(), &digest)
                     .map_err(|e| SshSignError::SignatureFailed(e.to_string()))?;
                 self.signature = Some(build_ssh_signature("ssh-rsa", &raw));
                 Ok(())
@@ -134,6 +135,26 @@ impl SshSignatureCallback {
     }
 }
 
+/// DER `DigestInfo` prefix for SHA-1 (RFC 8017 section 9.2, note 1), followed on the wire by the
+/// 20-byte digest inside the PKCS#1 v1.5 `EMSA-PKCS1-v1_5` encoding.
+const SHA1_DIGEST_INFO_PREFIX: [u8; 15] = [
+    0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
+];
+
+/// PKCS#1 v1.5 signature scheme over a SHA-1 digest.
+///
+/// `rsa` 0.10's `Pkcs1v15Sign::new::<D>()` requires a digest type from the RustCrypto 0.11 digest
+/// generation (`digest` 0.11 `AssociatedOid`), while this crate hashes with `sha1` 0.10 (shared
+/// with the HMAC-SHA1 users, which are still on `digest` 0.10). The scheme's fields are public, so
+/// it is built directly from the standard SHA-1 `DigestInfo` prefix; the output is identical to
+/// `Pkcs1v15Sign::new::<Sha1>()` and to BouncyCastle's `RSADigestSigner(SHA1Digest)`.
+fn sha1_pkcs1v15_scheme() -> rsa::Pkcs1v15Sign {
+    rsa::Pkcs1v15Sign {
+        hash_len: Some(20),
+        prefix: Box::new(SHA1_DIGEST_INFO_PREFIX),
+    }
+}
+
 /// Encode `algorithm` and `raw_signature` in the SSH wire format used by the Java original:
 /// `writeString(algorithm) || writeBlock(raw_signature)`, each element being a big-endian `u32`
 /// length prefix followed by its bytes.
@@ -150,40 +171,21 @@ fn ssh_write_block(value: &[u8], out: &mut Vec<u8>) {
     out.extend_from_slice(value);
 }
 
-/// Reconstruct an [`rsa::RsaPrivateKey`] from the OpenSSH RSA keypair components.
-///
-/// This deliberately does not use ssh-key 0.6.7's `TryFrom<&RsaKeypair> for RsaPrivateKey`,
-/// which contains a bug: it passes the first prime `p` twice to `from_components` instead of
-/// `p` and `q`, yielding an invalid key that fails validation. Here we build the key from the
-/// modulus, exponents, and both primes directly.
-fn rsa_private_key_from_keypair(
-    keypair: &ssh_key::private::RsaKeypair,
-) -> Result<rsa::RsaPrivateKey, SshSignError> {
-    let err = |e: ssh_key::Error| SshSignError::SignatureFailed(e.to_string());
-    let n = rsa::BigUint::try_from(&keypair.public.n).map_err(err)?;
-    let e = rsa::BigUint::try_from(&keypair.public.e).map_err(err)?;
-    let d = rsa::BigUint::try_from(&keypair.private.d).map_err(err)?;
-    let p = rsa::BigUint::try_from(&keypair.private.p).map_err(err)?;
-    let q = rsa::BigUint::try_from(&keypair.private.q).map_err(err)?;
-    rsa::RsaPrivateKey::from_components(n, e, d, vec![p, q])
-        .map_err(|e| SshSignError::SignatureFailed(e.to_string()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rsa::RsaPublicKey;
+    
 
     const TOKEN: &[u8] = b"the-random-challenge-token";
 
     // Build a deterministic RSA key at test time from a fixed-seed RNG, so signing is reproducible.
     // Produces a valid RsaPrivateKey and its OpenSSH-wrapped PrivateKey. Test-only.
-    fn test_rsa_private_key() -> (rsa::RsaPrivateKey, PrivateKey) {
+    fn test_rsa_private_key() -> (rsa::PrivateKey, PrivateKey) {
         use rsa::traits::PublicKeyParts;
         // Deterministic RNG seeded with a fixed value.
         let mut rng = DeterministicRng::new(0x5eed_1234_abcd_0001);
         let bits = 2048;
-        let mut rsa_priv = rsa::RsaPrivateKey::new(&mut rng, bits).expect("rsa keygen");
+        let mut rsa_priv = rsa::PrivateKey::new(&mut rng, bits).expect("rsa keygen");
         assert_eq!(rsa_priv.size() * 8, bits);
         // Populate CRT values so the key can be re-encoded into OpenSSH keypair form
         // (which requires the CRT coefficient).
@@ -215,14 +217,16 @@ mod tests {
         }
     }
 
-    impl rsa::rand_core::RngCore for DeterministicRng {
-        fn next_u32(&mut self) -> u32 {
-            (self.next_u64() >> 32) as u32
+    impl rsa::rand_core::TryRng for DeterministicRng {
+        type Error = core::convert::Infallible;
+
+        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+            Ok((self.next_u64() >> 32) as u32)
         }
-        fn next_u64(&mut self) -> u64 {
-            DeterministicRng::next_u64(self)
+        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+            Ok(DeterministicRng::next_u64(self))
         }
-        fn fill_bytes(&mut self, dest: &mut [u8]) {
+        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
             let mut i = 0;
             while i < dest.len() {
                 let bytes = self.next_u64().to_le_bytes();
@@ -230,14 +234,11 @@ mod tests {
                 dest[i..i + take].copy_from_slice(&bytes[..take]);
                 i += take;
             }
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
-            self.fill_bytes(dest);
             Ok(())
         }
     }
 
-    impl rsa::rand_core::CryptoRng for DeterministicRng {}
+    impl rsa::rand_core::TryCryptoRng for DeterministicRng {}
 
     /// Parse the SSH-wire signature back into (algorithm, raw_signature).
     fn parse_ssh_signature(sig: &[u8]) -> (String, Vec<u8>) {
@@ -292,10 +293,10 @@ mod tests {
         let (_alg, raw) = parse_ssh_signature(cb.signature().unwrap());
 
         // Verify the raw PKCS#1 v1.5 signature over SHA-1(token) using the public key.
-        let pub_key = RsaPublicKey::from(&rsa_priv);
+        let pub_key = rsa::PublicKey::from(&rsa_priv);
         let digest = Sha1::digest(TOKEN);
         pub_key
-            .verify(rsa::Pkcs1v15Sign::new::<Sha1>(), &digest, &raw)
+            .verify(sha1_pkcs1v15_scheme(), &digest, &raw)
             .expect("signature should verify against derived public key");
     }
 
@@ -317,11 +318,27 @@ mod tests {
         cb.sign(&ssh_priv).expect("sign");
         let (_alg, raw) = parse_ssh_signature(cb.signature().unwrap());
 
-        let pub_key = RsaPublicKey::from(&rsa_priv);
+        let pub_key = rsa::PublicKey::from(&rsa_priv);
         let bad_digest = Sha1::digest(b"a-different-token");
         assert!(pub_key
-            .verify(rsa::Pkcs1v15Sign::new::<Sha1>(), &bad_digest, &raw)
+            .verify(sha1_pkcs1v15_scheme(), &bad_digest, &raw)
             .is_err());
+    }
+
+    #[test]
+    fn test_sha1_scheme_matches_der_digest_info_shape() {
+        let scheme = sha1_pkcs1v15_scheme();
+        assert_eq!(scheme.hash_len, Some(Sha1::digest(b"x").len()));
+        // DigestInfo ::= SEQUENCE { AlgorithmIdentifier, OCTET STRING (20 bytes) }: the outer
+        // length byte covers everything after itself, i.e. the prefix tail plus the digest.
+        assert_eq!(scheme.prefix[0], 0x30);
+        assert_eq!(scheme.prefix[1] as usize, scheme.prefix.len() - 2 + 20);
+        // Same encoding rule as the scheme `rsa` derives for another digest (SHA-256).
+        let sha256 = rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha256>();
+        assert_eq!(sha256.prefix[0], 0x30);
+        assert_eq!(sha256.prefix[1] as usize, sha256.prefix.len() - 2 + 32);
+        // The final two bytes are OCTET STRING tag and digest length.
+        assert_eq!(&scheme.prefix[13..], &[0x04, 0x14]);
     }
 
     #[test]
