@@ -1519,6 +1519,76 @@ mod tests {
         assert_eq!(type_display_name(&f, to_td), "LPINT *");
     }
 
+    /// What a program with no data organization of interest tells the decompiler: `named` bodies.
+    fn program_types(named: Vec<(&str, NamedTypeDefinition)>) -> ProgramTypes {
+        ProgramTypes {
+            org: ProgramDataOrganization {
+                char_size: 1,
+                char_signed: true,
+                wide_char_size: 2,
+                short_size: 2,
+                int_size: 4,
+                long_size: 4,
+                long_long_size: 8,
+                float_size: 4,
+                double_size: 8,
+                long_double_size: 8,
+                pointer_size: 8,
+            },
+            named: Arc::new(named.into_iter().map(|(n, d)| (n.to_string(), d)).collect()),
+            data_types: Arc::default(),
+            building: Arc::default(),
+        }
+    }
+
+    #[test]
+    fn a_pointee_named_by_its_name_reuses_the_union_the_decompiler_already_has() {
+        // `_RTL_RUN_ONCE`: the archive's signatures define it as a union, and a parameter that
+        // points at it by name only must agree, or `findAdd` finds "a different definition"
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let org = program_types(Vec::new());
+        let mut env = world.env();
+        let existing = env.types.get_type_union("_RTL_RUN_ONCE").unwrap();
+        let found = incomplete_named(&mut env, &org, "_RTL_RUN_ONCE").unwrap();
+        assert_eq!(found, existing);
+        assert_eq!(env.types.get(found).metatype(), Metatype::Union);
+    }
+
+    #[test]
+    fn a_pointee_named_by_its_name_reuses_the_structure_the_decompiler_already_has() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let org = program_types(Vec::new());
+        let mut env = world.env();
+        let existing = env.types.get_type_struct("IMAGE_SECTION_HEADER").unwrap();
+        assert_eq!(incomplete_named(&mut env, &org, "IMAGE_SECTION_HEADER").unwrap(), existing);
+    }
+
+    #[test]
+    fn a_pointee_the_program_defines_as_a_union_is_an_incomplete_union() {
+        // no type of the name yet: the program's named types say what it is going to be
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        use crate::program::model::data::function_definition_value::CompositeValue;
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let composite = CompositeValue { length: 8, alignment: 8, components: Vec::new() };
+        let org = program_types(vec![
+            ("_RTL_RUN_ONCE", NamedTypeDefinition::Union(composite.clone())),
+            ("_LIST_ENTRY", NamedTypeDefinition::Structure(composite)),
+        ]);
+        let mut env = world.env();
+        let union = incomplete_named(&mut env, &org, "_RTL_RUN_ONCE").unwrap();
+        assert_eq!(env.types.get(union).metatype(), Metatype::Union);
+        let structure = incomplete_named(&mut env, &org, "_LIST_ENTRY").unwrap();
+        assert_eq!(env.types.get(structure).metatype(), Metatype::Struct);
+        // a name nobody defines is an incomplete structure
+        let unknown = incomplete_named(&mut env, &org, "_UNKNOWN").unwrap();
+        assert_eq!(env.types.get(unknown).metatype(), Metatype::Struct);
+    }
+
     #[test]
     fn an_external_reference_without_a_function_is_a_shell_named_by_its_label() {
         let slot = CoreAddress::new(SpaceId(3), 0x1400697d8);

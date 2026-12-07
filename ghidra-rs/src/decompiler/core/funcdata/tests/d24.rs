@@ -979,4 +979,37 @@ fn a_clone_of_a_table_keeps_the_addresses_and_drops_the_rest() {
     assert!(m.path_meld().unwrap().is_empty() && m.normalized_varnode().is_none());
 }
 
+#[test]
+fn dead_code_consumes_a_branchind_input_by_the_jump_tables_switch_variable_mask() {
+    // `ActionDeadCode::apply` (coreaction.cc): for a BRANCHIND, `jt->getSwitchVarConsume()` is the
+    // mask of the switch variable the op consumes, where `foldInNormalization` set it from the
+    // variable's non-zero mask; a BRANCHIND with no recovered table consumes the whole variable
+    use crate::decompiler::core::action::ActionLeaf;
+    use crate::decompiler::core::actions::ActionDeadCode;
+
+    let toy = toy_with_table(&[0x1100, 0x1200, 0x1300, 0x1400, 0x1500]);
+    let mut f = fx(&toy);
+    let s = rem_switch(&mut f, 5);
+    let switch_var = f.fd.graph.ir.obank[s.br].input(0).expect("the BRANCHIND reads the loaded address");
+    let i = table_for(&mut f, &s);
+    recover(&mut f, i).unwrap();
+    switch_over(&mut f, i);
+    labels(&mut f, i);
+    // the switch variable the BRANCHIND will read is a three-bit quantity (one byte, as `minimalmask` rounds)
+    let unnormalized = f.fd.jump_table(i).unwrap().model().unwrap().unnormalized_varnode().expect("a switch variable");
+    f.fd.graph.ir.vbank[unnormalized].set_nz_mask(0x7);
+    let mut env = f.w.env();
+    f.fd.with_jump_table(i, |fd, jt| jt.fold_in_normalization(fd, &mut env)).unwrap().unwrap();
+    assert_eq!(f.fd.jump_table(i).unwrap().switch_var_consume(), 0xff, "`minimalmask` of a three-bit non-zero mask is the low byte");
+    let switch_var_now = f.fd.graph.ir.obank[s.br].input(0).unwrap();
+    assert_ne!(switch_var_now, switch_var, "the BRANCHIND reads the switch variable itself after the fold");
+
+    // one pass of heritage, so dead-code removal is allowed and the consume masks mean something
+    f.fd.build_heritage_info_list(&f.w.view());
+    f.fd.op_heritage(&mut f.w.env()).unwrap();
+    ActionDeadCode.apply(&mut f.fd, &mut f.w.env()).unwrap();
+    // the BRANCHIND consumes the low byte of its four-byte switch variable, not all of it
+    assert_eq!(f.fd.graph.ir.vbank[switch_var_now].consume(), 0xff);
+}
+
 mod assisted;

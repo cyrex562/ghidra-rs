@@ -165,14 +165,14 @@ const PIN_ELF_O0: Counts = Counts {
     signatures: 255,
     signature_diff: (0, 0, 0),
 };
-/// `classes-O2`: functions, frames, signatures and calls exact; data exact but one missing row: the `pointer` of the `__cxa_rethrow` GOT slot at `405078`, which ClearFlowAndRepair clears here along with its PLT stub and stock keeps.
+/// `classes-O2`: functions, frames, signatures, calls and data all exact. The `pointer` of the `__cxa_rethrow` GOT slot at `405078` survives because GccExceptionAnalyzer protects the landing pads (`setProtectedLocation`), so ClearFlowAndRepair stops at them as stock does.
 const PIN_ELF_O2: Counts = Counts {
     functions: 77,
     function_diff: (0, 0, 0),
     calls: 200,
     call_diff: (0, 0),
     data: 615,
-    data_diff: (1, 0, 0),
+    data_diff: (0, 0, 0),
     frames: 33,
     frame_diff: (0, 0, 0),
     signatures: 100,
