@@ -434,6 +434,21 @@ fn creating_and_changing_functions_records_what_analysis_reacts_to() {
     assert!(f.store.take_changes().is_empty());
 }
 
+#[test]
+fn a_changed_stack_purge_is_a_modifier_change() {
+    let mut f = Fixture::new();
+    let a = f.create("a", 0x100, 0x10f, SourceType::UserDefined).unwrap();
+    f.store.take_changes();
+    // `FunctionDB.setStackPurgeSize` fires `PURGE_CHANGED` only when the purge changes
+    let current = f.store.stack_purge_size(a).unwrap();
+    f.store.set_stack_purge_size(a, current);
+    assert!(f.store.take_changes().is_empty());
+    f.store.set_stack_purge_size(a, 8);
+    let changes = f.store.take_changes();
+    assert!(changes.function_modifiers_changed.contains(&f.at(0x100)));
+    assert!(changes.functions_added.is_empty() && changes.function_signatures_changed.is_empty());
+}
+
 // ---- external functions ----------------------------------------------------------------------
 
 impl Fixture {

@@ -1387,13 +1387,12 @@ fn features_o2_exe_c_against_the_stock_decompiler_window() {
 
 /// `(total, exact, whitespace-insensitive)` floors, measured by task G7 of slice 12 (every function of the golden is compared; the PE builds have no symbols
 /// for the user functions, which come before `entry`). ELF `-O0`: every function; `-O2`: all but `grid_fill` and `grid_trace` (stock types `grid` as `int`
-/// cells, ours is `undefined1[80]`: the data bucket); `-O0.exe`: all but ten functions, one of them a user function (`jump_out`, `_JBTYPE` against `jmp_buf`)
-/// and the other nine MinGW libm/printf internals (Parameter ID); `-O2.exe`: all but 14, two of them user functions (`jump_out` and `apply_small`, a table jump
-/// stock warns about). Causes: `docs/decompiler-shapes.md`, "G7".
+/// cells, ours is `undefined1[80]`: the data bucket); `-O0.exe`: all but nine functions, all MinGW libm/printf internals (Parameter ID; the user function `jump_out` is exact since slice 13 F2/F3); `-O2.exe`: all
+/// but 12, none of them a user function (`jump_out` and `apply_small` are exact since slice 13 F2/F3/F4). Causes: `docs/decompiler-shapes.md`, "G7".
 const FEATURES_O0: (usize, usize, usize) = (59, 59, 59);
 const FEATURES_O2: (usize, usize, usize) = (59, 57, 57);
-const FEATURES_PE_O0: (usize, usize, usize) = (550, 540, 540);
-const FEATURES_PE_O2: (usize, usize, usize) = (550, 536, 536);
+const FEATURES_PE_O0: (usize, usize, usize) = (550, 541, 541);
+const FEATURES_PE_O2: (usize, usize, usize) = (550, 538, 538);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const FEATURES_O0_MUST_MATCH: [&str; 59] = [
     "401000__init",
@@ -1515,7 +1514,7 @@ const FEATURES_O2_MUST_MATCH: [&str; 57] = [
     "402760_find_sub",
     "402780__fini",
 ];
-const FEATURES_PE_O0_MUST_MATCH: [&str; 54] = [
+const FEATURES_PE_O0_MUST_MATCH: [&str; 55] = [
     "140001000_FUN_140001000",
     "140001040_FUN_140001040",
     "140001080_FUN_140001080",
@@ -1545,6 +1544,7 @@ const FEATURES_PE_O0_MUST_MATCH: [&str; 54] = [
     "140001ac0_FUN_140001ac0",
     "140001b00_FUN_140001b00",
     "140001b70_FUN_140001b70",
+    "140001bc0_FUN_140001bc0",
     "140001c00_FUN_140001c00",
     "140001c50_FUN_140001c50",
     "140001cb0_FUN_140001cb0",
@@ -1571,7 +1571,7 @@ const FEATURES_PE_O0_MUST_MATCH: [&str; 54] = [
     "140002e80_FUN_140002e80",
     "140003230_entry",
 ];
-const FEATURES_PE_O2_MUST_MATCH: [&str; 53] = [
+const FEATURES_PE_O2_MUST_MATCH: [&str; 55] = [
     "140001000_FUN_140001000",
     "140001030_FUN_140001030",
     "140001070_FUN_140001070",
@@ -1601,6 +1601,7 @@ const FEATURES_PE_O2_MUST_MATCH: [&str; 53] = [
     "1400016f0_FUN_1400016f0",
     "140001710_FUN_140001710",
     "140001760_FUN_140001760",
+    "140001790_FUN_140001790",
     "1400017c0_FUN_1400017c0",
     "140001800_FUN_140001800",
     "140001870_FUN_140001870",
@@ -1608,6 +1609,7 @@ const FEATURES_PE_O2_MUST_MATCH: [&str; 53] = [
     "1400018d0_FUN_1400018d0",
     "1400018e0_FUN_1400018e0",
     "1400018f0_FUN_1400018f0",
+    "140001910_FUN_140001910",
     "140001950_FUN_140001950",
     "1400019a0_FUN_1400019a0",
     "1400019b0_FUN_1400019b0",

@@ -26,7 +26,7 @@ use crate::app::plugin::core::analysis::constant_propagation_analyzer::ConstantP
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
 use crate::app::plugin::core::analysis::x86_analyzer::X86Analyzer;
 use crate::app::plugin::core::disassembler::address_table_analyzer::AddressTableAnalyzer;
-use crate::app::plugin::core::disassembler::call_fixup_analyzer::CallFixupAnalyzer;
+use crate::app::plugin::core::disassembler::call_fixup_analyzer::{CallFixupAnalyzer, CallFixupChangeAnalyzer};
 use crate::app::plugin::core::disassembler::entry_point_analyzer::EntryPointAnalyzer;
 use crate::app::plugin::core::function::create_thunk_analyzer::CreateThunkAnalyzer;
 use crate::app::plugin::core::function::external_entry_function_analyzer::ExternalEntryFunctionAnalyzer;
@@ -53,6 +53,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(AddressTableAnalyzer::new()),
         Box::new(CreateThunkAnalyzer::new()),
         Box::new(CallFixupAnalyzer::new()),
+        Box::new(CallFixupChangeAnalyzer::new()),
         Box::new(FindNoReturnFunctionsAnalyzer::new()),
         Box::new(SharedReturnAnalyzer::new()),
         Box::new(SharedReturnJumpAnalyzer::new()),
@@ -286,13 +287,14 @@ mod tests {
                 ("Create Address Tables".to_string(), AnalysisPriority::data_type_propagation().before().priority()),
                 ("Subroutine References".to_string(), 202),
                 ("Call-Fixup Installer".to_string(), 301),
+                ("Call-Fixup Installer".to_string(), 301),
                 ("Non-Returning Functions - Discovered".to_string(), 302),
                 ("Shared Return Calls".to_string(), 398),
                 ("Shared Return Calls".to_string(), 398),
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
                 ("Decompiler Switch Analysis".to_string(), AnalysisPriority::code_analysis().priority()),
-                ("GCC Exception Handlers".to_string(), listed[13].1),
+                ("GCC Exception Handlers".to_string(), listed[14].1),
                 ("Mach-O Function Starts".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 (
                     "Windows x86 Thread Environment Block (TEB) Analyzer".to_string(),

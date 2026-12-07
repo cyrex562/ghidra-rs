@@ -179,31 +179,31 @@ const PIN_ELF_O2: Counts = Counts {
     signatures: 88,
     signature_diff: (0, 0, 0),
 };
-/// `features-O0.exe`: functions, frames and data exact; one call reference differs in kind (`140001bde -> external 7`, the `longjmp` call through the
-/// IAT: stock `COMPUTED_CALL_TERMINATOR`, ours `COMPUTED_CALL`); 7 signature rows differ (Parameter ID).
+/// `features-O0.exe`: functions, calls (the `longjmp` call through the IAT is `COMPUTED_CALL_TERMINATOR`, as stock's), frames and data exact; 6 signature rows
+/// differ (Parameter ID).
 const PIN_PE_O0: Counts = Counts {
     functions: 581,
     function_diff: (0, 0, 0),
     calls: 5255,
-    call_diff: (1, 1),
+    call_diff: (0, 0),
     data: 1998,
     data_diff: (0, 0, 0),
     frames: 550,
     frame_diff: (0, 0, 0),
     signatures: 624,
-    signature_diff: (0, 0, 7),
+    signature_diff: (0, 0, 6),
 };
-/// `features-O2.exe`: as `-O0.exe` (`1400017b1`, the same `longjmp` call, which also makes the body of `140001790` one byte longer than stock's);
-/// 15 signature rows differ; data: `140034970`/`140034978` (stock two `undefined8`, ours `undefined4`, a hole, `undefined1`).
+/// `features-O2.exe`: functions and calls exact (the `longjmp` call at `1400017b1` and the body of `140001790` match stock); 14 signature rows differ;
+/// data: `140034970`/`140034978` (stock two `undefined8`, ours `undefined4`, a hole, `undefined1`).
 const PIN_PE_O2: Counts = Counts {
     functions: 581,
-    function_diff: (0, 0, 1),
+    function_diff: (0, 0, 0),
     calls: 5175,
-    call_diff: (1, 1),
+    call_diff: (0, 0),
     data: 2096,
     data_diff: (0, 1, 2),
     frames: 550,
     frame_diff: (0, 0, 0),
     signatures: 624,
-    signature_diff: (0, 0, 15),
+    signature_diff: (0, 0, 14),
 };
