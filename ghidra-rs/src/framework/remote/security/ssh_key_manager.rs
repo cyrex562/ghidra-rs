@@ -18,7 +18,7 @@ use std::sync::Mutex;
 
 use aes::cipher::generic_array::GenericArray;
 use aes::cipher::{BlockDecrypt, KeyInit};
-use dsa::{BigUint as DsaBigUint, Components as DsaComponents, SigningKey as DsaSigningKey};
+use dsa::{BoxedUint as DsaBigUint, Components as DsaComponents, SigningKey as DsaSigningKey};
 use rsa::pkcs1::DecodeRsaPrivateKey;
 use ssh_key::private::{DsaKeypair, KeypairData, RsaKeypair};
 use ssh_key::public::KeyData;
@@ -172,7 +172,7 @@ fn get_ssh_private_key<R: Read>(reader: R, src_name: &str) -> Result<PrivateKey,
 
     match key_kind {
         KeyKind::Rsa => {
-            let rsa_priv = rsa::RsaPrivateKey::from_pkcs1_der(&der)
+            let rsa_priv = rsa::PrivateKey::from_pkcs1_der(&der)
                 .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid RSA private key: {e}")))?;
             let keypair = RsaKeypair::try_from(&rsa_priv).map_err(SshKeyManagerError::Ssh)?;
             PrivateKey::new(KeypairData::Rsa(keypair), "").map_err(SshKeyManagerError::Ssh)
@@ -345,14 +345,14 @@ fn parse_legacy_dsa_der(der: &[u8]) -> Result<DsaSigningKey, SshKeyManagerError>
     }
 
     let components = DsaComponents::from_components(
-        DsaBigUint::from_bytes_be(p),
-        DsaBigUint::from_bytes_be(q),
-        DsaBigUint::from_bytes_be(g),
+        DsaBigUint::from_be_slice_vartime(p),
+        DsaBigUint::from_be_slice_vartime(q),
+        DsaBigUint::from_be_slice_vartime(g),
     )
     .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private key: {e}")))?;
-    let verifying_key = dsa::VerifyingKey::from_components(components, DsaBigUint::from_bytes_be(y))
+    let verifying_key = dsa::VerifyingKey::from_components(components, DsaBigUint::from_be_slice_vartime(y))
         .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private key: {e}")))?;
-    DsaSigningKey::from_components(verifying_key, DsaBigUint::from_bytes_be(x))
+    DsaSigningKey::from_components(verifying_key, DsaBigUint::from_be_slice_vartime(x))
         .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private key: {e}")))
 }
 
@@ -519,8 +519,7 @@ mod tests {
     }
 
     fn generate_unencrypted_rsa_pem() -> String {
-        let mut rng = rand::thread_rng();
-        let private_key = rsa::RsaPrivateKey::new(&mut rng, 512).expect("rsa keygen");
+        let private_key = rsa::PrivateKey::new(&mut crate::server::remote::ssh_key_util::OsEntropy, 1024).expect("rsa keygen");
         private_key
             .to_pkcs1_pem(rsa::pkcs1::LineEnding::LF)
             .expect("pkcs1 pem")
@@ -601,8 +600,7 @@ mod tests {
 
     #[test]
     fn test_get_ssh_private_key_from_reader_parsed_rsa_key_matches_source() {
-        let mut rng = rand::thread_rng();
-        let private_key = rsa::RsaPrivateKey::new(&mut rng, 512).expect("rsa keygen");
+        let private_key = rsa::PrivateKey::new(&mut crate::server::remote::ssh_key_util::OsEntropy, 1024).expect("rsa keygen");
         let pem = private_key
             .to_pkcs1_pem(rsa::pkcs1::LineEnding::LF)
             .expect("pkcs1 pem")
@@ -610,14 +608,13 @@ mod tests {
 
         let parsed = get_ssh_private_key_from_reader(Cursor::new(pem.into_bytes())).expect("parse rsa key");
         let rsa_data = parsed.key_data().rsa().expect("rsa key data");
-        let n: rsa::BigUint = (&rsa_data.public.n).try_into().expect("n mpint");
-        assert_eq!(n, private_key.to_public_key().n().clone());
+        let n = rsa::BoxedUint::from(rsa_data.public().n());
+        assert_eq!(&n, private_key.to_public_key().n().as_ref());
     }
 
     #[test]
     fn test_get_ssh_public_key_parses_generated_openssh_line() {
-        let mut rng = rand::thread_rng();
-        let private_key = rsa::RsaPrivateKey::new(&mut rng, 512).expect("rsa keygen");
+        let private_key = rsa::PrivateKey::new(&mut crate::server::remote::ssh_key_util::OsEntropy, 1024).expect("rsa keygen");
         let ssh_public: ssh_key::public::RsaPublicKey =
             (&private_key.to_public_key()).try_into().expect("ssh rsa public key");
         let public_key = ssh_key::PublicKey::from(ssh_public);
