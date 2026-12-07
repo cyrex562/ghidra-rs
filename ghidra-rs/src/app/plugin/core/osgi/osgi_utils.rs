@@ -397,7 +397,7 @@ fn collect_packages_from_jar_inner(
         None => {
             for i in 0..archive.len() {
                 let entry = archive.by_index(i)?;
-                let name = entry.name();
+                let name = entry.name()?;
                 if name.ends_with(".class") {
                     if let Some(last_slash) = name.rfind('/') {
                         if last_slash > 0 {

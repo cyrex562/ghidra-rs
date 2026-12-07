@@ -139,7 +139,10 @@ impl JarEntryRootNode {
                 .by_index(i)
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
             let is_directory = entry.is_dir();
-            let name = entry.name().to_string();
+            let name = entry
+                .name()
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?
+                .to_string();
             if is_directory {
                 continue;
             }
@@ -152,8 +155,7 @@ impl JarEntryRootNode {
             }
             let modified = entry
                 .last_modified()
-                .and_then(|dt| dt.to_time().ok())
-                .map(|t| t.unix_timestamp() as u64 * 1000)
+                .and_then(unix_millis)
                 .unwrap_or(0);
             let mut contents = Vec::new();
             entry.read_to_end(&mut contents)?;
@@ -208,12 +210,35 @@ impl JarEntryRootNode {
     }
 }
 
+/// The time an entry was last modified, in milliseconds since the Unix epoch, reading the
+/// entry's MS-DOS date and time as UTC (as `zip`'s former `DateTime::to_time` did); `None`
+/// when a component is out of range.
+fn unix_millis(dt: zip::DateTime) -> Option<u64> {
+    let (month, day) = (u32::from(dt.month()), u32::from(dt.day()));
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || dt.hour() > 23 || dt.minute() > 59 || dt.second() > 59 {
+        return None;
+    }
+    let days = crate::util::date_utils::days_from_civil(i32::from(dt.year()), month, day);
+    let seconds = days * 86_400 + i64::from(dt.hour()) * 3_600 + i64::from(dt.minute()) * 60 + i64::from(dt.second());
+    u64::try_from(seconds).ok().map(|s| s * 1000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
+
+    #[test]
+    fn an_entry_time_is_read_as_utc_milliseconds() {
+        // 2020-01-02 03:04:06 UTC (MS-DOS times have two-second resolution)
+        let dt = zip::DateTime::from_date_and_time(2020, 1, 2, 3, 4, 6).unwrap();
+        assert_eq!(unix_millis(dt), Some(1_577_934_246_000));
+        // the MS-DOS epoch
+        let dt = zip::DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap();
+        assert_eq!(unix_millis(dt), Some(315_532_800_000));
+    }
 
     /// Builds a small in-memory zip/jar with a couple of nested entries.
     fn build_test_jar() -> Cursor<Vec<u8>> {

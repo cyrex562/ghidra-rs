@@ -477,7 +477,7 @@ fn unzip_entries(file: &Path, install_dir_root: &Path, monitor: &dyn TaskMonitor
     for i in 0..archive.len() {
         monitor.check_cancelled()?;
         let mut entry = archive.by_index(i).map_err(io::Error::other)?;
-        let entry_name = entry.name().to_string();
+        let entry_name = entry.name().map_err(io::Error::other)?.to_string();
         let destination = install_dir_root.join(&entry_name);
         if !is_path_contained_within(install_dir_root, &destination) {
             return Err(io::Error::new(
@@ -611,7 +611,7 @@ fn extension_from_zip_top_level<U: ExtensionUtils + ?Sized>(
     let mut found: Option<Box<dyn ExtensionDetails>> = None;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(io::Error::other)?;
-        let name = entry.name().to_string();
+        let name = entry.name().map_err(io::Error::other)?.to_string();
         if !is_top_level_properties_entry(&name) {
             continue;
         }

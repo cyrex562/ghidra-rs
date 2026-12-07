@@ -9,7 +9,7 @@ ghidra-rs-macros = { path = "../ghidra-rs-macros" }
 
 
 # Scripting & Plugins
-pyo3 = { version = "0.28", features = ["auto-initialize"] }
+pyo3 = { version = "0.29", features = ["auto-initialize"] }
 wasmer = "4.2"
 
 # Utilities
@@ -25,12 +25,12 @@ hmac = "0.12"
 rayon = "1.10"
 dashmap = "6.0"
 once_cell = "1.19"
-lru = "0.12"
+lru = "0.16.3"
 rand = "0.8"
 anyhow = "1.0"
 thiserror = "1.0"
 flate2 = "1.0"
-zip = "2.2"                 # ArchiveBuilder / JarEntryRootNode (jar/zip read+write)
+zip = "9.0.5"                # ArchiveBuilder / JarEntryRootNode (jar/zip read+write)
 pulldown-cmark = "0.12"     # MarkdownToHtml (CommonMark -> HTML)
 rsa = { version = "0.9", features = ["sha1", "sha2"] }   # SSH RSA signing / keygen
 dsa = "0.6"                 # SSHSignatureCallback DSA signing
