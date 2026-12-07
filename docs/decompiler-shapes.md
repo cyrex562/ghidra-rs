@@ -6447,3 +6447,46 @@ Cause: the Java `GccExceptionAnalyzer.disassembleIfNeeded` calls `AutoAnalysisMa
 | `classes` ELF `-O2` `data_diff` (missing, extra, different) | (1, 0, 0) | (0, 0, 0) |
 
 `PIN_ELF_O2.data_diff` in `ghidra-ui-model/tests/classes_fixture.rs` is tightened to (0, 0, 0). The other pins (`classes`, `shapes`, `features`, ELF and PE, O0 and O2) are unchanged and pass.
+
+## F1: reference-sized data cells (slice 13)
+
+Shape decisions: none (no type added or reshaped). Files: `app/plugin/core/analysis/constant_propagation_context_evaluator.rs` (`is_undefined_type`), its `tests.rs`.
+
+### The traced cause
+The G7 guess ("stock creates data of the largest referenced size and never splits a cell another reference covers") is **not** how stock works; the cells come from two Java methods:
+
+1. `ElfProgramBuilder.allocateUndefinedSymbolData` makes `Undefined.getUndefinedDataType(symbolSize)` at every sized `STT_OBJECT` symbol. For a size over 8 that is `new ArrayDataType(Undefined1DataType.dataType, size, 1)`: `grid` is one `undefined1[80]` in stock *as well as here*.
+2. `ConstantPropagationContextEvaluator.evaluateReference` -> `createPointedToData` -> `createData(program, address, dataType, size)`: for every data reference the propagator resolves it takes `Listing.getDataAt(address)`, returns when that is `null` (the address is inside another cell) or **not `Undefined.isUndefined`**, and otherwise `DataUtilities.createData(address, Undefined.getUndefinedDataType(size), -1, CLEAR_ALL_UNDEFINED_CONFLICT_DATA)` for an access of 1 to 8 bytes. The access size is the whole rule; there is no "largest size" and no "do not split" check.
+
+`Undefined.isUndefined` is true of **an array of undefined elements** too (`isUndefinedArray`). Our port tested only the default type and the `Undefined1..8` types, so the loader's `undefined1[80]` stopped the first reference at `00405180` (`data.address() != address || !is_undefined_type`), no cell was ever created at `.bss` `grid`, and the decompiler saw 80 bytes of `undefined1`. In stock the first access (4 bytes at `00405180`) clears the whole array, leaves its other bytes undefined again, and the accesses at `00405198` and `004051a0` then create `undefined4` cells there.
+
+### What was ported
+`is_undefined_type` now follows `Undefined.isUndefined` (default type, `Undefined` type, array of undefined elements). Unit test `an_undefined_array_is_replaced_by_the_first_access_and_the_rest_of_it_is_free` (array replaced by the first access, the freed bytes take later cells, a wider access replaces a narrower undefined cell and clears the cells it overlaps, a narrower one replaces a wider, an access inside a cell makes nothing).
+
+### Before / after
+| | before | after |
+|---|---|---|
+| `features-O2` ELF data (of 575) | 2 missing + 1 differ | **exact** |
+| `features-O2` ELF C (of 59) | 57 exact (`grid_fill`, `grid_trace` differ) | **59 exact**; both added to `FEATURES_O2_MUST_MATCH` |
+| `features-O0` ELF data / C | exact / 59 | unchanged |
+| `features-O0.exe` data / C (of 1998 / 550) | exact / 540 | unchanged |
+| `features-O2.exe` data (of 2096) | 1 extra + 2 differ | **unchanged** (see below) |
+| `features-O2.exe` C (of 550) | 536 | unchanged |
+| `funcs`, `shapes`, `classes` | | no change (full suite, below) |
+
+### What is left: the `.rdata` pair of `features-O2.exe`
+The PE half of F1 is **not** the same cause and is not closed. Our trace of every `evaluateReference` that creates data at `140034970..14003497f`, in the order our flows run:
+
+| order | instruction | access |
+|---|---|---|
+| 1 | `140002979` (function `140002920`) | 8 bytes at `970`, 8 bytes at `978` (a 16-byte SSE constant, split in two) |
+| 2 | `140002f28`, `140002f4d`, `140002f8a` (function `140002d10`) | 1 byte at `978`, 4 at `974`, 4 at `970` (x4), 4 at `974` |
+
+Java's `createData` is last-access-wins at an address, so the order of the flows decides the cell: ours ends `undefined4@970`, a hole, `undefined1@978`; stock ends `undefined8` twice, so the flow of `140002920` ran *after* that of `140002d10` there. The `-O0.exe` build has the same two accesses (`140003309`, then `1400038b8/dd`, `14000391a`) and stock ends with the *narrow* cells (`undefined4@900`, `undefined4@904`, `undefined1@908`), which is what our address order produces. So the two builds need opposite orders from the same code shape. Stock's flows are run by `ConstantPropagationAnalyzer.runParallelAddressAnalysis` on a `ConcurrentQ` of two worker threads (`Max Threads` = 2) over a `HashSet<Address>` of locations; which of two functions reaches the constant last is a race, not a rule. Two experiments, both reverted:
+- Iterating the locations in `java.util.HashSet<Address>` order (`GenericAddress.hashCode`, 16-bucket table doubling at 0.75) instead of address order: `140002920` still runs first, the PE `-O2` data does not change.
+- "A cell already as wide as the access is kept" (the G7 guess, made order-independent): `-O2.exe` data becomes exact, `-O0.exe` data loses three rows (`900/904/908`). Net zero, and it contradicts Java, so it was not kept.
+
+Closing this row needs the order stock analysed the two functions in (a second constant-propagation pass over `140002920` after a later analyzer touches it would also explain it; not tested), which this port cannot derive from the 12.2 source: leave it as P1, a run-to-run property of stock.
+
+### Deviations from Java
+None in the code of this task. (Pre-existing and unchanged: the flows run one after another in address order, not on two threads in hash order, `ConstantPropagationAnalyzer`'s module note.)

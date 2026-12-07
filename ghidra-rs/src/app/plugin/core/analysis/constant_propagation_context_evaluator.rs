@@ -389,9 +389,16 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
     }
 }
 
-/// `Undefined.isUndefined(dt)` for the types an undefined data unit can hold.
+/// `Undefined.isUndefined(dt)`: the default type, an undefined type, or an array of undefined
+/// elements (`isUndefinedArray`, the shape the ELF loader gives a sized `.bss` object symbol).
 fn is_undefined_type(data_type: &dyn DataType) -> bool {
-    data_type.is_default_data_type() || data_type.is_undefined_type()
+    if data_type.is_default_data_type() || data_type.is_undefined_type() {
+        return true;
+    }
+    data_type.as_array().is_some_and(|array| {
+        let element = array.get_data_type();
+        element.is_undefined_type() || element.is_default_data_type()
+    })
 }
 
 impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {

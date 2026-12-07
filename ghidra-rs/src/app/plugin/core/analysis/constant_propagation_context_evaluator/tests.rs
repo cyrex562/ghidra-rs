@@ -52,6 +52,16 @@ impl Fixture {
         at(&self.program, offset)
     }
 
+    /// Defines `undefined1[count]` at `offset` and returns its address.
+    fn undefined_array_at(&self, offset: i64, count: i32) -> Address {
+        use crate::program::model::data::array_data_type::ArrayDataType;
+        use crate::program::model::data::undefined::get_undefined_data_type;
+        let address = self.at(offset);
+        let array = ArrayDataType::with_element_length(get_undefined_data_type(1), count, 1).expect("array");
+        self.program.create_data(&address, Arc::new(array)).expect("array data");
+        address
+    }
+
     fn instruction(&mut self, offset: i64) -> Arc<dyn Instruction> {
         let address = self.at(offset);
         self.propagator.get_instruction_at(&address).expect("an instruction")
@@ -166,6 +176,38 @@ fn a_data_reference_records_the_access_size_as_undefined_data() {
     let big = f.at(0x3010);
     assert!(eval.evaluate_reference(&mut f.context, &*push, COPY, &big, 16, None, RefType::Data));
     assert!(f.program.defined_data_at(&big).is_none());
+}
+
+#[test]
+fn an_undefined_array_is_replaced_by_the_first_access_and_the_rest_of_it_is_free() {
+    let Some(mut f) = Fixture::new("an_undefined_array_is_replaced_by_the_first_access") else { return };
+    // the ELF loader's `undefined1[16]` for a sized `.bss` object symbol: `Undefined.isUndefined`
+    // is true of it, so a reference to its start replaces the whole array ...
+    let start = f.undefined_array_at(0x3000, 16);
+    let push = f.instruction(0x1000);
+    let mut eval = f.evaluator();
+    assert!(eval.evaluate_reference(&mut f.context, &*push, COPY, &start, 4, None, RefType::Data));
+    assert_eq!(f.program.defined_data_at(&start).unwrap().length(), 4);
+    // ... and the bytes behind it are undefined again, so a later access in it creates data
+    let inside = f.at(0x3008);
+    assert!(eval.evaluate_reference(&mut f.context, &*push, COPY, &inside, 4, None, RefType::Data));
+    assert_eq!(f.program.defined_data_at(&inside).unwrap().length(), 4);
+    // a wider access at the same address replaces the narrower undefined one
+    assert!(eval.evaluate_reference(&mut f.context, &*push, COPY, &inside, 8, None, RefType::Data));
+    assert_eq!(f.program.defined_data_at(&inside).unwrap().length(), 8);
+    // as in Java the latest access of an address sets the cell, so a narrower one replaces it ...
+    assert!(eval.evaluate_reference(&mut f.context, &*push, COPY, &inside, 4, None, RefType::Data));
+    assert_eq!(f.program.defined_data_at(&inside).unwrap().length(), 4);
+    // ... and the bytes it freed are undefined again
+    let behind = f.at(0x300c);
+    assert!(eval.evaluate_reference(&mut f.context, &*push, COPY, &behind, 4, None, RefType::Data));
+    assert_eq!(f.program.defined_data_at(&behind).unwrap().length(), 4);
+    // an access inside a cell (not at its start) makes nothing
+    assert!(eval.evaluate_reference(&mut f.context, &*push, COPY, &inside, 8, None, RefType::Data));
+    let offcut = f.at(0x300c);
+    assert!(eval.evaluate_reference(&mut f.context, &*push, COPY, &offcut, 2, None, RefType::Data));
+    assert_eq!(f.program.defined_data_at(&inside).unwrap().length(), 8);
+    assert!(f.program.defined_data_at(&offcut).is_none());
 }
 
 #[test]

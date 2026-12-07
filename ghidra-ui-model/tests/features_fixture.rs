@@ -165,15 +165,15 @@ const PIN_ELF_O0: Counts = Counts {
     signatures: 91,
     signature_diff: (0, 0, 0),
 };
-/// `features-O2`: everything exact but the data: the 80-byte `grid` (`.bss`, 4x5 ints) is one `undefined1[80]` here, while stock has the
-/// `undefined4` cells it found referenced at `00405180`, `00405198`, `004051a0` (2 missing, 1 differing).
+/// `features-O2`: functions, calls, data, frames and signatures all exact (the 80-byte `grid` of `.bss` is the `undefined4` cells at the offsets the
+/// code references, as in stock: F1).
 const PIN_ELF_O2: Counts = Counts {
     functions: 78,
     function_diff: (0, 0, 0),
     calls: 190,
     call_diff: (0, 0),
     data: 575,
-    data_diff: (2, 0, 1),
+    data_diff: (0, 0, 0),
     frames: 59,
     frame_diff: (0, 0, 0),
     signatures: 88,
@@ -194,7 +194,8 @@ const PIN_PE_O0: Counts = Counts {
     signature_diff: (0, 0, 6),
 };
 /// `features-O2.exe`: functions and calls exact (the `longjmp` call at `1400017b1` and the body of `140001790` match stock); 14 signature rows differ;
-/// data: `140034970`/`140034978` (stock two `undefined8`, ours `undefined4`, a hole, `undefined1`).
+/// data: `140034970`/`140034978` (stock two `undefined8`, ours `undefined4`, a hole, `undefined1`: the last access of the pair
+/// is 4 and 1 bytes wide here, and 8 wide in stock, whose flows run on two threads in hash order; see "F1" in `docs/decompiler-shapes.md`).
 const PIN_PE_O2: Counts = Counts {
     functions: 581,
     function_diff: (0, 0, 0),
