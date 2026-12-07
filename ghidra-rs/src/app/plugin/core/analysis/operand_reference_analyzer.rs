@@ -1224,14 +1224,21 @@ mod tests {
         // primary reference's to-address, `InstructionDB.getAddress`) is an address is a single
         // address, so the six pointers it reads are left to `checkForPointer`
         let Some(mut db) = program("a_computed_call_with_one_referenced_operand", &pointer_run(), |code| {
-            // call qword ptr [rip + X]: the next instruction is 0x401006, so 0x401006 + X = 0x2000
-            let x = (0x2000i64 - 0x401006) as i32;
-            code[..2].copy_from_slice(&[0xff, 0x15]);
-            code[2..6].copy_from_slice(&x.to_le_bytes());
-            code[6] = 0xc3;
+            // call qword ptr [rax + 8]: no operand address of its own, only the reference below
+            code[..3].copy_from_slice(&[0xff, 0x50, 0x08]);
+            code[3] = 0xc3;
         }) else {
             return;
         };
+        {
+            // the READ of the slot that constant propagation finds for the vtable call
+            let references = db.get_reference_store();
+            references
+                .write()
+                .unwrap()
+                .add_memory_reference(at(&db, 0x401000), at(&db, 0x2000), RefType::Read, SourceType::Analysis, 0)
+                .unwrap();
+        }
         let mut analyzer = OperandReferenceAnalyzer::new();
         analyzer.switch_table_enabled = true;
         assert!(analyzer.address_tables_enabled());
