@@ -1231,6 +1231,25 @@ impl ProgramFunctions {
         Ok(Some(FlowCallee { id: FuncId::default(), address: *addr, display_name: facts.name, proto }))
     }
 
+    /// [`callee_at`](Self::callee_at), or the shell of the external reference `label` when the program
+    /// has no function at `target`. `DecompileCallback.getExternalRef` answers a reference whose location
+    /// has no function with a `HighFunctionShellSymbol` (the reference's label at the slot), which the
+    /// decompiler caches as a function of that name with no prototype; a later `queryFunction` of the slot
+    /// finds the cached shell.
+    fn callee_or_shell(
+        &self,
+        env: &mut FuncEnvMut<'_, '_>,
+        addr: &CoreAddress,
+        target: &Address,
+        label: Option<String>,
+    ) -> CoreResult<Option<FlowCallee>> {
+        match (self.callee_at(env, addr, target)?, label) {
+            (Some(callee), _) => Ok(Some(callee)),
+            (None, Some(label)) => Ok(Some(shell_callee(addr, label))),
+            (None, None) => Ok(None),
+        }
+    }
+
     /// The program address of a decompiler address of the code space.
     fn model_address(&self, addr: &CoreAddress) -> Option<Address> {
         (addr.space == self.code_space).then(|| {
@@ -1247,16 +1266,16 @@ impl FlowFunctions for ProgramFunctions {
         let Some(model) = self.model_address(addr) else { return Ok(None) };
         // the function symbol an external reference resolved to is cached at the slot's address
         // (`ScopeGhidra::resolveExternalRefFunction`), so a call to the slot finds it there
-        let target = match crate::decompiler::core::arch::external_reference_of(&self.program, &model) {
-            Some((to, _)) => to,
-            None => model,
+        let (target, label) = match crate::decompiler::core::arch::external_reference_of(&self.program, &model) {
+            Some((to, label)) => (to, Some(label)),
+            None => (model, None),
         };
         // `Scope::queryFunction`: the callee's function symbol, in the scope of its namespace, comes
         // into the cache, which is where the printer finds the namespace path of a call
         if let Some(global) = env.db.global_scope() {
             env.fetch_function(global, addr)?;
         }
-        self.callee_at(env, addr, &target)
+        self.callee_or_shell(env, addr, &target, label)
     }
 
     /// `Scope::queryExternalRefFunction`: the function an external reference slot (a pointer data
@@ -1265,12 +1284,19 @@ impl FlowFunctions for ProgramFunctions {
     /// the symbol at the slot's address.
     fn query_external_ref_function(&self, env: &mut FuncEnvMut<'_, '_>, addr: &CoreAddress) -> CoreResult<Option<FlowCallee>> {
         let Some(model) = self.model_address(addr) else { return Ok(None) };
-        let target = match crate::decompiler::core::arch::external_reference_of(&self.program, &model) {
-            Some((to, _)) => to,
-            None => model,
+        let (target, label) = match crate::decompiler::core::arch::external_reference_of(&self.program, &model) {
+            Some((to, label)) => (to, Some(label)),
+            None => (model, None),
         };
-        self.callee_at(env, addr, &target)
+        self.callee_or_shell(env, addr, &target, label)
     }
+}
+
+/// The function an external reference stands for when the program has none at the external location
+/// (`HighFunctionShellSymbol`): its label as the name, and a prototype with nothing locked, so the
+/// call takes its parameters from the call site.
+fn shell_callee(slot: &CoreAddress, label: String) -> FlowCallee {
+    FlowCallee { id: FuncId::default(), address: *slot, display_name: label, proto: FuncProto::new() }
 }
 
 // ---- reading the results -------------------------------------------------------------------
@@ -1491,6 +1517,15 @@ mod tests {
         assert_eq!(type_display_name(&f, td), "LPINT");
         let to_td = f.get_type_pointer(8, td, 1).unwrap();
         assert_eq!(type_display_name(&f, to_td), "LPINT *");
+    }
+
+    #[test]
+    fn an_external_reference_without_a_function_is_a_shell_named_by_its_label() {
+        let slot = CoreAddress::new(SpaceId(3), 0x1400697d8);
+        let callee = shell_callee(&slot, "GetCurrentThreadId".to_string());
+        assert_eq!(callee.display_name, "GetCurrentThreadId");
+        assert!(callee.address == slot);
+        assert!(callee.proto.store().is_none(), "a shell has no prototype");
     }
 
     #[test]
