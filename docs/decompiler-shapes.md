@@ -6350,3 +6350,40 @@ Test: `a_typedef_of_a_pointer_is_named_by_the_typedef`.
 | `funcs` / `shapes` PE `signature_diff` | unchanged | unchanged (all P1) |
 
 `features` (G7) counts unchanged (C ELF 59/57, PE 540/536; its `_JBTYPE *` / `jmp_buf *` bucket F3 is not this cause: that is a typedef of an *array* declared in the C headers, not a recovered parameter). Floors and pins raised (to the numbers of the rebase on Y1, 1427 / 1285): `CLASSES_PE_O0/O2` and `PIN_PE_O0/O2.signature_diff`. No manifest row changed. No deviation from Java: `type_display_name` has no Java counterpart (it is the Rust way of handing a core type to the program).
+
+
+## Q1: the `classes` PE C residue (slice 13)
+
+### Triage of the 40 / 37 `classes` PE functions that differed (before this task: 1427 / 1285 exact of 1467 / 1322)
+Each function was classified by the cause of its first differing line. A function is P1 only where the evidence below holds: the stock signatures golden and the stock C golden disagree about the same function (stock's two runs differ), or stock's own text carries `in_XMM*` for a CRT/libgcc function with an unknown prototype.
+
+| bucket | `-O0` / `-O2` | example entries | cause | portable or P1 |
+|---|---|---|---|---|
+| ghost parameters / `RCX` against `XMM0` / `uint` against `undefined4`, in CRT and libgcc code with an unknown prototype | about 30 / about 28 | `14000def0` .. `14000eb00`, `14002f540`, `14002f790`; `14000b4e0` .. `14000c200`, `14002e1e0` | Parameter ID's positional choice of the register class varies from run to run of stock (the signature golden and the C golden of the same function disagree, or stock prints `in_XMM*`) | P1 |
+| a recursion call cast with a stored-signature type | 1 / 1 | `14003a260`; `140037810` | stock's stored parameter type was `ulonglong` in the C run and `undefined8` in the signature run | P1 |
+| import-jump thunks printed `(*X_exref)();` instead of `X();` | 4 / 4 | `140052330`, `140052340`, `1400523d0`, `140052460`; `14004f8e0`, `14004f8f0`, `14004f980`, `14004fa10` | no `Function` at the external location, so `queryExternalRefFunction` found nothing and `ActionDeindirect` left the `CALLIND` | portable, fixed |
+| pointer compare against a `&DAT_` cast | 2 / 2 | `140038e70`, `140039020`; `140036420`, `1400365d0` | `&DAT` typed `undefined8 *`, stock `ushort **` | portable, not found |
+| `PEXCEPTION_ROUTINE` variable name `pEVar` against `puVar` | 1 / 1 | `140011970`; `14000ef60` | name base of a typedef pointer | portable, not found |
+| `ABS` variable merge | 0 / 1 | `140022070` | merge difference | portable, not found |
+
+### What was fixed: the import thunks (`app/decompiler/decomp_interface.rs`)
+`DecompileCallback.getExternalRef` (Java, `ghidra.app.decompiler.DecompileCallback`) answers `queryExternalRefFunction` for an IAT slot: a `Function` at the external location gives its prototype; with none, it builds a
+`HighFunctionShellSymbol` named by the external location's label. `FlowFunctions::query_function` and `query_external_ref_function` found only the `Function` and returned nothing when the import has none (the thunks to
+`GetCurrentThreadId`, `GetThreadId` and the like, whose external locations carry no function). They now fall back to `callee_or_shell`, a callee with the label as its name and an empty prototype (the shell symbol has no
+prototype, so `ActionDeindirect` converts the call and the callee keeps its default prototype), using `arch::external_reference_of` for the slot's target and label.
+Test: `an_external_reference_without_a_function_is_a_shell_named_by_its_label`.
+
+### Before / after
+| | before | after |
+|---|---|---|
+| `classes` PE C exact `-O0` (of 1467) | 1427 | 1431 |
+| `classes` PE C exact `-O2` (of 1322) | 1285 | 1289 |
+| `classes` PE `signature_diff` `-O0` / `-O2` | (0, 0, 28) / (0, 0, 24) | unchanged (all P1) |
+
+Floors raised: `CLASSES_PE_O0/O2` to (1467, 1431, 1431) / (1322, 1289, 1289). The eight thunks are added to `CLASSES_PE_O0_MUST_MATCH` / `CLASSES_PE_O2_MUST_MATCH`. No manifest row changed.
+No deviation from Java: `HighFunctionShellSymbol` is represented as a callee value, as the other facts of `decomp_interface.rs` are.
+
+### What is left
+36 / 33 functions. About 30 / 28 are P1 (stock's own variation; nothing to match deterministically). The portable ones were not resolved: the `&DAT` pointer-compare cast (4), the `PEXCEPTION_ROUTINE` name base (2) and the `ABS` merge (1).
+The `DAT` cast: `spacebaseConstant` types the constant as the pointer to the symbol's type, and `TypeOpEqual::getInputCast` compares by `typeOrder`; our symbol's type at the address is `undefined8` where stock's is `ushort *`, so the
+data type applied at that address (Y3's territory) differs, not the cast logic.
