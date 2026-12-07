@@ -1386,11 +1386,11 @@ fn features_o2_exe_c_against_the_stock_decompiler_window() {
 }
 
 /// `(total, exact, whitespace-insensitive)` floors, measured by task G7 of slice 12 (every function of the golden is compared; the PE builds have no symbols
-/// for the user functions, which come before `entry`). ELF `-O0`: every function; `-O2`: all but `grid_fill` and `grid_trace` (stock types `grid` as `int`
-/// cells, ours is `undefined1[80]`: the data bucket); `-O0.exe`: all but nine functions, all MinGW libm/printf internals (Parameter ID; the user function `jump_out` is exact since slice 13 F2/F3); `-O2.exe`: all
+/// for the user functions, which come before `entry`). ELF `-O0`: every function; `-O2`: every function (slice 13 F1: the `grid` cells of `.bss`); `-O0.exe`: all but nine functions,
+/// all MinGW libm/printf internals (Parameter ID; the user function `jump_out` is exact since slice 13 F2/F3); `-O2.exe`: all
 /// but 12, none of them a user function (`jump_out` and `apply_small` are exact since slice 13 F2/F3/F4). Causes: `docs/decompiler-shapes.md`, "G7".
 const FEATURES_O0: (usize, usize, usize) = (59, 59, 59);
-const FEATURES_O2: (usize, usize, usize) = (59, 57, 57);
+const FEATURES_O2: (usize, usize, usize) = (59, 59, 59);
 const FEATURES_PE_O0: (usize, usize, usize) = (550, 541, 541);
 const FEATURES_PE_O2: (usize, usize, usize) = (550, 538, 538);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
@@ -1455,7 +1455,7 @@ const FEATURES_O0_MUST_MATCH: [&str; 59] = [
     "4026e3_main",
     "40324c__fini",
 ];
-const FEATURES_O2_MUST_MATCH: [&str; 57] = [
+const FEATURES_O2_MUST_MATCH: [&str; 59] = [
     "401000__init",
     "401150_main",
     "401830__start",
@@ -1504,6 +1504,8 @@ const FEATURES_O2_MUST_MATCH: [&str; 57] = [
     "402310_format_into",
     "4023d0_apply_small",
     "402400_apply_unary",
+    "402440_grid_fill",
+    "402480_grid_trace",
     "4024d0_matmul2",
     "402510_counter_next",
     "402540_crc16",
