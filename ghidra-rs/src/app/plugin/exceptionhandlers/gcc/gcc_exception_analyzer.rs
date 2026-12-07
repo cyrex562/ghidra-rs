@@ -31,9 +31,10 @@
 //! * **The marked-up program is the database program.** The sections create data, references,
 //!   labels, comments and functions in a [`ProgramDB`]; a program that is not one (`as_program_db`
 //!   answers `None`) has nothing to mark up, and `added` answers `false`.
-//! * **`setProtectedLocation` in `disassembleIfNeeded` is skipped.** The database program's
-//!   protected locations are a set the analysis manager publishes whole before each analyzer
-//!   runs; there is no way to add one address to it.
+//! * **`setProtectedLocation` in `disassembleIfNeeded` goes through the program.** The analysis
+//!   manager publishes its protected locations on the database program before each analyzer
+//!   runs and merges the program's set back afterwards, so the address is added to the program's
+//!   set instead of calling the manager.
 //! * **`Address.NO_ADDRESS`.** `getCatchParamInfo` compares a type-info address against the
 //!   `Address.NO_ADDRESS` sentinel; the ported [`Address`] has no such sentinel (the divergence
 //!   [`RegionDescriptor`] documents), so [`TypeInfo::type_info_address`] is `None` there instead.
@@ -302,8 +303,11 @@ impl GccExceptionAnalyzer {
             .instruction_at(address)
             .is_some();
 
-        // Java also asks the AutoAnalysisManager to protect this location from clearing; see the
-        // module docs for why that call has no counterpart.
+        // Java: `AutoAnalysisManager.setProtectedLocation(address)`, so that clearing code
+        // (ClearFlowAndRepairCmd) leaves call sites and landing pads alone.
+        program.set_analysis_protected_locations(
+            &program.analysis_protected_locations().union(&AddressSet::from_address(address.clone())),
+        );
 
         if already_code {
             return false; // already disassembled
@@ -848,6 +852,24 @@ mod tests {
 
     fn layout(rows: &[(i64, usize, &str)]) -> Vec<(i64, usize, String)> {
         rows.iter().map(|&(a, l, n)| (a, l, n.to_string())).collect()
+    }
+
+    #[test]
+    fn disassembling_a_call_site_or_landing_pad_protects_it_from_clearing() {
+        // Java: disassembleIfNeeded -> AutoAnalysisManager.setProtectedLocation(address), before
+        // it looks at whether the address is code, so ClearFlowAndRepairCmd leaves it alone
+        let Some(p) = cxx_program("disassembling_a_call_site_or_landing_pad_protects_it_from_clearing") else { return };
+        assert!(!p.analysis_protected_locations().contains(&at(&p, 0x2020)));
+
+        assert!(GccExceptionAnalyzer::disassemble_if_needed(&p, &at(&p, 0x2020)));
+        // already code now: still protected, and a second location adds to the set
+        assert!(!GccExceptionAnalyzer::disassemble_if_needed(&p, &at(&p, 0x2020)));
+        GccExceptionAnalyzer::disassemble_if_needed(&p, &at(&p, 0x2010));
+
+        let protected = p.analysis_protected_locations();
+        assert!(protected.contains(&at(&p, 0x2020)));
+        assert!(protected.contains(&at(&p, 0x2010)));
+        assert!(!protected.contains(&at(&p, 0x2030)));
     }
 
     #[test]

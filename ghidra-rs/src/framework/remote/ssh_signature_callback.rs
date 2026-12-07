@@ -325,6 +325,74 @@ mod tests {
             .is_err());
     }
 
+    /// A throwaway 1024-bit DSA key in the traditional OpenSSL format (generated with
+    /// `openssl dsaparam 1024` + `gendsa`, used by nothing but this test), read through the
+    /// production key reader so the whole DSA path is exercised.
+    const TEST_DSA_KEY: &str = "-----BEGIN DSA PRIVATE KEY-----
+MIIBuwIBAAKBgQDz63MX5xM60jX4h4lXhBvgGsIrdD0nSyhLouzLpTranazRAVGs
+duemecxPxPSwrwUw1NjjdIVk/rl6Aix9ECfl6mwkSHk8LoIUHlnsK7g9i/tHAOy9
+IJugJghbxUEDps6kLkOYUy/ZrrI8Igb7exQCkJ7Fmt7cQCPF62rblHr/vwIVAMj0
+8B+whmcf9Uo0cq9UaI6DMYoZAoGAEQ1mj+cIoA4d90c3BGoVkimsSpQSdxvfp+zm
+GjfFF7NIr6gSc42jkq3hKUXquFMrox/Em3ol7HY2yLyV3AGd6QR6TtEYx1Au/zGj
+0yBvAI36IgbgOuhgXnurZ6pbJMjbSIRm9MZDJCJMsP2Tszn32Gbt2a+TcB7mE4Aw
+Sj1pfhoCgYEApfBcCAj6aeNlRTOo4mRzfL75PPT0ddNJHrxohJqKbHayDWNuBq8w
+uZiCLbUpimbcYYEc8xQoMuL50MTKlS4omQk3FT14fnEcBk7Y1nIImBc2zXn8abpC
+Oz3DC1Xfj+klLgXxuDnZ9pYgxxQFUWWxjHGzoEJ6opbmUIImHKf/zsgCFHeZBfv7
+Lonb8miKyGUnFmeFD6b1
+-----END DSA PRIVATE KEY-----
+";
+
+    fn test_dsa_private_key() -> PrivateKey {
+        crate::framework::remote::security::ssh_key_manager::get_ssh_private_key_from_reader(
+            TEST_DSA_KEY.as_bytes(),
+        )
+        .expect("parse the DSA test key")
+    }
+
+    #[test]
+    fn test_dsa_signature_has_ssh_dss_framing_and_verifies_against_the_public_key() {
+        use dsa::signature::hazmat::PrehashVerifier as _;
+
+        let ssh_priv = test_dsa_private_key();
+        let mut cb = SshSignatureCallback::new(TOKEN.to_vec(), vec![]);
+        cb.sign(&ssh_priv).expect("DSA sign");
+        assert!(cb.is_signed());
+
+        let (alg, raw) = parse_ssh_signature(cb.signature().unwrap());
+        assert_eq!(alg, "ssh-dss");
+
+        // The raw signature is the DER (r, s) pair over SHA-1(token), as BouncyCastle's
+        // DSADigestSigner gives; verify it with the public half of the key.
+        let dsa_public = ssh_priv.public_key().key_data().dsa().expect("a DSA public key");
+        let verifying_key = dsa::VerifyingKey::try_from(dsa_public).expect("dsa verifying key");
+        let signature = dsa::Signature::try_from(raw.as_slice()).expect("DER (r, s)");
+        verifying_key
+            .verify_prehash(&Sha1::digest(TOKEN), &signature)
+            .expect("the DSA signature verifies against the public key");
+        assert!(
+            verifying_key.verify_prehash(&Sha1::digest(b"a-different-token"), &signature).is_err(),
+            "the signature does not verify another token"
+        );
+    }
+
+    #[test]
+    fn test_dsa_signing_twice_gives_two_verifying_signatures() {
+        use dsa::signature::hazmat::PrehashVerifier as _;
+
+        let ssh_priv = test_dsa_private_key();
+        let verifying_key =
+            dsa::VerifyingKey::try_from(ssh_priv.public_key().key_data().dsa().unwrap()).unwrap();
+        let mut a = SshSignatureCallback::new(TOKEN.to_vec(), vec![]);
+        let mut b = SshSignatureCallback::new(TOKEN.to_vec(), vec![]);
+        a.sign(&ssh_priv).unwrap();
+        b.sign(&ssh_priv).unwrap();
+        for cb in [&a, &b] {
+            let (_, raw) = parse_ssh_signature(cb.signature().unwrap());
+            let signature = dsa::Signature::try_from(raw.as_slice()).unwrap();
+            verifying_key.verify_prehash(&Sha1::digest(TOKEN), &signature).unwrap();
+        }
+    }
+
     #[test]
     fn test_sha1_scheme_matches_der_digest_info_shape() {
         let scheme = sha1_pkcs1v15_scheme();

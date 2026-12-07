@@ -180,7 +180,7 @@ fn get_ssh_private_key<R: Read>(reader: R, src_name: &str) -> Result<PrivateKey,
         KeyKind::Dsa => {
             let signing_key = parse_legacy_dsa_der(&der)?;
             let keypair = DsaKeypair::try_from(&signing_key)
-                .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private key: {e}")))?;
+                .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private key (keypair): {e}")))?;
             PrivateKey::new(KeypairData::Dsa(keypair), "").map_err(SshKeyManagerError::Ssh)
         }
     }
@@ -349,11 +349,11 @@ fn parse_legacy_dsa_der(der: &[u8]) -> Result<DsaSigningKey, SshKeyManagerError>
         DsaBigUint::from_be_slice_vartime(q),
         DsaBigUint::from_be_slice_vartime(g),
     )
-    .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private key: {e}")))?;
+    .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA parameters p, q, g: {e}")))?;
     let verifying_key = dsa::VerifyingKey::from_components(components, DsaBigUint::from_be_slice_vartime(y))
-        .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private key: {e}")))?;
+        .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA public value y: {e}")))?;
     DsaSigningKey::from_components(verifying_key, DsaBigUint::from_be_slice_vartime(x))
-        .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private key: {e}")))
+        .map_err(|e| SshKeyManagerError::InvalidKey(format!("Invalid DSA private value x: {e}")))
 }
 
 fn invalid_dsa_der() -> SshKeyManagerError {
@@ -391,7 +391,12 @@ fn read_der_integer<'a>(data: &'a [u8], pos: &mut usize) -> Result<&'a [u8], Ssh
     let end = start.checked_add(len).ok_or_else(invalid_dsa_der)?;
     let bytes = data.get(start..end).ok_or_else(invalid_dsa_der)?;
     *pos = end;
-    Ok(bytes)
+    // A DER INTEGER with its top bit set is padded with a leading zero byte for the sign. `dsa`
+    // picks a key's size class from the precision of the numbers it is given (1024 bits for `p`,
+    // 160 for `q`), and a `BoxedUint` read from the padded bytes has a whole limb more, so a
+    // 1024-bit key read with the padding is "not sized appropriately for a 1024-bit key".
+    let first_nonzero = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len());
+    Ok(&bytes[first_nonzero..])
 }
 
 /// Attempt to instantiate an SSH public key from the specified file, which contains a

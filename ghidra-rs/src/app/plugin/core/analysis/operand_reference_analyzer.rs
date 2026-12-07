@@ -1209,6 +1209,66 @@ mod tests {
         assert!(db.defined_data_at(&at(&db, 0x2000)).is_none());
     }
 
+    /// The `.data` bytes of a run of six pointers to the function at 0x401020, at 0x2000.
+    fn pointer_run() -> Vec<u8> {
+        let mut data = vec![0u8; 0x40];
+        for slot in data.chunks_mut(8).take(6) {
+            slot.copy_from_slice(&0x401020u64.to_le_bytes());
+        }
+        data
+    }
+
+    #[test]
+    fn a_computed_call_with_one_referenced_operand_does_not_make_an_address_table() {
+        // `getAddressTable`: a computed call or jump with one operand whose `getAddress(0)` (the
+        // primary reference's to-address, `InstructionDB.getAddress`) is an address is a single
+        // address, so the six pointers it reads are left to `checkForPointer`
+        let Some(mut db) = program("a_computed_call_with_one_referenced_operand", &pointer_run(), |code| {
+            // call qword ptr [rax + 8]: no operand address of its own, only the reference below
+            code[..3].copy_from_slice(&[0xff, 0x50, 0x08]);
+            code[3] = 0xc3;
+        }) else {
+            return;
+        };
+        {
+            // the READ of the slot that constant propagation finds for the vtable call
+            let references = db.get_reference_store();
+            references
+                .write()
+                .unwrap()
+                .add_memory_reference(at(&db, 0x401000), at(&db, 0x2000), RefType::Read, SourceType::Analysis, 0)
+                .unwrap();
+        }
+        let mut analyzer = OperandReferenceAnalyzer::new();
+        analyzer.switch_table_enabled = true;
+        assert!(analyzer.address_tables_enabled());
+        run_added(&mut analyzer, &mut db, None);
+        let slot = db.defined_data_at(&at(&db, 0x2000)).expect("a pointer at the slot the call reads");
+        assert!(slot.is_pointer());
+        assert!(
+            db.defined_data_at(&at(&db, 0x2008)).is_none(),
+            "the pointers after the slot are not made into a table"
+        );
+    }
+
+    #[test]
+    fn a_reference_from_a_mov_still_makes_the_address_table() {
+        // the same pointer run read by a plain `mov rax, [rip+X]` is a table: only a computed
+        // jump or call with a single address operand is exempt
+        let Some(mut db) = program("a_reference_from_a_mov_makes_the_table", &pointer_run(), |code| {
+            // mov rax, qword ptr [rip + X]: the next instruction is 0x401007
+            let x = (0x2000i64 - 0x401007) as i32;
+            code[..3].copy_from_slice(&[0x48, 0x8b, 0x05]);
+            code[3..7].copy_from_slice(&x.to_le_bytes());
+        }) else {
+            return;
+        };
+        let mut analyzer = OperandReferenceAnalyzer::new();
+        analyzer.switch_table_enabled = true;
+        run_added(&mut analyzer, &mut db, None);
+        assert!(db.defined_data_at(&at(&db, 0x2008)).is_some(), "the run of pointers is a table");
+    }
+
     #[test]
     fn the_options_default_as_java_does() {
         let analyzer = OperandReferenceAnalyzer::new();
