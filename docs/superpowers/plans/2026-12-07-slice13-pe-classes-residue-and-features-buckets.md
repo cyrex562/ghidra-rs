@@ -52,3 +52,4 @@ lru 0.16, rsa 0.10 (all Dependabot alerts fixed); full suite 39,002 passed.
 
 | task | merge | effect |
 |---|---|---|
+| Q1 | d2cc71d54 | Triage of the 40 / 37: about 30 / 28 P1 (CRT ghost parameters, RCX/XMM0, `uint`/`undefined4`; evidence: stock's signature and C goldens disagree on the same function), 1 / 1 P1 recursion cast, 4 / 4 import thunks (fixed), 4 portable not found (`&DAT` pointer compare ×2/×2, `PEXCEPTION_ROUTINE` name prefix, an `ABS` merge at O2). Fix: a reference to an import slot with no `Function` answers with a shell callee named by the label (`DecompileCallback.getExternalRef` → `HighFunctionShellSymbol`), so `ActionDeindirect` prints `X()` not `(*X_exref)()`. Classes PE C 1427 → 1431 (O0), 1285 → 1289 (O2); signatures unchanged (all P1). Unit test `an_external_reference_without_a_function_is_a_shell_named_by_its_label`. |
