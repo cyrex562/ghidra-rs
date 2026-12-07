@@ -22,18 +22,23 @@
 //!   non-parameter symbol of the function gets a numeric suffix).
 //! * The `this` parameter of a `__thiscall` signature is dropped as in Java, but no `this`
 //!   auto-parameter is created in its place (parameters carry no storage here).
-//! * Typedef-of-array parameters are not settled to pointers (the archive value does not look
-//!   through a typedef); a plain array parameter is.
+//! * `settleCDataType` looks through typedefs with the named types it is given
+//!   ([`ApplyFunctionSignatureCmd::with_named_types`]) and the program's own; a typedef that
+//!   names no known definition is taken as not an array.
 //! * The stack purge of a function whose calling convention does not know its `extrapop` and
 //!   which has parameters is not worked out: that needs the parameters' stack storage, and the
 //!   purge stays unknown.
+
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::app::cmd::function::create_function_cmd::{function_at, function_containing};
 use crate::program::database::function::{FunctionId, StoredSignature};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::Address;
 use crate::program::model::data::function_definition_value::{
-    FunctionDefinitionValue, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue, SignatureDataType,
+    UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::lang::language::Language;
 use crate::program::model::lang::{CompilerSpec, UNKNOWN_EXTRAPOP};
@@ -66,6 +71,9 @@ pub struct ApplyFunctionSignatureCmd {
     preserve_calling_convention: bool,
     function_rename_option: FunctionRenameOption,
     status_msg: Option<String>,
+    /// The named types of the archive the signature comes from, by name, for looking through a
+    /// typedef (`TypedefDataType.getBaseDataType`).
+    named_types: Arc<HashMap<String, NamedTypeDefinition>>,
 }
 
 impl ApplyFunctionSignatureCmd {
@@ -92,6 +100,36 @@ impl ApplyFunctionSignatureCmd {
             preserve_calling_convention,
             function_rename_option,
             status_msg: None,
+            named_types: Arc::default(),
+        }
+    }
+
+    /// The named types of the archive the signature comes from: `settleCDataType` looks through
+    /// a typedef of an array (`jmp_buf`) to the array, whose parameter becomes a pointer to the
+    /// element type.
+    pub fn with_named_types(mut self, named_types: Arc<HashMap<String, NamedTypeDefinition>>) -> Self {
+        self.named_types = named_types;
+        self
+    }
+
+    /// `settleCDataType`: the C language passes an array by reference, so an array parameter, or a
+    /// typedef whose base type is an array, is a pointer to the array's element type.
+    fn settle_c_data_type(&self, program: &ProgramDB, data_type: &SignatureDataType, pointer_size: i32) -> SignatureDataType {
+        let program_types = program.named_type_definitions();
+        let mut base = data_type;
+        // `TypedefDataType.getBaseDataType` follows the whole chain of typedefs
+        for _ in 0..64 {
+            let SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } = base else { break };
+            match program_types.get(name).or_else(|| self.named_types.get(name)) {
+                Some(NamedTypeDefinition::Typedef { target, .. }) => base = target,
+                _ => break,
+            }
+        }
+        match base {
+            SignatureDataType::Array { element, .. } => {
+                SignatureDataType::Pointer { target: Some(element.clone()), length: pointer_size }
+            }
+            _ => data_type.clone(),
         }
     }
 
@@ -141,12 +179,10 @@ impl ApplyFunctionSignatureCmd {
                 }
                 continue;
             }
-            let data_type = match (&parameter.data_type, settle_c_types) {
-                // `settleCDataType`: an array is passed as a pointer to its element
-                (SignatureDataType::Array { element, .. }, true) => {
-                    SignatureDataType::Pointer { target: Some(element.clone()), length: pointer_size }
-                }
-                (other, _) => other.clone(),
+            let data_type = if settle_c_types {
+                self.settle_c_data_type(program, &parameter.data_type, pointer_size)
+            } else {
+                parameter.data_type.clone()
             };
             parameters.push(ParameterValue { data_type, ..parameter.clone() });
         }

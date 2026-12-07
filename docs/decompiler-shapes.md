@@ -6387,3 +6387,41 @@ No deviation from Java: `HighFunctionShellSymbol` is represented as a callee val
 36 / 33 functions. About 30 / 28 are P1 (stock's own variation; nothing to match deterministically). The portable ones were not resolved: the `&DAT` pointer-compare cast (4), the `PEXCEPTION_ROUTINE` name base (2) and the `ABS` merge (1).
 The `DAT` cast: `spacebaseConstant` types the constant as the pointer to the symbol's type, and `TypeOpEqual::getInputCast` compares by `typeOrder`; our symbol's type at the address is `undefined8` where stock's is `ushort *`, so the
 data type applied at that address (Y3's territory) differs, not the cast logic.
+
+## F2: `longjmp` and the jump-table warning (slice 13)
+
+Closes buckets F2, F3 and F4 of "G7: a fourth fixture" (the `features` PE builds). Reference: the 12.2 release (`Base-src.zip`, `Decompiler/src/decompile/cpp`).
+
+### F2: `call [__imp_longjmp]` is `COMPUTED_CALL_TERMINATOR` (`app/plugin/core/disassembler/call_fixup_analyzer.rs`, `program/database/function/function_store.rs`)
+Measured on stock with headless Ghidra (a pre-script switching analyzers off, a post-script printing the instruction): at `140001bde` the flow override is `CALL_RETURN`, the reference `-> EXTERNAL:00000007` is `COMPUTED_CALL_TERMINATOR`
+(the propagator picks the type from `instruction.getFlowType()`, which already includes the override). With "Call-Fixup Installer" switched off, the override is gone (`COMPUTED_CALL`); with "Non-Returning Functions - Known" off it is still there, because
+the data-type archive's `longjmp` signature is `noreturn` and `ApplyFunctionSignatureCmd` calls `setNoReturn`. Three pieces were missing in Rust:
+* `CallFixupChangeAnalyzer`: the same class as `CallFixupAnalyzer`, registered as a `FUNCTION_MODIFIERS_ANALYZER` (no one-time analysis). Its `added` receives the entry of a function whose modifiers changed, and `setNoFallThru(entry)` gives every call reference to it the `CALL_RETURN` override.
+  Ported as `CallFixupChangeAnalyzer`, registered right after `CallFixupAnalyzer` in `default_analyzers()`.
+* The analyzer ignored external functions. Java's `handleFunctionChanged` calls `functionModifierChanged(entry)` for an entry in `EXTERNAL` space too (`handleFunctionAddedOrBodyChanged` skips them). `added` now walks `external_functions()` as well.
+* `FunctionDB.setStackPurgeSize` fires `PURGE_CHANGED` when the purge changes, and `FunctionChangeRecord.isFunctionModifierChange` counts it. `FunctionStore::set_stack_purge_size` recorded nothing. That event, when the applied signature sets the purge of the external function, is what re-runs the analyzer
+  after constant propagation has created the call reference (the first run, when `NoReturnFunctionAnalyzer` marks the external, finds no call reference yet). Test: `a_changed_stack_purge_is_a_modifier_change`.
+Tests: `it_is_also_the_call_fixup_installer_function_modifiers_analyzer`, `a_call_to_an_external_no_return_function_stops_falling_through`.
+
+### F3: `_JBTYPE *`, not `jmp_buf *` (`app/cmd/function/apply_function_signature_cmd.rs`)
+`ApplyFunctionSignatureCmd.settleCDataType` looks through a typedef to its base type; an array base becomes a pointer to the element. `jmp_buf` is a typedef of `_JBTYPE[16]` in `windows_vs12_64.gdt`, so stock stores `_JBTYPE *`. The Rust command did not follow typedefs;
+it now does (`settle_c_data_type`, through the program's named types and `ApplyFunctionSignatureCmd::with_named_types`, which `ApplyFunctionDataTypesCmd` passes). Test: `a_typedef_of_an_array_parameter_becomes_a_pointer_to_the_element`.
+
+### F4: `Sanity check requires truncation of jumptable` (`decompiler/core/funcdata/jumptables.rs`)
+`JumpTable::sanityCheck` (ported) issues `fd->warning(...)`. In C++ `Funcdata::warning` writes into the architecture's comment database, keyed by the function's address, so a warning issued on the "partial" clone that `Funcdata::recoverJumpTable` analyses is visible on the real function.
+The Rust `Funcdata` keeps its warnings per instance, and the clone's were dropped. `recover_jump_table` now moves them to the function (`absorb_warnings_of`, no duplicates: `addCommentNoDuplicate`). Test: `the_warnings_of_the_partial_clone_move_to_the_function`.
+
+### Before / after
+| | before | after |
+|---|---|---|
+| `features` PE `-O0.exe` `call_diff` / `signature_diff` | (1, 1) / (0, 0, 7) | (0, 0) / (0, 0, 6) |
+| `features` PE `-O2.exe` `function_diff` / `call_diff` / `signature_diff` | (0, 0, 1) / (1, 1) / (0, 0, 15) | (0, 0, 0) / (0, 0) / (0, 0, 14) |
+| `features` PE C exact `-O0.exe` / `-O2.exe` (of 550) | 540 / 536 | 541 / 538 |
+| `features` ELF C (of 59), ELF `Counts` | 59 / 57 | unchanged |
+| `funcs` PE C (of 503), `shapes` PE C (of 532), `classes` PE C | 496 / 497, 525 / 517, 1427 / 1285 | unchanged |
+
+Newly exact: `140001bc0` (-O0), `140001790` and `140001910` (-O2), added to the `MUST_MATCH` lists; `FEATURES_PE_O0/O2` floors and `PIN_PE_O0/O2` raised.
+
+### Left
+Signature rows of `features` (6 / 14: Parameter ID on MinGW libm/printf internals) and the nine / twelve C functions that print differently (the same functions); the `data` rows of `features-O2.exe` (`140034970`/`140034978`). Not ported in `NoReturnFunctionAnalyzer` (unchanged): the pointer-to-external association check.
+`CallFixupAnalyzer` is still a partial port (no call-fixup half), so the manifest rows of both analyzers stay `TODO`. No deviation from Java.

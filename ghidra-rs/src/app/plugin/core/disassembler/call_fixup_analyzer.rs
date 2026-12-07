@@ -10,6 +10,11 @@
 //! whatever follows. This analyzer, running right after disassembly, repairs that once the stub
 //! is a function.
 //!
+//! The same code runs as [`CallFixupChangeAnalyzer`] when a function's modifiers change; there the
+//! set is the entry points of the changed functions, an external one among them: the
+//! no-return flag `NoReturnFunctionAnalyzer` puts on an external function (`longjmp`) reaches the
+//! calls made through its import-table pointer.
+//!
 //! # Not ported
 //!
 //! * The call-fixup half (`getTargetFixupMap`, `getCallFixupNameForFunction`, and the
@@ -55,11 +60,65 @@ impl CallFixupAnalyzer {
     /// `CallFixupAnalyzer()`: a function analyzer, enabled by default, that runs just after
     /// disassembly (`DISASSEMBLY.after()`) and can be a one-time analysis.
     pub fn new() -> Self {
-        let mut base = AbstractAnalyzerBase::new(Self::NAME, Self::DESCRIPTION, AnalyzerType::FunctionAnalyzer);
+        Self::with_type(Self::NAME, AnalyzerType::FunctionAnalyzer, true)
+    }
+
+    /// `CallFixupAnalyzer(String, AnalyzerType, boolean)`: the analyzer under another trigger.
+    fn with_type(name: &str, analyzer_type: AnalyzerType, supports_one_time_analysis: bool) -> Self {
+        let mut base = AbstractAnalyzerBase::new(name, Self::DESCRIPTION, analyzer_type);
         base.set_priority(AnalysisPriority::disassembly().after());
         base.set_default_enablement(true);
-        base.set_supports_one_time_analysis(true);
+        if supports_one_time_analysis {
+            base.set_supports_one_time_analysis(true);
+        }
         CallFixupAnalyzer { base }
+    }
+}
+
+/// Port of `CallFixupChangeAnalyzer`: the same analyzer, run when the modifiers of a function
+/// change (a function newly marked no-return, a thunk made, ...) rather than when a function is
+/// defined. The set it is given holds the entry points of the functions that changed -- an
+/// external function's among them, which is how a call through the import table to an external
+/// no-return function stops falling through. It cannot be a one-time analysis.
+pub struct CallFixupChangeAnalyzer {
+    inner: CallFixupAnalyzer,
+}
+
+impl CallFixupChangeAnalyzer {
+    /// `CallFixupChangeAnalyzer.NAME`: the same name as [`CallFixupAnalyzer::NAME`].
+    pub const NAME: &'static str = CallFixupAnalyzer::NAME;
+
+    /// `CallFixupChangeAnalyzer()`: a function-modifiers analyzer.
+    pub fn new() -> Self {
+        CallFixupChangeAnalyzer {
+            inner: CallFixupAnalyzer::with_type(Self::NAME, AnalyzerType::FunctionModifiersAnalyzer, false),
+        }
+    }
+}
+
+impl Default for CallFixupChangeAnalyzer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AbstractAnalyzer for CallFixupChangeAnalyzer {
+    fn base(&self) -> &AbstractAnalyzerBase {
+        &self.inner.base
+    }
+
+    fn base_mut(&mut self) -> &mut AbstractAnalyzerBase {
+        &mut self.inner.base
+    }
+
+    fn added(
+        &mut self,
+        program: &mut dyn Program,
+        set: &dyn AddressSetView,
+        monitor: &dyn TaskMonitor,
+        log: &mut MessageLog,
+    ) -> Result<bool, CancelledException> {
+        self.inner.added(program, set, monitor, log)
     }
 }
 
@@ -96,7 +155,14 @@ impl AbstractAnalyzer for CallFixupAnalyzer {
         let functions: Vec<(FunctionId, Address)> = {
             let store = program.get_function_store();
             let store = store.read().unwrap_or_else(|p| p.into_inner());
-            store.functions().filter(|f| set.contains(f.entry())).map(|f| (f.id(), f.entry().clone())).collect()
+            // `getFunctions(set, true)`: the functions of the set, memory functions first and then
+            // the external ones (their entry points are in the external space, which sorts last)
+            store
+                .functions()
+                .chain(store.external_functions())
+                .filter(|f| set.contains(f.entry()))
+                .map(|f| (f.id(), f.entry().clone()))
+                .collect()
         };
         for (id, entry) in functions {
             monitor.check_cancelled()?;

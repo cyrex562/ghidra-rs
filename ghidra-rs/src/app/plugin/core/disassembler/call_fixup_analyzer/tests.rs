@@ -102,3 +102,59 @@ fn a_returning_function_is_left_alone() {
     assert_eq!(flow_override_at(&program, 0x1000), FlowOverride::None);
     assert!(has_instruction(&program, 0x1005));
 }
+
+#[test]
+fn it_is_also_the_call_fixup_installer_function_modifiers_analyzer() {
+    let analyzer = CallFixupChangeAnalyzer::new();
+    let analyzer: &dyn Analyzer = &analyzer;
+    assert_eq!(analyzer.get_name(), "Call-Fixup Installer");
+    assert_eq!(analyzer.get_analysis_type(), AnalyzerType::FunctionModifiersAnalyzer);
+    assert_eq!(analyzer.get_priority().priority(), AnalysisPriority::disassembly().priority() + 1);
+    assert!(!analyzer.supports_one_time_analysis());
+}
+
+/// A call through the import table of an external no-return function (`longjmp`): the call has a
+/// computed-call reference to the external address. Marking the external function no-return
+/// reports a modifier change at its entry; the analyzer reaches the call from that set alone.
+#[test]
+fn a_call_to_an_external_no_return_function_stops_falling_through() {
+    use crate::program::model::address::AddressSetView as _;
+    use crate::program::model::symbol::RefType;
+    let Some(mut program) = program("a_call_to_an_external_no_return_function_stops_falling_through") else { return };
+    disassemble(&program, 0x1000);
+    make_function(&program, 0x1000, 0x1005);
+    let location = {
+        let factory = program.get_language().get_address_factory();
+        let externals = program.get_external_store();
+        let mut externals = externals.write().unwrap();
+        externals.add_location(Some("MSVCRT.DLL"), Some("longjmp"), None, SourceType::Imported, &*factory).unwrap().0
+    };
+    let external = program.create_ext_location_function(location).unwrap();
+    let entry = program.get_function_store().read().unwrap().function(external).unwrap().entry().clone();
+    assert!(entry.is_external_address());
+    program
+        .get_reference_store()
+        .write()
+        .unwrap()
+        .add_memory_reference(at(&program, 0x1000), entry.clone(), RefType::ComputedCall, SourceType::Analysis, 0)
+        .unwrap();
+
+    // the function is not marked yet: nothing to repair
+    let modifiers = AddressSet::from_address(entry.clone());
+    let mut analyzer = CallFixupChangeAnalyzer::new();
+    assert!(run_added(&mut analyzer, &mut program, Some(&modifiers)));
+    assert_eq!(flow_override_at(&program, 0x1000), FlowOverride::None);
+    assert!(has_instruction(&program, 0x1005));
+
+    assert!(program.get_function_store().write().unwrap().set_no_return(external, true));
+    // a set that does not hold the external entry does not reach it
+    let elsewhere = AddressSet::from_address(at(&program, 0x1000));
+    assert!(run_added(&mut analyzer, &mut program, Some(&elsewhere)));
+    assert_eq!(flow_override_at(&program, 0x1000), FlowOverride::None);
+
+    assert!(run_added(&mut analyzer, &mut program, Some(&modifiers)));
+    assert_eq!(flow_override_at(&program, 0x1000), FlowOverride::CallReturn);
+    assert!(!has_instruction(&program, 0x1005), "what the call used to fall through into is cleared");
+    let end = function(&program, 0x1000).unwrap().body().max_address().unwrap().offset();
+    assert_eq!(end, 0x1004, "the body of the caller ends at the call");
+}

@@ -846,8 +846,9 @@ impl FunctionStore {
     }
 
     /// `Function.setStackPurgeSize`: sets the purge of the function, or of the function a thunk
-    /// ultimately thunks. False when `id` is not in the store. No analysis change is recorded:
-    /// the purge is not an address-set event.
+    /// ultimately thunks. False when `id` is not in the store. A changed purge is a modifier
+    /// change (`FunctionChangeType.PURGE_CHANGED`, which `FunctionChangeRecord.isFunctionModifierChange`
+    /// counts), so auto-analysis runs its function-modifier analyzers at the function.
     pub fn set_stack_purge_size(&mut self, id: FunctionId, purge: i32) -> bool {
         let Some(mut target) = self.records.get(&id).map(|r| r.id) else { return false };
         for _ in 0..self.records.len() {
@@ -858,7 +859,11 @@ impl FunctionStore {
         }
         match self.records.get_mut(&target) {
             Some(record) => {
-                record.stack_purge = purge;
+                if record.stack_purge != purge {
+                    record.stack_purge = purge;
+                    let entry = record.entry.clone();
+                    self.changes.record_function_modifier_changed(&entry);
+                }
                 true
             }
             None => false,

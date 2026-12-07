@@ -448,6 +448,35 @@ fn the_sanity_check_cuts_the_table_at_the_first_bad_address() {
     assert!(f.fd.warnings().iter().any(|w| w.text.contains("Sanity check requires truncation of jumptable")));
 }
 
+/// The partial clone a table is recovered on warns about a truncated table with the
+/// `(jumptable)` prefix; the warning belongs to the function (C++ keeps it in the shared comment
+/// database under the function's entry address) and is printed with the function.
+#[test]
+fn the_warnings_of_the_partial_clone_move_to_the_function() {
+    // the clone a table is recovered on carries the jump-table recovery flag
+    let toy = toy_with_table(&[0x1100, 0, 0x1300]);
+    let mut clone = fx(&toy);
+    let s = classic(&mut clone, 2);
+    let i = table_for(&mut clone, &s);
+    clone.fd.set_flag(ff::JUMPTABLERECOVERY_ON, true);
+    recover(&mut clone, i).unwrap();
+    let text = "WARNING (jumptable): Sanity check requires truncation of jumptable";
+    assert!(clone.fd.warnings().iter().any(|w| w.text == text));
+
+    let toy2 = toy_with_table(&[0x1100]);
+    let mut function = fx(&toy2);
+    assert!(function.fd.warnings().is_empty());
+    function.fd.absorb_warnings_of(&mut clone.fd);
+    assert!(clone.fd.warnings().is_empty(), "the clone's warnings were taken");
+    assert_eq!(function.fd.warnings().iter().filter(|w| w.text == text).count(), 1);
+    // the same text again is not a second comment (`addCommentNoDuplicate`)
+    let again = function.fd.warnings().to_vec();
+    clone.fd.warnings = again;
+    let before = function.fd.warnings().len();
+    function.fd.absorb_warnings_of(&mut clone.fd);
+    assert_eq!(function.fd.warnings().len(), before);
+}
+
 #[test]
 fn a_table_of_one_null_address_is_a_thunk() {
     let toy = toy_with_table(&[0]);

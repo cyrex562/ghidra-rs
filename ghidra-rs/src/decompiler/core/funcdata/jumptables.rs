@@ -461,6 +461,34 @@ impl Funcdata {
         op: OpId,
         flow: &FlowInfo,
     ) -> CoreResult<JumpRecovery> {
+        let recovery = self.recover_jump_table_staged(env, funcs, root, partial, op, flow);
+        self.absorb_warnings_of(partial);
+        recovery
+    }
+
+    /// The warnings the partial clone `partial` issued while it recovered a table (`JumpTable::
+    /// sanityCheck`'s "Sanity check requires truncation of jumptable", a failed emulation, ...)
+    /// belong to this function. In C++ `Funcdata::warning` writes the comment into the
+    /// architecture's comment database under the function's entry address, which the clone
+    /// shares; each `Funcdata` here keeps its own, so they are moved over (the clone's text
+    /// already carries the `WARNING (jumptable): ` prefix its recovery flag selects).
+    pub(super) fn absorb_warnings_of(&mut self, partial: &mut Funcdata) {
+        for w in partial.take_warnings() {
+            if !self.warnings.contains(&w) {
+                self.warnings.push(w); // addCommentNoDuplicate
+            }
+        }
+    }
+
+    fn recover_jump_table_staged(
+        &mut self,
+        env: &mut FuncEnvMut<'_, '_>,
+        funcs: &dyn FlowFunctions,
+        root: &mut Action,
+        partial: &mut Funcdata,
+        op: OpId,
+        flow: &FlowInfo,
+    ) -> CoreResult<JumpRecovery> {
         let existing = match self.recover_quick(&env.view(), op) {
             Quick::Decided(r) => return Ok(r),
             Quick::Stage(existing) => existing,

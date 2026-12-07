@@ -421,7 +421,9 @@ impl ApplyFunctionDataTypesCmd {
                 }
             }
             Some(definition) => {
-                ApplyFunctionSignatureCmd::new(symbol.address.clone(), definition.clone(), self.source).apply(program);
+                ApplyFunctionSignatureCmd::new(symbol.address.clone(), definition.clone(), self.source)
+                    .with_named_types(self.named_types.clone())
+                    .apply(program);
                 self.resolve_into_program(program, &definition.return_type);
                 for parameter in &definition.parameters {
                     self.resolve_into_program(program, &parameter.data_type);

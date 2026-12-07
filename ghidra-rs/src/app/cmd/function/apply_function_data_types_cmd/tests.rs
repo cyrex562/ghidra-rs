@@ -171,6 +171,53 @@ fn an_applied_signature_takes_the_named_types_it_mentions_into_the_program() {
     assert!(!stored.contains_key("UNUSED"));
 }
 
+/// `settleCDataType` looks through a typedef: `longjmp(jmp_buf _Buf, ...)` with
+/// `jmp_buf = _JBTYPE[16]` takes a `_JBTYPE *`, as the windows archive's function does in stock.
+#[test]
+fn a_typedef_of_an_array_parameter_becomes_a_pointer_to_the_element() {
+    use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+    let Some((program, printf, ..)) =
+        program_with_functions("a_typedef_of_an_array_parameter_becomes_a_pointer_to_the_element")
+    else {
+        return;
+    };
+    let named = |name: &str| SignatureDataType::Named {
+        kind: NamedTypeKind::Typedef,
+        category: "/setjmp.h".to_string(),
+        name: name.to_string(),
+    };
+    let mut types = HashMap::new();
+    types.insert(
+        "jmp_buf".to_string(),
+        NamedTypeDefinition::Typedef {
+            // a typedef of a typedef of an array: the whole chain is followed
+            target: named("jmp_array"),
+            length: 0,
+        },
+    );
+    types.insert(
+        "jmp_array".to_string(),
+        NamedTypeDefinition::Typedef {
+            target: SignatureDataType::Array { element: Box::new(named("_JBTYPE")), count: 16 },
+            length: 0,
+        },
+    );
+    types.insert("_JBTYPE".to_string(), NamedTypeDefinition::Typedef { target: builtin("long"), length: 8 });
+    let longjmp = definition(
+        "printf",
+        builtin("void"),
+        vec![("_Buf", named("jmp_buf")), ("_Value", builtin("int")), ("_Plain", named("_JBTYPE"))],
+        false,
+        false,
+        "unknown",
+    );
+    let mut cmd = ApplyFunctionDataTypesCmd::new(vec![longjmp], None, SourceType::Imported, false, true)
+        .with_named_types(types);
+    assert!(cmd.apply(&program, &DummyMonitor));
+    // the array typedef is a pointer to its element; a typedef of a scalar is left alone
+    assert_eq!(prototype(&program, printf), "void printf(_JBTYPE * _Buf, int _Value, _JBTYPE _Plain)");
+}
+
 #[test]
 fn a_known_calling_convention_sets_the_stack_purge_to_zero() {
     let Some((program, printf, _, _)) =
