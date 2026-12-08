@@ -16,9 +16,10 @@ use crate::app::cmd::function::create_function_cmd::CreateFunctionCmd;
 use crate::app::util::datatype::microsoft::data_apply_options::DataApplyOptions;
 use crate::app::util::pseudo_disassembler::{get_normalized_disassembly_address, set_target_context_for_disassembly};
 use crate::program::database::program_db::ProgramDB;
-use crate::program::model::address::{Address, AddressSetView};
+use crate::program::model::address::{Address, AddressSetView, AddressSpaceType};
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::listing::{CommentType, Program};
+use crate::program::model::scalar::Scalar;
 use crate::program::model::symbol::symbol_utilities::{DefaultSymbolUtilities, SymbolUtilities};
 use crate::program::model::symbol::{Namespace, SourceType, Symbol, SymbolTable};
 use crate::util::msg::Msg;
@@ -120,7 +121,30 @@ pub fn get_integer_value(program: &ProgramDB, data_type: &dyn DataType, componen
 pub fn get_address(program: &ProgramDB, data_type: &dyn DataType, component_ordinal: i32, address: &Address) -> Result<Option<Address>, String> {
     let (value, _) = read_component(program, data_type, component_ordinal, address)?;
     let Some(image_base) = Program::get_image_base(program) else { return Ok(None) };
+    let component = get_component(data_type, component_ordinal, address)?;
+    if component.get_data_type().get_name() == crate::program::model::data::ibo32_data_type::IBO32_NAME {
+        // `IBO32DataType.getValue`: the image base plus the (unsigned) displacement
+        return Ok(image_base.add(i64::from(value as u32)).ok());
+    }
     Ok(Some(Address::new(image_base.space().clone(), value as i64)))
+}
+
+/// Port of `getScalarValue(DataType, int, MemBuffer)`: the component's bytes as a scalar of the
+/// component's size (signed unless the component's data type is an unsigned one).
+///
+/// # Errors
+/// A message when the component cannot be read.
+pub fn get_scalar_value(
+    program: &ProgramDB,
+    data_type: &dyn DataType,
+    component_ordinal: i32,
+    address: &Address,
+) -> Result<Scalar, String> {
+    let (value, length) = read_component(program, data_type, component_ordinal, address)?;
+    let component = get_component(data_type, component_ordinal, address)?;
+    let name = component.get_data_type().get_name();
+    let signed = !(name.to_lowercase().contains("unsigned") || name == "ULONG" || name == "DWORD");
+    Ok(Scalar::new_with_signedness((length * 8) as u8, value as i64, signed))
 }
 
 /// Port of `createPlateCommentIfNeeded`: appends `prefix + data_type_name + suffix` to the plate
@@ -193,7 +217,10 @@ pub fn create_default_symbol_if_needed(program: &ProgramDB, symbol_prefix: &str,
             return None; // Not needed. Non-default symbol already there.
         }
     }
-    let name = DefaultSymbolUtilities.get_address_appended_name(symbol_prefix, symbol_address);
+    // Java's `Address.toString()` names the space only for non-RAM (or overlay) spaces.
+    let space = symbol_address.space();
+    let show_space = space.space_type() != AddressSpaceType::Ram || space.is_overlay_space();
+    let name = format!("{symbol_prefix}@{}", symbol_address.format(show_space, 8).replace(':', "_"));
     table.create_label(symbol_address, &name, SourceType::Analysis).ok()
 }
 

@@ -312,6 +312,42 @@ pub trait CreateDataTypeModel {
         Ok(())
     }
 
+    /// `checkValidity(int)`: the model is valid and `ordinal` is one of its entries.
+    ///
+    /// # Errors
+    /// `InvalidDataTypeException` when the model is not valid or `ordinal` is out of range (where
+    /// Java throws an `IllegalArgumentException`).
+    fn check_validity_ordinal(&mut self, ordinal: i32) -> Result<(), InvalidDataTypeException> {
+        self.check_validity()?;
+        if ordinal < 0 || ordinal >= self.get_count() {
+            return Err(InvalidDataTypeException::with_message(format!(
+                "{} is not a valid ordinal for {} data type at {} in {}.",
+                ordinal,
+                self.get_name(),
+                self.get_address(),
+                self.base().program().get_name()
+            )));
+        }
+        Ok(())
+    }
+
+    /// `getSpecificMemBuffer(int, DataType)`: the address of entry `ordinal` of `data_type`, which
+    /// is where a `MemBuffer` for that entry starts.
+    ///
+    /// # Errors
+    /// `InvalidDataTypeException` when the address is out of the address space.
+    fn get_specific_address(&self, ordinal: i32, data_type: &dyn DataType) -> Result<Address, InvalidDataTypeException> {
+        let offset = i64::from(data_type.get_length()) * i64::from(ordinal);
+        self.get_address().add(offset).map_err(|_| {
+            InvalidDataTypeException::with_message(format!(
+                "{} data type entry {} doesn't fit in memory at {}.",
+                self.get_name(),
+                ordinal,
+                self.get_address()
+            ))
+        })
+    }
+
     /// `getAdjustedAddress(Address, int)`: `None` for a map that is not used.
     fn get_adjusted_address(&self, map_address: Option<Address>, num_entries: i32) -> Option<Address> {
         let map_address = map_address?;

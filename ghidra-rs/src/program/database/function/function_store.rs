@@ -792,11 +792,25 @@ impl FunctionStore {
         if record.calling_convention.as_deref() != Some("__thiscall") {
             return None;
         }
-        let symbol = symbols.get_symbol(record.symbol_id?).ok().flatten()?;
-        let class = symbols.get_symbol(symbol.get_parent_id()).ok().flatten()?;
-        if class.get_symbol_type() != SymbolType::Class {
-            return None;
-        }
+        let pointer_length = record.entry.space().pointer_size();
+        // `VariableUtilities.getAutoDataType`: a function that is not a method of a class still
+        // has the auto-parameter, a pointer to `void` (`findOrCreateClassStruct` finds no class)
+        let void_this = || ParameterValue {
+            name: "this".to_string(),
+            data_type: SignatureDataType::Pointer {
+                target: Some(Box::new(SignatureDataType::BuiltIn("void".to_string()))),
+                length: pointer_length,
+            },
+            comment: None,
+        };
+        let Some(class) = record
+            .symbol_id
+            .and_then(|symbol_id| symbols.get_symbol(symbol_id).ok().flatten())
+            .and_then(|symbol| symbols.get_symbol(symbol.get_parent_id()).ok().flatten())
+            .filter(|parent| parent.get_symbol_type() == SymbolType::Class)
+        else {
+            return Some(void_this());
+        };
         // the category of the class's namespace
         let mut names = Vec::new();
         let mut parent_id = class.get_parent_id();

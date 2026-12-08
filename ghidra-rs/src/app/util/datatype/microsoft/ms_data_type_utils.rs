@@ -172,17 +172,13 @@ pub fn read_i32(memory: &dyn Memory, address: &Address) -> Option<i32> {
 /// A pointer of the program's pointer size to `referred_to` (a default pointer when `None`):
 /// `new PointerDataType(referredTo, dtm)`, whose length is the program's pointer size.
 pub fn pointer_to(program: &dyn Program, referred_to: Option<Arc<dyn DataType>>) -> Arc<dyn DataType> {
-    if referred_to.is_none() {
-        // `new PointerDataType(dtm)`: the dynamically sized default pointer, named `pointer`,
-        // whose length is the pointer size of the program's data organization
-        let mut organization = DataOrganizationImpl::get_default_organization(None);
-        organization.set_pointer_size(program.get_default_pointer_size());
-        let dtm = OrganizationOnlyDtm(Arc::new(organization));
-        return Arc::new(PointerDataType::new(Some(&dtm)));
-    }
+    // `new PointerDataType(referredTo, dtm)`: the dynamically sized pointer, whose length is the
+    // pointer size of the program's data organization (and whose name has no length suffix)
+    let mut organization = DataOrganizationImpl::get_default_organization(None);
+    organization.set_pointer_size(program.get_default_pointer_size());
+    let dtm = OrganizationOnlyDtm(Arc::new(organization));
     Arc::new(
-        PointerDataType::get_pointer_sized(referred_to, program.get_default_pointer_size())
-            .expect("a pointer to a non bitfield type is valid"),
+        PointerDataType::new_with(referred_to, -1, Some(&dtm)).expect("a pointer to a non bitfield type is valid"),
     )
 }
 

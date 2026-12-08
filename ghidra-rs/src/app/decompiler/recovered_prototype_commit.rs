@@ -329,16 +329,28 @@ pub fn commit_params_to_database(
     let previous_storage = functions.committed_storage(id).cloned();
     let existing_return = record.own_signature().map_or(SignatureDataType::Default, |s| s.return_type.clone());
 
-    let mut parameters = Vec::with_capacity(prototype.params.len());
+    // `FunctionVariables.updateFunction`: under `__thiscall` the explicit `this` parameter, or an
+    // unnamed (default) first one of pointer size, is the function's auto-parameter instead
+    let is_default_name = |name: &str| name.is_empty() || name.strip_prefix("param_").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    let inferred_this = model_name.as_deref() == Some("__thiscall")
+        && prototype.params.first().is_some_and(|first| {
+            (first.name == "this" || is_default_name(&first.name)) && i64::from(first.storage.size) == i64::from(entry.space().pointer_size())
+        });
+    let params = &prototype.params[usize::from(inferred_this)..];
+    let mut parameters = Vec::with_capacity(params.len());
     let mut stack_parameters = Vec::new();
-    for (index, param) in prototype.params.iter().enumerate() {
-        let name = if param.name.is_empty() { format!("param_{}", index + 1) } else { param.name.clone() };
+    for (index, param) in params.iter().enumerate() {
+        let name = if is_default_name(&param.name) && (inferred_this || param.name.is_empty()) {
+            format!("param_{}", index + 1)
+        } else {
+            param.name.clone()
+        };
         if let Some(variable) = stack_parameter(param, &name, use_data_types, sizes, source) {
             stack_parameters.push(variable);
         }
         parameters.push(ParameterValue { name, data_type: variable_type(param, use_data_types, sizes), comment: None });
     }
-    let leading_parameters = prototype.params.len() - stack_parameters.len();
+    let leading_parameters = params.len() - stack_parameters.len();
     let signature = StoredSignature {
         return_type: return_type_to_commit(prototype, &existing_return, use_data_types, return_commit, sizes),
         parameters,
@@ -556,5 +568,43 @@ mod tests {
             },
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Under `__thiscall` the unnamed first parameter of pointer size is the auto-parameter
+    /// `this`: the stored parameters are the others, named by their own place, and the
+    /// prototype shows `void * this` first.
+    #[test]
+    fn a_thiscall_commit_leaves_this_to_the_auto_parameter() {
+        use crate::app::plugin::core::analysis::test_support::{program_of_language, Block};
+        let Some(program) = program_of_language(
+            "a_thiscall_commit_leaves_this_to_the_auto_parameter",
+            "x86:LE:32:default",
+            &[Block { name: ".text", start: 0x1000, bytes: &[0xc2, 0x04, 0x00], execute: true }],
+        ) else {
+            return;
+        };
+        let entry = crate::app::plugin::core::analysis::test_support::at(&program, 0x1000);
+        let body = crate::program::model::address::AddressSet::from_start_end(entry.clone(), entry.clone());
+        program.create_function("f", &entry, &body, SourceType::Analysis).unwrap();
+        let p = prototype(
+            Some("__thiscall"),
+            vec![var("param_1", "undefined4", 4, "register", 4, Some("ECX")), var("param_2", "uint4", 4, "stack", 4, None)],
+            Some(var("", "uint4", 4, "register", 0, Some("EAX"))),
+        );
+        commit_params_to_database(&program, &entry, &p, true, ReturnCommitOption::CommitNoVoid, SourceType::Analysis).unwrap();
+        let store = program.get_function_store();
+        let functions = store.read().unwrap();
+        let f = functions.function_at(&entry).unwrap();
+        assert_eq!(f.calling_convention(), Some("__thiscall"));
+        let shown: Vec<String> = f.own_signature().unwrap().parameters.iter().map(|q| format!("{} {}", q.data_type.display_name(), q.name)).collect();
+        assert_eq!(shown, ["uint param_1"]);
+        assert_eq!(f.frame().leading_parameters(), 0);
+        let symbols = program.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        let this = functions.this_parameter(f.id(), &symbols).unwrap();
+        assert_eq!((this.name.as_str(), this.data_type.display_name().as_str()), ("this", "void *"));
+        drop(symbols);
+        let prototype_text = functions.prototype_string(f.id(), &program.get_symbol_table().read().unwrap(), &program.get_external_store().read().unwrap(), true).unwrap();
+        assert!(prototype_text.contains("(void * this, uint param_1, ...)"), "{prototype_text}");
     }
 }

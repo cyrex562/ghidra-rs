@@ -1,3 +1,29 @@
+pub mod create_eh_catch_handler_map_background_cmd;
+pub mod create_eh_es_type_list_background_cmd;
+pub mod create_eh_func_info_background_cmd;
+pub mod create_eh_ip_to_state_map_background_cmd;
+pub mod create_eh_try_block_map_background_cmd;
+pub mod create_eh_unwind_map_background_cmd;
+pub mod eh_catch_handler_model;
 pub mod eh_catch_handler_type_modifier;
+pub mod eh_es_type_list_model;
+pub mod eh_function_info_model;
+pub mod eh_ip_to_state_model;
+pub mod eh_try_block_model;
+pub mod eh_unwind_model;
+#[cfg(test)]
+pub(crate) mod eh_tests;
 
+pub use create_eh_catch_handler_map_background_cmd::CreateEhCatchHandlerMapBackgroundCmd;
+pub use create_eh_es_type_list_background_cmd::CreateEhEsTypeListBackgroundCmd;
+pub use create_eh_func_info_background_cmd::CreateEhFuncInfoBackgroundCmd;
+pub use create_eh_ip_to_state_map_background_cmd::CreateEhIpToStateMapBackgroundCmd;
+pub use create_eh_try_block_map_background_cmd::CreateEhTryBlockMapBackgroundCmd;
+pub use create_eh_unwind_map_background_cmd::CreateEhUnwindMapBackgroundCmd;
+pub use eh_catch_handler_model::EhCatchHandlerModel;
 pub use eh_catch_handler_type_modifier::EHCatchHandlerTypeModifier;
+pub use eh_es_type_list_model::EhEsTypeListModel;
+pub use eh_function_info_model::EhFunctionInfoModel;
+pub use eh_ip_to_state_model::EhIpToStateModel;
+pub use eh_try_block_model::EhTryBlockModel;
+pub use eh_unwind_model::EhUnwindModel;
