@@ -1979,7 +1979,7 @@ fn classes_msvc_o2_c_against_the_stock_decompiler_window() {
 /// `(total, exact, whitespace-insensitive)` floors of the MSVC C++ builds (every non-thunk function of the golden), measured by X1. What does not print as stock's is the
 /// work of the RTTI analyzer (vftable-slot functions, constructors and destructors that write the vftable) and of Function ID (library functions and their callers);
 /// see `docs/decompiler-shapes.md`, "X1".
-const CLASSES_MSVC_O0: (usize, usize, usize) = (254, 190, 190);
+const CLASSES_MSVC_O0: (usize, usize, usize) = (254, 208, 208);
 const CLASSES_MSVC_O2: (usize, usize, usize) = (92, 69, 69);
 const CLASSES_MSVC_O0_MUST_MATCH: &[&str] = &[
     "140001000_FUN_140001000",

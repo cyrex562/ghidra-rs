@@ -6707,7 +6707,7 @@ Result in one line: **the Function ID analyzer runs during auto-analysis exactly
 | | functions | frames | signatures |
 |---|---|---|---|
 | `features-msvc-O0` | (0,0,4) -> (0,0,0) | (0,0,2) -> (0,0,0) | (0,0,5) -> (0,0,0) |
-| `features-msvc-O2` | (0,0,1) -> (0,0,0) | (0,0,1) -> (0,0,1) | (0,0,1) -> (0,0,0) |
+| `features-msvc-O2` | (0,0,1) -> (0,0,0) | (0,0,0) (X1) | (0,0,1) -> (0,0,0) |
 | `funcs-msvc-O0` | (0,0,1) -> (0,0,0) | (0,0,1) -> (0,0,0) | (0,0,2) -> (0,0,0) |
 | `funcs-msvc-O2` | (0,0,0) | (0,0,0) | (0,0,0) |
 
@@ -6732,4 +6732,4 @@ The floors and the `MUST_MATCH` lists of the four builds were raised to these; n
 ### What is left
 - `DemanglerUtil` (the other overloads) and the Swift demangler step.
 - `FidService` still has no `ClassSearcher`: a skipper other than the x86 one has to be given to `FidService::new`.
-- The frame difference of `features-msvc-O2` at `140001710` belongs to the call-fixup propagation (task X1).
+- `classes-msvc-O0` keeps 14 signature rows that differ (X1 attributed 34 to Function ID: 20 went with this task); they were not traced to a cause in this task (no stock project was run), so they may be RTTI-related callers rather than Function ID.
