@@ -328,6 +328,18 @@ fn text_the_model_scores_as_noise_is_not_defined() {
 }
 
 #[test]
+fn a_table_of_two_digit_numbers_scores_below_the_threshold_of_its_length() {
+    let test = "a_table_of_two_digit_numbers_scores_below_the_threshold_of_its_length";
+    // the `"00010203...99"` table of the MSVC runtime's integer printing (`classes-msvc-O2.exe` `140004270`): 200 characters
+    // that score -6.57 against the threshold of -6.3 for 100 characters or more, so stock Ghidra leaves them undefined
+    let mut data: Vec<u8> = (0..100).flat_map(|n| format!("{n:02}").into_bytes()).collect();
+    data.extend_from_slice(b"\0\0\0\0\0\0\0\0\xff\xff\xff\xff\xff\xff\xff\xff");
+    let Some(mut db) = program(test, &data) else { return };
+    run(&mut StringsAnalyzer::new(), &mut db);
+    assert!(defined(&db).is_empty());
+}
+
+#[test]
 fn a_string_containing_an_existing_string_that_ends_with_it_replaces_it() {
     let test = "a_string_containing_an_existing_string_that_ends_with_it_replaces_it";
     let make = || -> Option<ProgramDB> {

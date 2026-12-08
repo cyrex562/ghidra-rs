@@ -1,4 +1,5 @@
-use crate::app::plugin::processors::sleigh::pcode_emit::PcodeEmit;
+use crate::app::plugin::processors::sleigh::pcode_emit::{PcodeEmit, PcodeEmitBuildError};
+use crate::app::plugin::processors::sleigh::sleigh_exception::SleighException;
 use crate::program::model::lang::inject_context::InjectContext;
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::lang::unknown_instruction_exception::UnknownInstructionException;
@@ -76,14 +77,30 @@ pub enum InjectPayloadError {
     UnknownInstruction(UnknownInstructionException),
     /// An expected aspect of the injection is not present in the context.
     NotFound(NotFoundException),
-    /// The requested operation depends on lower-level sleigh-parser infrastructure
-    /// (`ParserWalker`/`PcodeEmit`/`SleighParserContext`) that is not yet ported far enough to
-    /// support it for real. Not part of Java's `InjectPayload.inject`/`getPcode` `throws` clause
-    /// -- this crate-only variant lets an otherwise-real [`InjectPayload`] implementation report
-    /// the gap through its normal `Result` return instead of panicking. See
-    /// [`InjectPayloadSleighImpl`](crate::program::model::lang::inject_payload_sleigh::InjectPayloadSleighImpl)'s
-    /// `inject`/`get_pcode` doc comments for the exact blocker.
-    NotYetPorted(String),
+    /// The specification was used in a way it does not support while emitting the p-code
+    /// (Java's unchecked `SleighException`, e.g. a reference to a label with no definition).
+    Sleigh(SleighException),
+    /// The payload has no p-code template to emit (Java's unchecked
+    /// `NotYetImplementedException`, thrown by `PcodeEmit.build(null, ...)`).
+    NotYetImplemented(String),
+}
+
+impl From<SleighException> for InjectPayloadError {
+    fn from(err: SleighException) -> Self {
+        InjectPayloadError::Sleigh(err)
+    }
+}
+
+impl From<PcodeEmitBuildError> for InjectPayloadError {
+    fn from(err: PcodeEmitBuildError) -> Self {
+        match err {
+            PcodeEmitBuildError::UnknownInstruction(e) => InjectPayloadError::UnknownInstruction(e),
+            PcodeEmitBuildError::MemoryAccess(e) => InjectPayloadError::MemoryAccess(e),
+            PcodeEmitBuildError::Io(e) => InjectPayloadError::Io(e),
+            PcodeEmitBuildError::Sleigh(e) => InjectPayloadError::Sleigh(e),
+            PcodeEmitBuildError::NotYetImplemented(msg) => InjectPayloadError::NotYetImplemented(msg),
+        }
+    }
 }
 
 impl From<MemoryAccessException> for InjectPayloadError {
@@ -117,7 +134,8 @@ impl fmt::Display for InjectPayloadError {
             InjectPayloadError::Io(err) => write!(f, "{}", err),
             InjectPayloadError::UnknownInstruction(err) => write!(f, "{}", err),
             InjectPayloadError::NotFound(err) => write!(f, "{}", err),
-            InjectPayloadError::NotYetPorted(msg) => write!(f, "not yet ported: {}", msg),
+            InjectPayloadError::Sleigh(err) => write!(f, "{}", err.message()),
+            InjectPayloadError::NotYetImplemented(msg) => write!(f, "{}", msg),
         }
     }
 }
@@ -224,6 +242,7 @@ mod tests {
         fn walker(&self) -> &crate::program::model::lang::sleigh::ParserWalker {
             unimplemented!("not exercised by this smoke test")
         }
+        fn with_walker_mut(&mut self, _f: &mut dyn for<'w> FnMut(&mut crate::program::model::lang::sleigh::ParserWalker<'w>)) {}
         fn pcode_override(&self) -> Option<&dyn crate::program::model::pcode::PcodeOverride> {
             None
         }

@@ -9,7 +9,7 @@ use crate::pcode::opbehavior::{
     UnaryOpBehavior,
 };
 use crate::program::model::lang::inject_payload::{
-    CALLMECHANISM_TYPE, CALLOTHERFIXUP_TYPE, EXECUTABLEPCODE_TYPE,
+    CALLFIXUP_TYPE, CALLMECHANISM_TYPE, CALLOTHERFIXUP_TYPE, EXECUTABLEPCODE_TYPE,
 };
 use crate::program::model::pcode::{PcodeOp, Varnode};
 use crate::program::model::symbol::Reference as _;
@@ -73,6 +73,8 @@ impl SymbolicPropogator {
 
         // Java's `mustClearAllUntil_PcodeIndex` is never raised above -1, so the flag never sets
         let must_clear_all = false;
+        // callfixup injection targets that have already been used
+        let mut previous_injection_target: HashSet<Address> = HashSet::new();
         // if inject pcode, don't want to do any store pcode ops for the injected code
         let mut injected = false;
 
@@ -339,7 +341,18 @@ impl SymbolicPropogator {
                                     }
                                 }
                             }
-                            // (a call fixup would be injected here; a FunctionRecord has none)
+                            // check for pcode replacement - callfixup; don't re-inject to the same site
+                            if !previous_injection_target.contains(&t) {
+                                if let Some(injection) = self.check_for_call_fixup(func.as_ref(), instruction) {
+                                    if !injection.is_empty() {
+                                        previous_injection_target.insert(t.clone());
+                                        ops = Self::inject_pcode(&ops, pcode_index, injection);
+                                        pcode_index = -1;
+                                        injected = true;
+                                        continue 'ops;
+                                    }
+                                }
+                            }
                         }
 
                         if let Some(inline_func) = func.as_ref().filter(|f| f.is_inline()) {
@@ -790,6 +803,36 @@ impl SymbolicPropogator {
             }
         }
         ext_addr
+    }
+
+    /// The p-code of the call-fixup the callee `func` has (see `Function.getCallFixup`), if the
+    /// compiler spec defines it. The CALL it replaces is gone, so the caller's stack pointer is
+    /// not adjusted by the callee's purge afterwards.
+    ///
+    /// Port of `checkForCallFixup(Program, Function, Instruction)`.
+    fn check_for_call_fixup(&self, func: Option<&FunctionRecord>, instr: &Arc<dyn Instruction>) -> Option<Vec<PcodeOp>> {
+        let func = func?;
+        let call_fixup_name = {
+            let functions = self.program.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            functions.call_fixup(func.id())?.to_string()
+        };
+        let spec = self.compiler_spec.as_ref()?;
+        let library = spec.get_pcode_inject_library();
+        let payload = library.get_payload(CALLFIXUP_TYPE, Some(&call_fixup_name))?;
+        let mut con = library.build_inject_context();
+        con.base_addr = instr.get_min_address();
+        con.next_addr = con.base_addr.add_wrap(i64::from(instr.get_default_fall_through_offset()));
+        con.call_addr = func.entry().clone();
+        con.ref_addr = con.call_addr.clone();
+        let program: &dyn Program = &*self.program;
+        match payload.get_pcode(program, &con) {
+            Ok(ops) => Some(ops),
+            Err(e) => {
+                Msg::warn("SymbolicPropogator", &e);
+                None
+            }
+        }
     }
 
     /// The `uponreturn` call mechanism injection of the callee's calling convention, if it has one.

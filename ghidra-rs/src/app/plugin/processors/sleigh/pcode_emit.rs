@@ -153,6 +153,11 @@ pub trait PcodeEmit {
         out: Option<&VarnodeData>,
     ) -> io::Result<()>;
 
+    /// Runs `f` on the emitter's walker with mutable access. `PcodeEmit.getWalker()` hands out
+    /// the walker itself in Java, and an injection moves it (`snippetState`, `allocateOperand`,
+    /// `popOperand`) before building, which a shared borrow cannot do.
+    fn with_walker_mut(&mut self, f: &mut dyn for<'w> FnMut(&mut ParserWalker<'w>));
+
     /// Walks a constructor's p-code template, dispatching `BUILD`/delay-slot/label/`CROSSBUILD`
     /// directives and emitting every other op (via [`dump`](Self::dump), after resolving its
     /// `VarnodeTpl` operands and applying any flow override) in order.
@@ -1308,6 +1313,9 @@ mod tests {
         }
         fn walker(&self) -> &ParserWalker<'_> {
             &self.walker
+        }
+        fn with_walker_mut(&mut self, f: &mut dyn for<'w> FnMut(&mut ParserWalker<'w>)) {
+            f(&mut self.walker)
         }
         fn pcode_override(&self) -> Option<&dyn PcodeOverride> {
             self.over.as_ref().map(|o| o as &dyn PcodeOverride)

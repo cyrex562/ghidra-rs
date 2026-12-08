@@ -271,6 +271,10 @@ impl PcodeEmit for PcodeEmitPacked<'_, '_> {
         &self.walker
     }
 
+    fn with_walker_mut(&mut self, f: &mut dyn for<'w> FnMut(&mut ParserWalker<'w>)) {
+        f(&mut self.walker)
+    }
+
     fn pcode_override(&self) -> Option<&dyn PcodeOverride> {
         self.base.pcode_override()
     }

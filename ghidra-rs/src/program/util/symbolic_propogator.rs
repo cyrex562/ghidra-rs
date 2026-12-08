@@ -43,10 +43,11 @@
 //!   copied into the flow from the program's context, as `flowConstants` does.
 //! * **Overlay spaces** do not exist in this crate's address model, so `memorySpaces` only holds
 //!   the default code/data spaces and `getOverlayAddress` is the identity.
-//! * **Functions** are [`FunctionRecord`]s, which carry no parameters, signature, call fixup,
-//!   stack purge size or parent namespace. Consequently the parameter-reference pass takes only
+//! * **Functions** are [`FunctionRecord`]s, which carry no parameters, signature, stack purge
+//!   size or parent namespace (the call fixup is read from the function store by id).
+//!   Consequently the parameter-reference pass takes only
 //!   the "no known signature" path (the first eight argument locations of the calling
-//!   convention, when `setParamPointerRefCheck(false)`), `checkForCallFixup` finds nothing,
+//!   convention, when `setParamPointerRefCheck(false)`),
 //!   `getFunctionPurge` always sees an unknown purge, and the `this`-call extra-parameter
 //!   probing is absent. `CallDepthChangeInfo.getStackDepthChange` (a user override of a call's
 //!   stack depth) is not ported, so `addStackOverride` is the identity.
