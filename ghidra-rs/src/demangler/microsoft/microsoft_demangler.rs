@@ -3,15 +3,16 @@ use std::sync::Arc;
 
 use crate::demangler::demangle_exception::DemangledException;
 use crate::demangler::demangled::Demangled;
+use crate::demangler::demangled_data_type::DemangledDataType;
 use crate::demangler::demangled_object::DemangledObject;
 use crate::demangler::demangler::Demangler;
 use crate::demangler::demangler_options::DemanglerOptions;
 use crate::demangler::mangled_context::MangledContext;
-use crate::demangler::microsoft::ms_c_interpretation::MsCInterpretation;
-use crate::demangler::seam_stubs::{
-    self, DemangledDataTypeLike, MdDataTypeLike, MdMangGhidra, MdParsableItemLike,
-    MicrosoftDemanglerOptions, MicrosoftMangledContext,
-};
+use crate::demangler::md_mang::MdMang;
+use crate::demangler::md_parsable_item::ItemId;
+use crate::demangler::microsoft::microsoft_demangler_options::MicrosoftDemanglerOptions;
+use crate::demangler::microsoft::microsoft_demangler_util;
+use crate::demangler::microsoft::microsoft_mangled_context::MicrosoftMangledContext;
 use crate::program::model::address::Address;
 use crate::program::model::listing::Program;
 use crate::util::classfinder::extension_point::ExtensionPoint;
@@ -25,6 +26,17 @@ const PE_NAME: &str = "Portable Executable (PE)";
 /// [`PE_NAME`]. Mirrors `MSCoffLoader.MSCOFF_NAME`.
 const MSCOFF_NAME: &str = "MS Common Object File Format (COFF)";
 
+/// A finished Microsoft demangling: the demangler (which owns the parse tree) and the root item
+/// of that tree. Stands in for the `MDParsableItem`/`MDDataType` objects Java's
+/// `getMdItem()`/`getMdType()` hand out, which are nodes of the demangler's own graph.
+pub struct MdDemangling {
+    /// The demangler that holds the parse tree; render any node with
+    /// [`MdMang::to_string_of`].
+    pub mdm: MdMang,
+    /// The root of the parse tree.
+    pub item: ItemId,
+}
+
 /// A class for demangling debug symbols created using Microsoft Visual Studio.
 ///
 /// Mirrors `ghidra.app.util.demangler.microsoft.MicrosoftDemangler`.
@@ -37,20 +49,80 @@ const MSCOFF_NAME: &str = "MS Common Object File Format (COFF)";
 ///
 /// [`Demangler::demangle`]'s context/options are the base (non-Microsoft) types, since that's what
 /// the already-ported `Demangler` trait's signature carries; the Microsoft-specific
-/// `MicrosoftMangledContext`/`MicrosoftDemanglerOptions` fields (architecture size, interpretation)
-/// therefore fall back to defaults rather than a caller's actual values in that path. Callers that
-/// need full fidelity should use [`MicrosoftDemangler::demangle_type`], which takes the real
-/// [`MicrosoftMangledContext`] (not constrained by any trait signature, since `demangleType` isn't
-/// part of the `Demangler` interface in the original either).
+/// `MicrosoftDemanglerOptions` fields (error on remaining characters, interpretation, output
+/// options) therefore fall back to their defaults rather than a caller's actual values in that
+/// path, and Java's `instanceof MicrosoftMangledContext`/`MicrosoftDemanglerOptions` "wrong
+/// context type" errors cannot occur. Callers that need full fidelity should use
+/// [`MicrosoftDemangler::demangle_microsoft`] and [`MicrosoftDemangler::demangle_type`], which take
+/// the real [`MicrosoftMangledContext`].
 pub struct MicrosoftDemangler {
-    item: RefCell<Option<Box<dyn MdParsableItemLike>>>,
-    md_type: RefCell<Option<Box<dyn MdDataTypeLike>>>,
+    item: RefCell<Option<MdDemangling>>,
+    md_type: RefCell<Option<MdDemangling>>,
 }
 
 impl MicrosoftDemangler {
     /// Mirrors `MicrosoftDemangler()`.
     pub fn new() -> Self {
         Self { item: RefCell::new(None), md_type: RefCell::new(None) }
+    }
+
+    /// Mirrors the `MDMangGhidra` set-up shared by `demangle` and `demangleType`.
+    fn new_demangler(context: &MicrosoftMangledContext) -> MdMang {
+        let options = context.options();
+        let mut demangler = MdMang::new_ghidra();
+        demangler.set_mangled_symbol(context.mangled());
+        demangler.set_error_on_remaining_chars(options.error_on_remaining_chars());
+        demangler.set_demangle_only_known_patterns(options.demangle_only_known_patterns());
+        demangler.set_architecture_size(context.architecture_size());
+        demangler.set_is_function(context.should_interpret_as_function());
+        demangler
+    }
+
+    /// Mirrors the `getOutputOptions()` set-up done after the original demangled text was taken.
+    fn apply_output_options(demangler: &mut MdMang, options: &MicrosoftDemanglerOptions) {
+        let output = demangler.get_output_options_mut();
+        output.set_use_encoded_anonymous_namespace(options.use_encoded_anonymous_namespace());
+        output.set_apply_udt_argument_type_tag(options.apply_udt_argument_type_tag());
+    }
+
+    /// Attempts to demangle the mangled string of the context into an object.
+    ///
+    /// Mirrors `demangle(MangledContext)` for a context that is already a
+    /// [`MicrosoftMangledContext`].
+    pub fn demangle_microsoft(
+        &self,
+        context: &MicrosoftMangledContext,
+    ) -> Result<Option<Box<dyn DemangledObject>>, DemangledException> {
+        let mangled = context.mangled().to_string();
+        let mut demangler = Self::new_demangler(context);
+        let item = match demangler.demangle() {
+            Ok(Some(item)) => item,
+            Ok(None) => return Ok(None),
+            Err(_e) => return Err(DemangledException::from_invalid_mangled_name(true)),
+        };
+
+        // The item's toString() method is influenced by the demangler output options, so we get
+        // the originalDemangled string before we change the output options to what we desire for
+        // Ghidra processing.
+        let original_demangled = demangler.to_string_of(item);
+        Self::apply_output_options(&mut demangler, context.options());
+
+        let mut object = microsoft_demangler_util::convert_to_demangled_object(
+            &mut demangler,
+            item,
+            &mangled,
+            &original_demangled,
+        )?;
+        if let Some(object) = object.as_mut() {
+            object.set_mangled_context(MangledContext::new(
+                context.program(),
+                context.options().base().clone(),
+                mangled,
+                context.address(),
+            ));
+        }
+        *self.item.borrow_mut() = Some(MdDemangling { mdm: demangler, item });
+        Ok(object)
     }
 
     /// Attempts to demangle the type string of the mangled context into a type.
@@ -61,62 +133,46 @@ impl MicrosoftDemangler {
     pub fn demangle_type(
         &self,
         context: &MicrosoftMangledContext,
-    ) -> Result<Option<Box<dyn DemangledDataTypeLike>>, DemangledException> {
-        let options = context.options();
+    ) -> Result<Option<DemangledDataType>, DemangledException> {
         let mangled = context.mangled().to_string();
-
-        let mut demangler = MdMangGhidra::new();
-        demangler.set_mangled_symbol(mangled.clone());
-        demangler.set_error_on_remaining_chars(options.error_on_remaining_chars());
-        demangler.set_demangle_only_known_patterns(options.demangle_only_known_patterns());
-        demangler.set_architecture_size(context.architecture_size());
-        demangler.set_is_function(context.should_interpret_as_function());
-
+        let mut demangler = Self::new_demangler(context);
         let md_type = match demangler.demangle_type() {
             Ok(md_type) => md_type,
             Err(_e) => return Err(DemangledException::from_invalid_mangled_name(true)),
         };
 
-        let original_demangled = md_type.to_string();
+        let original_demangled = demangler.to_string_of(md_type);
+        Self::apply_output_options(&mut demangler, context.options());
 
-        demangler
-            .output_options()
-            .set_use_encoded_anonymous_namespace(options.use_encoded_anonymous_namespace());
-        demangler
-            .output_options()
-            .set_apply_udt_argument_type_tag(options.apply_udt_argument_type_tag());
-
-        let mut data_type =
-            seam_stubs::convert_to_demangled_data_type(md_type.as_ref(), &mangled, &original_demangled);
-
-        if let Some(dt) = data_type.as_mut() {
-            let base_context = MangledContext::new(
-                context.program(),
-                options.base().clone(),
-                mangled.clone(),
-                context.address(),
-            );
-            dt.set_mangled_context(base_context);
-        }
-
-        *self.md_type.borrow_mut() = Some(md_type);
-
-        Ok(data_type)
+        let mut data_type = microsoft_demangler_util::convert_to_demangled_data_type(
+            &mut demangler,
+            md_type,
+            &mangled,
+            &original_demangled,
+        )?;
+        data_type.set_mangled_context(MangledContext::new(
+            context.program(),
+            context.options().base().clone(),
+            mangled,
+            context.address(),
+        ));
+        *self.md_type.borrow_mut() = Some(MdDemangling { mdm: demangler, item: md_type });
+        Ok(Some(data_type))
     }
 
-    /// Returns the [`MdParsableItemLike`] used in demangling to a [`DemangledObject`]; can be
-    /// `None` if nothing has been demangled yet, or the last item wasn't demangled.
+    /// Returns the parse tree used in demangling to a [`DemangledObject`]; `None` if nothing has
+    /// been demangled yet, or the last item wasn't demangled.
     ///
     /// Mirrors `getMdItem()`.
-    pub fn md_item(&self) -> Ref<'_, Option<Box<dyn MdParsableItemLike>>> {
+    pub fn md_item(&self) -> Ref<'_, Option<MdDemangling>> {
         self.item.borrow()
     }
 
-    /// Returns the [`MdDataTypeLike`] used in demangling to a [`DemangledDataTypeLike`]; can be
-    /// `None` if nothing has been demangled yet, or the last type wasn't demangled.
+    /// Returns the parse tree used in demangling to a [`DemangledDataType`]; `None` if nothing
+    /// has been demangled yet, or the last type wasn't demangled.
     ///
     /// Mirrors `getMdType()`.
-    pub fn md_type(&self) -> Ref<'_, Option<Box<dyn MdDataTypeLike>>> {
+    pub fn md_type(&self) -> Ref<'_, Option<MdDemangling>> {
         self.md_type.borrow()
     }
 
@@ -173,55 +229,13 @@ impl Demangler for MicrosoftDemangler {
         &self,
         context: &MangledContext,
     ) -> Result<Option<Box<dyn DemangledObject>>, DemangledException> {
-        let options = MicrosoftDemanglerOptions::from_base(context.options());
-        let mangled = context.mangled().to_string();
-        let architecture_size = context
-            .program()
-            .and_then(|program| program.get_address_factory())
-            .and_then(|factory| factory.get_default_address_space())
-            .map(|space| space.size())
-            .unwrap_or(0);
-        let is_function = match options.interpretation() {
-            MsCInterpretation::Function => true,
-            MsCInterpretation::NonFunction => false,
-            MsCInterpretation::FunctionIfExists => false,
-        };
-
-        let mut demangler = MdMangGhidra::new();
-        demangler.set_mangled_symbol(mangled.clone());
-        demangler.set_error_on_remaining_chars(options.error_on_remaining_chars());
-        demangler.set_demangle_only_known_patterns(options.demangle_only_known_patterns());
-        demangler.set_architecture_size(architecture_size);
-        demangler.set_is_function(is_function);
-
-        let item = match demangler.demangle() {
-            Ok(Some(item)) => item,
-            Ok(None) => return Ok(None),
-            Err(_e) => return Err(DemangledException::from_invalid_mangled_name(true)),
-        };
-
-        // The item's toString() method is influenced by the demangler output options, so we get
-        // the originalDemangled string before we change the output options to what we desire for
-        // Ghidra processing.
-        let original_demangled = item.to_string();
-
-        demangler
-            .output_options()
-            .set_use_encoded_anonymous_namespace(options.use_encoded_anonymous_namespace());
-        demangler
-            .output_options()
-            .set_apply_udt_argument_type_tag(options.apply_udt_argument_type_tag());
-
-        let mut object =
-            seam_stubs::convert_to_demangled_object(item.as_ref(), &mangled, &original_demangled)?;
-
-        if let Some(object) = object.as_mut() {
-            object.set_mangled_context(context.clone());
-        }
-
-        *self.item.borrow_mut() = Some(item);
-
-        Ok(object)
+        let microsoft_context = MicrosoftMangledContext::new(
+            context.program(),
+            MicrosoftDemanglerOptions::from_base(context.options()),
+            context.mangled().to_string(),
+            context.address(),
+        );
+        self.demangle_microsoft(&microsoft_context)
     }
 }
 
@@ -262,6 +276,16 @@ mod tests {
         MockProgram { executable_format: PE_NAME.to_string(), address_factory: None }
     }
 
+    fn demangle(mangled: &str) -> Result<Option<Box<dyn DemangledObject>>, DemangledException> {
+        let demangler = MicrosoftDemangler::new();
+        let context = demangler.create_mangled_context(mangled, None, None, None);
+        demangler.demangle(&context)
+    }
+
+    fn signature(mangled: &str) -> String {
+        demangle(mangled).expect("demangles").expect("an object").get_signature_formatted(false)
+    }
+
     #[test]
     fn can_demangle_accepts_pe_format() {
         let demangler = MicrosoftDemangler::new();
@@ -288,9 +312,6 @@ mod tests {
 
     #[test]
     fn demangle_errors_on_blank_mangled_string() {
-        // Mirrors MDMang.initState()'s "Mangled string is null or blank" check, faithfully
-        // reproduced in MdMangGhidra::demangle even though the real grammar dispatch isn't
-        // ported yet.
         let demangler = MicrosoftDemangler::new();
         let context = demangler.create_mangled_context("   ", None, None, None);
 
@@ -305,31 +326,116 @@ mod tests {
     #[test]
     fn demangle_skips_symbol_not_matching_known_pattern() {
         // Default DemanglerOptions has demangle_only_known_patterns = true. '{' doesn't start a
-        // known pattern (doesn't start with ?/./_ , and isn't < 'a' or an ASCII letter), so
-        // MDMangGhidra.demangle() returns null (mapped here to Ok(None)) without ever reaching
-        // the unported grammar dispatch.
-        let demangler = MicrosoftDemangler::new();
-        let context = demangler.create_mangled_context("{not_a_known_pattern", None, None, None);
-
-        let result = demangler.demangle(&context).expect("known-pattern skip should not error");
-
+        // known pattern, so MDMangGhidra.demangle() returns null (mapped to Ok(None)).
+        let result = demangle("{not_a_known_pattern").expect("known-pattern skip should not error");
         assert!(result.is_none());
     }
 
     #[test]
-    fn demangle_reports_unported_grammar_for_well_formed_mangled_name() {
+    fn demangle_errors_on_a_malformed_mangled_name() {
+        // `?fn@@3PE6AHH@ZA` is not a valid pointer-to-function; `MDMangBaseTest` records that
+        // the Ghidra demangler fails on it.
+        match demangle("?fn@@3PE6AHH@ZA") {
+            Err(err) => assert!(err.is_invalid_mangled_name()),
+            Ok(_) => panic!("expected an error"),
+        }
+    }
+
+    #[test]
+    fn a_global_function_becomes_a_demangled_function() {
         let demangler = MicrosoftDemangler::new();
         let context = demangler.create_mangled_context("?foo@@YAHXZ", None, None, None);
+        let object = demangler.demangle(&context).unwrap().expect("object");
+        assert_eq!(object.get_name(), "foo");
+        assert_eq!(object.get_original_demangled(), "int __cdecl foo(void)");
+        assert_eq!(object.get_mangled_string(), "?foo@@YAHXZ");
+        // The throw attribute (`Z`) is set to its empty text, which the signature separates with
+        // a space, exactly as `DemangledFunction.getSignature` does.
+        assert_eq!(object.get_signature_formatted(false), "int __cdecl foo(void) ");
+        assert!(object.get_mangled_context().is_some());
+    }
 
-        let result = demangler.demangle(&context);
+    #[test]
+    fn a_member_function_gets_its_namespace_and_thiscall() {
+        let object = demangle("?bar@Foo@@QAEHH@Z").unwrap().expect("object");
+        assert_eq!(object.get_name(), "bar");
+        assert_eq!(object.get_namespace_string(), "Foo::bar(int)");
+        let signature = object.get_signature_formatted(false);
+        assert!(signature.contains("__thiscall"), "{signature}");
+        assert!(signature.contains("Foo::bar(int)"), "{signature}");
+    }
 
-        // The known-pattern filter passes ('?' prefix), but the actual grammar dispatch isn't
-        // ported, so this surfaces as an "invalid mangled name" error rather than a panic or a
-        // silently wrong success.
-        match result {
-            Err(err) => assert!(err.is_invalid_mangled_name()),
-            Ok(_) => panic!("expected an error since the grammar dispatch isn't ported"),
+    #[test]
+    fn a_variable_becomes_a_demangled_variable_with_its_data_type() {
+        let object = demangle("?var@@3HA").unwrap().expect("object");
+        assert_eq!(object.get_name(), "var");
+        assert_eq!(object.get_signature_formatted(false), "int var");
+    }
+
+    #[test]
+    fn a_namespaced_pointer_variable_keeps_its_namespace_chain() {
+        let object = demangle("?p@ns@@3PAHA").unwrap().expect("object");
+        assert_eq!(object.get_namespace_string(), "ns::p");
+        assert_eq!(object.get_signature_formatted(false), "int * ns::p");
+    }
+
+    #[test]
+    fn a_string_symbol_becomes_a_demangled_string() {
+        let object = demangle("??_C@_1BA@KFOBIOMM@?$AAT?$AAY?$AAP?$AAE?$AAL?$AAI?$AAB?$AA?$AA@").unwrap().expect("object");
+        assert_eq!(object.get_name(), "`string'");
+        // The Ghidra demangler prints the literal's text, not `string'.
+        assert_eq!(object.get_original_demangled(), "TYPELIB");
+    }
+
+    #[test]
+    fn a_vftable_becomes_a_variable() {
+        let object = demangle("??_7Foo@@6B@").unwrap().expect("object");
+        assert_eq!(object.get_name(), "`vftable'");
+        assert_eq!(object.get_namespace_string(), "Foo::`vftable'");
+    }
+
+    #[test]
+    fn a_c_symbol_without_a_function_interpretation_is_not_an_object() {
+        // `MDObjectC` has no calling convention unless it is read as a function.
+        assert!(demangle("_name").unwrap().is_none());
+    }
+
+    #[test]
+    fn a_function_pointer_parameter_is_a_function_like_data_type() {
+        let signature = signature("?f@@YAXP6AHH@Z@Z");
+        assert_eq!(signature, "void __cdecl f(int (__cdecl *)(int)) ");
+    }
+
+    #[test]
+    fn a_data_type_symbol_is_refused_as_an_object() {
+        match demangle(".?AVFoo@@") {
+            Err(e) => assert_eq!(e.to_string(), "DemangledDataType instead of DemangledObject"),
+            Ok(_) => panic!("expected an error"),
         }
+    }
+
+    #[test]
+    fn demangle_type_converts_a_data_type_symbol() {
+        let demangler = MicrosoftDemangler::new();
+        let context = demangler.create_microsoft_mangled_context(".?AVFoo@ns@@", None, None, None);
+        let data_type = demangler.demangle_type(&context).unwrap().expect("a data type");
+        assert_eq!(data_type.get_signature(), "class ns::Foo");
+        let md_type = demangler.md_type();
+        let demangling = md_type.as_ref().expect("the parse tree is kept");
+        let mut mdm = demangling.mdm.clone();
+        assert_eq!(mdm.to_string_of(demangling.item), "class ns::Foo");
+    }
+
+    #[test]
+    fn md_item_keeps_the_parse_tree_of_the_last_demangling() {
+        let demangler = MicrosoftDemangler::new();
+        assert!(demangler.md_item().is_none());
+        let context = demangler.create_mangled_context("?var@@3HA", None, None, None);
+        demangler.demangle(&context).unwrap();
+        let item = demangler.md_item();
+        let demangling = item.as_ref().expect("kept");
+        let mut mdm = demangling.mdm.clone();
+        assert_eq!(mdm.to_string_of(demangling.item), "int var");
     }
 
     #[test]
@@ -338,7 +444,10 @@ mod tests {
         let options = demangler.create_default_microsoft_options();
 
         assert!(options.error_on_remaining_chars());
-        assert_eq!(options.interpretation(), MsCInterpretation::FunctionIfExists);
+        assert_eq!(
+            options.interpretation(),
+            crate::demangler::microsoft::ms_c_interpretation::MsCInterpretation::FunctionIfExists
+        );
         assert!(options.use_encoded_anonymous_namespace());
         assert!(!options.apply_udt_argument_type_tag());
     }

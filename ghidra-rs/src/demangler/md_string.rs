@@ -220,9 +220,10 @@ mod tests {
 
     #[test]
     fn crc_of_simple_string_matches_the_mangled_value() {
-        // ??_C@_05NBBGONK@Hello?$AA@ : length 6 (with NUL), crc "NBBGONK".
+        // ??_C@_1BA@KFOBIOMM@?$AAT?$AAY?$AAP?$AAE?$AAL?$AAI?$AAB?$AA?$AA@ (`MDMangBaseTest`
+        // `testWCharString_c`): "TYPELIB" and its NUL as 16 bytes of UTF-16.
         let mut m = MdMang::new();
-        m.set_mangled_symbol("@_05NBBGONK@Hello?$AA@");
+        m.set_mangled_symbol("@_1BA@KFOBIOMM@?$AAT?$AAY?$AAP?$AAE?$AAL?$AAI?$AAB?$AA?$AA@");
         m.init_state().unwrap();
         m.push_context();
         let id = m.new_md_string();
@@ -230,10 +231,10 @@ mod tests {
         match m.item_of(id) {
             Item::MdString(s) => {
                 assert!(s.crc_pass, "crc must verify for a well-formed literal");
-                assert_eq!(s.len_val, 6);
+                assert_eq!(s.len_val, 16);
             }
             _ => unreachable!(),
         }
-        assert_eq!(m.to_string_of(id), "Hello");
+        assert_eq!(m.to_string_of(id), "TYPELIB");
     }
 }

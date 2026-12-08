@@ -263,22 +263,34 @@ impl DemangledDataType {
 
     /// Mirrors `isConst()`.
     pub fn is_const(&self) -> bool {
-        self.ty.is_const()
+        match &self.function {
+            Some(function) => function.is_const(),
+            None => self.ty.is_const(),
+        }
     }
 
     /// Mirrors `setConst()`.
     pub fn set_const(&mut self) {
-        self.ty.set_const();
+        match &mut self.function {
+            Some(function) => function.set_const(),
+            None => self.ty.set_const(),
+        }
     }
 
     /// Mirrors `isVolatile()`.
     pub fn is_volatile(&self) -> bool {
-        self.ty.is_volatile()
+        match &self.function {
+            Some(function) => function.is_volatile(),
+            None => self.ty.is_volatile(),
+        }
     }
 
     /// Mirrors `setVolatile()`.
     pub fn set_volatile(&mut self) {
-        self.ty.set_volatile();
+        match &mut self.function {
+            Some(function) => function.set_volatile(),
+            None => self.ty.set_volatile(),
+        }
     }
 
     /// Removes and returns the namespace (Rust has no shared ownership of the boxed namespace
@@ -289,12 +301,18 @@ impl DemangledDataType {
 
     /// Mirrors `getPointerLevels()`.
     pub fn get_pointer_levels(&self) -> i32 {
-        self.pointer_levels
+        match &self.function {
+            Some(function) => function.get_pointer_levels(),
+            None => self.pointer_levels,
+        }
     }
 
     /// Mirrors `incrementPointerLevels()`.
     pub fn increment_pointer_levels(&mut self) {
-        self.pointer_levels += 1;
+        match &mut self.function {
+            Some(function) => function.increment_pointer_levels(),
+            None => self.pointer_levels += 1,
+        }
     }
 
     /// Mirrors `setArray(int)`.
@@ -324,7 +342,10 @@ impl DemangledDataType {
 
     /// Mirrors `setPointer64()`.
     pub fn set_pointer64(&mut self) {
-        self.is_pointer64 = true;
+        match &mut self.function {
+            Some(function) => function.set_pointer64(),
+            None => self.is_pointer64 = true,
+        }
     }
 
     /// Mirrors `setReference()`.

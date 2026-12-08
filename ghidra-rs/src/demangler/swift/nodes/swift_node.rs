@@ -373,6 +373,8 @@ impl SwiftNode for SwiftNodeBaseNever {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::demangler::demangled::Demangled;
+    use crate::demangler::demangled_object::DemangledObject;
 
     /// A stand-in for one of the 43 not-yet-ported concrete node types: it demangles to its
     /// first child if it has one, and to `getUnknown()` otherwise.

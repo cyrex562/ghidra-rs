@@ -98,7 +98,7 @@ impl MdMang {
 
     /// `new MDArrayBasicType(dmang)`.
     pub(crate) fn new_array_basic_type(&mut self) -> ItemId {
-        self.new_modifier_node(ModifierTag::Array, "MDArrayBasicType", 2)
+        self.new_modifier_node(ModifierTag::Array, "MDArrayBasicType", 1)
     }
 
     pub(crate) fn modifier(&self, id: ItemId) -> &Modifier {

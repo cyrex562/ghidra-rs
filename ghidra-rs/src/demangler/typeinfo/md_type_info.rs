@@ -167,6 +167,23 @@ impl MdMang {
         }
     }
 
+    /// Mirrors `MDObjectCPP.getTypeInfo()`: the type-info item of an `MDObjectCPP`, if any.
+    pub fn get_type_info(&self, object: ItemId) -> Option<ItemId> {
+        match self.item_of(object) {
+            Item::ObjectCpp(o) => o.type_info,
+            _ => None,
+        }
+    }
+
+    /// Mirrors `MDVxTable.getNestedQualifications()`: the `{for ...}` qualifications of a
+    /// vftable/vbtable (empty for every other type-info).
+    pub fn get_nested_qualifications(&self, type_info: ItemId) -> Vec<ItemId> {
+        match self.item_of(type_info) {
+            Item::TypeInfo(TypeInfo { kind: TypeInfoKind::VxTable { nested, .. }, .. }) => nested.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     pub(crate) fn type_info_mut(&mut self, id: ItemId) -> &mut TypeInfo {
         match self.item_mut(id) {
             Item::TypeInfo(t) => t,

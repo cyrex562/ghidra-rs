@@ -7,6 +7,7 @@
 //! [`md_mang_base_cases`] is that set of methods; this module is the configurations.
 
 mod md_mang_base_cases;
+mod md_mang_extra;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -37,6 +38,21 @@ pub(super) struct Case {
     /// configurations (Base, Ghidra, VS2015, VS2013), recorded by running the release classes.
     /// `"HANG"` marks a symbol on which the Java parser never returns.
     pub java: [&'static str; 4],
+    /// What `MDMangParseInfo` prints, what `MDMangGenericize` prints after the generic symbol is
+    /// demangled again (empty when that fails), and the generic symbol itself.
+    pub extra: [&'static str; 3],
+    /// FNV-1a (64-bit) of `MDMangParseInfo.getParseInfoIncremental()`, which is too large to
+    /// store for every symbol.
+    pub parse_info_hash: u64,
+}
+
+fn fnv1a(text: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
 }
 
 /// One `MDBaseTestConfiguration` subclass.
@@ -212,6 +228,106 @@ fn assert_matches_java(config: Config) {
         failures.join("
 ")
     );
+}
+
+/// Runs one case against `mdm`, as the Java oracle does: the same mode set-up, with
+/// `errorOnRemainingChars`.
+fn run_with(mut mdm: MdMang, c: &Case) -> (MdMang, Option<crate::demangler::md_parsable_item::ItemId>, String) {
+    match c.mode {
+        Mode::Plain => {
+            mdm.set_is_function(false);
+            mdm.set_architecture_size(64);
+        }
+        Mode::Function32 => {
+            mdm.set_is_function(true);
+            mdm.set_architecture_size(32);
+        }
+        Mode::Arch16 => {
+            mdm.set_is_function(false);
+            mdm.set_architecture_size(16);
+        }
+    }
+    mdm.set_mangled_symbol(c.mangled);
+    mdm.set_error_on_remaining_chars(true);
+    let item = mdm.demangle().ok().flatten();
+    let out = match item {
+        Some(i) => mdm.to_string_of(i),
+        None => String::new(),
+    };
+    (mdm, item, out)
+}
+
+/// `MDMangParseInfo`: the printed result and the incremental parse trace.
+#[test]
+fn md_mang_parse_info_matches_java() {
+    let mut failures = Vec::new();
+    for c in md_mang_base_cases::CASES {
+        if c.extra[0] == "HANG" {
+            continue;
+        }
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let (mdm, _item, out) = run_with(MdMang::new_parse_info(), c);
+            (out, fnv1a(&mdm.get_parse_info_incremental()))
+        }));
+        match result {
+            Ok((out, hash)) if out == c.extra[0] && hash == c.parse_info_hash => {}
+            Ok((out, hash)) => failures.push(format!(
+                "{}
+  mangled: {}
+  java out: {:?}
+  rust out: {out:?}
+  hash java {:#x} rust {hash:#x}",
+                c.name, c.mangled, c.extra[0], c.parse_info_hash
+            )),
+            Err(_) => failures.push(format!("{}
+  mangled: {}
+  PANIC", c.name, c.mangled)),
+        }
+    }
+    assert!(failures.is_empty(), "{} symbols differ from Java:
+{}", failures.len(), failures.join("
+"));
+}
+
+/// `MDMangGenericize`: the generic symbol, and the output after it is demangled again.
+#[test]
+fn md_mang_genericize_matches_java() {
+    let mut failures = Vec::new();
+    for c in md_mang_base_cases::CASES {
+        if c.extra[1] == "HANG" {
+            continue;
+        }
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let (mdm, item, mut out) = run_with(MdMang::new_genericize(), c);
+            let mut generic = String::new();
+            if item.is_some() {
+                generic = mdm.get_generic_symbol();
+                let mut again = MdMang::new();
+                again.set_mangled_symbol(&generic);
+                again.set_error_on_remaining_chars(true);
+                if again.demangle().ok().flatten().is_none() {
+                    out = String::new();
+                }
+            }
+            (out, generic)
+        }));
+        match result {
+            Ok((out, generic)) if out == c.extra[1] && generic == c.extra[2] => {}
+            Ok((out, generic)) => failures.push(format!(
+                "{}
+  mangled: {}
+  java: {:?} / {:?}
+  rust: {out:?} / {generic:?}",
+                c.name, c.mangled, c.extra[1], c.extra[2]
+            )),
+            Err(_) => failures.push(format!("{}
+  mangled: {}
+  PANIC", c.name, c.mangled)),
+        }
+    }
+    assert!(failures.is_empty(), "{} symbols differ from Java:
+{}", failures.len(), failures.join("
+"));
 }
 
 #[test]

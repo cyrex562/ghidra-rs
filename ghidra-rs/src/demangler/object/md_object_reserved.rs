@@ -42,7 +42,7 @@ impl MdMang {
         )
     }
 
-    fn reserved(&self, id: ItemId) -> &ObjectReserved {
+    pub(crate) fn reserved(&self, id: ItemId) -> &ObjectReserved {
         match self.item_of(id) {
             Item::Reserved(r) => r,
             _ => panic!("MdMang: item {id:?} is not an MDObjectReserved"),
@@ -73,7 +73,7 @@ impl MdMang {
     }
 
     /// `MDObjectBracket.getPrefix`.
-    fn bracket_prefix(&mut self, id: ItemId) -> String {
+    pub(crate) fn bracket_prefix(&mut self, id: ItemId) -> String {
         let r = self.reserved(id).clone();
         let mut builder = String::new();
         if let Some(d) = r.dollar_option {
