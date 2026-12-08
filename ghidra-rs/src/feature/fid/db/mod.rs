@@ -1,9 +1,16 @@
 pub mod fid_db;
 pub mod fid_db_utils;
+pub mod fid_file;
+pub mod fid_file_manager;
+pub mod fid_filter;
+pub mod fid_program_id;
 pub mod fid_query_close_listener;
 pub mod fid_query_service;
 pub mod function_record;
+pub mod functions_table;
+pub mod libraries_table;
 pub mod library_record;
 pub mod relation_type;
 pub mod relations_table;
 pub mod string_record;
+pub mod strings_table;

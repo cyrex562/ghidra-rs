@@ -59,21 +59,10 @@ pub fn generate_inferior_full_hash_smash_quad(
 mod tests {
     use super::*;
     use crate::feature::fid::db::fid_db::test_support::minimal_fid_db;
-    use crate::feature::seam_stubs::StringsTable;
     use crate::framework::db::field::{Field, FieldType};
     use crate::framework::db::record::DBRecord;
     use crate::framework::db::schema::Schema;
     use std::sync::Arc;
-
-    struct NoopStringsTable;
-    impl StringsTable for NoopStringsTable {
-        fn lookup_string(
-            &self,
-            _id: i64,
-        ) -> Option<crate::feature::fid::db::string_record::StringRecord> {
-            None
-        }
-    }
 
     /// Column layout mirrored from `FunctionsTable`, matching
     /// [`crate::feature::fid::db::function_record`]'s own copy.
@@ -112,7 +101,7 @@ mod tests {
     }
 
     fn build_function_record(key: i64, full_hash: i64) -> FunctionRecord {
-        let fid_db = minimal_fid_db(Arc::new(NoopStringsTable));
+        let fid_db = minimal_fid_db(&[]);
         let mut record = DBRecord::new(function_schema(), Field::Long(Some(key)));
         record.set_long(FULL_HASH_COL, full_hash);
         record.set_long(LIBRARY_ID_COL, 1);

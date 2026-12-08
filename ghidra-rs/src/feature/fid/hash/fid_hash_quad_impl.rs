@@ -3,6 +3,7 @@ use std::fmt;
 use super::fid_hash_quad::FidHashQuad;
 
 /// Implementation container class for [`FidHashQuad`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FidHashQuadImpl {
     code_unit_size: i16,
     full_hash: i64,

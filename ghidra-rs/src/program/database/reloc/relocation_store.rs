@@ -116,6 +116,13 @@ impl RelocationStore {
             .collect()
     }
 
+    /// Whether any relocation lies at an address in `[min, max]`: whether
+    /// `RelocationTable.getRelocations(new AddressSet(min, max))` has a next element. `false`
+    /// when `min` is after `max`.
+    pub fn has_relocation_in_range(&self, min: &Address, max: &Address) -> bool {
+        min <= max && self.relocations.range(min.clone()..=max.clone()).next().is_some()
+    }
+
     /// The distinct addresses holding a relocation, in address order.
     pub fn relocation_addresses(&self) -> BTreeSet<Address> {
         self.relocations.keys().cloned().collect()

@@ -1,5 +1,5 @@
 use super::constructor::Constructor;
-use super::pattern::DisjointPattern;
+use super::pattern::{DisjointPattern, PatternBlock};
 use super::symbol::SubtableSymbol;
 use super::SleighLanguage;
 use crate::program::model::lang::sleigh::pattern::Pattern;
@@ -100,7 +100,15 @@ impl DecisionNode {
         let val = if self.context_decision {
             walker.get_context_bits(self.start_bit, self.bit_size)
         } else {
-            walker.get_instruction_bits(self.start_bit, self.bit_size)?
+            let val = walker.get_instruction_bits(self.start_bit, self.bit_size)?;
+            // debugInstructionBitsDecision: remember which bits this decision looked at
+            let offset = walker.get_offset(-1);
+            let mask = u32::MAX
+                .wrapping_shl(32u32.wrapping_sub(self.bit_size as u32))
+                .wrapping_shr(self.start_bit as u32);
+            let block = PatternBlock::new(0, mask, val as u32);
+            walker.get_parser_context().add_instruction_pattern(offset, block.get_mask_vector());
+            val
         };
 
         match self.children.get(val as u32 as usize) {

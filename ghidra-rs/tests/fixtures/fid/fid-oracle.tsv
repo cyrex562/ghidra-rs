@@ -1,0 +1,399 @@
+# ghidra 12.2
+FILE	vs2012_x64.fidbf	true	true
+LIBRARY	vs2012_x64.fidbf	3529100178080260954	Visual Studio	2012	Release	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vs2012_x64.fidbf	3529104899048334146	Visual Studio	2012	Debug	10.3	x86:LE:64:default	2	14	windows	-
+CANPROCESS	vs2012_x64.fidbf	x86:LE:64:default	windows	true
+CANPROCESS	vs2012_x64.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vs2012_x64.fidbf	x86:LE:32:default	windows	false
+CANPROCESS	vs2012_x64.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vs2012_x64.fidbf	ARM:LE:32:v8	default	false
+FILE	vs2012_x86.fidbf	true	true
+LIBRARY	vs2012_x86.fidbf	3529109126399255377	Visual Studio	2012	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vs2012_x86.fidbf	3529111260599542619	Visual Studio	2012	Debug	10.3	x86:LE:32:default	2	14	windows	-
+CANPROCESS	vs2012_x86.fidbf	x86:LE:64:default	windows	false
+CANPROCESS	vs2012_x86.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vs2012_x86.fidbf	x86:LE:32:default	windows	true
+CANPROCESS	vs2012_x86.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vs2012_x86.fidbf	ARM:LE:32:v8	default	false
+FILE	vs2015_x64.fidbf	true	true
+LIBRARY	vs2015_x64.fidbf	3529085568134723829	Visual Studio	2015	Release	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vs2015_x64.fidbf	3529089526913874163	Visual Studio	2015	Debug	10.3	x86:LE:64:default	2	14	windows	-
+CANPROCESS	vs2015_x64.fidbf	x86:LE:64:default	windows	true
+CANPROCESS	vs2015_x64.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vs2015_x64.fidbf	x86:LE:32:default	windows	false
+CANPROCESS	vs2015_x64.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vs2015_x64.fidbf	ARM:LE:32:v8	default	false
+FILE	vs2015_x86.fidbf	true	true
+LIBRARY	vs2015_x86.fidbf	3529095050273274092	Visual Studio	2015	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vs2015_x86.fidbf	3529097132147521769	Visual Studio	2015	Debug	10.3	x86:LE:32:default	2	14	windows	-
+CANPROCESS	vs2015_x86.fidbf	x86:LE:64:default	windows	false
+CANPROCESS	vs2015_x86.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vs2015_x86.fidbf	x86:LE:32:default	windows	true
+CANPROCESS	vs2015_x86.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vs2015_x86.fidbf	ARM:LE:32:v8	default	false
+FILE	vs2017_x64.fidbf	true	true
+LIBRARY	vs2017_x64.fidbf	3529065701840975801	Visual Studio	2017	Release	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vs2017_x64.fidbf	3529074224639440805	Visual Studio	2017	Debug	10.3	x86:LE:64:default	2	14	windows	-
+CANPROCESS	vs2017_x64.fidbf	x86:LE:64:default	windows	true
+CANPROCESS	vs2017_x64.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vs2017_x64.fidbf	x86:LE:32:default	windows	false
+CANPROCESS	vs2017_x64.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vs2017_x64.fidbf	ARM:LE:32:v8	default	false
+FILE	vs2017_x86.fidbf	true	true
+LIBRARY	vs2017_x86.fidbf	3529077146639071137	Visual Studio	2017	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vs2017_x86.fidbf	3529079001374980012	Visual Studio	2017	Debug	10.3	x86:LE:32:default	2	14	windows	-
+CANPROCESS	vs2017_x86.fidbf	x86:LE:64:default	windows	false
+CANPROCESS	vs2017_x86.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vs2017_x86.fidbf	x86:LE:32:default	windows	true
+CANPROCESS	vs2017_x86.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vs2017_x86.fidbf	ARM:LE:32:v8	default	false
+FILE	vs2019_x64.fidbf	true	true
+LIBRARY	vs2019_x64.fidbf	3528905850228970230	Visual Studio	2019	Release	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vs2019_x64.fidbf	3528915459593343730	Visual Studio	2019	Debug	10.3	x86:LE:64:default	2	14	windows	-
+CANPROCESS	vs2019_x64.fidbf	x86:LE:64:default	windows	true
+CANPROCESS	vs2019_x64.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vs2019_x64.fidbf	x86:LE:32:default	windows	false
+CANPROCESS	vs2019_x64.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vs2019_x64.fidbf	ARM:LE:32:v8	default	false
+FILE	vs2019_x86.fidbf	true	true
+LIBRARY	vs2019_x86.fidbf	3528930077787165414	Visual Studio	2019	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vs2019_x86.fidbf	3529062448766056355	Visual Studio	2019	Debug	10.3	x86:LE:32:default	2	14	windows	-
+CANPROCESS	vs2019_x86.fidbf	x86:LE:64:default	windows	false
+CANPROCESS	vs2019_x86.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vs2019_x86.fidbf	x86:LE:32:default	windows	true
+CANPROCESS	vs2019_x86.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vs2019_x86.fidbf	ARM:LE:32:v8	default	false
+FILE	vsOlder_x64.fidbf	true	true
+LIBRARY	vsOlder_x64.fidbf	3529244156218326330	Visual Studio	2010	Release	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vsOlder_x64.fidbf	3529247812340694317	Visual Studio	2010	Debug	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vsOlder_x64.fidbf	3529250551741300005	Visual Studio	2008	Release	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vsOlder_x64.fidbf	3529252594744835378	Visual Studio	2008	Debug	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vsOlder_x64.fidbf	3529253821213850939	Visual Studio	2005	Release	10.3	x86:LE:64:default	2	14	windows	-
+LIBRARY	vsOlder_x64.fidbf	3529257634786196778	Visual Studio	2005	Debug	10.3	x86:LE:64:default	2	14	windows	-
+CANPROCESS	vsOlder_x64.fidbf	x86:LE:64:default	windows	true
+CANPROCESS	vsOlder_x64.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vsOlder_x64.fidbf	x86:LE:32:default	windows	false
+CANPROCESS	vsOlder_x64.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vsOlder_x64.fidbf	ARM:LE:32:v8	default	false
+FILE	vsOlder_x86.fidbf	true	true
+LIBRARY	vsOlder_x86.fidbf	3529262664784297257	Visual Studio	2010	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529265594827917919	Visual Studio	2010	Debug	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529266583253404254	Visual Studio	2008	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529274009081741690	Visual Studio	2008	Debug	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529275586448327009	Visual Studio	2005	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529278476304908667	Visual Studio	2005	Debug	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529340109964967960	Visual Studio	2003	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529341872082255877	Visual Studio	2003	Debug	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529342590344232976	Visual Studio	1998	Release	10.3	x86:LE:32:default	2	14	windows	-
+LIBRARY	vsOlder_x86.fidbf	3529344147135660042	Visual Studio	1998	Debug	10.3	x86:LE:32:default	2	14	windows	-
+CANPROCESS	vsOlder_x86.fidbf	x86:LE:64:default	windows	false
+CANPROCESS	vsOlder_x86.fidbf	x86:LE:64:default	gcc	false
+CANPROCESS	vsOlder_x86.fidbf	x86:LE:32:default	windows	true
+CANPROCESS	vsOlder_x86.fidbf	x86:LE:32:default	gcc	false
+CANPROCESS	vsOlder_x86.fidbf	ARM:LE:32:v8	default	false
+QUERY	LIBRARY_AND_NAME	3528905850228970230|snprintf	3
+FUNC	3528906842586616560	snprintf	158b1488a1447fa9	72fcc1f722b2f09c	16	16	10000	334d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+FUNC	3528906854412456678	snprintf	a0869973a31f3b58	b3eeeb8b917b587c	27	10	10000	1b336	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906974736552687	snprintf	3fb003d268d7e78d	f3dcc93f3575e87d	27	10	10000	2856f	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+QUERY	LIBRARY_AND_NAME	3528915459593343730|snprintf	0
+QUERY	LIBRARY_AND_NAME	3528905850228970230|vsnprintf	3
+FUNC	3528906842586616554	vsnprintf	9a2d5a4611d8a9cb	1b051388f2daed35	24	22	10000	339e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+FUNC	3528906854441816809	vsnprintf	846e0fbb5e0e340a	bef5c0dc95c1e826	25	13	10000	1b392	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906974788981480	vsnprintf	d62485f9a484cb43	ef41f3513dbb2d83	25	13	10000	27d55	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+QUERY	LIBRARY_AND_NAME	3528915459593343730|vsnprintf	0
+QUERY	LIBRARY_AND_NAME	3528905850228970230|_vfprintf_l	3
+FUNC	3528906810168840956	_vfprintf_l	a5a216689c1b628b	4a4ad027dd3d397f	13	11	10000	8794	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_read_disk_windows.c.obj	Visual Studio	2019	Release
+FUNC	3528906845602321131	_vfprintf_l	45d0f32cfc15c052	894a8b6262adc32f	20	9	10000	4c4d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/bzip2_static.lib/blocksort.obj	Visual Studio	2019	Release
+FUNC	3528906974799467242	_vfprintf_l	bcf47c495281c034	5a45ae64f7799871	20	9	10000	270af	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+QUERY	LIBRARY_AND_NAME	3528915459593343730|_vfprintf_l	1
+FUNC	3528920031512630011	_vfprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	30c3f	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/assert.obj	Visual Studio	2019	Debug
+QUERY	LIBRARY_AND_NAME	3528905850228970230|memcpy	2
+FUNC	3528914193079210724	memcpy	357476679afd8768	33fd7031f5e85242	192	127	10000	2d10	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win7/km/x64/ataport.lib/d/winmain.public.amd64fre/internal/minwin/priv_sdk/lib/amd64/memcpy.obj	Visual Studio	2019	Release
+FUNC	3528914590860710630	memcpy	e8a8a309ba90aecf	cfe79dda876d2e45	163	92	10000	2d00	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win8/km/x64/ataport.lib/d/w8rtm.public.amd64fre/internal/minwin/priv_sdk/lib/amd64/memcpy.obj	Visual Studio	2019	Release
+QUERY	LIBRARY_AND_NAME	3528915459593343730|memcpy	0
+QUERY	LIBRARY_AND_NAME	3528905850228970230|strlen	1
+FUNC	3528911535564002019	strlen	dcc7b814702dfa6d	6a9c0b2f06df67b2	56	25	10000	2810	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../string/mt/objfre/amd64/strlen.obj	Visual Studio	2019	Release
+QUERY	LIBRARY_AND_NAME	3528915459593343730|strlen	1
+FUNC	3528920065220154105	strlen	dcc7b814702dfa6d	6a9c0b2f06df67b2	56	25	10000	2810	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../string/xmt/objfre/amd64/strlen.obj	Visual Studio	2019	Debug
+QUERY	LIBRARY_AND_NAME	3528905850228970230|free	0
+QUERY	LIBRARY_AND_NAME	3528915459593343730|free	1
+FUNC	3528919999606559459	free	f9273a06ddc6ae6f	4c418339f9206441	9	9	10000	1f000	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../heap/xmt/objfre/amd64/free.obj	Visual Studio	2019	Debug
+QUERY	LIBRARY_AND_NAME	3528905850228970230|malloc	0
+QUERY	LIBRARY_AND_NAME	3528915459593343730|malloc	1
+FUNC	3528920000309105399	malloc	aeb5768ab64e546e	6264af4e59f35bf	8	5	10000	1f100	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../heap/xmt/objfre/amd64/malloc.obj	Visual Studio	2019	Debug
+QUERY	LIBRARY_AND_NAME	3528905850228970230|__security_check_cookie	2
+FUNC	3528906974830924543	__security_check_cookie	1f554dea3fac7492	2a6f18a51892eff0	7	3	10000	2610	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmt.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj_1714333426/objr/amd64/amdsecgs.obj	Visual Studio	2019	Release
+FUNC	3528911851694985957	__security_check_cookie	4df2fca63690e2a4	dddbed9dbefe71d2	7	3	10000	2610	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/um/x64/BufferOverflow.lib/d/os/obj/amd64fre/minkernel/tools/gs_support/ntdll/objfre/amd64/amdsecgs.obj	Visual Studio	2019	Release
+QUERY	LIBRARY_AND_NAME	3528915459593343730|__security_check_cookie	1
+FUNC	3528915459593343731	__security_check_cookie	1f554dea3fac7492	2a6f18a51892eff0	7	3	10000	2610	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmtd.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj__817556058/objd/amd64/amdsecgs.obj	Visual Studio	2019	Debug
+QUERY	LIBRARY_AND_NAME	3528905850228970230|_initterm	1
+FUNC	3528911500700947180	_initterm	2c223753690b6496	1ef247cf289ec851	29	11	10000	1f000	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../startup/mt/objfre/amd64/initterm.obj	Visual Studio	2019	Release
+QUERY	LIBRARY_AND_NAME	3528915459593343730|_initterm	1
+FUNC	3528920031850271483	_initterm	728fb9cda4bcbea2	d4519b3fb8ccde04	23	16	10000	1f300	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/initterm.obj	Visual Studio	2019	Debug
+QUERY	LIBRARY_AND_NAME	3528905850228970230|atexit	1
+FUNC	3528906998501479139	atexit	c06a2dcae4caf8f0	bf9a1089e0426020	7	2	10000	5e0e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmt.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj_1714333426/objr/amd64/utility.obj	Visual Studio	2019	Release
+QUERY	LIBRARY_AND_NAME	3528915459593343730|atexit	1
+FUNC	3528916957475771110	atexit	f3c1d1029e927053	242c3bc56bde55cd	11	9	10000	5b24	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmtd.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj__817556058/objd/amd64/utility.obj	Visual Studio	2019	Debug
+QUERY	NAME_SUBSTRING	_vfprintf_l	4
+FUNC	3528906810168840956	_vfprintf_l	a5a216689c1b628b	4a4ad027dd3d397f	13	11	10000	8794	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_read_disk_windows.c.obj	Visual Studio	2019	Release
+FUNC	3528906845602321131	_vfprintf_l	45d0f32cfc15c052	894a8b6262adc32f	20	9	10000	4c4d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/bzip2_static.lib/blocksort.obj	Visual Studio	2019	Release
+FUNC	3528906974799467242	_vfprintf_l	bcf47c495281c034	5a45ae64f7799871	20	9	10000	270af	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528920031512630011	_vfprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	30c3f	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/assert.obj	Visual Studio	2019	Debug
+QUERY	NAME_SUBSTRING	vsnprintf	28
+FUNC	3528906817706005220	_vsnprintf_l	990d4d6a7165b70d	2b92925e181ad9e8	25	22	10000	c69b	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_read_support_format_7zip.c.obj	Visual Studio	2019	Release
+FUNC	3528906826597929710	_vsnprintf	2b7893518f5b9710	d34ae489be6c256e	13	11	10000	14f9e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_string.c.obj	Visual Studio	2019	Release
+FUNC	3528906842586616554	vsnprintf	9a2d5a4611d8a9cb	1b051388f2daed35	24	22	10000	339e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+FUNC	3528906854441816809	vsnprintf	846e0fbb5e0e340a	bef5c0dc95c1e826	25	13	10000	1b392	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906947060437751	_vsnprintf_l	abed8afe7352252a	a37bd4c43f0c09b4	26	13	10000	2408	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/yaml_static.lib/CMakeFiles/yaml_static.dir/src/dumper.c.obj	Visual Studio	2019	Release
+FUNC	3528906974476505851	_vsnprintf_l	3693aa07522fc4	441f604d3bf2fa9c	26	13	10000	27c8d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528906974726066931	_vsnprintf_c_l	7960efdf4a5b6142	4f5dcf7ec2e294c2	25	12	10000	2825f	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528906974736552675	_vsnprintf_s	4e4ad468d0b266be	62b09b8ff972538b	26	14	10000	2805b	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528906974757524213	_vsnprintf_c	90cea5980be63d5a	ed0fe5b5545f7835	24	12	10000	282c1	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528906974757524217	_vsnprintf_s_l	a308f707fe044c06	5cf102c42ecb45ba	27	14	10000	27fef	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528906974778495728	vsnprintf_s	4e4ad468d0b266be	62b09b8ff972538b	26	14	10000	280c3	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528906974788981480	vsnprintf	d62485f9a484cb43	ef41f3513dbb2d83	25	13	10000	27d55	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528906974788981489	_vsnprintf	d62485f9a484cb43	5d685f3f246eb426	25	13	10000	27cf3	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/legacy_stdio_definitions.lib/d/A01/_work/6/s/Intermediate/vctools/legacy_stdio_definitions.nativeproj_843097084/objr/amd64/legacy_stdio_definitions.obj	Visual Studio	2019	Release
+FUNC	3528907669942440674	_vsnprintf_s	4dfeb65bc70540f7	ecf46b838f33ca6c	26	14	10000	5546	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/mspdb140-msvcrt.lib/d/A01/_work/6/s/Intermediate/vctools/lib.nativeproj__1893187120/objr/amd64/trace.obj	Visual Studio	2019	Release
+FUNC	3528907669942440675	_vsnprintf_s_l	3a34429e28c37faf	3d8a44a0b8716a1d	27	14	10000	55b4	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/mspdb140-msvcrt.lib/d/A01/_work/6/s/Intermediate/vctools/lib.nativeproj__1893187120/objr/amd64/trace.obj	Visual Studio	2019	Release
+FUNC	3528911519447388906	__stdio_common_vsnprintf_s	c8131b418751a0b1	57f5a3384e74eec4	78	30	10000	105a6d	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../stdio/mt/objfre/amd64/output.obj	Visual Studio	2019	Release
+FUNC	3528912605832942319	_vsnprintf	e297cef720ac35e0	314613ca742c4da9	5	3	10000	5f00	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.19041.0/km/x64/libcntpr.lib/d/os/obj/amd64fre/minkernel/crts/crtw32/stdio/nt/objfre/amd64/vsnprint.obj	Visual Studio	2019	Release
+FUNC	3528912605832942321	_vsnprintf_l	88cc35205ec07969	234cb520a061923f	52	27	10000	5f17	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.19041.0/km/x64/libcntpr.lib/d/os/obj/amd64fre/minkernel/crts/crtw32/stdio/nt/objfre/amd64/vsnprint.obj	Visual Studio	2019	Release
+FUNC	3528913130590704374	__stdio_common_vsnprintf_s	7dd4d62aebbf40ff	63bf4b408d86f2d3	78	33	10000	ef03b	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.19041.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../stdio/mt/objfre/amd64/output.obj	Visual Studio	2019	Release
+FUNC	3528914234906907365	_vsnprintf	e297cef720ac35e0	314613ca742c4da9	5	3	10000	63a6	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win7/km/x64/libcntpr.lib/o/winmain.obj.amd64fre/minkernel/crts/crtw32/stdio/nt/objfre/amd64/vsnprint.obj	Visual Studio	2019	Release
+FUNC	3528914234906907367	_vsnprintf_l	afe88936004c818a	c7401f9a6fccfe79	45	20	10000	6300	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win7/km/x64/libcntpr.lib/o/winmain.obj.amd64fre/minkernel/crts/crtw32/stdio/nt/objfre/amd64/vsnprint.obj	Visual Studio	2019	Release
+FUNC	3528914629339255546	_vsnprintf	e297cef720ac35e0	314613ca742c4da9	5	3	10000	7800	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win8/km/x64/libcntpr.lib/o/w8rtm.obj.amd64fre/minkernel/crts/crtw32/stdio/nt/objfre/amd64/vsnprint.obj	Visual Studio	2019	Release
+FUNC	3528914629339255548	_vsnprintf_l	f42deb9a460f8f02	dc1804c50599b8f1	45	19	10000	7816	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win8/km/x64/libcntpr.lib/o/w8rtm.obj.amd64fre/minkernel/crts/crtw32/stdio/nt/objfre/amd64/vsnprint.obj	Visual Studio	2019	Release
+FUNC	3528920025563009761	_vsnprintf_s	d2f088553c35748e	a9c8bf62aef38621	14	14	10000	276fe	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../misc/xmt/objfre/amd64/dbgrptt.obj	Visual Studio	2019	Debug
+FUNC	3528920025563009774	_vsnprintf_s_l	16511ce46365bdb9	7b9274da20383fe0	25	23	10000	27747	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../misc/xmt/objfre/amd64/dbgrptt.obj	Visual Studio	2019	Debug
+FUNC	3528920050045162222	??$common_vsnprintf_s@_W@@YAH_KQEA_W00QEB_WQEAU__crt_locale_pointers@@QEAD@Z	9a44321ca6217eb0	a035ef856f35f761	266	127	10000	cc468	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../stdio/xmt/objfre/amd64/output.obj	Visual Studio	2019	Debug
+FUNC	3528920050064036584	??$common_vsnprintf_s@D@@YAH_KQEAD00QEBDQEAU__crt_locale_pointers@@1@Z	c0717857d3c84175	bc4230e36a159e06	264	127	10000	cbeae	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../stdio/xmt/objfre/amd64/output.obj	Visual Studio	2019	Debug
+FUNC	3528920050359735012	__stdio_common_vsnprintf_s	2df5e001ff44449a	80b426f69c598faf	17	16	10000	f9b6b	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../stdio/xmt/objfre/amd64/output.obj	Visual Studio	2019	Debug
+QUERY	FULL_HASH	158b1488a1447fa9	2
+FUNC	3528906826587443960	_snprintf	158b1488a1447fa9	72fcc1f722b2f09c	16	16	10000	14f4d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_string.c.obj	Visual Studio	2019	Release
+FUNC	3528906842586616560	snprintf	158b1488a1447fa9	72fcc1f722b2f09c	16	16	10000	334d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+QUERY	SPECIFIC_HASH	72fcc1f722b2f09c	2
+FUNC	3528906826587443960	_snprintf	158b1488a1447fa9	72fcc1f722b2f09c	16	16	10000	14f4d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_string.c.obj	Visual Studio	2019	Release
+FUNC	3528906842586616560	snprintf	158b1488a1447fa9	72fcc1f722b2f09c	16	16	10000	334d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+QUERY	ID	3528906842586616560	1
+FUNC	3528906842586616560	snprintf	158b1488a1447fa9	72fcc1f722b2f09c	16	16	10000	334d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+QUERY	FULL_HASH	9a2d5a4611d8a9cb	1
+FUNC	3528906842586616554	vsnprintf	9a2d5a4611d8a9cb	1b051388f2daed35	24	22	10000	339e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+QUERY	SPECIFIC_HASH	1b051388f2daed35	1
+FUNC	3528906842586616554	vsnprintf	9a2d5a4611d8a9cb	1b051388f2daed35	24	22	10000	339e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+QUERY	ID	3528906842586616554	1
+FUNC	3528906842586616554	vsnprintf	9a2d5a4611d8a9cb	1b051388f2daed35	24	22	10000	339e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_write_set_format_warc.c.obj	Visual Studio	2019	Release
+QUERY	FULL_HASH	a5a216689c1b628b	1
+FUNC	3528906810168840956	_vfprintf_l	a5a216689c1b628b	4a4ad027dd3d397f	13	11	10000	8794	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_read_disk_windows.c.obj	Visual Studio	2019	Release
+QUERY	SPECIFIC_HASH	4a4ad027dd3d397f	1
+FUNC	3528906810168840956	_vfprintf_l	a5a216689c1b628b	4a4ad027dd3d397f	13	11	10000	8794	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_read_disk_windows.c.obj	Visual Studio	2019	Release
+QUERY	ID	3528906810168840956	1
+FUNC	3528906810168840956	_vfprintf_l	a5a216689c1b628b	4a4ad027dd3d397f	13	11	10000	8794	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/archive_static.lib/libarchive/CMakeFiles/archive_static.dir/archive_read_disk_windows.c.obj	Visual Studio	2019	Release
+QUERY	FULL_HASH	b4d2cb457da204a1	3
+FUNC	3528907333177578227	_vfwprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	19526	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libconcrtd0.lib/d/A01/_work/6/s/Intermediate/vctools/libconcrt.nativeproj_1981602064/objd/amd64/utils.obj	Visual Studio	2019	Release
+FUNC	3528917229933564665	_vfwprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	19626	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libconcrtd.lib/d/A01/_work/6/s/Intermediate/vctools/libconcrt.nativeproj__773652103/objd/amd64/utils.obj	Visual Studio	2019	Debug
+FUNC	3528920031512630011	_vfprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	30c3f	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/assert.obj	Visual Studio	2019	Debug
+QUERY	SPECIFIC_HASH	66165dbeb81e61ef	3
+FUNC	3528907333177578227	_vfwprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	19526	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libconcrtd0.lib/d/A01/_work/6/s/Intermediate/vctools/libconcrt.nativeproj_1981602064/objd/amd64/utils.obj	Visual Studio	2019	Release
+FUNC	3528917229933564665	_vfwprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	19626	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libconcrtd.lib/d/A01/_work/6/s/Intermediate/vctools/libconcrt.nativeproj__773652103/objd/amd64/utils.obj	Visual Studio	2019	Debug
+FUNC	3528920031512630011	_vfprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	30c3f	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/assert.obj	Visual Studio	2019	Debug
+QUERY	ID	3528920031512630011	1
+FUNC	3528920031512630011	_vfprintf_l	b4d2cb457da204a1	66165dbeb81e61ef	13	11	10000	30c3f	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/assert.obj	Visual Studio	2019	Debug
+QUERY	FULL_HASH	357476679afd8768	1
+FUNC	3528914193079210724	memcpy	357476679afd8768	33fd7031f5e85242	192	127	10000	2d10	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win7/km/x64/ataport.lib/d/winmain.public.amd64fre/internal/minwin/priv_sdk/lib/amd64/memcpy.obj	Visual Studio	2019	Release
+QUERY	SPECIFIC_HASH	33fd7031f5e85242	1
+FUNC	3528914193079210724	memcpy	357476679afd8768	33fd7031f5e85242	192	127	10000	2d10	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win7/km/x64/ataport.lib/d/winmain.public.amd64fre/internal/minwin/priv_sdk/lib/amd64/memcpy.obj	Visual Studio	2019	Release
+QUERY	ID	3528914193079210724	1
+FUNC	3528914193079210724	memcpy	357476679afd8768	33fd7031f5e85242	192	127	10000	2d10	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/win7/km/x64/ataport.lib/d/winmain.public.amd64fre/internal/minwin/priv_sdk/lib/amd64/memcpy.obj	Visual Studio	2019	Release
+QUERY	FULL_HASH	dcc7b814702dfa6d	2
+FUNC	3528911535564002019	strlen	dcc7b814702dfa6d	6a9c0b2f06df67b2	56	25	10000	2810	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../string/mt/objfre/amd64/strlen.obj	Visual Studio	2019	Release
+FUNC	3528920065220154105	strlen	dcc7b814702dfa6d	6a9c0b2f06df67b2	56	25	10000	2810	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../string/xmt/objfre/amd64/strlen.obj	Visual Studio	2019	Debug
+QUERY	SPECIFIC_HASH	6a9c0b2f06df67b2	2
+FUNC	3528911535564002019	strlen	dcc7b814702dfa6d	6a9c0b2f06df67b2	56	25	10000	2810	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../string/mt/objfre/amd64/strlen.obj	Visual Studio	2019	Release
+FUNC	3528920065220154105	strlen	dcc7b814702dfa6d	6a9c0b2f06df67b2	56	25	10000	2810	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../string/xmt/objfre/amd64/strlen.obj	Visual Studio	2019	Debug
+QUERY	ID	3528911535564002019	1
+FUNC	3528911535564002019	strlen	dcc7b814702dfa6d	6a9c0b2f06df67b2	56	25	10000	2810	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../string/mt/objfre/amd64/strlen.obj	Visual Studio	2019	Release
+QUERY	ID	3528920065220154105	1
+FUNC	3528920065220154105	strlen	dcc7b814702dfa6d	6a9c0b2f06df67b2	56	25	10000	2810	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../string/xmt/objfre/amd64/strlen.obj	Visual Studio	2019	Debug
+QUERY	FULL_HASH	f9273a06ddc6ae6f	1
+FUNC	3528919999606559459	free	f9273a06ddc6ae6f	4c418339f9206441	9	9	10000	1f000	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../heap/xmt/objfre/amd64/free.obj	Visual Studio	2019	Debug
+QUERY	SPECIFIC_HASH	4c418339f9206441	1
+FUNC	3528919999606559459	free	f9273a06ddc6ae6f	4c418339f9206441	9	9	10000	1f000	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../heap/xmt/objfre/amd64/free.obj	Visual Studio	2019	Debug
+QUERY	ID	3528919999606559459	1
+FUNC	3528919999606559459	free	f9273a06ddc6ae6f	4c418339f9206441	9	9	10000	1f000	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../heap/xmt/objfre/amd64/free.obj	Visual Studio	2019	Debug
+QUERY	FULL_HASH	aeb5768ab64e546e	3
+FUNC	3528920000309105399	malloc	aeb5768ab64e546e	6264af4e59f35bf	8	5	10000	1f100	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../heap/xmt/objfre/amd64/malloc.obj	Visual Studio	2019	Debug
+FUNC	3528920064517608189	_strdup	aeb5768ab64e546e	6264af4e59f35bf	8	5	10000	1f648	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../string/xmt/objfre/amd64/strdup.obj	Visual Studio	2019	Debug
+FUNC	3528920073692648162	_wcsdup	aeb5768ab64e546e	6264af4e59f35bf	8	5	10000	1f548	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../string/xmt/objfre/amd64/wcsdup.obj	Visual Studio	2019	Debug
+QUERY	SPECIFIC_HASH	6264af4e59f35bf	3
+FUNC	3528920000309105399	malloc	aeb5768ab64e546e	6264af4e59f35bf	8	5	10000	1f100	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../heap/xmt/objfre/amd64/malloc.obj	Visual Studio	2019	Debug
+FUNC	3528920064517608189	_strdup	aeb5768ab64e546e	6264af4e59f35bf	8	5	10000	1f648	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../string/xmt/objfre/amd64/strdup.obj	Visual Studio	2019	Debug
+FUNC	3528920073692648162	_wcsdup	aeb5768ab64e546e	6264af4e59f35bf	8	5	10000	1f548	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../string/xmt/objfre/amd64/wcsdup.obj	Visual Studio	2019	Debug
+QUERY	ID	3528920000309105399	1
+FUNC	3528920000309105399	malloc	aeb5768ab64e546e	6264af4e59f35bf	8	5	10000	1f100	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../heap/xmt/objfre/amd64/malloc.obj	Visual Studio	2019	Debug
+QUERY	FULL_HASH	1f554dea3fac7492	2
+FUNC	3528906974830924543	__security_check_cookie	1f554dea3fac7492	2a6f18a51892eff0	7	3	10000	2610	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmt.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj_1714333426/objr/amd64/amdsecgs.obj	Visual Studio	2019	Release
+FUNC	3528915459593343731	__security_check_cookie	1f554dea3fac7492	2a6f18a51892eff0	7	3	10000	2610	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmtd.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj__817556058/objd/amd64/amdsecgs.obj	Visual Studio	2019	Debug
+QUERY	SPECIFIC_HASH	2a6f18a51892eff0	2
+FUNC	3528906974830924543	__security_check_cookie	1f554dea3fac7492	2a6f18a51892eff0	7	3	10000	2610	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmt.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj_1714333426/objr/amd64/amdsecgs.obj	Visual Studio	2019	Release
+FUNC	3528915459593343731	__security_check_cookie	1f554dea3fac7492	2a6f18a51892eff0	7	3	10000	2610	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmtd.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj__817556058/objd/amd64/amdsecgs.obj	Visual Studio	2019	Debug
+QUERY	ID	3528906974830924543	1
+FUNC	3528906974830924543	__security_check_cookie	1f554dea3fac7492	2a6f18a51892eff0	7	3	10000	2610	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmt.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj_1714333426/objr/amd64/amdsecgs.obj	Visual Studio	2019	Release
+QUERY	ID	3528915459593343731	1
+FUNC	3528915459593343731	__security_check_cookie	1f554dea3fac7492	2a6f18a51892eff0	7	3	10000	2610	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmtd.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj__817556058/objd/amd64/amdsecgs.obj	Visual Studio	2019	Debug
+QUERY	FULL_HASH	2c223753690b6496	1
+FUNC	3528911500700947180	_initterm	2c223753690b6496	1ef247cf289ec851	29	11	10000	1f000	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../startup/mt/objfre/amd64/initterm.obj	Visual Studio	2019	Release
+QUERY	SPECIFIC_HASH	1ef247cf289ec851	1
+FUNC	3528911500700947180	_initterm	2c223753690b6496	1ef247cf289ec851	29	11	10000	1f000	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../startup/mt/objfre/amd64/initterm.obj	Visual Studio	2019	Release
+QUERY	ID	3528911500700947180	1
+FUNC	3528911500700947180	_initterm	2c223753690b6496	1ef247cf289ec851	29	11	10000	1f000	/VS2019/STANDARD/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrt.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/mt/../../startup/mt/objfre/amd64/initterm.obj	Visual Studio	2019	Release
+QUERY	FULL_HASH	728fb9cda4bcbea2	1
+FUNC	3528920031850271483	_initterm	728fb9cda4bcbea2	d4519b3fb8ccde04	23	16	10000	1f300	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/initterm.obj	Visual Studio	2019	Debug
+QUERY	SPECIFIC_HASH	d4519b3fb8ccde04	1
+FUNC	3528920031850271483	_initterm	728fb9cda4bcbea2	d4519b3fb8ccde04	23	16	10000	1f300	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/initterm.obj	Visual Studio	2019	Debug
+QUERY	ID	3528920031850271483	1
+FUNC	3528920031850271483	_initterm	728fb9cda4bcbea2	d4519b3fb8ccde04	23	16	10000	1f300	/VS2019/DEBUG/VS2019/Program Files (x86)/Windows Kits/10/Lib/10.0.18362.0/ucrt/x64/libucrtd.lib/d/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/dll/xmt/../../startup/xmt/objfre/amd64/initterm.obj	Visual Studio	2019	Debug
+QUERY	FULL_HASH	c06a2dcae4caf8f0	1
+FUNC	3528906998501479139	atexit	c06a2dcae4caf8f0	bf9a1089e0426020	7	2	10000	5e0e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmt.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj_1714333426/objr/amd64/utility.obj	Visual Studio	2019	Release
+QUERY	SPECIFIC_HASH	bf9a1089e0426020	1
+FUNC	3528906998501479139	atexit	c06a2dcae4caf8f0	bf9a1089e0426020	7	2	10000	5e0e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmt.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj_1714333426/objr/amd64/utility.obj	Visual Studio	2019	Release
+QUERY	ID	3528906998501479139	1
+FUNC	3528906998501479139	atexit	c06a2dcae4caf8f0	bf9a1089e0426020	7	2	10000	5e0e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmt.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj_1714333426/objr/amd64/utility.obj	Visual Studio	2019	Release
+QUERY	FULL_HASH	f3c1d1029e927053	1
+FUNC	3528916957475771110	atexit	f3c1d1029e927053	242c3bc56bde55cd	11	9	10000	5b24	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmtd.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj__817556058/objd/amd64/utility.obj	Visual Studio	2019	Debug
+QUERY	SPECIFIC_HASH	242c3bc56bde55cd	1
+FUNC	3528916957475771110	atexit	f3c1d1029e927053	242c3bc56bde55cd	11	9	10000	5b24	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmtd.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj__817556058/objd/amd64/utility.obj	Visual Studio	2019	Debug
+QUERY	ID	3528916957475771110	1
+FUNC	3528916957475771110	atexit	f3c1d1029e927053	242c3bc56bde55cd	11	9	10000	5b24	/VS2019/DEBUG/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/VC/Tools/MSVC/14.26.28801/lib/onecore/x64/libcmtd.lib/d/A01/_work/6/s/Intermediate/vctools/libcmt.nativeproj__817556058/objd/amd64/utility.obj	Visual Studio	2019	Debug
+QUERY	ID	0	0
+QUERY	FULL_HASH	0	0
+QUERY	DOMAIN_PATH_SUBSTRING	libxml2_a.lib/int.a.msvc/HTMLparser.obj	86
+FUNC	3528906854389388007	htmlNewDocNoDtD	e0f923d29dc70bb4	a9a0a21fe598ddd3	72	50	10000	13c8f	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388010	htmlAutoCloseOnEnd	9f94149371c6714e	912a9771b561d1ab	42	14	10000	11454	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388012	htmlnamePop	59b5a40b32a82928	33aad61218c61947	22	6	10000	1b210	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388014	htmlCtxtReadFile	4e98c7f62e963a0d	2cf2a1f887112b6c	34	10	10000	1246a	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388016	htmlCtxtReadFd	1151e50cf818c8ac	c8269a186baf8f54	40	11	10000	123ca	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388018	htmlNodeStatus	c555af50e4c2befa	f09c4da79554a669	136	54	10000	140d9	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388020	htmlnamePush	bad7600a3815e740	db993e3621ae17ac	48	17	10000	1b266	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388022	htmlParseCharDataInternal	a331c33c1691ee70	7c8e0ea313cf933e	233	100	10000	144cf	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388024	htmlParseLookupChars	da142feb0d02c28f	65b3a4882c06935a	101	53	10000	17137	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388026	htmlCtxtUseOptions	66ffdc1850aa0b61	a5546f5de7ffffe0	68	34	10000	128b3	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388028	htmlElementStatusHere	8ff966d2fad4c3d8	6ce2ecb6b29a9c5e	21	8	10000	130c4	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854389388030	htmlErrMemory	87a37aa05d5b5e8f	53b3ce5023fb8f29	50	40	10000	1341d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970912	htmlParseComment	77c5b265930c8df7	91a21591ef653f31	264	127	10000	14ce4	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970914	htmlParseHTMLName	423897ee3aff90fc	70c97d4ed158af2b	58	31	10000	16f53	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970916	htmlParseErrInt	a176eda6c1a351f6	48c53b61b4dfff6b	36	23	10000	16761	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970918	htmlCreatePushParserCtxt	9202afe0d650262b	b283c9e9e38ffe37	167	83	10000	12036	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970920	htmlAutoCloseTag	b541b16781d90407	b84c60a0f0116819	41	15	10000	114ef	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970922	htmlEncodeEntities	72543fd5a65e9961	b58565ed1a0a9cb9	160	52	10000	13105	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970924	htmlCreateDocParserCtxt	f0a7e10c339ca182	5d4577994b615f3a	69	21	10000	11d0e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970926	htmlCheckAutoClose	16f399447753fa0b	5f4cf1180d4c0b4b	91	38	10000	11581	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970928	htmlSAXParseDoc	e295f06ac77609bd	2c729c84d1def47f	40	11	10000	1afd3	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970930	htmlGetEndPriority	238ba0ba8009ba1f	13906591a7bf6ad5	32	11	10000	1361e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970932	htmlNodeInfoPush	25609093703d6eb4	b1c61c2f34cd97ac	45	17	10000	1401a	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970934	htmlSAXParseFile	ddec0f2d807cd32	3429037e38f44cca	36	14	10000	1b068	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970936	htmlElementAllowedHere	fc93c3e2e56c0ddf	e96b75687e2019ad	32	10	10000	1305b	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970938	htmlCtxtReadIO	8f3911b10c152eb2	7f815d177e6e1789	46	13	10000	124ef	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970940	htmlParseDocTypeDecl	e9daaea8df7ee4dc	57f76b54f3c6c6ab	62	27	10000	1595a	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854401970942	htmlParseReference	cf4d0215cd7151bb	2e7d23c5b4f8f481	162	88	10000	17da7	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456672	htmlParseContent	4536388e32dd100f	1b63beb3d48f1640	200	86	10000	15172	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456674	htmlParseScript	735b9339649def7a	fcc10d316826f1d3	155	66	10000	18039	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456676	htmlAttrAllowed	deddefc07bc0d0a5	2a81f841629aec4a	69	21	10000	11038	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456678	snprintf	a0869973a31f3b58	b3eeeb8b917b587c	27	10	10000	1b336	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456679	htmlCurrentChar	49e22795fa54513d	573c0a0bac2933	254	120	10000	129f4	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456681	htmlParseErr	87923cd38623aeb6	1b49940ac9864330	38	25	10000	166a9	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456683	htmlAutoClose	423e750c28c8f711	7e95d4070807ad3f	48	14	10000	11125	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456685	htmlParseName	52b07d84e90837a5	f2f119baa1941ee7	67	34	10000	1749f	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456687	htmlTagLookup	c19f42f4f21f0e03	5a5f8790b6b708f3	28	11	10000	1b1b1	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456689	UTF8ToHtml	7db4c1a2bc31538e	b7375fc8807ef1aa	157	50	10000	10c00	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456691	htmlParseHTMLName_nonInvasive	5ee2866381a6d9b6	c46b72375ca5b5a9	53	28	10000	1704c	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456693	htmlReadFd	1dca76e2544c5581	395e16d843b7c03c	47	12	10000	1ace6	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456695	htmlParseDocument	98338109a03a8af5	4b1349fbb6e59353	190	110	10000	15a6e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456697	htmlParseSystemLiteral	21d0c971d0b32959	f0ce0c3fdc0d7743	84	36	10000	189f9	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456699	htmlSkipBlankChars	eae263f5561a676e	2e5ef7e85a512d8b	48	25	10000	1b0f9	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456701	htmlIsAutoClosed	178e5ff6b8712861	61cf46f47678d51b	46	18	10000	13b59	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854412456703	htmlParsePubidLiteral	ebaa3dadfb6cb0fd	48fccf1bc5dbf3ff	88	38	10000	17c3d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748129	htmlAutoCloseOnClose	522c8f98bf67908a	2d94e8db9410e50f	137	49	10000	111e8	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748131	htmlCheckEncoding	13e1e1c63f24a814	d35117e4aa745877	31	9	10000	116e4	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748133	htmlCtxtReset	68d5eb30c2c60a78	68c6c5a216e1c250	121	36	10000	12651	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748135	htmlCreateFileParserCtxt	d60848d992578e78	f17f6531d135cfc5	82	26	10000	11e3b	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748137	htmlCreateMemoryParserCtxt	1b7d030d3936db95	2a2e358df1d31c	42	12	10000	11f98	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748139	areBlanks	9cd5f71d997ba14a	f21899a8acef6afb	106	32	10000	10e77	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748141	htmlParseChunk	d7293a1af5d17f5a	10b1981ff40d9831	117	52	10000	14b02	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748143	htmlReadIO	1d019a037c799b10	c11f5d1970796947	49	12	10000	1ae18	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748145	htmlParsePI	3ca35b5a3172a182	bff0ae4b55b888ff	228	103	10000	17874	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748147	htmlCheckEncodingDirect	c300ee91bc39bfb7	963e722f99b756a3	90	42	10000	1175b	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748149	htmlDoRead	3d238badcce48878	c6a01a1a10ea85af	115	54	10000	12e4e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748151	htmlParseElement	5baacb713eb6c614	30c8cbd9ff53cf25	173	85	10000	15dad	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748153	htmlEntityValueLookup	9a505bf30a61db6a	75208cc4bcfa936a	15	4	10000	133ee	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748155	htmlNewParserCtxt	bb93a6fa8962ccf9	d674710e3034753f	45	22	10000	13ef7	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748157	htmlReadDoc	a6f4d1bc1204efad	cf1f82a2883dcb8c	52	13	10000	1ac18	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854418748159	htmlParseDoc	f0edd78b1e6a3dd7	93fa8e297339f295	25	7	10000	158fe	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233889	htmlParseContentInternal	2432a49feba1a261	dca2477a90e21182	218	93	10000	15506	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233891	htmlParseStartTag	bd7e99057ba8b5a9	ce963535b4aa5703	396	127	10000	182cb	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233893	htmlInitAutoClose	1993eb550e364843	5c47086c49d9aa75	44	22	10000	1369e	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233895	htmlParserFinishElementParsing	452a62f13b324d92	614d7e8245a15226	37	20	10000	1ab89	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233897	htmlNewDoc	c8f70fd1a1806e19	33dc90751bab3f69	6	0	10000	13c72	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233899	htmlParseTryOrFinish	e700f2dd451241aa	661da879e6beaa0c	129	53	10000	18b5d	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233901	htmlIsScriptAttribute	ef743e473f4a1c01	69f71fe9fbf59784	33	15	10000	13c01	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233903	htmlNodeInfoPop	ba089ce595b467a8	615d721478dcac62	24	5	10000	13fc5	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233905	htmlParseFile	f267715f4cef8439	e446f8cd872aea1d	22	7	10000	16ab5	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233907	htmlInitParserCtxt	328c6e1b395489e9	8efe7b97d3c3a4af	197	127	10000	13751	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233909	htmlParseNameComplex	2c4867a4663ba0cb	55c7de5d0ef897	192	74	10000	17599	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233911	htmlParseEndTag	8d825eb5af457ca4	ab3808d9de1fed0	146	52	10000	16287	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233913	htmlReadFile	a3fd0b605fe4b992	e5855744c3f93716	26	11	10000	1adb3	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233915	htmlParseEntityRef	df2ba92f5518a239	9077f8395e84e990	107	47	10000	16502	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233917	htmlCtxtReadMemory	9f17714a2e43828a	bffa822df5d460bd	41	12	10000	125a9	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854429233919	htmlParseHTMLAttribute	c69a270ba0f2ca48	342c13708477a35d	287	100	10000	16b0a	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816801	htmlCheckParagraph	89f8689386476238	8a7f6ed603ec183d	54	16	10000	11c36	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816803	htmlCheckImplied	c0a001b556edbbd3	9c58beab1ee7558d	126	23	10000	118ea	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816805	htmlParseExternalID	d0f8a82ab97d557e	5e96d5fde084cf9b	143	88	10000	16805	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816807	htmlReadMemory	99a20250e39cb701	c2d9fcc69e328ab1	58	38	10000	1aee2	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816809	vsnprintf	846e0fbb5e0e340a	bef5c0dc95c1e826	25	13	10000	1b392	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816810	htmlParseCharRef	47fb6500d2b46679	85507f1c32dfd399	144	82	10000	148dd	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816812	htmlCtxtReadDoc	c21dd28b38f6109a	8b835ca2b29f0cbe	33	11	10000	12344	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816814	htmlEntityLookup	77ad263c85569a73	19b37e08ba115d4a	29	13	10000	13380	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+FUNC	3528906854441816816	htmlParseElementInternal	a95d9720520329a5	93fdf588c8afed3e	121	56	10000	16083	/VS2019/STANDARD/VS2019/Program Files (x86)/Microsoft Visual Studio/2019/Professional/Common7/IDE/Extensions/Microsoft/Python/Miniconda/Miniconda3-x64/Library/lib/libxml2_a.lib/int.a.msvc/HTMLparser.obj	Visual Studio	2019	Release
+HASHAT	8000000000000000	8000ed42c768d0d9
+HASHAT	ffffffffffffffff	106a3363ebf85
+HASHAT	0	106a3363ebf85
+HASHAT	1	106a3363ebf85
+HASHAT	7fffffffffffffff	null
+HASHAT	158b1488a1447fa9	158b1488a1447fa9
+HASHAT	158b1488a1447faa	158b8a02bae351be
+HASHAT	158b1488a1447fa8	158b1488a1447fa9
+HASHAT	9a2d5a4611d8a9cb	9a2d5a4611d8a9cb
+HASHAT	9a2d5a4611d8a9cc	9a2e377c1668fe75
+HASHAT	9a2d5a4611d8a9ca	9a2d5a4611d8a9cb
+HASHAT	a5a216689c1b628b	a5a216689c1b628b
+HASHAT	a5a216689c1b628c	a5a34c728ff5a014
+HASHAT	a5a216689c1b628a	a5a216689c1b628b
+HASHAT	b4d2cb457da204a1	b4d2cb457da204a1
+HASHAT	b4d2cb457da204a2	b4d3b25eaa10ad38
+HASHAT	b4d2cb457da204a0	b4d2cb457da204a1
+HASHAT	357476679afd8768	357476679afd8768
+HASHAT	357476679afd8769	357489488fa13446
+HASHAT	357476679afd8767	357476679afd8768
+HASHAT	dcc7b814702dfa6d	dcc7b814702dfa6d
+HASHAT	dcc7b814702dfa6e	dcc849c75b6cfbf5
+HASHAT	dcc7b814702dfa6c	dcc7b814702dfa6d
+HASHAT	f9273a06ddc6ae6f	f9273a06ddc6ae6f
+HASHAT	f9273a06ddc6ae70	f92b474578261733
+HASHAT	f9273a06ddc6ae6e	f9273a06ddc6ae6f
+HASHAT	aeb5768ab64e546e	aeb5768ab64e546e
+HASHAT	aeb5768ab64e546f	aeb92dbaee9f4f4c
+HASHAT	aeb5768ab64e546d	aeb5768ab64e546e
+HASHAT	1f554dea3fac7492	1f554dea3fac7492
+HASHAT	1f554dea3fac7493	1f55ece61da8a40a
+HASHAT	1f554dea3fac7491	1f554dea3fac7492
+HASHAT	2c223753690b6496	2c223753690b6496
+HASHAT	2c223753690b6497	2c22b215002e7eba
+HASHAT	2c223753690b6495	2c223753690b6496
+HASHAT	728fb9cda4bcbea2	728fb9cda4bcbea2
+HASHAT	728fb9cda4bcbea3	72901eb597895829
+HASHAT	728fb9cda4bcbea1	728fb9cda4bcbea2
+HASHAT	c06a2dcae4caf8f0	c06a2dcae4caf8f0
+HASHAT	c06a2dcae4caf8f1	c06b74fca7210ad1
+HASHAT	c06a2dcae4caf8ef	c06a2dcae4caf8f0
+HASHAT	f3c1d1029e927053	f3c1d1029e927053
+HASHAT	f3c1d1029e927054	f3c8b3c055502c16
+HASHAT	f3c1d1029e927052	f3c1d1029e927053

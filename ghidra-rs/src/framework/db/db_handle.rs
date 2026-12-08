@@ -12,7 +12,9 @@ use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
 use std::io;
 use std::path::Path;
-use std::sync::{Arc, RwLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, RwLock};
+use super::read_only_database::{ReadOnlyDatabase, ReadOnlyDatabaseError};
 use thiserror::Error;
 
 /// Error type returned by [`DBHandle::save_as`], combining the checked exceptions declared on
@@ -25,13 +27,85 @@ pub enum SaveAsError {
     Cancelled(#[from] CancelledException),
 }
 
+/// The database file a [`DBHandle`] opened with [`DBHandle::open_read_only_file`] serves its
+/// tables from. Each table is read into the handle's table model the first time it is asked for.
+struct FileBacking {
+    database: ReadOnlyDatabase,
+    loaded: Mutex<HashMap<String, Arc<RwLock<Table>>>>,
+}
+
 pub struct DBHandle {
     pub buffer_mgr: Arc<RwLock<BufferMgr>>,
     db_parms: DBParms,
     master_table: MasterTable,
+    file_backing: Option<FileBacking>,
+}
+
+fn read_error_to_io(error: ReadOnlyDatabaseError) -> io::Error {
+    match error {
+        ReadOnlyDatabaseError::Io(e) => e,
+        other => io::Error::new(io::ErrorKind::InvalidData, other.to_string()),
+    }
 }
 
 impl DBHandle {
+    /// Opens the raw buffer file at `path` (`LocalBufferFile`, such as the `.fidbf` databases
+    /// shipped with Ghidra) read-only. Mirrors `new DBHandle(File)` for a file opened without
+    /// update access.
+    ///
+    /// # Errors
+    /// An [`io::Error`] if the file cannot be read or is not a database this port reads (see
+    /// [`ReadOnlyDatabase`]).
+    pub fn open_read_only_file(path: impl AsRef<Path>) -> io::Result<Self> {
+        Self::with_file_backing(ReadOnlyDatabase::open_buffer_file(path).map_err(read_error_to_io)?)
+    }
+
+    /// Opens the packed database file at `path` (`ItemSerializer`'s header followed by the
+    /// zipped buffer file, what `PackedDatabase.open` unpacks) read-only.
+    ///
+    /// # Errors
+    /// An [`io::Error`] if the file cannot be read or is not a database this port reads.
+    pub fn open_packed_read_only(path: impl AsRef<Path>) -> io::Result<Self> {
+        Self::with_file_backing(ReadOnlyDatabase::open_packed(path).map_err(read_error_to_io)?)
+    }
+
+    fn with_file_backing(database: ReadOnlyDatabase) -> io::Result<Self> {
+        let mut handle = Self::new()?;
+        handle.file_backing = Some(FileBacking { database, loaded: Mutex::new(HashMap::new()) });
+        Ok(handle)
+    }
+
+    /// The table named `name`, `Ok(None)` when there is no such table. Mirrors
+    /// `DBHandle.getTable(String)`, which reads a file-backed database's table from the file.
+    ///
+    /// # Errors
+    /// An [`io::Error`] if the table's pages in the file are malformed or of a kind this port
+    /// does not read.
+    pub fn open_table(&self, name: &str) -> io::Result<Option<Arc<RwLock<Table>>>> {
+        if let Some(table) = self.master_table.get_table(name) {
+            return Ok(Some(table));
+        }
+        let Some(backing) = &self.file_backing else { return Ok(None) };
+        let mut loaded = backing.loaded.lock().unwrap();
+        if let Some(table) = loaded.get(name) {
+            return Ok(Some(Arc::clone(table)));
+        }
+        let Some(records) = backing.database.records(name).map_err(read_error_to_io)? else {
+            return Ok(None);
+        };
+        let table_schema = backing.database.schema(name).expect("a table with records has a schema");
+        let schema = Arc::new(table_schema.to_schema());
+        let records = records.iter().map(|r| r.to_db_record(&schema)).collect();
+        let table = Arc::new(RwLock::new(Table::with_records(
+            name.to_string(),
+            schema,
+            Arc::clone(&self.buffer_mgr),
+            records,
+        )));
+        loaded.insert(name.to_string(), Arc::clone(&table));
+        Ok(Some(table))
+    }
+
     pub fn new() -> io::Result<Self> {
         let mut buffer_mgr = BufferMgr::new(BufferMgr::DEFAULT_BUFFER_SIZE);
         let mut db_parms = DBParms::new(&mut buffer_mgr, true)?;
@@ -46,6 +120,7 @@ impl DBHandle {
             master_table: MasterTable::new(buffer_mgr.clone()),
             buffer_mgr,
             db_parms,
+            file_backing: None,
         })
     }
 
@@ -69,7 +144,7 @@ impl DBHandle {
     }
 
     pub fn get_table(&self, name: &str) -> Option<Arc<RwLock<Table>>> {
-        self.master_table.get_table(name)
+        self.open_table(name).ok().flatten()
     }
 
     pub fn delete_table(&mut self, name: &str) -> bool {
@@ -195,5 +270,41 @@ mod save_as_tests {
         let out_path = dir.path().join("saved.db");
         let err = dbh.save_as(&out_path, true, &AlwaysCancelled).unwrap_err();
         assert!(matches!(err, SaveAsError::Cancelled(_)));
+    }
+}
+
+#[cfg(test)]
+mod read_only_file_tests {
+    use super::*;
+    use crate::app::plugin::processors::sleigh::sleigh_language_provider::ghidra_distribution;
+
+    #[test]
+    fn a_missing_file_does_not_open() {
+        assert!(DBHandle::open_read_only_file("/nonexistent/none.fidbf").is_err());
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_buffer_file_does_not_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("junk.db");
+        std::fs::write(&path, b"junk").unwrap();
+        assert!(DBHandle::open_read_only_file(&path).is_err());
+    }
+
+    #[test]
+    fn tables_of_a_shipped_database_load_lazily_from_the_file() {
+        let Some(dist) = ghidra_distribution() else {
+            eprintln!("skipped: no Ghidra distribution (set GHIDRA_RS_GHIDRA_DIST)");
+            return;
+        };
+        let path = dist.join("Ghidra/Features/FunctionID/data/vs2019_x64.fidbf");
+        let handle = DBHandle::open_read_only_file(&path).expect("open the shipped database");
+        let strings = handle.open_table("Strings Table").unwrap().expect("strings table");
+        assert!(strings.read().unwrap().get_record_count() > 1000);
+        // a second request gives the table already loaded
+        let again = handle.open_table("Strings Table").unwrap().unwrap();
+        assert!(Arc::ptr_eq(&strings, &again));
+        assert!(handle.open_table("No Such Table").unwrap().is_none());
+        assert!(handle.get_table("Functions Table").is_some());
     }
 }

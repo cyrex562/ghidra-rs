@@ -103,13 +103,11 @@ impl fmt::Display for FidMatchImpl {
 mod tests {
     use super::*;
     use crate::feature::fid::db::fid_db::test_support::minimal_fid_db;
-    use crate::feature::seam_stubs::{StringRecord, StringsTable};
     use crate::framework::db::field::{Field, FieldType};
     use crate::framework::db::record::DBRecord;
     use crate::framework::db::schema::Schema;
     use crate::program::model::address::{AddressSpace, AddressSpaceType};
-    use std::collections::HashMap;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
     fn addr(offset: i64) -> Address {
         let space = AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 0);
@@ -138,16 +136,6 @@ mod tests {
         ));
         let record = DBRecord::new(schema, Field::Long(Some(id)));
         LibraryRecord::new(record)
-    }
-
-    struct FakeStringsTable {
-        strings: Mutex<HashMap<i64, String>>,
-    }
-
-    impl StringsTable for FakeStringsTable {
-        fn lookup_string(&self, id: i64) -> Option<StringRecord> {
-            self.strings.lock().unwrap().get(&id).cloned().map(|v| StringRecord::new(id, v))
-        }
     }
 
     fn function_record_schema() -> Arc<Schema> {
@@ -185,8 +173,7 @@ mod tests {
     /// returning a genuine `&FunctionRecord`, matching the approach already established by
     /// [`crate::feature::fid::db::function_record`]'s own tests.
     fn function_record(id: i64) -> FunctionRecord {
-        let strings_table = Arc::new(FakeStringsTable { strings: Mutex::new(HashMap::new()) });
-        let fid_db = minimal_fid_db(strings_table);
+        let fid_db = minimal_fid_db(&[]);
         let record = DBRecord::new(function_record_schema(), Field::Long(Some(id)));
         FunctionRecord::new(fid_db, record)
     }

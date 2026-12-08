@@ -1,5 +1,4 @@
 use crate::framework::db::record::DBRecord;
-use crate::program::model::lang::compiler_spec_id::CompilerSpecID;
 use crate::program::model::lang::language_id::LanguageID;
 use std::fmt;
 
@@ -12,7 +11,7 @@ const GHIDRA_VERSION_COL: usize = 3;
 const GHIDRA_LANGUAGE_ID_COL: usize = 4;
 const GHIDRA_LANGUAGE_VERSION_COL: usize = 5;
 const GHIDRA_LANGUAGE_MINOR_VERSION_COL: usize = 6;
-const GHIDRA_COMPILER_SPEC_ID_COL: usize = 7;
+const LIBRARY_METADATA_COL: usize = 7;
 
 /// Represents a library record in the FID database.
 pub struct LibraryRecord {
@@ -69,9 +68,23 @@ impl LibraryRecord {
         self.record.get_int(GHIDRA_LANGUAGE_MINOR_VERSION_COL).unwrap_or(0)
     }
 
-    /// Returns the Ghidra CompilerSpecID (used to create the library).
-    pub fn get_ghidra_compiler_spec_id(&self) -> CompilerSpecID {
-        CompilerSpecID::new(self.record.get_string(GHIDRA_COMPILER_SPEC_ID_COL))
+    /// Returns the compiler spec ids (used to create the library) as a string of comma separated
+    /// names. `None` indicates that all compiler spec ids are allowed.
+    ///
+    /// The metadata column holds the compiler spec ids, then a `:`, then the source language
+    /// ids; databases from before source languages were recorded have no `:`.
+    pub fn get_ghidra_compiler_spec_id(&self) -> Option<&str> {
+        let raw = self.record.get_string(LIBRARY_METADATA_COL)?;
+        let compiler_specs = raw.split_once(':').map_or(raw, |(specs, _)| specs);
+        (!compiler_specs.is_empty()).then_some(compiler_specs)
+    }
+
+    /// Returns the source language ids (used to create the library) as a string of comma
+    /// separated names. `None` means that all source language ids are allowed.
+    pub fn get_ghidra_source_language_id(&self) -> Option<&str> {
+        let raw = self.record.get_string(LIBRARY_METADATA_COL)?;
+        let (_, source_languages) = raw.split_once(':')?;
+        (!source_languages.is_empty()).then_some(source_languages)
     }
 }
 
@@ -118,7 +131,7 @@ mod tests {
                 "GhidraLanguageID".to_string(),
                 "GhidraLanguageVersion".to_string(),
                 "GhidraLanguageMinorVersion".to_string(),
-                "GhidraCompilerSpecID".to_string(),
+                "LibraryMetadata".to_string(),
             ],
             vec![],
         ));
@@ -130,8 +143,14 @@ mod tests {
         record.set_string(GHIDRA_LANGUAGE_ID_COL, Some("x86:LE:64:default".to_string()));
         record.set_int(GHIDRA_LANGUAGE_VERSION_COL, 2);
         record.set_int(GHIDRA_LANGUAGE_MINOR_VERSION_COL, 1);
-        record.set_string(GHIDRA_COMPILER_SPEC_ID_COL, Some("gcc".to_string()));
+        record.set_string(LIBRARY_METADATA_COL, Some("gcc,windows:objc,swift".to_string()));
         record
+    }
+
+    fn with_metadata(metadata: Option<&str>) -> LibraryRecord {
+        let mut record = build_record();
+        record.set_string(LIBRARY_METADATA_COL, metadata.map(str::to_string));
+        LibraryRecord::new(record)
     }
 
     #[test]
@@ -145,7 +164,26 @@ mod tests {
         assert_eq!(lib.get_ghidra_language_id().get_id_as_string(), "x86:LE:64:default");
         assert_eq!(lib.get_ghidra_language_version(), 2);
         assert_eq!(lib.get_ghidra_language_minor_version(), 1);
-        assert_eq!(lib.get_ghidra_compiler_spec_id().get_id_as_string(), "gcc");
+        assert_eq!(lib.get_ghidra_compiler_spec_id(), Some("gcc,windows"));
+        assert_eq!(lib.get_ghidra_source_language_id(), Some("objc,swift"));
+    }
+
+    #[test]
+    fn metadata_without_a_separator_is_compiler_specs_only() {
+        // databases from before source languages were recorded
+        let lib = with_metadata(Some("windows"));
+        assert_eq!(lib.get_ghidra_compiler_spec_id(), Some("windows"));
+        assert_eq!(lib.get_ghidra_source_language_id(), None);
+    }
+
+    #[test]
+    fn empty_lists_and_a_null_column_mean_all_allowed() {
+        assert_eq!(with_metadata(Some(":")).get_ghidra_compiler_spec_id(), None);
+        assert_eq!(with_metadata(Some(":")).get_ghidra_source_language_id(), None);
+        assert_eq!(with_metadata(Some(":objc")).get_ghidra_compiler_spec_id(), None);
+        assert_eq!(with_metadata(Some("gcc:")).get_ghidra_source_language_id(), None);
+        assert_eq!(with_metadata(None).get_ghidra_compiler_spec_id(), None);
+        assert_eq!(with_metadata(None).get_ghidra_source_language_id(), None);
     }
 
     #[test]

@@ -25,6 +25,7 @@ use std::sync::Arc;
 
 use crate::app::plugin::processors::sleigh::context_cache::ContextCache;
 use crate::app::plugin::processors::sleigh::sleigh_exception::SleighException;
+use crate::app::plugin::processors::sleigh::sleigh_instruction_masks::InstructionMaskRecorder;
 use crate::app::plugin::processors::sleigh::sleigh_instruction_prototype::SleighInstructionPrototype;
 use crate::app::seam_stubs::RegisterValueBuilder;
 use crate::program::model::address::special_address::SpecialAddress;
@@ -108,9 +109,39 @@ pub struct SleighParserContext {
     /// Packed context bits (`context`).
     context: RefCell<Vec<i32>>,
     tree: RefCell<ConstructTree>,
+    /// The patterns the resolving parse looked at, for the prototype's instruction and operand
+    /// masks (`SleighDebugLogger` in `MASKS_ONLY` mode). Only a context made by
+    /// [`SleighParserContext::for_resolve`] records.
+    recorder: RefCell<Option<InstructionMaskRecorder>>,
 }
 
 impl SleighParserContext {
+    /// Port of `SleighDebugLogger.startPatternGroup`, when this context is recording.
+    pub(crate) fn start_pattern_group(&self, name: Option<&str>) {
+        if let Some(recorder) = self.recorder.borrow_mut().as_mut() {
+            recorder.start_pattern_group(name);
+        }
+    }
+
+    /// Port of `SleighDebugLogger.endPatternGroup`, when this context is recording.
+    pub(crate) fn end_pattern_group(&self, commit: bool) {
+        if let Some(recorder) = self.recorder.borrow_mut().as_mut() {
+            recorder.end_pattern_group(commit);
+        }
+    }
+
+    /// Port of `SleighDebugLogger.addInstructionPattern`, when this context is recording.
+    pub(crate) fn add_instruction_pattern(&self, offset: i32, mask: &[u32]) {
+        if let Some(recorder) = self.recorder.borrow_mut().as_mut() {
+            recorder.add_instruction_pattern(offset, mask);
+        }
+    }
+
+    /// Hands out what the resolving parse recorded.
+    pub(crate) fn take_recorder(&self) -> Option<InstructionMaskRecorder> {
+        self.recorder.borrow_mut().take()
+    }
+
     /// The context in which a new instruction is resolved: the constructor tree starts as a bare
     /// root and is built in place. This is the part of Java's
     /// `SleighParserContext(MemBuffer, SleighInstructionPrototype, ProcessorContextView)` that
@@ -137,6 +168,7 @@ impl SleighParserContext {
             contextcommit: RefCell::new(Vec::new()),
             context: RefCell::new(context),
             tree: RefCell::new(ConstructTree::new()),
+            recorder: RefCell::new(Some(InstructionMaskRecorder::new())),
         }
     }
 
@@ -162,6 +194,7 @@ impl SleighParserContext {
             constant_space: Some(language.constant_space()),
             language: Some(language),
             tree: RefCell::new(prototype.tree().clone()),
+            recorder: RefCell::new(None),
             prototype: Some(prototype),
             handle_map: RefCell::new(HashMap::new()),
             contextcommit: RefCell::new(Vec::new()),
@@ -198,6 +231,7 @@ impl SleighParserContext {
             contextcommit: RefCell::new(Vec::new()),
             context: RefCell::new(Vec::new()),
             tree: RefCell::new(ConstructTree::new()),
+            recorder: RefCell::new(None),
         }
     }
 
@@ -223,6 +257,7 @@ impl SleighParserContext {
             contextcommit: RefCell::new(orig.contextcommit.borrow().clone()),
             context: RefCell::new(orig.context.borrow().clone()),
             tree: RefCell::new(orig.tree.borrow().clone()),
+            recorder: RefCell::new(None),
         }
     }
 

@@ -7,6 +7,7 @@ pub mod pcode_emit_objects;
 pub mod pcode_emit_packed;
 pub mod sleigh_compiler_spec_description;
 pub mod sleigh_debug_logger;
+pub mod sleigh_instruction_masks;
 pub mod sleigh_exception;
 pub mod sleigh_file_exception;
 pub mod sleigh_file_lock_exception;

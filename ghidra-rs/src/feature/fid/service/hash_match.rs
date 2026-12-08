@@ -95,22 +95,10 @@ impl fmt::Display for HashMatch {
 mod tests {
     use super::*;
     use crate::feature::fid::db::fid_db::test_support::minimal_fid_db;
-    use crate::feature::seam_stubs::{StringRecord, StringsTable};
     use crate::framework::db::field::{Field, FieldType};
     use crate::framework::db::record::DBRecord;
     use crate::framework::db::schema::Schema;
-    use std::collections::HashMap;
-    use std::sync::{Arc, Mutex};
-
-    struct FakeStringsTable {
-        strings: Mutex<HashMap<i64, String>>,
-    }
-
-    impl StringsTable for FakeStringsTable {
-        fn lookup_string(&self, id: i64) -> Option<StringRecord> {
-            self.strings.lock().unwrap().get(&id).cloned().map(|v| StringRecord::new(id, v))
-        }
-    }
+    use std::sync::Arc;
 
     fn function_record_schema() -> Arc<Schema> {
         Arc::new(Schema::new(
@@ -146,8 +134,7 @@ mod tests {
     /// Builds a minimal, real `FunctionRecord` (not a mock), matching the approach used by
     /// `fid_match_impl.rs`'s own tests.
     fn function_record(id: i64) -> FunctionRecord {
-        let strings_table = Arc::new(FakeStringsTable { strings: Mutex::new(HashMap::new()) });
-        let fid_db = minimal_fid_db(strings_table);
+        let fid_db = minimal_fid_db(&[]);
         let record = DBRecord::new(function_record_schema(), Field::Long(Some(id)));
         FunctionRecord::new(fid_db, record)
     }
