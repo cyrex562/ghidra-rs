@@ -1,0 +1,59 @@
+# Slice 16 (2026-12-08 16:00 – 2026-12-09 00:00 EST): the MSVC C++ residue, 32-bit MSVC fixtures, the MinGW PE residue
+
+**Goal.**
+- After slice 15:
+  - Function ID and the RTTI analyzer run during auto-analysis;
+  - every 64-bit MSVC C build prints all of its functions exactly as stock does;
+  - `classes-msvc-O2` is exact everywhere.
+- What is left on MSVC:
+  - `classes-msvc-O0` has 14 signature rows and 22 of 254 C files that differ. Their cause is not traced: neither
+    Function ID nor RTTI explains them.
+  - Every MSVC fixture is x64. The x86 path is not measured on real input: the 32-bit RTTI layout (absolute
+    pointers, no image-base offsets), the `vs*_x86.fidbf` databases, `__thiscall`, and 32-bit PE import.
+- The MinGW PE fixtures still have a few functions per build that do not print as stock's. Slice 14 only classed the
+  `classes` PE rest as P1 (stock nondeterministic); the `funcs`, `shapes` and `features` PE rests are not triaged.
+- This slice traces and fixes the `classes-msvc-O0` residue, adds x86 MSVC fixtures and triages them, and triages and
+  fixes the MinGW PE residue.
+
+**Reference source.** The 12.2 release source is the reference, not `orig_src`.
+- C++: `tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/`
+- Java: the dist's `*-src.zip`
+
+**Process.** The same as in slices 1–15:
+- Opus plans and reviews.
+- One Sonnet subagent per task works in its own worktree on `port/s16-<id>-<slug>`.
+- At most 3 concurrent builds. Check `df` before a third: a worktree's `target/` is about 30 GB.
+- Each brief states the base commit.
+- Agents stop starting new work at 22:00, rebase onto the current main, and run the full suite once.
+- No agent kills processes by image name, because other worktrees run the same test executables. Kill by PID only.
+- Pins are only ever tightened. A timing test that fails under load is reported, not changed.
+
+## Starting point (main @ ca0e6cb5b)
+
+See slice 15's "Final" table (`2026-12-08-slice15-function-id-and-an-msvc-cpp-fixture.md`).
+
+## Round 1 (parallel)
+
+- **T1 · the `classes-msvc-O0` residue.**
+  - Trace the 14 differing signature rows and the 22 C files that do not print as stock's to their causes, by
+    stock runs with analyzers switched off and by diffing our analysis state against stock's.
+  - Fix the causes in the analysis or the decompiler with unit tests; tighten the pins.
+  - Record the causes in `docs/decompiler-shapes.md`.
+- **W1 · x86 MSVC fixtures.**
+  - Build `features.c`, `funcs.c` and `classes.cpp` with the x86 `cl` (same flags as the x64 builds) into
+    `*-msvc32-O0/O2.exe`, with stock goldens and pinned tests in the existing fixture tests.
+  - Fix import and analysis failures (crashes, missing functions) with unit tests. Triage the rest by cause.
+- **G1 · the MinGW PE residue.**
+  - For `funcs`, `shapes` and `features` PE (O0 and O2), class each function that does not print as stock's: P1
+    (stock varies between runs; run stock at least three times) or a cause on our side.
+  - Fix the causes on our side with unit tests; tighten the pins.
+
+## Round 2 (planned)
+
+- Whatever Round 1's triage shows is the largest remaining gap.
+- The anonymous function-definition type for demangled function pointers (`DemangledDataType` to DONE).
+
+## Progress
+
+| task | merge | effect |
+|---|---|---|
