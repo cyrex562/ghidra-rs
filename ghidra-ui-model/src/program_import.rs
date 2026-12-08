@@ -761,6 +761,7 @@ mod tests {
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",
+                "Function ID",
                 "Function Start Pre Search",
                 "Function Start Search",
                 "Function Start Search After Code",

@@ -23,6 +23,11 @@ pub(crate) fn toy_address(program: &ProgramDB, offset: i64) -> Address {
 
 /// A program holding `code` at `0x1000`, disassembled by following flow from `0x1000`.
 pub(crate) fn toy_program(code: &[u8]) -> Arc<ProgramDB> {
+    toy_program_from(code, &[0x1000])
+}
+
+/// A program holding `code` at `0x1000`, disassembled by following flow from each of `starts`.
+pub(crate) fn toy_program_from(code: &[u8], starts: &[i64]) -> Arc<ProgramDB> {
     let language = decode_tests::language();
     let program = ProgramDB::new("toy".into(), language.clone()).unwrap();
     let start = toy_address(&program, 0x1000);
@@ -38,7 +43,10 @@ pub(crate) fn toy_program(code: &[u8]) -> Arc<ProgramDB> {
         let listing = program.get_listing_store();
         let mut listing = listing.write().unwrap();
         let memory = MemoryMapDB::as_memory(&program.get_memory());
-        disassembler.disassemble_into(&mut listing, None, memory, &start, None, None, true);
+        for offset in starts {
+            let start = toy_address(&program, *offset);
+            disassembler.disassemble_into(&mut listing, None, memory.clone(), &start, None, None, true);
+        }
     }
     Arc::new(program)
 }

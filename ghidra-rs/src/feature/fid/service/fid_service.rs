@@ -11,14 +11,15 @@ use crate::feature::fid::hash::{
     FidHashQuad, FidHashQuadImpl, FidHasher, FunctionBodyFunctionExtentGenerator, FunctionExtentGenerator,
     MessageDigestFidHasher,
 };
-use crate::feature::seam_stubs::{
-    FidPopulateResult, FidProgramSeeker, FidSearchResult, FidServiceLibraryIngest, GetFidDbError,
-};
+use crate::feature::fid::service::fid_program_seeker::FidProgramSeeker;
+use crate::feature::fid::service::fid_search_result::FidSearchResult;
+use crate::feature::seam_stubs::{FidPopulateResult, FidServiceLibraryIngest, GetFidDbError};
 use crate::program::database::function::function_store::FunctionRecord as StoredFunction;
 use crate::program::database::program_db::ProgramDB;
 use crate::framework::model::DomainFile;
 use crate::generic::hash::{FNV1a64MessageDigestFactory, MessageDigestFactory};
 use crate::program::model::lang::language::Language;
+use crate::program::model::lang::LanguageDescription;
 use crate::program::model::lang::language_id::LanguageID;
 use crate::program::model::listing::{Function, Program};
 use crate::program::model::mem::MemoryAccessException;
@@ -116,6 +117,15 @@ impl FidService {
         )
     }
 
+    /// `new FidService()`: the service over the [`FidFileManager`] singleton, with the
+    /// instruction skippers Ghidra ships (the x86 one is the only one on the class path).
+    pub fn standard() -> Self {
+        Self::new(
+            FidFileManager::get_instance(),
+            vec![Arc::new(crate::feature::fid::hash::x86_instruction_skipper::X86InstructionSkipper)],
+        )
+    }
+
     /// Creates a service with an explicit extent generator and digest factory, which Java's
     /// constructor hard-codes to `FunctionBodyFunctionExtentGenerator` and
     /// `FNV1a64MessageDigestFactory`.
@@ -165,7 +175,7 @@ impl FidService {
     /// Returns [`MemoryAccessException`] if something goes wrong reading bytes in the domain file.
     pub fn hash_function(
         &self,
-        program: &Arc<ProgramDB>,
+        program: &ProgramDB,
         function: &StoredFunction,
     ) -> Result<Option<FidHashQuadImpl>, MemoryAccessException> {
         let code_units = self.generator.calculate_extent(program, function);
@@ -191,8 +201,10 @@ impl FidService {
 
     /// [`FidService::get_hasher`] for a [`ProgramDB`], whose language is a sleigh language.
     pub fn get_program_db_hasher(&self, program: &ProgramDB) -> MessageDigestFidHasher {
-        let processor = Language::get_processor(&**program.get_language()).name();
-        self.hasher_for_processor(Some(processor))
+        // A language decoded without a description (only test fixtures) has no processor, so no
+        // skippers apply.
+        let processor = program.get_language().get_sleigh_language_description().map(|d| LanguageDescription::get_processor(&**d).name());
+        self.hasher_for_processor(processor)
     }
 
     fn hasher_for_processor(&self, processor: Option<String>) -> MessageDigestFidHasher {
@@ -208,21 +220,20 @@ impl FidService {
     /// Returns the [`FidProgramSeeker`] context object for searching for FID matches in
     /// `program`, querying `fid_query_service` and reporting matches that meet `score_threshold`
     /// code units.
-    pub fn get_program_seeker(
+    pub fn get_program_seeker<'a>(
         &self,
-        program: Arc<dyn Program>,
-        fid_query_service: &FidQueryService,
+        program: &'a ProgramDB,
+        fid_query_service: &'a FidQueryService,
         score_threshold: f32,
-    ) -> Result<FidProgramSeeker, GetFidDbError> {
-        let fid_hasher: Arc<dyn FidHasher> = Arc::new(self.get_hasher(&*program));
-        FidProgramSeeker::new(
+    ) -> Result<FidProgramSeeker<'a>, GetFidDbError> {
+        let fid_hasher: Arc<dyn FidHasher> = Arc::new(self.get_program_db_hasher(program));
+        Ok(FidProgramSeeker::new(
             fid_query_service,
             program,
             fid_hasher,
-            self.short_hash_code_unit_length(),
             self.medium_hash_code_unit_length_limit(),
             score_threshold,
-        )
+        ))
     }
 
     /// Extracts function hashes from a list of programs (domain files) and puts them into
@@ -266,7 +277,7 @@ impl FidService {
     /// matches that meet `score_threshold` code units.
     pub fn process_program(
         &self,
-        program: Arc<dyn Program>,
+        program: &ProgramDB,
         query_service: &FidQueryService,
         score_threshold: f32,
         monitor: &dyn TaskMonitor,
@@ -698,19 +709,14 @@ mod tests {
         let service = service_with(vec![skipper("x86")]);
         let query_service = FidQueryService::new(&[], &FidProgramID::matching_all(), false)
             .expect("no fid files means nothing to open");
-        let program: Arc<dyn Program> = Arc::new(MockProgram { processor: "x86" });
+        let program = crate::feature::fid::hash::test_support::toy_program(&[0x31, 0x00]);
 
-        let seeker = service
-            .get_program_seeker(Arc::clone(&program), &query_service, 20.0)
-            .expect("seeker construction");
+        let seeker = service.get_program_seeker(&program, &query_service, 20.0).expect("seeker construction");
 
-        assert_eq!(seeker.short_hash_code_unit_length(), SHORT_HASH_CODE_UNIT_LENGTH);
-        assert_eq!(
-            seeker.medium_hash_code_unit_length_limit(),
-            MEDIUM_HASH_CODE_UNIT_LENGTH
-        );
+        assert_eq!(seeker.medium_hash_code_unit_length_limit(), i32::from(MEDIUM_HASH_CODE_UNIT_LENGTH));
         assert_eq!(seeker.score_threshold(), 20.0_f32);
-        assert!(Arc::ptr_eq(seeker.program(), &program));
+        // no databases: a program with no function has nothing to find
+        assert!(service.process_program(&program, &query_service, 20.0, &crate::util::task::DummyMonitor).unwrap().is_empty());
     }
 
     #[test]

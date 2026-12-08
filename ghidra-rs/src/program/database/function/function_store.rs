@@ -263,6 +263,13 @@ impl FunctionStore {
         Self::default()
     }
 
+    /// Reports that the modifiers of the function at `entry` changed, as
+    /// `AutoAnalysisManager.functionModifierChanged` is told by an analyzer that renamed it (see
+    /// [`AnalysisChanges::function_modifiers_changed`]).
+    pub fn record_function_modifier_changed(&mut self, entry: &Address) {
+        self.changes.record_function_modifier_changed(entry);
+    }
+
     /// Drains the function changes recorded since the last call: functions created or whose body
     /// changed (Java's `FUNCTION_ADDED` / `FUNCTION_BODY_CHANGED` events) and modifier changes
     /// (`THUNK_CHANGED`, `INLINE_CHANGED`, `NO_RETURN_CHANGED`), by entry point. Removals are not

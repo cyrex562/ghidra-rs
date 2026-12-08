@@ -23,6 +23,7 @@ use crate::app::plugin::core::analysis::microsoft_demangler_analyzer::MicrosoftD
 use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
 use crate::app::plugin::core::analysis::macho_function_starts_analyzer::MachoFunctionStartsAnalyzer;
+use crate::feature::fid::analyzer::FidAnalyzer;
 use crate::app::plugin::core::analysis::constant_propagation_analyzer::ConstantPropagationAnalyzer;
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
 use crate::app::plugin::core::analysis::x86_analyzer::X86Analyzer;
@@ -62,6 +63,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(FunctionAnalyzer::new()),
         Box::new(DecompilerSwitchAnalyzer::new()),
         Box::new(GccExceptionAnalyzer::new()),
+        Box::new(FidAnalyzer::new()),
         Box::new(MachoFunctionStartsAnalyzer::new()),
         Box::new(TebAnalyzer::new()),
         Box::new(ConstantPropagationAnalyzer::new()),
@@ -297,6 +299,7 @@ mod tests {
                 ("Subroutine References".to_string(), 399),
                 ("Decompiler Switch Analysis".to_string(), AnalysisPriority::code_analysis().priority()),
                 ("GCC Exception Handlers".to_string(), listed[14].1),
+                ("Function ID".to_string(), AnalysisPriority::function_id_analysis().before().priority()),
                 ("Mach-O Function Starts".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 (
                     "Windows x86 Thread Environment Block (TEB) Analyzer".to_string(),
@@ -352,8 +355,8 @@ mod tests {
         // the x86 and ARM constant analyzers decline a toy program, the generic constant propagation
         // analyzer runs on a processor no specific analyzer claimed
         let manager = analyze_program(&mut db, default_analyzers(), &DummyMonitor).unwrap();
-        // one more byte analyzer than before: `Create Address Tables` analyzes any 32- or 64-bit space
-        assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 4);
+        // `Create Address Tables` analyzes any 32- or 64-bit space, and `Function ID` any program (its databases are checked when it runs)
+        assert_eq!(manager.get_schedulers(AnalyzerType::ByteAnalyzer).len(), 5);
         assert_eq!(manager.get_schedulers(AnalyzerType::InstructionAnalyzer).len(), 8);
     }
 
@@ -415,6 +418,7 @@ mod tests {
                 "Disassemble Entry Points",
                 "ELF Scalar Operand References",
                 "External Entry References",
+                "Function ID",
                 "Function Start Search",
                 "Non-Returning Functions - Discovered",
                 "Non-Returning Functions - Known",

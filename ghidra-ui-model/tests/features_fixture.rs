@@ -244,24 +244,24 @@ fn funcs_msvc_o2_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_MSVC_FUNCS_O2);
 }
 
-// Pins measured by task G9 (slice 14). The differences left are the Function ID analyzer's names and
-// prototypes (`snprintf`, `_vfprintf_l`, `vsnprintf`: library functions stock names from the FID
-// database, source IMPORTED) and the calling convention / stack purge of those; docs "G9".
+// Pins measured by task G9 (slice 14); task F2 (slice 15) ported the Function ID analyzer, which names
+// and types the CRT library functions (`snprintf`, `_vfprintf_l`, `vsnprintf`) as stock does, and
+// removed every function and signature difference (and the frames of the library functions); docs "F2".
 const PIN_MSVC_FEATURES_O0: Counts = Counts {
     functions: 122,
-    function_diff: (0, 0, 4),
+    function_diff: (0, 0, 0),
     calls: 481,
     call_diff: (0, 0),
     data: 700,
     data_diff: (0, 0, 0),
     frames: 91,
-    frame_diff: (0, 0, 2),
+    frame_diff: (0, 0, 0),
     signatures: 160,
-    signature_diff: (0, 0, 5),
+    signature_diff: (0, 0, 0),
 };
 const PIN_MSVC_FEATURES_O2: Counts = Counts {
     functions: 117,
-    function_diff: (0, 0, 1),
+    function_diff: (0, 0, 0),
     calls: 388,
     call_diff: (0, 0),
     data: 626,
@@ -271,19 +271,19 @@ const PIN_MSVC_FEATURES_O2: Counts = Counts {
     // `__security_check_cookie` call 8 below the real ones); see `docs/decompiler-shapes.md`, "X1"
     frame_diff: (0, 0, 0),
     signatures: 154,
-    signature_diff: (0, 0, 1),
+    signature_diff: (0, 0, 0),
 };
 const PIN_MSVC_FUNCS_O0: Counts = Counts {
     functions: 70,
-    function_diff: (0, 0, 1),
+    function_diff: (0, 0, 0),
     calls: 230,
     call_diff: (0, 0),
     data: 390,
     data_diff: (0, 0, 0),
     frames: 44,
-    frame_diff: (0, 0, 1),
+    frame_diff: (0, 0, 0),
     signatures: 102,
-    signature_diff: (0, 0, 2),
+    signature_diff: (0, 0, 0),
 };
 const PIN_MSVC_FUNCS_O2: Counts = Counts {
     functions: 69,

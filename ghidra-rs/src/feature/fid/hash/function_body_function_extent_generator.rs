@@ -17,7 +17,7 @@ pub struct FunctionBodyFunctionExtentGenerator;
 impl FunctionExtentGenerator for FunctionBodyFunctionExtentGenerator {
     /// The instructions that start in the function's body, in address order
     /// (`listing.getInstructions(body, true)`); empty for an empty body.
-    fn calculate_extent(&self, program: &Arc<ProgramDB>, func: &FunctionRecord) -> Vec<ExtentUnit> {
+    fn calculate_extent(&self, program: &ProgramDB, func: &FunctionRecord) -> Vec<ExtentUnit> {
         let body = func.body();
         if body.is_empty() {
             return Vec::new();

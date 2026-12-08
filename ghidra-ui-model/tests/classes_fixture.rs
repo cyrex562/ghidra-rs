@@ -228,34 +228,34 @@ fn classes_msvc_o2_analysis_against_stock_ghidra() {
 /// found by running stock with each of them off (slice 15 X1, `docs/decompiler-shapes.md`): with Function ID and the RTTI analyzer both
 /// off in stock, functions, calls, data, frames and signatures are exact. RTTI: 3 functions stock creates at vftable slots, 69 data rows
 /// missing, 20 extra and 25 of another length or type (the RTTI complete-object-locator, class-hierarchy, base-class and type-descriptor
-/// rows and the vftable pointer arrays), 2 frames and 4 signature rows of those functions. Function ID: 17 functions named by the FID
-/// database, 11 frames and 34 signature rows (library prototypes and their callers).
+/// rows and the vftable pointer arrays), 2 frames and 4 signature rows of those functions. Function ID (slice 15 F2) removed the 17 functions
+/// named by the FID database, the 11 frames and 20 of the 34 signature rows; 14 signature rows are left (`docs/decompiler-shapes.md`, "F2").
 const PIN_MSVC_O0: Counts = Counts {
     functions: 298,
-    function_diff: (3, 0, 17),
+    function_diff: (3, 0, 0),
     calls: 778,
     call_diff: (0, 0),
     data: 854,
     data_diff: (69, 20, 25),
     frames: 254,
-    frame_diff: (2, 0, 11),
+    frame_diff: (2, 0, 0),
     signatures: 345,
-    signature_diff: (4, 0, 34),
+    signature_diff: (4, 0, 14),
 };
 /// `classes-msvc-O2.exe` (`cl /O2`, 136 functions): the same RTTI data differences, 8 functions at vftable slots, 7 frames and 9
-/// signature rows; Function ID names 1 function (`exception`, `1400013e0`). Stock without Function ID and RTTI is exact in every
+/// signature rows; Function ID (slice 15 F2) names the 1 function (`exception`, `1400013e0`) as stock does. Stock without Function ID and RTTI is exact in every
 /// analysis (the frames of `1400017a0` and `140002450` differed until slice 15 injected the call fixups in the constant propagator).
 const PIN_MSVC_O2: Counts = Counts {
     functions: 136,
-    function_diff: (8, 0, 1),
+    function_diff: (8, 0, 0),
     calls: 539,
     call_diff: (0, 0),
     data: 670,
     data_diff: (69, 20, 25),
     frames: 92,
-    frame_diff: (7, 0, 1),
+    frame_diff: (7, 0, 0),
     signatures: 183,
-    signature_diff: (9, 0, 1),
+    signature_diff: (9, 0, 0),
 };
 
 /// The stock goldens of the MSVC C++ builds exist and have the sizes measured by slice 15's X1 (functions, call/jump references, defined

@@ -1669,11 +1669,11 @@ fn funcs_msvc_o2_c_against_the_stock_decompiler_window() {
     features_check(&cmp, FUNCS_MSVC_O2, FUNCS_MSVC_O2_MUST_MATCH, "funcs-msvc-O2.exe");
 }
 
-/// `(total, exact, whitespace-insensitive)` floors of the MSVC builds (every non-thunk function of the golden), measured by G9. What does not print as stock's is the Function ID analyzer's
-/// library functions (`snprintf`, `vsnprintf`, `_vfprintf_l`) and their callers, which print the callee's name and prototype; see `docs/decompiler-shapes.md`, "G9".
-const FEATURES_MSVC_O0: (usize, usize, usize) = (91, 84, 84);
-const FEATURES_MSVC_O2: (usize, usize, usize) = (87, 84, 84);
-const FUNCS_MSVC_O0: (usize, usize, usize) = (44, 42, 42);
+/// `(total, exact, whitespace-insensitive)` floors of the MSVC builds (every non-thunk function of the golden), measured by G9 and raised by F2: the Function ID analyzer names and types the CRT library functions
+/// (`snprintf`, `vsnprintf`, `_vfprintf_l`) as stock does, so every function of every build prints as stock's; see `docs/decompiler-shapes.md`, "F2".
+const FEATURES_MSVC_O0: (usize, usize, usize) = (91, 91, 91);
+const FEATURES_MSVC_O2: (usize, usize, usize) = (87, 87, 87);
+const FUNCS_MSVC_O0: (usize, usize, usize) = (44, 44, 44);
 const FUNCS_MSVC_O2: (usize, usize, usize) = (43, 43, 43);
 const FEATURES_MSVC_O0_MUST_MATCH: &[&str] = &[
     "140001000_FUN_140001000",
@@ -1693,6 +1693,7 @@ const FEATURES_MSVC_O0_MUST_MATCH: &[&str] = &[
     "1400015f0_FUN_1400015f0",
     "140001620_FUN_140001620",
     "1400016b0_FUN_1400016b0",
+    "1400016f0_FUN_1400016f0",
     "1400017f0_FUN_1400017f0",
     "140001870_FUN_140001870",
     "1400018c0_FUN_1400018c0",
@@ -1708,6 +1709,7 @@ const FEATURES_MSVC_O0_MUST_MATCH: &[&str] = &[
     "140001e80_FUN_140001e80",
     "140001ed0_FUN_140001ed0",
     "140001f40_FUN_140001f40",
+    "140001f90_snprintf",
     "140002030_FUN_140002030",
     "140002070_FUN_140002070",
     "140002100_FUN_140002100",
@@ -1720,7 +1722,12 @@ const FEATURES_MSVC_O0_MUST_MATCH: &[&str] = &[
     "1400024c0_FUN_1400024c0",
     "140002570_FUN_140002570",
     "140002670_FUN_140002670",
+    "1400026d0_FUN_1400026d0",
     "140003200_FUN_140003200",
+    "140003210__vfprintf_l",
+    "140003260_FUN_140003260",
+    "1400032c0_snprintf",
+    "140003320_vsnprintf",
     "1400033a0_FUN_1400033a0",
     "1400033b0_FUN_1400033b0",
     "1400033d0_FUN_1400033d0",
@@ -1766,6 +1773,7 @@ const FEATURES_MSVC_O2_MUST_MATCH: &[&str] = &[
     "140001040_FUN_140001040",
     "140001080_FUN_140001080",
     "1400010b0_FUN_1400010b0",
+    "1400010f0_FUN_1400010f0",
     "140001190_FUN_140001190",
     "1400011d0_FUN_1400011d0",
     "140001290_FUN_140001290",
@@ -1778,11 +1786,13 @@ const FEATURES_MSVC_O2_MUST_MATCH: &[&str] = &[
     "1400014e0_FUN_1400014e0",
     "140001510_FUN_140001510",
     "140001560_FUN_140001560",
+    "140001590_snprintf",
     "1400015f0_FUN_1400015f0",
     "140001610_FUN_140001610",
     "140001670_FUN_140001670",
     "1400016b0_FUN_1400016b0",
     "1400016e0_FUN_1400016e0",
+    "140001710_FUN_140001710",
     "140001e00_FUN_140001e00",
     "140001e60_FUN_140001e60",
     "140001ea0_FUN_140001ea0",
@@ -1855,6 +1865,8 @@ const FUNCS_MSVC_O0_MUST_MATCH: &[&str] = &[
     "140001130_FUN_140001130",
     "140001160_FUN_140001160",
     "140001200_FUN_140001200",
+    "140001210__vfprintf_l",
+    "140001260_FUN_140001260",
     "1400012c0_FUN_1400012c0",
     "140001380_FUN_140001380",
     "140001390_FUN_140001390",
@@ -1967,7 +1979,7 @@ fn classes_msvc_o2_c_against_the_stock_decompiler_window() {
 /// `(total, exact, whitespace-insensitive)` floors of the MSVC C++ builds (every non-thunk function of the golden), measured by X1. What does not print as stock's is the
 /// work of the RTTI analyzer (vftable-slot functions, constructors and destructors that write the vftable) and of Function ID (library functions and their callers);
 /// see `docs/decompiler-shapes.md`, "X1".
-const CLASSES_MSVC_O0: (usize, usize, usize) = (254, 190, 190);
+const CLASSES_MSVC_O0: (usize, usize, usize) = (254, 208, 208);
 const CLASSES_MSVC_O2: (usize, usize, usize) = (92, 69, 69);
 const CLASSES_MSVC_O0_MUST_MATCH: &[&str] = &[
     "140001000_FUN_140001000",

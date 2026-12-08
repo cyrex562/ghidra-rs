@@ -1,6 +1,7 @@
 //! Port of `ghidra.feature.fid.service.HashMatch`.
 
 use std::fmt;
+use std::sync::Arc;
 
 use crate::feature::fid::db::function_record::FunctionRecord;
 use crate::feature::fid::plugin::hash_lookup_list_mode::HashLookupListMode;
@@ -10,7 +11,7 @@ use crate::feature::fid::service::fid_match_score::FidMatchScore;
 ///
 /// Port of `ghidra.feature.fid.service.HashMatch`.
 pub struct HashMatch {
-    function_record: FunctionRecord,
+    function_record: Arc<FunctionRecord>,
     primary_function_code_unit_score: f32,
     primary_function_match_mode: HashLookupListMode,
     child_function_code_unit_score: f32,
@@ -20,7 +21,7 @@ pub struct HashMatch {
 impl HashMatch {
     /// Port of `HashMatch(FunctionRecord, float, HashLookupListMode, float, float)`.
     pub fn new(
-        function_record: FunctionRecord,
+        function_record: Arc<FunctionRecord>,
         primary_function_code_unit_score: f32,
         primary_function_match_mode: HashLookupListMode,
         child_function_code_unit_score: f32,
@@ -145,7 +146,7 @@ mod tests {
         child: f32,
         parent: f32,
     ) -> HashMatch {
-        HashMatch::new(function_record(1), primary, mode, child, parent)
+        HashMatch::new(Arc::new(function_record(1)), primary, mode, child, parent)
     }
 
     #[test]
