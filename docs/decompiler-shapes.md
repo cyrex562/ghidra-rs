@@ -6647,7 +6647,7 @@ C level (`decompiler_c_output.rs`; every non-thunk function of the golden; exact
 | `classes-msvc-O0` | 254 | 190 | 64 |
 | `classes-msvc-O2` | 92 | 69 | 23 |
 
-The four existing MSVC pins (`features`/`funcs`, G9) did not move with the fix.
+One existing MSVC pin moved with the fix, for the better: `features-msvc-O2` frames `(0,0,1)` to `(0,0,0)` (`PIN_MSVC_FEATURES_O2`, tightened to the new exact value: one fewer difference; the G9 table above still shows the value before X1). The other three (`features-msvc-O0`, `funcs-msvc-O0/O2`) and the C floors of the four are unchanged.
 
 ### Triage buckets
 Method: stock Ghidra 12.2 headless on each build with a pre-script that disables one analyzer at a time (`Function ID`, `Windows x86 PE RTTI Analyzer`, `Windows x86 PE Exception Handling`) and exports the five `Counts` goldens; the C-level attribution is by the first differing lines of each of our C files against stock's (the C goldens were not regenerated per analyzer).

@@ -267,7 +267,9 @@ const PIN_MSVC_FEATURES_O2: Counts = Counts {
     data: 626,
     data_diff: (0, 0, 0),
     frames: 87,
-    frame_diff: (0, 0, 1),
+    // was (0, 0, 1) until slice 15's X1 injected the call fixups in the constant propagator (stock computes the stack offsets after a
+    // `__security_check_cookie` call 8 below the real ones); see `docs/decompiler-shapes.md`, "X1"
+    frame_diff: (0, 0, 0),
     signatures: 154,
     signature_diff: (0, 0, 1),
 };
