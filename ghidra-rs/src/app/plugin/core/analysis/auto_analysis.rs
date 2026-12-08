@@ -338,6 +338,11 @@ mod tests {
                     "Demangler GNU".to_string(),
                     AnalysisPriority::data_type_propagation().before().before().before().priority(),
                 ),
+                // the same priority as the GNU demangler; only analyzes PE and MS COFF programs
+                (
+                    "Demangler Microsoft".to_string(),
+                    AnalysisPriority::data_type_propagation().before().before().before().priority(),
+                ),
             ]
         );
 
