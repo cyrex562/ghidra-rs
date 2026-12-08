@@ -208,3 +208,52 @@ const PIN_PE_O2: Counts = Counts {
     signatures: 624,
     signature_diff: (0, 0, 14),
 };
+
+// ---- the MSVC builds (slice 14, task G8): `features.c` and `funcs.c` built with `cl /Od|/O2 /MD` (see `ghidra-rs/tests/fixtures/pe/build_msvc.cmd`);
+// measurement only, causes in `docs/decompiler-shapes.md`, "G8" ----
+
+/// What the PE loader says about the four MSVC builds today. Every MSVC image carries a load configuration directory (`IMAGE_LOAD_CONFIG_DIRECTORY64`,
+/// security cookie and CFG fields), and `LoadConfigDirectory::to_data_type` is not ported (it returns `Unsupported`), so `import_pe` fails before
+/// any analysis runs and nothing of these builds can be measured against the stock goldens yet. This pins that failure; porting
+/// `LoadConfigDirectory.toDataType` (and `CodeIntegrity.toDataType`) makes these tests fail, and the next task replaces them with the
+/// `(functions, calls, data, frames, signatures)` pins of `PIN_PE_*` above.
+fn msvc_import_error(test: &str, fixture: &str) -> Option<String> {
+    let dist = require_ghidra_distribution(test)?;
+    match import_pe(&fixtures().join("pe").join(fixture), &dist, AnalysisMode::Default) {
+        Ok(_) => None,
+        Err(e) => Some(e.to_string()),
+    }
+}
+
+const LOAD_CONFIG_UNPORTED: &str = "LoadConfigDirectory::to_data_type requires WORD/DWORD/QWORD/Pointer32/64 DataType singletons";
+
+#[test]
+fn msvc_builds_do_not_import_until_load_config_directory_to_data_type_is_ported() {
+    for fixture in ["features-msvc-O0.exe", "features-msvc-O2.exe", "funcs-msvc-O0.exe", "funcs-msvc-O2.exe"] {
+        let test = "msvc_builds_do_not_import_until_load_config_directory_to_data_type_is_ported";
+        if require_ghidra_distribution(test).is_none() {
+            return;
+        }
+        let err = msvc_import_error(test, fixture).unwrap_or_else(|| panic!("{fixture} imports now: replace this pin with the analysis pins"));
+        assert!(err.contains(LOAD_CONFIG_UNPORTED), "{fixture}: unexpected error: {err}");
+    }
+}
+
+/// The stock goldens of the MSVC builds exist and have the sizes measured by task G8 (functions, call/jump references, defined data rows, frames,
+/// signature rows): they are the targets once the builds import.
+#[test]
+fn msvc_goldens_have_the_measured_sizes() {
+    let rows = |fixture: &str, ext: &str| {
+        let text = std::fs::read_to_string(fixtures().join("pe").join(format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+        text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).count()
+    };
+    let counts = |fixture: &str| (rows(fixture, "functions"), rows(fixture, "calls"), rows(fixture, "data"), rows(fixture, "frames"), rows(fixture, "signatures"));
+    assert_eq!(counts("features-msvc-O0.exe"), GOLDEN_FEATURES_O0);
+    assert_eq!(counts("features-msvc-O2.exe"), GOLDEN_FEATURES_O2);
+    assert_eq!(counts("funcs-msvc-O0.exe"), GOLDEN_FUNCS_O0);
+    assert_eq!(counts("funcs-msvc-O2.exe"), GOLDEN_FUNCS_O2);
+}
+const GOLDEN_FEATURES_O0: (usize, usize, usize, usize, usize) = (122, 481, 700, 91, 160);
+const GOLDEN_FEATURES_O2: (usize, usize, usize, usize, usize) = (117, 388, 626, 87, 154);
+const GOLDEN_FUNCS_O0: (usize, usize, usize, usize, usize) = (70, 230, 390, 44, 102);
+const GOLDEN_FUNCS_O2: (usize, usize, usize, usize, usize) = (69, 221, 382, 43, 101);

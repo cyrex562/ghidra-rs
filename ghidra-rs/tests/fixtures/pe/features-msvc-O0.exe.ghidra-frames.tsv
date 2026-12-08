@@ -1,0 +1,93 @@
+# ghidra 12.2 features-msvc-O0.exe
+# entry	calling_convention	stack_purge	local_size	stack_variables
+140001000	__fastcall	2147483647	40	8:8:local_res8,16:8:local_res10
+140001030	__fastcall	2147483647	64	-24:8:local_18,8:8:local_res8,16:8:local_res10
+140001070	__fastcall	2147483647	64	-24:8:local_18,8:8:local_res8,16:4:local_res10
+1400010c0	__fastcall	2147483647	40	8:8:local_res8
+140001110	__fastcall	2147483647	96	-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,8:8:local_res8,16:8:local_res10,24:8:local_res18
+140001200	__fastcall	2147483647	64	-24:8:local_18,8:4:local_res8,16:4:local_res10,24:8:local_res18,32:4:local_res20,40:8:param_5
+140001280	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,-16:8:local_10,8:8:local_res8
+1400012e0	__fastcall	2147483647	80	-40:4:local_28,-32:8:local_20,-24:8:local_18,8:8:local_res8,16:4:local_res10
+140001370	__fastcall	2147483647	64	-24:8:local_18,8:8:local_res8,16:8:local_res10
+1400013c0	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,8:4:local_res8,16:4:local_res10,24:4:local_res18
+140001440	__fastcall	2147483647	64	-24:4:local_18,8:8:local_res8,16:8:local_res10
+1400014b0	__fastcall	2147483647	64	-24:8:local_18,8:8:local_res8
+140001520	__fastcall	2147483647	80	-40:4:local_28,-32:8:local_20,-24:8:local_18,8:8:local_res8
+1400015d0	__fastcall	2147483647	40	8:4:local_res8
+1400015f0	__fastcall	2147483647	64	-24:4:local_18,8:4:local_res8
+140001620	__fastcall	2147483647	96	-56:8:local_38,-48:8:local_30,-40:8:local_28,8:8:local_res8,16:8:local_res10,24:8:local_res18
+1400016b0	__fastcall	2147483647	64	-24:8:local_18,8:4:local_res8,16:4:local_res10
+1400016f0	__fastcall	2147483647	160	-120:4:local_78,-104:4:local_68,-64:1:local_40,-48:8:local_30,-40:8:local_28,8:8:local_res8,16:4:local_res10,24:8:local_res18
+1400017f0	__fastcall	2147483647	64	-24:4:local_18,-16:8:local_10,8:8:local_res8
+140001870	__fastcall	2147483647	40	8:4:local_res8
+1400018c0	__fastcall	2147483647	64	-24:4:local_18,8:4:local_res8
+140001940	__fastcall	2147483647	64	-24:4:local_18,8:4:local_res8
+1400019f0	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,8:4:local_res8,16:4:local_res10,24:4:local_res18
+140001b20	__fastcall	2147483647	64	-24:4:local_18,8:4:local_res8
+140001bc0	__fastcall	2147483647	64	-24:4:local_18,8:4:local_res8
+140001ce0	__fastcall	2147483647	64	-24:4:local_18,8:4:local_res8
+140001d20	__fastcall	2147483647	64	-24:4:local_18,8:4:local_res8
+140001d60	__fastcall	2147483647	40	8:4:local_res8,16:4:local_res10
+140001dd0	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,8:4:local_res8,16:4:local_res10,24:4:local_res18
+140001e40	__fastcall	2147483647	40	8:4:local_res8
+140001e80	__fastcall	2147483647	64	-24:4:local_18,8:4:local_res8
+140001ed0	__fastcall	2147483647	64	-24:4:local_18,-16:8:local_10,8:4:local_res8,16:8:local_res10
+140001f40	__fastcall	2147483647	64	-24:8:local_18,-16:8:local_10,8:4:local_res8,16:8:local_res10,24:8:local_res18,32:8:local_res20
+140001f90	__fastcall	2147483647	64	-24:4:local_18,-16:8:local_10,8:8:local_res8,16:8:local_res10,24:8:local_res18,32:8:local_res20
+140002030	__fastcall	2147483647	64	-24:8:local_18,8:4:local_res8,16:4:local_res10
+140002070	__fastcall	2147483647	64	-24:8:local_18,8:8:local_res8,16:8:local_res10
+140002100	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14
+140002170	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,8:4:local_res8
+140002200	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,8:8:local_res8,16:8:local_res10,24:8:local_res18
+1400022f0	__fastcall	2147483647	40	8:4:local_res8
+140002330	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,8:8:local_res8,16:4:local_res10
+1400023f0	__fastcall	2147483647	64	-24:8:local_18,8:4:local_res8
+140002440	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,8:8:local_res8
+1400024c0	__fastcall	2147483647	80	-40:1:local_28,-32:8:local_20,-24:8:local_18,8:8:local_res8
+140002570	__fastcall	2147483647	64	-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c,8:8:local_res8,16:8:local_res10
+140002670	__fastcall	2147483647	64	-24:4:local_18,-16:8:local_10,8:8:local_res8,16:8:local_res10
+1400026d0	__fastcall	2147483647	960	-920:8:local_398,-912:8:local_390,-904:8:local_388,-896:4:local_380,-888:8:local_378,-880:4:local_370,-876:4:local_36c,-872:4:local_368,-868:4:local_364,-864:4:local_360,-860:4:local_35c,-856:4:local_358,-852:4:local_354,-848:4:local_350,-844:4:local_34c,-840:4:local_348,-836:4:local_344,-832:8:local_340,-824:8:local_338,-816:8:local_330,-808:8:local_328,-800:8:local_320,-792:8:local_318,-784:8:local_310,-776:8:local_308,-768:8:local_300,-760:8:local_2f8,-752:8:local_2f0,-744:8:local_2e8,-736:8:local_2e0,-728:8:local_2d8,-720:8:local_2d0,-712:8:local_2c8,-704:8:local_2c0,-696:8:local_2b8,-688:8:local_2b0,-680:1:local_2a8,-664:1:local_298,-648:1:local_288,-616:1:local_268,-584:1:local_248,-552:1:local_228,-536:1:local_218,-504:1:local_1f8,-440:1:local_1b8,-376:8:local_178,-368:8:local_170,-360:8:local_168,-352:8:local_160,-344:8:local_158,-336:8:local_150,-328:8:local_148,-320:8:local_140,-312:8:local_138,-304:8:local_130,-296:1:local_128,-256:1:local_100,-232:4:local_e8,-228:4:local_e4,-224:4:local_e0,-220:4:local_dc,-216:4:local_d8,-212:4:local_d4,-208:4:local_d0,-204:4:local_cc,-200:4:local_c8,-192:1:local_c0,-184:8:local_b8,-176:8:local_b0,-168:8:local_a8,-160:8:local_a0,-152:8:local_98,-144:1:local_90,-143:1:local_8f,-142:1:local_8e,-141:1:local_8d,-140:1:local_8c,-139:1:local_8b,-136:1:local_88,-114:1:local_72,-104:1:local_68,-40:8:local_28,8:4:local_res8,16:8:local_res10
+140003200	__fastcall	2147483647	40	
+140003210	__cdecl	0	64	-24:8:local_18,8:8:local_res8,16:8:local_res10,24:8:local_res18,32:8:local_res20
+140003260	__fastcall	2147483647	64	-24:4:local_18,-16:8:local_10,8:8:local_res8,16:8:local_res10,24:8:local_res18,32:8:local_res20
+1400032c0	__fastcall	2147483647	64	-24:4:local_18,-16:8:local_10,8:8:local_res8,16:8:local_res10,24:8:local_res18,32:8:local_res20
+140003320	__cdecl	0	80	-40:8:local_28,-32:8:local_20,-24:4:local_18,-20:4:local_14,8:8:local_res8,16:8:local_res10,24:8:local_res18,32:8:local_res20
+1400033a0	__fastcall	2147483647	40	
+1400033b0	__fastcall	2147483647	40	
+1400033d0	__fastcall	2147483647	40	8:8:local_res8,16:8:local_res10,24:8:local_res18
+1400035c0	__cdecl	0	40	
+1400035e0	__fastcall	2147483647	40	
+1400036a0	__fastcall	2147483647	40	
+1400036b0	__fastcall	2147483647	40	
+1400036d0	__fastcall	2147483647	64	-24:1:local_18,8:8:local_res8,16:8:local_res10
+140003850	__fastcall	2147483647	40	
+140003870	__fastcall	2147483647	40	
+1400038c0	__fastcall	2147483647	40	
+140003900	__fastcall	2147483647	40	
+1400039a0	__fastcall	2147483647	64	-24:8:local_18
+140003a40	__fastcall	2147483647	40	
+140003a70	__fastcall	2147483647	40	
+140003aa0	__fastcall	2147483647	40	
+140003ae0	__fastcall	2147483647	64	-24:8:local_18,8:8:local_res8,16:8:local_res10
+140003ba0	__fastcall	2147483647	40	
+140003bb0	__fastcall	2147483647	40	
+140003bc0	__fastcall	2147483647	40	
+140003bd0	__fastcall	2147483647	40	
+140003be0	__fastcall	2147483647	40	
+140003bf0	__fastcall	2147483647	40	
+140003c00	__fastcall	2147483647	40	
+140003c10	__fastcall	2147483647	40	
+140003c30	__fastcall	2147483647	40	
+140003c40	__fastcall	2147483647	40	
+140003c50	__fastcall	2147483647	40	
+140003c60	__fastcall	2147483647	40	
+140003c80	__fastcall	2147483647	40	
+140003ce0	__fastcall	2147483647	40	
+140003cf0	__fastcall	2147483647	40	8:8:local_res8
+140003d50	__fastcall	2147483647	40	8:8:local_res8
+140003da0	__fastcall	2147483647	40	8:8:local_res8
+140003df0	__fastcall	2147483647	40	8:8:local_res8,16:8:local_res10,24:8:local_res18
+1400040a0	__fastcall	2147483647	40	
+140004180	__fastcall	2147483647	40	
+1400041b0	__fastcall	2147483647	40	
+1400041d0	__fastcall	2147483647	40	

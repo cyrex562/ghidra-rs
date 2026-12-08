@@ -6490,3 +6490,32 @@ Closing this row needs the order stock analysed the two functions in (a second c
 
 ### Deviations from Java
 None in the code of this task. (Pre-existing and unchanged: the flows run one after another in address order, not on two threads in hash order, `ConstantPropagationAnalyzer`'s module note.)
+
+## G8: MSVC-built fixtures (slice 14)
+
+Measurement task. Result in one line: **every MSVC-built PE fails to import in our loader**, so no analysis or C comparison against stock could be made; the goldens and the failure are pinned.
+
+### Build
+`ghidra-rs/tests/fixtures/pe/build_msvc.cmd`: `cl` 19.51.36260 (x64, Visual Studio 18 Professional, `vcvars64.bat`), `/Od` or `/O2`, `/MD`, `/link /DEBUG:NONE`, no `/Zi` (no PDB, no `.pdb` string in the image, so stock's PDB analyzer finds nothing). Sources `elf/features.c`, `elf/funcs.c`, unedited.
+Both use GNU `__attribute__((noinline))` (`funcs.c` also `noreturn` on `die`); `cl` does not accept `/D__attribute__(x)=...`, so `msvc_compat.h` (`/FI`) defines `__attribute__(x)` as `__declspec(noinline)`. Consequence: `die()` is not `noreturn` in the MSVC `funcs` builds (stock's output reflects that). The programs run and print the same lines as the other builds (`3:x:1.50 ereh sdroW esaC dexiM -999919162.226`, `sum=154`).
+Goldens: `gen_golden.sh` and `gen_decompiler_golden.sh` unchanged (`TOOLS_DIR` in `/c/...` form). The user functions are stripped, so they are `FUN_<address>`; `main` is not named either.
+
+### Stock goldens (what exists to compare against)
+| | functions (thunks) | call/jump refs | data rows | frames | signature rows | C files |
+|---|---|---|---|---|---|---|
+| `features-msvc-O0` | 122 (31) | 481 | 700 | 91 | 160 | 91 |
+| `features-msvc-O2` | 117 (30) | 388 | 626 | 87 | 154 | 87 |
+| `funcs-msvc-O0` | 70 (26) | 230 | 390 | 44 | 102 | 44 |
+| `funcs-msvc-O2` | 69 (26) | 221 | 382 | 43 | 101 | 43 |
+
+The MinGW builds have 500-580 functions; the dynamic CRT removes the statically linked startup code, so the Parameter-ID-dependent CRT surface (buckets F5/P1 of G5-G7) is largely absent here. Stock prints a `WARNING` comment in 19 of the 91 / 87 `features` C files and in 12-13 of the 44 / 43 `funcs` ones.
+
+### Finding G8-1 (blocker): `import_pe` fails on every MSVC build
+`import_pe` returns `PE load failed: LoadConfigDirectory::to_data_type requires WORD/DWORD/QWORD/Pointer32/64 DataType singletons, which are not yet ported to a concrete instantiable form` for all four files. **Traced** (error text and `ghidra-rs/src/format/pe/load_config_directory.rs`): MSVC images carry an `IMAGE_LOAD_CONFIG_DIRECTORY64` (security cookie, CFG), the MinGW images do not, and the Rust `StructConverter` impls of `LoadConfigDirectory` and `LoadConfigDirectory.CodeIntegrity` return `Unsupported` (a stale seam comment: the `pe_type_builder` helpers `dword()/word()/qword()/pointer32()/pointer64()/add()` that the other PE directories use exist now). It is an error, not a crash, and not a one-line fix: Java's `toDataType` (identical in the 12.2 release) adds about 60 fields in size-gated groups. Not fixed here (the task is measurement only). **Next task: port `LoadConfigDirectory.toDataType` and `CodeIntegrity.toDataType`**, then replace `msvc_builds_do_not_import_until_load_config_directory_to_data_type_is_ported` (`features_fixture.rs`) by `Counts` pins like the other fixtures, and add `features_check` floors and `MUST_MATCH` lists to `decompiler_c_output.rs`. Whether anything else crashes or hangs after the import is unknown.
+
+### What is pinned
+- `msvc_builds_do_not_import_until_load_config_directory_to_data_type_is_ported`: all four fail with that error (the test fails as soon as one imports, asking for real pins).
+- `msvc_goldens_have_the_measured_sizes` (`features_fixture.rs`) and `msvc_c_goldens_have_the_measured_counts` (`decompiler_c_output.rs`): the table above.
+
+### Triage buckets
+None can be established: there is no output of ours to compare. Traced observations (stock side only): user functions are `FUN_<address>` (stripped); `die()` is not `noreturn` because of the build, not the port. **Guesses, not evidence**, for the first real measurement: MSVC `/GS` cookie checks (`__security_check_cookie`, `__GSHandlerCheck`), `/O2` jump tables as 32-bit image-relative offsets, `.pdata`-driven function discovery, and `/MD` imports through the IAT (26-31 thunks per build) are where MSVC differs from MinGW. Whether Parameter ID's RCX/XMM0 choice (P1) varies here cannot be judged without our side.
