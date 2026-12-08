@@ -1,0 +1,41 @@
+# ghidra 12.2 funcs-msvc32-O2.exe
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00401000	__stdcall	0	4	
+00401010	__cdecl	0	4	4:4:param_1,8:4:param_2
+00401020	__cdecl	0	4	4:4:param_1
+00401080	__stdcall	2147483647	4	4:4:param_1
+004010a0	__cdecl	0	4	4:4:param_1
+004010d0	__cdecl	0	4	4:4:param_1,8:4:param_2
+004010e0	__cdecl	0	4	4:4:param_1
+00401140	__cdecl	0	4	4:4:param_1,8:1:param_2
+00401260	__stdcall	0	44	-40:4:local_28,-29:1:local_1d,-28:4:local_1c,-20:4:local_14,-12:4:local_c,-8:4:local_8
+00401450	__stdcall	0	4	
+00401460	__cdecl	0	4	4:4:param_1,8:4:param_2
+004014b0	__stdcall	0	4	
+004014f0	__cdecl	0	4	4:4:param_1
+00401530	__cdecl	0	4	4:4:param_1
+004015e0	__cdecl	0	32	-28:4:local_1c,-20:4:local_14,-12:4:local_c,-8:4:local_8,4:4:param_1
+004016c0	__cdecl	0	4	4:1:param_1
+004016e0	__cdecl	0	4	4:4:param_1,8:1:param_2
+00401710	__cdecl	0	4	4:4:param_1
+00401760	__stdcall	0	28	-24:4:local_18,-20:4:local_14,-16:8:local_10,-8:4:local_8
+00401810	__stdcall	0	4	
+00401820	__stdcall	0	4	
+00401830	__stdcall	0	4	
+00401840	__stdcall	0	4	
+00401850	__stdcall	0	4	
+00401860	__stdcall	0	4	
+00401890	__cdecl	0	4	
+004018a0	__stdcall	0	4	
+004018b0	__stdcall	0	4	
+004018d0	__stdcall	0	4	
+004018e0	__stdcall	0	4	
+004018f0	__stdcall	0	4	
+00401900	__stdcall	0	4	
+00401920	__stdcall	0	4	
+00401980	__stdcall	4	4	4:4:param_1
+004019e0	__stdcall	0	4	
+00401a40	__cdecl	0	4	4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4
+00401a70	__stdcall	0	52	-48:4:local_30,-44:4:local_2c,-40:4:local_28,-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c,-8:4:local_8
+00401da0	__stdcall	0	4	
+00401e70	__cdecl	0	12	-8:4:local_8,4:4:param_1

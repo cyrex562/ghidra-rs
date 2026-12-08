@@ -1,0 +1,813 @@
+# ghidra 12.2 features-msvc32-O2.exe
+# address	length	data_type
+00400000	128	IMAGE_DOS_HEADER
+00400080	96	IMAGE_RICH_HEADER
+004000f8	248	IMAGE_NT_HEADERS32
+004001f0	40	IMAGE_SECTION_HEADER
+00400218	40	IMAGE_SECTION_HEADER
+00400240	40	IMAGE_SECTION_HEADER
+00400268	40	IMAGE_SECTION_HEADER
+00401200	4	pointer
+00401204	4	pointer
+00401208	4	pointer
+0040120c	4	pointer
+00401210	1	byte
+00401211	1	byte
+00401212	1	byte
+00401213	1	byte
+00401214	1	byte
+00401215	1	byte
+00401216	1	byte
+00401217	1	byte
+00401218	1	byte
+00401219	1	byte
+0040121a	1	byte
+0040121b	1	byte
+0040121c	1	byte
+0040121d	1	byte
+0040121e	1	byte
+0040121f	1	byte
+00401220	1	byte
+00401221	1	byte
+00401222	1	byte
+00401223	1	byte
+00401224	1	byte
+00401225	1	byte
+00401226	1	byte
+00401227	1	byte
+00401228	1	byte
+00401229	1	byte
+0040122a	1	byte
+0040122b	1	byte
+0040122c	1	byte
+0040122d	1	byte
+0040122e	1	byte
+0040122f	1	byte
+00401230	1	byte
+00401231	1	byte
+00401232	1	byte
+00401233	1	byte
+00401234	1	byte
+00401235	1	byte
+00401236	1	byte
+00401237	1	byte
+00401238	1	byte
+00401239	1	byte
+0040123a	1	byte
+0040123b	1	byte
+0040123c	1	byte
+0040123d	1	byte
+0040123e	1	byte
+0040123f	1	byte
+00401240	1	byte
+00401241	1	byte
+00401242	1	byte
+00401243	1	byte
+00401244	1	byte
+00401245	1	byte
+00401246	1	byte
+00401247	1	byte
+00401248	1	byte
+00401249	1	byte
+0040124a	1	byte
+0040124b	1	byte
+0040124c	1	byte
+0040124d	1	byte
+0040124e	1	byte
+0040124f	1	byte
+00401250	1	byte
+00401251	1	byte
+00401252	1	byte
+00401253	1	byte
+00401254	1	byte
+00401255	1	byte
+00401256	1	byte
+00401257	1	byte
+00401258	1	byte
+00401259	1	byte
+0040125a	1	byte
+0040125b	1	byte
+0040125c	1	byte
+0040125d	1	byte
+0040125e	1	byte
+0040125f	1	byte
+00401260	1	byte
+00401261	1	byte
+00401262	1	byte
+00401263	1	byte
+00401264	1	byte
+00401265	1	byte
+00401266	1	byte
+00401267	1	byte
+00401268	1	byte
+00401269	1	byte
+0040126a	1	byte
+0040126b	1	byte
+0040126c	1	byte
+0040126d	1	byte
+0040126e	1	byte
+0040126f	1	byte
+00401270	1	byte
+00401271	1	byte
+00401272	1	byte
+00401273	1	byte
+00401274	1	byte
+00401275	1	byte
+00401276	1	byte
+00401277	1	byte
+00401278	1	byte
+00401279	1	byte
+0040127a	1	byte
+0040127b	1	byte
+0040127c	1	byte
+004013a8	4	pointer
+004013ac	4	pointer
+004013b0	4	pointer
+004013b4	4	pointer
+004013b8	4	pointer
+004013bc	4	pointer
+004013c0	4	pointer
+004013c4	4	pointer
+00401454	4	pointer
+00401458	4	pointer
+0040145c	4	pointer
+00401460	4	pointer
+00401464	4	pointer
+00401468	4	pointer
+0040146c	4	pointer
+00401470	4	pointer
+00401474	4	pointer
+00401478	4	pointer
+0040147c	4	pointer
+00404000	4	pointer
+00404004	4	pointer
+00404008	4	pointer
+0040400c	4	pointer
+00404010	4	pointer
+00404014	4	pointer
+00404018	4	pointer
+0040401c	4	pointer
+00404024	4	pointer
+00404028	4	pointer
+0040402c	4	pointer
+00404030	4	pointer
+00404034	4	pointer
+00404038	4	pointer
+0040403c	4	pointer
+00404044	4	pointer
+0040404c	4	pointer
+00404054	4	pointer
+0040405c	4	pointer
+00404060	4	pointer
+00404064	4	pointer
+00404068	4	pointer
+0040406c	4	pointer
+00404070	4	pointer
+00404074	4	pointer
+00404078	4	pointer
+0040407c	4	pointer
+00404080	4	pointer
+00404084	4	pointer
+00404088	4	pointer
+0040408c	4	pointer
+00404090	4	pointer
+00404094	4	pointer
+00404098	4	pointer
+0040409c	4	pointer
+004040a0	4	pointer
+004040a4	4	pointer
+004040ac	4	pointer
+004040b0	4	pointer
+004040b4	4	pointer
+004040b8	4	pointer
+004040bc	4	pointer
+004040c4	4	pointer
+004040dc	4	undefined *
+004040e0	4	undefined *
+00404120	4	undefined *
+00404124	4	undefined *
+00404128	4	undefined *
+0040412c	4	undefined *
+00404130	4	undefined *
+00404134	4	undefined *
+00404138	4	undefined *
+0040413c	4	undefined *
+00404140	4	undefined *
+00404144	4	undefined *
+00404148	4	undefined *
+0040414c	4	undefined *
+00404150	8	undefined8
+00404158	8	undefined8
+00404160	8	undefined8
+00404168	8	undefined8
+00404170	8	undefined8
+00404178	4	undefined *
+0040417c	4	undefined *
+00404180	4	undefined *
+004041b4	7	string
+004041e8	24	string
+00404204	11	string
+00404210	6	string
+00404218	6	string
+00404228	12	string
+00404250	8	undefined8
+00404258	8	undefined8
+00404260	8	undefined8
+00404268	8	undefined8
+00404270	8	undefined8
+00404278	8	undefined8
+00404330	192	IMAGE_LOAD_CONFIG_DIRECTORY32
+004043f0	28	IMAGE_DEBUG_DIRECTORY
+00404440	4	ImageBaseOffset32
+004045c8	8	string
+004045d8	16	string
+004045f0	16	string
+004046d4	8	string
+004046f0	4	undefined4
+004046f4	4	undefined4
+004046f8	4	undefined4
+004046fc	4	undefined4
+00404714	4	undefined *
+00404718	4	undefined *
+00404734	4	undefined *
+00404738	4	undefined *
+0040473c	4	dword
+00404740	4	dword
+00404744	4	dword
+00404748	4	dword
+0040474c	4	dword
+00404750	4	dword
+00404754	4	dword
+00404758	4	dword
+0040475c	4	dword
+00404760	4	dword
+00404764	4	dword
+00404768	4	dword
+0040476c	4	dword
+00404770	4	dword
+00404774	4	dword
+00404778	4	dword
+0040477c	4	dword
+00404780	4	dword
+00404784	4	dword
+00404788	4	dword
+0040478c	4	dword
+00404790	4	dword
+00404794	4	dword
+00404798	4	dword
+0040479c	4	dword
+004047a0	4	dword
+004047a4	4	dword
+004047a8	4	dword
+004047ac	4	dword
+004047b0	4	dword
+004047b4	4	dword
+004047b8	4	dword
+004047bc	4	dword
+004047c0	4	dword
+004047c4	4	dword
+004047dc	4	dword
+004047e0	4	dword
+004047e4	4	dword
+004047e8	4	dword
+004047ec	4	dword
+004047f0	4	dword
+004047f4	4	dword
+004047f8	4	dword
+00404800	4	dword
+00404804	4	dword
+00404808	4	dword
+0040480c	4	dword
+00404810	4	dword
+00404814	4	dword
+00404818	4	dword
+00404820	4	dword
+00404828	4	dword
+00404830	4	dword
+00404838	4	dword
+0040483c	4	dword
+00404840	4	dword
+00404844	4	dword
+00404848	4	dword
+0040484c	4	dword
+00404850	4	dword
+00404854	4	dword
+00404858	4	dword
+0040485c	4	dword
+00404860	4	dword
+00404864	4	dword
+00404868	4	dword
+0040486c	4	dword
+00404870	4	dword
+00404874	4	dword
+00404878	4	dword
+0040487c	4	dword
+00404880	4	dword
+00404888	4	dword
+0040488c	4	dword
+00404890	4	dword
+00404894	4	dword
+00404898	4	dword
+004048a0	2	word
+004048a2	26	TerminatedCString
+004048bc	2	word
+004048be	24	TerminatedCString
+004048d6	2	word
+004048d8	20	TerminatedCString
+004048ec	2	word
+004048ee	19	TerminatedCString
+00404902	2	word
+00404904	24	TerminatedCString
+0040491c	2	word
+0040491e	20	TerminatedCString
+00404932	2	word
+00404934	28	TerminatedCString
+00404950	2	word
+00404952	17	TerminatedCString
+00404964	13	TerminatedCString
+00404972	2	word
+00404974	8	TerminatedCString
+0040497c	2	word
+0040497e	7	TerminatedCString
+00404986	2	word
+00404988	9	TerminatedCString
+00404992	2	word
+00404994	7	TerminatedCString
+0040499c	2	word
+0040499e	20	TerminatedCString
+004049b2	2	word
+004049b4	28	TerminatedCString
+004049d0	2	word
+004049d2	24	TerminatedCString
+004049ea	17	TerminatedCString
+004049fc	2	word
+004049fe	16	TerminatedCString
+00404a0e	2	word
+00404a10	24	TerminatedCString
+00404a28	2	word
+00404a2a	24	TerminatedCString
+00404a42	2	word
+00404a44	16	TerminatedCString
+00404a54	2	word
+00404a56	14	TerminatedCString
+00404a64	2	word
+00404a66	17	TerminatedCString
+00404a78	2	word
+00404a7a	23	TerminatedCString
+00404a92	2	word
+00404a94	31	TerminatedCString
+00404ab4	2	word
+00404ab6	32	TerminatedCString
+00404ad6	2	word
+00404ad8	10	TerminatedCString
+00404ae2	2	word
+00404ae4	12	TerminatedCString
+00404af0	2	word
+00404af2	5	TerminatedCString
+00404af8	2	word
+00404afa	6	TerminatedCString
+00404b00	2	word
+00404b02	11	TerminatedCString
+00404b0e	2	word
+00404b10	11	TerminatedCString
+00404b1c	2	word
+00404b1e	11	TerminatedCString
+00404b2a	2	word
+00404b2c	7	TerminatedCString
+00404b34	2	word
+00404b36	8	TerminatedCString
+00404b3e	2	word
+00404b40	43	TerminatedCString
+00404b6c	2	word
+00404b6e	20	TerminatedCString
+00404b82	2	word
+00404b84	14	TerminatedCString
+00404b92	2	word
+00404b94	13	TerminatedCString
+00404ba2	2	word
+00404ba4	25	TerminatedCString
+00404bbe	2	word
+00404bc0	26	TerminatedCString
+00404bda	2	word
+00404bdc	12	TerminatedCString
+00404be8	2	word
+00404bea	13	TerminatedCString
+00404bf8	2	word
+00404bfa	10	TerminatedCString
+00404c04	32	TerminatedCString
+00404c24	31	TerminatedCString
+00404c44	34	TerminatedCString
+00404c66	33	TerminatedCString
+00404c88	31	TerminatedCString
+00405000	4	undefined4
+00405040	4	undefined4
+00405088	4	undefined4
+00405090	4	undefined4
+00405094	4	undefined4
+0040509c	4	undefined4
+004050a0	4	undefined4
+004050a8	4	undefined4
+004050ac	4	undefined4
+004050b0	4	undefined4
+004050b4	4	undefined4
+004050b8	4	undefined4
+004050bc	4	undefined4
+004050c0	4	undefined4
+004050c4	4	undefined4
+004050c8	4	undefined4
+004050cc	4	undefined4
+00405138	4	undefined4
+0040513c	4	undefined4
+00405140	4	undefined4
+00405144	4	undefined4
+0040514c	4	undefined4
+00405150	4	undefined4
+00405154	1	undefined1
+00405155	1	undefined1
+00405158	4	undefined4
+00406000	8	IMAGE_BASE_RELOCATION
+00406008	2	word
+0040600a	2	word
+0040600c	2	word
+0040600e	2	word
+00406010	2	word
+00406012	2	word
+00406014	2	word
+00406016	2	word
+00406018	2	word
+0040601a	2	word
+0040601c	2	word
+0040601e	2	word
+00406020	2	word
+00406022	2	word
+00406024	2	word
+00406026	2	word
+00406028	2	word
+0040602a	2	word
+0040602c	2	word
+0040602e	2	word
+00406030	2	word
+00406032	2	word
+00406034	2	word
+00406036	2	word
+00406038	2	word
+0040603a	2	word
+0040603c	2	word
+0040603e	2	word
+00406040	2	word
+00406042	2	word
+00406044	2	word
+00406046	2	word
+00406048	2	word
+0040604a	2	word
+0040604c	2	word
+0040604e	2	word
+00406050	2	word
+00406052	2	word
+00406054	2	word
+00406056	2	word
+00406058	2	word
+0040605a	2	word
+0040605c	2	word
+0040605e	2	word
+00406060	2	word
+00406062	2	word
+00406064	2	word
+00406066	2	word
+00406068	2	word
+0040606a	2	word
+0040606c	2	word
+0040606e	2	word
+00406070	2	word
+00406072	2	word
+00406074	2	word
+00406076	2	word
+00406078	2	word
+0040607a	2	word
+0040607c	2	word
+0040607e	2	word
+00406080	2	word
+00406082	2	word
+00406084	2	word
+00406086	2	word
+00406088	2	word
+0040608a	2	word
+0040608c	2	word
+0040608e	2	word
+00406090	2	word
+00406092	2	word
+00406094	2	word
+00406096	2	word
+00406098	2	word
+0040609a	2	word
+0040609c	2	word
+0040609e	2	word
+004060a0	2	word
+004060a2	2	word
+004060a4	2	word
+004060a6	2	word
+004060a8	2	word
+004060aa	2	word
+004060ac	2	word
+004060ae	2	word
+004060b0	2	word
+004060b2	2	word
+004060b4	2	word
+004060b6	2	word
+004060b8	2	word
+004060ba	2	word
+004060bc	2	word
+004060be	2	word
+004060c0	8	IMAGE_BASE_RELOCATION
+004060c8	2	word
+004060ca	2	word
+004060cc	2	word
+004060ce	2	word
+004060d0	2	word
+004060d2	2	word
+004060d4	2	word
+004060d6	2	word
+004060d8	2	word
+004060da	2	word
+004060dc	2	word
+004060de	2	word
+004060e0	2	word
+004060e2	2	word
+004060e4	2	word
+004060e6	2	word
+004060e8	2	word
+004060ea	2	word
+004060ec	2	word
+004060ee	2	word
+004060f0	2	word
+004060f2	2	word
+004060f4	2	word
+004060f6	2	word
+004060f8	2	word
+004060fa	2	word
+004060fc	2	word
+004060fe	2	word
+00406100	2	word
+00406102	2	word
+00406104	2	word
+00406106	2	word
+00406108	2	word
+0040610a	2	word
+0040610c	2	word
+0040610e	2	word
+00406110	2	word
+00406112	2	word
+00406114	2	word
+00406116	2	word
+00406118	2	word
+0040611a	2	word
+0040611c	2	word
+0040611e	2	word
+00406120	2	word
+00406122	2	word
+00406124	2	word
+00406126	2	word
+00406128	2	word
+0040612a	2	word
+0040612c	2	word
+0040612e	2	word
+00406130	2	word
+00406132	2	word
+00406134	2	word
+00406136	2	word
+00406138	2	word
+0040613a	2	word
+0040613c	2	word
+0040613e	2	word
+00406140	2	word
+00406142	2	word
+00406144	2	word
+00406146	2	word
+00406148	2	word
+0040614a	2	word
+0040614c	2	word
+0040614e	2	word
+00406150	2	word
+00406152	2	word
+00406154	2	word
+00406156	2	word
+00406158	2	word
+0040615a	2	word
+0040615c	2	word
+0040615e	2	word
+00406160	2	word
+00406162	2	word
+00406164	2	word
+00406166	2	word
+00406168	2	word
+0040616a	2	word
+0040616c	2	word
+0040616e	2	word
+00406170	2	word
+00406172	2	word
+00406174	2	word
+00406176	2	word
+00406178	2	word
+0040617a	2	word
+0040617c	2	word
+0040617e	2	word
+00406180	2	word
+00406182	2	word
+00406184	8	IMAGE_BASE_RELOCATION
+0040618c	2	word
+0040618e	2	word
+00406190	2	word
+00406192	2	word
+00406194	2	word
+00406196	2	word
+00406198	2	word
+0040619a	2	word
+0040619c	2	word
+0040619e	2	word
+004061a0	2	word
+004061a2	2	word
+004061a4	2	word
+004061a6	2	word
+004061a8	2	word
+004061aa	2	word
+004061ac	2	word
+004061ae	2	word
+004061b0	2	word
+004061b2	2	word
+004061b4	2	word
+004061b6	2	word
+004061b8	2	word
+004061ba	2	word
+004061bc	2	word
+004061be	2	word
+004061c0	2	word
+004061c2	2	word
+004061c4	2	word
+004061c6	2	word
+004061c8	2	word
+004061ca	2	word
+004061cc	2	word
+004061ce	2	word
+004061d0	2	word
+004061d2	2	word
+004061d4	2	word
+004061d6	2	word
+004061d8	2	word
+004061da	2	word
+004061dc	2	word
+004061de	2	word
+004061e0	2	word
+004061e2	2	word
+004061e4	2	word
+004061e6	2	word
+004061e8	2	word
+004061ea	2	word
+004061ec	2	word
+004061ee	2	word
+004061f0	2	word
+004061f2	2	word
+004061f4	2	word
+004061f6	2	word
+004061f8	2	word
+004061fa	2	word
+004061fc	2	word
+004061fe	2	word
+00406200	2	word
+00406202	2	word
+00406204	2	word
+00406206	2	word
+00406208	2	word
+0040620a	2	word
+0040620c	2	word
+0040620e	2	word
+00406210	2	word
+00406212	2	word
+00406214	2	word
+00406216	2	word
+00406218	2	word
+0040621a	2	word
+0040621c	2	word
+0040621e	2	word
+00406220	2	word
+00406222	2	word
+00406224	2	word
+00406226	2	word
+00406228	2	word
+0040622a	2	word
+0040622c	2	word
+0040622e	2	word
+00406230	8	IMAGE_BASE_RELOCATION
+00406238	2	word
+0040623a	2	word
+0040623c	2	word
+0040623e	2	word
+00406240	2	word
+00406242	2	word
+00406244	2	word
+00406246	2	word
+00406248	2	word
+0040624a	2	word
+0040624c	2	word
+0040624e	2	word
+00406250	2	word
+00406252	2	word
+00406254	2	word
+00406256	2	word
+00406258	2	word
+0040625a	2	word
+0040625c	2	word
+0040625e	2	word
+00406260	2	word
+00406262	2	word
+00406264	2	word
+00406266	2	word
+00406268	2	word
+0040626a	2	word
+0040626c	2	word
+0040626e	2	word
+ffdff000	4	void *32
+ffdff004	4	void *32
+ffdff008	4	void *32
+ffdff00c	4	void *32
+ffdff010	4	void *32
+ffdff014	4	void *32
+ffdff018	4	void *32
+ffdff01c	4	void *32
+ffdff020	8	CLIENT_ID
+ffdff028	4	void *32
+ffdff02c	4	void *32
+ffdff030	4	void *32
+ffdff034	4	dword
+ffdff038	4	dword
+ffdff03c	4	void *32
+ffdff040	4	void *32
+ffdff044	104	dword[26]
+ffdff0ac	20	dword[5]
+ffdff0c0	4	void *32
+ffdff0c4	4	dword
+ffdff0c8	4	dword
+ffdff0cc	216	void *32[54]
+ffdff1a4	4	dword
+ffdff1a8	4	void *32
+ffdff1ac	36	uchar[36]
+ffdff1d0	4	dword
+ffdff1d4	4	dword
+ffdff6b4	8	CLIENT_ID
+ffdff6bc	4	void *32
+ffdff6c0	4	dword
+ffdff6c4	4	dword
+ffdff6c8	4	void *32
+ffdff6cc	248	void *32[62]
+ffdff7c4	932	void *32[233]
+ffdffb68	116	void *32[29]
+ffdffbdc	4	void *32
+ffdffbe0	4	void *32
+ffdffbe4	4	void *32
+ffdffbe8	4	void *32
+ffdffbec	4	void *32
+ffdffbf0	4	void *32
+ffdffbf4	4	dword
+ffdffc00	522	wchar16[261]
+ffdffe0c	4	void *32
+ffdffe10	256	void *32[64]
+ffdfff10	4	void *32
+ffdfff14	4	void *32
+ffdfff18	4	void *32
+ffdfff1c	4	void *32
+ffdfff20	8	void *32[2]
+ffdfff28	4	dword
+ffdfff2c	36	void *32[9]
+ffdfff50	16	GUID
+ffdfff60	4	void *32
+ffdfff64	4	void *32
+ffdfff68	4	void *32
+ffdfff6c	4	void *32
+ffdfff70	4	dword
+ffdfff74	4	dword
+ffdfff78	4	dword
+ffdfff7c	4	void *32
+ffdfff80	4	void *32
+ffdfff84	4	dword
+ffdfff88	4	void *32
+ffdfff8c	4	void *32
+ffdfff90	4	void *32
+ffdfff94	4	void *32
+ffdfff98	4	dword
+ffdfff9c	4	dword
+ffdfffa0	4	void *32
+ffdfffa4	4	void *32
+ffdfffa8	4	dword
+ffdfffac	4	void *32
+ffdfffb0	4	void *32
+ffdfffb4	4	void *32
+ffdfffb8	4	void *32
+ffdfffbc	4	void *32
+ffdfffc0	4	void *32
+ffdfffc4	4	dword
+ffdfffc8	2	ushort
+ffdfffca	2	ushort
+ffdfffcc	4	void *32
+ffdfffd0	4	void *32
+ffdfffd4	4	void *32
+ffdfffd8	4	dword
+ffdfffe0	4	void *32
