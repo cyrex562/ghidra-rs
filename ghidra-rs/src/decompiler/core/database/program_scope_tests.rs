@@ -302,6 +302,23 @@ fn a_data_symbol_takes_its_type_from_the_name_or_else_the_size() {
     assert_eq!(s1.flags() & vf::READONLY, 0);
 }
 
+/// A data symbol of an `undefined` data type (`DAT_140072450`, an `undefined8` cell) is
+/// type-locked with an unknown type, so its size is locked and its type floats
+/// (`Symbol::checkSizeTypeLock`, run by `Symbol::decodeBody`); a symbol of a real type is not.
+#[test]
+fn a_data_symbol_of_an_undefined_type_is_size_type_locked() {
+    let mut f = fx(Script::default());
+    f.prog.mapped.insert(0x5000, data("cell", 0x5000, "undefined8", 8, false, 0));
+    f.prog.mapped.insert(0x5010, data("counter", 0x5010, "int4", 4, false, 0));
+    let g = f.glb();
+    let e1 = f.db.ghidra_find_addr(&mut env!(f), g, &ram(0x5000), &none()).unwrap().unwrap();
+    let e2 = f.db.ghidra_find_addr(&mut env!(f), g, &ram(0x5010), &none()).unwrap().unwrap();
+    let cell = f.db.symbol(f.db.entry(e1).symbol());
+    let counter = f.db.symbol(f.db.entry(e2).symbol());
+    assert!(cell.is_type_locked() && cell.is_size_type_locked());
+    assert!(counter.is_type_locked() && !counter.is_size_type_locked());
+}
+
 #[test]
 fn a_symbol_in_a_namespace_builds_the_namespace_and_marks_its_range_a_hole() {
     let mut f = fx(Script::default());

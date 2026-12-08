@@ -845,6 +845,16 @@ fn resolve_type(
                             _ => env.types.get_type_code()?,
                         }
                     }
+                    // a pointer to a typedef of a function definition: the typedef has the
+                    // function definition's length of -1, which `encodePointer` replaces by
+                    // `Undefined1DataType` (only a `FunctionDefinition` itself may have no size),
+                    // so the pointer is to `undefined1`, named `pu...` and not after the typedef
+                    SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } if typedef_has_no_length(name, org) => {
+                        match builtin_type("undefined1", env, org)? {
+                            Some(p) => p,
+                            None => env.types.get_program_builtin(&org.default_type())?,
+                        }
+                    }
                     SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => {
                         match resolve_type(t, env, org)? {
                             Some(p) => p,
@@ -877,6 +887,25 @@ fn resolve_type(
             _ => None,
         },
     })
+}
+
+/// Whether the typedef `name`, through other typedefs, is a typedef of a function definition. The
+/// length of a `TypeDef` is its base type's (`TypedefDataType.getLength`) and a
+/// `FunctionDefinition` has the length -1, so such a typedef has no size.
+fn typedef_has_no_length(name: &str, org: &ProgramTypes) -> bool {
+    let mut name = name;
+    // a typedef chain is short; the bound only guards against a cycle in a corrupt archive
+    for _ in 0..64 {
+        match org.named.get(name) {
+            Some(NamedTypeDefinition::Typedef { target, .. }) => match target {
+                SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, .. } => return true,
+                SignatureDataType::Named { kind: NamedTypeKind::Typedef, name: next, .. } => name = next,
+                _ => return false,
+            },
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// The structure of that name that the decompiler's type factory already has, else a new
@@ -1587,6 +1616,37 @@ mod tests {
         // a name nobody defines is an incomplete structure
         let unknown = incomplete_named(&mut env, &org, "_UNKNOWN").unwrap();
         assert_eq!(env.types.get(unknown).metatype(), Metatype::Struct);
+    }
+
+    /// `PEXCEPTION_ROUTINE` (`windows_vs12_64.gdt`) is a typedef of a pointer to the typedef
+    /// `EXCEPTION_ROUTINE` of the function definition of that name. The typedef has the function
+    /// definition's length of -1, so `encodePointer` makes the pointer one to `undefined1`: a
+    /// variable of the type is named `puVar`, not `pEVar` after the typedef's name.
+    #[test]
+    fn a_pointer_to_a_typedef_of_a_function_definition_points_at_undefined1() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        let named = |kind, name: &str| SignatureDataType::Named { kind, category: "/winnt.h".into(), name: name.into() };
+        let routine = || named(NamedTypeKind::Typedef, "EXCEPTION_ROUTINE");
+        let org = program_types(vec![
+            ("EXCEPTION_ROUTINE", NamedTypeDefinition::Typedef { target: named(NamedTypeKind::FunctionDefinition, "EXCEPTION_ROUTINE"), length: 0 }),
+            (
+                "PEXCEPTION_ROUTINE",
+                NamedTypeDefinition::Typedef {
+                    target: SignatureDataType::Pointer { target: Some(Box::new(routine())), length: -1 },
+                    length: -1,
+                },
+            ),
+        ]);
+        assert!(typedef_has_no_length("EXCEPTION_ROUTINE", &org));
+        assert!(!typedef_has_no_length("PEXCEPTION_ROUTINE", &org), "a typedef of a pointer has a size");
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let mut env = world.env();
+        let ty = resolve_type(&named(NamedTypeKind::Typedef, "PEXCEPTION_ROUTINE"), &mut env, &org).unwrap().unwrap();
+        assert_eq!(env.types.get(ty).name(), "PEXCEPTION_ROUTINE");
+        let mut base = String::new();
+        env.types.print_name_base(ty, &mut base).unwrap();
+        assert_eq!(base, "pu");
     }
 
     #[test]
