@@ -6739,3 +6739,33 @@ The floors and the `MUST_MATCH` lists of the four builds were raised to these; n
 - `DemanglerUtil` (the other overloads) and the Swift demangler step.
 - `FidService` still has no `ClassSearcher`: a skipper other than the x86 one has to be given to `FidService::new`.
 - `classes-msvc-O0` keeps 14 signature rows that differ (X1 attributed 34 to Function ID: 20 went with this task); they were not traced to a cause in this task (no stock project was run), so they may be RTTI-related callers rather than Function ID.
+
+## R1: RTTI (slice 15)
+
+Ported `RttiAnalyzer` ("Windows x86 PE RTTI Analyzer", `REFERENCE_ANALYSIS.before()`, so it runs after the scalar operand analyzers and just before `Reference`) with the models (`TypeDescriptorModel`, `Rtti1Model`..`Rtti4Model`, `VfTableModel`, `RttiUtil`), the background commands (`CreateTypeDescriptorBackgroundCmd`, `CreateRtti1..4BackgroundCmd`, `CreateVfTableBackgroundCmd`) and the parts of `EHDataTypeUtilities`, `MSDataTypeUtils` and `ProgramMemoryUtil` they use.
+
+### Before / after (stock Ghidra 12.2 goldens)
+| | functions (missing, extra, changed) | data | frames | signatures | C exact |
+|---|---|---|---|---|---|
+| O0 before | (3, 0, 17) | (69, 20, 25) | (2, 0, 11) | (4, 0, 34) | 190 / 254 |
+| O0 after | (0, 0, 17) | (0, 0, 0) | (0, 0, 11) | (0, 0, 34) | 208 / 254 |
+| O2 before | (8, 0, 1) | (69, 20, 25) | (7, 0, 1) | (9, 0, 1) | 69 / 92 |
+| O2 after | (0, 0, 1) | (0, 0, 0) | (0, 0, 1) | (0, 0, 1) | 91 / 92 |
+
+Every remaining difference is Function ID (O0: 17 functions, 11 frames, 34 signature rows, 46 C files; O2: `exception` at `1400013e0`, its frame, its signature row and its C file). The other fixtures did not change.
+
+### Where Rust differs from Java
+- The models hold an `Arc<ProgramDB>` and validate with `&mut self`; Java's shared model objects are rebuilt from addresses by each command (same validation options), so a command never borrows another command's model.
+- `Rtti1Model` and `Rtti3Model` point at each other in Java. Their data types are built without the cycle: the base class array entry of an RTTI3 points at the plain RTTI1 type and the back pointer of an RTTI1 at the plain RTTI3 type. Names and lengths are Java's.
+- A match action of a pattern search only records the hit (`rtti_search`); the validation Java does inside `apply` runs over the hits in match order afterwards.
+- `RttiUtil.findTypeInfoVftableLabel` looks a symbol up with `SymbolTable.getLocalVariableSymbol`, which only finds local variables, so Java effectively never finds the label and always searches for the `.?AVtype_info@@` string. This is reproduced.
+- "RTTI Found" is a program information entry holding `true` or `false`; `hasRun` is whether the entry exists.
+- The default (`pointer`) data type of a vftable's entries is a dynamically sized `PointerDataType` over an organization with the program's pointer size; a sized pointer is named `pointer64` and does not match stock.
+
+### R': the digit table
+The 201-byte string `"00010203...99"` that our Operand Reference analyzer defined and stock left undefined (`140004270` in O2, `1400072a0` in O0) is no longer defined once the RTTI analyzer runs. The mechanism was not isolated further than that: with RTTI on, the data rows are exact.
+
+### What is left
+- Function ID (see above).
+- `RTTI0DataType`..`RTTI4DataType`, `RTTIDataType`: deprecated dynamic data types, not on the analysis path; `EHDataTypeUtilities.getComponent` for a dynamic data type is not ported with them.
+- `MSDataTypeUtils` and `ProgramMemoryUtil` are ported only for what the RTTI code uses.

@@ -56,6 +56,7 @@ pub mod program_diff_filter;
 pub mod program_event;
 pub mod program_location;
 pub mod program_merge;
+pub mod program_memory_util;
 pub mod program_merge_filter;
 pub mod range_map_adapter;
 pub mod register_value_store;
