@@ -1,6 +1,6 @@
 use std::io::{BufRead, BufReader, Read};
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 /// Reads error stream output in a background thread and accumulates messages.
 ///
@@ -10,6 +10,8 @@ use std::thread;
 /// and retrieve the full accumulated output.
 pub struct PdbErrorReaderThread {
     messages: Arc<Mutex<String>>,
+    /// The reading thread (`Thread` in Java, which this class extends); `None` once joined.
+    handle: Option<JoinHandle<()>>,
 }
 
 impl PdbErrorReaderThread {
@@ -26,7 +28,7 @@ impl PdbErrorReaderThread {
         let messages = Arc::new(Mutex::new(String::new()));
         let messages_clone = Arc::clone(&messages);
 
-        thread::spawn(move || {
+        let handle = thread::spawn(move || {
             let buf_reader = BufReader::new(reader);
             for line in buf_reader.lines() {
                 if let Ok(line) = line {
@@ -37,7 +39,17 @@ impl PdbErrorReaderThread {
             }
         });
 
-        PdbErrorReaderThread { messages }
+        PdbErrorReaderThread { messages, handle: Some(handle) }
+    }
+
+    /// `Thread.join`: waits until the reading thread has read the whole input, so the
+    /// accumulated messages are final. Joining again returns at once.
+    pub fn join(&mut self) {
+        if let Some(handle) = self.handle.take() {
+            // Java's `run` catches its own read failure and only logs it; a panicked reader
+            // likewise leaves whatever it accumulated, and the caller reads that.
+            let _ = handle.join();
+        }
     }
 
     /// Returns true if the accumulated messages contain "ERROR".
@@ -67,13 +79,12 @@ impl PdbErrorReaderThread {
 mod tests {
     use super::*;
     use std::io::Cursor;
-    use std::time::Duration;
 
     #[test]
     fn empty_stream_has_no_errors() {
         let cursor = Cursor::new("");
-        let reader = PdbErrorReaderThread::spawn(cursor);
-        thread::sleep(Duration::from_millis(50));
+        let mut reader = PdbErrorReaderThread::spawn(cursor);
+        reader.join();
 
         assert!(!reader.has_errors());
         assert!(!reader.has_warnings());
@@ -83,8 +94,8 @@ mod tests {
     #[test]
     fn detects_error_keyword() {
         let cursor = Cursor::new("ERROR: something went wrong\n");
-        let reader = PdbErrorReaderThread::spawn(cursor);
-        thread::sleep(Duration::from_millis(50));
+        let mut reader = PdbErrorReaderThread::spawn(cursor);
+        reader.join();
 
         assert!(reader.has_errors());
         assert!(!reader.has_warnings());
@@ -94,8 +105,8 @@ mod tests {
     #[test]
     fn detects_warning_keyword() {
         let cursor = Cursor::new("WARNING: be careful\n");
-        let reader = PdbErrorReaderThread::spawn(cursor);
-        thread::sleep(Duration::from_millis(50));
+        let mut reader = PdbErrorReaderThread::spawn(cursor);
+        reader.join();
 
         assert!(!reader.has_errors());
         assert!(reader.has_warnings());
@@ -105,8 +116,8 @@ mod tests {
     #[test]
     fn detects_both_error_and_warning() {
         let cursor = Cursor::new("WARNING: first\nERROR: second\n");
-        let reader = PdbErrorReaderThread::spawn(cursor);
-        thread::sleep(Duration::from_millis(50));
+        let mut reader = PdbErrorReaderThread::spawn(cursor);
+        reader.join();
 
         assert!(reader.has_errors());
         assert!(reader.has_warnings());
@@ -117,8 +128,8 @@ mod tests {
     fn message_content_preserved() {
         let input = "Line 1\nLine 2\nLine 3\n";
         let cursor = Cursor::new(input);
-        let reader = PdbErrorReaderThread::spawn(cursor);
-        thread::sleep(Duration::from_millis(50));
+        let mut reader = PdbErrorReaderThread::spawn(cursor);
+        reader.join();
 
         let messages = reader.get_error_and_warning_messages().unwrap();
         assert_eq!(messages, input);
@@ -127,8 +138,8 @@ mod tests {
     #[test]
     fn partial_keywords_dont_match() {
         let cursor = Cursor::new("EEEEE RRRR OOORRR KKKS: not a match\n");
-        let reader = PdbErrorReaderThread::spawn(cursor);
-        thread::sleep(Duration::from_millis(50));
+        let mut reader = PdbErrorReaderThread::spawn(cursor);
+        reader.join();
 
         assert!(!reader.has_errors());
         assert!(!reader.has_warnings());
@@ -138,8 +149,8 @@ mod tests {
     #[test]
     fn keyword_must_appear_in_non_empty_buffer() {
         let cursor = Cursor::new("");
-        let reader = PdbErrorReaderThread::spawn(cursor);
-        thread::sleep(Duration::from_millis(50));
+        let mut reader = PdbErrorReaderThread::spawn(cursor);
+        reader.join();
 
         assert!(!reader.has_errors());
         assert!(!reader.has_warnings());
