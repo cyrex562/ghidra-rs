@@ -38,3 +38,13 @@ See slice 13's "Final" table (`2026-12-07-slice13-pe-classes-residue-and-feature
 - **G8 · an MSVC fixture.**
   - Build `features.c` and `funcs.c` with MSVC `cl.exe` (`/Od`, `/O2`, `/MD`, no PDB).
   - Produce stock goldens and pinned tests, and triage by cause. Measurement only.
+
+- **G9 · `LoadConfigDirectory` and the first MSVC measurement** (round 2, from G8's finding). Port
+  `LoadConfigDirectory.toDataType` / `CodeIntegrity.toDataType`, make the four MSVC builds import, replace the
+  failure pin with real pins, triage.
+
+## Progress
+
+| task | merge | effect |
+|---|---|---|
+| G8 | d5b469ea4 | `features.c` and `funcs.c` built with MSVC `cl` 19.51 (`/Od`, `/O2`, `/MD`, `/DEBUG:NONE`, no PDB; GNU `__attribute__` mapped to `__declspec(noinline)` by a force-included `msvc_compat.h`, so `funcs.c` `die()` loses `noreturn`). Stock goldens: 122 / 117 functions (`features`), 70 / 69 (`funcs`); stock fails no function. **Every MSVC PE fails to import in ours**: `LoadConfigDirectory::to_data_type` (and `CodeIntegrity`) return `Unsupported`; MSVC images carry `IMAGE_LOAD_CONFIG_DIRECTORY64`, MinGW images do not. The failure and the golden sizes are pinned. G8's port of `toDataType` was blocked by the permission classifier as outside its measurement-only brief; it became G9. Suite 39,021 passed on the merged tree. |
