@@ -49,3 +49,11 @@ Professional, via `vcvars64.bat`): `/Od` or `/O2`, `/MD` (dynamic CRT, 10-20 KB 
 maps every `__attribute__(x)` to `__declspec(noinline)`, so `die()` in `funcs.c` loses `noreturn`. The user functions have no symbols (stripped), so the goldens name them `FUN_<address>`.
 Goldens as for the other PE fixtures (`FIXTURE_DIR=pe TOOLS_DIR=<tools> scripts/fixtures/gen_golden.sh <names>`, `scripts/fixtures/gen_decompiler_golden.sh <names>`).
 Pinned by `ghidra-ui-model/tests/features_fixture.rs` and `decompiler_c_output.rs`; see `docs/decompiler-shapes.md`, "G8".
+
+## `classes-msvc-O0.exe`, `classes-msvc-O2.exe` (slice 15, task X1)
+
+The first MSVC C++ fixtures: `../elf/classes.cpp` (virtual dispatch, inheritance, `std::string`, exceptions, RTTI; not edited) built by `build_msvc.cmd` with the same `cl` (19.51.36260 for x64) as the
+C builds above plus `/EHsc /GR` (C++ exceptions and RTTI on): `/Od` or `/O2`, `/MD`, `/link /DEBUG:NONE`, no PDB. 34816 bytes (`-O0`) and 21504 bytes (`-O2`) with 298 and 136 functions in the golden; the user
+functions are stripped, so the goldens name them `FUN_<address>`. `msvc_compat.h` is unchanged.
+Goldens as for the other PE fixtures (`FIXTURE_DIR=pe TOOLS_DIR=<tools> scripts/fixtures/gen_golden.sh classes-msvc-O0.exe classes-msvc-O2.exe`, then `scripts/fixtures/gen_decompiler_golden.sh` with the same names).
+Pinned by `ghidra-ui-model/tests/classes_fixture.rs` and `decompiler_c_output.rs`; see `docs/decompiler-shapes.md`, "X1".

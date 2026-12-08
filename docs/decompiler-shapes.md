@@ -6619,3 +6619,62 @@ Differences in what stock prints for the cookie check itself, `/O2` image-relati
 ### What is left
 - B2/B2': Function ID analysis (the `.fidbf` reader and the matching analyzer). It is the only remaining difference class in these four builds.
 - `RichHeaderUtils` instance and the user-file part of `RichProductIdLoader`.
+
+## X1: an MSVC C++ fixture (slice 15)
+
+Result in one line: **`classes.cpp` built with MSVC imports and analyzes without a crash or an import failure, calls are exact, and every remaining difference is the work of the two analyzers that are not ported: the Microsoft RTTI analyzer and Function ID.** Run in stock with both off, functions, calls, data, frames and signatures of both builds are exact. One non-RTTI, non-FID cause was found and fixed: the call-fixup injection of the constant propagator (2 frames of the `/O2` build).
+
+### Build
+`ghidra-rs/tests/fixtures/pe/build_msvc.cmd` (`:buildcpp`): `cl` 19.51.36260 (x64, Visual Studio 18 Professional, `vcvars64.bat`), `/EHsc /GR` (C++ exceptions and RTTI on), `/Od` or `/O2`, `/MD`, `/link /DEBUG:NONE`, no `/Zi` (no PDB). Source `elf/classes.cpp`, unedited; `msvc_compat.h` unchanged (the file has no `__attribute__`). Images: `classes-msvc-O0.exe` 34816 bytes, `classes-msvc-O2.exe` 21504 bytes. Goldens: `gen_golden.sh` and `gen_decompiler_golden.sh` unchanged; stock was run more than once and the goldens are byte-identical run to run.
+
+### Stock goldens
+| | functions | call/jump refs | data rows | frames | signature rows | C files |
+|---|---|---|---|---|---|---|
+| `classes-msvc-O0` | 298 | 778 | 854 | 254 | 345 | 254 |
+| `classes-msvc-O2` | 136 | 539 | 670 | 92 | 183 | 92 |
+
+### Measurements
+`Counts` level (`classes_fixture.rs`): golden size; differences as `(missing, extra, changed)` (calls: `(missing, extra)`). "first" is the first measurement (after the fixture built), "final" after the fix below; only the O2 frames moved.
+| | functions | calls | data | frames | signatures |
+|---|---|---|---|---|---|
+| `classes-msvc-O0` first = final | 298, (3,0,17) | 778, (0,0) | 854, (69,20,25) | 254, (2,0,11) | 345, (4,0,34) |
+| `classes-msvc-O2` first | 136, (8,0,1) | 539, (0,0) | 670, (69,20,25) | 92, (7,0,3) | 183, (9,0,1) |
+| `classes-msvc-O2` final | 136, (8,0,1) | 539, (0,0) | 670, (69,20,25) | 92, (7,0,1) | 183, (9,0,1) |
+
+C level (`decompiler_c_output.rs`; every non-thunk function of the golden; exact = identical text, normalised adds none):
+| | total | exact | different |
+|---|---|---|---|
+| `classes-msvc-O0` | 254 | 190 | 64 |
+| `classes-msvc-O2` | 92 | 69 | 23 |
+
+The four existing MSVC pins (`features`/`funcs`, G9) did not move with the fix.
+
+### Triage buckets
+Method: stock Ghidra 12.2 headless on each build with a pre-script that disables one analyzer at a time (`Function ID`, `Windows x86 PE RTTI Analyzer`, `Windows x86 PE Exception Handling`) and exports the five `Counts` goldens; the C-level attribution is by the first differing lines of each of our C files against stock's (the C goldens were not regenerated per analyzer).
+
+| bucket | what | affected | evidence | status |
+|---|---|---|---|---|
+| **R** RTTI analyzer | creates a function at each vftable slot the code does not reach (`_purecall` thunk, virtual methods only called through the table), types the vftables and their meta pointers (`pointer[N]`), and the `RTTICompleteObjectLocator`, `RTTIClassHierarchyDescriptor`, `RTTIBaseClassDescriptor` (+ image-relative arrays) and `TypeDescriptor` data; names the vftables (`geo::Shape::vftable`) and the type descriptors, so `*param_1 = std::exception::vftable;` replaces `&PTR_FUN_...` in the C of every constructor and destructor | O0: 3 functions (`140003de4`, `140004d50`, the `_purecall` thunk `140006000`), 2 frames, 4 signature rows; O2: 8 functions, 7 frames, 9 signature rows; both: 69 data rows missing, 19 extra (`undefined *`/`pointer` cells that are `pointer[N]` in stock) and 25 of another length or type; C: O0 21 files (19 print `vftable`/`RTTI_Type_Descriptor` names, 2 are `UndefinedFunction_...` because stock has the function), O2 22 (15 + 7 `UndefinedFunction_...`) | **traced**: stock with `Windows x86 PE RTTI Analyzer` off has no `RTTI*` data, no vftable functions and the data/functions/frames/signatures counts are exact; the symbols `geo::Shape::vftable` etc. come from its `RttiAnalyzer`/`VfTableModel` | **left** (counted): the whole `MicrosoftCodeAnalyzer` feature (`RttiAnalyzer`, the `Rtti*Model` classes, `RTTI*DataType`, `VfTableModel`) is TODO in `PORT_MANIFEST.tsv` |
+| **R'** the string table | the 20th extra data row of both builds: `140004270` (O2), a 201-byte string `"00010203...99"` (the MSVC integer-printing digit table) that our Operand Reference analyzer defines and stock leaves `DAT_140004270` | 1 data row and the C of the function that indexes it (`1400012c0`: `"0001..."` instead of `&DAT_140004270`) | stock with the RTTI analyzer off defines it (data exact); stock's final state has two `DATA` references to it (`1400012d4`, `1400012fe`) and no offcut ones; Java's `OperandReferenceAnalyzer.checkForAscii` (ASCII option on by default, `isValidInstruction` always false) creates such a string, as ours does, so the stock run must have been prevented by state the RTTI analyzer changed; the Strings analyzer is not the creator (new test: the digit table scores -6.57 against -6.3, so it rejects it) | **left** with R: an order/state effect of the RTTI markup in the same run, not a rule of ours |
+| **F** Function ID | names the library functions it recognizes with prototype and calling convention (`std::exception::exception`, `std::bad_alloc`, `std::allocator<char>::allocate`, `_vfprintf_l`, `_Deallocate<>`, `~basic_string<>`, ...), source `IMPORTED` | O0: 17 functions, 11 frames, 34 signature rows; O2: 1 function (`exception`, `1400013e0`), 1 frame, 1 signature row; C: O0 39 files only differ by it (13 start with `Library Function - Single Match`, 26 call or take an FID-typed function and print `basic_string<...>`, `__uint64`, `_Deallocate<>(...)`), O2 1 | **traced**: stock with `Function ID` off has none of those names; the stock C of the 13 begins `Library Function - Single Match ... Library: Visual Studio 2019 Release`; every one of the 26 other C diffs mentions a FID name or type in stock's lines | **left** (counted): needs the `.fidbf` reader and the matcher (48 of the 73 `Features/FunctionID` classes are TODO) |
+| **R+F** both | `std::exception::exception` and friends are FID-named and write a vftable | O0 4 C files, O2 1 (`exception`, `1400013e0`) | the diff has both a `Library Function` header and a `vftable` line | **left** |
+| **K** call-fixup injection | after a `__security_check_cookie` call stock's constant propagator keeps RSP 8 below the real value (the windows compiler spec's `security_check_cookie` fixup body is `tmpzero:4 = 0;`, so the callee's stack purge is not run), so the stack offsets of the frame after it differ by 8: a `local_*`/`stack*` variable row at another offset | O2 frames `1400017a0` and `140002450` (2 rows) | **traced**: stock `getCallFixup()` is `security_check_cookie`, `SymbolicPropogator.checkForCallFixup` replaces the CALL by `injectPayload.getPcode(...)`; we had the fixup name and the decompiler in-lining (G9 B1) but not the injection in the propagator | **fixed**: 3 to 1 frame differences in O2 (the 1 left is FID) |
+| exception handling | `Windows x86 PE Exception Handling` contributes nothing here | none | stock with it off is unchanged | no bucket |
+
+Nothing in these builds is an import failure or a crash, and no difference was attributed to the Microsoft demangler or to the decompiler itself: every differing name is an FID or RTTI name, and every differing C file is explained by one of the buckets above (the two analyzers' output flowing into callers). The one cause that was neither is bucket K.
+
+### What was fixed
+| Java | Rust | tests |
+|---|---|---|
+| `SymbolicPropogator.checkForCallFixup` / `previousInjectionTarget`: a CALL with a call-fixup is replaced by the fixup's p-code, the callee's return is not run, and the return address stays pushed | `program/util/symbolic_propogator/apply_pcode.rs` (`check_for_call_fixup`) | `a_call_with_a_call_fixup_is_replaced_by_the_fixup_pcode_and_leaves_the_return_address_pushed` |
+| `InjectPayloadSleigh.inject` / `getPcode` / `setupParameters`: the snippet `SleighParserContext` (`for_snippet`), `ParserWalker.snippetState`, the parameter locations bound to the context's inputs and outputs, `PcodeEmit.build` of the template and `resolveRelatives`; the `PcodeEmit` trait gains `with_walker_mut` (Java hands the walker out, we lend it mutably) | `program/model/lang/inject_payload_sleigh.rs`, `app/plugin/processors/sleigh/pcode_emit.rs`, `pcode_emit_objects.rs`, `pcode_emit_packed.rs`, `program/model/lang/inject_payload.rs` (`InjectPayloadError::Sleigh`, `NotYetImplemented` replace the stand-in `NotYetPorted`) | `the_call_fixups_of_the_windows_compiler_spec_emit_their_pcode` (the `security_check_cookie` and `alloca_probe` bodies), `inject_checks_the_parameters_before_anything_else`, `inject_without_a_template_is_not_yet_implemented`, `get_pcode_needs_a_language_for_the_constant_space`, `setup_parameters_binds_inputs_then_outputs_to_the_locations_of_the_context`, `setup_parameters_surfaces_the_real_parameter_mismatch` |
+| `StringsAnalyzer` threshold for the digit table (a test of the existing port, no code change) | `app/plugin/core/string/strings_analyzer` | `a_table_of_two_digit_numbers_scores_below_the_threshold_of_its_length` |
+
+### What is pinned
+- `classes_msvc_o0/o2_analysis_against_stock_ghidra` (`classes_fixture.rs`): the final `Counts` above, exactly; `classes_msvc_goldens_have_the_measured_sizes`.
+- `classes_msvc_o0/o2_c_against_the_stock_decompiler_window` (`decompiler_c_output.rs`): `(254, 190, 190)` and `(92, 69, 69)` floors and the exact lists (`CLASSES_MSVC_O0_MUST_MATCH`, `CLASSES_MSVC_O2_MUST_MATCH`); `classes_msvc_c_goldens_have_the_measured_counts`.
+
+### What is left
+- **R**: the Microsoft RTTI analyzer (`MicrosoftCodeAnalyzer` feature). By count: O0 3 functions + 2 frames + 4 signature rows + 69/19/25 data rows + 21 C files; O2 8 functions + 7 frames + 9 signature rows + the same data rows + 22 C files (+ R' 1 data row, 1 C file counted in those).
+- **F**: Function ID. O0 17 functions + 11 frames + 34 signature rows + 39 C files; O2 1 function + 1 frame + 1 signature row (+ 1 C file shared with R).
+- **R+F**: 4 C files in O0, 1 in O2.
