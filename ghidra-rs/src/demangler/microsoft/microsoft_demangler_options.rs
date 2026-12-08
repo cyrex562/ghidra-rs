@@ -49,6 +49,15 @@ impl MicrosoftDemanglerOptions {
         Self::default()
     }
 
+    /// Mirrors the static `DEFAULT_UNDERLYING_OUTPUT`: options that match the default underlying
+    /// output options, which can be different than the default `MicrosoftDemanglerOptions`.
+    pub fn default_underlying_output() -> Self {
+        let mut options = Self::new();
+        options.set_use_encoded_anonymous_namespace(DEFAULT_USE_ANON_NS);
+        options.set_apply_udt_argument_type_tag(DEFAULT_APPLY_UDT_TAG);
+        options
+    }
+
     /// Mirrors `MicrosoftDemanglerOptions(boolean errorOnRemainingCharsArg)`.
     pub fn with_error_on_remaining_chars(error_on_remaining_chars: bool) -> Self {
         Self { error_on_remaining_chars, ..Self::default() }

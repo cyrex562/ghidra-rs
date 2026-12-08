@@ -39,6 +39,7 @@ use crate::app::plugin::core::function::stack_variable_analyzer::StackVariableAn
 use crate::app::plugin::core::string::strings_analyzer::StringsAnalyzer;
 use crate::app::plugin::core::string::variadic::FormatStringAnalyzer;
 use crate::app::plugin::exceptionhandlers::gcc::gcc_exception_analyzer::GccExceptionAnalyzer;
+use crate::app::plugin::prototype::microsoft_code_analyzer_plugin::rtti_analyzer::RttiAnalyzer;
 use crate::app::plugin::prototype::microsoft_code_analyzer_plugin::teb_analyzer::TebAnalyzer;
 use crate::app::services::analyzer::Analyzer;
 use crate::program::model::listing::Program;
@@ -76,6 +77,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(FunctionStartDataPostAnalyzer::new()),
         Box::new(ScalarOperandAnalyzer::new()),
         Box::new(ElfScalarOperandAnalyzer::new()),
+        Box::new(RttiAnalyzer::new()),
         Box::new(OperandReferenceAnalyzer::new()),
         Box::new(DataOperandReferenceAnalyzer::new()),
         Box::new(ApplyDataArchiveAnalyzer::new()),
@@ -315,6 +317,8 @@ mod tests {
                 ("Function Start Search After Data".to_string(), 898),
                 ("Scalar Operand References".to_string(), reference - 2),
                 ("ELF Scalar Operand References".to_string(), reference - 2),
+                // REFERENCE_ANALYSIS.before(): runs before the operand references are made
+                ("Windows x86 PE RTTI Analyzer".to_string(), AnalysisPriority::reference_analysis().before().priority()),
                 ("Reference".to_string(), reference),
                 ("Data Reference".to_string(), reference + 2),
                 ("Apply Data Archives".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
