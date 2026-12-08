@@ -125,7 +125,7 @@ impl MessageDigestFidHasher {
     /// extent cannot be rebuilt from them.
     pub fn hash_extent(
         &self,
-        program: &Arc<ProgramDB>,
+        program: &ProgramDB,
         extent: &[ExtentUnit],
     ) -> Result<Option<FidHashQuadImpl>, MemoryAccessException> {
         let limit = i32::from(self.short_code_unit_limit);
@@ -140,7 +140,6 @@ impl MessageDigestFidHasher {
         let relocations = relocations.read().unwrap_or_else(|p| p.into_inner());
         let references = program.get_reference_store();
         let references = references.read().unwrap_or_else(|p| p.into_inner());
-        let as_program: Arc<dyn Program> = program.clone();
         let factory = SleighLanguage::get_address_factory(program.get_language());
 
         let mut full_digest = self.digest_factory.create_digest();
@@ -176,7 +175,7 @@ impl MessageDigestFidHasher {
                     continue;
                 }
                 let instruction = listing
-                    .to_instruction(*id, &*memory, Some(as_program.clone()), factory.clone())
+                    .to_instruction(*id, &*memory, None, factory.clone())
                     .ok_or_else(|| {
                         MemoryAccessException::new(format!("Unable to rebuild the instruction at {min_address}"))
                     })?;
@@ -285,7 +284,7 @@ impl MessageDigestFidHasher {
 impl FidHasher for MessageDigestFidHasher {
     fn hash(
         &self,
-        program: &Arc<ProgramDB>,
+        program: &ProgramDB,
         func: &FunctionRecord,
     ) -> Result<Option<FidHashQuadImpl>, MemoryAccessException> {
         let extent = self.generator.calculate_extent(program, func);
@@ -387,7 +386,7 @@ mod tests {
     #[test]
     fn a_scalar_operand_with_a_memory_reference_is_an_address_and_is_not_used() {
         use crate::program::model::symbol::{RefType, SourceType};
-        let reference = |program: &Arc<ProgramDB>| {
+        let reference = |program: &ProgramDB| {
             program
                 .get_reference_store()
                 .write()
@@ -418,7 +417,7 @@ mod tests {
 
     #[test]
     fn a_relocation_on_an_operand_hides_the_scalar() {
-        let relocate = |program: &Arc<ProgramDB>| {
+        let relocate = |program: &ProgramDB| {
             program.get_relocation_store().write().unwrap().add(
                 toy_address(program, 0x1001),
                 RelocationStatus::Applied,

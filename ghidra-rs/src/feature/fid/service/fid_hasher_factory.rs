@@ -10,19 +10,19 @@ use crate::program::database::program_db::ProgramDB;
 ///
 /// Port of `ghidra.feature.fid.service.FidHasherFactory`. Java's key is the `Function` object,
 /// which knows its program; a [`FunctionId`] does not, so the factory holds the program.
-pub struct FidHasherFactory {
-    program: Arc<ProgramDB>,
+pub struct FidHasherFactory<'a> {
+    program: &'a ProgramDB,
     hasher: Arc<dyn FidHasher>,
 }
 
-impl FidHasherFactory {
+impl<'a> FidHasherFactory<'a> {
     /// Creates a new FidHasherFactory hashing functions of `program` with the given hasher.
-    pub fn new(program: Arc<ProgramDB>, hasher: Arc<dyn FidHasher>) -> Self {
+    pub fn new(program: &'a ProgramDB, hasher: Arc<dyn FidHasher>) -> Self {
         Self { program, hasher }
     }
 }
 
-impl Factory<FunctionId, Option<FidHashQuadImpl>> for FidHasherFactory {
+impl Factory<FunctionId, Option<FidHashQuadImpl>> for FidHasherFactory<'_> {
     /// The hash of the function, or `None` when it is too short to hash, is not in the program,
     /// or has a code unit whose bytes cannot be read (Java catches `MemoryAccessException`).
     fn get(&self, function: FunctionId) -> Option<FidHashQuadImpl> {
@@ -31,7 +31,7 @@ impl Factory<FunctionId, Option<FidHashQuadImpl>> for FidHasherFactory {
             let functions = functions.read().unwrap_or_else(|p| p.into_inner());
             functions.function(function)?.clone()
         };
-        self.hasher.hash(&self.program, &record).unwrap_or(None)
+        self.hasher.hash(self.program, &record).unwrap_or(None)
     }
 }
 
@@ -52,7 +52,7 @@ mod tests {
     impl FidHasher for MockHasher {
         fn hash(
             &self,
-            _program: &Arc<ProgramDB>,
+            _program: &ProgramDB,
             _func: &FunctionRecord,
         ) -> Result<Option<FidHashQuadImpl>, MemoryAccessException> {
             self.called.store(true, Ordering::SeqCst);
@@ -64,7 +64,7 @@ mod tests {
     impl FidHasher for FailingHasher {
         fn hash(
             &self,
-            _program: &Arc<ProgramDB>,
+            _program: &ProgramDB,
             _func: &FunctionRecord,
         ) -> Result<Option<FidHashQuadImpl>, MemoryAccessException> {
             Err(MemoryAccessException::new("test failure"))
@@ -81,7 +81,7 @@ mod tests {
     fn factory_returns_quad_when_hasher_succeeds() {
         let (program, id) = function();
         let hasher = Arc::new(MockHasher { return_quad: true, called: AtomicBool::new(false) });
-        let factory = FidHasherFactory::new(program, hasher.clone());
+        let factory = FidHasherFactory::new(&program, hasher.clone());
 
         assert_eq!(factory.get(id), Some(FidHashQuadImpl::new(10, 0x1234_5678_9ABC_DEF0_u64 as i64, 3, 0x0EAD_BEEF)));
         assert!(hasher.called.load(Ordering::SeqCst));
@@ -91,7 +91,7 @@ mod tests {
     fn factory_returns_none_when_hasher_returns_none() {
         let (program, id) = function();
         let hasher = Arc::new(MockHasher { return_quad: false, called: AtomicBool::new(false) });
-        let factory = FidHasherFactory::new(program, hasher.clone());
+        let factory = FidHasherFactory::new(&program, hasher.clone());
 
         assert_eq!(factory.get(id), None);
         assert!(hasher.called.load(Ordering::SeqCst));
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn factory_returns_none_on_memory_access_exception() {
         let (program, id) = function();
-        let factory = FidHasherFactory::new(program, Arc::new(FailingHasher));
+        let factory = FidHasherFactory::new(&program, Arc::new(FailingHasher));
 
         assert_eq!(factory.get(id), None);
     }
@@ -109,7 +109,7 @@ mod tests {
     fn factory_returns_none_for_a_function_not_in_the_program() {
         let (program, id) = function();
         let hasher = Arc::new(MockHasher { return_quad: true, called: AtomicBool::new(false) });
-        let factory = FidHasherFactory::new(program.clone(), hasher.clone());
+        let factory = FidHasherFactory::new(&program, hasher.clone());
         let entry = crate::feature::fid::hash::test_support::toy_address(&program, 0x1000);
         assert!(program.remove_function(&entry));
 
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn factory_is_send_and_sync() {
         fn assert_send_sync<T: Send + Sync>() {}
-        assert_send_sync::<FidHasherFactory>();
+        assert_send_sync::<FidHasherFactory<'static>>();
     }
 
     #[test]
@@ -128,7 +128,7 @@ mod tests {
         let (program, id) = function();
         let hasher = Arc::new(MockHasher { return_quad: true, called: AtomicBool::new(false) });
         let factory: Box<dyn Factory<FunctionId, Option<FidHashQuadImpl>>> =
-            Box::new(FidHasherFactory::new(program, hasher));
+            Box::new(FidHasherFactory::new(&program, hasher));
 
         assert!(factory.get(id).is_some());
     }

@@ -23,7 +23,7 @@ pub trait FidHasher: Send + Sync {
     /// Err if the function body has an inaccessible code unit.
     fn hash(
         &self,
-        program: &Arc<ProgramDB>,
+        program: &ProgramDB,
         func: &FunctionRecord,
     ) -> Result<Option<FidHashQuadImpl>, MemoryAccessException>;
 }
@@ -36,7 +36,7 @@ mod tests {
     impl FidHasher for FailingHasher {
         fn hash(
             &self,
-            _program: &Arc<ProgramDB>,
+            _program: &ProgramDB,
             _func: &FunctionRecord,
         ) -> Result<Option<FidHashQuadImpl>, MemoryAccessException> {
             Err(MemoryAccessException::new("memory access denied"))

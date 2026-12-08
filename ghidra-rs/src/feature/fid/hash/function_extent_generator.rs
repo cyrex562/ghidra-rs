@@ -36,7 +36,7 @@ pub trait FunctionExtentGenerator: Send + Sync {
     ///
     /// # Returns
     /// The list of code units in the function
-    fn calculate_extent(&self, program: &Arc<ProgramDB>, func: &FunctionRecord) -> Vec<ExtentUnit>;
+    fn calculate_extent(&self, program: &ProgramDB, func: &FunctionRecord) -> Vec<ExtentUnit>;
 }
 
 #[cfg(test)]
@@ -45,7 +45,7 @@ mod tests {
 
     struct NoUnits;
     impl FunctionExtentGenerator for NoUnits {
-        fn calculate_extent(&self, _program: &Arc<ProgramDB>, _func: &FunctionRecord) -> Vec<ExtentUnit> {
+        fn calculate_extent(&self, _program: &ProgramDB, _func: &FunctionRecord) -> Vec<ExtentUnit> {
             Vec::new()
         }
     }

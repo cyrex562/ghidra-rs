@@ -2138,7 +2138,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/DemanglerCmd.ja
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/ExternalEntryCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/PinSymbolCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/RenameLabelCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/SetLabelPrimaryCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd label 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/label/SetLabelPrimaryCmd.java	DONE	orig_src Ghidra Features Base src main java ghidra app cmd label 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/memory/AbstractAddMemoryBlockCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd memory 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/memory/AddBitMappedMemoryBlockCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd memory 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/cmd/memory/AddByteMappedMemoryBlockCmd.java	TODO	orig_src Ghidra Features Base src main java ghidra app cmd memory 
@@ -7605,8 +7605,8 @@ orig_src/Ghidra/Features/FunctionID/ghidra_scripts/MSLibBatchImportWorker.java	T
 orig_src/Ghidra/Features/FunctionID/ghidra_scripts/RecursiveRecursiveMSLibImport.java	TODO	orig_src Ghidra Features FunctionID ghidra_scripts 
 orig_src/Ghidra/Features/FunctionID/ghidra_scripts/RemoveFunctions.java	TODO	orig_src Ghidra Features FunctionID ghidra_scripts 
 orig_src/Ghidra/Features/FunctionID/ghidra_scripts/RepackFid.java	TODO	orig_src Ghidra Features FunctionID ghidra_scripts 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/analyzer/FidAnalyzer.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid analyzer 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/cmd/ApplyFidEntriesCommand.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid cmd 
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/analyzer/FidAnalyzer.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid analyzer 
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/cmd/ApplyFidEntriesCommand.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid cmd 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/FidDB.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid db 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/FidDBUtils.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid db 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/db/FidFile.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid db 
@@ -7640,23 +7640,23 @@ orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/plugin/Inge
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/plugin/PopulateFidDialog.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid plugin 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/plugin/TextAreaDialog.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid plugin 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/DefaultFidPopulateResultReporter.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FIDFixedSizeMRUCachingFactory.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FIDFixedSizeMRUCachingFactory.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidHasherFactory.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidMatch.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidMatchImpl.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidMatchScore.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidPopulateResult.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidPopulateResultReporter.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidProgramSeeker.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidProgramSeeker.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidSearchResult.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidService.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidServiceLibraryIngest.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidServiceUtil.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/FidServiceUtil.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/HashFamily.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/HashMatch.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/Location.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/MatchNameAnalysis.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
-orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/NameVersions.java	TODO	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/MatchNameAnalysis.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
+orig_src/Ghidra/Features/FunctionID/src/main/java/ghidra/feature/fid/service/NameVersions.java	DONE	orig_src Ghidra Features FunctionID src main java ghidra feature fid service 
 orig_src/Ghidra/Features/FunctionID/src/screen/java/help/screenshot/FunctionIDScreenShots.java	TODO	orig_src Ghidra Features FunctionID src screen java help screenshot 
 orig_src/Ghidra/Features/FunctionID/src/test/java/ghidra/feature/fid/db/FidFileManagerTest.java	TODO	orig_src Ghidra Features FunctionID src test java ghidra feature fid db 
 orig_src/Ghidra/Features/GhidraGo/src/main/java/ghidra/GhidraGo.java	TODO	orig_src Ghidra Features GhidraGo src main java ghidra 

@@ -6678,3 +6678,58 @@ Nothing in these builds is an import failure or a crash, and no difference was a
 - **R**: the Microsoft RTTI analyzer (`MicrosoftCodeAnalyzer` feature). By count: O0 3 functions + 2 frames + 4 signature rows + 69/19/25 data rows + 21 C files; O2 8 functions + 7 frames + 9 signature rows + the same data rows + 22 C files (+ R' 1 data row, 1 C file counted in those).
 - **F**: Function ID. O0 17 functions + 11 frames + 34 signature rows + 39 C files; O2 1 function + 1 frame + 1 signature row (+ 1 C file shared with R).
 - **R+F**: 4 C files in O0, 1 in O2.
+
+## F2: Function ID analysis (slice 15)
+
+Result in one line: **the Function ID analyzer runs during auto-analysis exactly as stock 12.2 does, and the four MSVC C builds now match stock everywhere**: every function and signature `Counts` difference of G9 is gone and every non-thunk function prints as stock's (`snprintf`, `vsnprintf`, `_vfprintf_l` and their callers).
+
+### What was ported (Java 12.2 release source: `FunctionID-src.zip`)
+| Java | Rust | tests |
+|---|---|---|
+| `FidAnalyzer` ("Function ID", `BYTE_ANALYZER`, one-time capable, priority `FUNCTION_ID_ANALYSIS.before()`, default-enabled, `canAnalyze` true; options `Instruction Count Threshold` 14.6, `Multiple Match Threshold` 30.0, `Always Apply FID Labels` false, `Create Analysis Bookmarks` true, `Ignore Database Filters` false, the three old option names replaced; `isFullExecutable`) | `feature/fid/analyzer/fid_analyzer.rs`, registered in `default_analyzers()` after `GccExceptionAnalyzer` | identity, options updater, defaults, `isFullExecutable` |
+| `ApplyFidEntriesCommand` (single-match and multiple-match flows, the `MAGIC_MULTIPLE_MATCH_LIMIT` 10 and `MAGIC_MULTIPLE_LIBRARY_LIMIT` 5, plate comment, "Function ID Analyzer" / "Function ID Conflict" bookmarks, `FID_conflict:` primary labels, user/imported symbols kept unless `Always Apply FID Labels`, names that exist elsewhere) | `feature/fid/cmd/apply_fid_entries_command.rs` | single, bookmarks off, below threshold, user/imported names, several names, below the multi threshold, underscore variants, Java `HashSet` order |
+| `FidProgramSeeker` (hash family of a function with its callers and callees through thunks, scoring: auto-fail, force-specific, force-relation, auto-pass, the 0.67 specific bonus (double precision, narrowed to float), child and parent relation scores, ties culled to the best overall score) | `feature/fid/service/fid_program_seeker.rs` | threshold, auto-fail/pass, specific hash and bonus, force-specific, ties, culling, child and parent relations, force-relation, children and parents |
+| `MatchNameAnalysis`, `NameVersions` (demangled full, no-template and base names; operators, destructors, anonymous namespaces, `std` containers) | `feature/fid/service/match_name_analysis.rs`, `name_versions.rs` | name dedup strategies, library listing, base names |
+| `FidServiceUtil`, `FIDFixedSizeMRUCachingFactory` | `fid_service_util.rs`, `fid_fixed_size_mru_caching_factory.rs` | parents and children, LRU eviction |
+| `SetLabelPrimaryCmd` (the function-symbol branch) | `app/cmd/label/set_label_primary_cmd.rs` | primary label, function symbol keeps its place |
+| `DemanglerUtil.demangle(Program, String)` (GNU then Microsoft; Swift skipped) | `demangler/demangler_util.rs` | scripted demanglers |
+
+`PORT_MANIFEST.tsv`: `FidAnalyzer`, `ApplyFidEntriesCommand`, `FidProgramSeeker`, `MatchNameAnalysis`, `NameVersions`, `FidServiceUtil`, `FIDFixedSizeMRUCachingFactory` and `SetLabelPrimaryCmd` are DONE; `FidSearchResult` was already DONE. `DemanglerUtil` stays TODO (only the overload FID calls is ported). The `FidSearchResult` and `FidProgramSeeker` placeholders of `feature/seam_stubs.rs` and their `STUBS.tsv` rows are gone.
+
+### Rust shapes
+- A searched function is a `FunctionId` of the program's arena (`FidSearchResult.function`), not a `Function` object; the hasher, the extent generators, `FidHasherFactory` and `FidService::{hash_function, process_program, get_program_seeker}` take `&ProgramDB` instead of `&Arc<ProgramDB>` (the hasher only needed the `Arc` to pass to `to_instruction`, which takes `None` for the program).
+- `HashMatch` holds an `Arc<FunctionRecord>`; `LibraryRecord` is `Clone`.
+- `FidService::standard()` is `new FidService()` (the `FidFileManager` singleton and the x86 skipper; there is no class searcher).
+- `functionModifierChanged(cmd.getFIDLocations())` is `FunctionStore::record_function_modifier_changed` for each entry the command named, drained by the manager like the other function changes.
+
+### Measurements
+`Counts` level (`features_fixture.rs`), differences as `(missing, extra, changed)`; before is the G9 pin, after is this task:
+| | functions | frames | signatures |
+|---|---|---|---|
+| `features-msvc-O0` | (0,0,4) -> (0,0,0) | (0,0,2) -> (0,0,0) | (0,0,5) -> (0,0,0) |
+| `features-msvc-O2` | (0,0,1) -> (0,0,0) | (0,0,1) -> (0,0,1) | (0,0,1) -> (0,0,0) |
+| `funcs-msvc-O0` | (0,0,1) -> (0,0,0) | (0,0,1) -> (0,0,0) | (0,0,2) -> (0,0,0) |
+| `funcs-msvc-O2` | (0,0,0) | (0,0,0) | (0,0,0) |
+
+Calls and data were already 0 different. The frame difference left in `features-msvc-O2` is `140001710` (`local_res10`/`local_38`), the constant propagator's call-fixup frame, not Function ID.
+
+C level (`decompiler_c_output.rs`), exact / total (before -> after):
+| | before | after |
+|---|---|---|
+| `features-msvc-O0` | 84 / 91 | 91 / 91 |
+| `features-msvc-O2` | 84 / 87 | 87 / 87 |
+| `funcs-msvc-O0` | 42 / 44 | 44 / 44 |
+| `funcs-msvc-O2` | 43 / 43 | 43 / 43 |
+
+The floors and the `MUST_MATCH` lists of the four builds were raised to these; nothing was loosened. The other fixtures (MinGW PE, ELF, Mach-O, the toy and thumb ones) did not move: the shipped `.fidbf` databases hold only the Visual Studio libraries, so `canProcess` is false for them and the analyzer returns false, as stock does. The only other test changed is the import test that lists the analyzers that ran on an ELF import ("Function ID" is now among them).
+
+### Deviations from Java
+- A match whose function record has no library in the databases is skipped (Java would throw on the null library); the databases written by `FidPopulateResult` always have one.
+- `ApplyFidEntriesCommand` takes the score thresholds and flags and not the address set Java ignores.
+- Java's `HashSet<String>` iteration order of the names is reproduced (`java_hash_set_order`: bucket of the spread `String.hashCode`, then insertion order) because it decides which name a default-named function takes first.
+- `DemangledObject.getName()` here, as in Java, replaces blanks in names with underscores, so a base name of `operator new` is `operator_new`.
+
+### What is left
+- `DemanglerUtil` (the other overloads) and the Swift demangler step.
+- `FidService` still has no `ClassSearcher`: a skipper other than the x86 one has to be given to `FidService::new`.
+- The frame difference of `features-msvc-O2` at `140001710` belongs to the call-fixup propagation (task X1).

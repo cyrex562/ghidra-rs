@@ -14,6 +14,7 @@ const GHIDRA_LANGUAGE_MINOR_VERSION_COL: usize = 6;
 const LIBRARY_METADATA_COL: usize = 7;
 
 /// Represents a library record in the FID database.
+#[derive(Clone)]
 pub struct LibraryRecord {
     /// The record is stored, no memoization is performed.
     record: DBRecord,

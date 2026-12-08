@@ -21,6 +21,7 @@ pub mod demangled_type;
 pub mod demangled_unknown;
 pub mod demangled_variable;
 pub mod demangler;
+pub mod demangler_util;
 pub mod demangler_options;
 pub mod functiontype;
 pub mod gnu;
