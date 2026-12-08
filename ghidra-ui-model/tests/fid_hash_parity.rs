@@ -13,28 +13,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
-use ghidra_rs::feature::fid::db::fid_query_service::FidQueryService;
+use ghidra_rs::feature::fid::db::fid_file_manager::FidFileManager;
 use ghidra_rs::feature::fid::hash::{FidHashQuad, FidHashQuadImpl, X86InstructionSkipper};
 use ghidra_rs::feature::fid::service::fid_service::FidService;
-use ghidra_rs::feature::seam_stubs::{FidFileManager, GetFidDbError};
-use ghidra_rs::program::model::lang::language::Language;
 use ghidra_ui_model::program_import::{import_pe, AnalysisMode};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
-}
-
-/// A file manager with no FID databases: hashing needs none.
-struct NoDatabases;
-
-impl FidFileManager for NoDatabases {
-    fn can_query(&self, _language: &dyn Language) -> bool {
-        false
-    }
-
-    fn open_fid_query_service(&self, _language: &dyn Language, _open_for_update: bool) -> Result<FidQueryService, GetFidDbError> {
-        Err(GetFidDbError::Io(std::io::Error::other("no databases installed")))
-    }
 }
 
 /// One row of a golden: the hash of a function, or `None` where stock rejected it.
@@ -94,7 +79,7 @@ fn measure(test: &str, fixture: &str) -> Option<Outcome> {
     );
 
     // stock's FidService finds X86InstructionSkipper through the ClassSearcher
-    let service = FidService::new(Arc::new(NoDatabases), vec![Arc::new(X86InstructionSkipper)]);
+    let service = FidService::new(Arc::new(FidFileManager::for_distribution(None)), vec![Arc::new(X86InstructionSkipper)]);
     let ours: BTreeMap<String, Row> = {
         let functions = program.get_function_store();
         let functions = functions.read().unwrap();
