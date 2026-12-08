@@ -1,184 +1,206 @@
-//! Dispatches character codes in a mangled string to the appropriate data-type parse tier
-//! (void/indirect/reference/basic/extended), then does the top-level multi-mode retry.
+//! Dispatch from a type code to the data type node to parse.
 //!
-//! Mirrors `mdemangler.datatype.MDDataTypeParser`, cut to a trait to break a dependency cycle: it
-//! is a cut-point between the still-unported `MDMang` driver (context stack, processing mode,
-//! character cursor beyond what [`MdCharacterIterator`] already covers) and the ~40 still-unported
-//! concrete `MDDataType` subclasses (in `mdemangler.datatype.{complex,extended,modifier}` and
-//! `mdemangler.object`) each parse tier switches on and constructs. Rather than stub a placeholder
-//! trait per concrete subclass -- which would model no real behavior, since this parser never calls
-//! anything on them beyond constructing and parsing -- the four switch-dispatch methods
-//! ([`MdDataTypeParser::parse_data_type`], [`MdDataTypeParser::parse_primary_data_type`],
-//! [`MdDataTypeParser::parse_special_extended_type`], [`MdDataTypeParser::parse_basic_data_type`])
-//! are declared as required (implementor-supplied) trait methods, mirroring how
-//! [`crate::demangler::md_mang_genericize::MdMangGenericize::parse_item`] collapses
-//! `MDMangObjectParser.determineItemAndParse` (which needs the full unported `MDMang` grammar
-//! surface) onto a required method instead of a seam. [`MdDataTypeParser::determine_and_parse_data_type`]
-//! -- the only method whose logic doesn't depend on those unported concrete types -- is given a
-//! real default implementation here, built on the required dispatch/context/mode primitives and
-//! the already-ported [`MdCharacterIterator`].
+//! Mirrors `mdemangler.datatype.MDDataTypeParser` (a class of static factory methods) as
+//! `impl MdMang`.
 
-use crate::demangler::md_character_iterator::MdCharacterIterator;
-use crate::demangler::seam_stubs::{MdDataTypeLike, MdExceptionLike};
+use crate::demangler::md_exception::{MdException, MdResult};
+use crate::demangler::md_mang::{MdMang, ProcessingMode};
+use crate::demangler::md_parsable_item::*;
 
-/// Mirrors the nested `MDMang.ProcessingMode` enum, whose two variants
-/// [`MdDataTypeParser::determine_and_parse_data_type`] toggles between on retry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MdProcessingMode {
-    /// Mirrors `ProcessingMode.DEFAULT_STANDARD`, used for the first parse attempt.
-    DefaultStandard,
-    /// Mirrors `ProcessingMode.LLVM`, used for the retry attempt after the first fails.
-    Llvm,
-}
-
-/// Combined failure of both the standard and LLVM parse attempts.
-///
-/// Mirrors the `new MDException("Reason1: " + ... + "; Reason2: " + ...)` constructed in the
-/// `catch` block of `determineAndParseDataType`. Defined locally (rather than requiring the
-/// implementor to supply a constructor) since formatting two prior errors into one message needs
-/// no knowledge of the concrete exception type.
-#[derive(Debug)]
-struct CombinedDataTypeError(String);
-
-impl std::fmt::Display for CombinedDataTypeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl MdExceptionLike for CombinedDataTypeError {}
-
-/// Parses data types out of a Microsoft-mangled string, at the several tiers of the (Microsoft)
-/// data type hierarchy: some things (e.g. a reference to a pointer) are permitted in the grammar
-/// while others (a pointer to a reference) are not, and the tiering enforces that by calling the
-/// appropriate parser at the appropriate place.
-///
-/// Mirrors `mdemangler.datatype.MDDataTypeParser`. See the module docs for why the four
-/// switch-dispatch methods are required rather than given real bodies here.
-pub trait MdDataTypeParser {
-    /// Read access to the character cursor over the mangled string.
-    ///
-    /// Stands in for `MDMang.iter`, reused directly since [`MdCharacterIterator`] is already
-    /// fully ported.
-    fn char_iter(&self) -> &MdCharacterIterator;
-
-    /// Mutable access to the character cursor over the mangled string.
-    ///
-    /// Stands in for `MDMang.iter`.
-    fn char_iter_mut(&mut self) -> &mut MdCharacterIterator;
-
-    /// Pushes a fresh parse context onto the (unported) context stack.
-    ///
-    /// Mirrors `MDMang.pushContext()`. Required since `MDContext` is not ported.
-    fn push_context(&mut self);
-
-    /// Pops the current parse context off the (unported) context stack.
-    ///
-    /// Mirrors `MDMang.popContext()`. Required since `MDContext` is not ported.
-    fn pop_context(&mut self);
-
-    /// Sets the active processing mode.
-    ///
-    /// Mirrors `MDMang.setProcessingMode(ProcessingMode)`. Required since the processing-mode
-    /// field lives on the still-unported `MDMang`.
-    fn set_processing_mode(&mut self, mode: MdProcessingMode);
-
-    /// Resets driver state ahead of a retry attempt (context stack and cursor index).
-    ///
-    /// Mirrors `MDMang.resetState()`. Required since the context stack it clears is not ported.
-    fn reset_state(&mut self);
-
-    /// Parses void, data-indirect, and function-indirect types, plus everything
-    /// [`MdDataTypeParser::parse_primary_data_type`] parses.
-    ///
-    /// Mirrors `parseDataType(MDMang, boolean)`. Required: the concrete type it constructs for
-    /// each switched-on code (`?` -> `MDQuestionModifierType`, `X` -> `MDVoidDataType`, default ->
-    /// [`MdDataTypeParser::parse_primary_data_type`]) is not yet ported.
-    fn parse_data_type(
-        &mut self,
-        is_highest: bool,
-    ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>>;
-
-    /// Parses references, plus everything [`MdDataTypeParser::parse_basic_data_type`] and
-    /// [`MdDataTypeParser::parse_special_extended_type`] parse.
-    ///
-    /// Mirrors `parsePrimaryDataType(MDMang, boolean)`. Required: the concrete type it constructs
-    /// for each switched-on code (`A`/`B` -> `MDReferenceType`, default ->
-    /// [`MdDataTypeParser::parse_basic_data_type`]) is not yet ported.
-    fn parse_primary_data_type(
-        &mut self,
-        is_highest: bool,
-    ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>>;
-
-    /// Parses the special extended data types Microsoft had not originally planned for: function
-    /// indirect, pointer-reference, data-reference, data-reference-reference, `std::nullptr_t`,
-    /// and a handful of others.
-    ///
-    /// Mirrors `parseSpecialExtendedType(MDMang, boolean)`. Required: every branch constructs one
-    /// of `MDFunctionIndirectType`/`MDPointerRefDataType`/`MDDataReferenceType`/
-    /// `MDDataRightReferenceType`/`MDStdNullPtrType`/`MDNamedUnspecifiedType`/
-    /// `MDEmptyParameterType`/`MDEndParameterType`, none of which are yet ported.
-    fn parse_special_extended_type(
-        &mut self,
-        is_highest: bool,
-    ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>>;
-
-    /// Parses basic and extended data types: the built-in arithmetic types, class/struct/union/
-    /// enum/coclass/cointerface, pointers, and the `_`-prefixed extended-width/char variants.
-    ///
-    /// Mirrors `parseBasicDataType(MDMang, boolean)`. Required: every branch constructs one of the
-    /// ~30 concrete basic/extended `MDDataType` subclasses, none of which are yet ported (with the
-    /// sole exception of `MDComplexType`'s non-parsing surface, ported as
-    /// [`crate::demangler::datatype::complex::md_complex_type::MdComplexType`], which doesn't
-    /// change that constructing and parsing a fresh instance here is still unavailable).
-    fn parse_basic_data_type(
-        &mut self,
-        is_highest: bool,
-    ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>>;
-
-    /// Top-level entry point used only by `MDMang` itself, for the highest-level type parsing
-    /// where there isn't already a multi-mode retry in play. Checks for (and skips) a leading
-    /// optional `.`, determines and parses the type via
-    /// [`MdDataTypeParser::parse_data_type`], and -- mirroring `MDMangObjectParser`'s handling for
-    /// generic mangled objects -- retries once under [`MdProcessingMode::Llvm`] if the first
-    /// (`DefaultStandard`) attempt fails, combining both failures into one error if the retry also
-    /// fails.
-    ///
-    /// Mirrors `determineAndParseDataType(MDMang, boolean)`. Given a real default body: unlike the
-    /// four dispatch methods above, its own logic (mode toggling, context push/pop, the `.`-skip,
-    /// and the retry/error-combining control flow) depends only on primitives already available on
-    /// this trait, not on any unported concrete `MDDataType` subclass.
-    fn determine_and_parse_data_type(
-        &mut self,
-        is_highest: bool,
-    ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>> {
-        self.set_processing_mode(MdProcessingMode::DefaultStandard);
-        self.push_context();
-        if self.char_iter().peek() == '.' {
-            self.char_iter_mut().increment();
-        }
-        match self.parse_data_type(is_highest) {
-            Ok(dt) => {
-                self.pop_context();
-                Ok(dt)
-            }
+impl MdMang {
+    /// Mirrors `MDDataTypeParser.determineAndParseDataType`.
+    pub(crate) fn determine_and_parse_data_type(&mut self, is_highest: bool) -> MdResult<ItemId> {
+        self.set_processing_mode(ProcessingMode::DefaultStandard);
+        match self.try_parse_whole_data_type(is_highest, false) {
+            Ok(dt) => Ok(dt),
             Err(e1) => {
                 self.reset_state();
-                self.set_processing_mode(MdProcessingMode::Llvm);
-                self.push_context();
-                self.char_iter_mut().increment();
-                match self.parse_data_type(is_highest) {
-                    Ok(dt) => {
-                        self.pop_context();
-                        Ok(dt)
-                    }
-                    Err(e2) => Err(Box::new(CombinedDataTypeError(format!(
+                self.set_processing_mode(ProcessingMode::Llvm);
+                match self.try_parse_whole_data_type(is_highest, true) {
+                    Ok(dt) => Ok(dt),
+                    Err(e2) => Err(MdException::new(format!(
                         "Reason1: {}; Reason2: {}",
-                        e1, e2
-                    )))),
+                        e1.message().trim(),
+                        e2.message().trim()
+                    ))),
                 }
             }
         }
+    }
+
+    fn try_parse_whole_data_type(&mut self, is_highest: bool, llvm: bool) -> MdResult<ItemId> {
+        self.push_context();
+        if llvm {
+            self.increment(); // skip the '.'
+        } else if self.peek() == '.' {
+            self.increment(); // skip the now-optional '.'
+        }
+        let dt = self.parse_data_type(is_highest)?;
+        self.parse(dt)?;
+        self.pop_context();
+        Ok(dt)
+    }
+
+    /// Mirrors `MDDataTypeParser.parseDataType`.
+    pub(crate) fn parse_data_type(&mut self, is_highest: bool) -> MdResult<ItemId> {
+        let code = self.peek();
+        match code {
+            '?' => {
+                self.increment();
+                Ok(self.new_question_modifier_type())
+            }
+            'X' => {
+                self.increment();
+                Ok(self.new_void_type())
+            }
+            MdMang::DONE => Err(MdException::new(format!("Type code not expected: {code}"))),
+            _ => self.parse_primary_data_type(is_highest),
+        }
+    }
+
+    /// Mirrors `MDDataTypeParser.parsePrimaryDataType`.
+    pub(crate) fn parse_primary_data_type(&mut self, is_highest: bool) -> MdResult<ItemId> {
+        match self.peek() {
+            'A' => {
+                self.increment();
+                Ok(self.new_reference_type(is_highest, false, false))
+            }
+            'B' => {
+                self.increment();
+                Ok(self.new_reference_type(is_highest, false, true))
+            }
+            MdMang::DONE => Err(MdException::new("PrimaryDataType: no data for type code")),
+            _ => self.parse_basic_data_type(is_highest),
+        }
+    }
+
+    /// Mirrors `MDDataTypeParser.parseSpecialExtendedType`.
+    pub(crate) fn parse_special_extended_type(&mut self, is_highest: bool) -> MdResult<ItemId> {
+        let code = self.get_and_increment();
+        if code != '$' {
+            return Err(MdException::new(format!("ExtendedType invalid character: {code}")));
+        }
+        let code = self.get_and_increment();
+        match code {
+            'A' => Ok(self.new_function_indirect_type()),
+            'B' => Ok(self.new_pointer_ref_data_type()),
+            'C' => Ok(self.new_data_reference_type()),
+            'Q' => Ok(self.new_data_right_reference_type(is_highest, false, false)),
+            'R' => Ok(self.new_data_right_reference_type(is_highest, false, true)),
+            'T' => Ok(self.new_simple_type("MDStdNullPtrType", 3, "std::nullptr_t")),
+            'Y' => Ok(self.new_data_type_node(
+                "MDNamedUnspecifiedType",
+                3,
+                DataKind::NamedUnspecified { qualified_name: None },
+                None,
+            )),
+            'V' => Ok(self.new_data_type_node("MDEmptyParameterType", 3, DataKind::EmptyParameter, None)),
+            'Z' => Ok(self.new_data_type_node("MDEndParameterType", 3, DataKind::EndParameter, None)),
+            _ => Err(MdException::new(format!("SpecialDataType: unrecognized code: {code}"))),
+        }
+    }
+
+    fn simple_unsigned(&mut self, class_name: &'static str, name: &str) -> ItemId {
+        let dt = self.new_simple_type(class_name, 1, name);
+        self.data_type_set_unsigned(dt);
+        dt
+    }
+
+    fn extended_unsigned(&mut self, class_name: &'static str, name: &str) -> ItemId {
+        let dt = self.new_simple_type(class_name, 2, name);
+        self.data_type_set_unsigned(dt);
+        dt
+    }
+
+    /// Mirrors `MDDataTypeParser.parseBasicDataType`.
+    pub(crate) fn parse_basic_data_type(&mut self, is_highest: bool) -> MdResult<ItemId> {
+        let code = self.get_and_increment();
+        let dt = match code {
+            '?' => self.new_data_type_node("MDCustomType", 2, DataKind::Custom { qualified_name: None }, None),
+            '$' => self.parse_special_extended_type(is_highest)?,
+            'C' => {
+                let dt = self.new_simple_type("MDCharDataType", 1, "char");
+                self.data_type_set_signed(dt);
+                dt
+            }
+            'D' => self.new_simple_type("MDCharDataType", 1, "char"),
+            'E' => self.simple_unsigned("MDCharDataType", "char"),
+            'F' => self.new_simple_type("MDShortDataType", 1, "short"),
+            'G' => self.simple_unsigned("MDShortDataType", "short"),
+            'H' => self.new_simple_type("MDIntDataType", 1, "int"),
+            'I' => self.simple_unsigned("MDIntDataType", "int"),
+            'J' => self.new_simple_type("MDLongDataType", 1, "long"),
+            'K' => self.simple_unsigned("MDLongDataType", "long"),
+            'L' => self.new_complex_type(ComplexTag::Plain, "MDComplexType", 1),
+            'M' => self.new_simple_type("MDFloatDataType", 1, "float"),
+            'N' => self.new_simple_type("MDDoubleDataType", 1, "double"),
+            'O' => self.new_simple_type("MDLongDoubleDataType", 1, "long double"),
+            'P' => self.new_pointer_type(is_highest, false, false),
+            'Q' => self.new_pointer_type(is_highest, true, false),
+            'R' => self.new_pointer_type(is_highest, false, true),
+            'S' => self.new_pointer_type(is_highest, true, true),
+            'T' => self.new_complex_type(ComplexTag::Union, "MDUnionType", 1),
+            'U' => self.new_complex_type(ComplexTag::Struct, "MDStructType", 1),
+            'V' => self.new_complex_type(ComplexTag::Class, "MDClassType", 1),
+            'W' => self.new_complex_type(ComplexTag::Enum, "MDEnumType", 1),
+            'X' => self.new_void_type(),
+            'Y' => self.new_complex_type(ComplexTag::Cointerface, "MDCointerfaceType", 1),
+            'Z' => self.new_simple_type("MDVarArgsType", 1, "..."),
+            '_' => {
+                let code = self.get_and_increment();
+                match code {
+                    '$' => self.new_data_type_node("MDW64Type", 2, DataKind::W64 { inner: None }, None),
+                    'D' => self.new_simple_type("MDInt8DataType", 2, "__int8"),
+                    'E' => self.extended_unsigned("MDInt8DataType", "__int8"),
+                    'F' => self.new_simple_type("MDInt16DataType", 2, "__int16"),
+                    'G' => self.extended_unsigned("MDInt16DataType", "__int16"),
+                    'H' => self.new_simple_type("MDInt32DataType", 2, "__int32"),
+                    'I' => self.extended_unsigned("MDInt32DataType", "__int32"),
+                    'J' => self.new_simple_type("MDInt64DataType", 2, "__int64"),
+                    'K' => self.extended_unsigned("MDInt64DataType", "__int64"),
+                    'L' => self.new_simple_type("MDInt128DataType", 2, "__int128"),
+                    'M' => self.extended_unsigned("MDInt128DataType", "__int128"),
+                    'N' => self.new_simple_type("MDBoolDataType", 2, "bool"),
+                    'O' => self.new_array_basic_type(),
+                    'P' => self.new_simple_type("MDAutoDataType", 2, "auto"),
+                    'Q' => self.new_simple_type("MDChar8DataType", 2, "char8_t"),
+                    'R' => self.new_simple_type("MDAngleUnknownDataType", 2, "<unknown>"),
+                    'S' => self.new_simple_type("MDChar16DataType", 2, "char16_t"),
+                    'T' => self.new_simple_type("MDDecltypeAutoDataType", 2, "decltype(auto)"),
+                    'U' => self.new_simple_type("MDChar32DataType", 2, "char32_t"),
+                    'V' => self.new_simple_type("MDUnknownVExtendedDataType", 2, "UNKNOWN"),
+                    'W' => self.new_simple_type("MDWcharDataType", 2, "wchar_t"),
+                    'X' => self.new_complex_type(ComplexTag::Coclass, "MDCoclassType", 2),
+                    'Y' => self.new_complex_type(ComplexTag::Cointerface, "MDCointerfaceType", 2),
+                    '_' => {
+                        let object = self.new_object_cpp(false);
+                        self.parse(object)?;
+                        let dt = self.new_plain_data_type();
+                        let text = self.to_string_of(object);
+                        self.data_mut(dt).name = text;
+                        dt
+                    }
+                    MdMang::DONE => {
+                        return Err(MdException::new("Extended BasicDataType: no data for type code"))
+                    }
+                    _ => {
+                        return Err(MdException::new(format!(
+                            "Extended BasicDataType: unrecognized code: {code}"
+                        )))
+                    }
+                }
+            }
+            '@' => {
+                let dt = self.new_void_type();
+                if let DataKind::Void { printable } = &mut self.data_mut(dt).kind {
+                    *printable = false;
+                }
+                dt
+            }
+            MdMang::DONE => return Err(MdException::new("BasicDataType: no data for type code")),
+            _ => return Err(MdException::new(format!("BasicDataType: unrecognized code: {code}"))),
+        };
+        Ok(dt)
     }
 }
 
@@ -186,178 +208,30 @@ pub trait MdDataTypeParser {
 mod tests {
     use super::*;
 
-    #[derive(Default)]
-    struct MockDataType;
-
-    impl MdDataTypeLike for MockDataType {
-        fn is_specified_signed(&self) -> bool {
-            false
-        }
-
-        fn is_unsigned(&self) -> bool {
-            false
-        }
-    }
-
-    #[derive(Debug)]
-    struct MockParseError(String);
-
-    impl std::fmt::Display for MockParseError {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            write!(f, "{}", self.0)
-        }
-    }
-
-    impl MdExceptionLike for MockParseError {}
-
-    struct MockParser {
-        iter: MdCharacterIterator,
-        push_count: usize,
-        pop_count: usize,
-        reset_count: usize,
-        modes: Vec<MdProcessingMode>,
-        attempts: usize,
-        fail_first_n: usize,
-    }
-
-    impl MockParser {
-        fn new(mangled: &str, fail_first_n: usize) -> Self {
-            Self {
-                iter: MdCharacterIterator::new(mangled),
-                push_count: 0,
-                pop_count: 0,
-                reset_count: 0,
-                modes: Vec::new(),
-                attempts: 0,
-                fail_first_n,
-            }
-        }
-    }
-
-    impl MdDataTypeParser for MockParser {
-        fn char_iter(&self) -> &MdCharacterIterator {
-            &self.iter
-        }
-
-        fn char_iter_mut(&mut self) -> &mut MdCharacterIterator {
-            &mut self.iter
-        }
-
-        fn push_context(&mut self) {
-            self.push_count += 1;
-        }
-
-        fn pop_context(&mut self) {
-            self.pop_count += 1;
-        }
-
-        fn set_processing_mode(&mut self, mode: MdProcessingMode) {
-            self.modes.push(mode);
-        }
-
-        fn reset_state(&mut self) {
-            self.reset_count += 1;
-        }
-
-        fn parse_data_type(
-            &mut self,
-            _is_highest: bool,
-        ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>> {
-            self.attempts += 1;
-            if self.attempts <= self.fail_first_n {
-                Err(Box::new(MockParseError(format!("attempt {} failed", self.attempts))))
-            } else {
-                Ok(Box::new(MockDataType))
-            }
-        }
-
-        fn parse_primary_data_type(
-            &mut self,
-            is_highest: bool,
-        ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>> {
-            self.parse_data_type(is_highest)
-        }
-
-        fn parse_special_extended_type(
-            &mut self,
-            is_highest: bool,
-        ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>> {
-            self.parse_data_type(is_highest)
-        }
-
-        fn parse_basic_data_type(
-            &mut self,
-            is_highest: bool,
-        ) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>> {
-            self.parse_data_type(is_highest)
-        }
+    fn demangle_type(m: &mut MdMang, s: &str) -> MdResult<String> {
+        m.set_mangled_symbol(s);
+        m.set_error_on_remaining_chars(true);
+        let id = m.demangle_type()?;
+        Ok(m.to_string_of(id))
     }
 
     #[test]
-    fn first_attempt_success_skips_leading_dot_and_pops_once() {
-        let mut parser = MockParser::new(".Pax", 0);
-
-        let result = parser.determine_and_parse_data_type(true);
-
-        assert!(result.is_ok());
-        assert_eq!(parser.push_count, 1);
-        assert_eq!(parser.pop_count, 1);
-        assert_eq!(parser.reset_count, 0);
-        assert_eq!(parser.modes, vec![MdProcessingMode::DefaultStandard]);
-        // The leading '.' was consumed, leaving the cursor at 'P'.
-        assert_eq!(parser.char_iter().peek(), 'P');
+    fn basic_types() {
+        let mut m = MdMang::new();
+        assert_eq!(demangle_type(&mut m, "H").unwrap(), "int");
+        assert_eq!(demangle_type(&mut m, "I").unwrap(), "unsigned int");
+        assert_eq!(demangle_type(&mut m, "D").unwrap(), "char");
+        assert_eq!(demangle_type(&mut m, "C").unwrap(), "signed char");
+        assert_eq!(demangle_type(&mut m, "_N").unwrap(), "bool");
+        assert_eq!(demangle_type(&mut m, "_K").unwrap(), "unsigned __int64");
+        assert_eq!(demangle_type(&mut m, "X").unwrap(), "void");
     }
 
     #[test]
-    fn no_leading_dot_is_left_untouched() {
-        let mut parser = MockParser::new("Pax", 0);
-
-        let result = parser.determine_and_parse_data_type(true);
-
-        assert!(result.is_ok());
-        assert_eq!(parser.char_iter().get_index(), 0);
-    }
-
-    #[test]
-    fn failed_first_attempt_retries_under_llvm_mode_and_succeeds() {
-        let mut parser = MockParser::new(".Pax", 1);
-
-        let result = parser.determine_and_parse_data_type(true);
-
-        assert!(result.is_ok());
-        assert_eq!(parser.attempts, 2);
-        assert_eq!(parser.reset_count, 1);
-        assert_eq!(parser.push_count, 2);
-        assert_eq!(parser.pop_count, 1, "only the successful attempt pops its context");
-        assert_eq!(
-            parser.modes,
-            vec![MdProcessingMode::DefaultStandard, MdProcessingMode::Llvm]
-        );
-    }
-
-    #[test]
-    fn both_attempts_failing_combines_both_reasons() {
-        let mut parser = MockParser::new(".Pax", 2);
-
-        let result = parser.determine_and_parse_data_type(true);
-
-        let err = match result {
-            Ok(_) => panic!("both attempts should fail"),
-            Err(e) => e,
-        };
-        let message = err.to_string();
-        assert!(message.contains("Reason1: attempt 1 failed"), "{message}");
-        assert!(message.contains("Reason2: attempt 2 failed"), "{message}");
-        assert_eq!(parser.pop_count, 0, "no attempt succeeded, so nothing pops its context");
-    }
-
-    #[test]
-    fn trait_object_is_usable() {
-        let mut parser = MockParser::new(".Pax", 0);
-        let dtp: &mut dyn MdDataTypeParser = &mut parser;
-
-        let result = dtp.determine_and_parse_data_type(false);
-
-        assert!(result.is_ok());
+    fn invalid_type_code_reports_both_reasons() {
+        let mut m = MdMang::new();
+        let err = demangle_type(&mut m, "!").unwrap_err();
+        assert!(err.message().starts_with("Reason1: "), "{err}");
+        assert!(err.message().contains("Reason2: "), "{err}");
     }
 }

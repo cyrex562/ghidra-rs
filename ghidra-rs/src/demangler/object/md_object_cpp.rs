@@ -1,411 +1,250 @@
-use crate::demangler::demangle_exception::DemangledException;
-use crate::demangler::naming::md_qualification::MdQualification;
-use crate::demangler::seam_stubs::{
-    MdMangLike, MdQualifiedBasicNameLike, MdStringLike, MdTypeInfoLike,
-};
+//! C++ objects (`MDObjectCPP`, `MDObjectCodeView` and the nested `MDHashedObject`).
 
-/// Represents a Microsoft-mangled C++ object symbol: either a qualified name (optionally
-/// decorated with RTTI-derived type info) or an MD5-hashed symbol.
-///
-/// Mirrors `mdemangler.object.MDObjectCPP`, cut to a trait to break a dependency cycle: it is a
-/// cut-point between `MDMang`/`MDObject`/`MDParsableItem` (the still-unported driver and base
-/// class), `MDQualifiedBasicName`/`MDBasicName`/`MDQualification`/`MDString`
-/// (`mdemangler.naming`), and `MDTypeInfo`/`MDTypeInfoParser` (`mdemangler.typeinfo`) -- none of
-/// which are ported yet. The parsing side of the original (`parseInternal`,
-/// `processHashedObject`, and the private `applyFunctionReturnTypeToTypeCastOperatorName` helper)
-/// is intentionally out of scope here: each only constructs or dispatches through fresh instances
-/// of those not-yet-real types (and, for the type-cast helper, `MDFunctionType`), which isn't
-/// expressible against placeholder traits. This trait models the rest of the public surface -- the
-/// query/render API callers depend on -- plus `processHashedObjectMSVC`, whose behavior (always
-/// throwing) doesn't depend on any unported type.
-pub trait MdObjectCpp {
-    /// Returns the qualified name, when this object is not a hashed object.
-    ///
-    /// Raw accessor mirroring the private `qualifiedName` field (see `getQualifiedName()`).
-    fn qualified_name(&self) -> Option<&dyn MdQualifiedBasicNameLike>;
+use crate::demangler::md_exception::{MdException, MdResult};
+use crate::demangler::md_mang::{insert_spaced_string, MdMang};
+use crate::demangler::md_parsable_item::*;
 
-    /// Returns the parsed type info, when this object is not a hashed object and RTTI-derived
-    /// type info was present.
-    ///
-    /// Raw accessor mirroring the private `typeInfo` field (see `getTypeInfo()`).
-    fn type_info(&self) -> Option<&dyn MdTypeInfoLike>;
-
-    /// Returns the MD5-hashed representation, when this object is a hashed object.
-    ///
-    /// Raw accessor mirroring the private `hashedObject` field.
-    fn hashed_object(&self) -> Option<&dyn MdHashedObject>;
-
-    /// Returns whether this is an embedded object (a `???`-prefixed symbol), i.e. whether
-    /// [`MdObjectCpp::embedded_object`] should delegate to the basic name's embedded object.
-    ///
-    /// Raw accessor mirroring the private `embeddedObjectFlag` field, set only during parsing
-    /// (out of scope here).
-    fn embedded_object_flag(&self) -> bool;
-
-    /// Returns whether the object was a hashed object.
-    ///
-    /// Mirrors `isHashObject()`.
-    fn is_hash_object(&self) -> bool {
-        self.hashed_object().is_some()
+impl MdMang {
+    /// `new MDObjectCPP(dmang)` (`code_view == false`) or `new MDObjectCodeView(dmang)`.
+    pub(crate) fn new_object_cpp(&mut self, code_view: bool) -> ItemId {
+        let class_name = if code_view { "MDObjectCodeView" } else { "MDObjectCPP" };
+        self.alloc(class_name, 0, Item::ObjectCpp(ObjectCpp { code_view, ..ObjectCpp::default() }))
     }
 
-    /// Returns the embedded object if there is one, else itself.
-    ///
-    /// Mirrors `getEmbeddedObject()`. Requires `Self: Sized` (unlike the rest of this trait) so
-    /// the "return itself" branch can coerce `&Self` to `&dyn MdObjectCpp`; call this only
-    /// through a concrete type, not through a `dyn MdObjectCpp`.
-    fn embedded_object(&self) -> &dyn MdObjectCpp
-    where
-        Self: Sized,
-    {
-        if self.embedded_object_flag() {
-            if let Some(qualified_name) = self.qualified_name() {
-                return qualified_name.basic_name().embedded_object();
+    pub(crate) fn object_cpp(&self, id: ItemId) -> &ObjectCpp {
+        match self.item_of(id) {
+            Item::ObjectCpp(o) => o,
+            _ => panic!("MdMang: item {id:?} is not an MDObjectCPP"),
+        }
+    }
+
+    fn object_cpp_mut(&mut self, id: ItemId) -> &mut ObjectCpp {
+        match self.item_mut(id) {
+            Item::ObjectCpp(o) => o,
+            _ => panic!("MdMang: item {id:?} is not an MDObjectCPP"),
+        }
+    }
+
+    /// `MDObjectCPP.getEmbeddedObject`.
+    pub(crate) fn object_cpp_embedded_object(&self, id: ItemId) -> ItemId {
+        let o = self.object_cpp(id);
+        if o.embedded_object_flag {
+            if let Some(q) = o.qualified_name {
+                let (basic, _) = self.qualified_basic_name_parts(q);
+                if let Some(e) = self.basic_name_embedded_object(basic) {
+                    return e;
+                }
             }
         }
-        self
+        id
     }
 
-    /// Returns the name of the symbol, minus any namespace component.
-    ///
-    /// Mirrors `getName()`. Returns an empty string in the (parse-error-only) case the original
-    /// would have thrown a `NullPointerException`: neither a hashed object nor a qualified name
-    /// present.
-    fn name(&self) -> String {
-        if let Some(hashed) = self.hashed_object() {
-            return hashed.name();
+    /// `MDObjectCPP.isHashObject`.
+    pub(crate) fn object_cpp_is_hash_object(&self, id: ItemId) -> bool {
+        self.object_cpp(id).hashed_object_flag
+    }
+
+    /// `MDObjectCPP.getName`.
+    pub(crate) fn object_cpp_name(&mut self, id: ItemId) -> String {
+        let o = self.object_cpp(id).clone();
+        if o.hashed_object_flag {
+            if let Some(h) = o.hashed_object {
+                return self.hashed_object_name(h);
+            }
         }
-        match self.qualified_name() {
-            Some(qualified_name) => qualified_name.basic_name().to_display_string(),
+        match o.qualified_name {
+            Some(q) => {
+                let (basic, _) = self.qualified_basic_name_parts(q);
+                self.to_string_of(basic)
+            }
             None => String::new(),
         }
     }
 
-    /// Returns the namespace-qualification component.
-    ///
-    /// Mirrors `getQualification()`.
-    fn qualification(&self) -> Option<&dyn MdQualification> {
-        if let Some(hashed) = self.hashed_object() {
-            return Some(hashed.qualification());
+    /// `MDObjectCPP.getQualification`.
+    pub(crate) fn object_cpp_qualification(&self, id: ItemId) -> Option<ItemId> {
+        let o = self.object_cpp(id);
+        if o.hashed_object_flag {
+            if let Some(h) = o.hashed_object {
+                if let Item::HashedObject(ho) = self.item_of(h) {
+                    return Some(ho.qualification);
+                }
+            }
+            return None;
         }
-        self.qualified_name().map(|qualified_name| qualified_name.qualification())
+        o.qualified_name.map(|q| self.qualified_basic_name_parts(q).1)
     }
 
-    /// Returns `true` if the symbol's basic name is an [`MdStringLike`] literal.
-    ///
-    /// Mirrors `isString()`.
-    fn is_string(&self) -> bool {
-        match self.qualified_name() {
-            Some(qualified_name) => qualified_name.is_string(),
+    /// `MDObjectCPP.isString`.
+    pub(crate) fn object_cpp_is_string(&self, id: ItemId) -> bool {
+        match self.object_cpp(id).qualified_name {
+            Some(q) => {
+                let (basic, _) = self.qualified_basic_name_parts(q);
+                self.basic_name_is_string(basic)
+            }
             None => false,
         }
     }
 
-    /// Returns the string literal from the basic name if it is a symbol of that type; else
-    /// returns `None`.
-    ///
-    /// Mirrors `getMDString()`.
-    fn md_string(&self) -> Option<&dyn MdStringLike> {
-        if self.is_string() {
-            self.qualified_name().and_then(|qualified_name| qualified_name.md_string())
+    /// `MDObjectCPP.getMDString`.
+    pub(crate) fn object_cpp_md_string(&self, id: ItemId) -> Option<ItemId> {
+        if !self.object_cpp_is_string(id) {
+            return None;
         }
-        else {
-            None
-        }
+        let q = self.object_cpp(id).qualified_name?;
+        let (basic, _) = self.qualified_basic_name_parts(q);
+        self.basic_name_md_string(basic)
     }
 
-    /// Inserts the rendered text of this object into `builder`.
-    ///
-    /// Mirrors `insert(StringBuilder)`.
-    fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-        if let Some(hashed) = self.hashed_object() {
-            hashed.insert(dmang, builder);
-        }
-        else if let Some(qualified_name) = self.qualified_name() {
-            qualified_name.insert(dmang, builder);
-            if let Some(type_info) = self.type_info() {
-                type_info.insert(dmang, builder);
+    /// `MDObjectCPP.parseInternal` (preceded by the `MDObjectCodeView` prefix handling).
+    pub(crate) fn parse_object_cpp(&mut self, id: ItemId) -> MdResult<()> {
+        if self.object_cpp(id).code_view {
+            if self.peek() != '?' || self.peek_at(1) != '@' {
+                return Err(MdException::new("Missing prefix in MDObjectCodeView parsing"));
+            }
+            self.increment(); // skip the '?'
+            self.increment(); // skip the '@'
+            if self.peek() == '?' && self.peek_at(1) == '@' {
+                return Err(MdException::new("Cannot nest a MDObjectCodeView"));
             }
         }
-    }
-
-    /// Always fails, mimicking the MSFT "failure" behavior, which cuts the parsing process short.
-    /// This is one of two choice methods that can be used (see [`MdObjectCpp::hashed_object`]'s
-    /// doc for the other, `processHashedObject`, which is out of scope here).
-    ///
-    /// Mirrors `processHashedObjectMSVC()`.
-    fn process_hashed_object_msvc(&self) -> Result<(), DemangledException> {
-        Err(DemangledException::from_message("cannot parse hashed symbol"))
-    }
-}
-
-/// Represents the MD5-hashed representation of the internals of an [`MdObjectCpp`]. It takes the
-/// place of the [`MdQualifiedBasicNameLike`].
-///
-/// Mirrors the `MDObjectCPP.MDHashedObject` inner class. Declared alongside [`MdObjectCpp`]
-/// (rather than in `seam_stubs`) because it is part of `MDObjectCPP.java` itself, not a reference
-/// to a separate not-yet-ported file. As with [`MdObjectCpp`], the parsing side (`parseInternal`)
-/// is out of scope: it is driven entirely by the still-unported `MDMang` character reader.
-pub trait MdHashedObject {
-    /// Returns the hashed string.
-    ///
-    /// Raw accessor mirroring the private `hashString` field (see `getHashString()`).
-    fn hash_string(&self) -> &str;
-
-    /// Returns an empty [`MdQualification`] that represents the namespace of the symbol.
-    ///
-    /// Mirrors `getQualification()`.
-    fn qualification(&self) -> &dyn MdQualification;
-
-    /// Returns the name representation: the hash string wrapped in the tick-mark convention used
-    /// elsewhere in this crate's demangled output.
-    ///
-    /// Mirrors `getName()`.
-    fn name(&self) -> String {
-        format!("`{}'", self.hash_string())
-    }
-
-    /// Inserts the rendered name into `builder`.
-    ///
-    /// Mirrors `insert(StringBuilder)`.
-    fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-        dmang.insert_string(builder, &self.name());
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::demangler::naming::md_qualifier::MdQualifier;
-    use crate::demangler::seam_stubs::MdBasicNameLike;
-
-    struct MockMdMang;
-
-    impl MdMangLike for MockMdMang {
-        fn insert_string(&self, builder: &mut String, s: &str) {
-            builder.insert_str(0, s);
+        if self.peek() != '?' {
+            return Err(MdException::new("Invalid ObjectCPP"));
         }
-
-        fn insert_spaced_string(&self, builder: &mut String, s: &str) {
-            if builder.is_empty() || s.is_empty() {
-                builder.insert_str(0, s);
-                return;
+        self.increment();
+        if self.peek_at(0) == '?' && self.peek_at(1) == '?' {
+            self.object_cpp_mut(id).embedded_object_flag = true; // "???" prefix
+        }
+        if self.peek_at(0) == '?' && self.peek_at(1) == '@' {
+            self.process_hashed_object(id)?; // "??@" prefix
+        } else {
+            let qn = self.new_qualified_basic_name();
+            self.object_cpp_mut(id).qualified_name = Some(qn);
+            self.parse(qn)?;
+            let (basic, _) = self.qualified_basic_name_parts(qn);
+            if self.basic_name_is_string(basic) {
+                return Ok(());
             }
-            builder.insert(0, ' ');
-            builder.insert_str(0, s);
+            if self.peek() != MdMang::DONE {
+                let rtti_num = self.basic_name_rtti_number(basic);
+                let type_info = self.type_info_parser_parse(rtti_num)?;
+                self.object_cpp_mut(id).type_info = Some(type_info);
+                let is_type_cast = self.basic_name_is_type_cast(basic);
+                if is_type_cast {
+                    self.type_info_set_type_cast(type_info);
+                }
+                self.parse(type_info)?;
+                self.basic_name_set_name_modifier(basic, type_info);
+                if is_type_cast {
+                    self.apply_function_return_type_to_type_cast_operator_name(id);
+                }
+            }
         }
+        Ok(())
     }
 
-    #[derive(Default)]
-    struct MockQualification {
-        quals: Vec<Box<dyn MdQualifier>>,
-    }
-    impl MdQualification for MockQualification {
-        fn qualifiers(&self) -> &[Box<dyn MdQualifier>] {
-            &self.quals
-        }
-    }
-
-    struct MockMdString;
-    impl MdStringLike for MockMdString {}
-
-    struct MockBasicName {
-        text: String,
-    }
-
-    impl MdBasicNameLike for MockBasicName {
-        fn embedded_object(&self) -> &dyn MdObjectCpp {
-            panic!("not embedded in this test");
-        }
-
-        fn to_display_string(&self) -> String {
-            self.text.clone()
-        }
-    }
-
-    struct MockTypeInfo {
-        rendered: String,
-    }
-
-    impl MdTypeInfoLike for MockTypeInfo {
-        fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-            dmang.insert_string(builder, &self.rendered);
-        }
-    }
-
-    struct MockQualifiedBasicName {
-        basic_name: MockBasicName,
-        qualification: MockQualification,
-        string_literal: Option<MockMdString>,
-    }
-
-    impl MdQualifiedBasicNameLike for MockQualifiedBasicName {
-        fn basic_name(&self) -> &dyn MdBasicNameLike {
-            &self.basic_name
-        }
-
-        fn qualification(&self) -> &dyn MdQualification {
-            &self.qualification
-        }
-
-        fn is_string(&self) -> bool {
-            self.string_literal.is_some()
-        }
-
-        fn md_string(&self) -> Option<&dyn MdStringLike> {
-            self.string_literal.as_ref().map(|s| s as &dyn MdStringLike)
-        }
-
-        fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-            dmang.insert_string(builder, &self.basic_name.text);
-        }
-    }
-
-    struct MockHashedObject {
-        hash: String,
-        qualification: MockQualification,
-    }
-
-    impl MdHashedObject for MockHashedObject {
-        fn hash_string(&self) -> &str {
-            &self.hash
-        }
-
-        fn qualification(&self) -> &dyn MdQualification {
-            &self.qualification
-        }
-    }
-
-    #[derive(Default)]
-    struct MockObjectCpp {
-        qualified_name: Option<MockQualifiedBasicName>,
-        type_info: Option<MockTypeInfo>,
-        hashed_object: Option<MockHashedObject>,
-        embedded_object_flag: bool,
-    }
-
-    impl MdObjectCpp for MockObjectCpp {
-        fn qualified_name(&self) -> Option<&dyn MdQualifiedBasicNameLike> {
-            self.qualified_name.as_ref().map(|q| q as &dyn MdQualifiedBasicNameLike)
-        }
-
-        fn type_info(&self) -> Option<&dyn MdTypeInfoLike> {
-            self.type_info.as_ref().map(|t| t as &dyn MdTypeInfoLike)
-        }
-
-        fn hashed_object(&self) -> Option<&dyn MdHashedObject> {
-            self.hashed_object.as_ref().map(|h| h as &dyn MdHashedObject)
-        }
-
-        fn embedded_object_flag(&self) -> bool {
-            self.embedded_object_flag
-        }
-    }
-
-    fn named_object(name: &str) -> MockObjectCpp {
-        MockObjectCpp {
-            qualified_name: Some(MockQualifiedBasicName {
-                basic_name: MockBasicName { text: name.to_string() },
-                qualification: MockQualification::default(),
-                string_literal: None,
-            }),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn name_delegates_to_qualified_basic_name() {
-        let obj = named_object("MyClass");
-
-        assert!(!obj.is_hash_object());
-        assert_eq!(obj.name(), "MyClass");
-    }
-
-    #[test]
-    fn hashed_object_reports_hash_derived_name_and_ignores_qualified_name() {
-        let obj = MockObjectCpp {
-            hashed_object: Some(MockHashedObject {
-                hash: "0123456789ABCDEF0123456789ABCDEF".to_string(),
-                qualification: MockQualification::default(),
-            }),
-            ..Default::default()
+    /// `MDObjectCPP.applyFunctionReturnTypeToTypeCastOperatorName` (the Java warnings become
+    /// silent early returns).
+    fn apply_function_return_type_to_type_cast_operator_name(&mut self, id: ItemId) {
+        let o = self.object_cpp(id).clone();
+        let type_info = match o.type_info {
+            Some(t) => t,
+            None => return,
         };
-
-        assert!(obj.is_hash_object());
-        assert_eq!(obj.name(), "`0123456789ABCDEF0123456789ABCDEF'");
-    }
-
-    #[test]
-    fn is_string_and_md_string_reflect_basic_name_literal_state() {
-        let mut obj = named_object("literal");
-        obj.qualified_name.as_mut().unwrap().string_literal = Some(MockMdString);
-
-        assert!(obj.is_string());
-        assert!(obj.md_string().is_some());
-    }
-
-    #[test]
-    fn is_string_false_when_basic_name_not_a_literal() {
-        let obj = named_object("NotAString");
-
-        assert!(!obj.is_string());
-        assert!(obj.md_string().is_none());
-    }
-
-    #[test]
-    fn insert_renders_qualified_name_then_type_info() {
-        let mut obj = named_object("MyClass");
-        obj.type_info = Some(MockTypeInfo { rendered: "(void)".to_string() });
-        let dmang = MockMdMang;
-        let mut builder = String::new();
-
-        obj.insert(&dmang, &mut builder);
-
-        // Each insert prepends, matching MDMang's builder convention (see MdMangLike/insert).
-        assert_eq!(builder, "(void)MyClass");
-    }
-
-    #[test]
-    fn insert_delegates_entirely_to_hashed_object_when_hashed() {
-        let obj = MockObjectCpp {
-            hashed_object: Some(MockHashedObject {
-                hash: "0123456789ABCDEF0123456789ABCDEF".to_string(),
-                qualification: MockQualification::default(),
-            }),
-            ..Default::default()
+        let md_type = match self.type_info_md_type(type_info) {
+            Some(t) => t,
+            None => return,
         };
-        let dmang = MockMdMang;
+        let ret_type = match self.item_of(md_type) {
+            Item::Function(f) if f.has_return => match f.ret_type {
+                Some(r) => r,
+                None => return,
+            },
+            _ => return,
+        };
+        let text = self.to_string_of(ret_type);
+        if let Some(q) = o.qualified_name {
+            let (basic, _) = self.qualified_basic_name_parts(q);
+            self.basic_name_set_cast_type_string(basic, text);
+        }
+    }
+
+    /// `MDObjectCPP.processHashedObject`.
+    pub(crate) fn object_cpp_process_hashed_object(&mut self, id: ItemId) -> MdResult<()> {
+        let qualification = self.new_qualification();
+        let h = self.alloc(
+            "MDHashedObject",
+            0,
+            Item::HashedObject(HashedObject { hash_string: String::new(), qualification }),
+        );
+        self.object_cpp_mut(id).hashed_object = Some(h);
+        self.parse(h)?;
+        self.object_cpp_mut(id).hashed_object_flag = true;
+        Ok(())
+    }
+
+    /// `MDObjectCPP.insert` and `MDObjectCodeView.insert`.
+    pub(crate) fn insert_object_cpp(&mut self, id: ItemId, sb: &mut String) {
+        let o = self.object_cpp(id).clone();
+        if o.hashed_object_flag {
+            if let Some(h) = o.hashed_object {
+                self.insert(h, sb);
+            }
+        } else {
+            if let Some(q) = o.qualified_name {
+                self.insert(q, sb);
+            }
+            if let Some(t) = o.type_info {
+                self.insert(t, sb);
+            }
+        }
+        if o.code_view {
+            insert_spaced_string(sb, "CV:");
+        }
+    }
+
+    /// `MDHashedObject.getName`.
+    pub(crate) fn hashed_object_name(&self, id: ItemId) -> String {
+        match self.item_of(id) {
+            Item::HashedObject(h) => format!("`{}'", h.hash_string),
+            _ => String::new(),
+        }
+    }
+
+    /// `MDHashedObject.parseInternal`.
+    pub(crate) fn parse_hashed_object(&mut self, id: ItemId) -> MdResult<()> {
+        if self.peek() != '?' || self.peek_at(1) != '@' {
+            return Err(MdException::new("Invalid HashedObject"));
+        }
+        self.increment_by(2);
         let mut builder = String::new();
-
-        obj.insert(&dmang, &mut builder);
-
-        assert_eq!(builder, "`0123456789ABCDEF0123456789ABCDEF'");
+        let start = self.get_index();
+        let mut ch;
+        loop {
+            ch = self.peek();
+            if ch == MdMang::DONE || ch == '@' {
+                break;
+            }
+            if !(ch.is_alphabetic() || ch.is_numeric()) {
+                break;
+            }
+            builder.push(ch);
+            self.increment();
+        }
+        let end = self.get_index();
+        if (end - start) != 32 || ch != '@' {
+            return Err(MdException::new("Invalid HashedObject"));
+        }
+        self.increment();
+        if let Item::HashedObject(h) = self.item_mut(id) {
+            h.hash_string = builder;
+        }
+        Ok(())
     }
 
-    #[test]
-    fn process_hashed_object_msvc_always_fails() {
-        let obj = named_object("Anything");
-
-        let err = obj.process_hashed_object_msvc().unwrap_err();
-
-        assert!(err.to_string().contains("cannot parse hashed symbol"));
-    }
-
-    #[test]
-    fn embedded_object_returns_self_when_flag_unset() {
-        let obj = named_object("MyClass");
-
-        let embedded = obj.embedded_object();
-
-        assert_eq!(embedded.name(), "MyClass");
-    }
-
-    #[test]
-    fn trait_object_is_usable() {
-        let obj = named_object("MyClass");
-        let dyn_obj: &dyn MdObjectCpp = &obj;
-
-        assert_eq!(dyn_obj.name(), "MyClass");
-        assert!(!dyn_obj.is_hash_object());
+    /// `MDHashedObject.insert` (a plain append).
+    pub(crate) fn insert_hashed_object(&mut self, id: ItemId, sb: &mut String) {
+        let name = self.hashed_object_name(id);
+        sb.push_str(&name);
     }
 }

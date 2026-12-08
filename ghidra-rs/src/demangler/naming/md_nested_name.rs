@@ -1,142 +1,61 @@
-use crate::demangler::object::md_object_cpp::MdObjectCpp;
-use crate::demangler::seam_stubs::MdMangLike;
+//! Nested objects used as names (`MDNestedName`).
 
-/// Represents a nested name (wiki page parlance) within a name of a Microsoft mangled symbol.
-///
-/// Mirrors `mdemangler.naming.MDNestedName`, cut to a trait to break a dependency cycle with
-/// `MDMang`/`MDParsableItem` (the still-unported driver and base class). The parsing side of the
-/// original (`parseInternal`, driven by the still-unported `MDMang` character reader and
-/// `MDObjectCPP` construction) is intentionally out of scope here: it isn't expressible against a
-/// not-yet-real driver. This trait models the rest of the public surface -- the query/render API
-/// callers depend on. Unlike sibling seams in this package, no placeholder stub is needed for
-/// `MDObjectCPP`: it is already ported as [`MdObjectCpp`].
-pub trait MdNestedName {
-    /// Returns the nested object.
-    ///
-    /// Raw accessor mirroring the private `objectCPP` field (see `getNestedObject()`).
-    fn nested_object(&self) -> &dyn MdObjectCpp;
+use crate::demangler::md_exception::{MdException, MdResult};
+use crate::demangler::md_mang::{insert_string, MdMang};
+use crate::demangler::md_parsable_item::*;
 
-    /// Returns the portion of the original mangled string this nested name was parsed from.
-    ///
-    /// Raw accessor mirroring the private `mangled` field (see `getMangled()`).
-    fn mangled(&self) -> &str;
-
-    /// Inserts the rendered text of this nested name into `builder`, wrapping the nested object's
-    /// rendering in the backtick/quote nested-name convention.
-    ///
-    /// Mirrors `insert(StringBuilder)`.
-    fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-        let mut nested = String::new();
-        self.nested_object().insert(dmang, &mut nested);
-        dmang.insert_string(builder, "'");
-        dmang.insert_string(builder, &nested);
-        dmang.insert_string(builder, "`");
+impl MdMang {
+    /// `new MDNestedName(dmang)`.
+    pub(crate) fn new_nested_name(&mut self) -> ItemId {
+        self.alloc("MDNestedName", 0, Item::NestedName(NestedName::default()))
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct MockMdMang;
-
-    impl MdMangLike for MockMdMang {
-        fn insert_string(&self, builder: &mut String, s: &str) {
-            builder.insert_str(0, s);
-        }
-
-        fn insert_spaced_string(&self, builder: &mut String, s: &str) {
-            if builder.is_empty() || s.is_empty() {
-                builder.insert_str(0, s);
-                return;
-            }
-            builder.insert(0, ' ');
-            builder.insert_str(0, s);
+    /// `MDNestedName.getMangled`.
+    pub(crate) fn nested_name_mangled(&self, id: ItemId) -> String {
+        match self.item_of(id) {
+            Item::NestedName(n) => n.mangled.clone(),
+            _ => String::new(),
         }
     }
 
-    struct MockObjectCpp {
-        rendered: String,
-    }
-
-    impl MdObjectCpp for MockObjectCpp {
-        fn qualified_name(
-            &self,
-        ) -> Option<&dyn crate::demangler::seam_stubs::MdQualifiedBasicNameLike> {
-            None
-        }
-
-        fn type_info(&self) -> Option<&dyn crate::demangler::seam_stubs::MdTypeInfoLike> {
-            None
-        }
-
-        fn hashed_object(
-            &self,
-        ) -> Option<&dyn crate::demangler::object::md_object_cpp::MdHashedObject> {
-            None
-        }
-
-        fn embedded_object_flag(&self) -> bool {
-            false
-        }
-
-        fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-            dmang.insert_string(builder, &self.rendered);
+    /// `MDNestedName.getNestedObject`.
+    pub(crate) fn nested_name_object(&self, id: ItemId) -> Option<ItemId> {
+        match self.item_of(id) {
+            Item::NestedName(n) => n.object_cpp,
+            _ => None,
         }
     }
 
-    struct MockNestedName {
-        object: MockObjectCpp,
-        mangled: String,
+    /// `MDNestedName.parseInternal`.
+    pub(crate) fn parse_nested_name(&mut self, id: ItemId) -> MdResult<()> {
+        if self.peek() != '?' {
+            return Err(MdException::new("Missing '?' in MDNestedName parsing"));
+        }
+        if self.peek_at(1) == '?' && !self.is_llvm_processing_mode() {
+            self.increment(); // skip the first '?'
+        }
+        let begin = self.get_index();
+        let obj = self.new_object_cpp(false);
+        self.parse(obj)?; // there is another '?' processed here
+        let obj = self.get_embedded_object(obj);
+        let end = self.get_index();
+        let mangled = self.mangled_substring(begin, end);
+        if let Item::NestedName(n) = self.item_mut(id) {
+            n.object_cpp = Some(obj);
+            n.mangled = mangled;
+        }
+        Ok(())
     }
 
-    impl MdNestedName for MockNestedName {
-        fn nested_object(&self) -> &dyn MdObjectCpp {
-            &self.object
-        }
-
-        fn mangled(&self) -> &str {
-            &self.mangled
-        }
-    }
-
-    #[test]
-    fn insert_wraps_nested_object_in_backtick_quote_convention() {
-        let n = MockNestedName {
-            object: MockObjectCpp { rendered: "MyClass".to_string() },
-            mangled: "?MyClass@@".to_string(),
+    /// `MDNestedName.insert`.
+    pub(crate) fn insert_nested_name(&mut self, id: ItemId, sb: &mut String) {
+        let obj = match self.nested_name_object(id) {
+            Some(o) => o,
+            None => return,
         };
-        let dmang = MockMdMang;
-        let mut builder = String::new();
-
-        n.insert(&dmang, &mut builder);
-
-        assert_eq!(builder, "`MyClass'");
-    }
-
-    #[test]
-    fn mangled_returns_the_original_substring() {
-        let n = MockNestedName {
-            object: MockObjectCpp { rendered: "Foo".to_string() },
-            mangled: "?Foo@@".to_string(),
-        };
-
-        assert_eq!(n.mangled(), "?Foo@@");
-    }
-
-    #[test]
-    fn trait_object_is_usable() {
-        let n = MockNestedName {
-            object: MockObjectCpp { rendered: "Bar".to_string() },
-            mangled: "?Bar@@".to_string(),
-        };
-        let obj: &dyn MdNestedName = &n;
-        let dmang = MockMdMang;
-        let mut builder = String::new();
-
-        obj.insert(&dmang, &mut builder);
-
-        assert_eq!(builder, "`Bar'");
-        assert_eq!(obj.mangled(), "?Bar@@");
+        insert_string(sb, "'");
+        let text = self.to_string_of(obj);
+        insert_string(sb, &text);
+        insert_string(sb, "`");
     }
 }

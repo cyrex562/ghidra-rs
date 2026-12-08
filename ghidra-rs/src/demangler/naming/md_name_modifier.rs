@@ -1,38 +1,7 @@
-/// Provides a name modifier string for use within a Microsoft mangled name.
-///
-/// Port of `mdemangler.naming.MDNameModifier`.
-pub trait MdNameModifier {
-    /// Returns the modifier string for the name.
-    fn get_modifier(&self) -> String;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct TestModifier(&'static str);
-
-    impl MdNameModifier for TestModifier {
-        fn get_modifier(&self) -> String {
-            self.0.to_string()
-        }
-    }
-
-    #[test]
-    fn get_modifier_returns_expected_string() {
-        let m = TestModifier("__cdecl");
-        assert_eq!(m.get_modifier(), "__cdecl");
-    }
-
-    #[test]
-    fn get_modifier_empty_string() {
-        let m = TestModifier("");
-        assert_eq!(m.get_modifier(), "");
-    }
-
-    #[test]
-    fn trait_object_is_usable() {
-        let m: &dyn MdNameModifier = &TestModifier("volatile");
-        assert_eq!(m.get_modifier(), "volatile");
-    }
-}
+//! `mdemangler.naming.MDNameModifier`.
+//!
+//! The Java interface has a single method, `getModifier()`, and exactly one implementer family:
+//! `MDTypeInfo` and its subclasses (dispatch rule P2 of `scripts/dyn_rules.py`: an interface with
+//! one concrete implementer is Java's header-file idiom). The Rust port therefore stores the
+//! modifier as an optional `ItemId` of a `TypeInfo` node in `BasicName::name_modifier` and the
+//! modifier text is computed by `MdMang::type_info_get_modifier`; there is no trait here.
