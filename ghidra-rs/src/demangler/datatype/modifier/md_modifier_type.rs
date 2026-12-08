@@ -1,388 +1,338 @@
-use crate::demangler::seam_stubs::{MdCvModLike, MdMangLike, MdTypeLike};
+//! Modifier types: `MDModifierType` and its subclasses `MDPointerType`, `MDReferenceType`,
+//! `MDDataRightReferenceType`, `MDDataReferenceType`, `MDFunctionIndirectType`,
+//! `MDPointerRefDataType`, `MDQuestionModifierType` and `MDArrayBasicType`.
+//!
+//! One payload ([`Modifier`]) with a [`ModifierTag`]; each subclass' overrides are `match`es on
+//! the tag.
 
-const VOLATILE: &str = "volatile";
+use crate::demangler::md_exception::MdResult;
+use crate::demangler::md_mang::{append_string, clean_output, insert_spaced_string, insert_string, MdMang};
+use crate::demangler::md_parsable_item::*;
+
 const CONST: &str = "const";
+const VOLATILE: &str = "volatile";
 
-/// Represents a modifier type, whether a pointer, reference, or other special modifier type,
-/// within a Microsoft mangled symbol.
-///
-/// Mirrors `mdemangler.datatype.modifier.MDModifierType`, cut to a trait to break a dependency
-/// cycle with `MDMang`/`MDParsableItem`/`MDDataType` (none ported yet) and, transitively, with
-/// `MDCVMod`/`MDType`/`MDFunctionType`/`MDArrayReferencedType` (also not ported). The parsing
-/// side of the original (`parseInternal`, `parseReferencedType`, driven by the still-unported
-/// `MDMang` character reader and the construction of fresh `MDFunctionType`/
-/// `MDArrayReferencedType` instances) is intentionally out of scope here, the same as for
-/// [`crate::demangler::datatype::modifier::md_based_attribute::MdBasedAttribute`]: it isn't
-/// expressible against a not-yet-real driver. This trait models the rest of the public surface --
-/// the query/render API callers depend on -- via accessors mirroring the original's protected
-/// `cvMod`/`refType` fields and private `isConst`/`isVolatile` fields, plus a default
-/// `insert`/`insert_as_arg` implementation mirroring `insertInternal`.
-pub trait MdModifierType {
-    /// Returns the CV-modifier (pointer/reference/array kind, const/volatile/based/managed
-    /// properties) this modifier type wraps.
-    ///
-    /// Mirrors `getCVMod()`, the raw accessor for the protected `cvMod` field.
-    fn cv_mod(&self) -> &dyn MdCvModLike;
-
-    /// Returns the type this modifier refers to (the pointee/referent/element type).
-    ///
-    /// Mirrors `getReferencedType()`, the raw accessor for the protected `refType` field.
-    fn referenced_type(&self) -> &dyn MdTypeLike;
-
-    /// Returns whether this modifier type is `const`.
-    ///
-    /// Raw accessor mirroring the private `isConst` field (see `isConst()`).
-    fn is_const(&self) -> bool;
-
-    /// Sets whether this modifier type is `const`.
-    ///
-    /// Mirrors `setConst(boolean)`.
-    fn set_const(&mut self, is_const: bool);
-
-    /// Returns whether this modifier type is `volatile`.
-    ///
-    /// Raw accessor mirroring the private `isVolatile` field (see `isVolatile()`).
-    fn is_volatile(&self) -> bool;
-
-    /// Sets whether this modifier type is `volatile`.
-    ///
-    /// Mirrors `setVolatile(boolean)`.
-    fn set_volatile(&mut self, is_volatile: bool);
-
-    /// Returns whether the pointer/reference is `__ptr64`.
-    ///
-    /// Mirrors `isPointer64()`, which delegates to `cvMod.isPointer64()`.
-    fn is_pointer64(&self) -> bool {
-        self.cv_mod().is_pointer64()
+impl MdMang {
+    fn new_modifier_node(&mut self, tag: ModifierTag, class_name: &'static str, start_index_offset: usize) -> ItemId {
+        let cv_mod = self.new_cv_mod();
+        self.cv_mut(cv_mod).mod_type = CvModType::Question;
+        self.new_data_type_node(
+            class_name,
+            start_index_offset,
+            DataKind::Modifier(Modifier {
+                tag,
+                is_const: false,
+                is_volatile: false,
+                cv_mod,
+                ref_type: None,
+                suffix: None,
+            }),
+            Some(""),
+        )
     }
 
-    /// Returns whether the pointer/reference is `__restrict`.
-    ///
-    /// Mirrors `isRestrict()`, which delegates to `cvMod.isRestricted()`.
-    fn is_restrict(&self) -> bool {
-        self.cv_mod().is_restricted()
-    }
-
-    /// Returns whether the pointer/reference is `__unaligned`.
-    ///
-    /// Mirrors `isUnaligned()`, which delegates to `cvMod.isUnaligned()`.
-    fn is_unaligned(&self) -> bool {
-        self.cv_mod().is_unaligned()
-    }
-
-    /// Returns the rendered `__based(...)` clause name, if this modifier type is based.
-    ///
-    /// Mirrors `getBasedName()`, which delegates to `cvMod.getBasedName()`.
-    fn based_name(&self) -> Option<&str> {
-        self.cv_mod().based_name()
-    }
-
-    /// Returns the rendered member-pointer scope qualification, if this modifier type is a
-    /// pointer-to-member.
-    ///
-    /// Mirrors `getMemberScope()`, which delegates to `cvMod.getMemberScope()`.
-    fn member_scope(&self) -> Option<&str> {
-        self.cv_mod().member_scope()
-    }
-
-    /// Inserts this modifier type's rendered text at the front of `builder`.
-    ///
-    /// Mirrors `insert(StringBuilder)`.
-    fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-        self.insert_internal(dmang, builder, false);
-    }
-
-    /// Inserts this modifier type's rendered text at the front of `builder`, as though it is a
-    /// template or function argument.
-    ///
-    /// Mirrors `insertAsArg(StringBuilder)`.
-    fn insert_as_arg(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-        self.insert_internal(dmang, builder, true);
-    }
-
-    /// Mirrors the private `insertInternal(StringBuilder, boolean)`, the shared body behind
-    /// [`MdModifierType::insert`]/[`MdModifierType::insert_as_arg`].
-    fn insert_internal(&self, dmang: &dyn MdMangLike, builder: &mut String, as_arg: bool) {
-        let cv_mod = self.cv_mod();
-        let ref_type = self.referenced_type();
-
-        if !cv_mod.is_cli_array() {
-            if self.is_volatile() {
-                dmang.insert_spaced_string(builder, VOLATILE);
-            }
-            if self.is_const() {
-                dmang.insert_spaced_string(builder, CONST);
-            }
-        }
-
-        if ref_type.is_function_type()
-            && (cv_mod.is_pointer_type()
-                || cv_mod.is_function_pointer_type()
-                || cv_mod.is_reference_type()
-                || cv_mod.is_function_reference_type()
-                || cv_mod.is_array_type()
-                || !builder.is_empty())
-        {
-            ref_type.mark_from_modifier();
-        }
-
-        cv_mod.insert(dmang, builder);
-        dmang.clean_output(builder);
-
-        if ref_type.is_array_referenced_type() {
-            self.insert_referred_type(dmang, builder, as_arg);
-        } else if cv_mod.is_pin_pointer() {
-            let mut ref_builder = String::new();
-            self.insert_referred_type(dmang, &mut ref_builder, as_arg);
-            dmang.append_string(&mut ref_builder, " ");
-            if !(cv_mod.is_question_type()
-                || (cv_mod.is_pointer_type() && ref_type.is_void_data_type()))
-            {
-                cv_mod.insert_managed_properties_prefix(dmang, &mut ref_builder);
-                cv_mod.insert_managed_properties_suffix(dmang, &mut ref_builder);
-            }
-            dmang.insert_string(builder, &ref_builder);
-        } else if cv_mod.is_cli_array() {
-            let mut ref_builder = String::new();
-            self.insert_referred_type(dmang, &mut ref_builder, as_arg);
-            if !ref_type.is_void_data_type() {
-                cv_mod.insert_managed_properties_prefix(dmang, &mut ref_builder);
-            }
-            cv_mod.insert_managed_properties_suffix(dmang, &mut ref_builder);
-            dmang.insert_cli_array_ref_suffix(builder, &ref_builder);
-        } else {
-            self.insert_referred_type(dmang, builder, as_arg);
+    fn set_modifier_const_volatile(&mut self, id: ItemId, is_highest: bool, is_const: bool, is_volatile: bool) {
+        if let DataKind::Modifier(m) = &mut self.data_mut(id).kind {
+            m.is_const = is_highest && is_const;
+            m.is_volatile = is_highest && is_volatile;
         }
     }
 
-    /// Mirrors the protected `insertReferredType(StringBuilder, boolean)`.
-    fn insert_referred_type(&self, dmang: &dyn MdMangLike, builder: &mut String, as_arg: bool) {
-        let ref_type = self.referenced_type();
-        if ref_type.is_data_type() && as_arg {
-            ref_type.insert_as_arg(dmang, builder);
-        } else {
-            ref_type.insert(dmang, builder);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct MockMdMang;
-
-    impl MdMangLike for MockMdMang {
-        fn insert_string(&self, builder: &mut String, s: &str) {
-            builder.insert_str(0, s);
-        }
-
-        fn insert_spaced_string(&self, builder: &mut String, s: &str) {
-            if builder.is_empty() || s.is_empty() {
-                builder.insert_str(0, s);
-                return;
-            }
-            builder.insert(0, ' ');
-            builder.insert_str(0, s);
-        }
+    /// `new MDPointerType(dmang, isHighest, isConst, isVolatile)`.
+    pub(crate) fn new_pointer_type(&mut self, is_highest: bool, is_const: bool, is_volatile: bool) -> ItemId {
+        let id = self.new_modifier_node(ModifierTag::Pointer, "MDPointerType", 1);
+        self.set_modifier_const_volatile(id, is_highest, is_const, is_volatile);
+        let cv = self.modifier(id).cv_mod;
+        self.cv_mut(cv).mod_type = CvModType::Pointer;
+        id
     }
 
-    struct MockCvMod {
-        pointer_type: bool,
-        cli_array: bool,
-        pin_pointer: bool,
+    /// `new MDReferenceType(dmang, isHighest, isConst, isVolatile)`.
+    pub(crate) fn new_reference_type(&mut self, is_highest: bool, is_const: bool, is_volatile: bool) -> ItemId {
+        let id = self.new_modifier_node(ModifierTag::Reference, "MDReferenceType", 1);
+        self.set_modifier_const_volatile(id, is_highest, is_const, is_volatile);
+        let cv = self.modifier(id).cv_mod;
+        self.cv_mut(cv).mod_type = CvModType::Reference;
+        id
     }
 
-    impl MdCvModLike for MockCvMod {
-        fn is_pointer64(&self) -> bool {
-            false
-        }
-
-        fn is_restricted(&self) -> bool {
-            false
-        }
-
-        fn is_unaligned(&self) -> bool {
-            false
-        }
-
-        fn based_name(&self) -> Option<&str> {
-            None
-        }
-
-        fn member_scope(&self) -> Option<&str> {
-            None
-        }
-
-        fn is_cli_array(&self) -> bool {
-            self.cli_array
-        }
-
-        fn is_pointer_type(&self) -> bool {
-            self.pointer_type
-        }
-
-        fn is_function_pointer_type(&self) -> bool {
-            false
-        }
-
-        fn is_reference_type(&self) -> bool {
-            false
-        }
-
-        fn is_function_reference_type(&self) -> bool {
-            false
-        }
-
-        fn is_array_type(&self) -> bool {
-            false
-        }
-
-        fn is_pin_pointer(&self) -> bool {
-            self.pin_pointer
-        }
-
-        fn is_question_type(&self) -> bool {
-            false
-        }
-
-        fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-            if self.pointer_type {
-                dmang.insert_spaced_string(builder, "*");
-            }
-        }
-
-        fn insert_managed_properties_prefix(&self, _dmang: &dyn MdMangLike, _builder: &mut String) {}
-
-        fn insert_managed_properties_suffix(&self, _dmang: &dyn MdMangLike, _builder: &mut String) {}
-    }
-
-    struct MockRefType {
-        name: &'static str,
-    }
-
-    impl MdTypeLike for MockRefType {
-        fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-            dmang.insert_string(builder, self.name);
-        }
-
-        fn is_data_type(&self) -> bool {
-            true
-        }
-
-        fn is_function_type(&self) -> bool {
-            false
-        }
-
-        fn is_array_referenced_type(&self) -> bool {
-            false
-        }
-
-        fn is_void_data_type(&self) -> bool {
-            false
-        }
-    }
-
-    struct MockModifierType {
-        cv_mod: MockCvMod,
-        ref_type: MockRefType,
+    /// `new MDDataRightReferenceType(dmang, isHighest, isConst, isVolatile)`.
+    pub(crate) fn new_data_right_reference_type(
+        &mut self,
+        is_highest: bool,
         is_const: bool,
         is_volatile: bool,
+    ) -> ItemId {
+        let id = self.new_modifier_node(ModifierTag::DataRightReference, "MDDataRightReferenceType", 3);
+        self.set_modifier_const_volatile(id, is_highest, is_const, is_volatile);
+        let cv = self.modifier(id).cv_mod;
+        self.cv_mut(cv).mod_type = CvModType::RightReference;
+        id
     }
 
-    impl MdModifierType for MockModifierType {
-        fn cv_mod(&self) -> &dyn MdCvModLike {
-            &self.cv_mod
-        }
+    /// `new MDQuestionModifierType(dmang)`.
+    pub(crate) fn new_question_modifier_type(&mut self) -> ItemId {
+        self.new_modifier_node(ModifierTag::Question, "MDQuestionModifierType", 1)
+    }
 
-        fn referenced_type(&self) -> &dyn MdTypeLike {
-            &self.ref_type
-        }
+    /// `new MDDataReferenceType(dmang)`.
+    pub(crate) fn new_data_reference_type(&mut self) -> ItemId {
+        self.new_modifier_node(ModifierTag::DataReference, "MDDataReferenceType", 3)
+    }
 
-        fn is_const(&self) -> bool {
-            self.is_const
-        }
+    /// `new MDFunctionIndirectType(dmang)`.
+    pub(crate) fn new_function_indirect_type(&mut self) -> ItemId {
+        self.new_modifier_node(ModifierTag::FunctionIndirect, "MDFunctionIndirectType", 3)
+    }
 
-        fn set_const(&mut self, is_const: bool) {
-            self.is_const = is_const;
-        }
+    /// `new MDPointerRefDataType(dmang)`.
+    pub(crate) fn new_pointer_ref_data_type(&mut self) -> ItemId {
+        let id = self.new_modifier_node(ModifierTag::PointerRef, "MDPointerRefDataType", 3);
+        let cv = self.modifier(id).cv_mod;
+        let c = self.cv_mut(cv);
+        c.mod_type = CvModType::Other;
+        c.no_properties = true;
+        c.no_cv = true;
+        id
+    }
 
-        fn is_volatile(&self) -> bool {
-            self.is_volatile
-        }
+    /// `new MDArrayBasicType(dmang)`.
+    pub(crate) fn new_array_basic_type(&mut self) -> ItemId {
+        self.new_modifier_node(ModifierTag::Array, "MDArrayBasicType", 1)
+    }
 
-        fn set_volatile(&mut self, is_volatile: bool) {
-            self.is_volatile = is_volatile;
+    pub(crate) fn modifier(&self, id: ItemId) -> &Modifier {
+        match &self.data(id).kind {
+            DataKind::Modifier(m) => m,
+            _ => panic!("MdMang: item {id:?} is not an MDModifierType"),
         }
     }
 
-    #[test]
-    fn insert_renders_const_pointer_to_int() {
-        let modifier = MockModifierType {
-            cv_mod: MockCvMod { pointer_type: true, cli_array: false, pin_pointer: false },
-            ref_type: MockRefType { name: "int" },
-            is_const: true,
-            is_volatile: false,
+    fn modifier_mut(&mut self, id: ItemId) -> &mut Modifier {
+        match &mut self.data_mut(id).kind {
+            DataKind::Modifier(m) => m,
+            _ => panic!("MdMang: item {id:?} is not an MDModifierType"),
+        }
+    }
+
+    /// `MDModifierType.getReferencedType`.
+    pub(crate) fn modifier_referenced_type(&self, id: ItemId) -> Option<ItemId> {
+        match &self.data(id).kind {
+            DataKind::Modifier(m) => m.ref_type,
+            _ => None,
+        }
+    }
+
+    /// `instanceof MDPointerType`.
+    pub(crate) fn is_pointer_type(&self, id: ItemId) -> bool {
+        matches!(self.item_of(id), Item::Data(DataType { kind: DataKind::Modifier(m), .. }) if m.tag == ModifierTag::Pointer)
+    }
+
+    /// `MDModifierType.parseInternal` including the per-subclass preludes and postludes.
+    pub(crate) fn parse_modifier_type(&mut self, id: ItemId) -> MdResult<()> {
+        let (tag, cv) = {
+            let m = self.modifier(id);
+            (m.tag, m.cv_mod)
         };
-        let dmang = MockMdMang;
+        match tag {
+            ModifierTag::Array => self.cv_mut(cv).mod_type = CvModType::Array,
+            ModifierTag::DataReference => self.cv_mut(cv).mod_type = CvModType::Other,
+            ModifierTag::FunctionIndirect => {
+                let c = self.cv_mut(cv);
+                c.mod_type = CvModType::Other;
+                c.no_properties = true;
+                c.is_function = true;
+            }
+            _ => {}
+        }
+        self.parse(cv)?;
+        if self.cv(cv).is_function {
+            let ft = self.new_function_type(true, true);
+            let this_mod = self.cv(cv).this_pointer_cv_mod;
+            if let Item::Function(f) = self.item_mut(ft) {
+                f.this_pointer_cv_mod = this_mod;
+            }
+            self.modifier_mut(id).ref_type = Some(ft);
+            self.parse(ft)?;
+        } else {
+            let r = if self.peek() == 'Y' {
+                self.new_data_type_node(
+                    "MDArrayReferencedType",
+                    0,
+                    DataKind::ArrayReferenced { array_string: String::new(), ref_type: None },
+                    None,
+                )
+            } else if tag == ModifierTag::Question {
+                self.parse_primary_data_type(false)?
+            } else {
+                self.parse_basic_data_type(false)?
+            };
+            self.modifier_mut(id).ref_type = Some(r);
+            self.parse(r)?;
+        }
+        if tag == ModifierTag::Question {
+            self.parse_question_suffix(id);
+        }
+        Ok(())
+    }
+
+    /// `MDQuestionModifierType.parseSuffix`.
+    fn parse_question_suffix(&mut self, id: ItemId) {
+        if self.peek() != '`' {
+            return;
+        }
+        let base_loc = self.get_index();
         let mut builder = String::new();
-
-        modifier.insert(&dmang, &mut builder);
-
-        assert_eq!(builder, "int* const");
+        builder.push(self.get_and_increment());
+        for _ in 0..8 {
+            if self.done() {
+                self.set_index(base_loc);
+                return;
+            }
+            let c = self.get_and_increment();
+            if !c.is_ascii_hexdigit() {
+                self.set_index(base_loc);
+                return;
+            }
+            builder.push(c);
+        }
+        self.modifier_mut(id).suffix = Some(builder);
     }
 
-    #[test]
-    fn setters_round_trip_through_getters() {
-        let mut modifier = MockModifierType {
-            cv_mod: MockCvMod { pointer_type: false, cli_array: false, pin_pointer: false },
-            ref_type: MockRefType { name: "char" },
-            is_const: false,
-            is_volatile: false,
+    /// `MDModifierType.insertCVMod` and its overrides.
+    fn insert_modifier_cv_mod(&mut self, id: ItemId, sb: &mut String) {
+        let (tag, cv) = {
+            let m = self.modifier(id);
+            (m.tag, m.cv_mod)
         };
-
-        modifier.set_const(true);
-        modifier.set_volatile(true);
-
-        assert!(modifier.is_const());
-        assert!(modifier.is_volatile());
+        match tag {
+            ModifierTag::Array => {}
+            ModifierTag::Pointer | ModifierTag::Reference | ModifierTag::DataRightReference => {
+                if self.cv(cv).is_function {
+                    let mut cv_builder = String::new();
+                    self.insert_cv_mod(cv, &mut cv_builder);
+                    insert_string(sb, &cv_builder);
+                } else {
+                    self.insert_cv_mod(cv, sb);
+                }
+                clean_output(sb);
+            }
+            _ => {
+                self.insert_cv_mod(cv, sb);
+                clean_output(sb);
+            }
+        }
     }
 
-    #[test]
-    fn insert_as_arg_matches_insert_for_plain_data_type() {
-        let modifier = MockModifierType {
-            cv_mod: MockCvMod { pointer_type: true, cli_array: false, pin_pointer: false },
-            ref_type: MockRefType { name: "float" },
-            is_const: false,
-            is_volatile: true,
+    /// `MDModifierType.insertReferredType` and the `MDArrayBasicType` override.
+    fn insert_modifier_referred_type(&mut self, id: ItemId, sb: &mut String, as_arg: bool) {
+        let (tag, ref_type) = {
+            let m = self.modifier(id);
+            (m.tag, m.ref_type)
         };
-        let dmang = MockMdMang;
-
-        let mut via_insert = String::new();
-        modifier.insert(&dmang, &mut via_insert);
-
-        let mut via_arg = String::new();
-        modifier.insert_as_arg(&dmang, &mut via_arg);
-
-        assert_eq!(via_insert, via_arg);
-        assert_eq!(via_insert, "float* volatile");
+        let ref_type = match ref_type {
+            Some(r) => r,
+            None => return,
+        };
+        if tag == ModifierTag::Array {
+            let mut array_builder = String::from("[]");
+            let mut dt = ref_type;
+            loop {
+                if let Item::Data(DataType { kind: DataKind::ArrayReferenced { array_string, ref_type: inner }, .. }) =
+                    self.item_of(dt)
+                {
+                    array_builder.push_str(array_string);
+                    match inner {
+                        Some(i) => dt = *i,
+                        None => break,
+                    }
+                } else if self.is_pointer_type(dt) {
+                    let pcv = self.modifier(dt).cv_mod;
+                    if self.cv_is_function_pointer_type(pcv) {
+                        break;
+                    }
+                    match self.modifier(dt).ref_type {
+                        Some(i) => dt = i,
+                        None => break,
+                    }
+                } else {
+                    break;
+                }
+            }
+            if self.is_function_type(ref_type) && !sb.is_empty() {
+                self.function_type_set_from_modifier(ref_type);
+            }
+            self.insert(dt, sb);
+            clean_output(sb);
+            append_string(sb, &array_builder);
+        } else if as_arg && matches!(self.item_of(ref_type), Item::Data(_)) {
+            self.insert_data_type_as_arg(ref_type, sb);
+        } else {
+            self.insert(ref_type, sb);
+        }
     }
 
-    #[test]
-    fn trait_object_is_usable() {
-        let modifier = MockModifierType {
-            cv_mod: MockCvMod { pointer_type: true, cli_array: false, pin_pointer: false },
-            ref_type: MockRefType { name: "double" },
-            is_const: false,
-            is_volatile: false,
+    /// `MDModifierType.insert` / `insertAsArg` (private `insertInternal`).
+    pub(crate) fn insert_modifier_type(&mut self, id: ItemId, sb: &mut String, as_arg: bool) {
+        let m = self.modifier(id).clone();
+        let cv = m.cv_mod;
+        let ref_type = match m.ref_type {
+            Some(r) => r,
+            None => return,
         };
-        let obj: &dyn MdModifierType = &modifier;
-        let dmang = MockMdMang;
-        let mut builder = String::new();
-
-        obj.insert(&dmang, &mut builder);
-
-        assert_eq!(builder, "double*");
-        assert!(!obj.is_const());
+        if !self.cv(cv).is_cli_array {
+            if m.is_volatile {
+                insert_spaced_string(sb, VOLATILE);
+            }
+            if m.is_const {
+                insert_spaced_string(sb, CONST);
+            }
+        }
+        if self.is_function_type(ref_type) {
+            let c = self.cv(cv);
+            let pointer_or_ref = c.mod_type == CvModType::Pointer
+                || self.cv_is_function_pointer_type(cv)
+                || c.mod_type == CvModType::Reference
+                || self.cv_is_function_reference_type(cv)
+                || c.mod_type == CvModType::Array
+                || !sb.is_empty();
+            if pointer_or_ref {
+                self.function_type_set_from_modifier(ref_type);
+            }
+        }
+        self.insert_modifier_cv_mod(id, sb);
+        let ref_is_array_ref =
+            matches!(self.item_of(ref_type), Item::Data(DataType { kind: DataKind::ArrayReferenced { .. }, .. }));
+        let (is_pin, is_cli_array, is_question, is_pointer) = {
+            let c = self.cv(cv);
+            (
+                c.is_pin_pointer,
+                c.is_cli_array,
+                c.mod_type == CvModType::Question,
+                c.mod_type == CvModType::Pointer,
+            )
+        };
+        if ref_is_array_ref {
+            self.insert_modifier_referred_type(id, sb, as_arg);
+        } else if is_pin {
+            let mut ref_builder = String::new();
+            self.insert_modifier_referred_type(id, &mut ref_builder, as_arg);
+            append_string(&mut ref_builder, " ");
+            if !(is_question || (is_pointer && self.is_void_type(ref_type))) {
+                self.cv_mod_insert_managed_properties_prefix(cv, &mut ref_builder);
+                self.insert_managed_properties_suffix_hook(&mut ref_builder, cv);
+            }
+            insert_string(sb, &ref_builder);
+        } else if is_cli_array {
+            let mut ref_builder = String::new();
+            self.insert_modifier_referred_type(id, &mut ref_builder, as_arg);
+            if !self.is_void_type(ref_type) {
+                self.cv_mod_insert_managed_properties_prefix(cv, &mut ref_builder);
+            }
+            self.cv_mod_insert_managed_properties_suffix(cv, &mut ref_builder);
+            self.insert_cli_array_ref_suffix(sb, &ref_builder);
+        } else {
+            self.insert_modifier_referred_type(id, sb, as_arg);
+        }
     }
 }

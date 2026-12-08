@@ -1,32 +1,23 @@
-//! The demangler driver/worker every `MDParsableItem` carries a reference to: it owns the
-//! character cursor over the mangled text, the backreference context stack, and the set of
-//! rendering-specialization hooks (`MDMANG SPECIALIZATION`) that `MDMangVS2015` and friends
-//! override to produce interpretation-specific output.
+//! The Microsoft demangler driver.
 //!
-//! Mirrors `mdemangler.MDMang`, cut to a trait to break a dependency cycle: it is a cut-point
-//! between the demangler's own grammar-dispatch pair (`MDMangObjectParser`/`MDDataTypeParser`,
-//! `mdemangler.object`/`mdemangler.datatype`, neither ported yet), its context-stack type
-//! (`MDContext`, `mdemangler`, not ported), and the already-ported leaf types it renders through
-//! (`MDCharacterIterator`, `MDObjectCPP`, `MDQualification`). A narrower rendering-only seam for
-//! this same class already exists as [`crate::demangler::seam_stubs::MdMangLike`] (a supertrait of
-//! this trait) and [`crate::demangler::md_mang_genericize::MdMangGenericize`] models a *subclass*
-//! of it; this trait is the base class itself.
+//! Mirrors `mdemangler.MDMang` together with its subclasses `MDMangVS2013`, `MDMangVS2015`,
+//! `MDMangGhidra`, `MDMangGenericize` and `MDMangParseInfo`.
 //!
-//! The grammar-dispatch methods (`MDMangObjectParser.determineItemAndParse(this)`,
-//! `MDDataTypeParser.determineAndParseDataType(this, false)`) and the context-stack bookkeeping
-//! (`MDContext` push/pop/backreferences) are declared as required (implementor-supplied) methods
-//! rather than given real defaults, since both depend on types not yet ported. Everything else --
-//! the character cursor, the simple option/state fields, and the specialization hooks whose default
-//! behavior doesn't depend on an unported type -- is given a real default, built on
-//! [`MdMang::state`]/[`MdMang::state_mut`].
+//! [`MdMang`] owns the character cursor, the back-reference context stack, the output options and
+//! the parse-tree arena (see [`crate::demangler::md_parsable_item`] for the shape decision).
+//! The Java subclasses only override a small, closed set of hooks, so they are modelled by the
+//! [`Variant`] enum; every hook is a `match` on it.
+//!
+//! Output is built exactly as in Java: `insert` methods *prepend* to a string builder, so the
+//! builder helpers below ([`insert_spaced_string`], [`insert_string`], [`append_string`]) are
+//! byte-for-byte ports of `MDMang.insertSpacedString/insertString/appendString`.
 
 use crate::demangler::md_character_iterator::{MdCharacterIterator, DONE};
-use crate::demangler::naming::md_qualification::MdQualification;
-use crate::demangler::object::md_object_cpp::MdObjectCpp;
-use crate::demangler::seam_stubs::{
-    MdCvModLike, MdDataTypeLike, MdExceptionLike, MdFragmentNameLike, MdMangLike,
-    MdOutputOptionsLike, MdParsableItemLike, MdStringLike, MdTemplateArgumentsListLike,
-};
+use crate::demangler::md_exception::{MdException, MdResult};
+use crate::demangler::md_mang_genericize::GenericizeState;
+use crate::demangler::md_mang_parse_info::ParseInfoState;
+use crate::demangler::md_output_options::MdOutputOptions;
+use crate::demangler::md_parsable_item::*;
 
 /// Mirrors the nested `MDMang.ProcessingMode` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,1009 +26,824 @@ pub enum ProcessingMode {
     Llvm,
 }
 
-/// Trivial, always-default implementor of [`MdOutputOptionsLike`], used as the initial value of
-/// [`MdMangState::output_options`].
-///
-/// Mirrors the fact that `MDMang`'s own field initializer (`new MDOutputOptions()`) always starts
-/// from the type's defaults; since [`MdOutputOptionsLike`] declares no methods yet (see its docs),
-/// any implementor is behaviorally identical to any other, so this unit struct is as good a
-/// default as a real one.
-#[derive(Debug, Default)]
-pub struct NoOutputOptions;
-
-impl MdOutputOptionsLike for NoOutputOptions {}
-
-/// Owned state backing [`MdMang`]'s own (non-context-stack) fields.
-///
-/// Mirrors the private/protected fields `mangled`, `architectureSize`, `isFunction`,
-/// `outputOptions`, `errorOnRemainingChars`, `errorMessage`, `processingMode`, and `iter`. Kept as
-/// a plain data struct (rather than a placeholder trait) since these are this class's own fields,
-/// not a reference to some other not-yet-ported type -- the same treatment
-/// [`crate::demangler::md_mang_genericize::GenericFragmentState`] gives
-/// `MDMangGenericize`'s own fields.
-pub struct MdMangState {
-    /// Mirrors `MDMang.mangled`.
-    pub mangled: Option<String>,
-    /// Mirrors `MDMang.architectureSize` (default `32`, matching the field initializer -- the
-    /// class doc comment claiming a default of 64 bits is stale).
-    pub architecture_size: i32,
-    /// Mirrors `MDMang.isFunction`.
-    pub is_function: bool,
-    /// Mirrors `MDMang.outputOptions`.
-    pub output_options: Box<dyn MdOutputOptionsLike>,
-    /// Mirrors `MDMang.errorOnRemainingChars`.
-    pub error_on_remaining_chars: bool,
-    /// Mirrors `MDMang.errorMessage`.
-    pub error_message: String,
-    /// Mirrors `MDMang.processingMode`. `None` before [`MdMang::init_state`] has run, matching the
-    /// Java field's `null` value before that point.
-    pub processing_mode: Option<ProcessingMode>,
-    /// Mirrors `MDMang.iter`.
-    pub iter: MdCharacterIterator,
+/// Which `MDMang` subclass this driver stands for.
+#[derive(Debug, Clone)]
+pub enum Variant {
+    /// `MDMang` itself.
+    Base,
+    /// `MDMangVS2013` (extends `MDMangVS2015`, but disallows `G`/`H` ref qualifiers).
+    Vs2013,
+    /// `MDMangVS2015`.
+    Vs2015,
+    /// `MDMangGhidra` (extends `MDMang`).
+    Ghidra { demangle_only_known_patterns: bool },
+    /// `MDMangGenericize`.
+    Genericize(GenericizeState),
+    /// `MDMangParseInfo`.
+    ParseInfo(ParseInfoState),
 }
 
-impl Default for MdMangState {
-    fn default() -> Self {
+impl Variant {
+    /// `true` for the Visual Studio subclasses (`MDMangVS2015` and `MDMangVS2013`).
+    pub fn is_vs(&self) -> bool {
+        matches!(self, Variant::Vs2013 | Variant::Vs2015)
+    }
+}
+
+/// Mirrors `MDContext`: back-reference lists for names, function parameters and template
+/// parameters. Modifier/function contexts *share* the parent's lists and a template context starts
+/// fresh name/parameter lists but shares the template-parameter list, so the lists live in pools
+/// and a context holds their indices.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Context {
+    names: usize,
+    params: usize,
+    template_params: usize,
+}
+
+/// Mirrors `MDMang`.
+#[derive(Debug, Clone)]
+pub struct MdMang {
+    pub(crate) variant: Variant,
+    output_options: MdOutputOptions,
+    architecture_size: i32,
+    is_function: bool,
+    mangled: Option<String>,
+    iter: MdCharacterIterator,
+    error_message: String,
+    item: Option<ItemId>,
+    error_on_remaining_chars: bool,
+    processing_mode: Option<ProcessingMode>,
+    pub(crate) slots: Vec<Slot>,
+    contexts: Vec<Context>,
+    name_lists: Vec<Vec<String>>,
+    param_lists: Vec<Vec<ItemId>>,
+}
+
+impl MdMang {
+    /// Mirrors `MDMang.DONE`.
+    pub const DONE: char = DONE;
+
+    /// Creates a driver of the given variant (the Java `new MDMang...()` constructors).
+    pub fn with_variant(variant: Variant) -> Self {
         Self {
-            mangled: None,
+            variant,
+            output_options: MdOutputOptions::new(),
             architecture_size: 32,
             is_function: false,
-            output_options: Box::new(NoOutputOptions),
-            error_on_remaining_chars: false,
-            error_message: String::new(),
-            processing_mode: None,
+            mangled: None,
             iter: MdCharacterIterator::new(""),
+            error_message: String::new(),
+            item: None,
+            error_on_remaining_chars: false,
+            processing_mode: None,
+            slots: Vec::new(),
+            contexts: Vec::new(),
+            name_lists: Vec::new(),
+            param_lists: Vec::new(),
         }
     }
-}
 
-/// The demangler driver/worker every `MDParsableItem` carries a reference to.
-///
-/// Mirrors `mdemangler.MDMang`. See the module docs for the cycle this cuts and which parts of the
-/// original are given real defaults versus left as required (implementor-supplied) hooks.
-pub trait MdMang: MdMangLike {
-    /// Read access to this trait's own (non-context-stack) state.
-    fn state(&self) -> &MdMangState;
-
-    /// Mutable access to this trait's own (non-context-stack) state.
-    fn state_mut(&mut self) -> &mut MdMangState;
-
-    // ===== Mangled context =====================================================================
-
-    /// Sets the mangled string to be demangled.
-    ///
-    /// Mirrors `setMangledSymbol(String)`.
-    fn set_mangled_symbol(&mut self, mangled: String) {
-        self.state_mut().mangled = Some(mangled);
+    /// `new MDMang()`.
+    pub fn new() -> Self {
+        Self::with_variant(Variant::Base)
     }
 
-    /// Gets the mangled string being demangled.
-    ///
-    /// Mirrors `getMangledSymbol()`.
-    fn mangled_symbol(&self) -> Option<&str> {
-        self.state().mangled.as_deref()
+    /// `new MDMangVS2015()`.
+    pub fn new_vs2015() -> Self {
+        Self::with_variant(Variant::Vs2015)
     }
 
-    /// Sets the architecture size.
-    ///
-    /// Mirrors `setArchitectureSize(int)`.
-    fn set_architecture_size(&mut self, size: i32) {
-        self.state_mut().architecture_size = size;
+    /// `new MDMangVS2013()`.
+    pub fn new_vs2013() -> Self {
+        Self::with_variant(Variant::Vs2013)
     }
 
-    /// Returns the architecture size (bits).
-    ///
-    /// Mirrors `getArchitectureSize()`.
-    fn architecture_size(&self) -> i32 {
-        self.state().architecture_size
+    /// `new MDMangGhidra()`.
+    pub fn new_ghidra() -> Self {
+        Self::with_variant(Variant::Ghidra { demangle_only_known_patterns: false })
     }
 
-    /// Sets whether the symbol is known to be for a function.
-    ///
-    /// Mirrors `setIsFunction(boolean)`.
-    fn set_is_function(&mut self, is_function: bool) {
-        self.state_mut().is_function = is_function;
+    /// `new MDMangGenericize()`.
+    pub fn new_genericize() -> Self {
+        Self::with_variant(Variant::Genericize(GenericizeState::default()))
     }
 
-    /// Returns whether the symbol is known to be for a function.
-    ///
-    /// Mirrors `isFunction()`.
-    fn is_function(&self) -> bool {
-        self.state().is_function
+    /// `new MDMangParseInfo()`.
+    pub fn new_parse_info() -> Self {
+        Self::with_variant(Variant::ParseInfo(ParseInfoState::default()))
     }
 
-    // ===== Output options =======================================================================
+    // ----- plain accessors ---------------------------------------------------------------
 
-    /// Mirrors `getOutputOptions()`.
-    fn output_options(&self) -> &dyn MdOutputOptionsLike {
-        self.state().output_options.as_ref()
+    /// Mirrors `setMangledSymbol`.
+    pub fn set_mangled_symbol(&mut self, mangled: &str) {
+        self.mangled = Some(mangled.to_string());
     }
 
-    // ===== Demangling options ====================================================================
-
-    /// Controls whether an exception is thrown if there are remaining characters after
-    /// demangling. Default is `false`.
-    ///
-    /// Mirrors `setErrorOnRemainingChars(boolean)`.
-    fn set_error_on_remaining_chars(&mut self, error_on_remaining_chars: bool) {
-        self.state_mut().error_on_remaining_chars = error_on_remaining_chars;
+    /// Mirrors `getMangledSymbol` (empty if unset, where Java returns `null`).
+    pub fn get_mangled_symbol(&self) -> &str {
+        self.mangled.as_deref().unwrap_or("")
     }
 
-    /// Returns `true` if the process will throw an exception if characters remain after
-    /// demangling.
-    ///
-    /// Mirrors `errorOnRemainingChars()`.
-    fn error_on_remaining_chars(&self) -> bool {
-        self.state().error_on_remaining_chars
+    /// Mirrors `setArchitectureSize`.
+    pub fn set_architecture_size(&mut self, size: i32) {
+        self.architecture_size = size;
     }
 
-    /// Returns the error message when `demangle()` returns an error.
-    ///
-    /// Mirrors `getErrorMessage()`.
-    fn error_message(&self) -> &str {
-        &self.state().error_message
+    /// Mirrors `getArchitectureSize`.
+    pub fn get_architecture_size(&self) -> i32 {
+        self.architecture_size
     }
 
-    /// Sets the error message.
-    ///
-    /// Stands in for direct assignment to the protected `MDMang.errorMessage` field (there is no
-    /// public setter in the original).
-    fn set_error_message(&mut self, error_message: String) {
-        self.state_mut().error_message = error_message;
+    /// Mirrors `setIsFunction`.
+    pub fn set_is_function(&mut self, is_function: bool) {
+        self.is_function = is_function;
     }
 
-    /// Returns the number of unprocessed mangled characters.
-    ///
-    /// Mirrors `getNumCharsRemaining()`.
-    fn num_chars_remaining(&self) -> usize {
-        self.char_iter().get_length() - self.char_iter().get_index()
+    /// Mirrors `isFunction`.
+    pub fn is_function(&self) -> bool {
+        self.is_function
     }
 
-    // ===== Processing ============================================================================
+    /// Mirrors `getOutputOptions`.
+    pub fn get_output_options(&self) -> &MdOutputOptions {
+        &self.output_options
+    }
 
-    /// Creates the exception type used to report errors from this trait's default methods.
-    ///
-    /// Required since `MDException`'s placeholder ([`MdExceptionLike`]) declares no constructor
-    /// (see its docs) -- the concrete exception type is left to the implementor.
-    fn make_exception(&self, message: String) -> Box<dyn MdExceptionLike>;
+    /// Mutable access to the output options (Java hands out the mutable object).
+    pub fn get_output_options_mut(&mut self) -> &mut MdOutputOptions {
+        &mut self.output_options
+    }
 
-    /// Parses the item for the mangled string at the cursor's current (fresh) position.
-    ///
-    /// Mirrors `MDMangObjectParser.determineItemAndParse(this)`. Required since that call needs
-    /// the full (unported) `MDMang` grammar-dispatch surface to implement for real; see
-    /// [`crate::demangler::seam_stubs::MdMangObjectParserLike`].
-    fn parse_item(&mut self) -> Result<Box<dyn MdParsableItemLike>, Box<dyn MdExceptionLike>>;
+    /// Mirrors `setErrorOnRemainingChars`.
+    pub fn set_error_on_remaining_chars(&mut self, error: bool) {
+        self.error_on_remaining_chars = error;
+    }
 
-    /// Parses the mangled "type" name at the cursor's current (fresh) position.
-    ///
-    /// Mirrors `MDDataTypeParser.determineAndParseDataType(this, false)`. Required for the same
-    /// reason as [`MdMang::parse_item`]: `MDDataTypeParser` needs the full grammar-dispatch surface.
-    fn parse_data_type(&mut self) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>>;
+    /// Mirrors `errorOnRemainingChars`.
+    pub fn error_on_remaining_chars(&self) -> bool {
+        self.error_on_remaining_chars
+    }
 
-    /// Demangles the string already stored and returns a parsed item.
-    ///
-    /// Mirrors `demangle()`. The `MDMANG SPECIALIZATION USED` substitution
-    /// (`item = getEmbeddedObject((MDObjectCPP) item)`) is elided here: expressing it against the
-    /// returned `Box<dyn MdParsableItemLike>` would require downcasting a trait object, which Rust
-    /// doesn't support, and the substitution it stands in for is a no-op identity in the base
-    /// `MDMang` this trait models anyway (see [`MdMang::get_embedded_object`]'s default) -- the
-    /// other eight call sites of `getEmbeddedObject` (`MDObjectBracket`, `MDSpecialName`,
-    /// `MDNestedName`, ...) remain fully modeled via that method.
-    fn demangle(&mut self) -> Result<Box<dyn MdParsableItemLike>, Box<dyn MdExceptionLike>> {
+    /// Mirrors `getErrorMessage`.
+    pub fn get_error_message(&self) -> &str {
+        &self.error_message
+    }
+
+    /// Mirrors `MDMangGhidra.setDemangleOnlyKnownPatterns` (no-op for other variants).
+    pub fn set_demangle_only_known_patterns(&mut self, only_known: bool) {
+        if let Variant::Ghidra { demangle_only_known_patterns } = &mut self.variant {
+            *demangle_only_known_patterns = only_known;
+        }
+    }
+
+    /// Mirrors `getNumCharsRemaining` (may be negative if the cursor ran past the end, as in Java).
+    pub fn get_num_chars_remaining(&self) -> i64 {
+        self.iter.get_length() as i64 - self.iter.get_index() as i64
+    }
+
+    /// Mirrors `setProcessingMode`.
+    pub fn set_processing_mode(&mut self, mode: ProcessingMode) {
+        self.processing_mode = Some(mode);
+    }
+
+    /// Mirrors `getProcessingMode`.
+    pub fn get_processing_mode(&self) -> Option<ProcessingMode> {
+        self.processing_mode
+    }
+
+    /// Mirrors `isLlvmProcessingModeIndex0`.
+    pub fn is_llvm_processing_mode_index0(&self) -> bool {
+        self.processing_mode == Some(ProcessingMode::Llvm) && self.get_index() == 0
+    }
+
+    /// Mirrors `isLlvmProcessingMode`.
+    pub fn is_llvm_processing_mode(&self) -> bool {
+        self.processing_mode == Some(ProcessingMode::Llvm)
+    }
+
+    /// The item produced by the last [`MdMang::demangle`]/[`MdMang::demangle_type`].
+    pub fn item(&self) -> Option<ItemId> {
+        self.item
+    }
+
+    // ----- demangling entry points ---------------------------------------------------------
+
+    /// Mirrors `demangle()` (including the subclass overrides).
+    pub fn demangle(&mut self) -> MdResult<Option<ItemId>> {
+        match self.variant.clone() {
+            Variant::Genericize(_) => {
+                self.init_state()?;
+                let item = self.determine_item_and_parse()?;
+                self.item = Some(item);
+                self.append_remainder();
+                Ok(Some(item))
+            }
+            Variant::Ghidra { demangle_only_known_patterns } => {
+                if demangle_only_known_patterns {
+                    let m = self.get_mangled_symbol();
+                    let c0 = m.chars().next().unwrap_or('\0');
+                    let known = m.starts_with('?')
+                        || m.starts_with('.')
+                        || m.starts_with('_')
+                        || c0 < 'a'
+                        || (c0 >= 'a' && c0 <= 'z')
+                        || (c0 >= 'A' && c0 <= 'Z');
+                    if !known {
+                        return Ok(None);
+                    }
+                }
+                self.demangle_base().map(Some)
+            }
+            Variant::Vs2015 | Variant::Vs2013 => {
+                let item = self.demangle_base()?;
+                if let Item::Reserved(r) = &self.slots[item.idx()].item {
+                    if r.kind == ReservedKind::Bracket {
+                        return Ok(Some(item));
+                    }
+                    return Err(MdException::new("Invalid mangled symbol."));
+                }
+                Ok(Some(item))
+            }
+            _ => self.demangle_base().map(Some),
+        }
+    }
+
+    fn demangle_base(&mut self) -> MdResult<ItemId> {
         self.init_state()?;
-        let item = self.parse_item()?;
-        let num_chars_remaining = self.num_chars_remaining();
-        if self.error_on_remaining_chars() && num_chars_remaining > 0 {
-            return Err(self.make_exception(format!(
-                "MDMang: characters remain after demangling: {num_chars_remaining}."
+        let mut item = self.determine_item_and_parse()?;
+        if self.is_object_cpp(item) {
+            item = self.get_embedded_object(item);
+        }
+        self.item = Some(item);
+        let remaining = self.get_num_chars_remaining();
+        if self.error_on_remaining_chars && remaining > 0 {
+            return Err(MdException::new(format!(
+                "MDMang: characters remain after demangling: {remaining}."
             )));
         }
         Ok(item)
     }
 
-    /// Demangles the mangled "type" name already stored and returns the parsed data type.
-    ///
     /// Mirrors `demangleType()`.
-    fn demangle_type(&mut self) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>> {
+    pub fn demangle_type(&mut self) -> MdResult<ItemId> {
         self.init_state()?;
-        let data_type = self.parse_data_type()?;
-        let num_chars_remaining = self.num_chars_remaining();
-        if self.error_on_remaining_chars() && num_chars_remaining > 0 {
-            return Err(self.make_exception(format!(
-                "MDMang: characters remain after demangling: {num_chars_remaining}."
+        let dt = self.determine_and_parse_data_type(false)?;
+        self.item = Some(dt);
+        let remaining = self.get_num_chars_remaining();
+        if self.error_on_remaining_chars && remaining > 0 {
+            return Err(MdException::new(format!(
+                "MDMang: characters remain after demangling: {remaining}."
             )));
         }
-        Ok(data_type)
+        Ok(dt)
     }
 
-    // ===== Internal processing control ==========================================================
-
-    /// Mirrors `setProcessingMode(ProcessingMode)`.
-    fn set_processing_mode(&mut self, processing_mode: ProcessingMode) {
-        self.state_mut().processing_mode = Some(processing_mode);
-    }
-
-    /// Mirrors `getProcessingMode()`.
-    fn processing_mode(&self) -> Option<ProcessingMode> {
-        self.state().processing_mode
-    }
-
-    /// Mirrors `isLlvmProcessingModeIndex0()`.
-    fn is_llvm_processing_mode_index0(&self) -> bool {
-        self.processing_mode() == Some(ProcessingMode::Llvm) && self.get_index() == 0
-    }
-
-    /// Mirrors `isLlvmProcessingMode()`.
-    fn is_llvm_processing_mode(&self) -> bool {
-        self.processing_mode() == Some(ProcessingMode::Llvm)
-    }
-
-    /// Variables that get set at the very beginning of a demangle pass.
-    ///
     /// Mirrors `initState()`.
-    fn init_state(&mut self) -> Result<(), Box<dyn MdExceptionLike>> {
-        let is_blank = self.mangled_symbol().map(|s| s.trim().is_empty()).unwrap_or(true);
-        if is_blank {
-            return Err(self.make_exception("MDMang: Mangled string is null or blank.".to_string()));
+    pub(crate) fn init_state(&mut self) -> MdResult<()> {
+        if self.mangled.as_deref().map_or(true, |m| m.trim().is_empty()) {
+            return Err(MdException::new("MDMang: Mangled string is null or blank."));
         }
-        self.set_error_message(String::new());
-        self.set_processing_mode(ProcessingMode::DefaultStandard);
-        let mangled = self.mangled_symbol().unwrap().to_string();
-        self.set_char_iter(MdCharacterIterator::new(mangled));
+        self.error_message = String::new();
+        self.processing_mode = Some(ProcessingMode::DefaultStandard);
+        self.iter = MdCharacterIterator::new(self.mangled.clone().unwrap_or_default());
         self.reset_state();
         Ok(())
     }
 
-    /// Variables that can get reset for a second (or more?) passes with different modes.
-    ///
-    /// Mirrors `resetState()`.
-    fn reset_state(&mut self) {
-        self.reset_context_stack();
+    /// Mirrors `resetState()` (including the subclass overrides).
+    pub fn reset_state(&mut self) {
+        self.contexts = Vec::new();
+        self.name_lists = Vec::new();
+        self.param_lists = Vec::new();
         self.set_index(0);
+        match &mut self.variant {
+            Variant::Genericize(g) => g.reset(),
+            Variant::ParseInfo(p) => p.reset(),
+            _ => {}
+        }
     }
 
-    // ===== Character cursor ======================================================================
+    // ----- cursor ------------------------------------------------------------------------------
 
-    /// Read access to the character cursor over the mangled string.
-    ///
-    /// Stands in for direct access to `MDMang.iter`.
-    fn char_iter(&self) -> &MdCharacterIterator {
-        &self.state().iter
+    /// Mirrors `getIndex`.
+    pub fn get_index(&self) -> usize {
+        self.iter.get_index()
     }
 
-    /// Mutable access to the character cursor over the mangled string.
-    ///
-    /// Stands in for direct access to `MDMang.iter`.
-    fn char_iter_mut(&mut self) -> &mut MdCharacterIterator {
-        &mut self.state_mut().iter
+    /// Mirrors `setIndex`.
+    pub fn set_index(&mut self, index: usize) {
+        self.iter.set_index(index);
     }
 
-    /// Replaces the character cursor wholesale, as `initState()` does when it computes
-    /// `iter = new MDCharacterIterator(mangled)`.
-    fn set_char_iter(&mut self, iter: MdCharacterIterator) {
-        self.state_mut().iter = iter;
-    }
-
-    /// Returns the current index.
-    ///
-    /// Mirrors `getIndex()`.
-    fn get_index(&self) -> usize {
-        self.char_iter().get_index()
-    }
-
-    /// Sets the current index.
-    ///
-    /// Mirrors `setIndex(int)`.
-    fn set_index(&mut self, index: usize) {
-        self.char_iter_mut().set_index(index);
-    }
-
-    /// Returns `true` if there are no more characters to iterate.
-    ///
-    /// Mirrors `done()`.
-    fn done(&self) -> bool {
+    /// Mirrors `done`.
+    pub fn done(&self) -> bool {
         self.peek() == DONE
     }
 
-    /// Returns the next character without incrementing the current index.
-    ///
     /// Mirrors `peek()`.
-    fn peek(&self) -> char {
-        self.char_iter().peek()
+    pub fn peek(&self) -> char {
+        self.iter.peek()
     }
 
-    /// Peeks at the character at the current index plus `look_ahead`.
-    ///
-    /// Mirrors `peek(int)`.
-    fn peek_ahead(&self, look_ahead: usize) -> char {
-        self.char_iter().peek_ahead(look_ahead)
+    /// Mirrors `peek(int lookAhead)`.
+    pub fn peek_at(&self, look_ahead: usize) -> char {
+        self.iter.peek_ahead(look_ahead)
     }
 
-    /// Increments the current index by one and returns the character at the new index.
-    ///
     /// Mirrors `next()`.
-    fn next(&mut self) -> char {
-        self.char_iter_mut().next()
+    pub fn next(&mut self) -> char {
+        self.iter.next()
     }
 
-    /// Returns the character at the current index, then increments the index by one.
-    ///
-    /// Mirrors `getAndIncrement()`.
-    fn get_and_increment(&mut self) -> char {
-        self.char_iter_mut().get_and_increment()
+    /// Mirrors `getAndIncrement()` (the genericizing subclass records the character).
+    pub fn get_and_increment(&mut self) -> char {
+        let c = self.iter.get_and_increment();
+        if let Variant::Genericize(g) = &mut self.variant {
+            g.append_char(c);
+        }
+        c
     }
 
-    /// Increments the index by one.
-    ///
     /// Mirrors `increment()`.
-    fn increment(&mut self) {
-        self.char_iter_mut().increment();
+    pub fn increment(&mut self) {
+        if let Variant::Genericize(_) = &self.variant {
+            let c = self.iter.get_and_increment();
+            if let Variant::Genericize(g) = &mut self.variant {
+                g.append_char(c);
+            }
+        } else {
+            self.iter.increment();
+        }
     }
 
-    /// Moves ahead by `count` characters.
-    ///
-    /// Mirrors `increment(int)`.
-    fn increment_by(&mut self, count: usize) {
-        self.char_iter_mut().increment_by(count);
+    /// Mirrors `increment(int count)`.
+    pub fn increment_by(&mut self, count: usize) {
+        if let Variant::Genericize(_) = &self.variant {
+            for _ in 0..count {
+                let c = self.iter.get_and_increment();
+                if let Variant::Genericize(g) = &mut self.variant {
+                    g.append_char(c);
+                }
+            }
+        } else {
+            self.iter.increment_by(count);
+        }
     }
 
-    /// Returns `true` if `substring` is found at the current index.
-    ///
-    /// Mirrors `positionStartsWith(String)`.
-    fn position_starts_with(&self, substring: &str) -> bool {
-        self.char_iter().position_starts_with(substring)
+    /// Mirrors `positionStartsWith`.
+    pub fn position_starts_with(&self, substring: &str) -> bool {
+        self.iter.position_starts_with(substring)
     }
 
-    // ===== Context stack (backreferences) =======================================================
-    //
-    // `MDContext` (mdemangler.MDContext) is not ported, so the whole subsystem is declared as
-    // required (implementor-supplied) operations rather than modeled with a placeholder type: no
-    // method here takes or returns anything shaped like `MDContext` itself, only the primitive
-    // (String/MDDataType-backreference) data grammar productions read and write through it.
+    /// The `index`-th character of the mangled symbol (Java `mangled.charAt`).
+    pub(crate) fn mangled_char_at(&self, index: usize) -> char {
+        self.iter.get_string().chars().nth(index).unwrap_or(DONE)
+    }
 
-    /// Resets the context stack to empty.
-    ///
-    /// Mirrors the `contextStack = new ArrayList<>();` half of `resetState()`.
-    fn reset_context_stack(&mut self);
+    /// Characters `begin..end` of the mangled symbol (Java `mangled.substring`).
+    pub(crate) fn mangled_substring(&self, begin: usize, end: usize) -> String {
+        self.iter.get_string().chars().skip(begin).take(end.saturating_sub(begin)).collect()
+    }
 
-    /// Pushes a fresh, unrelated context.
-    ///
+    /// Characters from `begin` to the end of the mangled symbol.
+    pub(crate) fn mangled_tail(&self, begin: usize) -> String {
+        self.iter.get_string().chars().skip(begin).collect()
+    }
+
+    /// Length of the mangled symbol in characters.
+    pub(crate) fn mangled_len(&self) -> usize {
+        self.iter.get_length()
+    }
+
+    // ----- context stack ---------------------------------------------------------------------
+
+    fn new_lists(&mut self) -> usize {
+        self.name_lists.push(Vec::new());
+        self.param_lists.push(Vec::new());
+        self.name_lists.len() - 1
+    }
+
+    /// Mirrors `getContext()`; a context exists whenever parsing is under way.
+    fn current_context(&self) -> Context {
+        *self
+            .contexts
+            .last()
+            .expect("MdMang: back-reference context stack is empty (no pushContext)")
+    }
+
     /// Mirrors `pushContext()`.
-    fn push_context(&mut self);
+    pub fn push_context(&mut self) {
+        // Name/param lists share an index (they are created together); the template-parameter
+        // list is a separate pool entry created at the same time.
+        let n = self.new_lists();
+        let t = self.new_lists();
+        self.contexts.push(Context { names: n, params: n, template_params: t });
+    }
 
-    /// Pushes a context copied from the current one for a `MODIFIER` sub-parse.
-    ///
     /// Mirrors `pushModifierContext()`.
-    fn push_modifier_context(&mut self);
+    pub fn push_modifier_context(&mut self) {
+        let c = self.current_context();
+        self.contexts.push(c);
+    }
 
-    /// Pushes a context copied from the current one for a `FUNCTION` sub-parse.
-    ///
     /// Mirrors `pushFunctionContext()`.
-    fn push_function_context(&mut self);
+    pub fn push_function_context(&mut self) {
+        let c = self.current_context();
+        self.contexts.push(c);
+    }
 
-    /// Pushes a context copied from the current one for a `TEMPLATE` sub-parse.
-    ///
     /// Mirrors `pushTemplateContext()`.
-    fn push_template_context(&mut self);
+    pub fn push_template_context(&mut self) {
+        let c = self.current_context();
+        let n = self.new_lists();
+        self.contexts.push(Context { names: n, params: n, template_params: c.template_params });
+    }
 
-    /// Pops the current context.
-    ///
     /// Mirrors `popContext()`.
-    fn pop_context(&mut self);
-
-    /// Adds a backreference name to the current context.
-    ///
-    /// Mirrors `addBackrefName(String)`.
-    fn add_backref_name(&mut self, name: String);
-
-    /// Returns the backreference name at `index` in the current context.
-    ///
-    /// Mirrors `getBackreferenceName(int)`.
-    fn backref_name(&self, index: usize) -> Result<String, Box<dyn MdExceptionLike>>;
-
-    /// Adds a backreference function-parameter data type to the current context.
-    ///
-    /// Mirrors `addBackrefFunctionParameterMDDataType(MDDataType)`.
-    fn add_backref_function_parameter_data_type(&mut self, data_type: Box<dyn MdDataTypeLike>);
-
-    /// Adds a backreference template-parameter data type to the current context.
-    ///
-    /// Mirrors `addBackrefTemplateParameterMDDataType(MDDataType)`.
-    fn add_backref_template_parameter_data_type(&mut self, data_type: Box<dyn MdDataTypeLike>);
-
-    /// Returns the backreference function-parameter data type at `index` in the current context.
-    ///
-    /// Mirrors `getBackreferenceFunctionParameterMDDataType(int)`.
-    fn backref_function_parameter_data_type(
-        &self,
-        index: usize,
-    ) -> Result<&dyn MdDataTypeLike, Box<dyn MdExceptionLike>>;
-
-    /// Returns the backreference template-parameter data type at `index` in the current context.
-    ///
-    /// Mirrors `getBackreferenceTemplateParameterMDDataType(int)`.
-    fn backref_template_parameter_data_type(
-        &self,
-        index: usize,
-    ) -> Result<&dyn MdDataTypeLike, Box<dyn MdExceptionLike>>;
-
-    // ===== Parse-info hooks =======================================================================
-    //
-    // Purposefully empty for the base class; contents exist only for a derived
-    // `MDMangParseInfo`-style extension, none of which is in scope here.
-
-    /// Mirrors `parseInfoPushPop(int, String)`.
-    fn parse_info_push_pop(&mut self, _start_index_offset: i32, _object_name: &str) {}
-
-    /// Mirrors `parseInfoPush(int, String)`.
-    fn parse_info_push(&mut self, _start_index_offset: i32, _object_name: &str) {}
-
-    /// Mirrors `parseInfoPop()`.
-    fn parse_info_pop(&mut self) {}
-
-    // ===== StringBuilder helpers ==================================================================
-    //
-    // `insertSpacedString`/`insertString`/`appendString`/`cleanOutput` are inherited from
-    // `MdMangLike` (this trait's supertrait), which already carries their real implementations.
-
-    /// Returns `true` if `builder` is empty.
-    ///
-    /// Mirrors `isEffectivelyEmpty(StringBuilder)`.
-    fn is_effectively_empty(&self, builder: &str) -> bool {
-        builder.is_empty()
+    pub fn pop_context(&mut self) {
+        self.contexts.pop();
     }
 
-    // ===== Specialization methods (MDMANG SPECIALIZATION) ========================================
-
-    /// Inserts the rendered text of `mdstring` into `builder`.
-    ///
-    /// Mirrors `insert(StringBuilder, MDString)`.
-    fn insert_mdstring(&self, builder: &mut String, mdstring: &dyn MdStringLike) {
-        self.insert_string(builder, &mdstring.as_display_string());
+    /// Mirrors `addBackrefName`.
+    pub fn add_backref_name(&mut self, name: String) {
+        let c = self.current_context();
+        self.name_lists[c.names].push(name);
     }
 
-    /// Inserts the rendered text of `qualification` into `builder`.
-    ///
-    /// Mirrors `insert(StringBuilder, MDQualification)`. The base-vs-VS2015 dispatch this performs
-    /// (`insert_MdVersion` vs `insert_VSAll`) is already collapsed onto
-    /// [`MdMangLike::use_vs_all_qualification`] inside [`MdQualification::insert`] itself, so this
-    /// simply delegates.
-    ///
-    /// Requires `Self: Sized` (like [`MdObjectCpp::embedded_object`]) so `self` can coerce to
-    /// `&dyn MdMangLike`; call this only through a concrete type, not through a `dyn MdMang`.
-    fn insert_qualification(&self, builder: &mut String, qualification: &dyn MdQualification)
-    where
-        Self: Sized,
-    {
-        qualification.insert(self, builder);
+    /// Mirrors `getBackreferenceName`.
+    pub fn get_backreference_name(&self, index: usize) -> MdResult<String> {
+        let c = self.current_context();
+        self.name_lists[c.names]
+            .get(index)
+            .cloned()
+            .ok_or_else(|| MdException::new("Backref Names stack violation"))
     }
 
-    /// Mirrors `emptyFirstArgComma(MDTemplateArgumentsList)`.
-    fn empty_first_arg_comma(&self, _args: &dyn MdTemplateArgumentsListLike) -> bool {
+    /// Mirrors `addBackrefFunctionParameterMDDataType`.
+    pub fn add_backref_function_parameter(&mut self, dt: ItemId) {
+        let c = self.current_context();
+        self.param_lists[c.params].push(dt);
+    }
+
+    /// Mirrors `addBackrefTemplateParameterMDDataType`.
+    pub fn add_backref_template_parameter(&mut self, dt: ItemId) {
+        let c = self.current_context();
+        self.param_lists[c.template_params].push(dt);
+    }
+
+    /// Mirrors `getBackreferenceFunctionParameterMDDataType`.
+    pub fn get_backreference_function_parameter(&self, index: usize) -> MdResult<ItemId> {
+        let c = self.current_context();
+        self.param_lists[c.params]
+            .get(index)
+            .copied()
+            .ok_or_else(|| MdException::new("Parameter stack violation"))
+    }
+
+    /// Mirrors `getBackreferenceTemplateParameterMDDataType`.
+    pub fn get_backreference_template_parameter(&self, index: usize) -> MdResult<ItemId> {
+        let c = self.current_context();
+        self.param_lists[c.template_params]
+            .get(index)
+            .copied()
+            .ok_or_else(|| MdException::new("Template parameter stack violation"))
+    }
+
+    // ----- parse info hooks --------------------------------------------------------------------
+
+    /// Mirrors `parseInfoPushPop`.
+    pub fn parse_info_push_pop(&mut self, start_index_offset: usize, name: &str) {
+        self.parse_info_push(start_index_offset, name);
+        self.parse_info_pop();
+    }
+
+    /// Mirrors `parseInfoPush`.
+    pub fn parse_info_push(&mut self, start_index_offset: usize, name: &str) {
+        let index = self.iter.get_index();
+        let mangled: Vec<char> = self.get_mangled_symbol().chars().collect();
+        if let Variant::ParseInfo(p) = &mut self.variant {
+            p.push(&mangled, index, start_index_offset, name);
+        }
+    }
+
+    /// Mirrors `parseInfoPop`.
+    pub fn parse_info_pop(&mut self) {
+        let index = self.iter.get_index();
+        let mangled: Vec<char> = self.get_mangled_symbol().chars().collect();
+        if let Variant::ParseInfo(p) = &mut self.variant {
+            p.pop(&mangled, index);
+        }
+    }
+
+    // ----- arena ---------------------------------------------------------------------------------
+
+    /// Allocates a node (the Java `new MDxxx(dmang)`).
+    pub(crate) fn alloc(&mut self, class_name: &'static str, start_index_offset: usize, item: Item) -> ItemId {
+        self.slots.push(Slot { meta: ItemMeta { class_name, start_index_offset }, item });
+        ItemId((self.slots.len() - 1) as u32)
+    }
+
+    /// The node behind `id`.
+    pub fn item_of(&self, id: ItemId) -> &Item {
+        &self.slots[id.idx()].item
+    }
+
+    pub(crate) fn item_mut(&mut self, id: ItemId) -> &mut Item {
+        &mut self.slots[id.idx()].item
+    }
+
+    /// The Java simple class name of the node behind `id`.
+    pub fn class_name(&self, id: ItemId) -> &'static str {
+        self.slots[id.idx()].meta.class_name
+    }
+
+    /// Mirrors `MDParsableItem.parse()`.
+    pub fn parse(&mut self, id: ItemId) -> MdResult<()> {
+        let meta = self.slots[id.idx()].meta;
+        self.parse_info_push(meta.start_index_offset, meta.class_name);
+        self.parse_internal(id)?;
+        self.parse_info_pop();
+        Ok(())
+    }
+
+    /// Mirrors `MDParsableItem.toString()`.
+    pub fn to_string_of(&mut self, id: ItemId) -> String {
+        let mut sb = String::new();
+        self.insert(id, &mut sb);
+        clean_output(&mut sb);
+        sb
+    }
+
+    fn parse_internal(&mut self, id: ItemId) -> MdResult<()> {
+        match &self.slots[id.idx()].item {
+            Item::EncodedNumber(_) => self.parse_encoded_number(id),
+            Item::MdString(_) => self.parse_md_string(id),
+            Item::MdType => Ok(()),
+            Item::Data(_) => self.parse_data_type_internal(id),
+            Item::Function(_) => self.parse_function_type(id),
+            Item::ArgumentsList(_) => self.parse_arguments_list(id),
+            Item::CallingConvention(_) => self.parse_calling_convention(id),
+            Item::ThrowAttribute(_) => self.parse_throw_attribute(id),
+            Item::CvMod(_) => self.parse_cv_mod(id),
+            Item::Based(_) => self.parse_based_attribute(id),
+            Item::QualifiedName(_) => self.parse_qualified_name(id),
+            Item::Qualification(_) => self.parse_qualification(id),
+            Item::Qualifier(_) => self.parse_qualifier(id),
+            Item::ReusableName(_) => self.parse_reusable_name(id),
+            Item::FragmentName(_) => self.parse_fragment_name(id),
+            Item::BasicName(_) => self.parse_basic_name(id),
+            Item::QualifiedBasicName(_) => self.parse_qualified_basic_name(id),
+            Item::NestedName(_) => self.parse_nested_name(id),
+            Item::NumberedNamespace(_) => self.parse_numbered_namespace(id),
+            Item::SpecialName(_) => self.parse_special_name(id),
+            Item::TemplateNameAndArguments(_) => self.parse_template_name_and_arguments(id),
+            Item::TemplateArgumentsList(_) => self.parse_template_arguments_list(id),
+            Item::TemplateConstant(_) => self.parse_template_constant(id),
+            Item::ObjectCpp(_) => self.parse_object_cpp(id),
+            Item::HashedObject(_) => self.parse_hashed_object(id),
+            Item::ObjectC(_) => self.parse_object_c(id),
+            Item::Reserved(_) => self.parse_object_reserved(id),
+            Item::TypeInfo(_) => self.parse_type_info(id),
+            Item::DotSeparated(_) => self.parse_dot_separated(id),
+        }
+    }
+
+    /// Mirrors `MDParsableItem.insert(StringBuilder)` (virtual dispatch).
+    pub fn insert(&mut self, id: ItemId, sb: &mut String) {
+        match &self.slots[id.idx()].item {
+            Item::EncodedNumber(_) => self.insert_encoded_number(id, sb),
+            Item::MdString(_) => self.insert_md_string(id, sb),
+            Item::MdType => {}
+            Item::Data(_) => self.insert_data_type(id, sb),
+            Item::Function(_) => self.insert_function_type(id, sb),
+            Item::ArgumentsList(_) => self.insert_arguments_list(id, sb),
+            Item::CallingConvention(_) => self.insert_calling_convention(id, sb),
+            Item::ThrowAttribute(_) => self.insert_throw_attribute(id, sb),
+            Item::CvMod(_) => self.insert_cv_mod(id, sb),
+            Item::Based(_) => self.insert_based_attribute(id, sb),
+            Item::QualifiedName(_) => self.insert_qualified_name(id, sb),
+            Item::Qualification(_) => self.insert_qualification(id, sb),
+            Item::Qualifier(_) => self.insert_qualifier(id, sb),
+            Item::ReusableName(_) => self.insert_reusable_name(id, sb),
+            Item::FragmentName(_) => self.insert_fragment_name(id, sb),
+            Item::BasicName(_) => self.insert_basic_name(id, sb),
+            Item::QualifiedBasicName(_) => self.insert_qualified_basic_name(id, sb),
+            Item::NestedName(_) => self.insert_nested_name(id, sb),
+            Item::NumberedNamespace(_) => self.insert_numbered_namespace(id, sb),
+            Item::SpecialName(_) => self.insert_special_name(id, sb),
+            Item::TemplateNameAndArguments(_) => self.insert_template_name_and_arguments(id, sb),
+            Item::TemplateArgumentsList(_) => self.insert_template_arguments_list(id, sb),
+            Item::TemplateConstant(_) => self.insert_template_constant(id, sb),
+            Item::ObjectCpp(_) => self.insert_object_cpp(id, sb),
+            Item::HashedObject(_) => self.insert_hashed_object(id, sb),
+            Item::ObjectC(_) => self.insert_object_c(id, sb),
+            Item::Reserved(_) => self.insert_object_reserved(id, sb),
+            Item::TypeInfo(_) => self.insert_type_info(id, sb),
+            Item::DotSeparated(_) => {}
+        }
+    }
+
+    // ----- hook methods overridden by subclasses -----------------------------------------------
+
+    /// `MDMang.allowCVModLRefRRef`.
+    pub(crate) fn allow_cv_mod_lref_rref(&self) -> bool {
+        !matches!(self.variant, Variant::Vs2013)
+    }
+
+    /// `MDMang.allowMDTypeInfoParserDefault`.
+    pub(crate) fn allow_type_info_parser_default(&self) -> bool {
+        self.variant.is_vs()
+    }
+
+    /// `MDMang.processQualCAsSpecialFragment` (`false` for every variant).
+    pub(crate) fn process_qual_c_as_special_fragment(&self) -> bool {
         false
     }
 
-    /// Mirrors `templateBackrefComma(MDTemplateArgumentsList)`.
-    fn template_backref_comma(&self, _args: &dyn MdTemplateArgumentsListLike) -> bool {
-        true
+    /// `MDMang.emptyFirstArgComma`.
+    pub(crate) fn empty_first_arg_comma(&self) -> bool {
+        self.variant.is_vs()
     }
 
-    /// Inserts `cv_mod`'s managed-properties suffix into `builder`.
-    ///
-    /// Mirrors `insertManagedPropertiesSuffix(StringBuilder, MDCVMod)`.
-    ///
-    /// Requires `Self: Sized` (like [`MdObjectCpp::embedded_object`]) so `self` can coerce to
-    /// `&dyn MdMangLike`; call this only through a concrete type, not through a `dyn MdMang`.
-    fn insert_managed_properties_suffix(&self, builder: &mut String, cv_mod: &dyn MdCvModLike)
-    where
-        Self: Sized,
-    {
-        cv_mod.insert_managed_properties_suffix(self, builder);
+    /// `MDMang.templateBackrefComma`.
+    pub(crate) fn template_backref_comma(&self) -> bool {
+        !self.variant.is_vs()
     }
 
-    /// Consumes a trailing `@` at the current cursor position, if present.
-    ///
-    /// Mirrors `parseEmbeddedObjectSuffix()`.
-    fn parse_embedded_object_suffix(&mut self) {
+    /// `MDMang.parseEmbeddedObjectSuffix`.
+    pub(crate) fn parse_embedded_object_suffix(&mut self) {
         if self.peek() == '@' {
             self.increment();
         }
     }
 
-    /// Parses `fragment`'s name using the base (`MD`) fragment-name grammar.
-    ///
-    /// Mirrors `parseFragmentName(MDFragmentName)`.
-    ///
-    /// Requires `Self: Sized` (like [`MdObjectCpp::embedded_object`]) so `self` can coerce to
-    /// `&mut dyn MdMang`; call this only through a concrete type, not through a `dyn MdMang`.
-    fn parse_fragment_name(
-        &mut self,
-        fragment: &mut dyn MdFragmentNameLike,
-    ) -> Result<String, Box<dyn MdExceptionLike>>
-    where
-        Self: Sized,
-    {
-        Ok(fragment.parse_fragment_name_md(self))
+    /// `MDMang.getEmbeddedObject`.
+    pub(crate) fn get_embedded_object(&self, obj: ItemId) -> ItemId {
+        if self.variant.is_vs() {
+            self.object_cpp_embedded_object(obj)
+        } else {
+            obj
+        }
     }
 
-    /// Mirrors `allowMDTypeInfoParserDefault()`.
-    fn allow_md_type_info_parser_default(&self) -> bool {
-        false
+    fn is_object_cpp(&self, id: ItemId) -> bool {
+        matches!(self.slots[id.idx()].item, Item::ObjectCpp(_))
     }
 
-    /// Mirrors `allowCVModLRefRRef()`.
-    fn allow_cv_mod_lref_rref(&self) -> bool {
-        true
+    /// `MDMang.insertManagedPropertiesSuffix`.
+    pub(crate) fn insert_managed_properties_suffix_hook(&mut self, sb: &mut String, cv_mod: ItemId) {
+        if self.variant.is_vs() {
+            return;
+        }
+        self.cv_mod_insert_managed_properties_suffix(cv_mod, sb);
     }
 
-    /// Mirrors `processQualCAsSpecialFragment()`.
-    fn process_qual_c_as_special_fragment(&self) -> bool {
-        false
+    /// `MDMang.insertCLIArrayRefSuffix`.
+    pub(crate) fn insert_cli_array_ref_suffix(&mut self, sb: &mut String, ref_builder: &str) {
+        if self.variant.is_vs() {
+            sb.clear();
+            insert_string(sb, ref_builder);
+        } else {
+            insert_spaced_string(sb, ref_builder);
+        }
     }
 
-    /// Returns the embedded object for `obj` if this specialization has one, else `obj` itself.
-    ///
-    /// Mirrors `getEmbeddedObject(MDObjectCPP)`. The base `MDMang` behavior (returning `obj`
-    /// unchanged) is a real, faithful default; only `MDMangVS2015` overrides it (to call
-    /// `obj.getEmbeddedObject()`), which is out of scope for this trait-only seam.
-    fn get_embedded_object<'a>(&self, obj: &'a dyn MdObjectCpp) -> &'a dyn MdObjectCpp {
-        obj
+    /// `MDMang.processHashedObject`.
+    pub(crate) fn process_hashed_object(&mut self, obj: ItemId) -> MdResult<()> {
+        if self.variant.is_vs() {
+            Err(MdException::new("cannot parse hashed symbol"))
+        } else {
+            self.object_cpp_process_hashed_object(obj)
+        }
     }
 
-    /// Processes `obj` as a hashed object.
-    ///
-    /// Mirrors `processHashedObject(MDObjectCPP)`. Required (no default) since the base behavior
-    /// delegates to `MDObjectCPP.processHashedObject()`, whose real (parsing) implementation is
-    /// intentionally out of scope on the already-ported [`MdObjectCpp`] (see its module docs) --
-    /// only its sibling "always fails" choice, [`MdObjectCpp::process_hashed_object_msvc`], is
-    /// modeled there.
-    fn process_hashed_object(&self, obj: &dyn MdObjectCpp) -> Result<(), Box<dyn MdExceptionLike>>;
+    // ----- Genericize helper -----------------------------------------------------------------
+
+    fn append_remainder(&mut self) {
+        let index = self.iter.get_index();
+        let len = self.iter.get_length();
+        if index < len {
+            let tail = self.mangled_tail(index);
+            if let Variant::Genericize(g) = &mut self.variant {
+                g.append_str(&tail);
+            }
+        }
+    }
+
+    /// Mirrors `MDMangGenericize.getGenericSymbol` (empty for other variants).
+    pub fn get_generic_symbol(&self) -> String {
+        match &self.variant {
+            Variant::Genericize(g) => g.generic_symbol(),
+            _ => String::new(),
+        }
+    }
+
+    /// Mirrors `MDMangParseInfo.getParseInfo` (empty for other variants).
+    pub fn get_parse_info(&self) -> String {
+        let mangled: Vec<char> = self.get_mangled_symbol().chars().collect();
+        match &self.variant {
+            Variant::ParseInfo(p) => p.get_parse_info(&mangled),
+            _ => String::new(),
+        }
+    }
+
+    /// Mirrors `MDMangParseInfo.getParseInfoIncremental`.
+    pub fn get_parse_info_incremental(&self) -> String {
+        match &self.variant {
+            Variant::ParseInfo(p) => p.get_parse_info_incremental(),
+            _ => String::new(),
+        }
+    }
+}
+
+impl Default for MdMang {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// ----- string builder helpers (ports of MDMang.insertSpacedString & friends) -------------------
+
+/// Mirrors `MDMang.insertSpacedString`.
+pub fn insert_spaced_string(builder: &mut String, string: &str) {
+    if !builder.is_empty() && !string.is_empty() {
+        let first = builder.chars().next().unwrap_or('\0');
+        let last = string.chars().next_back().unwrap_or('\0');
+        if first == ' ' {
+            if last == ' ' {
+                builder.remove(0);
+            }
+        } else if last != ' ' {
+            builder.insert(0, ' ');
+        }
+    }
+    builder.insert_str(0, string);
+}
+
+/// Mirrors `MDMang.insertString`.
+pub fn insert_string(builder: &mut String, string: &str) {
+    if !builder.is_empty() && !string.is_empty() {
+        let first = builder.chars().next().unwrap_or('\0');
+        let last = string.chars().next_back().unwrap_or('\0');
+        if first == ' ' && last == ' ' {
+            builder.remove(0);
+        }
+    }
+    builder.insert_str(0, string);
+}
+
+/// Mirrors `MDMang.appendString`.
+pub fn append_string(builder: &mut String, string: &str) {
+    if !builder.is_empty() && !string.is_empty() {
+        let last = builder.chars().next_back().unwrap_or('\0');
+        let first = string.chars().next().unwrap_or('\0');
+        if last == ' ' && first == ' ' {
+            builder.pop();
+        }
+    }
+    builder.push_str(string);
+}
+
+/// Mirrors `MDMang.cleanOutput`: truncates at the first NUL.
+pub fn clean_output(builder: &mut String) {
+    if let Some(pos) = builder.find('\0') {
+        builder.truncate(pos);
+    }
+}
+
+/// Mirrors `MDMang.isEffectivelyEmpty`.
+pub fn is_effectively_empty(builder: &str) -> bool {
+    builder.is_empty()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::demangler::naming::md_qualifier::MdQualifier;
 
-    #[derive(Debug)]
-    struct MockException(String);
-
-    impl std::fmt::Display for MockException {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            write!(f, "{}", self.0)
-        }
-    }
-
-    impl MdExceptionLike for MockException {}
-
-    struct MockParsableItem;
-    impl MdParsableItemLike for MockParsableItem {}
-
-    struct MockDataType {
-        signed: bool,
-    }
-    impl MdDataTypeLike for MockDataType {
-        fn is_specified_signed(&self) -> bool {
-            self.signed
-        }
-        fn is_unsigned(&self) -> bool {
-            !self.signed
-        }
-    }
-
-    #[derive(Default)]
-    struct MockContext {
-        backref_names: Vec<String>,
-        backref_function_params: Vec<Box<dyn MdDataTypeLike>>,
-        backref_template_params: Vec<Box<dyn MdDataTypeLike>>,
-    }
-
-    #[derive(Default)]
-    struct MockMdMang {
-        state: MdMangState,
-        context_stack: Vec<MockContext>,
-        push_context_calls: usize,
-        parse_should_fail: bool,
-    }
-
-    impl MdMangLike for MockMdMang {
-        fn insert_string(&self, builder: &mut String, s: &str) {
-            builder.insert_str(0, s);
-        }
-
-        fn insert_spaced_string(&self, builder: &mut String, s: &str) {
-            if builder.is_empty() || s.is_empty() {
-                builder.insert_str(0, s);
-                return;
-            }
-            builder.insert(0, ' ');
-            builder.insert_str(0, s);
-        }
-    }
-
-    impl MdMang for MockMdMang {
-        fn state(&self) -> &MdMangState {
-            &self.state
-        }
-
-        fn state_mut(&mut self) -> &mut MdMangState {
-            &mut self.state
-        }
-
-        fn make_exception(&self, message: String) -> Box<dyn MdExceptionLike> {
-            Box::new(MockException(message))
-        }
-
-        fn parse_item(&mut self) -> Result<Box<dyn MdParsableItemLike>, Box<dyn MdExceptionLike>> {
-            if self.parse_should_fail {
-                return Err(self.make_exception("parse failed".to_string()));
-            }
-            // Consume a name fragment up to '@', mirroring a grammar production calling back
-            // into parse_fragment_name for a name component.
-            let mut dummy = MockFragmentName::default();
-            let _ = self.parse_fragment_name(&mut dummy);
-            if self.peek() == '@' {
-                self.increment();
-            }
-            Ok(Box::new(MockParsableItem))
-        }
-
-        fn parse_data_type(&mut self) -> Result<Box<dyn MdDataTypeLike>, Box<dyn MdExceptionLike>> {
-            if self.parse_should_fail {
-                return Err(self.make_exception("parse failed".to_string()));
-            }
-            Ok(Box::new(MockDataType { signed: true }))
-        }
-
-        fn reset_context_stack(&mut self) {
-            self.context_stack.clear();
-        }
-
-        fn push_context(&mut self) {
-            self.push_context_calls += 1;
-            self.context_stack.push(MockContext::default());
-        }
-
-        fn push_modifier_context(&mut self) {
-            self.push_context();
-        }
-
-        fn push_function_context(&mut self) {
-            self.push_context();
-        }
-
-        fn push_template_context(&mut self) {
-            self.push_context();
-        }
-
-        fn pop_context(&mut self) {
-            self.context_stack.pop();
-        }
-
-        fn add_backref_name(&mut self, name: String) {
-            self.context_stack.last_mut().expect("no context").backref_names.push(name);
-        }
-
-        fn backref_name(&self, index: usize) -> Result<String, Box<dyn MdExceptionLike>> {
-            self.context_stack
-                .last()
-                .and_then(|c| c.backref_names.get(index))
-                .cloned()
-                .ok_or_else(|| self.make_exception("Backref Names stack violation".to_string()))
-        }
-
-        fn add_backref_function_parameter_data_type(&mut self, data_type: Box<dyn MdDataTypeLike>) {
-            self.context_stack
-                .last_mut()
-                .expect("no context")
-                .backref_function_params
-                .push(data_type);
-        }
-
-        fn add_backref_template_parameter_data_type(&mut self, data_type: Box<dyn MdDataTypeLike>) {
-            self.context_stack
-                .last_mut()
-                .expect("no context")
-                .backref_template_params
-                .push(data_type);
-        }
-
-        fn backref_function_parameter_data_type(
-            &self,
-            index: usize,
-        ) -> Result<&dyn MdDataTypeLike, Box<dyn MdExceptionLike>> {
-            self.context_stack
-                .last()
-                .and_then(|c| c.backref_function_params.get(index))
-                .map(|dt| dt.as_ref())
-                .ok_or_else(|| self.make_exception("Parameter stack violation".to_string()))
-        }
-
-        fn backref_template_parameter_data_type(
-            &self,
-            index: usize,
-        ) -> Result<&dyn MdDataTypeLike, Box<dyn MdExceptionLike>> {
-            self.context_stack
-                .last()
-                .and_then(|c| c.backref_template_params.get(index))
-                .map(|dt| dt.as_ref())
-                .ok_or_else(|| {
-                    self.make_exception("Template parameter stack violation".to_string())
-                })
-        }
-
-        fn process_hashed_object(
-            &self,
-            _obj: &dyn MdObjectCpp,
-        ) -> Result<(), Box<dyn MdExceptionLike>> {
-            Ok(())
-        }
-    }
-
-    #[derive(Default)]
-    struct MockFragmentName {
-        name: Option<String>,
-    }
-
-    impl MdFragmentNameLike for MockFragmentName {
-        fn get_name(&self) -> String {
-            self.name.clone().unwrap_or_default()
-        }
-
-        fn set_name(&mut self, name: String) {
-            self.name = Some(name);
-        }
-
-        fn insert(&self, _dmang: &dyn MdMangLike, _builder: &mut String) {}
-    }
-
-    struct MockObjectCpp;
-    impl MdObjectCpp for MockObjectCpp {
-        fn qualified_name(
-            &self,
-        ) -> Option<&dyn crate::demangler::seam_stubs::MdQualifiedBasicNameLike> {
-            None
-        }
-        fn type_info(&self) -> Option<&dyn crate::demangler::seam_stubs::MdTypeInfoLike> {
-            None
-        }
-        fn hashed_object(&self) -> Option<&dyn crate::demangler::object::md_object_cpp::MdHashedObject> {
-            None
-        }
-        fn embedded_object_flag(&self) -> bool {
-            false
-        }
-    }
-
-    fn mangled(mock: &mut MockMdMang, s: &str) {
-        mock.set_mangled_symbol(s.to_string());
+    #[test]
+    fn builder_helpers_match_java() {
+        let mut b = String::new();
+        insert_spaced_string(&mut b, "int");
+        assert_eq!(b, "int");
+        insert_spaced_string(&mut b, "unsigned ");
+        assert_eq!(b, "unsigned int");
+        let mut b = String::from(" x");
+        insert_string(&mut b, "a ");
+        assert_eq!(b, "a x");
+        let mut b = String::from("a ");
+        append_string(&mut b, " b");
+        assert_eq!(b, "a b");
+        let mut b = String::from("abc\0def");
+        clean_output(&mut b);
+        assert_eq!(b, "abc");
     }
 
     #[test]
-    fn init_state_rejects_blank_mangled_symbol() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "   ");
-
-        let err = mock.init_state();
-
-        assert!(err.is_err());
-    }
-
-    #[test]
-    fn init_state_installs_cursor_and_resets_processing_mode() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "Foo@@bar");
-
-        mock.init_state().unwrap();
-
-        assert_eq!(mock.peek(), 'F');
-        assert_eq!(mock.processing_mode(), Some(ProcessingMode::DefaultStandard));
-        assert_eq!(mock.num_chars_remaining(), 8);
-    }
-
-    #[test]
-    fn demangle_consumes_name_fragment_and_leaves_remainder() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "Foo@bar");
-
-        let item = mock.demangle().unwrap();
-
-        // parse_item's mock consumes "Foo" via parse_fragment_name (stopping at '@') then the
-        // single '@' via parse_embedded_object_suffix-style increment, leaving "bar" unconsumed.
-        let _: Box<dyn MdParsableItemLike> = item;
-        assert_eq!(mock.num_chars_remaining(), 3);
-        assert_eq!(mock.get_index(), 4);
-    }
-
-    #[test]
-    fn demangle_errors_on_remaining_chars_when_flag_set() {
-        let mut mock = MockMdMang::default();
-        mock.set_error_on_remaining_chars(true);
-        mangled(&mut mock, "Foo@bar");
-
-        let result = mock.demangle();
-
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn demangle_propagates_parse_item_error() {
-        let mut mock = MockMdMang::default();
-        mock.parse_should_fail = true;
-        mangled(&mut mock, "Foo@bar");
-
-        assert!(mock.demangle().is_err());
-    }
-
-    #[test]
-    fn demangle_type_returns_parsed_data_type() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "H");
-
-        let dt = mock.demangle_type().unwrap();
-
-        assert!(dt.is_specified_signed());
-    }
-
-    #[test]
-    fn context_stack_backref_round_trips_through_push_and_add() {
-        let mut mock = MockMdMang::default();
-        mock.push_context();
-        mock.add_backref_name("Foo".to_string());
-        mock.add_backref_name("Bar".to_string());
-
-        assert_eq!(mock.backref_name(0).unwrap(), "Foo");
-        assert_eq!(mock.backref_name(1).unwrap(), "Bar");
-        assert!(mock.backref_name(2).is_err());
-    }
-
-    #[test]
-    fn context_stack_data_type_backrefs_round_trip() {
-        let mut mock = MockMdMang::default();
-        mock.push_function_context();
-        mock.add_backref_function_parameter_data_type(Box::new(MockDataType { signed: true }));
-
-        assert!(mock.backref_function_parameter_data_type(0).unwrap().is_specified_signed());
-        assert!(mock.backref_template_parameter_data_type(0).is_err());
-    }
-
-    #[test]
-    fn pop_context_removes_most_recently_pushed_context() {
-        let mut mock = MockMdMang::default();
-        mock.push_context();
-        mock.add_backref_name("Inner".to_string());
-        mock.push_modifier_context();
-
-        mock.pop_context();
-
-        assert_eq!(mock.backref_name(0).unwrap(), "Inner");
-    }
-
-    #[test]
-    fn reset_state_clears_context_stack_and_index() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "abc");
-        mock.init_state().unwrap();
-        mock.set_index(2);
-        mock.push_context();
-
-        mock.reset_state();
-
-        assert_eq!(mock.get_index(), 0);
-        assert!(mock.backref_name(0).is_err());
-    }
-
-    #[test]
-    fn is_llvm_processing_mode_tracks_mode_and_index() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "abc");
-        mock.init_state().unwrap();
-
-        assert!(!mock.is_llvm_processing_mode());
-        assert!(!mock.is_llvm_processing_mode_index0());
-
-        mock.set_processing_mode(ProcessingMode::Llvm);
-
-        assert!(mock.is_llvm_processing_mode());
-        assert!(mock.is_llvm_processing_mode_index0());
-        mock.increment();
-        assert!(!mock.is_llvm_processing_mode_index0());
-    }
-
-    #[test]
-    fn cursor_helpers_delegate_to_character_iterator() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "abcd");
-        mock.init_state().unwrap();
-
-        assert_eq!(mock.peek_ahead(2), 'c');
-        assert_eq!(mock.get_and_increment(), 'a');
-        assert_eq!(mock.next(), 'c');
-        mock.increment();
-        assert!(mock.position_starts_with("d"));
-        mock.increment();
-        assert!(mock.done());
-    }
-
-    #[test]
-    fn parse_embedded_object_suffix_consumes_trailing_at() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "@rest");
-        mock.init_state().unwrap();
-
-        mock.parse_embedded_object_suffix();
-
-        assert_eq!(mock.peek(), 'r');
-    }
-
-    #[test]
-    fn get_embedded_object_default_is_identity() {
-        let mock = MockMdMang::default();
-        let obj = MockObjectCpp;
-
-        let resolved = mock.get_embedded_object(&obj);
-
-        assert!(std::ptr::eq(resolved as *const dyn MdObjectCpp as *const (), &obj as *const MockObjectCpp as *const ()));
-    }
-
-    #[test]
-    fn insert_helpers_delegate_to_supertrait() {
-        let mock = MockMdMang::default();
-        let mut builder = String::from("existing");
-
-        mock.insert_string(&mut builder, "new ");
-
-        assert_eq!(builder, "new existing");
-        assert!(!mock.is_effectively_empty(&builder));
-        assert!(mock.is_effectively_empty(""));
-    }
-
-    #[test]
-    fn specialization_defaults_match_base_mdmang() {
-        let mock = MockMdMang::default();
-
-        assert!(!mock.allow_md_type_info_parser_default());
-        assert!(mock.allow_cv_mod_lref_rref());
-        assert!(!mock.process_qual_c_as_special_fragment());
-    }
-
-    #[test]
-    fn qualification_insert_delegates_through_use_vs_all_flag() {
-        #[derive(Default)]
-        struct MockQualification {
-            quals: Vec<Box<dyn MdQualifier>>,
-        }
-        impl MdQualification for MockQualification {
-            fn qualifiers(&self) -> &[Box<dyn MdQualifier>] {
-                &self.quals
-            }
-        }
-
-        let mock = MockMdMang::default();
-        let qual = MockQualification::default();
-        let mut builder = String::new();
-
-        mock.insert_qualification(&mut builder, &qual);
-
-        assert!(builder.is_empty());
-    }
-
-    #[test]
-    fn process_hashed_object_is_reachable_through_trait_object() {
-        let mock: Box<dyn MdMang> = Box::new(MockMdMang::default());
-        let obj = MockObjectCpp;
-
-        assert!(mock.process_hashed_object(&obj).is_ok());
-    }
-
-    #[test]
-    fn trait_object_is_usable() {
-        let mut mock = MockMdMang::default();
-        mangled(&mut mock, "xyz");
-        let dmang: &mut dyn MdMang = &mut mock;
-
-        dmang.init_state().unwrap();
-        assert_eq!(dmang.get_and_increment(), 'x');
-        assert_eq!(dmang.get_index(), 1);
+    fn blank_symbol_is_an_error() {
+        let mut m = MdMang::new();
+        m.set_mangled_symbol("   ");
+        assert!(m.demangle().is_err());
     }
 }

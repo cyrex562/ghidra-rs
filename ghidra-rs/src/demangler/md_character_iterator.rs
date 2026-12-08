@@ -10,6 +10,7 @@ pub const DONE: char = '\u{FFFF}';
 /// reads then advances; [`previous`] retreats first then reads.
 ///
 /// Port of `mdemangler.MDCharacterIterator`.
+#[derive(Debug, Clone)]
 pub struct MdCharacterIterator {
     string: String,
     chars: Vec<char>,

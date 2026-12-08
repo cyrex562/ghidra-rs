@@ -1,187 +1,118 @@
-use crate::demangler::seam_stubs::MdMangLike;
+//! `__based(...)` attributes (`MDBasedAttribute`).
+
+use crate::demangler::md_exception::{MdException, MdResult};
+use crate::demangler::md_mang::{append_string, insert_spaced_string, insert_string, MdMang};
+use crate::demangler::md_parsable_item::*;
 
 const PREFIX_EMIT_CLAUSE_BASED: &str = "__based(";
 const SUFFIX_EMIT_CLAUSE_BASED: &str = ")";
 
-/// Represents a based property of a modifier type within a Microsoft mangled symbol.
-///
-/// Mirrors `mdemangler.datatype.modifier.MDBasedAttribute`, cut to a trait to break a dependency
-/// cycle with `MDMang`/`MDParsableItem` (the still-unported driver and base class). The parsing
-/// side of the original (`parseInternal`, driven by the still-unported `MDMang` character reader
-/// and the construction of fresh `MDQualifiedName`/`MDBasicName` instances) is intentionally out
-/// of scope here: it isn't expressible against a not-yet-real driver. This trait models the rest
-/// of the public surface -- the query/render API callers depend on -- via raw accessors mirroring
-/// the original's private `basedName`/`basedPtrBased`/`parsed` fields.
-pub trait MdBasedAttribute {
-    /// Returns the rendered based-clause name (e.g. `"void"`, a qualified name, or a
-    /// `__segmname("...")` clause), when this attribute is not based on a based-pointer.
-    ///
-    /// Raw accessor mirroring the private `basedName` field.
-    fn based_name(&self) -> Option<&str>;
-
-    /// Returns whether this attribute represents the "based on basedptr" case, which the
-    /// original notes is invalid in the Microsoft model (see the "based5 bug" comment on the
-    /// original Java source) and is rendered as a lone NUL character rather than a clause.
-    ///
-    /// Mirrors `isBasedPtrBased()`, also the raw accessor for the private `basedPtrBased` field.
-    fn is_based_ptr_based(&self) -> bool;
-
-    /// Returns whether this attribute has been parsed yet.
-    ///
-    /// Raw accessor mirroring the private `parsed` field. [`MdBasedAttribute::insert`] and
-    /// [`MdBasedAttribute::append`] are no-ops while this is `false`.
-    fn is_parsed(&self) -> bool;
-
-    /// Inserts the rendered based-clause at the front of `builder`, in the form
-    /// `"__based(<name>) "`.
-    ///
-    /// Mirrors `insert(StringBuilder)`. When [`MdBasedAttribute::is_based_ptr_based`] is `true`,
-    /// per the "based5 bug" mimicked from the Microsoft demangler, `builder` is instead truncated
-    /// to a lone NUL character.
-    fn insert(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-        if !self.is_parsed() {
-            return;
-        }
-        if self.is_based_ptr_based() {
-            builder.clear();
-            builder.push('\0');
-            return;
-        }
-        dmang.insert_spaced_string(builder, SUFFIX_EMIT_CLAUSE_BASED);
-        dmang.insert_string(builder, self.based_name().unwrap_or_default());
-        dmang.insert_string(builder, PREFIX_EMIT_CLAUSE_BASED);
+impl MdMang {
+    /// `new MDBasedAttribute(dmang)`.
+    pub(crate) fn new_based_attribute(&mut self) -> ItemId {
+        self.alloc("MDBasedAttribute", 0, Item::Based(BasedAttribute::default()))
     }
 
-    /// Appends the rendered based-clause to the end of `builder`, in the form
-    /// `" __based(<name>)"`.
-    ///
-    /// Mirrors `append(StringBuilder)`. When [`MdBasedAttribute::is_based_ptr_based`] is `true`,
-    /// per the "based5 bug" mimicked from the Microsoft demangler, `builder` is instead truncated
-    /// to a lone NUL character.
-    fn append(&self, dmang: &dyn MdMangLike, builder: &mut String) {
-        if !self.is_parsed() {
-            return;
+    fn based(&self, id: ItemId) -> &BasedAttribute {
+        match self.item_of(id) {
+            Item::Based(b) => b,
+            _ => panic!("MdMang: item {id:?} is not an MDBasedAttribute"),
         }
-        if self.is_based_ptr_based() {
-            builder.clear();
-            builder.push('\0');
-            return;
-        }
-        dmang.append_string(builder, " ");
-        dmang.append_string(builder, PREFIX_EMIT_CLAUSE_BASED);
-        dmang.append_string(builder, self.based_name().unwrap_or_default());
-        dmang.append_string(builder, SUFFIX_EMIT_CLAUSE_BASED);
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+    /// `MDBasedAttribute.isBasedPtrBased`.
+    pub(crate) fn based_is_based_ptr_based(&self, id: ItemId) -> bool {
+        self.based(id).based_ptr_based
+    }
 
-    struct MockMdMang;
-
-    impl MdMangLike for MockMdMang {
-        fn insert_string(&self, builder: &mut String, s: &str) {
-            builder.insert_str(0, s);
+    /// `MDBasedAttribute.parseInternal`.
+    pub(crate) fn parse_based_attribute(&mut self, id: ItemId) -> MdResult<()> {
+        if let Item::Based(b) = self.item_mut(id) {
+            b.parsed = true;
         }
-
-        fn insert_spaced_string(&self, builder: &mut String, s: &str) {
-            if builder.is_empty() || s.is_empty() {
-                builder.insert_str(0, s);
-                return;
+        let boolean_32_bit_symbols = self.get_architecture_size() != 16;
+        let mut based_name: Option<String> = None;
+        let mut based_ptr_based = false;
+        if boolean_32_bit_symbols {
+            match self.get_and_increment() {
+                '0' => based_name = Some("void".to_string()),
+                '2' => {
+                    let qn = self.new_qualified_name();
+                    self.parse(qn)?;
+                    based_name = Some(self.to_string_of_raw(qn));
+                }
+                '5' => based_ptr_based = true,
+                MdMang::DONE => return Err(MdException::new("Missing based value.")),
+                _ => based_name = Some(String::new()),
             }
-            builder.insert(0, ' ');
-            builder.insert_str(0, s);
+        } else {
+            match self.get_and_increment() {
+                '0' => based_name = Some("void".to_string()),
+                '1' => based_name = Some("__self".to_string()),
+                '2' => based_name = Some("NYI:__near*".to_string()),
+                '3' => based_name = Some("NYI:__far*".to_string()),
+                '4' => based_name = Some("NYI:__huge*".to_string()),
+                '5' => based_ptr_based = true,
+                '6' => based_name = Some("NYI:__segment".to_string()),
+                '7' => {
+                    let bn = self.new_basic_name();
+                    self.parse(bn)?;
+                    let mut sb = String::new();
+                    self.insert(bn, &mut sb);
+                    append_string(&mut sb, "\")");
+                    insert_string(&mut sb, "__segmname(\"");
+                    based_name = Some(sb);
+                }
+                '8' => based_name = Some("NYI:<segment-address-of-variable>".to_string()),
+                MdMang::DONE => return Err(MdException::new("Missing based value.")),
+                _ => based_name = Some(String::new()),
+            }
         }
-    }
-
-    struct MockBasedAttribute {
-        based_name: Option<String>,
-        based_ptr_based: bool,
-        parsed: bool,
-    }
-
-    impl MdBasedAttribute for MockBasedAttribute {
-        fn based_name(&self) -> Option<&str> {
-            self.based_name.as_deref()
+        if let Item::Based(b) = self.item_mut(id) {
+            b.based_name = based_name;
+            b.based_ptr_based = based_ptr_based;
         }
+        Ok(())
+    }
 
-        fn is_based_ptr_based(&self) -> bool {
-            self.based_ptr_based
+    /// `MDBasedAttribute.insert`.
+    pub(crate) fn insert_based_attribute(&mut self, id: ItemId, sb: &mut String) {
+        let b = self.based(id).clone();
+        if !b.parsed {
+            return;
         }
-
-        fn is_parsed(&self) -> bool {
-            self.parsed
+        if b.based_ptr_based {
+            sb.clear();
+            sb.push('\0');
+            return;
         }
+        insert_spaced_string(sb, SUFFIX_EMIT_CLAUSE_BASED);
+        insert_string(sb, b.based_name.as_deref().unwrap_or(""));
+        insert_string(sb, PREFIX_EMIT_CLAUSE_BASED);
     }
 
-    #[test]
-    fn unparsed_insert_and_append_are_no_ops() {
-        let a = MockBasedAttribute { based_name: Some("void".to_string()), based_ptr_based: false, parsed: false };
-        let dmang = MockMdMang;
-        let mut builder = "unchanged".to_string();
-
-        a.insert(&dmang, &mut builder);
-        assert_eq!(builder, "unchanged");
-
-        a.append(&dmang, &mut builder);
-        assert_eq!(builder, "unchanged");
+    /// `MDBasedAttribute.append`.
+    pub(crate) fn append_based_attribute(&mut self, id: ItemId, sb: &mut String) {
+        let b = self.based(id).clone();
+        if !b.parsed {
+            return;
+        }
+        if b.based_ptr_based {
+            sb.clear();
+            sb.push('\0');
+            return;
+        }
+        append_string(sb, " ");
+        append_string(sb, PREFIX_EMIT_CLAUSE_BASED);
+        append_string(sb, b.based_name.as_deref().unwrap_or(""));
+        append_string(sb, SUFFIX_EMIT_CLAUSE_BASED);
     }
 
-    #[test]
-    fn insert_wraps_based_name_in_based_clause() {
-        let a = MockBasedAttribute { based_name: Some("void".to_string()), based_ptr_based: false, parsed: true };
-        let dmang = MockMdMang;
-        let mut builder = String::new();
-
-        a.insert(&dmang, &mut builder);
-
-        assert_eq!(builder, "__based(void)");
-    }
-
-    #[test]
-    fn append_wraps_based_name_in_based_clause_with_leading_space() {
-        let a = MockBasedAttribute { based_name: Some("void".to_string()), based_ptr_based: false, parsed: true };
-        let dmang = MockMdMang;
-        let mut builder = "int".to_string();
-
-        a.append(&dmang, &mut builder);
-
-        assert_eq!(builder, "int __based(void)");
-    }
-
-    #[test]
-    fn based_ptr_based_truncates_builder_to_nul_on_insert() {
-        let a = MockBasedAttribute { based_name: None, based_ptr_based: true, parsed: true };
-        let dmang = MockMdMang;
-        let mut builder = "some prior content".to_string();
-
-        a.insert(&dmang, &mut builder);
-
-        assert_eq!(builder, "\0");
-    }
-
-    #[test]
-    fn based_ptr_based_truncates_builder_to_nul_on_append() {
-        let a = MockBasedAttribute { based_name: None, based_ptr_based: true, parsed: true };
-        let dmang = MockMdMang;
-        let mut builder = "some prior content".to_string();
-
-        a.append(&dmang, &mut builder);
-
-        assert_eq!(builder, "\0");
-    }
-
-    #[test]
-    fn trait_object_is_usable() {
-        let a = MockBasedAttribute { based_name: Some("__segmname(\"Foo\")".to_string()), based_ptr_based: false, parsed: true };
-        let obj: &dyn MdBasedAttribute = &a;
-        let dmang = MockMdMang;
-        let mut builder = String::new();
-
-        obj.insert(&dmang, &mut builder);
-
-        assert_eq!(builder, "__based(__segmname(\"Foo\"))");
-        assert!(!obj.is_based_ptr_based());
+    /// Insert into a fresh builder *without* the NUL clean-up of `toString()` (the Java code
+    /// builds `qnBuilder` by hand with `insert`).
+    pub(crate) fn to_string_of_raw(&mut self, id: ItemId) -> String {
+        let mut sb = String::new();
+        self.insert(id, &mut sb);
+        sb
     }
 }

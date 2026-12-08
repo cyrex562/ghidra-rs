@@ -16,6 +16,23 @@ use crate::demangler::seam_stubs::{
     AbstractDemangledFunctionDefinitionDataType, DemangledDataType as DemangledDataTypeSeam, DemangledDataTypeLike,
 };
 
+/// Which of the three concrete subclasses of `AbstractDemangledFunctionDefinitionDataType` a
+/// [`DemangledFunctionPointer`] stands for. `DemangledFunctionPointer`,
+/// `DemangledFunctionReference` and `DemangledFunctionIndirect` differ only in the string
+/// `getTypeString()` answers and in `addFunctionPointerParens`, so they are one struct with this
+/// tag (see [`crate::demangler::demangled_function_reference`] and
+/// [`crate::demangler::demangled_function_indirect`] for the constructors named after the Java
+/// classes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FunctionDefinitionKind {
+    /// `DemangledFunctionPointer`: `*`, parentheses unless the display flag is off.
+    Pointer,
+    /// `DemangledFunctionReference`: `&`, always parenthesised.
+    Reference,
+    /// `DemangledFunctionIndirect`: no type string and no parentheses.
+    Indirect,
+}
+
 /// A concrete demangled function pointer.
 ///
 /// Port of `ghidra.app.util.demangler.DemangledFunctionPointer`. This type represents a
@@ -32,6 +49,7 @@ pub struct DemangledFunctionPointer {
     abstract_base: AbstractDemangledFunctionDefinitionDataTypeBase,
     /// Whether to display the `(*)` syntax for function pointers without a name
     display_function_pointer_syntax: bool,
+    kind: FunctionDefinitionKind,
 }
 
 impl DemangledFunctionPointer {
@@ -48,7 +66,38 @@ impl DemangledFunctionPointer {
             base,
             abstract_base,
             display_function_pointer_syntax: true,
+            kind: FunctionDefinitionKind::Pointer,
         }
+    }
+
+    /// `DemangledFunctionReference(String mangled, String originalDemangled)`: the base
+    /// constructor only, so no pointer level is added.
+    pub fn new_reference(mangled: impl Into<String>, original_demangled: impl Into<String>) -> Self {
+        Self::new_without_pointer_level(mangled, original_demangled, FunctionDefinitionKind::Reference)
+    }
+
+    /// `DemangledFunctionIndirect(String mangled, String originalDemangled)`: the base
+    /// constructor only, so no pointer level is added.
+    pub fn new_indirect(mangled: impl Into<String>, original_demangled: impl Into<String>) -> Self {
+        Self::new_without_pointer_level(mangled, original_demangled, FunctionDefinitionKind::Indirect)
+    }
+
+    fn new_without_pointer_level(
+        mangled: impl Into<String>,
+        original_demangled: impl Into<String>,
+        kind: FunctionDefinitionKind,
+    ) -> Self {
+        Self {
+            base: DemangledType::new(mangled, original_demangled, "FuncDef0"),
+            abstract_base: AbstractDemangledFunctionDefinitionDataTypeBase::new(),
+            display_function_pointer_syntax: true,
+            kind,
+        }
+    }
+
+    /// Which Java subclass this is.
+    pub fn kind(&self) -> FunctionDefinitionKind {
+        self.kind
     }
 
     /// Sets whether to display the default function pointer syntax `(*)`
@@ -69,7 +118,11 @@ impl DemangledFunctionPointer {
     ///
     /// Mirrors the overridden `getTypeString()` method.
     pub fn get_type_string(&self) -> &str {
-        "*"
+        match self.kind {
+            FunctionDefinitionKind::Pointer => "*",
+            FunctionDefinitionKind::Reference => "&",
+            FunctionDefinitionKind::Indirect => "",
+        }
     }
 
     /// Adds function pointer parens to the signature string buffer based on the display flag.
@@ -78,10 +131,11 @@ impl DemangledFunctionPointer {
     /// If `display_function_pointer_syntax` is false, returns the string unchanged.
     /// Otherwise, wraps the string in parentheses: `(s)`.
     pub fn add_function_pointer_parens(&self, s: &str) -> String {
-        if !self.display_function_pointer_syntax {
-            return s.to_string();
+        match self.kind {
+            FunctionDefinitionKind::Pointer if !self.display_function_pointer_syntax => s.to_string(),
+            FunctionDefinitionKind::Indirect => s.to_string(),
+            _ => format!("({})", s),
         }
-        format!("({})", s)
     }
 
     /// Returns a reference to the underlying DemangledType.
@@ -127,6 +181,61 @@ impl DemangledFunctionPointer {
     /// Mirrors the inherited `getPointerLevels()`.
     pub fn get_pointer_levels(&self) -> i32 {
         self.abstract_base.get_pointer_levels()
+    }
+
+    /// Mirrors the inherited `incrementPointerLevels()`.
+    pub fn increment_pointer_levels(&mut self) {
+        self.abstract_base.increment_pointer_levels();
+    }
+
+    /// Mirrors the inherited `setModifier(String)`.
+    pub fn set_modifier(&mut self, modifier: impl Into<String>) {
+        self.abstract_base.set_modifier(modifier);
+    }
+
+    /// Mirrors the inherited `isConst()`.
+    pub fn is_const(&self) -> bool {
+        self.base.is_const()
+    }
+
+    /// Mirrors the inherited `isVolatile()`.
+    pub fn is_volatile(&self) -> bool {
+        self.base.is_volatile()
+    }
+
+    /// Mirrors the inherited `isPointer64()`.
+    pub fn is_pointer64(&self) -> bool {
+        self.abstract_base.is_pointer64()
+    }
+
+    /// Mirrors the inherited `setConst()`.
+    pub fn set_const(&mut self) {
+        self.base.set_const();
+    }
+
+    /// Mirrors the inherited `setVolatile()`.
+    pub fn set_volatile(&mut self) {
+        self.base.set_volatile();
+    }
+
+    /// Mirrors the inherited `setPointer64()`.
+    pub fn set_pointer64(&mut self) {
+        self.abstract_base.set_pointer64();
+    }
+
+    /// Mirrors the inherited `setTrailingPointer64()`.
+    pub fn set_trailing_pointer64(&mut self) {
+        self.abstract_base.set_trailing_pointer64();
+    }
+
+    /// Mirrors the inherited `setTrailingRestrict()`.
+    pub fn set_trailing_restrict(&mut self) {
+        self.abstract_base.set_trailing_restrict();
+    }
+
+    /// Mirrors the inherited `setTrailingUnaligned()`.
+    pub fn set_trailing_unaligned(&mut self) {
+        self.abstract_base.set_trailing_unaligned();
     }
 }
 
