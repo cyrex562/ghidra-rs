@@ -6711,7 +6711,13 @@ Result in one line: **the Function ID analyzer runs during auto-analysis exactly
 | `funcs-msvc-O0` | (0,0,1) -> (0,0,0) | (0,0,1) -> (0,0,0) | (0,0,2) -> (0,0,0) |
 | `funcs-msvc-O2` | (0,0,0) | (0,0,0) | (0,0,0) |
 
-Calls and data were already 0 different. The frame difference left in `features-msvc-O2` is `140001710` (`local_res10`/`local_38`), the constant propagator's call-fixup frame, not Function ID.
+Calls and data were already 0 different. (`features-msvc-O2`'s one frame difference was removed by X1's call-fixup injection, not by Function ID.)
+
+The C++ build (`classes_fixture.rs`; after the rebase onto X1, whose pins are the before):
+| | functions | frames | signatures | C exact / total |
+|---|---|---|---|---|
+| `classes-msvc-O0` | (3,0,17) -> (3,0,0) | (2,0,11) -> (2,0,0) | (4,0,34) -> (4,0,14) | 190 -> 208 / 254 |
+| `classes-msvc-O2` | (8,0,1) -> (8,0,0) | (7,0,1) -> (7,0,0) | (9,0,1) -> (9,0,0) | 69 / 92 (unchanged: `1400013e0` `exception` has stock's name now, but the function still differs through the RTTI data) |
 
 C level (`decompiler_c_output.rs`), exact / total (before -> after):
 | | before | after |
