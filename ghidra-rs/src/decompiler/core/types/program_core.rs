@@ -218,6 +218,16 @@ impl ProgramDataOrganization {
             return Some(t);
         }
         match name {
+            // `Int8TDataType`..`UInt64TDataType` (C99 `int8_t`..`uint64_t`): integer built-ins of a fixed size, which
+            // `DemangledDataType` makes the base of its `__int8`..`__uint64` typedefs
+            "int8_t" => Some(BuiltinType::base(name, 1, Metatype::Int)),
+            "uint8_t" => Some(BuiltinType::base(name, 1, Metatype::Uint)),
+            "int16_t" => Some(BuiltinType::base(name, 2, Metatype::Int)),
+            "uint16_t" => Some(BuiltinType::base(name, 2, Metatype::Uint)),
+            "int32_t" => Some(BuiltinType::base(name, 4, Metatype::Int)),
+            "uint32_t" => Some(BuiltinType::base(name, 4, Metatype::Uint)),
+            "int64_t" => Some(BuiltinType::base(name, 8, Metatype::Int)),
+            "uint64_t" => Some(BuiltinType::base(name, 8, Metatype::Uint)),
             "int16" => Some(BuiltinType::base(name, 16, Metatype::Int)),
             "uint16" => Some(BuiltinType::base(name, 16, Metatype::Uint)),
             "float2" => Some(BuiltinType::base(name, 2, Metatype::Float)),
@@ -564,6 +574,24 @@ mod tests {
         assert!(linux_x86_64().builtin("nonsense").is_none());
         let uchar = linux_x86_64().builtin("uchar").unwrap();
         assert_eq!((uchar.size, uchar.meta, uchar.kind), (1, Metatype::Uint, BuiltinKind::Char));
+    }
+
+    #[test]
+    fn the_c99_fixed_size_integers_are_built_ins_of_their_size() {
+        let org = linux_x86_64();
+        for (name, size, meta) in [
+            ("int8_t", 1, Metatype::Int),
+            ("uint8_t", 1, Metatype::Uint),
+            ("int16_t", 2, Metatype::Int),
+            ("uint16_t", 2, Metatype::Uint),
+            ("int32_t", 4, Metatype::Int),
+            ("uint32_t", 4, Metatype::Uint),
+            ("int64_t", 8, Metatype::Int),
+            ("uint64_t", 8, Metatype::Uint),
+        ] {
+            let t = org.builtin(name).unwrap_or_else(|| panic!("{name} is a built-in"));
+            assert_eq!((t.name.as_str(), t.size, t.meta), (name, size, meta));
+        }
     }
 
     fn program_factory() -> TypeFactory {

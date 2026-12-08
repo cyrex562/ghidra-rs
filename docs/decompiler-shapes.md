@@ -6769,3 +6769,36 @@ The 201-byte string `"00010203...99"` that our Operand Reference analyzer define
 - Function ID (see above).
 - `RTTI0DataType`..`RTTI4DataType`, `RTTIDataType`: deprecated dynamic data types, not on the analysis path; `EHDataTypeUtilities.getComponent` for a dynamic data type is not ported with them.
 - `MSDataTypeUtils` and `ProgramMemoryUtil` are ported only for what the RTTI code uses.
+
+## T1: the classes-msvc-O0 residue (slice 16)
+
+Result in one line: **the 14 signature rows and the 22 C files of `classes-msvc-O0` that differed from stock after Function ID and RTTI came from two causes on our side: the decompiler was not given the program's signature types for `__uint64` (the Microsoft demangler's typedef) and for the demangled class structures.** Fixed; `classes-msvc-O0` is now exact in functions, calls, data, frames, signatures (`(0, 0, 14)` to `(0, 0, 0)`) and C (232 / 254 to 254 / 254). `classes-msvc-O2` was already exact and did not move.
+
+### Method
+- The pin test prints each differing signature row (`-- classes_msvc_o0 --nocapture`), the C test the first differing lines of each function; the stock C and the signature goldens are the references. No stock run was needed: every difference was a type our decompiler printed as `undefined8`, `void *` or `longlong` where stock printed a name, and the prototype of the function itself (`max_size(void *param_1)` against `max_size(basic_string<...> *this)`) showed that the stored signature, which the signature row prints, was right and the decompiler was not given it.
+- `GHIDRA_RS_C_DIFF_OUT` and `GHIDRA_RS_C_ONLY` (existing switches of `decompiler_c_output.rs`) isolate one function.
+
+### Causes
+| differing | cause | status |
+|---|---|---|
+| signature rows `1400041c0`, `140004c30` (return `__uint64`), `140002050`, `1400020b0` (`allocator<char> * this, __uint64 *`) and, through callees, `140001f50`, `140002190`, `1400022a0`, `140002b30`, `140002c20`, `1400033a0`, `140003dc0`, `1400040e0`, `1400048f0`, `140004fd0` (a `basic_string<char,...> *` parameter or return value that Parameter ID takes from a callee) | the Microsoft demangler types `unsigned __int64` as the typedef `__uint64` (a `TypedefDataType` of `UInt64TDataType`, `uint64_t`). The typedef was never entered into the program's named types (`DemangledDataType::resolve_into_program` only entered `/Demangler/...` placeholders), so `resolve_type` (`decomp_interface.rs`) found no definition: a signature returning or taking `__uint64` by value was left unapplied (the prototype stays unlocked and is recovered from the data flow), and a pointer to it pointed at an incomplete structure named `__uint64`. Every FID/demangler function with a size type (`max_size`, `allocate`, `_Get_size_of_n<1>`, `_Calculate_growth`, `_Max_value<unsigned __int64>`) lost its types in its own decompile and in every caller, and the parameters Parameter ID takes from those callees stayed `undefined8`/`longlong` | **fixed**: `__int8`..`__uint64`, `__int128`, `__uint128` and `__float128` are entered as typedefs of `int8_t`..`uint64_t`, `int16`/`uint16` (the 16-byte integers) and `float16`; `int8_t`..`uint64_t` are built-ins of `ProgramDataOrganization::builtin` |
+| C `140001b30`, `140001f50`, `140002190`, `1400033a0` (left after the fix above: `(basic_string<...> *)local_50` casts, `(undefined1 *)param_1` casts, `(longlong)param_1 + 0x10` for `param_1 + 0x10`, `undefined8 local_50 [4]` for `basic_string<...> local_50 [32]`) | Parameter ID commits a recovered prototype back with the bare name of a class (`BuiltIn("basic_string<...>")`). `resolve_type` knew a bare name only as a typedef, so a pointer to it was an *incomplete* structure of that name (`incomplete_named`). `encodeStructure` sends the class (an empty structure) as a complete one-byte structure: pointer arithmetic on it is byte arithmetic (`param_1 + 0x10`), a stack buffer of it is an array of one-byte elements, and no cast is needed to pass it as `undefined1 *` | **fixed**: `resolve_type` of a `BuiltIn` name that the program's store defines as a structure, union or enum describes it in full (`describe_composite`); `has_no_storage` treats the bare name of a zero-length composite like the named one |
+| the 8 other C files that were FID functions or callers only (`140002990`, `1400030e0`, `140003130`, `140004120`, `140004890`, `140004bc0`, `1400026e0`, `140001b30`) | the same causes: `__uint64` printed `undefined8`/`ulonglong`, `*(ulonglong *)param_1 < *(ulonglong *)param_2` for `*param_1 < *param_2`, `void __thiscall allocate(undefined8, undefined8)` for `char * __thiscall allocate(allocator<char> *this, __uint64)` | **fixed** with them |
+
+Nothing was stock nondeterminism (P1), and nothing is left.
+
+### Before / after
+| | functions | calls | data | frames | signatures | C exact |
+|---|---|---|---|---|---|---|
+| `classes-msvc-O0` before | (0,0,0) | (0,0) | (0,0,0) | (0,0,0) | (0,0,14) | 232 / 254 |
+| `classes-msvc-O0` after | (0,0,0) | (0,0) | (0,0,0) | (0,0,0) | (0,0,0) | 254 / 254 |
+
+After the `__uint64` fix alone: signatures `(0,0,0)`, C 250 / 254; the class-name fix cleared the last four files.
+
+### What is pinned
+- `classes_msvc_o0_analysis_against_stock_ghidra`: `PIN_MSVC_O0` signature diff `(0, 0, 0)`.
+- `classes_msvc_o0_c_against_the_stock_decompiler_window`: floor `(254, 254, 254)`; `CLASSES_MSVC_O0_MUST_MATCH` lists all 254 functions.
+- Unit tests: `a_resolved_built_in_typedef_is_the_program_typedef_of_its_integer` (`demangled_data_type.rs`), `a_bare_class_name_is_described_as_the_complete_structure` and `the_demangler_typedef_of_a_fixed_size_integer_is_given_to_the_decompiler` (`decomp_interface.rs`), `the_c99_fixed_size_integers_are_built_ins_of_their_size` (`program_core.rs`).
+
+### What is left
+- Nothing of `classes-msvc-O0`. The MSVC x64 fixtures (`features`, `funcs`, `classes`, both optimisation levels) are exact in every golden and in C.

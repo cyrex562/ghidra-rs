@@ -227,7 +227,8 @@ fn classes_msvc_o2_analysis_against_stock_ghidra() {
 /// `classes-msvc-O0.exe` (`cl /Od /EHsc /GR /MD`, 298 functions). X1 found every difference to be the work of the two analyzers that were not
 /// ported, Function ID and the RTTI analyzer (stock with both off is exact in functions, calls, data, frames and signatures). Slice 15 F2
 /// ported Function ID and R1 the RTTI analyzer (`docs/decompiler-shapes.md`, "X1", "F2", "R1"). With both, 14 signature rows still
-/// differ; they were left by F2 and are not RTTI rows, so their cause is not yet traced.
+/// differed; slice 16 T1 traced them to one cause (the decompiler was given no signature that names the typedef `__uint64` or the
+/// class `basic_string<...>`; `docs/decompiler-shapes.md`, "T1") and fixed it, so every row is exact.
 const PIN_MSVC_O0: Counts = Counts {
     functions: 298,
     function_diff: (0, 0, 0),
@@ -238,7 +239,7 @@ const PIN_MSVC_O0: Counts = Counts {
     frames: 254,
     frame_diff: (0, 0, 0),
     signatures: 345,
-    signature_diff: (0, 0, 14),
+    signature_diff: (0, 0, 0),
 };
 /// `classes-msvc-O2.exe` (`cl /O2`, 136 functions): the same two analyzers made every difference; with both ported (slice 15 F2, R1) and
 /// the call fixups injected in the constant propagator (X1), it is measured against stock as `-O0` is.
