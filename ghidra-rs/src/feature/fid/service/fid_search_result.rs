@@ -57,7 +57,6 @@ mod tests {
     use crate::feature::fid::db::library_record::LibraryRecord;
     use crate::feature::fid::plugin::hash_lookup_list_mode::HashLookupListMode;
     use crate::feature::fid::service::fid_match_score::FidMatchScore;
-    use crate::feature::seam_stubs::{StringRecord, StringsTable};
     use crate::framework::db::field::{Field, FieldType};
     use crate::framework::db::record::DBRecord;
     use crate::framework::db::schema::Schema;
@@ -73,8 +72,6 @@ mod tests {
     use crate::program::model::listing::variable_storage::VariableStorage;
     use crate::util::exception::InvalidInputException;
     use crate::util::task::TaskMonitor;
-    use std::collections::HashMap;
-    use std::sync::Mutex;
 
     fn mock_address(offset: i64) -> Address {
         let space = AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 1);
@@ -338,16 +335,6 @@ mod tests {
         }
     }
 
-    struct FakeStringsTable {
-        strings: Mutex<HashMap<i64, String>>,
-    }
-
-    impl StringsTable for FakeStringsTable {
-        fn lookup_string(&self, id: i64) -> Option<StringRecord> {
-            self.strings.lock().unwrap().get(&id).cloned().map(|v| StringRecord::new(id, v))
-        }
-    }
-
     fn function_record_schema() -> Arc<Schema> {
         Arc::new(Schema::new(
             0,
@@ -382,10 +369,7 @@ mod tests {
     /// Builds a `FunctionRecord` named `name`, using the same approach established by
     /// [`crate::feature::fid::db::function_record`]'s own tests.
     fn function_record(id: i64, name: &str) -> FunctionRecord {
-        let mut strings = HashMap::new();
-        strings.insert(1, name.to_string());
-        let strings_table = Arc::new(FakeStringsTable { strings: Mutex::new(strings) });
-        let fid_db = minimal_fid_db(strings_table);
+        let fid_db = minimal_fid_db(&[(1, name)]);
         let mut record = DBRecord::new(function_record_schema(), Field::Long(Some(id)));
         record.set_long(5, 1); // NAME_ID_COL -> string id 1
         FunctionRecord::new(fid_db, record)

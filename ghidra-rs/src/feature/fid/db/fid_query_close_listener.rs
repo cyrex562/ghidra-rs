@@ -35,7 +35,7 @@ mod tests {
     #[test]
     fn test_fid_query_closed_called() {
         let mut listener = RecordingListener::new();
-        let mut service = FidQueryService::new(&[], None, false).expect("build service");
+        let mut service = FidQueryService::with_databases(Vec::new());
         listener.fid_query_closed(&service);
         assert_eq!(listener.close_count, 1);
         service.close();
@@ -44,7 +44,7 @@ mod tests {
     #[test]
     fn test_multiple_close_notifications() {
         let mut listener = RecordingListener::new();
-        let mut service = FidQueryService::new(&[], None, false).expect("build service");
+        let mut service = FidQueryService::with_databases(Vec::new());
         listener.fid_query_closed(&service);
         listener.fid_query_closed(&service);
         listener.fid_query_closed(&service);

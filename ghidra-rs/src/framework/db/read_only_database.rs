@@ -125,6 +125,21 @@ impl ColumnType {
         }
     }
 
+    /// The crate's table model's type for this column type.
+    pub fn field_type(self) -> crate::framework::db::field::FieldType {
+        use crate::framework::db::field::FieldType;
+        match self {
+            ColumnType::Byte => FieldType::Byte,
+            ColumnType::Short => FieldType::Short,
+            ColumnType::Int => FieldType::Int,
+            ColumnType::Long => FieldType::Long,
+            ColumnType::String => FieldType::String,
+            ColumnType::Binary => FieldType::Binary,
+            ColumnType::Boolean => FieldType::Boolean,
+            ColumnType::Fixed10 => FieldType::Fixed(10),
+        }
+    }
+
     /// `Field.length()` of a fixed-length field; `None` for the variable-length ones.
     fn fixed_length(self) -> Option<usize> {
         match self {
@@ -159,6 +174,23 @@ pub enum Value {
     Fixed10([u8; 10]),
 }
 
+impl Value {
+    /// The equivalent [`Field`](crate::framework::db::field::Field) of the crate's table model.
+    pub fn to_field(&self) -> crate::framework::db::field::Field {
+        use crate::framework::db::field::Field;
+        match self {
+            Value::Byte(v) => Field::Byte(Some(*v)),
+            Value::Short(v) => Field::Short(Some(*v)),
+            Value::Int(v) => Field::Int(Some(*v)),
+            Value::Long(v) => Field::Long(Some(*v)),
+            Value::Boolean(v) => Field::Boolean(Some(*v)),
+            Value::String(v) => Field::String(v.clone()),
+            Value::Binary(v) => Field::Binary(v.clone()),
+            Value::Fixed10(v) => Field::Fixed(Some(v.to_vec())),
+        }
+    }
+}
+
 /// A table's schema (`db.Schema`): its version, its key type and its named, typed columns.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableSchema {
@@ -178,6 +210,28 @@ impl TableSchema {
     /// `Schema.getKeyName`.
     pub fn key_name(&self) -> &str {
         &self.key_name
+    }
+
+    /// The type of the table's key (`Schema.getKeyFieldType`): byte, short, int or long.
+    pub fn key_type(&self) -> ColumnType {
+        self.key_type
+    }
+
+    /// `Schema.getFields`: the column types in schema order.
+    pub fn column_types(&self) -> &[ColumnType] {
+        &self.column_types
+    }
+
+    /// The equivalent [`Schema`](crate::framework::db::schema::Schema) of the crate's table model.
+    pub fn to_schema(&self) -> crate::framework::db::schema::Schema {
+        crate::framework::db::schema::Schema::new(
+            self.version,
+            self.key_type.field_type(),
+            self.key_name.clone(),
+            self.column_types.iter().map(|t| t.field_type()).collect(),
+            self.column_names.clone(),
+            Vec::new(),
+        )
     }
 
     /// `Schema.getFieldNames`.
@@ -264,6 +318,32 @@ impl Record {
     /// `DBRecord.getKey`.
     pub fn key(&self) -> i64 {
         self.key
+    }
+
+    /// The column values in schema order.
+    pub fn values(&self) -> &[Value] {
+        &self.values
+    }
+
+    /// The equivalent [`DBRecord`](crate::framework::db::record::DBRecord) of the crate's table
+    /// model, under `schema` (which must be [`TableSchema::to_schema`] of this record's table).
+    pub fn to_db_record(
+        &self,
+        schema: &std::sync::Arc<crate::framework::db::schema::Schema>,
+    ) -> crate::framework::db::record::DBRecord {
+        use crate::framework::db::field::{Field, FieldType};
+        let key = match schema.get_key_type() {
+            FieldType::Byte => Field::Byte(Some(self.key as i8)),
+            FieldType::Short => Field::Short(Some(self.key as i16)),
+            FieldType::Int => Field::Int(Some(self.key as i32)),
+            _ => Field::Long(Some(self.key)),
+        };
+        let mut record =
+            crate::framework::db::record::DBRecord::new(std::sync::Arc::clone(schema), key);
+        for (index, value) in self.values.iter().enumerate() {
+            record.set_field(index, value.to_field());
+        }
+        record
     }
 
     /// The value in column `index`.
@@ -434,6 +514,16 @@ impl ReadOnlyDatabase {
         let mut bytes = Vec::new();
         deserializer.save_item(&mut bytes, None)?;
         Self::from_buffer_file_bytes(bytes)
+    }
+
+    /// Opens the database held in a raw buffer file (`LocalBufferFile`, what `new DBHandle(File)`
+    /// opens), such as the `.fidbf` files shipped with Ghidra.
+    ///
+    /// # Errors
+    /// [`ReadOnlyDatabaseError`] if the file cannot be read or holds a database this reader does
+    /// not read.
+    pub fn open_buffer_file(path: impl AsRef<Path>) -> Result<Self, ReadOnlyDatabaseError> {
+        Self::from_buffer_file_bytes(std::fs::read(path)?)
     }
 
     /// Opens a database from the bytes of its buffer file (`LocalBufferFile`).

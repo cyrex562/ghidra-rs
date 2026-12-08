@@ -2,12 +2,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::feature::fid::db::fid_db::FidDB;
+use crate::feature::fid::db::fid_file_manager::FidFileManager;
+use crate::feature::fid::db::fid_program_id::FidProgramID;
 use crate::feature::fid::db::fid_query_service::FidQueryService;
 use crate::feature::fid::db::function_record::FunctionRecord;
 use crate::feature::fid::db::library_record::LibraryRecord;
 use crate::feature::fid::hash::{FidHashQuad, FidHasher, FunctionExtentGenerator};
 use crate::feature::seam_stubs::{
-    FidFileManager, FidPopulateResult, FidProgramSeeker, FidSearchResult, FidServiceLibraryIngest,
+    FidPopulateResult, FidProgramSeeker, FidSearchResult, FidServiceLibraryIngest,
     FunctionBodyFunctionExtentGenerator, GetFidDbError, MessageDigestFidHasher,
 };
 use crate::framework::model::DomainFile;
@@ -83,11 +85,12 @@ pub enum CreateLibraryError {
 /// Port of `ghidra.feature.fid.service.FidService`.
 ///
 /// Java's constructor discovers every `InstructionSkipper` through `ClassSearcher` and obtains
-/// the `FidFileManager` singleton through `getInstance()`. Neither has a Rust counterpart yet, so
-/// both are supplied to [`FidService::new`] instead; the grouping of the skippers by processor,
+/// the `FidFileManager` singleton through `getInstance()`. There is no class searcher here, so
+/// the skippers, and the manager (usually [`FidFileManager::get_instance`]), are supplied to
+/// [`FidService::new`] instead; the grouping of the skippers by processor,
 /// and everything downstream of it, matches Java exactly.
 pub struct FidService {
-    fid_file_manager: Arc<dyn FidFileManager>,
+    fid_file_manager: Arc<FidFileManager>,
     generator: Arc<dyn FunctionExtentGenerator + Send + Sync>,
     digest_factory: Arc<dyn MessageDigestFactory + Send + Sync>,
     /// Java keys this map by `Processor`, whose identity is its name; the name is the key here.
@@ -98,7 +101,7 @@ impl FidService {
     /// Creates a service over the given file manager, bucketing `skippers` by the processor each
     /// one applies to (Java does this over the `ClassSearcher` results).
     pub fn new(
-        fid_file_manager: Arc<dyn FidFileManager>,
+        fid_file_manager: Arc<FidFileManager>,
         skippers: Vec<Arc<dyn InstructionSkipper + Send + Sync>>,
     ) -> Self {
         Self::with_components(
@@ -113,7 +116,7 @@ impl FidService {
     /// constructor hard-codes to `FunctionBodyFunctionExtentGenerator` and
     /// `FNV1a64MessageDigestFactory`.
     pub fn with_components(
-        fid_file_manager: Arc<dyn FidFileManager>,
+        fid_file_manager: Arc<FidFileManager>,
         generator: Arc<dyn FunctionExtentGenerator + Send + Sync>,
         digest_factory: Arc<dyn MessageDigestFactory + Send + Sync>,
         skippers: Vec<Arc<dyn InstructionSkipper + Send + Sync>>,
@@ -316,9 +319,10 @@ impl FidService {
         Ok(res)
     }
 
-    /// Returns true if at least one FID library database can process programs with `language`.
-    pub fn can_process(&self, language: &dyn Language) -> bool {
-        self.fid_file_manager.can_query(language)
+    /// Returns true if at least one FID library database can process programs with the given
+    /// language, compiler spec and source languages.
+    pub fn can_process(&self, program_id: &FidProgramID) -> bool {
+        self.fid_file_manager.can_query(program_id)
     }
 
     /// Creates a new [`FidQueryService`] that can perform a query over multiple FID databases.
@@ -328,10 +332,10 @@ impl FidService {
     /// opened read/write, otherwise read-only.
     pub fn open_fid_query_service(
         &self,
-        language: &dyn Language,
+        program_id: &FidProgramID,
         open_for_update: bool,
     ) -> Result<FidQueryService, GetFidDbError> {
-        self.fid_file_manager.open_fid_query_service(language, open_for_update)
+        self.fid_file_manager.open_fid_query_service(program_id, open_for_update)
     }
 }
 
@@ -633,39 +637,16 @@ mod tests {
         }
     }
 
-    /// Records the languages `canQuery`/`openFidQueryService` were asked about, and answers
-    /// `canQuery` with a fixed verdict.
-    struct FakeFidFileManager {
-        can_query: bool,
-        queries: AtomicUsize,
-    }
-    impl FidFileManager for FakeFidFileManager {
-        fn can_query(&self, _language: &dyn Language) -> bool {
-            self.queries.fetch_add(1, Ordering::SeqCst);
-            self.can_query
-        }
-
-        fn open_fid_query_service(
-            &self,
-            _language: &dyn Language,
-            _open_for_update: bool,
-        ) -> Result<FidQueryService, GetFidDbError> {
-            Err(GetFidDbError::Io(std::io::Error::other("no databases installed")))
-        }
-    }
-
+    /// A service over a file manager that knows no databases.
     fn service_with(
-        can_query: bool,
         skippers: Vec<Arc<dyn InstructionSkipper + Send + Sync>>,
-    ) -> (FidService, Arc<FakeFidFileManager>) {
-        let manager =
-            Arc::new(FakeFidFileManager { can_query, queries: AtomicUsize::new(0) });
-        (FidService::new(Arc::clone(&manager) as Arc<dyn FidFileManager>, skippers), manager)
+    ) -> FidService {
+        FidService::new(Arc::new(FidFileManager::for_distribution(None)), skippers)
     }
 
     #[test]
     fn hash_lengths_and_thresholds_match_java_constants() {
-        let (service, _) = service_with(false, Vec::new());
+        let service = service_with(Vec::new());
 
         assert_eq!(service.short_hash_code_unit_length(), 4);
         assert_eq!(service.medium_hash_code_unit_length_limit(), 24);
@@ -675,8 +656,7 @@ mod tests {
 
     #[test]
     fn hasher_gets_the_skippers_registered_for_the_program_processor() {
-        let (service, _) = service_with(
-            false,
+        let service = service_with(
             vec![skipper("x86"), skipper("ARM"), skipper("x86")],
         );
 
@@ -694,7 +674,7 @@ mod tests {
 
     #[test]
     fn hasher_gets_no_skippers_for_an_unregistered_processor() {
-        let (service, _) = service_with(false, vec![skipper("ARM")]);
+        let service = service_with(vec![skipper("ARM")]);
 
         let hasher = service.get_hasher(&MockProgram { processor: "x86" });
 
@@ -703,9 +683,8 @@ mod tests {
 
     #[test]
     fn program_seeker_is_configured_with_the_service_hash_lengths() {
-        let (service, _) = service_with(false, vec![skipper("x86")]);
-        let language = MockLanguage { processor: "x86" };
-        let query_service = FidQueryService::new(&[], Some(&language), false)
+        let service = service_with(vec![skipper("x86")]);
+        let query_service = FidQueryService::new(&[], &FidProgramID::matching_all(), false)
             .expect("no fid files means nothing to open");
         let program: Arc<dyn Program> = Arc::new(MockProgram { processor: "x86" });
 
@@ -723,32 +702,35 @@ mod tests {
     }
 
     #[test]
-    fn can_process_delegates_to_the_file_manager() {
-        let (yes, yes_manager) = service_with(true, Vec::new());
-        let (no, _) = service_with(false, Vec::new());
-        let language = MockLanguage { processor: "x86" };
-
-        assert!(yes.can_process(&language));
-        assert!(!no.can_process(&language));
-        assert_eq!(yes_manager.queries.load(Ordering::SeqCst), 1);
+    fn can_process_is_false_when_no_database_is_known() {
+        let service = service_with(Vec::new());
+        assert!(!service.can_process(&FidProgramID::matching_all()));
     }
 
     #[test]
-    fn open_fid_query_service_propagates_the_file_manager_failure() {
-        let (service, _) = service_with(true, Vec::new());
-        let language = MockLanguage { processor: "x86" };
+    fn can_process_delegates_to_the_shipped_databases() {
+        let Some(dist) = crate::app::plugin::processors::sleigh::sleigh_language_provider::ghidra_distribution()
+        else {
+            eprintln!("skipped: no Ghidra distribution (set GHIDRA_RS_GHIDRA_DIST)");
+            return;
+        };
+        let service = FidService::new(Arc::new(FidFileManager::for_distribution(Some(dist))), Vec::new());
+        assert!(service.can_process(&FidProgramID::matching_all()));
+    }
 
-        match service.open_fid_query_service(&language, false) {
-            Err(GetFidDbError::Io(_)) => {}
-            Err(other) => panic!("unexpected error: {other}"),
-            Ok(_) => panic!("the fake manager has no databases to open"),
-        }
+    #[test]
+    fn open_fid_query_service_with_no_databases_opens_none() {
+        let service = service_with(Vec::new());
+        let query = service
+            .open_fid_query_service(&FidProgramID::matching_all(), false)
+            .expect("nothing to open");
+        assert!(query.get_fid_dbs().is_empty());
     }
 
     #[test]
     fn skippers_are_grouped_by_processor_across_several_processors() {
-        let (service, _) =
-            service_with(false, vec![skipper("x86"), skipper("ARM"), skipper("x86")]);
+        let service =
+            service_with(vec![skipper("x86"), skipper("ARM"), skipper("x86")]);
 
         assert_eq!(service.skippers.len(), 2);
         assert_eq!(service.skippers["x86"].len(), 2);

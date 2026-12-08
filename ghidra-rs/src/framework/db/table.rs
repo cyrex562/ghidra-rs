@@ -33,6 +33,27 @@ impl Table {
         }
     }
 
+    /// A table that already holds `records` (read from an existing database file), under
+    /// `schema`. The records go straight into the table's authoritative record map (see
+    /// [`get_record`](Self::get_record)); no B-tree pages are written, as a read-only table has
+    /// no use for them.
+    pub fn with_records(
+        name: String,
+        schema: Arc<Schema>,
+        buffer_mgr: Arc<RwLock<BufferMgr>>,
+        records: Vec<DBRecord>,
+    ) -> Self {
+        let mut table = Self::new(name, schema, buffer_mgr);
+        for record in records {
+            if table.schema.use_long_key_nodes() {
+                table.max_key = table.max_key.max(record.get_key().get_long_value());
+            }
+            table.records.insert(record.get_key().clone(), record);
+        }
+        table.record_count = table.records.len();
+        table
+    }
+
     pub fn get_next_key(&mut self) -> i64 {
         self.max_key += 1;
         self.max_key

@@ -1,12 +1,13 @@
 //! Port of `ghidra.feature.fid.db.FidQueryService`.
 
 use crate::feature::fid::db::fid_db::FidDB;
+use crate::feature::fid::db::fid_file::FidFile;
+use crate::feature::fid::db::fid_program_id::FidProgramID;
 use crate::feature::fid::db::fid_query_close_listener::FidQueryCloseListener;
 use crate::feature::fid::db::function_record::FunctionRecord;
 use crate::feature::fid::db::library_record::LibraryRecord;
 use crate::feature::fid::hash::fid_hash_quad::FidHashQuad;
-use crate::feature::seam_stubs::{FidFile, GetFidDbError};
-use crate::program::model::lang::language::Language;
+use crate::feature::seam_stubs::GetFidDbError;
 
 use std::sync::Arc;
 
@@ -17,34 +18,49 @@ use std::sync::Arc;
 /// must be closed when it is no longer needed, which in turn closes all of its open FID
 /// databases and notifies any registered close listeners.
 pub struct FidQueryService {
-    fid_db_list: Vec<FidDB>,
+    fid_db_list: Vec<Arc<FidDB>>,
     listeners: Vec<Box<dyn FidQueryCloseListener>>,
 }
 
 impl FidQueryService {
-    /// Builds a query service over every `fid_file` that is active and, when `language` is
-    /// supplied, can process that language (Java: `language == null ||
-    /// fidFile.canProcessLanguage(language)`).
+    /// Builds a query service over every one of `fid_files` that is active and can process the
+    /// program described by `program_id` (Java: `fidFile.isActive() &&
+    /// fidFile.canProcess(programID)`). A program id with no language matches every file.
     ///
-    /// Java's constructor is package-private -- it is only ever called by `FidFileManager`
-    /// (not yet ported), so this is `pub(crate)` until that caller lands.
+    /// Java's constructor is package-private -- it is only ever called by `FidFileManager` --
+    /// so this is `pub(crate)`. Java assumes `fidFiles` have already been checked for version
+    /// compatibility; that precondition is preserved here rather than re-validated.
     ///
-    /// Java assumes `fidFiles` have already been checked for version compatibility; that
-    /// precondition is preserved here rather than re-validated.
+    /// # Errors
+    /// The first error opening one of the databases; those already opened are closed again.
     pub(crate) fn new(
-        fid_files: &[Arc<dyn FidFile>],
-        language: Option<&dyn Language>,
+        fid_files: &[Arc<FidFile>],
+        program_id: &FidProgramID,
         open_for_update: bool,
     ) -> Result<Self, GetFidDbError> {
-        let mut fid_db_list = Vec::new();
+        let mut fid_db_list: Vec<Arc<FidDB>> = Vec::new();
         for fid_file in fid_files {
-            let can_process =
-                language.map_or(true, |language| fid_file.can_process_language(language));
-            if fid_file.is_active() && can_process {
-                fid_db_list.push(fid_file.get_fid_db(open_for_update)?);
+            if fid_file.is_active() && fid_file.can_process(program_id) {
+                match fid_file.get_fid_db(open_for_update) {
+                    Ok(fid_db) => fid_db_list.push(fid_db),
+                    Err(e) => {
+                        fid_db_list.iter().for_each(|opened| opened.close());
+                        return Err(e);
+                    }
+                }
             }
         }
         Ok(Self { fid_db_list, listeners: Vec::new() })
+    }
+
+    /// A query service over databases that are already open. Closing the service closes them.
+    pub(crate) fn with_databases(fid_db_list: Vec<Arc<FidDB>>) -> Self {
+        Self { fid_db_list, listeners: Vec::new() }
+    }
+
+    /// The databases this service queries.
+    pub fn get_fid_dbs(&self) -> &[Arc<FidDB>] {
+        &self.fid_db_list
     }
 
     /// Adds a listener to be notified when this `FidQueryService` is closed.
@@ -163,7 +179,7 @@ impl FidQueryService {
             listener.fid_query_closed(self);
         }
         self.listeners.clear();
-        for fid_db in &mut self.fid_db_list {
+        for fid_db in &self.fid_db_list {
             fid_db.close();
         }
     }
@@ -172,284 +188,135 @@ impl FidQueryService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::feature::fid::db::relations_table::RelationsTable;
-    use crate::feature::seam_stubs::{FunctionsTable, LibrariesTable, StringRecord, StringsTable};
-    use crate::framework::db::db_handle::DBHandle;
-    use crate::framework::db::field::{Field, FieldType};
-    use crate::framework::db::record::DBRecord;
-    use crate::framework::db::schema::Schema;
-    use std::collections::HashMap;
-    use std::io;
+    use crate::feature::fid::db::fid_db::test_support::empty_fid_db;
+    use crate::program::model::lang::language_id::LanguageID;
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Mutex;
 
-    struct NoopStringsTable;
-    impl StringsTable for NoopStringsTable {
-        fn lookup_string(&self, _id: i64) -> Option<StringRecord> {
-            None
+    struct HashQuad(i64);
+
+    impl FidHashQuad for HashQuad {
+        fn code_unit_size(&self) -> i16 {
+            7
+        }
+        fn full_hash(&self) -> i64 {
+            self.0
+        }
+        fn specific_hash_additional_size(&self) -> i8 {
+            3
+        }
+        fn specific_hash(&self) -> i64 {
+            self.0 ^ 0x5555
         }
     }
 
-    struct NoopLibrariesTable;
-    impl LibrariesTable for NoopLibrariesTable {
-        fn create_library(
-            &self,
-            _library_family_name: &str,
-            _library_version: &str,
-            _library_variant: &str,
-            _ghidra_version: &str,
-            _language_id: &crate::program::model::lang::language_id::LanguageID,
-            _language_version: i32,
-            _language_minor_version: i32,
-            _compiler_spec_id: &crate::program::model::lang::compiler_spec_id::CompilerSpecID,
-        ) -> io::Result<DBRecord> {
-            unimplemented!("test service never creates libraries")
-        }
-        fn get_libraries(&self) -> io::Result<Vec<LibraryRecord>> {
-            Ok(Vec::new())
-        }
-        fn get_libraries_by_name(
-            &self,
-            _family: &str,
-            _version: Option<&str>,
-            _variant: Option<&str>,
-        ) -> io::Result<Vec<LibraryRecord>> {
-            Ok(Vec::new())
-        }
-        fn get_library_by_id(&self, _id: i64) -> io::Result<Option<DBRecord>> {
-            Ok(None)
-        }
-    }
-
-    fn function_schema() -> Arc<Schema> {
-        Arc::new(Schema::new(
-            0,
-            FieldType::Long,
-            "Function ID".to_string(),
-            vec![
-                FieldType::Short,
-                FieldType::Long,
-                FieldType::Byte,
-                FieldType::Long,
-                FieldType::Long,
-                FieldType::Long,
-                FieldType::Long,
-                FieldType::Long,
-                FieldType::Byte,
-            ],
-            vec![
-                "Code Unit Size".to_string(),
-                "Full Hash".to_string(),
-                "Specific Hash Additional Size".to_string(),
-                "Specific Hash".to_string(),
-                "Library ID".to_string(),
-                "Name ID".to_string(),
-                "Entry Point".to_string(),
-                "Domain Path ID".to_string(),
-                "Flags".to_string(),
-            ],
-            vec![],
-        ))
-    }
-
-    /// Builds an `Arc<FunctionRecord>` with the given id. The record only needs to be
-    /// distinguishable by id for these tests, so every other column is left at its default.
-    fn build_function_record(id: i64) -> Arc<FunctionRecord> {
-        let fid_db = crate::feature::fid::db::fid_db::test_support::minimal_fid_db(Arc::new(NoopStringsTable));
-        let record = DBRecord::new(function_schema(), Field::Long(Some(id)));
-        Arc::new(FunctionRecord::new(fid_db, record))
-    }
-
-    /// A `FunctionsTable` whose per-database results are configured directly by the test, rather
-    /// than derived from a real query, so the fixture can isolate `FidQueryService`'s own
-    /// aggregation logic (first-match, `addAll`, min-of) from `FidDB`'s query implementation
-    /// (covered by `fid_db`'s own tests).
-    struct FakeFunctionsTable {
-        by_id: HashMap<i64, Arc<FunctionRecord>>,
-        name_substring_matches: Vec<Arc<FunctionRecord>>,
-        full_hash_value_at_or_after: Option<i64>,
-    }
-
-    impl FunctionsTable for FakeFunctionsTable {
-        fn get_full_hash_value_at_or_after(&self, _value: i64) -> io::Result<Option<i64>> {
-            Ok(self.full_hash_value_at_or_after)
-        }
-        fn get_function_records_by_specific_hash(&self, _hash: i64) -> io::Result<Vec<Arc<FunctionRecord>>> {
-            Ok(Vec::new())
-        }
-        fn get_function_records_by_full_hash(&self, _hash: i64) -> io::Result<Vec<Arc<FunctionRecord>>> {
-            Ok(Vec::new())
-        }
-        fn create_function_record(
-            &self,
-            _library_id: i64,
-            _hash_quad: &dyn FidHashQuad,
-            _name: &str,
-            _entry_point: i64,
-            _domain_path: &str,
-            _has_terminator: bool,
-        ) -> io::Result<Arc<FunctionRecord>> {
-            unimplemented!("test service never creates functions")
-        }
-        fn get_function_records_by_name_substring(&self, _name_search: &str) -> io::Result<Vec<Arc<FunctionRecord>>> {
-            Ok(self.name_substring_matches.clone())
-        }
-        fn get_function_records_by_name_regex(&self, _regex: &str) -> io::Result<Vec<Arc<FunctionRecord>>> {
-            Ok(Vec::new())
-        }
-        fn get_function_by_id(&self, function_id: i64) -> io::Result<Option<Arc<FunctionRecord>>> {
-            Ok(self.by_id.get(&function_id).cloned())
-        }
-        fn get_function_records_by_domain_path_substring(&self, _domain_path_search: &str) -> io::Result<Vec<Arc<FunctionRecord>>> {
-            Ok(Vec::new())
-        }
-        fn get_function_records_by_library_and_name(
-            &self,
-            _library: &LibraryRecord,
-            _name: &str,
-        ) -> io::Result<Vec<Arc<FunctionRecord>>> {
-            Ok(Vec::new())
-        }
-        fn modify_flags(&self, _function_id: i64, _flag_mask: i32, _value: bool) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    struct TestFidFile {
-        active: bool,
-        get_fid_db_calls: Arc<AtomicUsize>,
-        functions_table: Arc<FakeFunctionsTable>,
-    }
-
-    impl FidFile for TestFidFile {
-        fn get_name(&self) -> String {
-            "test.fidb".to_string()
-        }
-        fn get_path(&self) -> String {
-            "/tmp/test.fidb".to_string()
-        }
-        fn is_installed(&self) -> bool {
-            false
-        }
-        fn closing_fid_db(&self, _fid_db: &FidDB) {}
-        fn is_active(&self) -> bool {
-            self.active
-        }
-        fn can_process_language(&self, _language: &dyn Language) -> bool {
-            true
-        }
-        fn get_fid_db(&self, open_for_update: bool) -> Result<FidDB, GetFidDbError> {
-            self.get_fid_db_calls.fetch_add(1, Ordering::SeqCst);
-            let mut handle = DBHandle::new().map_err(GetFidDbError::Io)?;
-            RelationsTable::create_tables(&mut handle).map_err(GetFidDbError::Io)?;
-            FidDB::new(
-                Arc::new(NoopFidFile),
-                handle,
-                Arc::new(NoopLibrariesTable),
-                Arc::new(NoopStringsTable),
-                self.functions_table.clone(),
-                open_for_update,
+    /// A database holding one library with one function per `(name, full hash)`; returns the
+    /// database and the ids of the functions.
+    fn database_with(functions: &[(&str, i64)]) -> (Arc<FidDB>, Vec<i64>) {
+        let db = empty_fid_db(true);
+        let library = db
+            .create_new_library(
+                "lib",
+                "1",
+                "x86",
+                "11.0",
+                &LanguageID::new("x86:LE:32:default").unwrap(),
+                1,
+                0,
+                "",
+                "",
             )
-            .map_err(GetFidDbError::Io)
-        }
-    }
-
-    struct NoopFidFile;
-    impl FidFile for NoopFidFile {
-        fn get_name(&self) -> String {
-            String::new()
-        }
-        fn get_path(&self) -> String {
-            String::new()
-        }
-        fn is_installed(&self) -> bool {
-            false
-        }
-        fn closing_fid_db(&self, _fid_db: &FidDB) {}
-        fn is_active(&self) -> bool {
-            true
-        }
-        fn can_process_language(&self, _language: &dyn Language) -> bool {
-            true
-        }
-        fn get_fid_db(&self, _open_for_update: bool) -> Result<FidDB, GetFidDbError> {
-            unimplemented!("NoopFidFile never opens itself")
-        }
-    }
-
-    fn fid_file(
-        active: bool,
-        by_id: Vec<(i64, Arc<FunctionRecord>)>,
-        name_substring_matches: Vec<Arc<FunctionRecord>>,
-        full_hash_value_at_or_after: Option<i64>,
-        calls: Arc<AtomicUsize>,
-    ) -> Arc<dyn FidFile> {
-        Arc::new(TestFidFile {
-            active,
-            get_fid_db_calls: calls,
-            functions_table: Arc::new(FakeFunctionsTable {
-                by_id: by_id.into_iter().collect(),
-                name_substring_matches,
-                full_hash_value_at_or_after,
-            }),
-        })
+            .expect("library");
+        let ids = functions
+            .iter()
+            .map(|(name, hash)| {
+                db.create_new_function(&library, &HashQuad(*hash), name, 0x1000, "/lib/path", false)
+                    .expect("function")
+                    .get_id()
+            })
+            .collect();
+        (db, ids)
     }
 
     #[test]
-    fn new_only_opens_active_files() {
-        let calls_a = Arc::new(AtomicUsize::new(0));
-        let calls_b = Arc::new(AtomicUsize::new(0));
-        let file_a = fid_file(true, Vec::new(), Vec::new(), None, calls_a.clone());
-        let file_b = fid_file(false, Vec::new(), Vec::new(), None, calls_b.clone());
+    fn new_skips_files_that_are_not_active() {
+        let inactive = Arc::new(FidFile::new(PathBuf::from("/nonexistent/a.fidbf"), true));
+        inactive.set_active(false);
+        let service = FidQueryService::new(&[inactive], &FidProgramID::matching_all(), false)
+            .expect("an inactive file is not opened");
+        assert!(service.get_fid_dbs().is_empty());
+    }
 
-        FidQueryService::new(&[file_a, file_b], None, false).expect("build service");
-
-        assert_eq!(calls_a.load(Ordering::SeqCst), 1);
-        assert_eq!(calls_b.load(Ordering::SeqCst), 0);
+    #[test]
+    fn new_reports_the_error_of_a_file_that_cannot_be_opened() {
+        let missing = Arc::new(FidFile::new(PathBuf::from("/nonexistent/b.fidbf"), true));
+        assert!(FidQueryService::new(&[missing], &FidProgramID::matching_all(), false).is_err());
     }
 
     #[test]
     fn get_function_by_id_searches_across_all_databases() {
-        let record_a = build_function_record(1);
-        let record_b = build_function_record(2);
-        let calls = Arc::new(AtomicUsize::new(0));
-        let file_a = fid_file(true, vec![(1, record_a)], Vec::new(), None, calls.clone());
-        let file_b = fid_file(true, vec![(2, record_b)], Vec::new(), None, calls.clone());
+        let (db_a, ids_a) = database_with(&[("alpha", 1)]);
+        let (db_b, ids_b) = database_with(&[("beta", 2)]);
+        let service = FidQueryService::with_databases(vec![db_a, db_b]);
 
-        let service = FidQueryService::new(&[file_a, file_b], None, false).expect("build service");
-
-        assert_eq!(service.get_function_by_id(1).map(|r| r.get_id()), Some(1));
-        assert_eq!(service.get_function_by_id(2).map(|r| r.get_id()), Some(2));
+        assert_eq!(service.get_function_by_id(ids_a[0]).map(|r| r.get_id()), Some(ids_a[0]));
+        assert_eq!(service.get_function_by_id(ids_b[0]).map(|r| r.get_id()), Some(ids_b[0]));
         assert!(service.get_function_by_id(3).is_none());
     }
 
     #[test]
     fn find_functions_by_name_substring_aggregates_across_databases() {
-        let record_a = build_function_record(1);
-        let record_b = build_function_record(2);
-        let calls = Arc::new(AtomicUsize::new(0));
-        let file_a = fid_file(true, Vec::new(), vec![record_a.clone()], None, calls.clone());
-        let file_b = fid_file(true, Vec::new(), vec![record_b.clone()], None, calls.clone());
+        let (db_a, ids_a) = database_with(&[("xalpha", 1), ("other", 5)]);
+        let (db_b, ids_b) = database_with(&[("xbeta", 2)]);
+        let service = FidQueryService::with_databases(vec![db_a, db_b]);
 
-        let service = FidQueryService::new(&[file_a, file_b], None, false).expect("build service");
+        let mut found: Vec<i64> = service.find_functions_by_name_substring("x").iter().map(|r| r.get_id()).collect();
+        found.sort();
+        let mut expected = vec![ids_a[0], ids_b[0]];
+        expected.sort();
+        assert_eq!(found, expected);
+    }
 
-        let mut ids: Vec<i64> =
-            service.find_functions_by_name_substring("x").iter().map(|r| r.get_id()).collect();
-        ids.sort();
-        assert_eq!(ids, vec![1, 2]);
+    #[test]
+    fn find_functions_by_hash_aggregates_across_databases() {
+        let (db_a, _) = database_with(&[("a", 77)]);
+        let (db_b, _) = database_with(&[("b", 77), ("c", 78)]);
+        let service = FidQueryService::with_databases(vec![db_a, db_b]);
+
+        assert_eq!(service.find_functions_by_full_hash(77).len(), 2);
+        assert_eq!(service.find_functions_by_specific_hash(77 ^ 0x5555).len(), 2);
+        assert_eq!(service.find_functions_by_domain_path_substring("lib/pa").len(), 3);
     }
 
     #[test]
     fn find_full_hash_value_at_or_after_takes_the_minimum_across_databases() {
-        let calls = Arc::new(AtomicUsize::new(0));
-        let file_a = fid_file(true, Vec::new(), Vec::new(), Some(100), calls.clone());
-        let file_b = fid_file(true, Vec::new(), Vec::new(), Some(42), calls.clone());
-        let file_c = fid_file(true, Vec::new(), Vec::new(), None, calls.clone());
-
-        let service =
-            FidQueryService::new(&[file_a, file_b, file_c], None, false).expect("build service");
+        let (db_a, _) = database_with(&[("a", 100)]);
+        let (db_b, _) = database_with(&[("b", 42)]);
+        let (db_c, _) = database_with(&[]);
+        let service = FidQueryService::with_databases(vec![db_a, db_b, db_c]);
 
         assert_eq!(service.find_full_hash_value_at_or_after(0), Some(42));
+        assert_eq!(service.find_full_hash_value_at_or_after(43), Some(100));
+        assert_eq!(service.find_full_hash_value_at_or_after(101), None);
+    }
+
+    #[test]
+    fn get_library_for_function_finds_the_owning_library() {
+        let (db, ids) = database_with(&[("a", 1)]);
+        let service = FidQueryService::with_databases(vec![Arc::clone(&db)]);
+        let function = service.get_function_by_id(ids[0]).unwrap();
+        let library = service.get_library_for_function(&function).expect("library");
+        assert_eq!(library.get_library_family_name(), "lib");
+    }
+
+    #[test]
+    fn close_closes_the_databases() {
+        let (db, _) = database_with(&[]);
+        db.increment_open_count();
+        let before = db.open_count();
+        let mut service = FidQueryService::with_databases(vec![Arc::clone(&db)]);
+        service.close();
+        assert_eq!(db.open_count(), before - 1);
     }
 
     struct RecordingListener {
@@ -464,7 +331,7 @@ mod tests {
 
     #[test]
     fn close_notifies_registered_listeners() {
-        let mut service = FidQueryService::new(&[], None, false).expect("build service");
+        let mut service = FidQueryService::with_databases(Vec::new());
         let close_count = Arc::new(AtomicUsize::new(0));
         service.add_close_listener(Box::new(RecordingListener { close_count: close_count.clone() }));
 
@@ -475,7 +342,7 @@ mod tests {
 
     #[test]
     fn removed_listener_is_not_notified_on_close() {
-        let mut service = FidQueryService::new(&[], None, false).expect("build service");
+        let mut service = FidQueryService::with_databases(Vec::new());
         let removed_count = Arc::new(AtomicUsize::new(0));
         let kept_count = Arc::new(AtomicUsize::new(0));
 

@@ -202,22 +202,8 @@ impl Hash for FunctionRecord {
 mod tests {
     use super::*;
     use crate::feature::fid::db::fid_db::test_support::minimal_fid_db;
-    use crate::feature::seam_stubs::StringRecord;
-    use crate::feature::seam_stubs::StringsTable;
     use crate::framework::db::field::{Field, FieldType};
     use crate::framework::db::schema::Schema;
-    use std::collections::HashMap;
-    use std::sync::Mutex;
-
-    struct FakeStringsTable {
-        strings: Mutex<HashMap<i64, String>>,
-    }
-
-    impl StringsTable for FakeStringsTable {
-        fn lookup_string(&self, id: i64) -> Option<StringRecord> {
-            self.strings.lock().unwrap().get(&id).cloned().map(|v| StringRecord::new(id, v))
-        }
-    }
 
     fn schema() -> Arc<Schema> {
         Arc::new(Schema::new(
@@ -251,11 +237,7 @@ mod tests {
     }
 
     fn build_function_record(key: i64) -> FunctionRecord {
-        let mut strings = HashMap::new();
-        strings.insert(1, "memcpy".to_string());
-        strings.insert(2, "/lib/libc".to_string());
-        let strings_table = Arc::new(FakeStringsTable { strings: Mutex::new(strings) });
-        let fid_db = minimal_fid_db(strings_table);
+        let fid_db = minimal_fid_db(&[(1, "memcpy"), (2, "/lib/libc")]);
 
         let mut record = DBRecord::new(schema(), Field::Long(Some(key)));
         record.set_field(CODE_UNIT_SIZE_COL, Field::Short(Some(4)));
@@ -323,8 +305,7 @@ mod tests {
 
     #[test]
     fn missing_string_lookup_falls_back_to_empty_string() {
-        let strings_table = Arc::new(FakeStringsTable { strings: Mutex::new(HashMap::new()) });
-        let fid_db = minimal_fid_db(strings_table);
+        let fid_db = minimal_fid_db(&[]);
         let record = DBRecord::new(schema(), Field::Long(Some(1)));
         let func = FunctionRecord::new(fid_db, record);
         assert_eq!(func.get_name(), "");
