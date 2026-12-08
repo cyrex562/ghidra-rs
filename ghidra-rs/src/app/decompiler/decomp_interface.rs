@@ -636,6 +636,13 @@ fn has_no_storage(sig: &SignatureDataType, named: &std::collections::HashMap<Str
                 Some(NamedTypeDefinition::Typedef { target, .. }) => current = target,
                 _ => return false,
             },
+            // the bare name of a composite (how a recovered prototype is committed back) is that composite
+            SignatureDataType::BuiltIn(name) => {
+                return matches!(
+                    named.get(name),
+                    Some(NamedTypeDefinition::Structure(v) | NamedTypeDefinition::Union(v)) if v.length == 0
+                );
+            }
             SignatureDataType::Named { kind: NamedTypeKind::Structure | NamedTypeKind::Union, name, .. } => {
                 return matches!(
                     named.get(name),
@@ -842,6 +849,16 @@ fn resolve_type(
                     env,
                     org,
                 )?,
+                // a structure, union or enum the decompiler's recovered prototype names the same way (a class
+                // `basic_string<...>` a parameter points at, committed back as the bare name) that the store defines:
+                // `findById` has Java describe it in full, so it is complete and not an incomplete name
+                None if matches!(
+                    org.named.get(name),
+                    Some(NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_) | NamedTypeDefinition::Enum { .. })
+                ) =>
+                {
+                    describe_composite(name, env, org)?
+                }
                 None => None,
             },
         },
@@ -1660,6 +1677,55 @@ mod tests {
         let mut base = String::new();
         env.types.print_name_base(ty, &mut base).unwrap();
         assert_eq!(base, "pu");
+    }
+
+    /// A recovered prototype is committed back with the bare name of a class (`basic_string<...> *`). The program's store defines the
+    /// class as an empty structure, which `encodeStructure` sends as one byte, so a pointer to the name points at a *complete*
+    /// structure of one byte (pointer arithmetic on it is byte arithmetic), not at an incomplete name.
+    #[test]
+    fn a_bare_class_name_is_described_as_the_complete_structure() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        use crate::program::model::data::function_definition_value::CompositeValue;
+        let empty = CompositeValue { length: 0, alignment: 1, components: Vec::new() };
+        let org = program_types(vec![("basic_string<char>", NamedTypeDefinition::Structure(empty))]);
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let mut env = world.env();
+        let name = SignatureDataType::BuiltIn("basic_string<char>".into());
+        let pointer = SignatureDataType::Pointer { target: Some(Box::new(name.clone())), length: 8 };
+        let ptr = resolve_type(&pointer, &mut env, &org).unwrap().unwrap();
+        let DatatypeKind::Pointer(p) = env.types.get(ptr).kind() else { panic!("not a pointer") };
+        let pointee = p.ptrto;
+        assert_eq!(env.types.get(pointee).metatype(), Metatype::Struct);
+        assert_eq!(env.types.get(pointee).size(), 1);
+        assert!(!env.types.get(pointee).is_incomplete());
+        // by value it has no storage: the signature is not applied
+        let by_value = SignatureDataType::BuiltIn("basic_string<char>".into());
+        assert!(has_no_storage(&by_value, &org.named));
+        assert!(!has_no_storage(&pointer, &org.named));
+        // a name nobody defines stays an unresolved built-in
+        assert!(resolve_type(&SignatureDataType::BuiltIn("nonsense".into()), &mut env, &org).unwrap().is_none());
+    }
+
+    /// `__uint64` (`unsigned __int64` of the Microsoft demangler) is a typedef of `uint64_t`, an 8-byte unsigned integer: a signature
+    /// that returns it is given to the decompiler by value, and a pointer to it points at the typedef.
+    #[test]
+    fn the_demangler_typedef_of_a_fixed_size_integer_is_given_to_the_decompiler() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        let org = program_types(vec![(
+            "__uint64",
+            NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("uint64_t".into()), length: 8 },
+        )]);
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let mut env = world.env();
+        let typedef = SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: String::new(), name: "__uint64".into() };
+        let ty = resolve_type(&typedef, &mut env, &org).unwrap().unwrap();
+        assert_eq!(env.types.get(ty).name(), "__uint64");
+        assert_eq!((env.types.get(ty).size(), env.types.get(ty).metatype()), (8, Metatype::Uint));
+        let pointer = SignatureDataType::Pointer { target: Some(Box::new(typedef)), length: 8 };
+        let ptr = resolve_type(&pointer, &mut env, &org).unwrap().unwrap();
+        assert_eq!(type_display_name(&env.types, ptr), "__uint64 *");
     }
 
     #[test]

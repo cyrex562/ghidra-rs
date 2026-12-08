@@ -664,6 +664,21 @@ impl DemangledDataType {
         match dt {
             SignatureDataType::Pointer { target: Some(target), .. } => Self::resolve_into_program(program, target, ctx),
             SignatureDataType::Array { element, .. } => Self::resolve_into_program(program, element, ctx),
+            // a typedef `getBuiltInType` makes of a fixed-size integer or `float16` (`__uint64` ...): resolved into the root
+            // category with its base type, which the decompiler is given as the `<def>` of the name
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name }
+                if category.is_empty() && Self::built_in_typedef_base(name).is_some() =>
+            {
+                if program.named_type_definitions().contains_key(name) {
+                    return;
+                }
+                if let Some((base, length)) = Self::built_in_typedef_base(name) {
+                    program.set_named_type_definition(
+                        name,
+                        NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn(base.to_string()), length },
+                    );
+                }
+            }
             SignatureDataType::Named { kind, category, name } if category.starts_with("/Demangler") => {
                 if program.named_type_definitions().contains_key(name) {
                     return;
@@ -685,6 +700,26 @@ impl DemangledDataType {
             }
             _ => {}
         }
+    }
+
+    /// The built-in a typedef of `getBuiltInType` is of, and its length: `__int8`..`__uint64` are typedefs of the C99
+    /// `int8_t`..`uint64_t`, `__int128` and `__uint128` of `Integer16DataType` and `UnsignedInteger16DataType` (`int16`
+    /// and `uint16`, named for their size), `__float128` of `Float16DataType`.
+    fn built_in_typedef_base(name: &str) -> Option<(&'static str, i32)> {
+        Some(match name {
+            "__int8" => ("int8_t", 1),
+            "__uint8" => ("uint8_t", 1),
+            "__int16" => ("int16_t", 2),
+            "__uint16" => ("uint16_t", 2),
+            "__int32" => ("int32_t", 4),
+            "__uint32" => ("uint32_t", 4),
+            "__int64" => ("int64_t", 8),
+            "__uint64" => ("uint64_t", 8),
+            "__int128" => ("int16", 16),
+            "__uint128" => ("uint16", 16),
+            "__float128" => ("float16", 16),
+            _ => return None,
+        })
     }
 
     fn add_pointers(&self, mut dt: SignatureDataType, ctx: &DemangledTypeContext) -> SignatureDataType {
@@ -1070,6 +1105,45 @@ mod tests {
             class.get_data_type(&c),
             SignatureDataType::Named { kind: NamedTypeKind::Structure, .. }
         ));
+    }
+
+    /// `unsigned __int64` resolves into the program as the typedef `__uint64` of the 8-byte unsigned integer `uint64_t`, so
+    /// the decompiler can be given it by value (a function returning `__uint64` has its signature applied).
+    #[test]
+    fn a_resolved_built_in_typedef_is_the_program_typedef_of_its_integer() {
+        let (program, _) = crate::program::database::program_db::tests::test_program();
+        let c = ctx();
+        let mut u = dt("__int64");
+        u.set_unsigned();
+        let sig = u.get_data_type(&c);
+        DemangledDataType::resolve_into_program(&program, &sig, &c);
+        DemangledDataType::resolve_into_program(&program, &dt("__int8").get_data_type(&c), &c);
+        DemangledDataType::resolve_into_program(&program, &dt("__float128").get_data_type(&c), &c);
+        let named = program.named_type_definitions();
+        assert_eq!(
+            named.get("__uint64"),
+            Some(&NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("uint64_t".into()), length: 8 })
+        );
+        assert_eq!(
+            named.get("__int8"),
+            Some(&NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int8_t".into()), length: 1 })
+        );
+        assert_eq!(
+            named.get("__float128"),
+            Some(&NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("float16".into()), length: 16 })
+        );
+        // a pointer to it resolves the typedef it points at
+        let (program, _) = crate::program::database::program_db::tests::test_program();
+        let mut p = dt("__int32");
+        p.set_unsigned();
+        p.increment_pointer_levels();
+        DemangledDataType::resolve_into_program(&program, &p.get_data_type(&c), &c);
+        assert!(program.named_type_definitions().contains_key("__uint32"));
+        // a definition the program already has is kept
+        let own = NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("ulong".into()), length: 8 };
+        program.set_named_type_definition("__uint64", own.clone());
+        DemangledDataType::resolve_into_program(&program, &sig, &c);
+        assert_eq!(program.named_type_definitions().get("__uint64"), Some(&own));
     }
 
     #[test]
