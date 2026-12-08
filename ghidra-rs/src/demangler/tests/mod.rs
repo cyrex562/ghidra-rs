@@ -8,6 +8,8 @@
 
 mod md_mang_base_cases;
 mod md_mang_extra;
+mod microsoft_demangler_extra_test;
+mod microsoft_demangler_test;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 

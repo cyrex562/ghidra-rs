@@ -30,9 +30,6 @@ use crate::demangler::demangled::Demangled;
 use crate::demangler::demangled_function_pointer::DemangledFunctionPointer;
 use crate::demangler::demangled_template::DemangledTemplate;
 use crate::demangler::demangled_type::DemangledType;
-use crate::demangler::seam_stubs::{
-    AbstractDemangledFunctionDefinitionDataType, DemangledDataType as DemangledDataTypeSeam,
-};
 use crate::program::model::data::function_definition_value::{
     NamedTypeDefinition, NamedTypeKind, SignatureDataType,
 };
@@ -988,16 +985,6 @@ impl std::fmt::Display for DemangledDataType {
     }
 }
 
-impl DemangledDataTypeSeam for DemangledDataType {
-    fn get_signature(&self) -> String {
-        DemangledDataType::get_signature(self)
-    }
-
-    fn as_function_definition_like(&self) -> Option<&dyn AbstractDemangledFunctionDefinitionDataType> {
-        self.function.as_deref().map(|f| f as &dyn AbstractDemangledFunctionDefinitionDataType)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1104,12 +1091,12 @@ mod tests {
         let mut fp = DemangledFunctionPointer::new("m", "o");
         let mut ret = dt("int");
         ret.increment_pointer_levels();
-        fp.set_return_type(Box::new(dt("long")));
-        fp.add_parameter(Box::new(dt("char")));
+        fp.set_return_type(dt("long"));
+        fp.add_parameter(dt("char"));
         let t = DemangledDataType::from_function_pointer(fp);
         assert!(t.is_function_pointer());
         assert_eq!(t.get_signature(), "long (*)(char)");
-        assert!(DemangledDataTypeSeam::as_function_definition_like(&t).is_some());
+        assert!(t.function_pointer().is_some());
     }
 
     #[test]

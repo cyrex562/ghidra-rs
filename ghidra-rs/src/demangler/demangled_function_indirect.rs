@@ -29,13 +29,11 @@ pub fn is_function_indirect(function: &DemangledFunctionPointer) -> bool {
 mod tests {
     use super::*;
     use crate::demangler::demangled::Demangled;
-    use crate::demangler::seam_stubs::DemangledDataType as DataTypeSeam;
+    use crate::demangler::demangled_data_type::DemangledDataType;
 
-    struct Named(&'static str);
-    impl DataTypeSeam for Named {
-        fn get_signature(&self) -> String {
-            self.0.to_string()
-        }
+    #[allow(non_snake_case)]
+    fn Named(name: &str) -> DemangledDataType {
+        DemangledDataType::new("m", "o", name)
     }
 
     #[test]
@@ -56,9 +54,9 @@ mod tests {
     #[test]
     fn an_indirect_signature_has_no_pointer_syntax() {
         let mut i = new("m", "o");
-        i.set_return_type(Box::new(Named("int")));
+        i.set_return_type(Named("int"));
         i.set_calling_convention("__cdecl");
-        i.add_parameter(Box::new(Named("char")));
+        i.add_parameter(Named("char"));
         i.increment_pointer_levels();
         assert_eq!(Demangled::get_signature(&i), "int __cdecl(char)");
     }

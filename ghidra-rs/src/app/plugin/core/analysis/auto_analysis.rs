@@ -19,6 +19,7 @@ use crate::app::plugin::core::analysis::data_operand_reference_analyzer::DataOpe
 use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::external_symbol_resolver_analyzer::ExternalSymbolResolverAnalyzer;
 use crate::app::plugin::core::analysis::gnu_demangler_analyzer::GnuDemanglerAnalyzer;
+use crate::app::plugin::core::analysis::microsoft_demangler_analyzer::MicrosoftDemanglerAnalyzer;
 use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
 use crate::app::plugin::core::analysis::macho_function_starts_analyzer::MachoFunctionStartsAnalyzer;
@@ -83,6 +84,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(FormatStringAnalyzer::new()),
         Box::new(ExternalSymbolResolverAnalyzer::new()),
         Box::new(GnuDemanglerAnalyzer::new()),
+        Box::new(MicrosoftDemanglerAnalyzer::new()),
     ]
 }
 
