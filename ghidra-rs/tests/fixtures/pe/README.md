@@ -40,3 +40,12 @@ x86-64 PE builds of `../elf/classes.cpp` (the C++ fixture; see `../elf/README.md
 scripts/fixtures/gen_golden.sh classes-O0.exe classes-O2.exe` (five analysis TSVs) and `scripts/fixtures/gen_decompiler_golden.sh classes-O0.exe
 classes-O2.exe` (`*.ghidra-decompiler.tsv`, `*.ghidra-c/`). Pinned by `ghidra-ui-model/tests/classes_fixture.rs` and `decompiler_c_output`;
 see `docs/decompiler-shapes.md`, "G6".
+
+## `features-msvc-O0.exe`, `features-msvc-O2.exe`, `funcs-msvc-O0.exe`, `funcs-msvc-O2.exe` (slice 14, task G8)
+
+The first non-MinGW PE fixtures: `../elf/features.c` and `../elf/funcs.c` built by `build_msvc.cmd` with MSVC (`cl` 19.51.36260 for x64, Visual Studio 18
+Professional, via `vcvars64.bat`): `/Od` or `/O2`, `/MD` (dynamic CRT, 10-20 KB images), `/link /DEBUG:NONE`, no `/Zi`, so no PDB and no PDB path in the image (checked: no
+`.pdb` string). Both sources use GNU `__attribute__((noinline[, noreturn]))`; the shared `.c` files are not edited and `msvc_compat.h` (force-included with `/FI`)
+maps every `__attribute__(x)` to `__declspec(noinline)`, so `die()` in `funcs.c` loses `noreturn`. The user functions have no symbols (stripped), so the goldens name them `FUN_<address>`.
+Goldens as for the other PE fixtures (`FIXTURE_DIR=pe TOOLS_DIR=<tools> scripts/fixtures/gen_golden.sh <names>`, `scripts/fixtures/gen_decompiler_golden.sh <names>`).
+Pinned by `ghidra-ui-model/tests/features_fixture.rs` and `decompiler_c_output.rs`; see `docs/decompiler-shapes.md`, "G8".

@@ -1630,3 +1630,16 @@ const FEATURES_PE_O2_MUST_MATCH: [&str; 55] = [
     "1400024f0_FUN_1400024f0",
     "1400028a0_entry",
 ];
+
+// ---- the MSVC builds (slice 14, task G8): `features.c` and `funcs.c` built with `cl /Od|/O2 /MD`; see `docs/decompiler-shapes.md`, "G8" ----
+
+/// The C goldens of the MSVC builds (every non-thunk function, `FUN_<address>` for the stripped user functions) exist with the counts measured by G8.
+/// Their comparison with our decompiler is not possible yet: `import_pe` fails on every MSVC image (see `features_fixture.rs`), so there are no
+/// `(total, exact)` floors or `MUST_MATCH` lists to pin; the next task adds them with `features_check`.
+#[test]
+fn msvc_c_goldens_have_the_measured_counts() {
+    for (fixture, count) in [("features-msvc-O0.exe", 91), ("features-msvc-O2.exe", 87), ("funcs-msvc-O0.exe", 44), ("funcs-msvc-O2.exe", 43)] {
+        let gold = golden_c(&fixtures().join("pe").join(format!("{fixture}.ghidra-c")));
+        assert_eq!(gold.len(), count, "{fixture}");
+    }
+}
