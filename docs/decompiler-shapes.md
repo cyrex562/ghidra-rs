@@ -6518,7 +6518,7 @@ The MinGW builds have 500-580 functions; the dynamic CRT removes the statically 
 - `msvc_goldens_have_the_measured_sizes` (`features_fixture.rs`) and `msvc_c_goldens_have_the_measured_counts` (`decompiler_c_output.rs`): the table above.
 
 ### Triage buckets
-None can be established: there is no output of ours to compare. Traced observations (stock side only): user functions are `FUN_<address>` (stripped); `die()` is not `noreturn` because of the build, not the port. **Guesses, not evidence**, for the first real measurement: MSVC `/GS` cookie checks (`__security_check_cookie`, `__GSHandlerCheck`), `/O2` jump tables as 32-bit image-relative offsets, `.pdata`-driven function discovery, and `/MD` imports through the IAT (26-31 thunks per build) are where MSVC differs from MinGW. Whether Parameter ID's RCX/XMM0 choice (P1) varies here cannot be judged without our side.
+None can be established: there is no output of ours to compare. Traced observations (stock side only): user functions are `FUN_<address>` (stripped); `die()` is not `noreturn` because of the build, not the port. G8 listed guesses for the first measurement (`/GS` cookie checks, `/O2` image-relative jump tables, `.pdata`-driven function discovery, IAT thunks, Parameter ID variation). **Superseded by G9 below**, which measured: the cookie check was right (it is a call-fixup, bucket B1 of G9), the others produced no difference at all, and Parameter ID variation is not present (stock is deterministic on these builds, three runs).
 
 ## Q2: the classes PE portable residue (slice 14)
 
@@ -6566,3 +6566,56 @@ Newly exact: `140011970`, `140038e70`, `140039020` (`-O0`); `14000ef60`, `140036
 33 / 30 functions, all P1 (ghost parameters, `RCX` against `XMM0`, `uint` against `undefined4`: Parameter ID's run-to-run choice in CRT/libgcc code with an unknown prototype), including `140022070` above. No manifest row changed.
 ### Deviations from Java
 None.
+
+## G9: LoadConfigDirectory and the first MSVC measurement (slice 14)
+
+Result in one line: **all four MSVC builds now import and analyze**; at the `Counts` level only the Function ID analyzer's names, prototypes and calling conventions differ (no missing or extra function, call reference or data row), and 84 of 91 / 84 of 87 / 42 of 44 / 43 of 43 C files print exactly as stock's, the rest being the same library functions and their callers.
+
+### What was ported (Java 12.2 release source semantics; orig_src agrees)
+| Java | Rust | tests |
+|---|---|---|
+| `LoadConfigDirectory.toDataType`, `LoadConfigDirectory.CodeIntegrity.toDataType` (the size-gated `IMAGE_LOAD_CONFIG_DIRECTORY32/64` groups; `GuardFlags` enum in `/PE`) | `format/pe/load_config_directory.rs` | 64-bit at size 0x140 (49 fields, order, `GuardMemcpyFunctionPointer` last, no `UmaFunctionPointers`), 32-bit (DWORD counters, `Pointer32`), truncated size (stops at the base fields), `CodeIntegrity` (WORD, WORD, DWORD, DWORD) |
+| `ControlFlowGuard.markupCfgFunction` data type: `PointerDataType`, not the `IBO32` stand-in the port had | `format/pe/control_flow_guard.rs` | the fixture pins (data rows 0 different) |
+| `PERichTableDataType`, `MSRichProductInfoDataType`, `MSRichProductIDDataType`, `MSRichProductBuildNumberDataType`, `RichObjectCountDataType`, `RichTableRecordDataType` (the dynamic `IMAGE_RICH_HEADER`: `DanS`, `__pad0-2`, one `product_NN` record per entry with the comment `<product, build>; <n> Object(s)`, `signature`, `mask`), `RichProductIdLoader` as far as the built-in `ms_pe_rich_products.xml` (copied from the distribution's `Features/Base/data`) | `format/pe/rich/pe_rich_table_data_type.rs`, `rich/rich_product_id_loader.rs`, `rich/comp_id.rs`, `rich_table.rs` | components of a synthetic header and of the fixture's (offset 0x80, length 104, 16 components), no header, the product table (65 distinct ids) |
+| `OperandReferenceAnalyzer`: `cu.getReferencesFrom()` of **data** is `DataDB.getReferencesFrom()`, the references of the whole range, not of its first address (a structure's pointer components make pointers at their targets) | `app/plugin/core/analysis/operand_reference_analyzer.rs` | a pointer component of a structure makes the pointer it references |
+| `CodeManager.addDataReferences`/`containsAddressComponents`: a `DynamicDataType` is walked for address components (new `DataType::as_dynamic_data_type`, implemented by the three dynamic types that exist) | `program/database/code/listing_store.rs` | the exception handler `IBO32` of a `PEx64_UnwindInfo` gets its data reference |
+| `PseudoDisassembler.checkValidSubroutine`: the flows of a computed call/jump come from the **program's** references at the address (Java's pseudo instruction holds the program's reference manager), not from the operands of the bytes | `app/util/pseudo_disassembler.rs` | `jmp [IAT]` is a valid subroutine until disassembled |
+| `Function.getCallFixup`/`setCallFixup` (thunks act on their target), `CallFixupAnalyzer` call-fixup half (`getTargetFixupMap`, `getCallFixupNameForFunction`, `isFallThru`), `FunctionPrototype` in-lining by the fixup in the decompiler bridge | `program/database/function/function_store.rs`, `app/plugin/core/disassembler/call_fixup_analyzer.rs`, `app/decompiler/decomp_interface.rs` | the store (thunk chain, clear), the analyzer (a `__security_check_cookie` function gets `security_check_cookie`, which falls through so its calls stay), the name rules (`_`/`__` prefixes, `libID_conflict_`), `function_facts` |
+
+`PORT_MANIFEST.tsv`: the six pe/rich data-type rows are DONE; `RichHeaderUtils` and `RichProductIdLoader` stay TODO (the user-file merge of the loader and the `RichHeaderUtils` instance are not ported; the built-in table is).
+
+### Measurements (final; after all fixes above)
+`Counts` level (`features_fixture.rs`): golden size; differences as `(missing, extra, changed)` (calls: `(missing, extra)`).
+| | functions | calls | data | frames | signatures |
+|---|---|---|---|---|---|
+| `features-msvc-O0` | 122, (0,0,4) | 481, (0,0) | 700, (0,0,0) | 91, (0,0,2) | 160, (0,0,5) |
+| `features-msvc-O2` | 117, (0,0,1) | 388, (0,0) | 626, (0,0,0) | 87, (0,0,1) | 154, (0,0,1) |
+| `funcs-msvc-O0` | 70, (0,0,1) | 230, (0,0) | 390, (0,0,0) | 44, (0,0,1) | 102, (0,0,2) |
+| `funcs-msvc-O2` | 69, (0,0,0) | 221, (0,0) | 382, (0,0,0) | 43, (0,0,0) | 101, (0,0,0) |
+
+C level (`decompiler_c_output.rs`; every non-thunk function of the golden; exact = identical text, normalised = up to whitespace, which adds none):
+| | total | exact | different |
+|---|---|---|---|
+| `features-msvc-O0` | 91 | 84 | 7 |
+| `features-msvc-O2` | 87 | 84 | 3 |
+| `funcs-msvc-O0` | 44 | 42 | 2 |
+| `funcs-msvc-O2` | 43 | 43 | 0 |
+
+How the numbers moved: at the first measurement (import fixed, Rich header and data references fixed) the `Counts` level had 2 missing `COMPUTED_JUMP` call references and 2 extra external signature rows per build (the B3 thunks) and 11 / 4 / 2 / 0 signature differences; B3 removed the former, and C was 75 / 77 / 38 / 39 exact (measured with B3 in); the call-fixup (B1) made it 84 / 84 / 42 / 43 and took the signature differences to 5 / 1 / 2 / 0. The pins are in the test files as floors (`PIN_MSVC_*`, `FEATURES_MSVC_*`/`FUNCS_MSVC_*`, `*_MUST_MATCH` = the exact functions of two identical runs).
+
+### Triage buckets
+Method for the traced ones: stock Ghidra 12.2 run headless on the fixture with a post-script that prints, for an address, the function (name, call-fixup, calling convention), the references to and from it with their source, the bookmarks and the symbol sources. The probe is a scratch script, not committed.
+
+| bucket | what | where (examples) | evidence | status |
+|---|---|---|---|---|
+| **B1** call-fixups | stock names `__security_check_cookie` and `_guard_dispatch_icall` call-fixup targets of the `windows` compiler spec (`security_check_cookie`, `guard_dispatch_icall`) and the decompiler replaces their calls; we had no call-fixup attribute | in every build: `features-msvc-O0` `1400035c0`, `140004180`, and every function that calls them | **traced**: stock `getCallFixup()` is `security_check_cookie` at `1400035c0` and `guard_dispatch_icall` at `140004180`, `_guard_check_icall` has none | **fixed** here (ported); 75 / 77 / 38 / 39 to 84 / 84 / 42 / 43 exact (+9 / +7 / +4 / +4), measured with B3 already in |
+| **B3** thunks only the data references reach | stock has code (but no function) at `1400040c8` (`jmp [__C_specific_handler]`) and `14000416a` (`jmp [memcpy]`) in `features-msvc-O0`: the references to external `0xc` / `0xf` were missing, and our import had two external functions stock does not | `features-msvc-O0` `1400040c8`, `14000416a` | **traced**: the references to them are `DATA` from `14000599c` and `1400059d4` (inside `PEx64_UnwindInfo` at `14000598c` and `1400059cc`: the exception-handler `IBO32`) and from the `pointer` at `1400051c0`; the Operand Reference analyzer then disassembles there without making a function. Two causes in our port: dynamic data types were not walked for references, and the pseudo disassembler judged `jmp [IAT]` invalid from its operand references | **fixed** here; calls and signature extras 0 |
+| **B2** Function ID | stock names the library functions it recognizes, with prototype and calling convention (`snprintf`, `vsnprintf`, `_vfprintf_l`) | `features-msvc-O0` `140001f90`, `1400032c0` (`snprintf`), `140003210` (`_vfprintf_l`, `__cdecl`, purge 0), `140003320` (`vsnprintf`); `features-msvc-O2` `140001590`; `funcs-msvc-O0` `140001210` (`_vfprintf_l`) | **traced**: bookmark `Analysis / Function ID Analyzer / Library Function - Single Match,  snprintf` (and the two others), symbol source `ANALYSIS`, signature source `IMPORTED` at those addresses; the stock C file starts with `Library Function - Single Match ... Library: Visual Studio 2019 Release` | **left**: needs the FID database (`vs2019_x64.fidbf` ships in the distribution) and 48 of the 73 `Features/FunctionID` classes are TODO |
+| **B2'** callers of B2 | the callee's name and prototype flow into the callers (`snprintf(local_40,...)` instead of `FUN_1400032c0(...)`, `char local_40 [16]` instead of `undefined1`, `int FUN_140003260(char *param_1, ...)`, `iVar1 = ...`), and in the frames rows the variable rows of a caller | `features-msvc-O0` `1400016f0`, `1400026d0`, `140003260`; `features-msvc-O2` `1400010f0`, `140001710`; `funcs-msvc-O0` `140001260` | **traced** to B2 by the first differing line of each C file: every one is a call of a B2 function or the prototype it was given | **left** (with B2) |
+| P1 Parameter ID variation | the G5-G7 hypothesis for the CRT parameter types | none | **not evidenced**: stock was run three times on `features-msvc-O0` (the committed golden and two new runs), the signature goldens are byte-identical; the 6 non-B2 signature differences of the first measurement went away with B1 | no bucket |
+
+Differences in what stock prints for the cookie check itself, `/O2` image-relative jump tables, `.pdata`-driven function starts and the 26-31 IAT thunks per build: none (functions 0 missing / 0 extra everywhere).
+
+### What is left
+- B2/B2': Function ID analysis (the `.fidbf` reader and the matching analyzer). It is the only remaining difference class in these four builds.
+- `RichHeaderUtils` instance and the user-file part of `RichProductIdLoader`.

@@ -15,19 +15,22 @@
 //! no-return flag `NoReturnFunctionAnalyzer` puts on an external function (`longjmp`) reaches the
 //! calls made through its import-table pointer.
 //!
+//! The call-fixup half is ported too: the compiler spec's `<callfixup>` targets name the functions that
+//! get a call-fixup (`getTargetFixupMap`, `getCallFixupNameForFunction`, `Function.setCallFixup`), and a
+//! fixup whose payload does not fall through repairs its call sites like a no-return function.
+//!
 //! # Not ported
 //!
-//! * The call-fixup half (`getTargetFixupMap`, `getCallFixupNameForFunction`, and the
-//!   `isFallThru` of a fixup's payload): the function store has no call-fixup attribute and the
-//!   compiler spec's inject library is not ported, so no function has a call fixup and only
-//!   `hasNoReturn` makes a function `mustFix`, as in Java for a program whose compiler spec
-//!   defines no call fixups.
 //! * `analysisMgr.functionDefined` / `codeDefined` / `blockAdded` for the repaired locations: the
 //!   analyzer cannot reach the manager; what it changes in the program is reported to the manager
 //!   through the program's own change tracking, as for the other ported analyzers.
 //! * The `SubMonitor` status-message decoration.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+use crate::program::model::lang::compiler_spec::CompilerSpec as _;
+use crate::program::model::lang::inject_payload::{InjectPayload as _, CALLFIXUP_TYPE};
+use crate::program::model::lang::inject_payload_callfixup::InjectPayloadCallfixupImpl;
 
 use crate::app::cmd::function::create_function_cmd::{fixup_function_body, function_containing};
 use crate::app::plugin::core::clear::clear_flow_and_repair_cmd::{clear_bad_bookmarks_in_set, ClearFlowAndRepairCmd};
@@ -164,11 +167,41 @@ impl AbstractAnalyzer for CallFixupAnalyzer {
                 .map(|f| (f.id(), f.entry().clone()))
                 .collect()
         };
+        let target_fixup_map = target_fixup_map(program);
         for (id, entry) in functions {
             monitor.check_cancelled()?;
-            let no_return =
-                program.get_function_store().read().unwrap_or_else(|p| p.into_inner()).has_no_return(id);
-            if !no_return {
+
+            // if there is a callfixup for the function, set it
+            let name = crate::app::cmd::function::create_function_cmd::function_name(program, id).unwrap_or_default();
+            let fixup_name = call_fixup_name_for_function(&target_fixup_map, &name);
+            let (call_fixup_applied, no_return) = {
+                let store = program.get_function_store();
+                let mut store = store.write().unwrap_or_else(|p| p.into_inner());
+                if let Some(fixup_name) = &fixup_name {
+                    if store.call_fixup(id).is_none() {
+                        store.set_call_fixup(id, Some(fixup_name));
+                    }
+                }
+                (store.call_fixup(id).map(str::to_string), store.has_no_return(id))
+            };
+
+            // if this function has a call fixup, even if we didn't apply it, assume something has changed!
+            let must_fix = no_return || call_fixup_applied.as_deref().is_some_and(|name| !name.is_empty());
+            if !must_fix {
+                continue;
+            }
+            let mut is_fall_thru = true;
+            if let Some(spec) = program.basic_compiler_spec() {
+                if let Some(call_fixup) =
+                    spec.get_pcode_inject_library().get_payload(CALLFIXUP_TYPE, call_fixup_applied.as_deref())
+                {
+                    is_fall_thru = call_fixup.is_fall_thru();
+                }
+            }
+            if no_return {
+                is_fall_thru = false;
+            }
+            if is_fall_thru {
                 continue;
             }
             // must ensure that calls through thunks are also fixed-up
@@ -189,6 +222,38 @@ impl AbstractAnalyzer for CallFixupAnalyzer {
         run.clear_and_repair_flows(&repaired_call_locations, &protected_locs)?;
         Ok(true)
     }
+}
+
+/// `getTargetFixupMap`: the name of the call-fixup of the compiler spec that each of its target
+/// function names triggers.
+fn target_fixup_map(program: &ProgramDB) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let Some(spec) = program.basic_compiler_spec() else { return map };
+    let library = spec.get_pcode_inject_library();
+    for fixup_name in library.get_call_fixup_names() {
+        let Some(payload) = library.get_sleigh_payload(CALLFIXUP_TYPE, &fixup_name) else { continue };
+        if let Some(call_fixup) = payload.as_any().downcast_ref::<InjectPayloadCallfixupImpl>() {
+            for target in call_fixup.get_targets() {
+                map.insert(target, fixup_name.clone());
+            }
+        }
+    }
+    map
+}
+
+/// `getCallFixupNameForFunction`: the call-fixup for a function name, which may have lost one or two
+/// leading underscores, or have a library-ID conflict prefix (a bit of a hack, as in Java).
+fn call_fixup_name_for_function(target_fixup_map: &HashMap<String, String>, function_name: &str) -> Option<String> {
+    let name = if function_name.starts_with("libID_conflict_") {
+        function_name.replace("libID_conflict_", "")
+    } else {
+        function_name.to_string()
+    };
+    target_fixup_map
+        .get(&name)
+        .or_else(|| target_fixup_map.get(&format!("_{name}")))
+        .or_else(|| target_fixup_map.get(&format!("__{name}")))
+        .cloned()
 }
 
 /// The state of one call of `added`: Java's `program` and `monitor`.

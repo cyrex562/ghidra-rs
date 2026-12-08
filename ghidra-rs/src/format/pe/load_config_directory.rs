@@ -7,8 +7,10 @@ use std::io;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::format::pe::file_header::FileHeader;
+use crate::format::pe::pe_type_builder as tb;
 use crate::format::pe::seam_stubs::{ImageArm64ecMetadata, ImageChpeMetadataX86, ImageDynamicRelocationTable};
 use crate::format::seam_stubs::{NTHeader, OptionalHeader};
+use crate::program::model::data::category_path::CategoryPath;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::enum_::Enum;
 use crate::program::model::data::enum_data_type::EnumDataType;
@@ -21,7 +23,7 @@ pub const NAME64: &str = "IMAGE_LOAD_CONFIG_DIRECTORY64";
 
 /// Port of `ghidra.app.util.bin.format.pe.LoadConfigDirectory`.
 ///
-/// The nested nested structures (`GuardFlags`, `CodeIntegrity`) are ported as sibling structs
+/// The nested structures (`GuardFlags`, `CodeIntegrity`) are ported as sibling structs
 /// below, matching the Java static nested classes.
 ///
 /// `NTHeader`/`FileHeader`/`OptionalHeader`/`SectionHeader` are all still unported forward
@@ -334,17 +336,114 @@ impl LoadConfigDirectory {
 }
 
 impl StructConverter for LoadConfigDirectory {
-    /// Mirrors `toDataType()`. Not yet fully buildable: the scalar built-in datatype singletons
-    /// Java's version adds fields with (`DWORD`/`WORD`/`QWORD`/`Pointer32DataType`/
-    /// `Pointer64DataType`) are still traits without a concrete, instantiable `Box<dyn DataType>`
-    /// form in this crate (see `crate::app::util::bin::struct_converter`'s module docs), so the
-    /// full versioned `IMAGE_LOAD_CONFIG_DIRECTORY{32,64}` structure cannot be assembled yet.
+    /// Port of `LoadConfigDirectory.toDataType()`: `IMAGE_LOAD_CONFIG_DIRECTORY32/64`, whose
+    /// version-gated field groups are only added while the structure built so far is shorter than
+    /// the directory's `Size`.
     fn to_data_type(&self) -> Result<Box<dyn DataType>, ToDataTypeError> {
-        Err(ToDataTypeError::Io(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "LoadConfigDirectory::to_data_type requires WORD/DWORD/QWORD/Pointer32/64 DataType \
-             singletons, which are not yet ported to a concrete instantiable form",
-        )))
+        let is64 = self.is64bit;
+        let mut s = tb::new_struct(if is64 { NAME64 } else { NAME32 });
+        let counter = || if is64 { tb::qword() } else { tb::dword() };
+        let ptr = || if is64 { tb::pointer64() } else { tb::pointer32() };
+        let more = |s: &dyn DataType| s.get_length() < self.size;
+
+        tb::add(&mut s, tb::dword(), "Size", None)?;
+        tb::add(&mut s, tb::dword(), "TimeDateStamp", None)?;
+        tb::add(&mut s, tb::word(), "MajorVersion", None)?;
+        tb::add(&mut s, tb::word(), "MinorVersion", None)?;
+        tb::add(&mut s, tb::dword(), "GlobalFlagsClear", None)?;
+        tb::add(&mut s, tb::dword(), "GlobalFlagsSet", None)?;
+        tb::add(&mut s, tb::dword(), "CriticalSectionDefaultTimeout", None)?;
+        tb::add(&mut s, counter(), "DeCommitFreeBlockThreshold", None)?;
+        tb::add(&mut s, counter(), "DeCommitTotalFreeThreshold", None)?;
+        tb::add(&mut s, ptr()?, "LockPrefixTable", None)?;
+        tb::add(&mut s, counter(), "MaximumAllocationSize", None)?;
+        tb::add(&mut s, counter(), "VirtualMemoryThreshold", None)?;
+        if is64 {
+            tb::add(&mut s, counter(), "ProcessAffinityMask", None)?;
+            tb::add(&mut s, tb::dword(), "ProcessHeapFlags", None)?;
+        } else {
+            tb::add(&mut s, tb::dword(), "ProcessHeapFlags", None)?;
+            tb::add(&mut s, counter(), "ProcessAffinityMask", None)?;
+        }
+        tb::add(&mut s, tb::word(), "CsdVersion", None)?;
+        tb::add(&mut s, tb::word(), "DependentLoadFlags", None)?;
+        tb::add(&mut s, ptr()?, "EditList", None)?;
+
+        // Each size check represents a newer version of the structure.
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "SecurityCookie", None)?;
+            tb::add(&mut s, ptr()?, "SEHandlerTable", None)?;
+            tb::add(&mut s, counter(), "SEHandlerCount", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardCFCCheckFunctionPointer", None)?;
+            tb::add(&mut s, ptr()?, "GuardCFDispatchFunctionPointer", None)?;
+            tb::add(&mut s, ptr()?, "GuardCFFunctionTable", None)?;
+            tb::add(&mut s, counter(), "GuardCFFunctionCount", None)?;
+            let flags = self.guard_flags.as_ref().ok_or_else(|| {
+                tb::invalid("GuardFlags were not parsed for a directory that includes them".into())
+            })?;
+            tb::add(&mut s, flags.to_data_type()?, "GuardFlags", None)?;
+        }
+        if more(&s) {
+            let ci = self.code_integrity.as_ref().ok_or_else(|| {
+                tb::invalid("CodeIntegrity was not parsed for a directory that includes it".into())
+            })?;
+            tb::add(&mut s, ci.to_data_type()?, "CodeIntegrity", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardAddressTakenIatEntryTable", None)?;
+            tb::add(&mut s, counter(), "GuardAddressTakenIatEntryCount", None)?;
+            tb::add(&mut s, ptr()?, "GuardLongJumpTargetTable", None)?;
+            tb::add(&mut s, counter(), "GuardLongJumpTargetCount", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "DynamicValueRelocTable", None)?;
+            tb::add(&mut s, ptr()?, "CHPEMetadataPointer", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardRFFailureRoutine", None)?;
+            tb::add(&mut s, ptr()?, "GuardRFFailureRoutineFunctionPointer", None)?;
+            tb::add(&mut s, tb::dword(), "DynamicValueRelocTableOffset", None)?;
+            tb::add(&mut s, tb::word(), "DynamicValueRelocTableSection", None)?;
+            tb::add(&mut s, tb::word(), "Reserved2", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardRFVerifyStackPointerFunctionPointer", None)?;
+            tb::add(&mut s, tb::dword(), "HotPatchTableOffset", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, tb::dword(), "Reserved3", None)?;
+            tb::add(&mut s, ptr()?, "EnclaveConfigurationPointer", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "VolatileMetadataPointer", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardEHContinuationTable", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, counter(), "GuardEHContinuationCount", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardXFGCheckFunctionPointer", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardXFGDispatchFunctionPointer", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardXFGTableDispatchFunctionPointer", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "CastGuardOsDeterminedFailureMode", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "GuardMemcpyFunctionPointer", None)?;
+        }
+        if more(&s) {
+            tb::add(&mut s, ptr()?, "UmaFunctionPointers", None)?;
+        }
+        tb::finish_struct(s)
     }
 }
 
@@ -406,6 +505,7 @@ impl StructConverter for GuardFlags {
         enum_dt.add("IMAGE_GUARD_CF_FUNCTION_TABLE_SIZE_MASK_2", 0x2000_0000);
         enum_dt.add("IMAGE_GUARD_CF_FUNCTION_TABLE_SIZE_MASK_4", 0x4000_0000);
         enum_dt.add("IMAGE_GUARD_CF_FUNCTION_TABLE_SIZE_MASK_8", 0x8000_0000u32 as i64);
+        enum_dt.set_category_path(CategoryPath::parse("/PE").map_err(tb::invalid)?)?;
         Ok(Box::new(enum_dt))
     }
 }
@@ -445,15 +545,14 @@ impl std::fmt::Display for CodeIntegrity {
 }
 
 impl StructConverter for CodeIntegrity {
-    /// Mirrors `CodeIntegrity.toDataType()`. See
-    /// [`LoadConfigDirectory::to_data_type`] for why this is not yet buildable (needs
-    /// `WORD`/`DWORD` concrete singletons).
+    /// Port of `CodeIntegrity.toDataType()`.
     fn to_data_type(&self) -> Result<Box<dyn DataType>, ToDataTypeError> {
-        Err(ToDataTypeError::Io(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "CodeIntegrity::to_data_type requires WORD/DWORD DataType singletons, which are not \
-             yet ported to a concrete instantiable form",
-        )))
+        let mut s = tb::new_struct(Self::NAME);
+        tb::add(&mut s, tb::word(), "Flags", None)?;
+        tb::add(&mut s, tb::word(), "Catalog", None)?;
+        tb::add(&mut s, tb::dword(), "CatalogOffset", None)?;
+        tb::add(&mut s, tb::dword(), "Reserved", None)?;
+        tb::finish_struct(s)
     }
 }
 
@@ -629,6 +728,70 @@ mod tests {
         let mut reader32 = reader_for(vec![0x88, 0x77, 0x66, 0x55]);
         let value32 = read_pointer(&mut reader32, false).unwrap();
         assert_eq!(value32 as u32, 0x5566_7788);
+    }
+
+    /// Parses a zero-filled directory of `total` bytes whose `Size` field is `size`, then builds
+    /// its `toDataType()` structure.
+    fn built(is64: bool, size: u32, total: usize) -> Box<dyn DataType> {
+        let mut bytes = vec![0u8; total];
+        bytes[..4].copy_from_slice(&size.to_le_bytes());
+        let mut reader = reader_for(bytes);
+        let nt = FixtureNtHeader::new(is64);
+        LoadConfigDirectory::new(&mut reader, 0, &nt).unwrap().to_data_type().unwrap()
+    }
+
+    fn field_names(dt: &dyn DataType) -> Vec<String> {
+        let c = dt.as_composite().expect("structure");
+        (0..c.get_num_components())
+            .map(|i| c.get_component(i).unwrap().get_field_name().unwrap_or_default())
+            .collect()
+    }
+
+    #[test]
+    fn to_data_type_64bit_msvc_size_0x140() {
+        let dt = built(true, 0x140, 0x140);
+        assert_eq!(dt.get_name(), NAME64);
+        assert_eq!(dt.get_length(), 0x140);
+        let names = field_names(dt.as_ref());
+        assert_eq!(names.len(), 49);
+        assert_eq!(names[0], "Size");
+        assert_eq!(names[5], "GlobalFlagsSet");
+        assert_eq!(names[16], "EditList");
+        assert_eq!(names[19], "SEHandlerCount");
+        assert_eq!(names[24], "GuardFlags");
+        assert_eq!(names[25], "CodeIntegrity");
+        assert_eq!(names.last().unwrap(), "GuardMemcpyFunctionPointer");
+        assert!(!names.contains(&"UmaFunctionPointers".to_string()));
+    }
+
+    #[test]
+    fn to_data_type_32bit_uses_dword_counters_and_pointer32() {
+        let dt = built(false, 0x5c, 0x5c);
+        assert_eq!(dt.get_name(), NAME32);
+        // 60 base bytes + 12 (cookie group) + 20 (CFG group incl. flags) -> 92, then stops.
+        assert_eq!(dt.get_length(), 0x5c);
+        let names = field_names(dt.as_ref());
+        assert_eq!(names.last().unwrap(), "GuardFlags");
+    }
+
+    #[test]
+    fn to_data_type_truncated_size_stops_at_base_fields() {
+        let dt = built(true, 88, 88);
+        assert_eq!(dt.get_length(), 88);
+        assert_eq!(field_names(dt.as_ref()).last().unwrap(), "EditList");
+        // A size inside a group still adds the whole group, as Java's gate is checked per group.
+        let dt = built(true, 100, 112);
+        assert_eq!(dt.get_length(), 112);
+        assert_eq!(field_names(dt.as_ref()).last().unwrap(), "SEHandlerCount");
+    }
+
+    #[test]
+    fn code_integrity_to_data_type() {
+        let ci = CodeIntegrity { flags: 0, catalog: 0, catalog_offset: 0, reserved: 0 };
+        let dt = ci.to_data_type().unwrap();
+        assert_eq!(dt.get_name(), CodeIntegrity::NAME);
+        assert_eq!(dt.get_length(), 12);
+        assert_eq!(field_names(dt.as_ref()), ["Flags", "Catalog", "CatalogOffset", "Reserved"]);
     }
 
     #[test]

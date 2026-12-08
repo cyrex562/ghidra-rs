@@ -606,6 +606,17 @@ impl ListingStore {
         if !Self::contains_address_components(data_type) {
             return;
         }
+        // a dynamic type lays its components out from the bytes it is applied to
+        // (`DynamicDataType`: `Data.getComponent(i)` of Java's walk)
+        if let Some(dynamic) = data_type.as_dynamic_data_type() {
+            let buffer = MemoryRefBuffer { memory, address: address.clone() };
+            for component in dynamic.get_all_components(&buffer).into_iter().flatten().flatten() {
+                let from = address.add_wrap(i64::from(component.get_offset()));
+                let component_length = component.get_length().max(0) as usize;
+                self.add_references_of(&from, component.get_data_type().as_ref(), component_length, memory, long_segment_addresses);
+            }
+            return;
+        }
         // the type the components are of: through typedefs
         let owned = Self::through_typedefs(data_type);
         let base: &dyn DataType = owned.as_deref().unwrap_or(data_type);
@@ -673,6 +684,10 @@ impl ListingStore {
         use crate::program::model::data::data_type_component::DataTypeComponent as _;
         use crate::program::model::data::typedef::TypeDef as _;
         if Self::has_address_value(data_type) {
+            return true;
+        }
+        // "Assume DynamicDataType could produce an Address component"
+        if data_type.as_dynamic_data_type().is_some() {
             return true;
         }
         if let Some(typedef) = data_type.as_typedef() {

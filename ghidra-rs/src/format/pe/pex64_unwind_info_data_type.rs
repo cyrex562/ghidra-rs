@@ -183,6 +183,10 @@ impl DataType for PEx64UnwindInfoDataType {
     fn as_dynamic(&self) -> Option<&dyn Dynamic> {
         Some(self)
     }
+
+    fn as_dynamic_data_type(&self) -> Option<&dyn crate::program::model::data::dynamic_data_type::DynamicDataType> {
+        Some(self)
+    }
 }
 
 impl BuiltInDataType for PEx64UnwindInfoDataType {

@@ -700,3 +700,26 @@ fn nested_structures_arrays_and_pointer_typedefs_get_references_from_their_point
     assert_eq!(refs[0].to_address(), f.at(0x1002));
     assert_eq!((refs[0].offset(), refs[0].base_address()), (Some(2), Some(f.at(0x1000))));
 }
+
+/// `CodeManager.addDataReferences` walks the components of a `DynamicDataType` ("assume it could produce an
+/// Address component"): the exception handler of a PE x86-64 `UNWIND_INFO` is an image-base offset component,
+/// so the data has a reference from the component to the handler.
+#[test]
+fn a_dynamic_types_address_component_gets_a_data_reference() {
+    use crate::format::pe::pex64_unwind_info_data_type::PEx64UnwindInfoDataType;
+    let mut f = Fixture::with_pointers();
+    f.store.set_image_base_handle(Arc::new(RwLock::new(f.at(0x1000))));
+    // version 1 with UNW_FLAG_EHANDLER, no prolog, no unwind codes; handler = image base + 4
+    let unwind_info = [0x09u8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04]; // the toy language is big-endian
+    f.memory
+        .write()
+        .unwrap()
+        .create_initialized_block("xdata", &f.at(0x5000), Some(&mut &unwind_info[..]), unwind_info.len() as i64, None, false)
+        .unwrap();
+    let data_type: Arc<dyn DataType> = Arc::new(PEx64UnwindInfoDataType::instance());
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    f.store.create_data(&*mem, f.at(0x5000), data_type, -1).unwrap();
+    assert!(f.data_refs_from(0x5000).is_empty());
+    assert_eq!(f.data_refs_from(0x5004), vec![f.at(0x1004)]);
+}

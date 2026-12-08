@@ -92,6 +92,10 @@ impl DataType for RepeatedStringDataType {
     fn as_dynamic(&self) -> Option<&dyn Dynamic> {
         Some(self)
     }
+
+    fn as_dynamic_data_type(&self) -> Option<&dyn crate::program::model::data::dynamic_data_type::DynamicDataType> {
+        Some(self)
+    }
 }
 
 impl Dynamic for RepeatedStringDataType {

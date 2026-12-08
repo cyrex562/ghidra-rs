@@ -278,7 +278,15 @@ impl Run<'_> {
             let Some(cu) = self.code_unit_containing(&addr) else { continue };
 
             // check out any memory references for code references or valid strings
-            let mem_refs = self.references_from(&cu.min);
+            let mem_refs = if cu.instruction.is_some() {
+                self.references_from(&cu.min)
+            } else {
+                // `DataDB.getReferencesFrom()`: the references from every address of the data, so
+                // from each pointer component of a structure or array, not from its first byte alone
+                let view = self.handles.lock();
+                let froms: Vec<Address> = view.references.source_addresses(&cu.min, &cu.max).cloned().collect();
+                froms.iter().flat_map(|from| view.references_from(from)).collect()
+            };
             // ignore any references coming out of here, they are all about to be processed
             ignore_new_pointers.add_range(&cu.min, &cu.max);
             for reference in &mem_refs {
@@ -1207,6 +1215,31 @@ mod tests {
         };
         run(&mut db);
         assert!(db.defined_data_at(&at(&db, 0x2000)).is_none());
+    }
+
+    #[test]
+    fn a_pointer_component_of_a_structure_makes_the_pointer_it_references() {
+        use crate::program::model::data::composite::Composite as _;
+        use crate::program::model::data::pointer64_data_type::Pointer64DataType;
+        use crate::program::model::data::structure_data_type::StructureDataType;
+        use crate::program::model::listing::program::Program as _;
+
+        // a structure of two pointers at 0x2000: the first is null, the second points to 0x2018,
+        // which holds a pointer to the function at 0x401020
+        let mut data = vec![0u8; 0x40];
+        data[8..16].copy_from_slice(&0x2018u64.to_le_bytes());
+        data[0x18..0x20].copy_from_slice(&0x401020u64.to_le_bytes());
+        let Some(mut db) = program("a_pointer_component_of_a_structure", &data, |_| {}) else { return };
+        let mut structure = StructureDataType::new("two_pointers", 0);
+        for name in ["first", "second"] {
+            let pointer = Pointer64DataType::new(None::<Arc<dyn DataType>>).unwrap();
+            structure.add_with_name(Box::new(pointer), Some(name.to_string()), None).unwrap();
+        }
+        db.create_data(&at(&db, 0x2000), Arc::new(structure)).unwrap();
+        run(&mut db);
+        // Java's `DataDB.getReferencesFrom()` reaches the component at 0x2008, not only 0x2000
+        let pointer = db.defined_data_at(&at(&db, 0x2018)).expect("a pointer at the component's target");
+        assert!(pointer.is_pointer());
     }
 
     /// The `.data` bytes of a run of six pointers to the function at 0x401020, at 0x2000.

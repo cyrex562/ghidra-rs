@@ -440,21 +440,9 @@ pub trait RichHeaderUtils: Send + Sync {
 // converges on the one real type instead of two same-named ones.
 pub use crate::format::pe::rich::RichHeaderRecord;
 
-/// Placeholder for `ghidra.app.util.bin.format.pe.rich.PERichTableDataType`, referenced by
-/// [`RichTable::to_data_type`](crate::format::pe::rich_table::RichTable::to_data_type) before the
-/// real class is ported. `PERichTableDataType` is a concrete Java class (not an interface), so it
-/// is modeled here as a concrete struct. `RichTable` only ever constructs and returns this type
-/// opaquely, so no members are needed yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct PERichTableDataType;
-
-impl PERichTableDataType {
-    pub fn new() -> Self {
-        PERichTableDataType
-    }
-}
-
-impl crate::program::model::data::data_type::DataType for PERichTableDataType {}
+// `PERichTableDataType` is ported; this was a placeholder standing in for it. Re-exported so anything
+// still importing it from this module converges on the one real type.
+pub use crate::format::pe::rich::pe_rich_table_data_type::PeRichTableDataType as PERichTableDataType;
 
 // `PEx64UnwindInfoDataType` was a placeholder here; the real port lives at
 // `format::pe::pex64_unwind_info_data_type`.

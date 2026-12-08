@@ -158,3 +158,55 @@ fn a_call_to_an_external_no_return_function_stops_falling_through() {
     let end = function(&program, 0x1000).unwrap().body().max_address().unwrap().offset();
     assert_eq!(end, 0x1004, "the body of the caller ends at the call");
 }
+
+fn make_named_function(program: &ProgramDB, name: &str, offset: i64, end: i64) {
+    let entry = at(program, offset);
+    let body = AddressSet::from_start_end(entry.clone(), at(program, end));
+    program.create_function(name, &entry, &body, SourceType::UserDefined).unwrap();
+}
+
+fn call_fixup_of(program: &ProgramDB, offset: i64) -> Option<String> {
+    let id = function(program, offset).unwrap().id();
+    program.get_function_store().read().unwrap().call_fixup(id).map(str::to_string)
+}
+
+/// A function the compiler spec (x86-64 `windows`) names as a call-fixup target gets the fixup;
+/// that fixup (`security_check_cookie`) falls through, so its calls are left alone, as in Java.
+#[test]
+fn a_function_named_by_a_call_fixup_target_gets_the_fixup() {
+    let Some(mut program) = program("a_function_named_by_a_call_fixup_target_gets_the_fixup") else { return };
+    for offset in [0x1100, 0x1000] {
+        disassemble(&program, offset);
+    }
+    make_named_function(&program, "__security_check_cookie", 0x1100, 0x1100);
+    make_named_function(&program, "caller", 0x1000, 0x1005);
+    make_named_function(&program, "unrelated", 0x1300, 0x1305);
+    assert_eq!(call_fixup_of(&program, 0x1100), None);
+
+    let mut analyzer = CallFixupAnalyzer::new();
+    let added = AddressSet::from_start_end(at(&program, 0x1000), at(&program, 0x1305));
+    assert!(run_added(&mut analyzer, &mut program, Some(&added)));
+
+    assert_eq!(call_fixup_of(&program, 0x1100).as_deref(), Some("security_check_cookie"));
+    assert_eq!(call_fixup_of(&program, 0x1000), None);
+    assert_eq!(call_fixup_of(&program, 0x1300), None);
+    assert_eq!(flow_override_at(&program, 0x1000), FlowOverride::None, "the fixup falls through");
+    assert!(has_instruction(&program, 0x1005));
+}
+
+/// `getCallFixupNameForFunction`: the name as it is, with one or two underscores put in front, and
+/// without a library-ID conflict prefix.
+#[test]
+fn the_call_fixup_name_of_a_function_tries_the_underscore_forms_and_drops_the_conflict_prefix() {
+    let map: HashMap<String, String> =
+        [("__chkstk", "alloca_probe"), ("_guard_dispatch_icall", "guard_dispatch_icall"), ("exact", "x")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+    assert_eq!(call_fixup_name_for_function(&map, "exact").as_deref(), Some("x"));
+    assert_eq!(call_fixup_name_for_function(&map, "guard_dispatch_icall").as_deref(), Some("guard_dispatch_icall"));
+    assert_eq!(call_fixup_name_for_function(&map, "chkstk").as_deref(), Some("alloca_probe"));
+    assert_eq!(call_fixup_name_for_function(&map, "libID_conflict_exact").as_deref(), Some("x"));
+    assert_eq!(call_fixup_name_for_function(&map, "a_libID_conflict_exact"), None);
+    assert_eq!(call_fixup_name_for_function(&map, "other"), None);
+}

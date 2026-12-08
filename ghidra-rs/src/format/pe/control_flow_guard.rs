@@ -265,10 +265,12 @@ fn markup_cfg_function(
 
     let function_pointer_addr = Address::new(space.clone(), function_pointer);
     // Java: `PeUtils.createData(program, functionPointerAddr, PointerDataType.dataType, log)`.
-    // `PointerDataType` has no concrete singleton yet (still a trait -- see
-    // `crate::program::model::data::pointer_data_type`), so an `IBO32` stand-in of the same width
-    // for a 32-bit image is created here.
-    let _ = pe_utils::create_data(program, &function_pointer_addr, std::sync::Arc::new(IBO32DataType::new()), log);
+    let _ = pe_utils::create_data(
+        program,
+        &function_pointer_addr,
+        crate::program::model::data::pointer_data_type::PointerDataType::data_type(),
+        log,
+    );
 
     let function_addr = {
         let Some(memory) = program.get_memory() else {

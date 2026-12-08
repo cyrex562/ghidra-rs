@@ -4449,16 +4449,16 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/resour
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/resource/VS_VERSION_INFO.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe resource 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/CompId.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/MSProductType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/MSRichProductBuildNumberDataType.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/MSRichProductIDDataType.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/MSRichProductInfoDataType.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/PERichTableDataType.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/MSRichProductBuildNumberDataType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/MSRichProductIDDataType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/MSRichProductInfoDataType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/PERichTableDataType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/RichHeaderRecord.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/RichHeaderUtils.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/RichObjectCountDataType.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/RichObjectCountDataType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/RichProduct.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/RichProductIdLoader.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/RichTableRecordDataType.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/rich/RichTableRecordDataType.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe rich 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pef/AbstractSymbol.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pef
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pef/ContainerHeader.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pef 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pef/ExportedSymbol.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pef 

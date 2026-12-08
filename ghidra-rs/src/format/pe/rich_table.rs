@@ -1,7 +1,7 @@
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::format::pe::rich::RichHeaderRecord;
 use crate::format::pe::rich_header::RichHeader;
-use crate::format::seam_stubs::PERichTableDataType;
+use crate::format::pe::rich::pe_rich_table_data_type::PeRichTableDataType;
 use crate::program::model::mem::mem_buffer::MemBuffer;
 
 const MAX_TABLE_SEARCH_COUNT: i32 = 100;
@@ -184,8 +184,8 @@ impl RichTable {
         self.size
     }
 
-    pub fn to_data_type(&self) -> PERichTableDataType {
-        PERichTableDataType::new()
+    pub fn to_data_type(&self) -> PeRichTableDataType {
+        PeRichTableDataType::new()
     }
 }
 

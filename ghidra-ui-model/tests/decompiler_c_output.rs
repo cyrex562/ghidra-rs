@@ -840,6 +840,7 @@ const SHAPES_PE_O2_MUST_MATCH: [&str; 38] = [
 /// compared by address, not by name).
 fn classes_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&str], fixture: &str) {
     eprintln!("{fixture} (total, exact, normalised): {:?}; different: {:?}", (cmp.total, cmp.exact.len(), cmp.normalised), cmp.different);
+    eprintln!("{fixture} exact: {:?}", cmp.exact);
     for label in must_match {
         assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
     }
@@ -1355,6 +1356,7 @@ const CLASSES_PE_O2_MUST_MATCH: [&str; 52] = [
 /// `(total, exact, whitespace-insensitive)` of a comparison of one `features` build; the floors are what the C is today.
 fn features_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&str], fixture: &str) {
     eprintln!("{fixture} (total, exact, normalised): {:?}; different: {:?}", (cmp.total, cmp.exact.len(), cmp.normalised), cmp.different);
+    eprintln!("{fixture} exact: {:?}", cmp.exact);
     for label in must_match {
         assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
     }
@@ -1637,11 +1639,307 @@ const FEATURES_PE_O2_MUST_MATCH: [&str; 55] = [
     "1400028a0_entry",
 ];
 
+// ---- the MSVC builds (slice 14, tasks G8 and G9): measured since `LoadConfigDirectory.toDataType` is ported; the floors and MUST_MATCH lists are what G9 measured; see `docs/decompiler-shapes.md`, "G9" ----
+
+#[test]
+fn features_msvc_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("features_msvc_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "features-msvc-O0.exe", import_pe, 91, &dist);
+    features_check(&cmp, FEATURES_MSVC_O0, FEATURES_MSVC_O0_MUST_MATCH, "features-msvc-O0.exe");
+}
+
+#[test]
+fn features_msvc_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("features_msvc_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "features-msvc-O2.exe", import_pe, 87, &dist);
+    features_check(&cmp, FEATURES_MSVC_O2, FEATURES_MSVC_O2_MUST_MATCH, "features-msvc-O2.exe");
+}
+
+#[test]
+fn funcs_msvc_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_msvc_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "funcs-msvc-O0.exe", import_pe, 44, &dist);
+    features_check(&cmp, FUNCS_MSVC_O0, FUNCS_MSVC_O0_MUST_MATCH, "funcs-msvc-O0.exe");
+}
+
+#[test]
+fn funcs_msvc_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_msvc_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "funcs-msvc-O2.exe", import_pe, 43, &dist);
+    features_check(&cmp, FUNCS_MSVC_O2, FUNCS_MSVC_O2_MUST_MATCH, "funcs-msvc-O2.exe");
+}
+
+/// `(total, exact, whitespace-insensitive)` floors of the MSVC builds (every non-thunk function of the golden), measured by G9. What does not print as stock's is the Function ID analyzer's
+/// library functions (`snprintf`, `vsnprintf`, `_vfprintf_l`) and their callers, which print the callee's name and prototype; see `docs/decompiler-shapes.md`, "G9".
+const FEATURES_MSVC_O0: (usize, usize, usize) = (91, 84, 84);
+const FEATURES_MSVC_O2: (usize, usize, usize) = (87, 84, 84);
+const FUNCS_MSVC_O0: (usize, usize, usize) = (44, 42, 42);
+const FUNCS_MSVC_O2: (usize, usize, usize) = (43, 43, 43);
+const FEATURES_MSVC_O0_MUST_MATCH: &[&str] = &[
+    "140001000_FUN_140001000",
+    "140001030_FUN_140001030",
+    "140001070_FUN_140001070",
+    "1400010c0_FUN_1400010c0",
+    "140001110_FUN_140001110",
+    "140001200_FUN_140001200",
+    "140001280_FUN_140001280",
+    "1400012e0_FUN_1400012e0",
+    "140001370_FUN_140001370",
+    "1400013c0_FUN_1400013c0",
+    "140001440_FUN_140001440",
+    "1400014b0_FUN_1400014b0",
+    "140001520_FUN_140001520",
+    "1400015d0_FUN_1400015d0",
+    "1400015f0_FUN_1400015f0",
+    "140001620_FUN_140001620",
+    "1400016b0_FUN_1400016b0",
+    "1400017f0_FUN_1400017f0",
+    "140001870_FUN_140001870",
+    "1400018c0_FUN_1400018c0",
+    "140001940_FUN_140001940",
+    "1400019f0_FUN_1400019f0",
+    "140001b20_FUN_140001b20",
+    "140001bc0_FUN_140001bc0",
+    "140001ce0_FUN_140001ce0",
+    "140001d20_FUN_140001d20",
+    "140001d60_FUN_140001d60",
+    "140001dd0_FUN_140001dd0",
+    "140001e40_FUN_140001e40",
+    "140001e80_FUN_140001e80",
+    "140001ed0_FUN_140001ed0",
+    "140001f40_FUN_140001f40",
+    "140002030_FUN_140002030",
+    "140002070_FUN_140002070",
+    "140002100_FUN_140002100",
+    "140002170_FUN_140002170",
+    "140002200_FUN_140002200",
+    "1400022f0_FUN_1400022f0",
+    "140002330_FUN_140002330",
+    "1400023f0_FUN_1400023f0",
+    "140002440_FUN_140002440",
+    "1400024c0_FUN_1400024c0",
+    "140002570_FUN_140002570",
+    "140002670_FUN_140002670",
+    "140003200_FUN_140003200",
+    "1400033a0_FUN_1400033a0",
+    "1400033b0_FUN_1400033b0",
+    "1400033d0_FUN_1400033d0",
+    "1400035c0___security_check_cookie",
+    "1400035e0_FUN_1400035e0",
+    "1400036a0_FUN_1400036a0",
+    "1400036b0_FUN_1400036b0",
+    "1400036d0_FUN_1400036d0",
+    "140003850_entry",
+    "140003870_FUN_140003870",
+    "1400038c0_FUN_1400038c0",
+    "140003900_FUN_140003900",
+    "1400039a0_FUN_1400039a0",
+    "140003a40_FUN_140003a40",
+    "140003a70_FUN_140003a70",
+    "140003aa0_FUN_140003aa0",
+    "140003ae0_FUN_140003ae0",
+    "140003ba0_FUN_140003ba0",
+    "140003bb0_FUN_140003bb0",
+    "140003bc0_FUN_140003bc0",
+    "140003bd0_FUN_140003bd0",
+    "140003be0_FUN_140003be0",
+    "140003bf0__guard_check_icall",
+    "140003c00_FUN_140003c00",
+    "140003c10_FUN_140003c10",
+    "140003c30_FUN_140003c30",
+    "140003c40_FUN_140003c40",
+    "140003c50_FUN_140003c50",
+    "140003c60_FUN_140003c60",
+    "140003c80_FUN_140003c80",
+    "140003ce0_FUN_140003ce0",
+    "140003cf0_FUN_140003cf0",
+    "140003d50_FUN_140003d50",
+    "140003da0_FUN_140003da0",
+    "140003df0_FUN_140003df0",
+    "1400040a0_FUN_1400040a0",
+    "140004180__guard_dispatch_icall",
+    "1400041b0_FUN_1400041b0",
+    "1400041d0_FUN_1400041d0",
+];
+const FEATURES_MSVC_O2_MUST_MATCH: &[&str] = &[
+    "140001030_FUN_140001030",
+    "140001040_FUN_140001040",
+    "140001080_FUN_140001080",
+    "1400010b0_FUN_1400010b0",
+    "140001190_FUN_140001190",
+    "1400011d0_FUN_1400011d0",
+    "140001290_FUN_140001290",
+    "1400012f0_FUN_1400012f0",
+    "140001310_FUN_140001310",
+    "140001380_FUN_140001380",
+    "140001410_FUN_140001410",
+    "1400014b0_FUN_1400014b0",
+    "1400014c0_FUN_1400014c0",
+    "1400014e0_FUN_1400014e0",
+    "140001510_FUN_140001510",
+    "140001560_FUN_140001560",
+    "1400015f0_FUN_1400015f0",
+    "140001610_FUN_140001610",
+    "140001670_FUN_140001670",
+    "1400016b0_FUN_1400016b0",
+    "1400016e0_FUN_1400016e0",
+    "140001e00_FUN_140001e00",
+    "140001e60_FUN_140001e60",
+    "140001ea0_FUN_140001ea0",
+    "140001ec0_FUN_140001ec0",
+    "140001ef0_FUN_140001ef0",
+    "140001f90_FUN_140001f90",
+    "140001fb0_FUN_140001fb0",
+    "140002010_FUN_140002010",
+    "140002020_FUN_140002020",
+    "140002040_FUN_140002040",
+    "140002090_FUN_140002090",
+    "1400020c0_FUN_1400020c0",
+    "1400020d0_FUN_1400020d0",
+    "1400020e0_FUN_1400020e0",
+    "140002150_FUN_140002150",
+    "140002180_FUN_140002180",
+    "1400021c0_FUN_1400021c0",
+    "1400021f0_FUN_1400021f0",
+    "140002220_FUN_140002220",
+    "140002250_FUN_140002250",
+    "1400022b0_FUN_1400022b0",
+    "1400022e0_FUN_1400022e0",
+    "140002330_FUN_140002330",
+    "140002460_FUN_140002460",
+    "140002490_FUN_140002490",
+    "1400024a0_FUN_1400024a0",
+    "1400024c0_FUN_1400024c0",
+    "1400026b0___security_check_cookie",
+    "1400026d0_FUN_1400026d0",
+    "140002790_FUN_140002790",
+    "1400027a0_FUN_1400027a0",
+    "1400027c0_FUN_1400027c0",
+    "140002940_entry",
+    "140002960_FUN_140002960",
+    "1400029b0_FUN_1400029b0",
+    "1400029f0_FUN_1400029f0",
+    "140002a90_FUN_140002a90",
+    "140002b30_FUN_140002b30",
+    "140002b60_FUN_140002b60",
+    "140002b90_FUN_140002b90",
+    "140002bd0_FUN_140002bd0",
+    "140002c90_FUN_140002c90",
+    "140002ca0_FUN_140002ca0",
+    "140002cb0_FUN_140002cb0",
+    "140002cc0_FUN_140002cc0",
+    "140002cd0_FUN_140002cd0",
+    "140002ce0__guard_check_icall",
+    "140002cf0_FUN_140002cf0",
+    "140002d00_FUN_140002d00",
+    "140002d20_FUN_140002d20",
+    "140002d30_FUN_140002d30",
+    "140002d40_FUN_140002d40",
+    "140002d50_FUN_140002d50",
+    "140002d70_FUN_140002d70",
+    "140002dd0_FUN_140002dd0",
+    "140002de0_FUN_140002de0",
+    "140002e40_FUN_140002e40",
+    "140002e90_FUN_140002e90",
+    "140002ee0_FUN_140002ee0",
+    "140003190_FUN_140003190",
+    "140003270__guard_dispatch_icall",
+    "1400032a0_FUN_1400032a0",
+    "1400032c0_FUN_1400032c0",
+];
+const FUNCS_MSVC_O0_MUST_MATCH: &[&str] = &[
+    "140001000_FUN_140001000",
+    "140001020_FUN_140001020",
+    "140001080_FUN_140001080",
+    "1400010a0_FUN_1400010a0",
+    "140001130_FUN_140001130",
+    "140001160_FUN_140001160",
+    "140001200_FUN_140001200",
+    "1400012c0_FUN_1400012c0",
+    "140001380_FUN_140001380",
+    "140001390_FUN_140001390",
+    "1400013b0_FUN_1400013b0",
+    "140001530_entry",
+    "140001550_FUN_140001550",
+    "1400015a0_FUN_1400015a0",
+    "1400015e0_FUN_1400015e0",
+    "140001680_FUN_140001680",
+    "140001720_FUN_140001720",
+    "140001750_FUN_140001750",
+    "140001780_FUN_140001780",
+    "1400017c0_FUN_1400017c0",
+    "140001880_FUN_140001880",
+    "140001890_FUN_140001890",
+    "1400018a0_FUN_1400018a0",
+    "1400018b0_FUN_1400018b0",
+    "1400018c0_FUN_1400018c0",
+    "1400018d0__guard_check_icall",
+    "1400018e0_FUN_1400018e0",
+    "1400018f0_FUN_1400018f0",
+    "140001910_FUN_140001910",
+    "140001920_FUN_140001920",
+    "140001930_FUN_140001930",
+    "140001940_FUN_140001940",
+    "140001960_FUN_140001960",
+    "1400019c0_FUN_1400019c0",
+    "1400019d0_FUN_1400019d0",
+    "140001a30_FUN_140001a30",
+    "140001a80_FUN_140001a80",
+    "140001ad0_FUN_140001ad0",
+    "140001d80_FUN_140001d80",
+    "140001e50__guard_dispatch_icall",
+    "140001e80_FUN_140001e80",
+    "140001ea0_FUN_140001ea0",
+];
+const FUNCS_MSVC_O2_MUST_MATCH: &[&str] = &[
+    "140001000_FUN_140001000",
+    "140001010_FUN_140001010",
+    "140001020_FUN_140001020",
+    "140001090_FUN_140001090",
+    "1400010b0_FUN_1400010b0",
+    "1400010e0_FUN_1400010e0",
+    "1400010f0_FUN_1400010f0",
+    "140001160_FUN_140001160",
+    "1400011d0_FUN_1400011d0",
+    "140001290_FUN_140001290",
+    "1400012a0_FUN_1400012a0",
+    "1400012c0_FUN_1400012c0",
+    "140001440_entry",
+    "140001460_FUN_140001460",
+    "1400014b0_FUN_1400014b0",
+    "1400014f0_FUN_1400014f0",
+    "140001590_FUN_140001590",
+    "140001630_FUN_140001630",
+    "140001660_FUN_140001660",
+    "140001690_FUN_140001690",
+    "1400016d0_FUN_1400016d0",
+    "140001790_FUN_140001790",
+    "1400017a0_FUN_1400017a0",
+    "1400017b0_FUN_1400017b0",
+    "1400017c0_FUN_1400017c0",
+    "1400017d0_FUN_1400017d0",
+    "1400017e0__guard_check_icall",
+    "1400017f0_FUN_1400017f0",
+    "140001800_FUN_140001800",
+    "140001820_FUN_140001820",
+    "140001830_FUN_140001830",
+    "140001840_FUN_140001840",
+    "140001850_FUN_140001850",
+    "140001870_FUN_140001870",
+    "1400018d0_FUN_1400018d0",
+    "1400018e0_FUN_1400018e0",
+    "140001940_FUN_140001940",
+    "140001990_FUN_140001990",
+    "1400019e0_FUN_1400019e0",
+    "140001c90_FUN_140001c90",
+    "140001d60__guard_dispatch_icall",
+    "140001d90_FUN_140001d90",
+    "140001db0_FUN_140001db0",
+];
+
 // ---- the MSVC builds (slice 14, task G8): `features.c` and `funcs.c` built with `cl /Od|/O2 /MD`; see `docs/decompiler-shapes.md`, "G8" ----
 
 /// The C goldens of the MSVC builds (every non-thunk function, `FUN_<address>` for the stripped user functions) exist with the counts measured by G8.
-/// Their comparison with our decompiler is not possible yet: `import_pe` fails on every MSVC image (see `features_fixture.rs`), so there are no
-/// `(total, exact)` floors or `MUST_MATCH` lists to pin; the next task adds them with `features_check`.
 #[test]
 fn msvc_c_goldens_have_the_measured_counts() {
     for (fixture, count) in [("features-msvc-O0.exe", 91), ("features-msvc-O2.exe", 87), ("funcs-msvc-O0.exe", 44), ("funcs-msvc-O2.exe", 43)] {

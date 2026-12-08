@@ -704,6 +704,14 @@ pub trait DataType: Send + Sync {
         None
     }
 
+    /// Stands in for `dt instanceof DynamicDataType ? (DynamicDataType) dt : null`: the types
+    /// whose components are laid out from the bytes they are applied to. Used by the listing's
+    /// port of `CodeManager.addDataReferences` / `containsAddressComponents`
+    /// (`dt instanceof DynamicDataType`), which walks such a type's components for pointers.
+    fn as_dynamic_data_type(&self) -> Option<&dyn crate::program::model::data::dynamic_data_type::DynamicDataType> {
+        None
+    }
+
     /// Stands in for `dt instanceof FactoryDataType ? (FactoryDataType) dt : null`, used by the
     /// same `DataTypeInstance` port to recover [`FactoryDataType::get_data_type`]. See
     /// [`as_pointer`](Self::as_pointer) for why this is by-reference rather than by-value.
