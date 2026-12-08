@@ -212,32 +212,89 @@ const PIN_PE_O2: Counts = Counts {
 // ---- the MSVC builds (slice 14, task G8): `features.c` and `funcs.c` built with `cl /Od|/O2 /MD` (see `ghidra-rs/tests/fixtures/pe/build_msvc.cmd`);
 // measurement only, causes in `docs/decompiler-shapes.md`, "G8" ----
 
-/// What the PE loader says about the four MSVC builds today. Every MSVC image carries a load configuration directory (`IMAGE_LOAD_CONFIG_DIRECTORY64`,
-/// security cookie and CFG fields), and `LoadConfigDirectory::to_data_type` is not ported (it returns `Unsupported`), so `import_pe` fails before
-/// any analysis runs and nothing of these builds can be measured against the stock goldens yet. This pins that failure; porting
-/// `LoadConfigDirectory.toDataType` (and `CodeIntegrity.toDataType`) makes these tests fail, and the next task replaces them with the
-/// `(functions, calls, data, frames, signatures)` pins of `PIN_PE_*` above.
-fn msvc_import_error(test: &str, fixture: &str) -> Option<String> {
-    let dist = require_ghidra_distribution(test)?;
-    match import_pe(&fixtures().join("pe").join(fixture), &dist, AnalysisMode::Default) {
-        Ok(_) => None,
-        Err(e) => Some(e.to_string()),
-    }
+fn msvc_counts(test: &str, fixture: &str) -> Option<Counts> {
+    pe_counts(test, fixture)
 }
-
-const LOAD_CONFIG_UNPORTED: &str = "LoadConfigDirectory::to_data_type requires WORD/DWORD/QWORD/Pointer32/64 DataType singletons";
 
 #[test]
-fn msvc_builds_do_not_import_until_load_config_directory_to_data_type_is_ported() {
-    for fixture in ["features-msvc-O0.exe", "features-msvc-O2.exe", "funcs-msvc-O0.exe", "funcs-msvc-O2.exe"] {
-        let test = "msvc_builds_do_not_import_until_load_config_directory_to_data_type_is_ported";
-        if require_ghidra_distribution(test).is_none() {
-            return;
-        }
-        let err = msvc_import_error(test, fixture).unwrap_or_else(|| panic!("{fixture} imports now: replace this pin with the analysis pins"));
-        assert!(err.contains(LOAD_CONFIG_UNPORTED), "{fixture}: unexpected error: {err}");
-    }
+fn features_msvc_o0_analysis_against_stock_ghidra() {
+    let Some(c) = msvc_counts("features_msvc_o0_analysis_against_stock_ghidra", "features-msvc-O0.exe") else { return };
+    eprintln!("features-msvc-O0.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC_FEATURES_O0);
 }
+
+#[test]
+fn features_msvc_o2_analysis_against_stock_ghidra() {
+    let Some(c) = msvc_counts("features_msvc_o2_analysis_against_stock_ghidra", "features-msvc-O2.exe") else { return };
+    eprintln!("features-msvc-O2.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC_FEATURES_O2);
+}
+
+#[test]
+fn funcs_msvc_o0_analysis_against_stock_ghidra() {
+    let Some(c) = msvc_counts("funcs_msvc_o0_analysis_against_stock_ghidra", "funcs-msvc-O0.exe") else { return };
+    eprintln!("funcs-msvc-O0.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC_FUNCS_O0);
+}
+
+#[test]
+fn funcs_msvc_o2_analysis_against_stock_ghidra() {
+    let Some(c) = msvc_counts("funcs_msvc_o2_analysis_against_stock_ghidra", "funcs-msvc-O2.exe") else { return };
+    eprintln!("funcs-msvc-O2.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC_FUNCS_O2);
+}
+
+// Pins measured by task G9 (slice 14). The differences left are the Function ID analyzer's names and
+// prototypes (`snprintf`, `_vfprintf_l`, `vsnprintf`: library functions stock names from the FID
+// database, source IMPORTED) and the calling convention / stack purge of those; docs "G9".
+const PIN_MSVC_FEATURES_O0: Counts = Counts {
+    functions: 122,
+    function_diff: (0, 0, 4),
+    calls: 481,
+    call_diff: (0, 0),
+    data: 700,
+    data_diff: (0, 0, 0),
+    frames: 91,
+    frame_diff: (0, 0, 2),
+    signatures: 160,
+    signature_diff: (0, 0, 5),
+};
+const PIN_MSVC_FEATURES_O2: Counts = Counts {
+    functions: 117,
+    function_diff: (0, 0, 1),
+    calls: 388,
+    call_diff: (0, 0),
+    data: 626,
+    data_diff: (0, 0, 0),
+    frames: 87,
+    frame_diff: (0, 0, 1),
+    signatures: 154,
+    signature_diff: (0, 0, 1),
+};
+const PIN_MSVC_FUNCS_O0: Counts = Counts {
+    functions: 70,
+    function_diff: (0, 0, 1),
+    calls: 230,
+    call_diff: (0, 0),
+    data: 390,
+    data_diff: (0, 0, 0),
+    frames: 44,
+    frame_diff: (0, 0, 1),
+    signatures: 102,
+    signature_diff: (0, 0, 2),
+};
+const PIN_MSVC_FUNCS_O2: Counts = Counts {
+    functions: 69,
+    function_diff: (0, 0, 0),
+    calls: 221,
+    call_diff: (0, 0),
+    data: 382,
+    data_diff: (0, 0, 0),
+    frames: 43,
+    frame_diff: (0, 0, 0),
+    signatures: 101,
+    signature_diff: (0, 0, 0),
+};
 
 /// The stock goldens of the MSVC builds exist and have the sizes measured by task G8 (functions, call/jump references, defined data rows, frames,
 /// signature rows): they are the targets once the builds import.

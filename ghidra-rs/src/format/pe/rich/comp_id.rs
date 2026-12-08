@@ -58,6 +58,13 @@ impl CompId {
     }
 }
 
+impl CompId {
+    /// Port of `CompId.toString()`: `getProductDescription() + ", build " + getBuildNumber()`.
+    pub fn to_display_string(&self, rich_header_utils: &dyn RichHeaderUtils) -> String {
+        format!("{}, build {}", self.product_description(rich_header_utils), self.build_number)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

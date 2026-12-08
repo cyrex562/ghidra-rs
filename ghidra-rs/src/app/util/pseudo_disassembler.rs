@@ -642,7 +642,11 @@ impl<P: Deref<Target = ProgramDB>> PseudoDisassembler<P> {
             if flow_type.is_call() || (flow_type.is_jump() && flow_type.is_computed()) {
                 let mut flows = instr.get_flows().unwrap_or_default();
                 if flows.is_empty() {
-                    if let Some(first) = instr.get_references_from().first() {
+                    // Java's pseudo instruction was created with the program, so its
+                    // `getReferencesFrom()` is the reference manager's references from the
+                    // address (none for code that is not disassembled yet), not the references
+                    // its operands would make.
+                    if let Some(first) = self.program().references_from(&instr.get_min_address()).first() {
                         flows = vec![first.to_address().clone()];
                     }
                 }
@@ -1455,6 +1459,28 @@ mod tests {
             assert!(pd.is_valid_code(&start));
             assert!(pd.is_valid_subroutine_full(&start, false, true));
             // nothing was written
+            assert_eq!(num_instructions(&pd), 0);
+        }
+
+        /// An import thunk (`jmp [rip+disp]` through a pointer in readable, non-executable memory) is a
+        /// valid subroutine: Java's pseudo instruction takes its references from the program, which has
+        /// none for code that is not disassembled yet, not from the operands the bytes would make.
+        #[test]
+        fn a_jump_through_a_data_pointer_is_a_valid_subroutine_until_it_is_disassembled() {
+            let thunk = padded(&[0xff, 0x25, 0xfa, 0x0f, 0x00, 0x00]); // jmp [0x2000]
+            let pointers = [0u8; 8];
+            let Some(program) = x86_program(
+                "a_jump_through_a_data_pointer_is_a_valid_subroutine_until_it_is_disassembled",
+                &[
+                    Block { name: "text", start: 0x1000, bytes: &thunk, execute: true },
+                    Block { name: "iat", start: 0x2000, bytes: &pointers, execute: false },
+                ],
+            ) else {
+                return;
+            };
+            let mut pd = PseudoDisassembler::new(Arc::new(program));
+            let start = entry(&pd, 0x1000);
+            assert!(pd.is_valid_subroutine_allow_existing(&start, true));
             assert_eq!(num_instructions(&pd), 0);
         }
 

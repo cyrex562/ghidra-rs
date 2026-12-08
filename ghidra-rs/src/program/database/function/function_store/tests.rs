@@ -378,6 +378,28 @@ fn a_thunks_no_return_flag_is_its_targets() {
     assert!(!f.store.set_no_return(outer, true));
 }
 
+/// `FunctionDB.getCallFixup` / `setCallFixup` act on the function a thunk ultimately thunks, and a
+/// change is a modifier change (`CALL_FIXUP_CHANGED`).
+#[test]
+fn a_thunks_call_fixup_is_its_targets() {
+    let mut f = Fixture::new();
+    let target = f.create("__security_check_cookie", 0x1000, 0x100f, SourceType::UserDefined).unwrap();
+    let thunk = f.thunk("t", 0x2000, target, SourceType::UserDefined);
+    assert_eq!(f.store.call_fixup(target), None);
+
+    assert!(f.store.set_call_fixup(thunk, Some("security_check_cookie")));
+    assert_eq!(f.store.call_fixup(target), Some("security_check_cookie"));
+    assert_eq!(f.store.call_fixup(thunk), Some("security_check_cookie"));
+
+    assert!(f.store.set_call_fixup(target, None));
+    assert_eq!(f.store.call_fixup(thunk), None);
+
+    // a function that is not in the store has none, and cannot be set
+    assert!(f.remove(0x2000));
+    assert_eq!(f.store.call_fixup(thunk), None);
+    assert!(!f.store.set_call_fixup(thunk, Some("x")));
+}
+
 #[test]
 fn flags_and_calling_convention() {
     let mut f = Fixture::new();

@@ -432,6 +432,8 @@ fn print_c(
 pub(crate) struct FunctionFacts {
     pub(crate) name: String,
     pub(crate) no_return: bool,
+    /// The call-fixup of the compiler spec that replaces calls to the function (`Function.getCallFixup`).
+    pub(crate) call_fixup: Option<String>,
     pub(crate) inline: bool,
     pub(crate) convention: Option<String>,
     pub(crate) signature: Option<StoredSignature>,
@@ -502,6 +504,7 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
     Some(FunctionFacts {
         name: program.function_name_at(entry).unwrap_or_default(),
         no_return: store.has_no_return(id),
+        call_fixup: store.call_fixup(id).map(str::to_string),
         inline: rec.is_inline(),
         convention,
         signature,
@@ -528,6 +531,16 @@ pub(crate) fn apply_facts(
 ) -> CoreResult<()> {
     proto.set_no_return(facts.no_return);
     proto.set_inline(facts.inline);
+    // `<inject>name</inject>` of the prototype: calls to the function are replaced by the call-fixup's
+    // p-code (and the prototype is in-lined, as `FuncProto::decode` does)
+    if let Some(name) = facts.call_fixup.as_deref() {
+        let id = env
+            .arch
+            .inject_library()
+            .payload_id(crate::decompiler::core::inject::InjectKind::CallFixup, name)
+            .ok_or_else(|| CoreError::low(format!("Unknown injection: {name}")))?;
+        proto.set_inject_id(id);
+    }
     let named = facts
         .convention
         .as_deref()
@@ -1716,6 +1729,30 @@ mod tests {
         assert!(!r.decompile_completed());
         assert!(r.get_error_message().unwrap().contains("No program"));
         assert!(r.high_function().is_none());
+    }
+
+    /// `FunctionPrototype.grabFromFunction` reads `Function.getCallFixup`: the prototype handed to the
+    /// decompiler is in-lined by the compiler spec's call-fixup of that name, so its calls are
+    /// replaced by the fixup's p-code.
+    #[test]
+    fn a_functions_call_fixup_is_what_the_decompiler_is_told() {
+        use crate::app::plugin::core::analysis::test_support::{at, x86_program, Block};
+        let code = [0xc3u8; 0x40];
+        let Some(program) =
+            x86_program("a_functions_call_fixup_is_what_the_decompiler_is_told", &[Block { name: "text", start: 0x1000, bytes: &code, execute: true }])
+        else {
+            return;
+        };
+        let entry = at(&program, 0x1000);
+        let body = crate::program::model::address::AddressSet::from_start_end(entry.clone(), entry.clone());
+        program
+            .create_function("__security_check_cookie", &entry, &body, crate::program::model::symbol::SourceType::UserDefined)
+            .unwrap();
+        let id = crate::app::plugin::core::analysis::test_support::function(&program, 0x1000).unwrap().id();
+        assert_eq!(function_facts(&program, &entry).unwrap().call_fixup, None);
+        assert!(program.get_function_store().write().unwrap().set_call_fixup(id, Some("security_check_cookie")));
+        let facts = function_facts(&program, &entry).unwrap();
+        assert_eq!(facts.call_fixup.as_deref(), Some("security_check_cookie"));
     }
 
     #[test]

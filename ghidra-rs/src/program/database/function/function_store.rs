@@ -118,6 +118,7 @@ pub struct FunctionRecord {
     body: AddressSet,
     thunk_target: Option<FunctionId>,
     no_return: bool,
+    call_fixup: Option<String>,
     inline: bool,
     calling_convention: Option<String>,
     stack_purge: i32,
@@ -450,6 +451,7 @@ impl FunctionStore {
                 body: AddressSet::from_set(body),
                 thunk_target: thunked,
                 no_return: false,
+                call_fixup: None,
                 inline: false,
                 calling_convention: None,
                 stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
@@ -496,6 +498,7 @@ impl FunctionStore {
                 entry,
                 thunk_target: None,
                 no_return: false,
+                call_fixup: None,
                 inline: false,
                 calling_convention: None,
                 stack_purge: UNKNOWN_STACK_DEPTH_CHANGE,
@@ -650,6 +653,27 @@ impl FunctionStore {
         let Some(record) = self.records.get_mut(&owner) else { return false };
         if record.no_return != no_return {
             record.no_return = no_return;
+            let entry = record.entry.clone();
+            self.changes.record_function_modifier_changed(&entry);
+        }
+        true
+    }
+
+    /// `Function.getCallFixup`: the name of the call-fixup (a `<callfixup>` of the compiler
+    /// spec, which replaces calls to the function with p-code) that the function `id` is, or
+    /// ultimately thunks, has. `None` when it has none or `id` is not in the store.
+    pub fn call_fixup(&self, id: FunctionId) -> Option<&str> {
+        self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.call_fixup.as_deref())
+    }
+
+    /// `Function.setCallFixup`; on a thunk the name is set on the function it ultimately thunks.
+    /// `None` clears it. Java warns when the compiler spec has no such call-fixup and stores the
+    /// name regardless, as this does. False when `id` is not in the store.
+    pub fn set_call_fixup(&mut self, id: FunctionId, name: Option<&str>) -> bool {
+        let Some(owner) = self.flag_owner(id) else { return false };
+        let Some(record) = self.records.get_mut(&owner) else { return false };
+        if record.call_fixup.as_deref() != name {
+            record.call_fixup = name.map(str::to_string);
             let entry = record.entry.clone();
             self.changes.record_function_modifier_changed(&entry);
         }
