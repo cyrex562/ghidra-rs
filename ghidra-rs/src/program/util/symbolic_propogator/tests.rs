@@ -579,6 +579,33 @@ fn call_to_a_function_keeps_the_stack_balanced_and_clears_the_return_register() 
     assert_ne!(constant_at(&propagator, &program, 0x40100b, "RAX"), Some(7));
 }
 
+/// A call to a function with a call-fixup is replaced by the fixup's p-code (`checkForCallFixup`), so the
+/// callee's purge does not undo the push of the return address and the stack pointer after the call is 8
+/// lower than for the same call without the fixup (stock Ghidra's stack references after
+/// `__security_check_cookie` are 8 below the real ones; slice 15, X1).
+#[test]
+fn a_call_with_a_call_fixup_is_replaced_by_the_fixup_pcode_and_leaves_the_return_address_pushed() {
+    // 401000: call 0x401100 ; 401005: nop ; 401006: ret
+    let code = [0xe8, 0xfb, 0, 0, 0, 0x90, 0xc3];
+    for (fixup, expected) in [(None, 0), (Some("security_check_cookie"), -8)] {
+        let Some(program) = program_with(&code, &CALLEE_CODE, true) else { return };
+        make_callee_function(&program);
+        {
+            let functions = program.get_function_store();
+            let mut functions = functions.write().unwrap();
+            let id = functions.function_at(&at(&program, CALLEE)).expect("function created").id();
+            assert!(functions.set_call_fixup(id, fixup));
+        }
+        let mut propagator = propagator(&program);
+        let mut eval = TestEvaluator::new(false);
+
+        flow(&mut propagator, &program, TEXT, &mut eval);
+
+        assert_eq!(relative_at(&propagator, &program, 0x401005, "RSP"), Some(("RSP".to_string(), expected)), "fixup {fixup:?}");
+        assert_eq!(relative_at(&propagator, &program, 0x401006, "RSP"), Some(("RSP".to_string(), expected)), "fixup {fixup:?}");
+    }
+}
+
 #[test]
 fn flow_runs_on_past_a_call_to_a_no_return_function_as_the_listing_has_a_fall_through() {
     // 401000: call 0x401100 ; 401005: mov ebx, 9 ; 40100a: ret

@@ -28,7 +28,11 @@
 
 use crate::decompiler::opcodes::OpCode;
 use crate::program::model::address::factory::AddressFactory;
+use crate::app::plugin::processors::sleigh::pcode_emit::PcodeEmit;
+use crate::app::plugin::processors::sleigh::pcode_emit_objects::PcodeEmitObjects;
+use crate::app::plugin::processors::sleigh::sleigh_parser_context::SleighParserContext;
 use crate::program::model::lang::inject_context::InjectContext;
+use crate::program::model::lang::sleigh::ParserWalker;
 use crate::program::model::lang::inject_payload::{
     InjectParameter, InjectPayload, InjectPayloadError, CALLMECHANISM_TYPE,
 };
@@ -443,59 +447,96 @@ impl InjectPayloadSleighImpl {
         Ok(())
     }
 
-    /// Send the p-code payload to the emitter.
+    /// Set up operands in the parser state so that they pick up the storage locations of the
+    /// injection context: every input parameter and then every output parameter becomes a child
+    /// of the snippet's node whose handle is the location the context names.
     ///
-    /// Port of `InjectPayloadSleigh.inject(InjectContext, PcodeEmit)`.
+    /// Port of the private `InjectPayloadSleigh.setupParameters(InjectContext, ParserWalker)`.
     ///
     /// # Errors
-    /// Real for the parameter-restriction check (`checkParameterRestrictions`). Beyond that,
-    /// always returns [`InjectPayloadError::NotYetPorted`]: Java's body is `ParserWalker walker =
-    /// emit.getWalker(); walker.snippetState(); setupParameters(context, walker);
-    /// emit.build(pcodeTemplate, -1); emit.resolveRelatives();`, but this crate's
-    /// [`PcodeEmit::walker`](crate::app::plugin::processors::sleigh::pcode_emit::PcodeEmit::walker)
-    /// returns only an immutable `&ParserWalker`, and
-    /// [`ParserWalker`](crate::program::model::lang::sleigh::walker::ParserWalker) has no
-    /// `snippet_state()` and no mutable accessor into a operand's `FixedHandle` (`get_parent_handle`
-    /// returns `Option<&FixedHandle>`, not a mutable handle to write `space`/`offset_offset`/`size`
-    /// into) -- so `setupParameters`'s operand-binding loop cannot be performed.
-    pub fn inject(
-        &self,
-        context: &InjectContext,
-        _emit: &mut dyn crate::app::plugin::processors::sleigh::pcode_emit::PcodeEmit,
-    ) -> Result<(), InjectPayloadError> {
+    /// [`InjectPayloadError::NotFound`] for expected aspects of the context that are not
+    /// present, [`InjectPayloadError::UnknownInstruction`] if there are too many parameters for
+    /// the parser.
+    fn setup_parameters(&self, context: &InjectContext, walker: &mut ParserWalker<'_>) -> Result<(), InjectPayloadError> {
         self.check_parameter_restrictions(context)?;
-        Err(InjectPayloadError::NotYetPorted(format!(
-            "InjectPayloadSleighImpl::inject({}): blocked on ParserWalker/PcodeEmit missing \
-             snippet_state()/mutable FixedHandle access -- see doc comment",
-            self.name
-        )))
+        let located = context.input_list.iter().flatten().take(self.input_list.len()).chain(
+            context.output.iter().flatten().take(self.output.len()),
+        );
+        for vn in located {
+            walker.allocate_operand()?;
+            let mut hand = walker.get_parent_handle();
+            hand.space = Some(vn.get_address().space().clone());
+            hand.offset_offset = vn.get_offset();
+            hand.size = vn.get_size();
+            hand.offset_space = None;
+            walker.set_parent_handle(hand);
+            walker.pop_operand();
+        }
+        Ok(())
+    }
+
+    /// Send the p-code payload to the emitter.
+    ///
+    /// Port of `InjectPayloadSleigh.inject(InjectContext, PcodeEmit)`: the walker moves to a
+    /// snippet state, the context's parameter locations are bound to it, the template is built
+    /// and the relative labels are resolved.
+    ///
+    /// # Errors
+    /// The parameter-restriction check, a walker that cannot allocate the parameters, a payload
+    /// without a template ([`InjectPayloadError::NotYetImplemented`]) and whatever the emitter
+    /// reports while building.
+    pub fn inject(&self, context: &InjectContext, emit: &mut dyn PcodeEmit) -> Result<(), InjectPayloadError> {
+        let mut setup = Ok(());
+        emit.with_walker_mut(&mut |walker: &mut ParserWalker<'_>| {
+            walker.snippet_state();
+            setup = self.setup_parameters(context, walker);
+        });
+        setup?;
+        let template = self.pcode_template.as_ref().ok_or_else(|| {
+            InjectPayloadError::NotYetImplemented(format!("no p-code template for the injection {}", self.name))
+        })?;
+        emit.build(template, -1)?;
+        emit.resolve_relatives()?;
+        Ok(())
     }
 
     /// A convenience function wrapping [`Self::inject`], to produce the final set of
     /// [`PcodeOp`](crate::program::model::pcode::PcodeOp) objects.
     ///
-    /// Port of `InjectPayloadSleigh.getPcode(Program, InjectContext)`.
+    /// Port of `InjectPayloadSleigh.getPcode(Program, InjectContext)`: the snippet is built in a
+    /// [`SleighParserContext`] of the four addresses of `con` (`inst_start`, `inst_next`, the
+    /// call's `inst_ref` and `inst_dest`) and emitted as p-code objects.
     ///
     /// # Errors
-    /// Real for the parameter-restriction check. Beyond that, always returns
-    /// [`InjectPayloadError::NotYetPorted`]: Java's body constructs a `new
-    /// SleighParserContext(con.baseAddr, con.nextAddr, con.refAddr, con.callAddr)`, but this
-    /// crate's [`SleighParserContext`](crate::app::plugin::processors::sleigh::sleigh_parser_context::SleighParserContext)
-    /// is itself a dependency-cycle-cut trait with no concrete constructible implementor, so a
-    /// `ParserWalker`/`PcodeEmitObjects` pipeline cannot be built here even before hitting the
-    /// same gap as [`Self::inject`].
+    /// See [`Self::inject`]; [`InjectPayloadError::NotFound`] when neither the context nor the
+    /// program names a language to take the constant space from.
     pub fn get_pcode(
         &self,
-        _program: &dyn crate::program::model::listing::program::Program,
+        program: &dyn crate::program::model::listing::program::Program,
         context: &InjectContext,
     ) -> Result<Vec<crate::program::model::pcode::PcodeOp>, InjectPayloadError> {
-        self.check_parameter_restrictions(context)?;
-        Err(InjectPayloadError::NotYetPorted(format!(
-            "InjectPayloadSleighImpl::get_pcode({}): blocked on SleighParserContext having no \
-             concrete constructible implementor, plus the same ParserWalker/PcodeEmit gap as \
-             `inject` -- see doc comment",
-            self.name
-        )))
+        // The emitter resolves the constants of the template in the language's constant space.
+        let constant_space = context.language.as_ref().map(|language| language.constant_space()).or_else(|| {
+            program.get_language().and_then(|language| language.get_address_factory().get_constant_space())
+        });
+        let Some(constant_space) = constant_space else {
+            return Err(NotFoundException::with_message(format!(
+                "No language to find the constant space for the injection {}",
+                self.name
+            ))
+            .into());
+        };
+        let proto_context = SleighParserContext::for_snippet(
+            context.base_addr.clone(),
+            Some(context.next_addr.clone()),
+            Some(context.ref_addr.clone()),
+            Some(context.call_addr.clone()),
+            Some(constant_space),
+        );
+        let walker = ParserWalker::new(&proto_context);
+        let mut emit = PcodeEmitObjects::for_walker(walker);
+        self.inject(context, &mut emit)?;
+        Ok(emit.into_pcode_ops())
     }
 
     /// Base comparison shared by every subclass's `isEquivalent` override: name, per-element
@@ -938,53 +979,6 @@ mod tests {
         }
     }
 
-    struct PanicPcodeEmit;
-    impl PcodeEmit for PanicPcodeEmit {
-        fn start_address(&self) -> crate::program::model::address::Address {
-            unimplemented!("blocked path never calls into PcodeEmit")
-        }
-        fn fall_offset(&self) -> i32 {
-            unimplemented!("blocked path never calls into PcodeEmit")
-        }
-        fn walker(&self) -> &crate::program::model::lang::sleigh::ParserWalker {
-            unimplemented!("blocked path never calls into PcodeEmit")
-        }
-        fn pcode_override(&self) -> Option<&dyn crate::program::model::pcode::PcodeOverride> {
-            None
-        }
-        fn fall_override(&self) -> Option<crate::program::model::address::Address> {
-            None
-        }
-        fn default_fall_address(&self) -> Option<crate::program::model::address::Address> {
-            None
-        }
-        fn add_label_ref(&mut self) {}
-        fn resolve_relatives(
-            &mut self,
-        ) -> Result<(), crate::app::plugin::processors::sleigh::sleigh_exception::SleighException>
-        {
-            unimplemented!("blocked path never calls into PcodeEmit")
-        }
-        fn dump(
-            &mut self,
-            _instr_addr: crate::program::model::address::Address,
-            _opcode: crate::decompiler::opcodes::op_code::OpCode,
-            _in_: &mut [crate::app::plugin::processors::sleigh::varnode_data::VarnodeData],
-            _isize: usize,
-            _out: Option<&crate::app::plugin::processors::sleigh::varnode_data::VarnodeData>,
-        ) -> std::io::Result<()> {
-            unimplemented!("blocked path never calls into PcodeEmit")
-        }
-        fn build(
-            &mut self,
-            _construct: &crate::program::model::lang::sleigh::template::ConstructTpl,
-            _secnum: i32,
-        ) -> Result<(), crate::app::plugin::processors::sleigh::pcode_emit::PcodeEmitBuildError>
-        {
-            unimplemented!("blocked path never calls into PcodeEmit")
-        }
-    }
-
     fn ram_space() -> std::sync::Arc<AddressSpace> {
         AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 1)
     }
@@ -1124,38 +1118,139 @@ mod tests {
         assert!(err.to_string().contains("Output not expected by specification"));
     }
 
-    #[test]
-    fn inject_runs_real_check_then_reports_not_yet_ported() {
-        let payload = InjectPayloadSleighImpl::new("p", CALLFIXUP_TYPE, "src");
-        let ctx = ctx_with_params(&[], &[]);
-
-        match payload.inject(&ctx, &mut PanicPcodeEmit) {
-            Err(InjectPayloadError::NotYetPorted(msg)) => assert!(msg.contains("p")),
-            other => panic!("expected NotYetPorted, got {other:?}"),
-        }
+    /// A snippet context at `0x1000` of a 32-bit `ram`, with a constant space.
+    fn snippet_context() -> SleighParserContext {
+        let ram = ram_space();
+        let constant = AddressSpace::new("const", 32, 1, AddressSpaceType::Constant, 3);
+        SleighParserContext::for_snippet(ram.address(0x1000), Some(ram.address(0x1005)), None, None, Some(constant))
     }
 
     #[test]
-    fn inject_surfaces_real_parameter_mismatch_before_the_not_yet_ported_gap() {
+    fn inject_checks_the_parameters_before_anything_else() {
         let mut payload = InjectPayloadSleighImpl::new("p", CALLFIXUP_TYPE, "src");
         payload.set_input_parameters(vec![InjectParameter::new("in0", 4)]);
-        // Context provides no inputs at all -- checkParameterRestrictions is real and must be
-        // the thing that fails, not the NotYetPorted stand-in.
+        // Context provides no inputs at all: checkParameterRestrictions fails.
         let ctx = ctx_with_params(&[], &[]);
+        let snippet = snippet_context();
+        let mut emit = PcodeEmitObjects::for_walker(ParserWalker::new(&snippet));
 
-        match payload.inject(&ctx, &mut PanicPcodeEmit) {
+        match payload.inject(&ctx, &mut emit) {
             Err(InjectPayloadError::NotFound(_)) => {}
-            other => panic!("expected NotFound from the real parameter check, got {other:?}"),
+            other => panic!("expected NotFound from the parameter check, got {other:?}"),
         }
     }
 
     #[test]
-    fn get_pcode_runs_real_check_then_reports_not_yet_ported() {
+    fn inject_without_a_template_is_not_yet_implemented() {
+        let payload = InjectPayloadSleighImpl::new("p", CALLFIXUP_TYPE, "src");
+        let ctx = ctx_with_params(&[], &[]);
+        let snippet = snippet_context();
+        let mut emit = PcodeEmitObjects::for_walker(ParserWalker::new(&snippet));
+
+        match payload.inject(&ctx, &mut emit) {
+            Err(InjectPayloadError::NotYetImplemented(msg)) => assert!(msg.contains("p")),
+            other => panic!("expected NotYetImplemented, got {other:?}"),
+        }
+        assert!(emit.get_pcode_op().is_empty());
+    }
+
+    #[test]
+    fn get_pcode_needs_a_language_for_the_constant_space() {
         let payload = InjectPayloadSleighImpl::new("p", CALLFIXUP_TYPE, "src");
         let ctx = ctx_with_params(&[], &[]);
         match payload.get_pcode(&MockProgram, &ctx) {
-            Err(InjectPayloadError::NotYetPorted(_)) => {}
-            other => panic!("expected NotYetPorted, got {other:?}"),
+            Err(InjectPayloadError::NotFound(e)) => assert!(e.to_string().contains("constant space")),
+            other => panic!("expected NotFound, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn setup_parameters_binds_inputs_then_outputs_to_the_locations_of_the_context() {
+        let mut payload = InjectPayloadSleighImpl::new("p", CALLFIXUP_TYPE, "src");
+        payload.set_input_parameters(vec![InjectParameter::new("in0", 4), InjectParameter::new("in1", 0)]);
+        payload.set_output_parameters(vec![InjectParameter::new("out0", 8)]);
+        let ctx = {
+            let space = ram_space();
+            let mut ctx = InjectContext::new();
+            ctx.input_list = Some(vec![
+                crate::program::model::pcode::Varnode::new(space.address(0x10), 4),
+                crate::program::model::pcode::Varnode::new(space.address(0x20), 2),
+            ]);
+            ctx.output = Some(vec![crate::program::model::pcode::Varnode::new(space.address(0x30), 8)]);
+            ctx
+        };
+        let snippet = snippet_context();
+        let mut walker = ParserWalker::new(&snippet);
+        walker.snippet_state();
+
+        payload.setup_parameters(&ctx, &mut walker).unwrap();
+
+        // the walker is back on the snippet node and its children carry the locations
+        for (i, (offset, size)) in [(0x10, 4), (0x20, 2), (0x30, 8)].into_iter().enumerate() {
+            let hand = walker.get_fixed_handle(i);
+            assert_eq!(hand.space.as_ref().map(|s| s.name().to_string()).as_deref(), Some("ram"), "operand {i}");
+            assert_eq!((hand.offset_offset, hand.size), (offset, size), "operand {i}");
+            assert!(hand.offset_space.is_none(), "operand {i}");
+        }
+    }
+
+    /// The call-fixups of the x86-64 `windows` compiler spec, emitted for real: `security_check_cookie`
+    /// is `tmpzero:4 = 0;` and `alloca_probe` is `RSP = RSP + 8;` (slice 15, X1: the propagator's call-fixup
+    /// injection needs this to replace the CALL of a `__security_check_cookie` call).
+    #[test]
+    fn the_call_fixups_of_the_windows_compiler_spec_emit_their_pcode() {
+        use crate::app::plugin::core::analysis::test_support::{at, x86_program, Block};
+        use crate::program::model::lang::compiler_spec::CompilerSpec as _;
+        let Some(program) = x86_program("the_call_fixups_of_the_windows_compiler_spec_emit_their_pcode", &[Block {
+            name: "text",
+            start: 0x1000,
+            bytes: &[0xc3],
+            execute: true,
+        }]) else {
+            return;
+        };
+        let spec = program.basic_compiler_spec().expect("a compiler spec");
+        let library = spec.get_pcode_inject_library();
+        let mut ctx = library.build_inject_context();
+        ctx.base_addr = at(&program, 0x1000);
+        ctx.next_addr = at(&program, 0x1005);
+        ctx.call_addr = at(&program, 0x1100);
+        ctx.ref_addr = ctx.call_addr.clone();
+
+        let cookie = library.get_payload(CALLFIXUP_TYPE, Some("security_check_cookie")).expect("security_check_cookie");
+        let ops = cookie.get_pcode(&program, &ctx).unwrap();
+        assert_eq!(ops.len(), 1);
+        assert_eq!(ops[0].get_opcode(), crate::program::model::pcode::OpCode::Copy);
+        let out = ops[0].get_output().expect("an output");
+        assert_eq!(out.get_size(), 4);
+        assert_eq!(out.get_address().space().name(), "unique");
+        assert!(ops[0].get_inputs()[0].is_constant());
+        assert_eq!(ops[0].get_inputs()[0].get_offset(), 0);
+        assert!(cookie.is_fall_thru());
+
+        let alloca = library.get_payload(CALLFIXUP_TYPE, Some("alloca_probe")).expect("alloca_probe");
+        let ops = alloca.get_pcode(&program, &ctx).unwrap();
+        assert_eq!(ops.len(), 1);
+        assert_eq!(ops[0].get_opcode(), crate::program::model::pcode::OpCode::IntAdd);
+        let out = ops[0].get_output().expect("an output");
+        assert_eq!((out.get_address().space().name(), out.get_size()), ("register", 8));
+        assert_eq!(ops[0].get_inputs()[0].get_address(), out.get_address());
+        assert!(ops[0].get_inputs()[1].is_constant());
+        assert_eq!(ops[0].get_inputs()[1].get_offset(), 8);
+    }
+
+    #[test]
+    fn setup_parameters_surfaces_the_real_parameter_mismatch() {
+        let mut payload = InjectPayloadSleighImpl::new("p", CALLFIXUP_TYPE, "src");
+        payload.set_input_parameters(vec![InjectParameter::new("in0", 4)]);
+        let ctx = ctx_with_params(&[], &[]);
+        let snippet = snippet_context();
+        let mut walker = ParserWalker::new(&snippet);
+        walker.snippet_state();
+
+        match payload.setup_parameters(&ctx, &mut walker) {
+            Err(InjectPayloadError::NotFound(_)) => {}
+            other => panic!("expected NotFound, got {other:?}"),
         }
     }
 
