@@ -6519,3 +6519,50 @@ The MinGW builds have 500-580 functions; the dynamic CRT removes the statically 
 
 ### Triage buckets
 None can be established: there is no output of ours to compare. Traced observations (stock side only): user functions are `FUN_<address>` (stripped); `die()` is not `noreturn` because of the build, not the port. **Guesses, not evidence**, for the first real measurement: MSVC `/GS` cookie checks (`__security_check_cookie`, `__GSHandlerCheck`), `/O2` jump tables as 32-bit image-relative offsets, `.pdata`-driven function discovery, and `/MD` imports through the IAT (26-31 thunks per build) are where MSVC differs from MinGW. Whether Parameter ID's RCX/XMM0 choice (P1) varies here cannot be judged without our side.
+
+## Q2: the classes PE portable residue (slice 14)
+
+Closes two of the three portable causes left by "Q1: the `classes` PE C residue" and shows the third is P1. Reference: the 12.2 release (`Decompiler/src/decompile/cpp`, `Base-src.zip`, `Decompiler-src.zip`).
+Method: a throwaway test server (not committed) imported each `classes` build once and decompiled single functions on request, with temporary traces in `ActionNameVars::linkSymbols`, `ActionSetCasts::castOutput`, `encodeData`, and a dump of the final p-code.
+
+### Cause 1: a global of an `undefined` type was not size-locked (`decompiler/core/database/program_scope.rs`)
+`140038e70` / `140039020` (`-O0`), `140036420` / `1400365d0` (`-O2`) compare `DAT_140072450` (a defined `undefined8` cell, used as a `ushort *`) with `&DAT_140072450`. Stock prints `(ushort **)DAT_140072450 == &DAT_140072450`; ours printed `DAT_140072450 == (ushort *)&DAT_140072450`.
+The Q1 guess (the data type applied at the address differs) was wrong: both sides have `undefined8` there (the `*.ghidra-data.tsv` row `140072450 8 undefined8` and our `encodeData` agree). The difference is what the decompiler does with that symbol:
+* `HighCodeSymbol` is type-locked, with the data's type `undefined8`. `Symbol::decodeBody` ends with `checkSizeTypeLock()`: a type-locked symbol whose type is `TYPE_UNKNOWN` is *size-locked* (the size is fixed, the type floats).
+* `ActionNameVars::linkSymbols` then calls `overrideSizeLockType(sym, high->getType())` for a size-locked symbol whose varnode has the symbol's size, so the symbol takes the inferred type (`ushort *`).
+* `ActionSetCasts` runs after it. For the implied `PTRSUB` output (`&DAT`), `TypeOpPtrsub::getOutputToken` goes down the spacebase pointer to the *symbol's current type*, so `&DAT` becomes `ushort **` and the comparison (`TypeOpEqual::getInputCast`, the lesser `typeOrder` wins) casts `DAT`, not `&DAT`.
+`ScopeGhidra`'s symbols are built in Rust by `Database::build_program_symbol`, which set `TYPELOCK | NAMELOCK` directly on a new `Symbol` and never ran `checkSizeTypeLock`. The trace showed `DAT_140072450 type=undefined8 typelock=true sizelock=false` and no `overrideSizeLockType` call, so the symbol kept `undefined8` and `&DAT` stayed `undefined8 *`.
+Fix: `build_program_symbol` calls `Symbol::check_size_type_lock` after setting the flags (the point where `decodeBody` runs it). No other code changed: `override_size_lock_type`, `TypeOpPtrsub::get_output_token` and `spacebase_sub_type` were already ported and right.
+Test: `a_data_symbol_of_an_undefined_type_is_size_type_locked` (`decompiler/core/database/program_scope_tests.rs`); an `undefined8` cell is size-locked and an `int4` one is not. It fails without the fix (checked).
+
+### Cause 2: a pointer to a typedef of a function definition (`app/decompiler/decomp_interface.rs`)
+`140011970` (`-O0`), `14000ef60` (`-O2`) name the `RtlVirtualUnwind` result `puVar2`; ours `pEVar2`.
+`PEXCEPTION_ROUTINE` (`windows_vs12_64.gdt`, read back through `DataTypeArchiveReader`) is a typedef of a `Pointer` to the *typedef* `EXCEPTION_ROUTINE`, a typedef of the `FunctionDefinition` `EXCEPTION_ROUTINE`.
+`PcodeDataTypeManager.encodePointer` special-cases a pointee that *is* a `FunctionDefinition` (a `code` type), but a pointee with `getLength() < 0` that is not one is sent as `Undefined1DataType`. `TypedefDataType.getLength` is the base type's and `FunctionDefinitionDataType.getLength` is -1, so the typedef pointee is `undefined1`, and `printNameBase` gives `pu` (the variable type still prints as the typedef's name, `PEXCEPTION_ROUTINE`).
+`resolve_type` (the decompiler-side description of a signature's type) looked the typedef up, found no description of a function definition, and fell back to `incomplete_named`, an incomplete structure named `EXCEPTION_ROUTINE`: base letter `E`.
+Fix: in the pointer case, a `Typedef` pointee whose chain ends in a `FunctionDefinition` (`typedef_has_no_length`) is `undefined1`.
+Test: `a_pointer_to_a_typedef_of_a_function_definition_points_at_undefined1`; fails without the fix (`left: "pE"`, checked).
+
+### Cause 3 (`140022070`, `-O2`, "the `ABS` merge"): stock's own variation (P1), not a merge difference
+The p-code of the function (final ops) is `RCX = ABS(XMM6_Qa)` and the first call, to `FUN_1400224b0`, takes `(XMM6_Qa, XMM1_Qa, ESI)` in ours. `ABS` and `XMM6_Qa` cannot merge because `XMM6_Qa` is still live at that call.
+Stock's output passes the result of the `ABS` (`RCX`) to that call, so `dVar4 = ABS(dVar4)` is a single variable. The difference is the prototype of the callee, not the merge:
+| | `FUN_1400224b0` parameter 1 |
+|---|---|
+| stock C golden (`classes-O2.exe.ghidra-c/1400224b0_*.c`) | `ulonglong param_1`, in `RCX` |
+| stock `*.ghidra-decompiler.tsv` (same run as the C golden) | `RCX:8,XMM1_Qa:8,R8D:4` |
+| stock `*.ghidra-signatures.tsv` (the analysis run) | `double param_1` (`XMM0`) |
+| ours (`1400224b0`) | `double param_1` (`XMM0`), matching the signature run |
+Stock's two runs disagree about the callee (the Q1 P1 family: Parameter ID's positional choice of the register class), and the caller inherits whichever it used. Nothing deterministic to port: left as P1. (`1400224b0` itself is in the P1 list and still differs the same way.)
+
+### Before / after
+| | before | after |
+|---|---|---|
+| `classes` PE C exact `-O0` (of 1467) | 1431 | 1434 |
+| `classes` PE C exact `-O2` (of 1322) | 1289 | 1292 |
+| `funcs` PE C (of 503), `shapes` PE C (of 532), `features` PE C (of 550), the ELF fixtures | 496 / 497, 525 / 517, 541 / 538, all exact | unchanged |
+Newly exact: `140011970`, `140038e70`, `140039020` (`-O0`); `14000ef60`, `140036420`, `1400365d0` (`-O2`); added to `CLASSES_PE_O0_MUST_MATCH` / `CLASSES_PE_O2_MUST_MATCH`, and `CLASSES_PE_O0/O2` raised to (1467, 1434, 1434) / (1322, 1292, 1292).
+
+### What is left
+33 / 30 functions, all P1 (ghost parameters, `RCX` against `XMM0`, `uint` against `undefined4`: Parameter ID's run-to-run choice in CRT/libgcc code with an unknown prototype), including `140022070` above. No manifest row changed.
+### Deviations from Java
+None.

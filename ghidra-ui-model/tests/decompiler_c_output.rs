@@ -881,8 +881,8 @@ fn classes_o2_exe_c_against_the_stock_decompiler_window() {
 /// namespaces). The PE builds have no symbols and print `FUN_<entry>` on both sides. Causes: `docs/decompiler-shapes.md`, "G6" and "K1".
 const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
 const CLASSES_O2: (usize, usize, usize) = (33, 33, 33);
-const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1431, 1431);
-const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1289, 1289);
+const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1434, 1434);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1292, 1292);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
@@ -1104,7 +1104,7 @@ const CLASSES_O2_MUST_MATCH: [&str; 33] = [
     "4022d0___Vector_base",
     "4022f4__fini",
 ];
-const CLASSES_PE_O0_MUST_MATCH: [&str; 185] = [
+const CLASSES_PE_O0_MUST_MATCH: [&str; 188] = [
     "140001000_FUN_140001000",
     "140001020_FUN_140001020",
     "140001040_FUN_140001040",
@@ -1290,8 +1290,11 @@ const CLASSES_PE_O0_MUST_MATCH: [&str; 185] = [
     "140052340_FUN_140052340",
     "1400523d0_FUN_1400523d0",
     "140052460_FUN_140052460",
+    "140011970_FUN_140011970",
+    "140038e70_FUN_140038e70",
+    "140039020_FUN_140039020",
 ];
-const CLASSES_PE_O2_MUST_MATCH: [&str; 49] = [
+const CLASSES_PE_O2_MUST_MATCH: [&str; 52] = [
     "140001000_FUN_140001000",
     "140001010_FUN_140001010",
     "140001020_FUN_140001020",
@@ -1341,6 +1344,9 @@ const CLASSES_PE_O2_MUST_MATCH: [&str; 49] = [
     "14004f8f0_FUN_14004f8f0",
     "14004f980_FUN_14004f980",
     "14004fa10_FUN_14004fa10",
+    "14000ef60_FUN_14000ef60",
+    "140036420_FUN_140036420",
+    "1400365d0_FUN_1400365d0",
 ];
 
 // ---- features.c (slice 12, task G7): the fourth fixture (floating point, structures by value, switches, setjmp, varargs); see

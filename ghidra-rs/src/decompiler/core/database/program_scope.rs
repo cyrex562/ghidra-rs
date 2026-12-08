@@ -304,6 +304,10 @@ impl Database {
                 if volatile {
                     sym.flags |= vf::VOLATIL;
                 }
+                // `Symbol::decodeBody` ends with `checkSizeTypeLock`: a type-locked symbol of an
+                // `undefined` type has its size locked, but its type can float (ActionNameVars
+                // gives it the type the analysis infers)
+                sym.check_size_type_lock(env.types);
                 let sid = self.add_symbol_internal(scope, sym, env.types)?;
                 self.add_map_point(scope, sid, &addr, &none, env.spaces, env.types)?;
                 Ok(sid)
