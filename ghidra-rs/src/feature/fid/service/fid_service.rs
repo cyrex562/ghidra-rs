@@ -7,11 +7,15 @@ use crate::feature::fid::db::fid_program_id::FidProgramID;
 use crate::feature::fid::db::fid_query_service::FidQueryService;
 use crate::feature::fid::db::function_record::FunctionRecord;
 use crate::feature::fid::db::library_record::LibraryRecord;
-use crate::feature::fid::hash::{FidHashQuad, FidHasher, FunctionExtentGenerator};
-use crate::feature::seam_stubs::{
-    FidPopulateResult, FidProgramSeeker, FidSearchResult, FidServiceLibraryIngest,
-    FunctionBodyFunctionExtentGenerator, GetFidDbError, MessageDigestFidHasher,
+use crate::feature::fid::hash::{
+    FidHashQuad, FidHashQuadImpl, FidHasher, FunctionBodyFunctionExtentGenerator, FunctionExtentGenerator,
+    MessageDigestFidHasher,
 };
+use crate::feature::seam_stubs::{
+    FidPopulateResult, FidProgramSeeker, FidSearchResult, FidServiceLibraryIngest, GetFidDbError,
+};
+use crate::program::database::function::function_store::FunctionRecord as StoredFunction;
+use crate::program::database::program_db::ProgramDB;
 use crate::framework::model::DomainFile;
 use crate::generic::hash::{FNV1a64MessageDigestFactory, MessageDigestFactory};
 use crate::program::model::lang::language::Language;
@@ -91,7 +95,7 @@ pub enum CreateLibraryError {
 /// and everything downstream of it, matches Java exactly.
 pub struct FidService {
     fid_file_manager: Arc<FidFileManager>,
-    generator: Arc<dyn FunctionExtentGenerator + Send + Sync>,
+    generator: Arc<dyn FunctionExtentGenerator>,
     digest_factory: Arc<dyn MessageDigestFactory + Send + Sync>,
     /// Java keys this map by `Processor`, whose identity is its name; the name is the key here.
     skippers: HashMap<String, Vec<Arc<dyn InstructionSkipper + Send + Sync>>>,
@@ -117,7 +121,7 @@ impl FidService {
     /// `FNV1a64MessageDigestFactory`.
     pub fn with_components(
         fid_file_manager: Arc<FidFileManager>,
-        generator: Arc<dyn FunctionExtentGenerator + Send + Sync>,
+        generator: Arc<dyn FunctionExtentGenerator>,
         digest_factory: Arc<dyn MessageDigestFactory + Send + Sync>,
         skippers: Vec<Arc<dyn InstructionSkipper + Send + Sync>>,
     ) -> Self {
@@ -154,21 +158,22 @@ impl FidService {
     ///
     /// Java returns `null` -- here [`None`] -- when the function is shorter than
     /// [`SHORT_HASH_CODE_UNIT_LENGTH`] code units, and when the hasher itself declines to hash it.
+    /// Java finds the program through `Function.getProgram()`; a stored function does not know
+    /// its program, so it is passed too.
     ///
     /// # Errors
     /// Returns [`MemoryAccessException`] if something goes wrong reading bytes in the domain file.
     pub fn hash_function(
         &self,
-        function: &dyn Function,
-    ) -> Result<Option<Arc<dyn FidHashQuad>>, MemoryAccessException> {
-        let code_units = self.generator.calculate_extent(function);
+        program: &Arc<ProgramDB>,
+        function: &StoredFunction,
+    ) -> Result<Option<FidHashQuadImpl>, MemoryAccessException> {
+        let code_units = self.generator.calculate_extent(program, function);
         if (code_units.len() as i64) < i64::from(self.short_hash_code_unit_length()) {
             return Ok(None);
         }
 
-        let program = function.get_program();
-        let fid_hasher = self.get_hasher(&*program);
-        fid_hasher.hash(function)
+        self.get_program_db_hasher(program).hash_extent(program, &code_units)
     }
 
     /// Returns the hasher suitable for producing [`FidHashQuad`]s for functions coming from
@@ -180,11 +185,18 @@ impl FidService {
     /// implementation, so the concrete hasher is returned here; coerce it to
     /// `Arc<dyn FidHasher>` where polymorphism is actually wanted.
     pub fn get_hasher(&self, program: &dyn Program) -> MessageDigestFidHasher {
-        let skippers = program
-            .get_language()
-            .map(|language| language.get_processor().name())
-            .and_then(|processor| self.skippers.get(&processor).cloned())
-            .unwrap_or_default();
+        let processor = program.get_language().map(|language| language.get_processor().name());
+        self.hasher_for_processor(processor)
+    }
+
+    /// [`FidService::get_hasher`] for a [`ProgramDB`], whose language is a sleigh language.
+    pub fn get_program_db_hasher(&self, program: &ProgramDB) -> MessageDigestFidHasher {
+        let processor = Language::get_processor(&**program.get_language()).name();
+        self.hasher_for_processor(Some(processor))
+    }
+
+    fn hasher_for_processor(&self, processor: Option<String>) -> MessageDigestFidHasher {
+        let skippers = processor.and_then(|processor| self.skippers.get(&processor).cloned()).unwrap_or_default();
         MessageDigestFidHasher::new(
             Arc::clone(&self.generator),
             SHORT_HASH_CODE_UNIT_LENGTH,

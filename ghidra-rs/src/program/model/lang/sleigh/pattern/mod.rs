@@ -109,7 +109,13 @@ impl InstructionPattern {
     }
 
     pub fn is_match(&self, walker: &ParserWalker<'_>) -> Result<bool, MemoryAccessException> {
-        self.maskvalue.is_instruction_match(walker)
+        let matched = self.maskvalue.is_instruction_match(walker)?;
+        // debugPatternMatch: a matching pattern is one of the bits the instruction is told apart by
+        if matched && !self.maskvalue.is_always_true() && !self.maskvalue.is_always_false() {
+            let offset = walker.get_offset(-1) + self.maskvalue.get_offset();
+            walker.get_parser_context().add_instruction_pattern(offset, self.maskvalue.get_mask_vector());
+        }
+        Ok(matched)
     }
 }
 
@@ -124,7 +130,7 @@ impl Pattern for InstructionPattern {
         self.maskvalue.is_always_true()
     }
     fn is_match(&self, walker: &ParserWalker<'_>) -> Result<bool, MemoryAccessException> {
-        self.maskvalue.is_instruction_match(walker)
+        InstructionPattern::is_match(self, walker)
     }
 }
 
@@ -191,7 +197,15 @@ impl CombinePattern {
     }
 
     pub fn is_match(&self, walker: &ParserWalker<'_>) -> Result<bool, MemoryAccessException> {
-        Ok(self.instr.is_match(walker)? && self.context.is_match(walker)?)
+        // debugNextMatch / debugDone: the bits this pattern matched on count only if both halves match
+        let context = walker.get_parser_context();
+        context.start_pattern_group(None);
+        let matched = match self.instr.is_match(walker) {
+            Ok(true) => self.context.is_match(walker),
+            other => other,
+        };
+        context.end_pattern_group(matches!(matched, Ok(true)));
+        matched
     }
 }
 
@@ -206,6 +220,6 @@ impl Pattern for CombinePattern {
         self.instr.is_always_instruction_true()
     }
     fn is_match(&self, walker: &ParserWalker<'_>) -> Result<bool, MemoryAccessException> {
-        Ok(self.instr.is_match(walker)? && self.context.is_match(walker)?)
+        CombinePattern::is_match(self, walker)
     }
 }

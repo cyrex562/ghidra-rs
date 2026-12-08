@@ -48,6 +48,16 @@ impl PatternBlock {
         self.nonzerosize == -1
     }
 
+    /// Port of `PatternBlock.getMaskVector()`: the mask words.
+    pub fn get_mask_vector(&self) -> &[u32] {
+        &self.maskvec
+    }
+
+    /// Port of `PatternBlock.getOffset()`: the byte offset of the first mask word.
+    pub fn get_offset(&self) -> i32 {
+        self.offset
+    }
+
     pub fn get_length(&self) -> i32 {
         self.offset + self.nonzerosize
     }

@@ -15,20 +15,27 @@
 //! some other kind of parser context one is rebuilt from the instruction context's memory and
 //! processor context -- which is what every Java `InstructionContext` does to produce it.
 //!
+//! # Masks
+//! Java computes the instruction and operand masks (`cacheInstructionMasks`) by parsing the
+//! instruction again under a `SleighDebugLogger` in `MASKS_ONLY` mode. Here the resolving parse
+//! records the patterns it looked at (see [`sleigh_instruction_masks`]) and the prototype builds
+//! its masks from them on first use ([`InstructionPrototype::get_instruction_mask`],
+//! [`InstructionPrototype::get_operand_value_mask`]).
+//!
 //! # Not ported
-//! * Instruction and operand masks (`cacheInstructionMasks`) need a concrete
-//!   `SleighDebugLogger`, which is not ported: [`InstructionPrototype::get_instruction_mask`] and
-//!   [`InstructionPrototype::get_operand_value_mask`] report `None`, which Java reports when the
-//!   mask computation fails.
 //! * Overlay spaces (`handleOverlayAddress`, `getOverlayAddress`) and spaces with mapped
 //!   registers: this crate's `AddressSpace` models neither, so addresses are used as computed.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::app::plugin::processors::sleigh::op_tpl_walker::{NextOpTpl, OpTplWalker};
 use crate::app::plugin::processors::sleigh::pcode_emit::{PcodeEmit, PcodeEmitBuildError};
 use crate::app::plugin::processors::sleigh::pcode_emit_objects::PcodeEmitObjects;
 use crate::app::plugin::processors::sleigh::pcode_emit_packed::PcodeEmitPacked;
+use crate::app::plugin::processors::sleigh::sleigh_instruction_masks::{
+    build_masks, InstructionMaskRecorder, PrototypeMasks,
+};
+use crate::program::model::lang::mask_impl::MaskImpl;
 use crate::util::msg::Msg;
 use crate::app::plugin::processors::sleigh::sleigh_exception::SleighException;
 use crate::app::plugin::processors::sleigh::sleigh_parser_context::{
@@ -319,6 +326,11 @@ struct PrototypeData {
     /// Node of the constructor that prints the mnemonic.
     mnemonic_state: usize,
     hashcode: i32,
+    /// The patterns the resolving parse looked at, the input of the masks.
+    recorded: Option<InstructionMaskRecorder>,
+    /// The instruction and operand masks (`instrMask`, `operandMasks`), built on first use;
+    /// `None` inside where Java's mask computation fails.
+    masks: OnceLock<Option<PrototypeMasks>>,
 }
 
 /// The [`InstructionPrototype`] for sleigh languages. The prototype is unique up to the tree of
@@ -408,6 +420,7 @@ impl SleighInstructionPrototype {
     ) -> Result<Self, SleighError> {
         let proto_context = SleighParserContext::for_resolve(buf, language.clone(), context);
         Self::resolve(&language, &proto_context)?;
+        let recorded = proto_context.take_recorder();
         let tree = proto_context.take_tree();
         let mut hashcode = tree.hash_code(ConstructTree::ROOT);
         if in_delay_slot {
@@ -469,6 +482,8 @@ impl SleighInstructionPrototype {
                 tree,
                 mnemonic_state,
                 hashcode,
+                recorded,
+                masks: OnceLock::new(),
             }),
         })
     }
@@ -507,11 +522,13 @@ impl SleighInstructionPrototype {
                 walker.allocate_operand()?;
                 walker.set_offset(off);
                 if let Some(tsym) = sym.get_defining_symbol(table) {
+                    proto_context.start_pattern_group(Some(&sym.header.name));
                     if let Some(subct) = tsym.resolve(&walker)? {
                         walker.set_constructor(subct.clone());
                         subct.apply_context(&walker)?;
                         break;
                     }
+                    proto_context.end_pattern_group(true);
                 }
                 walker.set_current_length(sym.get_minimum_length());
                 walker.pop_operand();
@@ -521,9 +538,33 @@ impl SleighInstructionPrototype {
                 // Finished processing constructor
                 walker.calc_current_length(ct.get_minimum_length(), numoper);
                 walker.pop_operand();
+                if walker.is_state() {
+                    // the sub-constructor is complete: its operand's pattern group ends
+                    proto_context.end_pattern_group(true);
+                }
             }
         }
         Ok(())
+    }
+
+    /// The instruction and operand masks, built from the recorded patterns the first time they
+    /// are asked for. Port of `cacheInstructionMasks`.
+    fn masks(&self) -> Option<&PrototypeMasks> {
+        let data = &*self.inner;
+        data.masks
+            .get_or_init(|| {
+                let recorder = data.recorded.as_ref()?;
+                build_masks(
+                    recorder,
+                    &data.tree,
+                    data.language.get_symbol_table(),
+                    data.language.is_big_endian(),
+                    data.mnemonic_state,
+                    &data.opresolve,
+                    data.length,
+                )
+            })
+            .as_ref()
     }
 
     /// The language this prototype belongs to.
@@ -1358,14 +1399,18 @@ impl InstructionPrototype for SleighInstructionPrototype {
         self.inner.length
     }
 
-    /// See the module docs: instruction masks are not computed.
+    /// Port of `getInstructionMask()`; see the module docs.
     fn get_instruction_mask(&self) -> Option<Box<dyn Mask>> {
-        None
+        let masks = self.masks()?;
+        Some(Box::new(MaskImpl::new(&masks.instruction)))
     }
 
-    /// See the module docs: operand masks are not computed.
-    fn get_operand_value_mask(&self, _operand_index: i32) -> Option<Box<dyn Mask>> {
-        None
+    /// Port of `getOperandValueMask(int)`; see the module docs. `None` for an index outside the
+    /// operands (Java throws).
+    fn get_operand_value_mask(&self, operand_index: i32) -> Option<Box<dyn Mask>> {
+        let masks = self.masks()?;
+        let mask = masks.operands.get(usize::try_from(operand_index).ok()?)?;
+        Some(Box::new(MaskImpl::new(mask)))
     }
 
     /// Port of `getFlowType(InstructionContext)`.
@@ -3146,5 +3191,74 @@ pub(crate) mod decode_tests {
             vec![P::Copy, P::Branch]
         );
         assert_eq!(pcode[1].get_inputs()[0].get_offset(), 0x2000);
+    }
+
+    // ---- instruction and operand masks (`SleighDebugLogger` in MASKS_ONLY mode) ----
+
+    fn masks(insn: &Parsed) -> (Vec<u8>, Vec<Vec<u8>>) {
+        let n = insn.proto.get_num_operands();
+        let instruction = insn.proto.get_instruction_mask().expect("a mask").get_bytes();
+        let operands = (0..n)
+            .map(|i| insn.proto.get_operand_value_mask(i).expect("an operand mask").get_bytes())
+            .collect();
+        (instruction, operands)
+    }
+
+    #[test]
+    fn mov_masks_the_opcode_nibble_apart_from_its_register_and_immediate_operands() {
+        let lang = language();
+        // mov r1, 0x2a  is  op=1 & reg ; imm8
+        let insn = parse(&lang, 0x1000, &[0x11, 0x2a]).unwrap();
+        let (instruction, operands) = masks(&insn);
+        assert_eq!(instruction, vec![0xf0, 0x00]);
+        assert_eq!(operands, vec![vec![0x0f, 0x00], vec![0x00, 0xff]]);
+    }
+
+    #[test]
+    fn an_operand_that_is_a_subtable_masks_the_bits_of_the_operands_it_prints() {
+        let lang = language();
+        // jmp rel  is  op=2 ; rel,  rel: reloc is simm8
+        let insn = parse(&lang, 0x1000, &[0x20, 0x02]).unwrap();
+        let (instruction, operands) = masks(&insn);
+        assert_eq!(instruction, vec![0xf0, 0x00]);
+        assert_eq!(operands, vec![vec![0x00, 0xff]]);
+    }
+
+    #[test]
+    fn a_two_register_instruction_masks_each_register_field() {
+        let lang = language();
+        // add r1, r0  is  op=6 & reg ; reg2
+        let insn = parse(&lang, 0x1000, &[0x61, 0x00]).unwrap();
+        let (instruction, operands) = masks(&insn);
+        assert_eq!(instruction, vec![0xf0, 0x00]);
+        // reg is the low nibble of byte 0, reg2 the low nibble of byte 1
+        assert_eq!(operands, vec![vec![0x0f, 0x00], vec![0x00, 0x0f]]);
+    }
+
+    #[test]
+    fn an_instruction_without_operands_has_only_the_instruction_mask() {
+        let lang = language();
+        // ret  is  op=3
+        let insn = parse(&lang, 0x1000, &[0x31, 0x00]).unwrap();
+        let (instruction, operands) = masks(&insn);
+        assert_eq!(instruction, vec![0xf0, 0x00]);
+        assert!(operands.is_empty());
+    }
+
+    #[test]
+    fn an_operand_index_past_the_operands_has_no_mask() {
+        let lang = language();
+        let insn = parse(&lang, 0x1000, &[0x31, 0x00]).unwrap();
+        assert!(insn.proto.get_operand_value_mask(0).is_none());
+        assert!(insn.proto.get_operand_value_mask(-1).is_none());
+    }
+
+    #[test]
+    fn instructions_sharing_a_prototype_share_its_masks() {
+        let lang = language();
+        // mov r0, 1 and mov r1, 2 resolve to the same constructors
+        let a = parse(&lang, 0x1000, &[0x10, 0x01]).unwrap();
+        let b = parse(&lang, 0x2000, &[0x11, 0x02]).unwrap();
+        assert_eq!(masks(&a), masks(&b));
     }
 }
