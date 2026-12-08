@@ -36,7 +36,6 @@ use crate::demangler::demangled_object::{
 use crate::demangler::demangled_parameter::DemangledParameter;
 use crate::demangler::demangled_template::DemangledTemplate;
 use crate::demangler::demangler_options::DemanglerOptions;
-use crate::demangler::seam_stubs::AbstractDemangledFunctionDefinitionDataType;
 use crate::program::database::function::function_store::{FunctionId, FunctionRecord};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSetView};
@@ -966,7 +965,7 @@ impl DemangledObject for DemangledFunction {
         }
 
         if let Some(function_pointer) = self.return_type.as_ref().and_then(|t| t.function_pointer()) {
-            let partial_sig = AbstractDemangledFunctionDefinitionDataType::to_signature(function_pointer, Some(&buffer));
+            let partial_sig = function_pointer.to_signature(Some(&buffer));
             buffer = String::new();
             if let Some(prefix) = &base.special_prefix {
                 buffer.push_str(prefix);
@@ -1260,8 +1259,8 @@ mod tests {
     fn a_function_pointer_return_type_wraps_the_name_and_parameters() {
         use crate::demangler::demangled_function_pointer::DemangledFunctionPointer;
         let mut pointer = DemangledFunctionPointer::new("m", "o");
-        pointer.set_return_type(Box::new(int()));
-        pointer.add_parameter(Box::new(DemangledDataType::new("m", "o", "char")));
+        pointer.set_return_type(int());
+        pointer.add_parameter(DemangledDataType::new("m", "o", "char"));
         let mut f = function("getHandler");
         f.set_return_type(DemangledDataType::from_function_pointer(pointer));
         assert_eq!(f.get_signature(), "int (* getHandler(void))(char)");

@@ -1,6 +1,7 @@
 pub mod aarch64_plt_thunk_analyzer;
 pub mod abstract_demangler_analyzer;
 pub mod gnu_demangler_analyzer;
+pub mod microsoft_demangler_analyzer;
 pub mod apply_data_archive_analyzer;
 pub mod data_operand_reference_analyzer;
 pub mod decompiler_call_convention_analyzer;

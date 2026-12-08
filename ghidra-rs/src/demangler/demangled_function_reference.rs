@@ -23,13 +23,11 @@ pub fn is_function_reference(function: &DemangledFunctionPointer) -> bool {
 mod tests {
     use super::*;
     use crate::demangler::demangled::Demangled;
-    use crate::demangler::seam_stubs::DemangledDataType as DataTypeSeam;
+    use crate::demangler::demangled_data_type::DemangledDataType;
 
-    struct Named(&'static str);
-    impl DataTypeSeam for Named {
-        fn get_signature(&self) -> String {
-            self.0.to_string()
-        }
+    #[allow(non_snake_case)]
+    fn Named(name: &str) -> DemangledDataType {
+        DemangledDataType::new("m", "o", name)
     }
 
     #[test]
@@ -51,9 +49,9 @@ mod tests {
     #[test]
     fn a_reference_signature_has_the_reference_between_parentheses() {
         let mut r = new("m", "o");
-        r.set_return_type(Box::new(Named("int")));
+        r.set_return_type(Named("int"));
         r.set_calling_convention("__cdecl");
-        r.add_parameter(Box::new(Named("char")));
+        r.add_parameter(Named("char"));
         r.increment_pointer_levels();
         assert_eq!(Demangled::get_signature(&r), "int (__cdecl &)(char)");
     }

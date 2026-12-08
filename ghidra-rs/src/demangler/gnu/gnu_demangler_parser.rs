@@ -1870,9 +1870,9 @@ impl GnuDemanglerParser {
         let mut return_data_type = self.parse_return_type(return_type)?;
         // `dfp.getReturnType().setNamespace(namespace)`
         return_data_type.set_namespace(namespace);
-        dfp.set_return_type(Box::new(return_data_type));
+        dfp.set_return_type(return_data_type);
         for parameter in parameters {
-            dfp.add_parameter(Box::new(parameter.into_type()));
+            dfp.add_parameter(parameter.into_type());
         }
         Ok(DemangledDataType::from_function_pointer(dfp))
     }

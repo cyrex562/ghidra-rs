@@ -46,6 +46,10 @@ fn registry() -> &'static RwLock<HashMap<String, CustomOptionConstructor>> {
             "ghidra.app.util.demangler.microsoft.options.MsdApplyOption".to_string(),
             || Box::new(crate::demangler::microsoft::options::MsdApplyOption::default()),
         );
+        map.insert(
+            "ghidra.app.util.demangler.microsoft.options.MsdOutputOption".to_string(),
+            || Box::new(crate::demangler::microsoft::options::MsdOutputOption::default()),
+        );
         RwLock::new(map)
     })
 }

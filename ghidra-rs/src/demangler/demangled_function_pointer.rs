@@ -5,16 +5,14 @@
 //! Java: `class DemangledFunctionPointer extends AbstractDemangledFunctionDefinitionDataType`,
 //! which itself `extends DemangledDataType extends DemangledType`. This port composes BOTH
 //! bases as fields -- `base: DemangledType` (already ported) and
-//! `abstract_base: AbstractDemangledFunctionDefinitionDataTypeBase` (this batch) -- rather than
-//! modeling the intermediate `DemangledDataType` layer, which is not ported (see
-//! `crate::demangler::seam_stubs::DemangledDataType`'s docs for why).
+//! `abstract_base: AbstractDemangledFunctionDefinitionDataTypeBase` -- rather than inheriting
+//! from `DemangledDataType`; a [`DemangledDataType`] wraps a function pointer when it is one
+//! (`DemangledDataType::from_function_pointer`).
 
 use crate::demangler::abstract_demangled_function_definition_data_type::AbstractDemangledFunctionDefinitionDataTypeBase;
 use crate::demangler::demangled::Demangled;
 use crate::demangler::demangled_type::DemangledType;
-use crate::demangler::seam_stubs::{
-    AbstractDemangledFunctionDefinitionDataType, DemangledDataType as DemangledDataTypeSeam, DemangledDataTypeLike,
-};
+use crate::demangler::demangled_data_type::DemangledDataType;
 
 /// Which of the three concrete subclasses of `AbstractDemangledFunctionDefinitionDataType` a
 /// [`DemangledFunctionPointer`] stands for. `DemangledFunctionPointer`,
@@ -149,12 +147,12 @@ impl DemangledFunctionPointer {
     }
 
     /// Mirrors the inherited `setReturnType(DemangledDataType)`.
-    pub fn set_return_type(&mut self, return_type: Box<dyn DemangledDataTypeSeam>) {
+    pub fn set_return_type(&mut self, return_type: DemangledDataType) {
         self.abstract_base.set_return_type(return_type);
     }
 
     /// Mirrors the inherited `getReturnType()`.
-    pub fn get_return_type(&self) -> Option<&dyn DemangledDataTypeSeam> {
+    pub fn get_return_type(&self) -> Option<&DemangledDataType> {
         self.abstract_base.get_return_type()
     }
 
@@ -169,12 +167,12 @@ impl DemangledFunctionPointer {
     }
 
     /// Mirrors the inherited `addParameter(DemangledDataType)`.
-    pub fn add_parameter(&mut self, parameter: Box<dyn DemangledDataTypeSeam>) {
+    pub fn add_parameter(&mut self, parameter: DemangledDataType) {
         self.abstract_base.add_parameter(parameter);
     }
 
     /// Mirrors the inherited `getParameters()`.
-    pub fn get_parameters(&self) -> &[Box<dyn DemangledDataTypeSeam>] {
+    pub fn get_parameters(&self) -> &[DemangledDataType] {
         self.abstract_base.get_parameters()
     }
 
@@ -283,18 +281,14 @@ impl Demangled for DemangledFunctionPointer {
     /// Mirrors `AbstractDemangledFunctionDefinitionDataType.getSignature()`, which overrides
     /// `DemangledType`'s default (name-only) signature with `toSignature(null)`.
     fn get_signature(&self) -> String {
-        AbstractDemangledFunctionDefinitionDataType::to_signature(self, None)
+        DemangledFunctionPointer::to_signature(self, None)
     }
 }
 
-impl DemangledDataTypeLike for DemangledFunctionPointer {}
-
-impl AbstractDemangledFunctionDefinitionDataType for DemangledFunctionPointer {
-    fn get_type_string(&self) -> String {
-        DemangledFunctionPointer::get_type_string(self).to_string()
-    }
-
-    fn to_signature(&self, name: Option<&str>) -> String {
+impl DemangledFunctionPointer {
+    /// Mirrors `AbstractDemangledFunctionDefinitionDataType.toSignature(String)`: the signature of
+    /// this function type with `name` (if any) in the declarator.
+    pub fn to_signature(&self, name: Option<&str>) -> String {
         self.abstract_base.to_signature(
             name,
             DemangledFunctionPointer::get_type_string(self),
@@ -305,25 +299,13 @@ impl AbstractDemangledFunctionDefinitionDataType for DemangledFunctionPointer {
     }
 }
 
-impl DemangledDataTypeSeam for DemangledFunctionPointer {
-    fn get_signature(&self) -> String {
-        Demangled::get_signature(self)
-    }
-
-    fn as_function_definition_like(&self) -> Option<&dyn AbstractDemangledFunctionDefinitionDataType> {
-        Some(self)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    struct FakeDataType(&'static str);
-    impl DemangledDataTypeSeam for FakeDataType {
-        fn get_signature(&self) -> String {
-            self.0.to_string()
-        }
+    #[allow(non_snake_case)]
+    fn FakeDataType(name: &str) -> DemangledDataType {
+        DemangledDataType::new("m", "o", name)
     }
 
     #[test]
@@ -375,32 +357,25 @@ mod tests {
         // `toSignature(null)` -- the name (if any) plays no part in `getSignature()`.
         let mut fp = DemangledFunctionPointer::new("_Z3fooPFvvE", "foo(void (*)(void))");
         fp.set_name("myFunc");
-        fp.set_return_type(Box::new(FakeDataType("void")));
+        fp.set_return_type(FakeDataType("void"));
         fp.set_calling_convention("__cdecl");
-        fp.add_parameter(Box::new(FakeDataType("int")));
+        fp.add_parameter(FakeDataType("int"));
 
         let sig = Demangled::get_signature(&fp);
         assert_eq!(sig, "void (__cdecl *)(int)");
 
-        // But `to_signature` (the dyn-dispatchable trait method) DOES honor an explicit name.
-        let named = AbstractDemangledFunctionDefinitionDataType::to_signature(&fp, Some("myFunc"));
+        // But `to_signature` (the explicit-name form) DOES honor an explicit name.
+        let named = fp.to_signature(Some("myFunc"));
         assert_eq!(named, "void (__cdecl * myFunc)(int)");
     }
 
     #[test]
     fn get_signature_without_display_syntax_omits_parens() {
         let mut fp = DemangledFunctionPointer::new("_Z3foo", "foo");
-        fp.set_return_type(Box::new(FakeDataType("int")));
+        fp.set_return_type(FakeDataType("int"));
         fp.set_display_default_function_pointer_syntax(false);
 
         let sig = Demangled::get_signature(&fp);
         assert_eq!(sig, "int *()");
-    }
-
-    #[test]
-    fn as_data_type_reports_as_function_definition_like() {
-        let fp = DemangledFunctionPointer::new("_Z3foo", "foo");
-        let dt: &dyn DemangledDataTypeSeam = &fp;
-        assert!(dt.as_function_definition_like().is_some());
     }
 }

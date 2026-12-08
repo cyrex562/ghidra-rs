@@ -187,10 +187,7 @@ impl DemangledObject for DemangledVariable {
         }
 
         if let Some(pointer) = function_pointer.and_then(|t| t.function_pointer()) {
-            let signature = crate::demangler::seam_stubs::AbstractDemangledFunctionDefinitionDataType::to_signature(
-                pointer,
-                Some(&datatype_buffer),
-            );
+            let signature = pointer.to_signature(Some(&datatype_buffer));
             buffer.push_str(&signature);
             return buffer;
         }

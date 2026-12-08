@@ -119,6 +119,12 @@ impl MicrosoftDemanglerOptions {
     pub fn base(&self) -> &DemanglerOptions {
         &self.base
     }
+
+    /// Mutable counterpart of [`base`](Self::base): the inherited setters
+    /// (`setApplySignature`, `setApplyCallingConvention`, `setDemangleOnlyKnownPatterns`, ...).
+    pub fn base_mut(&mut self) -> &mut DemanglerOptions {
+        &mut self.base
+    }
 }
 
 #[cfg(test)]

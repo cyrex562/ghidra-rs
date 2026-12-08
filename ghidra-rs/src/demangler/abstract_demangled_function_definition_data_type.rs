@@ -2,36 +2,24 @@
 //!
 //! Java is `abstract class AbstractDemangledFunctionDefinitionDataType extends DemangledDataType`
 //! with 9 instance fields and 3 in-repo concrete subclasses
-//! (`DemangledFunctionPointer`/`DemangledFunctionReference`/`DemangledFunctionIndirect`). Per
-//! `scripts/shape_rules.py`'s directive for an abstract class carrying both state and behavior,
-//! the shared fields and concrete methods live here on
-//! [`AbstractDemangledFunctionDefinitionDataTypeBase`]; only the one truly abstract method
-//! (`getTypeString()`) is declared on the
-//! [`AbstractDemangledFunctionDefinitionDataType`](crate::demangler::seam_stubs::AbstractDemangledFunctionDefinitionDataType)
-//! trait in `seam_stubs.rs`. A concrete subclass composes this base as a field (the same
-//! composition-over-inheritance convention `DemangledFunctionPointer` already uses for its own
-//! `DemangledType` base) and implements the trait by delegating to it.
+//! (`DemangledFunctionPointer`/`DemangledFunctionReference`/`DemangledFunctionIndirect`). The
+//! subclasses differ only in `getTypeString()` and `addFunctionPointerParens`, so they are one
+//! struct ([`DemangledFunctionPointer`](crate::demangler::demangled_function_pointer::DemangledFunctionPointer),
+//! tagged by `FunctionDefinitionKind`), and the shared fields and concrete methods live here on
+//! [`AbstractDemangledFunctionDefinitionDataTypeBase`], which that struct composes as a field.
+//! Return type and parameters are real [`DemangledDataType`] values (a function pointer type is
+//! the `DemangledDataType` whose `function_pointer()` is set).
 //!
-//! **Fields inherited from the unported `DemangledDataType`**: Java's `pointerLevels`/
-//! `isPointer64`/`isLValueReference`/`isRValueReference` are actually declared on the *parent*
-//! class `DemangledDataType` (766 lines, not ported -- see its stub's docs in `seam_stubs.rs`),
-//! not on `AbstractDemangledFunctionDefinitionDataType` itself. `toSignature`/
-//! `getConventionPointerNameString` are, however, defined HERE and read/write those fields as
-//! `this.*` -- i.e. this is their only real consumer among what's ported so far, and none of
-//! `DemangledDataType`'s other 20+ fields (isArray/isClass/isComplex/isEnum/isStruct/isUnion/...)
-//! are touched by this class's own logic. Rather than block on the full parent class, those four
-//! fields are modeled directly on this base struct, documented as "really" belonging to the
-//! parent. `isReference()` (`isLValueReference() || isRValueReference()`) is derived, matching
-//! Java.
+//! `pointerLevels`/`isPointer64`/`isLValueReference`/`isRValueReference` are declared on the
+//! parent class `DemangledDataType` in Java; a [`DemangledDataType`] that is a function pointer
+//! answers them from this base (see its `get_pointer_levels` and friends), so they are kept here.
+//! `isReference()` (`isLValueReference() || isRValueReference()`) is derived, matching Java.
 //!
-//! **Not ported**: `getDataType(DataTypeManager)` (Java's real-`DataType`-resolution method).
-//! It builds a `FunctionDefinitionDataType` via `PointerDataType.getPointer`/
-//! `ParameterDefinitionImpl`/`DataTypeNamingUtil` -- `FunctionDefinitionDataType`/`PointerDataType`/
-//! `ParameterDefinitionImpl` are all still traits without concrete instantiable singletons in this
-//! crate (the same "DWORD singleton" class of gap documented across the PE format ports this same
-//! batch), so this cannot be built yet. Left unimplemented rather than stubbed to a wrong answer.
+//! `getDataType(DataTypeManager)` is
+//! [`DemangledDataType::get_data_type`](crate::demangler::demangled_data_type::DemangledDataType::get_data_type)
+//! (the data type of a function pointer is a pointer to nothing there, see its docs).
 
-use crate::demangler::seam_stubs::{AbstractDemangledFunctionDefinitionDataType, DemangledDataType};
+use crate::demangler::demangled_data_type::DemangledDataType;
 
 /// `AbstractDemangledFunctionDefinitionDataType.SPACE`/`CONST`/`VOLATILE`/`UNALIGNED`/`PTR64`/
 /// `RESTRICT` are inherited `public static final String` constants declared on the unported
@@ -48,9 +36,9 @@ const RESTRICT: &str = "__restrict";
 /// Shared state and concrete behavior for [`AbstractDemangledFunctionDefinitionDataType`]
 /// implementors. See this module's docs for what is and is not modeled.
 pub struct AbstractDemangledFunctionDefinitionDataTypeBase {
-    return_type: Option<Box<dyn DemangledDataType>>,
+    return_type: Option<DemangledDataType>,
     calling_convention: Option<String>,
-    parameters: Vec<Box<dyn DemangledDataType>>,
+    parameters: Vec<DemangledDataType>,
     modifier: Option<String>,
     is_const_pointer: bool,
     parent_name: Option<String>,
@@ -88,13 +76,13 @@ impl AbstractDemangledFunctionDefinitionDataTypeBase {
     }
 
     /// Mirrors `setReturnType(DemangledDataType)`.
-    pub fn set_return_type(&mut self, return_type: Box<dyn DemangledDataType>) {
+    pub fn set_return_type(&mut self, return_type: DemangledDataType) {
         self.return_type = Some(return_type);
     }
 
     /// Mirrors `getReturnType()`.
-    pub fn get_return_type(&self) -> Option<&dyn DemangledDataType> {
-        self.return_type.as_deref()
+    pub fn get_return_type(&self) -> Option<&DemangledDataType> {
+        self.return_type.as_ref()
     }
 
     /// Mirrors `setCallingConvention(String)`.
@@ -160,14 +148,14 @@ impl AbstractDemangledFunctionDefinitionDataTypeBase {
     }
 
     /// Mirrors `addParameter(DemangledDataType)`.
-    pub fn add_parameter(&mut self, parameter: Box<dyn DemangledDataType>) {
+    pub fn add_parameter(&mut self, parameter: DemangledDataType) {
         self.parameters.push(parameter);
     }
 
     /// Mirrors `getParameters()` (Java returns a defensive copy; this returns a borrowing slice,
     /// which is equally safe against external mutation since there is no setter that replaces
     /// the whole list).
-    pub fn get_parameters(&self) -> &[Box<dyn DemangledDataType>] {
+    pub fn get_parameters(&self) -> &[DemangledDataType] {
         &self.parameters
     }
 
@@ -255,9 +243,9 @@ impl AbstractDemangledFunctionDefinitionDataTypeBase {
         }
         buffer1.push(')');
 
-        match self.return_type.as_deref() {
+        match self.return_type.as_ref() {
             Some(return_type) => {
-                if let Some(function_like) = return_type.as_function_definition_like() {
+                if let Some(function_like) = return_type.function_pointer() {
                     buffer.push_str(&function_like.to_signature(Some(&buffer1)));
                     buffer.push(SPACE);
                 }
@@ -424,17 +412,8 @@ const DEFAULT_NAME_PREFIX: &str = "FuncDef";
 mod tests {
     use super::*;
 
-    struct FakeDataType {
-        signature: String,
-    }
-    impl DemangledDataType for FakeDataType {
-        fn get_signature(&self) -> String {
-            self.signature.clone()
-        }
-    }
-
-    fn fake(signature: &str) -> Box<dyn DemangledDataType> {
-        Box::new(FakeDataType { signature: signature.to_string() })
+    fn fake(name: &str) -> DemangledDataType {
+        DemangledDataType::new("m", "o", name)
     }
 
     fn identity_parens(s: &str) -> String {
@@ -517,63 +496,19 @@ mod tests {
 
     #[test]
     fn to_signature_uses_nested_to_signature_for_function_like_return_type() {
-        struct FunctionLikeReturn;
+        use crate::demangler::demangled_function_pointer::DemangledFunctionPointer;
 
-        impl crate::demangler::demangled::Demangled for FunctionLikeReturn {
-            fn get_mangled_string(&self) -> String {
-                String::new()
-            }
-            fn get_original_demangled(&self) -> String {
-                String::new()
-            }
-            fn get_name(&self) -> String {
-                String::new()
-            }
-            fn set_name(&mut self, _name: &str) {}
-            fn get_demangled_name(&self) -> String {
-                String::new()
-            }
-            fn get_namespace(&self) -> Option<&dyn crate::demangler::demangled::Demangled> {
-                None
-            }
-            fn get_namespace_mut(&mut self) -> Option<&mut (dyn crate::demangler::demangled::Demangled + 'static)> {
-                None
-            }
-            fn set_namespace(&mut self, _namespace: Option<Box<dyn crate::demangler::demangled::Demangled>>) {}
-            fn get_namespace_string(&self) -> String {
-                String::new()
-            }
-            fn get_namespace_name(&self) -> String {
-                String::new()
-            }
-            fn get_signature(&self) -> String {
-                "unused".to_string()
-            }
-        }
-        impl crate::demangler::seam_stubs::DemangledDataTypeLike for FunctionLikeReturn {}
-        impl DemangledDataType for FunctionLikeReturn {
-            fn get_signature(&self) -> String {
-                "unused".to_string()
-            }
-            fn as_function_definition_like(
-                &self,
-            ) -> Option<&dyn AbstractDemangledFunctionDefinitionDataType> {
-                Some(self)
-            }
-        }
-        impl AbstractDemangledFunctionDefinitionDataType for FunctionLikeReturn {
-            fn get_type_string(&self) -> String {
-                "*".to_string()
-            }
-            fn to_signature(&self, name: Option<&str>) -> String {
-                format!("nested({})", name.unwrap_or(""))
-            }
-        }
+        let mut inner = DemangledFunctionPointer::new("m", "o");
+        inner.set_return_type(fake("int"));
+        inner.add_parameter(fake("char"));
 
         let mut base = AbstractDemangledFunctionDefinitionDataTypeBase::new();
-        base.set_return_type(Box::new(FunctionLikeReturn));
+        base.set_return_type(DemangledDataType::from_function_pointer(inner));
+        base.add_parameter(fake("long"));
 
+        // The function-like return type is composed around the outer declarator (`toSignature`
+        // of the return type, given the outer text as its name), not printed as a plain type.
         let sig = base.to_signature(None, "*", false, false, identity_parens);
-        assert!(sig.starts_with("nested("));
+        assert_eq!(sig, "int (* ()(long))(char) ");
     }
 }

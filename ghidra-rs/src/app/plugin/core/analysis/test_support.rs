@@ -32,9 +32,15 @@ pub(crate) struct Block<'a> {
 
 /// A program of `blocks`, or `None` (after saying why) when there is no Ghidra distribution.
 pub(crate) fn x86_program(test: &str, blocks: &[Block<'_>]) -> Option<ProgramDB> {
+    program_of_language(test, "x86:LE:64:default", blocks)
+}
+
+/// A program of `blocks` in the language `language_id` (e.g. `x86:LE:32:default`), or `None`
+/// (after saying why) when there is no Ghidra distribution.
+pub(crate) fn program_of_language(test: &str, language_id: &str, blocks: &[Block<'_>]) -> Option<ProgramDB> {
     let dist = require_ghidra_distribution(test)?;
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
-    let language = service.get_sleigh_language(&LanguageID::new("x86:LE:64:default").unwrap()).unwrap();
+    let language = service.get_sleigh_language(&LanguageID::new(language_id).unwrap()).unwrap();
     let program = ProgramDB::new("test".into(), language.clone()).unwrap();
     {
         let memory = program.get_memory();

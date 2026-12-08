@@ -135,6 +135,7 @@ impl AbstractDemanglerAnalyzer for GnuDemanglerAnalyzer {
 
     fn do_demangle(
         &self,
+        _program: &dyn Program,
         mangled_context: &MangledContext,
         _log: &mut MessageLog,
     ) -> Result<Option<Box<dyn DemangledObject>>, DemangledException> {

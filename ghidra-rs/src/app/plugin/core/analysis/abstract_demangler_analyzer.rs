@@ -25,7 +25,10 @@
 //! * A [`MangledContext`] carries no program (it would be an `Arc<dyn Program>` of a program
 //!   that the analysis holds mutably), so the context has none and the program is passed to
 //!   [`apply`](AbstractDemanglerAnalyzer::apply) as in the release's
-//!   `demangled.applyTo(program, addr, options, monitor)`.
+//!   `demangled.applyTo(program, addr, options, monitor)`, and to
+//!   [`demangle`](AbstractDemanglerAnalyzer::demangle)/[`do_demangle`](AbstractDemanglerAnalyzer::do_demangle)
+//!   for an implementation whose demangling reads the program (the Microsoft analyzer's C-style
+//!   symbols depend on the architecture size and on a function at the address).
 //! * Java catches every `Throwable` of `demangle`; a panic (a blank type name is an
 //!   `IllegalArgumentException` in Java, a panic here) is caught the same way.
 
@@ -64,12 +67,14 @@ pub trait AbstractDemanglerAnalyzer: AbstractAnalyzer {
     /// The implementation-specific demangling callback: the demangled object, `None` if
     /// demangling was unsuccessful.
     ///
-    /// Mirrors `doDemangle(MangledContext, MessageLog)`.
+    /// Mirrors `doDemangle(MangledContext, MessageLog)`; `program` is the program the context
+    /// would carry (see the module docs), for an implementation whose demangling reads it.
     ///
     /// # Errors
     /// A problem demangling or building the result.
     fn do_demangle(
         &self,
+        program: &dyn Program,
         mangled_context: &MangledContext,
         log: &mut MessageLog,
     ) -> Result<Option<Box<dyn DemangledObject>>, DemangledException>;
@@ -141,8 +146,13 @@ pub trait AbstractDemanglerAnalyzer: AbstractAnalyzer {
     /// handled: the demangled object, `None` if unsuccessful.
     ///
     /// Mirrors `demangle(MangledContext, MessageLog)`.
-    fn demangle(&self, mangled_context: &MangledContext, log: &mut MessageLog) -> Option<Box<dyn DemangledObject>> {
-        let result = std::panic::catch_unwind(AssertUnwindSafe(|| self.do_demangle(mangled_context, log)));
+    fn demangle(
+        &self,
+        program: &dyn Program,
+        mangled_context: &MangledContext,
+        log: &mut MessageLog,
+    ) -> Option<Box<dyn DemangledObject>> {
+        let result = std::panic::catch_unwind(AssertUnwindSafe(|| self.do_demangle(program, mangled_context, log)));
         let error = match result {
             Ok(Ok(demangled)) => return demangled,
             Ok(Err(e)) => {
@@ -377,7 +387,7 @@ fn demangle_one<A: AbstractDemanglerAnalyzer + ?Sized>(
     monitor: &dyn TaskMonitor,
 ) {
     let mangled_context = create_mangled_context(analyzer, options, &candidate.address, &candidate.name);
-    if let Some(mut demangled) = analyzer.demangle(&mangled_context, log) {
+    if let Some(mut demangled) = analyzer.demangle(&*program, &mangled_context, log) {
         analyzer.apply(program, &mangled_context, demangled.as_mut(), is_primary, log, monitor);
     }
 }

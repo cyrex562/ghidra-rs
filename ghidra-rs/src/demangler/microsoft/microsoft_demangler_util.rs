@@ -491,11 +491,11 @@ fn process_function_definition(
     }
     if let Some(return_type) = parts.return_type {
         let return_type = process_data_type(mdm, None, return_type, mangled, demangled_source)?.returned();
-        function_pointer.set_return_type(Box::new(return_type));
+        function_pointer.set_return_type(return_type);
     }
     for arg in &parts.args {
         let arg = process_data_type(mdm, None, *arg, mangled, demangled_source)?.returned();
-        function_pointer.add_parameter(Box::new(arg));
+        function_pointer.add_parameter(arg);
     }
     if kind == FunctionDefinitionKind::Pointer {
         if let Some(this_cv) = parts.this_pointer_cv_mod {
