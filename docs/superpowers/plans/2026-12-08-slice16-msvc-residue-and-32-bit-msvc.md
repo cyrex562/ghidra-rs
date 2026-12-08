@@ -57,3 +57,4 @@ See slice 15's "Final" table (`2026-12-08-slice15-function-id-and-an-msvc-cpp-fi
 
 | task | merge | effect |
 |---|---|---|
+| T1 | 63c664021 | `classes-msvc-O0` exact in every analysis and 254 / 254 C (signatures 14 → 0, C 232 → 254); all four x64 MSVC fixtures are now exact. Both causes on our side, none P1: the Microsoft demangler's `__int8`–`__uint64`, `__int128`, `__uint128`, `__float128` typedefs were never registered in the program, so by-value signatures using them were not applied and pointers to them became incomplete structs (now registered; `int8_t`–`uint64_t` are decompiler built-ins); a recovered prototype committed back with a bare class name resolved to an incomplete struct where stock sends the complete one-byte empty class (`resolve_type` / `has_no_storage`). Suite 39,273 passed. |
