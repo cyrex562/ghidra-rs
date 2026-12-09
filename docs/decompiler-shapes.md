@@ -6928,3 +6928,51 @@ Every function is class P1. "Ours equals stock in" counts the seven runs (the go
 
 ### What is left
 Nothing of these six builds is a cause on our side. A change to the stock side (a golden regenerated from the run with the most of our functions exact, or a per-function choice of the golden among the runs) would only move the pins around inside the distribution above and has not been made.
+
+## W1: x86 MSVC fixtures (slice 16)
+
+`features.c`, `funcs.c` and `classes.cpp` are also built with the 32-bit `cl` (`build_msvc.cmd`, `X86=1` builds only these) at `/Od` and `/O2`: `*-msvc32-O0.exe` and `*-msvc32-O2.exe` (language `x86:LE:32:default`, compiler spec `windows`). Their stock Ghidra 12.2 goldens (functions, calls, data, frames, signatures, decompiler signatures, FID hashes and C) are committed. Stock is deterministic: regenerating all six builds with `gen_golden.sh` reproduced the committed files byte for byte (the earlier caveat about `ANALYSIS` signature rows of the decompiler parameter id did not show on these builds).
+
+### Before / after (stock Ghidra 12.2 goldens)
+Counts are (missing, extra, changed). "Before" is the first import with the existing analyzers; "after" is what is pinned now (`features_fixture.rs`, `classes_fixture.rs`; the C floors and MUST_MATCH lists are in `decompiler_c_output.rs`).
+
+| build | functions | calls | data | frames | signatures | C exact |
+|---|---|---|---|---|---|---|
+| features O0 before | (0, 0, 0) | (0, 0) | (0, 0, 0) | (0, 0, 96) | (0, 0, 65) | not measured |
+| features O0 after | (0, 0, 0) | (0, 0) | (0, 0, 0) | (0, 0, 1) | (0, 0, 0) | 96 / 96 |
+| features O2 before | (0, 0, 0) | (0, 0) | (0, 0, 0) | (0, 0, 86) | (0, 0, 55) | not measured |
+| features O2 after | (0, 0, 0) | (0, 0) | (0, 0, 0) | (0, 0, 1) | (0, 0, 0) | 86 / 87 |
+| funcs O0 before | (0, 0, 0) | (0, 0) | (0, 0, 0) | (0, 0, 41) | (0, 0, 18) | not measured |
+| funcs O0 after | exact | exact | exact | exact | exact | 41 / 41 |
+| funcs O2 before | (0, 0, 0) | (0, 0) | (0, 0, 0) | (0, 0, 38) | (0, 0, 15) | not measured |
+| funcs O2 after | exact | exact | exact | exact | exact | 39 / 39 |
+| classes O0 before | (23, 0, 3) | (26, 3) | (35, 0, 12) | (23, 0, 224) | (23, 0, 118) | not measured |
+| classes O0 after | (0, 0, 0) | (0, 0) | (0, 0, 0) | (0, 0, 0) | (0, 0, 1) | 254 / 257 |
+| classes O2 before | (12, 0, 1) | (13, 1) | (17, 0, 12) | (12, 0, 83) | (12, 0, 43) | not measured |
+| classes O2 after | (0, 0, 0) | (2, 0) | (0, 0, 0) | (0, 0, 0) | (0, 0, 0) | 99 / 100 |
+
+The x64 builds did not move (their pins pass unchanged).
+
+### What was fixed
+- **Stack purge** (`X86FunctionPurgeAnalyzer`, `FunctionPurgeAnalysisCmd`, ported): the callee-cleanup of `__stdcall` and the purge of `__cdecl` come from the `ret n` of the function and of what it calls, as stock does; this was the whole frame and signature gap of `funcs`.
+- **`__thiscall`**: a recovered prototype's unnamed pointer-size first parameter (or one named `this`) is the auto-parameter, as in `FunctionVariables.updateFunction`: it is not stored, the stack parameters count from `param_1`, and a function with no class has a `void * this` (`VariableUtilities.getAutoDataType`).
+- **Stack parameters of applied signatures**: a signature applied by the demangler analyzer or `ApplyFunctionSignatureCmd` to a 32-bit `__cdecl`, `__stdcall` or `__thiscall` function now puts its parameters in the frame at the base parameter offset, one pointer-size slot (at least) each, as `Function.updateFunction` does; a parameter of unknown size leaves the frame to stack analysis. Before, only the decompiler's own commit created stack parameters.
+- **32-bit RTTI**: `MSDataTypeUtils.getPointer` is a dynamic-size `PointerDataType` over an organization with the program's pointer size, which has no `*32` in its name (`RTTIBaseClassDescriptor *32[n]` was the 32-bit data mismatch).
+- **Exception handling** (`PEExceptionAnalyzer`, the six models `EHFunctionInfoModel`, `EHUnwindModel`, `EHTryBlockModel`, `EHCatchHandlerModel`, `EHIPToStateModel`, `EHESTypeListModel`, and their six `CreateEH*BackgroundCmd`): the `FuncInfo` data, its maps, the `Unwind@addr` and `Catch@addr` labels and the functions at the funclets; registered after the TEB analyzer.
+- **Labels with the address appended**: `getCleanSymbolName` compared a name with `base@` and the address string of the *trait default*, which names the RAM space (`ram_0x403580`); a program's labels carry the address without it, so `Unwind@00403580` was never cleaned and the Microsoft demangler analyzer demangled it as a `__vectorcall` function and renamed it `Unwind`. It now also accepts the program's form.
+- **x87 returns**: the decompiler's own storage assignment pads a primitive to its aligned size (a `float10` is 16 bytes with the `windows` alignment map) and so cannot place a locked `float10` return in `ST0` (`minsize 4`, `maxsize 10`), which made it a hidden return pointer (`rethidden`). Stock sends the storage that Java's `ParamListStandard` assigned; `decomp_interface` now lets float primitives take their own length for the duration of `update_all_types` (`TypeFactory::set_align_size`). It fixed the `float10` signatures and every `FUN_` that called one: `features` C went from 73 / 87 and 80 / 96 to 86 / 87 and 96 / 96.
+
+### Cause table of what is left
+The attribution is read off the remaining differences; stock with single analyzers switched off was not run for them.
+
+| cause | where | what |
+|---|---|---|
+| x87 local layout | features O0 `004020b0` and O2 `004016f0` (1 frame each); C `4016f0` | the stock frame has 16-byte `float10` slots (O2 `LocalSize` 460, ours 444) where the local variable recovery gives smaller ones |
+| Function ID (x86 databases) | classes O0 `004030d0` signature (`evaluation_error * param_1`, ours `int`); C `4030d0`, `401d90`, `401dc0` | the `FID_conflict:` function takes its parameter types from the matched database entry; a third difference there is a call argument (`DAT_00408000 ^ ...`) that stock's callee prototype does not take |
+| computed calls | classes O2 `00401e8e -> 00401d20` and `00401e97 -> 004017e0` (`COMPUTED_CALL`, 2 calls) | stock records a computed call reference from constant propagation through an indirect call that ours does not |
+| local declaration order | classes O2 C `401820` | same variables, different order and one extra `undefined1` local in ours |
+
+### What is left
+- The four causes above (functions of the x64 `classes` builds are separate: Function ID, see R1).
+- `EH32CreateCmdTest`, `EH64CreateCmdTest`, `EHModelTest` and `AbstractEHTest` are not ported; the models and commands are tested on a hand-built 32-bit program (`exception_handling/eh_tests.rs`, `pe_exception_analyzer/tests.rs`).
+- `X86FunctionPurgeAnalyzer`/`FunctionPurgeAnalysisCmd` and the EH classes are flipped to DONE in `PORT_MANIFEST.tsv`.
