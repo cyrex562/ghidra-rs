@@ -23,11 +23,11 @@
 //!   function definition's return type and parameters) is recorded in the context's
 //!   `created_types`, and [`DemangledDataType::resolve_into_program`] puts it into the program's
 //!   type store, as resolving the type into the program's `DataTypeManager` does.
-//! * The program's type store holds a named type by its name alone, so `findDataType` sees the
-//!   category of a function definition only; any other type is in the root category.
+//! * The program's type store files a named type under its category path
+//!   ([`NamedTypeStore`]), so `findDataType` sees the categories of every stored type, and a
+//!   placeholder an earlier resolve put into `/Demangler/<namespace>` is found, not recreated.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 
 use crate::demangler::demangled::Demangled;
 use crate::demangler::demangled_function_pointer::DemangledFunctionPointer;
@@ -38,6 +38,7 @@ use crate::program::model::data::function_definition_value::{
     FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue, SignatureDataType,
     UNKNOWN_CALLING_CONVENTION,
 };
+use crate::program::model::data::named_type_store::NamedTypeStore;
 use crate::program::model::symbol::namespace::DELIMITER;
 
 /// `DemangledDataType.UNSIGNED`.
@@ -147,8 +148,8 @@ pub const PRIMITIVES: [&str; 18] = [
 /// types the program's data type store holds and the sizes of its data organization.
 #[derive(Debug, Clone, Default)]
 pub struct DemangledTypeContext {
-    /// The program's named types (`DataTypeManager.findDataTypes`).
-    pub named_types: HashMap<String, NamedTypeDefinition>,
+    /// The program's named types, by category path and name (`DataTypeManager.findDataTypes`).
+    pub named_types: NamedTypeStore,
     /// `DataOrganization.getPointerSize()`.
     pub pointer_size: i32,
     /// `DataOrganization.getIntegerSize()`.
@@ -160,15 +161,15 @@ pub struct DemangledTypeContext {
     /// `DataOrganization.getLongSize()`.
     pub long_size: i32,
     /// The definitions of the named types `getDataType` made (an anonymous function definition
-    /// in `/Demangler/!_anon_funcs_`, an enum of the size its declared type has), by name: the
-    /// objects Java creates and leaves for the data type manager to resolve.
-    pub created_types: RefCell<HashMap<String, NamedTypeDefinition>>,
+    /// in `/Demangler/!_anon_funcs_`, an enum of the size its declared type has), by category
+    /// path and name: the objects Java creates and leaves for the data type manager to resolve.
+    pub created_types: RefCell<NamedTypeStore>,
 }
 
 impl DemangledTypeContext {
     /// The context of a 64-bit program with the `int` of 4 bytes and the `long` of
     /// `long_size` bytes.
-    pub fn new(named_types: HashMap<String, NamedTypeDefinition>, pointer_size: i32, long_size: i32) -> Self {
+    pub fn new(named_types: NamedTypeStore, pointer_size: i32, long_size: i32) -> Self {
         DemangledTypeContext {
             named_types,
             pointer_size,
@@ -176,7 +177,7 @@ impl DemangledTypeContext {
             char_size: 1,
             short_size: 2,
             long_size,
-            created_types: RefCell::new(HashMap::new()),
+            created_types: RefCell::new(NamedTypeStore::new()),
         }
     }
 }
@@ -676,10 +677,11 @@ impl DemangledDataType {
                         Some(LONG) | Some(UNSIGNED_LONG) => ctx.long_size,
                         Some(_) => ctx.integer_size,
                     };
-                    ctx.created_types
-                        .borrow_mut()
-                        .entry(name.clone())
-                        .or_insert(NamedTypeDefinition::Enum { length, signed: false, values: Vec::new() });
+                    ctx.created_types.borrow_mut().insert_if_absent(
+                        &category,
+                        &name,
+                        NamedTypeDefinition::Enum { length, signed: false, values: Vec::new() },
+                    );
                     dt = Some(SignatureDataType::Named { kind: NamedTypeKind::Enum, category, name: name.clone() });
                 }
             } else if self.is_class || name == STRING {
@@ -747,7 +749,11 @@ impl DemangledDataType {
             Some(existing) => existing,
             None => {
                 let name = definition.name.clone();
-                ctx.created_types.borrow_mut().entry(name.clone()).or_insert(NamedTypeDefinition::FunctionDefinition(definition));
+                ctx.created_types.borrow_mut().insert_if_absent(
+                    DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH,
+                    &name,
+                    NamedTypeDefinition::FunctionDefinition(definition),
+                );
                 SignatureDataType::Named {
                     kind: NamedTypeKind::FunctionDefinition,
                     category: DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH.to_string(),
@@ -781,18 +787,19 @@ impl DemangledDataType {
             SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name }
                 if category.is_empty() && Self::built_in_typedef_base(name).is_some() =>
             {
-                if program.named_type_definitions().contains_key(name) {
+                if program.named_type_definitions().contains(category, name) {
                     return;
                 }
                 if let Some((base, length)) = Self::built_in_typedef_base(name) {
                     program.set_named_type_definition(
+                        category,
                         name,
                         NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn(base.to_string()), length },
                     );
                 }
             }
             SignatureDataType::Named { kind, category, name } if category.starts_with("/Demangler") => {
-                if program.named_type_definitions().contains_key(name) {
+                if program.named_type_definitions().contains(category, name) {
                     return;
                 }
                 let definition = match kind {
@@ -802,16 +809,16 @@ impl DemangledDataType {
                     NamedTypeKind::Union => {
                         NamedTypeDefinition::Union(CompositeValue { length: 0, alignment: 1, components: Vec::new() })
                     }
-                    NamedTypeKind::Enum => ctx.created_types.borrow().get(name).cloned().unwrap_or(
+                    NamedTypeKind::Enum => ctx.created_types.borrow().get(category, name).cloned().unwrap_or(
                         NamedTypeDefinition::Enum { length: ctx.integer_size, signed: false, values: Vec::new() },
                     ),
                     NamedTypeKind::Typedef => NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 },
-                    NamedTypeKind::FunctionDefinition => match ctx.created_types.borrow().get(name).cloned() {
+                    NamedTypeKind::FunctionDefinition => match ctx.created_types.borrow().get(category, name).cloned() {
                         Some(definition) => definition,
                         None => return,
                     },
                 };
-                program.set_named_type_definition(name, definition.clone());
+                program.set_named_type_definition(category, name, definition.clone());
                 // resolving a function definition resolves its return and parameter types
                 if let NamedTypeDefinition::FunctionDefinition(function) = &definition {
                     Self::resolve_into_program(program, &function.return_type, ctx);
@@ -867,8 +874,8 @@ impl DemangledDataType {
         let mut current = dt;
         for _ in 0..16 {
             match current {
-                SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => {
-                    match ctx.named_types.get(name) {
+                SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => {
+                    match ctx.named_types.get(category, name) {
                         Some(NamedTypeDefinition::Typedef { target, .. }) => current = target,
                         _ => return Some(NamedTypeKind::Typedef),
                     }
@@ -917,8 +924,10 @@ impl DemangledDataType {
     }
 
     /// Finds a non-builtin type of the program by name: the one in the root category if the type
-    /// has no namespace, otherwise the one whose category matches the namespace. The program
-    /// holds its named types by name, so there is at most one of the name to consider.
+    /// has no namespace, otherwise the one whose category matches the namespace. Of the types
+    /// the program holds of that name (`findDataTypes`, in category-path order), a type with no
+    /// namespace is the one in the root category, else the last one seen; with a namespace it is
+    /// the last whose category ends in the namespace's names, else none.
     ///
     /// Mirrors `findDataType(DataTypeManager, Demangled, String)`.
     pub fn find_data_type(
@@ -926,22 +935,28 @@ impl DemangledDataType {
         namespace: Option<&dyn Demangled>,
         dt_name: &str,
     ) -> Option<SignatureDataType> {
-        let (kind, category) = match ctx.named_types.get(dt_name)? {
-            NamedTypeDefinition::Typedef { .. } => (NamedTypeKind::Typedef, String::new()),
-            NamedTypeDefinition::FunctionDefinition(definition) => {
-                (NamedTypeKind::FunctionDefinition, definition.category.clone())
+        let mut any_dt = None;
+        let mut preferred = None;
+        for (category, definition) in ctx.named_types.find_data_types(dt_name) {
+            let kind = match definition {
+                NamedTypeDefinition::Typedef { .. } => NamedTypeKind::Typedef,
+                NamedTypeDefinition::FunctionDefinition(_) => NamedTypeKind::FunctionDefinition,
+                NamedTypeDefinition::Structure(_) => NamedTypeKind::Structure,
+                NamedTypeDefinition::Union(_) => NamedTypeKind::Union,
+                NamedTypeDefinition::Enum { .. } => NamedTypeKind::Enum,
+            };
+            let found = SignatureDataType::Named { kind, category: category.clone(), name: dt_name.to_string() };
+            // use the datatype that exists in the root category, otherwise just pick the first one
+            if namespace.is_none() {
+                if Self::is_root_category(category) {
+                    return Some(found);
+                }
+                any_dt = Some(found.clone());
             }
-            NamedTypeDefinition::Structure(_) => (NamedTypeKind::Structure, String::new()),
-            NamedTypeDefinition::Union(_) => (NamedTypeKind::Union, String::new()),
-            NamedTypeDefinition::Enum { .. } => (NamedTypeKind::Enum, String::new()),
-        };
-        let found = SignatureDataType::Named { kind, category: category.clone(), name: dt_name.to_string() };
-        // use the datatype that exists in the root category, otherwise just pick the first one
-        if namespace.is_none() && Self::is_root_category(&category) {
-            return Some(found);
+            if Self::is_namespace_category_match(category, namespace) {
+                preferred = Some(found);
+            }
         }
-        let any_dt = namespace.is_none().then(|| found.clone());
-        let preferred = Self::is_namespace_category_match(&category, namespace).then_some(found);
         preferred.or(any_dt)
     }
 
@@ -1184,7 +1199,7 @@ mod tests {
     }
 
     fn ctx() -> DemangledTypeContext {
-        DemangledTypeContext::new(HashMap::new(), 8, 8)
+        DemangledTypeContext::new(NamedTypeStore::new(), 8, 8)
     }
 
     #[test]
@@ -1276,15 +1291,15 @@ mod tests {
         DemangledDataType::resolve_into_program(&program, &dt("__float128").get_data_type(&c), &c);
         let named = program.named_type_definitions();
         assert_eq!(
-            named.get("__uint64"),
+            named.get("/", "__uint64"),
             Some(&NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("uint64_t".into()), length: 8 })
         );
         assert_eq!(
-            named.get("__int8"),
+            named.get("/", "__int8"),
             Some(&NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int8_t".into()), length: 1 })
         );
         assert_eq!(
-            named.get("__float128"),
+            named.get("/", "__float128"),
             Some(&NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("float16".into()), length: 16 })
         );
         // a pointer to it resolves the typedef it points at
@@ -1293,25 +1308,26 @@ mod tests {
         p.set_unsigned();
         p.increment_pointer_levels();
         DemangledDataType::resolve_into_program(&program, &p.get_data_type(&c), &c);
-        assert!(program.named_type_definitions().contains_key("__uint32"));
+        assert!(program.named_type_definitions().contains("/", "__uint32"));
         // a definition the program already has is kept
         let own = NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("ulong".into()), length: 8 };
-        program.set_named_type_definition("__uint64", own.clone());
+        program.set_named_type_definition("/", "__uint64", own.clone());
         DemangledDataType::resolve_into_program(&program, &sig, &c);
-        assert_eq!(program.named_type_definitions().get("__uint64"), Some(&own));
+        assert_eq!(program.named_type_definitions().get("/", "__uint64"), Some(&own));
     }
 
     #[test]
     fn the_programs_own_types_win_over_placeholders() {
-        let mut named = HashMap::new();
+        let mut named = NamedTypeStore::new();
         named.insert(
-            "size_t".to_string(),
+            "/",
+            "size_t",
             NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("ulong".into()), length: 8 },
         );
         let c = DemangledTypeContext::new(named, 8, 8);
         assert_eq!(
             dt("size_t").get_data_type(&c),
-            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: String::new(), name: "size_t".into() }
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/".into(), name: "size_t".into() }
         );
     }
 
@@ -1343,7 +1359,7 @@ mod tests {
     }
 
     fn created_function(c: &DemangledTypeContext, name: &str) -> FunctionDefinitionValue {
-        match c.created_types.borrow().get(name) {
+        match c.created_types.borrow().get(DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH, name) {
             Some(NamedTypeDefinition::FunctionDefinition(definition)) => definition.clone(),
             other => panic!("{name}: {other:?}"),
         }
@@ -1461,7 +1477,7 @@ mod tests {
         assert_eq!(sig, pointer_to(anon("_func_void__func_int_ptr")));
         let definition = created_function(&c, "_func_void__func_int_ptr");
         assert_eq!(definition.parameters[0].data_type, pointer_to(anon("_func_int")));
-        assert!(c.created_types.borrow().contains_key("_func_int"));
+        assert!(c.created_types.borrow().contains(DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH, "_func_int"));
     }
 
     #[test]
@@ -1471,8 +1487,8 @@ mod tests {
         fp.set_return_type(dt("int"));
         let name = fp.get_name();
         assert!(name.starts_with("FuncDef"));
-        let mut named = HashMap::new();
-        named.insert(name.clone(), NamedTypeDefinition::FunctionDefinition(definition_named(&name, "/mine")));
+        let mut named = NamedTypeStore::new();
+        named.insert("/mine", &name, NamedTypeDefinition::FunctionDefinition(definition_named(&name, "/mine")));
         let c = DemangledTypeContext::new(named, 8, 8);
         let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
         assert_eq!(
@@ -1488,8 +1504,8 @@ mod tests {
         // a type of that name that is not a function definition is not used
         let mut fp = DemangledFunctionPointer::new("m", "o");
         fp.set_return_type(dt("int"));
-        let mut named = HashMap::new();
-        named.insert(fp.get_name(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        let mut named = NamedTypeStore::new();
+        named.insert("/", &fp.get_name(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
         let c = DemangledTypeContext::new(named, 8, 8);
         let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
         assert_eq!(sig, pointer_to(anon("_func_int")));
@@ -1520,7 +1536,7 @@ mod tests {
         let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
         DemangledDataType::resolve_into_program(&program, &sig, &c);
         let named = program.named_type_definitions();
-        match named.get("_func_Widget_Gadget_ptr") {
+        match named.get("/Demangler/!_anon_funcs_", "_func_Widget_Gadget_ptr") {
             Some(NamedTypeDefinition::FunctionDefinition(definition)) => {
                 assert_eq!(definition.category, "/Demangler/!_anon_funcs_");
                 assert_eq!(definition.parameters.len(), 1);
@@ -1528,8 +1544,10 @@ mod tests {
             other => panic!("{other:?}"),
         }
         // the structures the definition names are in the program too
-        assert!(matches!(named.get("Widget"), Some(NamedTypeDefinition::Structure(_))));
-        assert!(matches!(named.get("Gadget"), Some(NamedTypeDefinition::Structure(_))));
+        assert!(matches!(named.get("/Demangler", "Widget"), Some(NamedTypeDefinition::Structure(_))));
+        assert!(matches!(named.get("/Demangler", "Gadget"), Some(NamedTypeDefinition::Structure(_))));
+        // and under no other category
+        assert_eq!(named.find_data_types("Widget").len(), 1);
     }
 
     // ---- enums, arrays, templates and the types the program already has ----------------------
@@ -1548,7 +1566,7 @@ mod tests {
             (Some("unsigned long"), 4),
             (Some("__int64"), 4),
         ] {
-            let c = DemangledTypeContext::new(HashMap::new(), 8, 4);
+            let c = DemangledTypeContext::new(NamedTypeStore::new(), 8, 4);
             let mut e = dt("Color");
             e.set_enum();
             e.set_enum_type(declared.map(str::to_string));
@@ -1559,7 +1577,7 @@ mod tests {
                 SignatureDataType::Named { kind: NamedTypeKind::Enum, category: "/Demangler".into(), name: "Color".into() }
             );
             let created = c.created_types.borrow();
-            match created.get("Color") {
+            match created.get("/Demangler", "Color") {
                 Some(NamedTypeDefinition::Enum { length, values, .. }) => {
                     assert_eq!(*length, expected, "{declared:?}");
                     assert!(values.is_empty());
@@ -1568,12 +1586,12 @@ mod tests {
             }
         }
         // `long` is the program's long
-        let c = DemangledTypeContext::new(HashMap::new(), 8, 8);
+        let c = DemangledTypeContext::new(NamedTypeStore::new(), 8, 8);
         let mut e = dt("Wide");
         e.set_enum();
         e.set_enum_type(Some("long".into()));
         e.get_data_type(&c);
-        assert!(matches!(c.created_types.borrow().get("Wide"), Some(NamedTypeDefinition::Enum { length: 8, .. })));
+        assert!(matches!(c.created_types.borrow().get("/Demangler", "Wide"), Some(NamedTypeDefinition::Enum { length: 8, .. })));
     }
 
     #[test]
@@ -1585,20 +1603,21 @@ mod tests {
         e.set_enum_type(Some("short".into()));
         DemangledDataType::resolve_into_program(&program, &e.get_data_type(&c), &c);
         assert_eq!(
-            program.named_type_definitions().get("Small"),
+            program.named_type_definitions().get("/Demangler", "Small"),
             Some(&NamedTypeDefinition::Enum { length: 2, signed: false, values: Vec::new() })
         );
         // a program enum of the name is the type, and no new one is made
-        let mut named = HashMap::new();
+        let mut named = NamedTypeStore::new();
         named.insert(
-            "Mode".to_string(),
+            "/",
+            "Mode",
             NamedTypeDefinition::Enum { length: 4, signed: false, values: vec![("A".into(), 0)] },
         );
         let c = DemangledTypeContext::new(named, 8, 8);
         let mut e = dt("Mode");
         e.set_enum();
         let sig = e.get_data_type(&c);
-        assert_eq!(sig, SignatureDataType::Named { kind: NamedTypeKind::Enum, category: String::new(), name: "Mode".into() });
+        assert_eq!(sig, SignatureDataType::Named { kind: NamedTypeKind::Enum, category: "/".into(), name: "Mode".into() });
         assert!(c.created_types.borrow().is_empty());
     }
 
@@ -1634,9 +1653,10 @@ mod tests {
                 name: "vector<int>".into()
             }
         );
-        let mut named = HashMap::new();
+        let mut named = NamedTypeStore::new();
         named.insert(
-            "vector<int>".to_string(),
+            "/",
+            "vector<int>",
             NamedTypeDefinition::Structure(crate::program::model::data::function_definition_value::CompositeValue {
                 length: 12,
                 alignment: 4,
@@ -1648,7 +1668,7 @@ mod tests {
         t.set_class();
         assert_eq!(
             t.get_data_type(&c),
-            SignatureDataType::Named { kind: NamedTypeKind::Structure, category: String::new(), name: "vector<int>".into() }
+            SignatureDataType::Named { kind: NamedTypeKind::Structure, category: "/".into(), name: "vector<int>".into() }
         );
     }
 
@@ -1656,8 +1676,8 @@ mod tests {
     fn a_type_in_a_namespace_is_found_only_in_the_category_of_that_namespace() {
         // `findDataType`: with no namespace the root category wins; with one, only a type whose
         // category ends in the namespace's names is found
-        let mut named = HashMap::new();
-        named.insert("Thing".to_string(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        let mut named = NamedTypeStore::new();
+        named.insert("/", "Thing", NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
         let c = DemangledTypeContext::new(named, 8, 8);
         assert!(DemangledDataType::find_data_type(&c, None, "Thing").is_some());
         let ns = DemangledType::new("m", "o", "geo");
@@ -1665,8 +1685,8 @@ mod tests {
         assert!(DemangledDataType::find_data_type(&c, None, "Missing").is_none());
 
         // a function definition in /a/geo: found for a::geo, not for another namespace
-        let mut named = HashMap::new();
-        named.insert("f".to_string(), NamedTypeDefinition::FunctionDefinition(definition_named("f", "/a/geo")));
+        let mut named = NamedTypeStore::new();
+        named.insert("/a/geo", "f", NamedTypeDefinition::FunctionDefinition(definition_named("f", "/a/geo")));
         let c = DemangledTypeContext::new(named, 8, 8);
         let mut geo = DemangledType::new("m", "o", "geo");
         geo.set_namespace(Some(Box::new(DemangledType::new("m", "o", "a"))));
@@ -1678,15 +1698,161 @@ mod tests {
         // a type with a namespace the program has no type for is made in that category
         let mut t = dt("Thing");
         t.set_namespace(Some(Box::new(DemangledType::new("m", "o", "geo"))));
-        let c = DemangledTypeContext::new(
-            HashMap::from([("Thing".to_string(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 })]),
-            8,
-            8,
-        );
+        let mut named = NamedTypeStore::new();
+        named.insert("/", "Thing", NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        let c = DemangledTypeContext::new(named, 8, 8);
         assert_eq!(
             t.get_data_type(&c),
             SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/Demangler/geo".into(), name: "Thing".into() }
         );
+    }
+
+    fn in_namespace(name: &str, namespace: &str) -> DemangledDataType {
+        let mut t = dt(name);
+        t.set_namespace(Some(Box::new(DemangledType::new("m", "o", namespace))));
+        t
+    }
+
+    fn context_of(program: &crate::program::database::program_db::ProgramDB) -> DemangledTypeContext {
+        DemangledTypeContext::new((*program.named_type_definitions()).clone(), 8, 8)
+    }
+
+    fn empty_structure() -> NamedTypeDefinition {
+        NamedTypeDefinition::Structure(crate::program::model::data::function_definition_value::CompositeValue {
+            length: 0,
+            alignment: 1,
+            components: Vec::new(),
+        })
+    }
+
+    /// `findDataType` sees the category of every stored type, not of a function definition only.
+    #[test]
+    fn find_data_type_reads_the_category_of_every_stored_type() {
+        let mut named = NamedTypeStore::new();
+        named.insert("/Demangler/geo", "Rect", empty_structure());
+        named.insert("/Demangler/geo", "Mode", NamedTypeDefinition::Enum { length: 2, signed: false, values: Vec::new() });
+        named.insert("/Demangler/geo", "Alias", NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        named.insert("/Demangler/geo", "Either", NamedTypeDefinition::Union(crate::program::model::data::function_definition_value::CompositeValue {
+            length: 0,
+            alignment: 1,
+            components: Vec::new(),
+        }));
+        let c = DemangledTypeContext::new(named, 8, 8);
+        let geo = DemangledType::new("m", "o", "geo");
+        let other = DemangledType::new("m", "o", "other");
+        for (name, kind) in [
+            ("Rect", NamedTypeKind::Structure),
+            ("Mode", NamedTypeKind::Enum),
+            ("Alias", NamedTypeKind::Typedef),
+            ("Either", NamedTypeKind::Union),
+        ] {
+            let found = SignatureDataType::Named { kind, category: "/Demangler/geo".into(), name: name.into() };
+            // with the namespace the category ends in, and with none (any category will do)
+            assert_eq!(DemangledDataType::find_data_type(&c, Some(&geo), name), Some(found.clone()), "{name}");
+            assert_eq!(DemangledDataType::find_data_type(&c, None, name), Some(found), "{name}");
+            // another namespace finds nothing
+            assert_eq!(DemangledDataType::find_data_type(&c, Some(&other), name), None, "{name}");
+        }
+    }
+
+    /// A `/Demangler/...` type an earlier resolve put into the program is found by the next
+    /// lookup, where it used to be recreated (a type of the program was taken to be in the root
+    /// category, which a namespaced lookup never matches).
+    #[test]
+    fn a_demangler_type_of_an_earlier_resolve_is_found_not_recreated() {
+        let (program, _) = crate::program::database::program_db::tests::test_program();
+        let c = ctx();
+
+        // an enum of two bytes, made and resolved once
+        let mut mode = in_namespace("Mode", "geo");
+        mode.set_enum();
+        mode.set_enum_type(Some("short".into()));
+        let first = mode.get_data_type(&c);
+        assert_eq!(c.created_types.borrow().len(), 1);
+        DemangledDataType::resolve_into_program(&program, &first, &c);
+
+        // the next context is the program's types: the enum is found in its category, so nothing
+        // is created for the resolve to put in again
+        let c = context_of(&program);
+        let again = mode.get_data_type(&c);
+        assert_eq!(again, first);
+        assert!(c.created_types.borrow().is_empty());
+
+        // a placeholder structure the same way
+        let mut rect = in_namespace("Rect", "geo");
+        rect.set_struct();
+        let first = rect.get_data_type(&c);
+        DemangledDataType::resolve_into_program(&program, &first, &c);
+        let c = context_of(&program);
+        assert_eq!(
+            DemangledDataType::find_data_type(&c, rect.ty.namespace.as_deref(), "Rect"),
+            Some(SignatureDataType::Named {
+                kind: NamedTypeKind::Structure,
+                category: "/Demangler/geo".into(),
+                name: "Rect".into()
+            })
+        );
+        assert_eq!(rect.get_data_type(&c), first);
+        assert_eq!(program.named_type_definitions().find_data_types("Rect").len(), 1);
+
+        // an undefined typedef, not pointed to: found as that typedef
+        let thing = in_namespace("Thing", "geo");
+        let first = thing.get_data_type(&c);
+        DemangledDataType::resolve_into_program(&program, &first, &c);
+        let c = context_of(&program);
+        assert_eq!(thing.get_data_type(&c), first);
+        assert!(program.named_type_definitions().contains("/Demangler/geo", "Thing"));
+    }
+
+    /// The same name in two categories is two types: a bare name finds the root one, a namespace
+    /// finds the one in its category, and resolving into a third category adds a third.
+    #[test]
+    fn the_same_name_in_two_categories_is_two_types() {
+        let (program, _) = crate::program::database::program_db::tests::test_program();
+        let mut root = NamedTypeStore::new();
+        root.insert(
+            "/",
+            "Widget",
+            NamedTypeDefinition::Structure(crate::program::model::data::function_definition_value::CompositeValue {
+                length: 16,
+                alignment: 4,
+                components: Vec::new(),
+            }),
+        );
+        for (category, name, definition) in root.iter() {
+            program.set_named_type_definition(category, name, definition.clone());
+        }
+        program.set_named_type_definition("/Demangler/ui", "Widget", empty_structure());
+
+        let c = context_of(&program);
+        let named = |category: &str| SignatureDataType::Named {
+            kind: NamedTypeKind::Structure,
+            category: category.into(),
+            name: "Widget".into(),
+        };
+        let ui = DemangledType::new("m", "o", "ui");
+        assert_eq!(DemangledDataType::find_data_type(&c, None, "Widget"), Some(named("/")));
+        assert_eq!(DemangledDataType::find_data_type(&c, Some(&ui), "Widget"), Some(named("/Demangler/ui")));
+
+        // by value or pointed to, a class of each namespace is the type of its own category
+        let mut bare = dt("Widget");
+        bare.set_class();
+        assert_eq!(bare.get_data_type(&c), named("/"));
+        let mut in_ui = in_namespace("Widget", "ui");
+        in_ui.set_class();
+        assert_eq!(in_ui.get_data_type(&c), named("/Demangler/ui"));
+        assert!(c.created_types.borrow().is_empty());
+
+        // a class of a namespace without one is made there and resolved beside the others
+        let mut in_net = in_namespace("Widget", "net");
+        in_net.set_class();
+        let made = in_net.get_data_type(&c);
+        assert_eq!(made, named("/Demangler/net"));
+        DemangledDataType::resolve_into_program(&program, &made, &c);
+        let stored = program.named_type_definitions();
+        let categories: Vec<&str> = stored.find_data_types("Widget").iter().map(|(category, _)| category.as_str()).collect();
+        assert_eq!(categories, ["/", "/Demangler/net", "/Demangler/ui"]);
+        assert!(matches!(stored.get("/", "Widget"), Some(NamedTypeDefinition::Structure(v)) if v.length == 16));
     }
 
     /// `GnuDemanglerParserTest.testGetDataType_LongLong`: a `long long` converts with no program.
@@ -1729,7 +1895,7 @@ mod tests {
         // `dt.isNotYetDefined()`, `Structure string { } Length: 0 Alignment: 1`
         DemangledDataType::resolve_into_program(&program, &sig, &c);
         assert_eq!(
-            program.named_type_definitions().get("string"),
+            program.named_type_definitions().get("/Demangler/std/__cxx11", "string"),
             Some(&NamedTypeDefinition::Structure(
                 crate::program::model::data::function_definition_value::CompositeValue {
                     length: 0,

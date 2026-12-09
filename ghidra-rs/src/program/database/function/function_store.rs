@@ -786,6 +786,30 @@ impl FunctionStore {
         }
     }
 
+    /// The class a `__thiscall` function is a method of: the names of the class's parent
+    /// namespace from the global namespace down (`Namespace.getPathList`), and the class's
+    /// name. `None` unless the function is `__thiscall` and its symbol's parent is a *class*.
+    pub fn this_class(&self, id: FunctionId, symbols: &SymbolManagerDB) -> Option<(Vec<String>, String)> {
+        let record = self.records.get(&id)?;
+        if record.calling_convention.as_deref() != Some("__thiscall") {
+            return None;
+        }
+        let class = record
+            .symbol_id
+            .and_then(|symbol_id| symbols.get_symbol(symbol_id).ok().flatten())
+            .and_then(|symbol| symbols.get_symbol(symbol.get_parent_id()).ok().flatten())
+            .filter(|parent| parent.get_symbol_type() == SymbolType::Class)?;
+        let mut names = Vec::new();
+        let mut parent_id = class.get_parent_id();
+        while parent_id != crate::program::model::symbol::GLOBAL_NAMESPACE_ID && names.len() < 64 {
+            let parent = symbols.get_symbol(parent_id).ok().flatten()?;
+            names.push(parent.get_name().to_string());
+            parent_id = parent.get_parent_id();
+        }
+        names.reverse();
+        Some((names, class.get_name().to_string()))
+    }
+
     /// The `this` auto-parameter of a function (`FunctionDB.getParameters` with an auto-parameter
     /// for `__thiscall`): the function is `__thiscall` and its symbol's parent is a *class*, which
     /// `VariableUtilities.findOrCreateClassStruct` makes a structure of, in the category of the
@@ -806,24 +830,12 @@ impl FunctionStore {
             },
             comment: None,
         };
-        let Some(class) = record
-            .symbol_id
-            .and_then(|symbol_id| symbols.get_symbol(symbol_id).ok().flatten())
-            .and_then(|symbol| symbols.get_symbol(symbol.get_parent_id()).ok().flatten())
-            .filter(|parent| parent.get_symbol_type() == SymbolType::Class)
-        else {
+        let Some((parent_namespace, class_name)) = self.this_class(id, symbols) else {
             return Some(void_this());
         };
-        // the category of the class's namespace
-        let mut names = Vec::new();
-        let mut parent_id = class.get_parent_id();
-        while parent_id != crate::program::model::symbol::GLOBAL_NAMESPACE_ID && names.len() < 64 {
-            let parent = symbols.get_symbol(parent_id).ok().flatten()?;
-            names.push(parent.get_name().to_string());
-            parent_id = parent.get_parent_id();
-        }
+        // the category of the class's namespace, where the demangler files the class structure
         let mut category = String::from("/Demangler");
-        for name in names.iter().rev() {
+        for name in &parent_namespace {
             category.push('/');
             category.push_str(name);
         }
@@ -833,7 +845,7 @@ impl FunctionStore {
                 target: Some(Box::new(SignatureDataType::Named {
                     kind: NamedTypeKind::Structure,
                     category,
-                    name: class.get_name().to_string(),
+                    name: class_name,
                 })),
                 length: record.entry.space().pointer_size(),
             },

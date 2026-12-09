@@ -226,7 +226,15 @@ fn update_calling_convention(
         if model_name == CALLING_CONVENTION_THISCALL {
             // the `this` of the function points to the structure of its class, which the type store
             // gets when the function's parameters are first asked for (`findOrCreateClassStruct`)
-            program.find_or_create_class_structure(parent.get_name());
+            let mut parent_namespace = Vec::new();
+            let mut ancestor_id = parent.get_parent_id();
+            while ancestor_id != GLOBAL_NAMESPACE_ID && parent_namespace.len() < 64 {
+                let Some(ancestor) = symbols.get_symbol(ancestor_id).ok().flatten() else { break };
+                parent_namespace.push(ancestor.get_name().to_string());
+                ancestor_id = ancestor.get_parent_id();
+            }
+            parent_namespace.reverse();
+            program.find_or_create_class_structure(&parent_namespace, parent.get_name());
         }
     }
     let known = spec.is_some_and(|spec| spec.get_calling_convention(&model_name).is_some());

@@ -60,6 +60,7 @@ use crate::program::model::data::function_definition_value::{
     CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, SignatureDataType,
     UNKNOWN_CALLING_CONVENTION,
 };
+use crate::program::model::data::named_type_store::{CategorizedTypes, NamedTypeStore};
 use crate::program::model::pcode::jump_table::LoadTable;
 use crate::program::model::pcode::JumpTable;
 use crate::program::model::symbol::{IllegalCharCppTransformer, NameTransformer, SourceType};
@@ -475,17 +476,22 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
     let id = rec.id();
     let convention = store.calling_convention_of(id).map(str::to_string);
     // the `this` auto-parameter of a method is a parameter of the prototype the decompiler is given
-    let this = {
+    let (this, this_class) = {
         let symbols = program.get_symbol_table();
         let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
-        store.this_parameter(id, &symbols)
+        (store.this_parameter(id, &symbols), store.this_class(id, &symbols))
     };
     let mut signature = store.signature(id).cloned();
-    if let Some(this) = this {
-        // `FunctionDB.getParameters` makes the structure of the class (`findOrCreateClassStruct`)
-        if let SignatureDataType::Pointer { target: Some(target), .. } = &this.data_type {
-            if let SignatureDataType::Named { name, .. } = &**target {
-                program.find_or_create_class_structure(name);
+    if let Some(mut this) = this {
+        // `FunctionDB.getParameters` makes the structure of the class (`findOrCreateClassStruct`):
+        // the parameter points at the structure of the class as the store holds it
+        if let (Some((parent_namespace, class_name)), SignatureDataType::Pointer { target: Some(target), .. }) =
+            (this_class, &mut this.data_type)
+        {
+            if let (Some(found), SignatureDataType::Named { category, .. }) =
+                (program.find_or_create_class_structure(&parent_namespace, &class_name), &mut **target)
+            {
+                *category = found;
             }
         }
         if let Some(signature) = signature.as_mut() {
@@ -672,25 +678,25 @@ fn apply_facts_to_proto(
 /// storage: the default data type, a typedef whose base type is the default data type, or a
 /// structure or union of zero length (what a demangled class the program has no definition of
 /// is)?
-fn has_no_storage(sig: &SignatureDataType, named: &std::collections::HashMap<String, NamedTypeDefinition>) -> bool {
+fn has_no_storage(sig: &SignatureDataType, named: &NamedTypeStore) -> bool {
     let mut current = sig;
     for _ in 0..32 {
         match current {
             SignatureDataType::Default => return true,
-            SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => match named.get(name) {
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => match named.get_or_by_name(category, name) {
                 Some(NamedTypeDefinition::Typedef { target, .. }) => current = target,
                 _ => return false,
             },
             // the bare name of a composite (how a recovered prototype is committed back) is that composite
             SignatureDataType::BuiltIn(name) => {
                 return matches!(
-                    named.get(name),
+                    named.get_by_name(name),
                     Some(NamedTypeDefinition::Structure(v) | NamedTypeDefinition::Union(v)) if v.length == 0
                 );
             }
-            SignatureDataType::Named { kind: NamedTypeKind::Structure | NamedTypeKind::Union, name, .. } => {
+            SignatureDataType::Named { kind: NamedTypeKind::Structure | NamedTypeKind::Union, category, name } => {
                 return matches!(
-                    named.get(name),
+                    named.get_or_by_name(category, name),
                     Some(NamedTypeDefinition::Structure(v) | NamedTypeDefinition::Union(v)) if v.length == 0
                 );
             }
@@ -781,10 +787,10 @@ fn install_local_variables(
 #[derive(Clone)]
 pub(crate) struct ProgramTypes {
     org: ProgramDataOrganization,
-    named: Arc<std::collections::HashMap<String, NamedTypeDefinition>>,
+    named: Arc<NamedTypeStore>,
     /// The named structures, unions, enums and typedefs of the data the program holds (what the
     /// data was resolved with into the program's data type manager, e.g. the loader's headers).
-    data_types: Arc<std::collections::HashMap<String, Arc<dyn crate::program::model::data::data_type::DataType>>>,
+    data_types: Arc<CategorizedTypes<Arc<dyn crate::program::model::data::data_type::DataType>>>,
     /// The structures and unions whose fields are being described (a field may point back to the
     /// type that holds it).
     building: Arc<std::sync::Mutex<Vec<String>>>,
@@ -814,34 +820,22 @@ fn isolate_locked_parameters(fd: &Funcdata, env: &mut FuncEnvMut<'_, '_>) {
 
 /// The signature value of a stack variable's data-type name: a built-in, or a pointer to one
 /// (`char *`, `char * *`); anything else is a named type the decompiler cannot be given.
-fn frame_signature_type(
-    name: &str,
-    named: &std::collections::HashMap<String, NamedTypeDefinition>,
-) -> SignatureDataType {
+fn frame_signature_type(name: &str, named: &NamedTypeStore) -> SignatureDataType {
     match name.strip_suffix(" *") {
         Some(target) => {
             SignatureDataType::Pointer { target: Some(Box::new(frame_signature_type(target, named))), length: 0 }
         }
-        None => match named.get(name) {
+        None => match named.find_by_name(name) {
             // a name the program's data type store defines is that named type
-            Some(NamedTypeDefinition::Typedef { .. }) => SignatureDataType::Named {
-                kind: NamedTypeKind::Typedef,
-                category: String::new(),
-                name: name.to_string(),
-            },
-            Some(NamedTypeDefinition::FunctionDefinition(def)) => SignatureDataType::Named {
-                kind: NamedTypeKind::FunctionDefinition,
-                category: def.category.clone(),
-                name: name.to_string(),
-            },
-            Some(NamedTypeDefinition::Structure(_)) => {
-                SignatureDataType::Named { kind: NamedTypeKind::Structure, category: String::new(), name: name.to_string() }
-            }
-            Some(NamedTypeDefinition::Union(_)) => {
-                SignatureDataType::Named { kind: NamedTypeKind::Union, category: String::new(), name: name.to_string() }
-            }
-            Some(NamedTypeDefinition::Enum { .. }) => {
-                SignatureDataType::Named { kind: NamedTypeKind::Enum, category: String::new(), name: name.to_string() }
+            Some((category, definition)) => {
+                let kind = match definition {
+                    NamedTypeDefinition::Typedef { .. } => NamedTypeKind::Typedef,
+                    NamedTypeDefinition::FunctionDefinition(_) => NamedTypeKind::FunctionDefinition,
+                    NamedTypeDefinition::Structure(_) => NamedTypeKind::Structure,
+                    NamedTypeDefinition::Union(_) => NamedTypeKind::Union,
+                    NamedTypeDefinition::Enum { .. } => NamedTypeKind::Enum,
+                };
+                SignatureDataType::Named { kind, category: category.to_string(), name: name.to_string() }
             }
             None => SignatureDataType::BuiltIn(name.to_string()),
         },
@@ -865,7 +859,7 @@ fn resolve_type(
     Ok(match sig {
         SignatureDataType::Default => Some(env.types.get_program_builtin(&org.default_type())?),
         SignatureDataType::Bad => None,
-        SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => match org.named.get(name) {
+        SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => match org.named.get_or_by_name(category, name) {
             // the program's data type store knows the typedef's target (`encodeTypedef`)
             Some(NamedTypeDefinition::Typedef { target, .. }) => match resolve_type(target, env, org)? {
                 Some(base) if env.types.get(base).name() == name => Some(base),
@@ -878,18 +872,18 @@ fn resolve_type(
         // `encodeUnion`, `encodeEnum`)
         SignatureDataType::Named {
             kind: NamedTypeKind::Structure | NamedTypeKind::Union | NamedTypeKind::Enum,
+            category,
             name,
-            ..
-        } => describe_composite(name, env, org)?,
+        } => describe_composite(category, name, env, org)?,
         SignatureDataType::Named { .. } => None,
         SignatureDataType::BuiltIn(name) => match builtin_type(name, env, org)? {
             Some(t) => Some(t),
-            None => match program_data_type(name, env, org)? {
+            None => match program_data_type("", name, env, org)? {
                 Some(t) => Some(t),
                 // a typedef the decompiler's own recovered prototype names (`PEXCEPTION_RECORD`,
                 // committed back by Parameter ID as the bare name) that the program's data type
                 // store defines: `encodeTypedef` describes it as that typedef
-                None if matches!(org.named.get(name), Some(NamedTypeDefinition::Typedef { .. })) => resolve_type(
+                None if matches!(org.named.get_by_name(name), Some(NamedTypeDefinition::Typedef { .. })) => resolve_type(
                     &SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: String::new(), name: name.clone() },
                     env,
                     org,
@@ -898,11 +892,11 @@ fn resolve_type(
                 // `basic_string<...>` a parameter points at, committed back as the bare name) that the store defines:
                 // `findById` has Java describe it in full, so it is complete and not an incomplete name
                 None if matches!(
-                    org.named.get(name),
+                    org.named.get_by_name(name),
                     Some(NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_) | NamedTypeDefinition::Enum { .. })
                 ) =>
                 {
-                    describe_composite(name, env, org)?
+                    describe_composite("", name, env, org)?
                 }
                 None => None,
             },
@@ -914,8 +908,8 @@ fn resolve_type(
                 Some(t) => match &**t {
                     // a pointer to a function definition points at the named code type
                     // (`encodeFunctionDefinition`)
-                    SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, name, .. } => {
-                        match org.named.get(name) {
+                    SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, category, name } => {
+                        match org.named.get_or_by_name(category, name) {
                             Some(NamedTypeDefinition::FunctionDefinition(_)) => env.types.get_type_code_named(name)?,
                             _ => env.types.get_type_code()?,
                         }
@@ -924,21 +918,21 @@ fn resolve_type(
                     // function definition's length of -1, which `encodePointer` replaces by
                     // `Undefined1DataType` (only a `FunctionDefinition` itself may have no size),
                     // so the pointer is to `undefined1`, named `pu...` and not after the typedef
-                    SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } if typedef_has_no_length(name, org) => {
+                    SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } if typedef_has_no_length(category, name, org) => {
                         match builtin_type("undefined1", env, org)? {
                             Some(p) => p,
                             None => env.types.get_program_builtin(&org.default_type())?,
                         }
                     }
-                    SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => {
+                    SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => {
                         match resolve_type(t, env, org)? {
                             Some(p) => p,
-                            None => incomplete_named(env, org, name)?,
+                            None => incomplete_named(env, org, category, name)?,
                         }
                     }
-                    SignatureDataType::Named { name, .. } => match describe_composite(name, env, org)? {
+                    SignatureDataType::Named { category, name, .. } => match describe_composite(category, name, env, org)? {
                         Some(p) => p,
-                        None => incomplete_named(env, org, name)?,
+                        None => incomplete_named(env, org, category, name)?,
                     },
                     t => match resolve_type(t, env, org)? {
                         Some(p) => p,
@@ -946,7 +940,7 @@ fn resolve_type(
                         // (`IMAGE_SECTION_HEADER`): described to the decompiler as an incomplete
                         // type of that name, which prints as the name
                         None => match t {
-                            SignatureDataType::BuiltIn(name) if !name.is_empty() => incomplete_named(env, org, name)?,
+                            SignatureDataType::BuiltIn(name) if !name.is_empty() => incomplete_named(env, org, "", name)?,
                             // a pointer to a type the program cannot describe: an opaque byte
                             _ => env.types.get_program_builtin(&org.default_type())?,
                         },
@@ -967,14 +961,17 @@ fn resolve_type(
 /// Whether the typedef `name`, through other typedefs, is a typedef of a function definition. The
 /// length of a `TypeDef` is its base type's (`TypedefDataType.getLength`) and a
 /// `FunctionDefinition` has the length -1, so such a typedef has no size.
-fn typedef_has_no_length(name: &str, org: &ProgramTypes) -> bool {
-    let mut name = name;
+fn typedef_has_no_length(category: &str, name: &str, org: &ProgramTypes) -> bool {
+    let (mut category, mut name) = (category, name);
     // a typedef chain is short; the bound only guards against a cycle in a corrupt archive
     for _ in 0..64 {
-        match org.named.get(name) {
+        match org.named.get_or_by_name(category, name) {
             Some(NamedTypeDefinition::Typedef { target, .. }) => match target {
                 SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, .. } => return true,
-                SignatureDataType::Named { kind: NamedTypeKind::Typedef, name: next, .. } => name = next,
+                SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: next_category, name: next } => {
+                    category = next_category;
+                    name = next;
+                }
                 _ => return false,
             },
             _ => return false,
@@ -1000,10 +997,10 @@ fn struct_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> 
 /// named types define the name as one and a new incomplete structure otherwise. A pointee named
 /// by only its name (a parameter's `_RTL_RUN_ONCE *`) must agree with the definition the archive's
 /// signatures give the same name, or `findAdd` finds "a different definition of the type".
-fn incomplete_named(env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes, name: &str) -> CoreResult<TypeId> {
+fn incomplete_named(env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes, category: &str, name: &str) -> CoreResult<TypeId> {
     match env.types.find_by_name(name) {
         Some(t) if matches!(env.types.get(t).metatype(), Metatype::Struct | Metatype::Union) => Ok(t),
-        _ => match org.named.get(name) {
+        _ => match org.named.get_or_by_name(category, name) {
             Some(NamedTypeDefinition::Union(_)) => union_named(env, name),
             _ => struct_named(env, name),
         },
@@ -1023,8 +1020,8 @@ fn union_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> {
 /// size and its defined components or named values. A structure that is being described
 /// (reached again through a pointer in one of its own fields) is left incomplete, which prints
 /// as its name. `None` when the store defines no such type.
-fn describe_composite(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
-    match org.named.get(name) {
+fn describe_composite(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
+    match org.named.get_or_by_name(category, name) {
         Some(NamedTypeDefinition::Structure(value)) => {
             let id = struct_named(env, name)?;
             complete_composite(id, name, value, false, env, org)?;
@@ -1039,15 +1036,15 @@ fn describe_composite(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTyp
             let values = values.iter().map(|(n, v)| (n.clone(), *v)).collect();
             Ok(Some(env.types.get_type_enum_with(name, *length, *signed, values)?))
         }
-        _ => program_data_type(name, env, org),
+        _ => program_data_type(category, name, env, org),
     }
 }
 
 /// A named type of the program's data (`DataTypeManager.getDataType(name)` of what the data was
 /// resolved with: a structure, union, enum or typedef) as `PcodeDataTypeManager.encodeType`
 /// describes it to the decompiler. `None` when the program holds no type of that name.
-fn program_data_type(name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
-    let Some(dt) = org.data_types.get(name) else { return Ok(None) };
+fn program_data_type(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
+    let Some(dt) = org.data_types.get_or_by_name(category, name) else { return Ok(None) };
     let desc = crate::decompiler::core::arch::describe_with_organization(&org.org, &**dt, dt.get_length());
     let ws = env.arch.spaces().space(env.arch.default_code_space()).word_size();
     Ok(Some(env.types.get_program_type(&desc, ws)?))
@@ -1743,7 +1740,13 @@ mod tests {
                 long_double_size: 8,
                 pointer_size: 8,
             },
-            named: Arc::new(named.into_iter().map(|(n, d)| (n.to_string(), d)).collect()),
+            named: Arc::new({
+                let mut store = NamedTypeStore::new();
+                for (name, definition) in named {
+                    store.insert("/", name, definition);
+                }
+                store
+            }),
             data_types: Arc::default(),
             building: Arc::default(),
         }
@@ -1759,7 +1762,7 @@ mod tests {
         let org = program_types(Vec::new());
         let mut env = world.env();
         let existing = env.types.get_type_union("_RTL_RUN_ONCE").unwrap();
-        let found = incomplete_named(&mut env, &org, "_RTL_RUN_ONCE").unwrap();
+        let found = incomplete_named(&mut env, &org, "", "_RTL_RUN_ONCE").unwrap();
         assert_eq!(found, existing);
         assert_eq!(env.types.get(found).metatype(), Metatype::Union);
     }
@@ -1772,7 +1775,7 @@ mod tests {
         let org = program_types(Vec::new());
         let mut env = world.env();
         let existing = env.types.get_type_struct("IMAGE_SECTION_HEADER").unwrap();
-        assert_eq!(incomplete_named(&mut env, &org, "IMAGE_SECTION_HEADER").unwrap(), existing);
+        assert_eq!(incomplete_named(&mut env, &org, "", "IMAGE_SECTION_HEADER").unwrap(), existing);
     }
 
     #[test]
@@ -1788,12 +1791,12 @@ mod tests {
             ("_LIST_ENTRY", NamedTypeDefinition::Structure(composite)),
         ]);
         let mut env = world.env();
-        let union = incomplete_named(&mut env, &org, "_RTL_RUN_ONCE").unwrap();
+        let union = incomplete_named(&mut env, &org, "", "_RTL_RUN_ONCE").unwrap();
         assert_eq!(env.types.get(union).metatype(), Metatype::Union);
-        let structure = incomplete_named(&mut env, &org, "_LIST_ENTRY").unwrap();
+        let structure = incomplete_named(&mut env, &org, "", "_LIST_ENTRY").unwrap();
         assert_eq!(env.types.get(structure).metatype(), Metatype::Struct);
         // a name nobody defines is an incomplete structure
-        let unknown = incomplete_named(&mut env, &org, "_UNKNOWN").unwrap();
+        let unknown = incomplete_named(&mut env, &org, "", "_UNKNOWN").unwrap();
         assert_eq!(env.types.get(unknown).metatype(), Metatype::Struct);
     }
 
@@ -1816,8 +1819,8 @@ mod tests {
                 },
             ),
         ]);
-        assert!(typedef_has_no_length("EXCEPTION_ROUTINE", &org));
-        assert!(!typedef_has_no_length("PEXCEPTION_ROUTINE", &org), "a typedef of a pointer has a size");
+        assert!(typedef_has_no_length("/", "EXCEPTION_ROUTINE", &org));
+        assert!(!typedef_has_no_length("/", "PEXCEPTION_ROUTINE", &org), "a typedef of a pointer has a size");
         let toy = toy();
         let mut world = World::new(&toy);
         let mut env = world.env();
@@ -1900,16 +1903,18 @@ mod tests {
     #[test]
     fn storage_is_not_assigned_to_zero_length_composites_or_the_default_type() {
         use crate::program::model::data::function_definition_value::CompositeValue;
-        use std::collections::HashMap;
         let composite = |length| CompositeValue { length, alignment: 1, components: Vec::new() };
         let named = |kind, name: &str| SignatureDataType::Named { kind, category: "/Demangler".into(), name: name.into() };
-        let mut types = HashMap::new();
-        types.insert("empty".to_string(), NamedTypeDefinition::Structure(composite(0)));
-        types.insert("empty_union".to_string(), NamedTypeDefinition::Union(composite(0)));
-        types.insert("sized".to_string(), NamedTypeDefinition::Structure(composite(12)));
-        types.insert("tag".to_string(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
-        types.insert("tag2".to_string(), NamedTypeDefinition::Typedef { target: named(NamedTypeKind::Typedef, "tag"), length: 1 });
-        types.insert("word".to_string(), NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 });
+        let mut types = NamedTypeStore::new();
+        types.insert("/Demangler", "empty", NamedTypeDefinition::Structure(composite(0)));
+        types.insert("/Demangler", "empty_union", NamedTypeDefinition::Union(composite(0)));
+        types.insert("/Demangler", "sized", NamedTypeDefinition::Structure(composite(12)));
+        types.insert("/Demangler", "tag", NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        types.insert("/Demangler", "tag2", NamedTypeDefinition::Typedef { target: named(NamedTypeKind::Typedef, "tag"), length: 1 });
+        types.insert("/Demangler", "word", NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 });
+        // the same name in another category is another type: the one of the signature's category counts
+        types.insert("/", "sized", NamedTypeDefinition::Structure(composite(0)));
+        assert!(!has_no_storage(&named(NamedTypeKind::Structure, "sized"), &types));
         assert!(has_no_storage(&SignatureDataType::Default, &types));
         assert!(has_no_storage(&named(NamedTypeKind::Structure, "empty"), &types));
         assert!(has_no_storage(&named(NamedTypeKind::Union, "empty_union"), &types));
@@ -1972,9 +1977,10 @@ mod tests {
 
     #[test]
     fn a_frame_variable_type_name_the_program_defines_is_that_named_type() {
-        let mut named = std::collections::HashMap::new();
+        let mut named = NamedTypeStore::new();
         named.insert(
-            "c_longdouble".to_string(),
+            "/",
+            "c_longdouble",
             NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("double".to_string()), length: 8 },
         );
         assert!(matches!(

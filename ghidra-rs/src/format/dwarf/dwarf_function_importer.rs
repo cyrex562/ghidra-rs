@@ -83,8 +83,8 @@ impl<'p> DWARFFunctionImporter<'p> {
             }
         }
         // the types the signatures name: the program's data type store keeps their bodies
-        for (name, definition) in self.prog.get_dwarf_dtm().named_types() {
-            self.current_program.set_named_type_definition(&name, definition);
+        for (category, name, definition) in self.prog.get_dwarf_dtm().named_types().iter() {
+            self.current_program.set_named_type_definition(category, name, definition.clone());
         }
         Ok(())
     }

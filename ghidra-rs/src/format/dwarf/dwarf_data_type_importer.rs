@@ -162,6 +162,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
         let result = Self::named(NamedTypeKind::FunctionDefinition, &dni, 1);
         if let SignatureDataType::Named { category, name, .. } = &result.data_type {
             self.dwarf_dtm.record_named_type(
+                category,
                 name,
                 NamedTypeDefinition::FunctionDefinition(FunctionDefinitionValue {
                     name: name.clone(),
@@ -405,10 +406,13 @@ impl<'p> DWARFDataTypeImporter<'p> {
             typedef_dni = typedef_dni.replace_name(&new_name, Some(&new_name));
         }
         let result = Self::named(NamedTypeKind::Typedef, &typedef_dni, refd_dt.length);
-        self.dwarf_dtm.record_named_type(
-            &typedef_dni.get_name(),
-            NamedTypeDefinition::Typedef { target: refd_dt.data_type.clone(), length: refd_dt.length },
-        );
+        if let SignatureDataType::Named { category, name, .. } = &result.data_type {
+            self.dwarf_dtm.record_named_type(
+                category,
+                name,
+                NamedTypeDefinition::Typedef { target: refd_dt.data_type.clone(), length: refd_dt.length },
+            );
+        }
         Some(result)
     }
 
