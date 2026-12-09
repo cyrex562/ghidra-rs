@@ -316,3 +316,98 @@ const GOLDEN_FEATURES_O0: (usize, usize, usize, usize, usize) = (122, 481, 700, 
 const GOLDEN_FEATURES_O2: (usize, usize, usize, usize, usize) = (117, 388, 626, 87, 154);
 const GOLDEN_FUNCS_O0: (usize, usize, usize, usize, usize) = (70, 230, 390, 44, 102);
 const GOLDEN_FUNCS_O2: (usize, usize, usize, usize, usize) = (69, 221, 382, 43, 101);
+
+// ---- the 32-bit MSVC builds (slice 16, task W1): `features.c` and `funcs.c` built with the x86 `cl /Od|/O2 /MD` (`build_msvc.cmd`, `vcvars32.bat`);
+// measurement, causes in `docs/decompiler-shapes.md`, "W1" ----
+
+#[test]
+fn features_msvc32_o0_analysis_against_stock_ghidra() {
+    let Some(c) = msvc_counts("features_msvc32_o0_analysis_against_stock_ghidra", "features-msvc32-O0.exe") else { return };
+    eprintln!("features-msvc32-O0.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC32_FEATURES_O0);
+}
+
+#[test]
+fn features_msvc32_o2_analysis_against_stock_ghidra() {
+    let Some(c) = msvc_counts("features_msvc32_o2_analysis_against_stock_ghidra", "features-msvc32-O2.exe") else { return };
+    eprintln!("features-msvc32-O2.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC32_FEATURES_O2);
+}
+
+#[test]
+fn funcs_msvc32_o0_analysis_against_stock_ghidra() {
+    let Some(c) = msvc_counts("funcs_msvc32_o0_analysis_against_stock_ghidra", "funcs-msvc32-O0.exe") else { return };
+    eprintln!("funcs-msvc32-O0.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC32_FUNCS_O0);
+}
+
+#[test]
+fn funcs_msvc32_o2_analysis_against_stock_ghidra() {
+    let Some(c) = msvc_counts("funcs_msvc32_o2_analysis_against_stock_ghidra", "funcs-msvc32-O2.exe") else { return };
+    eprintln!("funcs-msvc32-O2.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC32_FUNCS_O2);
+}
+
+const PIN_MSVC32_FEATURES_O0: Counts = Counts {
+    functions: 128,
+    function_diff: (0, 0, 0),
+    calls: 482,
+    call_diff: (0, 0),
+    data: 829,
+    data_diff: (0, 0, 0),
+    frames: 96,
+    frame_diff: (0, 0, 1),
+    signatures: 170,
+    signature_diff: (0, 0, 0),
+};
+const PIN_MSVC32_FEATURES_O2: Counts = Counts {
+    functions: 118,
+    function_diff: (0, 0, 0),
+    calls: 394,
+    call_diff: (0, 0),
+    data: 811,
+    data_diff: (0, 0, 0),
+    frames: 87,
+    frame_diff: (0, 0, 1),
+    signatures: 159,
+    signature_diff: (0, 0, 0),
+};
+const PIN_MSVC32_FUNCS_O0: Counts = Counts {
+    functions: 68,
+    function_diff: (0, 0, 0),
+    calls: 243,
+    call_diff: (0, 0),
+    data: 496,
+    data_diff: (0, 0, 0),
+    frames: 41,
+    frame_diff: (0, 0, 0),
+    signatures: 104,
+    signature_diff: (0, 0, 0),
+};
+const PIN_MSVC32_FUNCS_O2: Counts = Counts {
+    functions: 66,
+    function_diff: (0, 0, 0),
+    calls: 234,
+    call_diff: (0, 0),
+    data: 496,
+    data_diff: (0, 0, 0),
+    frames: 39,
+    frame_diff: (0, 0, 0),
+    signatures: 102,
+    signature_diff: (0, 0, 0),
+};
+
+/// The stock goldens of the 32-bit MSVC builds exist and have the sizes measured by task W1 (functions, call/jump references, defined data rows,
+/// frames, signature rows).
+#[test]
+fn msvc32_goldens_have_the_measured_sizes() {
+    let rows = |fixture: &str, ext: &str| {
+        let text = std::fs::read_to_string(fixtures().join("pe").join(format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+        text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).count()
+    };
+    let counts = |fixture: &str| (rows(fixture, "functions"), rows(fixture, "calls"), rows(fixture, "data"), rows(fixture, "frames"), rows(fixture, "signatures"));
+    assert_eq!(counts("features-msvc32-O0.exe"), (128, 482, 829, 96, 170));
+    assert_eq!(counts("features-msvc32-O2.exe"), (118, 394, 811, 87, 159));
+    assert_eq!(counts("funcs-msvc32-O0.exe"), (68, 243, 496, 41, 104));
+    assert_eq!(counts("funcs-msvc32-O2.exe"), (66, 234, 496, 39, 102));
+}

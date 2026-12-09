@@ -660,7 +660,9 @@ pub trait SymbolUtilities {
         if use_at {
             let i = index_of_at.expect("use_at implies index_of_at is Some");
             let potential_base_name = &symbol_name[..i];
-            if symbol_name == address_appended_name_with_sep(potential_base_name, address, "@", self) {
+            if symbol_name == address_appended_name_with_sep(potential_base_name, address, "@", self)
+                || symbol_name == format!("{potential_base_name}@{}", program_address_string(address))
+            {
                 return potential_base_name.to_string();
             }
             return symbol_name.to_string();
@@ -668,7 +670,9 @@ pub trait SymbolUtilities {
 
         let i = index_of_underscore.expect("!use_at implies index_of_underscore is Some");
         let potential_base_name = &symbol_name[..i];
-        if symbol_name == address_appended_name_with_sep(potential_base_name, address, "_", self) {
+        if symbol_name == address_appended_name_with_sep(potential_base_name, address, "_", self)
+            || symbol_name == format!("{potential_base_name}_{}", program_address_string(address))
+        {
             return potential_base_name.to_string();
         }
         symbol_name.to_string()
@@ -903,6 +907,12 @@ fn remove_first_use_offset(str: &str) -> &str {
     }
 }
 
+/// The address text a program's labels append (`Address.toString()` with `:` as `_`: the space
+/// is named only for a non-RAM space), which is what the names a program really holds carry.
+fn program_address_string(addr: &Address) -> String {
+    crate::program::database::symbol::dynamic_symbol::label_address_string(addr)
+}
+
 fn address_appended_name_with_sep(name: &str, addr: &Address, sep: &str, utils: &(impl SymbolUtilities + ?Sized)) -> String {
     format!("{}{}{}", name, sep, utils.get_address_string(addr))
 }
@@ -924,6 +934,15 @@ mod tests {
         let code = AddressSpace::new("program_mem", 32, 1, AddressSpaceType::Code, 2);
         let factory = DefaultAddressFactory::with_default_space(vec![ram.clone(), code], Some(ram.clone()));
         (ram, factory)
+    }
+
+    #[test]
+    fn a_program_label_with_the_address_appended_cleans_to_its_base_name() {
+        let (ram, _factory) = fixture();
+        let addr = Address::new(ram, 0x403580);
+        assert_eq!(SU.get_clean_symbol_name("Unwind@00403580", &addr), "Unwind");
+        assert_eq!(SU.get_clean_symbol_name("Unwind_00403580", &addr), "Unwind");
+        assert_eq!(SU.get_clean_symbol_name("Unwind@00403581", &addr), "Unwind@00403581");
     }
 
     #[test]

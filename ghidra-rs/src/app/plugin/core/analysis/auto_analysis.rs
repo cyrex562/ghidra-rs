@@ -36,9 +36,11 @@ use crate::app::plugin::core::function::function_analyzer::FunctionAnalyzer;
 use crate::app::plugin::core::function::shared_return_analyzer::SharedReturnAnalyzer;
 use crate::app::plugin::core::function::shared_return_jump_analyzer::SharedReturnJumpAnalyzer;
 use crate::app::plugin::core::function::stack_variable_analyzer::StackVariableAnalyzer;
+use crate::app::plugin::core::function::x86_function_purge_analyzer::X86FunctionPurgeAnalyzer;
 use crate::app::plugin::core::string::strings_analyzer::StringsAnalyzer;
 use crate::app::plugin::core::string::variadic::FormatStringAnalyzer;
 use crate::app::plugin::exceptionhandlers::gcc::gcc_exception_analyzer::GccExceptionAnalyzer;
+use crate::app::plugin::prototype::microsoft_code_analyzer_plugin::pe_exception_analyzer::PeExceptionAnalyzer;
 use crate::app::plugin::prototype::microsoft_code_analyzer_plugin::rtti_analyzer::RttiAnalyzer;
 use crate::app::plugin::prototype::microsoft_code_analyzer_plugin::teb_analyzer::TebAnalyzer;
 use crate::app::services::analyzer::Analyzer;
@@ -62,11 +64,13 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(SharedReturnJumpAnalyzer::new()),
         Box::new(ExternalEntryFunctionAnalyzer::new()),
         Box::new(FunctionAnalyzer::new()),
+        Box::new(X86FunctionPurgeAnalyzer::new()),
         Box::new(DecompilerSwitchAnalyzer::new()),
         Box::new(GccExceptionAnalyzer::new()),
         Box::new(FidAnalyzer::new()),
         Box::new(MachoFunctionStartsAnalyzer::new()),
         Box::new(TebAnalyzer::new()),
+        Box::new(PeExceptionAnalyzer::new()),
         Box::new(ConstantPropagationAnalyzer::new()),
         Box::new(X86Analyzer::new()),
         Box::new(ArmAnalyzer::new()),
@@ -299,14 +303,16 @@ mod tests {
                 ("Shared Return Calls".to_string(), 398),
                 ("External Entry References".to_string(), 398),
                 ("Subroutine References".to_string(), 399),
+                ("X86 Function Callee Purge".to_string(), AnalysisPriority::function_analysis().priority()),
                 ("Decompiler Switch Analysis".to_string(), AnalysisPriority::code_analysis().priority()),
-                ("GCC Exception Handlers".to_string(), listed[14].1),
+                ("GCC Exception Handlers".to_string(), listed[15].1),
                 ("Function ID".to_string(), AnalysisPriority::function_id_analysis().before().priority()),
                 ("Mach-O Function Starts".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 (
                     "Windows x86 Thread Environment Block (TEB) Analyzer".to_string(),
                     AnalysisPriority::format_analysis().after().after().priority(),
                 ),
+                ("Windows x86 PE Exception Handling".to_string(), AnalysisPriority::format_analysis().after().after().priority()),
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
                 ("ARM Constant Reference Analyzer".to_string(), 596),

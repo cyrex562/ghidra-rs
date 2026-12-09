@@ -270,3 +270,59 @@ fn classes_msvc_goldens_have_the_measured_sizes() {
     assert_eq!(counts("classes-msvc-O0.exe"), (298, 778, 854, 254, 345));
     assert_eq!(counts("classes-msvc-O2.exe"), (136, 539, 670, 92, 183));
 }
+
+// ---- the 32-bit MSVC C++ builds (slice 16, task W1): `classes.cpp` built with the x86 `cl /EHsc /GR /Od|/O2 /MD` (`build_msvc.cmd`, `vcvars32.bat`);
+// causes in `docs/decompiler-shapes.md`, "W1" ----
+
+#[test]
+fn classes_msvc32_o0_analysis_against_stock_ghidra() {
+    let Some(c) = pe_counts("classes_msvc32_o0_analysis_against_stock_ghidra", "classes-msvc32-O0.exe") else { return };
+    eprintln!("classes-msvc32-O0.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC32_O0);
+}
+
+#[test]
+fn classes_msvc32_o2_analysis_against_stock_ghidra() {
+    let Some(c) = pe_counts("classes_msvc32_o2_analysis_against_stock_ghidra", "classes-msvc32-O2.exe") else { return };
+    eprintln!("classes-msvc32-O2.exe: {c:#?}");
+    assert_eq!(c, PIN_MSVC32_O2);
+}
+
+const PIN_MSVC32_O0: Counts = Counts {
+    functions: 300,
+    function_diff: (0, 0, 0),
+    calls: 795,
+    call_diff: (0, 0),
+    data: 1035,
+    data_diff: (0, 0, 0),
+    frames: 257,
+    frame_diff: (0, 0, 0),
+    signatures: 351,
+    signature_diff: (0, 0, 1),
+};
+const PIN_MSVC32_O2: Counts = Counts {
+    functions: 142,
+    function_diff: (0, 0, 0),
+    calls: 502,
+    call_diff: (2, 0),
+    data: 967,
+    data_diff: (0, 0, 0),
+    frames: 100,
+    frame_diff: (0, 0, 0),
+    signatures: 192,
+    signature_diff: (0, 0, 0),
+};
+
+/// The stock goldens of the 32-bit MSVC C++ builds exist and have the sizes measured by task W1.
+#[test]
+fn classes_msvc32_goldens_have_the_measured_sizes() {
+    let rows = |fixture: &str, ext: &str| {
+        let text = std::fs::read_to_string(fixtures().join("pe").join(format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+        text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).count()
+    };
+    let counts = |fixture: &str| {
+        (rows(fixture, "functions"), rows(fixture, "calls"), rows(fixture, "data"), rows(fixture, "frames"), rows(fixture, "signatures"))
+    };
+    assert_eq!(counts("classes-msvc32-O0.exe"), (300, 795, 1035, 257, 351));
+    assert_eq!(counts("classes-msvc32-O2.exe"), (142, 502, 967, 100, 192));
+}

@@ -1,0 +1,102 @@
+# ghidra 12.2 classes-msvc32-O2.exe
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00401000	__thiscall	12	4	4:4:param_1,8:4:param_2
+004010c0	__cdecl	0	4	4:4:param_1,8:4:param_2
+00401120	__thiscall	8	16	-12:4:local_c,-8:4:local_8,-4:4:local_4,4:4:param_1,8:4:param_2
+00401280	__thiscall	8	12	-8:4:local_8,-4:4:local_4,4:4:param_1,8:4:param_2
+004013e0	__cdecl	0	4	4:4:param_1,8:4:param_2
+00401440	__thiscall	8	4	4:4:param_1,8:4:param_2
+00401460	__thiscall	4	4	4:4:param_1
+00401490	__thiscall	4	4	4:4:param_1
+004014c0	__fastcall	0	4	
+004014e0	__thiscall	4	4	4:4:param_1
+00401510	__fastcall	0	4	
+00401520	__fastcall	0	4	
+00401570	__fastcall	0	4	
+004015d0	__fastcall	0	4	
+00401601	__thiscall	2147483647	4	4:1:param_1
+00401610	__thiscall	4	4	4:1:param_1
+00401640	__thiscall	4	4	4:1:param_1
+00401670	__thiscall	4	4	4:1:param_1
+004016a0	__thiscall	4	4	4:1:param_1
+004016d0	__thiscall	4	4	4:1:param_1
+00401700	__thiscall	4	4	4:1:param_1
+00401730	__thiscall	4	4	4:1:param_1
+00401760	__thiscall	4	4	4:1:param_1
+00401790	__stdcall	2147483647	16	-12:1:local_c
+004017b0	__stdcall	2147483647	4	
+004017c0	__stdcall	2147483647	4	
+004017d0	__fastcall	0	4	
+004017e0	__fastcall	0	4	
+004017f0	__thiscall	4	4	4:4:param_1
+00401800	__thiscall	4	4	4:4:param_1
+00401820	__cdecl	0	84	-80:4:local_50,-76:4:local_4c,-69:1:local_45,-68:4:local_44,-52:4:local_34,-48:4:local_30,-23:1:local_17,-20:4:local_14,-16:4:local_10,-8:4:local_8,4:4:param_1,8:4:param_2
+00401940	__cdecl	0	28	-24:4:local_18,-20:4:local_14,-16:4:local_10,-8:4:local_8,4:4:param_1
+004019c5	__stdcall	0	4	
+004019f0	__stdcall	2147483647	36	-32:1:local_20,-20:4:local_14,-16:1:local_10,-8:4:local_8,4:4:param_1
+00401a43	__stdcall	0	4	
+00401a6d	__stdcall	0	4	
+00401ab0	__cdecl	0	4	4:4:param_1
+00401c30	__stdcall	0	4	
+00401c40	__stdcall	0	4	
+00401c50	__stdcall	0	4	
+00401c60	__stdcall	0	4	
+00401c70	__fastcall	0	4	
+00401c80	__fastcall	0	4	
+00401c90	__cdecl	0	24	-20:4:local_14,-16:4:local_10,-8:4:local_8,4:4:param_1
+00401cdf	__stdcall	0	4	
+00401d10	__fastcall	0	4	
+00401d20	__fastcall	0	4	
+00401d30	__cdecl	0	64	-60:4:local_3c,-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-40:4:local_28,-36:4:local_24,-32:16:local_20,4:4:param_1
+00401f40	__cdecl	0	44	-40:4:local_28,-36:4:local_24,-32:4:local_20,-20:4:local_14,-16:4:local_10,-8:4:local_8,4:4:param_1
+004020f0	__fastcall	0	4	
+00402100	__cdecl	0	8	-4:4:local_4,4:4:param_1
+004021f0	__stdcall	0	4	
+00402200	__cdecl	0	116	-112:4:local_70,-108:4:local_6c,-104:4:local_68,-100:4:local_64,-96:4:local_60,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:4:local_50,-76:4:local_4c,-72:4:local_48,-68:4:local_44,-64:4:local_40,-60:4:local_3c,-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-8:4:local_8,4:4:param_1
+004025a0	__cdecl	0	4	4:4:param_1,8:1:param_2
+004025e0	__cdecl	0	4	4:4:param_1
+00402630	__cdecl	0	4	4:4:param_1
+00402640	__cdecl	0	4	4:4:param_1
+00402660	__fastcall	0	4	
+00402670	__thiscall	4	4	4:4:param_1
+004026a0	__stdcall	0	4	
+004026b0	__stdcall	0	52	-48:4:local_30,-44:4:local_2c,-40:4:local_28,-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c,-8:4:local_8
+00402ac0	__stdcall	0	44	-40:4:local_28,-29:1:local_1d,-28:4:local_1c,-20:4:local_14,-12:4:local_c,-8:4:local_8
+00402cb0	__stdcall	0	4	
+00402cc0	__fastcall	0	4	
+00402ce0	__stdcall	2147483647	20	-16:1:local_10
+00402d00	__stdcall	2147483647	20	-16:1:local_10
+00402d30	__stdcall	0	4	
+00402d40	__cdecl	0	4	4:4:param_1,8:4:param_2
+00402d90	__stdcall	0	4	
+00402dd0	__cdecl	0	4	4:4:param_1
+00402e10	__cdecl	0	4	4:4:param_1
+00402ec0	__cdecl	0	32	-28:4:local_1c,-20:4:local_14,-12:4:local_c,-8:4:local_8,4:4:param_1
+00402fa0	__cdecl	0	4	4:1:param_1
+00402fc0	__cdecl	0	4	4:4:param_1,8:1:param_2
+00402ff0	__cdecl	0	4	4:4:param_1
+00403040	__stdcall	0	28	-24:4:local_18,-20:4:local_14,-16:8:local_10,-8:4:local_8
+004030f0	__stdcall	0	4	
+00403100	__stdcall	0	4	
+00403110	__stdcall	0	4	
+00403120	__stdcall	0	4	
+00403130	__stdcall	0	4	
+00403160	__cdecl	0	4	
+00403170	__stdcall	0	4	
+00403180	__stdcall	0	4	
+004031a0	__stdcall	0	4	
+004031b0	__stdcall	0	4	
+004031c0	__stdcall	0	4	
+004031d0	__stdcall	0	4	
+004031f0	__stdcall	0	4	
+00403250	__stdcall	4	4	4:4:param_1
+004032b0	__stdcall	0	4	
+00403310	__cdecl	0	4	4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4
+00403340	__stdcall	0	4	
+00403440	__cdecl	0	12	-8:4:local_8,4:4:param_1
+004034d0	__stdcall	0	4	
+004034e9	__stdcall	0	4	
+00403580	__stdcall	0	4	
+004035b0	__stdcall	0	4	
+004035b8	__stdcall	0	4	
+004035c0	__stdcall	0	4	

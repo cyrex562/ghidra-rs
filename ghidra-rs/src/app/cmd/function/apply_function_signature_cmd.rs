@@ -33,6 +33,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::app::cmd::function::create_function_cmd::{function_at, function_containing};
+use crate::program::database::function::function_frame::{FrameDataType, StackVariable, StackVariableKind};
 use crate::program::database::function::{FunctionId, StoredSignature};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::Address;
@@ -205,8 +206,90 @@ impl ApplyFunctionSignatureCmd {
             }
         }
 
+        self.assign_stack_parameters(program, id, pointer_size);
         self.update_stack_purge_size(program, id, compiler_spec.as_deref());
         Ok(())
+    }
+
+    /// The storage `Function.updateFunction` assigns the formal parameters of a 32-bit function
+    /// whose calling convention passes every parameter on the stack (`__cdecl`, `__stdcall`, and
+    /// `__thiscall` past its `this` in a register): each is a stack parameter in the frame at the
+    /// base parameter offset plus the slots (a multiple of the pointer size) before it. A
+    /// signature with a parameter of unknown size, or any other convention, leaves the frame's
+    /// parameters to stack analysis.
+    fn assign_stack_parameters(&self, program: &ProgramDB, id: FunctionId, pointer_size: i32) {
+        if pointer_size != 4 {
+            return;
+        }
+        let functions = program.get_function_store();
+        let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+        let Some(convention) = functions.calling_convention_of(id).map(str::to_string) else { return };
+        if !matches!(convention.as_str(), "__cdecl" | "__stdcall" | CALLING_CONVENTION_THISCALL) {
+            return;
+        }
+        let geometry = program.frame_geometry(Some(convention.as_str()));
+        let Some(base) = geometry.base_param_offset else { return };
+        let Some(signature) = functions.signature(id).cloned() else { return };
+        let program_types = program.named_type_definitions();
+        let mut offset = base;
+        let mut parameters = Vec::with_capacity(signature.parameters.len());
+        for parameter in &signature.parameters {
+            let Some(length) = self.type_length(&program_types, &parameter.data_type, pointer_size, 0) else { return };
+            if length <= 0 {
+                return;
+            }
+            let data_type = if parameter.data_type.is_undefined() {
+                FrameDataType::Undefined
+            } else {
+                FrameDataType::Defined(parameter.data_type.display_name())
+            };
+            let mut variable = StackVariable::new(StackVariableKind::Parameter, offset, length, data_type, self.source);
+            if !parameter.name.is_empty() {
+                variable.set_name(Some(parameter.name.clone()), self.source);
+            }
+            parameters.push(variable);
+            offset += (length + pointer_size - 1) / pointer_size * pointer_size;
+        }
+        if let Some(frame) = functions.frame_mut(id) {
+            frame.set_leading_parameters(0);
+            frame.replace_parameters(parameters);
+        }
+    }
+
+    /// The length in bytes of a signature's data type on a 32-bit target (MSVC sizes); `None`
+    /// when it names a type that is not known.
+    fn type_length(
+        &self,
+        program_types: &HashMap<String, NamedTypeDefinition>,
+        data_type: &SignatureDataType,
+        pointer_size: i32,
+        depth: u32,
+    ) -> Option<i32> {
+        if depth > 32 {
+            return None;
+        }
+        match data_type {
+            SignatureDataType::Default => Some(1),
+            SignatureDataType::Bad => None,
+            SignatureDataType::Pointer { length, .. } => Some(if *length > 0 { *length } else { pointer_size }),
+            SignatureDataType::Array { element, count } => {
+                Some(self.type_length(program_types, element, pointer_size, depth + 1)?.checked_mul(*count)?)
+            }
+            SignatureDataType::BuiltIn(name) => match name.as_str() {
+                "char" | "uchar" | "schar" | "bool" | "byte" | "sbyte" => Some(1),
+                "short" | "ushort" | "wchar16" | "word" | "sword" => Some(2),
+                "int" | "uint" | "long" | "ulong" | "float" | "dword" | "sdword" | "wchar32" | "pointer" => Some(4),
+                "longlong" | "ulonglong" | "double" | "qword" | "sqword" | "longdouble" => Some(8),
+                "wchar_t" => Some(2),
+                other => other.strip_prefix("undefined").and_then(|n| if n.is_empty() { Some(1) } else { n.parse().ok() }),
+            },
+            SignatureDataType::Named { name, .. } => match program_types.get(name).or_else(|| self.named_types.get(name))? {
+                NamedTypeDefinition::Typedef { length, .. } => Some(*length),
+                NamedTypeDefinition::Structure(composite) | NamedTypeDefinition::Union(composite) => Some(composite.length),
+                NamedTypeDefinition::Enum { length, .. } => Some(*length),
+                NamedTypeDefinition::FunctionDefinition(_) => None,
+            },
+        }
     }
 
     /// `getIndexOfFirstParameter`: a `__thiscall` signature's `this` is not a formal parameter.
@@ -302,5 +385,84 @@ impl ApplyFunctionSignatureCmd {
         if functions.signature(id).is_some_and(|s| s.parameters.is_empty()) {
             functions.set_stack_purge_size(id, 0);
         }
+    }
+}
+
+#[cfg(test)]
+mod stack_parameter_tests {
+    use super::*;
+    use crate::app::plugin::core::analysis::test_support::{at, program_of_language, Block};
+    use crate::program::model::address::AddressSet;
+
+    fn definition(convention: &str, parameters: Vec<(&str, SignatureDataType)>) -> FunctionDefinitionValue {
+        FunctionDefinitionValue {
+            name: "f".to_string(),
+            category: "/".to_string(),
+            comment: None,
+            return_type: SignatureDataType::BuiltIn("void".to_string()),
+            parameters: parameters
+                .into_iter()
+                .map(|(n, t)| ParameterValue { name: n.to_string(), data_type: t, comment: None })
+                .collect(),
+            has_var_args: false,
+            has_no_return: false,
+            calling_convention: convention.to_string(),
+        }
+    }
+
+    fn frame_parameters(test: &str, convention: &str, parameters: Vec<(&str, SignatureDataType)>) -> Option<Vec<(i32, i32, String)>> {
+        let program = program_of_language(
+            test,
+            "x86:LE:32:default",
+            &[Block { name: ".text", start: 0x1000, bytes: &[0xc3], execute: true }],
+        )?;
+        let entry = at(&program, 0x1000);
+        let body = AddressSet::from_start_end(entry.clone(), entry.clone());
+        program.create_function("f", &entry, &body, SourceType::Default).unwrap();
+        let mut cmd = ApplyFunctionSignatureCmd::new(entry, definition(convention, parameters), SourceType::Imported);
+        assert!(cmd.apply(&program), "{:?}", cmd.status_msg());
+        let functions = program.get_function_store();
+        let functions = functions.read().unwrap();
+        let f = functions.function_at(&at(&program, 0x1000)).unwrap();
+        let geometry = program.frame_geometry(f.calling_convention());
+        Some(f.frame().variables().iter().map(|v| (v.offset(), v.length(), f.frame().variable_name(v, &geometry))).collect())
+    }
+
+    fn int() -> SignatureDataType {
+        SignatureDataType::BuiltIn("int".to_string())
+    }
+
+    #[test]
+    fn a_cdecl_signature_puts_its_parameters_in_the_frame_one_slot_each() {
+        let Some(rows) = frame_parameters(
+            "a_cdecl_signature_puts_its_parameters_in_the_frame_one_slot_each",
+            "__cdecl",
+            vec![("param_1", SignatureDataType::BuiltIn("char".to_string())), ("param_2", SignatureDataType::BuiltIn("double".to_string())), ("param_3", int())],
+        ) else {
+            return;
+        };
+        assert_eq!(rows, [(4, 1, "param_1".to_string()), (8, 8, "param_2".to_string()), (16, 4, "param_3".to_string())]);
+    }
+
+    #[test]
+    fn a_thiscall_signature_keeps_this_out_of_the_frame() {
+        let this = SignatureDataType::Pointer { target: None, length: 4 };
+        let Some(rows) = frame_parameters(
+            "a_thiscall_signature_keeps_this_out_of_the_frame",
+            "__thiscall",
+            vec![("this", this), ("param_1", int())],
+        ) else {
+            return;
+        };
+        assert_eq!(rows, [(4, 4, "param_1".to_string())]);
+    }
+
+    #[test]
+    fn a_parameter_of_unknown_size_leaves_the_frame_alone() {
+        let unknown = SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/".to_string(), name: "Nowhere".to_string() };
+        let Some(rows) = frame_parameters("a_parameter_of_unknown_size_leaves_the_frame_alone", "__cdecl", vec![("param_1", unknown)]) else {
+            return;
+        };
+        assert!(rows.is_empty());
     }
 }

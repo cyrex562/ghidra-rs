@@ -1,0 +1,98 @@
+# ghidra 12.2 features-msvc32-O0.exe
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00401000	__cdecl	0	12	-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4
+00401030	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4
+00401060	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3
+00401090	__cdecl	0	16	-12:8:local_c,4:8:param_1,12:8:param_2,20:8:param_3
+004010d0	__cdecl	0	36	-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:4:local_8,4:4:param_1,8:8:param_2,16:8:param_3,24:8:param_4,32:8:param_5,40:8:param_6,48:8:param_7
+00401170	__cdecl	0	28	-24:8:local_18,-16:8:local_10,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4,20:4:param_5,24:8:param_6
+004011f0	__cdecl	0	24	-20:4:local_14,-16:4:local_10,-12:4:local_c,-8:4:local_8,4:8:param_1
+00401240	__cdecl	0	20	-16:8:local_10,-8:4:local_8,4:4:param_1,8:4:param_2
+004012a0	__cdecl	0	16	-12:8:local_c,4:8:param_1,12:8:param_2
+004012d0	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3
+00401320	__cdecl	0	12	-8:4:local_8,4:8:param_1,12:8:param_2
+00401370	__cdecl	0	24	-20:8:local_14,-12:8:local_c,4:8:param_1
+004013b0	__cdecl	0	28	-24:8:local_18,-16:8:local_10,-8:4:local_8,4:8:param_1
+00401430	__cdecl	0	4	4:4:param_1
+00401440	__cdecl	0	12	-8:4:local_8,4:4:param_1
+00401460	__cdecl	0	28	-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4,20:4:param_5,24:4:param_6,28:4:param_7,32:4:param_8,36:4:param_9
+004014c0	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2
+004014f0	__cdecl	0	80	-76:4:local_4c,-72:4:local_48,-32:1:local_20,-16:4:local_10,-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:8:param_3
+004015a0	__cdecl	0	28	-24:8:local_18,-16:8:local_10,-8:4:local_8,4:4:param_1,8:4:param_2,12:1:param_3
+00401600	__cdecl	0	4	4:4:param_1
+00401640	__thiscall	0	12	-8:4:local_8,4:4:param_1
+004016a0	__cdecl	0	12	-8:4:local_8,4:4:param_1
+00401720	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3
+004017f0	__cdecl	0	12	-8:4:local_8,4:4:param_1
+00401880	__cdecl	0	12	-8:4:local_8,4:4:param_1
+00401950	__thiscall	0	12	-8:4:local_8,4:4:param_1
+00401980	__thiscall	0	12	-8:4:local_8,4:4:param_1
+004019b0	__cdecl	0	4	4:4:param_1,8:4:param_2
+00401a00	__thiscall	0	12	-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3
+00401a40	__cdecl	0	4	4:4:param_1
+00401a70	__thiscall	0	12	-8:4:local_8,4:4:param_1
+00401ab0	__cdecl	0	20	-16:8:local_10,-8:4:local_8,4:4:param_1,8:4:param_2
+00401b00	__cdecl	0	20	-16:8:local_10,-8:4:local_8,4:4:param_1,8:8:param_2
+00401b30	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3,16:1:param_4
+00401b70	__cdecl	0	4	4:2:param_1
+00401b80	__cdecl	0	4	4:4:param_1
+00401b90	__cdecl	0	4	4:4:param_1
+00401bb0	__cdecl	0	4	4:4:param_1,8:4:param_2
+00401bd0	__cdecl	0	48	-44:8:local_2c,-36:8:local_24,-28:8:local_1c,-20:8:local_14,-12:8:local_c,4:4:param_1,8:8:param_2
+00401c30	__cdecl	0	16	-12:8:local_c,4:8:param_1
+00401c50	__cdecl	0	16	-12:8:local_c,4:8:param_1
+00401c70	__stdcall	0	16	-12:4:local_c,-8:4:local_8
+00401cd0	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1
+00401d30	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3
+00401de0	__cdecl	0	4	4:4:param_1
+00401e10	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2
+00401ea0	__cdecl	0	12	-8:4:local_8,4:4:param_1
+00401ed0	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1
+00401f30	__cdecl	0	20	-16:4:local_10,-12:4:local_c,-5:1:local_5,4:4:param_1
+00401fa0	__cdecl	0	24	-20:4:local_14,-16:4:local_10,-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2
+00402070	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2
+004020b0	__cdecl	0	776	-772:4:local_304,-768:4:local_300,-764:4:local_2fc,-760:4:local_2f8,-756:8:local_2f4,-748:8:local_2ec,-740:8:local_2e4,-732:8:local_2dc,-716:1:local_2cc,-652:1:local_28c,-628:1:local_274,-612:8:local_264,-604:8:local_25c,-596:8:local_254,-588:8:local_24c,-580:8:local_244,-572:8:local_23c,-564:8:local_234,-556:8:local_22c,-548:8:local_224,-540:8:local_21c,-532:8:local_214,-524:8:local_20c,-516:8:local_204,-508:8:local_1fc,-500:8:local_1f4,-492:8:local_1ec,-484:8:local_1e4,-476:8:local_1dc,-468:8:local_1d4,-460:8:local_1cc,-452:8:local_1c4,-444:8:local_1bc,-436:8:local_1b4,-428:8:local_1ac,-420:4:local_1a4,-416:4:local_1a0,-412:4:local_19c,-408:4:local_198,-404:4:local_194,-400:4:local_190,-396:4:local_18c,-392:4:local_188,-388:4:local_184,-384:4:local_180,-380:4:local_17c,-376:4:local_178,-372:4:local_174,-368:4:local_170,-364:4:local_16c,-360:4:local_168,-356:4:local_164,-352:8:local_160,-344:8:local_158,-336:8:local_150,-328:8:local_148,-320:4:local_140,-316:4:local_13c,-312:4:local_138,-308:4:local_134,-304:4:local_130,-300:4:local_12c,-296:4:local_128,-292:4:local_124,-288:8:local_120,-280:8:local_118,-272:8:local_110,-264:1:local_108,-224:1:local_e0,-200:8:local_c8,-192:8:local_c0,-184:8:local_b8,-176:8:local_b0,-168:8:local_a8,-160:4:local_a0,-152:1:local_98,-144:4:local_90,-140:4:local_8c,-136:4:local_88,-132:4:local_84,-128:4:local_80,-124:4:local_7c,-120:4:local_78,-116:4:local_74,-112:1:local_70,-48:4:local_30,-44:4:local_2c,-40:4:local_28,-36:4:local_24,-32:4:local_20,-28:2:local_1c,-26:4:local_1a,-22:4:local_16,-18:2:local_12,-16:1:local_10,-15:1:local_f,-14:1:local_e,-13:1:local_d,-12:1:local_c,-11:1:local_b,-8:4:local_8,4:4:param_1,8:4:param_2
+00402c30	__stdcall	0	4	
+00402c40	__cdecl	0	4	4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4
+00402c70	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:1:param_2
+00402cb0	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3,16:1:param_4
+00402cf0	__cdecl	0	16	-12:4:local_c,-8:4:local_8,4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4
+00402d40	__fastcall	0	4	
+00402d50	__stdcall	0	4	
+00402dc0	__stdcall	0	12	-8:8:local_8
+00402e08	__cdecl	0	4	
+00402e70	__fastcall	0	4	
+00402ec0	__fastcall	0	4	
+00402f10	__fastcall	0	20	-16:8:local_10
+00403040	__stdcall	0	44	-40:4:local_28,-29:1:local_1d,-28:4:local_1c,-20:4:local_14,-12:4:local_c,-8:4:local_8
+00403230	__stdcall	0	4	
+00403240	__stdcall	0	4	
+00403250	__stdcall	0	52	-48:4:local_30,-44:4:local_2c,-40:4:local_28,-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c,-8:4:local_8
+00403580	__cdecl	0	4	4:4:param_1,8:4:param_2
+004035d0	__stdcall	0	4	
+00403610	__cdecl	0	4	4:4:param_1
+00403650	__cdecl	0	4	4:4:param_1
+00403700	__cdecl	0	32	-28:4:local_1c,-20:4:local_14,-12:4:local_c,-8:4:local_8,4:4:param_1
+004037e0	__cdecl	0	4	4:1:param_1
+00403800	__cdecl	0	4	4:4:param_1,8:1:param_2
+00403830	__cdecl	0	4	4:4:param_1
+00403880	__stdcall	0	28	-24:4:local_18,-20:4:local_14,-16:8:local_10,-8:4:local_8
+00403930	__stdcall	0	4	
+00403940	__stdcall	0	4	
+00403950	__stdcall	0	4	
+00403960	__stdcall	0	4	
+00403970	__stdcall	0	4	
+00403980	__stdcall	0	4	
+004039b0	__cdecl	0	4	
+004039c0	__stdcall	0	4	
+004039d0	__stdcall	0	4	
+004039f0	__stdcall	0	4	
+00403a00	__stdcall	0	4	
+00403a10	__stdcall	0	4	
+00403a20	__stdcall	0	4	
+00403a40	__stdcall	0	4	
+00403aa0	__stdcall	4	4	4:4:param_1
+00403b00	__stdcall	0	4	
+00403b60	__cdecl	0	4	4:4:param_1,8:4:param_2,12:4:param_3,16:4:param_4
+00403b90	__stdcall	0	4	
+00403c60	__cdecl	0	12	-8:4:local_8,4:4:param_1

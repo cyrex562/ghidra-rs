@@ -1,0 +1,259 @@
+# ghidra 12.2 classes-msvc32-O0.exe
+# entry	name	num_params	return_type	param_storage
+00401000	FUN_00401000	1	int	Stack[0x4]:4
+00401010	FUN_00401010	2	int	Stack[0x4]:4,Stack[0x8]:4
+00401020	FUN_00401020	1	int	Stack[0x4]:4
+00401030	FUN_00401030	1	int	Stack[0x4]:4
+00401070	FUN_00401070	1	void	Stack[0x4]:4
+004010b7	Catch@004010b7	0	undefined *	
+004010fa	FUN_004010fa	0	void	
+00401120	FUN_00401120	1	void	Stack[0x4]:4
+00401167	Catch@00401167	0	undefined *	
+00401196	FUN_00401196	0	void	
+004011b0	FUN_004011b0	2	int	ECX:4 (auto),Stack[0x4]:4
+00401240	FUN_00401240	1	void	Stack[0x4]:4
+00401270	FUN_00401270	1	int	Stack[0x4]:4
+00401320	FUN_00401320	2	void	Stack[0x4]:4,Stack[0x8]:4
+00401350	FUN_00401350	1	int	Stack[0x4]:4
+00401470	FUN_00401470	1	int	Stack[0x4]:4
+004016c0	FUN_004016c0	1	int	Stack[0x4]:4
+004017e0	FUN_004017e0	1	int	Stack[0x4]:4
+00401870	FUN_00401870	1	int	Stack[0x4]:4
+004018d0	FUN_004018d0	2	int	ECX:4 (auto),Stack[0x4]:4
+004018f0	FUN_004018f0	2	undefined4 *	ECX:4 (auto),Stack[0x4]:4
+00401910	FUN_00401910	1	int	Stack[0x4]:4
+00401950	FUN_00401950	1	void	Stack[0x4]:4
+004019db	Catch@004019db	0	undefined *	
+004019ef	FUN_004019ef	0	undefined4	
+00401a20	FUN_00401a20	2	void *	Stack[0x4]:4,Stack[0x8]:4
+00401ae0	FUN_00401ae0	1	int	Stack[0x4]:4
+00401bb0	FUN_00401bb0	1	uint	Stack[0x4]:4
+00401d30	_Compressed_pair<><>	1	undefined4 *	ECX:4
+00401d60	_Compressed_pair<><>	1	undefined4 *	ECX:4
+00401d90	FID_conflict:_Compressed_pair<std::allocator<char>,std::_String_val<std::_Simple_types<char>_>,1><std::allocator<char>_>	3	void *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00401dc0	FUN_00401dc0	4	undefined1 *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00401e80	FUN_00401e80	0	void	
+00401e90	FUN_00401e90	1	uint	Stack[0x4]:4
+00401ed0	FUN_00401ed0	2	void	Stack[0x4]:4,Stack[0x8]:4
+00401ef0	FUN_00401ef0	2	void	Stack[0x4]:4,Stack[0x8]:4
+00401f10	FUN_00401f10	2	undefined4	Stack[0x4]:4,Stack[0x8]:4
+00401f50	FUN_00401f50	1	uint	Stack[0x4]:4
+00401fb0	FUN_00401fb0	3	basic_string<char,std::char_traits<char>,std::allocator<char>_> *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00402050	FUN_00402050	3	void	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00402190	_Construct_in_place<>	2	void	Stack[0x4]:4,Stack[0x8]:4
+004021d0	FUN_004021d0	1	undefined4	Stack[0x4]:4
+004021e0	FUN_004021e0	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:1
+00402200	_Deallocate<>	2	void	Stack[0x4]:4,Stack[0x8]:4
+00402260	FUN_00402260	2	void	ECX:4 (auto),Stack[0x4]:4
+004022b0	FUN_004022b0	2	int	ECX:4 (auto),Stack[0x4]:4
+00402320	FUN_00402320	2	void	ECX:4 (auto),Stack[0x4]:4
+00402380	FUN_00402380	3	int	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00402550	FUN_00402550	0	undefined1	
+00402570	_Get_size_of_n<1>	1	uint	Stack[0x4]:4
+00402580	_Get_size_of_n<8>	1	uint	Stack[0x4]:4
+004025b0	FUN_004025b0	1	undefined4	Stack[0x4]:4
+004025c0	FUN_004025c0	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:1
+00402650	FUN_00402650	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00402690	FUN_00402690	2	void *	Stack[0x4]:4,Stack[0x8]:4
+00402740	FUN_00402740	0	undefined4	
+00402760	FUN_00402760	5	basic_string<char,std::char_traits<char>,std::allocator<char>_> *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00402880	FUN_00402880	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004028a0	FUN_004028a0	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004028c0	FUN_004028c0	2	char *	Stack[0x4]:4,Stack[0x8]:4
+00402960	FUN_00402960	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00402a40	FUN_00402a40	2	int	Stack[0x4]:4,Stack[0x8]:1
+00402a90	FUN_00402a90	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00402ad0	construct<>	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00402b00	FUN_00402b00	1	int	Stack[0x4]:4
+00402b10	_Max_value<unsigned_int>	2	uint *	Stack[0x4]:4,Stack[0x8]:4
+00402b40	_Max_value<unsigned_int>	2	uint *	Stack[0x4]:4,Stack[0x8]:4
+00402b70	FUN_00402b70	2	undefined4 *	ECX:4 (auto),Stack[0x4]:4
+00402bc0	FUN_00402bc0	2	undefined4 *	ECX:4 (auto),Stack[0x4]:4
+00402c10	_String_val<>	1	undefined4 *	ECX:4
+00402c40	FUN_00402c40	3	undefined4 *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00402c70	FUN_00402c70	1	undefined4 *	ECX:4
+00402ca0	allocator<>	1	undefined4	ECX:4
+00402cb0	FUN_00402cb0	2	void *	ECX:4 (auto),Stack[0x4]:4
+00402d10	FUN_00402d10	2	undefined4 *	ECX:4 (auto),Stack[0x4]:4
+00402d90	FUN_00402d90	1	undefined4 *	ECX:4
+00402dd0	scheduler_resource_allocation_error	3	scheduler_resource_allocation_error *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00402e00	FUN_00402e00	1	undefined4 *	ECX:4
+00402e30	FUN_00402e30	3	undefined4 *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00402e60	FUN_00402e60	2	undefined4 *	ECX:4 (auto),Stack[0x4]:4
+00402e90	FUN_00402e90	3	void *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00402f00	CancellationTokenRegistration_TaskProc	4	undefined4 *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00402f40	FUN_00402f40	2	undefined4 *	ECX:4 (auto),Stack[0x4]:4
+00402f70	FUN_00402f70	3	undefined4 *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00402fb0	FUN_00402fb0	3	undefined4 *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00403040	FUN_00403040	1	undefined4 *	ECX:4
+00403060	FUN_00403060	1	undefined4	ECX:4
+00403070	bad_alloc	2	bad_alloc *	ECX:4 (auto),Stack[0x4]:4
+004030a0	FUN_004030a0	2	exception *	ECX:4 (auto),Stack[0x4]:4
+004030d0	FID_conflict:evaluation_error	2	void *	ECX:4 (auto),Stack[0x4]:4
+00403100	bad_array_new_length	1	bad_array_new_length *	ECX:4 (auto)
+00403130	exception	2	exception *	ECX:4 (auto),Stack[0x4]:4
+00403170	exception	3	exception *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+004031a0	FUN_004031a0	1	void	ECX:4
+004031d0	FUN_004031d0	0	void	
+004031f0	FUN_004031f0	0	void	
+00403210	FUN_00403210	0	void	
+00403240	FUN_00403240	1	void	ECX:4
+00403260	FUN_00403260	1	void	ECX:4
+00403280	FUN_00403280	1	void	ECX:4
+004032a0	FUN_004032a0	1	void	ECX:4
+004032c0	FUN_004032c0	1	void	ECX:4
+004032e0	~CTraceSnapshot	1	void	ECX:4 (auto)
+00403300	FUN_00403300	1	void	ECX:4
+00403330	FUN_00403330	1	void	ECX:4
+00403350	FUN_00403350	1	void	ECX:4
+00403390	FUN_00403390	0	void	
+004033a0	FUN_004033a0	1	void	ECX:4
+004033f0	FUN_004033f0	1	void	ECX:4
+00403410	FUN_00403410	1	void	ECX:4
+00403430	~exception	1	void	ECX:4 (auto)
+00403460	FUN_00403460	2	undefined4	Stack[0x4]:4,Stack[0x8]:4
+00403470	FUN_00403470	2	undefined1	ECX:4 (auto),Stack[0x4]:4
+004034b0	FUN_004034b0	2	int	ECX:4 (auto),Stack[0x4]:4
+004034d0	FUN_004034d0	2	undefined4	ECX:4 (auto),Stack[0x4]:4
+00403500	FUN_00403500	3	void *	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00403530	FUN_00403530	5	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00403580	FUN_00403580	2	void	ECX:4 (auto),Stack[0x4]:4
+00403599	FUN_00403599	2	void	ECX:4 (auto),Stack[0x4]:4
+004035b0	FID_conflict:`scalar_deleting_destructor'	2	void *	ECX:4 (auto),Stack[0x4]:4
+004035e0	FID_conflict:`scalar_deleting_destructor'	2	void *	ECX:4 (auto),Stack[0x4]:4
+00403610	FID_conflict:`scalar_deleting_destructor'	2	void *	ECX:4 (auto),Stack[0x4]:4
+00403640	FID_conflict:`scalar_deleting_destructor'	2	void *	ECX:4 (auto),Stack[0x4]:4
+00403670	FUN_00403670	2	undefined4 *	ECX:4 (auto),Stack[0x4]:4
+004036a0	FID_conflict:`scalar_deleting_destructor'	2	void *	ECX:4 (auto),Stack[0x4]:4
+004036d0	FUN_004036d0	2	undefined4 *	ECX:4 (auto),Stack[0x4]:4
+00403700	FID_conflict:`scalar_deleting_destructor'	2	void *	ECX:4 (auto),Stack[0x4]:4
+00403730	FID_conflict:`scalar_deleting_destructor'	2	void *	ECX:4 (auto),Stack[0x4]:4
+00403760	FUN_00403760	2	exception *	ECX:4 (auto),Stack[0x4]:4
+00403790	FUN_00403790	2	void	Stack[0x4]:4,Stack[0x8]:4
+004037f0	FUN_004037f0	0	void	
+00403800	FUN_00403800	1	void	Stack[0x4]:4
+00403820	FUN_00403820	2	void	ECX:4 (auto),Stack[0x4]:4
+00403850	_Calculate_growth	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004038b0	FUN_004038b0	2	uint	ECX:4 (auto),Stack[0x4]:4
+00403910	FUN_00403910	4	void	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004039c0	FUN_004039c0	1	void	ECX:4
+00403a30	FUN_00403a30	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403a50	FUN_00403a50	1	void	ECX:4
+00403a70	FUN_00403a70	1	bool	ECX:4
+00403aa0	Myptr	1	undefined4 *	ECX:4
+00403ae0	FUN_00403ae0	0	void	
+00403af0	FUN_00403af0	1	undefined4	ECX:4
+00403b10	DoDataExchange	2	void	ECX:4 (auto),Stack[0x4]:4
+00403b30	FUN_00403b30	0	void	
+00403b50	FUN_00403b50	2	void	ECX:4 (auto),Stack[0x4]:4
+00403c90	FUN_00403c90	0	void	
+00403cc0	FUN_00403cc0	1	void	ECX:4
+00403d60	FUN_00403d60	1	void	ECX:4
+00403df0	FUN_00403df0	0	void	
+00403e00	FUN_00403e00	0	void	
+00403e10	allocate	2	char *	ECX:4 (auto),Stack[0x4]:4
+00403e40	allocate	2	_Container_proxy *	ECX:4 (auto),Stack[0x4]:4
+00403e70	FUN_00403e70	2	void	ECX:4 (auto),Stack[0x4]:4
+00403ea0	FUN_00403ea0	1	int	ECX:4
+00403ec0	FUN_00403ec0	1	int	ECX:4
+00403ee0	FUN_00403ee0	2	void	Stack[0x4]:4,Stack[0x8]:4
+00403ef0	FUN_00403ef0	2	undefined4	ECX:4 (auto),Stack[0x4]:4
+00403f20	FUN_00403f20	2	void	ECX:4 (auto),Stack[0x4]:4
+00403f40	FUN_00403f40	1	void	ECX:4
+00403f60	FUN_00403f60	1	int	ECX:4
+00403f90	FUN_00403f90	1	undefined4	ECX:4
+00403fa0	_Unchecked_idl0<>	3	void *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403fc0	FUN_00403fc0	2	void	Stack[0x4]:4,Stack[0x8]:4
+00403fe0	FUN_00403fe0	2	void	Stack[0x4]:4,Stack[0x8]:4
+00404000	FUN_00404000	2	void	ECX:4 (auto),Stack[0x4]:4
+00404030	FUN_00404030	0	char *	
+00404040	FUN_00404040	0	undefined *	
+00404050	FUN_00404050	0	char *	
+00404060	FUN_00404060	0	char *	
+00404070	FUN_00404070	1	void	Stack[0x4]:4
+00404090	FUN_00404090	0	undefined4	
+004040a0	max_size	1	uint	Stack[0x4]:4
+004040b0	FUN_004040b0	0	undefined4	
+004040c0	max_size	1	uint	ECX:4 (auto)
+00404120	FUN_00404120	1	uint	ECX:4
+00404160	_Unchecked_idl0<>	3	void *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00404180	FUN_00404180	1	undefined4	ECX:4
+004041a0	FUN_004041a0	1	undefined *	ECX:4
+004041d0	FUN_004041d0	1	void	ECX:4
+004041f0	FUN_004041f0	1	int	ECX:4
+00404210	FUN_00404210	1	int	ECX:4
+00404230	FUN_00404230	1	undefined4	ECX:4
+00404280	FUN_00404280	2	bool	ECX:4 (auto),Stack[0x4]:4
+004042d0	FUN_004042d0	3	bool	ECX:4 (auto),Stack[0x4]:4,Stack[0x8]:4
+00404320	FUN_00404320	2	void	ECX:4 (auto),Stack[0x4]:4
+00404350	FUN_00404350	1	undefined4	ECX:4
+00404370	FUN_00404370	1	undefined4	ECX:4
+00404390	FUN_00404390	1	int	ECX:4
+004043c0	FUN_004043c0	1	int	ECX:4
+00404410	FUN_00404410	1	undefined8	ECX:4
+00404470	FUN_00404470	1	undefined4	ECX:4
+00404490	FUN_00404490	2	void *	Stack[0x4]:4,Stack[0x8]:4
+004044c0	FUN_004044c0	1	int	ECX:4
+004044f0	what	1	char *	ECX:4 (auto)
+00404520	FUN_00404520	0	undefined *	
+00404530	FUN_00404530	4	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00404560	FUN_00404560	2	undefined4	Stack[0x4]:4,Stack[0x8]:1
+004045b0	FUN_004045b0	1	void	Stack[0x4]:4
+00404600	FUN_00404600	1	void	Stack[0x4]:4
+00404610	FUN_00404610	1	void	Stack[0x4]:4
+00404630	__security_check_cookie	1	void	ECX:4
+00404640	__allshl	2	longlong	CL:1,EDX:4
+00404660	__allshr	2	undefined8	CL:1,EDX:4
+00404690	`scalar_deleting_destructor'	2	void *	ECX:4 (auto),Stack[0x4]:4
+004046c0	FUN_004046c0	0	void	
+004047b0	FUN_004047b0	0	uint	
+004049a0	entry	0	void	
+004049b0	FUN_004049b0	1	undefined4 *	ECX:4
+004049d0	FUN_004049d0	0	void	
+004049f0	FUN_004049f0	0	void	
+00404a20	FUN_00404a20	0	void	
+00404a30	FUN_00404a30	2	int	Stack[0x4]:4,Stack[0x8]:4
+00404a80	FUN_00404a80	0	undefined4	
+00404ac0	FUN_00404ac0	1	int	Stack[0x4]:4
+00404b00	FUN_00404b00	1	undefined4	Stack[0x4]:4
+00404bb0	FUN_00404bb0	1	undefined4	Stack[0x4]:4
+00404c90	___scrt_release_startup_lock	1	int	Stack[0x4]:1
+00404cb0	FUN_00404cb0	2	undefined1	Stack[0x4]:4,Stack[0x8]:1
+00404ce0	FUN_00404ce0	1	int	Stack[0x4]:4
+00404d30	FUN_00404d30	0	void	
+00404de0	FUN_00404de0	0	undefined4	
+00404df0	FUN_00404df0	0	undefined4	
+00404e00	FUN_00404e00	0	undefined4	
+00404e10	FUN_00404e10	0	undefined1	
+00404e20	FUN_00404e20	0	void	
+00404e50	guard_check_icall	0	void	
+00404e60	FUN_00404e60	0	undefined *	
+00404e70	FUN_00404e70	0	void	
+00404e90	FUN_00404e90	0	bool	
+00404ea0	FUN_00404ea0	0	undefined *	
+00404eb0	FUN_00404eb0	0	undefined *	
+00404ec0	FUN_00404ec0	0	void	
+00404ee0	FUN_00404ee0	0	uint	
+00404f40	FUN_00404f40	1	undefined4	Stack[0x4]:4
+00404fa0	FUN_00404fa0	0	void	
+00405000	__except_handler4	4	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00405030	FUN_00405030	0	undefined4	
+00405360	___scrt_is_ucrt_dll_in_use	0	bool	
+00405470	FUN_00405470	1	int	Stack[0x4]:4
+0040553a	Unwind@0040553a	0	void	
+0040556b	Unwind@0040556b	0	void	
+0040557a	Unwind@0040557a	0	void	
+00405589	Unwind@00405589	0	void	
+004055c4	Unwind@004055c4	0	void	
+004055cc	Unwind@004055cc	0	void	
+00405613	Unwind@00405613	0	void	
+0040561b	Unwind@0040561b	0	void	
+0040564f	Unwind@0040564f	0	void	
+00405679	Unwind@00405679	0	void	
+00405681	Unwind@00405681	0	void	
+004056c0	Unwind@004056c0	0	void	
+00405710	Unwind@00405710	0	void	
+00405740	Unwind@00405740	0	void	
+00405770	Unwind@00405770	0	void	
+004057a0	Unwind@004057a0	0	void	
+004057d0	Unwind@004057d0	0	void	

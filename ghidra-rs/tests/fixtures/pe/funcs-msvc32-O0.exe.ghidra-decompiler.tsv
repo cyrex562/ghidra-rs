@@ -1,0 +1,43 @@
+# ghidra 12.2 funcs-msvc32-O0.exe
+# entry	name	num_params	return_type	param_storage
+00401000	FUN_00401000	2	int	Stack[0x4]:4,Stack[0x8]:4
+00401010	FUN_00401010	2	int	ECX:4 (auto),Stack[0x4]:4
+00401040	FUN_00401040	1	int	Stack[0x4]:4
+00401050	FUN_00401050	2	void	Stack[0x4]:4,Stack[0x8]:4
+00401060	FUN_00401060	1	undefined4	Stack[0x4]:4
+004010d0	FUN_004010d0	1	void	Stack[0x4]:4
+00401100	FUN_00401100	1	undefined4	Stack[0x4]:4
+00401180	FUN_00401180	0	undefined *	
+00401190	FUN_00401190	4	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+004011c0	FUN_004011c0	2	undefined4	Stack[0x4]:4,Stack[0x8]:1
+004012e0	FUN_004012e0	0	int	
+004014d0	entry	0	void	
+004014e0	FUN_004014e0	2	int	Stack[0x4]:4,Stack[0x8]:4
+00401530	FUN_00401530	0	undefined4	
+00401570	FUN_00401570	1	int	Stack[0x4]:4
+004015b0	FUN_004015b0	1	undefined4	Stack[0x4]:4
+00401660	FUN_00401660	1	undefined4	Stack[0x4]:4
+00401740	___scrt_release_startup_lock	1	int	Stack[0x4]:1
+00401760	FUN_00401760	2	undefined1	Stack[0x4]:4,Stack[0x8]:1
+00401790	FUN_00401790	1	int	Stack[0x4]:4
+004017e0	FUN_004017e0	0	void	
+00401890	FUN_00401890	0	undefined4	
+004018a0	FUN_004018a0	0	undefined4	
+004018b0	FUN_004018b0	0	undefined4	
+004018c0	FUN_004018c0	0	void	
+004018d0	FUN_004018d0	0	undefined1	
+004018e0	FUN_004018e0	0	void	
+00401910	guard_check_icall	0	void	
+00401920	FUN_00401920	0	undefined *	
+00401930	FUN_00401930	0	void	
+00401950	FUN_00401950	0	bool	
+00401960	FUN_00401960	0	undefined *	
+00401970	FUN_00401970	0	undefined *	
+00401980	FUN_00401980	0	void	
+004019a0	FUN_004019a0	0	uint	
+00401a00	FUN_00401a00	1	undefined4	Stack[0x4]:4
+00401a60	FUN_00401a60	0	void	
+00401ac0	__except_handler4	4	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00401af0	FUN_00401af0	0	undefined4	
+00401e20	___scrt_is_ucrt_dll_in_use	0	bool	
+00401ef0	FUN_00401ef0	1	int	Stack[0x4]:4

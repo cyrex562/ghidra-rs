@@ -1,0 +1,70 @@
+# ghidra 12.2 funcs-msvc32-O0.exe
+# entry	name	is_thunk	thunk_target	no_return	body
+00401000	FUN_00401000	false		false	00401000-0040100e
+00401010	FUN_00401010	false		false	00401010-0040103f
+00401040	FUN_00401040	false		false	00401040-00401048
+00401050	FUN_00401050	false		false	00401050-0040105e
+00401060	FUN_00401060	false		false	00401060-004010b1
+004010d0	FUN_004010d0	false		false	004010d0-004010ed
+00401100	FUN_00401100	false		false	00401100-0040117c
+00401180	FUN_00401180	false		false	00401180-00401189
+00401190	FUN_00401190	false		false	00401190-004011b9
+004011c0	FUN_004011c0	false		false	004011c0-004011fa
+004012e0	FUN_004012e0	false		false	004012e0-00401462,004014ab-004014be
+004014d0	entry	false		false	004014d0-004014d9
+004014e0	FUN_004014e0	false		false	004014e0-00401523
+00401530	FUN_00401530	false		false	00401530-0040156b
+00401570	FUN_00401570	false		false	00401570-004015a8
+004015b0	FUN_004015b0	false		false	004015b0-0040164f
+00401660	FUN_00401660	false		false	00401660-00401701,00401718-00401732
+00401740	___scrt_release_startup_lock	false		false	00401740-0040175c
+00401760	FUN_00401760	false		false	00401760-00401788
+00401790	FUN_00401790	false		false	00401790-004017db
+004017e0	FUN_004017e0	false		false	004017e0-0040188d
+00401890	FUN_00401890	false		false	00401890-00401892
+004018a0	FUN_004018a0	false		false	004018a0-004018a5
+004018b0	FUN_004018b0	false		false	004018b0-004018b5
+004018c0	FUN_004018c0	false		false	004018c0-004018cb
+004018d0	FUN_004018d0	false		false	004018d0-004018d2
+004018e0	FUN_004018e0	false		false	004018e0-004018ff
+00401910	guard_check_icall	false		false	00401910-00401912
+00401920	FUN_00401920	false		false	00401920-00401925
+00401930	FUN_00401930	false		false	00401930-0040194c
+00401950	FUN_00401950	false		false	00401950-0040195b
+00401960	FUN_00401960	false		false	00401960-00401965
+00401970	FUN_00401970	false		false	00401970-00401975
+00401980	FUN_00401980	false		true	00401980-00401989
+00401990	thunk_FUN_00401890	true	00401890	false	00401990-00401994
+004019a0	FUN_004019a0	false		false	004019a0-004019e1
+00401a00	FUN_00401a00	false		false	00401a00-00401a54
+00401a60	FUN_00401a60	false		false	00401a60-00401a8d
+00401ac0	__except_handler4	false		false	00401ac0-00401aee
+00401af0	FUN_00401af0	false		false	00401af0-00401e1a
+00401e20	___scrt_is_ucrt_dll_in_use	false		false	00401e20-00401e2b
+00401e48	__current_exception	true	external:00000009	false	00401e48-00401e4d
+00401e4e	__current_exception_context	true	external:0000000a	false	00401e4e-00401e53
+00401e54	except_handler4_common	true	external:0000000b	false	00401e54-00401e59
+00401e5a	exit	true	external:0000001c	true	00401e5a-00401e5f
+00401e60	_seh_filter_exe	true	external:00000012	false	00401e60-00401e65
+00401e66	_set_app_type	true	external:00000010	false	00401e66-00401e6b
+00401e6c	__setusermatherr	true	external:00000023	false	00401e6c-00401e71
+00401e72	_configure_narrow_argv	true	external:00000016	false	00401e72-00401e77
+00401e78	_initialize_narrow_environment	true	external:00000015	false	00401e78-00401e7d
+00401e7e	get_initial_narrow_environment	true	external:00000011	false	00401e7e-00401e83
+00401e84	initterm	true	external:00000022	false	00401e84-00401e89
+00401e8a	initterm_e	true	external:00000013	false	00401e8a-00401e8f
+00401e90	_exit	true	external:00000014	true	00401e90-00401e95
+00401e96	_set_fmode	true	external:0000000d	false	00401e96-00401e9b
+00401e9c	__p___argc	true	external:00000017	false	00401e9c-00401ea1
+00401ea2	__p___argv	true	external:00000018	false	00401ea2-00401ea7
+00401ea8	_cexit	true	external:00000019	false	00401ea8-00401ead
+00401eae	_c_exit	true	external:0000001a	false	00401eae-00401eb3
+00401eb4	register_thread_local_exe_atexit_callback	true	external:0000001b	false	00401eb4-00401eb9
+00401eba	_configthreadlocale	true	external:00000024	false	00401eba-00401ebf
+00401ec6	__p__commode	true	external:0000000f	false	00401ec6-00401ecb
+00401ecc	initialize_onexit_table	true	external:0000001f	false	00401ecc-00401ed1
+00401ed2	register_onexit_function	true	external:00000020	false	00401ed2-00401ed7
+00401ed8	crt_atexit	true	external:00000021	false	00401ed8-00401edd
+00401ede	_controlfp_s	true	external:0000001e	false	00401ede-00401ee3
+00401ee4	terminate	true	external:0000001d	true	00401ee4-00401ee9
+00401ef0	FUN_00401ef0	false		false	00401ef0-00401f70
