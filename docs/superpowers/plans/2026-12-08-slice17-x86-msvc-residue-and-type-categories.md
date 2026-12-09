@@ -16,6 +16,11 @@
   `/Demangler/...` types can therefore not resolve as in Java.
 - `GnuDemanglerTest` and `GnuDemanglerParserTest` are not ported.
 
+**Schedule change.** The session running the slice ended at about 22:30 with X1 and X2 interrupted (their
+work uncommitted, nothing lost). The slice resumed at 06:25 on 2026-12-09 and now runs to 14:20 EST; agents stop
+starting new work at 12:20. X1 and X2 had both ported `getFunctionPurge` (the purge read from the function store) in
+`symbolic_propogator.rs`; X2 owns it, X1 drops its copy.
+
 **Reference source.** The 12.2 release source is the reference, not `orig_src`.
 - C++: `tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/`
 - Java: the dist's `*-src.zip`
