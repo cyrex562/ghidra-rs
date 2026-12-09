@@ -26,6 +26,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use crate::app::util::data_type_naming_util::generate_mangled_signature;
 use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
 use crate::format::dwarf::die_aggregate::DIEAggregate;
 use crate::format::dwarf::dwarf_data_type_manager::{DWARFDataTypeManager, DWARFType};
@@ -35,49 +36,11 @@ use crate::format::dwarf::dwarf_tag::DWARFTag;
 use crate::format::dwarf::dwarf_util;
 use crate::program::model::data::function_definition_value::{
     FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue, SignatureDataType,
-    NORETURN_DISPLAY_STRING,
 };
 use crate::util::msg::Msg;
 
-/// `DataTypeNamingUtil.ANONYMOUS_FUNCTION_DEF_PREFIX`.
-const ANONYMOUS_FUNCTION_DEF_PREFIX: &str = "_func";
 /// `CompilerSpec.CALLING_CONVENTION_thiscall`.
 const CALLING_CONVENTION_THISCALL: &str = "__thiscall";
-
-/// `DataTypeNamingUtil.mangleDTName`: the type's name with spaces as underscores and `*` as `ptr`.
-fn mangle_dt_name(data_type: &SignatureDataType) -> String {
-    data_type.display_name().replace(' ', "_").replace('*', "ptr")
-}
-
-/// `DataTypeNamingUtil.generateMangledSignature`: a simple mangled function signature, starting
-/// with `_func`.
-pub fn generate_mangled_signature(
-    return_type: &SignatureDataType,
-    parameters: &[SignatureDataType],
-    has_no_return: bool,
-    calling_convention: Option<&str>,
-    has_var_args: bool,
-) -> String {
-    let mut sb = String::from(ANONYMOUS_FUNCTION_DEF_PREFIX);
-    if has_no_return {
-        sb.push('_');
-        sb.push_str(NORETURN_DISPLAY_STRING);
-    }
-    if let Some(convention) = calling_convention.filter(|c| *c != "unknown") {
-        sb.push('_');
-        sb.push_str(convention);
-    }
-    sb.push('_');
-    sb.push_str(&mangle_dt_name(return_type));
-    for parameter in parameters {
-        sb.push('_');
-        sb.push_str(&mangle_dt_name(parameter));
-    }
-    if has_var_args {
-        sb.push_str("_varargs");
-    }
-    sb
-}
 
 /// `fixupDataTypeInconsistencies`: a function definition as a parameter type is a pointer to it.
 fn fixup_data_type_inconsistencies(dwarf_dtm: &DWARFDataTypeManager, data_type: Option<DWARFType>) -> Option<DWARFType> {

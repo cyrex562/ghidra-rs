@@ -9,7 +9,9 @@
 //! from `DemangledDataType`; a [`DemangledDataType`] wraps a function pointer when it is one
 //! (`DemangledDataType::from_function_pointer`).
 
-use crate::demangler::abstract_demangled_function_definition_data_type::AbstractDemangledFunctionDefinitionDataTypeBase;
+use crate::demangler::abstract_demangled_function_definition_data_type::{
+    next_default_name, AbstractDemangledFunctionDefinitionDataTypeBase,
+};
 use crate::demangler::demangled::Demangled;
 use crate::demangler::demangled_type::DemangledType;
 use crate::demangler::demangled_data_type::DemangledDataType;
@@ -57,7 +59,7 @@ impl DemangledFunctionPointer {
     /// Initializes with default display syntax enabled and increments pointer levels by 1
     /// (since a function pointer is 1 level by default).
     pub fn new(mangled: impl Into<String>, original_demangled: impl Into<String>) -> Self {
-        let base = DemangledType::new(mangled, original_demangled, "FuncDef0");
+        let base = DemangledType::new(mangled, original_demangled, &next_default_name());
         let mut abstract_base = AbstractDemangledFunctionDefinitionDataTypeBase::new();
         abstract_base.increment_pointer_levels();
         Self {
@@ -86,7 +88,7 @@ impl DemangledFunctionPointer {
         kind: FunctionDefinitionKind,
     ) -> Self {
         Self {
-            base: DemangledType::new(mangled, original_demangled, "FuncDef0"),
+            base: DemangledType::new(mangled, original_demangled, &next_default_name()),
             abstract_base: AbstractDemangledFunctionDefinitionDataTypeBase::new(),
             display_function_pointer_syntax: true,
             kind,
@@ -219,6 +221,31 @@ impl DemangledFunctionPointer {
     /// Mirrors the inherited `setPointer64()`.
     pub fn set_pointer64(&mut self) {
         self.abstract_base.set_pointer64();
+    }
+
+    /// Mirrors the inherited `isLValueReference()`.
+    pub fn is_l_value_reference(&self) -> bool {
+        self.abstract_base.is_lvalue_reference()
+    }
+
+    /// Mirrors the inherited `isRValueReference()`.
+    pub fn is_r_value_reference(&self) -> bool {
+        self.abstract_base.is_rvalue_reference()
+    }
+
+    /// Mirrors the inherited `isReference()`.
+    pub fn is_reference(&self) -> bool {
+        self.abstract_base.is_reference()
+    }
+
+    /// Mirrors the inherited `setLValueReference()`.
+    pub fn set_l_value_reference(&mut self) {
+        self.abstract_base.set_lvalue_reference();
+    }
+
+    /// Mirrors the inherited `setRValueReference()`.
+    pub fn set_r_value_reference(&mut self) {
+        self.abstract_base.set_rvalue_reference();
     }
 
     /// Mirrors the inherited `setTrailingPointer64()`.

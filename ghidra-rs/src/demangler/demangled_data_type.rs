@@ -18,20 +18,25 @@
 //!   [`crate::program::model::data::function_definition_value`]), not a `DataType` object of a
 //!   `DataTypeManager`; the program's types are the `named_types` of the [`DemangledTypeContext`].
 //!   A demangled type the program does not know is a *name* in the category
-//!   `/Demangler/<namespace>` (a placeholder structure, an undefined typedef, an enum), as in the
-//!   release; the program's type store is not given an object for it.
-//! * The data type of a function pointer is a pointer to nothing (`pointer`): the release builds
-//!   an anonymous `FunctionDefinitionDataType` in `/Demangler/!_anon_funcs_`, which this crate's
-//!   signatures cannot name without a definition.
+//!   `/Demangler/<namespace>` (a placeholder structure, an undefined typedef, an enum, an
+//!   anonymous function definition). The definition of such a type (the enum's size, the
+//!   function definition's return type and parameters) is recorded in the context's
+//!   `created_types`, and [`DemangledDataType::resolve_into_program`] puts it into the program's
+//!   type store, as resolving the type into the program's `DataTypeManager` does.
+//! * The program's type store holds a named type by its name alone, so `findDataType` sees the
+//!   category of a function definition only; any other type is in the root category.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::demangler::demangled::Demangled;
 use crate::demangler::demangled_function_pointer::DemangledFunctionPointer;
 use crate::demangler::demangled_template::DemangledTemplate;
 use crate::demangler::demangled_type::DemangledType;
+use crate::app::util::data_type_naming_util::set_mangled_anonymous_function_name;
 use crate::program::model::data::function_definition_value::{
-    NamedTypeDefinition, NamedTypeKind, SignatureDataType,
+    FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue, SignatureDataType,
+    UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::symbol::namespace::DELIMITER;
 
@@ -124,6 +129,14 @@ pub const UNALIGNED: &str = "__unaligned";
 pub const RESTRICT: &str = "__restrict";
 
 
+/// `DemangledDataType.DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH`.
+pub const DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH: &str = "/Demangler/!_anon_funcs_";
+
+const UNSIGNED_CHAR: &str = "unsigned char";
+const UNSIGNED_SHORT: &str = "unsigned short";
+const UNSIGNED_INT: &str = "unsigned int";
+const UNSIGNED_LONG: &str = "unsigned long";
+
 /// `DemangledDataType.PRIMITIVES`.
 pub const PRIMITIVES: [&str; 18] = [
     VOID, BOOL, CHAR, WCHAR_T, WCHAR16, WCHAR32, CHAR8_T, SHORT, INT, INT0_T, LONG, LONG_LONG, FLOAT, FLOAT2,
@@ -146,13 +159,25 @@ pub struct DemangledTypeContext {
     pub short_size: i32,
     /// `DataOrganization.getLongSize()`.
     pub long_size: i32,
+    /// The definitions of the named types `getDataType` made (an anonymous function definition
+    /// in `/Demangler/!_anon_funcs_`, an enum of the size its declared type has), by name: the
+    /// objects Java creates and leaves for the data type manager to resolve.
+    pub created_types: RefCell<HashMap<String, NamedTypeDefinition>>,
 }
 
 impl DemangledTypeContext {
     /// The context of a 64-bit program with the `int` of 4 bytes and the `long` of
     /// `long_size` bytes.
     pub fn new(named_types: HashMap<String, NamedTypeDefinition>, pointer_size: i32, long_size: i32) -> Self {
-        DemangledTypeContext { named_types, pointer_size, integer_size: 4, char_size: 1, short_size: 2, long_size }
+        DemangledTypeContext {
+            named_types,
+            pointer_size,
+            integer_size: 4,
+            char_size: 1,
+            short_size: 2,
+            long_size,
+            created_types: RefCell::new(HashMap::new()),
+        }
     }
 }
 
@@ -228,7 +253,7 @@ impl DemangledDataType {
     /// A function pointer as a data type (a `DemangledFunctionPointer` is a `DemangledDataType`
     /// in Java).
     pub fn from_function_pointer(function: DemangledFunctionPointer) -> Self {
-        let mut dt = DemangledDataType::new(function.get_mangled_string(), function.get_original_demangled(), "FuncDef0");
+        let mut dt = DemangledDataType::new(function.get_mangled_string(), function.get_original_demangled(), &function.get_name());
         dt.function = Some(Box::new(function));
         dt
     }
@@ -352,6 +377,9 @@ impl DemangledDataType {
 
     /// Mirrors `setLValueReference()`.
     pub fn set_l_value_reference(&mut self) {
+        if let Some(function) = &mut self.function {
+            function.set_l_value_reference();
+        }
         self.is_lvalue_reference = true;
         // Cannot be both
         self.is_rvalue_reference = false;
@@ -359,6 +387,9 @@ impl DemangledDataType {
 
     /// rvalue reference; C++11. Mirrors `setRValueReference()`.
     pub fn set_r_value_reference(&mut self) {
+        if let Some(function) = &mut self.function {
+            function.set_r_value_reference();
+        }
         self.is_rvalue_reference = true;
         // Cannot be both
         self.is_lvalue_reference = false;
@@ -419,6 +450,11 @@ impl DemangledDataType {
         self.enum_type = enum_type;
     }
 
+    /// The declared type of an enum: Java's `setEnumType()` with no argument, which is the getter.
+    pub fn get_enum_type(&self) -> Option<&str> {
+        self.enum_type.as_deref()
+    }
+
     /// Mirrors `setRestrict()`.
     pub fn set_restrict(&mut self) {
         self.is_restrict = true;
@@ -451,27 +487,36 @@ impl DemangledDataType {
 
     /// Mirrors `isPointer()`.
     pub fn is_pointer(&self) -> bool {
-        self.pointer_levels > 0
+        self.get_pointer_levels() > 0
     }
 
     /// Mirrors `isPointer64()`.
     pub fn is_pointer64(&self) -> bool {
-        self.is_pointer64
+        match &self.function {
+            Some(function) => function.is_pointer64(),
+            None => self.is_pointer64,
+        }
     }
 
     /// Mirrors `isReference()`.
     pub fn is_reference(&self) -> bool {
-        self.is_lvalue_reference || self.is_rvalue_reference
+        self.is_l_value_reference() || self.is_r_value_reference()
     }
 
     /// Mirrors `isLValueReference()`.
     pub fn is_l_value_reference(&self) -> bool {
-        self.is_lvalue_reference
+        match &self.function {
+            Some(function) => function.is_l_value_reference(),
+            None => self.is_lvalue_reference,
+        }
     }
 
     /// Mirrors `isRValueReference()`.
     pub fn is_r_value_reference(&self) -> bool {
-        self.is_rvalue_reference
+        match &self.function {
+            Some(function) => function.is_r_value_reference(),
+            None => self.is_rvalue_reference,
+        }
     }
 
     /// Mirrors `isSigned()`.
@@ -546,7 +591,7 @@ impl DemangledDataType {
             && !self.is_complex
             && !self.is_enum
             && !self.is_pointer()
-            && !self.is_pointer64
+            && !self.is_pointer64()
             && !self.is_signed
             && !self.is_template
             && !self.is_union
@@ -594,9 +639,8 @@ impl DemangledDataType {
     ///
     /// Mirrors `getDataType(DataTypeManager)`; see the module docs for what the answer is.
     pub fn get_data_type(&self, ctx: &DemangledTypeContext) -> SignatureDataType {
-        if self.function.is_some() {
-            // a pointer to a function definition: see the module docs
-            return self.add_pointers(SignatureDataType::Pointer { target: None, length: ctx.pointer_size }, ctx);
+        if let Some(function) = &self.function {
+            return self.function_definition_data_type(function, ctx);
         }
         let name = self.get_name();
         let mut dt: Option<SignatureDataType> = None;
@@ -624,8 +668,18 @@ impl DemangledDataType {
                 }
             } else if self.is_enum {
                 if base_kind != Some(NamedTypeKind::Enum) {
-                    // the size of the enum (the size of its declared type, else of an integer)
-                    // is not held by the name
+                    // Can't tell how big an enum is from its name: the size of its declared type
+                    let length = match self.enum_type.as_deref() {
+                        None | Some(INT) | Some(UNSIGNED_INT) => ctx.integer_size,
+                        Some(CHAR) | Some(UNSIGNED_CHAR) => ctx.char_size,
+                        Some(SHORT) | Some(UNSIGNED_SHORT) => ctx.short_size,
+                        Some(LONG) | Some(UNSIGNED_LONG) => ctx.long_size,
+                        Some(_) => ctx.integer_size,
+                    };
+                    ctx.created_types
+                        .borrow_mut()
+                        .entry(name.clone())
+                        .or_insert(NamedTypeDefinition::Enum { length, signed: false, values: Vec::new() });
                     dt = Some(SignatureDataType::Named { kind: NamedTypeKind::Enum, category, name: name.clone() });
                 }
             } else if self.is_class || name == STRING {
@@ -647,6 +701,64 @@ impl DemangledDataType {
 
         // `dt` is set on every path above (Java's `getDataType` never answers null there either)
         self.add_pointers(dt.unwrap_or(SignatureDataType::Default), ctx)
+    }
+
+    /// `AbstractDemangledFunctionDefinitionDataType.getDataType(DataTypeManager)`: an anonymous
+    /// function definition named by its mangled signature, in `/Demangler/!_anon_funcs_`, as many
+    /// pointers to it as the function type has levels, and one more for a reference. The
+    /// definition is left in the context's `created_types`.
+    fn function_definition_data_type(&self, function: &DemangledFunctionPointer, ctx: &DemangledTypeContext) -> SignatureDataType {
+        let return_type = match function.get_return_type() {
+            Some(return_type) => return_type.get_data_type(ctx),
+            None => SignatureDataType::Default,
+        };
+
+        let parameters = function.get_parameters();
+        let single_void_parameter =
+            parameters.len() == 1 && parameters[0].get_data_type(ctx) == SignatureDataType::BuiltIn("void".to_string());
+        let parameters: Vec<ParameterValue> = if single_void_parameter {
+            Vec::new()
+        } else {
+            parameters
+                .iter()
+                .map(|parameter| ParameterValue {
+                    name: String::new(),
+                    data_type: parameter.get_data_type(ctx),
+                    comment: None,
+                })
+                .collect()
+        };
+
+        let mut definition = FunctionDefinitionValue {
+            name: function.get_name(),
+            category: DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH.to_string(),
+            comment: None,
+            return_type,
+            parameters,
+            has_var_args: false,
+            has_no_return: false,
+            calling_convention: UNKNOWN_CALLING_CONVENTION.to_string(),
+        };
+        set_mangled_anonymous_function_name(&mut definition);
+
+        let existing = Self::find_data_type(ctx, function.get_namespace(), &function.get_name())
+            .filter(|found| matches!(found, SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, .. }));
+        let dt = match existing {
+            Some(existing) => existing,
+            None => {
+                let name = definition.name.clone();
+                ctx.created_types.borrow_mut().entry(name.clone()).or_insert(NamedTypeDefinition::FunctionDefinition(definition));
+                SignatureDataType::Named {
+                    kind: NamedTypeKind::FunctionDefinition,
+                    category: DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH.to_string(),
+                    name,
+                }
+            }
+        };
+
+        // This was also totally wonked in terms of type-emitting: the pointer levels and the
+        // reference of the function type are pointers to the definition.
+        Self::wrap_pointers(dt, function.get_pointer_levels(), function.is_reference(), ctx)
     }
 
     /// `DataTypeManager.resolve(dt, DEFAULT_HANDLER)` of a type this class made, into the
@@ -690,13 +802,23 @@ impl DemangledDataType {
                     NamedTypeKind::Union => {
                         NamedTypeDefinition::Union(CompositeValue { length: 0, alignment: 1, components: Vec::new() })
                     }
-                    NamedTypeKind::Enum => {
-                        NamedTypeDefinition::Enum { length: ctx.integer_size, signed: false, values: Vec::new() }
-                    }
+                    NamedTypeKind::Enum => ctx.created_types.borrow().get(name).cloned().unwrap_or(
+                        NamedTypeDefinition::Enum { length: ctx.integer_size, signed: false, values: Vec::new() },
+                    ),
                     NamedTypeKind::Typedef => NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 },
-                    NamedTypeKind::FunctionDefinition => return,
+                    NamedTypeKind::FunctionDefinition => match ctx.created_types.borrow().get(name).cloned() {
+                        Some(definition) => definition,
+                        None => return,
+                    },
                 };
-                program.set_named_type_definition(name, definition);
+                program.set_named_type_definition(name, definition.clone());
+                // resolving a function definition resolves its return and parameter types
+                if let NamedTypeDefinition::FunctionDefinition(function) = &definition {
+                    Self::resolve_into_program(program, &function.return_type, ctx);
+                    for parameter in &function.parameters {
+                        Self::resolve_into_program(program, &parameter.data_type, ctx);
+                    }
+                }
             }
             _ => {}
         }
@@ -722,12 +844,18 @@ impl DemangledDataType {
         })
     }
 
-    fn add_pointers(&self, mut dt: SignatureDataType, ctx: &DemangledTypeContext) -> SignatureDataType {
+    fn add_pointers(&self, dt: SignatureDataType, ctx: &DemangledTypeContext) -> SignatureDataType {
+        Self::wrap_pointers(dt, self.pointer_levels, self.is_lvalue_reference || self.is_rvalue_reference, ctx)
+    }
+
+    /// `PointerDataType.getPointer(dt, dataTypeManager)` once for each pointer level, and once
+    /// more for a reference.
+    fn wrap_pointers(mut dt: SignatureDataType, pointer_levels: i32, is_reference: bool, ctx: &DemangledTypeContext) -> SignatureDataType {
         let pointer_size = if ctx.pointer_size > 0 { ctx.pointer_size } else { 8 };
-        for _ in 0..self.pointer_levels {
+        for _ in 0..pointer_levels {
             dt = SignatureDataType::Pointer { target: Some(Box::new(dt)), length: pointer_size };
         }
-        if self.is_lvalue_reference || self.is_rvalue_reference {
+        if is_reference {
             // Placeholder in prep for more lref/rref work
             dt = SignatureDataType::Pointer { target: Some(Box::new(dt)), length: pointer_size };
         }
@@ -790,12 +918,12 @@ impl DemangledDataType {
 
     /// Finds a non-builtin type of the program by name: the one in the root category if the type
     /// has no namespace, otherwise the one whose category matches the namespace. The program
-    /// holds its named types by name, so the first one of the name is the answer.
+    /// holds its named types by name, so there is at most one of the name to consider.
     ///
     /// Mirrors `findDataType(DataTypeManager, Demangled, String)`.
     pub fn find_data_type(
         ctx: &DemangledTypeContext,
-        _namespace: Option<&dyn Demangled>,
+        namespace: Option<&dyn Demangled>,
         dt_name: &str,
     ) -> Option<SignatureDataType> {
         let (kind, category) = match ctx.named_types.get(dt_name)? {
@@ -807,7 +935,33 @@ impl DemangledDataType {
             NamedTypeDefinition::Union(_) => (NamedTypeKind::Union, String::new()),
             NamedTypeDefinition::Enum { .. } => (NamedTypeKind::Enum, String::new()),
         };
-        Some(SignatureDataType::Named { kind, category, name: dt_name.to_string() })
+        let found = SignatureDataType::Named { kind, category: category.clone(), name: dt_name.to_string() };
+        // use the datatype that exists in the root category, otherwise just pick the first one
+        if namespace.is_none() && Self::is_root_category(&category) {
+            return Some(found);
+        }
+        let any_dt = namespace.is_none().then(|| found.clone());
+        let preferred = Self::is_namespace_category_match(&category, namespace).then_some(found);
+        preferred.or(any_dt)
+    }
+
+    fn is_root_category(category: &str) -> bool {
+        category.is_empty() || category == "/"
+    }
+
+    /// Mirrors `isNamespaceCategoryMatch(DataType, Demangled)`: whether the category path ends
+    /// in the names of the namespace, innermost last.
+    fn is_namespace_category_match(category: &str, namespace: Option<&dyn Demangled>) -> bool {
+        let mut names: Vec<&str> = category.split('/').filter(|part| !part.is_empty()).collect();
+        let mut ns = namespace;
+        while let Some(n) = ns {
+            match names.pop() {
+                Some(last) if last == n.get_name() => {}
+                _ => return false,
+            }
+            ns = n.get_namespace();
+        }
+        true
     }
 
     /// Mirrors `getSignature()`.
@@ -1023,6 +1177,7 @@ impl std::fmt::Display for DemangledDataType {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::demangler::demangled_template::DemangledTemplate;
 
     fn dt(name: &str) -> DemangledDataType {
         DemangledDataType::new("m", "o", name)
@@ -1171,6 +1326,432 @@ mod tests {
         assert!(t.is_function_pointer());
         assert_eq!(t.get_signature(), "long (*)(char)");
         assert!(t.function_pointer().is_some());
+    }
+
+    // ---- getDataType of a function pointer / function definition ------------------------------
+
+    fn anon(name: &str) -> SignatureDataType {
+        SignatureDataType::Named {
+            kind: NamedTypeKind::FunctionDefinition,
+            category: DEMANGLER_ANONYMOUS_FUNCTION_CATEGORY_PATH.into(),
+            name: name.into(),
+        }
+    }
+
+    fn pointer_to(target: SignatureDataType) -> SignatureDataType {
+        SignatureDataType::Pointer { target: Some(Box::new(target)), length: 8 }
+    }
+
+    fn created_function(c: &DemangledTypeContext, name: &str) -> FunctionDefinitionValue {
+        match c.created_types.borrow().get(name) {
+            Some(NamedTypeDefinition::FunctionDefinition(definition)) => definition.clone(),
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+
+    fn definition_named(name: &str, category: &str) -> FunctionDefinitionValue {
+        FunctionDefinitionValue {
+            name: name.into(),
+            category: category.into(),
+            comment: None,
+            return_type: SignatureDataType::Default,
+            parameters: Vec::new(),
+            has_var_args: false,
+            has_no_return: false,
+            calling_convention: UNKNOWN_CALLING_CONVENTION.into(),
+        }
+    }
+
+    #[test]
+    fn a_function_pointer_is_a_pointer_to_an_anonymous_definition_named_by_its_signature() {
+        let c = ctx();
+        let mut fp = DemangledFunctionPointer::new("m", "o");
+        fp.set_return_type(dt("long"));
+        fp.set_calling_convention("__cdecl");
+        fp.add_parameter(dt("char"));
+        let mut text = dt("char");
+        text.increment_pointer_levels();
+        fp.add_parameter(text);
+        let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
+        assert_eq!(sig, pointer_to(anon("_func_long_char_char_ptr")));
+        let definition = created_function(&c, "_func_long_char_char_ptr");
+        assert_eq!(definition.category, "/Demangler/!_anon_funcs_");
+        assert_eq!(definition.return_type, SignatureDataType::BuiltIn("long".into()));
+        assert_eq!(definition.parameters.len(), 2);
+        assert_eq!(definition.parameters[0].data_type, SignatureDataType::BuiltIn("char".into()));
+        assert_eq!(definition.parameters[0].name, "");
+        assert_eq!(definition.parameters[1].data_type.display_name(), "char *");
+        // the calling convention of the demangled function is not on the definition, as in Java
+        assert_eq!(definition.calling_convention, UNKNOWN_CALLING_CONVENTION);
+        assert!(!definition.has_var_args && !definition.has_no_return);
+    }
+
+    #[test]
+    fn a_single_void_parameter_is_no_parameter_and_no_return_type_is_undefined() {
+        let c = ctx();
+        let mut fp = DemangledFunctionPointer::new("m", "o");
+        fp.add_parameter(dt("void"));
+        let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
+        assert_eq!(sig, pointer_to(anon("_func_undefined")));
+        assert!(created_function(&c, "_func_undefined").parameters.is_empty());
+
+        // a pointer to void is a parameter
+        let c = ctx();
+        let mut fp = DemangledFunctionPointer::new("m", "o");
+        fp.set_return_type(dt("void"));
+        let mut v = dt("void");
+        v.increment_pointer_levels();
+        fp.add_parameter(v);
+        let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
+        assert_eq!(sig, pointer_to(anon("_func_void_void_ptr")));
+        assert_eq!(created_function(&c, "_func_void_void_ptr").parameters.len(), 1);
+
+        // two parameters, the first void: both kept
+        let c = ctx();
+        let mut fp = DemangledFunctionPointer::new("m", "o");
+        fp.set_return_type(dt("int"));
+        fp.add_parameter(dt("void"));
+        fp.add_parameter(dt("int"));
+        DemangledDataType::from_function_pointer(fp).get_data_type(&c);
+        assert_eq!(created_function(&c, "_func_int_void_int").parameters.len(), 2);
+    }
+
+    #[test]
+    fn pointer_levels_const_and_references_of_a_function_type_wrap_the_definition() {
+        let c = ctx();
+        let mut fp = DemangledFunctionPointer::new("m", "o");
+        fp.set_return_type(dt("int"));
+        let mut t = DemangledDataType::from_function_pointer(fp);
+        assert!(t.is_pointer() && t.get_pointer_levels() == 1);
+        t.increment_pointer_levels();
+        // const and volatile are not part of the data type
+        t.set_const();
+        t.set_volatile();
+        assert_eq!(t.get_data_type(&c), pointer_to(pointer_to(anon("_func_int"))));
+
+        // a function reference has no pointer level of its own: the definition itself, and a
+        // reference to it is a pointer
+        let c = ctx();
+        let mut fr = DemangledFunctionPointer::new_reference("m", "o");
+        fr.set_return_type(dt("int"));
+        let mut r = DemangledDataType::from_function_pointer(fr);
+        assert!(!r.is_pointer());
+        assert_eq!(r.get_data_type(&c), anon("_func_int"));
+        r.set_reference();
+        assert!(r.is_reference() && r.is_l_value_reference() && !r.is_r_value_reference());
+        assert_eq!(r.get_data_type(&c), pointer_to(anon("_func_int")));
+        r.set_r_value_reference();
+        assert!(r.is_r_value_reference() && !r.is_l_value_reference());
+        assert_eq!(r.get_data_type(&c), pointer_to(anon("_func_int")));
+
+        let mut fi = DemangledFunctionPointer::new_indirect("m", "o");
+        fi.set_return_type(dt("char"));
+        assert_eq!(DemangledDataType::from_function_pointer(fi).get_data_type(&ctx()), anon("_func_char"));
+    }
+
+    #[test]
+    fn a_function_pointer_in_a_function_pointer_is_named_in_the_outer_name() {
+        let c = ctx();
+        let mut inner = DemangledFunctionPointer::new("m", "o");
+        inner.set_return_type(dt("int"));
+        let mut outer = DemangledFunctionPointer::new("m", "o");
+        outer.set_return_type(dt("void"));
+        outer.add_parameter(DemangledDataType::from_function_pointer(inner));
+        let sig = DemangledDataType::from_function_pointer(outer).get_data_type(&c);
+        assert_eq!(sig, pointer_to(anon("_func_void__func_int_ptr")));
+        let definition = created_function(&c, "_func_void__func_int_ptr");
+        assert_eq!(definition.parameters[0].data_type, pointer_to(anon("_func_int")));
+        assert!(c.created_types.borrow().contains_key("_func_int"));
+    }
+
+    #[test]
+    fn a_function_definition_of_the_programs_that_has_the_types_name_is_kept() {
+        // the type's own name (`FuncDefN`) is looked up in the program, as in Java
+        let mut fp = DemangledFunctionPointer::new("m", "o");
+        fp.set_return_type(dt("int"));
+        let name = fp.get_name();
+        assert!(name.starts_with("FuncDef"));
+        let mut named = HashMap::new();
+        named.insert(name.clone(), NamedTypeDefinition::FunctionDefinition(definition_named(&name, "/mine")));
+        let c = DemangledTypeContext::new(named, 8, 8);
+        let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
+        assert_eq!(
+            sig,
+            pointer_to(SignatureDataType::Named {
+                kind: NamedTypeKind::FunctionDefinition,
+                category: "/mine".into(),
+                name
+            })
+        );
+        assert!(c.created_types.borrow().is_empty());
+
+        // a type of that name that is not a function definition is not used
+        let mut fp = DemangledFunctionPointer::new("m", "o");
+        fp.set_return_type(dt("int"));
+        let mut named = HashMap::new();
+        named.insert(fp.get_name(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        let c = DemangledTypeContext::new(named, 8, 8);
+        let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
+        assert_eq!(sig, pointer_to(anon("_func_int")));
+    }
+
+    #[test]
+    fn each_function_type_gets_its_own_default_name() {
+        let a = DemangledFunctionPointer::new("m", "o");
+        let b = DemangledFunctionPointer::new_reference("m", "o");
+        assert_ne!(a.get_name(), b.get_name());
+        assert!(a.get_name().starts_with("FuncDef") && b.get_name().starts_with("FuncDef"));
+        let wrapped = DemangledDataType::from_function_pointer(a);
+        assert!(wrapped.get_name().starts_with("FuncDef"));
+    }
+
+    #[test]
+    fn resolving_a_function_pointer_puts_the_definition_and_its_types_into_the_program() {
+        let (program, _) = crate::program::database::program_db::tests::test_program();
+        let c = ctx();
+        let mut fp = DemangledFunctionPointer::new("m", "o");
+        let mut ret = dt("Widget");
+        ret.set_class();
+        fp.set_return_type(ret);
+        let mut param = dt("Gadget");
+        param.set_class();
+        param.increment_pointer_levels();
+        fp.add_parameter(param);
+        let sig = DemangledDataType::from_function_pointer(fp).get_data_type(&c);
+        DemangledDataType::resolve_into_program(&program, &sig, &c);
+        let named = program.named_type_definitions();
+        match named.get("_func_Widget_Gadget_ptr") {
+            Some(NamedTypeDefinition::FunctionDefinition(definition)) => {
+                assert_eq!(definition.category, "/Demangler/!_anon_funcs_");
+                assert_eq!(definition.parameters.len(), 1);
+            }
+            other => panic!("{other:?}"),
+        }
+        // the structures the definition names are in the program too
+        assert!(matches!(named.get("Widget"), Some(NamedTypeDefinition::Structure(_))));
+        assert!(matches!(named.get("Gadget"), Some(NamedTypeDefinition::Structure(_))));
+    }
+
+    // ---- enums, arrays, templates and the types the program already has ----------------------
+
+    #[test]
+    fn an_enum_has_the_size_of_its_declared_type() {
+        for (declared, expected) in [
+            (None, 4),
+            (Some("int"), 4),
+            (Some("unsigned int"), 4),
+            (Some("char"), 1),
+            (Some("unsigned char"), 1),
+            (Some("short"), 2),
+            (Some("unsigned short"), 2),
+            (Some("long"), 4),
+            (Some("unsigned long"), 4),
+            (Some("__int64"), 4),
+        ] {
+            let c = DemangledTypeContext::new(HashMap::new(), 8, 4);
+            let mut e = dt("Color");
+            e.set_enum();
+            e.set_enum_type(declared.map(str::to_string));
+            assert_eq!(e.get_enum_type(), declared);
+            let sig = e.get_data_type(&c);
+            assert_eq!(
+                sig,
+                SignatureDataType::Named { kind: NamedTypeKind::Enum, category: "/Demangler".into(), name: "Color".into() }
+            );
+            let created = c.created_types.borrow();
+            match created.get("Color") {
+                Some(NamedTypeDefinition::Enum { length, values, .. }) => {
+                    assert_eq!(*length, expected, "{declared:?}");
+                    assert!(values.is_empty());
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        // `long` is the program's long
+        let c = DemangledTypeContext::new(HashMap::new(), 8, 8);
+        let mut e = dt("Wide");
+        e.set_enum();
+        e.set_enum_type(Some("long".into()));
+        e.get_data_type(&c);
+        assert!(matches!(c.created_types.borrow().get("Wide"), Some(NamedTypeDefinition::Enum { length: 8, .. })));
+    }
+
+    #[test]
+    fn a_resolved_enum_is_in_the_program_with_its_size_and_the_programs_own_enum_is_kept() {
+        let (program, _) = crate::program::database::program_db::tests::test_program();
+        let c = ctx();
+        let mut e = dt("Small");
+        e.set_enum();
+        e.set_enum_type(Some("short".into()));
+        DemangledDataType::resolve_into_program(&program, &e.get_data_type(&c), &c);
+        assert_eq!(
+            program.named_type_definitions().get("Small"),
+            Some(&NamedTypeDefinition::Enum { length: 2, signed: false, values: Vec::new() })
+        );
+        // a program enum of the name is the type, and no new one is made
+        let mut named = HashMap::new();
+        named.insert(
+            "Mode".to_string(),
+            NamedTypeDefinition::Enum { length: 4, signed: false, values: vec![("A".into(), 0)] },
+        );
+        let c = DemangledTypeContext::new(named, 8, 8);
+        let mut e = dt("Mode");
+        e.set_enum();
+        let sig = e.get_data_type(&c);
+        assert_eq!(sig, SignatureDataType::Named { kind: NamedTypeKind::Enum, category: String::new(), name: "Mode".into() });
+        assert!(c.created_types.borrow().is_empty());
+    }
+
+    #[test]
+    fn arrays_const_and_volatile_do_not_change_the_data_type() {
+        let c = ctx();
+        let mut a = dt("int");
+        a.set_array(3);
+        a.set_const();
+        a.set_volatile();
+        assert_eq!(a.get_data_type(&c), SignatureDataType::BuiltIn("int".into()));
+        assert_eq!(a.get_signature(), "int const volatile[][][]");
+        let mut p = dt("int");
+        p.set_reference();
+        assert_eq!(p.get_data_type(&c), pointer_to(SignatureDataType::BuiltIn("int".into())));
+        let mut rr = dt("int");
+        rr.set_r_value_reference();
+        assert_eq!(rr.get_data_type(&c), pointer_to(SignatureDataType::BuiltIn("int".into())));
+    }
+
+    #[test]
+    fn a_template_type_is_found_by_its_name_and_made_in_the_demangler_category_otherwise() {
+        let c = ctx();
+        let mut t = dt("vector<int>");
+        t.set_is_template();
+        assert!(t.is_template());
+        t.set_class();
+        assert_eq!(
+            t.get_data_type(&c),
+            SignatureDataType::Named {
+                kind: NamedTypeKind::Structure,
+                category: "/Demangler".into(),
+                name: "vector<int>".into()
+            }
+        );
+        let mut named = HashMap::new();
+        named.insert(
+            "vector<int>".to_string(),
+            NamedTypeDefinition::Structure(crate::program::model::data::function_definition_value::CompositeValue {
+                length: 12,
+                alignment: 4,
+                components: Vec::new(),
+            }),
+        );
+        let c = DemangledTypeContext::new(named, 8, 8);
+        let mut t = dt("vector<int>");
+        t.set_class();
+        assert_eq!(
+            t.get_data_type(&c),
+            SignatureDataType::Named { kind: NamedTypeKind::Structure, category: String::new(), name: "vector<int>".into() }
+        );
+    }
+
+    #[test]
+    fn a_type_in_a_namespace_is_found_only_in_the_category_of_that_namespace() {
+        // `findDataType`: with no namespace the root category wins; with one, only a type whose
+        // category ends in the namespace's names is found
+        let mut named = HashMap::new();
+        named.insert("Thing".to_string(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        let c = DemangledTypeContext::new(named, 8, 8);
+        assert!(DemangledDataType::find_data_type(&c, None, "Thing").is_some());
+        let ns = DemangledType::new("m", "o", "geo");
+        assert!(DemangledDataType::find_data_type(&c, Some(&ns), "Thing").is_none());
+        assert!(DemangledDataType::find_data_type(&c, None, "Missing").is_none());
+
+        // a function definition in /a/geo: found for a::geo, not for another namespace
+        let mut named = HashMap::new();
+        named.insert("f".to_string(), NamedTypeDefinition::FunctionDefinition(definition_named("f", "/a/geo")));
+        let c = DemangledTypeContext::new(named, 8, 8);
+        let mut geo = DemangledType::new("m", "o", "geo");
+        geo.set_namespace(Some(Box::new(DemangledType::new("m", "o", "a"))));
+        assert!(DemangledDataType::find_data_type(&c, Some(&geo), "f").is_some());
+        assert!(DemangledDataType::find_data_type(&c, Some(&DemangledType::new("m", "o", "other")), "f").is_none());
+        // without a namespace any category will do
+        assert!(DemangledDataType::find_data_type(&c, None, "f").is_some());
+
+        // a type with a namespace the program has no type for is made in that category
+        let mut t = dt("Thing");
+        t.set_namespace(Some(Box::new(DemangledType::new("m", "o", "geo"))));
+        let c = DemangledTypeContext::new(
+            HashMap::from([("Thing".to_string(), NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 })]),
+            8,
+            8,
+        );
+        assert_eq!(
+            t.get_data_type(&c),
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/Demangler/geo".into(), name: "Thing".into() }
+        );
+    }
+
+    /// `GnuDemanglerParserTest.testGetDataType_LongLong`: a `long long` converts with no program.
+    #[test]
+    fn a_long_long_converts_without_a_program_type_store() {
+        let sig = DemangledDataType::new("fake", "fake", LONG_LONG).get_data_type(&DemangledTypeContext::default());
+        assert_eq!(sig, SignatureDataType::BuiltIn("longlong".into()));
+        let mut unsigned = DemangledDataType::new("fake", "fake", LONG_LONG);
+        unsigned.set_unsigned();
+        assert_eq!(unsigned.get_data_type(&DemangledTypeContext::default()), SignatureDataType::BuiltIn("ulonglong".into()));
+    }
+
+    /// `GnuDemanglerTest.testUseStandardReplacements2`: the parameter `std::__cxx11::string` of
+    /// `Greeter::greet` is an empty placeholder structure in `/Demangler/std/__cxx11`; with the
+    /// replacement off, the parameter `std::__cxx11::basic_string<...>` is an undefined typedef
+    /// of the name `basic_string` there.
+    #[test]
+    fn the_standard_string_parameter_of_the_gnu_demangler_test_is_made_in_the_demangler_category() {
+        fn in_cxx11(name: &str) -> DemangledDataType {
+            let mut cxx11 = DemangledType::new("m", "o", "__cxx11");
+            cxx11.set_namespace(Some(Box::new(DemangledType::new("m", "o", "std"))));
+            let mut t = dt(name);
+            t.set_namespace(Some(Box::new(cxx11)));
+            t
+        }
+        let (program, _) = crate::program::database::program_db::tests::test_program();
+        let c = ctx();
+
+        let string = in_cxx11("string");
+        assert_eq!(string.get_signature(), "std::__cxx11::string");
+        let sig = string.get_data_type(&c);
+        assert_eq!(
+            sig,
+            SignatureDataType::Named {
+                kind: NamedTypeKind::Structure,
+                category: "/Demangler/std/__cxx11".into(),
+                name: "string".into()
+            }
+        );
+        // `dt.isNotYetDefined()`, `Structure string { } Length: 0 Alignment: 1`
+        DemangledDataType::resolve_into_program(&program, &sig, &c);
+        assert_eq!(
+            program.named_type_definitions().get("string"),
+            Some(&NamedTypeDefinition::Structure(
+                crate::program::model::data::function_definition_value::CompositeValue {
+                    length: 0,
+                    alignment: 1,
+                    components: Vec::new()
+                }
+            ))
+        );
+
+        let mut basic_string = in_cxx11("basic_string");
+        let mut template = DemangledTemplate::new();
+        template.add_parameter(dt("char"));
+        basic_string.set_template(Some(template));
+        assert_eq!(basic_string.get_signature(), "std::__cxx11::basic_string<char>");
+        assert_eq!(
+            basic_string.get_data_type(&c),
+            SignatureDataType::Named {
+                kind: NamedTypeKind::Typedef,
+                category: "/Demangler/std/__cxx11".into(),
+                name: "basic_string".into()
+            }
+        );
     }
 
     #[test]

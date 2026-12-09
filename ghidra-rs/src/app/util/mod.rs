@@ -4,6 +4,7 @@ pub mod bin;
 pub mod clipboard_type;
 pub mod comment_types;
 pub mod cparser;
+pub mod data_type_naming_util;
 pub mod datatype;
 pub mod disassemble;
 pub mod domain_object_service;

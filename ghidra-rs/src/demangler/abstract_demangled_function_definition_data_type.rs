@@ -408,6 +408,15 @@ impl Default for AbstractDemangledFunctionDefinitionDataTypeBase {
 /// Mirrors `AbstractDemangledFunctionDefinitionDataType.DEFAULT_NAME_PREFIX`.
 const DEFAULT_NAME_PREFIX: &str = "FuncDef";
 
+/// Mirrors the static `ID` of `AbstractDemangledFunctionDefinitionDataType`.
+static ID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// The default name of a new function type, `DEFAULT_NAME_PREFIX + nextId()`: `FuncDef0`,
+/// `FuncDef1`, ... (one counter for the process, as the static `ID` is in Java).
+pub(crate) fn next_default_name() -> String {
+    format!("{}{}", DEFAULT_NAME_PREFIX, ID.fetch_add(1, std::sync::atomic::Ordering::SeqCst))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
