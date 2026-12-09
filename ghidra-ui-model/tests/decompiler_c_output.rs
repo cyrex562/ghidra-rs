@@ -2524,7 +2524,7 @@ const FEATURES_MSVC32_O0: (usize, usize, usize) = (96, 96, 96);
 const FEATURES_MSVC32_O2: (usize, usize, usize) = (87, 87, 87);
 const FUNCS_MSVC32_O0: (usize, usize, usize) = (41, 41, 41);
 const FUNCS_MSVC32_O2: (usize, usize, usize) = (39, 39, 39);
-const CLASSES_MSVC32_O0: (usize, usize, usize) = (257, 254, 254);
+const CLASSES_MSVC32_O0: (usize, usize, usize) = (257, 255, 255);
 const CLASSES_MSVC32_O2: (usize, usize, usize) = (100, 100, 100);
 const FEATURES_MSVC32_O0_MUST_MATCH: &[&str] = &[
     "401000_FUN_00401000",
@@ -2885,6 +2885,7 @@ const CLASSES_MSVC32_O0_MUST_MATCH: &[&str] = &[
     "403060_FUN_00403060",
     "403070_bad_alloc",
     "4030a0_FUN_004030a0",
+    "4030d0_FID_conflict_evaluation_error",
     "403100_bad_array_new_length",
     "403130_exception",
     "403170_exception",

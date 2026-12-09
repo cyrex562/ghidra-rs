@@ -42,6 +42,7 @@ use crate::program::model::address::{Address, AddressSetView};
 use crate::program::model::data::function_definition_value::{
     FunctionDefinitionValue, NamedTypeDefinition, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
+use crate::program::model::data::parameter_definition_impl::is_default_parameter_name;
 use crate::program::model::lang::CompilerSpec;
 use crate::program::model::listing::Program;
 use crate::program::model::symbol::{Symbol, SymbolTable, SymbolType};
@@ -692,8 +693,13 @@ impl DemangledFunction {
             if parameter.data_type.is_undefined() {
                 continue;
             }
-            // if the parameters source is higher than
-            if source.is_higher_or_equal_priority_than(&SourceType::Imported) {
+            // if the parameters source is higher than: a parameter with a default name has the
+            // source DEFAULT whatever source the signature was applied with
+            // (`ParameterDB.setName`), so the unnamed parameters of an earlier demangled
+            // signature do not stop a later one from replacing them
+            if !is_default_parameter_name(Some(&parameter.name))
+                && source.is_higher_or_equal_priority_than(&SourceType::Imported)
+            {
                 return true;
             }
         }

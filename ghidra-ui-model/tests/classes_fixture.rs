@@ -298,7 +298,7 @@ const PIN_MSVC32_O0: Counts = Counts {
     frames: 257,
     frame_diff: (0, 0, 0),
     signatures: 351,
-    signature_diff: (0, 0, 1),
+    signature_diff: (0, 0, 0),
 };
 const PIN_MSVC32_O2: Counts = Counts {
     functions: 142,
