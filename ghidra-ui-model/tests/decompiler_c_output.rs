@@ -2524,7 +2524,7 @@ const FEATURES_MSVC32_O0: (usize, usize, usize) = (96, 96, 96);
 const FEATURES_MSVC32_O2: (usize, usize, usize) = (87, 87, 87);
 const FUNCS_MSVC32_O0: (usize, usize, usize) = (41, 41, 41);
 const FUNCS_MSVC32_O2: (usize, usize, usize) = (39, 39, 39);
-const CLASSES_MSVC32_O0: (usize, usize, usize) = (257, 255, 255);
+const CLASSES_MSVC32_O0: (usize, usize, usize) = (257, 257, 257);
 const CLASSES_MSVC32_O2: (usize, usize, usize) = (100, 100, 100);
 const FEATURES_MSVC32_O0_MUST_MATCH: &[&str] = &[
     "401000_FUN_00401000",
@@ -2828,6 +2828,8 @@ const CLASSES_MSVC32_O0_MUST_MATCH: &[&str] = &[
     "401bb0_FUN_00401bb0",
     "401d30__Compressed_pair____",
     "401d60__Compressed_pair____",
+    "401d90_FID_conflict__Compressed_pair_std__allocator_char__std___String_val_std___Simple_types_char____1__std__allocator_char___",
+    "401dc0_FUN_00401dc0",
     "401e80_FUN_00401e80",
     "401e90_FUN_00401e90",
     "401ed0_FUN_00401ed0",

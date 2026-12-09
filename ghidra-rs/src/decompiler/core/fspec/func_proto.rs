@@ -684,10 +684,17 @@ impl FuncProto {
     /// Lock the name of every input parameter that has one (`namelock="true"` of a `<param>` with a
     /// `name` attribute, as `FunctionPrototype.encodePrototype` sends it).
     pub fn set_input_name_locks(&mut self, env: &mut ProtoEnvMut<'_, '_>) {
+        self.set_input_name_locks_where(env, |_| true);
+    }
+
+    /// Lock the name of each input parameter that has one and whose slot `keep` accepts
+    /// (`LocalSymbolMap.grabFromFunction` name-locks only a parameter whose name is user-defined,
+    /// not a `param_` default, when the decompiler is not told to include default names).
+    pub fn set_input_name_locks_where(&mut self, env: &mut ProtoEnvMut<'_, '_>, keep: impl Fn(usize) -> bool) {
         let num = self.num_params(env.db);
         let mut senv = env.store_env();
         let Some(store) = self.store.as_mut() else { return };
-        for i in 0..num {
+        for i in (0..num).filter(|i| keep(*i as usize)) {
             if let Some(mut param) = store.input_mut(i, &*senv.db) {
                 let named = match &param {
                     ProtoParameterMut::Basic(p) => !p.is_name_undefined(),
