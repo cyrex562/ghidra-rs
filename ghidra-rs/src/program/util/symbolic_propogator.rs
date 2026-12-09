@@ -73,7 +73,7 @@ use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::lang::{BasicCompilerSpec, Language, ProcessorContextView, PrototypeModel};
 use crate::program::model::listing::function::{INVALID_STACK_DEPTH_CHANGE, UNKNOWN_STACK_DEPTH_CHANGE};
 use crate::program::model::listing::{Instruction, Program, ProgramContext};
-use crate::program::model::pcode::OpCode;
+use crate::program::model::pcode::{OpCode, Varnode};
 use crate::program::model::symbol::RefType;
 use crate::program::util::context_evaluator::ContextEvaluator;
 use crate::program::util::program_context_impl::ProgramContextImpl;
@@ -933,7 +933,11 @@ impl SymbolicPropogator {
             }
 
             // clear out settings for any return variables
-            for varnode in v_context.get_return_varnode(target_func.as_ref()) {
+            let returns = match self.custom_return_varnodes(target_func.as_ref(), v_context) {
+                Some(custom) => custom,
+                None => v_context.get_return_varnode(target_func.as_ref()),
+            };
+            for varnode in returns {
                 let bad = v_context.create_bad_varnode();
                 v_context.put_value(Some(&varnode), Some(bad), false);
             }
@@ -994,6 +998,29 @@ impl SymbolicPropogator {
             };
             v_context.put_value(Some(&out_stack), val2, false);
         }
+    }
+
+    /// The storage a function in custom storage mode returns its value in: the storage the
+    /// decompiler committed with its signature (`getReturnVarnode` with
+    /// `Function.hasCustomVariableStorage`, whose return may have no storage at all). `None` for
+    /// a function that is not in custom storage mode, or whose return is not in a register.
+    fn custom_return_varnodes(&self, function: Option<&FunctionRecord>, v_context: &mut VarnodeContext) -> Option<Vec<Varnode>> {
+        let function = function?;
+        let output = {
+            let functions = self.program.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            let committed = functions.committed_storage(function.id())?;
+            if !committed.custom {
+                return None;
+            }
+            committed.output.clone()
+        };
+        let Some(output) = output else { return Some(Vec::new()) };
+        if output.space != "register" {
+            return None;
+        }
+        let space_id = v_context.get_address_space(&output.space, 0);
+        Some(vec![v_context.create_varnode(output.offset as i64, space_id, output.size as i32)])
     }
 
     /// The model of `function`'s calling convention, or the compiler spec's default.

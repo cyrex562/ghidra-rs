@@ -52,6 +52,9 @@ use crate::decompiler::core::types::{
 };
 use crate::program::database::function::{CommittedStorage, StorageVarnode, StoredSignature};
 use crate::program::database::ProgramDB;
+use crate::program::model::lang::compiler_spec::CompilerSpec;
+use crate::program::model::lang::prototype_model::UNKNOWN_EXTRAPOP;
+use crate::program::model::listing::function::{INVALID_STACK_DEPTH_CHANGE, UNKNOWN_STACK_DEPTH_CHANGE};
 use crate::program::model::address::{Address, AddressSpace};
 use crate::program::model::data::function_definition_value::{
     CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, SignatureDataType,
@@ -444,6 +447,10 @@ pub(crate) struct FunctionFacts {
     /// The storage the signature was committed with (a function whose storage is custom has it
     /// different from the calling convention's).
     pub(crate) storage: Option<CommittedStorage>,
+    /// The stack the callee pops after a call, as `FunctionPrototype.grabFromFunction` sends it
+    /// (`extrapop`): its purge and the model's stack shift when the purge is known, else the
+    /// calling convention's own.
+    pub(crate) extra_pop: i32,
 }
 
 /// A local variable of the function's stack frame as `LocalSymbolMap.grabFromFunction` sends it:
@@ -485,6 +492,21 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
             signature.parameters.insert(0, this);
         }
     }
+    let extra_pop = {
+        let spec = program.basic_compiler_spec();
+        let model = spec.as_ref().and_then(|spec| {
+            convention
+                .as_deref()
+                .and_then(|name| spec.get_calling_convention(name))
+                .or_else(|| spec.get_default_calling_convention())
+        });
+        let purge = store.stack_purge_size(id).unwrap_or(UNKNOWN_STACK_DEPTH_CHANGE);
+        match model {
+            Some(model) if purge != UNKNOWN_STACK_DEPTH_CHANGE && purge != INVALID_STACK_DEPTH_CHANGE => purge + model.get_stackshift(),
+            Some(model) => model.get_extrapop(),
+            None => UNKNOWN_EXTRAPOP,
+        }
+    };
     let frame = rec.frame();
     let geometry = program.frame_geometry(convention.as_deref());
     let locals = frame
@@ -511,6 +533,7 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
         signature_set: store.signature_source(id) != SourceType::Default,
         locals,
         storage: store.committed_storage(id).cloned(),
+        extra_pop,
     })
 }
 
@@ -524,6 +547,21 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
 /// (`long`, `ulong`, `short`, ... by the program's data organization), pointers and arrays are
 /// all applied; see `resolve_type`.
 pub(crate) fn apply_facts(
+    proto: &mut FuncProto,
+    facts: &FunctionFacts,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramTypes,
+) -> CoreResult<()> {
+    apply_facts_to_proto(proto, facts, env, org)?;
+    // `FunctionPrototype.encodePrototype` sends `extrapop` and `FuncProto::decode` keeps it over
+    // the model's (`updateAllTypes` above resets it to the model's)
+    if facts.extra_pop != UNKNOWN_EXTRAPOP {
+        proto.set_extra_pop(facts.extra_pop);
+    }
+    Ok(())
+}
+
+fn apply_facts_to_proto(
     proto: &mut FuncProto,
     facts: &FunctionFacts,
     env: &mut FuncEnvMut<'_, '_>,
@@ -608,24 +646,7 @@ pub(crate) fn apply_facts(
         innames,
         first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
     };
-    // `FunctionPrototype.grabFromFunction` sends the storage Java's `ParamListStandard` assigned,
-    // which measures a primitive by its length: a `float10` returned in `ST0` is not padded to 16
-    // bytes and sent to the pointer-sized hidden return of the decompiler's own assignment
-    let mut unpadded = Vec::new();
-    for ty in std::iter::once(pieces.outtype).chain(pieces.intypes.iter().copied()) {
-        let (size, align_size, is_float) = {
-            let t = env.types.get(ty);
-            (t.size(), t.align_size(), t.metatype() == Metatype::Float)
-        };
-        if is_float && align_size > size {
-            unpadded.push((ty, env.types.set_align_size(ty, size)));
-        }
-    }
-    let updated = proto.update_all_types(&pieces, env);
-    for (ty, align_size) in unpadded.into_iter().rev() {
-        env.types.set_align_size(ty, align_size);
-    }
-    updated?;
+    update_all_types_by_length(proto, &pieces, env)?;
     if inputs_assigned {
         if let Some(storage) = facts.storage.as_ref().filter(|_| !sig.has_var_args) {
             apply_committed_storage(proto, storage, env)?;
@@ -1502,6 +1523,71 @@ fn type_display_name(types: &TypeFactory, ty: TypeId) -> String {
     }
 }
 
+/// `FuncProto::update_all_types` with the storage Java's `ParamListStandard` assigns
+/// (`FunctionPrototype.grabFromFunction` sends it): a primitive is measured by its length, so a
+/// `float10` returned in `ST0` is not padded to 16 bytes and sent to the pointer-sized hidden
+/// return of the decompiler's own assignment.
+fn update_all_types_by_length(proto: &mut FuncProto, pieces: &PrototypePieces, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+    let mut unpadded = Vec::new();
+    for ty in std::iter::once(pieces.outtype).chain(pieces.intypes.iter().copied()) {
+        let (size, align_size, is_float) = {
+            let t = env.types.get(ty);
+            (t.size(), t.align_size(), t.metatype() == Metatype::Float)
+        };
+        if is_float && align_size > size {
+            unpadded.push((ty, env.types.set_align_size(ty, size)));
+        }
+    }
+    let updated = proto.update_all_types(pieces, env);
+    for (ty, align_size) in unpadded.into_iter().rev() {
+        env.types.set_align_size(ty, align_size);
+    }
+    updated
+}
+
+/// `HighFunctionDBUtil.commitParamsToDatabase` switches the function to custom storage when the
+/// storage the calling convention assigns to the committed types (`FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS`)
+/// is not the storage the decompiler recovered. Does it, for these types (`None` is `void`)?
+fn custom_storage_required(
+    proto: &FuncProto,
+    env: &mut FuncEnvMut<'_, '_>,
+    output: Option<(TypeId, CoreAddress)>,
+    inputs: &[(TypeId, CoreAddress)],
+) -> CoreResult<bool> {
+    let Some(model) = proto.model() else { return Ok(false) };
+    let void = env.types.get_type_void()?;
+    let mut scratch = FuncProto::new();
+    scratch.set_internal(model, void, env.arch);
+    let pieces = PrototypePieces {
+        model: Some(model),
+        name: String::new(),
+        outtype: output.map_or(void, |(ty, _)| ty),
+        intypes: inputs.iter().map(|(ty, _)| *ty).collect(),
+        innames: vec![String::new(); inputs.len()],
+        first_var_arg_slot: if proto.is_dotdotdot() { inputs.len() as i32 } else { -1 },
+    };
+    // the storage the model assigns to the types as they are: a `float10` is 16 bytes with the
+    // `windows` alignment map and cannot be placed in `ST0`, which Java's dynamic storage cannot either
+    scratch.update_all_types(&pieces, env)?;
+    let view = env.view();
+    let pe = view.params();
+    if scratch.num_params(view.db) != inputs.len() {
+        return Ok(true);
+    }
+    for (i, (_, addr)) in inputs.iter().enumerate() {
+        match scratch.param(i, &view) {
+            Some(p) if p.address(pe) == *addr => {}
+            _ => return Ok(true),
+        }
+    }
+    if let (Some((_, addr)), Some(out)) = (output, scratch.output()) {
+        if out.address(pe) != addr {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn recovered_prototype(
     fd: &Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
@@ -1531,17 +1617,56 @@ fn recovered_prototype(
             Some(variable("", o.ty(pe), o.address(pe), o.size(pe)))
         }
     });
+    // the types as the decompiler recovered them, and as `undefined<size>` (`useDataTypes` off)
+    let mut typed_out = None;
+    let mut untyped_out = None;
+    if let Some(o) = proto.output() {
+        if view.types.get(o.ty(pe)).metatype() != Metatype::Void {
+            typed_out = Some((o.ty(pe), o.address(pe)));
+            untyped_out = Some((o.size(pe), o.address(pe)));
+        }
+    }
+    let mut typed_in = Vec::new();
+    let mut untyped_in = Vec::new();
+    for i in 0..proto.num_params(view.db) {
+        let Some(p) = proto.param(i, &view) else { continue };
+        typed_in.push((p.ty(pe), p.address(pe)));
+        untyped_in.push((p.size(pe), p.address(pe)));
+    }
+    let calling_convention = proto.model_name(&view).map(str::to_string);
+    let (input_locked, output_locked, model_locked) = (proto.is_input_locked(&view), proto.is_output_locked(&view), proto.is_model_locked());
+    let (has_var_args, no_return, extra_pop, input_errors) = (proto.is_dotdotdot(), proto.is_no_return(), proto.extra_pop(), proto.has_input_errors());
+    let custom_storage = custom_storage_required(proto, env, typed_out, &typed_in)?;
+    let mut undefined = |size: i32, env: &mut FuncEnvMut<'_, '_>| -> CoreResult<TypeId> {
+        if size > 8 {
+            let byte = env.types.get_base(1, Metatype::Unknown)?;
+            env.types.get_type_array(size, byte)
+        } else {
+            env.types.get_base(size.max(1), Metatype::Unknown)
+        }
+    };
+    let untyped_out = match untyped_out {
+        Some((size, addr)) => Some((undefined(size, env)?, addr)),
+        None => None,
+    };
+    let mut untyped_types = Vec::with_capacity(untyped_in.len());
+    for (size, addr) in &untyped_in {
+        untyped_types.push((undefined(*size, env)?, *addr));
+    }
+    let custom_storage_untyped = custom_storage_required(proto, env, untyped_out, &untyped_types)?;
     Ok(RecoveredPrototype {
-        calling_convention: proto.model_name(&view).map(str::to_string),
+        calling_convention,
         params,
         return_value,
-        input_locked: proto.is_input_locked(&view),
-        output_locked: proto.is_output_locked(&view),
-        model_locked: proto.is_model_locked(),
-        has_var_args: proto.is_dotdotdot(),
-        no_return: proto.is_no_return(),
-        extra_pop: proto.extra_pop(),
-        input_errors: proto.has_input_errors(),
+        input_locked,
+        output_locked,
+        model_locked,
+        has_var_args,
+        no_return,
+        extra_pop,
+        input_errors,
+        custom_storage,
+        custom_storage_untyped,
     })
 }
 
@@ -1871,5 +1996,40 @@ mod tests {
             },
             other => panic!("not a pointer: {other:?}"),
         }
+    }
+
+    /// `FunctionPrototype.grabFromFunction`: the `extrapop` sent for a function is its purge plus the model's stack shift when the purge is known (a
+    /// `__thiscall` that returns with `ret 8` pops 12 with its return address), else the model's own.
+    #[test]
+    fn the_extrapop_of_a_function_is_its_purge_and_the_models_stack_shift() {
+        use crate::app::plugin::core::analysis::test_support::{at, program_of_language, Block};
+        use crate::program::model::address::AddressSet;
+        let Some(program) = program_of_language(
+            "the_extrapop_of_a_function_is_its_purge_and_the_models_stack_shift",
+            "x86:LE:32:default",
+            &[Block { name: ".text", start: 0x1000, bytes: &[0xc2, 0x08, 0x00], execute: true }],
+        ) else {
+            return;
+        };
+        let entry = at(&program, 0x1000);
+        let body = AddressSet::from_start_end(entry.clone(), at(&program, 0x1002));
+        program.create_function("f", &entry, &body, SourceType::Default).unwrap();
+        let extra_pop = |convention: Option<&str>, purge: i32| {
+            {
+                let functions = program.get_function_store();
+                let mut functions = functions.write().unwrap();
+                let id = functions.function_at(&entry).unwrap().id();
+                functions.set_calling_convention(id, convention);
+                functions.set_stack_purge_size(id, purge);
+            }
+            function_facts(&program, &entry).unwrap().extra_pop
+        };
+        assert_eq!(extra_pop(Some("__thiscall"), 8), 12);
+        assert_eq!(extra_pop(Some("__stdcall"), 0), 4);
+        assert_eq!(extra_pop(Some("__cdecl"), 0), 4);
+        // an unknown purge is the model's extrapop, which `__cdecl` has and `__thiscall` has not
+        assert_eq!(extra_pop(Some("__cdecl"), UNKNOWN_STACK_DEPTH_CHANGE), 4);
+        assert_eq!(extra_pop(Some("__thiscall"), UNKNOWN_STACK_DEPTH_CHANGE), UNKNOWN_EXTRAPOP);
+        assert_eq!(extra_pop(Some("__thiscall"), INVALID_STACK_DEPTH_CHANGE), UNKNOWN_EXTRAPOP);
     }
 }

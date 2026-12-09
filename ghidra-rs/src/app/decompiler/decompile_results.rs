@@ -98,6 +98,12 @@ pub struct RecoveredPrototype {
     pub extra_pop: i32,
     /// Parameter storage could not be assigned from the types (`hasInputErrors`).
     pub input_errors: bool,
+    /// The calling convention's own assignment of storage to the recovered types is not the
+    /// storage recovered (`commitParamsToDatabase` then switches the function to custom storage).
+    pub custom_storage: bool,
+    /// The same for the types as `undefined<size>`, which is what is committed without
+    /// `useDataTypes`.
+    pub custom_storage_untyped: bool,
 }
 
 /// What the decompile found out about one function (the part of `HighFunction` that the analysis
