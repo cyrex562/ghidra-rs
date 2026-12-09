@@ -6,6 +6,12 @@
 //! `demangleAndTest`, `demangleAndTestFunction32Bit` or `demangleAndTest16Bit`. The table in
 //! [`md_mang_base_cases`] is that set of methods; this module is the configurations.
 
+mod gnu_demangler_analyzer_test;
+mod gnu_demangler_options_test;
+mod gnu_demangler_parser2_test;
+mod gnu_demangler_test;
+mod gnu_demangler_parser_test;
+mod gnu_test_support;
 mod md_mang_base_cases;
 mod md_mang_extra;
 mod microsoft_demangler_extra_test;
