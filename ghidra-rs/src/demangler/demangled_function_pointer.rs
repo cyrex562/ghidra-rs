@@ -128,11 +128,12 @@ impl DemangledFunctionPointer {
     /// Adds function pointer parens to the signature string buffer based on the display flag.
     ///
     /// Mirrors the overridden `addFunctionPointerParens(StringBuilder, String)` method.
-    /// If `display_function_pointer_syntax` is false, returns the string unchanged.
-    /// Otherwise, wraps the string in parentheses: `(s)`.
+    /// If `display_function_pointer_syntax` is false, nothing is added at all (the function
+    /// reads like a function, with no `*`); an indirect function adds the string unchanged;
+    /// otherwise the string is wrapped in parentheses: `(s)`.
     pub fn add_function_pointer_parens(&self, s: &str) -> String {
         match self.kind {
-            FunctionDefinitionKind::Pointer if !self.display_function_pointer_syntax => s.to_string(),
+            FunctionDefinitionKind::Pointer if !self.display_function_pointer_syntax => String::new(),
             FunctionDefinitionKind::Indirect => s.to_string(),
             _ => format!("({})", s),
         }
@@ -362,7 +363,8 @@ mod tests {
     fn test_add_parens_disabled() {
         let mut fp = DemangledFunctionPointer::new("_Z3foo", "foo");
         fp.set_display_default_function_pointer_syntax(false);
-        assert_eq!(fp.add_function_pointer_parens("*"), "*");
+        // Java appends nothing: the type reads like a function, `void ()`
+        assert_eq!(fp.add_function_pointer_parens("*"), "");
     }
 
     #[test]
@@ -403,6 +405,7 @@ mod tests {
         fp.set_display_default_function_pointer_syntax(false);
 
         let sig = Demangled::get_signature(&fp);
-        assert_eq!(sig, "int *()");
+        // Java (verified on the release classes): the type reads like a function, `int ()`
+        assert_eq!(sig, "int ()");
     }
 }
