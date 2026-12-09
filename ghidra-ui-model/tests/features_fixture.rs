@@ -356,7 +356,7 @@ const PIN_MSVC32_FEATURES_O0: Counts = Counts {
     data: 829,
     data_diff: (0, 0, 0),
     frames: 96,
-    frame_diff: (0, 0, 1),
+    frame_diff: (0, 0, 0),
     signatures: 170,
     signature_diff: (0, 0, 0),
 };
@@ -368,7 +368,7 @@ const PIN_MSVC32_FEATURES_O2: Counts = Counts {
     data: 811,
     data_diff: (0, 0, 0),
     frames: 87,
-    frame_diff: (0, 0, 1),
+    frame_diff: (0, 0, 0),
     signatures: 159,
     signature_diff: (0, 0, 0),
 };

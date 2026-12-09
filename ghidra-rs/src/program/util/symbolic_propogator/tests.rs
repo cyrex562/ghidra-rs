@@ -752,3 +752,106 @@ fn symbolic_value_plain_constant_is_not_relative() {
     assert_eq!(value.get_relative_register(), None);
     assert_eq!(value.get_value(), 0x1234);
 }
+
+/// A 32-bit `__stdcall` callee has an unknown `extrapop`, so the stack the propagator sees after the call
+/// depends on the callee's stack purge size (`getFunctionPurge`, `isStackPurgeSizeValid`): with `ret 8` the call
+/// leaves the pushed return address and the eight bytes of arguments popped, and with no valid purge the stack
+/// pointer is no longer known. Before, the purge was never read, so every stdcall or thiscall lost the stack
+/// (and with it the values stored there; slice 17, X2).
+#[test]
+fn a_stdcall_callee_pops_its_purge_and_without_one_the_stack_pointer_is_lost() {
+    use crate::app::plugin::core::analysis::test_support::program_of_language;
+    // 401000: push ebp ; 401001: call 0x401100 ; 401006: nop ; 401007: ret      callee: ret 8
+    let code = [0x55, 0xe8, 0xfa, 0, 0, 0, 0x90, 0xc3];
+    let callee = [0xc2, 0x08, 0x00];
+    for (purge, expected) in [(Some(8), Some(("ESP".to_string(), 4))), (Some(0), Some(("ESP".to_string(), -4))), (None, None)] {
+        let Some(program) = program_of_language(
+            "a_stdcall_callee_pops_its_purge_and_without_one_the_stack_pointer_is_lost",
+            "x86:LE:32:default",
+            &[
+                Block { name: "text", start: TEXT, bytes: &code, execute: true },
+                Block { name: "callee", start: CALLEE, bytes: &callee, execute: true },
+            ],
+        ) else {
+            return;
+        };
+        disassemble(&program, TEXT);
+        disassemble(&program, CALLEE);
+        let program = Arc::new(program);
+        let mut body = AddressSet::new();
+        body.add_range(&at(&program, CALLEE), &at(&program, CALLEE + 2));
+        program
+            .create_function("callee", &at(&program, CALLEE), &body, crate::program::model::symbol::SourceType::Analysis)
+            .expect("function created");
+        {
+            let functions = program.get_function_store();
+            let mut functions = functions.write().unwrap();
+            let id = functions.function_at(&at(&program, CALLEE)).expect("function created").id();
+            assert!(functions.set_calling_convention(id, Some("__stdcall")));
+            if let Some(purge) = purge {
+                assert!(functions.set_stack_purge_size(id, purge));
+            }
+        }
+        let mut propagator = propagator(&program);
+        let mut eval = TestEvaluator::new(false);
+
+        flow(&mut propagator, &program, TEXT, &mut eval);
+
+        assert_eq!(relative_at(&propagator, &program, 0x401006, "ESP"), expected, "purge {purge:?}");
+    }
+}
+
+// ---- a callee in custom storage mode (slice 17, X1) ----
+
+/// A 32-bit x86 program (the `windows` compiler spec, whose default model is `__stdcall`) with `code` at [`TEXT`] and a callee at [`CALLEE`], which is
+/// defined as a function with the given convention and purge.
+fn program32_with_callee(test: &str, code: &[u8], callee: &[u8], convention: &str, purge: i32) -> Option<Arc<ProgramDB>> {
+    use crate::app::plugin::core::analysis::test_support::program_of_language;
+    let program = program_of_language(
+        test,
+        "x86:LE:32:default",
+        &[Block { name: "text", start: TEXT, bytes: code, execute: true }, Block { name: "callee", start: CALLEE, bytes: callee, execute: true }],
+    )?;
+    disassemble(&program, TEXT);
+    disassemble(&program, CALLEE);
+    let mut body = AddressSet::new();
+    body.add_range(&at(&program, CALLEE), &at(&program, CALLEE + callee.len() as i64 - 1));
+    program
+        .create_function("callee", &at(&program, CALLEE), &body, crate::program::model::symbol::SourceType::Analysis)
+        .expect("function created");
+    {
+        let functions = program.get_function_store();
+        let mut functions = functions.write().unwrap();
+        let id = functions.function_at(&at(&program, CALLEE)).expect("function created").id();
+        assert!(functions.set_calling_convention(id, Some(convention)));
+        assert!(functions.set_stack_purge_size(id, purge));
+    }
+    Some(Arc::new(program))
+}
+
+/// A function in custom storage mode (`Function.hasCustomVariableStorage`) clears only the storage of its own return (`getReturnVarnode`): a function
+/// whose return has no storage keeps `EAX` across the call, which is how stock tracks `lea eax, [esp+0xec]; push eax; call f; mov esi, eax`
+/// (`features-msvc32-O2` `004018bb`).
+#[test]
+fn a_call_to_a_function_in_custom_storage_clears_only_its_own_return() {
+    use crate::program::database::function::function_store::CommittedStorage;
+    // 401000: mov eax, 7 ; 401005: call 0x401100 ; 40100a: nop ; 40100b: ret      callee: 401100: ret
+    let code = [0xb8, 7, 0, 0, 0, 0xe8, 0xf6, 0, 0, 0, 0x90, 0xc3];
+    for (custom, kept) in [(true, true), (false, false)] {
+        let Some(program) = program32_with_callee("a_call_to_a_function_in_custom_storage_clears_only_its_own_return", &code, &[0xc3], "__cdecl", 0) else { return };
+        {
+            let functions = program.get_function_store();
+            let mut functions = functions.write().unwrap();
+            let id = functions.function_at(&at(&program, CALLEE)).expect("function created").id();
+            assert!(functions.set_committed_storage(id, Some(CommittedStorage { output: None, inputs: Vec::new(), custom })));
+        }
+        let mut propagator = propagator(&program);
+        let mut eval = TestEvaluator::new(false);
+
+        flow(&mut propagator, &program, TEXT, &mut eval);
+
+        assert_eq!(constant_at(&propagator, &program, 0x401005, "EAX"), Some(7));
+        let eax = constant_at(&propagator, &program, 0x40100a, "EAX");
+        assert_eq!(eax == Some(7), kept, "custom storage {custom}: EAX is {eax:?}");
+    }
+}

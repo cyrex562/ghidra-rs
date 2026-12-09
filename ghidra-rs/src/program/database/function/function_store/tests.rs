@@ -597,7 +597,7 @@ fn committed_storage_follows_the_signature_it_was_committed_with() {
     assert!(f.store.committed_storage(id).is_none());
     let xmm0 = StorageVarnode { space: "register".into(), offset: 0x1200, size: 8 };
     let rax = StorageVarnode { space: "register".into(), offset: 0, size: 8 };
-    let storage = CommittedStorage { output: Some(rax), inputs: vec![xmm0] };
+    let storage = CommittedStorage { output: Some(rax), inputs: vec![xmm0], custom: false };
     let signature = StoredSignature { return_type: SignatureDataType::Default, parameters: Vec::new(), has_var_args: false };
     assert!(f.store.set_signature(id, signature.clone(), SourceType::Analysis));
     assert!(f.store.set_committed_storage(id, Some(storage.clone())));

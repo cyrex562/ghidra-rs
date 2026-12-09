@@ -304,7 +304,7 @@ const PIN_MSVC32_O2: Counts = Counts {
     functions: 142,
     function_diff: (0, 0, 0),
     calls: 502,
-    call_diff: (2, 0),
+    call_diff: (0, 0),
     data: 967,
     data_diff: (0, 0, 0),
     frames: 100,

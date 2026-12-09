@@ -293,6 +293,8 @@ mod tests {
                 no_return: false,
                 extra_pop: 0,
                 input_errors: false,
+                custom_storage: false,
+                custom_storage_untyped: false,
             },
             unknown_register_inputs: unknown.iter().map(|s| s.to_string()).collect(),
             global_symbols: Vec::new(),

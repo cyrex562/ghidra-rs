@@ -6976,3 +6976,27 @@ The attribution is read off the remaining differences; stock with single analyze
 - The four causes above (functions of the x64 `classes` builds are separate: Function ID, see R1).
 - `EH32CreateCmdTest`, `EH64CreateCmdTest`, `EHModelTest` and `AbstractEHTest` are not ported; the models and commands are tested on a hand-built 32-bit program (`exception_handling/eh_tests.rs`, `pe_exception_analyzer/tests.rs`).
 - `X86FunctionPurgeAnalyzer`/`FunctionPurgeAnalysisCmd` and the EH classes are flipped to DONE in `PORT_MANIFEST.tsv`.
+
+## X1: the x87 slots and the local order of the x86 MSVC fixtures (slice 17)
+
+Both residues of W1 were measured against stock Ghidra 12.2 (headless, a post-script that dumps each function's frame, its stack references, instructions and `HighSymbol`s) and turned out to share one origin with a third: the propagator's idea of what a call leaves on the stack and in `EAX`. Neither is stock nondeterminism.
+
+### Confirmed causes
+- **No stack tracking after a callee with a known purge** (`features-msvc32` `004020b0`, `004016f0`; `classes-msvc32-O2` `00401e8e`, `00401e97`). `SymbolicPropogator.getFunctionPurge` reads `Function.getStackPurgeSize()` (valid when at most `0xffffff`) and adds the model's stack shift for a model with an unknown *extrapop* (`__stdcall`, `__fastcall`, `__thiscall` here); ours always saw an unknown purge, so after the first call to such a function the stack pointer was lost and the stack references (and with them the stack variables and the `float10` slots) after it were never made. Confirmed by the stock dump: the stock frame has the references at those instructions, and ours had them after the change. The fix itself is X2's (same hunk, `get_function_purge`), recorded here only because the frame rows depend on it.
+- **A function committed in custom storage clears only its own return** (`features-msvc32-O2` `004018bb`, `lea eax,[esp+0xec]; push eax; call f; mov esi,eax`). `getReturnVarnode` of a function with `hasCustomVariableStorage` replaces the model's return varnodes by the function's own, and an `<UNASSIGNED>` return has none, so `EAX` survives the call and the next instruction stores a reference. `HighFunctionDBUtil.commitParamsToDatabase` switches a function to custom storage when the decompiler's storage differs from what the model assigns to the committed types (the `float10` return is in `ST0:10`, which a padded 16-byte assignment cannot produce). The port now records `custom` with the committed storage (`CommittedStorage.custom`, from `RecoveredPrototype.custom_storage`, computed with a scratch prototype and the plain `update_all_types`) and `SymbolicPropogator::custom_return_varnodes` uses it.
+- **The decompiler is sent the callee's *extrapop*** (`classes-msvc32-O2` C `401820`). `FunctionPrototype.grabFromFunction` sends `purge + stackshift` when the function's purge is valid, the model's own otherwise; ours sent the model's always, so the decompiler did not know a `__thiscall` to `FUN_00401000` pops 12 bytes: it kept the third stack argument and the dead `undefined1` slot as a local (`local_45`) with copies (`puVar6`, `pcVar5`) and an extra argument at the computed call. `FunctionFacts.extra_pop` carries it and `apply_facts` sets it after the types are applied (`updateAllTypes` resets it to the model's).
+
+### Before and after
+| fixture | before | after |
+|---|---|---|
+| features-msvc32 O0 frames | (0, 0, 1) | (0, 0, 0) |
+| features-msvc32 O2 frames | (0, 0, 1) | (0, 0, 0) |
+| features-msvc32 O2 C | 86 / 87 exact | 87 / 87 |
+| classes-msvc32 O2 calls | (2, 0) | (0, 0) |
+| classes-msvc32 O2 C | 99 / 100 exact | 100 / 100 |
+
+The other fixtures' pins did not move (their tests pass unchanged); the floors of `decompiler_c_output.rs` and the must-match lists carry `4016f0` and `401820`.
+
+### What is left
+- The Function ID rows of the cause table above (X2) are not touched here.
+- Whether the *extrapop* change alone or together with the purge fix makes `401820` exact was not separated (the two were never measured apart after the purge fix landed).

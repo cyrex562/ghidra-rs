@@ -107,6 +107,9 @@ pub struct CommittedStorage {
     pub output: Option<StorageVarnode>,
     /// The storage of each formal parameter, in order.
     pub inputs: Vec<StorageVarnode>,
+    /// The calling convention would have assigned other storage to the committed types, so Java's
+    /// function is in custom storage mode (`Function.hasCustomVariableStorage`).
+    pub custom: bool,
 }
 
 /// One stored function. It is a value: the store hands out references into its arena, and a copy

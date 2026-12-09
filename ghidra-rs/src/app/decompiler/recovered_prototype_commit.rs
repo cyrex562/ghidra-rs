@@ -300,7 +300,8 @@ fn committed_storage(
             None => None,
         }
     };
-    Some(CommittedStorage { output, inputs })
+    let custom = if use_data_types { prototype.custom_storage } else { prototype.custom_storage_untyped };
+    Some(CommittedStorage { output, inputs, custom })
 }
 
 /// `HighFunctionDBUtil.commitParamsToDatabase`: commit the recovered prototype of the function at
@@ -404,6 +405,8 @@ mod tests {
             no_return: false,
             extra_pop: 0,
             input_errors: false,
+            custom_storage: false,
+            custom_storage_untyped: false,
         }
     }
 
@@ -606,5 +609,36 @@ mod tests {
         drop(symbols);
         let prototype_text = functions.prototype_string(f.id(), &program.get_symbol_table().read().unwrap(), &program.get_external_store().read().unwrap(), true).unwrap();
         assert!(prototype_text.contains("(void * this, uint param_1, ...)"), "{prototype_text}");
+    }
+
+    /// `commitParamsToDatabase` switches a function to custom storage when the model's assignment to the committed types is not the recovered storage: the
+    /// types committed (the recovered ones, or `undefined<size>` without `useDataTypes`) say which of the two the function is in.
+    #[test]
+    fn the_committed_storage_is_custom_as_the_committed_types_say() {
+        use crate::app::plugin::core::analysis::test_support::{at, x86_program, Block};
+        let Some(program) = x86_program(
+            "the_committed_storage_is_custom_as_the_committed_types_say",
+            &[Block { name: ".text", start: 0x1000, bytes: &[0xc3], execute: true }],
+        ) else {
+            return;
+        };
+        let entry = at(&program, 0x1000);
+        let body = crate::program::model::address::AddressSet::from_start_end(entry.clone(), entry.clone());
+        program.create_function("f", &entry, &body, SourceType::Analysis).unwrap();
+        let mut p = prototype(None, vec![var("param_1", "int4", 4, "stack", 8, None)], None);
+        p.custom_storage = true;
+        let custom_after = |p: &RecoveredPrototype, use_data_types: bool| {
+            commit_params_to_database(&program, &entry, p, use_data_types, ReturnCommitOption::Commit, SourceType::Analysis).unwrap();
+            let store = program.get_function_store();
+            let functions = store.read().unwrap();
+            let id = functions.function_at(&entry).unwrap().id();
+            functions.committed_storage(id).unwrap().custom
+        };
+        assert!(custom_after(&p, true));
+        assert!(!custom_after(&p, false));
+        p.custom_storage = false;
+        p.custom_storage_untyped = true;
+        assert!(!custom_after(&p, true));
+        assert!(custom_after(&p, false));
     }
 }
