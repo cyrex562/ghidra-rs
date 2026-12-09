@@ -2521,11 +2521,11 @@ fn msvc32_c_goldens_have_the_measured_counts() {
 
 /// `(total, exact, whitespace-insensitive)` floors of the 32-bit MSVC builds, measured by W1.
 const FEATURES_MSVC32_O0: (usize, usize, usize) = (96, 96, 96);
-const FEATURES_MSVC32_O2: (usize, usize, usize) = (87, 86, 86);
+const FEATURES_MSVC32_O2: (usize, usize, usize) = (87, 87, 87);
 const FUNCS_MSVC32_O0: (usize, usize, usize) = (41, 41, 41);
 const FUNCS_MSVC32_O2: (usize, usize, usize) = (39, 39, 39);
 const CLASSES_MSVC32_O0: (usize, usize, usize) = (257, 254, 254);
-const CLASSES_MSVC32_O2: (usize, usize, usize) = (100, 99, 99);
+const CLASSES_MSVC32_O2: (usize, usize, usize) = (100, 100, 100);
 const FEATURES_MSVC32_O0_MUST_MATCH: &[&str] = &[
     "401000_FUN_00401000",
     "401030_FUN_00401030",
@@ -2648,6 +2648,7 @@ const FEATURES_MSVC32_O2_MUST_MATCH: &[&str] = &[
     "401640_FUN_00401640",
     "401680_FUN_00401680",
     "4016c0_FUN_004016c0",
+    "4016f0_FUN_004016f0",
     "401f80_FUN_00401f80",
     "401fe0_FUN_00401fe0",
     "402050_FUN_00402050",
@@ -3083,6 +3084,7 @@ const CLASSES_MSVC32_O2_MUST_MATCH: &[&str] = &[
     "4017e0_FUN_004017e0",
     "4017f0_FUN_004017f0",
     "401800_FUN_00401800",
+    "401820_FUN_00401820",
     "401940_FUN_00401940",
     "4019c5_Catch_004019c5",
     "4019f0_FUN_004019f0",
