@@ -2,6 +2,7 @@ use crate::framework::db::DBHandle;
 use crate::framework::model::DomainObject;
 use crate::program::database::code::listing_store::{CodeUnitSummary, DefinedData, ListingStore};
 use crate::program::model::data::data_type::DataType;
+use crate::program::model::data::named_type_store::{CategorizedTypes, NamedTypeStore};
 use crate::program::util::CodeUnitInsertionException;
 use crate::program::database::map::AddressMapDB;
 use crate::program::database::mem::MemoryMapDB;
@@ -99,13 +100,14 @@ pub struct ProgramDB {
     compiler_spec_id: Arc<RwLock<Option<crate::program::model::lang::CompilerSpecID>>>,
     /// The loader's name (`Program.getExecutableFormat`); empty until set.
     executable_format: Arc<RwLock<String>>,
-    /// The named types the program's signatures mention, by name (what `DataTypeManager.getDataType`
-    /// holds for a type the program model keeps by name only); filled by the DWARF importer.
-    named_types: Arc<RwLock<Arc<HashMap<String, crate::program::model::data::function_definition_value::NamedTypeDefinition>>>>,
+    /// The named types the program's signatures mention, by category path and name (what
+    /// `DataTypeManager.getDataType(CategoryPath, String)` holds for a type the program model keeps
+    /// by name only); filled by the DWARF importer, the data archives and the demangler.
+    named_types: Arc<RwLock<Arc<NamedTypeStore>>>,
     /// The named structures, unions, enums and typedefs of the data created in the program, by
-    /// name: what `DataUtilities.createData` resolves into the program's data type manager.
-    /// A snapshot is handed out whole (see [`ProgramDB::program_data_types`]).
-    resolved_types: Arc<RwLock<Arc<HashMap<String, Arc<dyn DataType>>>>>,
+    /// category path and name: what `DataUtilities.createData` resolves into the program's data
+    /// type manager. A snapshot is handed out whole (see [`ProgramDB::program_data_types`]).
+    resolved_types: Arc<RwLock<Arc<CategorizedTypes<Arc<dyn DataType>>>>>,
     /// The compiler the loader recognised (`Program.getCompiler`); empty until set.
     compiler: Arc<RwLock<String>>,
     /// The locations auto-analysis protects from clearing
@@ -210,8 +212,8 @@ impl ProgramDB {
             image_base,
             compiler_spec_id: Arc::new(RwLock::new(None)),
             executable_format: Arc::new(RwLock::new(String::new())),
-            named_types: Arc::new(RwLock::new(Arc::new(HashMap::new()))),
-            resolved_types: Arc::new(RwLock::new(Arc::new(HashMap::new()))),
+            named_types: Arc::new(RwLock::new(Arc::new(NamedTypeStore::new()))),
+            resolved_types: Arc::new(RwLock::new(Arc::new(CategorizedTypes::new()))),
             compiler: Arc::new(RwLock::new(String::new())),
             analysis_protected_locations: Arc::new(RwLock::new(AddressSet::new())),
             address_set_properties: Arc::new(RwLock::new(HashMap::new())),
@@ -512,15 +514,15 @@ impl ProgramDB {
     /// its name, the first type of a name staying. The decompiler describes a type its signatures
     /// only name (`IMAGE_SECTION_HEADER *`) from here.
     fn resolve_data_type(&self, data_type: &Arc<dyn DataType>) {
-        let mut found: Vec<(String, Arc<dyn DataType>)> = Vec::new();
+        let mut found: Vec<(String, String, Arc<dyn DataType>)> = Vec::new();
         collect_named_types(data_type, &mut found);
         if found.is_empty() {
             return;
         }
         let mut guard = self.resolved_types.write().unwrap_or_else(|p| p.into_inner());
-        for (name, dt) in found {
-            if !guard.contains_key(&name) {
-                Arc::make_mut(&mut *guard).insert(name, dt);
+        for (category, name, dt) in found {
+            if !guard.contains(&category, &name) {
+                Arc::make_mut(&mut *guard).insert(&category, &name, dt);
             }
         }
     }
@@ -539,55 +541,85 @@ impl ProgramDB {
         self.listing.read().unwrap_or_else(|p| p.into_inner()).data_mutability(address)
     }
 
-    /// The named data types the program's data resolved (see `resolve_data_type`), by name, as of
-    /// now (a snapshot a decompile reads without holding the program).
-    pub fn program_data_types(&self) -> Arc<HashMap<String, Arc<dyn DataType>>> {
+    /// The named data types the program's data resolved (see `resolve_data_type`), by category
+    /// path and name, as of now (a snapshot a decompile reads without holding the program).
+    pub fn program_data_types(&self) -> Arc<CategorizedTypes<Arc<dyn DataType>>> {
         self.resolved_types.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
     /// Records what a named type of the program's signatures is (a typedef's target, a function
-    /// definition's prototype), as the data type manager would hold it.
+    /// definition's prototype), as the data type manager would hold it: the type of `category`
+    /// (a path, `/` for the root) and `name`, replacing the one already there.
     pub fn set_named_type_definition(
         &self,
+        category: &str,
         name: &str,
         definition: crate::program::model::data::function_definition_value::NamedTypeDefinition,
     ) {
-        std::sync::Arc::make_mut(&mut *self.named_types.write().unwrap_or_else(|p| p.into_inner())).insert(name.to_string(), definition);
+        Arc::make_mut(&mut *self.named_types.write().unwrap_or_else(|p| p.into_inner())).insert(category, name, definition);
     }
 
-    /// `VariableUtilities.findOrCreateClassStruct`: the structure of the class called
-    /// `class_name`, made (an empty structure, one byte to the decompiler) when the type store has
-    /// no type of that name. True when the store holds a structure of that name afterwards.
-    pub fn find_or_create_class_structure(&self, class_name: &str) -> bool {
-        use crate::program::model::data::function_definition_value::{CompositeValue, NamedTypeDefinition, SignatureDataType};
-        match self.named_type_definitions().get(class_name) {
-            Some(NamedTypeDefinition::Structure(_)) => true,
-            // the program's store holds a type by its name, where the release keeps the class's own
-            // structure (in its namespace's category) apart from the placeholder typedef a by-value
-            // use of the name made in `/Demangler`: the class structure takes the name over
-            Some(NamedTypeDefinition::Typedef { target: SignatureDataType::Default, .. }) => {
-                self.set_named_type_definition(
-                    class_name,
-                    NamedTypeDefinition::Structure(CompositeValue { length: 0, alignment: 1, components: Vec::new() }),
-                );
-                true
+    /// `VariableUtilities.findOrCreateClassStruct(GhidraClass, DataTypeManager)`: the structure of
+    /// the class `class_name` whose namespace is `parent_namespace` (the names from the global
+    /// namespace down, as `Namespace.getPathList` of the class's parent), found or made.
+    ///
+    /// An existing structure is found as `DataTypeUtilities.findExistingClassStruct` finds it: a
+    /// structure of that name whose category path ends in the path of the class's parent
+    /// namespace (preferred) or of the class itself, the shortest category path first. Otherwise
+    /// `createPlaceholderClassStruct` makes an empty structure in the category of the parent
+    /// namespace, or in the category of the class itself when a type of that name is already in
+    /// the parent's, and makes none when that is taken as well.
+    ///
+    /// Answers the category path of the class structure, `None` when there is none.
+    pub fn find_or_create_class_structure(&self, parent_namespace: &[String], class_name: &str) -> Option<String> {
+        use crate::program::model::data::named_type_store::relative_category_path;
+        use crate::program::model::data::function_definition_value::{CompositeValue, NamedTypeDefinition};
+        let parent_path = relative_category_path(parent_namespace);
+        let class_path = format!("{}/{}", parent_path, crate::program::model::data::category_path::CategoryPath::escape_string(class_name));
+        let store = self.named_type_definitions();
+
+        // findExistingClassStruct: the first preferred match, else the first secondary match, of
+        // the structures of the name by shortest category path
+        let mut structures: Vec<&str> = store
+            .find_data_types(class_name)
+            .iter()
+            .filter(|(_, definition)| matches!(definition, NamedTypeDefinition::Structure(_)))
+            .map(|(category, _)| category.as_str())
+            .collect();
+        structures.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+        let mut secondary = None;
+        for category in structures {
+            if category.ends_with(&parent_path) {
+                return Some(category.to_string());
             }
-            Some(_) => false,
-            None => {
-                self.set_named_type_definition(
-                    class_name,
-                    NamedTypeDefinition::Structure(CompositeValue { length: 0, alignment: 1, components: Vec::new() }),
-                );
-                true
+            if secondary.is_none() && category.ends_with(&class_path) {
+                secondary = Some(category);
             }
         }
+        if let Some(category) = secondary {
+            return Some(category.to_string());
+        }
+
+        // createPlaceholderClassStruct
+        let mut category = if parent_path.is_empty() { "/".to_string() } else { parent_path };
+        if store.contains(&category, class_name) {
+            // If a data-type already exists in the parent, try to create in the child
+            category = class_path;
+            if store.contains(&category, class_name) {
+                return None;
+            }
+        }
+        self.set_named_type_definition(
+            &category,
+            class_name,
+            NamedTypeDefinition::Structure(CompositeValue { length: 0, alignment: 1, components: Vec::new() }),
+        );
+        Some(category)
     }
 
-    /// The definitions recorded for the program's named types, by name, as of now (a snapshot a
-    /// decompile reads without holding the program).
-    pub fn named_type_definitions(
-        &self,
-    ) -> Arc<HashMap<String, crate::program::model::data::function_definition_value::NamedTypeDefinition>> {
+    /// The definitions recorded for the program's named types, by category path and name, as of
+    /// now (a snapshot a decompile reads without holding the program).
+    pub fn named_type_definitions(&self) -> Arc<NamedTypeStore> {
         self.named_types.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
@@ -1711,8 +1743,8 @@ pub(crate) mod tests {
         program.create_data(&addr, outer).unwrap();
         let types = program.program_data_types();
         // the structure and the structure it holds, each under its name
-        assert_eq!(types.get("OUTER").map(|t| t.get_length()), Some(6));
-        assert_eq!(types.get("INNER").map(|t| t.get_length()), Some(2));
+        assert_eq!(types.get("/", "OUTER").map(|t| t.get_length()), Some(6));
+        assert_eq!(types.get("/", "INNER").map(|t| t.get_length()), Some(2));
         assert_eq!(types.len(), 2);
     }
 
@@ -1728,7 +1760,7 @@ pub(crate) mod tests {
         second.add_with_name(Box::new(crate::program::model::data::qword_data_type::QWordDataType::new(None)), None, None).unwrap();
         program.create_data(&addr, Arc::new(first)).unwrap();
         program.create_data(&addr.add_wrap(8), Arc::new(second)).unwrap();
-        assert_eq!(program.program_data_types().get("S").map(|t| t.get_length()), Some(4));
+        assert_eq!(program.program_data_types().get("/", "S").map(|t| t.get_length()), Some(4));
     }
 
     #[test]
@@ -1976,21 +2008,39 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_class_structure_takes_over_the_name_of_a_placeholder_typedef_only() {
-        use crate::program::model::data::function_definition_value::{NamedTypeDefinition, SignatureDataType};
+    fn a_class_structure_is_found_or_made_in_the_category_of_its_namespace() {
+        use crate::program::model::data::function_definition_value::{CompositeValue, NamedTypeDefinition, SignatureDataType};
+        let empty = || NamedTypeDefinition::Structure(CompositeValue { length: 0, alignment: 1, components: Vec::new() });
         let (program, _) = test_program();
-        // no type of the name: an empty structure is made
-        assert!(program.find_or_create_class_structure("Fresh"));
-        assert!(matches!(program.named_type_definitions().get("Fresh"), Some(NamedTypeDefinition::Structure(v)) if v.length == 0));
-        // a placeholder typedef of `undefined` (a by-value use of the class name) gives way to it
-        program.set_named_type_definition("Tag", NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
-        assert!(program.find_or_create_class_structure("Tag"));
-        assert!(matches!(program.named_type_definitions().get("Tag"), Some(NamedTypeDefinition::Structure(_))));
-        // any other typedef is the program's own type, not a class structure
-        let word = NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 };
-        program.set_named_type_definition("Word", word.clone());
-        assert!(!program.find_or_create_class_structure("Word"));
-        assert_eq!(program.named_type_definitions().get("Word"), Some(&word));
+        let names = |parts: &[&str]| parts.iter().map(|part| part.to_string()).collect::<Vec<_>>();
+        // no type of the name: an empty structure is made in the category of the class's parent
+        // namespace, the root for a class of the global namespace
+        assert_eq!(program.find_or_create_class_structure(&[], "Fresh").as_deref(), Some("/"));
+        assert!(matches!(program.named_type_definitions().get("/", "Fresh"), Some(NamedTypeDefinition::Structure(v)) if v.length == 0));
+        assert_eq!(program.find_or_create_class_structure(&names(&["ns", "inner"]), "Made").as_deref(), Some("/ns/inner"));
+        assert!(program.named_type_definitions().contains("/ns/inner", "Made"));
+        // a second ask finds the structure instead of making another
+        assert_eq!(program.find_or_create_class_structure(&names(&["ns", "inner"]), "Made").as_deref(), Some("/ns/inner"));
+        assert_eq!(program.named_type_definitions().find_data_types("Made").len(), 1);
+
+        // a structure the demangler put in `/Demangler/<namespace>` is the class's structure
+        program.set_named_type_definition("/Demangler/geo", "Shape", empty());
+        assert_eq!(program.find_or_create_class_structure(&names(&["geo"]), "Shape").as_deref(), Some("/Demangler/geo"));
+        assert_eq!(program.named_type_definitions().find_data_types("Shape").len(), 1);
+        // one in an unrelated category is not
+        program.set_named_type_definition("/elsewhere", "Poly", empty());
+        assert_eq!(program.find_or_create_class_structure(&names(&["geo"]), "Poly").as_deref(), Some("/geo"));
+        assert_eq!(program.named_type_definitions().find_data_types("Poly").len(), 2);
+
+        // a type of the name that is not a structure in the parent's category sends the structure
+        // to the category of the class itself; when that is taken as well there is none
+        let typedef = NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 };
+        program.set_named_type_definition("/", "Word", typedef.clone());
+        assert_eq!(program.find_or_create_class_structure(&[], "Word").as_deref(), Some("/Word"));
+        assert_eq!(program.named_type_definitions().get("/", "Word"), Some(&typedef));
+        program.set_named_type_definition("/k", "Both", typedef.clone());
+        program.set_named_type_definition("/k/Both", "Both", typedef.clone());
+        assert_eq!(program.find_or_create_class_structure(&names(&["k"]), "Both"), None);
     }
 }
 
@@ -1999,14 +2049,15 @@ pub(crate) mod tests {
 /// components of a structure or union, the element of an array, the target of a pointer and the
 /// base of a typedef (what `DataTypeManager.resolve` copies together with a type). A type already
 /// in `found` is not walked again, so a structure that points to itself ends the walk.
-fn collect_named_types(data_type: &Arc<dyn DataType>, found: &mut Vec<(String, Arc<dyn DataType>)>) {
+fn collect_named_types(data_type: &Arc<dyn DataType>, found: &mut Vec<(String, String, Arc<dyn DataType>)>) {
     let dt: &dyn DataType = &**data_type;
     if dt.is_structure() || dt.is_union() || dt.as_enum().is_some() || dt.is_typedef() {
         let name = dt.get_name();
-        if found.iter().any(|(n, _)| *n == name) {
+        let category = dt.get_category_path().get_path();
+        if found.iter().any(|(c, n, _)| *c == category && *n == name) {
             return;
         }
-        found.push((name, data_type.clone()));
+        found.push((category, name, data_type.clone()));
     }
     if let Some(td) = dt.as_typedef() {
         collect_named_types(&Arc::from(td.get_data_type()), found);

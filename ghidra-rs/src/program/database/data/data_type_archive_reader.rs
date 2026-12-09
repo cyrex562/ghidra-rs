@@ -30,6 +30,7 @@ use crate::program::model::data::function_definition_value::{
     ComponentValue, CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue,
     SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
+use crate::program::model::data::named_type_store::NamedTypeStore;
 
 /// `DataTypeManagerDB.DATA_TYPE_KIND_SHIFT`.
 const DATA_TYPE_KIND_SHIFT: u32 = 56;
@@ -411,7 +412,7 @@ impl DataTypeArchiveReader {
     pub fn named_types_of(
         &self,
         definitions: &[FunctionDefinitionValue],
-    ) -> Result<HashMap<String, NamedTypeDefinition>, ArchiveError> {
+    ) -> Result<NamedTypeStore, ArchiveError> {
         let index = self.named_type_index()?;
         let mut components_by_parent: HashMap<i64, Vec<i64>> = HashMap::new();
         if let Some(table) = &self.components {
@@ -420,7 +421,7 @@ impl DataTypeArchiveReader {
                 components_by_parent.entry(table.records[key].long(parent_col)).or_default().push(*key);
             }
         }
-        let mut out: HashMap<String, NamedTypeDefinition> = HashMap::new();
+        let mut out = NamedTypeStore::new();
         let mut seen: HashSet<(NamedTypeKind, String, String)> = HashSet::new();
         let mut work: Vec<SignatureDataType> = Vec::new();
         for definition in definitions {
@@ -432,11 +433,12 @@ impl DataTypeArchiveReader {
                 SignatureDataType::Pointer { target: Some(target), .. } => work.push(*target),
                 SignatureDataType::Array { element, .. } => work.push(*element),
                 SignatureDataType::Named { kind, category, name } => {
-                    let key = (kind, category, name.clone());
+                    let key = (kind, category, name);
                     if !seen.insert(key.clone()) {
                         continue;
                     }
                     let Some(&id) = index.get(&key) else { continue };
+                    let (_, category, name) = key;
                     let Some(body) = self.named_type_body(kind, id, &components_by_parent)? else { continue };
                     match &body {
                         NamedTypeDefinition::Typedef { target, .. } => work.push(target.clone()),
@@ -447,8 +449,8 @@ impl DataTypeArchiveReader {
                     }
                     // a structure outranks a typedef of the same name
                     let is_composite = matches!(body, NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_));
-                    if is_composite || !out.contains_key(&name) {
-                        out.insert(name, body);
+                    if is_composite || !out.contains(&category, &name) {
+                        out.insert(&category, &name, body);
                     }
                 }
                 _ => {}
@@ -606,27 +608,27 @@ mod tests {
         assert!(defs.len() >= 3);
         let types = reader.named_types_of(&defs).unwrap();
 
-        let Some(NamedTypeDefinition::Typedef { target, .. }) = types.get("FILE") else { panic!("{:?}", types.get("FILE")) };
+        let Some(NamedTypeDefinition::Typedef { target, .. }) = types.get_by_name("FILE") else { panic!("{:?}", types.get_by_name("FILE")) };
         assert!(matches!(target, SignatureDataType::Named { kind: NamedTypeKind::Structure, name, .. } if name == "_iobuf"));
-        let Some(NamedTypeDefinition::Structure(iobuf)) = types.get("_iobuf") else { panic!() };
+        let Some(NamedTypeDefinition::Structure(iobuf)) = types.get_by_name("_iobuf") else { panic!() };
         assert!(iobuf.length > 0 && !iobuf.components.is_empty());
 
         // a typedef of a pointer, possibly through another typedef (`PRTL_CRITICAL_SECTION`)
-        let mut target = match types.get("LPCRITICAL_SECTION") {
+        let mut target = match types.get_by_name("LPCRITICAL_SECTION") {
             Some(NamedTypeDefinition::Typedef { target, .. }) => target.clone(),
             other => panic!("{other:?}"),
         };
         while let SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } = &target {
-            target = match types.get(name) {
+            target = match types.get_by_name(name) {
                 Some(NamedTypeDefinition::Typedef { target, .. }) => target.clone(),
                 other => panic!("{name}: {other:?}"),
             };
         }
         assert!(matches!(target, SignatureDataType::Pointer { target: Some(_), .. }), "{target:?}");
-        let Some(NamedTypeDefinition::Structure(section)) = types.get("_RTL_CRITICAL_SECTION") else { panic!() };
+        let Some(NamedTypeDefinition::Structure(section)) = types.get_by_name("_RTL_CRITICAL_SECTION") else { panic!() };
         assert_eq!(section.length, 40);
 
-        let Some(NamedTypeDefinition::Typedef { target, .. }) = types.get("DWORD") else { panic!() };
+        let Some(NamedTypeDefinition::Typedef { target, .. }) = types.get_by_name("DWORD") else { panic!() };
         assert!(matches!(target, SignatureDataType::BuiltIn(name) if name == "ulong"), "{target:?}");
     }
 

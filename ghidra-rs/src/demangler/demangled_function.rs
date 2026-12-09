@@ -40,7 +40,7 @@ use crate::program::database::function::function_store::{FunctionId, FunctionRec
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSetView};
 use crate::program::model::data::function_definition_value::{
-    FunctionDefinitionValue, NamedTypeDefinition, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
+    FunctionDefinitionValue, NamedTypeKind, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
 use crate::program::model::data::parameter_definition_impl::is_default_parameter_name;
 use crate::program::model::lang::CompilerSpec;
@@ -820,8 +820,11 @@ impl DemangledFunction {
         // its own namespace (`DemangledDataType.createPlaceHolderStructure`), unless the store
         // already holds a type of that name that is not a structure
         let class_name = self.base.namespace.as_ref().map(|ns| ns.get_name()).unwrap_or_default();
-        if let Some(existing) = db.named_type_definitions().get(&class_name) {
-            if !matches!(existing, NamedTypeDefinition::Structure(_)) {
+        let class_namespace = self.base.namespace.as_deref().and_then(|ns| ns.get_namespace());
+        let context = type_context(db);
+        let existing = DemangledDataType::find_data_type(&context, class_namespace, &class_name);
+        match existing {
+            Some(SignatureDataType::Named { kind, .. }) if kind != NamedTypeKind::Structure => {
                 db.get_bookmark_store().write().unwrap_or_else(|p| p.into_inner()).set_bookmark(
                     function.entry(),
                     "Analysis",
@@ -830,10 +833,12 @@ impl DemangledFunction {
                 );
                 return false;
             }
-        } else {
-            let namespace = self.base.namespace.as_deref().and_then(|ns| ns.get_namespace());
-            let structure = DemangledDataType::create_place_holder_structure(&class_name, namespace);
-            DemangledDataType::resolve_into_program(db, &structure, &type_context(db));
+            // the structure is there: resolving it into the program changes nothing
+            Some(_) => {}
+            None => {
+                let structure = DemangledDataType::create_place_holder_structure(&class_name, class_namespace);
+                DemangledDataType::resolve_into_program(db, &structure, &context);
+            }
         }
         true
     }

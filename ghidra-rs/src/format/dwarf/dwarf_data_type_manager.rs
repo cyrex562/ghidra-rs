@@ -29,6 +29,7 @@ use crate::format::dwarf::dwarf_encoding::DWARFEncoding;
 use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
 use crate::program::model::data::function_definition_value::{NamedTypeDefinition, NamedTypeKind, SignatureDataType};
+use crate::program::model::data::named_type_store::NamedTypeStore;
 
 const BASETYPE_MANGLE_PREFIX: &str = "__MANGLE__";
 
@@ -161,9 +162,9 @@ struct BaseType {
 struct State {
     offset_to_type: HashMap<u64, DWARFType>,
     base_data_types: HashMap<String, BaseType>,
-    /// What each named type this manager made stands for, by name (see
+    /// What each named type this manager made stands for, by category path and name (see
     /// [`record_named_type`](DWARFDataTypeManager::record_named_type)).
-    named_types: HashMap<String, NamedTypeDefinition>,
+    named_types: NamedTypeStore,
 }
 
 /// Manages mappings between DWARF DIEs and data types. See the module docs.
@@ -429,6 +430,7 @@ impl DWARFDataTypeManager {
             // a typedef named for the DWARF type (a typedef that a built-in of the same name
             // replaces displays the same)
             self.record_named_type(
+                "/DWARF",
                 name,
                 NamedTypeDefinition::Typedef { target: data_type.data_type.clone(), length: data_type.length },
             );
@@ -459,16 +461,16 @@ impl DWARFDataTypeManager {
         format!("{BASETYPE_MANGLE_PREFIX}_{dwarf_length}_{dwarf_encoding}")
     }
 
-    /// Records what the named type `name` is: the data type manager Java commits the types to
-    /// holds each type's body, where a [`SignatureDataType`] only names it. The first definition
-    /// recorded for a name stays.
-    pub fn record_named_type(&self, name: &str, definition: NamedTypeDefinition) {
-        self.lock().named_types.entry(name.to_string()).or_insert(definition);
+    /// Records what the named type `name` of category path `category` is: the data type manager
+    /// Java commits the types to holds each type's body, where a [`SignatureDataType`] only names
+    /// it. The first definition recorded for a category and name stays.
+    pub fn record_named_type(&self, category: &str, name: &str, definition: NamedTypeDefinition) {
+        self.lock().named_types.insert_if_absent(category, name, definition);
     }
 
     /// Every named type recorded, for the program's data type store.
-    pub fn named_types(&self) -> Vec<(String, NamedTypeDefinition)> {
-        self.lock().named_types.iter().map(|(n, d)| (n.clone(), d.clone())).collect()
+    pub fn named_types(&self) -> NamedTypeStore {
+        self.lock().named_types.clone()
     }
 
     /// `addDataType(long, DataType, DWARFSourceInfo)`: records the type a DIE converted to.
@@ -603,8 +605,8 @@ mod tests {
     #[test]
     fn a_float_with_a_bit_size_in_its_name_is_a_typedef_of_the_fixed_size_float() {
         let float = DWARFEncoding::Float.value() as i32;
-        let target = |dtm: &DWARFDataTypeManager, name: &str| match dtm.named_types().into_iter().find(|(n, _)| n == name) {
-            Some((_, NamedTypeDefinition::Typedef { target, .. })) => target,
+        let target = |dtm: &DWARFDataTypeManager, name: &str| match dtm.named_types().get("/DWARF", name) {
+            Some(NamedTypeDefinition::Typedef { target, .. }) => target.clone(),
             other => panic!("{name} is not a recorded typedef: {other:?}"),
         };
         let dtm = lp64();

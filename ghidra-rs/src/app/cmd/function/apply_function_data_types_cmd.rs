@@ -38,6 +38,7 @@ use crate::program::model::block::flow_view::ProgramHandles;
 use crate::program::model::data::function_definition_value::{
     FunctionDefinitionValue, NamedTypeDefinition, SignatureDataType,
 };
+use crate::program::model::data::named_type_store::NamedTypeStore;
 use crate::program::model::listing::bookmark_type;
 use crate::program::model::mem::Memory;
 use crate::program::model::symbol::{Reference, SourceType, Symbol, SymbolIterator, SymbolTable, SymbolType};
@@ -71,9 +72,10 @@ pub struct ApplyFunctionDataTypesCmd {
     source: SourceType,
     always_replace: bool,
     create_bookmarks_enabled: bool,
-    /// The named types of the source archives, by name: a signature that is applied takes the
-    /// ones it mentions into the program's data type store (`DataTypeManager.resolve`).
-    named_types: Arc<HashMap<String, NamedTypeDefinition>>,
+    /// The named types of the source archives, by category path and name: a signature that is
+    /// applied takes the ones it mentions into the program's data type store
+    /// (`DataTypeManager.resolve`).
+    named_types: Arc<NamedTypeStore>,
 }
 
 impl ApplyFunctionDataTypesCmd {
@@ -98,10 +100,10 @@ impl ApplyFunctionDataTypesCmd {
     }
 
     /// The named types (typedefs, structures, unions, enums) of the archives `definitions` come
-    /// from, by name. A signature that is applied to a function takes the named types it
+    /// from, by category path and name. A signature that is applied to a function takes the named types it
     /// mentions, and those they mention, into the program's data type store, as resolving the
     /// signature's data types into the program's `DataTypeManager` does.
-    pub fn with_named_types(mut self, named_types: HashMap<String, NamedTypeDefinition>) -> Self {
+    pub fn with_named_types(mut self, named_types: NamedTypeStore) -> Self {
         self.named_types = Arc::new(named_types);
         self
     }
@@ -112,12 +114,12 @@ impl ApplyFunctionDataTypesCmd {
         match sig {
             SignatureDataType::Pointer { target: Some(target), .. } => self.resolve_into_program(program, target),
             SignatureDataType::Array { element, .. } => self.resolve_into_program(program, element),
-            SignatureDataType::Named { name, .. } => {
-                if program.named_type_definitions().contains_key(name) {
+            SignatureDataType::Named { category, name, .. } => {
+                if program.named_type_definitions().contains(category, name) {
                     return;
                 }
-                let Some(body) = self.named_types.get(name) else { return };
-                program.set_named_type_definition(name, body.clone());
+                let Some(body) = self.named_types.get(category, name) else { return };
+                program.set_named_type_definition(category, name, body.clone());
                 match body {
                     NamedTypeDefinition::Typedef { target, .. } => self.resolve_into_program(program, target),
                     NamedTypeDefinition::Structure(c) | NamedTypeDefinition::Union(c) => {

@@ -41,6 +41,7 @@ use crate::program::model::data::function_definition_value::{
     FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue, SignatureDataType,
     UNKNOWN_CALLING_CONVENTION,
 };
+use crate::program::model::data::named_type_store::NamedTypeStore;
 use crate::program::model::lang::language::Language;
 use crate::program::model::lang::{CompilerSpec, UNKNOWN_EXTRAPOP};
 use crate::program::model::listing::function::UNKNOWN_STACK_DEPTH_CHANGE;
@@ -74,7 +75,7 @@ pub struct ApplyFunctionSignatureCmd {
     status_msg: Option<String>,
     /// The named types of the archive the signature comes from, by name, for looking through a
     /// typedef (`TypedefDataType.getBaseDataType`).
-    named_types: Arc<HashMap<String, NamedTypeDefinition>>,
+    named_types: Arc<NamedTypeStore>,
 }
 
 impl ApplyFunctionSignatureCmd {
@@ -108,9 +109,20 @@ impl ApplyFunctionSignatureCmd {
     /// The named types of the archive the signature comes from: `settleCDataType` looks through
     /// a typedef of an array (`jmp_buf`) to the array, whose parameter becomes a pointer to the
     /// element type.
-    pub fn with_named_types(mut self, named_types: Arc<HashMap<String, NamedTypeDefinition>>) -> Self {
+    pub fn with_named_types(mut self, named_types: Arc<NamedTypeStore>) -> Self {
         self.named_types = named_types;
         self
+    }
+
+    /// The definition of the named type of `category` and `name`: the program's own, else the
+    /// source archives'; a type of that name in some other category stands in when none is
+    /// filed under that category.
+    fn named_type<'a>(&'a self, program_types: &'a NamedTypeStore, category: &str, name: &str) -> Option<&'a NamedTypeDefinition> {
+        program_types
+            .get(category, name)
+            .or_else(|| self.named_types.get(category, name))
+            .or_else(|| program_types.get_by_name(name))
+            .or_else(|| self.named_types.get_by_name(name))
     }
 
     /// `settleCDataType`: the C language passes an array by reference, so an array parameter, or a
@@ -120,8 +132,8 @@ impl ApplyFunctionSignatureCmd {
         let mut base = data_type;
         // `TypedefDataType.getBaseDataType` follows the whole chain of typedefs
         for _ in 0..64 {
-            let SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } = base else { break };
-            match program_types.get(name).or_else(|| self.named_types.get(name)) {
+            let SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } = base else { break };
+            match self.named_type(&program_types, category, name) {
                 Some(NamedTypeDefinition::Typedef { target, .. }) => base = target,
                 _ => break,
             }
@@ -260,7 +272,7 @@ impl ApplyFunctionSignatureCmd {
     /// when it names a type that is not known.
     fn type_length(
         &self,
-        program_types: &HashMap<String, NamedTypeDefinition>,
+        program_types: &NamedTypeStore,
         data_type: &SignatureDataType,
         pointer_size: i32,
         depth: u32,
@@ -283,7 +295,7 @@ impl ApplyFunctionSignatureCmd {
                 "wchar_t" => Some(2),
                 other => other.strip_prefix("undefined").and_then(|n| if n.is_empty() { Some(1) } else { n.parse().ok() }),
             },
-            SignatureDataType::Named { name, .. } => match program_types.get(name).or_else(|| self.named_types.get(name))? {
+            SignatureDataType::Named { category, name, .. } => match self.named_type(program_types, category, name)? {
                 NamedTypeDefinition::Typedef { length, .. } => Some(*length),
                 NamedTypeDefinition::Structure(composite) | NamedTypeDefinition::Union(composite) => Some(composite.length),
                 NamedTypeDefinition::Enum { length, .. } => Some(*length),

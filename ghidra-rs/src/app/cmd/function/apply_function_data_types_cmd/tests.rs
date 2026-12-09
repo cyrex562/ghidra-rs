@@ -135,15 +135,17 @@ fn an_applied_signature_takes_the_named_types_it_mentions_into_the_program() {
     else {
         return;
     };
-    let named = |kind, name: &str| SignatureDataType::Named { kind, category: "/".to_string(), name: name.to_string() };
+    let named = |kind, name: &str| SignatureDataType::Named { kind, category: "/stdio.h".to_string(), name: name.to_string() };
     let file = named(NamedTypeKind::Typedef, "FILE");
-    let mut types = HashMap::new();
+    let mut types = NamedTypeStore::new();
     types.insert(
-        "FILE".to_string(),
+        "/stdio.h",
+        "FILE",
         NamedTypeDefinition::Typedef { target: named(NamedTypeKind::Structure, "_iobuf"), length: 0 },
     );
     types.insert(
-        "_iobuf".to_string(),
+        "/stdio.h",
+        "_iobuf",
         NamedTypeDefinition::Structure(CompositeValue {
             length: 8,
             alignment: 8,
@@ -157,7 +159,7 @@ fn an_applied_signature_takes_the_named_types_it_mentions_into_the_program() {
         }),
     );
     // a type no applied signature mentions stays out of the program
-    types.insert("UNUSED".to_string(), NamedTypeDefinition::Enum { length: 4, signed: false, values: Vec::new() });
+    types.insert("/stdio.h", "UNUSED", NamedTypeDefinition::Enum { length: 4, signed: false, values: Vec::new() });
     let definition = definition("printf", builtin("int"), vec![("_File", pointer_to(file))], false, false, "unknown");
 
     let mut cmd = ApplyFunctionDataTypesCmd::new(vec![definition], None, SourceType::Imported, false, true)
@@ -166,9 +168,11 @@ fn an_applied_signature_takes_the_named_types_it_mentions_into_the_program() {
 
     assert_eq!(prototype(&program, printf), "int printf(FILE * _File)");
     let stored = program.named_type_definitions();
-    assert!(matches!(stored.get("FILE"), Some(NamedTypeDefinition::Typedef { .. })));
-    assert!(matches!(stored.get("_iobuf"), Some(NamedTypeDefinition::Structure(c)) if c.components.len() == 1));
-    assert!(!stored.contains_key("UNUSED"));
+    // the program files each type under the category the archive has it in
+    assert!(matches!(stored.get("/stdio.h", "FILE"), Some(NamedTypeDefinition::Typedef { .. })));
+    assert!(matches!(stored.get("/stdio.h", "_iobuf"), Some(NamedTypeDefinition::Structure(c)) if c.components.len() == 1));
+    assert!(!stored.contains_name("UNUSED"));
+    assert!(!stored.contains("/", "FILE"));
 }
 
 /// `settleCDataType` looks through a typedef: `longjmp(jmp_buf _Buf, ...)` with
@@ -186,9 +190,10 @@ fn a_typedef_of_an_array_parameter_becomes_a_pointer_to_the_element() {
         category: "/setjmp.h".to_string(),
         name: name.to_string(),
     };
-    let mut types = HashMap::new();
+    let mut types = NamedTypeStore::new();
     types.insert(
-        "jmp_buf".to_string(),
+        "/setjmp.h",
+        "jmp_buf",
         NamedTypeDefinition::Typedef {
             // a typedef of a typedef of an array: the whole chain is followed
             target: named("jmp_array"),
@@ -196,13 +201,14 @@ fn a_typedef_of_an_array_parameter_becomes_a_pointer_to_the_element() {
         },
     );
     types.insert(
-        "jmp_array".to_string(),
+        "/setjmp.h",
+        "jmp_array",
         NamedTypeDefinition::Typedef {
             target: SignatureDataType::Array { element: Box::new(named("_JBTYPE")), count: 16 },
             length: 0,
         },
     );
-    types.insert("_JBTYPE".to_string(), NamedTypeDefinition::Typedef { target: builtin("long"), length: 8 });
+    types.insert("/setjmp.h", "_JBTYPE", NamedTypeDefinition::Typedef { target: builtin("long"), length: 8 });
     let longjmp = definition(
         "printf",
         builtin("void"),
