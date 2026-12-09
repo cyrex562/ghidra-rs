@@ -752,3 +752,51 @@ fn symbolic_value_plain_constant_is_not_relative() {
     assert_eq!(value.get_relative_register(), None);
     assert_eq!(value.get_value(), 0x1234);
 }
+
+/// A 32-bit `__stdcall` callee has an unknown `extrapop`, so the stack the propagator sees after the call
+/// depends on the callee's stack purge size (`getFunctionPurge`, `isStackPurgeSizeValid`): with `ret 8` the call
+/// leaves the pushed return address and the eight bytes of arguments popped, and with no valid purge the stack
+/// pointer is no longer known. Before, the purge was never read, so every stdcall or thiscall lost the stack
+/// (and with it the values stored there; slice 17, X2).
+#[test]
+fn a_stdcall_callee_pops_its_purge_and_without_one_the_stack_pointer_is_lost() {
+    use crate::app::plugin::core::analysis::test_support::program_of_language;
+    // 401000: push ebp ; 401001: call 0x401100 ; 401006: nop ; 401007: ret      callee: ret 8
+    let code = [0x55, 0xe8, 0xfa, 0, 0, 0, 0x90, 0xc3];
+    let callee = [0xc2, 0x08, 0x00];
+    for (purge, expected) in [(Some(8), Some(("ESP".to_string(), 4))), (Some(0), Some(("ESP".to_string(), -4))), (None, None)] {
+        let Some(program) = program_of_language(
+            "a_stdcall_callee_pops_its_purge_and_without_one_the_stack_pointer_is_lost",
+            "x86:LE:32:default",
+            &[
+                Block { name: "text", start: TEXT, bytes: &code, execute: true },
+                Block { name: "callee", start: CALLEE, bytes: &callee, execute: true },
+            ],
+        ) else {
+            return;
+        };
+        disassemble(&program, TEXT);
+        disassemble(&program, CALLEE);
+        let program = Arc::new(program);
+        let mut body = AddressSet::new();
+        body.add_range(&at(&program, CALLEE), &at(&program, CALLEE + 2));
+        program
+            .create_function("callee", &at(&program, CALLEE), &body, crate::program::model::symbol::SourceType::Analysis)
+            .expect("function created");
+        {
+            let functions = program.get_function_store();
+            let mut functions = functions.write().unwrap();
+            let id = functions.function_at(&at(&program, CALLEE)).expect("function created").id();
+            assert!(functions.set_calling_convention(id, Some("__stdcall")));
+            if let Some(purge) = purge {
+                assert!(functions.set_stack_purge_size(id, purge));
+            }
+        }
+        let mut propagator = propagator(&program);
+        let mut eval = TestEvaluator::new(false);
+
+        flow(&mut propagator, &program, TEXT, &mut eval);
+
+        assert_eq!(relative_at(&propagator, &program, 0x401006, "ESP"), expected, "purge {purge:?}");
+    }
+}

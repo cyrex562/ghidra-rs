@@ -43,13 +43,12 @@
 //!   copied into the flow from the program's context, as `flowConstants` does.
 //! * **Overlay spaces** do not exist in this crate's address model, so `memorySpaces` only holds
 //!   the default code/data spaces and `getOverlayAddress` is the identity.
-//! * **Functions** are [`FunctionRecord`]s, which carry no parameters, signature, stack purge
-//!   size or parent namespace (the call fixup is read from the function store by id).
+//! * **Functions** are [`FunctionRecord`]s, which carry no parameters, signature or parent
+//!   namespace (the call fixup and the stack purge size are read from the function store by id).
 //!   Consequently the parameter-reference pass takes only
 //!   the "no known signature" path (the first eight argument locations of the calling
 //!   convention, when `setParamPointerRefCheck(false)`),
-//!   `getFunctionPurge` always sees an unknown purge, and the `this`-call extra-parameter
-//!   probing is absent. `CallDepthChangeInfo.getStackDepthChange` (a user override of a call's
+//!   and the `this`-call extra-parameter probing is absent. `CallDepthChangeInfo.getStackDepthChange` (a user override of a call's
 //!   stack depth) is not ported, so `addStackOverride` is the identity.
 //! * **Instruction identity.** Java compares `instr.getPrototype().hashCode()` to detect a run of
 //!   the same instruction; here the hash is taken over the mnemonic, operand text and length
@@ -1009,19 +1008,33 @@ impl SymbolicPropogator {
     /// Get/compute the purge size from the stack for `function` (the model's default when the
     /// function is unknown).
     ///
-    /// Port of `getFunctionPurge(Program, Function)`: a [`FunctionRecord`] has no valid purge
-    /// size, so the depth is always unknown.
+    /// Port of `getFunctionPurge(Program, Function)`: a function whose stack purge size is valid
+    /// (`Function.isStackPurgeSizeValid`, which a thunk answers for the function it thunks) adds
+    /// that purge to the calling convention's stack shift; any other function has an unknown depth.
     fn get_function_purge(&self, function: Option<&FunctionRecord>) -> i32 {
+        let depth = function
+            .and_then(|f| {
+                let functions = self.program.get_function_store();
+                let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+                functions.stack_purge_size(f.id())
+            })
+            // `isStackPurgeSizeValid`: `getStackPurgeSize() <= 0xffffff` (the unknown and invalid
+            // depth changes are far above it)
+            .filter(|purge| *purge <= 0xff_ffff)
+            .unwrap_or(UNKNOWN_STACK_DEPTH_CHANGE);
         let Some(model) = self.calling_convention_of(function) else {
             return UNKNOWN_STACK_DEPTH_CHANGE;
         };
-        // Port of getDefaultStackDepthChange(prog, model, UNKNOWN_STACK_DEPTH_CHANGE)
+        // Port of getDefaultStackDepthChange(prog, model, depth)
         let call_stack_mod = model.get_extrapop();
         let call_stack_shift = model.get_stackshift();
         if call_stack_mod != UNKNOWN_EXTRAPOP {
             return call_stack_shift;
         }
-        UNKNOWN_STACK_DEPTH_CHANGE
+        if depth == UNKNOWN_STACK_DEPTH_CHANGE || depth == INVALID_STACK_DEPTH_CHANGE {
+            return UNKNOWN_STACK_DEPTH_CHANGE;
+        }
+        call_stack_shift + depth
     }
 
     // ------------------------------------------------------------------ register values
