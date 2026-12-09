@@ -278,6 +278,37 @@ fn x86_64_windows_assignment() {
     });
 }
 
+/// One slot of the Windows x64 convention is two entries of one exclusion group (`XMM0` and `RCX`). When a
+/// function reads both, only one of them is a parameter. C++ orders the trials of one group by comparing the
+/// entry pointers (`ParamTrial::operator<`), so stock Ghidra's choice follows the heap addresses of the model's
+/// entry list and differs between runs and functions (G1 of slice 16: every residual difference of the MinGW PE
+/// fixtures is this choice). Here it is the order of the specification: the float entry, which is listed
+/// first, wins, and the general-purpose register becomes a local (`in_RCX`).
+#[test]
+fn x86_64_windows_slot_with_both_registers_used_takes_the_first_entry() {
+    let Some(program) = program_for("x86_64_windows_slot_tie", "x86:LE:64:default", "windows") else { return };
+    let decomp = ProgramDbDecompilerProgram::new(&program).unwrap();
+    let arch = Architecture::from_program(&decomp).unwrap();
+    let m = arch.model(arch.default_model().unwrap());
+    let (rcx, xmm0, rdx) = (reg(&decomp, "RCX"), reg(&decomp, "XMM0_Qa"), reg(&decomp, "RDX"));
+    for order in [[rcx, xmm0], [xmm0, rcx]] {
+        let mut active = ParamActive::new(false);
+        for vn in order.iter().chain([&rdx]) {
+            active.register_trial(arch.spaces(), vn.addr(), 8);
+            let i = active.num_trials() - 1;
+            active.trial_mut(i).mark_active();
+        }
+        m.derive_input_map(arch.spaces(), &mut active).unwrap();
+        let used: Vec<u64> = (0..active.num_trials())
+            .filter(|&i| active.trial(i).is_used())
+            .map(|i| active.trial(i).address().offset)
+            .collect();
+        assert_eq!(used, [xmm0.offset, rdx.offset], "registered as {order:?}: the first entry of the slot is the parameter");
+        let rcx_trial = (0..active.num_trials()).find(|&i| active.trial(i).address().offset == rcx.offset).unwrap();
+        assert!(active.trial(rcx_trial).is_definitely_not_used(), "RCX is excluded by XMM0 in the same group");
+    }
+}
+
 #[test]
 fn aarch64_models() {
     let Some(program) = program_for("aarch64_models", "AARCH64:LE:64:v8A", "default") else { return };

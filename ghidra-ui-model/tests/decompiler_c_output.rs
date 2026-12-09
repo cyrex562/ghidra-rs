@@ -469,6 +469,7 @@ const PE_O0_MUST_MATCH: [&str; 37] = [
 fn pe_o0_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("pe_o0_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("pe", "funcs-O0.exe", import_pe, 500, &dist);
+    assert_differences_are_stock_variation(&cmp, &P1_FUNCS_PE_O0, "funcs-O0.exe");
     eprintln!("different: {}", cmp.different.len());
     for label in PE_O0_MUST_MATCH {
         assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
@@ -523,6 +524,7 @@ const PE_O2_MUST_MATCH: [&str; 30] = [
 fn pe_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("pe_o2_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("pe", "funcs-O2.exe", import_pe, 500, &dist);
+    assert_differences_are_stock_variation(&cmp, &P1_FUNCS_PE_O2, "funcs-O2.exe");
     eprintln!("different: {}", cmp.different.len());
     for label in PE_O2_MUST_MATCH {
         assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
@@ -623,6 +625,7 @@ fn shapes_o2_c_against_the_stock_decompiler_window() {
 fn shapes_o0_exe_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("shapes_o0_exe_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("pe", "shapes-O0.exe", import_pe, 500, &dist);
+    assert_differences_are_stock_variation(&cmp, &P1_SHAPES_PE_O0, "shapes-O0.exe");
     let summary = shapes_summary(&cmp, |l| pe_user(l, SHAPES_PE_O0_ENTRY));
     eprintln!("shapes-O0.exe (total, exact, normalised, user exact): {summary:?}; different: {:?}", cmp.different);
     for label in SHAPES_PE_O0_MUST_MATCH {
@@ -638,6 +641,7 @@ fn shapes_o0_exe_c_against_the_stock_decompiler_window() {
 fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("shapes_o2_exe_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("pe", "shapes-O2.exe", import_pe, 500, &dist);
+    assert_differences_are_stock_variation(&cmp, &P1_SHAPES_PE_O2, "shapes-O2.exe");
     let summary = shapes_summary(&cmp, |l| pe_user(l, SHAPES_PE_O2_ENTRY));
     eprintln!("shapes-O2.exe (total, exact, normalised, user exact): {summary:?}; different: {:?}", cmp.different);
     for label in SHAPES_PE_O2_MUST_MATCH {
@@ -1383,6 +1387,7 @@ fn features_o2_c_against_the_stock_decompiler_window() {
 fn features_o0_exe_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("features_o0_exe_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("pe", "features-O0.exe", import_pe, 500, &dist);
+    assert_differences_are_stock_variation(&cmp, &P1_FEATURES_PE_O0, "features-O0.exe");
     features_check(&cmp, FEATURES_PE_O0, &FEATURES_PE_O0_MUST_MATCH, "features-O0.exe");
 }
 
@@ -1390,6 +1395,7 @@ fn features_o0_exe_c_against_the_stock_decompiler_window() {
 fn features_o2_exe_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("features_o2_exe_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("pe", "features-O2.exe", import_pe, 500, &dist);
+    assert_differences_are_stock_variation(&cmp, &P1_FEATURES_PE_O2, "features-O2.exe");
     features_check(&cmp, FEATURES_PE_O2, &FEATURES_PE_O2_MUST_MATCH, "features-O2.exe");
 }
 
@@ -2315,4 +2321,141 @@ fn classes_msvc_c_goldens_have_the_measured_counts() {
         let gold = golden_c(&fixtures().join("pe").join(format!("{fixture}.ghidra-c")));
         assert_eq!(gold.len(), count, "{fixture}");
     }
+}
+
+// ---- G1 (slice 16): the MinGW PE residue is stock's own run-to-run variation ----
+
+/// The functions of the six MinGW PE builds (`funcs`, `shapes`, `features`, `-O0` and `-O2`) whose C stock Ghidra 12.2 prints
+/// differently from one run to the next: the committed golden and six further headless runs of the same image
+/// (`scripts/fixtures/gen_decompiler_golden.sh`) gave two outputs for each of them, in a set of 17 or 18 functions per build.
+/// The cause is that a function reading both `XMM0` and `RCX` (one slot of the Windows x64 convention, two entries of one
+/// exclusion group) keeps the entry that `ParamTrial::operator<` sorts first, and that operator compares the `ParamEntry`
+/// *pointers*: the heap addresses of the model's entry list. Every difference of our C from the golden is in this set, and
+/// ours is, for every function of the six builds, stock's own output in at least one of the seven runs (G1 of
+/// `docs/decompiler-shapes.md`). The labels are `entry_name`, as in [`Comparison::different`].
+const P1_FUNCS_PE_O0: [&str; 18] = [
+    "14000da20_FUN_14000da20",
+    "14000ef20_FUN_14000ef20",
+    "140014ea0_FUN_140014ea0",
+    "1400152e0_FUN_1400152e0",
+    "140017a20_FUN_140017a20",
+    "140019fc0_FUN_140019fc0",
+    "14001f920_FUN_14001f920",
+    "14001fb70_FUN_14001fb70",
+    "140020c90_FUN_140020c90",
+    "140020eb0_FUN_140020eb0",
+    "140020f80_FUN_140020f80",
+    "140021010_FUN_140021010",
+    "140022320_FUN_140022320",
+    "140022510_FUN_140022510",
+    "140022600_FUN_140022600",
+    "1400254d0_FUN_1400254d0",
+    "140026190_FUN_140026190",
+    "140026330_FUN_140026330",
+];
+const P1_FUNCS_PE_O2: [&str; 18] = [
+    "14000d9e0_FUN_14000d9e0",
+    "14000eee0_FUN_14000eee0",
+    "140014e60_FUN_140014e60",
+    "1400152a0_FUN_1400152a0",
+    "1400179e0_FUN_1400179e0",
+    "140019f80_FUN_140019f80",
+    "14001f8e0_FUN_14001f8e0",
+    "14001fb30_FUN_14001fb30",
+    "140020c50_FUN_140020c50",
+    "140020e70_FUN_140020e70",
+    "140020f40_FUN_140020f40",
+    "140020fd0_FUN_140020fd0",
+    "1400222e0_FUN_1400222e0",
+    "1400224d0_FUN_1400224d0",
+    "1400225c0_FUN_1400225c0",
+    "140025490_FUN_140025490",
+    "140026150_FUN_140026150",
+    "1400262f0_FUN_1400262f0",
+];
+const P1_SHAPES_PE_O0: [&str; 18] = [
+    "14000e7b0_FUN_14000e7b0",
+    "14000fcb0_FUN_14000fcb0",
+    "140015c30_FUN_140015c30",
+    "140016070_FUN_140016070",
+    "1400187b0_FUN_1400187b0",
+    "14001ad50_FUN_14001ad50",
+    "1400206b0_FUN_1400206b0",
+    "140020900_FUN_140020900",
+    "140021a20_FUN_140021a20",
+    "140021c40_FUN_140021c40",
+    "140021d10_FUN_140021d10",
+    "140021da0_FUN_140021da0",
+    "1400230b0_FUN_1400230b0",
+    "1400232a0_FUN_1400232a0",
+    "140023390_FUN_140023390",
+    "140026260_FUN_140026260",
+    "140026f20_FUN_140026f20",
+    "1400270c0_FUN_1400270c0",
+];
+const P1_SHAPES_PE_O2: [&str; 18] = [
+    "14000e4f0_FUN_14000e4f0",
+    "14000f9f0_FUN_14000f9f0",
+    "140015970_FUN_140015970",
+    "140015db0_FUN_140015db0",
+    "1400184f0_FUN_1400184f0",
+    "14001aa90_FUN_14001aa90",
+    "1400203f0_FUN_1400203f0",
+    "140020640_FUN_140020640",
+    "140021760_FUN_140021760",
+    "140021980_FUN_140021980",
+    "140021a50_FUN_140021a50",
+    "140021ae0_FUN_140021ae0",
+    "140022df0_FUN_140022df0",
+    "140022fe0_FUN_140022fe0",
+    "1400230d0_FUN_1400230d0",
+    "140025fa0_FUN_140025fa0",
+    "140026c60_FUN_140026c60",
+    "140026e00_FUN_140026e00",
+];
+const P1_FEATURES_PE_O0: [&str; 17] = [
+    "14000f710_FUN_14000f710",
+    "140010c10_FUN_140010c10",
+    "140016b90_FUN_140016b90",
+    "140016fd0_FUN_140016fd0",
+    "140019710_FUN_140019710",
+    "14001bcb0_FUN_14001bcb0",
+    "140021860_FUN_140021860",
+    "140022980_FUN_140022980",
+    "140022ba0_FUN_140022ba0",
+    "140022c70_FUN_140022c70",
+    "140022d00_FUN_140022d00",
+    "140024010_FUN_140024010",
+    "140024200_FUN_140024200",
+    "1400242f0_FUN_1400242f0",
+    "1400271c0_FUN_1400271c0",
+    "140027e80_FUN_140027e80",
+    "140028020_FUN_140028020",
+];
+const P1_FEATURES_PE_O2: [&str; 18] = [
+    "14000ed40_FUN_14000ed40",
+    "140010240_FUN_140010240",
+    "1400161c0_FUN_1400161c0",
+    "140016600_FUN_140016600",
+    "140018d40_FUN_140018d40",
+    "14001b2e0_FUN_14001b2e0",
+    "140020c40_FUN_140020c40",
+    "140020e90_FUN_140020e90",
+    "140021fb0_FUN_140021fb0",
+    "1400221d0_FUN_1400221d0",
+    "1400222a0_FUN_1400222a0",
+    "140022330_FUN_140022330",
+    "140023640_FUN_140023640",
+    "140023830_FUN_140023830",
+    "140023920_FUN_140023920",
+    "1400267f0_FUN_1400267f0",
+    "1400274b0_FUN_1400274b0",
+    "140027650_FUN_140027650",
+];
+
+
+/// Every function of `cmp` that differs from the golden must be one of the functions stock itself varies on.
+fn assert_differences_are_stock_variation(cmp: &Comparison, p1: &[&str], fixture: &str) {
+    let unexplained: Vec<&String> = cmp.different.iter().filter(|label| !p1.contains(&label.as_str())).collect();
+    assert!(unexplained.is_empty(), "{fixture}: differences that are not stock's run-to-run variation: {unexplained:?}");
 }

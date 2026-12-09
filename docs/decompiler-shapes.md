@@ -6802,3 +6802,129 @@ After the `__uint64` fix alone: signatures `(0,0,0)`, C 250 / 254; the class-nam
 
 ### What is left
 - Nothing of `classes-msvc-O0`. The MSVC x64 fixtures (`features`, `funcs`, `classes`, both optimisation levels) are exact in every golden and in C.
+
+## G1: the MinGW PE residue (slice 16)
+
+Result in one line: **every one of the 56 functions in which our C differs from the committed golden of the six MinGW PE builds (`funcs`, `shapes`, `features`; `-O0`, `-O2`) is stock's own run-to-run variation (P1); there is no cause on our side.** For each of the six builds, every function of the image is, in our output, exactly stock's output in at least one of seven stock runs.
+
+### Method
+Stock Ghidra 12.2 was run headless six more times over each of the six images with the golden script (`scripts/fixtures/gen_decompiler_golden.sh`, writing to a scratch directory so the committed goldens stayed as they are), which gives seven outputs per function (the committed golden is the first). Our decompiler ran over the same images (`GHIDRA_RS_C_DIFF_OUT` writes our C of each differing function). A function is class P1 when its stock output is not one text across the seven runs and ours is one of them.
+
+Stock's output per function took one of two texts in every case, and the set of functions that vary is 17 or 18 per build (listed in the test file as `P1_*_PE_*`). Functions of our C that equal each stock output exactly (first column: the committed golden):
+
+| build | functions | golden | run 1 | run 2 | run 3 | run 4 | run 5 | run 6 | exact in some run |
+|---|---|---|---|---|---|---|---|---|---|
+| `funcs-O0.exe` | 503 | 496 | 493 | 490 | 491 | 494 | 494 | 494 | 503 |
+| `funcs-O2.exe` | 503 | 497 | 497 | 496 | 493 | 498 | 488 | 494 | 503 |
+| `shapes-O0.exe` | 532 | 525 | 529 | 521 | 525 | 528 | 519 | 525 | 532 |
+| `shapes-O2.exe` | 532 | 517 | 524 | 517 | 527 | 528 | 529 | 522 | 532 |
+| `features-O0.exe` | 550 | 541 | 549 | 545 | 542 | 543 | 540 | 544 | 550 |
+| `features-O2.exe` | 550 | 538 | 541 | 544 | 541 | 544 | 533 | 535 | 550 |
+
+So the pinned floors (496 / 497, 525 / 517, 541 / 538) are one draw out of a distribution that, for the same binary and the same stock, runs from 488 to 498, 519 to 529, 533 to 549; they cannot be raised by a change on our side, and they are not loosened.
+
+### Cause of the variation (found in the C++ source)
+The Windows x64 convention (`x86-64-win.cspec`) lists each argument slot as one `<group>` of two entries, `XMM0_Qa` (float) and `RCX` (general), and so on for slots 1 to 3. A function that reads both registers before writing them (libgcc half/float conversions, the `__builtin` soft-float helpers and the libm kernels of the MinGW runtime; none of the user functions) has two active input trials in one exclusion group. `ParamListStandard::forceExclusionGroup` keeps the first one in the trial order and marks the other `definitely not used`, which turns it into an `in_RCX` or `in_XMM0_Qa` local. The trial order is `ParamTrial::operator<`, whose tie-break inside a group is `if (entry != b.entry) return (entry < b.entry);` with the comment "Compare entry pointers directly". The entries are nodes of a `std::list<ParamEntry>`, so the order is the order of their heap addresses, which differs from one run of the decompiler process to the next. Three consequences, all visible in the table of runs above:
+* the printed signature changes (`double FUN(double param_1)` against `double FUN(undefined8 param_1)`), and so do the locals (`in_RCX` against `in_XMM0_Qa`) and every use of the parameter;
+* a caller of such a function prints its call differently (`FUN_140015db0(dVar4, ...)` against `FUN_140015db0((ulonglong)dVar4, ...)`, and `dVar6` against `dVar4` as the name of the local), which is how `shapes-O2` `140015970` is in the set although its diff has no `XMM0` line (it is the only one of the 56 without; the cause is inferred from its callee, not traced);
+* the per-function probability is not 1/2: from 1 of 7 to 6 of 7 runs of stock agree with our order, and our order is the first entry of the specification (`XMM0` before `RCX`).
+
+The Rust port keeps `ea < eb` over entry indices (documented at `ParamTrial::less`), so our order is the specification's; the test `x86_64_windows_slot_with_both_registers_used_takes_the_first_entry` (`fspec/tests/real.rs`) pins it. There is no deterministic order that would match stock, because stock has none: five functions (`funcs-O0` `14001f920`, `140022510`; `shapes-O0` `1400232a0`; `shapes-O2` `140021760`, `140025fa0`) printed one text, not ours, in the committed golden and the first three or four runs, and printed ours in a later one, so a short series of runs cannot tell a rare variant from a stable one.
+
+### What changed
+* Nothing in the analysis or the decompiler: no difference is on our side, so there was nothing to fix and the pins stay as measured (a floor cannot follow stock's draw).
+* `decompiler_c_output.rs`: the six MinGW PE tests now also assert that every function that differs from the golden is in that build's P1 set (`assert_differences_are_stock_variation`). A difference that is not stock's own variation (a regression in a function that does not read both registers, or a new cause) fails the test even when the count floor still holds, which the floors alone could not catch.
+* `fspec/tests/real.rs`: the tie-break test above.
+
+### The differing functions
+Every function is class P1. "Ours equals stock in" counts the seven runs (the golden and six more); the committed golden is not one of them for these functions.
+
+**`funcs-O0.exe`** (7 functions differ from the golden):
+
+| function | ours equals stock in | class | cause |
+|---|---|---|---|
+| `14000ef20` `FUN_14000ef20` | 3 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140017a20` `FUN_140017a20` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `14001f920` `FUN_14001f920` | 1 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `14001fb70` `FUN_14001fb70` | 1 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140020f80` `FUN_140020f80` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022510` `FUN_140022510` | 1 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022600` `FUN_140022600` | 6 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+
+**`funcs-O2.exe`** (6 functions differ from the golden):
+
+| function | ours equals stock in | class | cause |
+|---|---|---|---|
+| `14000d9e0` `FUN_14000d9e0` | 3 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `1400179e0` `FUN_1400179e0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `14001f8e0` `FUN_14001f8e0` | 6 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140020e70` `FUN_140020e70` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140020f40` `FUN_140020f40` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140020fd0` `FUN_140020fd0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+
+**`shapes-O0.exe`** (7 functions differ from the golden):
+
+| function | ours equals stock in | class | cause |
+|---|---|---|---|
+| `140020900` `FUN_140020900` | 5 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140021d10` `FUN_140021d10` | 1 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140021da0` `FUN_140021da0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `1400232a0` `FUN_1400232a0` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140023390` `FUN_140023390` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140026260` `FUN_140026260` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140026f20` `FUN_140026f20` | 6 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+
+**`shapes-O2.exe`** (15 functions differ from the golden):
+
+| function | ours equals stock in | class | cause |
+|---|---|---|---|
+| `14000e4f0` `FUN_14000e4f0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `14000f9f0` `FUN_14000f9f0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140015970` `FUN_140015970` | 5 of 7 runs | P1 | callee prototype (a caller of `FUN_140015db0`, whose prototype is the one that flips) |
+| `140015db0` `FUN_140015db0` | 5 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `14001aa90` `FUN_14001aa90` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `1400203f0` `FUN_1400203f0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140020640` `FUN_140020640` | 3 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140021760` `FUN_140021760` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140021980` `FUN_140021980` | 5 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140021a50` `FUN_140021a50` | 3 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140021ae0` `FUN_140021ae0` | 5 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022df0` `FUN_140022df0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022fe0` `FUN_140022fe0` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `1400230d0` `FUN_1400230d0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140025fa0` `FUN_140025fa0` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+
+**`features-O0.exe`** (9 functions differ from the golden):
+
+| function | ours equals stock in | class | cause |
+|---|---|---|---|
+| `140010c10` `FUN_140010c10` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `14001bcb0` `FUN_14001bcb0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140021860` `FUN_140021860` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022980` `FUN_140022980` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022ba0` `FUN_140022ba0` | 5 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022c70` `FUN_140022c70` | 3 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022d00` `FUN_140022d00` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140024200` `FUN_140024200` | 5 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140028020` `FUN_140028020` | 5 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+
+**`features-O2.exe`** (12 functions differ from the golden):
+
+| function | ours equals stock in | class | cause |
+|---|---|---|---|
+| `140010240` `FUN_140010240` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `14001b2e0` `FUN_14001b2e0` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140020c40` `FUN_140020c40` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140020e90` `FUN_140020e90` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `1400221d0` `FUN_1400221d0` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `1400222a0` `FUN_1400222a0` | 3 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140022330` `FUN_140022330` | 3 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140023640` `FUN_140023640` | 2 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140023830` `FUN_140023830` | 1 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `140023920` `FUN_140023920` | 5 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `1400267f0` `FUN_1400267f0` | 4 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+| `1400274b0` `FUN_1400274b0` | 3 of 7 runs | P1 | `XMM0`/`RCX` slot tie |
+
+
+### What is left
+Nothing of these six builds is a cause on our side. A change to the stock side (a golden regenerated from the run with the most of our functions exact, or a per-function choice of the golden among the runs) would only move the pins around inside the distribution above and has not been made.
