@@ -1784,6 +1784,14 @@ fn data_organization_and_alignment_map() {
     assert_eq!(f.get_alignment(17).unwrap(), 16); // beyond the map
     assert_eq!(f.get_primitive_align_size(12).unwrap(), 16); // alignment 8 for size 12
     assert_eq!(f.get_primitive_align_size(10).unwrap(), 16);
+
+    // a primitive can be measured by its length alone for a while, and gets its aligned size back
+    let float10 = f.get_base(10, Metatype::Float).unwrap();
+    assert_eq!(f.get(float10).align_size(), 16);
+    assert_eq!(f.set_align_size(float10, 10), 16);
+    assert_eq!(f.get(float10).align_size(), 10);
+    assert_eq!(f.set_align_size(float10, 16), 10);
+    assert_eq!(f.get(float10).align_size(), 16);
 }
 
 #[test]

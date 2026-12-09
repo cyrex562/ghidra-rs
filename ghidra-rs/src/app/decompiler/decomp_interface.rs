@@ -608,7 +608,24 @@ pub(crate) fn apply_facts(
         innames,
         first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
     };
-    proto.update_all_types(&pieces, env)?;
+    // `FunctionPrototype.grabFromFunction` sends the storage Java's `ParamListStandard` assigned,
+    // which measures a primitive by its length: a `float10` returned in `ST0` is not padded to 16
+    // bytes and sent to the pointer-sized hidden return of the decompiler's own assignment
+    let mut unpadded = Vec::new();
+    for ty in std::iter::once(pieces.outtype).chain(pieces.intypes.iter().copied()) {
+        let (size, align_size, is_float) = {
+            let t = env.types.get(ty);
+            (t.size(), t.align_size(), t.metatype() == Metatype::Float)
+        };
+        if is_float && align_size > size {
+            unpadded.push((ty, env.types.set_align_size(ty, size)));
+        }
+    }
+    let updated = proto.update_all_types(&pieces, env);
+    for (ty, align_size) in unpadded.into_iter().rev() {
+        env.types.set_align_size(ty, align_size);
+    }
+    updated?;
     if inputs_assigned {
         if let Some(storage) = facts.storage.as_ref().filter(|_| !sig.has_var_args) {
             apply_committed_storage(proto, storage, env)?;

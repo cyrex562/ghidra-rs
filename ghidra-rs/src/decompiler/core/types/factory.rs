@@ -332,6 +332,14 @@ impl TypeFactory {
         self.types.get(id.index()).and_then(Option::as_ref)
     }
 
+    /// Sets the aligned size of the data-type `id` (`Datatype::alignSize`) and returns the one it
+    /// had. The release's storage assignment is done by Java, which measures a primitive by its
+    /// length alone, so a caller that assigns storage here to stand in for it lets a primitive take
+    /// up its own size while it does, and puts the aligned size back after.
+    pub fn set_align_size(&mut self, id: TypeId, align_size: i32) -> i32 {
+        std::mem::replace(&mut self.get_mut(id).align_size, align_size)
+    }
+
     #[inline]
     pub(super) fn get_mut(&mut self, id: TypeId) -> &mut Datatype {
         self.types
