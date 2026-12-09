@@ -1,0 +1,58 @@
+# Slice 17 (2026-12-08 22:20 – 2026-12-09 06:20 EST): the x86 MSVC residue, data type categories, the Gnu demangler tests
+
+**Goal.**
+- After slice 16:
+  - every x64 MSVC build is exact;
+  - the six x86 MSVC builds are close: `funcs` exact; `features` one frame row each, C 96 / 96 and 86 / 87;
+    `classes` O0 one signature row, C 254 / 257; O2 two call rows, C 99 / 100.
+- What is left on x86 (W1's cause table in `docs/decompiler-shapes.md`, read off the diffs, not confirmed):
+  - x87 local layout: stock's frames have 16-byte `float10` slots (`features` O0 `004020b0`, O2 `004016f0`; O2
+    `LocalSize` 460, ours 444);
+  - Function ID: the `FID_conflict:` function takes its parameter types from the matched entry (`classes` O0 `004030d0`;
+    C `4030d0`, `401d90`, `401dc0`);
+  - computed calls: stock records `COMPUTED_CALL` references at `classes` O2 `00401e8e` and `00401e97` that we do not;
+  - local declaration order in `classes` O2 C `401820`, with one extra `undefined1` local in ours.
+- D2 left the program's data type store keyed by name only, with no categories. Java's `findDataType` and the
+  `/Demangler/...` types can therefore not resolve as in Java.
+- `GnuDemanglerTest` and `GnuDemanglerParserTest` are not ported.
+
+**Reference source.** The 12.2 release source is the reference, not `orig_src`.
+- C++: `tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/`
+- Java: the dist's `*-src.zip`
+
+**Process.** The same as in slices 1–16:
+- Opus plans and reviews.
+- One Sonnet subagent per task works in its own worktree on `port/s17-<id>-<slug>`.
+- At most 2 concurrent builds this slice (66 GB free; a worktree's `target/` is about 30 GB). Check `df` first.
+- Each brief states the base commit.
+- Agents stop starting new work at 04:20, rebase onto the current main, and run the full suite once.
+- No agent kills processes by image name, because other worktrees run the same test executables. Kill by PID only.
+- Pins are only ever tightened. A timing test that fails under load is reported, not changed.
+
+## Starting point (main @ 46a0dad92)
+
+See slice 16's "Final" table (`2026-12-08-slice16-msvc-residue-and-32-bit-msvc.md`).
+
+## Round 1 (parallel)
+
+- **X1 · x86 decompiler-side residue: `float10` local slots and local order.**
+  - Confirm each cause with stock first: run stock headless (`scripts/fixtures/gen_golden.sh` machinery) on the build
+    with single analyzers switched off, and diff our state against stock's.
+  - `features` O0 `004020b0` / O2 `004016f0` frames and C `4016f0`; `classes` O2 C `401820`.
+  - Fix with unit tests; tighten the pins in `features_fixture.rs`, `classes_fixture.rs`, `decompiler_c_output.rs`.
+- **X2 · x86 analysis-side residue: Function ID parameter types and computed calls.**
+  - The same confirmation first.
+  - `classes` O0 `004030d0` signature and C `4030d0`, `401d90`, `401dc0`; `classes` O2 calls `00401e8e -> 00401d20`
+    and `00401e97 -> 004017e0`.
+  - Fix with unit tests; tighten the pins.
+
+## Round 2 (planned)
+
+- **C1 · categories in the program's data type store**, so `findDataType` and the `/Demangler/...` types resolve as
+  in Java (D2's leftover).
+- **G2 · `GnuDemanglerTest` and `GnuDemanglerParserTest`** ported against the 12.2 Java, fixing what they find.
+
+## Progress
+
+| task | merge | effect |
+|---|---|---|
