@@ -171,3 +171,16 @@ fn the_func_info_command_creates_the_data_labels_and_functions() {
     assert_eq!(program.function_name_at(&at(&program, ACTION)).as_deref(), Some("Unwind@00401000"));
     assert_eq!(program.function_name_at(&at(&program, CATCH)).as_deref(), Some("Catch_All@00401010"));
 }
+
+#[test]
+fn a_label_named_for_the_unwind_action_survives_an_existing_default_function() {
+    use crate::program::model::address::AddressSet;
+    use crate::program::model::symbol::SourceType;
+    let Some(program) = eh_program("a_label_survives_an_existing_default_function") else { return };
+    let entry = at(&program, ACTION);
+    let body = AddressSet::from_start_end(entry.clone(), entry.clone());
+    program.create_function("FUN_00401000", &entry, &body, SourceType::Default).unwrap();
+    let mut cmd = CreateEhFuncInfoBackgroundCmd::new(at(&program, FUNC_INFO));
+    assert!(cmd.apply_to(&program, &DummyMonitor), "{:?}", cmd.state().status_msg());
+    assert_eq!(program.function_name_at(&entry).as_deref(), Some("Unwind@00401000"));
+}

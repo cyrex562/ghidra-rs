@@ -16,7 +16,7 @@ use crate::app::cmd::function::create_function_cmd::CreateFunctionCmd;
 use crate::app::util::datatype::microsoft::data_apply_options::DataApplyOptions;
 use crate::app::util::pseudo_disassembler::{get_normalized_disassembly_address, set_target_context_for_disassembly};
 use crate::program::database::program_db::ProgramDB;
-use crate::program::model::address::{Address, AddressSetView, AddressSpaceType};
+use crate::program::model::address::{Address, AddressSetView};
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::listing::{CommentType, Program};
 use crate::program::model::scalar::Scalar;
@@ -217,10 +217,7 @@ pub fn create_default_symbol_if_needed(program: &ProgramDB, symbol_prefix: &str,
             return None; // Not needed. Non-default symbol already there.
         }
     }
-    // Java's `Address.toString()` names the space only for non-RAM (or overlay) spaces.
-    let space = symbol_address.space();
-    let show_space = space.space_type() != AddressSpaceType::Ram || space.is_overlay_space();
-    let name = format!("{symbol_prefix}@{}", symbol_address.format(show_space, 8).replace(':', "_"));
+    let name = format!("{symbol_prefix}@{}", crate::program::database::symbol::dynamic_symbol::label_address_string(symbol_address));
     table.create_label(symbol_address, &name, SourceType::Analysis).ok()
 }
 
