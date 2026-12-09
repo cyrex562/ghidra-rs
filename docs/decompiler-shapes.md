@@ -7000,3 +7000,27 @@ The other fixtures' pins did not move (their tests pass unchanged); the floors o
 ### What is left
 - The Function ID rows of the cause table above (X2) are not touched here.
 - Whether the *extrapop* change alone or together with the purge fix makes `401820` exact was not separated (the two were never measured apart after the purge fix landed).
+
+## X2: x86 MSVC analysis residue (slice 17)
+
+Slice 16 W1 left four attributed causes. Each was confirmed against stock Ghidra 12.2 (headless, one analyzer switched off at a time with a pre-script, then compared with the goldens), and the Java read from the 12.2 release source.
+
+| fixture | measure | before | after |
+|---|---|---|---|
+| classes-msvc32-O0 | functions / calls / data / frames | (0, 0, 0) / (0, 0) / (0, 0, 0) / (0, 0, 0) | unchanged |
+| classes-msvc32-O0 | signatures (missing, extra, different) | (0, 0, 1) | (0, 0, 0) |
+| classes-msvc32-O0 | C (exact of 257) | 254 | 257 |
+| classes-msvc32-O2 | calls (missing, extra) | (2, 0) | (0, 0) |
+| classes-msvc32-O2 | C (exact of 100) | 99 | 100 |
+
+The x64 MSVC, MinGW and ELF fixtures did not move (their pins pass unchanged).
+
+### Confirmed causes
+- **Computed calls** (`classes-msvc32-O2` `00401e8e -> 00401d20`, `00401e97 -> 004017e0`). `SymbolicPropogator.getFunctionPurge` was ported as "the purge is always unknown". After a call to a function whose convention has an unknown extrapop (32-bit `__stdcall`, `__thiscall`, `__fastcall`: the x86win models have extrapop unknown and stackshift 4) the stack pointer was therefore re-based, and the stores on the stack, with the vtable pointer that the indirect call reads back, were lost. With the function's stack purge size read (`Function.isStackPurgeSizeValid` is `<= 0xffffff`; a thunk answers with its target's), the stack pointer keeps its value and the references appear. Confirmed with stock by switching the x86 Constant Reference Analyzer off (the two references vanish) and by tracing the propagator (ESP re-symbolised after each stdcall-style call).
+- **Function ID signature** (`classes-msvc32-O0` `004030d0`). Function ID leaves several mangled labels on a function (`FID_conflict:<name>` as the primary label); `AbstractDemanglerAnalyzer.demangleNonPrimarySymbols` applies each in `getSymbols` order and the last one wins. `DemangledFunction.isDefinedFunctionDataTypes` stops a later signature when a parameter's source is `IMPORTED` or higher, but `ParameterDB.setName` gives a parameter with a default name the source `DEFAULT` whatever source the signature was applied with. The port compared the source without the default-name test, so the first applied signature kept its parameters. With the test the last applied label replaces them as in stock (`evaluation_error * param_1`). Confirmed with stock by switching the Microsoft demangler off.
+- **Partial prototypes** (`classes-msvc32-O0` C `401d90`). A signature whose parameter has no storage (a zero-length structure by value, here `_One_then_variadic_args_t`) sends only the parameters before it (`LocalSymbolMap.grabFromFunction`: "Can only send down a partial prototype") with types unlocked, and still name-locked when the name is user-defined: the `this` of a method keeps its name. The port sent no name locks for a partial prototype and printed `param_1`.
+- **Extrapop of a callee** (`classes-msvc32-O0` C `401dc0`, `classes-msvc32-O2` C `401820`; fixed by X1's commit `e4ed118e9`, measured here before X1's merge). `FunctionPrototype.grabFromFunction` sends `extrapop = purge + stackshift` of a function whose purge is known; the port left the model's (unknown for `__thiscall`), so the decompiler could not cut a call's stack arguments to the callee's purge and invented a further argument (`DAT_00408000 ^ (int)register0x00000010 - 4U`, the security cookie slot; W1 guessed the callee's prototype did not take it; the cause measured is the extrapop). The extra `undefined1` local of O2 `401820` that W1 listed as "local declaration order" went away with the same change (measured, not separately traced in stock).
+
+### What is left
+- Nothing of the four W1 causes remains on the classes x86 fixtures.
+- The x87 local layout cause of W1 (features O0 `004020b0`, O2 `004016f0`) is not part of this task and is untouched.

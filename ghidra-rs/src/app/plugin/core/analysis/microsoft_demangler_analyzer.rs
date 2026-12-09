@@ -621,6 +621,39 @@ mod tests {
         assert_eq!(functions.read().unwrap().calling_convention_of(id), Some("__stdcall"));
     }
 
+    /// Several mangled names on one function (what Function ID leaves when it matches more than one library
+    /// function): the parameters of an applied demangled signature have default names, so their source is
+    /// DEFAULT whatever the signature's (`ParameterDB.setName`), and `isDefinedFunctionDataTypes` does not let
+    /// the first signature stop the later ones. The last one applied is the one that stays, as in stock Ghidra
+    /// (`classes-msvc32-O0.exe` at `004030d0`; slice 17, X2).
+    #[test]
+    fn a_later_mangled_name_replaces_the_unnamed_parameters_of_an_earlier_one() {
+        let Some(mut db) = program("a_later_mangled_name_replaces_the_unnamed_parameters", "x86:LE:32:default") else { return };
+        create_function(&db, 0x110);
+        // a primary name that does not demangle, as Function ID's `FID_conflict:` label is
+        create_symbol(&db, 0x110, "FID_conflict_name");
+        create_symbol(&db, 0x110, "??0CFoo@@QAE@H@Z");
+        create_symbol(&db, 0x110, "??0CBar@@QAE@ABV0@@Z");
+        let log = analyze(&mut db);
+        assert_eq!(log.to_string(), "");
+
+        let id = function(&db, 0x110).unwrap().id();
+        {
+            let functions = db.get_function_store();
+            let functions = functions.read().unwrap();
+            assert_eq!(functions.signature(id).expect("a signature").parameters.len(), 1);
+        }
+        // the mangled name applied last is the one whose parameter stays: an earlier signature's unnamed
+        // parameter does not block it (before, the first applied signature kept its parameter)
+        let names = symbol_names_at(&db, 0x110);
+        let last = names.iter().rev().find(|(n, _, _)| n.starts_with("??0")).expect("a mangled name").0.clone();
+        let (expected, other) =
+            if last.contains("CBar") { ("CBar * param_1", "int param_1") } else { ("int param_1", "CBar * param_1") };
+        let text = prototype(&db, 0x110);
+        assert!(text.contains(expected), "{text} {names:?}");
+        assert!(!text.contains(other), "{text} {names:?}");
+    }
+
     #[test]
     fn a_32_bit_c_style_symbol_of_no_function_is_left_alone() {
         let Some(mut db) = program("a_32_bit_c_style_symbol_of_no_function", "x86:LE:32:default") else { return };

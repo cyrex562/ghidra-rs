@@ -654,6 +654,13 @@ fn apply_facts_to_proto(
         proto.set_input_lock(true, env);
         // `FunctionPrototype.encodePrototype` sends a parameter with a name as name-locked
         proto.set_input_name_locks(env);
+    } else {
+        // `LocalSymbolMap.grabFromFunction`: a partial prototype sends the parameters before the
+        // one with invalid storage with their types unlocked, and still name-locked when the name is
+        // user-defined (the `this` of a method keeps its name)
+        proto.set_input_name_locks_where(env, |i| {
+            sig.parameters.get(i).is_some_and(|p| !p.name.starts_with("param_") && !p.name.starts_with("local_"))
+        });
     }
     if output_assigned && !matches!(sig.return_type, SignatureDataType::Default) {
         proto.set_output_lock(true, env);
