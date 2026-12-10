@@ -324,6 +324,7 @@ impl<'p> DecompInterface<'p> {
         // `Architecture::init` ends with `fillinReadOnlyFromLoader`: the read-only ranges of the
         // loader and of the compiler specification's `<readonly>` go into the property database
         arch.fill_in_read_only_from_loader(&mut db);
+        arch.fill_in_volatile(&mut db);
         for r in arch.global_ranges().iter() {
             db.add_range(glb, r.space, r.first, r.last);
         }

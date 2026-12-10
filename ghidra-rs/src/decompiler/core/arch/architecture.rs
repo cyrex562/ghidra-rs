@@ -961,6 +961,16 @@ impl<'a> Architecture<'a> {
         }
     }
 
+    /// Enter the volatile ranges of the processor specification into the property database of `db`:
+    /// `Architecture::decodeVolatile` (the `<volatile>` ranges) and `decodeRegisterData` (a register
+    /// with `volatile="true"`) both call `symboltab->setPropertyRange(Varnode::volatil, range)`.
+    /// Varnodes there are then volatile, so a read goes through the volatile read operator.
+    pub fn fill_in_volatile(&self, db: &mut crate::decompiler::core::database::Database) {
+        for r in self.volatile_ranges.iter() {
+            db.set_property_range(crate::decompiler::core::ir::varnode_flags::VOLATIL, &r, &self.spaces);
+        }
+    }
+
     /// The maximum number of entries in a single jump table (`max_jumptable_size`, default 1024).
     pub fn max_jumptable_size(&self) -> u32 {
         self.max_jumptable_size
