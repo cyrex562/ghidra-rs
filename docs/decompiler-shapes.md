@@ -7107,3 +7107,38 @@ Left (classes only, in size order):
 * Calling convention `unknown` vs `__cdecl` on DWARF STORAGE-mode functions (T1's cause) and `in_tpidr_el0` vs
   `lVar1 = tpidr_el0`.
 * Frames: 2 missing, 22 mismatched (O0); 1 and 8 (O2). Two `Thunk` flags differ at O0 (`0103df84`, `01047c00`).
+
+## T2: half-float parameters and hidden return names in the Thumb C library (slice 18)
+
+`funcs-thumb-O0` C output against stock: 396 -> 417 of 440 exact.
+
+**`f16`/`f32` parameters printed `SUB42((float)x,0)` where stock prints `(u16)x` (about 20 functions).**
+The program's own model (`s0:2` for an `f16`) puts a half-float in a float register at a
+4-byte logical size, so `update_all_types` gave the parameter a one-piece join (a float
+extension, `constructFloatExtensionAddress`). Heritage then truncates the register with
+FLOAT2FLOAT, which is the `SUBPIECE(FLOAT2FLOAT)` shape we printed. The cause is on the Java
+side, not in `Heritage::processJoins` (the Rust port of `floatExtensionRead/Write` is faithful):
+`MappedEntry.encode` sends a logical size only when `type.length != storage.size && type
+instanceof AbstractFloatDataType`. DWARF `f16`/`f32` base types are typedefs of the float
+types, so they are not `AbstractFloatDataType`, and the decompiler is sent the plain register
+at the type's size. The stock decompiler view confirms it (`sincosh` params `s0:2,r0:4,r1:4`).
+Fix: `FuncProto::unjoin_float_extensions` (`fspec/func_proto.rs`) puts the first piece of
+such a join back as the parameter address; `apply_facts_to_proto` (`decomp_interface.rs`)
+calls it for parameters whose signature type is a named typedef. A bare `float` keeps the
+extension. Test: `a_float_extension_parameter_can_be_given_its_register`.
+
+**Hidden return pointer name.** Java's auto-parameter is `__return_storage_ptr__`; the
+decompiler's own assignment names it `rethidden`. `FuncProto::rename_hidden_return` gives the
+Java name when facts are applied (1 function changes; four `__aeabi_fix*ti` functions now
+differ only by the warning below). Test: `the_hidden_return_pointer_can_be_renamed`.
+
+**Pins.** `THUMB_O0_EXACT_FLOOR` and `THUMB_O0_NORMALISED_FLOOR` 396 -> 417;
+`THUMB_LIBRARY_MUST_MATCH` (`__neghf2`, `__trunch`, `__tanh`, `__sqrth`, `sincosh`) added.
+No other pin changed.
+
+**Left.** About 19 `f80` functions: a parameter in `q0:10` prints as stock's one 10-byte
+`in_q0`, while ours splits it at 4-byte boundaries into `in_s0..in_s2` (cause not found; the
+join storage is custom storage on `ldexp__func_51`, and the split is in heritage refinement
+of `q0`). The four `__aeabi_fix*ti` functions print an extra "Unknown calling convention --
+yet parameter storage is locked" warning that stock does not (not investigated). The local types
+of `36468_sinx` and `45620_expFinalize`.

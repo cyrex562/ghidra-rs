@@ -835,6 +835,38 @@ fn custom_storage_replaces_the_models_addresses_and_keeps_names_and_types() {
 }
 
 #[test]
+fn a_float_extension_parameter_can_be_given_its_register() {
+    let toy = toy();
+    let mut w = World::new(&toy);
+    let (int4, float4) = (w.t("int4"), w.t("float4"));
+    let mut fp = proto_with(&mut w, "__model1", int4, &[int4, float4], &["a", "b"]);
+    let r4 = reg(&toy, "r4");
+    // a plain address is left alone
+    assert!(!fp.unjoin_float_extensions(&|_| true, &mut w.env()).unwrap());
+    // `b` at an 8-byte register holding a 4-byte value is a float extension: a join of that register
+    let join = w.arch.spaces_mut().construct_float_extension_address(&r4, 8, 4).unwrap();
+    let model_a = fp.param(0, &w.view()).unwrap().address(w.view().params());
+    assert!(fp.set_custom_storage(None, &[model_a, join], &mut w.env()).unwrap());
+    assert_eq!(fp.param(1, &w.view()).unwrap().address(w.view().params()), join);
+    // only the wanted parameters are given the register
+    assert!(!fp.unjoin_float_extensions(&|i| i == 0, &mut w.env()).unwrap());
+    assert!(fp.unjoin_float_extensions(&|i| i == 1, &mut w.env()).unwrap());
+    let v = w.view();
+    assert_eq!(fp.param(1, &v).unwrap().address(v.params()), r4);
+    assert_eq!(fp.param(0, &v).unwrap().address(v.params()), model_a);
+}
+
+#[test]
+fn the_hidden_return_pointer_can_be_renamed() {
+    let toy = toy();
+    let mut w = World::new(&toy);
+    let int4 = w.t("int4");
+    let mut fp = proto_with(&mut w, "__model1", int4, &[int4], &["a"]);
+    // no hidden return pointer: nothing to rename
+    assert!(!fp.rename_hidden_return("__return_storage_ptr__", &mut w.env()).unwrap());
+}
+
+#[test]
 fn storage_queries_follow_locked_parameters_then_the_model() {
     let toy = toy();
     let mut w = World::new(&toy);

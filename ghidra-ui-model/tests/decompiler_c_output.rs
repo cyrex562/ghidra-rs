@@ -390,10 +390,13 @@ fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {
     }
 }
 
+/// Half-float library functions (`f16` parameters and results, typedefs of float types) that print exactly as stock's.
+const THUMB_LIBRARY_MUST_MATCH: [&str; 5] = ["__neghf2", "__trunch", "__tanh", "__sqrth", "sincosh"];
+
 /// Functions of `funcs-thumb-O0` (all 440, the statically linked C library included) whose C is exactly stock's.
-const THUMB_O0_EXACT_FLOOR: usize = 396;
+const THUMB_O0_EXACT_FLOOR: usize = 417;
 /// Functions of `funcs-thumb-O0` whose C is stock's up to whitespace.
-const THUMB_O0_NORMALISED_FLOOR: usize = 396;
+const THUMB_O0_NORMALISED_FLOOR: usize = 417;
 
 #[test]
 fn thumb_o0_all_functions_c_against_the_stock_decompiler_window() {
@@ -403,7 +406,7 @@ fn thumb_o0_all_functions_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "funcs-thumb-O0", import_elf, 440, &dist);
     assert_eq!(cmp.total, 440);
     eprintln!("funcs-thumb-O0 all functions: {} of {} exact, {} normalised", cmp.exact.len(), cmp.total, cmp.normalised);
-    for name in THUMB_MUST_MATCH {
+    for name in THUMB_MUST_MATCH.into_iter().chain(THUMB_LIBRARY_MUST_MATCH) {
         assert!(cmp.exact.iter().any(|n| n.split_once('_').map(|(_, f)| f) == Some(name)), "{name} no longer prints exactly as stock Ghidra's");
     }
     assert!(cmp.exact.len() >= THUMB_O0_EXACT_FLOOR, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
