@@ -59,6 +59,7 @@ See slice 18's "Final" table.
 | S1 | 0fbacd920 | Docs only. The premise was stale: AArch64 `classes` has no missing COMPUTED_JUMP references (`call_diff` (0, 0) at O0 and O2 since A1; all 214 O0 rows in 8 functions match, and our C recovers the `parseType` switch). The "about 140 missing" came from the coordinator's summary of A1, not from a measurement. S1 continued as S2. |
 | N1 | cd620d2fd | DWARF functions in their DWARF namespace, from the 12.2 Java, each with a test: `NamespacePath.getNamespace` and the namespaced label / function path of `DWARFFunction.syncWithExistingGhidraFunction`; `DemangledObject.isAlreadyDemangled` tests the parent id (a namespaced DWARF function was demangled again, `std::__1` becoming a class); `CreateFunctionCmd.fixupFunctionBody` makes a thunk only while the signature source is DEFAULT; `DecompilerParallelConventionAnalysisCmd` counts the hidden `__return_storage_ptr__` as `getParameterCount` does, so `std::string` returners are not made `__thiscall` (via a decompiler helper `stored_return_is_hidden`, because `PrototypeModel::get_storage_locations` needs objects `ProgramDB` does not provide over stored signatures); the DWARF original-name / original-prototype / alternate-signature plate comments. `classes-aarch64` O0 / O2: C 173 → **192** / 210 and 24 → **39** / 53; frame diffs 0; signature diffs 295 → 62 and 144 → 1; function diffs 0. Pins tightened, 9 must-match names added. Left: `.conflict1` typedef names (26 of the 62), `intptr_t` as `long`, the `__return_storage_ptr__` in `prototype_string`, DWARF global variables (the largest data and C bucket), `tpidr_el0`, a pointer cast in the core. Suite 39,597 passed, 0 failed. |
 | S2 | b2e1f1657 | Thunk flags: the same `fixupFunctionBody` cause as N1 (found independently with a backtrace at `CreateThunkFunctionCmd.apply`); S2 dropped its copy when rebasing, and `function_diff` is (0, 0, 0) at O0 and O2. `tpidr_el0`: the pspec `<volatile>` ranges (`register:0x1000-0x2fff` on AArch64) and per-register `volatile` attributes were decoded into `Architecture::volatile_ranges` but never entered in the decompiler's database; C++ `decodeVolatile` / `decodeRegisterData` call `setPropertyRange(Varnode::volatil, …)`, and the volatile read prints as the bare register. Fix `Architecture::fill_in_volatile`, test `volatile_registers_are_entered_into_the_property_database`. `classes-aarch64` C 192 → **194** / 210 and 39 → **41** / 53; no count dropped in any fixture. Left: 16 / 12 C differences not triaged (libc++ demangler internals, `terminate` / `unexpected` handlers). Suite 39,598 passed, 0 failed. |
+| C2 | 468e8d01a | `.conflict` type names, from the 12.2 Java: `DWARFImporter.performImport` imports every type DIE in DIE order (`importAllDataTypes`), which we did not, so an unreferenced `value_type` (the `bool` one) never claimed `.conflict`; `DataTypeManagerDB.resolve` with the DWARF conflict handler reuses an equivalent type under `name`, `name.conflict`, `name.conflict1`, … or renames the new one (`getUnusedConflictName`), in the new `named_type_conflict.rs`; `getNameWithoutConflict`. 11 unit tests and one over the real `classes-aarch64-O0` DWARF. `classes-aarch64` O0 signature diffs 62 → **25**. Left: `intptr_t` printed as `long` (10), the `__return_storage_ptr__` auto-parameter in prototype strings (13), a `void` return on six `to_string` / `to_wstring` (6); structures, enums and function definitions are still first-definition-wins (their stubs are named before their bodies); the `conflictQueue` pass. Suite 39,611 passed, 0 failed. |
 
 ## Round 2
 
@@ -73,3 +74,46 @@ See slice 18's "Final" table.
 - **C2 · `.conflict` type names** (started 12:45, cutoff 15:00). Stock names a second, different, same-named type
   `value_type.conflict1` (`DataTypeManagerDB`, the DWARF conflict handler); 26 of the 62 `classes-aarch64` O0
   signature differences.
+
+## Final
+
+| fixture | slice start | slice end |
+|---|---|---|
+| `funcs-thumb-O0` C (of 440) | 417 | **435** (Q1) |
+| `classes-aarch64` O0 / O2 C (of 210 / 53) | 173 / 24 | **194 / 41** (N1 192 / 39, S2 194 / 41) |
+| `classes-aarch64` O0 / O2 analysis: function, frame diffs | 2 + 22 / 1 + 8 | **0 / 0** |
+| `classes-aarch64` O0 / O2 analysis: signature diffs | 295 / 144 | **25 / 1** (N1 62 / 1, C2 25) |
+| `classes-aarch64` calls | (0, 0) | (0, 0); S1 found nothing missing |
+| x86, Mach-O, AArch64 `funcs` / `shapes` / `features`, Thumb O2 | as slice 18 | unchanged (all pins held) |
+
+Every merge was the exact tree a green full suite ran on: Q1 39,588, N1 39,597, S2 39,598, C2 39,611 passed, 0
+failed (the 13 ignores are the existing ones). S1 was docs only.
+
+### Review items
+- **G1 · MinGW PE goldens (still your decision).** Unchanged from slices 16–18.
+- **S1 · a task from a stale note.** "About 140 missing COMPUTED_JUMP references" came from my summary of A1, not
+  from the pins (`call_diff` was (0, 0) since A1). S1 measured first and found nothing; it cost about 15 minutes.
+  Leftover lists in plans should be checked against the pins before they become tasks.
+- **N1 / S2 · duplicated thunk fix.** Both found `fixupFunctionBody`'s missing DEFAULT-signature test in parallel;
+  S2 dropped its copy. Briefs assign areas by directory, and both met this cause from different directions.
+- **N1 · decompiler route for the hidden return.** Java counts `__return_storage_ptr__` from
+  `PrototypeModel.getStorageLocations`; ours asks the decompiler (`stored_return_is_hidden`), because the ported
+  model needs objects `ProgramDB` does not build over stored signatures. Documented in `## N1`.
+- **N1 · must-match names** are the functions that match now, not a before/after diff (no baseline list existed).
+- **C2 · first-definition-wins** stays for structures, enums and function definitions; only typedefs and base-type
+  typedefs go through `resolve`.
+- **Thumb leftovers:** the "Unknown calling convention" warning on four `__aeabi_fix*ti` has only a guessed cause
+  (the first `DYNAMIC_STORAGE_ALL_PARAMS` step of `DWARFFunction.updateFunctionSignature`).
+- **Session pause.** Slice 18 ended at 01:20; this slice began at 08:24 when you resumed.
+- **Timing tests under load:** not seen failing this slice. No agent killed processes by image name, and no
+  scratch test reached a suite run.
+
+### Next slice
+- **DWARF global variables** (`outputGlobal`): the largest `classes-aarch64` data bucket (91 missing, 15 extra, 472
+  differing rows at O0) and several C differences (`__cxa_unexpected_handler`, `_vptr_exception`); also Thumb
+  `45620_expFinalize` (`exp2_tab`).
+- The `__return_storage_ptr__` auto-parameter in `FunctionStore::prototype_string` (13 signature rows) and
+  `intptr_t` vs `long` (10).
+- Triage of the 16 / 12 `classes-aarch64` C differences left.
+- The `__aeabi_fix*ti` convention warning (`DWARFFunction.updateFunctionSignature`'s first step).
+- `.conflict` names for structures, enums and function definitions; the `conflictQueue` pass.
