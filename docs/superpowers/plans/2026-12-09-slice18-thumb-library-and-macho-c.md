@@ -54,6 +54,7 @@ See slice 17's "Final" table.
 | T1 | 53864314f | All 440 functions of `funcs-thumb-O0` compared with stock: 213 → **396** exact (and normalised); a `funcs-thumb-O2` stock C golden, 9 / 9. Causes, each confirmed by a stock dump: (1) DWARF STORAGE-mode functions keep custom storage with an unknown convention, and Call Convention ID skips them (87 functions; `FunctionStore::has_custom_variable_storage`, `FuncProto::mark_custom_storage`); (2) DWARF expression operands print their sign, `DW_OP_breg13: +8` (12); (3) the DWARF importer reads the members of plain structures, `populateStubStruct` (about 82; bit-fields, base classes and declarations stay name-only); (4) and enumerators, `populateStubEnum` (4; same-named enum merging not ported). (3) and (4) have no importer unit test, only the fixture floor. Left (44): `f80` in `q0:10` (about 20), `f16` casts (about 12), and six smaller ones in `docs/decompiler-shapes.md` `## T1`. Suite 39,563 passed; its one failure was T1's untracked probe `t1_probe`, moved out. |
 | A1 | 92a06ec45 | AArch64 `shapes`, `features`, `classes` at O0 / O2 built with Zig, stock analysis and C goldens, comparisons pinned. C exact: `shapes` 40 / 40 both, `features` 56 / 56 both, `classes` 173 / 210 and 24 / 53. Analysis exact for `shapes`/`features` but `.dynamic` data rows (0,0,2) at O0; `classes` far from exact (data, frames, signatures). Causes, from the 12.2 Java: DWARF `__thiscall` drops the explicit `this` and names parameters `param_<formalIndex+1>`; `DemangledFunction.isParameterMismatch` counts the `this` auto-parameter (`getParameterCount`), so the GNU demangler no longer overwrites DWARF signatures (signature rows 616 → 295 and 410 → 144; mechanism inferred from results); `ElfHeader.getTypeSuffix` comes from the handling extension (`Elf64_Dyn_AARCH64`). Left: DWARF structures with base classes, enums, global variables (the largest bucket), about 140 missing COMPUTED_JUMP references in large libc++ functions, `tpidr_el0`, frames. Suite 39,580 passed; its one failure was A1's untracked scratch test `a1_dbg`, removed. |
 | T2 | 4461eda09 | Thumb residue. `funcs-thumb-O0` C 396 → 417 / 440 exact. Causes, from the 12.2 Java: `MappedEntry.encode` sends a logical size only for an `AbstractFloatDataType`, so a parameter typed by a DWARF typedef of a float (`f16`, `f32`) keeps its plain register instead of a float-extension join (`FuncProto::unjoin_float_extensions`; about 20 functions printed `SUB42((float)x,0)` instead of `(u16)x`); the hidden return pointer is named `__return_storage_ptr__` (+1). Pins: Thumb O0 floors 396 → 417, new `THUMB_LIBRARY_MUST_MATCH` (half-float functions). Left: about 19 `f80` functions where stock keeps one `in_q0` and ours splits it into `in_s0..` (cause not found; needs a stock p-code diff), an extra "Unknown calling convention" warning on four `__aeabi_fix*ti`, local types in two functions. The hidden-return rename test is weak (no real hidden-return case in the toy model). Suite 39,582 passed, 0 failed. |
+| A2 | d471fa1f1 | AArch64 `classes` DWARF structures, ported from `DWARFDataTypeImporter` 12.2, each with an importer test: base classes become `super_<name>` members after the fields, and a member that fails is skipped instead of the whole structure; bit-fields (`BitFieldValue` on `ComponentValue`, sent to the decompiler as `<bitfield>` in the composite encoder, mirroring `TypeStruct::decodeFields`; little-endian only, big-endian bit-field structures keep no body, the archive reader still skips bit-fields); union members at offset 0. No pins changed: `classes` analysis (signature rows 295 / 144) and C (173 / 210, 24 / 53) were the same in three measurements. The real cause of `void * this` and `string asStack_30 [24]`: DWARF functions are created in the global namespace, so the demangler's placeholder class (the template name without `,_`) stands in for the DWARF structure; the fix is `NamespacePath.getNamespace` and namespaced labels in `DWARFFunction.syncWithExistingGhidraFunction`. Also not done: enum merging (`mergeEnumValues`), declarations. Suite 39,586 passed, 0 failed. |
 
 ## Round 2
 
@@ -66,3 +67,47 @@ See slice 17's "Final" table.
   code; T2 owns them).
 - **A2 · AArch64 `classes`: DWARF structures with base classes and other members not yet imported** (A1's largest
   leftover; the DWARF importer only).
+
+## Final
+
+| fixture | slice start | slice end |
+|---|---|---|
+| `funcs-thumb-O0` C (of 440) | only the 7 user functions and `sincosl` compared | **417** exact (T1 396, T2 417) |
+| `funcs-thumb-O2` C | no golden | **9 / 9** |
+| `macho/funcs-{x86_64,arm64}-{O0,O2}` C (of 26) | no goldens | **26 / 26** |
+| AArch64 `shapes` O0 / O2 C (of 40 / 40) | no fixture | **all**; analysis exact but three `.dynamic` data rows at O0 |
+| AArch64 `features` O0 / O2 C (of 56 / 56) | no fixture | **all** |
+| AArch64 `classes` O0 / O2 C (of 210 / 53) | no fixture | 173 / 24; analysis far from exact |
+| x86 fixtures (ELF, MinGW PE, MSVC) | as slice 17 | unchanged |
+
+Every merge was the exact tree a green full suite ran on: M1 39,559, T1 39,563, A1 39,580, T2 39,582, A2 39,586
+passed, 0 failed (the 13 ignores are the existing ones).
+
+### Review items
+- **G1 · MinGW PE goldens (still your decision).** Unchanged from slices 16–17.
+- **T1 · no importer unit test** for plain structure and enumerator import (`populateStubStruct`,
+  `populateStubEnum`); they are covered only by the Thumb floor. A2's importer tests now cover base classes,
+  bit-fields and unions, not plain members.
+- **T2 · weak test.** `the_hidden_return_pointer_can_be_renamed` calls the rename on a toy prototype with no real
+  hidden return. Four `__aeabi_fix*ti` functions gained an extra "Unknown calling convention" warning that stock does
+  not print; cause not found.
+- **A1 · demangler change inferred from results.** `DemangledFunction.isParameterMismatch` counting the `this`
+  auto-parameter was confirmed by the signature-row drop (616 → 295, 410 → 144), not by a stock trace.
+- **A1 · fixture size.** `classes-aarch64-{O0,O2}` are about 2.3 MB each (libc++ statically linked).
+- **Scratch tests left in worktrees.** T1 (`t1_probe`) and A1 (`a1_dbg`) each left an untracked test that failed
+  in the suite; both were confirmed as separate binaries and moved out before merging. Later briefs required a clean
+  worktree, and T2 and A2 complied.
+- **`date` unreliable in agent shells** (A1); agents now use `powershell -NoProfile -Command Get-Date`.
+- **A2 merged after the 01:07 stop time** (suite finished 01:13; its work stopped at its 00:45 cutoff).
+- **Timing tests under load** (`rows_stay_fast_over_a_million_rows`, `bypass_settles_immediately_without_waiting_for_a_window`):
+  not seen failing this slice.
+- No agent killed processes by image name.
+
+### Next slice
+- **DWARF functions in their namespace** (`NamespacePath.getNamespace`, namespaced labels in
+  `DWARFFunction.syncWithExistingGhidraFunction`): A2's diagnosis of most of the AArch64 `classes` residue.
+- AArch64 `classes` analysis: about 140 missing COMPUTED_JUMP references (switch tables in large libc++ functions),
+  `tpidr_el0`, global variables, frames; the `.dynamic` data rows of `shapes` O0.
+- Thumb `f80` in `q0:10` (about 19 functions): diff stock's p-code for a small `q0` function against ours.
+- DWARF enum merging (`mergeEnumValues`) and declarations; big-endian bit-fields.
+- Slice 17's leftovers: type ids in the decompiler core, `.conflict` names.
