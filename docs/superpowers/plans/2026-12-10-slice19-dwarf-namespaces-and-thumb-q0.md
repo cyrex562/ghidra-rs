@@ -55,3 +55,11 @@ See slice 18's "Final" table.
 
 | task | merge | result |
 |---|---|---|
+| Q1 | aef8a4b3d | `funcs-thumb-O0` C 417 → **435** / 440 exact. Cause, confirmed by a stock headless dump (`add_f80` parameter storage `q0:10`, not custom): the Java client merges joined parameter pieces with `ParameterPieces.mergeSequence` (12.2, line 151), which counts a merged range as a register when `Language.getRegister(addr, size)` finds one, any size up to the register's, so `s0:4,s1:4,s2:2` is stored as `q0:10`; the C++ `JoinRecord::mergeSequence` wants an exact register size and kept three pieces, which `processJoins` split into `in_s0..in_s2`. Fix: `JoinRecord::merge_sequence_as_client`, `FuncProto::merge_joins_as_client`, called from `apply_facts_to_proto`. Pins: Thumb O0 floors 417 → 435, four names added to `THUMB_LIBRARY_MUST_MATCH`. Left: the extra "Unknown calling convention" warning on four `__aeabi_fix*ti` (ours sends no convention; guessed cause the first `DYNAMIC_STORAGE_ALL_PARAMS` step of `DWARFFunction.updateFunctionSignature`, unconfirmed), and `45620_expFinalize` (the DWARF global `exp2_tab` is not imported with its type). Suite 39,588 passed, 0 failed. |
+
+## Round 2
+
+- **S1 · AArch64 `classes`: switch tables.** About 140 COMPUTED_JUMP references are missing in large libc++
+  functions (`docs/decompiler-shapes.md` `## A1`). Find why our switch recovery (decompiler jump-table analysis and
+  the analyzer that turns it into references) misses them, fix it with unit tests, and tighten the `classes` pins.
+  N1 changes the same pins, so the one merged second re-measures after rebasing.
