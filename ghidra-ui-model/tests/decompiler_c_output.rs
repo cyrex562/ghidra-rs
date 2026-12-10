@@ -391,9 +391,9 @@ fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {
 }
 
 /// Functions of `funcs-thumb-O0` (all 440, the statically linked C library included) whose C is exactly stock's.
-const THUMB_O0_EXACT_FLOOR: usize = 310;
+const THUMB_O0_EXACT_FLOOR: usize = 392;
 /// Functions of `funcs-thumb-O0` whose C is stock's up to whitespace.
-const THUMB_O0_NORMALISED_FLOOR: usize = 310;
+const THUMB_O0_NORMALISED_FLOOR: usize = 392;
 
 #[test]
 fn thumb_o0_all_functions_c_against_the_stock_decompiler_window() {
