@@ -854,6 +854,50 @@ impl FuncProto {
         Ok(true)
     }
 
+    /// Give the input parameters the model assigned a float extension (`ParamEntry.getAddrBySlot`
+    /// with `smallsize_floatext`: the join of a register with a logical size of the data-type's)
+    /// the register itself, as large as the data-type. The client does that for a parameter whose
+    /// data-type is not itself a floating-point type, such as a typedef of one (`MappedEntry.encode`
+    /// sends a logical size only for an `AbstractFloatDataType`): the parameter's symbol is mapped
+    /// at the register for the data-type's size, and the decompiler sees no float extension.
+    /// `wanted` says which parameters (by position) take this. The prototype is not marked custom.
+    ///
+    /// # Errors
+    /// No store, or the store refuses a parameter.
+    pub fn unjoin_float_extensions(&mut self, wanted: &dyn Fn(usize) -> bool, env: &mut ProtoEnvMut<'_, '_>) -> CoreResult<bool> {
+        let mut changes = Vec::new();
+        {
+            let view = env.view();
+            let penv = view.params();
+            let spaces = env.arch.spaces();
+            for i in 0..self.num_params(env.db) {
+                let Some(p) = self.param(i, &view) else { continue };
+                if !wanted(i) || p.is_hidden_return(penv) || p.is_this_pointer(penv) || p.is_indirect_storage(penv) {
+                    continue;
+                }
+                let addr = p.address(penv);
+                if !addr.is_join(spaces) {
+                    continue;
+                }
+                let Ok(rec) = spaces.find_join(addr.offset) else { continue };
+                if !rec.is_float_extension() {
+                    continue;
+                }
+                let piece = ParameterPieces { addr: rec.piece(0).addr(), ty: Some(p.ty(penv)), flags: 0 };
+                changes.push((i, p.name(penv).to_string(), piece));
+            }
+        }
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        let mut senv = env.store_env();
+        let store = self.store_mut()?;
+        for (i, name, piece) in &changes {
+            store.set_input(*i, name, piece, &mut senv)?;
+        }
+        Ok(true)
+    }
+
     /// Update the return value from the data-flow's trial (`updateOutputTypes`). If the output
     /// is locked nothing changes. Otherwise a return value is created from the trial, taking
     /// the data-type of the varnode; with no trial the old return value is removed. A
