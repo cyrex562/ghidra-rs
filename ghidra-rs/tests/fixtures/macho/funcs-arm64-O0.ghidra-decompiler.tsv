@@ -1,0 +1,9 @@
+# ghidra 12.2 funcs-arm64-O0
+# entry	name	num_params	return_type	param_storage
+1000015d8	_leaf_add	2	int	w0:4,w1:4
+1000015fc	_fact	1	int	w0:4
+10000165c	_apply	2	void	x0:8,w1:4
+100001688	_classify	1	undefined4	w0:4
+10000176c	_die	1	void	w0:4
+10000179c	entry	1	undefined8	w0:4
+100001858	_triple	1	int	w0:4

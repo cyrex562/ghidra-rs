@@ -15,6 +15,8 @@
 #
 #   scripts/fixtures/gen_decompiler_golden.sh [fixture-name ...]
 #
+# A name starting funcs-x86_64- or funcs-arm64- is a Mach-O fixture (tests/fixtures/macho/), made with the same
+# options as the others. GHIDRA_HOME_DIR overrides the settings directory (default: <dist>/headless-home).
 # A fixture name ending in .exe (funcs-O0.exe) is read from, and written to, tests/fixtures/pe/ with the
 # same file names: pe/<name>.ghidra-decompiler.tsv and pe/<name>.ghidra-c/. The ELF fixtures are decompiled by
 # a bare DecompInterface (the decompiler's built-in option defaults, as their checked-in goldens were made);
@@ -45,7 +47,7 @@ trap 'rm -rf "$work"' EXIT
 
 # Self-contained settings directories, as in gen_golden.sh (Felix rejects a settings directory whose
 # canonical path differs from its absolute path).
-ghidra_home="$(dirname "$install")/headless-home"
+ghidra_home="${GHIDRA_HOME_DIR:-$(dirname "$install")/headless-home}"
 mkdir -p "$ghidra_home/settings" "$ghidra_home/cache" "$ghidra_home/temp"
 
 case "$(uname -s)" in
@@ -67,6 +69,7 @@ for name in "${names[@]}"; do
   # everything else is an ELF fixture, as before.
   case "$name" in
     *.exe) FIX="$FIXROOT/pe"; script_opts="options" ;;
+    funcs-x86_64-*|funcs-arm64-*) FIX="$FIXROOT/macho"; script_opts="options" ;;
     *) FIX="$FIXROOT/elf"; script_opts="options" ;;
   esac
   proj="$work/proj-$name"

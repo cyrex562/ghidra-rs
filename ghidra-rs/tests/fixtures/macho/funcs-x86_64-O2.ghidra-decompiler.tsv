@@ -1,0 +1,8 @@
+# ghidra 12.2 funcs-x86_64-O2
+# entry	name	num_params	return_type	param_storage
+100001620	_leaf_add	2	int	EDI:4,ESI:4
+100001630	_fact	1	ulong	EDI:4
+100001730	_apply	2	void	RDI:8,ESI:4
+100001740	_classify	1	int	EDI:4
+100001760	_die	1	void	EDI:4
+100001780	entry	1	int	RDI:8
