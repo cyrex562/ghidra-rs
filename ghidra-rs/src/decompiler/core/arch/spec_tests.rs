@@ -288,6 +288,21 @@ fn x86_64_vector_registers_are_laned() {
 }
 
 #[test]
+fn volatile_registers_are_entered_into_the_property_database() {
+    use crate::decompiler::core::database::Database;
+    use crate::decompiler::core::ir::varnode_flags as vf;
+    let program = laned_toy();
+    let arch = Architecture::from_program(&program).unwrap();
+    let mut db = Database::new(false);
+    arch.fill_in_volatile(&mut db);
+    // `decodeRegisterData` marks `flags` (0x150..0x153) and `both` (0x160..0x167) volatile
+    assert_ne!(db.get_property(&Address::new(REG, 0x150)) & vf::VOLATIL, 0);
+    assert_ne!(db.get_property(&Address::new(REG, 0x167)) & vf::VOLATIL, 0);
+    assert_eq!(db.get_property(&Address::new(REG, 0x100)) & vf::VOLATIL, 0);
+    assert_eq!(db.get_property(&Address::new(REG, 0x168)) & vf::VOLATIL, 0);
+}
+
+#[test]
 fn aarch64_sends_volatile_registers_ops_and_lane_sizes() {
     let Some(program) = program_for("aarch64_pspec_volatile_and_lanes", "AARCH64:LE:64:v8A", "default") else { return };
     let language = std::sync::Arc::clone(program.get_language());
