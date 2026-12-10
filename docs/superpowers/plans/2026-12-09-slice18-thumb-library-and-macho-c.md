@@ -51,6 +51,7 @@ See slice 17's "Final" table.
 | task | merge | effect |
 |---|---|---|
 | M1 | 9487a3a76 | Stock C goldens for `macho/funcs-{x86_64,arm64}-{O0,O2}` (`gen_decompiler_golden.sh` takes the Mach-O names and a `GHIDRA_HOME_DIR` override) and C comparisons through our Mach-O loader: our import finds stock's functions, and all 26 print exactly as stock's (7 / 6 / 7 / 6), pinned as floors equal to the totals plus every name must-match. No code changed: the fixtures are small (no libc), so they carried no residue. Suite 39,559 passed. |
+| T1 | 53864314f | All 440 functions of `funcs-thumb-O0` compared with stock: 213 → **396** exact (and normalised); a `funcs-thumb-O2` stock C golden, 9 / 9. Causes, each confirmed by a stock dump: (1) DWARF STORAGE-mode functions keep custom storage with an unknown convention, and Call Convention ID skips them (87 functions; `FunctionStore::has_custom_variable_storage`, `FuncProto::mark_custom_storage`); (2) DWARF expression operands print their sign, `DW_OP_breg13: +8` (12); (3) the DWARF importer reads the members of plain structures, `populateStubStruct` (about 82; bit-fields, base classes and declarations stay name-only); (4) and enumerators, `populateStubEnum` (4; same-named enum merging not ported). (3) and (4) have no importer unit test, only the fixture floor. Left (44): `f80` in `q0:10` (about 20), `f16` casts (about 12), and six smaller ones in `docs/decompiler-shapes.md` `## T1`. Suite 39,563 passed; its one failure was T1's untracked probe `t1_probe`, moved out. |
 
 ## Round 2
 
@@ -59,3 +60,5 @@ See slice 17's "Final" table.
   with the installed Zig (as `elf/build.sh` builds `funcs-aarch64-*`), generate stock's analysis and C goldens,
   add the analysis and C comparisons the x86-64 builds have, and fix what differs. T1 owns the DWARF
   custom-storage cause.
+- **T2 · Thumb residue: `f80` in `q0:10` and `f16` casts** (T1's two largest leftover buckets, shared decompiler
+  code; T2 owns them).
