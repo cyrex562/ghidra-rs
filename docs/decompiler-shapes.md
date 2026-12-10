@@ -7236,3 +7236,50 @@ The other seven switch functions have no C golden (the 210 goldens are a sample)
 
 No code changed, no pin moved. What is left from A1 is unchanged except that this item is closed: the two thunk-flag
 differences (O0) and one (O2), the DWARF namespaces, and `in_tpidr_el0` vs `lVar1 = tpidr_el0`.
+
+## N1: DWARF functions in their namespaces (slice 19)
+
+Causes, each confirmed against the 12.2 Java and the stock output (`classes-aarch64-{O0,O2}`; before: function diffs 0, frame
+diffs 22 and 8 with 2 and 1 missing, signature diffs 295 and 144, C 173/210 and 24/53):
+
+1. `NamespacePath.getNamespace(Program)` (`namespace_path.rs`, `get_namespace`): the namespace of a DWARF name is found by
+   `NamespaceUtils.getFirstNonFunctionNamespace`, else created (`SymbolTable.createNameSpace` / `createClass` at `IMPORTED`);
+   only a `CLASS` path element stays a class (`flattenSymbolTypeForDNI`: every other kind of parent is a plain namespace, so
+   the inline `std::__1` stays two namespaces), and a namespace later needed as a class is converted
+   (`convertNamespaceToClass`). Needed `SymbolManagerDB::get_first_non_function_namespace` and `create_namespace_symbol`.
+   Tests: four in `namespace_path.rs`.
+2. `DWARFFunction.syncWithExistingGhidraFunction` (`dwarf_function.rs`): the label is created in that namespace, made primary
+   (`SetLabelPrimaryCmd`), and `createFunction(null, ..)` takes the primary label's name and namespace. The old "give the
+   function its name" step is gone. Test: `imported_methods_are_in_their_class_namespace` (`dwarf_import_tests.rs`; over 100
+   methods in a class, `std` and `__1` stay namespaces).
+3. `DemangledObject.isAlreadyDemangled` tests the *parent id* of the symbol, not a parent namespace object, so a DWARF
+   function in a namespace is not demangled again (which had converted `std::__1` into a class through the thiscall path).
+   Test: `a_symbol_of_the_name_in_a_namespace_is_already_demangled_and_one_in_the_global_namespace_is_not`.
+4. `CreateFunctionCmd.fixupFunctionBody` resolves a thunk only while the signature source is `DEFAULT`; the namespaced
+   functions exposed `EntryPointAnalyzer.fixDummyFunctionBodies` turning 6 imported functions into thunks. Test:
+   `fixing_up_leaves_a_function_with_a_set_signature_alone`.
+5. `DecompilerParallelConventionAnalysisCmd.updateCallingConvention` compares `Function.getParameterCount()` (which counts
+   auto-parameters, the hidden `__return_storage_ptr__`) with the decompiler's: a function returning `std::string` by value
+   has one parameter fewer than the decompiler finds and was made `__thiscall` (13 and 1 frame diffs; also turned `std::__1`
+   into a class). The model route (`PrototypeModel::get_storage_locations` with auto-parameters) is ported but works on
+   `Program`/`DataType` objects, which `ProgramDB` does not provide over the stored signatures, so the decompiler interface
+   asks its own parameter assignment instead (`stored_return_is_hidden` in `decomp_interface.rs`, default model, the stored
+   return type, run once per decompile; `HighFunctionResults::stored_hidden_return`). Test:
+   `a_hidden_return_pointer_is_not_taken_for_this`.
+6. `DWARFFunctionImporter.decorateFunctionWithDWARFInfo` / `decorateFunctionWithAlternateInfo` (`dwarf_function_importer.rs`,
+   `DWARFFunction::as_function_definition`): the plate comments "DWARF original name", "DWARF original prototype" (the
+   prototype before the fixups, when they changed it) and "DWARF alternate signature" are written. Stock's decompiler prints
+   the plate comment above the function, which was 18 of the 32 C diffs. The comments the import options turn on (source
+   location, DIE info, variable storage, disjoint ranges) are still not written. Test:
+   `the_original_prototype_is_kept_in_the_plate_comment_when_the_fixups_changed_it`.
+
+Measured after: classes-aarch64-O0 function diffs 0, frame diffs 0, signature diffs 62 (295), C 192/210 (173); -O2 frame
+diffs 0, signature diffs 1 (144), C 39/53 (24). Pins tightened in `classes_fixture.rs` (frame_diff and signature_diff) and
+`decompiler_c_output.rs` (floors 192/192 and 39/39, more must-match names).
+
+What is left: the signature diffs are the `.conflict1` suffix stock gives the second typedef of the same name in a category
+(`value_type`, 26), `intptr_t`/`uintptr_t` where ours prints `long` (DWARF base type to typedef, 4), and the
+`__return_storage_ptr__` auto-parameter stock prints in the prototype string and `FunctionStore::prototype_string` omits
+(the store has no model to ask). The C diffs left are the libc++abi demangler internals: DWARF global variables are not
+imported (`outputGlobal`, so `__cxa_unexpected_handler` has no type and `_vptr_exception` prints as a cast), `tpidr_el0`
+reads, and a cast of an argument the decompiler core prints (`(string *)&sStack_30`).
