@@ -655,6 +655,9 @@ fn apply_facts_to_proto(
     update_all_types_by_length(proto, &pieces, env)?;
     // the function's `__return_storage_ptr__` auto-parameter names its hidden return pointer
     proto.rename_hidden_return("__return_storage_ptr__", env)?;
+    // the client merges the pieces the model joined (`ParameterPieces.mergeSequence`): `s0:4,s1:4,s2:2`
+    // of a 10-byte float is `q0:10` to the decompiler
+    proto.merge_joins_as_client(env)?;
     // a parameter whose data-type is a typedef (of a float) is sent to the decompiler without the
     // float extension the model gave it (`MappedEntry.encode`)
     proto.unjoin_float_extensions(

@@ -12,7 +12,7 @@
 
 use slotmap::SlotMap;
 
-use crate::decompiler::core::address::Address;
+use crate::decompiler::core::address::{Address, VarnodeData};
 use crate::decompiler::core::arch::Architecture;
 use crate::decompiler::core::database::{category, Database, FuncId, Scope, ScopeId};
 use crate::decompiler::core::fspec::proto_ids::ATTRIB_MODEL;
@@ -854,6 +854,35 @@ fn a_float_extension_parameter_can_be_given_its_register() {
     let v = w.view();
     assert_eq!(fp.param(1, &v).unwrap().address(v.params()), r4);
     assert_eq!(fp.param(0, &v).unwrap().address(v.params()), model_a);
+}
+
+#[test]
+fn a_join_inside_a_larger_register_is_merged_as_the_client_stores_it() {
+    let toy = toy();
+    let mut w = World::new(&toy);
+    let int4 = w.t("int4");
+    let mut fp = proto_with(&mut w, "__model1", int4, &[int4, int4], &["a", "b"]);
+    // nothing joined: nothing to merge (a void function's output has no address at all)
+    assert!(!fp.merge_joins_as_client(&mut w.env()).unwrap());
+    let void = w.types.get_type_void().unwrap();
+    let mut no_output = proto_with(&mut w, "__model1", void, &[], &[]);
+    assert!(!no_output.merge_joins_as_client(&mut w.env()).unwrap());
+    // `a` in two 2-byte pieces at the start of the 8-byte `f0`, `b` in two pieces of different registers
+    let f0 = reg(&toy, "f0");
+    let halves = [VarnodeData::new(REG, f0.offset + 2, 2), VarnodeData::new(REG, f0.offset, 2)];
+    let apart = [VarnodeData::new(REG, reg(&toy, "r0").offset, 2), VarnodeData::new(REG, reg(&toy, "r2").offset, 2)];
+    let (join_a, join_b) = {
+        let spaces = w.arch.spaces_mut();
+        (spaces.find_add_join(&halves, 0).unwrap().unified().addr(), spaces.find_add_join(&apart, 0).unwrap().unified().addr())
+    };
+    assert!(fp.set_custom_storage(None, &[join_a, join_b], &mut w.env()).unwrap());
+    // `Language.getRegister(f0, 4)` finds `f0`, so the client stores `a` at `f0`; the decompiler's own merge would
+    // not (no 4-byte register is there). `b` stays a join
+    assert!(fp.merge_joins_as_client(&mut w.env()).unwrap());
+    let v = w.view();
+    assert_eq!(fp.param(0, &v).unwrap().address(v.params()), f0);
+    assert_eq!(fp.param(1, &v).unwrap().address(v.params()), join_b);
+    assert!(!fp.merge_joins_as_client(&mut w.env()).unwrap());
 }
 
 #[test]

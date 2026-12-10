@@ -390,13 +390,15 @@ fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {
     }
 }
 
-/// Half-float library functions (`f16` parameters and results, typedefs of float types) that print exactly as stock's.
-const THUMB_LIBRARY_MUST_MATCH: [&str; 5] = ["__neghf2", "__trunch", "__tanh", "__sqrth", "sincosh"];
+/// Library functions that print exactly as stock's: half-float ones (`f16` parameters and results, typedefs of float
+/// types) and `f80` ones (a 10-byte float passed in `q0:10`, see "Q1" in `docs/decompiler-shapes.md`).
+const THUMB_LIBRARY_MUST_MATCH: [&str; 9] =
+    ["__neghf2", "__trunch", "__tanh", "__sqrth", "sincosh", "__addxf3", "__subxf3", "sinx", "__cosx"];
 
 /// Functions of `funcs-thumb-O0` (all 440, the statically linked C library included) whose C is exactly stock's.
-const THUMB_O0_EXACT_FLOOR: usize = 417;
+const THUMB_O0_EXACT_FLOOR: usize = 435;
 /// Functions of `funcs-thumb-O0` whose C is stock's up to whitespace.
-const THUMB_O0_NORMALISED_FLOOR: usize = 417;
+const THUMB_O0_NORMALISED_FLOOR: usize = 435;
 
 #[test]
 fn thumb_o0_all_functions_c_against_the_stock_decompiler_window() {

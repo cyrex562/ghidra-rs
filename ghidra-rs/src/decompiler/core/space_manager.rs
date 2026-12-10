@@ -220,6 +220,22 @@ impl JoinRecord {
         mgr: &AddrSpaceManager,
         regs: &dyn RegisterLookup,
     ) {
+        Self::merge_sequence_where(seq, mgr, |space, offset, size| regs.get_exact_register_name(space, offset, size).is_some());
+    }
+
+    /// [`merge_sequence`](Self::merge_sequence) as the Java client does it
+    /// (`ParameterPieces.mergeSequence`): a merged range outside the stack counts as a formal register
+    /// when `Language.getRegister(address, size)` finds one, which it does for any size up to that of a
+    /// register that starts at the address (the language's size map holds every size of every
+    /// register), where the decompiler's own `getExactRegisterName` wants a register of exactly the
+    /// size. So `s0:4`, `s1:4` and `s2:2` merge to `q0:10` here and stay three pieces there.
+    pub fn merge_sequence_as_client(seq: &mut Vec<VarnodeData>, mgr: &AddrSpaceManager, regs: &dyn RegisterLookup) {
+        Self::merge_sequence_where(seq, mgr, |space, offset, size| regs.get_register_name(space, offset, size).is_some());
+    }
+
+    /// The merge of `merge_sequence`, `is_formal` saying whether a merged range outside the stack is a
+    /// formal register.
+    fn merge_sequence_where(seq: &mut Vec<VarnodeData>, mgr: &AddrSpaceManager, is_formal: impl Fn(SpaceId, u64, i32) -> bool) {
         let mut i = 1;
         while i < seq.len() {
             if seq[i - 1].is_contiguous(mgr, &seq[i]) {
@@ -242,9 +258,7 @@ impl JoinRecord {
                 }
                 hi.size += lo.size;
                 if mgr.space(hi.space).space_type() != SpaceType::SpaceBase {
-                    last_is_informal = regs
-                        .get_exact_register_name(hi.space, hi.offset, hi.size as i32)
-                        .is_none();
+                    last_is_informal = !is_formal(hi.space, hi.offset, hi.size as i32);
                 }
             } else {
                 if last_is_informal {
@@ -2321,6 +2335,26 @@ mod tests {
         let mut seq = vec![VarnodeData::new(REG, 4, 4), VarnodeData::new(REG, 0, 4), VarnodeData::new(REG, 0x40, 4)];
         JoinRecord::merge_sequence(&mut seq, &m, &regs);
         assert_eq!(seq, vec![VarnodeData::new(REG, 0, 8), VarnodeData::new(REG, 0x40, 4)]);
+    }
+
+    #[test]
+    fn the_client_merges_pieces_into_a_register_that_is_larger_than_the_merge() {
+        // `ParameterPieces.mergeSequence` asks `Language.getRegister(address, size)`, which finds a register
+        // for any size up to the register's: a 4-byte and a 2-byte piece are 6 bytes of `r01` there, while
+        // the decompiler's own merge wants a register of exactly 6 bytes and keeps both pieces
+        let m = arch_manager();
+        let regs = TestRegisters;
+        let whole = vec![VarnodeData::new(REG, 4, 2), VarnodeData::new(REG, 0, 4)];
+        let mut seq = whole.clone();
+        JoinRecord::merge_sequence(&mut seq, &m, &regs);
+        assert_eq!(seq, whole);
+        JoinRecord::merge_sequence_as_client(&mut seq, &m, &regs);
+        assert_eq!(seq, vec![VarnodeData::new(REG, 0, 6)]);
+        // a merged range no register starts in stays apart for the client too
+        let mut seq = vec![VarnodeData::new(REG, 0x14, 4), VarnodeData::new(REG, 0x10, 4)];
+        let orig = seq.clone();
+        JoinRecord::merge_sequence_as_client(&mut seq, &m, &regs);
+        assert_eq!(seq, orig);
     }
 
     #[test]
