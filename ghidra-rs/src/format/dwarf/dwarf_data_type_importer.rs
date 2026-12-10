@@ -16,7 +16,7 @@
 //!
 //! # Not ported
 //!
-//! A class, union or enumeration converts to the *named type* only, and so does a structure
+//! A class or union converts to the *named type* only (an enumeration also records its enumerators, without Java's merging of same-named enums), and so does a structure
 //! with bit-fields or base classes (a structure of plain members has its fields read, as
 //! `populateStubStruct` does, except for packing): the members of those, packing, enumerators and the merging of same-named enums (`finishStruct`, `populateStub*`,
 //! `mergeEnumValues`) are not read, as the data type manager here holds no composites for them
@@ -29,6 +29,7 @@ use std::collections::HashMap;
 
 use crate::app::util::data_type_naming_util::generate_mangled_signature;
 use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
+use crate::format::dwarf::attribs::dwarf_numeric_attribute::DWARFNumericAttribute;
 use crate::format::dwarf::die_aggregate::DIEAggregate;
 use crate::format::dwarf::dwarf_data_type_manager::{DWARFDataTypeManager, DWARFType};
 use crate::format::dwarf::dwarf_name::DWARFName;
@@ -245,7 +246,30 @@ impl<'p> DWARFDataTypeImporter<'p> {
             );
             enum_size = 1;
         }
-        Self::named(NamedTypeKind::Enum, &dni, enum_size as i32)
+        let result = Self::named(NamedTypeKind::Enum, &dni, enum_size as i32);
+        if let SignatureDataType::Named { category, name, .. } = &result.data_type {
+            // `populateStubEnum`: the enumerators with a value (signedness hint: unsigned); a name
+            // added a second time with another value is refused
+            let mut values: Vec<(String, i64)> = Vec::new();
+            for child_entry in diea.get_children(DWARFTag::DwTagEnumerator) {
+                let Some(child) = self.prog.get_die_container().get_aggregate_at(child_entry.get_offset()) else { continue };
+                let Some(value_name) = child.get_name() else { continue };
+                let Some(value) = child.find_value::<DWARFNumericAttribute>(DWARFAttributeId::DwAtConstValue) else { continue };
+                let value = value.get_value_with_signedness_hint(false);
+                match values.iter().find(|(n, _)| *n == value_name) {
+                    Some(_) => {}
+                    None => values.push((value_name, value)),
+                }
+            }
+            values.sort();
+            let signed = values.iter().any(|(_, v)| *v < 0);
+            self.dwarf_dtm.record_named_type(
+                category,
+                name,
+                NamedTypeDefinition::Enum { length: enum_size as i32, signed, values },
+            );
+        }
+        result
     }
 
     /// `makeDataTypeForStruct`: the named structure or union type (see the module docs).
