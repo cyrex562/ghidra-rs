@@ -639,9 +639,11 @@ impl<'p> DWARFDataTypeImporter<'p> {
             let new_name = format!("{}_typedef", typedef_dni.get_name());
             typedef_dni = typedef_dni.replace_name(&new_name, Some(&new_name));
         }
-        let result = Self::named(NamedTypeKind::Typedef, &typedef_dni, refd_dt.length);
-        if let SignatureDataType::Named { category, name, .. } = &result.data_type {
-            self.dwarf_dtm.record_named_type(
+        let mut result = Self::named(NamedTypeKind::Typedef, &typedef_dni, refd_dt.length);
+        if let SignatureDataType::Named { category, name, .. } = &mut result.data_type {
+            // the typedef is resolved against the types of its category: it keeps its name, takes
+            // the name of an equivalent typedef there, or is a `.conflict` of one that differs
+            *name = self.dwarf_dtm.resolve_named_type(
                 category,
                 name,
                 NamedTypeDefinition::Typedef { target: refd_dt.data_type.clone(), length: refd_dt.length },

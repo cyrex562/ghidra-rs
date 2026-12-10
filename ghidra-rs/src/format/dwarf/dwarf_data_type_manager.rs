@@ -30,6 +30,8 @@ use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
 use crate::program::model::data::function_definition_value::{NamedTypeDefinition, NamedTypeKind, SignatureDataType};
 use crate::program::model::data::named_type_store::NamedTypeStore;
+use crate::util::exception::CancelledException;
+use crate::util::task::TaskMonitor;
 
 const BASETYPE_MANGLE_PREFIX: &str = "__MANGLE__";
 
@@ -428,8 +430,8 @@ impl DWARFDataTypeManager {
 
         if let Some(name) = name {
             // a typedef named for the DWARF type (a typedef that a built-in of the same name
-            // replaces displays the same)
-            self.record_named_type(
+            // replaces displays the same), under the name the data type manager gives it
+            let resolved_name = self.resolve_named_type(
                 "/DWARF",
                 name,
                 NamedTypeDefinition::Typedef { target: data_type.data_type.clone(), length: data_type.length },
@@ -438,7 +440,7 @@ impl DWARFDataTypeManager {
                 SignatureDataType::Named {
                     kind: NamedTypeKind::Typedef,
                     category: "/DWARF".to_string(),
-                    name: name.to_string(),
+                    name: resolved_name,
                 },
                 data_type.length,
             );
@@ -468,9 +470,38 @@ impl DWARFDataTypeManager {
         self.lock().named_types.insert_if_absent(category, name, definition);
     }
 
+    /// `DataTypeManagerDB.resolve(dataType, DWARFDataTypeConflictHandler.INSTANCE)`: files the
+    /// named type of category path `category` and `name`, and answers the name it is filed
+    /// under: an equivalent type already there is reused, and a type that conflicts with one of
+    /// the name is renamed `<name>.conflict`, `<name>.conflict1`, ... (see
+    /// [`NamedTypeStore::resolve`]).
+    pub fn resolve_named_type(&self, category: &str, name: &str, definition: NamedTypeDefinition) -> String {
+        self.lock().named_types.resolve(category, name, definition)
+    }
+
     /// Every named type recorded, for the program's data type store.
     pub fn named_types(&self) -> NamedTypeStore {
         self.lock().named_types.clone()
+    }
+
+    /// `importAllDataTypes(TaskMonitor)`: converts every type DIE of the program, in the order of
+    /// the DIE container, so every type is in the store (and named, `.conflict` suffixes included,
+    /// by the order of the DWARF) before the functions are imported.
+    ///
+    /// # Errors
+    /// [`CancelledException`] if the monitor is cancelled.
+    pub fn import_all_data_types(&self, prog: &DWARFProgram, monitor: &dyn TaskMonitor) -> Result<(), CancelledException> {
+        let container = prog.get_die_container();
+        monitor.initialize(container.get_total_aggregate_count() as i64);
+        monitor.set_message("DWARF Import Types");
+        for diea in container.all_aggregates() {
+            monitor.increment_progress(1);
+            monitor.check_cancelled()?;
+            if diea.get_tag().is_some_and(|tag| tag.is_type()) {
+                self.get_data_type(prog, Some(&diea), None);
+            }
+        }
+        Ok(())
     }
 
     /// `addDataType(long, DataType, DWARFSourceInfo)`: records the type a DIE converted to.

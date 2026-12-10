@@ -7309,3 +7309,48 @@ Fix: `Architecture::fill_in_volatile(db)` (`arch/architecture.rs`), called next 
 Measured (rebased on `cd620d2fd`): `classes-aarch64` C exact 192 -> **194** (O0) and 39 -> **41** (O2): `__cxa_get_globals`
 and `__cxa_get_globals_fast` in each (added to the must-match lists). Every other C and analysis comparison is unchanged
 (49 C tests and the classes/shapes/features analysis tests pass; no count dropped).
+
+## C2: DWARF `.conflict` type names (slice 19)
+
+Stock names a second, different typedef of a name that a category already holds `<name>.conflict`, a third
+`<name>.conflict1`, and so on. 37 rows of the `classes-aarch64-O0` signatures golden print libc++'s `value_type` that way
+(`value_type.conflict1 * __s` for `basic_string<wchar_t>`), which was 26 of the 62 signature diffs: the typedef was filed
+under `value_type` by whichever of the three came first, and the others were dropped.
+
+Two things were missing, both from the 12.2 Java:
+
+1. `DWARFDataTypeManager.importAllDataTypes` (`DWARFImporter.performImport` runs it before the functions): every type DIE is
+   converted in DIE order, not only the types a function's signature happens to name. libc++ has three `value_type` typedefs
+   in the one category: `char` (`array<char, 21>`, the first DIE), `bool` (`integral_constant<bool, ...>`) and `wchar_t`
+   (`basic_string<wchar_t>`). Stock's `.conflict` is the `bool` one, which no function mentions, so the name of the `wchar_t`
+   one (`.conflict1`) depends on the types nothing refers to being imported too.
+   `DWARFDataTypeManager::import_all_data_types`, called by `DWARFImporter::perform_import` when `import_data_types` is on
+   (the default).
+2. `DataTypeManagerDB.resolve(dataType, DWARFDataTypeConflictHandler.INSTANCE)` over the program's named types
+   (`ghidra-rs/src/program/model/data/named_type_conflict.rs`, `NamedTypeStore::resolve`):
+   `findEquivalentDataTypeSameLocation` (the exact name, then the `name`, `name.conflict`, `name.conflict1`, ... related by
+   base name; whichever is equivalent is the type, and `TypedefDB.isEquivalent` also counts a typedef as equivalent when the
+   handler would `USE_EXISTING`), `findDataTypeSameLocation` (the existing type of the same kind),
+   `DWARFDataTypeConflictHandler.resolveConflict` over values (typedefs unwrapped on either side as `doRelaxedCompare`
+   does, pointers, arrays, function definitions, and structures and unions by size and defined-component subset as
+   `isStructurePart` / `isUnionPart`) and, for `RENAME_AND_ADD`, `getUnusedConflictName` (`.conflict`, then `.conflict1`,
+   `.conflict2`; the suffix of the name is stripped first as `DataTypeUtilities.getNameWithoutConflict` does).
+   `DWARFDataTypeManager::resolve_named_type` is the entry the importer uses for typedefs (`makeDataTypeForTypedef`) and
+   for the typedefs named for base types.
+
+Not done: structures, enums and function definitions are still filed by the first definition recorded for a category and
+name (`record_named_type`), as before; their stubs are published before their bodies, so a rename at resolve time would
+have to change a name already handed out. The `conflictQueue` pass of `DataTypeManagerDB` (the delayed second look for an
+equivalent type) cannot change a typedef's name and is not ported.
+
+Tests: `named_type_conflict::tests` (`the_first_conflict_is_dot_conflict_and_the_second_dot_conflict1`,
+`an_equivalent_type_is_reused_without_a_conflict`, `a_typedef_whose_target_is_a_typedef_of_the_same_type_is_equivalent`, the
+pointer, array, structure and function-definition comparisons, `get_unused_conflict_name_skips_the_names_in_use`) and
+`same_named_typedefs_of_different_types_get_conflict_names` (`dwarf_import_tests.rs`, over the real `classes-aarch64-O0`
+DWARF: `char`, then `bool` as `.conflict`, then `wchar_t` as `.conflict1`).
+
+Measured: classes-aarch64-O0 signature diffs 62 -> **25** (pin `signature_diff` `(0, 0, 25)`); the function, call, frame and
+data diffs and every other `classes_fixture` pin are unchanged. The 25 left: `intptr_t` / `uintptr_t` where ours prints
+`long` (10 rows), the `__return_storage_ptr__` auto-parameter the stored prototype string omits (13 rows, 4 of them also
+`intptr_t`), and six `to_string` / `to_wstring` of `float`, `double` and `long double`, for which stock's signature has a
+`void` return.

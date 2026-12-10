@@ -451,6 +451,33 @@ fn a_structure_with_bit_fields_keeps_them_as_bit_field_components() {
     assert!(found.iter().all(|(_, bit_offset, bit_size)| *bit_offset < 8 && *bit_size > 0));
 }
 
+/// `importAllDataTypes` converts every type in DIE order, and `DataTypeManagerDB.resolve` with the DWARF conflict
+/// handler names a typedef that differs from one already in its category `<name>.conflict`, then `.conflict1`: libc++'s
+/// `value_type` is `char` (an `uchar` on AArch64; first, in `array<char, 21>`), `bool` (`integral_constant`) and `wchar_t`
+/// (`basic_string<wchar_t>`), and stock Ghidra prints the `wchar_t` one as `value_type.conflict1`.
+#[test]
+fn same_named_typedefs_of_different_types_get_conflict_names() {
+    use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+    let Some((_db, prog)) = indexed("same_named_typedefs_of_different_types_get_conflict_names", CLASSES_AARCH64_O0) else { return };
+    let dtm = prog.get_dwarf_dtm();
+    dtm.import_all_data_types(&prog, &DummyMonitor).unwrap();
+    let named = dtm.named_types();
+    let found = named.find_data_types("value_type");
+    assert_eq!(found.len(), 1, "the one value_type: {found:?}");
+    let (category, first) = &found[0];
+    let target = |name: &str| match named.get(category, name) {
+        Some(NamedTypeDefinition::Typedef { target, .. }) => target.display_name(),
+        other => panic!("{name} is not a typedef: {other:?}"),
+    };
+    let NamedTypeDefinition::Typedef { target: first_target, .. } = first else { panic!("not a typedef") };
+    // AArch64 `char` is unsigned (`DW_ATE_unsigned_char`)
+    assert_eq!(first_target.display_name(), "uchar");
+    assert_eq!(target("value_type.conflict"), "bool");
+    // the 4-byte unsigned `wchar_t` base type
+    assert_eq!(target("value_type.conflict1"), "uint");
+    assert!(named.get(category, "value_type.conflict2").is_none());
+}
+
 /// The namespaces a symbol is in, outermost first, as `(name, symbol type)`.
 fn namespace_chain(db: &ProgramDB, symbol: &dyn crate::program::model::symbol::Symbol) -> Vec<(String, crate::program::model::symbol::SymbolType)> {
     use crate::program::model::symbol::{SymbolTable, GLOBAL_NAMESPACE_ID};

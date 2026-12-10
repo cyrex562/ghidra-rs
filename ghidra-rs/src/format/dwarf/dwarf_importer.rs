@@ -3,10 +3,11 @@
 //!
 //! # Not ported
 //!
-//! `importAllDataTypes` (committing every DWARF type to the program's data type manager) and
 //! `moveTypesIntoSourceFolders`, `addSourceLineInfo` (the program's source map) and the macro
-//! enum creation (`DWARFMacroEnumCreator`). The types a function's signature needs are converted
-//! as the function is imported; the import writes functions and their signatures only.
+//! enum creation (`DWARFMacroEnumCreator`). `importAllDataTypes` converts every type of the DWARF
+//! (in the order of the DIEs, which decides the `.conflict` names of same-named types), and the
+//! types a function's signature needs are then found converted; the import writes functions and
+//! their signatures only.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -39,6 +40,9 @@ impl<'p> DWARFImporter<'p> {
         monitor.set_indeterminate(false);
         let start = Instant::now();
         let import_summary = self.prog.get_import_summary();
+        if self.prog.get_import_options().import_data_types {
+            self.prog.get_dwarf_dtm().import_all_data_types(&self.prog, monitor)?;
+        }
         if self.prog.get_import_options().import_funcs {
             let function_start = Instant::now();
             let mut importer = DWARFFunctionImporter::new(Arc::clone(&self.prog), self.program);

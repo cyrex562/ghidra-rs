@@ -343,7 +343,7 @@ fn classes_aarch64_o2_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_AARCH64_O2);
 }
 
-/// `classes-aarch64-O0` (slice 19, task N1: the DWARF functions are in their namespaces and a hidden return pointer is not taken for `this`; A1: 295 signature diffs, 22 frame diffs, 2 and 2 missing; the 62 signature diffs left: `.conflict1` type names, `intptr_t` vs `long`, and the `__return_storage_ptr__` auto-parameter the prototype string omits).
+/// `classes-aarch64-O0` (slice 19, task C2: every DWARF type is imported before the functions, in DIE order, and a same-named typedef that differs is `<name>.conflict`, `.conflict1`, ... as `DataTypeManagerDB.resolve` with the DWARF conflict handler names it: 62 -> 25 signature diffs; the 25 left are `intptr_t` vs `long`, the `__return_storage_ptr__` auto-parameter, and six `to_string(float|double|long double)` that stock gives a `void` return. Task N1: the DWARF functions are in their namespaces and a hidden return pointer is not taken for `this`; A1: 295 signature diffs, 22 frame diffs, 2 and 2 missing; the 62 signature diffs left: `.conflict1` type names, `intptr_t` vs `long`, and the `__return_storage_ptr__` auto-parameter the prototype string omits).
 const PIN_AARCH64_O0: Counts = Counts {
     functions: 1015,
     function_diff: (0, 0, 0),
@@ -354,7 +354,7 @@ const PIN_AARCH64_O0: Counts = Counts {
     frames: 913,
     frame_diff: (0, 0, 0),
     signatures: 1066,
-    signature_diff: (0, 0, 62),
+    signature_diff: (0, 0, 25),
 };
 /// `classes-aarch64-O2` (slice 19, task N1; A1: 144 signature diffs, 8 frame diffs, 1 missing; the one signature diff left is the `__return_storage_ptr__` auto-parameter the prototype string omits).
 const PIN_AARCH64_O2: Counts = Counts {
