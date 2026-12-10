@@ -7024,3 +7024,25 @@ The x64 MSVC, MinGW and ELF fixtures did not move (their pins pass unchanged).
 ### What is left
 - Nothing of the four W1 causes remains on the classes x86 fixtures.
 - The x87 local layout cause of W1 (features O0 `004020b0`, O2 `004016f0`) is not part of this task and is untouched.
+
+## M1: Mach-O C goldens (slice 18)
+
+Stock 12.2 C goldens now exist for `macho/funcs-{x86_64,arm64}-{O0,O2}` (`<name>.ghidra-c/`, plus
+`<name>.ghidra-decompiler.tsv`), made by `scripts/fixtures/gen_decompiler_golden.sh funcs-x86_64-O0 ...` with the
+decompiler window's options (`DecompileOptions` defaults), the same as the ELF and PE goldens. The generator takes
+`GHIDRA_HOME_DIR` to put Ghidra's settings elsewhere.
+
+`ghidra-ui-model/tests/decompiler_c_output.rs` imports each build through `import_macho` (default analysis) and
+compares every function with stock's C:
+
+| build | functions | exact | whitespace-insensitive |
+|---|---|---|---|
+| funcs-x86_64-O0 | 7 | 7 | 7 |
+| funcs-x86_64-O2 | 6 | 6 | 6 |
+| funcs-arm64-O0 | 7 | 7 | 7 |
+| funcs-arm64-O2 | 6 | 6 | 6 |
+
+Our import finds exactly the functions stock does (`_leaf_add`, `_fact`, `_apply`, `_classify`, `_die`, `entry`, and
+`_triple` at O0; the O2 builds inline `triple`). No cause remained to bucket: every function is exact on the first
+measurement, so no decompiler or loader code changed. The tests pin all of them (floors equal to the totals, every
+function name must match).

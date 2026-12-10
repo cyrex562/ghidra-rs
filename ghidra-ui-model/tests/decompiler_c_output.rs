@@ -14,7 +14,7 @@ use ghidra_rs::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram
 use ghidra_rs::program::database::ProgramDB;
 use ghidra_rs::program::model::address::Address;
 use ghidra_rs::util::task::DummyMonitor;
-use ghidra_ui_model::program_import::{import_elf, import_pe, AnalysisMode};
+use ghidra_ui_model::program_import::{import_elf, import_macho, import_pe, AnalysisMode};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
@@ -3158,3 +3158,50 @@ const CLASSES_MSVC32_O2_MUST_MATCH: &[&str] = &[
     "4035b8_Unwind_004035b8",
     "4035c0_Unwind_004035c0",
 ];
+
+/// A Mach-O fixture (`macho/funcs-<arch>-<opt>`, built from `elf/funcs.c`) against the stock C golden.
+fn compare_macho(fixture: &str, dist: &Path) -> Comparison {
+    compare_fixture("macho", fixture, import_macho, 6, dist)
+}
+
+/// Asserts a Mach-O comparison: the golden function count, the must-match functions (names as the
+/// symbol table has them, with the leading underscore) and the floors.
+fn macho_check(cmp: &Comparison, total: usize, exact_floor: usize, normalised_floor: usize, must_match: &[&str]) {
+    assert_eq!(cmp.total, total);
+    for name in must_match {
+        assert!(
+            cmp.exact.iter().any(|l| l.split_once('_').map(|(_, f)| f) == Some(*name)),
+            "{name} no longer prints exactly as stock Ghidra's"
+        );
+    }
+    assert!(cmp.exact.len() >= exact_floor, "only {} functions print exactly (differing: {:?})", cmp.exact.len(), cmp.different);
+    assert!(cmp.normalised >= normalised_floor, "only {} functions print as stock's up to whitespace", cmp.normalised);
+}
+
+#[test]
+fn macho_x86_64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("macho_x86_64_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_macho("funcs-x86_64-O0", &dist);
+    macho_check(&cmp, 7, 7, 7, &["_leaf_add", "_fact", "_apply", "_classify", "_die", "entry", "_triple"]);
+}
+
+#[test]
+fn macho_x86_64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("macho_x86_64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_macho("funcs-x86_64-O2", &dist);
+    macho_check(&cmp, 6, 6, 6, &["_leaf_add", "_fact", "_apply", "_classify", "_die", "entry"]);
+}
+
+#[test]
+fn macho_arm64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("macho_arm64_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_macho("funcs-arm64-O0", &dist);
+    macho_check(&cmp, 7, 7, 7, &["_leaf_add", "_fact", "_apply", "_classify", "_die", "entry", "_triple"]);
+}
+
+#[test]
+fn macho_arm64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("macho_arm64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_macho("funcs-arm64-O2", &dist);
+    macho_check(&cmp, 6, 6, 6, &["_leaf_add", "_fact", "_apply", "_classify", "_die", "entry"]);
+}
