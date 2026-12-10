@@ -788,6 +788,13 @@ impl FuncProto {
         }
     }
 
+    /// Mark the prototype as one of custom storage (`ATTRIB_CUSTOM` of `FuncProto::decode`): a
+    /// function whose program record has `hasCustomVariableStorage` is sent so even when the
+    /// stored storage is what the model assigns.
+    pub fn mark_custom_storage(&mut self) {
+        self.flags |= pf::CUSTOM_STORAGE;
+    }
+
     /// Put parameter storage that the model did not assign into the prototype, as a function whose
     /// program record keeps custom storage (`FunctionPrototype.custom`, `HighFunctionDBUtil.
     /// commitParamsToDatabase`'s `CUSTOM_STORAGE` update) has it: `output` is the return value's

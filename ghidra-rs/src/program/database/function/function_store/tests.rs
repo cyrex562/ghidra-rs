@@ -611,6 +611,21 @@ fn committed_storage_follows_the_signature_it_was_committed_with() {
 }
 
 #[test]
+fn a_function_has_custom_variable_storage_when_its_committed_storage_says_so() {
+    let mut f = Fixture::new();
+    let id = f.create("f", 0x100, 0x10f, SourceType::UserDefined).unwrap();
+    let thunk = f.thunk("t", 0x200, id, SourceType::UserDefined);
+    assert!(!f.store.has_custom_variable_storage(id));
+    let d0 = StorageVarnode { space: "register".into(), offset: 0x40, size: 8 };
+    assert!(f.store.set_committed_storage(id, Some(CommittedStorage { output: None, inputs: vec![d0.clone()], custom: false })));
+    assert!(!f.store.has_custom_variable_storage(id));
+    assert!(f.store.set_committed_storage(id, Some(CommittedStorage { output: None, inputs: vec![d0], custom: true })));
+    assert!(f.store.has_custom_variable_storage(id));
+    // a thunk answers with its target's
+    assert!(f.store.has_custom_variable_storage(thunk));
+}
+
+#[test]
 fn a_label_in_a_namespace_renames_and_moves_the_default_function_at_its_address() {
     // SymbolManager.tryUpdatingDefaultFunction: a switch's `caseD_1` label in its `switchD_`
     // namespace names the default function at that address, which moves into the namespace.

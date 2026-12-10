@@ -44,7 +44,7 @@ use crate::format::dwarf::expression::dwarf_expression_evaluator::DWARFExpressio
 use crate::format::dwarf::funcfixup;
 use crate::format::dwarf::name_deduper::NameDeduper;
 use crate::program::database::function::function_frame::{FrameDataType, StackVariable, StackVariableKind};
-use crate::program::database::function::{FunctionId, StoredSignature};
+use crate::program::database::function::{CommittedStorage, FunctionId, StorageVarnode, StoredSignature};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSet};
 use crate::program::model::data::function_definition_value::ParameterValue;
@@ -475,6 +475,14 @@ impl<'a> DWARFFunction<'a> {
                     },
                     SourceType::Imported,
                 );
+                // `updateFunction(.., CUSTOM_STORAGE, ..)`: a function committed with the storage
+                // DWARF gave its parameters has custom variable storage, and the Call Convention ID
+                // analyzers leave it (and its unknown convention) alone
+                if self.signature_commit_mode == CommitMode::Storage {
+                    if let Some(storage) = self.custom_storage() {
+                        functions.set_committed_storage(id, Some(storage));
+                    }
+                }
             } else {
                 // omit setting the signature source to allow other analyzers to provide param info
                 functions.set_calling_convention(id, self.calling_convention_name.as_deref());
@@ -484,6 +492,25 @@ impl<'a> DWARFFunction<'a> {
         if self.signature_commit_mode != CommitMode::NoParams {
             self.place_stack_parameters(prog, program, id);
         }
+    }
+
+    /// The custom storage of the parameters (`Function.hasCustomVariableStorage`): each parameter
+    /// in one register. `None` when a parameter has other storage (the store keeps one varnode per
+    /// parameter).
+    fn custom_storage(&self) -> Option<CommittedStorage> {
+        let inputs = self
+            .params
+            .iter()
+            .map(|dvar| match dvar.get_varnodes(false).as_slice() {
+                [v] if v.get_address().is_register_address() => Some(StorageVarnode {
+                    space: "register".to_string(),
+                    offset: v.get_offset() as u64,
+                    size: v.get_size().max(0) as u32,
+                }),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(CommittedStorage { output: None, inputs, custom: true })
     }
 
     /// The parameters that are stored on the stack take their place in the function's frame, as

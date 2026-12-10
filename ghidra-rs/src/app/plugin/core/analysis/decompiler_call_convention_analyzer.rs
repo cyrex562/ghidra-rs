@@ -13,8 +13,9 @@
 //! A function with an **unknown** calling convention that is not a thunk, inline or external,
 //! and that either has a **defined (not `undefined`) parameter type** or a non-default
 //! signature within a namespace (a function symbol whose parent namespace is not the global one:
-//! the demangler puts functions in their namespaces); and it has no call fixups or custom storage, so the "has a call fixup" and
-//! "custom storage" exclusions never exclude. A function that failed before carries a `WARNING`
+//! the demangler puts functions in their namespaces); and it has no call fixups, so the "has a call fixup" exclusion never
+//! excludes, and no custom storage (a function the DWARF import committed with its parameters' register storage, or whose
+//! recovered prototype was committed with storage the convention would not assign, is left alone). A function that failed before carries a `WARNING`
 //! bookmark and is skipped, unless the analyzer was run over the whole of memory.
 //!
 //! # Differences from Java
@@ -113,6 +114,10 @@ impl DecompilerCallConventionAnalyzer {
             }
             // must be an unknown signature
             if !is_unknown_calling_convention(function.calling_convention()) {
+                continue;
+            }
+            // don't touch custom storage
+            if functions.has_custom_variable_storage(function.id()) {
                 continue;
             }
             if Self::has_defined_parameter_types(function.own_signature())

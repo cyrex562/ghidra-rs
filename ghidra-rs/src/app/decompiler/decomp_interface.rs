@@ -730,6 +730,11 @@ fn apply_committed_storage(proto: &mut FuncProto, storage: &CommittedStorage, en
         None => None,
     };
     proto.set_custom_storage(output, &inputs, env)?;
+    if storage.custom {
+        // `FunctionPrototype.encodePrototype` sends `custom` whenever the function has custom
+        // variable storage, whether or not the model would have assigned the same locations
+        proto.mark_custom_storage();
+    }
     Ok(())
 }
 

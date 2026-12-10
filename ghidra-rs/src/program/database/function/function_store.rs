@@ -760,6 +760,12 @@ impl FunctionStore {
         self.flag_owner(id).and_then(|owner| self.records.get(&owner)).and_then(|r| r.committed_storage.as_ref())
     }
 
+    /// `Function.hasCustomVariableStorage`: the function `id` is, or ultimately thunks, keeps
+    /// custom storage ([`CommittedStorage::custom`]).
+    pub fn has_custom_variable_storage(&self, id: FunctionId) -> bool {
+        self.committed_storage(id).is_some_and(|storage| storage.custom)
+    }
+
     /// `Function.getSignatureSource`: the source of the signature of the function `id` is, or
     /// ultimately thunks; [`SourceType::Default`] when none was applied or `id` is not in the
     /// store.

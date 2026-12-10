@@ -16,8 +16,9 @@
 //!
 //! # Not ported
 //!
-//! A structure, class, union or enumeration converts to the *named type* only: its members,
-//! packing, enumerators and the merging of same-named enums (`finishStruct`, `populateStub*`,
+//! A class or union converts to the *named type* only (an enumeration also records its enumerators, without Java's merging of same-named enums), and so does a structure
+//! with bit-fields or base classes (a structure of plain members has its fields read, as
+//! `populateStubStruct` does, except for packing): the members of those, packing, enumerators and the merging of same-named enums (`finishStruct`, `populateStub*`,
 //! `mergeEnumValues`) are not read, as the data type manager here holds no composites for them
 //! to be members of, and a function signature needs only the type's name and length. The same
 //! goes for pointers to members' offset typedefs' targets and the `DW_LANG_Go` function pointer
@@ -28,6 +29,7 @@ use std::collections::HashMap;
 
 use crate::app::util::data_type_naming_util::generate_mangled_signature;
 use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
+use crate::format::dwarf::attribs::dwarf_numeric_attribute::DWARFNumericAttribute;
 use crate::format::dwarf::die_aggregate::DIEAggregate;
 use crate::format::dwarf::dwarf_data_type_manager::{DWARFDataTypeManager, DWARFType};
 use crate::format::dwarf::dwarf_name::DWARFName;
@@ -35,7 +37,8 @@ use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::format::dwarf::dwarf_tag::DWARFTag;
 use crate::format::dwarf::dwarf_util;
 use crate::program::model::data::function_definition_value::{
-    FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue, SignatureDataType,
+    ComponentValue, CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue,
+    SignatureDataType,
 };
 use crate::util::msg::Msg;
 
@@ -243,7 +246,30 @@ impl<'p> DWARFDataTypeImporter<'p> {
             );
             enum_size = 1;
         }
-        Self::named(NamedTypeKind::Enum, &dni, enum_size as i32)
+        let result = Self::named(NamedTypeKind::Enum, &dni, enum_size as i32);
+        if let SignatureDataType::Named { category, name, .. } = &result.data_type {
+            // `populateStubEnum`: the enumerators with a value (signedness hint: unsigned); a name
+            // added a second time with another value is refused
+            let mut values: Vec<(String, i64)> = Vec::new();
+            for child_entry in diea.get_children(DWARFTag::DwTagEnumerator) {
+                let Some(child) = self.prog.get_die_container().get_aggregate_at(child_entry.get_offset()) else { continue };
+                let Some(value_name) = child.get_name() else { continue };
+                let Some(value) = child.find_value::<DWARFNumericAttribute>(DWARFAttributeId::DwAtConstValue) else { continue };
+                let value = value.get_value_with_signedness_hint(false);
+                match values.iter().find(|(n, _)| *n == value_name) {
+                    Some(_) => {}
+                    None => values.push((value_name, value)),
+                }
+            }
+            values.sort();
+            let signed = values.iter().any(|(_, v)| *v < 0);
+            self.dwarf_dtm.record_named_type(
+                category,
+                name,
+                NamedTypeDefinition::Enum { length: enum_size as i32, signed, values },
+            );
+        }
+        result
     }
 
     /// `makeDataTypeForStruct`: the named structure or union type (see the module docs).
@@ -261,7 +287,66 @@ impl<'p> DWARFDataTypeImporter<'p> {
             struct_size = 0;
         }
         let kind = if diea.get_tag() == Some(DWARFTag::DwTagUnionType) { NamedTypeKind::Union } else { NamedTypeKind::Structure };
-        Self::named(kind, &dni, struct_size as i32)
+        let result = Self::named(kind, &dni, struct_size as i32);
+        if kind == NamedTypeKind::Structure && struct_size > 0 {
+            // publish the stub first so a member that points back to the structure finds it
+            // (`dieOffsetToDataTypeMap`), then fill in the fields (`finishStruct`)
+            self.dwarf_dtm.add_data_type(diea.get_offset(), result.clone());
+            if let (SignatureDataType::Named { category, name, .. }, Some(body)) =
+                (&result.data_type, self.populate_stub_struct(diea, struct_size as i32))
+            {
+                self.dwarf_dtm.record_named_type(category, name, NamedTypeDefinition::Structure(body));
+            }
+        }
+        result
+    }
+
+    /// `populateStubStruct` for a structure of plain members: the members that have storage
+    /// (`DW_TAG_member` without `DW_AT_external`), each at its `DW_AT_data_member_location`, named
+    /// `field_<n>` when the DIE has no name. A member that does not fit in the structure, or
+    /// overlaps one before it, is left out, as Java leaves it out. `None` for a structure whose
+    /// fields this does not build: one with bit-fields or base classes, a member whose type or
+    /// location cannot be read, or a declaration; those keep no body, as before.
+    fn populate_stub_struct(&self, diea: &DIEAggregate<'_>, struct_size: i32) -> Option<CompositeValue> {
+        if diea.get_bool(DWARFAttributeId::DwAtDeclaration, false)
+            || !diea.get_children(DWARFTag::DwTagInheritance).is_empty()
+        {
+            return None;
+        }
+        let mut components: Vec<ComponentValue> = Vec::new();
+        for child_entry in diea.get_children(DWARFTag::DwTagMember) {
+            let child = self.prog.get_die_container().get_aggregate_at(child_entry.get_offset())?;
+            // skip static member vars as they do not have storage in the structure
+            if child.has_attribute(DWARFAttributeId::DwAtExternal) {
+                continue;
+            }
+            if child.has_attribute(DWARFAttributeId::DwAtBitSize) {
+                return None;
+            }
+            let member_type = self.get_data_type_opt(child.get_type_ref())?;
+            let member_type = fixup_data_type_inconsistencies(self.dwarf_dtm, Some(member_type))?;
+            let member_name = child.get_name().unwrap_or_else(|| format!("field_{}", components.len()));
+            let offset = child.parse_data_member_offset(DWARFAttributeId::DwAtDataMemberLocation, 0).ok()?;
+            let length = member_type.length;
+            if length <= 0 || offset + length > struct_size {
+                continue;
+            }
+            if components.iter().any(|c| offset < c.offset + c.length && c.offset < offset + length) {
+                continue;
+            }
+            components.push(ComponentValue {
+                ordinal: 0,
+                offset,
+                field_name: Some(member_name),
+                data_type: member_type.data_type,
+                length,
+            });
+        }
+        components.sort_by_key(|c| c.offset);
+        for (i, component) in components.iter_mut().enumerate() {
+            component.ordinal = i as i32;
+        }
+        Some(CompositeValue { length: struct_size, alignment: 1, components })
     }
 
     /// `makeDataTypeForArray`: an array type; a multi-dimension DWARF array is nested arrays.

@@ -7046,3 +7046,27 @@ Our import finds exactly the functions stock does (`_leaf_add`, `_fact`, `_apply
 `_triple` at O0; the O2 builds inline `triple`). No cause remained to bucket: every function is exact on the first
 measurement, so no decompiler or loader code changed. The tests pin all of them (floors equal to the totals, every
 function name must match).
+
+## T1: the Thumb C library (slice 18)
+
+`funcs-thumb-O0` (440 functions) and `funcs-thumb-O2` (9) are compared function by function against stock Ghidra 12.2 (`thumb_o0_all_functions_c_against_the_stock_decompiler_window`, `thumb_o2_c_against_the_stock_decompiler_window`). The O2 golden (`funcs-thumb-O2.ghidra-c/`, `.ghidra-decompiler.tsv`) was generated with the stock headless machinery.
+
+| build | before | after |
+|---|---|---|
+| funcs-thumb-O0 | 213 / 440 exact | 396 / 440 exact (396 normalised) |
+| funcs-thumb-O2 | 9 / 9 | 9 / 9 |
+
+Floors: `THUMB_O0_EXACT_FLOOR` and `THUMB_O0_NORMALISED_FLOOR` 396, `THUMB_O2_EXACT_FLOOR` 9. Nothing was lowered; the x86 pins are unchanged.
+
+### Causes fixed
+- **DWARF STORAGE-mode functions lose their custom storage (87 functions).** Stock dumps show an unknown calling convention with custom storage (`d0:8`), so the decompiler prints `Unknown calling convention` and the Call Convention ID analyzers skip the function. We committed `__stdcall` non-custom storage and the analyzer re-assigned it. Fix: `DWARFFunction.update_function_signature` records `CommittedStorage{custom: true}` for register-only parameters in STORAGE mode; `FunctionStore::has_custom_variable_storage`; the analyzer and the parallel command skip such functions; `FuncProto::mark_custom_storage` (shared decompiler code, approved by the coordinator) and `apply_committed_storage` set the custom flag. Tests: `a_function_has_custom_variable_storage_when_its_committed_storage_says_so`, and the C comparison.
+- **DWARF expression operands print their sign (12 functions).** Stock prints `DW_OP_breg13: +8`, using the operand representation. Fix in `dwarf_expression.rs`; test `signed_operands_print_a_leading_plus_when_positive`.
+- **Struct members were not imported (82 functions).** `makeDataTypeForStruct` recorded no body, so a struct-by-value parameter did not resolve (`undefined8 *param_1` instead of `compiler_rt_f128__struct_0_Abi__struct_1 x`). Fix: `populate_stub_struct` ports `populateStubStruct` for structures of plain members (no bit-fields, no base classes, no declarations).
+- **Enumerators were not imported (4 functions)**, `populateStubEnum` (without Java's merge of same-named enums).
+
+The struct and enum imports are covered by the floor on the real fixture (a DWARF DIE tree is not buildable in a unit test here).
+
+### What is left (44 functions)
+- About 20 with `f80` (`q0:10`) parameters: stock prints `f80 in_q0`, we print `in_s0/in_s1/in_s2` joined by `CONCAT`; a join of the 16-byte register q0 against a 10-byte slot in the shared decompiler.
+- About 12 with `f16` values: stock prints `(u16)x`, we print `SUB42((float)x,0)`; the s0 float-extension join of a 2-byte value.
+- A few with other local-variable naming differences (`__divhc3`, `__mulhc3`, `fixhfei`), `compiler_rt_comparef_Order` return type (stock keeps the enum's return, we print `undefined4`), `rethidden` versus `__return_storage_ptr__` in `udivmod__func_189`, and four `__aeabi_fix*ti` functions where we print one warning stock does not.
