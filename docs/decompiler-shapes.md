@@ -7142,3 +7142,32 @@ join storage is custom storage on `ldexp__func_51`, and the split is in heritage
 of `q0`). The four `__aeabi_fix*ti` functions print an extra "Unknown calling convention --
 yet parameter storage is locked" warning that stock does not (not investigated). The local types
 of `36468_sinx` and `45620_expFinalize`.
+
+## A2: DWARF composites beyond plain members (slice 18)
+
+Ported from `DWARFDataTypeImporter` (12.2): `populateStubStruct` now places base classes (`DW_TAG_inheritance`, named
+`super_<type>` when the DIE has no name, added after the members so a member wins an offset conflict) and skips a member
+whose type or location cannot be read instead of dropping the whole structure; bit-fields are read (`DW_AT_data_bit_offset`,
+else the old `DW_AT_bit_offset`) into a bit-field component in the first byte holding their bits, little endian only (a
+structure with bit-fields on a big endian program keeps no body); `populateStubUnion` records a union's members at offset
+0, replacing a member larger than the union's declared size by `undefined1` and padding to the declared size. Tests in
+`dwarf_import_tests.rs` (`a_structure_with_base_classes_has_them_as_super_members`,
+`a_structure_with_bit_fields_keeps_them_as_bit_field_components`, `a_union_has_its_members_at_offset_zero`) read them from
+the libc++ DWARF in `classes-aarch64-O0`.
+
+Shared code, agreed with the coordinator: `ComponentValue` gained `bit_field: Option<BitFieldValue>` and
+`complete_composite` in `decomp_interface.rs` hands a bit-field component to the decompiler as `TypeStruct::decodeFields`
+takes a `<bitfield>` (integer base type, in order, overlapping only another bit-field, inside the structure; a field of
+whole bytes becomes an ordinary field of its minimal container). Test:
+`bit_field_components_become_the_structures_bit_fields`. The archive reader still leaves archive bit-fields out.
+
+Measured effect on `classes-aarch64-{O0,O2}`: none; the analysis and C pins stand (signature diffs 295 and 144, C 173/210
+and 24/53). The bodies are not what the output is waiting for. The measured cause of `string asStack_30 [24]` (stock
+`string sStack_30`) and `void * this`: the user code is built `-g0`, so stock gets the type of the local from the
+DWARF-imported signature of `std::to_string(string *, int)`, and a method's `this` from its DWARF class namespace.
+Ours puts every DWARF function in the global namespace (`dwarf_function.rs`: the note on namespaces is out of date, the
+demangler already creates and converts namespaces), so the demangler's placeholder class, whose name has lost the
+`, ` of the template arguments to `stripSuperfluousSignatureSpaces` (as in Java), is found instead of the DWARF
+structure named `...,_...`. The next step is `NamespacePath.getNamespace(Program)` and creating the DWARF function's
+label in that namespace (`DWARFFunction.syncWithExistingGhidraFunction`), which decides the largest part of what is left
+in the classes builds. Enum merging (`mergeEnumValues`) and declarations were not touched.

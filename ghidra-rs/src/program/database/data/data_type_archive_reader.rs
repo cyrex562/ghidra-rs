@@ -332,6 +332,7 @@ impl DataTypeArchiveReader {
                 field_name: record.string(name_col).filter(|n| !n.is_empty()).map(str::to_string),
                 data_type,
                 length,
+                bit_field: None,
             });
         }
         components.sort_by_key(|c| c.ordinal);

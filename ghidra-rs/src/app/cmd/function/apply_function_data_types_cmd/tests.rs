@@ -155,6 +155,7 @@ fn an_applied_signature_takes_the_named_types_it_mentions_into_the_program() {
                 field_name: Some("_ptr".to_string()),
                 data_type: pointer_to(builtin("char")),
                 length: 8,
+                bit_field: None,
             }],
         }),
     );

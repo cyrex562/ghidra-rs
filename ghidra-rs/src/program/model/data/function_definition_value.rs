@@ -70,8 +70,21 @@ pub struct ComponentValue {
     pub field_name: Option<String>,
     /// The component's data type.
     pub data_type: SignatureDataType,
-    /// The component's length in bytes (`getLength`).
+    /// The component's length in bytes (`getLength`); a bit-field's is that of its base type.
     pub length: i32,
+    /// The bit-field this component is (`isBitFieldComponent`), whose `data_type` is then the
+    /// bit-field's base type.
+    pub bit_field: Option<BitFieldValue>,
+}
+
+/// What a bit-field component adds to a [`ComponentValue`] (`BitFieldDataType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BitFieldValue {
+    /// The bit offset of the field's least significant bit in the container at the component's
+    /// offset (`getBitOffset`, counted from the least significant bit).
+    pub bit_offset: i32,
+    /// The number of bits (`getBitSize`).
+    pub bit_size: i32,
 }
 
 /// What a structure or union of a data type archive holds that the decompiler is given

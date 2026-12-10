@@ -35,7 +35,7 @@ use crate::app::decompiler::decompile_results::{
     RecoveredVariable, VariableStorage,
 };
 use crate::decompiler::core::actions::{run_root, standard_database};
-use crate::decompiler::core::address::Address as CoreAddress;
+use crate::decompiler::core::address::{Address as CoreAddress, BitRange};
 use crate::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram};
 use crate::decompiler::core::database::{Database, FuncId, GhidraEnv, SymbolKind};
 use crate::decompiler::core::comment::{comment_type, CommentDatabase};
@@ -48,7 +48,7 @@ use crate::decompiler::core::jumptable::NO_LABEL;
 use crate::decompiler::core::print::PrintC;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::types::{
-    BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeEnvironment, TypeFactory, TypeId,
+    BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeBitField, TypeEnvironment, TypeFactory, TypeId,
 };
 use crate::program::database::function::{CommittedStorage, StorageVarnode, StoredSignature};
 use crate::program::database::ProgramDB;
@@ -1085,10 +1085,64 @@ fn complete_composite(
         building.push(name.to_string());
     }
     let mut fields = Vec::new();
+    let mut bitfields: Vec<TypeBitField> = Vec::new();
     let mut end = 0;
+    let big_endian = env.types.environment().big_endian;
     for component in &value.components {
         let Some(ty) = resolve_type(&component.data_type, env, org)? else { continue };
         if env.types.get(ty).metatype() == Metatype::Void {
+            continue;
+        }
+        if let (Some(bit_field), false) = (component.bit_field, is_union) {
+            // `encodeCompositeFields` sends a bit-field component as `<bitfield>` (name, ordinal, byte
+            // offset, bit offset of the least significant bit, bit size, base type) and
+            // `TypeStruct::decodeFields` takes it: an integer base type, in order, not overlapping
+            // the field before it except another bit-field's bits, inside the structure; a field
+            // of whole bytes becomes an ordinary field of its minimal container.
+            let name = match &component.field_name {
+                Some(n) => n.clone(),
+                None => format!("field{}_0x{:x}", component.ordinal, component.offset),
+            };
+            let meta = env.types.get(ty).metatype();
+            if !matches!(meta, Metatype::Int | Metatype::Uint | Metatype::Bool | Metatype::EnumInt | Metatype::EnumUint) {
+                continue;
+            }
+            let mut bits = BitRange::new(
+                component.offset,
+                (bit_field.bit_offset + bit_field.bit_size + 7) / 8,
+                bit_field.bit_offset,
+                bit_field.bit_size,
+                big_endian,
+            );
+            if bits.byte_offset < end {
+                let overlaps = match bitfields.last() {
+                    None => true,
+                    Some(prev) => prev.bits.overlap_test(&bits) != -1,
+                };
+                if overlaps {
+                    continue;
+                }
+            }
+            end = bits.byte_offset + bits.byte_size;
+            if end > value.length {
+                continue;
+            }
+            if bits.is_byte_range() {
+                bits.minimize_container();
+                let mut field_type = ty;
+                if env.types.get(field_type).size() != bits.byte_size {
+                    let meta = if matches!(meta, Metatype::Int | Metatype::Uint) { meta } else { Metatype::Unknown };
+                    field_type = env.types.get_base(bits.byte_size, meta)?;
+                }
+                fields.push(crate::decompiler::core::types::datatype::TypeField::new(
+                    bits.byte_offset,
+                    bits.byte_offset,
+                    &name,
+                    field_type,
+                ));
+            } else {
+                bitfields.push(TypeBitField { name, ty, bits, ident: component.ordinal });
+            }
             continue;
         }
         if !is_union {
@@ -1114,7 +1168,8 @@ fn complete_composite(
     if is_union {
         env.types.set_fields_union(fields, id, size, alignment, 0)
     } else {
-        env.types.set_fields_struct(fields, Vec::new(), id, size, alignment, 0)
+        let flags = if bitfields.is_empty() { 0 } else { crate::decompiler::core::types::type_flags::HAS_BITFIELDS };
+        env.types.set_fields_struct(fields, bitfields, id, size, alignment, flags)
     }
 }
 
@@ -1811,6 +1866,47 @@ mod tests {
         // a name nobody defines is an incomplete structure
         let unknown = incomplete_named(&mut env, &org, "", "_UNKNOWN").unwrap();
         assert_eq!(env.types.get(unknown).metatype(), Metatype::Struct);
+    }
+
+    /// `encodeCompositeFields` sends a bit-field component as `<bitfield>` and `TypeStruct::decodeFields` takes it: bit-fields
+    /// that share a byte stay bit-fields of the structure, in that byte, next to the ordinary fields.
+    #[test]
+    fn bit_field_components_become_the_structures_bit_fields() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        use crate::program::model::data::function_definition_value::{BitFieldValue, ComponentValue, CompositeValue};
+        let int = || SignatureDataType::BuiltIn("int".into());
+        let component = |ordinal, offset, name: &str, length, bit_field| ComponentValue {
+            ordinal,
+            offset,
+            field_name: Some(name.into()),
+            data_type: int(),
+            length,
+            bit_field,
+        };
+        let composite = CompositeValue {
+            length: 8,
+            alignment: 4,
+            components: vec![
+                component(0, 0, "whole", 4, None),
+                component(1, 4, "lo", 1, Some(BitFieldValue { bit_offset: 0, bit_size: 3 })),
+                component(2, 4, "hi", 1, Some(BitFieldValue { bit_offset: 3, bit_size: 5 })),
+                // a field of whole bytes is an ordinary field; one that does not fit in the structure is dropped
+                component(3, 5, "mid", 1, Some(BitFieldValue { bit_offset: 0, bit_size: 8 })),
+                component(4, 7, "past", 1, Some(BitFieldValue { bit_offset: 4, bit_size: 8 })),
+            ],
+        };
+        let org = program_types(vec![("BF", NamedTypeDefinition::Structure(composite))]);
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let mut env = world.env();
+        let bf = SignatureDataType::Named { kind: NamedTypeKind::Structure, category: "/".into(), name: "BF".into() };
+        let ty = resolve_type(&bf, &mut env, &org).unwrap().unwrap();
+        let data = env.types.get(ty).as_struct().unwrap().clone();
+        assert!(env.types.get(ty).has_bitfields());
+        let bits: Vec<_> = data.bitfields.iter().map(|b| (b.name.as_str(), b.bits.byte_offset, b.bits.least_sig_bit, b.bits.num_bits)).collect();
+        assert_eq!(bits, vec![("lo", 4, 0, 3), ("hi", 4, 3, 5)]);
+        let fields: Vec<_> = data.fields.iter().map(|f| (f.name.as_str(), f.offset)).collect();
+        assert_eq!(fields, vec![("whole", 0), ("mid", 5)]);
     }
 
     /// `PEXCEPTION_ROUTINE` (`windows_vs12_64.gdt`) is a typedef of a pointer to the typedef
