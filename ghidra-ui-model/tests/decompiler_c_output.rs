@@ -3301,16 +3301,16 @@ fn classes_aarch64_o2_c_against_the_stock_decompiler_window() {
     aarch64_check(&cmp, CLASSES_AARCH64_O2, &CLASSES_AARCH64_O2_MUST_MATCH, "classes-aarch64-O2");
 }
 
-/// `(total, exact, whitespace-insensitive)` floors of the AArch64 builds (measured at the end of A1).
+/// `(total, exact, whitespace-insensitive)` floors of the AArch64 builds (measured at the end of A1; the classes floors at the end of N1: 173 -> 192 and 24 -> 39: the DWARF functions are in their namespaces, a hidden return pointer is not `this`, and the "DWARF original prototype" plate comment is written).
 const SHAPES_AARCH64_O0: (usize, usize, usize) = (40, 40, 40);
 const SHAPES_AARCH64_O2: (usize, usize, usize) = (40, 40, 40);
 const FEATURES_AARCH64_O0: (usize, usize, usize) = (56, 56, 56);
 const FEATURES_AARCH64_O2: (usize, usize, usize) = (56, 56, 56);
-const CLASSES_AARCH64_O0: (usize, usize, usize) = (210, 178, 178);
-const CLASSES_AARCH64_O2: (usize, usize, usize) = (53, 25, 25);
+const CLASSES_AARCH64_O0: (usize, usize, usize) = (210, 192, 192);
+const CLASSES_AARCH64_O2: (usize, usize, usize) = (53, 39, 39);
 const SHAPES_AARCH64_O0_MUST_MATCH: [&str; 6] = ["1010c48__start", "1010d70_union_swap", "10115a4_nested_switch", "1011754_dispatch", "1011a7c_main", "1011910_mul64"];
 const SHAPES_AARCH64_O2_MUST_MATCH: [&str; 6] = ["1010b18__start", "1010b9c_union_swap", "1011010_nested_switch", "10110ac_dispatch", "1011244_main", "10111a0_mul64"];
 const FEATURES_AARCH64_O0_MUST_MATCH: [&str; 6] = ["1011090__start", "1011980_dense_switch", "1011adc_sparse_switch", "10114f4_newton_sqrt", "1011e90_try_jump", "1012980_main"];
 const FEATURES_AARCH64_O2_MUST_MATCH: [&str; 6] = ["1010ec0__start", "10112ac_dense_switch", "101133c_sparse_switch", "10110d8_newton_sqrt", "1011500_try_jump", "10119e0_main"];
-const CLASSES_AARCH64_O0_MUST_MATCH: [&str; 13] = ["102051c__start", "10205ac_main", "1022114_push", "1022214_pop", "10222f4_sum", "1022420_operator_", "1022880_bump", "1020988_shape_total", "1020ff8_exception_total", "1021340_vector_total", "1021478_classify", "10218e8_Pair", "1021f2c_Square"];
+const CLASSES_AARCH64_O0_MUST_MATCH: [&str; 14] = ["102051c__start", "10205ac_main", "1027738_push_back", "1022114_push", "1022214_pop", "10222f4_sum", "1022420_operator_", "1022880_bump", "1020988_shape_total", "1020ff8_exception_total", "1021340_vector_total", "1021478_classify", "10218e8_Pair", "1021f2c_Square"];
 const CLASSES_AARCH64_O2_MUST_MATCH: [&str; 7] = ["101a5c8__start", "101afe4_area", "101b150__Square", "101af14_guarded", "101afc8__Rect", "101b178_operator__", "101b2ec_get_new_handler"];

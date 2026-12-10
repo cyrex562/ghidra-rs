@@ -19,10 +19,10 @@
 //!
 //! # Not ported
 //!
-//! `asFunctionDefinition`/`getParameterDefinitions`/`getParameters` (Java's `FunctionDefinition`,
-//! `Parameter` objects, used for the "alternate signature" comments and for storing the
-//! function's definition as a data type), and the plate comments and program tree fragments the
-//! function importer adds.
+//! `getParameters` (Java's `Parameter` objects), storing the function's definition as a data type,
+//! and the program tree fragments the function importer adds. `asFunctionDefinition` is
+//! [`DWARFFunction::as_function_definition`], for the "original prototype" and "alternate
+//! signature" plate comments.
 
 use crate::program::model::data::function_definition_value::SignatureDataType;
 use std::io;
@@ -48,7 +48,7 @@ use crate::program::database::function::function_frame::{FrameDataType, StackVar
 use crate::program::database::function::{CommittedStorage, FunctionId, StorageVarnode, StoredSignature};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSet};
-use crate::program::model::data::function_definition_value::ParameterValue;
+use crate::program::model::data::function_definition_value::{FunctionDefinitionValue, ParameterValue, UNKNOWN_CALLING_CONVENTION};
 use crate::program::model::symbol::{SourceType, SymbolTable};
 use crate::util::msg::Msg;
 
@@ -414,6 +414,33 @@ impl<'a> DWARFFunction<'a> {
         };
         self.function = Some(id);
         true
+    }
+
+    /// `asFunctionDefinition(includeCC)`: the function as a function definition, for the plate comments
+    /// that name its prototype: the return type, the parameters as they are now, the varargs and
+    /// no-return flags, and the calling convention when `include_cc` and the function has one.
+    pub fn as_function_definition(&self, include_cc: bool) -> FunctionDefinitionValue {
+        FunctionDefinitionValue {
+            name: self.name.get_name(),
+            category: "/".to_string(),
+            comment: None,
+            return_type: self.retval.data_type.data_type.clone(),
+            parameters: self
+                .params
+                .iter()
+                .map(|dvar| ParameterValue {
+                    name: dvar.name.get_name(),
+                    data_type: dvar.data_type.data_type.clone(),
+                    comment: None,
+                })
+                .collect(),
+            has_var_args: self.var_arg,
+            has_no_return: self.no_return,
+            calling_convention: match &self.calling_convention_name {
+                Some(name) if include_cc => name.clone(),
+                _ => UNKNOWN_CALLING_CONVENTION.to_string(),
+            },
+        }
     }
 
     /// `runFixups()`: runs the function fixups (see [`funcfixup`]); a fixup that gives up makes

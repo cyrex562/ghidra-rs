@@ -506,3 +506,23 @@ fn imported_methods_are_in_their_class_namespace() {
     assert!(methods > 100, "only {methods} functions are in a class");
     assert!(plain > 5, "only {plain} functions are in a namespace");
 }
+
+/// `DWARFFunctionImporter.decorateFunctionWithDWARFInfo`: the prototype the DWARF gave a function is kept in its plate
+/// comment when the fixups changed it (`push_back` of `PODSmallVector` gets its `this`), and a function the fixups left
+/// alone has no such comment.
+#[test]
+fn the_original_prototype_is_kept_in_the_plate_comment_when_the_fixups_changed_it() {
+    use crate::app::plugin::core::analysis::test_support::at;
+    use crate::program::model::listing::CommentType;
+    let Some(db) = imported("the_original_prototype_is_kept_in_the_plate_comment_when_the_fixups_changed_it", CLASSES_AARCH64_O0) else {
+        return;
+    };
+    let plate = |offset: i64| db.get_comment(CommentType::Plate, &at(&db, offset));
+    let comment = plate(0x1027738).expect("a plate comment at push_back");
+    assert!(
+        comment.starts_with("DWARF original prototype: void push_back(PODSmallVector<") && comment.ends_with("Node * * Elem)"),
+        "{comment}"
+    );
+    // `scale`, a plain function the fixups do not change
+    assert!(plate(0x1020554).map_or(true, |c| !c.contains("DWARF original prototype")));
+}
