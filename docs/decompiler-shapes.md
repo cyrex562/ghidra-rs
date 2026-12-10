@@ -7283,3 +7283,29 @@ What is left: the signature diffs are the `.conflict1` suffix stock gives the se
 (the store has no model to ask). The C diffs left are the libc++abi demangler internals: DWARF global variables are not
 imported (`outputGlobal`, so `__cxa_unexpected_handler` has no type and `_vptr_exception` prints as a cast), `tpidr_el0`
 reads, and a cast of an argument the decompiler core prints (`(string *)&sStack_30`).
+
+## S2: one-instruction thunks with DWARF signatures, and volatile registers (slice 19)
+
+### AArch64 `classes`: `0103df84`, `01047c00` (O0), `0103529c` (O2) were thunks (analysis)
+Stock marks only the PLT stubs as thunks on these builds; we also made three libc++abi functions that are a single
+`b <function>` thunks. Cause, traced with a backtrace at `CreateThunkFunctionCmd.apply`:
+`EntryPointAnalyzer.fixDummyFunctionBodies` -> `CreateFunctionCmd.fixupFunctionBody`, which in 12.2 resolves a thunk only
+`if (func.getSignatureSource() == SourceType.DEFAULT && !func.isThunk() ...)`. Our port had dropped the signature-source
+test (a stale comment said the store's signature was always DEFAULT), so a function whose DWARF signature is IMPORTED was
+thunked. N1 landed the same fix independently (`cd620d2fd`, test `fixing_up_leaves_a_function_with_a_set_signature_alone`);
+the S2 copy was dropped when rebasing. Effect together with N1: `function_diff` (0, 0, 0) at O0 and O2.
+
+### `in_tpidr_el0` vs stock's `lVar1 = tpidr_el0` (`__cxa_get_globals`, `__cxa_get_globals_fast`)
+`AARCH64.pspec` has `<volatile outputop="cWrite" inputop="cRead">` over `register:0x1000-0x2fff` (the system registers,
+`tpidr_el0` among them). C++ `Architecture::decodeVolatile` and `decodeRegisterData` (a register with `volatile="true"`)
+both call `symboltab->setPropertyRange(Varnode::volatil, range)`. Ours decoded the ranges into
+`Architecture::volatile_ranges` (only used to re-encode the specification) and never entered them into the decompiler's
+`Database`, so the register read was an ordinary function input and printed `in_tpidr_el0`. With the flag set, the volatile
+read operator (`VolatileReadOp`, flags `no_operator` when not functional) prints just the register name.
+Fix: `Architecture::fill_in_volatile(db)` (`arch/architecture.rs`), called next to `fill_in_read_only_from_loader` in
+`decomp_interface.rs`. Test: `volatile_registers_are_entered_into_the_property_database` (a volatile register and a
+`<volatile>`-less register of the register-data fixture).
+
+Measured (rebased on `cd620d2fd`): `classes-aarch64` C exact 192 -> **194** (O0) and 39 -> **41** (O2): `__cxa_get_globals`
+and `__cxa_get_globals_fast` in each (added to the must-match lists). Every other C and analysis comparison is unchanged
+(49 C tests and the classes/shapes/features analysis tests pass; no count dropped).
