@@ -366,7 +366,10 @@ impl<'p> DecompInterface<'p> {
         } else {
             None
         };
-        let high = high_function_results(&mut fd, &mut env, wrapper, self.send_syntax_tree).map_err(low)?;
+        let mut high = high_function_results(&mut fd, &mut env, wrapper, self.send_syntax_tree).map_err(low)?;
+        if let Some(sig) = facts.and_then(|f| f.signature.as_ref()) {
+            high.stored_hidden_return = stored_return_is_hidden(sig, &mut env, &org).map_err(low)?;
+        }
         let mut messages: Vec<String> = report.messages;
         messages.extend(fd.warnings().iter().filter(|w| !w.header).map(|w| w.text.clone()));
         let message = if messages.is_empty() { None } else { Some(messages.join("\n")) };
@@ -1248,6 +1251,43 @@ fn install_call_overrides(
     Ok(())
 }
 
+/// Whether the return type of the program's stored signature needs a hidden return pointer under the
+/// default calling convention: the model gives the function an auto-parameter
+/// (`PrototypeModel.getStorageLocations` with auto-parameters, as `FunctionVariables` loads them).
+/// A return type the decompiler cannot be given or that has no storage has none.
+fn stored_return_is_hidden(
+    signature: &StoredSignature,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramTypes,
+) -> CoreResult<bool> {
+    if has_no_storage(&signature.return_type, &org.named) {
+        return Ok(false);
+    }
+    let Some(model) = env.arch.default_model() else { return Ok(false) };
+    let outtype = match &signature.return_type {
+        SignatureDataType::Default => env.types.get_type_void()?,
+        t => match resolve_type(t, env, org)? {
+            Some(t) => t,
+            None => return Ok(false),
+        },
+    };
+    let pieces = PrototypePieces {
+        model: Some(model),
+        name: String::new(),
+        outtype,
+        intypes: Vec::new(),
+        innames: Vec::new(),
+        first_var_arg_slot: -1,
+    };
+    let mut assigned = Vec::new();
+    match env.arch.assign_parameter_storage(model, env.types, &pieces, &mut assigned, true) {
+        Ok(()) => {}
+        Err(CoreError::ParamUnassigned(_)) => return Ok(false),
+        Err(e) => return Err(e),
+    }
+    Ok(assigned.iter().skip(1).any(|p| p.flags & piece_flags::HIDDENRETPARM != 0))
+}
+
 /// The prototype of a call-site override: `new FunctionPrototype(sig, cspec, false)` as
 /// `encodePrototype(encoder, dtmanage, firstVarArg)` writes it, restored as `FuncProto::decode`
 /// restores it. The model is the signature's calling convention (the default one for `default` or
@@ -1512,7 +1552,7 @@ fn high_function_results(
     let unknown_register_inputs = if send_syntax_tree { unknown_register_inputs(fd, env)? } else { Vec::new() };
     let global_symbols = global_symbols(fd, env, wrapper)?;
     let call_ops = call_ops(fd, env, wrapper);
-    Ok(HighFunctionResults { jump_tables, prototype, unknown_register_inputs, global_symbols, call_ops })
+    Ok(HighFunctionResults { jump_tables, prototype, unknown_register_inputs, global_symbols, call_ops, stored_hidden_return: false })
 }
 
 /// The symbols of the program's global scope that the function's variables are bound to

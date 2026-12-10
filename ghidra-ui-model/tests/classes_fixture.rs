@@ -343,29 +343,29 @@ fn classes_aarch64_o2_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_AARCH64_O2);
 }
 
-/// `classes-aarch64-O0` (measured at the start of A1).
+/// `classes-aarch64-O0` (slice 19, task N1: the DWARF functions are in their namespaces and a hidden return pointer is not taken for `this`; A1: 295 signature diffs, 22 frame diffs, 2 and 2 missing; the 62 signature diffs left: `.conflict1` type names, `intptr_t` vs `long`, and the `__return_storage_ptr__` auto-parameter the prototype string omits).
 const PIN_AARCH64_O0: Counts = Counts {
     functions: 1015,
-    function_diff: (0, 0, 2),
+    function_diff: (0, 0, 0),
     calls: 8519,
     call_diff: (0, 0),
     data: 14690,
     data_diff: (91, 15, 472),
     frames: 913,
-    frame_diff: (2, 0, 22),
+    frame_diff: (0, 0, 0),
     signatures: 1066,
-    signature_diff: (0, 0, 295),
+    signature_diff: (0, 0, 62),
 };
-/// `classes-aarch64-O2` (measured at the start of A1).
+/// `classes-aarch64-O2` (slice 19, task N1; A1: 144 signature diffs, 8 frame diffs, 1 missing; the one signature diff left is the `__return_storage_ptr__` auto-parameter the prototype string omits).
 const PIN_AARCH64_O2: Counts = Counts {
     functions: 564,
-    function_diff: (0, 0, 1),
+    function_diff: (0, 0, 0),
     calls: 6256,
     call_diff: (0, 0),
     data: 8685,
     data_diff: (24, 18, 378),
     frames: 504,
-    frame_diff: (1, 0, 8),
+    frame_diff: (0, 0, 0),
     signatures: 594,
-    signature_diff: (0, 0, 144),
+    signature_diff: (0, 0, 1),
 };
