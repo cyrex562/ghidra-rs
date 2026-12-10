@@ -7212,3 +7212,27 @@ parameters), which `FunctionDB.updateFunction` finishes with a convention; the R
 (`format/dwarf/dwarf_function.rs`) does not. That file is N1's area, so it was left alone. (2) `45620_expFinalize`:
 the global `exp2_tab` DWARF variable is not imported with its type, so stock's `exp2_tab[...]` prints as pointer
 arithmetic on the symbol in ours; the local order and `puVar9` follow from that.
+
+## S1: AArch64 `classes` switch tables -- nothing is missing (slice 19)
+
+The "Left" item of A1 (slice 18), "switch jump-table recovery in the large libc++ functions (about 140 missing
+COMPUTED_JUMP references, one split body)", does not hold at `0926e4cbf`. Measured with
+`classes_aarch64_{o0,o2}_analysis_against_stock_ghidra` (both pass, `--nocapture`):
+
+| | golden `COMPUTED_JUMP` rows | `call_diff` (missing, extra) | `function_diff` |
+|---|---|---|---|
+| `classes-aarch64-O0` | 214 in 8 functions (`0104885c` 10, `0103a5ac` 11, `01025ff4` 21, `0102bec8` 24, `010495b4` 28, `0102a86c` 35, `01025588` 36, `0104a6f0` 49) | **(0, 0)** of 8519 | (0, 0, 2) |
+| `classes-aarch64-O2` | none missing | **(0, 0)** of 6256 | (0, 0, 1) |
+
+Every stock switch reference exists in our listing, and the pins in `classes_fixture.rs` were already exact for calls
+from the start of A1 (`PIN_AARCH64_O0/O2.call_diff == (0, 0)`), so the "140" never appeared in the analysis comparison.
+There is no split body either: the only function differences are the `Thunk` flag (and its `ThunkTarget`) on `0103df84`
+and `01047c00` at O0 and `0103529c` at O2, which are stock non-thunks that we mark as thunks; they are not switch
+functions. The decompiler also recovers the table in C: `GHIDRA_RS_C_ONLY=parseType` on `classes-aarch64-O0` prints
+`switchD_01025588_caseD_42:` labels at the same places as stock (`01025538_parseType.c`, the only golden C file with a
+`switch`); its differences are the DWARF namespace names (`(anonymous_namespace)::...,_...`), `/* DWARF original
+prototype */` comments and `Unresolved local var`, which is the DWARF-namespace work (N1), not jump tables.
+The other seven switch functions have no C golden (the 210 goldens are a sample), so their C is not compared.
+
+No code changed, no pin moved. What is left from A1 is unchanged except that this item is closed: the two thunk-flag
+differences (O0) and one (O2), the DWARF namespaces, and `in_tpidr_el0` vs `lVar1 = tpidr_el0`.
