@@ -350,6 +350,22 @@ fn fixing_up_makes_a_function_a_thunk_once_its_code_is_a_jump() {
     assert_eq!(*fixed.body(), range(&program, 0x2000, 0x2001));
 }
 
+/// `fixupFunctionBody` only makes a function a thunk while its signature source is DEFAULT: a function with an imported
+/// signature (a DWARF function) stays a function.
+#[test]
+fn fixing_up_leaves_a_function_with_a_set_signature_alone() {
+    let program = program_with(toy(), 0x2000, &TOY_THUNK, &[0x2004]);
+    let target = create(&program, 0x2004).unwrap();
+    let placeholder = create(&program, 0x2000).unwrap();
+    disassemble(&program, 0x2000, false);
+    assert!(program.get_function_store().write().unwrap().set_signature_source(placeholder, SourceType::Imported));
+    assert!(fixup_function_body(&program, Some(placeholder), &DummyMonitor).unwrap(), "the body was fixed");
+    assert_ne!(Some(target), record(&program, placeholder).thunk_target());
+    assert!(!record(&program, placeholder).is_thunk());
+    // the body is still computed from the flow
+    assert_eq!(*record(&program, placeholder).body(), range(&program, 0x2000, 0x2001));
+}
+
 /// A monitor whose user has already cancelled.
 struct Cancelled;
 
