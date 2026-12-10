@@ -51,3 +51,11 @@ See slice 17's "Final" table.
 | task | merge | effect |
 |---|---|---|
 | M1 | 9487a3a76 | Stock C goldens for `macho/funcs-{x86_64,arm64}-{O0,O2}` (`gen_decompiler_golden.sh` takes the Mach-O names and a `GHIDRA_HOME_DIR` override) and C comparisons through our Mach-O loader: our import finds stock's functions, and all 26 print exactly as stock's (7 / 6 / 7 / 6), pinned as floors equal to the totals plus every name must-match. No code changed: the fixtures are small (no libc), so they carried no residue. Suite 39,559 passed. |
+
+## Round 2
+
+- **A1 · AArch64: the richer fixtures.** M1 found the Mach-O builds exact but small. AArch64 so far has only
+  `funcs` (11 functions). Build `shapes.c`, `features.c` and `classes.cpp` for `aarch64-linux-gnu` at O0 and O2
+  with the installed Zig (as `elf/build.sh` builds `funcs-aarch64-*`), generate stock's analysis and C goldens,
+  add the analysis and C comparisons the x86-64 builds have, and fix what differs. T1 owns the DWARF
+  custom-storage cause.
