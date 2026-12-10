@@ -898,6 +898,40 @@ impl FuncProto {
         Ok(true)
     }
 
+    /// Name the hidden return pointer parameters (`rethidden`, what `updateAllTypes` calls the one
+    /// it creates) `name`. A client that has the function's own `__return_storage_ptr__`
+    /// auto-parameter sends it as a symbol, whose name the decompiler keeps. Returns `true` if a
+    /// parameter was renamed.
+    ///
+    /// # Errors
+    /// No store, or the store refuses the parameter.
+    pub fn rename_hidden_return(&mut self, name: &str, env: &mut ProtoEnvMut<'_, '_>) -> CoreResult<bool> {
+        let mut changes = Vec::new();
+        {
+            let view = env.view();
+            let penv = view.params();
+            for i in 0..self.num_params(env.db) {
+                let Some(p) = self.param(i, &view) else { continue };
+                if !p.is_hidden_return(penv) || p.name(penv) == name {
+                    continue;
+                }
+                let flags = piece_flags::HIDDENRETPARM
+                    | if p.is_type_locked(penv) { piece_flags::TYPELOCK } else { 0 }
+                    | if p.is_name_locked(penv) { piece_flags::NAMELOCK } else { 0 };
+                changes.push((i, ParameterPieces { addr: p.address(penv), ty: Some(p.ty(penv)), flags }));
+            }
+        }
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        let mut senv = env.store_env();
+        let store = self.store_mut()?;
+        for (i, piece) in &changes {
+            store.set_input(*i, name, piece, &mut senv)?;
+        }
+        Ok(true)
+    }
+
     /// Update the return value from the data-flow's trial (`updateOutputTypes`). If the output
     /// is locked nothing changes. Otherwise a return value is created from the trial, taking
     /// the data-type of the varnode; with no trial the old return value is removed. A

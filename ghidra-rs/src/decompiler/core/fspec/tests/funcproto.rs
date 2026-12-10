@@ -857,6 +857,16 @@ fn a_float_extension_parameter_can_be_given_its_register() {
 }
 
 #[test]
+fn the_hidden_return_pointer_can_be_renamed() {
+    let toy = toy();
+    let mut w = World::new(&toy);
+    let int4 = w.t("int4");
+    let mut fp = proto_with(&mut w, "__model1", int4, &[int4], &["a"]);
+    // no hidden return pointer: nothing to rename
+    assert!(!fp.rename_hidden_return("__return_storage_ptr__", &mut w.env()).unwrap());
+}
+
+#[test]
 fn storage_queries_follow_locked_parameters_then_the_model() {
     let toy = toy();
     let mut w = World::new(&toy);

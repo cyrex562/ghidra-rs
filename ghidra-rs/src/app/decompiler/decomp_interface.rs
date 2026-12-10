@@ -653,6 +653,8 @@ fn apply_facts_to_proto(
         first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
     };
     update_all_types_by_length(proto, &pieces, env)?;
+    // the function's `__return_storage_ptr__` auto-parameter names its hidden return pointer
+    proto.rename_hidden_return("__return_storage_ptr__", env)?;
     // a parameter whose data-type is a typedef (of a float) is sent to the decompiler without the
     // float extension the model gave it (`MappedEntry.encode`)
     proto.unjoin_float_extensions(
