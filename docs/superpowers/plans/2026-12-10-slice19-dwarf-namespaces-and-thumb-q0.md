@@ -1,0 +1,57 @@
+# Slice 19 (2026-12-10 08:24 – 16:24 EST): DWARF namespaces and the Thumb `q0` residue
+
+**Goal.**
+- After slice 18:
+  - every x86 fixture, the Mach-O builds and the AArch64 `shapes` and `features` builds print every function as
+    stock 12.2 does;
+  - `funcs-thumb-O0` matches 417 of 440;
+  - AArch64 `classes` matches 173 / 210 (O0) and 24 / 53 (O2).
+- A2 found the largest `classes` cause: DWARF functions are created in the global namespace, so the demangler's
+  placeholder class stands in for the DWARF structure (`void * this`, `string asStack_30 [24]`).
+- T2 left about 19 Thumb functions where stock keeps one 10-byte `in_q0` and ours splits it into `in_s0..`.
+
+**Reference source.** The 12.2 release source is the reference, not `orig_src`.
+- C++: `tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/`
+- Java: the dist's `*-src.zip`
+
+**Process.** The same as in slices 1–18:
+- Opus plans and reviews.
+- One Sonnet subagent per task works in its own worktree on `port/s19-<id>-<slug>`.
+- At most 2 concurrent builds (71 GB free; a worktree's `target/` is about 30 GB). Check `df` first.
+- Each brief states the base commit (ec4d48eb1 plus this plan's commit).
+- Agents commit as they go and stop starting new work at 14:24. Then they rebase onto the current main, keep the
+  worktree free of untracked files, and run the full suite once.
+- Agents read the time with `powershell -NoProfile -Command Get-Date`. No agent kills processes by image name; kill
+  by PID only.
+- Pins are only ever tightened. A timing test that fails under load is reported, not changed.
+- Each cause is confirmed against stock (a stock headless run, its dumps, or the 12.2 source) before it is fixed.
+- Each task reports a cause it finds in shared decompiler code (`ghidra-rs/src/decompiler/`, `decomp_interface.rs`)
+  to the coordinator before fixing it.
+
+## Starting point (main @ ec4d48eb1)
+
+See slice 18's "Final" table.
+
+## Round 1 (parallel)
+
+- **N1 · DWARF functions in their namespace.**
+  - Port `NamespacePath.getNamespace(Program)` and the namespaced function and label creation in
+    `DWARFFunction.syncWithExistingGhidraFunction` (and what they need from the DWARF function importer), so a
+    method is created in its class namespace as stock does.
+  - Measure AArch64 `classes` analysis and C before and after. Tighten the pins in `classes_fixture.rs` and
+    `decompiler_c_output.rs` to the new numbers, and check that every other ELF fixture's pins still hold.
+  - Fix what this exposes in the same area, with unit tests. See `docs/decompiler-shapes.md` `## A2`.
+- **Q1 · Thumb `f80` in `q0:10`.**
+  - About 19 functions of `funcs-thumb-O0` where stock keeps one 10-byte `in_q0` and ours splits it into
+    `in_s0..in_s2`. See `docs/decompiler-shapes.md` `## T2`.
+  - Pick the smallest such function, dump stock's p-code and high-level varnodes for it, diff them against ours,
+    and find where the split starts (heritage refinement and join handling are the likely places). Q1 owns the
+    shared-decompiler cause.
+  - Fix it with unit tests, raise the `THUMB_O0` floors, then work through the other Thumb leftovers (the extra
+    "Unknown calling convention" warning on four `__aeabi_fix*ti`, local types in `36468_sinx` and
+    `45620_expFinalize`).
+
+## Progress
+
+| task | merge | result |
+|---|---|---|
