@@ -16,11 +16,9 @@
 //!
 //! # Not ported
 //!
-//! A class or union converts to the *named type* only (an enumeration also records its enumerators, without Java's merging of same-named enums), and so does a structure
-//! with bit-fields or base classes (a structure of plain members has its fields read, as
-//! `populateStubStruct` does, except for packing): the members of those, packing, enumerators and the merging of same-named enums (`finishStruct`, `populateStub*`,
-//! `mergeEnumValues`) are not read, as the data type manager here holds no composites for them
-//! to be members of, and a function signature needs only the type's name and length. The same
+//! Structures (members, bit-fields on a little endian program, base classes), unions (their members at offset 0) and enumerations (with
+//! their enumerators, without Java's merging of same-named enums) are recorded with their bodies; a declaration,
+//! a structure with bit-fields on a big endian program, packing and `mergeEnumValues` are not ported. The same
 //! goes for pointers to members' offset typedefs' targets and the `DW_LANG_Go` function pointer
 //! special cases.
 
@@ -37,8 +35,8 @@ use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::format::dwarf::dwarf_tag::DWARFTag;
 use crate::format::dwarf::dwarf_util;
 use crate::program::model::data::function_definition_value::{
-    ComponentValue, CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue,
-    SignatureDataType,
+    BitFieldValue, ComponentValue, CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind,
+    ParameterValue, SignatureDataType,
 };
 use crate::util::msg::Msg;
 
@@ -49,6 +47,24 @@ const CALLING_CONVENTION_THISCALL: &str = "__thiscall";
 fn fixup_data_type_inconsistencies(dwarf_dtm: &DWARFDataTypeManager, data_type: Option<DWARFType>) -> Option<DWARFType> {
     let data_type = data_type?;
     Some(if data_type.is_function_definition() { dwarf_dtm.get_ptr_to(&data_type, -1) } else { data_type })
+}
+
+/// `BitFieldDataType.isValidBaseDataType`: an integer, boolean or enumeration type.
+fn is_valid_bit_field_base(data_type: &SignatureDataType) -> bool {
+    match data_type {
+        SignatureDataType::BuiltIn(name) => {
+            let name = name.as_str();
+            matches!(
+                name,
+                "char" | "uchar" | "schar" | "wchar_t" | "wchar16" | "wchar32" | "short" | "ushort" | "int" | "uint" | "long"
+                    | "ulong" | "longlong" | "ulonglong" | "bool" | "sbyte" | "byte" | "word" | "sword" | "dword" | "sdword"
+                    | "qword" | "sqword"
+            ) || name.starts_with("int") && name.ends_with("_t")
+                || name.starts_with("uint") && name.ends_with("_t")
+        }
+        SignatureDataType::Named { kind, .. } => *kind == NamedTypeKind::Enum,
+        _ => false,
+    }
 }
 
 /// Converts DWARF debug entries to data types. See the module docs.
@@ -288,6 +304,14 @@ impl<'p> DWARFDataTypeImporter<'p> {
         }
         let kind = if diea.get_tag() == Some(DWARFTag::DwTagUnionType) { NamedTypeKind::Union } else { NamedTypeKind::Structure };
         let result = Self::named(kind, &dni, struct_size as i32);
+        if kind == NamedTypeKind::Union && !diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
+            // as for a structure, the stub is published first (`populateStubUnion`)
+            self.dwarf_dtm.add_data_type(diea.get_offset(), result.clone());
+            if let SignatureDataType::Named { category, name, .. } = &result.data_type {
+                let body = self.populate_stub_union(diea);
+                self.dwarf_dtm.record_named_type(category, name, NamedTypeDefinition::Union(body));
+            }
+        }
         if kind == NamedTypeKind::Structure && struct_size > 0 {
             // publish the stub first so a member that points back to the structure finds it
             // (`dieOffsetToDataTypeMap`), then fill in the fields (`finishStruct`)
@@ -301,52 +325,177 @@ impl<'p> DWARFDataTypeImporter<'p> {
         result
     }
 
-    /// `populateStubStruct` for a structure of plain members: the members that have storage
-    /// (`DW_TAG_member` without `DW_AT_external`), each at its `DW_AT_data_member_location`, named
-    /// `field_<n>` when the DIE has no name. A member that does not fit in the structure, or
-    /// overlaps one before it, is left out, as Java leaves it out. `None` for a structure whose
-    /// fields this does not build: one with bit-fields or base classes, a member whose type or
-    /// location cannot be read, or a declaration; those keep no body, as before.
+    /// `populateStubStruct`: the fields of a structure. The members that have storage
+    /// (`DW_TAG_member` without `DW_AT_external`) go in first, then the base classes
+    /// (`DW_TAG_inheritance`, named `super_<type name>` when the DIE has no name), because an empty
+    /// base class's offset can conflict with the first member's and the member wins. Each is
+    /// placed at its `DW_AT_data_member_location`, named `field_<n>` when it has no name. A member
+    /// whose type cannot be converted or whose location cannot be read is left out, as is one that
+    /// does not fit in the structure or overlaps one placed before it, as Java leaves them out.
+    /// A bit-field becomes a bit-field component in the first byte holding its bits; `None` for a
+    /// structure of a big endian program with bit-fields, or for a declaration; those keep no body.
     fn populate_stub_struct(&self, diea: &DIEAggregate<'_>, struct_size: i32) -> Option<CompositeValue> {
-        if diea.get_bool(DWARFAttributeId::DwAtDeclaration, false)
-            || !diea.get_children(DWARFTag::DwTagInheritance).is_empty()
-        {
+        if diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
             return None;
         }
         let mut components: Vec<ComponentValue> = Vec::new();
-        for child_entry in diea.get_children(DWARFTag::DwTagMember) {
-            let child = self.prog.get_die_container().get_aggregate_at(child_entry.get_offset())?;
-            // skip static member vars as they do not have storage in the structure
-            if child.has_attribute(DWARFAttributeId::DwAtExternal) {
-                continue;
+        for tag in [DWARFTag::DwTagMember, DWARFTag::DwTagInheritance] {
+            for child_entry in diea.get_children(tag) {
+                let child = self.prog.get_die_container().get_aggregate_at(child_entry.get_offset())?;
+                // skip static member vars as they do not have storage in the structure
+                if child.has_attribute(DWARFAttributeId::DwAtExternal) {
+                    continue;
+                }
+                let Some(member_type) = self.get_data_type_opt(child.get_type_ref()) else {
+                    Msg::error(
+                        "DWARFDataTypeImporter",
+                        &format!("Failed to get data type for struct field: {}", child.get_hex_offset()),
+                    );
+                    continue;
+                };
+                let Some(member_type) = fixup_data_type_inconsistencies(self.dwarf_dtm, Some(member_type)) else { continue };
+                let member_name = child.get_name().unwrap_or_else(|| {
+                    if tag == DWARFTag::DwTagInheritance {
+                        match &member_type.data_type {
+                            SignatureDataType::Named { name, .. } | SignatureDataType::BuiltIn(name) => format!("super_{name}"),
+                            _ => format!("field_{}", components.len()),
+                        }
+                    } else {
+                        format!("field_{}", components.len())
+                    }
+                });
+                let has_member_offset = child.has_attribute(DWARFAttributeId::DwAtDataMemberLocation);
+                let mut offset = 0;
+                if has_member_offset {
+                    let Ok(parsed) = child.parse_data_member_offset(DWARFAttributeId::DwAtDataMemberLocation, 0) else { continue };
+                    offset = parsed;
+                }
+                if child.has_attribute(DWARFAttributeId::DwAtBitSize) {
+                    // a bit-field (little endian only: where the bits sit in the bytes of a big
+                    // endian container differs, and such a structure keeps no body)
+                    if self.dwarf_dtm.is_big_endian() {
+                        return None;
+                    }
+                    let bit_size = child.parse_int(DWARFAttributeId::DwAtBitSize, -1).ok()?;
+                    if !is_valid_bit_field_base(&member_type.data_type) {
+                        continue;
+                    }
+                    let container_len = if has_member_offset {
+                        let byte_size = child.parse_int(DWARFAttributeId::DwAtByteSize, -1).ok()?;
+                        if byte_size <= 0 { member_type.length } else { byte_size }
+                    } else {
+                        struct_size
+                    };
+                    let container_bit_len = container_len * 8;
+                    let data_bit_offset = child.parse_int(DWARFAttributeId::DwAtDataBitOffset, -1).ok()?;
+                    let (bit_offset, ghidra_bit_offset) = if data_bit_offset == -1 {
+                        // the previous DWARF version's `DW_AT_bit_offset`, counted from the most significant bit
+                        let bit_offset = child.parse_int(DWARFAttributeId::DwAtBitOffset, -1).ok()?;
+                        (bit_offset, container_bit_len - bit_offset - bit_size)
+                    } else {
+                        (data_bit_offset, data_bit_offset - offset * 8)
+                    };
+                    if bit_offset < 0 || ghidra_bit_offset < 0 || ghidra_bit_offset >= container_bit_len || bit_size <= 0 {
+                        continue;
+                    }
+                    // the component sits in the first byte holding bits of the field
+                    let component_offset = offset + ghidra_bit_offset / 8;
+                    let in_byte_offset = ghidra_bit_offset % 8;
+                    let storage = (in_byte_offset + bit_size + 7) / 8;
+                    if component_offset + storage > struct_size {
+                        continue;
+                    }
+                    // a bit-field overlaps only another bit-field's bytes
+                    if components
+                        .iter()
+                        .any(|c| c.bit_field.is_none() && component_offset < c.offset + c.length && c.offset < component_offset + storage)
+                    {
+                        continue;
+                    }
+                    components.push(ComponentValue {
+                        ordinal: 0,
+                        offset: component_offset,
+                        field_name: Some(member_name),
+                        data_type: member_type.data_type,
+                        length: storage,
+                        bit_field: Some(BitFieldValue { bit_offset: in_byte_offset, bit_size }),
+                    });
+                    continue;
+                }
+                let length = member_type.length;
+                if length <= 0 || offset + length > struct_size {
+                    continue;
+                }
+                if components.iter().any(|c| offset < c.offset + c.length && c.offset < offset + length) {
+                    continue;
+                }
+                components.push(ComponentValue {
+                    ordinal: 0,
+                    offset,
+                    field_name: Some(member_name),
+                    data_type: member_type.data_type,
+                    length,
+                    bit_field: None,
+                });
             }
-            if child.has_attribute(DWARFAttributeId::DwAtBitSize) {
-                return None;
-            }
-            let member_type = self.get_data_type_opt(child.get_type_ref())?;
-            let member_type = fixup_data_type_inconsistencies(self.dwarf_dtm, Some(member_type))?;
-            let member_name = child.get_name().unwrap_or_else(|| format!("field_{}", components.len()));
-            let offset = child.parse_data_member_offset(DWARFAttributeId::DwAtDataMemberLocation, 0).ok()?;
-            let length = member_type.length;
-            if length <= 0 || offset + length > struct_size {
-                continue;
-            }
-            if components.iter().any(|c| offset < c.offset + c.length && c.offset < offset + length) {
-                continue;
-            }
-            components.push(ComponentValue {
-                ordinal: 0,
-                offset,
-                field_name: Some(member_name),
-                data_type: member_type.data_type,
-                length,
-            });
         }
         components.sort_by_key(|c| c.offset);
         for (i, component) in components.iter_mut().enumerate() {
             component.ordinal = i as i32;
         }
         Some(CompositeValue { length: struct_size, alignment: 1, components })
+    }
+
+    /// `populateStubUnion`: every member (without `DW_AT_external`) at offset 0, named `field_<n>` when
+    /// it has no name. A member that is bigger than the union's declared size is replaced by a
+    /// one-byte `undefined` (and left out when it is already one byte), a member whose type cannot be
+    /// converted is left out, and so is a bit-field (Java adds the bits to the union without
+    /// keeping where they are). The union is as long as its longest member, and at least its
+    /// declared size.
+    fn populate_stub_union(&self, diea: &DIEAggregate<'_>) -> CompositeValue {
+        let union_size = diea.get_unsigned_long(DWARFAttributeId::DwAtByteSize, -1);
+        let mut components: Vec<ComponentValue> = Vec::new();
+        for child_entry in diea.get_children(DWARFTag::DwTagMember) {
+            let Some(child) = self.prog.get_die_container().get_aggregate_at(child_entry.get_offset()) else { continue };
+            // C does not allow static member vars in unions
+            if child.has_attribute(DWARFAttributeId::DwAtExternal) {
+                continue;
+            }
+            let is_bit_field = child.has_attribute(DWARFAttributeId::DwAtBitSize);
+            let member_name = child.get_name().unwrap_or_else(|| format!("field_{}", components.len()));
+            let Some(member_type) = self.get_data_type_opt(child.get_type_ref()) else {
+                Msg::warn(
+                    "DWARFDataTypeImporter",
+                    &format!("Bad union member data type for {member_name} in a union[DWARF DIE {}], skipping", diea.get_hex_offset()),
+                );
+                continue;
+            };
+            let Some(mut member_type) = fixup_data_type_inconsistencies(self.dwarf_dtm, Some(member_type)) else { continue };
+            if is_bit_field {
+                continue;
+            }
+            if union_size != -1 && i64::from(member_type.length) > union_size {
+                if member_type.length > 1 {
+                    member_type = DWARFType::built_in("undefined1", 1);
+                } else {
+                    continue;
+                }
+            }
+            if member_type.length <= 0 {
+                continue;
+            }
+            components.push(ComponentValue {
+                ordinal: components.len() as i32,
+                offset: 0,
+                field_name: Some(member_name),
+                length: member_type.length,
+                data_type: member_type.data_type,
+                bit_field: None,
+            });
+        }
+        let longest = components.iter().map(|c| c.length).max().unwrap_or(0);
+        let length = if union_size > i64::from(longest) { union_size as i32 } else { longest };
+        CompositeValue { length, alignment: 1, components }
     }
 
     /// `makeDataTypeForArray`: an array type; a multi-dimension DWARF array is nested arrays.

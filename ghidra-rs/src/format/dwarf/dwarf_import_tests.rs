@@ -364,3 +364,89 @@ fn a_function_with_another_name_is_renamed_and_its_old_name_kept_as_a_label() {
     assert_eq!(names_at(&db, 0x401171), (Some("fact".to_string()), vec!["fact".to_string(), "elf_fact".to_string()]));
     assert_eq!(names_at(&db, 0x4011a0), (Some("triple".to_string()), vec!["triple".to_string()]));
 }
+
+/// `classes-aarch64-O0`, built `zig c++ -target aarch64-linux-gnu -O0 -g0` from `tests/fixtures/elf/classes.cpp`; the
+/// libc++ linked into it carries DWARF.
+const CLASSES_AARCH64_O0: &[u8] = include_bytes!("../../../tests/fixtures/elf/classes-aarch64-O0");
+
+/// `populateStubStruct` places base classes (`DW_TAG_inheritance`) as members named `super_<type>` at their
+/// `DW_AT_data_member_location`, after the members.
+#[test]
+fn a_structure_with_base_classes_has_them_as_super_members() {
+    use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+    let Some((_db, prog)) = indexed("a_structure_with_base_classes_has_them_as_super_members", CLASSES_AARCH64_O0) else { return };
+    let dtm = prog.get_dwarf_dtm();
+    let mut checked = 0;
+    for diea in prog.get_die_container().all_aggregates() {
+        if !matches!(diea.get_tag(), Some(DWARFTag::DwTagClassType | DWARFTag::DwTagStructureType)) {
+            continue;
+        }
+        if diea.get_children(DWARFTag::DwTagInheritance).is_empty() || diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
+            continue;
+        }
+        let Some(ty) = dtm.get_data_type(&prog, Some(&diea), None) else { continue };
+        let SignatureDataType::Named { category, name, .. } = &ty.data_type else { continue };
+        let named = dtm.named_types();
+        let Some(NamedTypeDefinition::Structure(body)) = named.get(category, name) else { continue };
+        if body.components.iter().any(|c| c.field_name.as_deref().is_some_and(|n| n.starts_with("super_"))) {
+            checked += 1;
+        }
+    }
+    assert!(checked > 0, "no structure with a base class kept it as a super_ member");
+}
+
+/// `populateStubUnion`: a union's members all sit at offset 0 and the union is as long as its longest member (libc++'s
+/// `basic_string::__rep`).
+#[test]
+fn a_union_has_its_members_at_offset_zero() {
+    use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+    let Some((_db, prog)) = indexed("a_union_has_its_members_at_offset_zero", CLASSES_AARCH64_O0) else { return };
+    let dtm = prog.get_dwarf_dtm();
+    let mut checked = 0;
+    for diea in prog.get_die_container().all_aggregates() {
+        if diea.get_tag() != Some(DWARFTag::DwTagUnionType) || diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
+            continue;
+        }
+        let Some(ty) = dtm.get_data_type(&prog, Some(&diea), None) else { continue };
+        let SignatureDataType::Named { category, name, .. } = &ty.data_type else { continue };
+        let named = dtm.named_types();
+        let Some(NamedTypeDefinition::Union(body)) = named.get(category, name) else { continue };
+        if body.components.len() < 2 {
+            continue;
+        }
+        assert!(body.components.iter().all(|c| c.offset == 0));
+        assert!(body.length >= body.components.iter().map(|c| c.length).max().unwrap());
+        checked += 1;
+    }
+    assert!(checked > 0, "no union with members was read");
+}
+
+/// `populateStubStruct` keeps a structure with bit-fields (libc++'s `basic_string` has `__is_long_ : 1`) and gives
+/// its bit-field members as bit-field components of a base integer type.
+#[test]
+fn a_structure_with_bit_fields_keeps_them_as_bit_field_components() {
+    use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+    let Some((_db, prog)) = indexed("a_structure_with_bit_fields_keeps_them_as_bit_field_components", CLASSES_AARCH64_O0) else { return };
+    let dtm = prog.get_dwarf_dtm();
+    let mut found = Vec::new();
+    for diea in prog.get_die_container().all_aggregates() {
+        if !matches!(diea.get_tag(), Some(DWARFTag::DwTagClassType | DWARFTag::DwTagStructureType)) {
+            continue;
+        }
+        let has_bit_member = diea
+            .get_children(DWARFTag::DwTagMember)
+            .iter()
+            .any(|m| prog.get_die_container().get_aggregate_at(m.get_offset()).is_some_and(|c| c.has_attribute(DWARFAttributeId::DwAtBitSize)));
+        if !has_bit_member || diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
+            continue;
+        }
+        let Some(ty) = dtm.get_data_type(&prog, Some(&diea), None) else { continue };
+        let SignatureDataType::Named { category, name, .. } = &ty.data_type else { continue };
+        let named = dtm.named_types();
+        if let Some(NamedTypeDefinition::Structure(body)) = named.get(category, name) {
+            found.extend(body.components.iter().filter_map(|c| c.bit_field.map(|b| (c.offset, b.bit_offset, b.bit_size))));
+        }
+    }
+    assert!(!found.is_empty(), "no bit-field component was read");
+    assert!(found.iter().all(|(_, bit_offset, bit_size)| *bit_offset < 8 && *bit_size > 0));
+}
