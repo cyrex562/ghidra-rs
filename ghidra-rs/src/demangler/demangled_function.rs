@@ -618,11 +618,15 @@ impl DemangledFunction {
             return false;
         }
 
-        let existing_parameter_count = functions.signature(func.id()).map_or(0, |s| s.parameters.len());
+        let calling_convention_name = functions.calling_convention_of(func.id()).map(str::to_string);
+        // `Function.getParameterCount`: the formal parameters and the `this` auto-parameter of a `__thiscall`
+        let existing_parameter_count = function_parameter_count(
+            functions.signature(func.id()).map_or(0, |s| s.parameters.len()),
+            calling_convention_name.as_deref(),
+        );
 
         // If we don't know the parameters, and have already decided on This calling convention,
         // is not a problem.
-        let calling_convention_name = functions.calling_convention_of(func.id()).map(str::to_string);
         if existing_parameter_count == 0 && calling_convention_name.as_deref() == Some(THIS_CALL) {
             return false;
         }
@@ -842,6 +846,11 @@ impl DemangledFunction {
         }
         true
     }
+}
+
+/// `Function.getParameterCount`: the formal parameters plus the `this` auto-parameter a `__thiscall` adds.
+fn function_parameter_count(formal: usize, calling_convention: Option<&str>) -> usize {
+    formal + usize::from(calling_convention == Some(THIS_CALL))
 }
 
 /// The symbol source of a memory function's symbol.
@@ -1217,6 +1226,14 @@ mod tests {
 
     fn function(name: &str) -> DemangledFunction {
         DemangledFunction::new("_Zmangled", "original", Some(name))
+    }
+
+    #[test]
+    fn a_thiscall_function_counts_its_this_auto_parameter() {
+        assert_eq!(function_parameter_count(2, Some(THIS_CALL)), 3);
+        assert_eq!(function_parameter_count(0, Some(THIS_CALL)), 1);
+        assert_eq!(function_parameter_count(2, Some("__cdecl")), 2);
+        assert_eq!(function_parameter_count(2, None), 2);
     }
 
     #[test]

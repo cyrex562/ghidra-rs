@@ -1,0 +1,58 @@
+# ghidra 12.2 shapes-aarch64-O0
+# entry	name	is_thunk	thunk_target	no_return	body
+01010c48	_start	false		false	01010c48-01010c7f
+01010c80	point_dist2	false		false	01010c80-01010ccf
+01010cd0	rect_area	false		false	01010cd0-01010d0b
+01010d0c	rect_grow	false		false	01010d0c-01010d6f
+01010d70	union_swap	false		false	01010d70-01010dbb
+01010dbc	union_float_bits	false		false	01010dbc-01010ddf
+01010de0	catalog_total	false		false	01010de0-01010e5f
+01010e60	catalog_find	false		false	01010e60-01010eeb
+01010eec	count_chars	false		false	01010eec-01010f53
+01010f54	copy_upper	false		false	01010f54-0101101b
+0101101c	str_hash	false		false	0101101c-01011077
+01011078	lerp	false		false	01011078-010110a7
+010110a8	scale_f	false		false	010110a8-010110cf
+010110d0	poly	false		false	010110d0-01011107
+01011108	float_to_int_clamped	false		false	01011108-0101117b
+0101117c	flags_pack	false		false	0101117c-0101124b
+0101124c	flags_bump	false		false	0101124c-010112cb
+010112cc	sum_all	false		false	010112cc-0101143f
+01011440	log_value	false		false	01011440-01011473
+01011474	find_pair	false		false	01011474-010115a3
+010115a4	nested_switch	false		false	010115a4-010116b3
+010116b4	goto_retry	false		false	010116b4-01011753
+01011754	dispatch	false		false	01011754-010117c3
+010117c4	list_push	false		false	010117c4-0101180b
+0101180c	list_sum	false		false	0101180c-01011857
+01011858	list_free	false		false	01011858-010118a3
+010118a4	fib	false		false	010118a4-0101190f
+01011910	mul64	false		false	01011910-0101192f
+01011930	div64	false		false	01011930-01011973
+01011974	mod64	false		false	01011974-010119bf
+010119c0	shifts	false		false	010119c0-01011a0f
+01011a10	next_id	false		false	01011a10-01011a23
+01011a24	table_lookup	false		false	01011a24-01011a7b
+01011a7c	main	false		false	01011a7c-01011f27
+01011f28	op_add	false		false	01011f28-01011f47
+01011f48	op_sub	false		false	01011f48-01011f67
+01011f68	op_mul	false		false	01011f68-01011f87
+01011f88	__libc_csu_init	false		false	01011f88-01011ffb
+01011ffc	__libc_csu_fini	false		false	01011ffc-01011fff
+01012000	FUN_01012000	false		false	01012000-01012013
+01012020	__libc_start_main	true	01033000	false	01012020-0101202f
+01012030	abort	true	01033008	true	01012030-0101203f
+01012040	strcmp	true	01033010	false	01012040-0101204f
+01012050	strlen	true	01033018	false	01012050-0101205f
+01012060	__stack_chk_fail	true	01033028	true	01012060-0101206f
+01012070	printf	true	01033030	false	01012070-0101207f
+01012080	malloc	true	01033038	false	01012080-0101208f
+01012090	free	true	01033040	false	01012090-0101209f
+01033000	__libc_start_main	true	external:00000001	false	01033000-01033000
+01033008	abort	true	external:00000002	true	01033008-01033008
+01033010	strcmp	true	external:00000003	false	01033010-01033010
+01033018	strlen	true	external:00000004	false	01033018-01033018
+01033028	__stack_chk_fail	true	external:00000005	true	01033028-01033028
+01033030	printf	true	external:00000006	false	01033030-01033030
+01033038	malloc	true	external:00000007	false	01033038-01033038
+01033040	free	true	external:00000008	false	01033040-01033040

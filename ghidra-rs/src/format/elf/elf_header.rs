@@ -22,8 +22,9 @@
 //!   bytes; it is computed once at construction instead of lazily, so that it can be copied into
 //!   the children's [`ElfHeaderContext`].
 //! * `ElfExtensionFactory.getLoadAdapter(this)` (a `ClassSearcher` scan for processor
-//!   `ElfExtension`s whose `canHandle(ElfHeader)` accepts this image) has no ported extensions to
-//!   find; with none, Java keeps the default [`ElfLoadAdapter`], which is what this port does.
+//!   `ElfExtension`s whose `canHandle(ElfHeader)` accepts this image) is the registry of ported
+//!   extensions; the header keeps the handling extension's data type suffix (the only thing it asks
+//!   of the adapter) next to the default [`ElfLoadAdapter`].
 //! * Relocation tables are shared with relocation processing, so they are held as
 //!   `Arc<ElfRelocationTable>`; they refer to sections by index.
 //! * `Msg.debug` diagnostics are dropped; `errorConsumer` messages are delivered unchanged.
@@ -61,6 +62,8 @@ use crate::format::elf::elf_section_header_type::{self, ElfSectionHeaderType};
 use crate::format::elf::elf_string_table::ElfStringTable;
 use crate::format::elf::elf_structs::{array, byte, dword, qword, string, word, ElfStruct};
 use crate::format::elf::elf_symbol_table::ElfSymbolTable;
+use crate::format::elf::extend::elf_extension::ElfExtension;
+use crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory;
 use crate::format::elf::extend::elf_load_adapter::ElfLoadAdapter;
 use crate::program::model::data::data_type::DataType;
 use crate::util::exception::NotFoundException;
@@ -139,6 +142,8 @@ pub struct ElfHeader {
     parsed_section_headers: bool,
 
     elf_load_adapter: ElfLoadAdapter,
+    /// The data type suffix of the processor extension that handles this image (`elfLoadAdapter.getDataTypeSuffix()`).
+    extension_type_suffix: Option<&'static str>,
     pre_link_image_base: i64,
 
     section0: Option<ElfSectionHeader>,
@@ -278,6 +283,7 @@ impl ElfHeader {
             parsed: false,
             parsed_section_headers: false,
             elf_load_adapter: ElfLoadAdapter::new(),
+            extension_type_suffix: None,
             pre_link_image_base: -1,
             section0: None,
             section_headers: Vec::new(),
@@ -398,8 +404,10 @@ impl ElfHeader {
         elf_dynamic_type::add_default_types(&mut dynamic_type_map);
         self.dynamic_type_map = Some(dynamic_type_map);
 
-        // ElfExtensionFactory.getLoadAdapter(this): no processor extensions are ported, so no
-        // extension can handle this header and the default adapter stays installed.
+        // ElfExtensionFactory.getLoadAdapter(this): the first processor extension that handles this header
+        // names the types derived from the image's data (`Elf64_Dyn_AARCH64`); with none, the default adapter's
+        // (no suffix) stays installed.
+        self.extension_type_suffix = ElfExtensionFactory::get_load_adapter(self).and_then(|e| e.get_data_type_suffix());
     }
 
     /// Perform parse of all supported headers. Idempotent.
@@ -483,8 +491,8 @@ impl ElfHeader {
     /// The load adapter's data type suffix, or `None` if it has none (or an empty one). Mirrors
     /// the package-private `getTypeSuffix()`.
     pub fn get_type_suffix(&self) -> Option<String> {
-        self.elf_load_adapter
-            .get_data_type_suffix()
+        self.extension_type_suffix
+            .or_else(|| self.elf_load_adapter.get_data_type_suffix())
             .filter(|s| !s.is_empty())
             .map(str::to_string)
     }
@@ -2154,6 +2162,19 @@ mod tests {
         let errors = Rc::new(RefCell::new(Vec::new()));
         let sink = Rc::clone(&errors);
         (errors, Box::new(move |m: &str| sink.borrow_mut().push(m.to_string())))
+    }
+
+    /// `getTypeSuffix`: the processor extension that handles the image names the types derived from its data
+    /// (`Elf64_Dyn_AARCH64`, `Elf32_Dyn_ARM`); x86-64 has no extension and so no suffix.
+    #[test]
+    fn the_handling_extension_gives_the_type_suffix() {
+        for (machine, is64, suffix) in [(183u16, true, Some("_AARCH64")), (40, false, Some("_ARM")), (62, true, None)] {
+            let mut img = static_image(is64, true);
+            img.e_machine = machine;
+            let mut elf = ElfHeader::new(provider(img.build()), None).unwrap();
+            elf.parse().unwrap();
+            assert_eq!(elf.get_type_suffix().as_deref(), suffix, "e_machine {machine}");
+        }
     }
 
     #[test]

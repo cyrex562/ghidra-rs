@@ -1,0 +1,566 @@
+# ghidra 12.2 classes-aarch64-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+0101a5c8	_start	false		false	0101a5c8-0101a5ff
+0101a600	scale	false		false	0101a600-0101a607
+0101a608	scale	false		false	0101a608-0101a60f
+0101a610	scale	false		false	0101a610-0101a617
+0101a618	main	false		false	0101a618-0101ab0f,0101ab3c-0101ae67
+0101af14	guarded	false		false	0101af14-0101af7f
+0101afc8	~Rect	false		false	0101afc8-0101afe3
+0101afe4	area	false		false	0101afe4-0101afef
+0101aff0	perimeter	false		false	0101aff0-0101afff
+0101b000	kind	false		false	0101b000-0101b00b
+0101b00c	~Shape	false		false	0101b00c-0101b00f
+0101b010	kind	false		false	0101b010-0101b01b
+0101b01c	~Circle	false		false	0101b01c-0101b037
+0101b038	area	false		false	0101b038-0101b047
+0101b048	perimeter	false		false	0101b048-0101b057
+0101b058	kind	false		false	0101b058-0101b063
+0101b064	__throw_length_error[abi:nie220108]	false		true	0101b064-0101b09f
+0101b0b4	length_error[abi:nie220108]	false		false	0101b0b4-0101b0e3
+0101b0e4	__clang_call_terminate	false		true	0101b0e4-0101b0f3
+0101b0f4	__throw_bad_array_new_length[abi:nie220108]	false		true	0101b0f4-0101b127
+0101b128	~Shape	false		false	0101b128-0101b14f
+0101b150	~Square	false		false	0101b150-0101b16b
+0101b16c	kind	false		false	0101b16c-0101b177
+0101b178	operator()	false		false	0101b178-0101b24f
+0101b250	__throw_length_error[abi:nie220108]	false		false	0101b250-0101b263
+0101b264	get_unexpected	false		false	0101b264-0101b273
+0101b274	terminate	false		true	0101b274-0101b2ab
+0101b2b0	get_terminate	false		false	0101b2b0-0101b2bf
+0101b2c0	__terminate	false		true	0101b2c0-0101b2d7
+0101b2ec	get_new_handler	false		false	0101b2ec-0101b2fb
+0101b2fc	demangling_terminate_handler	false		true	0101b2fc-0101b407
+0101b408	demangling_unexpected_handler	false		true	0101b408-0101b423
+0101b424	__cxa_get_globals	false		false	0101b424-0101b44b
+0101b44c	__cxa_get_globals_fast	false		false	0101b44c-0101b473
+0101b474	__cxa_demangle	false		false	0101b474-0101b9fb
+0101ba14	~AbstractManglingParser	false		false	0101ba14-0101bad7
+0101bad8	~OutputBuffer	false		false	0101bad8-0101badb
+0101badc	~OutputBuffer	false		false	0101badc-0101bae3
+0101bae4	printLeft	false		false	0101bae4-0101bafb
+0101bafc	printRight	false		false	0101bafc-0101bb13
+0101bb14	notifyInsertion	false		false	0101bb14-0101bb17
+0101bb18	notifyDeletion	false		false	0101bb18-0101bb1b
+0101bb1c	consumeIf	false		false	0101bb1c-0101bb73
+0101bb74	parseEncoding	false		false	0101bb74-0101c4cf
+0101c500	parseNumber	false		false	0101c500-0101c57f
+0101c580	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[34],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101c580-0101c62b
+0101c62c	parseType	false		false	0101c62c-0101dc93
+0101dc94	SaveTemplateParams	false		false	0101dc94-0101de2b
+0101de2c	parseName	false		false	0101de2c-0101e50b
+0101e524	parseTemplateArg	false		false	0101e524-0101e82b
+0101e82c	push_back	false		false	0101e82c-0101e8e3
+0101e8e4	make<(anonymous_namespace)::itanium_demangle::EnableIfAttr,_(anonymous_namespace)::itanium_demangle::NodeArray>	false		false	0101e8e4-0101e97b
+0101e97c	popTrailingNodeArray	false		false	0101e97c-0101ea53
+0101ea54	make<(anonymous_namespace)::itanium_demangle::FunctionEncoding,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::NodeArray_&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Qualifiers_&,_(anonymous_namespace)::itanium_demangle::FunctionRefQual_&>	false		false	0101ea54-0101eb3f
+0101eb40	~SaveTemplateParams	false		false	0101eb40-0101ecff
+0101ed00	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[31],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101ed00-0101eda7
+0101eda8	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[12],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101eda8-0101ee4f
+0101ee50	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[9],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101ee50-0101eef7
+0101eef8	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[14],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101eef8-0101ef9f
+0101efa0	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[19],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101efa0-0101f047
+0101f048	parseCallOffset	false		false	0101f048-0101f22b
+0101f22c	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[27],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101f22c-0101f2d3
+0101f2d4	make<(anonymous_namespace)::itanium_demangle::CtorVtableSpecialName,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101f2d4-0101f373
+0101f374	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[41],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101f374-0101f41b
+0101f41c	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[18],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101f41c-0101f4c3
+0101f4c4	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[22],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101f4c4-0101f567
+0101f568	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[25],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0101f568-0101f60f
+0101f610	parseModuleNameOpt	false		false	0101f610-0101f7bb
+0101f7bc	hasRHSComponentSlow	false		false	0101f7bc-0101f7c3
+0101f7c4	hasArraySlow	false		false	0101f7c4-0101f7cb
+0101f7cc	hasFunctionSlow	false		false	0101f7cc-0101f7d3
+0101f7d4	getSyntaxNode	false		false	0101f7d4-0101f7d7
+0101f7d8	printInitListAsType	false		false	0101f7d8-0101f7df
+0101f7e0	getBaseName	false		false	0101f7e0-0101f7eb
+0101f7ec	~SpecialName	false		false	0101f7ec-0101f7f3
+0101f7f4	printLeft	false		false	0101f7f4-0101f8cf
+0101f8d0	printRight	false		false	0101f8d0-0101f8d3
+0101f8d4	~CtorVtableSpecialName	false		false	0101f8d4-0101f8db
+0101f8dc	printLeft	false		false	0101f8dc-0101fa4b
+0101fa4c	parseSourceName	false		false	0101fa4c-0101fbeb
+0101fbec	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[22]>	false		false	0101fbec-0101fc8f
+0101fc90	make<(anonymous_namespace)::itanium_demangle::NameType,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&>	false		false	0101fc90-0101fd27
+0101fd28	getBaseName	false		false	0101fd28-0101fd33
+0101fd34	~NameType	false		false	0101fd34-0101fd3b
+0101fd3c	printLeft	false		false	0101fd3c-0101fdcb
+0101fdcc	~ModuleName	false		false	0101fdcc-0101fdd3
+0101fdd4	printLeft	false		false	0101fdd4-0101fef3
+0101fef4	parseUnscopedName	false		false	0101fef4-01020057
+01020058	parseTemplateArgs	false		false	01020058-010204db
+010204e4	make<(anonymous_namespace)::itanium_demangle::NameWithTemplateArgs,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	010204e4-01020583
+01020584	parseTemplateParam	false		false	01020584-0102091f
+01020920	parseDecltype	false		false	01020920-01020a43
+01020a44	parseSubstitution	false		false	01020a44-01020d03
+01020d04	parseUnqualifiedName	false		false	01020d04-01021253
+01021254	make<(anonymous_namespace)::itanium_demangle::NameType,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_>	false		false	01021254-010212eb
+010212ec	push_back	false		false	010212ec-010213a3
+010213a4	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[5]>	false		false	010213a4-01021447
+01021448	hasRHSComponentSlow	false		false	01021448-010214bb
+010214c4	hasArraySlow	false		false	010214c4-01021537
+01021540	hasFunctionSlow	false		false	01021540-010215b3
+010215bc	getSyntaxNode	false		false	010215bc-010215ff
+01021608	~ForwardTemplateReference	false		false	01021608-0102160f
+01021610	printLeft	false		false	01021610-01021657
+01021660	printRight	false		false	01021660-010216a7
+010216b0	parseExpr	false		false	010216b0-0102293f
+01022948	make<(anonymous_namespace)::itanium_demangle::PostfixExpr,_(anonymous_namespace)::itanium_demangle::Node_*&,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	01022948-010229ff
+01022a00	make<(anonymous_namespace)::itanium_demangle::ArraySubscriptExpr,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	01022a00-01022ab3
+01022ab4	make<(anonymous_namespace)::itanium_demangle::MemberExpr,_(anonymous_namespace)::itanium_demangle::Node_*&,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	01022ab4-01022b77
+01022b78	make<(anonymous_namespace)::itanium_demangle::NewExpr,_(anonymous_namespace)::itanium_demangle::NodeArray_&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::NodeArray_&,_bool_&,_bool,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	01022b78-01022c5b
+01022c5c	make<(anonymous_namespace)::itanium_demangle::CallExpr,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::NodeArray,_bool,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	01022c5c-01022d1f
+01022d20	make<(anonymous_namespace)::itanium_demangle::ConversionExpr,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::NodeArray_&,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	01022d20-01022dd7
+01022dd8	make<(anonymous_namespace)::itanium_demangle::ConditionalExpr,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	01022dd8-01022e97
+01022e98	make<(anonymous_namespace)::itanium_demangle::CastExpr,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	01022e98-01022f57
+01022f58	parseExprPrimary	false		false	01022f58-0102385b
+0102385c	parseFunctionParam	false		false	0102385c-01023c0f
+01023c10	parseBracedExpr	false		false	01023c10-01023e5f
+01023e60	make<(anonymous_namespace)::itanium_demangle::InitListExpr,_std::nullptr_t,_(anonymous_namespace)::itanium_demangle::NodeArray>	false		false	01023e60-01023efb
+01023efc	parsePointerToMemberConversionExpr	false		false	01023efc-0102406b
+0102406c	make<(anonymous_namespace)::itanium_demangle::EnclosingExpr,_const_char_(&)[10],_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node::Prec>	false		false	0102406c-01024123
+01024124	parseRequiresExpr	false		false	01024124-010245bf
+010245c0	parseSubobjectExpr	false		false	010245c0-0102490f
+01024910	make<(anonymous_namespace)::itanium_demangle::ParameterPackExpansion,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01024910-010249a7
+010249a8	make<(anonymous_namespace)::itanium_demangle::SizeofParamPackExpr,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	010249a8-01024a3f
+01024a40	make<(anonymous_namespace)::itanium_demangle::EnclosingExpr,_const_char_(&)[11],_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01024a40-01024aeb
+01024aec	make<(anonymous_namespace)::itanium_demangle::NodeArrayNode,_(anonymous_namespace)::itanium_demangle::NodeArray>	false		false	01024aec-01024b7f
+01024b80	make<(anonymous_namespace)::itanium_demangle::InitListExpr,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::NodeArray>	false		false	01024b80-01024c23
+01024c24	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[6]>	false		false	01024c24-01024cc7
+01024cc8	make<(anonymous_namespace)::itanium_demangle::ThrowExpr,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01024cc8-01024d5f
+01024d60	parseUnresolvedName	false		false	01024d60-0102528b
+0102528c	make<(anonymous_namespace)::itanium_demangle::BinaryExpr,_(anonymous_namespace)::itanium_demangle::Node_*&,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node::Prec_&>	false		false	0102528c-0102534f
+01025350	~BinaryExpr	false		false	01025350-01025357
+01025358	printLeft	false		false	01025358-0102561b
+0102561c	printAsOperand	false		false	0102561c-0102579f
+010257a0	make<(anonymous_namespace)::itanium_demangle::PrefixExpr,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node::Prec_&>	false		false	010257a0-01025857
+01025858	~PrefixExpr	false		false	01025858-0102585f
+01025860	printLeft	false		false	01025860-01025907
+01025908	~PostfixExpr	false		false	01025908-0102590f
+01025910	printLeft	false		false	01025910-010259b7
+010259b8	~ArraySubscriptExpr	false		false	010259b8-010259bf
+010259c0	printLeft	false		false	010259c0-01025adb
+01025adc	~MemberExpr	false		false	01025adc-01025ae3
+01025ae4	printLeft	false		false	01025ae4-01025b9f
+01025ba0	~NewExpr	false		false	01025ba0-01025ba7
+01025ba8	printLeft	false		false	01025ba8-01025f53
+01025f54	printWithComma	false		false	01025f54-01026063
+01026064	~DeleteExpr	false		false	01026064-0102606b
+0102606c	printLeft	false		false	0102606c-0102624b
+0102624c	~CallExpr	false		false	0102624c-01026253
+01026254	printLeft	false		false	01026254-0102647f
+01026480	~ConversionExpr	false		false	01026480-01026487
+01026488	printLeft	false		false	01026488-0102669b
+0102669c	~ConditionalExpr	false		false	0102669c-010266a3
+010266a4	printLeft	false		false	010266a4-010267bf
+010267c0	~CastExpr	false		false	010267c0-010267c7
+010267c8	printLeft	false		false	010267c8-01026a07
+01026a10	~EnclosingExpr	false		false	01026a10-01026a17
+01026a18	printLeft	false		false	01026a18-01026c1f
+01026c20	parseIntegerLiteral	false		false	01026c20-01026d67
+01026d68	make<(anonymous_namespace)::itanium_demangle::BoolExpr,_int>	false		false	01026d68-01026e07
+01026e08	make<(anonymous_namespace)::itanium_demangle::StringLiteral,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01026e08-01026e9f
+01026ea0	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[8]>	false		false	01026ea0-01026f43
+01026f44	parseUnnamedTypeName	false		false	01026f44-010275e3
+01027630	make<(anonymous_namespace)::itanium_demangle::LambdaExpr,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01027630-010276c7
+010276c8	make<(anonymous_namespace)::itanium_demangle::EnumLiteral,_(anonymous_namespace)::itanium_demangle::Node_*&,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&>	false		false	010276c8-0102776b
+0102776c	~IntegerLiteral	false		false	0102776c-01027773
+01027774	printLeft	false		false	01027774-01027a83
+01027a84	~BoolExpr	false		false	01027a84-01027a8b
+01027a8c	printLeft	false		false	01027a8c-01027b33
+01027b34	~FloatLiteralImpl	false		false	01027b34-01027b3b
+01027b3c	printLeft	false		false	01027b3c-01027c93
+01027c94	~FloatLiteralImpl	false		false	01027c94-01027c9b
+01027c9c	printLeft	false		false	01027c9c-01027f53
+01027f54	~FloatLiteralImpl	false		false	01027f54-01027f5b
+01027f5c	printLeft	false		false	01027f5c-0102809f
+010280a0	~StringLiteral	false		false	010280a0-010280a7
+010280a8	printLeft	false		false	010280a8-010281af
+010281b0	parseTemplateParamDecl	false		false	010281b0-010286e3
+01028734	make<(anonymous_namespace)::itanium_demangle::ClosureTypeName,_(anonymous_namespace)::itanium_demangle::NodeArray_&,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::NodeArray_&,_(anonymous_namespace)::itanium_demangle::Node_*&,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&>	false		false	01028734-0102880b
+0102880c	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[16]>	false		false	0102880c-010288af
+010288b0	~UnnamedTypeName	false		false	010288b0-010288b7
+010288b8	printLeft	false		false	010288b8-010289ff
+01028a00	operator()	false		false	01028a00-01028b3b
+01028b3c	make<(anonymous_namespace)::itanium_demangle::TemplateParamPackDecl,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01028b3c-01028bd3
+01028bd4	~SyntheticTemplateParamName	false		false	01028bd4-01028bdb
+01028bdc	printLeft	false		false	01028bdc-01028deb
+01028dec	~TypeTemplateParamDecl	false		false	01028dec-01028df3
+01028df4	printLeft	false		false	01028df4-01028e7b
+01028e7c	printRight	false		false	01028e7c-01028edb
+01028edc	~ConstrainedTypeTemplateParamDecl	false		false	01028edc-01028ee3
+01028ee4	printLeft	false		false	01028ee4-01028f93
+01028f94	printRight	false		false	01028f94-01028ff3
+01028ff4	~NonTypeTemplateParamDecl	false		false	01028ff4-01028ffb
+01028ffc	printLeft	false		false	01028ffc-010290b3
+010290b4	printRight	false		false	010290b4-01029127
+01029128	~TemplateTemplateParamDecl	false		false	01029128-0102912f
+01029130	printLeft	false		false	01029130-0102924b
+01029254	printRight	false		false	01029254-01029373
+01029374	~TemplateParamPackDecl	false		false	01029374-0102937b
+0102937c	printLeft	false		false	0102937c-0102940f
+01029410	printRight	false		false	01029410-01029427
+01029428	~ClosureTypeName	false		false	01029428-0102942f
+01029430	printLeft	false		false	01029430-01029587
+01029588	printDeclarator	false		false	01029588-0102990b
+01029914	~LambdaExpr	false		false	01029914-0102991b
+0102991c	printLeft	false		false	0102991c-01029a13
+01029a14	~EnumLiteral	false		false	01029a14-01029a1b
+01029a1c	printLeft	false		false	01029a1c-01029c73
+01029c74	make<(anonymous_namespace)::itanium_demangle::FunctionParam,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&>	false		false	01029c74-01029d0b
+01029d0c	~FunctionParam	false		false	01029d0c-01029d13
+01029d14	printLeft	false		false	01029d14-01029dfb
+01029dfc	~FoldExpr	false		false	01029dfc-01029e03
+01029e04	printLeft	false		false	01029e04-0102a203
+0102a204	operator()	false		false	0102a204-0102a36b
+0102a36c	~ParameterPackExpansion	false		false	0102a36c-0102a373
+0102a374	printLeft	false		false	0102a374-0102a53f
+0102a550	~BracedExpr	false		false	0102a550-0102a557
+0102a558	printLeft	false		false	0102a558-0102a7af
+0102a7b0	~BracedRangeExpr	false		false	0102a7b0-0102a7b7
+0102a7b8	printLeft	false		false	0102a7b8-0102aa1b
+0102aa1c	~InitListExpr	false		false	0102aa1c-0102aa23
+0102aa24	printLeft	false		false	0102aa24-0102ab57
+0102ab58	~PointerToMemberConversionExpr	false		false	0102ab58-0102ab5f
+0102ab60	printLeft	false		false	0102ab60-0102ada3
+0102ada4	~ExprRequirement	false		false	0102ada4-0102adab
+0102adac	printLeft	false		false	0102adac-0102b0b7
+0102b0b8	~TypeRequirement	false		false	0102b0b8-0102b0bf
+0102b0c0	printLeft	false		false	0102b0c0-0102b1d7
+0102b1d8	~NestedRequirement	false		false	0102b1d8-0102b1df
+0102b1e0	printLeft	false		false	0102b1e0-0102b2f7
+0102b2f8	~RequiresExpr	false		false	0102b2f8-0102b2ff
+0102b300	printLeft	false		false	0102b300-0102b693
+0102b694	~SubobjectExpr	false		false	0102b694-0102b69b
+0102b69c	printLeft	false		false	0102b69c-0102b9c3
+0102b9c4	~SizeofParamPackExpr	false		false	0102b9c4-0102b9cb
+0102b9cc	printLeft	false		false	0102b9cc-0102bb5f
+0102bb60	~NodeArrayNode	false		false	0102bb60-0102bb67
+0102bb68	printLeft	false		false	0102bb68-0102bb6f
+0102bb70	~ThrowExpr	false		false	0102bb70-0102bb77
+0102bb78	printLeft	false		false	0102bb78-0102bc43
+0102bc44	parseUnresolvedType	false		false	0102bc44-0102bd47
+0102bd48	parseSimpleId	false		false	0102bd48-0102be17
+0102be18	parseBaseUnresolvedName	false		false	0102be18-0102c003
+0102c004	getBaseName	false		false	0102c004-0102c013
+0102c014	~QualifiedName	false		false	0102c014-0102c01b
+0102c01c	printLeft	false		false	0102c01c-0102c11f
+0102c120	parseOperatorName	false		false	0102c120-0102c49b
+0102c4a8	~DtorName	false		false	0102c4a8-0102c4af
+0102c4b0	printLeft	false		false	0102c4b0-0102c537
+0102c538	~ConversionOperatorType	false		false	0102c538-0102c53f
+0102c540	printLeft	false		false	0102c540-0102c60f
+0102c610	~LiteralOperator	false		false	0102c610-0102c617
+0102c618	printLeft	false		false	0102c618-0102c6eb
+0102c6ec	getBaseName	false		false	0102c6ec-0102c6fb
+0102c6fc	~GlobalQualifiedName	false		false	0102c6fc-0102c703
+0102c704	printLeft	false		false	0102c704-0102c7bf
+0102c7c0	parseAbiTags	false		false	0102c7c0-0102c937
+0102c938	getBaseName	false		false	0102c938-0102c9c7
+0102c9c8	~SpecialSubstitution	false		false	0102c9c8-0102c9cf
+0102c9d0	printLeft	false		false	0102c9d0-0102cb3f
+0102cb40	getBaseName	false		false	0102cb40-0102cb63
+0102cb64	~ExpandedSpecialSubstitution	false		false	0102cb64-0102cb6b
+0102cb6c	printLeft	false		false	0102cb6c-0102cdaf
+0102cdb0	getBaseName	false		false	0102cdb0-0102cdbf
+0102cdc0	~AbiTagAttr	false		false	0102cdc0-0102cdc7
+0102cdc8	printLeft	false		false	0102cdc8-0102cf27
+0102cf28	~StructuredBindingName	false		false	0102cf28-0102cf2f
+0102cf30	printLeft	false		false	0102cf30-0102d02f
+0102d030	make<(anonymous_namespace)::itanium_demangle::ExpandedSpecialSubstitution,_(anonymous_namespace)::itanium_demangle::SpecialSubstitution_*>	false		false	0102d030-0102d0cb
+0102d0cc	make<(anonymous_namespace)::itanium_demangle::CtorDtorName,_(anonymous_namespace)::itanium_demangle::Node_*&,_bool,_int_&>	false		false	0102d0cc-0102d183
+0102d184	~CtorDtorName	false		false	0102d184-0102d18b
+0102d18c	printLeft	false		false	0102d18c-0102d297
+0102d298	getBaseName	false		false	0102d298-0102d2a7
+0102d2a8	~ModuleEntity	false		false	0102d2a8-0102d2af
+0102d2b0	printLeft	false		false	0102d2b0-0102d3af
+0102d3b0	getBaseName	false		false	0102d3b0-0102d3bf
+0102d3c0	~MemberLikeFriendName	false		false	0102d3c0-0102d3c7
+0102d3c8	printLeft	false		false	0102d3c8-0102d4df
+0102d4e0	getBaseName	false		false	0102d4e0-0102d4ef
+0102d4f0	~NestedName	false		false	0102d4f0-0102d4f7
+0102d4f8	printLeft	false		false	0102d4f8-0102d5fb
+0102d5fc	parse_discriminator	false		false	0102d5fc-0102d6a7
+0102d6a8	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[15]>	false		false	0102d6a8-0102d74b
+0102d74c	make<(anonymous_namespace)::itanium_demangle::LocalName,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0102d74c-0102d7eb
+0102d7ec	~LocalName	false		false	0102d7ec-0102d7f3
+0102d7f4	printLeft	false		false	0102d7f4-0102d8f7
+0102d8f8	hasRHSComponentSlow	false		false	0102d8f8-0102d95f
+0102d960	hasArraySlow	false		false	0102d960-0102d9c7
+0102d9c8	hasFunctionSlow	false		false	0102d9c8-0102da2f
+0102da30	getSyntaxNode	false		false	0102da30-0102da77
+0102da78	~ParameterPack	false		false	0102da78-0102da7f
+0102da80	printLeft	false		false	0102da80-0102dacf
+0102dad0	printRight	false		false	0102dad0-0102db1f
+0102db20	~TemplateArgs	false		false	0102db20-0102db27
+0102db28	printLeft	false		false	0102db28-0102dc17
+0102dc20	getBaseName	false		false	0102dc20-0102dc2f
+0102dc30	~NameWithTemplateArgs	false		false	0102dc30-0102dc37
+0102dc38	printLeft	false		false	0102dc38-0102dce3
+0102dce4	~TemplateArgumentPack	false		false	0102dce4-0102dceb
+0102dcec	printLeft	false		false	0102dcec-0102dcf3
+0102dcf4	~TemplateParamQualifiedArg	false		false	0102dcf4-0102dcfb
+0102dcfc	printLeft	false		false	0102dcfc-0102dd5b
+0102dd5c	~EnableIfAttr	false		false	0102dd5c-0102dd63
+0102dd64	printLeft	false		false	0102dd64-0102de4f
+0102de50	~ExplicitObjectParameter	false		false	0102de50-0102de57
+0102de58	printLeft	false		false	0102de58-0102df23
+0102df24	hasRHSComponentSlow	false		false	0102df24-0102df2b
+0102df2c	hasFunctionSlow	false		false	0102df2c-0102df33
+0102df34	~FunctionEncoding	false		false	0102df34-0102df3b
+0102df3c	printLeft	false		false	0102df3c-0102e03f
+0102e040	printRight	false		false	0102e040-0102e46b
+0102e46c	~DotSuffix	false		false	0102e46c-0102e473
+0102e474	printLeft	false		false	0102e474-0102e5eb
+0102e5ec	parseFunctionType	false		false	0102e5ec-0102eb5f
+0102eb60	parseQualifiedType	false		false	0102eb60-0102ef4f
+0102ef50	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[12]>	false		false	0102ef50-0102eff3
+0102eff4	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[13]>	false		false	0102eff4-0102f097
+0102f098	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[10]>	false		false	0102f098-0102f13b
+0102f13c	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[9]>	false		false	0102f13c-0102f1df
+0102f1e0	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[18]>	false		false	0102f1e0-0102f283
+0102f284	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[7]>	false		false	0102f284-0102f327
+0102f328	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[11]>	false		false	0102f328-0102f3cb
+0102f3cc	make<(anonymous_namespace)::itanium_demangle::TransformedType,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0102f3cc-0102f46f
+0102f470	make<(anonymous_namespace)::itanium_demangle::BinaryFPType,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0102f470-0102f507
+0102f508	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[21]>	false		false	0102f508-0102f5ab
+0102f5ac	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[27]>	false		false	0102f5ac-0102f64f
+0102f650	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[17]>	false		false	0102f650-0102f6f3
+0102f6f4	make<(anonymous_namespace)::itanium_demangle::NameType,_const_char_(&)[26]>	false		false	0102f6f4-0102f797
+0102f798	make<(anonymous_namespace)::itanium_demangle::BitIntType,_(anonymous_namespace)::itanium_demangle::Node_*&,_bool_&>	false		false	0102f798-0102f83b
+0102f83c	make<(anonymous_namespace)::itanium_demangle::PostfixQualifiedType,_(anonymous_namespace)::itanium_demangle::Node_*&,_std::__1::basic_string_view<char,_std::__1::char_traits<char>_>_&>	false		false	0102f83c-0102f8df
+0102f8e0	parseVectorType	false		false	0102f8e0-0102fb83
+0102fb84	parseClassEnumType	false		false	0102fb84-0102fcc3
+0102fcc4	make<(anonymous_namespace)::itanium_demangle::PointerType,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	0102fcc4-0102fd67
+0102fd68	make<(anonymous_namespace)::itanium_demangle::ReferenceType,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::ReferenceKind>	false		false	0102fd68-0102fe1b
+0102fe1c	make<(anonymous_namespace)::itanium_demangle::PostfixQualifiedType,_(anonymous_namespace)::itanium_demangle::Node_*&,_const_char_(&)[9]>	false		false	0102fe1c-0102fec3
+0102fec4	make<(anonymous_namespace)::itanium_demangle::PostfixQualifiedType,_(anonymous_namespace)::itanium_demangle::Node_*&,_const_char_(&)[11]>	false		false	0102fec4-0102ff6b
+0102ff6c	~NoexceptSpec	false		false	0102ff6c-0102ff73
+0102ff74	printLeft	false		false	0102ff74-010300db
+010300dc	~DynamicExceptionSpec	false		false	010300dc-010300e3
+010300e4	printLeft	false		false	010300e4-01030247
+01030248	hasRHSComponentSlow	false		false	01030248-0103024f
+01030250	hasFunctionSlow	false		false	01030250-01030257
+01030258	~FunctionType	false		false	01030258-0103025f
+01030260	printLeft	false		false	01030260-010302e7
+010302e8	printRight	false		false	010302e8-010306ab
+010306ac	~ObjCProtoName	false		false	010306ac-010306b3
+010306b4	printLeft	false		false	010306b4-0103082b
+0103082c	~VendorExtQualType	false		false	0103082c-01030833
+01030834	printLeft	false		false	01030834-010309a3
+010309a4	hasRHSComponentSlow	false		false	010309a4-010309cf
+010309d0	hasArraySlow	false		false	010309d0-010309fb
+010309fc	hasFunctionSlow	false		false	010309fc-01030a27
+01030a28	~QualType	false		false	01030a28-01030a2f
+01030a30	printLeft	false		false	01030a30-01030bb3
+01030bb4	printRight	false		false	01030bb4-01030bcb
+01030bcc	~TransformedType	false		false	01030bcc-01030bd3
+01030bd4	printLeft	false		false	01030bd4-01030d47
+01030d48	~BinaryFPType	false		false	01030d48-01030d4f
+01030d50	printLeft	false		false	01030d50-01030e1b
+01030e1c	~BitIntType	false		false	01030e1c-01030e23
+01030e24	printLeft	false		false	01030e24-01031007
+01031008	~PostfixQualifiedType	false		false	01031008-0103100f
+01031010	printLeft	false		false	01031010-010310b7
+010310b8	make<(anonymous_namespace)::itanium_demangle::PixelVectorType,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	010310b8-0103114f
+01031150	make<(anonymous_namespace)::itanium_demangle::VectorType,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01031150-010311ef
+010311f0	~PixelVectorType	false		false	010311f0-010311f7
+010311f8	printLeft	false		false	010311f8-01031313
+01031314	~VectorType	false		false	01031314-0103131b
+0103131c	printLeft	false		false	0103131c-01031477
+01031478	make<(anonymous_namespace)::itanium_demangle::ArrayType,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01031478-01031513
+01031514	hasRHSComponentSlow	false		false	01031514-0103151b
+0103151c	hasArraySlow	false		false	0103151c-01031523
+01031524	printInitListAsType	false		false	01031524-01031d13
+01031d14	~ArrayType	false		false	01031d14-01031d1b
+01031d1c	printLeft	false		false	01031d1c-01031d33
+01031d34	printRight	false		false	01031d34-01031ebb
+01031ebc	make<(anonymous_namespace)::itanium_demangle::PointerToMemberType,_(anonymous_namespace)::itanium_demangle::Node_*&,_(anonymous_namespace)::itanium_demangle::Node_*&>	false		false	01031ebc-01031f67
+01031f68	hasRHSComponentSlow	false		false	01031f68-01031f93
+01031f94	~PointerToMemberType	false		false	01031f94-01031f9b
+01031f9c	printLeft	false		false	01031f9c-0103216b
+0103216c	printRight	false		false	0103216c-0103224f
+01032250	~ElaboratedTypeSpefType	false		false	01032250-01032257
+01032258	printLeft	false		false	01032258-01032387
+01032388	hasRHSComponentSlow	false		false	01032388-010323b3
+010323b4	~PointerType	false		false	010323b4-010323bb
+010323bc	printLeft	false		false	010323bc-010326f3
+010326f4	printRight	false		false	010326f4-01032843
+01032844	hasRHSComponentSlow	false		false	01032844-0103286f
+01032870	~Node	false		false	01032870-01032873
+01032874	~ReferenceType	false		false	01032874-0103287b
+0103287c	printLeft	false		false	0103287c-01032a8b
+01032a94	printRight	false		false	01032a94-01032bb3
+01032bbc	collapse	false		false	01032bbc-01032d03
+01032d24	__cxa_pure_virtual	false		true	01032d24-01032d37
+01032d38	~exception	false		false	01032d38-01032d3b
+01032d3c	bad_alloc	false		false	01032d3c-01032d4b
+01032d4c	~bad_alloc	false		false	01032d4c-01032d53
+01032d54	what	false		false	01032d54-01032d5f
+01032d60	bad_array_new_length	false		false	01032d60-01032d6f
+01032d70	~bad_array_new_length	false		false	01032d70-01032d77
+01032d78	what	false		false	01032d78-01032d83
+01032d84	~logic_error	false		false	01032d84-01032dd7
+01032dd8	~logic_error	false		false	01032dd8-01032e33
+01032e34	what	false		false	01032e34-01032e3b
+01032e3c	~length_error	false		false	01032e3c-01032e97
+01032e98	operator_delete	false		false	01032e98-01032e9b
+01032e9c	operator_delete	false		false	01032e9c-01032e9f
+01032ea0	operator_delete[]	false		false	01032ea0-01032ea3
+01032ea4	__abort_message	false		true	01032ea4-01032f47
+01032f48	~__shim_type_info	false		false	01032f48-01032f4b
+01032f4c	noop1	false		false	01032f4c-01032f4f
+01032f50	noop2	false		false	01032f50-01032f53
+01032f54	~__class_type_info	false		false	01032f54-01032f7b
+01032f7c	~__si_class_type_info	false		false	01032f7c-01032fa3
+01032fa4	can_catch	false		false	01032fa4-01033063
+01033064	__dynamic_cast	false		false	01033064-01033267
+01033268	has_unambiguous_public_base	false		false	01033268-010332eb
+010332ec	has_unambiguous_public_base	false		false	010332ec-0103337b
+0103337c	search_below_dst	false		false	0103337c-01033523
+01033524	search_below_dst	false		false	01033524-01033643
+01033644	search_above_dst	false		false	01033644-0103377b
+0103377c	search_above_dst	false		false	0103377c-01033873
+01033874	~type_info	false		false	01033874-01033877
+01033878	__getExceptionClass	false		false	01033878-0103387f
+01033880	__isOurExceptionClass	false		false	01033880-0103389f
+010338a0	__cxa_allocate_exception	false		false	010338a0-010338e3
+010338e8	__cxa_begin_catch	false		false	010338e8-01033977
+0103397c	__cxa_free_exception	false		false	0103397c-01033993
+01033998	__cxa_init_primary_exception	false		false	01033998-010339ff
+01033a00	exception_cleanup_func	false		false	01033a00-01033a5b
+01033a64	__cxa_throw	false		true	01033a64-01033abb
+01033abc	failed_throw	false		true	01033abc-01033adb
+01033adc	__cxa_end_catch	false		false	01033adc-01033bb7
+01033bc0	__cxa_rethrow	false		true	01033bc0-01033c9b
+01033ca0	__aligned_malloc_with_fallback	false		false	01033ca0-01033ceb
+01033cec	fallback_malloc	false		false	01033cec-01033df7
+01033df8	__aligned_free_with_fallback	false		false	01033df8-01033f17
+01033f18	__gxx_personality_v0	false		false	01033f18-01034497
+01034498	readEncodedPointer	false		false	01034498-01034633
+01034634	exception_spec_can_catch	false		false	01034634-01034747
+01034748	logic_error	false		false	01034748-010347b3
+010347c8	append	false		false	010347c8-01034893
+01034894	__grow_by_and_replace	false		false	01034894-010349df
+010349e0	__throw_length_error	false		true	010349e0-010349f3
+010349f4	to_string	false		false	010349f4-01034af7
+01034af8	__base_10_u32	false		false	01034af8-01034eab
+01034eac	_Unwind_RaiseException	false		false	01034eac-01034f7b
+01034f7c	unwind_phase2	false		false	01034f7c-010350a7
+010350a8	_Unwind_Resume	false		true	010350a8-01035127
+01035128	unwind_phase2_forced	false		false	01035128-0103522b
+0103522c	_Unwind_GetLanguageSpecificData	false		false	0103522c-01035257
+01035258	_Unwind_GetRegionStart	false		false	01035258-01035283
+01035284	_Unwind_DeleteException	false		false	01035284-0103529b
+0103529c	_Unwind_SetGR	false		false	0103529c-0103529f
+010352a0	_Unwind_GetIP	false		false	010352a0-010352c7
+010352c8	_Unwind_SetIP	false		false	010352c8-010352d3
+010352d4	__unw_init_local	false		false	010352d4-0103538b
+0103538c	__unw_get_reg	false		false	0103538c-010353ef
+010353f0	__unw_set_reg	false		false	010353f0-010354d7
+010354d8	__unw_step	false		false	010354d8-010354e7
+010354e8	__unw_step_stage2	false		false	010354e8-010354f7
+010354f8	__unw_get_proc_info	false		false	010354f8-0103552f
+01035530	__unw_resume_with_frames_walked	false		false	01035530-0103554f
+01035550	decodeFDE	false		false	01035550-010356ef
+010356f0	parseCIE	false		false	010356f0-010359a7
+010359a8	~AbstractUnwindCursor	false		false	010359a8-010359ab
+010359ac	~UnwindCursor	false		false	010359ac-010359af
+010359b0	validReg	false		false	010359b0-010359f3
+010359f4	getReg	false		false	010359f4-01035af3
+01035af4	setReg	false		false	01035af4-01035bd3
+01035bd4	validFloatReg	false		false	01035bd4-01035be3
+01035be4	getFloatReg	false		false	01035be4-01035bef
+01035bf0	setFloatReg	false		false	01035bf0-01035bfb
+01035bfc	step	false		false	01035bfc-01035d03
+01035d04	getInfo	false		false	01035d04-01035d4b
+01035d4c	jumpto	false		false	01035d4c-01035db7
+01035db8	isSignalFrame	false		false	01035db8-01035dbf
+01035dc0	getFunctionName	false		false	01035dc0-01035e4f
+01035e50	setInfoBasedOnIPRegister	false		false	01035e50-0103615b
+0103615c	getRegisterName	false		false	0103615c-01036163
+01036164	stepWithDwarf	false		false	01036164-01036587
+01036588	parseFDEInstructions<libunwind::Registers_arm64>	false		false	01036588-01036f5b
+01036f5c	getCFA	false		false	01036f5c-01037067
+01037068	getSavedFloatRegister	false		false	01037068-01037123
+01037124	getSavedRegister	false		false	01037124-010372c7
+010372c8	getEncodedP	false		false	010372c8-01037563
+01037564	getULEB128	false		false	01037564-010376ff
+01037700	evaluateExpression	false		false	01037700-01037f5f
+01037f60	getInfoFromDwarfSection	false		false	01037f60-010381ff
+01038200	decodeEHHdr	false		false	01038200-01038313
+01038314	findUnwindSectionsByPhdr	false		false	01038314-0103843f
+01038440	findFDE<libunwind::Registers_arm64>	false		false	01038440-01038613
+01038614	findFDE<libunwind::Registers_arm64>	false		false	01038614-01038787
+01038788	getTableEntrySize	false		false	01038788-01038863
+01038864	getRegisterName	false		false	01038864-0103888f
+01038890	__libunwind_Registers_arm64_jumpto	false		false	01038890-0103891b
+0103891c	unw_getcontext	false		false	0103891c-010389b3
+010389b4	__libunwind_Registers_arm64_za_disable	false		false	010389b4-010389df,010389f4-01038a03
+01038a04	__libc_csu_init	false		false	01038a04-01038a77
+01038a78	__libc_csu_fini	false		false	01038a78-01038a7b
+01038a7c	operator_new	false		false	01038a7c-01038adf
+01038ae0	operator_new[]	false		false	01038ae0-01038ae3
+01038ae4	operator_new	false		false	01038ae4-01038b6f
+01038b70	operator_new[]	false		false	01038b70-01038b73
+01038b80	FUN_01038b80	false		false	01038b80-01038b93
+01038ba0	__libc_start_main	true	0105d000	false	01038ba0-01038baf
+01038bb0	abort	true	0105d008	true	01038bb0-01038bbf
+01038bc0	printf	true	0105d010	false	01038bc0-01038bcf
+01038bd0	memcpy	true	0105d018	false	01038bd0-01038bdf
+01038be0	strlen	true	0105d020	false	01038be0-01038bef
+01038bf0	free	true	0105d028	false	01038bf0-01038bff
+01038c00	malloc	true	0105d030	false	01038c00-01038c0f
+01038c10	realloc	true	0105d038	false	01038c10-01038c1f
+01038c20	bcmp	true	0105d040	false	01038c20-01038c2f
+01038c30	memmove	true	0105d048	false	01038c30-01038c3f
+01038c40	memchr	true	0105d050	false	01038c40-01038c4f
+01038c50	snprintf	true	0105d058	false	01038c50-01038c5f
+01038c60	aligned_alloc	true	0105d060	false	01038c60-01038c6f
+01038c70	fwrite	true	0105d070	false	01038c70-01038c7f
+01038c80	vfprintf	true	0105d078	false	01038c80-01038c8f
+01038c90	fputc	true	0105d080	false	01038c90-01038c9f
+01038ca0	strcmp	true	0105d088	false	01038ca0-01038caf
+01038cb0	memset	true	0105d090	false	01038cb0-01038cbf
+01038cc0	pthread_mutex_lock	true	0105d098	false	01038cc0-01038ccf
+01038cd0	pthread_mutex_unlock	true	0105d0a0	false	01038cd0-01038cdf
+01038ce0	__errno_location	true	0105d0a8	false	01038ce0-01038cef
+01038cf0	fprintf	true	0105d0b0	false	01038cf0-01038cff
+01038d00	fflush	true	0105d0b8	false	01038d00-01038d0f
+01038d10	pthread_rwlock_wrlock	true	0105d0c0	false	01038d10-01038d1f
+01038d20	pthread_rwlock_unlock	true	0105d0c8	false	01038d20-01038d2f
+01038d30	dladdr	true	0105d0d0	false	01038d30-01038d3f
+01038d40	dlsym	true	0105d0d8	false	01038d40-01038d4f
+01038d50	dl_iterate_phdr	true	0105d0e0	false	01038d50-01038d5f
+01038d60	pthread_rwlock_rdlock	true	0105d0e8	false	01038d60-01038d6f
+01038d70	syscall	true	0105d0f0	false	01038d70-01038d7f
+0105d000	__libc_start_main	true	external:00000001	false	0105d000-0105d000
+0105d008	abort	true	external:00000002	true	0105d008-0105d008
+0105d010	printf	true	external:00000003	false	0105d010-0105d010
+0105d018	memcpy	true	external:00000004	false	0105d018-0105d018
+0105d020	strlen	true	external:00000005	false	0105d020-0105d020
+0105d028	free	true	external:00000006	false	0105d028-0105d028
+0105d030	malloc	true	external:00000007	false	0105d030-0105d030
+0105d038	realloc	true	external:00000008	false	0105d038-0105d038
+0105d040	bcmp	true	external:00000009	false	0105d040-0105d040
+0105d048	memmove	true	external:0000000a	false	0105d048-0105d048
+0105d050	memchr	true	external:0000000b	false	0105d050-0105d050
+0105d058	snprintf	true	external:0000000c	false	0105d058-0105d058
+0105d060	aligned_alloc	true	external:0000000d	false	0105d060-0105d060
+0105d070	fwrite	true	external:0000000e	false	0105d070-0105d070
+0105d078	vfprintf	true	external:0000000f	false	0105d078-0105d078
+0105d080	fputc	true	external:00000010	false	0105d080-0105d080
+0105d088	strcmp	true	external:00000011	false	0105d088-0105d088
+0105d090	memset	true	external:00000012	false	0105d090-0105d090
+0105d098	pthread_mutex_lock	true	external:00000013	false	0105d098-0105d098
+0105d0a0	pthread_mutex_unlock	true	external:00000014	false	0105d0a0-0105d0a0
+0105d0a8	__errno_location	true	external:00000015	false	0105d0a8-0105d0a8
+0105d0b0	fprintf	true	external:00000016	false	0105d0b0-0105d0b0
+0105d0b8	fflush	true	external:00000017	false	0105d0b8-0105d0b8
+0105d0c0	pthread_rwlock_wrlock	true	external:00000018	false	0105d0c0-0105d0c0
+0105d0c8	pthread_rwlock_unlock	true	external:00000019	false	0105d0c8-0105d0c8
+0105d0d0	dladdr	true	external:0000001a	false	0105d0d0-0105d0d0
+0105d0d8	dlsym	true	external:0000001b	false	0105d0d8-0105d0d8
+0105d0e0	dl_iterate_phdr	true	external:0000001c	false	0105d0e0-0105d0e0
+0105d0e8	pthread_rwlock_rdlock	true	external:0000001d	false	0105d0e8-0105d0e8
+0105d0f0	syscall	true	external:0000001e	false	0105d0f0-0105d0f0

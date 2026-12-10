@@ -1,0 +1,58 @@
+# ghidra 12.2 features-aarch64-O2
+# entry	name	num_params	return_type	param_storage
+01010ec0	_start	1	void	x0:8
+01010ef8	vec2_dot	4	float	s0:4,s1:4,s2:4,s3:4
+01010f04	vec2_add	3	float	s0:4,q1:16,s2:4
+01010f10	vec2_scale	3	float	s0:4,q1:16,s2:4
+01010f1c	vec3d_len2	3	undefined1[16]	d0:8,d1:8,d2:8
+01010f2c	vec3d_cross	6	undefined1[16]	q0:16,d1:8,d2:8,q3:16,d4:8,d5:8
+01010f4c	mix_conv	5	undefined1[16]	s0:4,d1:8,w0:4,w1:4,x2:8
+01010f78	round_trip	1	int	d0:8
+01010f98	weighted	2	undefined1[16]	x0:8,w1:4
+01011088	dmax	2	undefined1[16]	d0:8,d1:8
+01011094	fclamp	3	float	s0:4,s1:4,s2:4
+010110a8	float_cmp	2	undefined4	d0:8,d1:8
+010110c4	float_bits_sum	1	undefined1[16]	d0:8
+010110d8	newton_sqrt	1	undefined1[16]	d0:8
+01011180	small_sum	1	int	w0:4
+0101118c	small_swap	1	uint	w0:4
+01011194	pair_add	4	undefined1[16]	x0:8,x1:8,x2:8,x3:8
+010111a0	mixed_make	2	undefined8	s0:4,w0:4
+010111b8	big_make	3	int	x8:8,d0:8,w0:4
+0101122c	big_total	1	undefined1[16]	x0:8
+01011264	reg_pack	1	uint	x0:8
+01011274	reg_unpack	1	uint	x0:8
+01011284	day_name	1	undefined *	w0:4
+010112ac	dense_switch	3	uint	w0:4,w1:4,w2:4
+0101133c	sparse_switch	1	undefined8	w0:4
+010113c4	char_class	1	undefined8	w0:4
+01011438	is_odd	1	void	w0:4
+01011448	is_even	1	undefined8	w0:4
+0101145c	ackermann	2	long	w0:4,w1:4
+010114b0	gcd_tail	3	void	w0:4,w1:4,w2:4
+010114d8	jump_out	1	void	w0:4
+01011500	try_jump	1	void	w0:4
+01011534	vsum_doubles	2	undefined1[16]	w0:4,x1:8
+01011594	sum_doubles	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+0101160c	format_into	8	int	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+01011678	small_first	1	int	w0:2
+01011680	small_second	1	int	w0:4
+01011688	small_both	1	int	w0:4
+0101169c	apply_small	2	void	w0:4,w1:4
+010116cc	apply_unary	2	undefined1[16]	d0:8,x0:8
+0101170c	twice	1	undefined1[16]	d0:8
+01011714	negate	1	undefined1[16]	d0:8
+0101171c	grid_fill	0	void	
+0101175c	grid_trace	1	int	w0:4
+010117dc	matmul2	3	void	x0:8,x1:8,x2:8
+01011840	counter_next	1	void	w0:4
+01011864	crc16	2	uint	x0:8,w1:4
+010118c0	month_of	1	undefined *	w0:4
+010118ec	word_count	1	int	x0:8
+0101192c	reverse_in_place	1	void	x0:8
+01011974	compare_ci	2	int	x0:8,x1:8
+010119b4	find_sub	2	int	x0:8,x1:8
+010119e0	main	2	uint	w0:4,x1:8
+01011f98	__libc_csu_init	3	void	w0:4,x1:8,x2:8
+0101200c	__libc_csu_fini	0	void	
+01012010	FUN_01012010	0	void	

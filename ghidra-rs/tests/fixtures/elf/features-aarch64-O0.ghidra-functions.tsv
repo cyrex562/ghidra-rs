@@ -1,0 +1,82 @@
+# ghidra 12.2 features-aarch64-O0
+# entry	name	is_thunk	thunk_target	no_return	body
+01011090	_start	false		false	01011090-010110c7
+010110c8	vec2_dot	false		false	010110c8-010110fb
+010110fc	vec2_add	false		false	010110fc-0101113f
+01011140	vec2_scale	false		false	01011140-0101117f
+01011180	vec3d_len2	false		false	01011180-010111bb
+010111bc	vec3d_cross	false		false	010111bc-0101123f
+01011240	mix_conv	false		false	01011240-010112b7
+010112b8	round_trip	false		false	010112b8-0101130b
+0101130c	weighted	false		false	0101130c-0101138f
+01011390	dmax	false		false	01011390-010113d3
+010113d4	fclamp	false		false	010113d4-01011447
+01011448	float_cmp	false		false	01011448-010114bf
+010114c0	float_bits_sum	false		false	010114c0-010114f3
+010114f4	newton_sqrt	false		false	010114f4-0101158f
+01011590	small_sum	false		false	01011590-010115af
+010115b0	small_swap	false		false	010115b0-010115d7
+010115d8	pair_add	false		false	010115d8-0101161b
+0101161c	mixed_make	false		false	0101161c-0101164f
+01011650	big_make	false		false	01011650-01011717
+01011718	big_total	false		false	01011718-01011797
+01011798	reg_pack	false		false	01011798-010117d3
+010117d4	reg_unpack	false		false	010117d4-0101185b
+0101185c	day_name	false		false	0101185c-0101197f
+01011980	dense_switch	false		false	01011980-01011adb
+01011adc	sparse_switch	false		false	01011adc-01011bc3
+01011bc4	char_class	false		false	01011bc4-01011c8f
+01011c90	is_odd	false		false	01011c90-01011cdb
+01011cdc	is_even	false		false	01011cdc-01011d27
+01011d28	ackermann	false		false	01011d28-01011dc7
+01011dc8	gcd_tail	false		false	01011dc8-01011e3f
+01011e40	jump_out	false		false	01011e40-01011e8f
+01011e90	try_jump	false		false	01011e90-01011eeb
+01011eec	vsum_doubles	false		false	01011eec-01011fb3
+01011fb4	sum_doubles	false		false	01011fb4-0101209f
+010120a0	format_into	false		false	010120a0-01012197
+01012198	small_first	false		false	01012198-010121af
+010121b0	small_second	false		false	010121b0-010121c7
+010121c8	small_both	false		false	010121c8-010121ef
+010121f0	apply_small	false		false	010121f0-0101227b
+0101227c	apply_unary	false		false	0101227c-010122cb
+010122cc	twice	false		false	010122cc-010122e7
+010122e8	negate	false		false	010122e8-010122ff
+01012300	grid_fill	false		false	01012300-01012397
+01012398	grid_trace	false		false	01012398-01012457
+01012458	matmul2	false		false	01012458-01012523
+01012524	counter_next	false		false	01012524-01012563
+01012564	crc16	false		false	01012564-01012617
+01012618	month_of	false		false	01012618-01012677
+01012678	word_count	false		false	01012678-010126ff
+01012700	reverse_in_place	false		false	01012700-010127bf
+010127c0	compare_ci	false		false	010127c0-0101291f
+01012920	find_sub	false		false	01012920-0101297f
+01012980	main	false		false	01012980-010131cb
+010131cc	__libc_csu_init	false		false	010131cc-0101323f
+01013240	__libc_csu_fini	false		false	01013240-01013243
+01013250	FUN_01013250	false		false	01013250-01013263
+01013270	__libc_start_main	true	01034000	false	01013270-0101327f
+01013280	abort	true	01034008	true	01013280-0101328f
+01013290	memset	true	01034010	false	01013290-0101329f
+010132a0	snprintf	true	01034018	false	010132a0-010132af
+010132b0	longjmp	true	01034020	true	010132b0-010132bf
+010132c0	_setjmp	true	01034028	false	010132c0-010132cf
+010132d0	__stack_chk_fail	true	01034038	true	010132d0-010132df
+010132e0	vsnprintf	true	01034040	false	010132e0-010132ef
+010132f0	strlen	true	01034048	false	010132f0-010132ff
+01013300	strstr	true	01034050	false	01013300-0101330f
+01013310	memcpy	true	01034058	false	01013310-0101331f
+01013320	printf	true	01034060	false	01013320-0101332f
+01034000	__libc_start_main	true	external:00000001	false	01034000-01034000
+01034008	abort	true	external:00000002	true	01034008-01034008
+01034010	memset	true	external:00000003	false	01034010-01034010
+01034018	snprintf	true	external:00000004	false	01034018-01034018
+01034020	longjmp	true	external:00000005	true	01034020-01034020
+01034028	_setjmp	true	external:00000006	false	01034028-01034028
+01034038	__stack_chk_fail	true	external:00000007	true	01034038-01034038
+01034040	vsnprintf	true	external:00000008	false	01034040-01034040
+01034048	strlen	true	external:00000009	false	01034048-01034048
+01034050	strstr	true	external:0000000a	false	01034050-01034050
+01034058	memcpy	true	external:0000000b	false	01034058-01034058
+01034060	printf	true	external:0000000c	false	01034060-01034060

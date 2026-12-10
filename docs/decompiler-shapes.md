@@ -7070,3 +7070,40 @@ The struct and enum imports are covered by the floor on the real fixture (a DWAR
 - About 20 with `f80` (`q0:10`) parameters: stock prints `f80 in_q0`, we print `in_s0/in_s1/in_s2` joined by `CONCAT`; a join of the 16-byte register q0 against a 10-byte slot in the shared decompiler.
 - About 12 with `f16` values: stock prints `(u16)x`, we print `SUB42((float)x,0)`; the s0 float-extension join of a 2-byte value.
 - A few with other local-variable naming differences (`__divhc3`, `__mulhc3`, `fixhfei`), `compiler_rt_comparef_Order` return type (stock keeps the enum's return, we print `undefined4`), `rethidden` versus `__return_storage_ptr__` in `udivmod__func_189`, and four `__aeabi_fix*ti` functions where we print one warning stock does not.
+
+## A1: AArch64 builds of shapes, features and classes (slice 18)
+
+`shapes-aarch64-{O0,O2}`, `features-aarch64-{O0,O2}` and `classes-aarch64-{O0,O2}` are built by `elf/build.sh` with
+`zig cc`/`zig c++ -target aarch64-linux-gnu -g0 -fno-sanitize=all`, with stock 12.2 analysis goldens (`gen_golden.sh`,
+which now honours `GHIDRA_HOME_DIR` so concurrent stock runs do not share a project home) and stock C goldens. The
+`classes` builds link zig's libc++ statically, and that carries DWARF, so stock's DWARF analyzer applies signatures with
+source IMPORTED and class namespaces; the x86 `classes` builds link libstdc++ dynamically and have none of this.
+
+Results (exact C / total): shapes 40/40 and 40/40, features 56/56 and 56/56, classes O0 173/210, classes O2 24/53. The
+analysis pins are in `shapes_fixture.rs`, `features_fixture.rs` and `classes_fixture.rs`; the C floors and must-match
+names are in `decompiler_c_output.rs`.
+
+Causes found and fixed (each confirmed against the 12.2 Java source):
+
+* **DWARF `this` under `__thiscall`** (`dwarf_function.rs`, test `a_thiscall_update_drops_the_explicit_this_and_numbers_from_the_first_formal`
+  and two siblings): `FunctionVariables.updateFunction` with dynamic storage removes an explicit parameter named `this`
+  of pointer type when the convention is `__thiscall`, and names unnamed parameters `param_<formalIndex+1>`.
+* **`Function.getParameterCount` counts the `this` auto-parameter** (`demangled_function.rs`, test
+  `a_thiscall_function_counts_its_this_auto_parameter`): `isParameterMismatch` compared against formal parameters only,
+  so the GNU demangler analyzer overwrote DWARF Imported signatures. Signature diffs fell from 616 to 295 (O0) and 410
+  to 144 (O2).
+* **`Elf64_Dyn_AARCH64`** (`elf_header.rs`, test `the_handling_extension_gives_the_type_suffix`): `getTypeSuffix` comes
+  from the handling `ElfExtension`; the header ignored the registry. Fixes the `.dynamic` data diff in all six builds.
+
+Left (classes only, in size order):
+
+* DWARF structs, enums, members and global variables are not imported (the importer ports functions and signatures only).
+  This drives most C differences and ~380 data mismatches: field accesses printed as offsets, the `(anonymous_namespace)`
+  vs `anon_unknown.dwarf_xxxx::` namespace, "DWARF original prototype" comments, `value_type`.
+* Template class names: stock keeps `,_` (DWARF names) where the demangler strips `, ` (`stripSuperfluousSignatureSpaces`
+  is the same in Java), so 52 signatures differ at O2; `void * this` where the class symbol is missing (80 at O2). Both
+  follow from the missing DWARF structs, not from a demangler error.
+* Switch jump-table recovery in the large libc++ functions (about 140 missing COMPUTED_JUMP references, one split body).
+* Calling convention `unknown` vs `__cdecl` on DWARF STORAGE-mode functions (T1's cause) and `in_tpidr_el0` vs
+  `lVar1 = tpidr_el0`.
+* Frames: 2 missing, 22 mismatched (O0); 1 and 8 (O2). Two `Thunk` flags differ at O0 (`0103df84`, `01047c00`).

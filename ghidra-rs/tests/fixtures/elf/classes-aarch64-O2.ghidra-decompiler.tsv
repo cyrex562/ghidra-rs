@@ -1,0 +1,55 @@
+# ghidra 12.2 classes-aarch64-O2
+# entry	name	num_params	return_type	param_storage
+0101a5c8	_start	1	void	x0:8
+0101a600	scale	1	int	w0:4
+0101a608	scale	2	int	w0:4,w1:4
+0101a610	scale	1	long	x0:8
+0101a618	main	1	uint	w0:4
+0101af14	guarded	1	int	w0:4
+0101afc8	~Rect	1	void	x0:8 (auto)
+0101afe4	area	1	int	x0:8 (auto)
+0101aff0	perimeter	1	int	x0:8 (auto)
+0101b000	kind	0	undefined *	
+0101b00c	~Shape	1	void	x0:8 (auto)
+0101b010	kind	0	char *	
+0101b01c	~Circle	1	void	x0:8 (auto)
+0101b038	area	1	int	x0:8 (auto)
+0101b048	perimeter	1	int	x0:8 (auto)
+0101b058	kind	0	char *	
+0101b064	__throw_length_error[abi:nie220108]	1	void	x0:8
+0101b0b4	length_error[abi:nie220108]	2	void	x0:8 (auto),x1:8
+0101b0e4	__clang_call_terminate	1	void	x0:8
+0101b0f4	__throw_bad_array_new_length[abi:nie220108]	0	void	
+0101b128	~Shape	1	void	x0:8 (auto)
+0101b150	~Square	1	void	x0:8 (auto)
+0101b16c	kind	0	char *	
+0101b178	operator()	1	void	x0:8 (auto)
+0101b250	__throw_length_error[abi:nie220108]	0	void	
+0101b264	get_unexpected	0	unexpected_handler	
+0101b274	terminate	0	void	
+0101b2b0	get_terminate	0	terminate_handler	
+0101b2c0	__terminate	1	void	x0:8
+0101b2ec	get_new_handler	0	new_handler	
+0101b2fc	demangling_terminate_handler	0	void	
+0101b408	demangling_unexpected_handler	0	void	
+0101b424	__cxa_get_globals	0	__cxa_eh_globals *	
+0101b44c	__cxa_get_globals_fast	0	__cxa_eh_globals *	
+0101b474	__cxa_demangle	4	char *	x0:8,x1:8,x2:8,x3:8
+0101ba14	~AbstractManglingParser	1	void	x0:8 (auto)
+0101bad8	~OutputBuffer	1	void	x0:8 (auto)
+0101badc	~OutputBuffer	1	void	x0:8 (auto)
+0101bae4	printLeft	2	void	x0:8 (auto),x1:8
+0101bafc	printRight	2	void	x0:8 (auto),x1:8
+0101bb14	notifyInsertion	3	void	x0:8 (auto),x1:8,x2:8
+0101bb18	notifyDeletion	3	void	x0:8 (auto),x1:8,x2:8
+0101bb1c	consumeIf	2	bool	x0:8 (auto),x2:8,x1:8
+0101bb74	parseEncoding	2	Node *	x0:8 (auto),w1:1
+0101c500	parseNumber	2	string_view	x0:8 (auto),w1:1
+0101c580	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[34],_(anonymous_namespace)::itanium_demangle::Node_*&>	3	Node *	x0:8 (auto),x1:8,x2:8
+0101c62c	parseType	1	Node *	x0:8 (auto)
+0101dc94	SaveTemplateParams	2	void	x0:8 (auto),x1:8
+0101de2c	parseName	2	Node *	x0:8 (auto),x1:8
+0101e524	parseTemplateArg	1	Node *	x0:8 (auto)
+0101e82c	push_back	2	void	x0:8 (auto),x1:8
+0101e8e4	make<(anonymous_namespace)::itanium_demangle::EnableIfAttr,_(anonymous_namespace)::itanium_demangle::NodeArray>	2	Node *	x0:8 (auto),x1:8
+0101e97c	popTrailingNodeArray	2	NodeArray	x0:8 (auto),x1:8
