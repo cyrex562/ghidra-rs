@@ -155,7 +155,7 @@ impl DWARFExpression {
                 if operand_index == 0 {
                     sb.push(':');
                 }
-                let _ = write!(sb, " {}", instr.get_operand_value(operand_index));
+                let _ = write!(sb, " {}", instr.get_operand_representation(operand_index));
             }
             if caret_position == instr_index as i32 {
                 sb.push_str(" ] <==");
@@ -245,6 +245,23 @@ mod tests {
             instr(DW_OP_plus, vec![], 3),
         ]);
         assert_eq!(expr.to_string(), "DW_OP_const1u: 10; DW_OP_lit2; DW_OP_plus");
+    }
+
+    #[test]
+    fn signed_operands_print_a_leading_plus_when_positive() {
+        use DWARFExpressionOpCode::*;
+        // `DWARFExpressionInstruction.getOperandRepresentation`: the operands of signed types
+        // (`DW_OP_breg13 +8`, the text of a decompiler "Unresolved local var" comment) get a "+".
+        let expr = DWARFExpression::of(vec![
+            instr(DW_OP_breg13, vec![8], 0),
+            instr(DW_OP_breg13, vec![-8], 2),
+            instr(DW_OP_breg13, vec![0], 4),
+            instr(DW_OP_const1u, vec![200], 6),
+        ]);
+        assert_eq!(
+            expr.to_string(),
+            "DW_OP_breg13: +8; DW_OP_breg13: -8; DW_OP_breg13: 0; DW_OP_const1u: 200"
+        );
     }
 
     #[test]

@@ -98,6 +98,7 @@ impl<'a, 'p> DecompilerParallelConventionAnalysisCmd<'a, 'p> {
             }
             // if the calling convention is known, there is nothing to find out
             if record.is_thunk()
+                || functions.has_custom_variable_storage(record.id())
                 || functions.calling_convention_of(record.id()).is_some_and(|c| c != CALLING_CONVENTION_UNKNOWN)
                 || record.is_external()
             {
