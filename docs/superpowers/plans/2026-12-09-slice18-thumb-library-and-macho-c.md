@@ -50,3 +50,4 @@ See slice 17's "Final" table.
 
 | task | merge | effect |
 |---|---|---|
+| M1 | 9487a3a76 | Stock C goldens for `macho/funcs-{x86_64,arm64}-{O0,O2}` (`gen_decompiler_golden.sh` takes the Mach-O names and a `GHIDRA_HOME_DIR` override) and C comparisons through our Mach-O loader: our import finds stock's functions, and all 26 print exactly as stock's (7 / 6 / 7 / 6), pinned as floors equal to the totals plus every name must-match. No code changed: the fixtures are small (no libc), so they carried no residue. Suite 39,559 passed. |
