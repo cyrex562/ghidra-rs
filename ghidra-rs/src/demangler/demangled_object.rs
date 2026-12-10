@@ -365,7 +365,7 @@ impl DemangledObjectBase {
         let symbols = symbol_table.get_symbols(address).unwrap_or_default();
         symbols.iter().any(|symbol| {
             symbol.get_name() == symbol_name
-                && symbol.get_parent_namespace().is_some_and(|ns| !ns.is_global())
+                && symbol.get_parent_id() != crate::program::model::symbol::GLOBAL_NAMESPACE_ID
                 && matches!(symbol.get_symbol_type(), SymbolType::Label | SymbolType::Function)
         })
     }

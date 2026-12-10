@@ -13,23 +13,23 @@
 //!   is stored on the stack into the frame; a parameter's register storage and a local variable
 //!   that is not on the stack are not kept. The commit mode only decides whether the stack
 //!   parameters are placed.
-//! * A function inside a namespace (a C++ method, a Zig or Rust module function) has no namespace
-//!   to be in -- the symbol table has none to create -- so [`DWARFFunction::sync_with_existing_ghidra_function`]
-//!   gives it the DWARF name (the last component, as `Function.getName()` answers it) in the global
-//!   namespace.
+//! * A function in a namespace (a C++ method, a Zig or Rust module function) is created in it:
+//!   [`DWARFFunction::sync_with_existing_ghidra_function`] makes the namespace path of its DWARF name
+//!   (classes for class and structure parents) and puts the function's label in it.
 //!
 //! # Not ported
 //!
-//! `asFunctionDefinition`/`getParameterDefinitions`/`getParameters` (Java's `FunctionDefinition`,
-//! `Parameter` objects, used for the "alternate signature" comments and for storing the
-//! function's definition as a data type), and the plate comments and program tree fragments the
-//! function importer adds.
+//! `getParameters` (Java's `Parameter` objects), storing the function's definition as a data type,
+//! and the program tree fragments the function importer adds. `asFunctionDefinition` is
+//! [`DWARFFunction::as_function_definition`], for the "original prototype" and "alternate
+//! signature" plate comments.
 
 use crate::program::model::data::function_definition_value::SignatureDataType;
 use std::io;
 use std::sync::Arc;
 
 use crate::app::cmd::function::create_function_cmd::function_at;
+use crate::app::cmd::label::set_label_primary_cmd::SetLabelPrimaryCmd;
 use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
 use crate::format::dwarf::die_aggregate::DIEAggregate;
 use crate::format::dwarf::dwarf_location::DWARFLocation;
@@ -48,7 +48,7 @@ use crate::program::database::function::function_frame::{FrameDataType, StackVar
 use crate::program::database::function::{CommittedStorage, FunctionId, StorageVarnode, StoredSignature};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSet};
-use crate::program::model::data::function_definition_value::ParameterValue;
+use crate::program::model::data::function_definition_value::{FunctionDefinitionValue, ParameterValue, UNKNOWN_CALLING_CONVENTION};
 use crate::program::model::symbol::{SourceType, SymbolTable};
 use crate::util::msg::Msg;
 
@@ -351,7 +351,36 @@ impl<'a> DWARFFunction<'a> {
         }
 
         let name = self.name.get_name();
-        let id = match existing {
+        let namespace = match self.name.get_namespace_path().get_parent() {
+            Some(parent) => parent.get_namespace(program),
+            None => crate::program::database::symbol::namespace_ref::global_namespace(),
+        };
+
+        // create a new symbol if one does not exist (the symbol table will figure this out)
+        let label = program
+            .get_symbol_table()
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .create_label_in_namespace(&self.address, &name, Arc::clone(&namespace), SourceType::Imported);
+        if let Err(e) = label {
+            Msg::error("DWARFFunction", &format!("Failed to create function {}/{name}: {e}", namespace.get_name()));
+            return false;
+        }
+
+        // force the new label to become primary (if already a function it will become the function name)
+        SetLabelPrimaryCmd::new(self.address.clone(), name.clone(), Some(Arc::clone(&namespace))).apply(program);
+
+        {
+            let symbols = program.get_symbol_table();
+            let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+            let _ = if self.is_external {
+                symbols.add_external_entry_point(&self.address)
+            } else {
+                symbols.remove_external_entry_point(&self.address)
+            };
+        }
+
+        let id = match function_at(program, &self.address) {
             Some(function) => function.id(),
             None => {
                 let loaded = program.get_memory().read().unwrap_or_else(|p| p.into_inner()).contains(&self.address);
@@ -371,9 +400,10 @@ impl<'a> DWARFFunction<'a> {
                     );
                     return false;
                 }
-                // create 1-byte function if one does not exist
+                // create 1-byte function if one does not exist - the primary label becomes the
+                // function's name and namespace
                 let body = AddressSet::from_address(self.address.clone());
-                match program.create_function(&name, &self.address, &body, SourceType::Imported) {
+                match program.create_function("", &self.address, &body, SourceType::Imported) {
                     Ok(id) => id,
                     Err(e) => {
                         Msg::error("DWARFFunction", &format!("Failed to create function {name}: {e}"));
@@ -383,60 +413,33 @@ impl<'a> DWARFFunction<'a> {
             }
         };
         self.function = Some(id);
-        self.give_function_its_name(program, id, &name);
         true
     }
 
-    /// The function takes the DWARF name: Java creates a label of that name (or finds the one
-    /// that is there) and makes it the primary symbol, which is the function's name, and the
-    /// label that was primary stays as another label. The store names a function by its function
-    /// symbol, so the function symbol and the label take each other's names (a name that was
-    /// the function's default one is not kept as a label).
-    fn give_function_its_name(&self, program: &ProgramDB, id: FunctionId, name: &str) {
-        use crate::app::cmd::function::create_function_cmd::function_name;
-        const TEMPORARY_NAME: &str = "__dwarf_function_rename_in_progress";
-        let Some(current) = function_name(program, id) else { return };
-        if current == name {
-            return;
-        }
-        let functions = program.get_function_store();
-        let functions = functions.read().unwrap_or_else(|p| p.into_inner());
-        let Some(function_symbol_id) = functions.function(id).and_then(|f| f.symbol_id()) else { return };
-        let symbols = program.get_symbol_table();
-        let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
-        let function_symbol = symbols.get_symbol(function_symbol_id).ok().flatten();
-        let function_source = function_symbol.as_ref().map_or(SourceType::Default, |s| s.get_source());
-        let existing_label = symbols
-            .get_symbols(&self.address)
-            .unwrap_or_default()
-            .into_iter()
-            .find(|s| s.get_id() != function_symbol_id && s.get_name() == name);
-        let warn = |what: &str, e: &dyn std::fmt::Debug| {
-            Msg::warn("DWARFFunction", &format!("Failed to {what} at {} {name}: {e:?}", self.address));
-        };
-        match existing_label {
-            Some(label) => {
-                // swap the names of the function symbol and the label
-                let label_source = label.get_source();
-                let swapped = symbols
-                    .set_symbol_name(function_symbol_id, TEMPORARY_NAME, SourceType::Imported)
-                    .and_then(|()| symbols.set_symbol_name(label.get_id(), &current, function_source))
-                    .and_then(|()| symbols.set_symbol_name(function_symbol_id, name, label_source));
-                if let Err(e) = swapped {
-                    warn("name function", &e);
-                }
-            }
-            None => {
-                if let Err(e) = functions.rename_function(id, name, SourceType::Imported, &mut symbols) {
-                    warn("name function", &e);
-                    return;
-                }
-                if function_source != SourceType::Default {
-                    if let Err(e) = symbols.create_label(&self.address, &current, function_source) {
-                        warn("keep the old name of function", &e);
-                    }
-                }
-            }
+    /// `asFunctionDefinition(includeCC)`: the function as a function definition, for the plate comments
+    /// that name its prototype: the return type, the parameters as they are now, the varargs and
+    /// no-return flags, and the calling convention when `include_cc` and the function has one.
+    pub fn as_function_definition(&self, include_cc: bool) -> FunctionDefinitionValue {
+        FunctionDefinitionValue {
+            name: self.name.get_name(),
+            category: "/".to_string(),
+            comment: None,
+            return_type: self.retval.data_type.data_type.clone(),
+            parameters: self
+                .params
+                .iter()
+                .map(|dvar| ParameterValue {
+                    name: dvar.name.get_name(),
+                    data_type: dvar.data_type.data_type.clone(),
+                    comment: None,
+                })
+                .collect(),
+            has_var_args: self.var_arg,
+            has_no_return: self.no_return,
+            calling_convention: match &self.calling_convention_name {
+                Some(name) if include_cc => name.clone(),
+                _ => UNKNOWN_CALLING_CONVENTION.to_string(),
+            },
         }
     }
 

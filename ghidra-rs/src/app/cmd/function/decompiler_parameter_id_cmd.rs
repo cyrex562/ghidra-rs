@@ -299,6 +299,7 @@ mod tests {
             unknown_register_inputs: unknown.iter().map(|s| s.to_string()).collect(),
             global_symbols: Vec::new(),
             call_ops: Vec::new(),
+            stored_hidden_return: false,
         }
     }
 

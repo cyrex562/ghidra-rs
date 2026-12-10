@@ -141,7 +141,7 @@ impl<'a, 'p> DecompilerParallelConventionAnalysisCmd<'a, 'p> {
         if model_name == CALLING_CONVENTION_DEFAULT {
             return source;
         }
-        match update_calling_convention(program, id, source, high.prototype.params.len(), model_name) {
+        match update_calling_convention(program, id, source, high.prototype.params.len(), high.stored_hidden_return, model_name) {
             Ok(source) => source,
             Err(message) => {
                 self.status_msg = Some(message);
@@ -184,13 +184,17 @@ fn update_calling_convention(
     id: FunctionId,
     source: SourceType,
     decompiled_parameter_count: usize,
+    hidden_return: bool,
     model_name: String,
 ) -> Result<SourceType, String> {
     use crate::program::model::symbol::{Symbol, SymbolTable, SymbolType, GLOBAL_NAMESPACE_ID};
     let mut model_name = model_name;
     let store = program.get_function_store();
     let mut functions = store.write().unwrap_or_else(|p| p.into_inner());
-    let parameter_count = functions.signature(id).map_or(0, |s| s.parameters.len());
+    // `Function.getParameterCount` counts the auto-parameters: the hidden return pointer of a
+    // function that returns a structure by value is one the decompiler finds as well
+    let parameter_count =
+        functions.signature(id).map_or(0, |s| s.parameters.len()) + usize::from(hidden_return);
     let spec = program.basic_compiler_spec();
 
     // the parent namespace of the function: the parent of its symbol
@@ -323,5 +327,54 @@ mod tests {
         let mut cmd = DecompilerParallelConventionAnalysisCmd::new(at(&program, 0x1000), &decompiler, 60);
         assert!(cmd.apply_to(&program, &DummyMonitor), "{:?}", cmd.get_status_msg());
         assert!(convention(&program).is_some_and(|c| c != CALLING_CONVENTION_UNKNOWN), "geo function: {:?}", convention(&program));
+    }
+
+    /// A function in a namespace (not `std`) whose stored signature has one parameter fewer than the
+    /// decompiler finds is `__thiscall`; but when the signature returns a structure by value, the
+    /// hidden return pointer is an auto-parameter `Function.getParameterCount` counts, and the extra
+    /// parameter the decompiler finds is that pointer, not `this` (`std::string to_string(int)`).
+    #[test]
+    fn a_hidden_return_pointer_is_not_taken_for_this() {
+        use crate::program::database::function::StoredSignature;
+        use crate::program::model::data::function_definition_value::SignatureDataType;
+        // `mov eax, ecx; ret`: reads its first (`__fastcall`) argument register, which the signature
+        // below does not declare
+        let Some(program) = x86_program(
+            "a_hidden_return_pointer_is_not_taken_for_this",
+            &[Block { name: ".text", start: 0x1000, bytes: &[0x89, 0xc8, 0xc3], execute: true }],
+        ) else {
+            return;
+        };
+        let body = AddressSet::from_start_end(at(&program, 0x1000), at(&program, 0x1002));
+        program.create_function("get", &at(&program, 0x1000), &body, SourceType::UserDefined).unwrap();
+        disassemble(&program, 0x1000);
+        let id = move_into(&program, &["geo"]);
+        let convention = |program: &ProgramDB| {
+            let store = program.get_function_store();
+            let functions = store.read().unwrap();
+            let name = functions.calling_convention_of(id).map(str::to_string);
+            name
+        };
+        let reset = |program: &ProgramDB, return_type| {
+            let store = program.get_function_store();
+            let mut functions = store.write().unwrap();
+            functions.set_calling_convention(id, None);
+            let signature = StoredSignature { return_type, parameters: Vec::new(), has_var_args: false };
+            functions.set_signature(id, signature, SourceType::Imported);
+        };
+        let decompiler = create_decompiler_interface(&program).unwrap();
+        let run = |program: &ProgramDB| {
+            let mut cmd = DecompilerParallelConventionAnalysisCmd::new(at(program, 0x1000), &decompiler, 60);
+            assert!(cmd.apply_to(program, &DummyMonitor), "{:?}", cmd.get_status_msg());
+        };
+        let int = || SignatureDataType::BuiltIn("int".to_string());
+
+        reset(&program, SignatureDataType::Array { element: Box::new(int()), count: 16 });
+        run(&program);
+        assert_ne!(convention(&program).as_deref(), Some(CALLING_CONVENTION_THISCALL), "hidden return pointer");
+
+        reset(&program, int());
+        run(&program);
+        assert_eq!(convention(&program).as_deref(), Some(CALLING_CONVENTION_THISCALL), "a real extra parameter");
     }
 }

@@ -804,6 +804,65 @@ impl SymbolManagerDB {
         }
     }
 
+    /// `NamespaceUtils.getFirstNonFunctionNamespace(parent, name, program)`: the first namespace,
+    /// class or library symbol named `name` directly inside the namespace `parent_id`, as a
+    /// namespace. A function of that name does not count.
+    ///
+    /// # Errors
+    /// The symbol table could not be read.
+    pub fn get_first_non_function_namespace(&self, parent_id: i64, name: &str) -> io::Result<Option<Arc<dyn Namespace>>> {
+        for rec in self.records_named_in(parent_id, name)? {
+            let type_id = rec.get_byte(Self::SYMBOL_TYPE_COL).unwrap_or(0) as i32;
+            if matches!(
+                SymbolType::get_symbol_type(type_id),
+                Some(SymbolType::Namespace | SymbolType::Class | SymbolType::Library)
+            ) {
+                return self.get_namespace_by_id(rec.get_key().get_long_value());
+            }
+        }
+        Ok(None)
+    }
+
+    /// `SymbolTable.createClass(parent, name, source)` (`createNameSpace` when `symbol_type` is
+    /// [`SymbolType::Namespace`]): a new class (namespace) symbol named `name` inside `parent`.
+    ///
+    /// # Errors
+    /// `InvalidInput` for an invalid or empty name or a parent that is not a namespace; `Duplicate`
+    /// when a class or namespace of that name is already in `parent`.
+    pub fn create_namespace_symbol(
+        &mut self,
+        parent: &dyn Namespace,
+        name: &str,
+        symbol_type: SymbolType,
+        source: SourceType,
+    ) -> Result<Arc<dyn Namespace>, GetOrCreateNamespaceError> {
+        struct Utils;
+        impl SymbolUtilities for Utils {}
+        let io_error = |e: io::Error| InvalidInputException::with_message(e.to_string());
+        let parent_id = parent.get_id();
+        if self.get_namespace_by_id(parent_id).map_err(io_error)?.is_none() {
+            return Err(InvalidInputException::with_message("Namespace is not a valid parent namespace").into());
+        }
+        if name.is_empty() {
+            return Err(InvalidInputException::with_message("Namespace name must not be empty").into());
+        }
+        Utils.validate_name(Some(name))?;
+        if self.get_first_non_function_namespace(parent_id, name).map_err(io_error)?.is_some() {
+            return Err(DuplicateNameException::with_message(format!(
+                "A namespace named {name} already exists in {}",
+                parent.get_name()
+            ))
+            .into());
+        }
+        let rec = self
+            .create_symbol_record(name, parent_id, &SpecialAddress::no_address(), symbol_type, true, source)
+            .map_err(io_error)?;
+        match self.get_namespace_by_id(rec.get_key().get_long_value()).map_err(io_error)? {
+            Some(namespace) => Ok(namespace),
+            None => Err(InvalidInputException::with_message("The new namespace could not be read back").into()),
+        }
+    }
+
     /// `doRemoveSymbol`'s record removal for a stored symbol: the record goes, and when it
     /// was primary and the first remaining symbol at its memory address is not DEFAULT, the last
     /// remaining one becomes primary. False when the symbol is dynamic or already gone.

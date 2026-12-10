@@ -125,6 +125,10 @@ pub struct HighFunctionResults {
     /// `HighFunction.getPcodeOps` yields to `PcodeFunctionParser.parseFunctionForCallData`
     /// (the only ops of the syntax tree that analysis reads).
     pub call_ops: Vec<PcodeCallOp>,
+    /// The return type the program's stored signature gives the function needs a hidden return
+    /// pointer (`__return_storage_ptr__`) under the default calling convention: the auto-parameter
+    /// `Function.getParameterCount` counts, whatever the signature's source.
+    pub stored_hidden_return: bool,
 }
 
 /// One argument (input slot 1 and up) of a [`PcodeCallOp`]: the `Varnode.getAddress` of the input.

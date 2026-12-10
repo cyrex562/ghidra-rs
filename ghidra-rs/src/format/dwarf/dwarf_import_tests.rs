@@ -450,3 +450,79 @@ fn a_structure_with_bit_fields_keeps_them_as_bit_field_components() {
     assert!(!found.is_empty(), "no bit-field component was read");
     assert!(found.iter().all(|(_, bit_offset, bit_size)| *bit_offset < 8 && *bit_size > 0));
 }
+
+/// The namespaces a symbol is in, outermost first, as `(name, symbol type)`.
+fn namespace_chain(db: &ProgramDB, symbol: &dyn crate::program::model::symbol::Symbol) -> Vec<(String, crate::program::model::symbol::SymbolType)> {
+    use crate::program::model::symbol::{SymbolTable, GLOBAL_NAMESPACE_ID};
+    let symbols = db.get_symbol_table();
+    let symbols = symbols.read().unwrap();
+    let mut chain = Vec::new();
+    let mut id = symbol.get_parent_id();
+    while id != GLOBAL_NAMESPACE_ID {
+        let Some(parent) = symbols.get_symbol(id).unwrap() else { break };
+        chain.push((parent.get_name().to_string(), parent.get_symbol_type()));
+        id = parent.get_parent_id();
+    }
+    chain.reverse();
+    chain
+}
+
+/// `DWARFFunction.syncWithExistingGhidraFunction` creates a function in the namespace its DWARF name has: a method is in
+/// its class, which is in the DWARF namespaces (`std`, the inline `__1`) around it, and those stay namespaces.
+#[test]
+fn imported_methods_are_in_their_class_namespace() {
+    use crate::program::model::symbol::{SourceType, SymbolTable, SymbolType};
+    let Some(db) = imported("imported_methods_are_in_their_class_namespace", CLASSES_AARCH64_O0) else { return };
+    let all: Vec<_> = {
+        let symbols = db.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        let mut it = symbols.get_all_symbols(false);
+        let mut all = Vec::new();
+        while let Some(s) = it.next_symbol() {
+            all.push(s);
+        }
+        all
+    };
+    let (mut methods, mut plain) = (0, 0);
+    for s in all {
+        if s.get_symbol_type() != SymbolType::Function || s.get_source() != SourceType::Imported {
+            continue;
+        }
+        let chain = namespace_chain(&db, &*s);
+        if chain.is_empty() {
+            continue;
+        }
+        for (name, kind) in &chain {
+            if name == "std" || name == "__1" {
+                assert_eq!(*kind, SymbolType::Namespace, "{name} in {chain:?}");
+            }
+        }
+        if chain.last().is_some_and(|(_, kind)| *kind == SymbolType::Class) {
+            methods += 1;
+        } else {
+            plain += 1;
+        }
+    }
+    assert!(methods > 100, "only {methods} functions are in a class");
+    assert!(plain > 5, "only {plain} functions are in a namespace");
+}
+
+/// `DWARFFunctionImporter.decorateFunctionWithDWARFInfo`: the prototype the DWARF gave a function is kept in its plate
+/// comment when the fixups changed it (`push_back` of `PODSmallVector` gets its `this`), and a function the fixups left
+/// alone has no such comment.
+#[test]
+fn the_original_prototype_is_kept_in_the_plate_comment_when_the_fixups_changed_it() {
+    use crate::app::plugin::core::analysis::test_support::at;
+    use crate::program::model::listing::CommentType;
+    let Some(db) = imported("the_original_prototype_is_kept_in_the_plate_comment_when_the_fixups_changed_it", CLASSES_AARCH64_O0) else {
+        return;
+    };
+    let plate = |offset: i64| db.get_comment(CommentType::Plate, &at(&db, offset));
+    let comment = plate(0x1027738).expect("a plate comment at push_back");
+    assert!(
+        comment.starts_with("DWARF original prototype: void push_back(PODSmallVector<") && comment.ends_with("Node * * Elem)"),
+        "{comment}"
+    );
+    // `scale`, a plain function the fixups do not change
+    assert!(plate(0x1020554).map_or(true, |c| !c.contains("DWARF original prototype")));
+}

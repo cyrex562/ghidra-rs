@@ -10,12 +10,15 @@
 //!
 //! * Global and static variables (`outputGlobal`, `DWARFVariable.readGlobalVariable`): creating
 //!   their labels and data.
-//! * The plate and end-of-line comments (`decorateFunctionWithDWARFInfo`, "alternate signature",
-//!   unresolved local variables, lexical block and inline function comments), the program tree
-//!   fragments the functions are moved into, external entry points, and storing each function's
-//!   definition as a data type (`createFuncSignatures`).
-//! * Namespaces: a function the DWARF puts in a namespace is imported into the global namespace
-//!   (see [`DWARFFunction`]).
+//! * The plate comments the options turn on (source location, DIE info, variable storage, the
+//!   disjoint body ranges), the end-of-line comments (lexical block and inline function comments),
+//!   the program tree fragments the functions are moved into, external entry points, and storing
+//!   each function's definition as a data type (`createFuncSignatures`).
+//!
+//! The plate comments that are not options are written: "DWARF original name",
+//! "DWARF original prototype" (the prototype before the fixups, when they changed it) and
+//! "DWARF alternate signature" (a second definition of a function that is already imported, when it
+//! differs).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -26,6 +29,7 @@ use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::format::dwarf::dwarf_tag::DWARFTag;
 use crate::format::dwarf::dwarf_variable::DWARFVariable;
 use crate::program::database::program_db::ProgramDB;
+use crate::program::model::data::function_definition_value::FunctionDefinitionValue;
 use crate::program::model::symbol::{SourceType, SymbolTable};
 use crate::util::exception::CancelledException;
 use crate::util::msg::Msg;
@@ -117,8 +121,11 @@ impl<'p> DWARFFunctionImporter<'p> {
             return;
         };
 
+        let orig_func_def = dfunc.as_function_definition(true); // before any fixups
+
         if self.functions_processed.contains(&dfunc.address.offset()) {
             self.mark_all_children_as_processed(dfunc.diea.get_head_fragment());
+            self.decorate_function_with_alternate_info(&dfunc, &orig_func_def);
             return;
         }
         self.functions_processed.insert(dfunc.address.offset());
@@ -140,6 +147,8 @@ impl<'p> DWARFFunctionImporter<'p> {
         if dfunc.calling_convention_name.is_none() && !default_cc.trim().is_empty() {
             dfunc.calling_convention_name = Some(default_cc);
         }
+
+        self.decorate_function_with_dwarf_info(&dfunc, &orig_func_def);
 
         if dfunc.signature_commit_mode != CommitMode::Skip {
             dfunc.update_function_signature(&prog, program);
@@ -207,15 +216,68 @@ impl<'p> DWARFFunctionImporter<'p> {
         }
     }
 
-    /// `DWARFUtil.appendComment(currentProgram, address, CommentType.PRE, prefix, comment, sep)`: the
-    /// text is appended to the address's pre comment unless that already contains it.
+    /// `decorateFunctionWithAlternateInfo`: a second DWARF definition of a function that is already
+    /// imported is recorded in a plate comment when its prototype is not the function's own.
+    fn decorate_function_with_alternate_info(&self, dfunc: &DWARFFunction<'_>, func_def: &FunctionDefinitionValue) {
+        // don't include the calling convention as it generates excessive false positives because the
+        // function was not run through any fixups yet
+        let new_alternate_prototype = func_def.prototype_string(false);
+        let current_prototype = {
+            let functions = self.current_program.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            let Some(id) = functions.function_at(&dfunc.address).map(|f| f.id()) else { return };
+            let symbols = self.current_program.get_symbol_table();
+            let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+            let externals = self.current_program.get_external_store();
+            let externals = externals.read().unwrap_or_else(|p| p.into_inner());
+            let Some(prototype) = functions.prototype_string(id, &symbols, &externals, false) else { return };
+            prototype
+        };
+        if current_prototype != new_alternate_prototype {
+            self.append_plate_comment(&dfunc.address, "DWARF alternate signature: ", &new_alternate_prototype);
+        }
+    }
+
+    /// `decorateFunctionWithDWARFInfo`, the comments no option turns on: the name the DWARF gave when
+    /// it was changed, and the prototype the DWARF gave when the fixups changed it.
+    fn decorate_function_with_dwarf_info(&self, dfunc: &DWARFFunction<'_>, orig_func_def: &FunctionDefinitionValue) {
+        if dfunc.name.is_name_modified() {
+            if let Some(original) = dfunc.name.get_original_name() {
+                self.append_plate_comment(&dfunc.address, "DWARF original name: ", original);
+            }
+        }
+        let new_func_def = dfunc.as_function_definition(true);
+        let orig_func_def_str = orig_func_def.prototype_string(true);
+        if new_func_def.prototype_string(true) != orig_func_def_str {
+            // if the prototype of the function was modified during the fixup phase, append the
+            // original version (according to dwarf) to the comment
+            self.append_plate_comment(&dfunc.address, "DWARF original prototype: ", &orig_func_def_str);
+        }
+    }
+
+    fn append_plate_comment(&self, address: &crate::program::model::address::Address, prefix: &str, comment: &str) {
+        self.append_comment(crate::program::model::listing::CommentType::Plate, address, prefix, comment, "\n");
+    }
+
     fn append_pre_comment(&self, address: &crate::program::model::address::Address, prefix: &str, comment: &str, sep: &str) {
+        self.append_comment(crate::program::model::listing::CommentType::Pre, address, prefix, comment, sep);
+    }
+
+    /// `DWARFUtil.appendComment(currentProgram, address, type, prefix, comment, sep)`: the text is
+    /// appended to the address's comment of the type unless that already contains it.
+    fn append_comment(
+        &self,
+        comment_type: crate::program::model::listing::CommentType,
+        address: &crate::program::model::address::Address,
+        prefix: &str,
+        comment: &str,
+        sep: &str,
+    ) {
         use crate::app::cmd::comments::SetCommentCmd;
-        use crate::program::model::listing::CommentType;
         if comment.trim().is_empty() {
             return;
         }
-        let existing = self.current_program.get_comment(CommentType::Pre, address);
+        let existing = self.current_program.get_comment(comment_type, address);
         if existing.as_deref().is_some_and(|e| e.contains(comment)) {
             return; // don't add same comment twice
         }
@@ -224,7 +286,7 @@ impl<'p> DWARFFunctionImporter<'p> {
             Some(previous) => format!("{previous}{sep}{text}"),
             None => text,
         };
-        SetCommentCmd::new(address.clone(), CommentType::Pre, Some(&merged)).apply(self.current_program);
+        SetCommentCmd::new(address.clone(), comment_type, Some(&merged)).apply(self.current_program);
     }
 
     /// Processes the lexical block entries inside of a function, and recursively their children.

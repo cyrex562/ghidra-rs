@@ -1311,4 +1311,25 @@ mod tests {
         assert!(is_unknown_calling_convention(Some("default")));
         assert!(!is_unknown_calling_convention(Some("__thiscall")));
     }
+
+    /// `DemangledObject.isAlreadyDemangled`: a label or function of the demangled name that is not in the global namespace
+    /// is the demangled symbol already (the DWARF importer names a function so before the demangler runs).
+    #[test]
+    fn a_symbol_of_the_name_in_a_namespace_is_already_demangled_and_one_in_the_global_namespace_is_not() {
+        use crate::format::dwarf::dwarf_test_support::{fixture_program, FUNCS_O0_G};
+        use crate::format::dwarf::namespace_path::NamespacePath;
+        use crate::program::model::address::AddressSet;
+        use crate::program::model::symbol::SymbolType;
+
+        let Some(db) = fixture_program("a_symbol_of_the_name_in_a_namespace_is_already_demangled", FUNCS_O0_G) else { return };
+        let at = crate::app::plugin::core::analysis::test_support::at(&db, 0x401156);
+        db.create_function("scale", &at, &AddressSet::from_address(at.clone()), SourceType::Imported).unwrap();
+        let demangled = function("scale");
+        assert!(!demangled.base.is_already_demangled(&db, &at), "a function of the global namespace");
+
+        let geo = NamespacePath::create(None, "geo", Some(SymbolType::Namespace)).get_namespace(&db);
+        db.get_symbol_table().write().unwrap().create_label_in_namespace(&at, "scale", geo, SourceType::Imported).unwrap();
+        assert!(demangled.base.is_already_demangled(&db, &at), "a label of the name in a namespace");
+        assert!(!function("other").base.is_already_demangled(&db, &at));
+    }
 }

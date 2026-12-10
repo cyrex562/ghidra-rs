@@ -636,9 +636,15 @@ pub fn fixup_function_body(
     let entry = record.entry().clone();
     let new_body = get_function_body(program, &entry, false, monitor);
 
-    // the function could now be a thunk, since the flow may have changed; the signature of a
-    // function in the store is always DEFAULT
-    if !record.is_thunk() && resolve_thunk_at(program, &entry, &new_body, monitor) {
+    // the function could now be a thunk, since the flow may have changed; a function whose
+    // signature was set (a DWARF function) is not turned into one
+    let signature_is_default = program
+        .get_function_store()
+        .read()
+        .unwrap_or_else(|p| p.into_inner())
+        .signature_source(func)
+        == SourceType::Default;
+    if signature_is_default && !record.is_thunk() && resolve_thunk_at(program, &entry, &new_body, monitor) {
         // the flow might have changed, and could now be a thunk without the body changing; if
         // there is an overlapping body something strange is going on, and it should still be a thunk
         return Ok(true);
