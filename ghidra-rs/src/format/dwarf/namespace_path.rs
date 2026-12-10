@@ -1,16 +1,17 @@
 //! Port of `ghidra.app.util.bin.format.dwarf.NamespacePath`: a chain of (name, symbol type)
 //! elements that names a DWARF entry's namespace.
-//!
-//! # Not ported
-//!
-//! `getNamespace(Program)`, which finds or creates the Ghidra namespace (or class) the path
-//! names. The program's symbol table has no namespaces to create (a symbol's parent is the global
-//! namespace), so only paths of the root are resolvable; callers test [`NamespacePath::is_root`].
+//! [`NamespacePath::get_namespace`] finds or creates the Ghidra namespace (or class) the path
+//! names in a program.
 
 use std::fmt;
 use std::sync::{Arc, LazyLock};
 
-use crate::program::model::symbol::{DefaultSymbolUtilities, SymbolType, SymbolUtilities};
+use crate::program::database::program_db::ProgramDB;
+use crate::program::database::symbol::namespace_ref::global_namespace;
+use crate::program::model::symbol::{
+    DefaultSymbolUtilities, Namespace, SourceType, SymbolType, SymbolUtilities,
+};
+use crate::util::msg::Msg;
 
 /// `Namespace.DELIMITER`.
 const DELIMITER: &str = "::";
@@ -60,6 +61,67 @@ impl NamespacePath {
     /// `getType()`.
     pub fn get_type(&self) -> Option<SymbolType> {
         self.symbol_type
+    }
+
+    /// `flattenSymbolTypeForDNI`: a class stays one, every other type is a plain namespace.
+    fn flatten_symbol_type_for_dni(symbol_type: Option<SymbolType>) -> SymbolType {
+        if symbol_type == Some(SymbolType::Class) {
+            SymbolType::Class
+        } else {
+            SymbolType::Namespace
+        }
+    }
+
+    /// `getNamespace(Program)`: this path as a [`Namespace`] of `program`, creating the missing
+    /// elements (a namespace, or a class for a [`SymbolType::Class`] element). A namespace that is
+    /// there and should be a class is converted to one; a class that should be a namespace stays
+    /// one. Any other conflict, or a failure to create an element, is logged and the program's
+    /// global namespace answers.
+    pub fn get_namespace(&self, program: &ProgramDB) -> Arc<dyn Namespace> {
+        let (Some(parent), Some(name)) = (&self.parent, self.name.as_deref()) else {
+            return global_namespace();
+        };
+        let parent_namespace = parent.get_namespace(program);
+        let target = Self::flatten_symbol_type_for_dni(self.symbol_type);
+        let symbols = program.get_symbol_table();
+        let mut symbols = symbols.write().unwrap_or_else(|p| p.into_inner());
+        let existing = match symbols.get_first_non_function_namespace(parent_namespace.get_id(), name) {
+            Ok(existing) => existing,
+            Err(e) => {
+                Msg::error("NamespacePath", &format!("Failed to create Ghidra namespace for {}: {e}", self.as_namespace_string()));
+                return global_namespace();
+            }
+        };
+        let failed = |e: &dyn fmt::Display| {
+            Msg::error("NamespacePath", &format!("Failed to create Ghidra namespace for {}: {e}", self.as_namespace_string()));
+            global_namespace()
+        };
+        let Some(existing) = existing else {
+            return match symbols.create_namespace_symbol(parent_namespace.as_ref(), name, target, SourceType::Imported) {
+                Ok(created) => created,
+                Err(e) => failed(&e),
+            };
+        };
+        let existing_type = existing.get_symbol().get_symbol_type();
+        if existing_type == target {
+            existing
+        } else if existing_type == SymbolType::Namespace && target == SymbolType::Class {
+            match symbols.convert_namespace_to_class(existing.get_id()) {
+                Ok(true) => symbols
+                    .get_namespace_by_id(existing.get_id())
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(global_namespace),
+                Ok(false) => existing,
+                Err(e) => failed(&e),
+            }
+        } else if existing_type == SymbolType::Class && target == SymbolType::Namespace {
+            // silently allow this
+            existing
+        } else {
+            Msg::error("NamespacePath", &format!("Error getting Ghidra namespace for {}", self.as_namespace_string()));
+            global_namespace()
+        }
     }
 
     /// The path's elements from the root down, root included.
@@ -179,5 +241,67 @@ mod tests {
         assert_ne!(a, b);
         assert!(a < b);
         assert!(*a < *NamespacePath::root());
+    }
+
+    use crate::format::dwarf::dwarf_test_support::{fixture_program, FUNCS_O0_G};
+    use crate::program::model::symbol::GLOBAL_NAMESPACE_ID;
+
+    #[test]
+    fn the_root_is_the_global_namespace() {
+        let Some(db) = fixture_program("the_root_is_the_global_namespace", FUNCS_O0_G) else { return };
+        assert_eq!(NamespacePath::root().get_namespace(&db).get_id(), GLOBAL_NAMESPACE_ID);
+    }
+
+    #[test]
+    fn missing_elements_are_created_as_namespaces_and_classes_and_found_again() {
+        let Some(db) = fixture_program("missing_elements_are_created_as_namespaces_and_classes_and_found_again", FUNCS_O0_G) else {
+            return;
+        };
+        let outer = NamespacePath::create(None, "std", Some(SymbolType::Namespace));
+        let class = NamespacePath::create(Some(&outer), "Stack", Some(SymbolType::Class));
+        let made = class.get_namespace(&db);
+        assert_eq!(made.get_symbol().get_symbol_type(), SymbolType::Class);
+        assert_eq!(made.get_name(), "Stack");
+        let parent = made.get_parent_namespace().unwrap();
+        assert_eq!(parent.get_name(), "std");
+        assert_eq!(parent.get_symbol().get_symbol_type(), SymbolType::Namespace);
+        assert_eq!(parent.get_parent_namespace().unwrap().get_id(), GLOBAL_NAMESPACE_ID);
+        // a second lookup finds them
+        assert_eq!(class.get_namespace(&db).get_id(), made.get_id());
+        assert_eq!(outer.get_namespace(&db).get_id(), parent.get_id());
+    }
+
+    #[test]
+    fn a_namespace_asked_for_as_a_class_becomes_one_and_a_class_asked_for_as_a_namespace_stays() {
+        let Some(db) = fixture_program(
+            "a_namespace_asked_for_as_a_class_becomes_one_and_a_class_asked_for_as_a_namespace_stays",
+            FUNCS_O0_G,
+        ) else {
+            return;
+        };
+        let as_namespace = NamespacePath::create(None, "Widget", Some(SymbolType::Namespace));
+        let as_class = NamespacePath::create(None, "Widget", Some(SymbolType::Class));
+        let first = as_namespace.get_namespace(&db);
+        assert_eq!(first.get_symbol().get_symbol_type(), SymbolType::Namespace);
+        let converted = as_class.get_namespace(&db);
+        assert_eq!(converted.get_id(), first.get_id());
+        assert_eq!(converted.get_symbol().get_symbol_type(), SymbolType::Class);
+        // the other way round is silently allowed
+        let again = as_namespace.get_namespace(&db);
+        assert_eq!(again.get_id(), first.get_id());
+        assert_eq!(again.get_symbol().get_symbol_type(), SymbolType::Class);
+    }
+
+    #[test]
+    fn a_function_of_the_same_name_does_not_stand_in_for_the_namespace() {
+        use crate::program::model::address::AddressSet;
+        let Some(db) = fixture_program("a_function_of_the_same_name_does_not_stand_in_for_the_namespace", FUNCS_O0_G) else {
+            return;
+        };
+        let at = crate::app::plugin::core::analysis::test_support::at(&db, 0x401156);
+        db.create_function("Holder", &at, &AddressSet::from_address(at.clone()), SourceType::Imported).unwrap();
+        let class = NamespacePath::create(None, "Holder", Some(SymbolType::Class)).get_namespace(&db);
+        assert_eq!(class.get_symbol().get_symbol_type(), SymbolType::Class);
+        assert_ne!(class.get_id(), GLOBAL_NAMESPACE_ID);
     }
 }
