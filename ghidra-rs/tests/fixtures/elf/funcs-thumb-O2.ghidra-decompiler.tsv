@@ -1,0 +1,11 @@
+# ghidra 12.2 funcs-thumb-O2
+# entry	name	num_params	return_type	param_storage
+00020360	_start	3	void	r0:4,Stack[0x0]:4,Stack[0x4]:1
+000203b0	leaf_add	2	int	r0:4,r1:4
+000203d0	fact	1	int	r0:4
+00020470	apply	2	void	r0:4,r1:4
+00020488	classify	1	int	r0:4
+000204ac	die	1	void	r0:4
+000204d4	main	1	undefined4	r0:4
+00020554	triple	1	int	r0:4
+00020564	__aeabi_unwind_cpp_pr0	0	void	

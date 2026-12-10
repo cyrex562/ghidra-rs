@@ -390,6 +390,39 @@ fn thumb_o0_user_functions_c_against_the_stock_decompiler_window() {
     }
 }
 
+/// Functions of `funcs-thumb-O0` (all 440, the statically linked C library included) whose C is exactly stock's.
+const THUMB_O0_EXACT_FLOOR: usize = 213;
+/// Functions of `funcs-thumb-O0` whose C is stock's up to whitespace.
+const THUMB_O0_NORMALISED_FLOOR: usize = 213;
+
+#[test]
+fn thumb_o0_all_functions_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("thumb_o0_all_functions_c_against_the_stock_decompiler_window") else {
+        return;
+    };
+    let cmp = compare_fixture("elf", "funcs-thumb-O0", import_elf, 440, &dist);
+    assert_eq!(cmp.total, 440);
+    eprintln!("funcs-thumb-O0 all functions: {} of {} exact, {} normalised", cmp.exact.len(), cmp.total, cmp.normalised);
+    for name in THUMB_MUST_MATCH {
+        assert!(cmp.exact.iter().any(|n| n.split_once('_').map(|(_, f)| f) == Some(name)), "{name} no longer prints exactly as stock Ghidra's");
+    }
+    assert!(cmp.exact.len() >= THUMB_O0_EXACT_FLOOR, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
+    assert!(cmp.normalised >= THUMB_O0_NORMALISED_FLOOR, "only {} functions print as stock's up to whitespace", cmp.normalised);
+}
+
+/// Functions of `funcs-thumb-O2` (9: the dynamically linked build has the seven user functions, `_start` and
+/// `__aeabi_unwind_cpp_pr0`) whose C is exactly stock's.
+const THUMB_O2_EXACT_FLOOR: usize = 9;
+
+#[test]
+fn thumb_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("thumb_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-thumb-O2", import_elf, 9, &dist);
+    assert_eq!(cmp.total, 9);
+    assert!(cmp.exact.len() >= THUMB_O2_EXACT_FLOOR, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
+    assert!(cmp.normalised >= THUMB_O2_EXACT_FLOOR);
+}
+
 /// `sincosl` of `funcs-thumb-O0` (a library function over `long double`, a 64-bit float here) prints exactly as
 /// stock's, including the cast in `sincos_f64((f64)x)`: the callee's parameter is the typedef `f64` (a Zig base type
 /// with a bit size in its name, so a typedef of the fixed-size `float8`), the argument a `c_longdouble` (a typedef of
