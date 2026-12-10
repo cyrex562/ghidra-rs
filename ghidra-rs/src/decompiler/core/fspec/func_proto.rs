@@ -16,6 +16,7 @@ use crate::decompiler::core::arch::Architecture;
 use crate::decompiler::core::database::{Database, ScopeId};
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::space::SpaceType;
+use crate::decompiler::core::space_manager::JoinRecord;
 use crate::decompiler::core::types::datatype::ProtoSummary;
 use crate::decompiler::core::types::{DecodeContext, EncodeContext, Metatype, PrototypeCodec, TypeId};
 use crate::decompiler::opcodes::op_code::OpCode;
@@ -894,6 +895,73 @@ impl FuncProto {
         let store = self.store_mut()?;
         for (i, name, piece) in &changes {
             store.set_input(*i, name, piece, &mut senv)?;
+        }
+        Ok(true)
+    }
+
+    /// Merge the pieces of the parameters and return value that the model joined the way the Java client
+    /// merges them (`ParameterPieces.mergeSequence`, [`JoinRecord::merge_sequence_as_client`]). The
+    /// decompiler is sent the client's storage for a function, and the client calls a merged range of
+    /// registers a register when a register starts there and is big enough: a 10-byte float the model
+    /// put in `s0:4,s1:4,s2:2` is stored at `q0:10`. A join the merge leaves alone is kept. Returns
+    /// `true` if any storage changed.
+    ///
+    /// # Errors
+    /// No store, or the store refuses a parameter.
+    pub fn merge_joins_as_client(&mut self, env: &mut ProtoEnvMut<'_, '_>) -> CoreResult<bool> {
+        // (slot, name, type, merged pieces); the return value is slot `None`
+        let mut changes: Vec<(Option<usize>, String, Option<TypeId>, u32, Vec<VarnodeData>)> = Vec::new();
+        {
+            let view = env.view();
+            let penv = view.params();
+            let spaces = env.arch.spaces();
+            let regs = env.arch.program();
+            let merged = |addr: &Address| -> Option<Vec<VarnodeData>> {
+                if addr.is_invalid() || !addr.is_join(spaces) {
+                    return None;
+                }
+                let rec = spaces.find_join(addr.offset).ok()?;
+                if rec.num_pieces() < 2 {
+                    return None;
+                }
+                let mut pieces = rec.pieces().to_vec();
+                JoinRecord::merge_sequence_as_client(&mut pieces, spaces, regs);
+                (pieces.len() != rec.num_pieces()).then_some(pieces)
+            };
+            for i in 0..self.num_params(env.db) {
+                let Some(p) = self.param(i, &view) else { continue };
+                if p.is_hidden_return(penv) || p.is_this_pointer(penv) || p.is_indirect_storage(penv) {
+                    continue;
+                }
+                if let Some(pieces) = merged(&p.address(penv)) {
+                    changes.push((Some(i), p.name(penv).to_string(), Some(p.ty(penv)), 0, pieces));
+                }
+            }
+            if let Some(out) = self.output() {
+                if let Some(pieces) = merged(&out.address(penv)) {
+                    changes.push((None, String::new(), Some(out.ty(penv)), self.store.as_ref().map_or(0, |s| s.output().flags()), pieces));
+                }
+            }
+        }
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        let mut resolved = Vec::with_capacity(changes.len());
+        for (slot, name, ty, flags, pieces) in changes {
+            let addr = if pieces.len() == 1 {
+                pieces[0].addr()
+            } else {
+                env.arch.spaces_mut().find_add_join(&pieces, 0)?.unified().addr()
+            };
+            resolved.push((slot, name, ParameterPieces { addr, ty, flags }));
+        }
+        let mut senv = env.store_env();
+        let store = self.store_mut()?;
+        for (slot, name, piece) in &resolved {
+            match slot {
+                Some(i) => store.set_input(*i, name, piece, &mut senv)?,
+                None => store.set_output(piece)?,
+            }
         }
         Ok(true)
     }

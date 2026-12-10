@@ -7171,3 +7171,44 @@ demangler already creates and converts namespaces), so the demangler's placehold
 structure named `...,_...`. The next step is `NamespacePath.getNamespace(Program)` and creating the DWARF function's
 label in that namespace (`DWARFFunction.syncWithExistingGhidraFunction`), which decides the largest part of what is left
 in the classes builds. Enum merging (`mergeEnumValues`) and declarations were not touched.
+
+## Q1: the `f80` parameter in `q0:10` (slice 19)
+
+`funcs-thumb-O0` C against stock: 417 -> 435 of 440 exact.
+
+**Cause (not heritage).** About 18 functions passed or called a 10-byte `f80` and printed
+`in_s0/in_s1/in_s2` joined by `CONCAT`, where stock prints one `f80 in_q0`. Heritage refinement and
+`processJoins` were faithful. The difference is in the storage the decompiler is *sent*. For a callee (and for the
+function's own symbols) `FunctionPrototype.encodePrototype` sends nothing for a non-custom function, but the
+`HighFunction` symbols carry the storage the Java client assigned (a stock headless dump of `add_f80` gives
+`custom=false, cc=__stdcall, a: f80 storage=q0:10` and the caller's `CALL` has input `(register,0x300,10)`). The Java
+client builds that storage with `ParameterPieces.mergeSequence` (12.2, `ghidra/program/model/lang/ParameterPieces.java`,
+the test at line 151: `language.getRegister(newVn.getAddress(), newVn.getSize()) == null` makes a merged range
+"informal"). `Language.getRegister(Address, int)` is `RegisterManager.getRegister`, whose size map holds *every* size
+from 1 to the register's size at the register's address, so `s0:4,s1:4,s2:2` merged to `q0:10` finds `q0` and is merged.
+The decompiler's own `JoinRecord::mergeSequence` (`translate.cc`) asks `getExactRegisterName`, which wants a register
+of exactly the merged size, and keeps the three pieces. We assigned storage with the decompiler's model
+(`update_all_types_by_length`), so we kept the join, and `processJoins` split the read into three reads of `s0..s2`.
+
+**Fix.** `JoinRecord::merge_sequence_as_client` (`space_manager.rs`): the same merge with the client's condition
+(`get_register_name(...)` is `Language.getRegister(addr, size)`, a register that starts at the address and is big
+enough; every contiguous run is *not* merged). `FuncProto::merge_joins_as_client` (`fspec/func_proto.rs`) re-merges the
+joined parameters and return value after the model assigned them; `apply_facts_to_proto` (`decomp_interface.rs`) calls
+it. A join the client merge leaves alone stays a join; hidden return, `this` and indirect storage are untouched.
+Tests: `the_client_merges_pieces_into_a_register_that_is_larger_than_the_merge`,
+`a_join_inside_a_larger_register_is_merged_as_the_client_stores_it` (including an unassigned output, which once panicked
+with "no address space with index INVALID" and dropped the C count to 264).
+
+**Pins.** `THUMB_O0_EXACT_FLOOR` and `THUMB_O0_NORMALISED_FLOOR` 417 -> 435; `THUMB_LIBRARY_MUST_MATCH` gained
+`__addxf3`, `__subxf3`, `sinx`, `__cosx`.
+
+**Left.** (1) The extra "Unknown calling convention -- yet parameter storage is locked" warning on the four
+`__aeabi_fix*ti` wrappers is not fixed. Stock leaves them `custom=false, cc=__stdcall` with only the auto
+`__return_storage_ptr__` (a stock headless dump); ours sends the decompiler no convention (`conv=None`, no committed
+storage) with a stored `u128` return. `DecompilerCallConventionAnalyzer` never selects them (no defined parameter types,
+global namespace), as in Java, so the `__stdcall` stock shows must come from the two-step
+`DWARFFunction.updateFunctionSignature` (a `DYNAMIC_STORAGE_ALL_PARAMS` update for the missing return storage, then the
+parameters), which `FunctionDB.updateFunction` finishes with a convention; the Rust `update_function_signature`
+(`format/dwarf/dwarf_function.rs`) does not. That file is N1's area, so it was left alone. (2) `45620_expFinalize`:
+the global `exp2_tab` DWARF variable is not imported with its type, so stock's `exp2_tab[...]` prints as pointer
+arithmetic on the symbol in ours; the local order and `puVar9` follow from that.
