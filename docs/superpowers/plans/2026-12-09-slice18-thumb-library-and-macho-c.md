@@ -1,0 +1,52 @@
+# Slice 18 (2026-12-09 19:07 – 2026-12-10 03:07 EST): the Thumb C library and Mach-O C
+
+**Goal.**
+- After slice 17, every x86 fixture (ELF, MinGW PE, MSVC x64 and x86) prints every function as stock 12.2 does, the
+  MinGW PE residue being stock's own variation.
+- The non-x86 coverage is much thinner:
+  - `elf/funcs-thumb-O0` (440 functions, most of them a statically linked C library): only the 7 user functions
+    and `sincosl` are compared with stock's C;
+  - `elf/funcs-thumb-O2` has no C golden at all;
+  - the four Mach-O builds (`macho/funcs-{x86_64,arm64}-{O0,O2}`) have analysis goldens but no C goldens, and no C
+    comparison.
+- The statically linked library is real, compiler-written code nobody hand-picked, so it is the best source of
+  residue left in the repository.
+
+**Reference source.** The 12.2 release source is the reference, not `orig_src`.
+- C++: `tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/`
+- Java: the dist's `*-src.zip`
+
+**Process.** The same as in slices 1–17:
+- Opus plans and reviews.
+- One Sonnet subagent per task works in its own worktree on `port/s18-<id>-<slug>`.
+- At most 2 concurrent builds (75 GB free; a worktree's `target/` is about 30 GB). Check `df` first.
+- Each brief states the base commit (b05796281 plus this plan's commit).
+- Agents commit as they go, stop starting new work at 01:07, rebase onto the current main, and run the full suite
+  once.
+- No agent kills processes by image name; kill by PID only.
+- Pins are only ever tightened. A timing test that fails under load is reported, not changed.
+- Each cause is confirmed against stock (a stock headless run, its dumps, or the 12.2 source) before it is fixed.
+- The two tasks share the decompiler and may find the same cause. Each reports a cause it finds in shared code
+  (`ghidra-rs/src/decompiler/`, `decomp_interface.rs`) to the coordinator before fixing it, so only one fixes it.
+
+## Starting point (main @ b05796281)
+
+See slice 17's "Final" table.
+
+## Round 1 (parallel)
+
+- **T1 · Thumb: all of `funcs-thumb-O0` against stock, and a `funcs-thumb-O2` C golden.**
+  - Compare all 440 functions of `funcs-thumb-O0`, not only the user functions; record total, exact and
+    normalised counts as floors.
+  - Generate `funcs-thumb-O2.ghidra-c` with the stock machinery (`scripts/fixtures/gen_decompiler_golden.sh` /
+    `gen_golden.sh`) and compare it the same way.
+  - Bucket the differences by cause, fix the largest buckets with unit tests, and pin what is exact.
+- **M1 · Mach-O C goldens and comparison.**
+  - Generate `.ghidra-c` goldens for `macho/funcs-{x86_64,arm64}-{O0,O2}` with the stock machinery.
+  - Add C comparisons in `ghidra-ui-model/tests/decompiler_c_output.rs` (import via the Mach-O loader).
+  - Fix what differs, with unit tests; pin the counts.
+
+## Progress
+
+| task | merge | effect |
+|---|---|---|
