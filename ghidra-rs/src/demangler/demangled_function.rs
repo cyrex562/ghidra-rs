@@ -618,11 +618,13 @@ impl DemangledFunction {
             return false;
         }
 
-        let existing_parameter_count = functions.signature(func.id()).map_or(0, |s| s.parameters.len());
+        let calling_convention_name = functions.calling_convention_of(func.id()).map(str::to_string);
+        // `Function.getParameterCount`: the formal parameters and the `this` auto-parameter of a `__thiscall`
+        let existing_parameter_count = functions.signature(func.id()).map_or(0, |s| s.parameters.len())
+            + usize::from(calling_convention_name.as_deref() == Some(THIS_CALL));
 
         // If we don't know the parameters, and have already decided on This calling convention,
         // is not a problem.
-        let calling_convention_name = functions.calling_convention_of(func.id()).map(str::to_string);
         if existing_parameter_count == 0 && calling_convention_name.as_deref() == Some(THIS_CALL) {
             return false;
         }

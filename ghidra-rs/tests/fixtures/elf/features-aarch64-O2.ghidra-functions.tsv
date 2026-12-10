@@ -1,0 +1,76 @@
+# ghidra 12.2 features-aarch64-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+01010ec0	_start	false		false	01010ec0-01010ef7
+01010ef8	vec2_dot	false		false	01010ef8-01010f03
+01010f04	vec2_add	false		false	01010f04-01010f0f
+01010f10	vec2_scale	false		false	01010f10-01010f1b
+01010f1c	vec3d_len2	false		false	01010f1c-01010f2b
+01010f2c	vec3d_cross	false		false	01010f2c-01010f4b
+01010f4c	mix_conv	false		false	01010f4c-01010f77
+01010f78	round_trip	false		false	01010f78-01010f97
+01010f98	weighted	false		false	01010f98-01011087
+01011088	dmax	false		false	01011088-01011093
+01011094	fclamp	false		false	01011094-010110a7
+010110a8	float_cmp	false		false	010110a8-010110c3
+010110c4	float_bits_sum	false		false	010110c4-010110d7
+010110d8	newton_sqrt	false		false	010110d8-0101117f
+01011180	small_sum	false		false	01011180-0101118b
+0101118c	small_swap	false		false	0101118c-01011193
+01011194	pair_add	false		false	01011194-0101119f
+010111a0	mixed_make	false		false	010111a0-010111b7
+010111b8	big_make	false		false	010111b8-0101122b
+0101122c	big_total	false		false	0101122c-01011263
+01011264	reg_pack	false		false	01011264-01011273
+01011274	reg_unpack	false		false	01011274-01011283
+01011284	day_name	false		false	01011284-010112ab
+010112ac	dense_switch	false		false	010112ac-0101133b
+0101133c	sparse_switch	false		false	0101133c-010113c3
+010113c4	char_class	false		false	010113c4-01011437
+01011438	is_odd	false		false	01011438-01011447
+01011448	is_even	false		false	01011448-0101145b
+0101145c	ackermann	false		false	0101145c-010114af
+010114b0	gcd_tail	false		false	010114b0-010114d7
+010114d8	jump_out	false		true	010114d8-010114ff
+01011500	try_jump	false		false	01011500-01011533
+01011534	vsum_doubles	false		false	01011534-01011593
+01011594	sum_doubles	false		false	01011594-0101160b
+0101160c	format_into	false		false	0101160c-01011677
+01011678	small_first	false		false	01011678-0101167f
+01011680	small_second	false		false	01011680-01011687
+01011688	small_both	false		false	01011688-0101169b
+0101169c	apply_small	false		false	0101169c-010116cb
+010116cc	apply_unary	false		false	010116cc-0101170b
+0101170c	twice	false		false	0101170c-01011713
+01011714	negate	false		false	01011714-0101171b
+0101171c	grid_fill	false		false	0101171c-0101175b
+0101175c	grid_trace	false		false	0101175c-010117db
+010117dc	matmul2	false		false	010117dc-0101183f
+01011840	counter_next	false		false	01011840-01011863
+01011864	crc16	false		false	01011864-010118bf
+010118c0	month_of	false		false	010118c0-010118eb
+010118ec	word_count	false		false	010118ec-0101192b
+0101192c	reverse_in_place	false		false	0101192c-01011973
+01011974	compare_ci	false		false	01011974-010119b3
+010119b4	find_sub	false		false	010119b4-010119df
+010119e0	main	false		false	010119e0-01011f97
+01011f98	__libc_csu_init	false		false	01011f98-0101200b
+0101200c	__libc_csu_fini	false		false	0101200c-0101200f
+01012010	FUN_01012010	false		false	01012010-01012023
+01012030	__libc_start_main	true	01033000	false	01012030-0101203f
+01012040	abort	true	01033008	true	01012040-0101204f
+01012050	snprintf	true	01033010	false	01012050-0101205f
+01012060	longjmp	true	01033018	true	01012060-0101206f
+01012070	_setjmp	true	01033020	false	01012070-0101207f
+01012080	vsnprintf	true	01033028	false	01012080-0101208f
+01012090	strlen	true	01033030	false	01012090-0101209f
+010120a0	strstr	true	01033038	false	010120a0-010120af
+010120b0	printf	true	01033040	false	010120b0-010120bf
+01033000	__libc_start_main	true	external:00000001	false	01033000-01033000
+01033008	abort	true	external:00000002	true	01033008-01033008
+01033010	snprintf	true	external:00000003	false	01033010-01033010
+01033018	longjmp	true	external:00000004	true	01033018-01033018
+01033020	_setjmp	true	external:00000005	false	01033020-01033020
+01033028	vsnprintf	true	external:00000006	false	01033028-01033028
+01033030	strlen	true	external:00000007	false	01033030-01033030
+01033038	strstr	true	external:00000008	false	01033038-01033038
+01033040	printf	true	external:00000009	false	01033040-01033040

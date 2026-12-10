@@ -411,3 +411,46 @@ fn msvc32_goldens_have_the_measured_sizes() {
     assert_eq!(counts("funcs-msvc32-O0.exe"), (68, 243, 496, 41, 104));
     assert_eq!(counts("funcs-msvc32-O2.exe"), (66, 234, 496, 39, 102));
 }
+
+// ---- AArch64 builds (slice 18, task A1): zig cc -target aarch64-linux-gnu, see `docs/decompiler-shapes.md`, "A1" ----
+
+#[test]
+fn features_aarch64_o0_analysis_against_stock_ghidra() {
+    let Some(c) = elf_counts("features_aarch64_o0_analysis_against_stock_ghidra", "features-aarch64-O0") else { return };
+    eprintln!("features-aarch64-O0: {c:#?}");
+    assert_eq!(c, PIN_AARCH64_O0);
+}
+
+#[test]
+fn features_aarch64_o2_analysis_against_stock_ghidra() {
+    let Some(c) = elf_counts("features_aarch64_o2_analysis_against_stock_ghidra", "features-aarch64-O2") else { return };
+    eprintln!("features-aarch64-O2: {c:#?}");
+    assert_eq!(c, PIN_AARCH64_O2);
+}
+
+/// `features-aarch64-O0` (measured at the start of A1).
+const PIN_AARCH64_O0: Counts = Counts {
+    functions: 80,
+    function_diff: (0,0,0),
+    calls: 357,
+    call_diff: (0,0),
+    data: 677,
+    data_diff: (0,0,3),
+    frames: 56,
+    frame_diff: (0,0,0),
+    signatures: 92,
+    signature_diff: (0,0,0),
+};
+/// `features-aarch64-O2` (measured at the start of A1).
+const PIN_AARCH64_O2: Counts = Counts {
+    functions: 74,
+    function_diff: (0,0,0),
+    calls: 144,
+    call_diff: (0,0),
+    data: 570,
+    data_diff: (0,0,1),
+    frames: 56,
+    frame_diff: (0,0,0),
+    signatures: 83,
+    signature_diff: (0,0,0),
+};

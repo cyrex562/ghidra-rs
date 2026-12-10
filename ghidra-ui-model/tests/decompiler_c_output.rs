@@ -3238,3 +3238,74 @@ fn macho_arm64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_macho("funcs-arm64-O2", &dist);
     macho_check(&cmp, 6, 6, 6, &["_leaf_add", "_fact", "_apply", "_classify", "_die", "entry"]);
 }
+
+// ---- AArch64 builds of shapes.c, features.c and classes.cpp (slice 18, task A1); see `docs/decompiler-shapes.md`, "A1" ----
+
+/// `(total, exact, whitespace-insensitive)` of one `<source>-aarch64-<O>` build, which every function of the
+/// golden counts toward; `must_match` are the `entry_name` labels that print exactly as stock's.
+fn aarch64_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&str], fixture: &str) {
+    eprintln!("{fixture} (total, exact, normalised): {:?}; different: {:?}", (cmp.total, cmp.exact.len(), cmp.normalised), cmp.different);
+    eprintln!("{fixture} exact: {:?}", cmp.exact);
+    for label in must_match {
+        assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(cmp.total, expected.0);
+    assert!(cmp.exact.len() >= expected.1, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
+    assert!(cmp.normalised >= expected.2, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
+}
+
+#[test]
+fn shapes_aarch64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_aarch64_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-aarch64-O0", import_elf, 30, &dist);
+    aarch64_check(&cmp, SHAPES_AARCH64_O0, &SHAPES_AARCH64_O0_MUST_MATCH, "shapes-aarch64-O0");
+}
+
+#[test]
+fn shapes_aarch64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_aarch64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-aarch64-O2", import_elf, 30, &dist);
+    aarch64_check(&cmp, SHAPES_AARCH64_O2, &SHAPES_AARCH64_O2_MUST_MATCH, "shapes-aarch64-O2");
+}
+
+#[test]
+fn features_aarch64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("features_aarch64_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "features-aarch64-O0", import_elf, 30, &dist);
+    aarch64_check(&cmp, FEATURES_AARCH64_O0, &FEATURES_AARCH64_O0_MUST_MATCH, "features-aarch64-O0");
+}
+
+#[test]
+fn features_aarch64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("features_aarch64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "features-aarch64-O2", import_elf, 30, &dist);
+    aarch64_check(&cmp, FEATURES_AARCH64_O2, &FEATURES_AARCH64_O2_MUST_MATCH, "features-aarch64-O2");
+}
+
+#[test]
+fn classes_aarch64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("classes_aarch64_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "classes-aarch64-O0", import_elf, 150, &dist);
+    aarch64_check(&cmp, CLASSES_AARCH64_O0, &CLASSES_AARCH64_O0_MUST_MATCH, "classes-aarch64-O0");
+}
+
+#[test]
+fn classes_aarch64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("classes_aarch64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "classes-aarch64-O2", import_elf, 30, &dist);
+    aarch64_check(&cmp, CLASSES_AARCH64_O2, &CLASSES_AARCH64_O2_MUST_MATCH, "classes-aarch64-O2");
+}
+
+/// `(total, exact, whitespace-insensitive)` floors of the AArch64 builds (measured at the end of A1).
+const SHAPES_AARCH64_O0: (usize, usize, usize) = (0, 0, 0);
+const SHAPES_AARCH64_O2: (usize, usize, usize) = (0, 0, 0);
+const FEATURES_AARCH64_O0: (usize, usize, usize) = (0, 0, 0);
+const FEATURES_AARCH64_O2: (usize, usize, usize) = (0, 0, 0);
+const CLASSES_AARCH64_O0: (usize, usize, usize) = (0, 0, 0);
+const CLASSES_AARCH64_O2: (usize, usize, usize) = (0, 0, 0);
+const SHAPES_AARCH64_O0_MUST_MATCH: [&str; 0] = [];
+const SHAPES_AARCH64_O2_MUST_MATCH: [&str; 0] = [];
+const FEATURES_AARCH64_O0_MUST_MATCH: [&str; 0] = [];
+const FEATURES_AARCH64_O2_MUST_MATCH: [&str; 0] = [];
+const CLASSES_AARCH64_O0_MUST_MATCH: [&str; 0] = [];
+const CLASSES_AARCH64_O2_MUST_MATCH: [&str; 0] = [];

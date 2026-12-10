@@ -1,0 +1,212 @@
+# ghidra 12.2 classes-aarch64-O0
+# entry	name	num_params	return_type	param_storage
+0102051c	_start	1	void	x0:8
+01020554	scale	1	int	w0:4
+01020570	scale	2	int	w0:4,w1:4
+01020590	scale	1	long	x0:8
+010205ac	main	1	uint	w0:4
+01020844	swap_ref	2	void	x0:8,x1:8
+01020880	describe	1	void	w0:4
+01020988	shape_total	1	int	w0:4
+01020c18	stack_total	1	int	w0:4
+01020e10	operator_total	1	int	w0:4
+01020f20	template_total	1	int	w0:4
+01020fa0	namespace_total	1	int	w0:4
+01020ff8	exception_total	1	int	w0:4
+01021110	heap_sum	1	int	w0:4
+01021200	widget_total	1	int	w0:4
+01021340	vector_total	1	int	w0:4
+01021478	classify	1	int	x0:8
+010215b8	type_name_len	1	void	x0:8
+010215e8	apply_n<template_total(int)::$_0>	2	int	w0:4,w1:4
+01021694	operator()	2	int	x0:8 (auto),w1:4
+010216c0	outer	1	undefined4	w0:4
+01021770	guarded	1	undefined4	w0:4
+0102184c	risky	1	int	w0:4
+010218e8	Pair	3	void	x0:8 (auto),w1:4,w2:4
+01021964	total	1	int	x0:8 (auto)
+010219a8	size[abi:nie220108]	1	undefined8	x0:8 (auto)
+010219fc	c_str[abi:nie220108]	1	void	x0:8 (auto)
+01021a20	live	0	undefined4	
+01021a30	~Pair	1	void	x0:8 (auto)
+01021a64	Rect	4	void	x0:8 (auto),w1:4,w2:4,w3:4
+01021ac0	Circle	3	void	x0:8 (auto),w1:4,w2:4
+01021b10	~Rect	1	void	x0:8 (auto)
+01021b34	Shape	2	void	x0:8 (auto),w1:4
+01021b78	~Rect	1	void	x0:8 (auto)
+01021bac	area	1	int	x0:8 (auto)
+01021bcc	perimeter	1	int	x0:8 (auto)
+01021bf4	kind	0	undefined *	
+01021c0c	~Shape	1	void	x0:8 (auto)
+01021c44	~Shape	1	void	x0:8 (auto)
+01021c50	kind	0	char *	
+01021c68	~Circle	1	void	x0:8 (auto)
+01021c8c	~Circle	1	void	x0:8 (auto)
+01021cc0	area	1	int	x0:8 (auto)
+01021ce8	perimeter	1	int	x0:8 (auto)
+01021d08	kind	0	char *	
+01021d20	_ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC2B9nie220108ILi0EEEPKc	2	void	x0:8,x1:8
+01021d68	operator+=[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01021d94	length[abi:nie220108]	1	void	x0:8
+01021db8	__constexpr_strlen[abi:nie220108]<char>	1	ulong	x0:8
+01021ddc	append[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01021e28	data[abi:nie220108]	1	void	x0:8 (auto)
+01021e50	__to_address[abi:nie220108]<char_const>	1	char *	x0:8
+01021e64	__get_pointer[abi:nie220108]	1	undefined8	x0:8 (auto)
+01021eb8	__is_long[abi:nie220108]	1	bool	x0:8 (auto)
+01021ed8	__get_long_pointer[abi:nie220108]	1	undefined8	x0:8 (auto)
+01021ef0	__get_short_pointer[abi:nie220108]	1	void	x0:8 (auto)
+01021f18	pointer_to[abi:nie220108]	1	char *	x0:8
+01021f2c	Square	3	void	x0:8 (auto),w1:4,w2:4
+01021f84	grow	2	void	x0:8 (auto),w1:4
+01021fbc	~Square	1	void	x0:8 (auto)
+01021fe0	~Square	1	void	x0:8 (auto)
+01022014	kind	0	char *	
+0102202c	side	1	undefined4	x0:8 (auto)
+01022044	name[abi:nie220108]	1	__type_name_t	x0:8 (auto)
+01022064	Stack	2	void	x0:8 (auto),w1:4
+010220bc	Stack	2	void	x0:8 (auto),w1:4
+01022114	push	2	bool	x0:8 (auto),w1:4
+01022194	push	2	bool	x0:8 (auto),x1:8
+01022214	pop	1	undefined4	x0:8 (auto)
+0102226c	sum	1	int	x0:8 (auto)
+010222dc	size	1	undefined4	x0:8 (auto)
+010222f4	sum	1	long	x0:8 (auto)
+01022364	size	1	undefined4	x0:8 (auto)
+0102237c	~Stack	1	void	x0:8 (auto)
+010223b8	~Stack	1	void	x0:8 (auto)
+010223f4	Vec2	3	void	x0:8 (auto),w1:4,w2:4
+01022420	operator+	2	undefined8	x0:8 (auto),x1:8
+010224a8	operator[]	2	undefined4	x0:8 (auto),w1:4
+010224f4	operator==	2	bool	x0:8 (auto),x1:8
+01022558	clamp_to<int>	3	int	w0:4,w1:4,w2:4
+010225cc	clamp_to<long>	3	long	x0:8,x1:8,x2:8
+01022640	code	1	undefined4	x0:8 (auto)
+01022658	__clang_call_terminate	1	void	x0:8
+01022668	Failure	3	void	x0:8 (auto),w1:4,x2:8
+01022694	Widget	3	void	x0:8 (auto),x1:8,w2:4
+01022730	tag	1	undefined4	x0:8 (auto)
+01022748	Named	2	void	x0:8 (auto),x1:8
+01022778	Counted	1	void	x0:8 (auto)
+010227a0	~Widget	1	void	x0:8 (auto)
+010227f4	~Widget	1	void	x0:8 (auto)
+01022828	name	1	undefined *	x0:8 (auto)
+01022880	bump	2	void	x0:8 (auto),w1:4
+010228b8	~Widget	1	void	x0:8 (auto)
+010228d0	~Widget	1	void	x0:8 (auto)
+010228e8	bump	2	void	x0:8 (auto),w1:4
+01022908	~Named	1	void	x0:8 (auto)
+01022918	~Named	1	void	x0:8 (auto)
+0102294c	name	1	undefined8	x0:8 (auto)
+01022964	~Counted	1	void	x0:8 (auto)
+01022974	~Counted	1	void	x0:8 (auto)
+010229a8	bump	2	undefined4	x0:8 (auto),w1:4
+010229d4	vector[abi:nie220108]	1	void	x0:8 (auto)
+010229f4	push_back[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01022a20	size[abi:nie220108]	1	long	x0:8 (auto)
+01022a48	operator[][abi:nie220108]	2	long	x0:8 (auto),x1:8
+01022a6c	~vector[abi:nie220108]	1	void	x0:8 (auto)
+01022ad8	emplace_back<int>	2	int *	x0:8 (auto),x1:8
+01022b9c	__if_likely_else[abi:nie220108]<std::vector<int,std::allocator<int>>::emplace_back<int>(int&&)::{lambda()#1},std::vector<int,std::allocator<int>>::emplace_back<int>(int&&)::{lambda()#2}>	3	void	w0:1,x1:8,x2:8
+01022bf4	operator()	1	void	x0:8 (auto)
+01022c38	operator()	1	void	x0:8 (auto)
+01022c74	__emplace_back_assume_capacity[abi:nie220108]<int>	2	void	x0:8 (auto),x1:8
+01022d2c	_ConstructTransaction[abi:nie220108]	3	void	x0:8 (auto),x1:8,x2:8
+01022d88	_ZNSt3__116allocator_traitsINS_9allocatorIiEEE9constructB9nie220108IiJiETnNS_9enable_ifIX17__has_construct_vIS2_PT_DpT0_EEiE4typeELi0EEEvRS2_S7_DpOS8_	3	void	x0:8,x1:8,x2:8
+01022dbc	__to_address[abi:nie220108]<int>	1	int *	x0:8
+01022dd0	~_ConstructTransaction[abi:nie220108]	1	void	x0:8 (auto)
+01022e3c	__annotate_increase[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01022ec8	__annotate_contiguous_container[abi:nie220108]	3	void	x0:8 (auto),x1:8,x2:8
+01022f34	data[abi:nie220108]	1	void	x0:8 (auto)
+01022f5c	__annotate_contiguous_container[abi:nie220108]<std::allocator<int>>	4	void	x0:8,x1:8,x2:8,x3:8
+01022f78	capacity[abi:nie220108]	1	long	x0:8 (auto)
+01022fa0	construct[abi:nie220108]<int,int>	3	void	x0:8 (auto),x1:8,x2:8
+01022fc8	__annotate_shrink[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023044	__emplace_back_slow_path<int>	2	int *	x0:8 (auto),x1:8
+0102316c	__recommend[abi:nie220108]	2	ulong	x0:8 (auto),x1:8
+0102324c	__split_buffer	3	void	x0:8,x1:8,x2:8
+010232fc	end[abi:nie220108]	1	undefined8	x0:8 (auto)
+01023314	__set_sentinel[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023334	__swap_out_circular_buffer	2	void	x0:8 (auto),x1:8
+0102343c	~__split_buffer	1	void	x0:8 (auto)
+010234b0	max_size[abi:nie220108]	1	ulong	x0:8 (auto)
+01023548	__throw_length_error[abi:nie220108]	0	void	
+0102355c	max[abi:nie220108]<unsigned_long>	2	ulong *	x0:8,x1:8
+01023590	min[abi:nie220108]<unsigned_long>	2	ulong *	x0:8,x1:8
+010235c4	_ZNSt3__116allocator_traitsINS_9allocatorIiEEE8max_sizeB9nie220108IS2_TnNS_9enable_ifIX16__has_max_size_vIKT_EEiE4typeELi0EEEmRKS2_	0	void	
+010235e8	max[abi:nie220108]	0	void	
+010235fc	min[abi:nie220108]<unsigned_long,std::__less<void,void>>	3	ulong *	x0:8,x1:8,w2:1
+01023694	operator()[abi:nie220108]<unsigned_long,unsigned_long>	3	bool	x0:8 (auto),x1:8,x2:8
+010236c4	max_size[abi:nie220108]	0	undefined8	
+010236d8	max[abi:nie220108]	0	undefined8	
+010236e0	__throw_length_error[abi:nie220108]	1	void	x0:8
+01023744	length_error[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023788	max[abi:nie220108]<unsigned_long,std::__less<void,void>>	3	ulong *	x0:8,x1:8,w2:1
+01023820	__split_buffer_pointer_layout[abi:nie220108]	1	void	x0:8
+01023848	__allocate_at_least[abi:nie220108]<std::allocator<int>,std::allocator_traits<std::allocator<int>>>	2	undefined1[16]	x0:8,x1:8
+010238cc	__get_allocator[abi:nie220108]	1	__split_buffer_pointer_layout<std::__split_buffer<int,std::allocator<int>,std::__split_buffer_pointer_layout>,int,std::allocator<int>> *	x0:8 (auto)
+010238e4	__set_data[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023904	__front_cap[abi:nie220108]	1	undefined8	x0:8 (auto)
+0102391c	__set_valid_range[abi:nie220108]	3	void	x0:8 (auto),x1:8,x2:8
+01023948	__set_capacity[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023970	allocate[abi:nie220108]	2	void	x0:8 (auto),x1:8
+010239c0	__allocation_result[abi:nie220108]	3	void	x0:8 (auto),x1:8,x2:8
+010239ec	__throw_bad_array_new_length[abi:nie220108]	0	void	
+01023a20	__libcpp_allocate[abi:nie220108]<int>	2	int *	x0:8,x1:8
+01023a84	__is_overaligned_for_new[abi:nie220108]	1	bool	x0:8
+01023aa0	__annotate_delete[abi:nie220108]	1	void	x0:8 (auto)
+01023b20	begin[abi:nie220108]	1	undefined8	x0:8 (auto)
+01023b38	__uninitialized_allocator_relocate[abi:nie220108]<std::allocator<int>,int*>	4	void	x0:8,x1:8,x2:8,x3:8
+01023b98	__swap_layouts[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023c34	__annotate_new[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023ca8	__raw_sentinel[abi:nie220108]	1	undefined8	x0:8 (auto)
+01023cc0	__raw_capacity[abi:nie220108]	1	undefined8	x0:8 (auto)
+01023cd8	__set_capacity[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023cf8	clear[abi:nie220108]	1	void	x0:8 (auto)
+01023d2c	deallocate[abi:nie220108]	3	void	x0:8,x1:8,x2:8
+01023d60	capacity[abi:nie220108]	1	long	x0:8 (auto)
+01023d88	__destruct_at_end[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023dbc	__destruct_at_end[abi:nie220108]	2	void	x0:8,x1:8
+01023e4c	_ZNSt3__116allocator_traitsINS_9allocatorIiEEE7destroyB9nie220108IiTnNS_9enable_ifIX15__has_destroy_vIS2_PT_EEiE4typeELi0EEEvRS2_S7_	1	void	x0:8
+01023e78	destroy[abi:nie220108]	1	void	x0:8
+01023e8c	deallocate[abi:nie220108]	3	void	x0:8 (auto),x1:8,x2:8
+01023ec0	__libcpp_deallocate[abi:nie220108]<int>	3	void	x0:8,x1:8,x2:8
+01023f24	__destroy_vector[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01023f44	operator()[abi:nie220108]	1	void	x0:8 (auto)
+01023fc8	clear[abi:nie220108]	1	void	x0:8 (auto)
+01024010	__base_destruct_at_end[abi:nie220108]	2	void	x0:8 (auto),x1:8
+01024098	__get_long_size[abi:nie220108]	1	undefined8	x0:8 (auto)
+010240b0	__get_short_size[abi:nie220108]	1	byte	x0:8 (auto)
+010240d4	get_unexpected	0	unexpected_handler	
+010240e4	terminate	0	void	
+01024120	__unexpected	1	void	x0:8
+01024138	unexpected	0	void	
+01024150	get_terminate	0	terminate_handler	
+01024160	__terminate	1	void	x0:8
+0102418c	get_new_handler	0	new_handler	
+0102419c	demangling_terminate_handler	0	void	
+010242a8	demangling_unexpected_handler	0	void	
+010242c4	set_unexpected	1	unexpected_handler	x0:8
+010242ec	set_terminate	1	terminate_handler	x0:8
+01024314	set_new_handler	1	new_handler	x0:8
+01024330	__cxa_get_globals	0	__cxa_eh_globals *	
+01024358	__cxa_get_globals_fast	0	__cxa_eh_globals *	
+01024380	__cxa_demangle	4	char *	x0:8,x1:8,x2:8,x3:8
+01024920	~AbstractManglingParser	1	void	x0:8 (auto)
+010249e4	~OutputBuffer	1	void	x0:8 (auto)
+010249e8	~OutputBuffer	1	void	x0:8 (auto)
+010249f0	printLeft	2	void	x0:8 (auto),x1:8
+01024a08	printRight	2	void	x0:8 (auto),x1:8
+01024a20	notifyInsertion	3	void	x0:8 (auto),x1:8,x2:8
+01024a24	notifyDeletion	3	void	x0:8 (auto),x1:8,x2:8
+01024a28	consumeIf	2	bool	x0:8 (auto),x2:8,x1:8
+01024a80	parseEncoding	2	Node *	x0:8 (auto),w1:1
+0102540c	parseNumber	2	string_view	x0:8 (auto),w1:1
+0102548c	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[34],_(anonymous_namespace)::itanium_demangle::Node_*&>	3	Node *	x0:8 (auto),x1:8,x2:8
+01025538	parseType	1	Node *	x0:8 (auto)
+01026ba0	SaveTemplateParams	2	void	x0:8 (auto),x1:8
+01026d38	parseName	2	Node *	x0:8 (auto),x1:8
+01027430	parseTemplateArg	1	Node *	x0:8 (auto)
+01027738	push_back	2	void	x0:8 (auto),x1:8
+010277f0	make<(anonymous_namespace)::itanium_demangle::EnableIfAttr,_(anonymous_namespace)::itanium_demangle::NodeArray>	2	Node *	x0:8 (auto),x1:8
+01027888	popTrailingNodeArray	2	NodeArray	x0:8 (auto),x1:8

@@ -206,3 +206,46 @@ const PIN_PE_O2: Counts = Counts {
     signatures: 602,
     signature_diff: (0, 0, 5),
 };
+
+// ---- AArch64 builds (slice 18, task A1): zig cc -target aarch64-linux-gnu, see `docs/decompiler-shapes.md`, "A1" ----
+
+#[test]
+fn shapes_aarch64_o0_analysis_against_stock_ghidra() {
+    let Some(c) = elf_counts("shapes_aarch64_o0_analysis_against_stock_ghidra", "shapes-aarch64-O0") else { return };
+    eprintln!("shapes-aarch64-O0: {c:#?}");
+    assert_eq!(c, PIN_AARCH64_O0);
+}
+
+#[test]
+fn shapes_aarch64_o2_analysis_against_stock_ghidra() {
+    let Some(c) = elf_counts("shapes_aarch64_o2_analysis_against_stock_ghidra", "shapes-aarch64-O2") else { return };
+    eprintln!("shapes-aarch64-O2: {c:#?}");
+    assert_eq!(c, PIN_AARCH64_O2);
+}
+
+/// `shapes-aarch64-O0` (measured at the start of A1).
+const PIN_AARCH64_O0: Counts = Counts {
+    functions: 56,
+    function_diff: (0,0,0),
+    calls: 214,
+    call_diff: (0,0),
+    data: 503,
+    data_diff: (0,0,3),
+    frames: 40,
+    frame_diff: (0,0,0),
+    signatures: 64,
+    signature_diff: (0,0,0),
+};
+/// `shapes-aarch64-O2` (measured at the start of A1).
+const PIN_AARCH64_O2: Counts = Counts {
+    functions: 54,
+    function_diff: (0,0,0),
+    calls: 115,
+    call_diff: (0,0),
+    data: 427,
+    data_diff: (0,0,1),
+    frames: 40,
+    frame_diff: (0,0,0),
+    signatures: 61,
+    signature_diff: (0,0,0),
+};

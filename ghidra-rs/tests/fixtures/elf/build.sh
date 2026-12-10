@@ -19,6 +19,13 @@ gcc -O2 -g -no-pie -o funcs-O2-g funcs.c
 if command -v zig >/dev/null 2>&1; then
     zig cc -target aarch64-linux-gnu -O0 -g0 -fno-sanitize=all -o funcs-aarch64-O0 funcs.c
     zig cc -target aarch64-linux-gnu -O2 -g0 -fno-sanitize=all -o funcs-aarch64-O2 funcs.c
+    # The richer sources for AArch64 (shapes.c, features.c, classes.cpp; zig c++ links its own libc++ statically, so
+    # the classes builds carry the whole C++ runtime as real functions).
+    for opt in O0 O2; do
+        zig cc -target aarch64-linux-gnu -$opt -g0 -fno-sanitize=all -o shapes-aarch64-$opt shapes.c
+        zig cc -target aarch64-linux-gnu -$opt -g0 -fno-sanitize=all -o features-aarch64-$opt features.c
+        zig c++ -target aarch64-linux-gnu -$opt -g0 -fno-sanitize=all -o classes-aarch64-$opt classes.cpp
+    done
     # 32-bit ARM, Thumb-2 code (exercises the TMode context register). zig links its compiler
     # runtime statically, so these are ~1 MB and -O0 has ~450 (real, named) functions.
     zig cc -target arm-linux-gnueabihf -mthumb -O0 -g0 -fno-sanitize=all -o funcs-thumb-O0 funcs.c

@@ -13,6 +13,7 @@
 # decompiler-based "Decompiler Parameter ID" analyzer, which is not deterministic run to run (a
 # few parameter types differ); keep the committed files rather than the regenerated ones.
 #
+# GHIDRA_HOME_DIR overrides the settings directory (default: <dist>/headless-home).
 # Requires tools/ghidra-dist/ghidra_*_PUBLIC (scripts/fixtures/setup_ghidra.sh) and the JDK that
 # Ghidra release demands (12.2 needs JDK 25+: its jars are Java 25 bytecode and the launcher
 # refuses anything older). The newest tools/jdk/jdk-* is used if present, else JAVA_HOME / PATH.
@@ -58,7 +59,7 @@ trap 'rm -rf "$work"' EXIT
 # framework (Felix, used to compile the post-script) rejects a settings directory whose canonical
 # path differs from its absolute path, which is the case when AppData is redirected (e.g. an MSIX-
 # packaged host app virtualizes %APPDATA%). Self-contained dirs also keep runs reproducible.
-ghidra_home="$(dirname "$install")/headless-home"
+ghidra_home="${GHIDRA_HOME_DIR:-$(dirname "$install")/headless-home}"
 mkdir -p "$ghidra_home/settings" "$ghidra_home/cache" "$ghidra_home/temp"
 
 # Windows paths for the .bat launcher; plain paths elsewhere.
