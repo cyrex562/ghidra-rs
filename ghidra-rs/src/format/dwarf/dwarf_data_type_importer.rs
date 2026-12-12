@@ -634,7 +634,31 @@ impl<'p> DWARFDataTypeImporter<'p> {
             .unwrap_or_else(|| type_diea.get_tag().map_or("unknown", |t| t.get_container_type_name()).to_string());
         let name = format!("offset_in_{}_to_{}", containing_type.get_name().unwrap_or_default(), target_name);
         let category = dni.as_data_type_path().map(|(c, _)| c.get_path()).unwrap_or_default();
-        let result_name = if dni.is_anon() { name } else { dni.get_name() };
+        // a typedef of the offset type that names the containing and member types, and for a named
+        // DIE a second typedef of that one with the DIE's own name
+        let offset_type = self.dwarf_dtm.get_offset_type(byte_size)?;
+        // (`DataTypeManager.resolve` with the DWARF conflict handler names a same-named typedef that differs `.conflict`)
+        let inner_name = self.dwarf_dtm.resolve_named_type(
+            &category,
+            &name,
+            NamedTypeDefinition::Typedef { target: offset_type.data_type.clone(), length: offset_type.length },
+        );
+        let result_name = if dni.is_anon() {
+            inner_name
+        } else {
+            self.dwarf_dtm.resolve_named_type(
+                &category,
+                &dni.get_name(),
+                NamedTypeDefinition::Typedef {
+                    target: SignatureDataType::Named {
+                        kind: NamedTypeKind::Typedef,
+                        category: category.clone(),
+                        name: inner_name,
+                    },
+                    length: byte_size,
+                },
+            )
+        };
         Some(DWARFType::new(
             SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name: result_name },
             byte_size,

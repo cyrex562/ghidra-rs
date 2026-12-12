@@ -6,10 +6,13 @@
 //! and types, varargs, no-return) at the `IMPORTED` source, its stack parameters and its stack
 //! local variables; and a label for each `DW_TAG_label`.
 //!
+//! A global variable (`DW_TAG_variable` outside a subprogram, or a static variable of a function)
+//! gets a label in its DWARF namespace (made primary) and data of its DWARF type
+//! (`outputGlobal`), unless other data is in the way.
+//!
 //! # Not ported
 //!
-//! * Global and static variables (`outputGlobal`, `DWARFVariable.readGlobalVariable`): creating
-//!   their labels and data.
+//! * The program tree fragment a global variable's data is moved into (`moveIntoFragment`).
 //! * The plate comments the options turn on (source location, DIE info, variable storage, the
 //!   disjoint body ranges), the end-of-line comments (lexical block and inline function comments),
 //!   the program tree fragments the functions are moved into, external entry points, and storing
@@ -23,13 +26,19 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::app::cmd::label::set_label_primary_cmd::SetLabelPrimaryCmd;
 use crate::format::dwarf::die_aggregate::DIEAggregate;
+use crate::format::dwarf::dwarf_data_instance_helper::DWARFDataInstanceHelper;
+use crate::format::dwarf::dwarf_data_type_realizer::DataTypeRealizer;
 use crate::format::dwarf::dwarf_function::{CommitMode, DWARFFunction};
 use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::format::dwarf::dwarf_tag::DWARFTag;
 use crate::format::dwarf::dwarf_variable::DWARFVariable;
 use crate::program::database::program_db::ProgramDB;
+use crate::program::model::address::Address;
+use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::function_definition_value::FunctionDefinitionValue;
+use crate::program::model::data::undefined1_data_type::Undefined1DataType;
 use crate::program::model::symbol::{SourceType, SymbolTable};
 use crate::util::exception::CancelledException;
 use crate::util::msg::Msg;
@@ -42,17 +51,22 @@ pub struct DWARFFunctionImporter<'p> {
     current_program: &'p ProgramDB,
     processed_offsets: HashSet<u64>,
     functions_processed: HashSet<i64>,
+    variables_processed: HashSet<Address>,
+    realizer: DataTypeRealizer,
 }
 
 impl<'p> DWARFFunctionImporter<'p> {
     /// `DWARFFunctionImporter(DWARFProgram, TaskMonitor)`, over the Ghidra program the DWARF was
     /// read from.
     pub fn new(prog: Arc<DWARFProgram>, current_program: &'p ProgramDB) -> Self {
+        let realizer = prog.get_dwarf_dtm().realizer();
         DWARFFunctionImporter {
             prog,
             current_program,
             processed_offsets: HashSet::new(),
             functions_processed: HashSet::new(),
+            variables_processed: HashSet::new(),
+            realizer,
         }
     }
 
@@ -84,8 +98,13 @@ impl<'p> DWARFFunctionImporter<'p> {
                 }
                 Some(DWARFTag::DwTagSubprogram) => self.process_subprogram(Some(diea)),
                 Some(DWARFTag::DwTagVariable) => {
-                    // Global static variables are not imported (see the module docs); a static
-                    // variable scoped inside a function is a child of its subprogram DIE.
+                    // Only process variable definitions that are global static variables (not
+                    // nested under a subprogram DIE). Static variables scoped inside a function
+                    // are children of its subprogram DIE and are handled by `process_func_children`.
+                    if diea.find_ancestor(DWARFTag::DwTagSubprogram).is_none() {
+                        let global = DWARFVariable::read_global_variable(&self.prog, &diea);
+                        self.output_global(global);
+                    }
                 }
                 Some(DWARFTag::DwTagLabel) => self.process_label(&diea),
                 _ => {}
@@ -171,10 +190,11 @@ impl<'p> DWARFFunctionImporter<'p> {
         let local_vars: Vec<DWARFVariable> = dfunc.local_vars.clone();
         for local_var in &local_vars {
             if local_var.is_ram_storage() {
-                // a static variable scoped to the function: global variables are not imported
-                continue;
+                // a static variable scoped to the function
+                self.output_global(Some(local_var.clone()));
+            } else {
+                dfunc.commit_local_variable(&prog, program, local_var);
             }
-            dfunc.commit_local_variable(&prog, program, local_var);
         }
         prog.get_import_summary().increment_funcs_added();
     }
@@ -292,6 +312,128 @@ impl<'p> DWARFFunctionImporter<'p> {
             None => text,
         };
         SetCommentCmd::new(address.clone(), comment_type, Some(&merged)).apply(self.current_program);
+    }
+
+    /// `outputGlobal(DWARFVariable)`: the label of a global variable in its namespace, made primary,
+    /// and data of its type at the address unless existing data conflicts with it.
+    fn output_global(&mut self, global_var: Option<DWARFVariable>) {
+        let Some(global_var) = global_var else { return };
+        let program = self.current_program;
+        let namespace = match global_var.name.get_namespace_path().get_parent() {
+            Some(parent) => parent.get_namespace(program),
+            None => crate::program::database::symbol::namespace_ref::global_namespace(),
+        };
+        let name = global_var.name.get_name();
+        let Some(address) = global_var.get_ram_address() else { return };
+        if self.prog.is_zero_data_address(&address) {
+            // skip, its probably an incomplete DIE with a zero-d out location / address
+            return;
+        }
+        let data_type_name = global_var.data_type.display_name();
+
+        let in_memory = program.get_memory().read().unwrap_or_else(|p| p.into_inner()).contains(&address);
+        if !in_memory {
+            if !global_var.is_zero_byte() {
+                Msg::error(
+                    "DWARFFunctionImporter",
+                    &format!("Invalid location for global variable {name}:{data_type_name} @{address}"),
+                );
+            }
+            return;
+        }
+
+        if global_var.is_zero_byte() || !self.variables_processed.contains(&address) {
+            let label = program
+                .get_symbol_table()
+                .write()
+                .unwrap_or_else(|p| p.into_inner())
+                .create_label_in_namespace(&address, &name, Arc::clone(&namespace), SourceType::Imported);
+            if label.is_err() {
+                Msg::error(
+                    "DWARFFunctionImporter",
+                    &format!("Error creating label for global variable {}/{name} at {address}", namespace.get_name()),
+                );
+                return;
+            }
+        }
+
+        if global_var.is_zero_byte() {
+            // because this is a zero-length data type (ie. array[0]), don't create a variable at the
+            // location since it will prevent other elements from occupying the same offset
+            self.append_comment(
+                crate::program::model::listing::CommentType::Pre,
+                &address,
+                "",
+                &format!("Zero length variable: {name}: {data_type_name}"),
+                "\n",
+            );
+            return;
+        }
+
+        if self.variables_processed.contains(&address) {
+            return;
+        }
+
+        SetLabelPrimaryCmd::new(address.clone(), name.clone(), Some(Arc::clone(&namespace))).apply(program);
+
+        if global_var.is_external {
+            let _ = program.get_symbol_table().write().unwrap_or_else(|p| p.into_inner()).add_external_entry_point(&address);
+        }
+
+        let Some(mut data_type) = self.realizer.realize(&global_var.data_type.data_type) else {
+            self.append_comment(
+                crate::program::model::listing::CommentType::Eol,
+                &address,
+                "",
+                &format!("Could not place DWARF static variable {name}: {data_type_name} @{address} because its data type could not be made."),
+                "\n",
+            );
+            return;
+        };
+        if data_type.as_dynamic().is_some() || data_type.as_factory().is_some() {
+            self.append_comment(
+                crate::program::model::listing::CommentType::Eol,
+                &address,
+                "",
+                &format!("Unsupported dynamic data type: {}", data_type.get_name()),
+                "\n",
+            );
+            data_type = Undefined1DataType::data_type();
+        }
+        let helper = DWARFDataInstanceHelper::for_program_db(program);
+        if !helper.is_data_type_compatible_with_address(data_type.as_ref(), &address) {
+            self.append_comment(
+                crate::program::model::listing::CommentType::Eol,
+                &address,
+                "",
+                &format!(
+                    "Could not place DWARF static variable {name}: {} @{address} because existing data type conflicts.",
+                    data_type.get_name()
+                ),
+                "\n",
+            );
+        } else {
+            match program.create_data_clearing_conflicts_with_length(&address, data_type.clone(), -1) {
+                Ok(_) => {
+                    self.variables_processed.insert(address.clone());
+                    self.prog.get_import_summary().increment_global_vars_added();
+                }
+                Err(e) => Msg::error(
+                    "DWARFFunctionImporter",
+                    &format!("Error creating global variable {name}:{} @{address}: {e}", data_type.get_name()),
+                ),
+            }
+        }
+
+        if let Some(source_info) = &global_var.source_info {
+            self.append_comment(
+                crate::program::model::listing::CommentType::Eol,
+                &address,
+                "",
+                &source_info.get_description_str(),
+                "\n",
+            );
+        }
     }
 
     /// Processes the lexical block entries inside of a function, and recursively their children.

@@ -9,7 +9,7 @@
 //!
 //! # Not ported
 //!
-//! `readGlobalVariable`/`readGlobalStorage` and `asLocalVariable`/`asParameter`/
+//! `asLocalVariable`/`asParameter`/
 //! `asReturnParameter`/`asParameterDef` (Java's `Variable`/`VariableStorage` objects). The
 //! function store holds a function's signature as formal parameter types and names, and its
 //! frame as stack variables, so [`DWARFFunction`](super::dwarf_function::DWARFFunction) builds
@@ -32,6 +32,7 @@ use crate::format::dwarf::expression::dwarf_expression_evaluator::DWARFExpressio
 use crate::format::dwarf::expression::dwarf_expression_exception::DWARFExpressionExceptionKind;
 use crate::program::model::address::Address;
 use crate::program::model::pcode::Varnode;
+use crate::util::msg::Msg;
 
 /// A function's parameter or local variable. See the module docs.
 #[derive(Debug, Clone)]
@@ -84,6 +85,70 @@ impl DWARFVariable {
         variable.is_external = diea.get_bool(DWARFAttributeId::DwAtExternal, false);
         variable.source_info = DWARFSourceInfo::create(diea);
         variable
+    }
+
+    /// `readGlobalVariable(DIEAggregate)`: reads a global (file or namespace scope) variable; `None`
+    /// when its location is missing or is not an address.
+    pub fn read_global_variable(prog: &DWARFProgram, diea: &DIEAggregate<'_>) -> Option<DWARFVariable> {
+        let mut dvar = DWARFVariable::from_diea(prog, diea);
+        // no symbol type matches a static global variable (Java passes a null `SymbolType`)
+        dvar.name = dvar.name.replace_type(None);
+        dvar.read_global_storage(prog, diea).then_some(dvar)
+    }
+
+    /// `readGlobalStorage(DIEAggregate)`: the variable's storage is the address its first location
+    /// expression evaluates to. A location of address 0 is a relocation that was not applied
+    /// (recorded in the import summary, unless the variable has a `DW_AT_const_value`).
+    fn read_global_storage(&mut self, prog: &DWARFProgram, diea: &DIEAggregate<'_>) -> bool {
+        let Ok(loc_list) = diea.get_location_list(DWARFAttributeId::DwAtLocation) else {
+            prog.get_import_summary().increment_expr_read_error();
+            return false;
+        };
+        let Some(location) = loc_list.get_first_location() else { return false };
+        let cu = diea.get_head_fragment().get_compilation_unit_arc();
+        let expr = match DWARFExpression::read(location.get_expr(), cu.as_ref()) {
+            Ok(expr) => expr,
+            Err(e) => {
+                prog.get_import_summary().add_problematic_dwarf_expression(e.get_expression());
+                return false;
+            }
+        };
+        let mut evaluator = DWARFExpressionEvaluator::new(Arc::clone(&cu));
+        let evaluated = evaluator.evaluate(expr.clone());
+        let res = match evaluated.and_then(|()| evaluator.pop_varnode()) {
+            Ok(res) => res,
+            Err(e) => {
+                prog.get_import_summary().add_problematic_dwarf_expression(e.get_expression().or(Some(&expr)));
+                return false;
+            }
+        };
+        if !res.is_address() {
+            Msg::warn(
+                "DWARFVariable",
+                &format!(
+                    "DWARF: bad location for global variable {}: {}",
+                    self.get_decl_info_string(),
+                    expr.to_string_with_cu(cu.as_ref())
+                ),
+            );
+            return false;
+        }
+        if res.get_address().offset() == 0 {
+            if diea.has_attribute(DWARFAttributeId::DwAtConstValue) {
+                // skip without complaining global vars with a const value and bad location expression
+                return false;
+            }
+            // If the expression evaluated to a static address of '0'. This case is probably caused
+            // by relocation fixups not being applied to the .debug_info section.
+            prog.get_import_summary().add_relocation_error_var_def(format!(
+                "{}:{}",
+                self.name.get_namespace_path().as_formatted_string(),
+                self.data_type.display_name()
+            ));
+            return false;
+        }
+        self.set_storage(res);
+        true
     }
 
     /// `readParameter(DIEAggregate, DWARFFunction, int)`: reads a parameter, never failing; it
