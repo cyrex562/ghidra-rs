@@ -581,3 +581,138 @@ fn the_original_prototype_is_kept_in_the_plate_comment_when_the_fixups_changed_i
     // `scale`, a plain function the fixups do not change
     assert!(plate(0x1020554).map_or(true, |c| !c.contains("DWARF original prototype")));
 }
+
+/// `DWARFFunctionImporter.outputGlobal`: a file scope variable gets data of its DWARF type at its address (a character
+/// array, a structure with its components, a typedef, the typedef of a pointer to a function) and its name as the primary
+/// label, in the namespace of its DWARF name.
+#[test]
+fn global_variables_get_data_of_their_dwarf_type_and_a_primary_label() {
+    use crate::app::plugin::core::analysis::test_support::at;
+    use crate::program::model::symbol::SymbolTable;
+    let Some(db) = imported("global_variables_get_data_of_their_dwarf_type_and_a_primary_label", CLASSES_AARCH64_O0) else { return };
+    let data = |offset: i64| db.defined_data_at(&at(&db, offset)).map(|d| (d.data_type().get_name(), d.length()));
+    assert_eq!(data(0x100130c), Some(("char[3]".to_string(), 3)));
+    assert_eq!(data(0x1004290), Some(("size_type".to_string(), 8)));
+    // an array of structures, with the structure's body
+    assert_eq!(data(0x105c310), Some(("OperatorInfo[63]".to_string(), 1008)));
+    let array = db.defined_data_at(&at(&db, 0x105c310)).unwrap();
+    let element = array.data_type().as_array().unwrap().get_data_type();
+    assert!(element.as_composite().is_some_and(|c| !c.get_defined_components().is_empty()));
+    let symbols = db.get_symbol_table();
+    let symbols = symbols.read().unwrap();
+    let label = symbols.get_primary_symbol(&at(&db, 0x105c310)).unwrap().expect("a label at the array");
+    assert_eq!(label.get_source(), crate::program::model::symbol::SourceType::Imported);
+}
+
+/// `DWARFTypeManager.getOffsetType` / `makeDataTypeForPtrToMemberType`: a pointer to member is a typedef named for the
+/// containing and the member type over the untyped type of its size; a global of one gets data of that typedef (the
+/// anonymous pointer to member DIE keeps the generated name).
+#[test]
+fn a_pointer_to_member_global_has_the_offset_typedef_as_its_data_type() {
+    use crate::app::plugin::core::analysis::test_support::at;
+    let Some(db) = imported("a_pointer_to_member_global_has_the_offset_typedef_as_its_data_type", CLASSES_AARCH64_O0) else { return };
+    let data = |offset: i64| db.defined_data_at(&at(&db, offset)).map(|d| (d.data_type().get_name(), d.length()));
+    assert_eq!(data(0x1004040), Some(("offset_in_X_to_subr".to_string(), 8)));
+    assert_eq!(data(0x1004050), Some(("offset_in_X_to_int".to_string(), 8)));
+    let named = db.named_type_definitions();
+    assert!(named.get_by_name("offset_in_X_to_subr").is_some());
+}
+
+/// A hand-assembled DWARF 4 unit: `struct X`, `int`, an anonymous and a named `DW_TAG_ptr_to_member_type` of `int X::*`,
+/// and a global of each at `0x601000` and `0x601008`.
+fn pointer_to_member_unit() -> (Vec<u8>, Vec<u8>) {
+    fn abbrev(code: u8, tag: u8, children: bool, attrs: &[(u8, u8)]) -> Vec<u8> {
+        let mut out = vec![code, tag, children as u8];
+        for (name, form) in attrs {
+            out.extend([*name, *form]);
+        }
+        out.extend([0, 0]);
+        out
+    }
+    const STRING: u8 = 0x08;
+    const DATA1: u8 = 0x0b;
+    const REF4: u8 = 0x13;
+    const EXPRLOC: u8 = 0x18;
+    let mut abbrevs = Vec::new();
+    abbrevs.extend(abbrev(1, 0x11, true, &[(0x03, STRING)]));
+    abbrevs.extend(abbrev(2, 0x24, false, &[(0x03, STRING), (0x0b, DATA1), (0x3e, DATA1)]));
+    abbrevs.extend(abbrev(3, 0x13, false, &[(0x03, STRING), (0x0b, DATA1)]));
+    abbrevs.extend(abbrev(5, 0x1f, false, &[(0x49, REF4), (0x1d, REF4)]));
+    abbrevs.extend(abbrev(6, 0x1f, false, &[(0x03, STRING), (0x49, REF4), (0x1d, REF4)]));
+    abbrevs.extend(abbrev(7, 0x34, false, &[(0x03, STRING), (0x49, REF4), (0x02, EXPRLOC)]));
+    abbrevs.push(0);
+
+    let mut body: Vec<u8> = Vec::new();
+    let header = 11usize; // unit_length, version, abbrev_offset, address_size
+    let offset = |body: &Vec<u8>| (header + body.len()) as u32;
+    let cstr = |body: &mut Vec<u8>, text: &str| {
+        body.extend(text.as_bytes());
+        body.push(0);
+    };
+    body.push(1);
+    cstr(&mut body, "t.c");
+    let int_offset = offset(&body);
+    body.push(2);
+    cstr(&mut body, "int");
+    body.extend([4, 5]);
+    let x_offset = offset(&body);
+    body.push(3);
+    cstr(&mut body, "X");
+    body.push(4);
+    let anon_offset = offset(&body);
+    body.push(5);
+    body.extend(int_offset.to_le_bytes());
+    body.extend(x_offset.to_le_bytes());
+    let named_offset = offset(&body);
+    body.push(6);
+    cstr(&mut body, "named_ptm");
+    body.extend(int_offset.to_le_bytes());
+    body.extend(x_offset.to_le_bytes());
+    for (name, type_offset, address) in [("anon_member", anon_offset, 0x601000u64), ("named_member", named_offset, 0x601008)] {
+        body.push(7);
+        cstr(&mut body, name);
+        body.extend(type_offset.to_le_bytes());
+        body.push(9);
+        body.push(0x03); // DW_OP_addr
+        body.extend(address.to_le_bytes());
+    }
+    body.push(0);
+
+    let mut info = Vec::new();
+    info.extend(((header - 4 + body.len()) as u32).to_le_bytes());
+    info.extend(4u16.to_le_bytes());
+    info.extend(0u32.to_le_bytes());
+    info.push(8);
+    info.extend(body);
+    (info, abbrevs)
+}
+
+/// `makeDataTypeForPtrToMemberType`: an anonymous pointer to member is the typedef `offset_in_<class>_to_<type>` of the
+/// untyped type of its size, a named one a second typedef of that with its own name; `outputGlobal` gives each global
+/// data of its type and a label of its name, and a global with a zero address is not imported.
+#[test]
+fn anonymous_and_named_pointers_to_member_are_typedefs_of_the_offset_type() {
+    use crate::app::plugin::core::analysis::test_support::{at, x86_program, Block};
+    use crate::app::util::opinion::elf_loader::ELF_NAME;
+    use crate::program::model::symbol::SymbolTable;
+    let (info, abbrevs) = pointer_to_member_unit();
+    let data = [0u8; 32];
+    let blocks = [
+        Block { name: ".data", start: 0x601000, bytes: &data, execute: false },
+        Block { name: ".debug_info", start: 0x1000_0000, bytes: &info, execute: false },
+        Block { name: ".debug_abbrev", start: 0x1001_0000, bytes: &abbrevs, execute: false },
+    ];
+    let Some(mut db) = x86_program("anonymous_and_named_pointers_to_member_are_typedefs_of_the_offset_type", &blocks) else { return };
+    db.set_executable_format(ELF_NAME);
+    let mut analyzer = DWARFAnalyzer::new();
+    let mut log = MessageLog::new();
+    let done = AbstractAnalyzer::added(&mut analyzer, &mut db, &AddressSet::new(), &DummyMonitor, &mut log).unwrap();
+    assert!(done, "{log}");
+    let data_at = |offset: i64| db.defined_data_at(&at(&db, offset)).map(|d| (d.data_type().get_name(), d.length()));
+    assert_eq!(data_at(0x601000), Some(("offset_in_X_to_int".to_string(), 8)));
+    assert_eq!(data_at(0x601008), Some(("named_ptm".to_string(), 8)));
+    let symbols = db.get_symbol_table();
+    let symbols = symbols.read().unwrap();
+    assert_eq!(symbols.get_primary_symbol(&at(&db, 0x601000)).unwrap().unwrap().get_name(), "anon_member");
+    assert_eq!(symbols.get_primary_symbol(&at(&db, 0x601008)).unwrap().unwrap().get_name(), "named_member");
+}

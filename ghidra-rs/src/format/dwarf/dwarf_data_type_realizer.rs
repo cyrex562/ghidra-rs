@@ -280,3 +280,98 @@ impl DataTypeRealizer {
         Some(Arc::new(definition))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::program::model::data::composite::Composite;
+    use crate::program::model::data::function_definition_value::ComponentValue;
+
+    fn component(offset: i32, name: &str, data_type: SignatureDataType, length: i32) -> ComponentValue {
+        ComponentValue {
+            ordinal: 0,
+            offset,
+            field_name: Some(name.to_string()),
+            data_type,
+            length,
+            bit_field: None,
+        }
+    }
+
+    fn named(kind: NamedTypeKind, name: &str) -> SignatureDataType {
+        SignatureDataType::Named { kind, category: "/DWARF".to_string(), name: name.to_string() }
+    }
+
+    fn realizer() -> DataTypeRealizer {
+        let mut store = NamedTypeStore::new();
+        let int = SignatureDataType::BuiltIn("int".into());
+        store.insert(
+            "/DWARF",
+            "node",
+            NamedTypeDefinition::Structure(CompositeValue {
+                length: 16,
+                alignment: 8,
+                components: vec![
+                    component(0, "value", int.clone(), 4),
+                    component(
+                        8,
+                        "next",
+                        SignatureDataType::Pointer { target: Some(Box::new(named(NamedTypeKind::Structure, "node"))), length: 8 },
+                        8,
+                    ),
+                ],
+            }),
+        );
+        store.insert(
+            "/DWARF",
+            "size_type",
+            NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("ulong".into()), length: 8 },
+        );
+        store.insert(
+            "/DWARF",
+            "color",
+            NamedTypeDefinition::Enum { length: 4, signed: false, values: vec![("red".into(), 0), ("blue".into(), 1)] },
+        );
+        let mut organization = DataOrganizationImpl::get_default_organization(None);
+        organization.set_pointer_size(8);
+        organization.set_long_size(8);
+        DataTypeRealizer::new(store, Arc::new(organization))
+    }
+
+    #[test]
+    fn built_ins_take_the_length_of_the_data_organization() {
+        let r = realizer();
+        assert_eq!(r.realize(&SignatureDataType::BuiltIn("long".into())).unwrap().get_length(), 8);
+        assert_eq!(r.realize(&SignatureDataType::BuiltIn("int".into())).unwrap().get_length(), 4);
+        let undefined12 = r.realize(&SignatureDataType::BuiltIn("undefined12".into())).unwrap();
+        assert_eq!((undefined12.get_length(), undefined12.get_name().as_str()), (12, "undefined1[12]"));
+    }
+
+    #[test]
+    fn a_structure_has_its_components_and_a_pointer_to_itself_is_left_empty() {
+        let r = realizer();
+        let node = r.realize(&named(NamedTypeKind::Structure, "node")).unwrap();
+        assert_eq!((node.get_name().as_str(), node.get_length()), ("node", 16));
+        let components = node.as_composite().unwrap().get_defined_components();
+        assert_eq!(components.len(), 2);
+        assert_eq!(components[1].get_field_name().as_deref(), Some("next"));
+        let next = components[1].get_data_type();
+        assert_eq!(next.get_name(), "node *");
+        assert!(next.as_pointer().unwrap().get_data_type().unwrap().as_composite().unwrap().get_defined_components().is_empty());
+    }
+
+    #[test]
+    fn typedefs_arrays_enums_and_declared_only_structures() {
+        let r = realizer();
+        let typedef = r.realize(&named(NamedTypeKind::Typedef, "size_type")).unwrap();
+        assert_eq!((typedef.get_name().as_str(), typedef.get_length()), ("size_type", 8));
+        let array = SignatureDataType::Array { element: Box::new(SignatureDataType::BuiltIn("char".into())), count: 3 };
+        assert_eq!(r.realize(&array).unwrap().get_name(), "char[3]");
+        let color = r.realize(&named(NamedTypeKind::Enum, "color")).unwrap();
+        assert_eq!((color.get_name().as_str(), color.get_length()), ("color", 4));
+        let declared = r.realize(&named(NamedTypeKind::Structure, "only_declared")).unwrap();
+        assert_eq!(declared.get_name(), "only_declared");
+        // a typedef nobody defined cannot be made
+        assert!(r.realize(&named(NamedTypeKind::Typedef, "missing")).is_none());
+    }
+}

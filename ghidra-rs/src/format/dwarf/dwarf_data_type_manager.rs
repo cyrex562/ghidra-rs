@@ -375,6 +375,11 @@ impl DWARFDataTypeManager {
         }
     }
 
+    /// `getOffsetType(int)`: the untyped type of that size, which an offset is held in.
+    pub fn get_offset_type(&self, size: i32) -> Option<DWARFType> {
+        self.untyped_of_size(size)
+    }
+
     fn untyped_of_size(&self, size: i32) -> Option<DWARFType> {
         match size {
             0 => Some(DWARFType::void()),
