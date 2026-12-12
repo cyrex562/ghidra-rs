@@ -56,3 +56,4 @@ See slice 19's "Final" table.
 
 | task | merge | result |
 |---|---|---|
+| P1 | f41abc3f1 | classes-aarch64 signature diffs O0 25 -> 0, O2 1 -> 0: base DIE re-cached as the builtin when a same-named typedef (intptr_t, uintptr_t, intN_t, wchar_t) converts; `__return_storage_ptr__` first auto-parameter in the prototype string; STORAGE-mode hidden return committed `void`; full suite 39614 passed |
