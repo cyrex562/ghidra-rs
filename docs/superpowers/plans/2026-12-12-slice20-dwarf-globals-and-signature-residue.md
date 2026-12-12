@@ -57,3 +57,15 @@ See slice 19's "Final" table.
 | task | merge | result |
 |---|---|---|
 | P1 | f41abc3f1 | classes-aarch64 signature diffs O0 25 -> 0, O2 1 -> 0: base DIE re-cached as the builtin when a same-named typedef (intptr_t, uintptr_t, intN_t, wchar_t) converts; `__return_storage_ptr__` first auto-parameter in the prototype string; STORAGE-mode hidden return committed `void`; full suite 39614 passed |
+| G1 | d0609fabd | DWARF global variables imported (outputGlobal, readGlobalVariable, data type realizer, ptr_to_member offset typedefs): classes-aarch64 data diffs O0 91/15/472 -> 1/0/0, O2 24/18/378 -> 1/0/1; features/shapes aarch64-O0 0/0/2 -> 0/0/1; C exact O0 194 -> 202, O2 41 -> 46; full suite 39620 passed |
+
+## Round 2 (started 14:10)
+
+One worktree (disk: 46 GB free, one build fits).
+
+- **D1: data residue on the AArch64 fixtures.** The data rows G1 left, all already pinned:
+  `pointer` (stock) vs `undefined *` (ours) at classes-aarch64-O2 `0105c230`, features-aarch64-O0
+  `01023330` and shapes-aarch64-O0 `010220a0` (present with the global import off, so not G1);
+  and the `string` stock defines at `.debug_str::00000000` (classes O0 and O2) that we do not.
+  Find each cause in the 12.2 source, fix it in the area it belongs to, tighten the pins. Start
+  the full suite by 16:00; if a cause is not found by then, report the findings and change nothing.
