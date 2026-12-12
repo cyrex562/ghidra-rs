@@ -22,9 +22,10 @@
 //! * `getUnspecifiedArrayType` (a structure) and `getOffsetType`.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::format::dwarf::die_aggregate::DIEAggregate;
+use crate::format::dwarf::dwarf_data_type_realizer::DataTypeRealizer;
 use crate::format::dwarf::dwarf_encoding::DWARFEncoding;
 use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
@@ -172,6 +173,7 @@ struct State {
 /// Manages mappings between DWARF DIEs and data types. See the module docs.
 pub struct DWARFDataTypeManager {
     sizes: DataSizes,
+    organization: Arc<DataOrganizationImpl>,
     big_endian: bool,
     state: Mutex<State>,
 }
@@ -205,13 +207,31 @@ impl DWARFDataTypeManager {
     /// compiler spec has the given data organization (if it has one).
     pub fn new(organization: Option<&DataOrganizationImpl>, pointer_size: i32, big_endian: bool) -> Self {
         let sizes = organization.map_or_else(|| DataSizes::defaults(pointer_size), DataSizes::of);
-        let manager = DWARFDataTypeManager { sizes, big_endian, state: Mutex::new(State::default()) };
+        let organization = Arc::new(organization.cloned().unwrap_or_else(|| {
+            let mut organization = DataOrganizationImpl::get_default_organization(None);
+            organization.set_pointer_size(sizes.pointer);
+            organization.set_long_size(sizes.long);
+            organization
+        }));
+        let manager = DWARFDataTypeManager { sizes, organization, big_endian, state: Mutex::new(State::default()) };
         manager.init_base_data_types();
         manager
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The data organization the C type sizes came from (a 32 or 64 bit default when the program has
+    /// no compiler spec).
+    pub fn organization(&self) -> &Arc<DataOrganizationImpl> {
+        &self.organization
+    }
+
+    /// A [`DataTypeRealizer`] over the named types recorded so far, to build the `DataType` objects
+    /// of this manager's types.
+    pub fn realizer(&self) -> DataTypeRealizer {
+        DataTypeRealizer::new(self.named_types(), Arc::clone(&self.organization))
     }
 
     /// The sizes of the C types in this program.

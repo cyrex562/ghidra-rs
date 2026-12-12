@@ -36,6 +36,7 @@ pub mod dwarf_unit_header;
 pub mod dwarf_unit_type;
 pub mod dwarf_data_type_conflict_handler;
 pub mod dwarf_data_instance_helper;
+pub mod dwarf_data_type_realizer;
 pub mod dwarf_tag;
 pub mod dwarf_range_list;
 pub mod dwarf_range_list_header;

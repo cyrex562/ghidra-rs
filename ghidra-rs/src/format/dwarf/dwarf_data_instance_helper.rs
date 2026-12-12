@@ -1,6 +1,7 @@
 //! Port of `ghidra.app.util.bin.format.dwarf.DWARFDataInstanceHelper`.
 
 use std::any::TypeId;
+use std::sync::Arc;
 
 use crate::program::model::address::Address;
 use crate::program::model::data::array::Array;
@@ -12,12 +13,24 @@ use crate::program::model::data::pointer::Pointer;
 use crate::program::model::data::signed_char_data_type::SignedCharDataType;
 use crate::program::model::data::string_data_type::StringDataType;
 use crate::program::model::data::structure::Structure;
-use crate::program::model::data::undefined::is_undefined;
 use crate::program::model::data::unsigned_char_data_type::UnsignedCharDataType;
 use crate::program::model::data::wide_char16_data_type::WideChar16DataType;
 use crate::program::model::data::wide_char32_data_type::WideChar32DataType;
 use crate::program::model::data::wide_char_data_type::WideCharDataType;
+use crate::program::database::code::listing_store::DefinedData;
+use crate::program::database::program_db::ProgramDB;
+use crate::program::model::data::undefined1_data_type::Undefined1DataType;
 use crate::program::model::listing::{Data, Program};
+
+/// `Undefined.isUndefined(DataType)`.
+fn is_undefined_data_type(dt: &dyn DataType) -> bool {
+    dt.is_default_data_type()
+        || dt.is_undefined_type()
+        || dt.as_array().is_some_and(|array| {
+            let base_type = array.get_data_type();
+            base_type.is_undefined_type() || base_type.is_default_data_type()
+        })
+}
 
 /// `DataUtilities`' statics are trait default methods in this port.
 struct Utilities;
@@ -57,18 +70,123 @@ fn is_instance_of_class_of(simple: &dyn DataType, existing: &dyn DataType) -> bo
 
 /// Logic to test if a `Data` instance is replaceable with a data type.
 ///
-/// Port of `ghidra.app.util.bin.format.dwarf.DWARFDataInstanceHelper`. The helper borrows the
-/// program and reaches its listing through the `&self` `Program` accessors at call time (Java
-/// caches `program.getListing()` in a field).
-pub struct DWARFDataInstanceHelper<'a> {
+/// The part of an existing code unit the compatibility checks read (`Data` in Java).
+pub struct ExistingData {
+    /// `getMinAddress()`.
+    pub address: Address,
+    /// `getLength()`.
+    pub length: i32,
+    /// `getBaseDataType()`.
+    pub base_data_type: Arc<dyn DataType>,
+    /// `isDefined()`.
+    pub defined: bool,
+}
+
+/// Where the helper finds the data already in a program (`program.getListing()` and
+/// `DataUtilities.isUndefinedRange` in Java).
+pub trait ExistingDataSource {
+    /// `listing.getDataAt(address)`: the defined or undefined data starting at `address`.
+    fn data_at(&self, address: &Address) -> Option<ExistingData>;
+    /// `listing.getDataContaining(address)`.
+    fn data_containing(&self, address: &Address) -> Option<ExistingData>;
+    /// `DataUtilities.isUndefinedRange(program, start, end)`.
+    fn is_undefined_range(&self, start: &Address, end: &Address) -> bool;
+}
+
+fn existing_of(data: &dyn Data) -> ExistingData {
+    ExistingData {
+        address: data.get_min_address(),
+        length: data.get_length(),
+        base_data_type: Arc::from(data.get_base_data_type()),
+        defined: data.is_defined(),
+    }
+}
+
+/// A [`Program`]'s listing as the source of existing data.
+struct ProgramSource<'a> {
     program: &'a dyn Program,
+}
+
+impl ExistingDataSource for ProgramSource<'_> {
+    fn data_at(&self, address: &Address) -> Option<ExistingData> {
+        self.program.get_listing().and_then(|l| l.get_data_at(address)).map(|d| existing_of(d.as_ref()))
+    }
+    fn data_containing(&self, address: &Address) -> Option<ExistingData> {
+        self.program.get_listing().and_then(|l| l.get_data_containing(address)).map(|d| existing_of(d.as_ref()))
+    }
+    fn is_undefined_range(&self, start: &Address, end: &Address) -> bool {
+        Utilities.is_undefined_range(self.program, start, end)
+    }
+}
+
+/// A [`ProgramDB`]'s listing store as the source of existing data: defined data is what the store
+/// holds; any other address of loaded memory is one byte of undefined data.
+struct ProgramDbSource<'a> {
+    program: &'a ProgramDB,
+}
+
+impl ProgramDbSource<'_> {
+    fn undefined_at(address: &Address) -> ExistingData {
+        ExistingData { address: address.clone(), length: 1, base_data_type: Undefined1DataType::data_type(), defined: false }
+    }
+
+    fn defined(data: DefinedData) -> ExistingData {
+        let data_type = data.data_type();
+        // `Data.getBaseDataType`: a typedef is its base type
+        let base_data_type: Arc<dyn DataType> = match data_type.as_typedef() {
+            Some(typedef) => Arc::from(typedef.get_base_data_type()),
+            None => Arc::clone(data_type),
+        };
+        ExistingData { address: data.address().clone(), length: data.length() as i32, base_data_type, defined: true }
+    }
+}
+
+impl ExistingDataSource for ProgramDbSource<'_> {
+    fn data_at(&self, address: &Address) -> Option<ExistingData> {
+        match self.program.defined_data_at(address) {
+            Some(data) => Some(Self::defined(data)),
+            None => self.in_memory(address).then(|| Self::undefined_at(address)),
+        }
+    }
+    fn data_containing(&self, address: &Address) -> Option<ExistingData> {
+        match self.program.defined_data_containing(address) {
+            Some(data) => Some(Self::defined(data)),
+            None => self.in_memory(address).then(|| Self::undefined_at(address)),
+        }
+    }
+    fn is_undefined_range(&self, start: &Address, end: &Address) -> bool {
+        self.program.is_undefined_range(start, end)
+    }
+}
+
+impl ProgramDbSource<'_> {
+    fn in_memory(&self, address: &Address) -> bool {
+        self.program.get_memory().read().unwrap_or_else(|p| p.into_inner()).contains(address)
+    }
+}
+
+/// Port of `ghidra.app.util.bin.format.dwarf.DWARFDataInstanceHelper`. The helper reaches the
+/// program's listing through an [`ExistingDataSource`] at call time (Java caches
+/// `program.getListing()` in a field).
+pub struct DWARFDataInstanceHelper<'a> {
+    source: Box<dyn ExistingDataSource + 'a>,
     allow_truncating: bool,
 }
 
 impl<'a> DWARFDataInstanceHelper<'a> {
     /// `DWARFDataInstanceHelper(Program)`: truncation is allowed by default.
     pub fn new(program: &'a dyn Program) -> Self {
-        DWARFDataInstanceHelper { program, allow_truncating: true }
+        Self::with_source(Box::new(ProgramSource { program }))
+    }
+
+    /// The helper over a [`ProgramDB`] (which is not a [`Program`] object).
+    pub fn for_program_db(program: &'a ProgramDB) -> Self {
+        Self::with_source(Box::new(ProgramDbSource { program }))
+    }
+
+    /// The helper over any source of existing data.
+    pub fn with_source(source: Box<dyn ExistingDataSource + 'a>) -> Self {
+        DWARFDataInstanceHelper { source, allow_truncating: true }
     }
 
     /// `setAllowTruncating(boolean)`.
@@ -77,14 +195,14 @@ impl<'a> DWARFDataInstanceHelper<'a> {
         self
     }
 
-    /// The defined-or-undefined data at `address`, as Java's `listing.getDataAt(address)`.
-    fn data_at(&self, address: &Address) -> Option<std::sync::Arc<dyn Data>> {
-        self.program.get_listing().and_then(|l| l.get_data_at(address))
+    /// `listing.getDataAt(address)`.
+    fn data_at(&self, address: &Address) -> Option<ExistingData> {
+        self.source.data_at(address)
     }
 
     /// `isArrayDataTypeCompatibleWithExistingData(Array, Data)`.
-    fn is_array_data_type_compatible_with_existing_data(&self, array_dt: &dyn Array, existing_data: &dyn Data) -> bool {
-        let existing_data_dt = existing_data.get_base_data_type();
+    fn is_array_data_type_compatible_with_existing_data(&self, array_dt: &dyn Array, existing_data: &ExistingData) -> bool {
+        let existing_data_dt = existing_data.base_data_type.as_ref();
         if existing_data_dt.is_equivalent(array_dt) {
             return true;
         }
@@ -94,7 +212,7 @@ impl<'a> DWARFDataInstanceHelper<'a> {
             element_dt = typedef.get_base_data_type();
         }
 
-        let existing_is_string = is_string_data_type(existing_data_dt.as_ref());
+        let existing_is_string = is_string_data_type(existing_data_dt);
         let mut existing_element_dt: Option<Box<dyn DataType>> =
             existing_data_dt.as_array().map(|a| a.get_data_type());
         let char_over_string = is_char_data_type(element_dt.as_ref()) && existing_is_string;
@@ -116,10 +234,10 @@ impl<'a> DWARFDataInstanceHelper<'a> {
                 return false;
             }
 
-            if array_dt.get_length() == existing_data.get_length() {
+            if array_dt.get_length() == existing_data.length {
                 return true;
             }
-            if array_dt.get_length() < existing_data.get_length() {
+            if array_dt.get_length() < existing_data.length {
                 // if proposed array is smaller than in-memory array
                 return self.allow_truncating;
             }
@@ -130,13 +248,13 @@ impl<'a> DWARFDataInstanceHelper<'a> {
         }
 
         // existing data wasn't an array, test each location the proposed array would overwrite
-        let address = existing_data.get_min_address();
+        let address = existing_data.address.clone();
         for i in 0..array_dt.get_num_elements() {
             let Ok(element_address) = address.add(array_dt.get_element_length() as i64 * i as i64) else {
                 return false;
             };
             if let Some(data) = self.data_at(&element_address) {
-                if !self.is_data_type_compatible_with_existing_data(element_dt.as_ref(), data.as_ref()) {
+                if !self.is_data_type_compatible_with_existing_data(element_dt.as_ref(), &data) {
                     return false;
                 }
             }
@@ -145,44 +263,44 @@ impl<'a> DWARFDataInstanceHelper<'a> {
     }
 
     /// `hasTrailingUndefined(Data, DataType)`.
-    fn has_trailing_undefined(&self, data: &dyn Data, replacement_dt: &dyn DataType) -> bool {
-        let address = data.get_min_address();
+    fn has_trailing_undefined(&self, data: &ExistingData, replacement_dt: &dyn DataType) -> bool {
+        let address = data.address.clone();
         let (Ok(start), Ok(end)) = (
-            address.add(data.get_length() as i64),
+            address.add(data.length as i64),
             address.add(replacement_dt.get_length() as i64 - 1),
         ) else {
             return false;
         };
-        Utilities.is_undefined_range(self.program, &start, &end)
+        self.source.is_undefined_range(&start, &end)
     }
 
     /// `isStructDataTypeCompatibleWithExistingData(Structure, Data)`.
-    fn is_struct_data_type_compatible_with_existing_data(&self, struct_dt: &dyn Structure, existing_data: &dyn Data) -> bool {
-        let existing_data_dt = existing_data.get_base_data_type();
+    fn is_struct_data_type_compatible_with_existing_data(&self, struct_dt: &dyn Structure, existing_data: &ExistingData) -> bool {
+        let existing_data_dt = existing_data.base_data_type.as_ref();
         if existing_data_dt.as_structure().is_some() {
             return existing_data_dt.is_equivalent(struct_dt);
         }
 
         // existing data wasn't a structure, test each location the proposed structure would
         // overwrite
-        let address = existing_data.get_min_address();
+        let address = existing_data.address.clone();
         for dtc in struct_dt.get_defined_components() {
             let Ok(member_address) = address.add(dtc.get_offset() as i64) else {
                 return false;
             };
             if let Some(data) = self.data_at(&member_address) {
-                if !self.is_data_type_compatible_with_existing_data(dtc.get_data_type().as_ref(), data.as_ref()) {
+                if !self.is_data_type_compatible_with_existing_data(dtc.get_data_type().as_ref(), &data) {
                     return false;
                 }
             }
         }
-        let is_truncating = struct_dt.get_length() < existing_data.get_length();
+        let is_truncating = struct_dt.get_length() < existing_data.length;
         !is_truncating || self.allow_truncating
     }
 
     /// `isPointerDataTypeCompatibleWithExistingData(Pointer, Data)`.
-    fn is_pointer_data_type_compatible_with_existing_data(&self, pdt: &dyn Pointer, existing_data: &dyn Data) -> bool {
-        let existing_dt = existing_data.get_base_data_type();
+    fn is_pointer_data_type_compatible_with_existing_data(&self, pdt: &dyn Pointer, existing_data: &ExistingData) -> bool {
+        let existing_dt = existing_data.base_data_type.as_ref();
         // allow 'upgrading' an integer type to a pointer
         let is_right_type = existing_dt.as_pointer().is_some() || existing_dt.is_integer_type();
         is_right_type && existing_dt.get_length() == pdt.get_length()
@@ -190,28 +308,28 @@ impl<'a> DWARFDataInstanceHelper<'a> {
 
     /// `isSimpleDataTypeCompatibleWithExistingData(DataType, Data)`: `simple_dt` is an int,
     /// char, float, or string data type.
-    fn is_simple_data_type_compatible_with_existing_data(&self, simple_dt: &dyn DataType, existing_data: &dyn Data) -> bool {
+    fn is_simple_data_type_compatible_with_existing_data(&self, simple_dt: &dyn DataType, existing_data: &ExistingData) -> bool {
         let is_same_len = is_same_len(simple_dt, existing_data);
-        let existing_dt = existing_data.get_base_data_type();
+        let existing_dt = existing_data.base_data_type.as_ref();
 
-        if is_char_data_type(simple_dt) && is_string_data_type(existing_dt.as_ref()) {
+        if is_char_data_type(simple_dt) && is_string_data_type(existing_dt) {
             // char overwriting a string
             return is_same_len || self.allow_truncating;
         }
 
-        if is_same_len && is_undefined(existing_data.get_base_data_type()) {
+        if is_same_len && is_undefined_data_type(existing_data.base_data_type.as_ref()) {
             // some type overwriting an undefined
             return true;
         }
 
-        is_instance_of_class_of(simple_dt, existing_dt.as_ref()) && is_same_len
+        is_instance_of_class_of(simple_dt, existing_dt) && is_same_len
     }
 
     /// `isEnumDataTypeCompatibleWithExistingData(Enum, Data)`: a very fuzzy check to see if the
     /// value located at address is compatible. Match if it's an enum or integer with correct
     /// size; the details about enum members are ignored.
-    fn is_enum_data_type_compatible_with_existing_data(&self, enum_dt: &dyn Enum, existing_data: &dyn Data) -> bool {
-        let existing_dt = existing_data.get_base_data_type();
+    fn is_enum_data_type_compatible_with_existing_data(&self, enum_dt: &dyn Enum, existing_data: &ExistingData) -> bool {
+        let existing_dt = existing_data.base_data_type.as_ref();
         if !(existing_dt.as_enum().is_some() || existing_dt.is_integer_type()) {
             return false;
         }
@@ -222,8 +340,8 @@ impl<'a> DWARFDataInstanceHelper<'a> {
     }
 
     /// `isDataTypeCompatibleWithExistingData(DataType, Data)`.
-    fn is_data_type_compatible_with_existing_data(&self, data_type: &dyn DataType, existing_data: &dyn Data) -> bool {
-        if !existing_data.is_defined() {
+    fn is_data_type_compatible_with_existing_data(&self, data_type: &dyn DataType, existing_data: &ExistingData) -> bool {
+        if !existing_data.defined {
             return true;
         }
         if let Some(array) = data_type.as_array() {
@@ -256,24 +374,24 @@ impl<'a> DWARFDataInstanceHelper<'a> {
     /// (`isDataTypeCompatibleWithAddress(DataType, Address)`).
     pub fn is_data_type_compatible_with_address(&self, data_type: &dyn DataType, address: &Address) -> bool {
         if let Ok(end) = address.add(data_type.get_length() as i64 - 1) {
-            if Utilities.is_undefined_range(self.program, address, &end) {
+            if self.source.is_undefined_range(address, &end) {
                 return true;
             }
         }
 
-        let Some(data) = self.program.get_listing().and_then(|l| l.get_data_containing(address)) else {
+        let Some(data) = self.source.data_containing(address) else {
             return false; // will only get null if something is really screwed up
         };
-        if data.get_min_address() != *address {
+        if data.address != *address {
             return false; // was pointing to something in the middle of an existing data instance
         }
-        self.is_data_type_compatible_with_existing_data(data_type, data.as_ref())
+        self.is_data_type_compatible_with_existing_data(data_type, &data)
     }
 }
 
 /// `isSameLen(DataType, Data)`.
-fn is_same_len(dt: &dyn DataType, existing_data: &dyn Data) -> bool {
-    existing_data.get_length() == dt.get_length() || dt.as_dynamic().is_some_and(|d| d.can_specify_length())
+fn is_same_len(dt: &dyn DataType, existing_data: &ExistingData) -> bool {
+    existing_data.length == dt.get_length() || dt.as_dynamic().is_some_and(|d| d.can_specify_length())
 }
 
 #[cfg(test)]
