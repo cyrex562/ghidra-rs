@@ -7395,3 +7395,47 @@ program's manager):
    `void` in that case.
 
 Measured: classes-aarch64-O0 signature diffs 25 -> **0**, -O2 1 -> **0** (pins `signature_diff: (0, 0, 0)`).
+
+## G1: DWARF global variables (slice 20)
+
+Cause: `DWARFFunctionImporter` ignored `DW_TAG_variable` outside a subprogram, and a RAM-storage local was committed
+as a function variable, so no global had a label in the DWARF namespace and no data of its DWARF type. Ported from the
+12.2 release: `DWARFFunctionImporter.processVariable` / `outputGlobal` (label, zero-byte variables, `variablesProcessed`,
+`SetLabelPrimaryCmd`, external entry point, dynamic and factory types, compatibility check, data creation, EOL comments),
+`DWARFVariable.readGlobalVariable` / `readGlobalStorage` (first location of the location list evaluated by the
+expression evaluator; a zero address with `DW_AT_const_value` is skipped quietly, other bad locations are warned and
+recorded as relocation errors), `DWARFDataInstanceHelper` (now over an `ExistingDataSource`, with `ProgramSource` for the
+Go caller and `ProgramDbSource` for `ProgramDB`) and `DWARFDataTypeManager.getOffsetType`.
+
+Listing data needs a real `DataType`, not the importer's `SignatureDataType`. New `dwarf_data_type_realizer.rs` builds
+one from the named-type store and the program's data organization: built-ins cloned with the organization when they are
+language-dependent (`long` is 8 bytes on AArch64 Linux), `undefinedN` over 8 as an array, pointers with length -1 so the
+address space gives the size, arrays, typedefs, structures (components, bit-fields), unions, enums and function
+definitions. A composite reached while being built, or declared only (no definition), is an empty composite.
+
+Also fixed: `makeDataTypeForPtrToMemberType` returned a typedef name whose definition was never recorded, so a global of
+pointer-to-member type got no data. It now creates the offset typedef (`offset_in_X_to_int`) over `byte`/`word`/`dword`/
+`qword`, and for a named DIE a second typedef over it, both through `DWARFDataTypeManager::resolve_named_type` (so the
+`.conflict` naming of C2 applies).
+
+Tests: `dwarf_data_type_realizer` (3), and in `dwarf_import_tests`
+`global_variables_get_data_of_their_dwarf_type_and_a_primary_label`,
+`a_pointer_to_member_global_has_the_offset_typedef_as_its_data_type` and `anonymous_and_named_pointers_to_member_are_typedefs_of_the_offset_type`
+(a hand-assembled DWARF 4 unit with an anonymous and a named `DW_TAG_ptr_to_member_type`).
+
+Measured (data diff `(missing, extra, mismatched)`):
+
+| fixture | before | after |
+|---|---|---|
+| classes-aarch64-O0 | (91, 15, 472) | **(1, 0, 0)** |
+| classes-aarch64-O2 | (24, 18, 378) | **(1, 0, 1)** |
+| features-aarch64-O0 | (0, 0, 2) | **(0, 0, 1)** |
+| shapes-aarch64-O0 | (0, 0, 2) | **(0, 0, 1)** |
+
+C: classes-aarch64-O0 exact 194 -> 202 of 210, classes-aarch64-O2 41 -> 46 of 53 (the new floors; the new must-match
+names are the `get_new_handler` / `demangling_*_handler` family). Every other fixture's pins held unchanged.
+
+Left: the `string` stock defines at the start of `.debug_str` (`.debug_str::00000000`; stock's golden has it, ours does
+not; it was missing before G1 and is not a global-variable row), and the `0105c230` / `01023330` / `010220a0` row where
+stock has `pointer` and ours `undefined *` (identical with the global import switched off, so not G1). Not ported:
+`moveIntoFragment`.
