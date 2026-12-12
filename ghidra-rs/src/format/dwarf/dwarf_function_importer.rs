@@ -68,6 +68,11 @@ impl<'p> DWARFFunctionImporter<'p> {
         let container = Arc::clone(self.prog.get_die_container());
         monitor.initialize(container.get_total_aggregate_count() as i64);
         monitor.set_message("DWARF - Create Funcs & Symbols");
+        // the types already imported are in the program while the signatures are committed: the model
+        // that finds a hidden return pointer needs the size of a returned structure
+        for (category, name, definition) in self.prog.get_dwarf_dtm().named_types().iter() {
+            self.current_program.set_named_type_definition(category, name, definition.clone());
+        }
         for diea in container.all_aggregates() {
             monitor.increment_progress(1);
             monitor.check_cancelled()?;

@@ -128,6 +128,7 @@ pub struct FunctionRecord {
     signature: Option<StoredSignature>,
     signature_source: SourceType,
     committed_storage: Option<CommittedStorage>,
+    hidden_return: Option<bool>,
     frame: FunctionFrame,
     symbol_id: Option<i64>,
     external: Option<ExtLocId>,
@@ -468,6 +469,7 @@ impl FunctionStore {
                 signature: None,
                 signature_source: SourceType::Default,
                 committed_storage: None,
+                hidden_return: None,
                 frame: FunctionFrame::new(),
                 symbol_id: Some(symbol.get_id()),
                 external: None,
@@ -515,6 +517,7 @@ impl FunctionStore {
                 signature: None,
                 signature_source: SourceType::Default,
                 committed_storage: None,
+                hidden_return: None,
                 frame: FunctionFrame::new(),
                 symbol_id: None,
                 external: Some(loc),
@@ -705,7 +708,43 @@ impl FunctionStore {
     /// Sets the calling convention by name (`None` clears it). False when `id` is not in the
     /// store.
     pub fn set_calling_convention(&mut self, id: FunctionId, name: Option<&str>) -> bool {
-        self.records.get_mut(&id).map(|r| r.calling_convention = name.map(str::to_string)).is_some()
+        self.records
+            .get_mut(&id)
+            .map(|r| {
+                // the model decides whether the return goes through a hidden pointer
+                // (naming a convention where there was none leaves the default model, which was asked)
+                if r.calling_convention.is_some() && r.calling_convention.as_deref() != name {
+                    r.hidden_return = None;
+                }
+                r.calling_convention = name.map(str::to_string);
+            })
+            .is_some()
+    }
+
+    /// Whether the function `id` is, or ultimately thunks, returns its value through a hidden
+    /// pointer, the `__return_storage_ptr__` auto-parameter `FunctionVariables.updateParametersAndReturn`
+    /// gets from `PrototypeModel.getStorageLocations`. The store has no calling-convention model, so
+    /// it only knows what [`set_hidden_return_pointer`](Self::set_hidden_return_pointer) was told;
+    /// a signature or calling convention applied afterwards forgets it. A function with custom
+    /// storage has no auto-parameters.
+    pub fn has_hidden_return_pointer(&self, id: FunctionId) -> bool {
+        self.flag_owner(id)
+            .and_then(|owner| self.records.get(&owner))
+            .is_some_and(|r| r.hidden_return == Some(true))
+            && !self.has_custom_variable_storage(id)
+    }
+
+    /// Records whether the signature of the function `id` needs the hidden return pointer (see
+    /// [`has_hidden_return_pointer`](Self::has_hidden_return_pointer)). False when `id` is not in
+    /// the store or is a thunk.
+    pub fn set_hidden_return_pointer(&mut self, id: FunctionId, hidden: bool) -> bool {
+        match self.records.get_mut(&id) {
+            Some(record) if record.thunk_target.is_none() => {
+                record.hidden_return = Some(hidden);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// `Function.getCallingConventionName` as the store holds it: the convention named on the
@@ -786,6 +825,7 @@ impl FunctionStore {
                 record.signature_source = source;
                 // storage assigned to another signature's parameters is not this one's
                 record.committed_storage = None;
+                record.hidden_return = None;
                 true
             }
             _ => false,
@@ -859,6 +899,22 @@ impl FunctionStore {
         })
     }
 
+    /// The `__return_storage_ptr__` auto-parameter (`VariableUtilities.getAutoDataType`): a pointer
+    /// to the return type, when the function has a hidden return pointer.
+    fn hidden_return_parameter(&self, id: FunctionId) -> Option<ParameterValue> {
+        if !self.has_hidden_return_pointer(id) {
+            return None;
+        }
+        let owner = self.flag_owner(id)?;
+        let signature = self.records.get(&owner)?.signature.as_ref()?;
+        let pointer_length = self.records.get(&owner)?.entry.space().pointer_size();
+        Some(ParameterValue {
+            name: "__return_storage_ptr__".to_string(),
+            data_type: SignatureDataType::Pointer { target: Some(Box::new(signature.return_type.clone())), length: pointer_length },
+            comment: None,
+        })
+    }
+
     /// `Function.getSignature().getPrototypeString(includeCallingConvention)`: the function's
     /// signature as C prototype text, by the function's current name. A function with no signature
     /// applied returns `undefined` and takes no parameters; a thunk shows its target's
@@ -872,14 +928,15 @@ impl FunctionStore {
     ) -> Option<String> {
         let name = self.function_name(id, symbols, externals)?;
         let calling_convention = self.calling_convention_of(id).unwrap_or(UNKNOWN_CALLING_CONVENTION);
-        // the auto-parameter `this` comes before the formal parameters
-        let this = self.this_parameter(id, symbols);
+        // the auto-parameters come before the formal parameters: the hidden return pointer, then `this`
+        let hidden = self.hidden_return_parameter(id);
+        let this = hidden.into_iter().chain(self.this_parameter(id, symbols));
         Some(match self.signature(id) {
             Some(signature) => format_prototype(
                 &signature.return_type,
                 calling_convention,
                 &name,
-                &this.into_iter().chain(signature.parameters.iter().cloned()).collect::<Vec<_>>(),
+                &this.chain(signature.parameters.iter().cloned()).collect::<Vec<_>>(),
                 signature.has_var_args,
                 self.has_no_return(id),
                 include_calling_convention,
@@ -888,7 +945,7 @@ impl FunctionStore {
                 &SignatureDataType::Default,
                 calling_convention,
                 &name,
-                &this.into_iter().collect::<Vec<_>>(),
+                &this.collect::<Vec<_>>(),
                 false,
                 self.has_no_return(id),
                 include_calling_convention,

@@ -644,3 +644,48 @@ fn a_label_in_a_namespace_renames_and_moves_the_default_function_at_its_address(
     // no label was left beside the function
     assert_eq!(f.symbol_names_at(0x1000), vec![("caseD_1".to_string(), SymbolType::Function, true)]);
 }
+
+fn string_signature() -> StoredSignature {
+    let string = SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/DWARF".into(), name: "string".into() };
+    let val = ParameterValue { name: "val".into(), data_type: SignatureDataType::BuiltIn("int".into()), comment: None };
+    StoredSignature { return_type: string, parameters: vec![val], has_var_args: false }
+}
+
+#[test]
+fn a_hidden_return_pointer_is_the_first_auto_parameter_of_the_prototype() {
+    let mut f = Fixture::new();
+    let id = f.create("to_string", 0x100, 0x10f, SourceType::Imported).unwrap();
+    f.store.set_calling_convention(id, Some("__cdecl"));
+    f.store.set_signature(id, string_signature(), SourceType::Imported);
+    let proto = |f: &Fixture| f.store.prototype_string(id, &f.symbols, &f.externals, true).unwrap();
+    assert_eq!(proto(&f), "string __cdecl to_string(int val)");
+    assert!(f.store.set_hidden_return_pointer(id, true));
+    assert!(f.store.has_hidden_return_pointer(id));
+    assert_eq!(proto(&f), "string __cdecl to_string(string * __return_storage_ptr__, int val)");
+    // another signature, or another convention, may not need it: the store forgets
+    f.store.set_signature(id, string_signature(), SourceType::Imported);
+    assert_eq!(proto(&f), "string __cdecl to_string(int val)");
+    f.store.set_hidden_return_pointer(id, true);
+    f.store.set_calling_convention(id, Some("__cdecl"));
+    assert!(f.store.has_hidden_return_pointer(id), "the same convention is no change");
+    let other = f.create("other", 0x200, 0x20f, SourceType::Imported).unwrap();
+    f.store.set_signature(other, string_signature(), SourceType::Imported);
+    f.store.set_hidden_return_pointer(other, true);
+    f.store.set_calling_convention(other, Some("__cdecl"));
+    assert!(f.store.has_hidden_return_pointer(other), "naming the default convention is no change");
+    f.store.set_calling_convention(id, Some("__stdcall"));
+    assert!(!f.store.has_hidden_return_pointer(id));
+}
+
+#[test]
+fn a_function_with_custom_storage_has_no_hidden_return_pointer_auto_parameter() {
+    let mut f = Fixture::new();
+    let id = f.create("to_string", 0x100, 0x10f, SourceType::Imported).unwrap();
+    f.store.set_signature(id, string_signature(), SourceType::Imported);
+    f.store.set_hidden_return_pointer(id, true);
+    let storage = CommittedStorage { output: None, inputs: Vec::new(), custom: true };
+    f.store.set_committed_storage(id, Some(storage));
+    assert!(!f.store.has_hidden_return_pointer(id));
+    let proto = f.store.prototype_string(id, &f.symbols, &f.externals, false).unwrap();
+    assert_eq!(proto, "string to_string(int val)");
+}
