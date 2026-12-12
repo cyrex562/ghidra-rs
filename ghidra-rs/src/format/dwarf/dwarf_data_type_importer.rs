@@ -30,6 +30,7 @@ use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
 use crate::format::dwarf::attribs::dwarf_numeric_attribute::DWARFNumericAttribute;
 use crate::format::dwarf::die_aggregate::DIEAggregate;
 use crate::format::dwarf::dwarf_data_type_manager::{DWARFDataTypeManager, DWARFType};
+use crate::format::dwarf::dwarf_encoding::DWARFEncoding;
 use crate::format::dwarf::dwarf_name::DWARFName;
 use crate::format::dwarf::dwarf_program::DWARFProgram;
 use crate::format::dwarf::dwarf_tag::DWARFTag;
@@ -233,6 +234,53 @@ impl<'p> DWARFDataTypeImporter<'p> {
             explicit_size,
             self.prog.get_import_options().special_case_sized_base_types,
         ))
+    }
+
+    /// The side effect of `DWARFDataTypeManager.doGetDataType` for a typedef of a base type that
+    /// `DataTypeUtilities.getTypedefReplacement` replaces with a BuiltIn (a typedef named as the
+    /// builtin is: `intptr_t`, `uintptr_t`, `int32_t`, ...). The result is not a database object,
+    /// so the `DataTypeGraphComparator` callback caches every offset of the `DWARFDataType`, and
+    /// that is the offset of the *base type* DIE: from here on the base type (`long`) converts to
+    /// the builtin (`intptr_t`), overwriting what it converted to before. A typedef that stays a
+    /// typedef (`size_t`, `__int64_t`) is a database object and is not remapped.
+    fn remap_base_type_to_builtin_typedef(&self, typedef_dni: &DWARFName, base: &DIEAggregate<'_>, result: &DWARFType) {
+        let Some(name) = typedef_dni.get_original_name() else { return };
+        let sizes = self.dwarf_dtm.sizes();
+        // (length of the builtin, whether it is signed; `None` for a character type of either)
+        let (length, signed) = match name {
+            "int8_t" => (1, Some(true)),
+            "uint8_t" => (1, Some(false)),
+            "int16_t" => (2, Some(true)),
+            "uint16_t" => (2, Some(false)),
+            "int32_t" => (4, Some(true)),
+            "uint32_t" => (4, Some(false)),
+            "int64_t" => (8, Some(true)),
+            "uint64_t" => (8, Some(false)),
+            "intptr_t" => (sizes.pointer, Some(true)),
+            "uintptr_t" => (sizes.pointer, Some(false)),
+            "wchar_t" => (sizes.wide_char, None),
+            "char16_t" => (2, None),
+            "char32_t" => (4, None),
+            _ => return,
+        };
+        if result.length != length {
+            return;
+        }
+        if let Some(signed) = signed {
+            // `getValidReplacement`: an integer builtin replaces a typedef of an integer of its signedness
+            let encoding = base.get_unsigned_long(DWARFAttributeId::DwAtEncoding, -1) as i32;
+            let base_signed = if encoding == DWARFEncoding::Signed.value() as i32 || encoding == DWARFEncoding::SignedChar.value() as i32 {
+                true
+            } else if encoding == DWARFEncoding::Unsigned.value() as i32 || encoding == DWARFEncoding::UnsignedChar.value() as i32 {
+                false
+            } else {
+                return;
+            };
+            if base_signed != signed {
+                return;
+            }
+        }
+        self.dwarf_dtm.add_data_type(base.get_offset(), result.clone());
     }
 
     /// `makeDataTypeForConst`: a simple passthru; the type this qualifier applies to.
@@ -602,7 +650,11 @@ impl<'p> DWARFDataTypeImporter<'p> {
             if refd.get_tag() == Some(DWARFTag::DwTagBaseType) {
                 // a typedef to a base type: the base type factory can create a better typedef
                 // than we can
-                return self.make_named_base_type(&typedef_dni, refd);
+                let result = self.make_named_base_type(&typedef_dni, refd);
+                if let Some(result) = &result {
+                    self.remap_base_type_to_builtin_typedef(&typedef_dni, refd, result);
+                }
+                return result;
             }
         }
         let refd_dt = self.get_type_or_void(refd_diea);

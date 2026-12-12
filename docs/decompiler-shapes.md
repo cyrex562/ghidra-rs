@@ -7354,3 +7354,44 @@ data diffs and every other `classes_fixture` pin are unchanged. The 25 left: `in
 `long` (10 rows), the `__return_storage_ptr__` auto-parameter the stored prototype string omits (13 rows, 4 of them also
 `intptr_t`), and six `to_string` / `to_wstring` of `float`, `double` and `long double`, for which stock's signature has a
 `void` return.
+
+## P1: signature residue on `classes-aarch64` (slice 20)
+
+The 25 signature diffs C2 left on `classes-aarch64-O0` (and 1 on -O2) were three causes, each found against the 12.2 Java and
+confirmed with a stock headless probe of the same binary (`Function.getReturnType`, the storage and the data types in the
+program's manager):
+
+1. **`long` is `intptr_t`, `unsigned long` is `uintptr_t` (10 rows: `stol`, `stoul`, `to_string(long)`, `as_integer_helper<long>`).**
+   `DWARFDataTypeManager.doGetDataType` caches, through the `DataTypeGraphComparator` callback, *every offset* of a
+   `DWARFDataType`. For a typedef of a base type `makeNamedBaseType` returns a `DWARFDataType` whose offset is the *base type
+   DIE's*. When `DataTypeUtilities.getTypedefReplacement` replaces the typedef with a BuiltIn (only when the typedef is named as
+   the builtin is: `intptr_t`, `uintptr_t`, `int8_t` ... `uint64_t`, `wchar_t`, `char16_t`, `char32_t`, with the size and
+   signedness `getValidReplacement` checks), the result is not a database object, so the callback runs and the base DIE now
+   converts to the builtin. A typedef that stays a typedef (`size_t`, `__int64_t`, `__intmax_t`) is a database object and does
+   not remap. The remapping is order dependent and takes effect from the moment the typedef is converted: a type resolved
+   earlier keeps `long`. `DWARFDataTypeImporter::remap_base_type_to_builtin_typedef` overwrites the base DIE's entry in the
+   manager's offset cache at that point. Test: `a_typedef_replaced_by_a_builtin_remaps_its_base_type_from_then_on` (the real
+   `classes-aarch64-O0` DWARF: `long` before and after `__int64_t` and `intptr_t`, `unsigned long` after `uintptr_t` and
+   `size_t`).
+2. **The `__return_storage_ptr__` auto-parameter (13 rows, 1 on -O2).** `FunctionDB.getPrototypeString` / `getSignature` list
+   `getParameters()`, which includes the auto-parameters `FunctionVariables.updateParametersAndReturn` takes from
+   `PrototypeModel.getStorageLocations`: a function whose return type the model returns through a hidden pointer has one
+   first, a pointer to the return type, ahead of `this`. The function store has no model, so it holds what it is told
+   (`FunctionStore::set_hidden_return_pointer`, forgotten when another signature, or another calling convention, is applied;
+   `has_hidden_return_pointer` is false for custom storage, which has no auto-parameters) and `prototype_string` prints it.
+   The DWARF importer asks the decompiler's parameter assignment (`hidden_return_pointers` in `decomp_interface.rs`, the
+   machinery N1 uses for `Function.getParameterCount`; one architecture for the question, built only when a returned type is a
+   structure, union or array) when it commits a signature. The types the signature names are in the program's data type store
+   while the functions are imported (`DWARFFunctionImporter::import_functions` publishes the types already imported first).
+   Tests: `a_hidden_return_pointer_is_the_first_auto_parameter_of_the_prototype`,
+   `a_function_with_custom_storage_has_no_hidden_return_pointer_auto_parameter` (`function_store/tests.rs`).
+3. **`void to_string(float val)` (6 rows).** `DWARFFunction.updateFunctionSignature` in storage mode with a return that has no
+   storage commits the return first with dynamic storage and the parameters second with custom storage and no return, and the
+   Java says why that is wrong: "this logic is faulty and borks the auto _return_storage_ptr_ when present". The function
+   becomes custom storage with the forced-indirect return as it was committed: a `void` return, no auto-parameter. These are
+   the functions the storage verification fixup leaves in storage mode (the parameter's location is valid at entry) whose return
+   is a `std::string` (`to_string`/`to_wstring` of `float`, `double`, `long double`); the `int` ones fall back to formal mode and
+   keep `string __cdecl to_string(string * __return_storage_ptr__, ...)`. `DWARFFunction::update_function_signature` commits
+   `void` in that case.
+
+Measured: classes-aarch64-O0 signature diffs 25 -> **0**, -O2 1 -> **0** (pins `signature_diff: (0, 0, 0)`).

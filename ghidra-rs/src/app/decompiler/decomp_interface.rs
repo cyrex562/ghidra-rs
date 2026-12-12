@@ -1252,6 +1252,65 @@ fn install_call_overrides(
     Ok(())
 }
 
+/// Whether a return type can need a hidden return pointer: a structure, union or array (through
+/// typedefs), the types a calling convention returns in memory; the model is asked only for those.
+fn may_return_in_memory(sig: &SignatureDataType, named: &NamedTypeStore) -> bool {
+    let mut current = sig;
+    for _ in 0..32 {
+        match current {
+            SignatureDataType::Array { .. } => return true,
+            SignatureDataType::Named { kind: NamedTypeKind::Structure | NamedTypeKind::Union, .. } => return true,
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => match named.get_or_by_name(category, name) {
+                Some(NamedTypeDefinition::Typedef { target, .. }) => current = target,
+                _ => return false,
+            },
+            SignatureDataType::BuiltIn(name) => {
+                return matches!(named.get_by_name(name), Some(NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_)));
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Whether each stored signature of `signatures` returns its value through a hidden return pointer under the
+/// default calling convention (the auto-parameter `PrototypeModel.getStorageLocations` adds, which the
+/// function store has no model to find). One decompiler architecture answers for all of them, built only
+/// when a return type could need the pointer. Every answer is `false` when the program has no decompiler
+/// language.
+pub(crate) fn hidden_return_pointers(program: &ProgramDB, signatures: &[&StoredSignature]) -> Vec<bool> {
+    let mut answers = vec![false; signatures.len()];
+    let named = program.named_type_definitions();
+    if !signatures.iter().any(|sig| may_return_in_memory(&sig.return_type, &named)) {
+        return answers;
+    }
+    let mut probe = || -> CoreResult<()> {
+        let wrapper = ProgramDbDecompilerProgram::new(program)?;
+        let mut arch = Architecture::from_program(&wrapper)?;
+        let org = ProgramTypes {
+            org: wrapper.data_organization()?,
+            named: named.clone(),
+            data_types: program.program_data_types(),
+            building: Arc::default(),
+        };
+        let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces())?);
+        types.setup_sizes();
+        types.setup_program_core_types(&org.org)?;
+        let mut db = Database::new(false);
+        let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
+        for (answer, sig) in answers.iter_mut().zip(signatures) {
+            if may_return_in_memory(&sig.return_type, &named) {
+                *answer = stored_return_is_hidden(sig, &mut env, &org)?;
+            }
+        }
+        Ok(())
+    };
+    if probe().is_err() {
+        answers.iter_mut().for_each(|a| *a = false);
+    }
+    answers
+}
+
 /// Whether the return type of the program's stored signature needs a hidden return pointer under the
 /// default calling convention: the model gives the function an auto-parameter
 /// (`PrototypeModel.getStorageLocations` with auto-parameters, as `FunctionVariables` loads them).

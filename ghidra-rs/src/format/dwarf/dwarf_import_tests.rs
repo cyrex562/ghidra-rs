@@ -478,6 +478,34 @@ fn same_named_typedefs_of_different_types_get_conflict_names() {
     assert!(named.get(category, "value_type.conflict2").is_none());
 }
 
+/// `DWARFDataTypeManager.doGetDataType` caches every offset of a `DWARFDataType`, and a typedef of a base type that
+/// `DataTypeUtilities.getTypedefReplacement` replaces with a BuiltIn (`intptr_t`, not a database object) has the *base
+/// type's* offset: from the moment the typedef is converted, the DWARF base type `long` converts to `intptr_t`
+/// (stock's `long stol(...)` is `intptr_t stol(...)`); a type resolved before that keeps `long`. A typedef that stays
+/// a typedef (`__int64_t`, `size_t`) does not remap.
+#[test]
+fn a_typedef_replaced_by_a_builtin_remaps_its_base_type_from_then_on() {
+    let Some((_db, prog)) = indexed("a_typedef_replaced_by_a_builtin_remaps_its_base_type_from_then_on", CLASSES_AARCH64_O0) else {
+        return;
+    };
+    let dtm = prog.get_dwarf_dtm();
+    let at = |offset: u64| prog.get_die_container().get_aggregate_at(offset).expect("DIE");
+    let long = at(0x73341);
+    let unsigned_long = at(0x732cf);
+    // before: the base type is `long`, and `__int64_t` (a typedef that stays one) does not change that
+    assert_eq!(dtm.get_data_type(&prog, Some(&long), None).unwrap().display_name(), "long");
+    assert_eq!(dtm.get_data_type(&prog, Some(&at(0x82c60)), None).unwrap().display_name(), "__int64_t");
+    assert_eq!(dtm.get_cached_data_type(0x73341).unwrap().display_name(), "long");
+    // `intptr_t` / `uintptr_t` replaced by builtins: the base types map to them from now on
+    assert_eq!(dtm.get_data_type(&prog, Some(&at(0x82da6)), None).unwrap().display_name(), "intptr_t");
+    assert_eq!(dtm.get_data_type(&prog, Some(&long), None).unwrap().display_name(), "intptr_t");
+    assert_eq!(dtm.get_data_type(&prog, Some(&at(0x82db1)), None).unwrap().display_name(), "uintptr_t");
+    assert_eq!(dtm.get_data_type(&prog, Some(&unsigned_long), None).unwrap().display_name(), "uintptr_t");
+    // `size_t` is not replaced by a builtin: `unsigned long` stays the last remapping
+    assert_eq!(dtm.get_data_type(&prog, Some(&at(0x5b1a3)), None).unwrap().display_name(), "size_t");
+    assert_eq!(dtm.get_data_type(&prog, Some(&unsigned_long), None).unwrap().display_name(), "uintptr_t");
+}
+
 /// The namespaces a symbol is in, outermost first, as `(name, symbol type)`.
 fn namespace_chain(db: &ProgramDB, symbol: &dyn crate::program::model::symbol::Symbol) -> Vec<(String, crate::program::model::symbol::SymbolType)> {
     use crate::program::model::symbol::{SymbolTable, GLOBAL_NAMESPACE_ID};

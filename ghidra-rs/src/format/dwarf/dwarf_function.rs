@@ -474,15 +474,26 @@ impl<'a> DWARFFunction<'a> {
                 if let Some(convention) = &self.calling_convention_name {
                     functions.set_calling_convention(id, Some(convention.as_str()));
                 }
-                functions.set_signature(
-                    id,
-                    StoredSignature {
-                        return_type: self.retval.data_type.data_type.clone(),
-                        parameters,
-                        has_var_args: self.var_arg,
-                    },
-                    SourceType::Imported,
-                );
+                let mut signature = StoredSignature {
+                    return_type: self.retval.data_type.data_type.clone(),
+                    parameters,
+                    has_var_args: self.var_arg,
+                };
+                // does the return go through a hidden pointer (the `__return_storage_ptr__` auto-parameter)?
+                let hidden = crate::app::decompiler::decomp_interface::hidden_return_pointers(program, &[&signature])[0];
+                // `updateFunctionSignature`: a return with no storage is committed first with dynamic
+                // storage, then the parameters with custom storage and no return ("this logic is faulty
+                // and borks the auto _return_storage_ptr_ when present", the Java says): the custom
+                // function keeps the forced-indirect return as it was committed, a `void`
+                let storage_mode = self.signature_commit_mode == CommitMode::Storage;
+                let custom_hidden = storage_mode && hidden && !self.retval.is_zero_byte() && self.retval.is_missing_storage();
+                if custom_hidden {
+                    signature.return_type = SignatureDataType::BuiltIn("void".to_string());
+                }
+                functions.set_signature(id, signature, SourceType::Imported);
+                if !storage_mode {
+                    functions.set_hidden_return_pointer(id, hidden);
+                }
                 // `updateFunction(.., CUSTOM_STORAGE, ..)`: a function committed with the storage
                 // DWARF gave its parameters has custom variable storage, and the Call Convention ID
                 // analyzers leave it (and its unknown convention) alone
