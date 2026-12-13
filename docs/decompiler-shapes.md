@@ -7439,3 +7439,34 @@ Left: the `string` stock defines at the start of `.debug_str` (`.debug_str::0000
 not; it was missing before G1 and is not a global-variable row), and the `0105c230` / `01023330` / `010220a0` row where
 stock has `pointer` and ours `undefined *` (identical with the global import switched off, so not G1). Not ported:
 `moveIntoFragment`.
+
+## D1: ELF header reference markup (slice 20)
+
+Cause of the two data residues G1 left (found with a stock 12.2 headless probe): `ElfProgramBuilder` adds IMPORTED DATA
+operand references from the ELF header structure fields to the addresses they hold, and ours did not.
+
+- `markupProgramHeaders`: each program header's `p_vaddr` component (index 3 for ELF64, 2 for ELF32) refers to the
+  segment's load address; PT_NULL and offset-0 (stripped) headers are skipped.
+- `markupSectionHeaders`: each section header's `sh_addr` (component 3) refers to `findLoadAddress(section, 0)`.
+- `addElfHeaderReferenceMarkup`: `e_phoff` and `e_shoff` (from the two markups above) and `e_entry` (from
+  `processEntryPoints`), each via `component.addOperandReference(0, addr, RefType.DATA, SourceType.IMPORTED)`.
+
+Consequences downstream: stock's `OperandReferenceAnalyzer` follows the `p_vaddr` reference to the segment start and
+`checkForPointer` makes a `pointer` there before `AddressTableAnalyzer` runs (ours left `undefined *`), and the `sh_addr`
+reference to the `.debug_str` overlay start makes stock define the `string` at `.debug_str::00000000`.
+
+Ported in `app/util/opinion/elf_program_builder/markup.rs` (`add_elf_header_reference_markup`, the per-header loops) and
+`symbols.rs` (`process_entry_points`). Reference source is `ElfProgramBuilder.java` in the 12.2 release
+(`addElfHeaderReferenceMarkup`, `markupProgramHeaders`, `markupSectionHeaders`, `processEntryPoints`). Tests:
+`header_reference_markup` in `elf_program_builder/tests.rs`.
+
+Measured (data diff `(missing, extra, mismatched)`):
+
+| fixture | before | after |
+|---|---|---|
+| classes-aarch64-O0 | (1, 0, 0) | **(0, 0, 0)** |
+| classes-aarch64-O2 | (1, 0, 1) | **(0, 0, 0)** |
+| features-aarch64-O0 | (0, 0, 1) | **(0, 0, 0)** |
+| shapes-aarch64-O0 | (0, 0, 1) | **(0, 0, 0)** |
+
+Every other fixture pin (x86-64 ELF, PE, MSVC, the other AArch64 builds) and the `decompiler_c_output` floors held unchanged.

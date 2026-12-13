@@ -1182,6 +1182,132 @@ mod plt_got_markup {
     }
 }
 
+/// `addElfHeaderReferenceMarkup` and the `p_vaddr` / `sh_addr` operand references of
+/// `markupProgramHeaders` / `markupSectionHeaders` on the checked-in `funcs-O0` ET_EXEC image
+/// (linked at 0x400000, so the header structure is at its first byte): each is an IMPORTED DATA
+/// reference from the structure field to the address the field holds.
+mod header_reference_markup {
+    use crate::program::database::program_db::ProgramDB;
+    use crate::program::disassemble::disassembler::listing_tests::load_funcs_fixture;
+    use crate::program::model::address::Address;
+    use crate::program::model::lang::Language;
+    use crate::program::model::symbol::{RefType, Reference, SourceType};
+
+    const BASE: u64 = 0x400000;
+
+    fn le(bytes: &[u8], at: usize, len: usize) -> u64 {
+        bytes[at..at + len].iter().rev().fold(0u64, |acc, b| (acc << 8) | u64::from(*b))
+    }
+
+    fn addr(program: &ProgramDB, offset: u64) -> Address {
+        Address::new(program.get_language().get_default_space(), offset as i64)
+    }
+
+    /// The references from `from` as (to-offset, type, source).
+    fn refs(program: &ProgramDB, from: u64) -> Vec<(u64, RefType, SourceType)> {
+        program
+            .references_from(&addr(program, from))
+            .iter()
+            .map(|r| (r.to_address().offset() as u64, r.reference_type(), r.source()))
+            .collect()
+    }
+
+    fn fixture() -> Vec<u8> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/elf/funcs-O0");
+        std::fs::read(path).unwrap()
+    }
+
+    #[test]
+    fn e_entry_and_e_phoff_refer_to_the_entry_and_the_program_headers() {
+        let Some((program, _, _)) = load_funcs_fixture("funcs-O0", "e_entry_and_e_phoff_refer_to_the_entry_and_the_program_headers")
+        else {
+            return;
+        };
+        let bytes = fixture();
+        let entry = le(&bytes, 24, 8);
+        let phoff = le(&bytes, 32, 8);
+        // component offsets in the ELF64 header: e_entry at 24, e_phoff at 32
+        assert_eq!(refs(&program, BASE + 24), vec![(entry, RefType::Data, SourceType::Imported)]);
+        assert_eq!(refs(&program, BASE + 32), vec![(BASE + phoff, RefType::Data, SourceType::Imported)]);
+    }
+
+    #[test]
+    fn e_shoff_refers_to_the_section_header_block_outside_the_image() {
+        let Some((program, _, _)) = load_funcs_fixture("funcs-O0", "e_shoff_refers_to_the_section_header_block_outside_the_image")
+        else {
+            return;
+        };
+        // the section headers are not in a loaded segment: they are an `_elfSectionHeaders`
+        // block in the OTHER space, which the e_shoff field (offset 40) refers to
+        let found = program.references_from(&addr(&program, BASE + 40));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].reference_type(), RefType::Data);
+        assert_eq!(found[0].source(), SourceType::Imported);
+        assert_eq!(found[0].to_address().space().name(), "_elfSectionHeaders");
+    }
+
+    #[test]
+    fn sh_addr_refers_to_each_loaded_section_but_not_the_null_section() {
+        let Some((program, _, _)) =
+            load_funcs_fixture("funcs-O0", "sh_addr_refers_to_each_loaded_section_but_not_the_null_section")
+        else {
+            return;
+        };
+        let bytes = fixture();
+        let shoff = le(&bytes, 40, 8) as usize;
+        let shentsize = le(&bytes, 58, 2) as usize;
+        let shnum = le(&bytes, 60, 2) as usize;
+        let mut referenced = 0;
+        for i in 0..shnum {
+            let sh = shoff + i * shentsize;
+            let (sh_type, sh_addr) = (le(&bytes, sh + 4, 4), le(&bytes, sh + 16, 8));
+            if sh_addr == 0 || sh_type == 8 {
+                continue; // not loaded (the null section, non-alloc sections) or SHT_NOBITS
+            }
+            // the section header structure lives in the OTHER space; the sh_addr field refers to the section
+            let from_other: Vec<_> = program
+                .references_to(&addr(&program, sh_addr))
+                .into_iter()
+                .filter(|r| r.from_address().space().name() == "_elfSectionHeaders")
+                .collect();            assert_eq!(from_other.len(), 1, "section {i} at {sh_addr:x}: {from_other:?}");
+            assert_eq!(from_other[0].reference_type(), RefType::Data);
+            assert_eq!(from_other[0].source(), SourceType::Imported);
+            referenced += 1;
+        }
+        assert!(referenced >= 10, "only {referenced} section references");
+    }
+
+    #[test]
+    fn p_vaddr_refers_to_each_loaded_segment_but_not_null_or_stripped_headers() {
+        let Some((program, _, _)) =
+            load_funcs_fixture("funcs-O0", "p_vaddr_refers_to_each_loaded_segment_but_not_null_or_stripped_headers")
+        else {
+            return;
+        };
+        let bytes = fixture();
+        let phoff = le(&bytes, 32, 8) as usize;
+        let phentsize = le(&bytes, 54, 2) as usize;
+        let phnum = le(&bytes, 56, 2) as usize;
+        let (mut referenced, mut skipped) = (0, 0);
+        for i in 0..phnum {
+            let ph = phoff + i * phentsize;
+            let (p_type, p_offset, p_vaddr) = (le(&bytes, ph, 4), le(&bytes, ph + 8, 8), le(&bytes, ph + 16, 8));
+            let found = refs(&program, BASE + ph as u64 + 16);
+            if p_type == 0 || p_offset == 0 {
+                // PT_NULL / stripped (e.g. PT_GNU_STACK): no reference
+                assert!(found.is_empty(), "header {i}: {found:?}");
+                skipped += 1;
+            } else if p_type == 1 || p_type == 6 {
+                // PT_LOAD / PT_PHDR always have a load address
+                assert_eq!(found, vec![(p_vaddr, RefType::Data, SourceType::Imported)], "header {i}");
+                referenced += 1;
+            }
+        }
+        assert!(referenced >= 4, "only {referenced} loaded segments referenced");
+        assert!(skipped >= 1, "no stripped header (PT_GNU_STACK) in the fixture");
+    }
+}
+
 /// `createDynamicEntryPoints` on the checked-in `funcs-O0` fixtures: the `DT_INIT_ARRAY` and
 /// `DT_FINI_ARRAY` slots become pointer data, and the functions they point at exist with the names
 /// stock Ghidra 12.2 gives them (`_INIT_0`/`_FINI_0` when no symbol names them).

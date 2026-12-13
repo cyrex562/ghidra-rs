@@ -343,27 +343,27 @@ fn classes_aarch64_o2_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_AARCH64_O2);
 }
 
-/// `classes-aarch64-O0` (slice 20, task G1: DWARF global variables are imported (`outputGlobal`): data 91/15/472 -> 1/0/0, the row left is stock's `string` at `.debug_str::00000000`; slice 20, task P1: no signature diffs left: the DWARF base type `long` is `intptr_t` once a typedef of that name is converted, the hidden return pointer is a prototype auto-parameter, and a custom-storage function with a hidden return has a `void` return; before: 25. Slice 19, task C2: every DWARF type is imported before the functions, in DIE order, and a same-named typedef that differs is `<name>.conflict`, `.conflict1`, ... as `DataTypeManagerDB.resolve` with the DWARF conflict handler names it: 62 -> 25 signature diffs; the 25 left are `intptr_t` vs `long`, the `__return_storage_ptr__` auto-parameter, and six `to_string(float|double|long double)` that stock gives a `void` return. Task N1: the DWARF functions are in their namespaces and a hidden return pointer is not taken for `this`; A1: 295 signature diffs, 22 frame diffs, 2 and 2 missing; the 62 signature diffs left: `.conflict1` type names, `intptr_t` vs `long`, and the `__return_storage_ptr__` auto-parameter the prototype string omits).
+/// `classes-aarch64-O0` (slice 20, task D1: the ELF header operand references (`p_vaddr`, `sh_addr`, `e_entry`, `e_phoff`, `e_shoff`) make stock's `string` at `.debug_str::00000000`: data 1/0/0 -> 0/0/0; slice 20, task G1: DWARF global variables are imported (`outputGlobal`): data 91/15/472 -> 1/0/0, the row left is stock's `string` at `.debug_str::00000000`; slice 20, task P1: no signature diffs left: the DWARF base type `long` is `intptr_t` once a typedef of that name is converted, the hidden return pointer is a prototype auto-parameter, and a custom-storage function with a hidden return has a `void` return; before: 25. Slice 19, task C2: every DWARF type is imported before the functions, in DIE order, and a same-named typedef that differs is `<name>.conflict`, `.conflict1`, ... as `DataTypeManagerDB.resolve` with the DWARF conflict handler names it: 62 -> 25 signature diffs; the 25 left are `intptr_t` vs `long`, the `__return_storage_ptr__` auto-parameter, and six `to_string(float|double|long double)` that stock gives a `void` return. Task N1: the DWARF functions are in their namespaces and a hidden return pointer is not taken for `this`; A1: 295 signature diffs, 22 frame diffs, 2 and 2 missing; the 62 signature diffs left: `.conflict1` type names, `intptr_t` vs `long`, and the `__return_storage_ptr__` auto-parameter the prototype string omits).
 const PIN_AARCH64_O0: Counts = Counts {
     functions: 1015,
     function_diff: (0, 0, 0),
     calls: 8519,
     call_diff: (0, 0),
     data: 14690,
-    data_diff: (1, 0, 0),
+    data_diff: (0, 0, 0),
     frames: 913,
     frame_diff: (0, 0, 0),
     signatures: 1066,
     signature_diff: (0, 0, 0),
 };
-/// `classes-aarch64-O2` (slice 20, task G1: data 24/18/378 -> 1/0/1, the rows left are stock's `string` at `.debug_str::00000000` and `0105c230` (`pointer` in stock, `undefined *` here; an import with global variables off shows it too); slice 20, task P1: the `__return_storage_ptr__` auto-parameter is in the prototype string, no signature diffs left; slice 19, task N1; A1: 144 signature diffs, 8 frame diffs, 1 missing; the one signature diff left is the `__return_storage_ptr__` auto-parameter the prototype string omits).
+/// `classes-aarch64-O2` (slice 20, task D1: the ELF header operand references give the `string` at `.debug_str::00000000` and the `pointer` at `0105c230`: data 1/0/1 -> 0/0/0; slice 20, task G1: data 24/18/378 -> 1/0/1, the rows left are stock's `string` at `.debug_str::00000000` and `0105c230` (`pointer` in stock, `undefined *` here; an import with global variables off shows it too); slice 20, task P1: the `__return_storage_ptr__` auto-parameter is in the prototype string, no signature diffs left; slice 19, task N1; A1: 144 signature diffs, 8 frame diffs, 1 missing; the one signature diff left is the `__return_storage_ptr__` auto-parameter the prototype string omits).
 const PIN_AARCH64_O2: Counts = Counts {
     functions: 564,
     function_diff: (0, 0, 0),
     calls: 6256,
     call_diff: (0, 0),
     data: 8685,
-    data_diff: (1, 0, 1),
+    data_diff: (0, 0, 0),
     frames: 504,
     frame_diff: (0, 0, 0),
     signatures: 594,

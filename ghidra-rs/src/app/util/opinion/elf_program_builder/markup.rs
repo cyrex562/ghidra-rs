@@ -6,13 +6,18 @@
 //! (with `addDynamicMemoryReference`: the DATA reference and `__DT_*` label of an address-valued
 //! entry), `markupInterpreter`, `processStringTables` / `markupStringTable`, `markupSymbolTable`,
 //! `markupRelocationTable`, `markupHashTable`, `markupGnuHashTable`, `markupGnuXHashTable`,
-//! `processGNU` (the `.gnu.version` words), and the `createData` they all go through.
+//! `processGNU` (the `.gnu.version` words), and the `createData` they all go through. Also the
+//! IMPORTED DATA operand references from the header structure fields to the addresses they hold
+//! (`addElfHeaderReferenceMarkup` for `e_phoff`, `e_shoff` and, from `processEntryPoints`,
+//! `e_entry`; each loaded program header's `p_vaddr`; each section header's `sh_addr`). They
+//! matter downstream: `OperandReferenceAnalyzer` follows the `p_vaddr` reference to make a
+//! pointer at the segment start, and the `sh_addr` reference of `.debug_str` makes a string at
+//! its start.
 //!
 //! # Not yet ported
 //!
-//! * The end-of-line comments Java puts on the created data and its components, and the DATA
-//!   operand references from the header components (`e_phoff`, `e_shoff`, `p_vaddr`, `sh_addr`):
-//!   the ported listing has no comment store and no component view of defined data.
+//! * The end-of-line comments Java puts on the created data and its components: the ported
+//!   listing has no comment store.
 
 use std::sync::Arc;
 
@@ -27,6 +32,7 @@ use crate::format::elf::elf_section_header::ElfSectionHeader;
 use crate::format::elf::elf_section_header_constants::{DOT_INTERP, SHT_GNU_VERSYM, SHT_NOBITS, SHT_SYMTAB_SHNDX};
 use crate::program::model::address::Address;
 use crate::program::model::data::array_data_type::ArrayDataType;
+use crate::program::model::data::structure::Structure;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::dword_data_type::DWordDataType;
 use crate::program::model::data::qword_data_type::QWordDataType;
@@ -184,10 +190,17 @@ impl ElfProgramBuilder<'_> {
             return;
         }
         let Some(first) = self.elf.get_program_headers().first() else { return };
+        // The `p_vaddr` component's offset in an element and the element length, for the
+        // per-header operand references below.
+        let mut vaddr_layout = None;
         let array = first
             .to_data_type(&self.elf)
             .map_err(|e| e.to_string())
-            .and_then(|element| ArrayDataType::with_element_length(element, count, size as i32));
+            .and_then(|element| {
+                let vaddr_field_index = if self.elf.is64_bit() { 3 } else { 2 };
+                vaddr_layout = Self::component_offset(element.as_ref(), vaddr_field_index).map(|off| (off, element.get_length()));
+                ArrayDataType::with_element_length(element, count, size as i32)
+            });
         let array = match array {
             Ok(a) => a,
             Err(e) => {
@@ -210,7 +223,69 @@ impl ElfProgramBuilder<'_> {
                 }
             }
         };
-        self.create_markup_data(&addr, Arc::new(array));
+        self.add_elf_header_reference_markup(self.elf.get_phoff_component_ordinal(), &addr);
+        if !self.create_markup_data(&addr, Arc::new(array)) {
+            return;
+        }
+        let Some((vaddr_offset, element_length)) = vaddr_layout else { return };
+        for (i, header) in self.elf.get_program_headers().iter().enumerate() {
+            if header.get_type() == PT_NULL as i32 {
+                continue;
+            }
+            if header.get_offset() == 0 {
+                continue; // has been stripped
+            }
+            if let Some(segment_addr) = self.find_load_address(header, 0) {
+                // add reference to the p_vaddr component
+                if let Ok(from) = addr.add(i as i64 * i64::from(element_length) + i64::from(vaddr_offset)) {
+                    self.add_header_operand_reference(from, segment_addr);
+                }
+            }
+        }
+    }
+
+    /// The offset of component `ordinal` within `data_type` if it is a structure with one.
+    fn component_offset(data_type: &dyn DataType, ordinal: i32) -> std::option::Option<i32> {
+        let component = Structure::get_component(data_type.as_structure()?, ordinal).ok()?;
+        Some(component.get_offset())
+    }
+
+    /// `component.addOperandReference(0, to, RefType.DATA, SourceType.IMPORTED)`: the DATA
+    /// reference from a header structure field to the address it holds.
+    fn add_header_operand_reference(&self, from: Address, to: Address) {
+        if let Some(mut references) = self.program.get_reference_manager() {
+            references.add_memory_reference(from, to, RefType::Data, SourceType::Imported, 0);
+        }
+    }
+
+    /// Mirrors `addElfHeaderReferenceMarkup(componentOrdinal, refAddr)`: adds a reference from
+    /// the component of the already-applied ELF header structure to `ref_addr`. Nothing is added
+    /// when the header was not loaded or its markup is not the header structure.
+    pub(super) fn add_elf_header_reference_markup(&self, component_ordinal: i32, ref_addr: &Address) {
+        let Ok(header) = self.elf.to_data_type() else { return };
+        let header_addr = match self.find_load_address_at_offset(0, i64::from(header.get_length())) {
+            Some(addr) => addr,
+            None => {
+                let Some(block) = self.program.get_memory().and_then(|m| m.get_block_by_name(ELF_HEADER_BLOCK_NAME)) else {
+                    return; // ELF header not loaded
+                };
+                block.get_start()
+            }
+        };
+        let Some(db) = self.program.as_program_db() else { return };
+        {
+            let listing = db.get_listing_store();
+            let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+            match listing.defined_data_at(&header_addr) {
+                Some(data) if header.is_equivalent(data.data_type().as_ref()) => {}
+                _ => return,
+            }
+        }
+        if let Some(offset) = Self::component_offset(header.as_ref(), component_ordinal) {
+            if let Ok(from) = header_addr.add(i64::from(offset)) {
+                self.add_header_operand_reference(from, ref_addr.clone());
+            }
+        }
     }
 
     /// Mirrors `markupSectionHeaders`.
@@ -221,10 +296,15 @@ impl ElfProgramBuilder<'_> {
             return;
         }
         let Some(first) = self.elf.get_sections().first() else { return };
+        // The `sh_addr` component's offset in an element and the element length.
+        let mut addr_layout = None;
         let array = first
             .to_data_type(&self.elf)
             .map_err(|e| e.to_string())
-            .and_then(|element| ArrayDataType::with_element_length(element, count, i32::from(self.elf.e_shentsize())));
+            .and_then(|element| {
+                addr_layout = Self::component_offset(element.as_ref(), 3).map(|off| (off, element.get_length()));
+                ArrayDataType::with_element_length(element, count, i32::from(self.elf.e_shentsize()))
+            });
         let array = match array {
             Ok(a) => a,
             Err(e) => {
@@ -247,8 +327,17 @@ impl ElfProgramBuilder<'_> {
                 }
             }
         };
+        self.add_elf_header_reference_markup(self.elf.get_shoff_component_ordinal(), &addr);
         if self.create_markup_data(&addr, Arc::new(array)) {
-            for section in self.elf.get_sections() {
+            for (i, section) in self.elf.get_sections().iter().enumerate() {
+                if let (Some((addr_offset, element_length)), Some(section_addr)) =
+                    (addr_layout, self.find_load_address(section, 0))
+                {
+                    // add reference to the sh_addr component
+                    if let Ok(from) = addr.add(i as i64 * i64::from(element_length) + i64::from(addr_offset)) {
+                        self.add_header_operand_reference(from, section_addr);
+                    }
+                }
                 if section.get_type() == SHT_SYMTAB_SHNDX as i32 {
                     self.markup_symbol_section_header_index(section);
                 }
