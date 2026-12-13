@@ -451,6 +451,33 @@ fn a_structure_with_bit_fields_keeps_them_as_bit_field_components() {
     assert!(found.iter().all(|(_, bit_offset, bit_size)| *bit_offset < 8 && *bit_size > 0));
 }
 
+/// `BitFieldDataType.isValidBaseDataType` looks through a typedef: libc++'s `basic_string::__long` has
+/// `size_type __is_long_ : 1; size_type __cap_ : 63;`, which stock keeps as bit-field components of the typedef `size_type`
+/// (the decompiler then prints `ZPULL(local.__l.field_0,0,1)`), and was left out as having no valid base type.
+#[test]
+fn a_bit_field_of_a_typedef_of_an_integer_is_kept() {
+    use crate::program::model::data::function_definition_value::{NamedTypeDefinition, NamedTypeKind};
+    let Some((_db, prog)) = indexed("a_bit_field_of_a_typedef_of_an_integer_is_kept", CLASSES_AARCH64_O0) else { return };
+    let dtm = prog.get_dwarf_dtm();
+    let mut typedef_bases = 0;
+    for diea in prog.get_die_container().all_aggregates() {
+        if !matches!(diea.get_tag(), Some(DWARFTag::DwTagClassType | DWARFTag::DwTagStructureType)) || diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
+            continue;
+        }
+        let Some(ty) = dtm.get_data_type(&prog, Some(&diea), None) else { continue };
+        let SignatureDataType::Named { category, name, .. } = &ty.data_type else { continue };
+        let named = dtm.named_types();
+        if let Some(NamedTypeDefinition::Structure(body)) = named.get(category, name) {
+            typedef_bases += body
+                .components
+                .iter()
+                .filter(|c| c.bit_field.is_some() && matches!(c.data_type, SignatureDataType::Named { kind: NamedTypeKind::Typedef, .. }))
+                .count();
+        }
+    }
+    assert!(typedef_bases > 0, "no bit-field of a typedef base type was read");
+}
+
 /// `importAllDataTypes` converts every type in DIE order, and `DataTypeManagerDB.resolve` with the DWARF conflict
 /// handler names a typedef that differs from one already in its category `<name>.conflict`, then `.conflict1`: libc++'s
 /// `value_type` is `char` (an `uchar` on AArch64; first, in `array<char, 21>`), `bool` (`integral_constant`) and `wchar_t`
@@ -715,4 +742,107 @@ fn anonymous_and_named_pointers_to_member_are_typedefs_of_the_offset_type() {
     let symbols = symbols.read().unwrap();
     assert_eq!(symbols.get_primary_symbol(&at(&db, 0x601000)).unwrap().unwrap().get_name(), "anon_member");
     assert_eq!(symbols.get_primary_symbol(&at(&db, 0x601008)).unwrap().unwrap().get_name(), "named_member");
+}
+
+/// A hand-assembled DWARF 4 unit of a defined `struct E { int x; }` (4 bytes), a size-less declaration of `E`, and
+/// `struct D : E { int y; }` whose base class refers to the *declaration*, as libc++'s `std::logic_error` refers to
+/// `std::exception` from another unit.
+fn declared_base_unit() -> (Vec<u8>, Vec<u8>) {
+    fn abbrev(code: u8, tag: u8, children: bool, attrs: &[(u8, u8)]) -> Vec<u8> {
+        let mut out = vec![code, tag, children as u8];
+        for (name, form) in attrs {
+            out.extend([*name, *form]);
+        }
+        out.extend([0, 0]);
+        out
+    }
+    const STRING: u8 = 0x08;
+    const DATA1: u8 = 0x0b;
+    const FLAG: u8 = 0x0c;
+    const REF4: u8 = 0x13;
+    let mut abbrevs = Vec::new();
+    abbrevs.extend(abbrev(1, 0x11, true, &[(0x03, STRING)]));
+    abbrevs.extend(abbrev(2, 0x24, false, &[(0x03, STRING), (0x0b, DATA1), (0x3e, DATA1)]));
+    abbrevs.extend(abbrev(3, 0x13, true, &[(0x03, STRING), (0x0b, DATA1)]));
+    abbrevs.extend(abbrev(4, 0x0d, false, &[(0x03, STRING), (0x49, REF4), (0x38, DATA1)]));
+    abbrevs.extend(abbrev(5, 0x13, false, &[(0x03, STRING), (0x3c, FLAG)]));
+    abbrevs.extend(abbrev(6, 0x1c, false, &[(0x49, REF4), (0x38, DATA1)]));
+    abbrevs.push(0);
+
+    let mut body: Vec<u8> = Vec::new();
+    let header = 11usize; // unit_length, version, abbrev_offset, address_size
+    let offset = |body: &Vec<u8>| (header + body.len()) as u32;
+    let cstr = |body: &mut Vec<u8>, text: &str| {
+        body.extend(text.as_bytes());
+        body.push(0);
+    };
+    body.push(1);
+    cstr(&mut body, "t.cpp");
+    let int_offset = offset(&body);
+    body.push(2);
+    cstr(&mut body, "int");
+    body.extend([4, 5]);
+    // struct E { int x; }
+    body.push(3);
+    cstr(&mut body, "E");
+    body.push(4);
+    body.push(4);
+    cstr(&mut body, "x");
+    body.extend(int_offset.to_le_bytes());
+    body.push(0);
+    body.push(0);
+    // the declaration of E
+    let declaration_offset = offset(&body);
+    body.push(5);
+    cstr(&mut body, "E");
+    body.push(1);
+    // struct D : E { int y; }
+    body.push(3);
+    cstr(&mut body, "D");
+    body.push(8);
+    body.push(6);
+    body.extend(declaration_offset.to_le_bytes());
+    body.push(0);
+    body.push(4);
+    cstr(&mut body, "y");
+    body.extend(int_offset.to_le_bytes());
+    body.push(4);
+    body.push(0);
+    body.push(0);
+
+    let mut info = Vec::new();
+    info.extend(((header - 4 + body.len()) as u32).to_le_bytes());
+    info.extend(4u16.to_le_bytes());
+    info.extend(0u32.to_le_bytes());
+    info.push(8);
+    info.extend(body);
+    (info, abbrevs)
+}
+
+/// A declaration of a structure is resolved to the defined structure of its name (the DWARF conflict handler uses the
+/// existing type for an empty one), so a base class that refers to the declaration has the size of the definition and
+/// is kept as `super_E` (`std::length_error`'s `logic_error` had no members before, and stock prints
+/// `(this->super_logic_error).super_exception._vptr_exception`).
+#[test]
+fn a_base_class_that_refers_to_a_declaration_keeps_the_size_of_the_definition() {
+    use crate::app::plugin::core::analysis::test_support::{x86_program, Block};
+    use crate::app::util::opinion::elf_loader::ELF_NAME;
+    use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+    let (info, abbrevs) = declared_base_unit();
+    let data = [0u8; 16];
+    let blocks = [
+        Block { name: ".data", start: 0x601000, bytes: &data, execute: false },
+        Block { name: ".debug_info", start: 0x1000_0000, bytes: &info, execute: false },
+        Block { name: ".debug_abbrev", start: 0x1001_0000, bytes: &abbrevs, execute: false },
+    ];
+    let Some(mut db) = x86_program("a_base_class_that_refers_to_a_declaration_keeps_the_size_of_the_definition", &blocks) else { return };
+    db.set_executable_format(ELF_NAME);
+    let mut analyzer = DWARFAnalyzer::new();
+    let mut log = MessageLog::new();
+    let done = AbstractAnalyzer::added(&mut analyzer, &mut db, &AddressSet::new(), &DummyMonitor, &mut log).unwrap();
+    assert!(done, "{log}");
+    let named = db.named_type_definitions();
+    let Some(NamedTypeDefinition::Structure(d)) = named.get_by_name("D") else { panic!("D is a structure") };
+    let fields: Vec<(Option<&str>, i32, i32)> = d.components.iter().map(|c| (c.field_name.as_deref(), c.offset, c.length)).collect();
+    assert_eq!(fields, [(Some("super_E"), 0, 4), (Some("y"), 4, 4)]);
 }

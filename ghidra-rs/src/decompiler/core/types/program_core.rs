@@ -304,7 +304,7 @@ impl TypeFactory {
         match t.kind {
             BuiltinKind::Void => self.get_type_void(),
             BuiltinKind::Code => self.get_type_code_named(&t.name),
-            BuiltinKind::Char => self.get_type_char(&t.name),
+            BuiltinKind::Char => self.get_type_char_of(&t.name, t.meta),
             BuiltinKind::Utf => self.get_type_unicode(&t.name, t.size, t.meta),
             BuiltinKind::Base => self.get_base_named(t.size, t.meta, &t.name),
         }
@@ -574,6 +574,38 @@ mod tests {
         assert!(linux_x86_64().builtin("nonsense").is_none());
         let uchar = linux_x86_64().builtin("uchar").unwrap();
         assert_eq!((uchar.size, uchar.meta, uchar.kind), (1, Metatype::Uint, BuiltinKind::Char));
+    }
+
+    /// `UnsignedCharDataType` is sent as `<type name="uchar" metatype="uint" size="1" char="true">`, which
+    /// `TypeChar::decode` makes a `TYPE_UINT` character (`SUB_UINT_CHAR`), so a pointer to it passed where
+    /// a `char *` is expected needs the visible cast stock prints (`(char *)param_2` for a `value_type *`
+    /// that is a typedef of `uchar`). `getTypeChar(name)` alone would make it `TYPE_INT` and hide the cast.
+    #[test]
+    fn an_unsigned_char_builtin_is_a_uint_character_and_a_pointer_to_it_needs_a_cast_to_char_pointer() {
+        use crate::decompiler::core::types::cast::{CastLanguage, CastStrategy};
+        let mut f = program_factory();
+        let org = linux_x86_64();
+        let uchar = f.get_program_builtin(&org.builtin("uchar").unwrap()).unwrap();
+        let chr = f.find_by_name("char").unwrap();
+        assert_eq!(f.get(uchar).metatype(), Metatype::Uint);
+        assert_eq!(f.get(chr).metatype(), Metatype::Int);
+        let pu = f.get_type_pointer(8, uchar, 1).unwrap();
+        let pc = f.get_type_pointer(8, chr, 1).unwrap();
+        let cast = CastStrategy::new(CastLanguage::C, &f);
+        assert_eq!(cast.cast_standard(&f, pc, pu, false, false), Some(pc));
+        // a program whose `char` is unsigned has a `TYPE_UINT` core `char`
+        let mut g = TypeFactory::new(TypeEnvironment {
+            big_endian: false,
+            default_size: 8,
+            default_data_addr_size: 8,
+            stack_pointer_size: Some(8),
+            far_pointer: None,
+            max_basetype_size: 10,
+        });
+        g.setup_sizes();
+        g.setup_program_core_types(&ProgramDataOrganization { char_signed: false, ..linux_x86_64() }).unwrap();
+        let uchr = g.find_by_name("char").unwrap();
+        assert_eq!(g.get(uchr).metatype(), Metatype::Uint);
     }
 
     #[test]

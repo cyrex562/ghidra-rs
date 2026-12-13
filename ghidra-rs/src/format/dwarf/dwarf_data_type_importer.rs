@@ -68,6 +68,18 @@ fn is_valid_bit_field_base(data_type: &SignatureDataType) -> bool {
     }
 }
 
+/// `BitFieldDataType.isValidBaseDataType`: a typedef is looked through to its base type first, so a bit-field of
+/// libc++'s `size_type` (a typedef of `unsigned long`) is valid.
+fn is_valid_bit_field_base_through_typedefs(dwarf_dtm: &DWARFDataTypeManager, data_type: &SignatureDataType) -> bool {
+    let mut current = data_type.clone();
+    for _ in 0..64 {
+        let SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } = &current else { break };
+        let Some(target) = dwarf_dtm.typedef_target(category, name) else { return false };
+        current = target;
+    }
+    is_valid_bit_field_base(&current)
+}
+
 /// Converts DWARF debug entries to data types. See the module docs.
 pub struct DWARFDataTypeImporter<'p> {
     prog: &'p DWARFProgram,
@@ -351,7 +363,16 @@ impl<'p> DWARFDataTypeImporter<'p> {
             struct_size = 0;
         }
         let kind = if diea.get_tag() == Some(DWARFTag::DwTagUnionType) { NamedTypeKind::Union } else { NamedTypeKind::Structure };
-        let result = Self::named(kind, &dni, struct_size as i32);
+        let mut result = Self::named(kind, &dni, struct_size as i32);
+        if struct_size == 0 && diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
+            // a declaration is resolved to the defined type of its name (the DWARF conflict handler uses the
+            // existing type for an empty one), so a member of this type has that type's size
+            if let SignatureDataType::Named { category, name, .. } = &result.data_type {
+                if let Some(length) = self.dwarf_dtm.defined_composite_length(category, name) {
+                    result.length = length;
+                }
+            }
+        }
         if kind == NamedTypeKind::Union && !diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
             // as for a structure, the stub is published first (`populateStubUnion`)
             self.dwarf_dtm.add_data_type(diea.get_offset(), result.clone());
@@ -425,7 +446,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
                         return None;
                     }
                     let bit_size = child.parse_int(DWARFAttributeId::DwAtBitSize, -1).ok()?;
-                    if !is_valid_bit_field_base(&member_type.data_type) {
+                    if !is_valid_bit_field_base_through_typedefs(self.dwarf_dtm, &member_type.data_type) {
                         continue;
                     }
                     let container_len = if has_member_offset {
