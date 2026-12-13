@@ -223,14 +223,14 @@ fn shapes_aarch64_o2_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_AARCH64_O2);
 }
 
-/// `shapes-aarch64-O0` (measured at the start of A1; slice 20 G1: DWARF globals imported, data diffs 2 -> 1, the row left is `010220a0`, `pointer` in stock and `undefined *` here).
+/// `shapes-aarch64-O0` (measured at the start of A1; slice 20 G1: DWARF globals imported, data diffs 2 -> 1, the row left was `010220a0`, `pointer` in stock and `undefined *` here; slice 20 D1: the ELF header `p_vaddr` operand references make it a `pointer`, data diffs 1 -> 0).
 const PIN_AARCH64_O0: Counts = Counts {
     functions: 56,
     function_diff: (0,0,0),
     calls: 214,
     call_diff: (0,0),
     data: 503,
-    data_diff: (0,0,1),
+    data_diff: (0,0,0),
     frames: 40,
     frame_diff: (0,0,0),
     signatures: 64,

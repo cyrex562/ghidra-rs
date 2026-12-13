@@ -428,14 +428,14 @@ fn features_aarch64_o2_analysis_against_stock_ghidra() {
     assert_eq!(c, PIN_AARCH64_O2);
 }
 
-/// `features-aarch64-O0` (measured at the start of A1; slice 20 G1: DWARF globals imported, data diffs 2 -> 1, the row left is `01023330`, `pointer` in stock and `undefined *` here).
+/// `features-aarch64-O0` (measured at the start of A1; slice 20 G1: DWARF globals imported, data diffs 2 -> 1, the row left was `01023330`, `pointer` in stock and `undefined *` here; slice 20 D1: the ELF header `p_vaddr` operand references make it a `pointer`, data diffs 1 -> 0).
 const PIN_AARCH64_O0: Counts = Counts {
     functions: 80,
     function_diff: (0,0,0),
     calls: 357,
     call_diff: (0,0),
     data: 677,
-    data_diff: (0,0,1),
+    data_diff: (0,0,0),
     frames: 56,
     frame_diff: (0,0,0),
     signatures: 92,

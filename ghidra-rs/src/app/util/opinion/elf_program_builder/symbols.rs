@@ -1110,8 +1110,8 @@ impl ElfProgramBuilder<'_> {
         let entry = self.elf.e_entry(); // already adjusted for pre-link
         if entry != 0 && (self.elf.is_executable() || self.elf.is_shared_object()) {
             let entry_addr = self.create_entry_function_at_offset(ELF_ENTRY_FUNCTION_NAME, entry);
-            // addElfHeaderReferenceMarkup needs a listing
             if let Some(entry_addr) = entry_addr {
+                self.add_elf_header_reference_markup(self.elf.get_entry_component_ordinal(), &entry_addr);
                 // note: ELFOSABI_NONE is used when there are no os/abi-specific elf extensions,
                 // i.e., plain vanilla elf; this value can also represent "unspecified"
                 let osabi = self.elf.e_ident_osabi();
