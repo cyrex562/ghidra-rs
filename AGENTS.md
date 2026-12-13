@@ -37,6 +37,25 @@ when you would otherwise need approval, you **park** (see below) instead of gues
 - One issue = one feature branch. Never bundle unrelated issues.
 - Rebase your own unpublished feature branch onto `main` if needed; never rewrite `main`.
 
+### Worktree hygiene (user, 2026-12-13)
+
+Agent worktrees under `.claude/worktrees/` each hold a checkout (~150 MB) and, while building,
+a `target/` of about 30 GB. They had grown to roughly 300 GB of disk before this rule.
+
+- Right after merging a branch, the coordinator removes its worktree. Do not just clear its
+  `target/`: remove the whole worktree. The branch stays.
+- At the end of every slice, sweep the worktrees with `scripts/clean_worktrees.ps1`. Run it once
+  dry (`powershell -NoProfile -File scripts/clean_worktrees.ps1`), then again with `-Apply`.
+  - It removes unlocked worktrees whose HEAD is merged into `main` and whose tracked files are
+    unchanged.
+  - It keeps locked worktrees (a running agent), unmerged worktrees, and worktrees with real edits.
+    Report the ones it keeps in the slice's Final section.
+- Never delete a worktree with `rm -rf` or `Remove-Item -Recurse`. Worktrees contain junctions
+  (`orig_src`, `tools`) into the main checkout, and a delete that follows them destroys the real
+  `orig_src` or the Ghidra dist. Unlink junctions first, non-recursively, as the script does, or
+  use the script.
+- Agents write scratch output (logs, probes) to `%TEMP%`, not into the worktree.
+
 ### Work priority (user, 2026-11-29)
 
 Pick and shape work in this order; the approach can differ per area depending on how much
