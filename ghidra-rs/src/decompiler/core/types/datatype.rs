@@ -1032,6 +1032,20 @@ pub fn hash_name(name: &str) -> u64 {
     res | 0xC000_0000_0000_0000 // Add header bits indicating a name hash
 }
 
+/// The id of a database data type the program holds, from the data type path (category path and
+/// name) that identifies it: stock Ghidra gives each data type of the manager an id of its own
+/// (`PcodeDataTypeManager.getDataTypeId`), so two typedefs of one name in different categories
+/// (`/DWARF/size_t`, `/stddef.h/size_t`) are two types of the decompiler, which does not merge
+/// variables of different types.
+pub fn hash_data_type_path(category: &str, name: &str) -> u64 {
+    let path = if category.is_empty() || category == "/" {
+        format!("/{name}")
+    } else {
+        format!("{}/{name}", category.trim_end_matches('/'))
+    };
+    hash_name(&path)
+}
+
 /// Reversibly hash a size into an id (`Datatype::hashSize`), so that the ids of variable length
 /// structures are unique per size. Applying it twice with the same size restores the id.
 pub fn hash_size(id: u64, size: i32) -> u64 {

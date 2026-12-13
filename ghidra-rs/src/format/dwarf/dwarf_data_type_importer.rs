@@ -33,6 +33,7 @@ use crate::format::dwarf::dwarf_data_type_manager::{DWARFDataTypeManager, DWARFT
 use crate::format::dwarf::dwarf_encoding::DWARFEncoding;
 use crate::format::dwarf::dwarf_name::DWARFName;
 use crate::format::dwarf::dwarf_program::DWARFProgram;
+use crate::format::dwarf::dwarf_source_info::DWARFSourceInfo;
 use crate::format::dwarf::dwarf_tag::DWARFTag;
 use crate::format::dwarf::dwarf_util;
 use crate::program::model::data::function_definition_value::{
@@ -145,7 +146,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
         self.track_recursion(diea.get_offset(), -1);
         if let Some(result) = &result {
             // store mapping info for this datatype
-            self.dwarf_dtm.add_data_type(diea.get_offset(), result.clone());
+            self.dwarf_dtm.add_data_type_with_source_info(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
         }
         result
     }
@@ -375,7 +376,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
         }
         if kind == NamedTypeKind::Union && !diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
             // as for a structure, the stub is published first (`populateStubUnion`)
-            self.dwarf_dtm.add_data_type(diea.get_offset(), result.clone());
+            self.dwarf_dtm.add_data_type_with_source_info(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
             if let SignatureDataType::Named { category, name, .. } = &result.data_type {
                 let body = self.populate_stub_union(diea);
                 self.dwarf_dtm.record_named_type(category, name, NamedTypeDefinition::Union(body));
@@ -384,7 +385,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
         if kind == NamedTypeKind::Structure && struct_size > 0 {
             // publish the stub first so a member that points back to the structure finds it
             // (`dieOffsetToDataTypeMap`), then fill in the fields (`finishStruct`)
-            self.dwarf_dtm.add_data_type(diea.get_offset(), result.clone());
+            self.dwarf_dtm.add_data_type_with_source_info(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
             if let (SignatureDataType::Named { category, name, .. }, Some(body)) =
                 (&result.data_type, self.populate_stub_struct(diea, struct_size as i32))
             {

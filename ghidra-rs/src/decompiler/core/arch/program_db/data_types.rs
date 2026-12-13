@@ -125,10 +125,10 @@ impl Describer<'_> {
                     Some(b) => TypeDesc::Base(b),
                     None => self.opaque(&undefined, sz),
                 };
-                return TypeDesc::Typedef { name: dt.get_name(), target: Box::new(target) };
+                return TypeDesc::Typedef { name: dt.get_name(), category: dt.get_category_path().get_path(), target: Box::new(target) };
             }
             let target = self.describe(&*td.get_data_type(), sz);
-            return TypeDesc::Typedef { name: dt.get_name(), target: Box::new(target) };
+            return TypeDesc::Typedef { name: dt.get_name(), category: dt.get_category_path().get_path(), target: Box::new(target) };
         }
         if let Some(p) = dt.as_pointer() {
             // `encodeType` first clones the type into the program's manager, where a pointer

@@ -879,11 +879,15 @@ fn resolve_type(
     Ok(match sig {
         SignatureDataType::Default => Some(env.types.get_program_builtin(&org.default_type())?),
         SignatureDataType::Bad => None,
-        SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => match org.named.get_or_by_name(category, name) {
-            // the program's data type store knows the typedef's target (`encodeTypedef`)
-            Some(NamedTypeDefinition::Typedef { target, .. }) => match resolve_type(target, env, org)? {
+        SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => match org.named.find_or_by_name(category, name) {
+            // the program's data type store knows the typedef's target (`encodeTypedef`); the typedef
+            // is the type of its category and name, as a database data type is by its own id
+            Some((filed_under, NamedTypeDefinition::Typedef { target, .. })) => match resolve_type(target, env, org)? {
                 Some(base) if env.types.get(base).name() == name => Some(base),
-                Some(base) => Some(env.types.get_typedef(base, name, 0, 0).unwrap_or(base)),
+                Some(base) => {
+                    let id = crate::decompiler::core::types::datatype::hash_data_type_path(filed_under, name);
+                    Some(env.types.get_typedef(base, name, id, 0).unwrap_or(base))
+                }
                 None => None,
             },
             _ => None,
@@ -1004,11 +1008,24 @@ fn typedef_has_no_length(category: &str, name: &str, org: &ProgramTypes) -> bool
 /// incomplete one (`getTypeStruct`). `getTypeStruct` of a name whose structure has been completed
 /// is a different definition to `findAdd` ("Trying to alter definition of type"), so a structure
 /// the program described before is found, not created again.
+///
+/// A typedef of a structure is a type of its own (a data type with an id of its own, in stock
+/// Ghidra), not the structure of its name: the DWARF typedef `/DWARF/string.h/std/__1/string` is not
+/// the structure `/Demangler/std/string`, so a pointer to the one is cast to the other.
 fn struct_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> {
-    match env.types.find_by_name(name) {
-        Some(t) if env.types.get(t).metatype() == Metatype::Struct => Ok(t),
-        _ => env.types.get_type_struct(name),
+    match composite_named(env, name, Metatype::Struct) {
+        Some(t) => Ok(t),
+        None => env.types.get_type_struct(name),
     }
+}
+
+/// The structure or union (`metatype`) of that name the type factory already has, not a typedef
+/// of one of that name: the one `getTypeStruct`/`getTypeUnion` makes (its id the hash of the name)
+/// when the factory has it, else the first type of the name.
+fn composite_named(env: &FuncEnvMut<'_, '_>, name: &str, metatype: Metatype) -> Option<TypeId> {
+    let is_composite = |t: TypeId| env.types.get(t).metatype() == metatype && env.types.get(t).typedef().is_none();
+    let by_id = env.types.find_by_id(name, crate::decompiler::core::types::datatype::hash_name(name), 0);
+    by_id.filter(|&t| is_composite(t)).or_else(|| env.types.find_by_name(name).filter(|&t| is_composite(t)))
 }
 
 /// The incomplete type a pointer to the named type `name` points at when the program cannot
@@ -1029,9 +1046,9 @@ fn incomplete_named(env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes, category: 
 
 /// As [`struct_named`], for a union.
 fn union_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> {
-    match env.types.find_by_name(name) {
-        Some(t) if env.types.get(t).metatype() == Metatype::Union => Ok(t),
-        _ => env.types.get_type_union(name),
+    match composite_named(env, name, Metatype::Union) {
+        Some(t) => Ok(t),
+        None => env.types.get_type_union(name),
     }
 }
 
@@ -2041,6 +2058,82 @@ mod tests {
         let mut base = String::new();
         env.types.print_name_base(ty, &mut base).unwrap();
         assert_eq!(base, "pu");
+    }
+
+    /// `/DWARF/size_t` (a typedef of the DWARF) and `/stddef.h/size_t` (the data type archive's) are two data types
+    /// of the program, each with an id of its own, so the decompiler makes two types of them and never merges a
+    /// variable of one with a variable of the other (`__cxa_demangle`'s `size_t *N` and `strlen`'s `size_t`).
+    #[test]
+    fn typedefs_of_one_name_in_two_categories_are_two_decompiler_types() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        let typedef = || NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 };
+        let mut org = program_types(Vec::new());
+        org.named = Arc::new({
+            let mut store = NamedTypeStore::new();
+            store.insert("/DWARF", "size_t", typedef());
+            store.insert("/stddef.h", "size_t", typedef());
+            store
+        });
+        let named = |category: &str| SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: category.into(), name: "size_t".into() };
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let mut env = world.env();
+        let dwarf = resolve_type(&named("/DWARF"), &mut env, &org).unwrap().unwrap();
+        let header = resolve_type(&named("/stddef.h"), &mut env, &org).unwrap().unwrap();
+        assert_ne!(dwarf, header);
+        assert_eq!((env.types.get(dwarf).name(), env.types.get(header).name()), ("size_t", "size_t"));
+        // each is found again, not made twice
+        assert_eq!(resolve_type(&named("/DWARF"), &mut env, &org).unwrap().unwrap(), dwarf);
+        assert_eq!(resolve_type(&named("/stddef.h"), &mut env, &org).unwrap().unwrap(), header);
+        // a pointer to one is not a pointer to the other
+        let pointer = |category: &str| SignatureDataType::Pointer { target: Some(Box::new(named(category))), length: 8 };
+        let to_dwarf = resolve_type(&pointer("/DWARF"), &mut env, &org).unwrap().unwrap();
+        let to_header = resolve_type(&pointer("/stddef.h"), &mut env, &org).unwrap().unwrap();
+        assert_ne!(to_dwarf, to_header);
+    }
+
+    /// The DWARF typedef `string` of `basic_string<...>` and the demangler's structure `std::string` are two types of
+    /// the name: a pointer to the structure is not a pointer to the typedef (stock prints `(string *)&local`), and
+    /// describing either again finds the type made, however many times.
+    #[test]
+    fn a_structure_is_not_the_typedef_of_its_name() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        use crate::program::model::data::function_definition_value::CompositeValue;
+        let body = |length| NamedTypeDefinition::Structure(CompositeValue { length, alignment: 1, components: Vec::new() });
+        let mut org = program_types(Vec::new());
+        org.named = Arc::new({
+            let mut store = NamedTypeStore::new();
+            store.insert("/DWARF/string.h/std/__1", "basic_string", body(24));
+            store.insert(
+                "/DWARF/string.h/std/__1",
+                "string",
+                NamedTypeDefinition::Typedef {
+                    target: SignatureDataType::Named {
+                        kind: NamedTypeKind::Structure,
+                        category: "/DWARF/string.h/std/__1".into(),
+                        name: "basic_string".into(),
+                    },
+                    length: 24,
+                },
+            );
+            store.insert("/Demangler/std", "string", body(1));
+            store
+        });
+        let typedef = SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/DWARF/string.h/std/__1".into(), name: "string".into() };
+        let demangled = SignatureDataType::Named { kind: NamedTypeKind::Structure, category: "/Demangler/std".into(), name: "string".into() };
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let mut env = world.env();
+        let typedef_type = resolve_type(&typedef, &mut env, &org).unwrap().unwrap();
+        assert!(env.types.get(typedef_type).typedef().is_some());
+        for _ in 0..2 {
+            let structure = resolve_type(&demangled, &mut env, &org).unwrap().unwrap();
+            assert_ne!(structure, typedef_type);
+            assert!(env.types.get(structure).typedef().is_none());
+            assert_eq!(env.types.get(structure).metatype(), Metatype::Struct);
+            assert_eq!(env.types.get(structure).size(), 1);
+            assert_eq!(resolve_type(&typedef, &mut env, &org).unwrap().unwrap(), typedef_type);
+        }
     }
 
     /// A recovered prototype is committed back with the bare name of a class (`basic_string<...> *`). The program's store defines the

@@ -28,6 +28,8 @@ use crate::format::dwarf::die_aggregate::DIEAggregate;
 use crate::format::dwarf::dwarf_data_type_realizer::DataTypeRealizer;
 use crate::format::dwarf::dwarf_encoding::DWARFEncoding;
 use crate::format::dwarf::dwarf_program::DWARFProgram;
+use crate::format::dwarf::dwarf_source_info::DWARFSourceInfo;
+use crate::program::model::data::category_path::CategoryPath;
 use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
 use crate::program::model::data::function_definition_value::{NamedTypeDefinition, NamedTypeKind, SignatureDataType};
 use crate::program::model::data::named_type_store::NamedTypeStore;
@@ -168,6 +170,9 @@ struct State {
     /// What each named type this manager made stands for, by category path and name (see
     /// [`record_named_type`](DWARFDataTypeManager::record_named_type)).
     named_types: NamedTypeStore,
+    /// The source file and line the DIE of each named type, by category path and name, was declared at
+    /// (`dtpToSourceInfo`); only good ones (`isGoodDWARFSourceInfo`) are kept.
+    source_info: HashMap<(String, String), DWARFSourceInfo>,
 }
 
 /// Manages mappings between DWARF DIEs and data types. See the module docs.
@@ -547,9 +552,180 @@ impl DWARFDataTypeManager {
         Ok(())
     }
 
-    /// `addDataType(long, DataType, DWARFSourceInfo)`: records the type a DIE converted to.
+    /// `addDataType(long, DataType, DWARFSourceInfo)` without source info: records the type a DIE
+    /// converted to.
     pub fn add_data_type(&self, offset: u64, data_type: DWARFType) {
-        self.lock().offset_to_type.insert(offset, data_type);
+        self.add_data_type_with_source_info(offset, data_type, None);
+    }
+
+    /// `addDataType(long, DataType, DWARFSourceInfo)`: records the type a DIE converted to, and the
+    /// source file and line of its DIE (`saveDWARFSourceInfo`): the first good one recorded for a
+    /// named type stays.
+    pub fn add_data_type_with_source_info(&self, offset: u64, data_type: DWARFType, dsi: Option<DWARFSourceInfo>) {
+        let mut state = self.lock();
+        if let (Some(dsi), SignatureDataType::Named { category, name, .. }) = (dsi, &data_type.data_type) {
+            if Self::is_good_dwarf_source_info(&dsi) {
+                state.source_info.entry((category.clone(), name.clone())).or_insert(dsi);
+            }
+        }
+        state.offset_to_type.insert(offset, data_type);
+    }
+
+    /// `isGoodDWARFSourceInfo`: a file name that is not empty and not the compiler's `<built-in>`.
+    fn is_good_dwarf_source_info(dsi: &DWARFSourceInfo) -> bool {
+        !dsi.filename.is_empty() && !dsi.filename.contains("built-in")
+    }
+
+    /// `getSourceInfo(DataType)`: the source file and line the named type of this category path and
+    /// name was declared at, when it was recorded with that.
+    pub fn get_source_info(&self, category: &str, name: &str) -> Option<DWARFSourceInfo> {
+        self.lock().source_info.get(&(category.to_string(), name.to_string())).cloned()
+    }
+
+    /// `DWARFImporter.moveTypesIntoSourceFolders`: moves each named type that was declared in a
+    /// source file (and is filed under `/DWARF/_UNCATEGORIZED_`) into the category of that file,
+    /// `/DWARF/<file>/...` with the rest of its category path kept, so same-named types of different
+    /// headers are different types. A type whose new place already holds a type of its name stays
+    /// where it is (`DuplicateNameException`). The members of a structure or union that are
+    /// anonymous types filed under it and have no source info of their own follow it.
+    ///
+    /// Java moves the `DataType` objects, so every signature that names one follows it; here the
+    /// signatures name types by category path and name, so the moved paths are rewritten in the
+    /// store, in the types recorded for each DIE and in the definitions of the types. This is called
+    /// once, after the types are imported and before anything takes a signature from them.
+    ///
+    /// # Errors
+    /// [`CancelledException`] if the monitor is cancelled.
+    pub fn move_types_into_source_folders(&self, uncategorized_root: &CategoryPath, root: &CategoryPath, monitor: &dyn TaskMonitor) -> Result<(), CancelledException> {
+        let mut state = self.lock();
+        // Java sorts the imported types by category path; the order within one is not significant
+        let mut imported: Vec<(String, String)> = state.source_info.keys().cloned().collect();
+        imported.sort();
+        monitor.initialize(imported.len() as i64);
+        monitor.set_message("DWARF Move Types");
+        let mut moves: HashMap<(String, String), String> = HashMap::new();
+        let mut taken: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+        for (category, name) in &imported {
+            monitor.check_cancelled()?;
+            monitor.increment_progress(1);
+            let Some(definition) = state.named_types.get(category, name) else { continue };
+            let Some(filename) = state.source_info.get(&(category.clone(), name.clone())).map(|dsi| dsi.filename.clone()) else { continue };
+            let Ok(original) = CategoryPath::parse(category) else { continue };
+            let new_root = root.extend(&[filename.as_str()]);
+            let Some(new_category) = Self::rehome_category_path_subtree(uncategorized_root, &new_root, &original) else { continue };
+            let new_path = new_category.get_path();
+            if !Self::claim(&state.named_types, &mut taken, &new_path, name) {
+                continue;
+            }
+            moves.insert((category.clone(), name.clone()), new_path.clone());
+            // `fixupAnonStructMembers`
+            if let NamedTypeDefinition::Structure(body) | NamedTypeDefinition::Union(body) = definition {
+                let from = original.extend(&[name.as_str()]).get_path();
+                let to = new_category.extend(&[name.as_str()]).get_path();
+                for component in &body.components {
+                    let Some((member_category, member_name)) = Self::named_base(&component.data_type) else { continue };
+                    if member_category != from || state.source_info.contains_key(&(member_category.to_string(), member_name.to_string())) {
+                        continue;
+                    }
+                    if !state.named_types.contains(member_category, member_name) {
+                        continue;
+                    }
+                    let key = (member_category.to_string(), member_name.to_string());
+                    if moves.contains_key(&key) || !Self::claim(&state.named_types, &mut taken, &to, member_name) {
+                        continue;
+                    }
+                    moves.insert(key, to.clone());
+                }
+            }
+        }
+        if moves.is_empty() {
+            return Ok(());
+        }
+        // file every type under its new path, and have every signature that names a moved type name it there
+        let old = std::mem::take(&mut state.named_types);
+        for (category, name, definition) in old.iter() {
+            let mut definition = definition.clone();
+            Self::remap_definition(&mut definition, &moves);
+            let category = moves.get(&(category.to_string(), name.to_string())).map_or(category, String::as_str);
+            state.named_types.insert(category, name, definition);
+        }
+        for ty in state.offset_to_type.values_mut() {
+            Self::remap_signature(&mut ty.data_type, &moves);
+        }
+        for base in state.base_data_types.values_mut() {
+            Self::remap_signature(&mut base.data_type.data_type, &moves);
+        }
+        monitor.set_message("DWARF Move Types - Done");
+        Ok(())
+    }
+
+    /// Whether a type can be filed under `category` and `name`: nothing is filed there, and no other
+    /// moved type has taken the place.
+    fn claim(store: &NamedTypeStore, taken: &mut std::collections::HashSet<(String, String)>, category: &str, name: &str) -> bool {
+        if store.contains(category, name) {
+            return false;
+        }
+        taken.insert((category.to_string(), name.to_string()))
+    }
+
+    /// The category and name of the named type under any pointers and arrays
+    /// (`DataTypeUtils.getNamedBaseDataType`).
+    fn named_base(data_type: &SignatureDataType) -> Option<(&str, &str)> {
+        match data_type {
+            SignatureDataType::Named { category, name, .. } => Some((category, name)),
+            SignatureDataType::Pointer { target: Some(target), .. } => Self::named_base(target),
+            SignatureDataType::Array { element, .. } => Self::named_base(element),
+            _ => None,
+        }
+    }
+
+    /// `rehomeCategoryPathSubTree`: `cp` under `new_root` in place of `orig_root`, or `None` when it is not
+    /// under `orig_root`.
+    fn rehome_category_path_subtree(orig_root: &CategoryPath, new_root: &CategoryPath, cp: &CategoryPath) -> Option<CategoryPath> {
+        if orig_root == cp {
+            return Some(new_root.clone());
+        }
+        let orig_parts = orig_root.as_list();
+        let cp_parts = cp.as_list();
+        if cp_parts.len() < orig_parts.len() || orig_parts[..] != cp_parts[..orig_parts.len()] {
+            return None;
+        }
+        let rest: Vec<&str> = cp_parts[orig_parts.len()..].iter().map(String::as_str).collect();
+        Some(new_root.extend(&rest))
+    }
+
+    fn remap_signature(data_type: &mut SignatureDataType, moves: &HashMap<(String, String), String>) {
+        match data_type {
+            SignatureDataType::Named { category, name, .. } => {
+                if let Some(new_category) = moves.get(&(category.clone(), name.clone())) {
+                    *category = new_category.clone();
+                }
+            }
+            SignatureDataType::Pointer { target: Some(target), .. } => Self::remap_signature(target, moves),
+            SignatureDataType::Array { element, .. } => Self::remap_signature(element, moves),
+            _ => {}
+        }
+    }
+
+    fn remap_definition(definition: &mut NamedTypeDefinition, moves: &HashMap<(String, String), String>) {
+        match definition {
+            NamedTypeDefinition::Typedef { target, .. } => Self::remap_signature(target, moves),
+            NamedTypeDefinition::FunctionDefinition(value) => {
+                if let Some(new_category) = moves.get(&(value.category.clone(), value.name.clone())) {
+                    value.category = new_category.clone();
+                }
+                Self::remap_signature(&mut value.return_type, moves);
+                for parameter in &mut value.parameters {
+                    Self::remap_signature(&mut parameter.data_type, moves);
+                }
+            }
+            NamedTypeDefinition::Structure(body) | NamedTypeDefinition::Union(body) => {
+                for component in &mut body.components {
+                    Self::remap_signature(&mut component.data_type, moves);
+                }
+            }
+            NamedTypeDefinition::Enum { .. } => {}
+        }
     }
 
     /// `getDataType(long, DataType)`: the type a DIE offset was recorded to convert to.
@@ -733,5 +909,191 @@ mod tests {
         assert_eq!(dtm.get_cached_data_type(0x2d), None);
         dtm.add_data_type(0x2d, DWARFType::built_in("int", 4));
         assert_eq!(dtm.get_cached_data_type(0x2d), Some(DWARFType::built_in("int", 4)));
+    }
+
+    mod source_folders {
+        use super::*;
+        use crate::program::model::data::function_definition_value::{CompositeValue, ComponentValue};
+        use crate::util::task::DummyMonitor;
+
+        const UNCATEGORIZED: &str = "/DWARF/_UNCATEGORIZED_";
+
+        fn typedef_ulong() -> NamedTypeDefinition {
+            NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("ulong".into()), length: 8 }
+        }
+
+        fn named(kind: NamedTypeKind, category: &str, name: &str) -> SignatureDataType {
+            SignatureDataType::Named { kind, category: category.into(), name: name.into() }
+        }
+
+        fn structure(members: &[(&str, SignatureDataType)]) -> NamedTypeDefinition {
+            NamedTypeDefinition::Structure(CompositeValue {
+                length: 8 * members.len() as i32,
+                alignment: 8,
+                components: members
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (field, data_type))| ComponentValue {
+                        ordinal: i as i32,
+                        offset: 8 * i as i32,
+                        field_name: Some((*field).into()),
+                        data_type: data_type.clone(),
+                        length: 8,
+                        bit_field: None,
+                    })
+                    .collect(),
+            })
+        }
+
+        /// Records a type as the importer does: its body, and the DIE it was converted from with the
+        /// file it was declared in.
+        fn record(dtm: &DWARFDataTypeManager, offset: u64, kind: NamedTypeKind, category: &str, name: &str, body: NamedTypeDefinition, file: Option<&str>) {
+            dtm.record_named_type(category, name, body);
+            let dsi = file.map(|f| DWARFSourceInfo::new(f.into(), 12));
+            dtm.add_data_type_with_source_info(offset, DWARFType::new(named(kind, category, name), 8), dsi);
+        }
+
+        fn run_move(dtm: &DWARFDataTypeManager) {
+            let uncategorized = CategoryPath::parse(UNCATEGORIZED).unwrap();
+            let root = CategoryPath::parse("/DWARF").unwrap();
+            dtm.move_types_into_source_folders(&uncategorized, &root, &DummyMonitor).unwrap();
+        }
+
+        #[test]
+        fn a_type_moves_into_the_folder_of_its_source_file_keeping_the_rest_of_its_path() {
+            let dtm = lp64();
+            let ns = format!("{UNCATEGORIZED}/std/__1");
+            record(&dtm, 0x10, NamedTypeKind::Typedef, &ns, "size_type", typedef_ulong(), Some("string"));
+            record(&dtm, 0x20, NamedTypeKind::Typedef, UNCATEGORIZED, "mode_t", typedef_ulong(), Some("types.h"));
+            run_move(&dtm);
+            let store = dtm.named_types();
+            assert!(store.contains("/DWARF/string/std/__1", "size_type"));
+            assert!(store.contains("/DWARF/types.h", "mode_t"));
+            assert!(!store.contains(&ns, "size_type"));
+            assert!(!store.contains(UNCATEGORIZED, "mode_t"));
+            // the DIE converts to the type at its new place
+            assert_eq!(dtm.get_cached_data_type(0x10).unwrap().data_type, named(NamedTypeKind::Typedef, "/DWARF/string/std/__1", "size_type"));
+            assert_eq!(dtm.get_cached_data_type(0x20).unwrap().data_type, named(NamedTypeKind::Typedef, "/DWARF/types.h", "mode_t"));
+        }
+
+        #[test]
+        fn a_signature_that_names_a_moved_type_follows_it() {
+            let dtm = lp64();
+            record(&dtm, 0x10, NamedTypeKind::Typedef, UNCATEGORIZED, "word", typedef_ulong(), Some("a.h"));
+            let pointer_to_word = SignatureDataType::Pointer { target: Some(Box::new(named(NamedTypeKind::Typedef, UNCATEGORIZED, "word"))), length: 8 };
+            record(
+                &dtm,
+                0x20,
+                NamedTypeKind::Structure,
+                UNCATEGORIZED,
+                "Holder",
+                structure(&[("w", named(NamedTypeKind::Typedef, UNCATEGORIZED, "word")), ("p", pointer_to_word)]),
+                Some("b.h"),
+            );
+            record(
+                &dtm,
+                0x30,
+                NamedTypeKind::Typedef,
+                UNCATEGORIZED,
+                "word2",
+                NamedTypeDefinition::Typedef { target: named(NamedTypeKind::Typedef, UNCATEGORIZED, "word"), length: 8 },
+                Some("c.h"),
+            );
+            run_move(&dtm);
+            let store = dtm.named_types();
+            let Some(NamedTypeDefinition::Structure(body)) = store.get("/DWARF/b.h", "Holder") else { panic!("Holder was not moved") };
+            assert_eq!(body.components[0].data_type, named(NamedTypeKind::Typedef, "/DWARF/a.h", "word"));
+            assert_eq!(
+                body.components[1].data_type,
+                SignatureDataType::Pointer { target: Some(Box::new(named(NamedTypeKind::Typedef, "/DWARF/a.h", "word"))), length: 8 }
+            );
+            let Some(NamedTypeDefinition::Typedef { target, .. }) = store.get("/DWARF/c.h", "word2") else { panic!("word2 was not moved") };
+            assert_eq!(target, &named(NamedTypeKind::Typedef, "/DWARF/a.h", "word"));
+        }
+
+        #[test]
+        fn same_named_types_of_two_headers_stay_two_types() {
+            let dtm = lp64();
+            // the conflict handler names the second of two different `Handle`s `Handle.conflict`
+            record(&dtm, 0x10, NamedTypeKind::Typedef, UNCATEGORIZED, "Handle", typedef_ulong(), Some("a.h"));
+            record(
+                &dtm,
+                0x20,
+                NamedTypeKind::Typedef,
+                &format!("{UNCATEGORIZED}/ns"),
+                "Handle",
+                NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 },
+                Some("b.h"),
+            );
+            run_move(&dtm);
+            let store = dtm.named_types();
+            assert_eq!(store.find_data_types("Handle").len(), 2);
+            assert!(store.contains("/DWARF/a.h", "Handle"));
+            assert!(store.contains("/DWARF/b.h/ns", "Handle"));
+        }
+
+        #[test]
+        fn a_type_with_no_good_source_info_or_outside_the_uncategorized_folder_stays() {
+            let dtm = lp64();
+            record(&dtm, 0x10, NamedTypeKind::Typedef, UNCATEGORIZED, "nowhere", typedef_ulong(), None);
+            record(&dtm, 0x20, NamedTypeKind::Typedef, UNCATEGORIZED, "builtin", typedef_ulong(), Some("<built-in>"));
+            record(&dtm, 0x30, NamedTypeKind::Typedef, UNCATEGORIZED, "empty", typedef_ulong(), Some(""));
+            // a base type's typedef is filed under the DWARF root, which is not under the uncategorized folder
+            record(&dtm, 0x40, NamedTypeKind::Typedef, "/DWARF", "size_t", typedef_ulong(), Some("stddef.h"));
+            run_move(&dtm);
+            let store = dtm.named_types();
+            for name in ["nowhere", "builtin", "empty"] {
+                assert!(store.contains(UNCATEGORIZED, name), "{name} moved");
+            }
+            assert!(store.contains("/DWARF", "size_t"));
+            assert_eq!(dtm.get_cached_data_type(0x40).unwrap().data_type, named(NamedTypeKind::Typedef, "/DWARF", "size_t"));
+        }
+
+        #[test]
+        fn the_first_source_info_of_a_type_is_the_one_kept() {
+            let dtm = lp64();
+            record(&dtm, 0x10, NamedTypeKind::Typedef, UNCATEGORIZED, "word", typedef_ulong(), Some("first.h"));
+            dtm.add_data_type_with_source_info(0x18, DWARFType::new(named(NamedTypeKind::Typedef, UNCATEGORIZED, "word"), 8), Some(DWARFSourceInfo::new("second.h".into(), 3)));
+            assert_eq!(dtm.get_source_info(UNCATEGORIZED, "word").unwrap().filename, "first.h");
+            run_move(&dtm);
+            assert!(dtm.named_types().contains("/DWARF/first.h", "word"));
+        }
+
+        #[test]
+        fn a_type_whose_new_place_is_taken_stays() {
+            let dtm = lp64();
+            record(&dtm, 0x10, NamedTypeKind::Typedef, UNCATEGORIZED, "word", typedef_ulong(), Some("a.h"));
+            // a different type already filed at `/DWARF/a.h/word` (`DuplicateNameException`)
+            dtm.record_named_type("/DWARF/a.h", "word", NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("int".into()), length: 4 });
+            run_move(&dtm);
+            let store = dtm.named_types();
+            assert!(store.contains(UNCATEGORIZED, "word"));
+            assert_eq!(dtm.get_cached_data_type(0x10).unwrap().data_type, named(NamedTypeKind::Typedef, UNCATEGORIZED, "word"));
+        }
+
+        #[test]
+        fn the_anonymous_members_of_a_moved_structure_without_source_info_follow_it() {
+            let dtm = lp64();
+            let anon_ns = format!("{UNCATEGORIZED}/Outer");
+            record(&dtm, 0x20, NamedTypeKind::Structure, &anon_ns, "anon_struct_8", structure(&[("x", SignatureDataType::BuiltIn("long".into()))]), None);
+            record(&dtm, 0x30, NamedTypeKind::Typedef, &anon_ns, "Own", typedef_ulong(), Some("own.h"));
+            let members = [
+                ("a", named(NamedTypeKind::Structure, &anon_ns, "anon_struct_8")),
+                ("o", named(NamedTypeKind::Typedef, &anon_ns, "Own")),
+                ("arr", SignatureDataType::Array { element: Box::new(named(NamedTypeKind::Structure, &anon_ns, "anon_struct_8")), count: 2 }),
+            ];
+            record(&dtm, 0x10, NamedTypeKind::Structure, UNCATEGORIZED, "Outer", structure(&members), Some("outer.h"));
+            run_move(&dtm);
+            let store = dtm.named_types();
+            assert!(store.contains("/DWARF/outer.h", "Outer"));
+            assert!(store.contains("/DWARF/outer.h/Outer", "anon_struct_8"), "the anonymous member follows its parent");
+            // a member with a source file of its own goes to the folder of that file instead
+            assert!(store.contains("/DWARF/own.h/Outer", "Own"));
+            let Some(NamedTypeDefinition::Structure(body)) = store.get("/DWARF/outer.h", "Outer") else { panic!("Outer was not moved") };
+            assert_eq!(body.components[0].data_type, named(NamedTypeKind::Structure, "/DWARF/outer.h/Outer", "anon_struct_8"));
+            assert_eq!(body.components[1].data_type, named(NamedTypeKind::Typedef, "/DWARF/own.h/Outer", "Own"));
+            let SignatureDataType::Array { element, .. } = &body.components[2].data_type else { panic!("not an array") };
+            assert_eq!(**element, named(NamedTypeKind::Structure, "/DWARF/outer.h/Outer", "anon_struct_8"));
+        }
     }
 }
