@@ -120,7 +120,10 @@ impl DecompilerCallConventionAnalyzer {
             if functions.has_custom_variable_storage(function.id()) {
                 continue;
             }
-            if Self::has_defined_parameter_types(function.own_signature())
+            // `function.getSignature().getArguments()` holds the auto-parameters too: the hidden return pointer is
+            // a pointer, a defined type
+            if functions.has_hidden_return_pointer(function.id())
+                || Self::has_defined_parameter_types(function.own_signature())
                 || Self::has_non_default_signature_in_namespace(program, function)
             {
                 function_entries.add_address(function.entry());
