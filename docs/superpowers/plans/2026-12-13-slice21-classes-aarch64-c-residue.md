@@ -17,6 +17,12 @@
 - Source files are changed with the Edit tool, not rewritten by scripts (slice 20's D1).
 - No measurement switches (env vars) in source, not even temporarily committed (slice 20's G1).
 
+## Decided
+
+- **MinGW PE goldens (user, 2026-12-13): keep the guard.** The goldens stay as they are; the six PE C tests keep
+  asserting that every differing function is in that build's P1 set (stock's `ParamTrial::operator<` tie broken by
+  `ParamEntry` pointer order). Our spec-order tie-break stays. No longer a review item.
+
 ## Starting point (main @ c05c0bdfc)
 
 See slice 20's "Final" table.
