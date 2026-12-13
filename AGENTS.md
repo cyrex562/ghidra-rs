@@ -45,7 +45,9 @@ a `target/` of about 30 GB. They had grown to roughly 300 GB of disk before this
 - Right after merging a branch, the coordinator removes its worktree. Do not just clear its
   `target/`: remove the whole worktree. The branch stays.
 - At the end of every slice, sweep the worktrees with `scripts/clean_worktrees.ps1`. Run it once
-  dry (`powershell -NoProfile -File scripts/clean_worktrees.ps1`), then again with `-Apply`.
+  dry (`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean_worktrees.ps1`), then
+  again with `-Apply`. This machine's execution policy blocks unsigned scripts; `-ExecutionPolicy
+  Bypass` applies to that one process only.
   - It removes unlocked worktrees whose HEAD is merged into `main` and whose tracked files are
     unchanged.
   - It keeps locked worktrees (a running agent), unmerged worktrees, and worktrees with real edits.

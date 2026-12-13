@@ -14,8 +14,8 @@
   Dry run by default; pass -Apply to remove.
 
 .EXAMPLE
-  powershell -NoProfile -File scripts/clean_worktrees.ps1          # list what would go
-  powershell -NoProfile -File scripts/clean_worktrees.ps1 -Apply   # remove it
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean_worktrees.ps1          # list what would go
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean_worktrees.ps1 -Apply   # remove it
 #>
 param([switch]$Apply)
 
