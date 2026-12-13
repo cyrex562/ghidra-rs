@@ -360,6 +360,48 @@ mod tests {
         assert!(next.as_pointer().unwrap().get_data_type().unwrap().as_composite().unwrap().get_defined_components().is_empty());
     }
 
+    fn wide_typedef() -> SignatureDataType {
+        named(NamedTypeKind::Typedef, "float128_t")
+    }
+
+    #[test]
+    fn a_structure_of_sixteen_byte_float_typedef_components_keeps_both() {
+        let mut store = NamedTypeStore::new();
+        store.insert(
+            "/DWARF",
+            "float128_t",
+            NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn("float16".into()), length: 16 },
+        );
+        let wide = named(NamedTypeKind::Typedef, "float128_t");
+        store.insert(
+            "/DWARF",
+            "pair",
+            NamedTypeDefinition::Structure(CompositeValue {
+                length: 32,
+                alignment: 16,
+                components: vec![component(0, "re", wide.clone(), 16), component(16, "im", wide, 16)],
+            }),
+        );
+        let mut organization = DataOrganizationImpl::get_default_organization(None);
+        organization.set_pointer_size(8);
+        let r = DataTypeRealizer::new(store, Arc::new(organization));
+        let float16 = r.realize(&SignatureDataType::BuiltIn("float16".into())).unwrap();
+        assert_eq!((float16.get_name().as_str(), float16.get_length()), ("float16", 16));
+        let typedef = r.realize(&wide_typedef()).expect("the typedef of float16 realizes");
+        assert_eq!(typedef.get_length(), 16);
+        let mut probe = StructureDataType::new_in_category(ROOT.clone(), "probe", 32);
+        let manager = OrganizationManager(Arc::new(DataOrganizationImpl::get_default_organization(None)));
+        let placed = probe.replace_at_offset(0, typedef.clone_data_type(&manager), 16, Some("re".into()), None);
+        assert!(placed.is_ok(), "replace_at_offset of a 16-byte typedef: {:?}", placed.err());
+        let pair = r.realize(&named(NamedTypeKind::Structure, "pair")).unwrap();
+        assert_eq!(pair.get_length(), 32);
+        let components = pair.as_composite().unwrap().get_defined_components();
+        assert_eq!(components.len(), 2);
+        assert_eq!(components[0].get_field_name().as_deref(), Some("re"));
+        assert_eq!((components[1].get_field_name().as_deref(), components[1].get_offset()), (Some("im"), 16));
+        assert_eq!(components[1].get_data_type().get_length(), 16);
+    }
+
     #[test]
     fn typedefs_arrays_enums_and_declared_only_structures() {
         let r = realizer();

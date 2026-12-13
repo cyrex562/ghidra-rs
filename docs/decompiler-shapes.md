@@ -7511,3 +7511,25 @@ Found, not fixed:
 - **`describe(int)` at O0.** Stock prints `operator+=(in_x8,(string *)&sStack_30)`; we print no cast. Not investigated beyond noting
   stock's `operator+=` takes `/Demangler/std/string *` while the local is the DWARF `string` typedef; likely the same category
   (source-folder) cause as D.
+
+## R1: float16 structure components (slice 21)
+
+Symptom (G1, slice 20): a structure of two 16-byte `float16` typedef components realized with no components.
+
+Cause: not the realizer and not `replace_at_offset` on 16-byte components. `TypedefDataType` had no `clone_data_type` /
+`copy_data_type` override, so the trait default answered an `EmptyDataType` (empty name, zero length). The realizer clones each
+component's type before placing it (as `StructureDataType.replaceAtOffset` / the DWARF importer's `addMember` do), and
+`CompositeDataTypeImpl.validateDataType` rejected the clone ("The "" data type is not allowed in a composite data type"); the
+realizer drops a component that does not fit, so both were silently left out. The size 16 was incidental: any typedef component
+hit it (the `float16` built-in itself and the typedef over it realize correctly on their own).
+
+Fix, 12.2 reference `TypedefDataType.clone(DataTypeManager)` / `copy(DataTypeManager)` (`SoftwareModeling-src.zip`):
+`impl DataType for TypedefDataType` now overrides `clone_data_type` (same name, category, referenced type, universal ID,
+settings) and `copy_data_type` (fresh identity), over the existing `clone_typedef` / `copy_typedef`.
+
+Tests: `dwarf_data_type_realizer::a_structure_of_sixteen_byte_float_typedef_components_keeps_both` (written first, failed with 0
+of 2 components; also asserts `replace_at_offset` of the cloned typedef succeeds) and
+`typedef_data_type::the_data_type_clone_and_copy_of_a_typedef_are_typedefs`.
+
+Measured: classes-aarch64 C exact stays 204 of 210 (O0) and 48 of 53 (O2); the data diffs and every other fixture pin held
+unchanged, so no pin or floor moved. The fix matters to any later fixture with a typedef-typed structure member.
