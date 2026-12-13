@@ -34,8 +34,12 @@ See slice 20's "Final" table.
   between runs; run stock three times) or a cause on our side. Fix the causes with unit tests, tighten the floors and
   must-match lists, record the causes in `docs/decompiler-shapes.md`. Start the full suite by 12:30.
 
-## Round 2 (planned)
+## Round 2 (started 11:05, 207 GB free: two builds)
 
+- **D2 · DWARF types into source-file categories.** Port `DWARFImporter.moveTypesIntoSourceFolders` (types move
+  from `/DWARF/_UNCATEGORIZED_` to `/DWARF/<DW_AT_decl_file>/...`), so same-named types from different headers stay
+  distinct (`/DWARF/size_t` vs `/stddef.h/size_t`). Targets: the 10 `__cxa_demangle` / `parse*` functions and
+  `describe` on classes-aarch64. Full suite by 14:30.
 - **R1 · the `float16` realizer bug.** Reproduce with a unit test in `dwarf_data_type_realizer.rs`, find the cause
   (the realizer or `replace_at_offset` on 16-byte components), fix it.
 - Thumb `45620_expFinalize` (`field_0x4` / `field_0x14` vs stock's `.hi` / `.lo`) if C1 does not cover it.
@@ -44,3 +48,4 @@ See slice 20's "Final" table.
 
 | task | merge | result |
 |---|---|---|
+| C1 | 28baec351 | classes-aarch64 C exact O0 202 -> 204, O2 46 -> 48; none P1 (three stock runs byte-identical): size-0 declaration DIEs take the defined composite's length (`length_error`), `uchar` sent as metatype uint (`(char *)` cast), a bit-field on a typedef base is kept (`ZPULL`, O2 `main`). Found, not fixed: `moveTypesIntoSourceFolders` (two `size_t` typedefs; 10 functions) and `describe`'s `(string *)` cast. Two shell edits denied (heredoc, `sed -i` on its scratch file); the first resumed with the user's approval to use Edit. Floors of the other fixtures re-measured: unchanged. Full suite 39627 passed |
