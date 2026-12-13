@@ -441,6 +441,16 @@ impl Datatype {
         dt
     }
 
+    /// A 1-byte character type whose metatype is the one a `<type char="true">` element gives
+    /// (`TypeChar::decode`: `decodeBasic` reads the metatype, then
+    /// `submeta = (metatype == TYPE_INT) ? SUB_INT_CHAR : SUB_UINT_CHAR`). `meta` is `Int` or `Uint`.
+    pub fn new_char_of(name: &str, meta: Metatype) -> Datatype {
+        let mut dt = Datatype::new_char(name);
+        dt.metatype = meta;
+        dt.submeta = if meta == Metatype::Int { SubMetatype::IntChar } else { SubMetatype::UintChar };
+        dt
+    }
+
     /// A wide-character type (`TypeUnicode(nm,sz,m)`): `meta` is `Int` or `Uint`.
     ///
     /// # Errors

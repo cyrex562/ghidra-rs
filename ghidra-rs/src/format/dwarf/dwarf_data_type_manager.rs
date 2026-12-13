@@ -495,6 +495,24 @@ impl DWARFDataTypeManager {
         self.lock().named_types.insert_if_absent(category, name, definition);
     }
 
+    /// The type the typedef `name` of category path `category` stands for, when the store holds it.
+    pub fn typedef_target(&self, category: &str, name: &str) -> Option<SignatureDataType> {
+        match self.lock().named_types.get(category, name) {
+            Some(NamedTypeDefinition::Typedef { target, .. }) => Some(target.clone()),
+            _ => None,
+        }
+    }
+
+    /// The length of the structure or union `name` of category path `category` the store holds,
+    /// when it holds one with a body: what `DataTypeManagerDB.resolve` gives a size-0 declaration of
+    /// it (`DW_AT_declaration`, which the DWARF handler resolves to the defined type of the name).
+    pub fn defined_composite_length(&self, category: &str, name: &str) -> Option<i32> {
+        match self.lock().named_types.get(category, name) {
+            Some(NamedTypeDefinition::Structure(body)) | Some(NamedTypeDefinition::Union(body)) if body.length > 0 => Some(body.length),
+            _ => None,
+        }
+    }
+
     /// `DataTypeManagerDB.resolve(dataType, DWARFDataTypeConflictHandler.INSTANCE)`: files the
     /// named type of category path `category` and `name`, and answers the name it is filed
     /// under: an equivalent type already there is reused, and a type that conflicts with one of

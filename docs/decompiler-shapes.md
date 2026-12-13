@@ -7470,3 +7470,44 @@ Measured (data diff `(missing, extra, mismatched)`):
 | shapes-aarch64-O0 | (0, 0, 1) | **(0, 0, 0)** |
 
 Every other fixture pin (x86-64 ELF, PE, MSVC, the other AArch64 builds) and the `decompiler_c_output` floors held unchanged.
+
+## C1: classes-aarch64 C residue (slice 21)
+
+Re-measured every `decompiler_c_output` floor first (full run, 49 passed): all equalled the existing floors, none tightened.
+Stock was regenerated three times for classes-aarch64 O0 and O2 (`gen_decompiler_golden.sh`, settings dir `headless-home-c1`):
+all runs are byte-identical to each other and to the checked-in goldens, so **no function is P1**; every difference is on our side.
+
+Causes fixed:
+
+- **A. A base class that refers to a struct declaration lost its size.** `std::length_error`'s base `logic_error` has `super_exception`
+  and `__imp_` whose type DIEs are size-0 declarations (`DW_AT_declaration`); their length was 0, so `populate_stub_struct` left every
+  member out and `logic_error` had no components. Stock's `DataTypeManagerDB.resolve` with `DWARFDataTypeConflictHandler` uses the
+  defined type for an empty one. `make_data_type_for_struct` now gives a size-0 declaration the length of the defined composite of its
+  name (`DWARFDataTypeManager::defined_composite_length`). Stock prints
+  `(this->super_logic_error).super_exception._vptr_exception = (_func_int **)&PTR_...`. Fixes `length_error[abi:nie220108]` (O0, O2).
+  Test: `a_base_class_that_refers_to_a_declaration_keeps_the_size_of_the_definition`.
+- **B. `uchar` was a signed character.** `PcodeDataTypeManager.encodeCharDataType` (`SoftwareModeling-src.zip`) sends `UnsignedCharDataType`
+  as `metatype="uint"` with `char="true"`; `TypeChar::decode` takes the metatype from the element, but `TypeFactory::get_type_char(name)`
+  always made `TYPE_INT`. `value_type` (a typedef of `uchar`) passed where a `char *` is expected therefore printed no cast, where stock
+  prints `(char *)param_2`. New `Datatype::new_char_of` / `TypeFactory::get_type_char_of(name, meta)` are used for core and built-in chars.
+  Fixes the `basic_string ... C2B9nie220108` constructor (O0). Test:
+  `an_unsigned_char_builtin_is_a_uint_character_and_a_pointer_to_it_needs_a_cast_to_char_pointer`.
+- **C. A bit-field of a typedef base type was dropped.** `BitFieldDataType.isValidBaseDataType` looks through a `TypeDef`; libc++'s
+  `__long` has `size_type __is_long_ : 1; size_type __cap_ : 63;` (typedef of `unsigned long`), which we left out, so no bit-field type
+  reached the decompiler and stock's `ZPULL(...)`/`INSERT(...)` and one extra local were missing. `is_valid_bit_field_base_through_typedefs`.
+  Fixes O2 `main`. Test: `a_bit_field_of_a_typedef_of_an_integer_is_kept`.
+
+Measured (exact, of 210 and 53): classes-aarch64-O0 202 -> **204**, classes-aarch64-O2 46 -> **48** (floors tightened to
+(210,204,204) and (53,48,48); the ctor and `length_error` at O0, `main` and `length_error` at O2 are in the must-match lists).
+
+Found, not fixed:
+
+- **D. Stock has two `size_t` typedefs.** Left: `__cxa_demangle`, `parseEncoding`, `parseType`, `parseName`, `parseTemplateArg` at both O0 and O2.
+  The only difference is one extra `size_t` local in stock (`sVar16 = local_80->Current;` is a separate variable from `sVar11 = strlen(...)`)
+  and the renumbering after it. A stock probe shows `/DWARF/size_t` and `/stddef.h/size_t`, two distinct typedefs of `ulong`, so the
+  decompiler never merges them. `DWARFImporter.moveTypesIntoSourceFolders` (`Base-src.zip`) moves every imported type from
+  `/DWARF/_UNCATEGORIZED_` into `/DWARF/<DW_AT_decl_file>/...` after the import (`DWARFSourceInfo`); we do not, so same-named types
+  collapse. A separate task.
+- **`describe(int)` at O0.** Stock prints `operator+=(in_x8,(string *)&sStack_30)`; we print no cast. Not investigated beyond noting
+  stock's `operator+=` takes `/Demangler/std/string *` while the local is the DWARF `string` typedef; likely the same category
+  (source-folder) cause as D.

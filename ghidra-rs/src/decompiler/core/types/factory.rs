@@ -1391,6 +1391,16 @@ impl TypeFactory {
         self.find_add(tc)
     }
 
+    /// A 1-byte character data-type of the metatype a `<type char="true" metatype=...>` element
+    /// gives (`decodeTypeNoRef`: `TypeChar tc(name); tc.decode(...); findAdd(tc)`), so a program
+    /// whose `char` is unsigned, or its `uchar`, is `TYPE_UINT` and not the `TYPE_INT` that
+    /// `getTypeChar(name)` makes.
+    pub fn get_type_char_of(&mut self, name: &str, meta: Metatype) -> CoreResult<TypeId> {
+        let mut tc = Datatype::new_char_of(name, meta);
+        tc.id = hash_name(name);
+        self.find_add(tc)
+    }
+
     /// A multi-byte character data-type, UTF16 or UTF32 (`getTypeUnicode`); `m` is the presumed
     /// metatype when treating the character as an integer.
     pub fn get_type_unicode(&mut self, name: &str, sz: i32, m: Metatype) -> CoreResult<TypeId> {
@@ -1776,7 +1786,7 @@ impl TypeFactory {
     ) -> CoreResult<TypeId> {
         let ct = if chartp {
             if size == 1 {
-                self.get_type_char(name)?
+                self.get_type_char_of(name, meta)?
             } else {
                 self.get_type_unicode(name, size, meta)?
             }
