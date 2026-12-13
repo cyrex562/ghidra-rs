@@ -1,0 +1,40 @@
+# Slice 21 (2026-12-13 08:55 – 16:55 EST): the classes-aarch64 C residue
+
+**Goal.**
+- After slice 20, classes-aarch64 O0 and O2 match stock 12.2 on functions, calls, data, frames and signatures.
+- What is left on that fixture is C output: 8 of 210 functions differ at O0 and 7 of 53 at O2 (floors measured
+  before P1 and D1, so the real counts may already be better).
+- Also left from slice 20: a structure of two 16-byte `float16` typedef components realizes with no components (G1).
+
+**Reference source.** The 12.2 release source is the reference, not `orig_src`.
+- C++: `tools/ghidra-dist/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/src/decompile/cpp/`
+- Java: the dist's `*-src.zip`
+
+**Process.** As slice 20, with these changes:
+- One build at a time: 38 GB free, and a worktree's `target/` is about 30 GB. Tasks run one after another.
+- The coordinator enforces the deadline: an agent still working 30 minutes after its full-suite start time is asked
+  to stop and report.
+- Source files are changed with the Edit tool, not rewritten by scripts (slice 20's D1).
+- No measurement switches (env vars) in source, not even temporarily committed (slice 20's G1).
+
+## Starting point (main @ c05c0bdfc)
+
+See slice 20's "Final" table.
+
+## Round 1
+
+- **C1 · classes-aarch64 C residue.** Re-measure the C floors in `decompiler_c_output.rs` (all fixtures) and
+  tighten them. Then class each classes-aarch64 function whose C differs from stock (O0 and O2): P1 (stock varies
+  between runs; run stock three times) or a cause on our side. Fix the causes with unit tests, tighten the floors and
+  must-match lists, record the causes in `docs/decompiler-shapes.md`. Start the full suite by 12:30.
+
+## Round 2 (planned)
+
+- **R1 · the `float16` realizer bug.** Reproduce with a unit test in `dwarf_data_type_realizer.rs`, find the cause
+  (the realizer or `replace_at_offset` on 16-byte components), fix it.
+- Thumb `45620_expFinalize` (`field_0x4` / `field_0x14` vs stock's `.hi` / `.lo`) if C1 does not cover it.
+
+## Progress
+
+| task | merge | result |
+|---|---|---|
