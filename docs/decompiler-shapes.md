@@ -7575,3 +7575,40 @@ existing floors, and each measured count equals its floor.
 Left: `parseEncoding` (O0 and O2). Stock casts the argument of each `make<SpecialName, const char (&)[N], Node *&>(this, &local_120.CtorDtorConversion, ...)`
 to `(char (*) [N])`; ours casts the first and not the others (a varnode's type at the other calls already equals the callee's parameter type). Not a category
 cause, and not investigated further.
+
+## E1: parseEncoding char-array casts (slice 21)
+
+Status: diagnosed, not fixed. No code changed, no floor moved (classes-aarch64 stays at (210, 209, 209) and (53, 52, 52), `parseEncoding` stays out of
+the must-match lists).
+
+**It is not a cast bug.** `ActionSetCasts::castInput` -> `getInputCast` -> `CastStrategyC::castStandard` (`coreaction.cc`, `cast.cc`, Ghidra 12.2) are ported
+faithfully (`actions/casts.rs` `cast_input`, `types/cast.rs` `cast_standard_c`, `typeop/local.rs` `get_input_cast`). `castStandard` returns no cast when the pointer
+the call receives already has the callee's parameter type. The pointer varnodes `sp-0x120` that the `make<SpecialName, const char (&)[N], Node *&>` calls share
+end the run typed `char (*) [22]` (the biggest array among their readers), so the call whose parameter is that same array type gets no cast. Stock ends with these
+varnodes typed as the stack symbol's pointer, `NameState *`, so every call needs one.
+
+**Cause: the type-recovery loop does not settle on the stack symbol at -0x120 (`NameState NameInfo`).** Instrumenting `ActionInferTypes::apply` for this one
+function, the symbol at that stack offset alternates every pass and the run is cut off by the 7-pass cap (`localcount >= 7`):
+
+| pass | symbol at the start of the pass |
+|---|---|
+| 0 | `undefined8` (the DWARF local is unresolved, so nothing is locked) |
+| 1, 3, 5 | `NameState` (32 bytes) |
+| 2, 4, 6 | pointer, 8 bytes (`Node *`) |
+
+* With the symbol `NameState`, the readers' pointers become `NameState *`. `NameState` starts with a `bool` (`CtorDtorConversion`), so `getExactPiece(NameState, 0, 8)`
+  finds nothing and `propagateRef` pushes no type onto the 8-byte stack varnodes at that offset. They carry `Node *` from the stores of `parseName`/`parseType` results.
+  `MapState::gatherVarnodes` then hands `restructureVarnode` two fixed `Node *` hints and the open `NameState` hint. `RangeHint::reconcile` is false (a `bool` at offset 0 against
+  an 8-byte pointer), so `RangeHint::preferred(reconcile = false)` throws out the open range and the symbol becomes `Node *`.
+* With the symbol `Node *`, the readers' pointers become `Node **` and the `ModuleName **` argument of `parseModuleNameOpt` pushes `ModuleName *` onto the stack varnodes.
+  That adds an open `ModuleName *` hint, `RangeHint::merge` turns the running range open, and the open `NameState` hint now wins by `typeOrder`. The symbol is `NameState` again,
+  and the readers' pointers fall back to the callee's array-pointer types, which is the state the run is cut off in.
+
+I compared `ActionInferTypes` (`buildLocaltypes`, `propagateOneType`, `propagateRef`, `propagateSpacebaseRef`, `writeBack`, the pass cap), `MapState::gatherVarnodes`/`gatherOpen`/`addRange`,
+`RangeHint::compare`/`reconcile`/`preferred`/`merge`/`absorb`/`isConstAbsorbable`, `Varnode::setSymbolProperties`/`setSymbolEntry` (an entry is attached only for a type-locked symbol, so the
+auto symbol attaches none, in both implementations) and `Funcdata::syncVarnodesWithSymbols` line by line against the 12.2 sources. They agree, so the divergence is in an input to
+this loop, not in one of its pieces. Which input stock sees differently is not pinned down: the candidates are the hints produced for the 8-byte stack varnodes while the symbol is
+`NameState` (what stock types them as), and the order in which `ActionRestructureVarnode` and `ActionInferTypes` run against each other in `universalAction`. A stock-side trace of the symbol type
+per pass (a debug build of the decompiler with `TYPEPROP_DEBUG` on) would settle it; the table above is the data to compare with.
+
+Left: `parseEncoding` at O0 and O2, as before.
