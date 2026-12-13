@@ -2251,6 +2251,19 @@ mod tests {
         }
     }
 
+    /// The Thumb `funcs-thumb-O0` build: every signature matches, the four `__aeabi_fix*ti` wrappers included
+    /// (a `__stdcall` with a dynamic-storage `__return_storage_ptr__`, `docs/decompiler-shapes.md`, "E2").
+    #[test]
+    fn default_analysis_signatures_match_stock_ghidra_on_the_thumb_o0_build() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_signatures, parse_signatures_tsv};
+        let test = "default_analysis_signatures_match_stock_ghidra_on_the_thumb_o0_build";
+        let Some(ours) = parity_signatures(test, "funcs-thumb-O0") else { return };
+        let golden_path = funcs_fixture("funcs-thumb-O0.ghidra-signatures.tsv");
+        let golden = parse_signatures_tsv(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+        let diff = diff_signatures(&golden, &ours);
+        assert!(diff.is_empty(), "funcs-thumb-O0:\n{diff}");
+    }
+
     /// Prints the function-signature diff against stock Ghidra for every ELF fixture, x86-64 and
     /// AArch64 (run with `--nocapture`).
     #[test]

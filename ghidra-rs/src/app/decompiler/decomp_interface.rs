@@ -1269,8 +1269,9 @@ fn install_call_overrides(
     Ok(())
 }
 
-/// Whether a return type can need a hidden return pointer: a structure, union or array (through
-/// typedefs), the types a calling convention returns in memory; the model is asked only for those.
+/// Whether a return type can need a hidden return pointer: a structure, union or array, or a scalar
+/// wider than 8 bytes (through typedefs), the types a calling convention may return in memory; the model
+/// is asked only for those.
 fn may_return_in_memory(sig: &SignatureDataType, named: &NamedTypeStore) -> bool {
     let mut current = sig;
     for _ in 0..32 {
@@ -1282,12 +1283,23 @@ fn may_return_in_memory(sig: &SignatureDataType, named: &NamedTypeStore) -> bool
                 _ => return false,
             },
             SignatureDataType::BuiltIn(name) => {
-                return matches!(named.get_by_name(name), Some(NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_)));
+                return is_wide_scalar_name(name)
+                    || matches!(named.get_by_name(name), Some(NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_)));
             }
             _ => return false,
         }
     }
     false
+}
+
+/// Whether a built-in scalar's name says it is wider than 8 bytes: the 16-byte integers (`int16`/`uint16`, displayed
+/// `i128`/`u128`), `float10`, `float16`, and `undefined9` to `undefined16`. The 32-bit models return those through a
+/// hidden pointer (`u128 *__return_storage_ptr__` on ARM).
+fn is_wide_scalar_name(name: &str) -> bool {
+    if matches!(name, "int16" | "uint16" | "i128" | "u128" | "float10" | "float16") {
+        return true;
+    }
+    name.strip_prefix("undefined").and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 8)
 }
 
 /// Whether each stored signature of `signatures` returns its value through a hidden return pointer under the
@@ -1910,6 +1922,17 @@ mod tests {
         assert_eq!(type_display_name(&f, td), "LPINT");
         let to_td = f.get_type_pointer(8, td, 1).unwrap();
         assert_eq!(type_display_name(&f, to_td), "LPINT *");
+    }
+
+    #[test]
+    fn a_return_wider_than_eight_bytes_may_need_the_hidden_pointer_and_an_int_does_not() {
+        let named = NamedTypeStore::default();
+        for wide in ["u128", "i128", "uint16", "int16", "float16", "float10", "undefined12"] {
+            assert!(may_return_in_memory(&SignatureDataType::BuiltIn(wide.to_string()), &named), "{wide}");
+        }
+        for narrow in ["int", "u32", "uint", "double", "undefined8", "undefined4", "char", "void"] {
+            assert!(!may_return_in_memory(&SignatureDataType::BuiltIn(narrow.to_string()), &named), "{narrow}");
+        }
     }
 
     /// What a program with no data organization of interest tells the decompiler: `named` bodies.

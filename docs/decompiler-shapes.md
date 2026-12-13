@@ -7612,3 +7612,27 @@ this loop, not in one of its pieces. Which input stock sees differently is not p
 per pass (a debug build of the decompiler with `TYPEPROP_DEBUG` on) would settle it; the table above is the data to compare with.
 
 Left: `parseEncoding` at O0 and O2, as before.
+
+## E2: Thumb O0 residue -- 16-byte returns and the Call Convention ID analyzer (slice 21)
+
+Measured at `ed26223f5`: `funcs-thumb-O0` C was 436 of 440 exact, not 435. `45620_expFinalize` already matched (R1's
+typedef-member fix covered the `.hi`/`.lo` members). The four `__aeabi_fix{,uns}{df,sf}ti` wrappers differed by the extra
+"Unknown calling convention -- yet parameter storage is locked" warning.
+
+**Cause.** The recorded theory (a two-step `updateFunctionSignature` leaving `__stdcall`) is wrong: `FunctionDB.updateFunction`
+never sets a convention from a null name. Stock's signatures golden shows the wrappers as `u128 __stdcall
+__aeabi_fixunsdfti(u128 * __return_storage_ptr__)`, `r0:4 (auto)`: dynamic storage with a hidden return pointer, whose
+`__stdcall` is given by the Call Convention ID analyzer. That analyzer selects a function when
+`hasDefinedParameterTypes(function)`, and `Function.getSignature()` includes auto-parameters, so the hidden `u128 *` pointer
+qualifies. Ours had two gaps: (1) `may_return_in_memory` (`app/decompiler/decomp_interface.rs`), the filter in front of
+`hidden_return_pointers`, only asked the model about structures, unions and arrays, so a `u128` return never got the hidden
+pointer (this also left `udivmod__func_189` without its `__return_storage_ptr__`); (2) `DecompilerCallConventionAnalyzer.find_locations`
+looked only at stored parameters, not the hidden return pointer.
+
+**Fix.** The filter also passes built-in scalars wider than 8 bytes (`is_wide_scalar_name`: `int16`/`uint16`, `i128`/`u128`,
+`float10`, `float16`, `undefined9..16`); the model still decides. `find_locations` counts `has_hidden_return_pointer`. Tests:
+`a_return_wider_than_eight_bytes_may_need_the_hidden_pointer_and_an_int_does_not`, and
+`default_analysis_signatures_match_stock_ghidra_on_the_thumb_o0_build` (every Thumb O0 signature matches stock).
+
+**Pins.** `THUMB_O0_EXACT_FLOOR` and `THUMB_O0_NORMALISED_FLOOR` 435 -> 440; `THUMB_LIBRARY_MUST_MATCH` gained the four
+`__aeabi_fix*ti` wrappers.
