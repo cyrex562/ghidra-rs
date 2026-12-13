@@ -7533,3 +7533,45 @@ of 2 components; also asserts `replace_at_offset` of the cloned typedef succeeds
 
 Measured: classes-aarch64 C exact stays 204 of 210 (O0) and 48 of 53 (O2); the data diffs and every other fixture pin held
 unchanged, so no pin or floor moved. The fix matters to any later fixture with a typedef-typed structure member.
+
+## D2: DWARF source-file categories (slice 21)
+
+Task: port `DWARFImporter.moveTypesIntoSourceFolders` so same-named types of different headers stay distinct, and with it the
+`size_t` locals of `__cxa_demangle`, `parseEncoding`, `parseType`, `parseName`, `parseTemplateArg` and `describe`'s `(string *)` cast.
+
+**C1's reading of the cause was not right.** The program's data type store already has categories (`NamedTypeStore`, keyed by category path and
+name; slice 16's "keyed by name only" no longer holds), and our program already had both typedefs: `/DWARF` `size_t` (a typedef of a DWARF
+base type, which `moveTypesIntoSourceFolders` never moves, as it is not under `/DWARF/_UNCATEGORIZED_`: stock probe, `/DWARF/size_t` and
+`/stddef.h/size_t`, the second from `generic_clib_64.gdt` through `strlen`) and `/stddef.h` `size_t`. The difference was in how they reach the
+decompiler. Stock sends each data type with the id of its database record, so `PcodeDataTypeManager.encodeTypedef` gives two typedefs of one
+name two ids and `TypeFactory` makes two types. Ours sent every typedef with id 0, which `TypeFactory::get_typedef` turns into the hash of the *name*:
+the two merged, `strlen`'s `sVar11` and `local_80->Current` were one variable, and the numbering after it shifted. `describe` was the same
+kind of collapse: `struct_named` found a structure by name, and the DWARF typedef `string` (a typedef of a structure has the structure's metatype)
+came first, so the demangler's structure `/Demangler/std/string` was never made and no cast was needed.
+
+Causes fixed (all in how the decompiler is told of a type):
+
+- **A. A typedef is identified by its category path and name.** `TypeDesc::Typedef` has a `category`; `resolve_type` (signatures, through the new
+  `NamedTypeStore::find_or_by_name`, which answers the category the type is filed under) and `Describer` (data types) send the id
+  `hash_data_type_path(category, name)` (`datatype.rs`) in place of `hash_name(name)`. Tests: `typedefs_of_one_name_in_two_categories_are_two_types`
+  (`program_core.rs`), `typedefs_of_one_name_in_two_categories_are_two_decompiler_types` (`decomp_interface.rs`).
+- **B. A structure is not the typedef of its name.** `struct_named` / `union_named` look for the type `getTypeStruct` makes (id `hash_name`), then
+  a type of the name that is not a typedef (`composite_named`). Test: `a_structure_is_not_the_typedef_of_its_name`.
+- **C. `moveTypesIntoSourceFolders` is ported** (`DWARFDataTypeManager::move_types_into_source_folders`, `organize_types_by_source_file`, on by
+  default). Each named type recorded with good source info (`DWARFSourceInfo.create`: `DW_AT_decl_file` and a `DW_AT_decl_line`, the file name not empty
+  and not `<built-in>`; the first one recorded for a type stays, `saveDWARFSourceInfo`) and filed under `/DWARF/_UNCATEGORIZED_` moves to
+  `/DWARF/<file>/<rest of its path>` (`rehomeCategoryPathSubTree`). A type whose new place is taken stays (`DuplicateNameException`); the anonymous members
+  of a moved structure or union that are filed under it and have no source info follow it (`fixupAnonStructMembers`); empty categories need no clean-up here.
+  Java moves `DataType` objects after the functions are imported, so every signature follows; here a signature names a type by category path and name,
+  so the move rewrites the store, the type recorded for each DIE and the definitions, and runs between the type import and the function import.
+  Tests: the `source_folders` module of `dwarf_data_type_manager.rs`. This changes the category of every DWARF type (`/DWARF/string/std/__1/...` as
+  in stock's probe); it changes no C of the fixtures by itself.
+
+Measured, `decompiler_c_output` (exact of total): classes-aarch64-O0 204 -> **209** of 210 (`describe`, `__cxa_demangle`, `parseType`, `parseName`,
+`parseTemplateArg`), classes-aarch64-O2 48 -> **52** of 53 (`__cxa_demangle`, `parseType`, `parseName`, `parseTemplateArg`). Floors (210, 209, 209) and
+(53, 52, 52), and those functions in the must-match lists. Every other fixture (ELF x86, Thumb, Mach-O, PE, MinGW, MSVC) is unchanged: all 49 tests pass at their
+existing floors, and each measured count equals its floor.
+
+Left: `parseEncoding` (O0 and O2). Stock casts the argument of each `make<SpecialName, const char (&)[N], Node *&>(this, &local_120.CtorDtorConversion, ...)`
+to `(char (*) [N])`; ours casts the first and not the others (a varnode's type at the other calls already equals the callee's parameter type). Not a category
+cause, and not investigated further.

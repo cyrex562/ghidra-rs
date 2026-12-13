@@ -148,6 +148,17 @@ impl<T> CategorizedTypes<T> {
         self.get(category, name).or_else(|| self.get_by_name(name))
     }
 
+    /// [`get_or_by_name`](Self::get_or_by_name), answering the category path the type found is filed
+    /// under with it (the one asked for when the store holds the type exactly there).
+    pub fn find_or_by_name(&self, category: &str, name: &str) -> Option<(&str, &T)> {
+        let category = normalize_category(category);
+        let entries = self.by_name.get(name)?;
+        match entries.binary_search_by(|(c, _)| c.as_str().cmp(category)) {
+            Ok(at) => Some((entries[at].0.as_str(), &entries[at].1)),
+            Err(_) => self.find_by_name(name),
+        }
+    }
+
     /// Every type as `(category path, name, value)`, in no particular order across names.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str, &T)> {
         self.by_name

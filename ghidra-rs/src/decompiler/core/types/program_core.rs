@@ -385,6 +385,10 @@ pub enum TypeDesc {
     Typedef {
         /// The typedef's name.
         name: String,
+        /// The path of the category the typedef is filed under (`/` for the root): with the name it
+        /// is the typedef's identity, as the id of a database data type is in stock Ghidra, so
+        /// `/DWARF/size_t` and `/stddef.h/size_t` are two types of the decompiler.
+        category: String,
         /// The type it names.
         target: Box<TypeDesc>,
     },
@@ -442,9 +446,9 @@ impl TypeFactory {
             TypeDesc::Code { name: Some(n) } => self.get_type_code_named(n)?,
             TypeDesc::Code { name: None } => self.get_type_code()?,
             TypeDesc::Incomplete { name, is_union } => self.get_program_composite(name, *is_union)?,
-            TypeDesc::Typedef { name, target } => {
+            TypeDesc::Typedef { name, category, target } => {
                 let t = self.get_program_type(target, ws)?;
-                self.get_typedef(t, name, 0, 0)?
+                self.get_typedef(t, name, super::datatype::hash_data_type_path(category, name), 0)?
             }
             TypeDesc::Enum { name, size, signed, values } => match self.find_by_name(name) {
                 Some(id) => id,
@@ -722,7 +726,7 @@ mod tests {
         let e = f.get_program_type(&color, 1).unwrap();
         assert_eq!(f.get(e).name(), "color");
         assert_eq!(f.get(e).size(), 4);
-        let td = TypeDesc::Typedef { name: "color_t".into(), target: Box::new(color) };
+        let td = TypeDesc::Typedef { name: "color_t".into(), category: "/".into(), target: Box::new(color) };
         let t = f.get_program_type(&td, 1).unwrap();
         assert_eq!(f.get(t).name(), "color_t");
         let arr = TypeDesc::Array { count: 5, element: Box::new(TypeDesc::Base(linux_x86_64().builtin("char").unwrap())) };
@@ -745,6 +749,27 @@ mod tests {
         assert_eq!(f.get_program_type(&full, 1).unwrap(), ph);
         assert!(!f.get(ph).is_incomplete());
         assert_eq!(f.get(ph).as_struct().unwrap().fields.len(), 2);
+    }
+
+    #[test]
+    fn typedefs_of_one_name_in_two_categories_are_two_types() {
+        // `/DWARF/size_t` and `/stddef.h/size_t`, both typedefs of `ulong`, are two data types of the
+        // program, each with an id of its own; the decompiler merges no variable of one into the other
+        let mut f = program_factory();
+        let ulong = TypeDesc::Base(linux_x86_64().builtin("ulong").unwrap());
+        let typedef = |category: &str| TypeDesc::Typedef { name: "size_t".into(), category: category.into(), target: Box::new(ulong.clone()) };
+        let dwarf = f.get_program_type(&typedef("/DWARF"), 1).unwrap();
+        let header = f.get_program_type(&typedef("/stddef.h"), 1).unwrap();
+        assert_ne!(dwarf, header);
+        assert_eq!((f.get(dwarf).name(), f.get(header).name()), ("size_t", "size_t"));
+        assert_ne!(f.get(dwarf).id(), f.get(header).id());
+        // the same category and name is one type, however often it is described
+        assert_eq!(f.get_program_type(&typedef("/stddef.h"), 1).unwrap(), header);
+        assert_eq!(f.get_program_type(&typedef("/DWARF"), 1).unwrap(), dwarf);
+        // the root category is `/`, or the empty path
+        let root = f.get_program_type(&typedef("/"), 1).unwrap();
+        assert_eq!(f.get_program_type(&typedef(""), 1).unwrap(), root);
+        assert_ne!(root, dwarf);
     }
 
     #[test]
