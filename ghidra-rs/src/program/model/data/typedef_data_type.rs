@@ -508,6 +508,20 @@ impl DataType for TypedefDataType {
         self.data_type.is_equivalent(other_data_type.as_ref())
     }
 
+    /// Port of `TypedefDataType.clone(DataTypeManager)`: a typedef of the same identity (name,
+    /// category, referenced type, universal ID, settings). Without this override the trait's
+    /// default answered an `EmptyDataType`, so a typedef placed in a structure (which clones its
+    /// component types) was rejected as a zero-length, nameless type.
+    fn clone_data_type(&self, dtm: &dyn DataTypeManager) -> Box<dyn DataType> {
+        Box::new(self.clone_typedef(dtm))
+    }
+
+    /// Port of `TypedefDataType.copy(DataTypeManager)`: a new identity with the same name,
+    /// category, referenced type and settings.
+    fn copy_data_type(&self, dtm: &dyn DataTypeManager) -> Box<dyn DataType> {
+        Box::new(self.copy_typedef(dtm))
+    }
+
     fn is_typedef(&self) -> bool {
         true
     }
@@ -886,6 +900,16 @@ mod tests {
         first.set_long("my_key", 99);
         let second = DataType::get_default_settings(&td);
         assert_eq!(second.get_long("my_key"), Some(99));
+    }
+
+    #[test]
+    fn the_data_type_clone_and_copy_of_a_typedef_are_typedefs() {
+        let original = TypedefDataType::new_in_root("Foo", leaf("int", 4)).unwrap();
+        let dtm = MockDtm;
+        let cloned = DataType::clone_data_type(&original, &dtm);
+        assert_eq!((cloned.get_name().as_str(), cloned.get_length(), cloned.is_typedef()), ("Foo", 4, true));
+        let copied = DataType::copy_data_type(&original, &dtm);
+        assert_eq!((copied.get_name().as_str(), copied.get_length(), copied.is_typedef()), ("Foo", 4, true));
     }
 
     #[test]
