@@ -3344,14 +3344,22 @@ fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&
 }
 
 /// `(total, exact, whitespace-insensitive)` floors of the MIPS32 builds, as measured (slice 22 M: the MIPS GOT slots are
-/// filled and `gp`/`t9` are tracked, so the PIC calls and the jump tables resolve). `funcs-mips-O0`'s `main` still differs
-/// (a `jalr t9` after several calls gets no call reference). `shapes-mips-O0` is not gated: its analysis does not finish
-/// (see `docs/decompiler-shapes.md`, "M: MIPS32").
-const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 7, 7);
+/// filled and `gp`/`t9` are tracked, so the PIC calls and the jump tables resolve; slice 22 J: `funcs-mips-O0`'s `main`
+/// gets its `jalr t9` call references and string, so every function prints as stock's). `shapes-mips-O0` is not gated:
+/// its analysis does not finish (see `docs/decompiler-shapes.md`, "M: MIPS32").
+const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 8, 8);
 const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
 const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
-const FUNCS_MIPS_O0_MUST_MATCH: [&str; 7] =
-    ["204e0___start", "20540_leaf_add", "20584_fact", "20624_apply", "20664_classify", "20758_die", "208dc_triple"];
+const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
+    "204e0___start",
+    "20540_leaf_add",
+    "20584_fact",
+    "20624_apply",
+    "20664_classify",
+    "20758_die",
+    "207a8_main",
+    "208dc_triple",
+];
 const FUNCS_MIPS_O2_MUST_MATCH: [&str; 8] =
     ["204d0___start", "20530_leaf_add", "2055c_fact", "205a4_apply", "205d4_classify", "20618_die", "20668_main", "20758_triple"];
 const SHAPES_MIPS_O2_MUST_MATCH: [&str; 8] = [

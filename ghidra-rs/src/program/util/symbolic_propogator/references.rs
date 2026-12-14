@@ -752,7 +752,7 @@ impl SymbolicPropogator {
         // if didn't get the right opIndex, and has a delayslot, and this instruction is not the
         // right flow for the reference
         if op_index == -1 && instruction.get_prototype().has_delay_slots() && instruction.get_flow_type() != ref_type {
-            instruction = match instruction.get_next() {
+            instruction = match self.get_next_instruction(&instruction) {
                 Some(next) => next,
                 None => return Some(target),
             };
@@ -895,6 +895,42 @@ impl SymbolicPropogator {
     /// `op_index` given (the mnemonic) when none matches.
     ///
     /// Port of `findOpIndexForRef(VarnodeContext, Instruction, int, long, RefType)`.
+    /// `InstructionDB.getOperandType(int)`: the prototype's operand type, plus `ADDRESS` when the
+    /// operand's primary reference is a stack, external or memory reference.
+    ///
+    /// The propagator walks the instruction the listing holds, which in Java is an
+    /// `InstructionDB` that consults the reference manager. The instruction the Rust propagator
+    /// builds is a `PseudoInstruction`, whose operand type ignores references, so a reference
+    /// the evaluator just added (the MIPS `jalr t9` operand reference, for one) would be missed
+    /// and a second, mnemonic reference made beside it.
+    fn operand_type_with_references(instruction: &Arc<dyn Instruction>, op_index: i32) -> u32 {
+        let mut op_type = instruction.get_operand_type(op_index) as u32;
+        if let Some(reference) = instruction.get_primary_reference(op_index) {
+            if reference.is_stack_reference()
+                || reference.is_external_reference()
+                || reference.to_address().is_memory_address()
+            {
+                op_type |= OperandType::ADDRESS;
+            }
+        }
+        op_type
+    }
+
+    /// `InstructionDB.getAddress(int)`: the operand's primary reference target, else the
+    /// prototype's address for an address operand. See [`Self::operand_type_with_references`].
+    fn operand_address_with_references(instruction: &Arc<dyn Instruction>, op_index: i32) -> Option<Address> {
+        if op_index < 0 || op_index >= instruction.get_num_operands() {
+            return None;
+        }
+        if let Some(reference) = instruction.get_primary_reference(op_index) {
+            return Some(reference.to_address());
+        }
+        if OperandType::is_address(instruction.get_operand_type(op_index) as u32) {
+            return CodeUnit::get_address(&**instruction, op_index);
+        }
+        None
+    }
+
     fn find_op_index_for_ref(
         &self,
         v_context: &VarnodeContext,
@@ -907,10 +943,10 @@ impl SymbolicPropogator {
         let num_operands = instruction.get_num_operands();
 
         for i in 0..num_operands {
-            let op_type = instruction.get_operand_type(i) as u32;
+            let op_type = Self::operand_type_with_references(instruction, i);
 
             if op_type & OperandType::ADDRESS != 0 {
-                let op_addr = CodeUnit::get_address(&**instruction, i);
+                let op_addr = Self::operand_address_with_references(instruction, i);
                 if op_addr.is_some_and(|a| a.addressable_word_offset() == word_offset) {
                     op_index = i;
                     break;
