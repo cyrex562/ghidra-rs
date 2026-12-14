@@ -40,6 +40,24 @@
   the differing input; fix it if it is small and in the decompiler. If the stock build cannot be made to work by
   01:30, report what was tried. Full suite (only if code changed) by 03:30.
 
+## Extension (2026-12-14 08:22 – 16:22 EST)
+
+All three Round 1 agents stopped on permission denials (shell rewrites in place of Edit) and were resumed with the
+user's approval at 06:18 ("yes to all three") and 08:21 for R ("yes, then continue working for the next 8 hours").
+The user extended the slice to 16:22. New suite deadlines: M and P 09:30, R 11:00.
+
+Round 1 findings so far:
+- R: with the RISC-V language mapping, ELF extension and relocations, all four fixtures match stock on functions,
+  calls, frames and signatures. The one shared-core change is `DefaultAddressFactory` parity: with more than one
+  physical space every space shows its name, so default labels are `FUN_ram_...`. Data rows left: 2 extra pointers,
+  2 string-length or presence differences.
+- M: `shapes-mips-O0` analysis never converges. Decompiler Switch Analysis re-decompiles the same 33 switch
+  functions every round, and the whole memory set is handed back to the MIPS constant analyzer. Shared core, not
+  changed in M; documented, and the fixture is kept out of the gated tests.
+
+Round 2 is planned once Round 1 merges: the MIPS non-converging analysis loop (shared analysis-manager and switch
+core, now in scope), the MIPS `jalr t9` COMPUTED_CALL leftovers, and the RISC-V data rows.
+
 ## Progress
 
 | task | merge | result |
