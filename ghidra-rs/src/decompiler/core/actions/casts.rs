@@ -7,7 +7,7 @@
 use crate::decompiler::core::action::ActionLeaf;
 use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
-use crate::decompiler::core::ir::{resolve_in_flow, OpId, ResolvedUnion, UnionContext, VarnodeId};
+use crate::decompiler::core::ir::{resolve_in_flow, Chain, OpId, ResolvedUnion, UnionContext, VarnodeId};
 use crate::decompiler::core::space::AddrSpace;
 use crate::decompiler::core::types::{CastLanguage, CastStrategy, Metatype, TypeId};
 use crate::decompiler::core::typeop::{TypeOpContext, TypeOpTable};
@@ -510,14 +510,17 @@ impl ActionLeaf for ActionSetCasts {
         let bblocks = data.basic_blocks();
         for j in 0..data.graph.blocks.graph_size(bblocks) {
             let bb = data.graph.blocks.graph_block(bblocks, j);
-            let list: Vec<OpId> = data.graph.blocks.iter_ops(bb, &data.graph.ir.obank).collect();
-            for op in list {
+            // The list is walked live, as the C++ iterator does: an op that `cast_output` inserts after
+            // the current one (a PTRSUB or CAST) is visited next, and gets its own output cast.
+            let mut cursor = data.graph.blocks.iter_ops(bb, &data.graph.ir.obank).next();
+            while let Some(op) = cursor {
+                'body: {
                 if data.graph.ir.obank[op].not_printed() {
-                    continue;
+                    break 'body;
                 }
                 let opc = data.graph.ir.obank[op].code();
                 if opc == OpCode::CpuiCast {
-                    continue;
+                    break 'body;
                 }
                 if opc == OpCode::CpuiPtradd {
                     // Check for PTRADD that no longer fits its pointer
@@ -575,6 +578,8 @@ impl ActionLeaf for ActionSetCasts {
                 if out.is_some() {
                     count += caster.cast_output(data, env, op)?;
                 }
+                }
+                cursor = data.graph.ir.obank.chain_next(op, Chain::Basic);
             }
         }
         Ok(count) // Indicate full completion

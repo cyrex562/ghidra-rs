@@ -7636,3 +7636,25 @@ looked only at stored parameters, not the hidden return pointer.
 
 **Pins.** `THUMB_O0_EXACT_FLOOR` and `THUMB_O0_NORMALISED_FLOOR` 435 -> 440; `THUMB_LIBRARY_MUST_MATCH` gained the four
 `__aeabi_fix*ti` wrappers.
+
+## P: parseEncoding stock trace (slice 22)
+
+Status: fixed. `parseEncoding` prints exactly as stock at O0 and O2; classes-aarch64 is now (210, 210, 210) and (53, 53, 53), and both
+must-match lists gained `parseEncoding`.
+
+**E1's diagnosis was wrong about the cause.** The type-recovery loop is faithful. A stock `decompile` built from the 12.2 sources with
+`zig c++` (instrumented copy in %TEMP%, swapped into a copy of the dist, run headless on `classes-aarch64-O0`) alternates the symbol at -0x120
+exactly as ours does: `undefined8` at pass 0, `NameState` at passes 1, 3, 5 and `Node *` at passes 2, 4, 6, with `ActionRestructureVarnode`
+flipping it to `NameState` after the cap. At `ActionSetCasts` stock has the same state as ours: symbol `NameState`, 14 separate
+`PTRSUB(sp,-0x120)` outputs typed `char [N] *` / `Node * *` / `ModuleName * *`, implied, not type-locked, token type `NameState *`. The `castInput`
+of the `make<SpecialName,...>` calls finds nothing to cast (the types are identical).
+
+**Cause: `ActionSetCasts::apply` walked a snapshot of each block's op list.** In stock the casts come from `castOutput` on the PTRSUB. There
+`testStructOffset0(char [N] *, NameState *)` is true (`NameState` starts with a `bool`, and `castStandard(char, bool, care_uint_int)` needs no
+cast), so the op gets `PTRSUB(vn, 0)` inserted after it. The C++ loop (`for(iter=bb->beginOp(); ...; ++iter)`) is live, so the PTRSUB it just
+inserted is visited next: its token type is `bool *`, `testStructOffset0` is false, `castStandard(char [N] *, bool *)` differs in size, and a CAST is
+inserted. That prints `(char (*) [N])&local_120.CtorDtorConversion`. Ours collected the ops into a `Vec` first, so the inserted PTRSUB was never
+visited and no cast was made (E1 saw a cast only on the first call because of the shared varnode; with the snapshot there were none after this
+fix's probes either). `actions/casts.rs` now walks the live list (`chain_next` after the body, with `break 'body` in place of `continue`).
+
+Regression coverage is the two golden comparisons (`classes_aarch64_o0/o2_c_against_the_stock_decompiler_window`), which pin `parseEncoding`.
