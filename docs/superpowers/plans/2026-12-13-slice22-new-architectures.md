@@ -58,8 +58,21 @@ Round 1 findings so far:
 Round 2 is planned once Round 1 merges: the MIPS non-converging analysis loop (shared analysis-manager and switch
 core, now in scope), the MIPS `jalr t9` COMPUTED_CALL leftovers, and the RISC-V data rows.
 
+## Round 2 (started 11:55)
+
+- **L · shapes-mips-O0 analysis does not converge.** Decompiler Switch Analysis re-decompiles the same 33 switch
+  functions each round, and the full memory set is handed back to the MIPS constant analyzer between rounds. Find out
+  what re-queues the work (the switch-analysis results not applied as references, a context write counting as a
+  change, or the analysis manager re-adding the set) by comparing against the 12.2 Java
+  `DecompilerSwitchAnalyzer`/`AutoAnalysisManager`/`MipsAddressAnalyzer`. Shared core is in scope. Fix it, gate
+  shapes-mips-O0 with measured floors, full suite by 15:00.
+- **J · MIPS call leftovers.** The `jalr t9` calls with no `COMPUTED_CALL` (funcs-mips-O0 0x2087c, -O2 0x20704), the
+  no-return thunk calls that should be `COMPUTED_CALL_TERMINATOR`, and the strings at 0x103a8 / 0x104b4. Raise the
+  pins it moves. Full suite by 15:00.
+
 ## Progress
 
 | task | merge | result |
 |---|---|---|
 | P | 78ea0741c | `parseEncoding` matches stock at O0 and O2. E1's "type loop" diagnosis was wrong: stock alternates the symbol the same way. The divergence was `ActionSetCasts` iterating a snapshot of each block's ops, so the `PTRSUB(vn,0)` that `castOutput` inserts after a `testStructOffset0` hit was never visited and got no cast. It now walks the live list as C++ does. classes-aarch64 C (210,209,209) -> (210,210,210), (53,52,52) -> (53,53,53). Stock trace from a `zig c++` build of the 12.2 decompiler, swapped into a copy of the dist. Suite 39,641 passed, 0 failed, 13 ignored. |
+| M | 8e0161313 | MIPS32 (`mipsel-linux-gnueabihf`) end to end. `MIPS_ElfExtension` (GOT, RegInfo, `_mips_gp*`) and `MipsAddressAnalyzer` (t9 = entry, gp, `_gp_N`) ported in part; manifest rows stay TODO, omissions in `docs/decompiler-shapes.md`. C funcs-O0 4 -> 7/8, funcs-O2 5 -> 8/8, shapes-O2 27 -> 41/41. shapes-O0 not gated (analysis does not converge). Suite 39,655 passed, 0 failed, 13 ignored (an earlier run had 2 timer tests fail under load from a concurrent suite). |
