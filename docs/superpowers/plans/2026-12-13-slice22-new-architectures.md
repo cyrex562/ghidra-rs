@@ -82,3 +82,42 @@ core, now in scope), the MIPS `jalr t9` COMPUTED_CALL leftovers, and the RISC-V 
 | M | 8e0161313 | MIPS32 (`mipsel-linux-gnueabihf`) end to end. `MIPS_ElfExtension` (GOT, RegInfo, `_mips_gp*`) and `MipsAddressAnalyzer` (t9 = entry, gp, `_gp_N`) ported in part; manifest rows stay TODO, omissions in `docs/decompiler-shapes.md`. C funcs-O0 4 -> 7/8, funcs-O2 5 -> 8/8, shapes-O2 27 -> 41/41. shapes-O0 not gated (analysis does not converge). Suite 39,655 passed, 0 failed, 13 ignored (an earlier run had 2 timer tests fail under load from a concurrent suite). |
 | R | 3cbbfb5ed | RISC-V 64 (`riscv64-linux-gnu`) end to end. Machine 243 -> `RISCV:LE:64:default`, `RiscvElfExtension`, RELATIVE/32/64/JUMP_SLOT relocations, `gp = __global_pointer$` from `RISCVAddressAnalyzer`. `DefaultAddressFactory` parity: with more than one physical space (sleigh OTHER excluded) every space shows its name, so default labels are `FUN_ram_...`. Analysis exact on functions, calls, frames and signatures for all four builds. C funcs-O0 13/14, funcs-O2 14/14, shapes-O0 45/47, shapes-O2 42/45. Suite 39,664 passed, 0 failed, 13 ignored. |
 | L | 938bafa40 (docs only) | Diagnosis, not fixed. Not a scheduler loop: the switch rounds converge in about a minute. Call Convention ID's decompile of `__udivei4` (0x31a50) never ends, and the in-process decompile timeout only checks after return. Inside it, `pushptr`/`ptrarith` build `PTRSUB(sp, c)` and `ptrsubundo` undoes it, because the stack array symbol starts 4 bytes lower and grows 4 bytes each pass (8180 -> 8212), so `isOffsetValid` sees offset 4. The rules match 12.2 C++; the suspect is `ScopeLocal` range merging and array growth (`varmap.cc`, `restructure`). shapes-mips-O0 still not gated. |
+| J | a17620793 | MIPS call and string leftovers. (1) `ConstantPropagationAnalyzer::added` skipped entries an earlier flow had reached; `die`'s flow fell through its no-return `jalr t9` into `main` before Call-Fixup sets the override, and laid wrong t9/gp state over it. Every entry is now flowed. (2) `findOpIndexForRef` on a `PseudoInstruction` ignored references, so `jalr t9` got a second mnemonic reference and kept COMPUTED_CALL instead of COMPUTED_CALL_TERMINATOR. (3) `get_next` had no listing, so the delay-slot retry in `makeReference` gave up. funcs-mips-O0/O2 now match stock in calls, data, frames and signatures; C funcs-O0 7 -> 8/8. Suite 39,666 passed, 0 failed, 13 ignored. |
+| V | not merged | Stopped on a denied heredoc append (surfaced to the user, no answer before slice end). Uncommitted in its worktree: the symbol index masks offsets to 48 bits, so the double `0x3fd0000000000000` aliased the `$d` symbol at 0 and became a pointer; and `RISCVAddressAnalyzer` flows unrestricted (`flowConstants(start, null, ...)`). Together these make all four RISC-V data goldens exact, but C funcs-O2 14 -> 12 and shapes-O0 45 -> 44 regress. |
+
+## Final
+
+| fixture family | start of slice | end of slice |
+|---|---|---|
+| classes-aarch64 C | (210,209,209), (53,52,52) | (210,210,210), (53,53,53) |
+| RISC-V 64 (new) | does not import | functions/calls/frames/signatures exact on all four; C 13/14, 14/14, 45/47, 42/45 |
+| MIPS32 (new) | does not import | funcs-O0/O2 exact in analysis, C 8/8 and 8/8; shapes-O2 C 41/41; shapes-O0 not gated |
+
+Merged: P, M, R, L (docs), J. Suite at the last merge: 39,666 passed, 0 failed, 13 ignored.
+
+**Review items.**
+- Every Round 1 agent and V stopped at least once on a shell rewrite instead of Edit. The user approved resuming each time
+  but V's approval did not arrive before the slice ended. Briefs already say Edit-only; agents still reach for heredocs
+  when appending to large test files.
+- An earlier M run had two timer tests fail when two full suites ran at once. They passed on rerun. Running two
+  `-j 4` suites concurrently is enough to break them.
+- The first attempt to start V was refused by the harness while it set up the worktree, leaving an empty locked
+  worktree `agent-ab07611707b84b24e`.
+
+**Worktrees kept by the slice-end sweep** (the merged P, M, R and J worktrees were removed):
+- `agent-a1155e0da3fe75e56` (V): uncommitted changes. Keep it until V's approval question is answered.
+- `agent-a8a64af92cfa6b121` (L): still locked by the harness. Its docs commit is on main and its branch is merged,
+  so the next sweep removes it once the lock is released.
+- `agent-ab07611707b84b24e`: the empty worktree left by the refused V start, locked.
+
+**Left over, in priority order.**
+1. **Java's skip of already-reached entries.** J (MIPS) removed the skip ("Java flows every entry"); V (RISC-V) traced stock
+   output that only makes sense if Java *does* skip (`main` gets no `gp` because `die`'s flow reached it first). Read
+   12.2 `AbstractConstantPropagationAnalyzer.runParallelAddressAnalysis` and settle it before building on either.
+2. **V's branch** `port/s22-v-riscv-leftovers` (uncommitted in its worktree): the 48-bit symbol-key fix is
+   independent and ready; the unrestricted-flow change waits on item 1. Drop the `HashSet` order emulation.
+3. **shapes-mips-O0 decompiler loop** (L): `ScopeLocal` range merging grows the stack array 4 bytes per pass; compare
+   `varmap.cc`/`restructure` with 12.2. Separately, the in-process decompile timeout cannot stop a decompile that
+   never returns.
+4. shapes-mips-O2: the `.debug_pubnames` pointer row and two frames (0x21d94, 0x21e98).
+5. RISC-V C: the remaining inexact functions after items 1–2.
