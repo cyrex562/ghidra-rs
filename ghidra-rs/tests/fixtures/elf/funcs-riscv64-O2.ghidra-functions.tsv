@@ -1,0 +1,19 @@
+# ghidra 12.2 funcs-riscv64-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+ram:0100165c	_start	false		false	ram:0100165c-ram:01001691
+ram:01001692	_PREINIT_0	false		false	ram:01001692-ram:0100169b
+ram:0100169c	leaf_add	false		false	ram:0100169c-ram:010016af
+ram:010016b0	fact	false		false	ram:010016b0-ram:010016d9
+ram:010016da	apply	false		false	ram:010016da-ram:010016ed
+ram:010016ee	classify	false		false	ram:010016ee-ram:0100170d
+ram:0100170e	die	false		false	ram:0100170e-ram:01001735
+ram:01001736	main	false		false	ram:01001736-ram:010017bd
+ram:010017be	triple	false		false	ram:010017be-ram:010017d3
+ram:010017d4	__libc_csu_init	false		false	ram:010017d4-ram:0100182f
+ram:01001830	__libc_csu_fini	false		false	ram:01001830-ram:0100183f
+ram:01001860	FUN_ram_01001860	false		false	ram:01001860-ram:0100186b
+ram:01001870	FUN_ram_01001870	false		false	ram:01001870-ram:0100187b
+ram:01001880	FUN_ram_01001880	false		false	ram:01001880-ram:0100188b
+ram:01003000	__libc_start_main	true	external:00000001	false	ram:01003000-ram:01003000
+ram:01003008	printf	true	external:00000002	false	ram:01003008-ram:01003008
+ram:01003010	exit	true	external:00000003	true	ram:01003010-ram:01003010

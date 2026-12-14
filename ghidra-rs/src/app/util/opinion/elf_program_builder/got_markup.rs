@@ -29,6 +29,8 @@
 //!   the import's external function linkage), and `COPY` reported as unsupported. The
 //!   instruction-patching types (`PC24`, `CALL`, `JUMP24`, `PLT32`, `MOVW`/`MOVT`, `THM_*`) need
 //!   relocatable-object loading and are counted in the log.
+//! * The data relocations of `RISCV_ElfRelocationHandler.relocate` for a linked RISC-V image
+//!   (`RELA` tables): `RELATIVE`, `32`, `64` and `JUMP_SLOT`, and `COPY` reported as unsupported.
 //!
 //! # Not yet ported
 //!
@@ -56,7 +58,7 @@ use std::sync::Arc;
 
 use super::{ElfLoadError, ElfProgramBuilder};
 use crate::app::util::opinion::elf_loader_options_factory as options_factory;
-use crate::format::elf::elf_constants::{EM_AARCH64, EM_ARM, EM_MIPS, EM_X86_64};
+use crate::format::elf::elf_constants::{EM_AARCH64, EM_ARM, EM_MIPS, EM_RISCV, EM_X86_64};
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory;
 use crate::format::elf::elf_relocation::ElfRelocation;
@@ -109,6 +111,13 @@ const R_ARM_JUMP_SLOT: i32 = 22;
 const R_ARM_RELATIVE: i32 = 23;
 const R_ARM_PREL31: i32 = 42;
 
+// RISCV_ElfRelocationType ids applied here.
+const R_RISCV_32: i32 = 1;
+const R_RISCV_64: i32 = 2;
+const R_RISCV_RELATIVE: i32 = 3;
+const R_RISCV_COPY: i32 = 4;
+const R_RISCV_JUMP_SLOT: i32 = 5;
+
 // X86_64_ElfRelocationType ids applied here.
 const R_X86_64_64: i32 = 1;
 const R_X86_64_COPY: i32 = 5;
@@ -153,7 +162,7 @@ impl ElfProgramBuilder<'_> {
         self.markup_relocation_tables();
         let perform = options_factory::perform_relocations(self.options);
         let machine = self.elf.e_machine() as u16;
-        let supported = machine == EM_X86_64 || machine == EM_AARCH64 || machine == EM_ARM;
+        let supported = machine == EM_X86_64 || machine == EM_AARCH64 || machine == EM_ARM || machine == EM_RISCV;
         if perform && !supported {
             self.log("ELF relocation handler extension not found!  Unable to process relocations.");
             return Ok(());
@@ -173,6 +182,7 @@ impl ElfProgramBuilder<'_> {
             let arch = match machine {
                 EM_AARCH64 => "AArch64",
                 EM_ARM => "ARM",
+                EM_RISCV => "RISC-V",
                 _ => "x86-64",
             };
             self.log(&format!("ELF {arch} relocation type {ty} is not applied by this loader yet ({count} relocations)"));
@@ -353,6 +363,11 @@ impl ElfProgramBuilder<'_> {
             (EM_ARM, R_ARM_JUMP_SLOT) => "R_ARM_JUMP_SLOT",
             (EM_ARM, R_ARM_RELATIVE) => "R_ARM_RELATIVE",
             (EM_ARM, R_ARM_PREL31) => "R_ARM_PREL31",
+            (EM_RISCV, R_RISCV_32) => "R_RISCV_32",
+            (EM_RISCV, R_RISCV_64) => "R_RISCV_64",
+            (EM_RISCV, R_RISCV_RELATIVE) => "R_RISCV_RELATIVE",
+            (EM_RISCV, R_RISCV_COPY) => "R_RISCV_COPY",
+            (EM_RISCV, R_RISCV_JUMP_SLOT) => "R_RISCV_JUMP_SLOT",
             _ => return Self::default_type_detail(ty),
         };
         format!("{name} ({ty}, 0x{ty:x})")
@@ -436,6 +451,8 @@ impl ElfProgramBuilder<'_> {
             R_AARCH64_RELATIVE
         } else if machine == EM_ARM {
             R_ARM_RELATIVE
+        } else if machine == EM_RISCV {
+            R_RISCV_RELATIVE
         } else {
             R_X86_64_RELATIVE
         }
@@ -456,6 +473,9 @@ impl ElfProgramBuilder<'_> {
         }
         if self.elf.e_machine() as u16 == EM_ARM {
             return self.apply_arm_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
+        }
+        if self.elf.e_machine() as u16 == EM_RISCV {
+            return self.apply_riscv_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
         }
         let symbol_name = symbol
             .and_then(|s| s.get_name_as_string())
@@ -729,6 +749,86 @@ impl ElfProgramBuilder<'_> {
         };
         drop(memory);
         let bytes = if big_endian { value.to_be_bytes()[8 - length..].to_vec() } else { value.to_le_bytes()[..length].to_vec() };
+        let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
+        memory.set_bytes(reloc_addr, &bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+        Ok(RelocationResult::new(RelocationStatus::Applied, length as i32))
+    }
+
+    /// `RISCV_ElfRelocationHandler.relocate` (12.2) for the relocation types a linked (`ET_EXEC` /
+    /// `ET_DYN`) image's dynamic tables carry: `RELATIVE`, `32`, `64`, `JUMP_SLOT` and the
+    /// unsupported `COPY`. Java's handler only supports `Elf_Rela` tables (a `REL` entry is
+    /// `UNSUPPORTED`). The instruction-patching types of relocatable objects (`BRANCH`, `JAL`,
+    /// `CALL`, the `HI20`/`LO12` families, `ADD*`/`SUB*`, `SET*`) need relocatable-object loading,
+    /// which this loader does not have; they are counted in `unhandled`.
+    fn apply_riscv_relocation(
+        &self,
+        reloc: &ElfRelocation,
+        ty: i32,
+        reloc_addr: &Address,
+        symbol_index: i32,
+        symbol: Option<&crate::format::elf::elf_symbol::ElfSymbol>,
+        unhandled: &mut BTreeMap<i32, usize>,
+    ) -> Result<RelocationResult, RelocFailure> {
+        if !reloc.has_addend() {
+            // implementation only supports Elf_Rela relocations for RISCV
+            return Ok(RelocationResult::UNSUPPORTED);
+        }
+        if !matches!(ty, R_RISCV_32 | R_RISCV_64 | R_RISCV_RELATIVE | R_RISCV_COPY | R_RISCV_JUMP_SLOT) {
+            *unhandled.entry(ty).or_default() += 1;
+            return Ok(RelocationResult::UNSUPPORTED);
+        }
+        let symbol_name = symbol.and_then(|s| s.get_name_as_string()).unwrap_or_default().to_string();
+        if ty == R_RISCV_COPY {
+            // markAsUnsupportedCopy
+            self.mark_as_warning(
+                reloc_addr,
+                ty,
+                symbol_index,
+                &symbol_name,
+                &format!("Runtime copy not supported ({}-bytes)", symbol.map_or(0, |s| s.get_size())),
+            );
+            return Ok(RelocationResult::UNSUPPORTED);
+        }
+        let is_32bit = self.elf.is32_bit();
+        let word = if is_32bit { 4 } else { 8 };
+        let addend = reloc.get_addend();
+        let (value, length): (i64, usize) = if ty == R_RISCV_RELATIVE {
+            // runtime relocation word32,64 = B + A
+            (self.get_image_base_word_adjustment_offset().wrapping_add(addend), word)
+        } else {
+            // handleUnresolvedSymbol: a symbol the loader did not place cannot be applied
+            let symbol_address = match symbol {
+                _ if symbol_index == 0 => None,
+                Some(symbol) => Some(self.get_elf_symbol_address(symbol).ok_or(RelocFailure::Unresolved)?),
+                None => return Err(RelocFailure::Unresolved),
+            };
+            let symbol_value = symbol_address.as_ref().map_or(0, |a| a.addressable_word_offset());
+            let applied = match ty {
+                R_RISCV_32 => (symbol_value.wrapping_add(addend), 4),
+                R_RISCV_64 => (symbol_value.wrapping_add(addend), 8),
+                // R_RISCV_JUMP_SLOT: word32,64 = S, handled by the PLT unless LD_BIND_NOW
+                _ => (symbol_value, word),
+            };
+            if matches!(ty, R_RISCV_32 | R_RISCV_64)
+                && symbol_index != 0
+                && addend != 0
+                && !symbol.is_some_and(|s| s.is_section())
+            {
+                self.warn_external_offset_relocation(reloc_addr, symbol_address.as_ref(), &symbol_name, addend);
+                if (ty == R_RISCV_32) == is_32bit {
+                    self.apply_component_offset_pointer(reloc_addr, addend);
+                }
+            }
+            applied
+        };
+        let memory = self.program.get_memory().ok_or("program has no memory")?;
+        let block = memory.get_block(reloc_addr).ok_or("Block is non-existent")?;
+        if !block.is_initialized() {
+            return Err("Uninitialized memory".into());
+        }
+        drop(block);
+        drop(memory);
+        let bytes = value.to_le_bytes()[..length].to_vec();
         let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
         memory.set_bytes(reloc_addr, &bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
         Ok(RelocationResult::new(RelocationStatus::Applied, length as i32))

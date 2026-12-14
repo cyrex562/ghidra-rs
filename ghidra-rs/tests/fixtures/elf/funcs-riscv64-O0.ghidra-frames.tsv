@@ -1,0 +1,16 @@
+# ghidra 12.2 funcs-riscv64-O0
+# entry	calling_convention	stack_purge	local_size	stack_variables
+ram:010016ac	unknown	2147483647	0	
+ram:010016e2	unknown	2147483647	0	
+ram:010016ec	unknown	2147483647	24	-24:4:local_18,-20:4:local_14
+ram:01001710	unknown	2147483647	40	-40:8:local_28,-32:8:local_20,-20:4:local_14
+ram:01001760	unknown	2147483647	28	-28:4:local_1c,-24:8:local_18
+ram:01001782	unknown	2147483647	32	-32:8:local_20,-24:4:local_18,-20:4:local_14
+ram:0100180a	unknown	2147483647	20	-20:4:local_14
+ram:01001836	unknown	2147483647	64	-64:8:local_40,-56:8:local_38,-48:8:local_30,-36:4:local_24,-32:8:local_20,-24:4:local_18,-20:4:local_14
+ram:010018ea	unknown	2147483647	20	-20:4:local_14
+ram:01001908	__stdcall	2147483647	0	
+ram:01001964	unknown	2147483647	16	-16:8:local_10
+ram:010019a0	unknown	2147483647	0	
+ram:010019b0	unknown	2147483647	0	
+ram:010019c0	unknown	2147483647	0	

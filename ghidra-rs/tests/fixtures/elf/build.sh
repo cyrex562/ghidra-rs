@@ -36,6 +36,11 @@ if command -v zig >/dev/null 2>&1; then
         zig cc -target mipsel-linux-gnueabihf -$opt -g0 -fno-sanitize=all -o funcs-mips-$opt funcs.c
         zig cc -target mipsel-linux-gnueabihf -$opt -g0 -fno-sanitize=all -o shapes-mips-$opt shapes.c
     done
+    # RISC-V 64 (slice 22, task R): funcs.c and shapes.c, dynamically linked against glibc (RVC, lp64d).
+    for opt in O0 O2; do
+        zig cc -target riscv64-linux-gnu -$opt -g0 -fno-sanitize=all -o funcs-riscv64-$opt funcs.c
+        zig cc -target riscv64-linux-gnu -$opt -g0 -fno-sanitize=all -o shapes-riscv64-$opt shapes.c
+    done
 else
     echo "zig not found: skipping the AArch64 variants"
 fi

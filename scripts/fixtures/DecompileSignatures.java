@@ -73,7 +73,8 @@ public class DecompileSignatures extends GhidraScript {
                 }
                 if (cDir != null && res.getDecompiledFunction() != null) {
                     String safe = f.getName().replaceAll("[^A-Za-z0-9_.]", "_");
-                    File out = new File(cDir, entry + "_" + safe + ".c");
+                    // A program whose default space is not "ram" prints `ram:010016ac`; ':' is not a file name character.
+                    File out = new File(cDir, entry.substring(entry.indexOf(':') + 1) + "_" + safe + ".c");
                     try (PrintWriter cw = new PrintWriter(out, "UTF-8")) {
                         cw.print(res.getDecompiledFunction().getC().replace("\r\n", "\n"));
                     }

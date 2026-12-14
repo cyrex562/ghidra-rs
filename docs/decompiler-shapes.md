@@ -7722,3 +7722,49 @@ Pins: `FUNCS_MIPS_O0` (8, 7, 7), `FUNCS_MIPS_O2` (8, 8, 8), `SHAPES_MIPS_O2` (41
 - Not ported: `MipsPreAnalyzer` (lwl/lwr pairing), `MipsSymbolAnalyzer` (MIPS16 low-bit symbols), `.MIPS.options` and
   `.MIPS.stubs` processing, `MIPS_ElfRelocationHandler` (the fixtures have no relocation tables), the `Attempt to recover
   switch tables` and `Mark dual instruction references` options (both default off), the `GP Global Register Set` bookmark.
+
+## R: RISC-V 64 (slice 22)
+
+Fixtures `funcs-riscv64-{O0,O2}` and `shapes-riscv64-{O0,O2}` (`zig cc -target riscv64-linux-gnu`, dynamic, RVC, `RISCV:LE:64:default`
+with `riscv.lp64d.sla`, image base `0x1000000`), with the six analysis goldens and the decompiler golden of each from stock Ghidra 12.2.
+
+First measurement: every fixture failed to import (`unsupported ELF machine 243`). Causes, in the order they were met:
+
+1. **No RISC-V language mapping** (`program_import::language_for`): machine 243, 64-bit little-endian is `RISCV:LE:64:default` (from `RISCV.opinion`).
+2. **No `RISCV_ElfExtension`** (`format/elf/extend/riscv_elf_extension.rs`, registered after AArch64 and ARM): `canHandle` is machine 243, processor `RISCV`, size 32 or 64; the
+   data-type suffix is `_RISCV`. Java has no other behaviour.
+3. **Dynamic relocations** (`got_markup.rs`): `R_RISCV_32`, `64`, `RELATIVE`, `JUMP_SLOT` write the slot as `RISCV_ElfRelocationHandler` does; `COPY` is a warning.
+   Without them the GOT and `.data` pointers stayed unrelocated.
+4. **Address spaces print `ram:`** (Java parity). `DefaultAddressFactory` calls `setShowSpaceName(true)` on every physical space when the language has more than one; RISC-V
+   has `ram` and `csreg`. So stock prints `ram:010016ac` and names default functions `FUN_ram_010019a0` (and `DAT_ram_`, `LAB_ram_`). `AddressSpace` now holds a shared
+   `show_name` flag set by the factory (`factory.rs`, `with_default_space`), `DynamicSymbol::label_address_string` reads it, and the parity exports print the address as
+   Java does. Unit test `spaces_of_a_factory_with_several_physical_spaces_show_their_name` (one space: `FUN_010019a0`; two: `FUN_ram_010019a0`). The only other change of
+   the stock tooling is `DecompileSignatures.java`, which drops the `ram:` from the C file name because `:` is not legal in a Windows file name; the TSV keeps it.
+5. **`RISCVAddressAnalyzer`** (`ConstantPropagationAnalyzer` flavour `Riscv`, registered in `default_analyzers`): when the `__global_pointer$` symbol exists it sets `gp` over
+   each function's entry address if the function has no `gp` value; the decompiler then prints `gp = &__global_pointer_;` as the first statement, as stock does. Without it
+   13 of 14 `funcs-O2` functions and about 40 of 45 `shapes` functions differed by exactly that line.
+
+Analysis parity after these (`default_analysis_matches_stock_ghidra_on_the_riscv64_builds`): functions, thunks, bodies, calls and jumps, frames and signatures all exact for all
+four builds.
+
+C output (`decompiler_c_output`), exact of total, before the `gp` assumption then after:
+
+| fixture | before | after |
+|---|---|---|
+| funcs-riscv64-O0 | 3 of 14 | 13 of 14 |
+| funcs-riscv64-O2 | 2 of 14 | 14 of 14 |
+| shapes-riscv64-O0 | 2 of 47 | 45 of 47 |
+| shapes-riscv64-O2 | 2 of 45 | 42 of 45 |
+
+Pins: `FUNCS_RISCV64_O0` (14, 13, 13), `FUNCS_RISCV64_O2` (14, 14, 14), `SHAPES_RISCV64_O0` (47, 45, 45), `SHAPES_RISCV64_O2` (45, 42, 42); nothing normalises, so exact and
+normalised are the same.
+
+Left (all measured, none fixed):
+
+* Data, `shapes`: ours types an 8-byte `pointer` over a `double` constant stock leaves undefined (`ram:01005280` at `-O0`, `ram:01004b30` at `-O2`; the bytes are
+  `0x3fd0000000000000`). It is made by `OperandReferenceAnalyzer::check_for_pointer` or by a neighbouring analyzer, not by the loader; stock's `PointerDataType` check
+  rejects it, so some test of the target in `check_for_pointer` differs. This is also the cause of the `catalog_total` (both) and `main` (both) C differences: ours prints
+  `(&PTR__d_ram_01005280)[...]` and `lerp(...,&_d,&_d)` where stock prints the constants.
+* Data, `shapes-O0`: the string `?washer` at `0100529f` is 9 bytes in ours, 8 in stock. `shapes-O2`: the 7-byte string `%s=%d\n` at `010005b0` is not made by ours, so `log_value`
+  calls through `&_d` instead of the string.
+* C, `funcs-O0` `main`: ours prints `gp = &__global_pointer_;` and stock does not; the rest of the function is identical. Which gp value stock has at `main`'s entry is not known.

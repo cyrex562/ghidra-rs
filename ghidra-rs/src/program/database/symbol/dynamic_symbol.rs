@@ -86,8 +86,7 @@ pub const POINTER_LOOP_LABEL: &str = "PTR_LOOP";
 /// `_`. ([`SymbolUtilities::get_address_string`] formats with the Rust `Display` form,
 /// `ram:0x1234`, which its own parsing relies on; dynamic labels need Java's.)
 pub fn label_address_string(addr: &Address) -> String {
-    let show_space_name = addr.space().space_type() != AddressSpaceType::Ram;
-    addr.format(show_space_name, 8).replace(':', "_")
+    addr.format(addr.space().shows_space_name(), 8).replace(':', "_")
 }
 
 /// Port of `SymbolUtilities.getDynamicName(Program, Address)` over what a
@@ -198,6 +197,25 @@ mod tests {
 
     fn addr(offset: i64) -> Address {
         Address::new(AddressSpace::new("ram", 64, 1, AddressSpaceType::Ram, 1), offset)
+    }
+
+    /// `DefaultAddressFactory` shows the name of every physical space when it has several (RISC-V's `ram` and
+    /// `csreg`), so a default label is `FUN_ram_...`; a factory with one memory space keeps `FUN_...`.
+    #[test]
+    fn spaces_of_a_factory_with_several_physical_spaces_show_their_name() {
+        use crate::program::model::address::factory::DefaultAddressFactory;
+        let single = AddressSpace::new("ram", 64, 1, AddressSpaceType::Ram, 1);
+        let _ = DefaultAddressFactory::new(vec![single.clone()]);
+        assert!(!single.shows_space_name());
+        assert_eq!(label_address_string(&single.address(0x10016ac)), "010016ac");
+
+        let ram = AddressSpace::new("ram", 64, 1, AddressSpaceType::Ram, 1);
+        let csreg = AddressSpace::new("csreg", 16, 1, AddressSpaceType::Ram, 2);
+        let _ = DefaultAddressFactory::new(vec![ram.clone(), csreg.clone()]);
+        assert!(ram.shows_space_name() && csreg.shows_space_name());
+        assert_eq!(label_address_string(&ram.address(0x10016ac)), "ram_010016ac");
+        let entry = ram.address(0x10019a0);
+        assert_eq!(dynamic_name(&entry, SUB_LEVEL as i8, Some(&entry), None, true), "FUN_ram_010019a0");
     }
 
     #[test]

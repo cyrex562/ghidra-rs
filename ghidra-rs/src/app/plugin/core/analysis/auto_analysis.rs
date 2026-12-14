@@ -25,7 +25,7 @@ use crate::app::plugin::core::analysis::scalar_operand_analyzer::ScalarOperandAn
 use crate::app::plugin::core::analysis::find_no_return_functions_analyzer::FindNoReturnFunctionsAnalyzer;
 use crate::app::plugin::core::analysis::macho_function_starts_analyzer::MachoFunctionStartsAnalyzer;
 use crate::feature::fid::analyzer::FidAnalyzer;
-use crate::app::plugin::core::analysis::constant_propagation_analyzer::ConstantPropagationAnalyzer;
+use crate::app::plugin::core::analysis::constant_propagation_analyzer::{ConstantPropagationAnalyzer, ProcessorFlavor};
 use crate::app::plugin::core::analysis::no_return_function_analyzer::NoReturnFunctionAnalyzer;
 use crate::app::plugin::core::analysis::x86_analyzer::X86Analyzer;
 use crate::app::plugin::core::disassembler::address_table_analyzer::AddressTableAnalyzer;
@@ -76,6 +76,8 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(X86Analyzer::new()),
         Box::new(ArmAnalyzer::new()),
         Box::new(MipsAddressAnalyzer::new()),
+        // RISCVAddressAnalyzer: the generic evaluator after assuming gp = __global_pointer$ at each function entry
+        Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::Riscv)),
         Box::new(FunctionStartPreFuncAnalyzer::new()),
         Box::new(FunctionStartAnalyzer::new()),
         Box::new(FunctionStartFuncAnalyzer::new()),

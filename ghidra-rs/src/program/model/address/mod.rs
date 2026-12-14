@@ -26,6 +26,7 @@ pub mod segmented_address;
 pub mod special_address;
 
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 pub use abstract_address_space::AbstractAddressSpace;
@@ -94,6 +95,10 @@ pub struct AddressSpace {
     /// the ordered key. An overlay is a space of its own with the base's size, unit size and
     /// type; it differs from an ordinary space only here.
     overlay: Option<OverlayInfo>,
+    /// `AbstractAddressSpace.showSpaceName`: whether addresses print with the space's name. Starts as
+    /// `type != RAM || overlay`; `DefaultAddressFactory` sets it for every physical space when it
+    /// has several. Shared between clones of the space, as Java's one space object is.
+    show_name: Arc<AtomicBool>,
 }
 
 /// What makes an [`AddressSpace`] an overlay (Java's `OverlayAddressSpace` fields).
@@ -184,8 +189,19 @@ impl AddressSpace {
             signed,
             _min_offset: min_offset,
             _max_offset: max_offset,
+            show_name: Arc::new(AtomicBool::new(space_type != AddressSpaceType::Ram || overlay.is_some())),
             overlay,
         })
+    }
+
+    /// `AbstractAddressSpace.showSpaceName()`: addresses of this space print with its name.
+    pub fn shows_space_name(&self) -> bool {
+        self.show_name.load(Ordering::Relaxed)
+    }
+
+    /// `AbstractAddressSpace.setShowSpaceName(boolean)`.
+    pub fn set_show_space_name(&self, show: bool) {
+        self.show_name.store(show, Ordering::Relaxed);
     }
 
     /// `AddressSpace.isValidName`: a space name is non-empty and holds no colon, whitespace or

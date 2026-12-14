@@ -12,13 +12,15 @@ use crate::format::elf::extend::aarch64_elf_extension::Aarch64ElfExtension;
 use crate::format::elf::extend::arm_elf_extension::ArmElfExtension;
 use crate::format::elf::extend::elf_extension::ElfExtension;
 use crate::format::elf::extend::mips_elf_extension::MipsElfExtension;
+use crate::format::elf::extend::riscv_elf_extension::RiscvElfExtension;
 
 static AARCH64: Aarch64ElfExtension = Aarch64ElfExtension;
 static ARM: ArmElfExtension = ArmElfExtension;
 static MIPS: MipsElfExtension = MipsElfExtension;
+static RISCV: RiscvElfExtension = RiscvElfExtension;
 
 /// Every ported `ElfExtension`, in lookup order.
-static EXTENSIONS: [&(dyn ElfExtension); 3] = [&AARCH64, &ARM, &MIPS];
+static EXTENSIONS: [&(dyn ElfExtension); 4] = [&AARCH64, &ARM, &MIPS, &RISCV];
 
 /// Lookup of the processor-specific ELF extension for an image.
 pub struct ElfExtensionFactory;
@@ -52,6 +54,6 @@ mod tests {
             .iter()
             .map(|e| e.get_data_type_suffix())
             .collect();
-        assert_eq!(suffixes, vec![Some("_AARCH64"), Some("_ARM"), Some("_MIPS")]);
+        assert_eq!(suffixes, vec![Some("_AARCH64"), Some("_ARM"), Some("_MIPS"), Some("_RISCV")]);
     }
 }

@@ -1,0 +1,16 @@
+# ghidra 12.2 funcs-riscv64-O0
+# entry	name	num_params	return_type	param_storage
+ram:010016ac	_start	0	void	
+ram:010016e2	_PREINIT_0	0	void	
+ram:010016ec	leaf_add	2	long	a0:4,a1:4
+ram:01001710	fact	1	long	a0:4
+ram:01001760	apply	2	void	a0:8,a1:4
+ram:01001782	classify	1	long	a0:4
+ram:0100180a	die	1	undefined8	a0:4
+ram:01001836	main	1	undefined8	a0:4
+ram:010018ea	triple	1	long	a0:4
+ram:01001908	__libc_csu_init	3	void	a0:4,a1:8,a2:8
+ram:01001964	__libc_csu_fini	0	void	
+ram:010019a0	FUN_ram_010019a0	0	void	
+ram:010019b0	FUN_ram_010019b0	1	int	a0:8
+ram:010019c0	FUN_ram_010019c0	1	void	a0:4

@@ -66,6 +66,14 @@ impl DefaultAddressFactory {
             }
         }
 
+        // `if (hasMultipleMemorySpaces()) { for (sp : getPhysicalSpaces()) sp.setShowSpaceName(true) }`
+        let physical: Vec<&Arc<AddressSpace>> = spaces.iter().filter(|space| space.is_memory_space()).collect();
+        if physical.len() > 1 {
+            for space in physical {
+                space.set_show_space_name(true);
+            }
+        }
+
         if let Some(default_space) = &default_space {
             if !spaces.iter().any(|space| space == default_space) {
                 panic!("Specified default space not in array");
