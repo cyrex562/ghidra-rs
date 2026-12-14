@@ -7657,3 +7657,68 @@ inserted. That prints `(char (*) [N])&local_120.CtorDtorConversion`. Ours collec
 visited and no cast was made on any of the `make<SpecialName,...>` calls. `actions/casts.rs` now walks the live list (`chain_next` after the body, with `break 'body` in place of `continue`).
 
 Regression coverage is the two golden comparisons (`classes_aarch64_o0/o2_c_against_the_stock_decompiler_window`), which pin `parseEncoding`.
+## M: MIPS32 (slice 22)
+
+Fixtures `funcs-mips-O0|O2` and `shapes-mips-O0|O2` (`zig cc -target mipsel-linux-gnueabihf -O0|-O2 -g0 -fno-sanitize=all`,
+MIPS32r2, o32, PIC, dynamic, no `.plt`; language `MIPS:LE:32:default`; sizes 6344, 5736, 1,627,444 and 1,186,492 bytes). Goldens
+are stock Ghidra 12.2's.
+
+**First measurement.** Import needed only the language mapping (`language_for` had no `(EM_MIPS, little endian)` arm).
+
+| fixture | function diffs | calls missing | C exact |
+| --- | --- | --- | --- |
+| funcs-mips-O0 | 1 body (`classify`) | 18 | 4 / 8 |
+| funcs-mips-O2 | 0 | 4 | 5 / 8 |
+| shapes-mips-O0 | ~35 bodies | 942 | 298 / 501 |
+| shapes-mips-O2 | -- | 16 | 27 / 41 |
+
+**Cause 1: no GOT fill and no MIPS markup (`MIPS_ElfExtension`).** The loader had no MIPS extension, so the `.got` slots of
+the imports stayed zero (`lw t9,%call16(sym)(gp)` loaded 0), `.reginfo` was not an `Elf32_RegInfo_MIPS`, there was no
+`_mips_gp0_value` and the dynamic table was `Elf32_Dyn`, not `Elf32_Dyn_MIPS`. `mips_elf_extension.rs` ports the 12.2
+extension's `evaluateElfSymbol` (`updateNonRelocatebleGotEntries`: the GOT slot of an external symbol at or above
+`DT_MIPS_GOTSYM` is set to the symbol's `EXTERNAL` address when zero), `processElf` (the register info record, the pinned
+`_mips_gp0_value`, `_mips_gp_value` from `DT_MIPS_GP_VALUE`), `processGotPlt` (`fixupGot`, `fixupMipsGot`), `creatingFunction`
+(ISA mode bit) and `calculateSymbolAddress` (`SHN_MIPS_*`). `got_markup.rs::process_got_plt` calls the extension's GOT fixup
+first for MIPS (the default markup is the builder's own). Data diffs `Elf32_RegInfo_MIPS` and `Elf32_Dyn_MIPS` closed.
+
+**Cause 2: no `MipsAddressAnalyzer`.** The generic constant propagation does not know that `t9` holds the function's own
+address in a PIC prologue (`addu gp,gp,t9`), so `gp` and every `%call16`/`%got` load stayed unknown: the decompiler showed
+`in_t9 + 0x20cac`, the jump tables did not resolve (`jr` through `%got(.rodata)(gp)`), and the bodies behind them were
+fragmented. `mips_address_analyzer.rs` and `constant_propagation_context_evaluator/mips.rs` port `MipsAddressAnalyzer`:
+`unknownValue` assumes `t9` = the function entry (sets it as `t9` context at the entry, reports the body as code defined so
+the flow reruns, stops the current flow), `evaluateContext` records `gp` at calls and returns (`_gp_N` labels, a data
+reference from the instruction that set `gp`, the `gp` assumed on entry from then on, `checkForGlobalGP`), and
+`evaluateReference` disassembles the targets of computed jumps and calls with their `ISA_MODE` and gives a computed call
+through `t9` the `t9` context of its target. Options: `Assume T9 set to Function entry`, `Recover global GP register writes`.
+
+**Result.**
+
+| fixture | calls missing | C exact |
+| --- | --- | --- |
+| funcs-mips-O0 | 18 -> 1 (+1 extra) | 4 / 8 -> 7 / 8 |
+| funcs-mips-O2 | 4 -> 1 (+1 extra) | 5 / 8 -> 8 / 8 |
+| shapes-mips-O2 | 16 -> 0 (all functions, bodies, calls and signatures match; 1 data row and 2 frames differ) | 27 / 41 -> 41 / 41 |
+
+Pins: `FUNCS_MIPS_O0` (8, 7, 7), `FUNCS_MIPS_O2` (8, 8, 8), `SHAPES_MIPS_O2` (41, 41, 41) in `decompiler_c_output.rs`;
+`default_analysis_matches_stock_ghidra_on_the_mips_*` in `program_import.rs`.
+
+**Left.**
+
+- `funcs-mips-O0` `main`: the `jalr t9` at `0x2087c` (to `0x31004`) gets no `COMPUTED_CALL`; it follows other calls, so `gp` or
+  the stack reload after a call is probably not tracked. Not investigated further.
+- A call to a no-return thunk (`0x207a0` and `0x20660` to `0x31008`) is a `COMPUTED_CALL`, stock's is
+  `COMPUTED_CALL_TERMINATOR`: the reference is made after `FindNoReturnFunctionsAnalyzer` set the call overrides.
+- The string at `0x103a8` of `funcs-mips-O0` stays `undefined8`.
+- **`shapes-mips-O0` is not gated: its analysis does not finish.** Analysis loops: Decompiler Switch Analysis finds the same
+  33 functions every round (`0x2d410 0x41784 0x41aa8 0x4213c 0x425fc 0x4563c 0x4595c 0x45e4c 0x46264 0x5b800 0x5bb40 0x5c018
+  0x5c364 0x69d98 0x6ac6c 0x6b9b4 0x6c044 0x6c5f8 0x6d084 0x6e198 0x6f1c8 0x6f8f8 0x6ff60 0x70bbc 0x71710 0x72108 0x72728
+  0x72bf8 0x733d4 0x742d8 0x74f9c 0x75700 0x75cb4`) and decompiles all of them each round (each decompile completes; a round
+  takes about ten minutes), after which the MIPS analyzer is handed the whole program again (1,632,790 addresses) and the
+  cycle repeats: Non-Returning Functions - Discovered, Shared Return Calls, Subroutine References, Decompiler Switch Analysis,
+  MIPS Constant Reference Analyzer, ... The candidates being the same every round means their `jr` jumps still look
+  unresolved to the switch analyzer after the decompiler pass. The same kind of switch converges on `funcs-mips-O0|O2` and
+  `shapes-mips-O2`. The cause is in the analysis manager's re-queueing or the switch command (shared core); not changed here.
+  The shapes-mips-O0 goldens are generated and checked in for when it is fixed.
+- Not ported: `MipsPreAnalyzer` (lwl/lwr pairing), `MipsSymbolAnalyzer` (MIPS16 low-bit symbols), `.MIPS.options` and
+  `.MIPS.stubs` processing, `MIPS_ElfRelocationHandler` (the fixtures have no relocation tables), the `Attempt to recover
+  switch tables` and `Mark dual instruction references` options (both default off), the `GP Global Register Set` bookmark.

@@ -1,0 +1,10 @@
+# ghidra 12.2 funcs-mips-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+000204d0	processEntry	2147483647	16	-16:4:local_10,-12:4:local_c,-8:4:local_8
+00020530	unknown	2147483647	24	-8:4:local_8,-4:4:local_4
+0002055c	unknown	2147483647	24	-8:4:local_8,-4:4:local_4
+000205a4	unknown	2147483647	24	-8:4:local_8,-4:4:local_4
+000205d4	unknown	2147483647	24	-8:4:local_8,-4:4:local_4
+00020618	unknown	2147483647	32	-16:4:local_10,-12:4:local_c,-8:4:local_8,-4:4:local_4
+00020668	unknown	2147483647	40	-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c,-8:4:local_8,-4:4:local_4
+00020758	unknown	2147483647	24	-8:4:local_8,-4:4:local_4

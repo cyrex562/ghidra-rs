@@ -41,6 +41,18 @@ decoding; the Thumb paths of `ARM_ElfExtension` are covered by the synthetic ima
 `elf_program_builder/tests.rs`. `ghidra-ui-model`'s `thumb_*` tests pin our analysis to their
 goldens, including the exact set of differences that remain (see `program_import.rs`).
 
+`funcs-mips-O0`, `funcs-mips-O2`, `shapes-mips-O0` and `shapes-mips-O2` (slice 22, task M) are 32-bit
+little-endian MIPS builds of `funcs.c` and `shapes.c`: `zig cc -target mipsel-linux-gnueabihf -O0|-O2
+-g0 -fno-sanitize=all` (zig 0.17.0; MIPS32r2, o32 ABI, PIC, dynamically linked against glibc, so there
+is no `.plt`: external calls go `lw t9,%call16(sym)(gp)` / `jalr t9` through `.got`, whose slots the
+loader fills). Language `MIPS:LE:32:default`. The `shapes-mips-*` builds also carry zig's bundled
+compiler-rt (508 functions at `-O0`). Goldens: `TOOLS_DIR=<real path of tools, /c/... form>
+GHIDRA_HOME_DIR=<headless home> scripts/fixtures/gen_golden.sh funcs-mips-O0 funcs-mips-O2
+shapes-mips-O0 shapes-mips-O2` for the TSVs, and `TOOLS_DIR=<real path of tools>
+scripts/fixtures/gen_decompiler_golden.sh` with the same names for `.ghidra-decompiler.tsv` and
+`.ghidra-c/`. `ghidra-ui-model`'s `mips_*` tests pin the analysis and `decompiler_c_output` the C; the
+causes are in `docs/decompiler-shapes.md`, "M: MIPS32 (slice 22)".
+
 ## Ghidra parity goldens
 
 `<name>.ghidra-functions.tsv` and `<name>.ghidra-calls.tsv` are what stock Ghidra reports for each

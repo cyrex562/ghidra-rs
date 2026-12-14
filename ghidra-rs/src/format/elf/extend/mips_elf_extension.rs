@@ -1,0 +1,571 @@
+//! Port of `ghidra.app.util.bin.format.elf.extend.MIPS_ElfExtension` (the 12.2 release, from the
+//! MIPS processor module), for the pieces a linked MIPS32 executable needs.
+//!
+//! # What is ported
+//!
+//! * `canHandle`, `getDataTypeSuffix` (`_MIPS`, which names `Elf32_Dyn_MIPS` and `Elf32_RegInfo_MIPS`).
+//! * `evaluateElfSymbol`: `updateNonRelocatebleGotEntries` (the `.got` slot of an external symbol of a
+//!   linked image is filled with the address the loader gave the symbol in the `EXTERNAL` block, so a
+//!   `lw t9,%call16(sym)(gp)` that constant propagation resolves reaches the import's thunk), the
+//!   `ISA_MODE` handling of MIPS16/microMIPS symbols (`applyIsaMode`), and the `.MIPS.stubs`-style
+//!   `STO_MIPS_PLT` external function linkage.
+//! * `creatingFunction`, `calculateSymbolAddress` (the `SHN_MIPS_*` special section indexes).
+//! * `processElf`: the `.reginfo` / `PT_MIPS_REGINFO` markup and the pinned `_mips_gp0_value` symbol
+//!   (`processMipsRegInfo`), and `_mips_gp_value` from `DT_MIPS_GP_VALUE` (`processMipsDyanmics`).
+//! * `processGotPlt`'s MIPS part: `fixupGot` (the local and global GOT entries become pointers, an
+//!   undefined function symbol's entry gets its external function linkage) and `fixupMipsGot`
+//!   (the `DT_MIPS_PLTGOT` entries). The default GOT markup that Java's `super.processGotPlt` runs next
+//!   is the ELF program builder's.
+//!
+//! # Not ported
+//!
+//! * `processMipsOptions` (the `.MIPS.options` / `PT_MIPS_OPTIONS` records), `processMipsStubsSection`
+//!   (`.MIPS.stubs`), the MIPS ELF64 relocation record (`getRelocationClass`), and PSP PRX images
+//!   (`getSectionSymbolRelativeOffset`): none occurs in a linked 32-bit executable the loader is
+//!   measured on.
+//! * The MIPS-specific program header, section header and dynamic type tables (only their values
+//!   used here are named).
+
+use crate::format::elf::elf_constants::EM_MIPS;
+use crate::format::elf::elf_header::ElfHeader;
+use crate::format::elf::elf_load_helper::ElfLoadHelper;
+use crate::format::elf::elf_structs::{array, dword, enum_type, qword, ElfStruct};
+use crate::format::elf::elf_symbol::ElfSymbol;
+use crate::format::elf::extend::elf_extension::ElfExtension;
+use crate::program::model::address::Address;
+use crate::program::model::data::pointer_data_type::PointerDataType;
+use crate::util::exception::{CancelledException, NoValueException};
+use crate::util::task::TaskMonitor;
+
+/// `MIPS_GP_VALUE_SYMBOL`: the label at `DT_MIPS_GP_VALUE`.
+pub const MIPS_GP_VALUE_SYMBOL: &str = "_mips_gp_value";
+/// `MIPS_GP0_VALUE_SYMBOL`: the pinned label at the `.reginfo` `ri_gp_value`.
+pub const MIPS_GP0_VALUE_SYMBOL: &str = "_mips_gp0_value";
+
+/// `PT_MIPS_REGINFO`.
+pub const PT_MIPS_REGINFO: i32 = 0x7000_0000;
+/// `SHT_MIPS_REGINFO`.
+pub const SHT_MIPS_REGINFO: i32 = 0x7000_0006;
+/// `DT_MIPS_LOCAL_GOTNO`.
+pub const DT_MIPS_LOCAL_GOTNO: i64 = 0x7000_000a;
+/// `DT_MIPS_GOTSYM`.
+pub const DT_MIPS_GOTSYM: i64 = 0x7000_0013;
+/// `DT_MIPS_GP_VALUE`.
+pub const DT_MIPS_GP_VALUE: i64 = 0x7000_0030;
+/// `DT_MIPS_PLTGOT`.
+pub const DT_MIPS_PLTGOT: i64 = 0x7000_0032;
+
+/// `STO_MIPS_PLT`: PLT entry related dynamic table record.
+pub const STO_MIPS_PLT: u8 = 0x08;
+/// `STO_MIPS_MICROMIPS`.
+pub const STO_MIPS_MICROMIPS: u8 = 0x80;
+/// `STO_MIPS_MIPS16`.
+pub const STO_MIPS_MIPS16: u8 = 0xf0;
+
+/// `SHN_MIPS_ACOMMON`.
+pub const SHN_MIPS_ACOMMON: u16 = 0xff00;
+/// `SHN_MIPS_TEXT`.
+pub const SHN_MIPS_TEXT: u16 = 0xff01;
+/// `SHN_MIPS_DATA`.
+pub const SHN_MIPS_DATA: u16 = 0xff02;
+
+/// The context register `ISA_MODE` (MIPS16 / microMIPS mode), when the language has it.
+const ISA_MODE_REGISTER: &str = "ISA_MODE";
+
+/// The MIPS ELF extension.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct MipsElfExtension;
+
+impl MipsElfExtension {
+    /// A new extension.
+    pub fn new() -> Self {
+        MipsElfExtension
+    }
+}
+
+impl ElfExtension for MipsElfExtension {
+    /// `canHandle(ElfHeader)`.
+    fn can_handle_header(&self, elf: &ElfHeader) -> bool {
+        elf.e_machine() as u16 == EM_MIPS
+    }
+
+    /// `canHandle(ElfLoadHelper)`: a MIPS image whose program language is of the `MIPS` processor.
+    fn can_handle_load_helper(&self, elf_load_helper: &dyn ElfLoadHelper) -> bool {
+        self.can_handle_header(elf_load_helper.get_elf_header())
+            && elf_load_helper
+                .get_program()
+                .as_program_db()
+                .and_then(|db| db.get_language().processor_name())
+                .is_some_and(|name| name == "MIPS")
+    }
+
+    /// `getDataTypeSuffix`.
+    fn get_data_type_suffix(&self) -> Option<&'static str> {
+        Some("_MIPS")
+    }
+
+    /// `creatingFunction`: an odd function address is MIPS16 / microMIPS code; it is aligned down and
+    /// `ISA_MODE` is set to 1 there.
+    fn creating_function(&self, elf_load_helper: &dyn ElfLoadHelper, function_address: Address) -> Address {
+        if !has_isa_mode(elf_load_helper) {
+            return function_address;
+        }
+        if function_address.offset() & 1 != 0 {
+            let aligned = function_address.previous().unwrap_or(function_address);
+            set_isa_mode(elf_load_helper, &aligned);
+            return aligned;
+        }
+        function_address
+    }
+
+    /// `calculateSymbolAddress`: `SHN_MIPS_ACOMMON`, `SHN_MIPS_TEXT` and `SHN_MIPS_DATA` symbols sit at
+    /// their value in the default space.
+    fn calculate_symbol_address(
+        &self,
+        elf_load_helper: &dyn ElfLoadHelper,
+        elf_symbol: &ElfSymbol,
+    ) -> Result<Option<Address>, NoValueException> {
+        if !elf_symbol.has_processor_specific_symbol_section_index() {
+            return Ok(None);
+        }
+        let index = elf_symbol.get_section_header_index();
+        if index == SHN_MIPS_ACOMMON || index == SHN_MIPS_TEXT || index == SHN_MIPS_DATA {
+            // `getDefaultAddress` adds the image base adjustment, as `getValue() + getImageBaseWordAdjustmentOffset()` does
+            return Ok(Some(elf_load_helper.get_default_address(elf_symbol.get_value() as i64)));
+        }
+        Ok(None)
+    }
+
+    /// `evaluateElfSymbol`.
+    fn evaluate_elf_symbol(
+        &self,
+        elf_load_helper: &dyn ElfLoadHelper,
+        elf_symbol: &ElfSymbol,
+        address: Address,
+        is_external: bool,
+    ) -> Option<Address> {
+        update_non_relocatable_got_entries(elf_load_helper, elf_symbol, &address);
+        if is_external {
+            return Some(address);
+        }
+        match elf_symbol.get_name_as_string() {
+            Some(name) if !name.trim().is_empty() => {}
+            _ => return Some(address),
+        }
+        let mut address = address;
+        if elf_symbol.is_function() {
+            if has_isa_mode(elf_load_helper) {
+                address = apply_isa_mode(elf_load_helper, elf_symbol, address);
+            }
+            if elf_symbol.get_other() & STO_MIPS_PLT != 0 {
+                let name = elf_symbol.get_name_as_string().unwrap_or_default().to_string();
+                elf_load_helper.create_external_function_linkage(&name, address.clone(), None);
+            }
+        }
+        Some(address)
+    }
+
+    /// `processElf`: the MIPS headers (`.reginfo`) and the dynamic table's `DT_MIPS_GP_VALUE`.
+    fn process_elf(
+        &self,
+        elf_load_helper: &dyn ElfLoadHelper,
+        _monitor: &dyn TaskMonitor,
+    ) -> Result<(), CancelledException> {
+        process_mips_headers(elf_load_helper);
+        process_mips_dynamics(elf_load_helper);
+        Ok(())
+    }
+
+    /// The MIPS part of `processGotPlt`: `fixupGot` then `fixupMipsGot`.
+    fn process_got_plt(
+        &self,
+        elf_load_helper: &dyn ElfLoadHelper,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<(), CancelledException> {
+        fixup_got(elf_load_helper, monitor)?;
+        fixup_mips_got(elf_load_helper, monitor)
+    }
+}
+
+/// Whether the program's language has the `ISA_MODE` context register.
+fn has_isa_mode(elf_load_helper: &dyn ElfLoadHelper) -> bool {
+    let program = elf_load_helper.get_program();
+    let context = program.get_program_context();
+    context.is_some_and(|context| context.get_register(ISA_MODE_REGISTER).is_some())
+}
+
+/// `setValue(ISA_MODE, address, address, 1)`; a context change exception is ignored (there should be no
+/// instructions at the time of import).
+fn set_isa_mode(elf_load_helper: &dyn ElfLoadHelper, address: &Address) {
+    let program = elf_load_helper.get_program();
+    let Some(mut context) = program.get_program_context() else { return };
+    let Some(register) = context.get_register(ISA_MODE_REGISTER) else { return };
+    let _ = context.set_value(&register, address, address, Some(1));
+}
+
+/// `applyIsaMode`: bit 0 of the symbol value, or a MIPS16 / microMIPS `st_other`, marks 16-bit code.
+fn apply_isa_mode(elf_load_helper: &dyn ElfLoadHelper, elf_symbol: &ElfSymbol, address: Address) -> Address {
+    let mips_mode = elf_symbol.get_other() & 0xf0;
+    let mut address = address;
+    let enable_isa = if address.offset() & 1 != 0 {
+        address = address.previous().unwrap_or(address);
+        true
+    } else {
+        mips_mode == STO_MIPS_MIPS16 || mips_mode == STO_MIPS_MICROMIPS
+    };
+    if enable_isa {
+        set_isa_mode(elf_load_helper, &address);
+    }
+    address
+}
+
+/// `updateNonRelocatebleGotEntries`: the `.got` entry of a dynamic symbol that is external (its index is
+/// at or above `DT_MIPS_GOTSYM`) is set to the symbol's address when it is zero.
+fn update_non_relocatable_got_entries(elf_load_helper: &dyn ElfLoadHelper, elf_symbol: &ElfSymbol, address: &Address) {
+    let elf = elf_load_helper.get_elf_header();
+    if elf.is_relocatable() {
+        return;
+    }
+    let Some(dynamic_symbols) = elf.get_dynamic_symbol_table() else { return };
+    let symbol_index = elf_symbol.get_symbol_table_index() as i32;
+    // `elfSymbol.getSymbolTable().isDynamic()`: the symbol is the dynamic table's own
+    if dynamic_symbols.get_symbol(symbol_index) != Some(elf_symbol) {
+        return;
+    }
+    let Some(got_base_offset) = elf_load_helper.get_got_value() else { return };
+    let Some(dynamic_table) = elf.get_dynamic_table() else { return };
+    if !dynamic_table.contains_dynamic_value(DT_MIPS_LOCAL_GOTNO) || !dynamic_table.contains_dynamic_value(DT_MIPS_GOTSYM) {
+        return;
+    }
+    let (Ok(got_local_entry_count), Ok(got_symbol_index)) =
+        (dynamic_table.get_dynamic_value(DT_MIPS_LOCAL_GOTNO), dynamic_table.get_dynamic_value(DT_MIPS_GOTSYM))
+    else {
+        return;
+    };
+    if i64::from(symbol_index) < got_symbol_index {
+        return; // assume non-external symbol
+    }
+    let got_index = got_local_entry_count + (i64::from(symbol_index) - got_symbol_index);
+    let got_base = elf_load_helper.get_default_address(got_base_offset - elf_load_helper.get_image_base_word_adjustment_offset());
+    // Need to apply adjusted address since fixupGot will re-adjust for image base shift
+    let image_shift = elf_load_helper.get_image_base_word_adjustment_offset();
+    let symbol_offset = address.offset().wrapping_sub(image_shift);
+    if let Err(message) = set_table_entry_if_zero(elf_load_helper, &got_base, got_index, symbol_offset) {
+        elf_load_helper.log(&format!("Failed to update .got table entry: {message}"));
+    }
+}
+
+/// `processMipsHeaders`: the `PT_MIPS_REGINFO` / `SHT_MIPS_REGINFO` record.
+fn process_mips_headers(elf_load_helper: &dyn ElfLoadHelper) {
+    let elf = elf_load_helper.get_elf_header();
+    let mut reg_info_addr: Option<Address> = None;
+    for header in elf.get_program_headers() {
+        if header.get_type() == PT_MIPS_REGINFO {
+            reg_info_addr = elf_load_helper.find_load_address(header, 0);
+        }
+    }
+    for header in elf.get_sections() {
+        if header.get_type() == SHT_MIPS_REGINFO {
+            reg_info_addr = elf_load_helper.find_load_address(header, 0);
+        }
+    }
+    if let Some(addr) = reg_info_addr {
+        process_mips_reg_info(elf_load_helper, &addr);
+    }
+}
+
+/// `buildRegInfoStructure`.
+fn build_reg_info_structure(elf64: bool) -> Option<Box<dyn crate::program::model::data::data_type::DataType>> {
+    let prefix = if elf64 { "Elf64" } else { "Elf32" };
+    const GPRS: [&str; 32] = [
+        "zero", "at", "v0", "v1", "a0", "a1", "a2", "a3", "t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "s0", "s1", "s2", "s3",
+        "s4", "s5", "s6", "s7", "t8", "t9", "k0", "k1", "gp", "sp", "fp", "ra",
+    ];
+    let names: Vec<(String, i64)> = GPRS.iter().enumerate().map(|(i, r)| (format!("gpr_{r}"), 1i64 << i)).collect();
+    let gpr_mask = enum_type(&format!("{prefix}_GPRMask_MIPS"), 4, names.iter().map(|(n, v)| (n.as_str(), *v)));
+    let mut s = ElfStruct::new(&format!("{prefix}_RegInfo_MIPS"));
+    s.add(gpr_mask, "ri_gprmask").ok()?;
+    if elf64 {
+        s.add(dword(), "ri_pad").ok()?;
+    }
+    s.add(array(dword(), 4, 4).ok()?, "ri_cprmask").ok()?;
+    if elf64 {
+        s.add(qword(), "ri_gp_value").ok()?;
+    } else {
+        s.add(dword(), "ri_gp_value").ok()?;
+    }
+    Some(s.finish())
+}
+
+/// `processMipsRegInfo`: the register info record is marked up and its `ri_gp_value` becomes the pinned
+/// `_mips_gp0_value` label (when it is the only gp0 value).
+fn process_mips_reg_info(elf_load_helper: &dyn ElfLoadHelper, reg_info_addr: &Address) {
+    let elf = elf_load_helper.get_elf_header();
+    let is64 = elf.is64_bit();
+    let program = elf_load_helper.get_program();
+    // existing gp0 symbols (`SymbolUtilities.getLabelOrFunctionSymbol` reports a second one as an error)
+    let existing: Vec<Address> = program
+        .get_symbol_table()
+        .and_then(|table| table.get_symbols_by_name(MIPS_GP0_VALUE_SYMBOL).ok())
+        .map(|symbols| symbols.iter().map(|s| s.get_address()).collect())
+        .unwrap_or_default();
+    let multiple_gp0 = existing.len() > 1;
+    let other_gp0_value = existing.first().map(|a| a.offset());
+
+    let Some(structure) = build_reg_info_structure(is64) else { return };
+    elf_load_helper.create_data(reg_info_addr.clone(), structure);
+
+    // ri_gp_value: the last 4 (ELF32) or 8 (ELF64) bytes of the record
+    let value_size: i64 = if is64 { 8 } else { 4 };
+    let record_len: i64 = if is64 { 32 } else { 24 };
+    let Ok(value_addr) = reg_info_addr.add_no_wrap(record_len - value_size) else { return };
+    let mut bytes = vec![0u8; value_size as usize];
+    {
+        let Some(memory) = program.get_memory() else { return };
+        if memory.get_bytes(&value_addr, &mut bytes) != bytes.len() {
+            return; // No memory defined - possible *.debug file
+        }
+    }
+    let gp0 = bytes.iter().enumerate().fold(0u64, |acc, (i, b)| {
+        let shift = if elf.is_big_endian() { (bytes.len() - 1 - i) * 8 } else { i * 8 };
+        acc | (u64::from(*b) << shift)
+    });
+    if multiple_gp0 || other_gp0_value.is_some() {
+        if multiple_gp0 || Some(gp0 as i64) != other_gp0_value {
+            elf_load_helper.log(&format!("Multiple gp0 values defined (not supported): 0x{gp0:x}"));
+        }
+        return;
+    }
+    let gp_addr = elf_load_helper.get_default_address(gp0 as i64 - elf_load_helper.get_image_base_word_adjustment_offset());
+    if elf_load_helper.create_symbol(gp_addr, MIPS_GP0_VALUE_SYMBOL, false, true, None).is_ok() {
+        elf_load_helper.log(&format!("{MIPS_GP0_VALUE_SYMBOL}=0x{gp0:x}"));
+    }
+}
+
+/// `processMipsDyanmics`: `DT_MIPS_GP_VALUE` becomes the `_mips_gp_value` label.
+fn process_mips_dynamics(elf_load_helper: &dyn ElfLoadHelper) {
+    let elf = elf_load_helper.get_elf_header();
+    let Some(dynamic_table) = elf.get_dynamic_table() else { return };
+    if !dynamic_table.contains_dynamic_value(DT_MIPS_GP_VALUE) {
+        return;
+    }
+    let Ok(value) = dynamic_table.get_dynamic_value(DT_MIPS_GP_VALUE) else { return };
+    let gp_value = elf.adjust_address_for_prelink(value);
+    let gp_addr = elf_load_helper.get_default_address(gp_value);
+    if elf_load_helper.create_symbol(gp_addr, MIPS_GP_VALUE_SYMBOL, false, false, None).is_ok() {
+        elf_load_helper.log(&format!("{MIPS_GP_VALUE_SYMBOL}=0x{gp_value:x}"));
+    }
+}
+
+/// `fixupGot`: the local GOT entries are pointers (re-based when the image moved), then those of the
+/// global dynamic symbols; an undefined function symbol's entry also gets its external function linkage.
+fn fixup_got(elf_load_helper: &dyn ElfLoadHelper, monitor: &dyn TaskMonitor) -> Result<(), CancelledException> {
+    let elf = elf_load_helper.get_elf_header();
+    let (Some(dynamic_table), Some(dynamic_symbols)) = (elf.get_dynamic_table(), elf.get_dynamic_symbol_table()) else {
+        return Ok(());
+    };
+    if !dynamic_table.contains_dynamic_value(DT_MIPS_LOCAL_GOTNO) || !dynamic_table.contains_dynamic_value(DT_MIPS_GOTSYM) {
+        return Ok(());
+    }
+    let Some(got_base_offset) = elf_load_helper.get_got_value() else { return Ok(()) };
+    let image_shift = elf_load_helper.get_image_base_word_adjustment_offset();
+    let got_base = elf_load_helper.get_default_address(got_base_offset - image_shift);
+    let (Ok(got_local_entry_count), Ok(got_symbol_index)) =
+        (dynamic_table.get_dynamic_value(DT_MIPS_LOCAL_GOTNO), dynamic_table.get_dynamic_value(DT_MIPS_GOTSYM))
+    else {
+        return Ok(());
+    };
+    let symbols = dynamic_symbols.get_symbols();
+    let pointer = || Box::new(PointerDataType::new(None));
+
+    // process local symbol got entries
+    for i in 0..got_local_entry_count {
+        monitor.check_cancelled()?;
+        match adjust_table_entry_if_non_zero(elf_load_helper, &got_base, i, image_shift) {
+            Ok(entry) => {
+                elf_load_helper.create_data(entry, pointer());
+            }
+            Err(message) => {
+                elf_load_helper.log(&format!("Failed to adjust GOT: {message}"));
+                return Ok(());
+            }
+        }
+    }
+
+    // process global/external symbol got entries
+    let mut got_index = got_local_entry_count;
+    for symbol in symbols.iter().skip(got_symbol_index.max(0) as usize) {
+        monitor.check_cancelled()?;
+        let entry = match adjust_table_entry_if_non_zero(elf_load_helper, &got_base, got_index, image_shift) {
+            Ok(entry) => entry,
+            Err(message) => {
+                elf_load_helper.log(&format!("Failed to adjust GOT: {message}"));
+                return Ok(());
+            }
+        };
+        got_index += 1;
+        elf_load_helper.create_data(entry.clone(), pointer());
+        if symbol.is_function() && symbol.get_section_header_index() == 0 {
+            // ensure that external function/thunk are created in absence of sections
+            if let Some(name) = symbol.get_name_as_string().filter(|n| !n.trim().is_empty()) {
+                if let Some(ref_addr) = read_pointer(elf_load_helper, &entry) {
+                    elf_load_helper.create_external_function_linkage(name, ref_addr, Some(entry));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `fixupMipsGot`: the `DT_MIPS_PLTGOT` entries of the global undefined function symbols below
+/// `DT_MIPS_GOTSYM` become pointers.
+fn fixup_mips_got(elf_load_helper: &dyn ElfLoadHelper, monitor: &dyn TaskMonitor) -> Result<(), CancelledException> {
+    let elf = elf_load_helper.get_elf_header();
+    let (Some(dynamic_table), Some(dynamic_symbols)) = (elf.get_dynamic_table(), elf.get_dynamic_symbol_table()) else {
+        return Ok(());
+    };
+    if !dynamic_table.contains_dynamic_value(DT_MIPS_PLTGOT) || !dynamic_table.contains_dynamic_value(DT_MIPS_GOTSYM) {
+        return Ok(());
+    }
+    let program = elf_load_helper.get_program();
+    let Some(plt_got_base) = program
+        .get_symbol_table()
+        .and_then(|table| table.get_symbols_by_name("__DT_MIPS_PLTGOT").ok())
+        .and_then(|symbols| if symbols.len() == 1 { symbols.first().map(|s| s.get_address()) } else { None })
+    else {
+        return Ok(()); // unexpected
+    };
+    let Ok(got_symbol_index) = dynamic_table.get_dynamic_value(DT_MIPS_GOTSYM) else { return Ok(()) };
+    let image_shift = elf_load_helper.get_image_base_word_adjustment_offset();
+    let mut got_entry_index = 1;
+    for symbol in dynamic_symbols.get_symbols().iter().take(got_symbol_index.max(0) as usize) {
+        monitor.check_cancelled()?;
+        if !symbol.is_function() || !symbol.is_global() || symbol.get_section_header_index() != 0 {
+            continue;
+        }
+        got_entry_index += 1;
+        match adjust_table_entry_if_non_zero(elf_load_helper, &plt_got_base, got_entry_index, image_shift) {
+            Ok(entry) => {
+                elf_load_helper.create_data(entry, Box::new(PointerDataType::new(None)));
+            }
+            Err(message) => {
+                elf_load_helper.log(&format!("Failed to adjust MIPS GOT: {message}"));
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The size in bytes of a table entry.
+fn entry_size(elf_load_helper: &dyn ElfLoadHelper) -> i64 {
+    if elf_load_helper.get_elf_header().is64_bit() {
+        8
+    } else {
+        4
+    }
+}
+
+/// Reads a table entry as an unsigned value.
+fn read_entry(elf_load_helper: &dyn ElfLoadHelper, entry: &Address) -> Result<u64, String> {
+    let size = entry_size(elf_load_helper) as usize;
+    let mut bytes = vec![0u8; size];
+    let program = elf_load_helper.get_program();
+    let memory = program.get_memory().ok_or("program has no memory")?;
+    if memory.get_bytes(entry, &mut bytes) != size {
+        return Err(format!("no memory at {entry}"));
+    }
+    let big_endian = elf_load_helper.get_elf_header().is_big_endian();
+    Ok(bytes.iter().enumerate().fold(0u64, |acc, (i, b)| {
+        let shift = if big_endian { (size - 1 - i) * 8 } else { i * 8 };
+        acc | (u64::from(*b) << shift)
+    }))
+}
+
+/// Writes a table entry.
+fn write_entry(elf_load_helper: &dyn ElfLoadHelper, entry: &Address, value: u64) -> Result<(), String> {
+    let size = entry_size(elf_load_helper) as usize;
+    let big_endian = elf_load_helper.get_elf_header().is_big_endian();
+    let bytes: Vec<u8> = if big_endian {
+        value.to_be_bytes()[8 - size..].to_vec()
+    } else {
+        value.to_le_bytes()[..size].to_vec()
+    };
+    let program = elf_load_helper.get_program();
+    let mut memory = program.get_memory_mut().ok_or("program has no memory")?;
+    memory.set_bytes(entry, &bytes).map_err(|e| e.to_string())
+}
+
+/// The pointer stored at a GOT entry, as an address of the default space.
+fn read_pointer(elf_load_helper: &dyn ElfLoadHelper, entry: &Address) -> Option<Address> {
+    let value = read_entry(elf_load_helper, entry).ok()?;
+    Some(elf_load_helper.get_default_address(value as i64 - elf_load_helper.get_image_base_word_adjustment_offset()))
+}
+
+/// `adjustTableEntryIfNonZero`: the entry address, after adding `adjustment` to a nonzero value.
+fn adjust_table_entry_if_non_zero(
+    elf_load_helper: &dyn ElfLoadHelper,
+    table_base: &Address,
+    entry_index: i64,
+    adjustment: i64,
+) -> Result<Address, String> {
+    let size = entry_size(elf_load_helper);
+    let entry = table_base.add_no_wrap(entry_index * size).map_err(|e| e.to_string())?;
+    if adjustment != 0 {
+        let offset = read_entry(elf_load_helper, &entry)?;
+        let new_value = if size == 8 { offset.wrapping_add(adjustment as u64) } else { u64::from((offset as u32).wrapping_add(adjustment as u32)) };
+        if offset != 0 && offset != new_value {
+            elf_load_helper.add_artificial_reloc_table_entry(entry.clone(), size as i32);
+            write_entry(elf_load_helper, &entry, new_value)?;
+        }
+    }
+    Ok(entry)
+}
+
+/// `setTableEntryIfZero`.
+fn set_table_entry_if_zero(
+    elf_load_helper: &dyn ElfLoadHelper,
+    table_base: &Address,
+    entry_index: i64,
+    value: i64,
+) -> Result<(), String> {
+    let size = entry_size(elf_load_helper);
+    let entry = table_base.add_no_wrap(entry_index * size).map_err(|e| e.to_string())?;
+    let offset = read_entry(elf_load_helper, &entry)?;
+    if offset == 0 && value != 0 {
+        elf_load_helper.add_artificial_reloc_table_entry(entry.clone(), size as i32);
+        write_entry(elf_load_helper, &entry, value as u64)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_extension_names_its_data_types_with_the_mips_suffix() {
+        assert_eq!(MipsElfExtension::new().get_data_type_suffix(), Some("_MIPS"));
+    }
+
+    #[test]
+    fn the_reg_info_structure_is_24_bytes_for_elf32_and_32_for_elf64() {
+        let elf32 = build_reg_info_structure(false).expect("elf32");
+        assert_eq!(elf32.get_name(), "Elf32_RegInfo_MIPS");
+        assert_eq!(elf32.get_length(), 24);
+        let elf64 = build_reg_info_structure(true).expect("elf64");
+        assert_eq!(elf64.get_name(), "Elf64_RegInfo_MIPS");
+        assert_eq!(elf64.get_length(), 32);
+    }
+
+    #[test]
+    fn the_mips_dynamic_and_symbol_constants_have_the_abi_values() {
+        assert_eq!(DT_MIPS_LOCAL_GOTNO, 0x7000000a);
+        assert_eq!(DT_MIPS_GOTSYM, 0x70000013);
+        assert_eq!(DT_MIPS_GP_VALUE, 0x70000030);
+        assert_eq!(DT_MIPS_PLTGOT, 0x70000032);
+        assert_eq!(PT_MIPS_REGINFO, 0x70000000);
+        assert_eq!(SHT_MIPS_REGINFO, 0x70000006);
+        assert_eq!(STO_MIPS_MIPS16 & 0xf0, 0xf0);
+    }
+}
