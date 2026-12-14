@@ -7719,6 +7719,36 @@ Pins: `FUNCS_MIPS_O0` (8, 7, 7), `FUNCS_MIPS_O2` (8, 8, 8), `SHAPES_MIPS_O2` (41
   unresolved to the switch analyzer after the decompiler pass. The same kind of switch converges on `funcs-mips-O0|O2` and
   `shapes-mips-O2`. The cause is in the analysis manager's re-queueing or the switch command (shared core); not changed here.
   The shapes-mips-O0 goldens are generated and checked in for when it is fixed.
+
+  **Diagnosis (slice 22, task L): the analysis scheduler is not the cause; the hang is an endless loop inside the Rust
+  decompiler core.** Probes in the scheduler (each `added` call with its set size) show that the switch rounds *do* converge:
+  Decompiler Switch Analysis finds the 33 functions twice (the second pass over the 241,301 addresses the first one
+  disassembled, which creates 33 functions), then finds no location. MIPS Constant Reference runs over 259,841 and then 10
+  addresses and stops; the queue then moves on through Reference, Data Reference, Function ID and Apply Data Archives. The
+  whole of that takes about a minute. The "cycle" read from the first log was these two rounds, not an endless one.
+
+  What never ends is **Call Convention ID** (`DecompilerCallConventionAnalyzer`): 445 functions are decompiled callees first,
+  each in 50 to 120 ms, until `__udivei4` (`0x31a50`, zig compiler-rt, O0) which is decompiled forever, with no
+  `Decompile timeout` because the in-process decompile cannot be interrupted (`DecompInterface::decompile_function_at`
+  only compares the elapsed time after it returns). Tracing the actions of that decompile shows the main loop
+  (`stackptrflow`, `redundbranch`, `constantptr`, `oppool2`, `infertypes`, `restructure_varnode`, `oppool1`) running without
+  end, and a ping-pong between two rule pools: `pushptr` + `ptrarith` (oppool2) rewrite `sp + const` into a `PTRSUB`, then
+  `ptrsubundo` + `collect_terms` + `addmultcollapse` (oppool1) turn it back into `INT_ADD`, each pass leaving fresh op ids.
+  `RulePtrsubUndo` undoes the `PTRSUB` because `TypeSpacebase::isOffsetValid` fails: the spacebase query for the `PTRSUB`
+  offset returns the stack symbol at `start - 4` with `newoff = 4` (not 0). The stack symbol is one big array
+  (a local such as `0xffffdaa0..`, 1332 bytes). `AddTreeState::calcSubtype` (via `nearestArrayedComponent`) picks the array
+  start as the `PTRSUB` offset with `extra = 4`; the next `restructure_varnode` then makes the array symbol start 4 bytes
+  lower and 4 bytes longer (1076 -> 1080, 2344 -> 2348, ..., 8180 -> 8212 bytes were seen, one step per pass), so the offset
+  the `PTRSUB` was built for is no longer the symbol's start, `ptrsubundo` removes it, and the next pass starts again. In
+  stock Ghidra the array reaches a fixed size and the loop ends. The difference is therefore in how the local scope
+  (`ScopeLocal::restructureVarnode`, `MapState`/`RangeHint` merging of the access at `array start - 4`, array growth in
+  `ScopeLocal::createEntry`/`recoverNameTypes`) lets the stack array grow backward. Not yet compared line by line against
+  the 12.2 C++ (`varmap.cc`, `varmap.hh`, `funcdata_varnode.cc` `restructure`). The 12.2 C++ for `RulePtrsubUndo`,
+  `RulePtrArith::evaluatePointerExpression`, `RulePushPtr`, `AddTreeState::calcSubtype` and
+  `TypeSpacebase::isOffsetValid`/`nearestArrayedComponent*` was compared with the Rust and matches.
+
+  To reproduce: import `shapes-mips-O0` with `AnalysisMode::Default` (about 10 minutes of build plus run on a loaded machine);
+  the process never leaves Call Convention ID. Not gated for that reason; the floors stay unpinned.
 - Not ported: `MipsPreAnalyzer` (lwl/lwr pairing), `MipsSymbolAnalyzer` (MIPS16 low-bit symbols), `.MIPS.options` and
   `.MIPS.stubs` processing, `MIPS_ElfRelocationHandler` (the fixtures have no relocation tables), the `Attempt to recover
   switch tables` and `Mark dual instruction references` options (both default off), the `GP Global Register Set` bookmark.
