@@ -62,3 +62,4 @@ core, now in scope), the MIPS `jalr t9` COMPUTED_CALL leftovers, and the RISC-V 
 
 | task | merge | result |
 |---|---|---|
+| P | 78ea0741c | `parseEncoding` matches stock at O0 and O2. E1's "type loop" diagnosis was wrong: stock alternates the symbol the same way. The divergence was `ActionSetCasts` iterating a snapshot of each block's ops, so the `PTRSUB(vn,0)` that `castOutput` inserts after a `testStructOffset0` hit was never visited and got no cast. It now walks the live list as C++ does. classes-aarch64 C (210,209,209) -> (210,210,210), (53,52,52) -> (53,53,53). Stock trace from a `zig c++` build of the 12.2 decompiler, swapped into a copy of the dist. Suite 39,641 passed, 0 failed, 13 ignored. |
