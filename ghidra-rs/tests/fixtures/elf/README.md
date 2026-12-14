@@ -147,3 +147,12 @@ Goldens, all stock Ghidra 12.2: `features-*.ghidra-{functions,calls,data,frames,
 `features-*.ghidra-c/` from `TOOLS_DIR=<tools dir> scripts/fixtures/gen_decompiler_golden.sh features-O0 features-O2`. The PE builds
 (`../pe/features-O0.exe`, `features-O2.exe`, `zig cc -target x86_64-windows-gnu`) are the same source. `ghidra-ui-model/tests/features_fixture.rs` pins the
 number of analysis differences and `decompiler_c_output` the C; the causes are in `docs/decompiler-shapes.md`, "G7".
+
+## RISC-V 64 (slice 22, task R)
+
+`funcs-riscv64-O0`, `funcs-riscv64-O2`, `shapes-riscv64-O0` and `shapes-riscv64-O2` are `funcs.c` and `shapes.c` built by `zig cc -target riscv64-linux-gnu -O0|-O2 -g0
+-fno-sanitize=all` (the zig section of `build.sh`): dynamically linked, compressed instructions, 12072, 11248, 21200 and 18960 bytes. Stock Ghidra 12.2 imports them as
+`RISCV:LE:64:default`. Goldens: `TOOLS_DIR=<tools dir, /c/... form> scripts/fixtures/gen_golden.sh <fixture>...` and `gen_decompiler_golden.sh <fixture>...`. The language has two
+physical address spaces, so stock prints addresses as `ram:010016ac` and names default functions `FUN_ram_...`; the TSVs keep that, the `.ghidra-c/` file names drop the `ram:`.
+`ghidra-ui-model`'s `default_analysis_*_on_the_riscv64_builds` tests compare the analysis and `decompiler_c_output` the C; the causes and the remaining differences are in
+`docs/decompiler-shapes.md`, "R".

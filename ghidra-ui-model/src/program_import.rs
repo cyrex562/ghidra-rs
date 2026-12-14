@@ -240,7 +240,9 @@ fn language_for(
         // for MIPS32 r1/r2 with the o32 ABI (what zig and gcc emit) select the default compiler spec
         (8, 1, 1) => Ok(("MIPS", "mips32le.sla", "MIPS:LE:32:default")),
         (8, 1, 2) => Ok(("MIPS", "mips32be.sla", "MIPS:BE:32:default")),
-        (m @ (8 | 40 | 62 | 183), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        // RISCV.opinion: EM_RISCV, 64-bit little-endian, variant default (the lp64d build of the language)
+        (243, 2, 1) => Ok(("RISCV", "riscv.lp64d.sla", "RISCV:LE:64:default")),
+        (m @ (8 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -2530,5 +2532,109 @@ mod tests {
             gap.missing_calls,
             gap.extra_calls
         );
+    }
+
+    // ---- RISC-V 64 (slice 22, task R): `funcs.c` and `shapes.c` built by `zig cc -target riscv64-linux-gnu` ----
+
+    const RISCV64_FIXTURES: [&str; 4] = ["funcs-riscv64-O0", "funcs-riscv64-O2", "shapes-riscv64-O0", "shapes-riscv64-O2"];
+
+    /// Prints the function, call, data, frame and signature diffs against stock Ghidra for the RISC-V 64 fixtures
+    /// (run with `--nocapture`).
+    #[test]
+    fn riscv64_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_data_tsv, parse_frames_tsv,
+            parse_functions_tsv, parse_signatures_tsv,
+        };
+        for fixture in RISCV64_FIXTURES {
+            let test = "riscv64_parity_report_against_stock_ghidra";
+            let Some(p) = analyzed(test, fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            let ours = parity_rows_of(&p);
+            eprintln!("==== {fixture} functions: golden {} ours {}\n{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            let ours = parity_calls_of(&p);
+            let (missing, extra) = diff_calls(&golden, &ours);
+            eprintln!("==== {fixture} calls: golden {} ours {}", golden.len(), ours.len());
+            for r in &missing {
+                eprintln!("missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            for r in &extra {
+                eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            let ours = parity_data_of(&p);
+            let diff = diff_data(&golden, &ours);
+            eprintln!(
+                "==== {fixture} data: golden {} ours {} missing {} extra {} mismatched {}\n{diff}",
+                golden.len(),
+                ours.len(),
+                diff.missing.len(),
+                diff.extra.len(),
+                diff.mismatched.len()
+            );
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            let ours = ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db);
+            eprintln!("==== {fixture} frames: golden {} ours {}\n{}", golden.len(), ours.len(), diff_frames(&golden, &ours));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            let ours = ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db);
+            eprintln!("==== {fixture} signatures: golden {} ours {}\n{}", golden.len(), ours.len(), diff_signatures(&golden, &ours));
+        }
+    }
+
+    /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2
+    /// finds in the RISC-V 64 builds is found by our default analysis, with the same entry, name
+    /// (`FUN_ram_...`, as the language has two physical spaces so addresses show `ram:`), body,
+    /// frame and prototype; we find no other.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_riscv64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv,
+        };
+        // (functions with thunks, calls, frames, signatures) of the golden files
+        let counts = [(17, 39, 14, 20), (17, 20, 14, 20), (54, 204, 47, 61), (51, 113, 45, 57)];
+        for (fixture, (n_functions, n_calls, n_frames, n_signatures)) in RISCV64_FIXTURES.into_iter().zip(counts) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_riscv64_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db));
+            assert!(diff.is_empty(), "{fixture} signatures differ from stock Ghidra:\n{diff}");
+        }
+    }
+
+    /// The defined data of the RISC-V 64 builds: `funcs` matches stock Ghidra exactly. `shapes`
+    /// differs by the rows pinned here, so an improvement and a regression both fail:
+    /// a `double` constant in `.rodata` that ours types as an 8-byte `pointer` (stock leaves it
+    /// undefined), and one string of the `-O0` build that ours makes a byte too long and one of
+    /// the `-O2` build that ours does not make.
+    #[test]
+    fn default_analysis_data_matches_stock_ghidra_on_the_riscv64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (golden rows, missing, extra, mismatched)
+        let pins = [(278, 0, 0, 0), (254, 0, 0, 0), (608, 0, 1, 1), (587, 1, 1, 0)];
+        for (fixture, (rows, missing, extra, mismatched)) in RISCV64_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_riscv64_builds", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), rows, "{fixture}");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
+        }
     }
 }

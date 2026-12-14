@@ -1,0 +1,56 @@
+# ghidra 12.2 shapes-riscv64-O0
+# entry	name	is_thunk	thunk_target	no_return	body
+ram:01001e3c	_start	false		false	ram:01001e3c-ram:01001e71
+ram:01001e72	_PREINIT_0	false		false	ram:01001e72-ram:01001e7b
+ram:01001e7c	point_dist2	false		false	ram:01001e7c-ram:01001ecf
+ram:01001ed0	rect_area	false		false	ram:01001ed0-ram:01001ef7
+ram:01001ef8	rect_grow	false		false	ram:01001ef8-ram:01001f47
+ram:01001f48	union_swap	false		false	ram:01001f48-ram:01001f97
+ram:01001f98	union_float_bits	false		false	ram:01001f98-ram:01001fbb
+ram:01001fbc	catalog_total	false		false	ram:01001fbc-ram:0100201f
+ram:01002020	catalog_find	false		false	ram:01002020-ram:01002091
+ram:01002092	count_chars	false		false	ram:01002092-ram:010020eb
+ram:010020ec	copy_upper	false		false	ram:010020ec-ram:010021a3
+ram:010021a4	str_hash	false		false	ram:010021a4-ram:010021f9
+ram:010021fa	lerp	false		false	ram:010021fa-ram:01002229
+ram:0100222a	scale_f	false		false	ram:0100222a-ram:01002259
+ram:0100225a	poly	false		false	ram:0100225a-ram:010022a3
+ram:010022a4	float_to_int_clamped	false		false	ram:010022a4-ram:01002309
+ram:0100230a	flags_pack	false		false	ram:0100230a-ram:0100239d
+ram:0100239e	flags_bump	false		false	ram:0100239e-ram:010023f9
+ram:010023fa	sum_all	false		false	ram:010023fa-ram:0100249f
+ram:010024a0	log_value	false		false	ram:010024a0-ram:010024cf
+ram:010024d0	find_pair	false		false	ram:010024d0-ram:010025cb
+ram:010025cc	nested_switch	false		false	ram:010025cc-ram:0100268d
+ram:0100268e	goto_retry	false		false	ram:0100268e-ram:01002713
+ram:01002714	dispatch	false		false	ram:01002714-ram:01002775
+ram:01002776	list_push	false		false	ram:01002776-ram:010027b3
+ram:010027b4	list_sum	false		false	ram:010027b4-ram:010027f7
+ram:010027f8	list_free	false		false	ram:010027f8-ram:01002835
+ram:01002836	fib	false		false	ram:01002836-ram:01002893
+ram:01002894	mul64	false		false	ram:01002894-ram:010028b7
+ram:010028b8	div64	false		false	ram:010028b8-ram:010028f5
+ram:010028f6	mod64	false		false	ram:010028f6-ram:01002935
+ram:01002936	shifts	false		false	ram:01002936-ram:01002975
+ram:01002976	next_id	false		false	ram:01002976-ram:01002993
+ram:01002994	table_lookup	false		false	ram:01002994-ram:010029e5
+ram:010029e6	main	false		false	ram:010029e6-ram:01002ec5
+ram:01002ec6	op_add	false		false	ram:01002ec6-ram:01002ee7
+ram:01002ee8	op_sub	false		false	ram:01002ee8-ram:01002f09
+ram:01002f0a	op_mul	false		false	ram:01002f0a-ram:01002f2d
+ram:01002f2e	__libc_csu_init	false		false	ram:01002f2e-ram:01002f89
+ram:01002f8a	__libc_csu_fini	false		false	ram:01002f8a-ram:01002f99
+ram:01002fc0	FUN_ram_01002fc0	false		false	ram:01002fc0-ram:01002fcb
+ram:01002fd0	FUN_ram_01002fd0	false		false	ram:01002fd0-ram:01002fdb
+ram:01002fe0	FUN_ram_01002fe0	false		false	ram:01002fe0-ram:01002feb
+ram:01002ff0	FUN_ram_01002ff0	false		false	ram:01002ff0-ram:01002ffb
+ram:01003000	FUN_ram_01003000	false		false	ram:01003000-ram:0100300b
+ram:01003010	FUN_ram_01003010	false		false	ram:01003010-ram:0100301b
+ram:01003020	FUN_ram_01003020	false		false	ram:01003020-ram:0100302b
+ram:01006000	__libc_start_main	true	external:00000001	false	ram:01006000-ram:01006000
+ram:01006008	strcmp	true	external:00000002	false	ram:01006008-ram:01006008
+ram:01006010	strlen	true	external:00000003	false	ram:01006010-ram:01006010
+ram:01006020	__stack_chk_fail	true	external:00000004	true	ram:01006020-ram:01006020
+ram:01006028	printf	true	external:00000005	false	ram:01006028-ram:01006028
+ram:01006030	malloc	true	external:00000006	false	ram:01006030-ram:01006030
+ram:01006038	free	true	external:00000007	false	ram:01006038-ram:01006038

@@ -1,0 +1,47 @@
+# ghidra 12.2 shapes-riscv64-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+ram:01001dcc	unknown	2147483647	0	
+ram:01001e02	unknown	2147483647	0	
+ram:01001e0c	unknown	2147483647	16	-16:8:local_10
+ram:01001e32	unknown	2147483647	16	-16:8:local_10
+ram:01001e52	unknown	2147483647	16	-16:8:local_10
+ram:01001e7a	unknown	2147483647	16	-16:8:local_10
+ram:01001ea8	unknown	2147483647	16	-16:8:local_10
+ram:01001ec0	unknown	2147483647	16	-16:8:local_10
+ram:01001f00	unknown	2147483647	32	-32:8:local_20
+ram:01001f5c	unknown	2147483647	16	-16:8:local_10
+ram:01001f8e	unknown	2147483647	32	-32:8:local_20
+ram:01001fe4	unknown	2147483647	16	-16:8:local_10
+ram:01002022	unknown	2147483647	16	-16:8:local_10
+ram:0100203a	unknown	2147483647	16	-16:8:local_10
+ram:0100205a	unknown	2147483647	16	-16:8:local_10
+ram:0100209c	unknown	2147483647	16	-16:8:local_10
+ram:010020dc	unknown	2147483647	16	-16:8:local_10
+ram:010020fa	unknown	2147483647	16	-16:8:local_10
+ram:01002134	unknown	2147483647	0	
+ram:01002188	unknown	2147483647	16	-16:8:local_10
+ram:010021ae	unknown	2147483647	0	
+ram:0100222c	unknown	2147483647	16	-16:8:local_10
+ram:01002274	unknown	2147483647	16	-16:8:local_10
+ram:010022aa	unknown	2147483647	16	-16:8:local_10
+ram:010022dc	unknown	2147483647	32	-32:8:local_20
+ram:01002308	unknown	2147483647	16	-16:8:local_10
+ram:0100232a	unknown	2147483647	0	
+ram:0100234e	unknown	2147483647	0	
+ram:0100238e	unknown	2147483647	16	-16:8:local_10
+ram:010023a2	unknown	2147483647	16	-16:8:local_10
+ram:010023bc	unknown	2147483647	16	-16:8:local_10
+ram:010023d2	unknown	2147483647	16	-16:8:local_10
+ram:010023f8	unknown	2147483647	16	-16:8:local_10
+ram:01002416	unknown	2147483647	0	
+ram:01002458	unknown	2147483647	320	-320:8:local_140,-312:8:local_138,-304:8:local_130,-296:8:local_128,-288:8:local_120,-280:8:local_118,-272:8:local_110,-264:8:local_108,-256:8:local_100,-248:8:local_f8,-240:8:local_f0,-232:8:local_e8,-224:8:local_e0,-216:8:local_d8,-208:8:local_d0,-164:4:local_a4,-160:8:local_a0,-152:8:local_98
+ram:0100282a	unknown	2147483647	16	-16:8:local_10
+ram:0100283c	unknown	2147483647	16	-16:8:local_10
+ram:0100284e	unknown	2147483647	16	-16:8:local_10
+ram:01002862	__stdcall	2147483647	0	
+ram:010028be	unknown	2147483647	16	-16:8:local_10
+ram:010028f0	unknown	2147483647	0	
+ram:01002900	unknown	2147483647	0	
+ram:01002910	unknown	2147483647	0	
+ram:01002930	unknown	2147483647	0	
+ram:01002940	unknown	2147483647	0	

@@ -145,7 +145,7 @@ pub trait AbstractAddressSpace {
     }
 
     fn show_space_name(&self) -> bool {
-        self.get_type() != AddressSpaceType::Ram || self.is_overlay_space()
+        self.base_space().shows_space_name()
     }
 
     fn hash_code(&self) -> i32 {

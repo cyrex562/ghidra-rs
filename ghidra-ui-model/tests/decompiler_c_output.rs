@@ -3385,3 +3385,39 @@ fn shapes_mips_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-mips-O2", import_elf, 41, &dist);
     mips_check(&cmp, SHAPES_MIPS_O2, &SHAPES_MIPS_O2_MUST_MATCH, "shapes-mips-O2");
 }
+
+// ---- RISC-V 64 (slice 22, task R): see `docs/decompiler-shapes.md`, "R: RISC-V 64" ----
+
+/// `(total, exact, whitespace-insensitive)` of the RISC-V 64 builds (`zig cc -target riscv64-linux-gnu`).
+const FUNCS_RISCV64_O0: (usize, usize, usize) = (14, 13, 13);
+const FUNCS_RISCV64_O2: (usize, usize, usize) = (14, 14, 14);
+const SHAPES_RISCV64_O0: (usize, usize, usize) = (47, 45, 45);
+const SHAPES_RISCV64_O2: (usize, usize, usize) = (45, 42, 42);
+
+#[test]
+fn funcs_riscv64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_riscv64_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-riscv64-O0", import_elf, 14, &dist);
+    aarch64_check(&cmp, FUNCS_RISCV64_O0, &[], "funcs-riscv64-O0");
+}
+
+#[test]
+fn funcs_riscv64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_riscv64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-riscv64-O2", import_elf, 14, &dist);
+    aarch64_check(&cmp, FUNCS_RISCV64_O2, &[], "funcs-riscv64-O2");
+}
+
+#[test]
+fn shapes_riscv64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_riscv64_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-riscv64-O0", import_elf, 40, &dist);
+    aarch64_check(&cmp, SHAPES_RISCV64_O0, &[], "shapes-riscv64-O0");
+}
+
+#[test]
+fn shapes_riscv64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_riscv64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-riscv64-O2", import_elf, 40, &dist);
+    aarch64_check(&cmp, SHAPES_RISCV64_O2, &[], "shapes-riscv64-O2");
+}

@@ -1,0 +1,49 @@
+# ghidra 12.2 shapes-riscv64-O0
+# entry	name	num_params	return_type	param_storage
+ram:01001e3c	_start	0	void	
+ram:01001e72	_PREINIT_0	0	void	
+ram:01001e7c	point_dist2	2	long	a0:8,a1:8
+ram:01001ed0	rect_area	1	long	a0:8
+ram:01001ef8	rect_grow	2	void	a0:8,a1:4
+ram:01001f48	union_swap	1	long	a0:4
+ram:01001f98	union_float_bits	1	float	a0:4
+ram:01001fbc	catalog_total	0	double	
+ram:01002020	catalog_find	1	long	a0:8
+ram:01002092	count_chars	2	long	a0:8,a1:1
+ram:010020ec	copy_upper	2	void	a0:8,a1:8
+ram:010021a4	str_hash	1	uint	a0:8
+ram:010021fa	lerp	3	double	fa0:8,fa1:8,fa2:8
+ram:0100222a	scale_f	2	float	fa0:4,a0:4
+ram:0100225a	poly	1	double	fa0:8
+ram:010022a4	float_to_int_clamped	1	long	fa0:8
+ram:0100230a	flags_pack	3	uint	a0:4,a1:4,a2:4
+ram:0100239e	flags_bump	1	ulong	a0:8
+ram:010023fa	sum_all	1	long	a0:4
+ram:010024a0	log_value	2	void	a0:8,a1:4
+ram:010024d0	find_pair	3	long	a0:8,a1:4,a2:4
+ram:010025cc	nested_switch	2	long	a0:4,a1:4
+ram:0100268e	goto_retry	1	long	a0:4
+ram:01002714	dispatch	3	long	a0:4,a1:4,a2:4
+ram:01002776	list_push	2	undefined4 *	a0:8,a1:4
+ram:010027b4	list_sum	1	long	a0:8
+ram:010027f8	list_free	1	void	a0:8
+ram:01002836	fib	1	long	a0:4
+ram:01002894	mul64	2	long	a0:8,a1:8
+ram:010028b8	div64	2	long	a0:8,a1:8
+ram:010028f6	mod64	2	ulong	a0:8,a1:8
+ram:01002936	shifts	3	long	a0:4,a1:4,a2:4
+ram:01002976	next_id	0	void	
+ram:01002994	table_lookup	1	long	a0:4
+ram:010029e6	main	2	long	a0:4,a1:8
+ram:01002ec6	op_add	2	long	a0:4,a1:4
+ram:01002ee8	op_sub	2	long	a0:4,a1:4
+ram:01002f0a	op_mul	2	long	a0:4,a1:4
+ram:01002f2e	__libc_csu_init	3	void	a0:4,a1:8,a2:8
+ram:01002f8a	__libc_csu_fini	0	void	
+ram:01002fc0	FUN_ram_01002fc0	0	void	
+ram:01002fd0	FUN_ram_01002fd0	2	int	a0:8,a1:8
+ram:01002fe0	FUN_ram_01002fe0	1	void	a0:8
+ram:01002ff0	FUN_ram_01002ff0	0	void	
+ram:01003000	FUN_ram_01003000	1	int	a0:8
+ram:01003010	FUN_ram_01003010	1	void	a0:8
+ram:01003020	FUN_ram_01003020	1	void	a0:8

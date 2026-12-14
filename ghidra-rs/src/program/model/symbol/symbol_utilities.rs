@@ -938,7 +938,9 @@ mod tests {
 
     #[test]
     fn a_program_label_with_the_address_appended_cleans_to_its_base_name() {
-        let (ram, _factory) = fixture();
+        // one physical space: with two, Java's factory shows the space name (`ram:00403580`)
+        let ram = AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 1);
+        let _factory = DefaultAddressFactory::with_default_space(vec![ram.clone()], Some(ram.clone()));
         let addr = Address::new(ram, 0x403580);
         assert_eq!(SU.get_clean_symbol_name("Unwind@00403580", &addr), "Unwind");
         assert_eq!(SU.get_clean_symbol_name("Unwind_00403580", &addr), "Unwind");

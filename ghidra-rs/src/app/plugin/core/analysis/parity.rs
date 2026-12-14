@@ -63,8 +63,14 @@ fn err(line: usize, message: impl Into<String>) -> ParityParseError {
     ParityParseError { line, message: message.into() }
 }
 
+/// The address text without the name of the default space: stock prints `ram:010016ac` rather than
+/// `010016ac` for the languages (RISC-V) whose default space is not shown bare.
+fn plain_address(s: &str) -> &str {
+    s.strip_prefix("ram:").unwrap_or(s)
+}
+
 fn parse_hex(s: &str, line: usize) -> Result<u64, ParityParseError> {
-    u64::from_str_radix(s, 16).map_err(|_| err(line, format!("bad hex address {s:?}")))
+    u64::from_str_radix(plain_address(s), 16).map_err(|_| err(line, format!("bad hex address {s:?}")))
 }
 
 fn parse_bool(s: &str, line: usize) -> Result<bool, ParityParseError> {
@@ -511,7 +517,7 @@ pub fn signatures_from_program(program: &crate::program::database::program_db::P
             let entry = if f.is_external() {
                 format!("external:{:08x}", f.entry().offset())
             } else {
-                format!("{:08x}", f.entry().offset())
+                ghidra_address_string(f.entry())
             };
             SignatureRow {
                 entry,
@@ -632,7 +638,8 @@ pub fn parse_data_tsv(text: &str) -> Result<Vec<DataRow>, ParityParseError> {
 pub fn ghidra_address_string(address: &Address) -> String {
     let offset = address.format(false, 8);
     if address.space().name() == "ram" {
-        offset
+        // a language with several physical spaces (RISC-V) prints `ram:010016ac`
+        if address.space().shows_space_name() { format!("ram:{offset}") } else { offset }
     } else {
         format!("{}::{}", address.space().name(), offset).to_lowercase()
     }

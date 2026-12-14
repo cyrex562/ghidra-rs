@@ -50,6 +50,9 @@ use crate::program::util::symbolic_propogator::SymbolicPropogator;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
 
+/// `RISCVAddressAnalyzer.RISCV___GLOBAL_POINTER`.
+const RISCV_GLOBAL_POINTER: &str = "__global_pointer$";
+
 /// The processors a more specific analyzer has claimed (`handledProcessors`).
 fn handled_processors() -> &'static Mutex<HashSet<String>> {
     static HANDLED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
@@ -78,6 +81,9 @@ pub enum ProcessorFlavor {
     Arm,
     /// `MipsAddressAnalyzer`.
     Mips,
+    /// `RISCVAddressAnalyzer`: the generic evaluator (its overrides only return `mustStopNow`, which is
+    /// never set), after assuming the `gp` register's value at every function entry.
+    Riscv,
 }
 
 impl ProcessorFlavor {
@@ -88,12 +94,13 @@ impl ProcessorFlavor {
             ProcessorFlavor::X86 => "x86",
             ProcessorFlavor::Arm => "ARM",
             ProcessorFlavor::Mips => "MIPS",
+            ProcessorFlavor::Riscv => "RISCV",
         }
     }
 
     fn checks(self) -> ProcessorChecks {
         match self {
-            ProcessorFlavor::Basic => ProcessorChecks::Generic,
+            ProcessorFlavor::Basic | ProcessorFlavor::Riscv => ProcessorChecks::Generic,
             ProcessorFlavor::X86 => ProcessorChecks::X86,
             ProcessorFlavor::Arm => ProcessorChecks::Arm,
             ProcessorFlavor::Mips => ProcessorChecks::Mips,
@@ -160,6 +167,9 @@ pub struct ConstantPropagationAnalyzer {
     mips_assume_t9_entry: bool,
     /// `MipsAddressAnalyzer.discoverGlobalGPSetting`.
     mips_discover_global_gp: bool,
+    /// `RISCVAddressAnalyzer.gp_assumption_value`: the address of `__global_pointer$`, which every function
+    /// without a `gp` value of its own is assumed to start with.
+    gp_assumption: Option<Address>,
 }
 
 impl ConstantPropagationAnalyzer {
@@ -252,6 +262,7 @@ impl ConstantPropagationAnalyzer {
             mips_gp_assumption: std::sync::Arc::new(Mutex::new(None)),
             mips_assume_t9_entry: true,
             mips_discover_global_gp: true,
+            gp_assumption: None,
         }
     }
 
@@ -310,7 +321,44 @@ impl ConstantPropagationAnalyzer {
     /// calling `super.canAnalyze`: `ArmAnalyzer.canAnalyze` does not, so its options keep the
     /// class defaults.
     fn derives_program_defaults(&self) -> bool {
-        self.flavor != ProcessorFlavor::Arm && self.flavor != ProcessorFlavor::Mips
+        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv)
+    }
+
+    /// `RISCVAddressAnalyzer.checkForGlobalGP`: the address of the `__global_pointer$` symbol, if the program has
+    /// exactly one.
+    fn check_for_riscv_global_gp(&mut self, program: &dyn Program) {
+        use crate::program::model::symbol::symbol_utilities::{DefaultSymbolUtilities, SymbolUtilities};
+        self.gp_assumption = None;
+        if let Some(symbol) =
+            DefaultSymbolUtilities.get_label_or_function_symbol(program, RISCV_GLOBAL_POINTER, &mut |_| {})
+        {
+            self.gp_assumption = Some(symbol.get_address());
+        }
+    }
+
+    /// The `gp` part of `RISCVAddressAnalyzer.flowConstants`: a function that has no `gp` value at the flow
+    /// start gets the `__global_pointer$` address, set at the function's entry.
+    fn assume_global_pointer(&self, program: &ProgramDB, flow_start: &Address) {
+        let Some(assumption) = &self.gp_assumption else { return };
+        let entry = {
+            let functions = program.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            match functions.function_containing(flow_start) {
+                Some(function) => function.entry().clone(),
+                None => return,
+            }
+        };
+        let Some(gp) = Program::get_register(program, "gp") else { return };
+        let Some(mut context) = Program::get_program_context(program) else { return };
+        if context.get_register_value(&gp, flow_start).is_some_and(|value| value.has_value()) {
+            return;
+        }
+        let value = crate::program::model::lang::register_value::RegisterValue::with_value(
+            gp,
+            assumption.offset() as u64 as u128,
+        );
+        // only fails for the context register
+        let _ = context.set_register_value(&entry, &entry, value);
     }
 
     fn apply_program_defaults(&mut self, defaults: ProgramDefaults) {
@@ -503,6 +551,9 @@ impl ConstantPropagationAnalyzer {
             flow_set = None;
         }
         let flow_start = &flow_start;
+        if self.flavor == ProcessorFlavor::Riscv {
+            self.assume_global_pointer(program, flow_start);
+        }
         let mut eval = ConstantPropagationContextEvaluator::new(program.clone(), monitor);
         eval = if self.flavor == ProcessorFlavor::Mips {
             eval.with_mips(
@@ -714,6 +765,10 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
         let Some(db) = program.as_program_db() else { return Ok(false) };
         if !self.program_defaults_applied {
             self.apply_program_defaults(ProgramDefaults::of(db));
+        }
+        if self.flavor == ProcessorFlavor::Riscv {
+            // check for the __global_pointer$ symbol to see what the global gp value should be
+            self.check_for_riscv_global_gp(db);
         }
 
         if self.flavor == ProcessorFlavor::Mips {
