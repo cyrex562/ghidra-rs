@@ -67,7 +67,13 @@ impl DefaultAddressFactory {
         }
 
         // `if (hasMultipleMemorySpaces()) { for (sp : getPhysicalSpaces()) sp.setShowSpaceName(true) }`
-        let physical: Vec<&Arc<AddressSpace>> = spaces.iter().filter(|space| space.is_memory_space()).collect();
+        // Java's language factory never holds the `OTHER` space (`SleighLanguage` skips the `.sla`
+        // tag; `ProgramAddressFactory` maps in the static `OTHER_SPACE` afterwards), whereas the
+        // Rust `.sla` decoder puts it in the table, so it is not counted here.
+        let physical: Vec<&Arc<AddressSpace>> = spaces
+            .iter()
+            .filter(|space| space.is_memory_space() && space.space_type() != AddressSpaceType::Other)
+            .collect();
         if physical.len() > 1 {
             for space in physical {
                 space.set_show_space_name(true);

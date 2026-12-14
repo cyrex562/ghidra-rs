@@ -931,8 +931,9 @@ mod tests {
 
     fn fixture() -> (Arc<AddressSpace>, DefaultAddressFactory) {
         let ram = AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 1);
-        let code = AddressSpace::new("program_mem", 32, 1, AddressSpaceType::Code, 2);
-        let factory = DefaultAddressFactory::with_default_space(vec![ram.clone(), code], Some(ram.clone()));
+        // one physical space: with two, Java's factory shows the space name (`ram:00403580`)
+        let stack = AddressSpace::new("stack", 32, 1, AddressSpaceType::Stack, 2);
+        let factory = DefaultAddressFactory::with_default_space(vec![ram.clone(), stack], Some(ram.clone()));
         (ram, factory)
     }
 
