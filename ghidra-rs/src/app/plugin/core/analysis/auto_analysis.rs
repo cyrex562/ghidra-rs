@@ -318,6 +318,7 @@ mod tests {
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
                 ("ARM Constant Reference Analyzer".to_string(), 596),
+                ("MIPS Constant Reference Analyzer".to_string(), 596),
                 ("Function Start Pre Search".to_string(), 199),
                 ("Function Start Search".to_string(), 402),
                 ("Function Start Search".to_string(), 498),

@@ -671,9 +671,9 @@ mod tests {
         h[..4].copy_from_slice(b"\x7fELF");
         h[4] = 1; // ELFCLASS32
         h[5] = 1; // little-endian
-        h[18] = 8; // EM_MIPS
-        let err = import_elf(&scratch("mips.elf", &h), Path::new("/nonexistent"), AnalysisMode::None).unwrap_err();
-        assert!(err.contains("unsupported ELF machine 8"), "{err}");
+        h[18] = 20; // EM_PPC
+        let err = import_elf(&scratch("ppc.elf", &h), Path::new("/nonexistent"), AnalysisMode::None).unwrap_err();
+        assert!(err.contains("unsupported ELF machine 20"), "{err}");
     }
 
     #[test]
