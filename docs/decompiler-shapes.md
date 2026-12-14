@@ -7654,7 +7654,6 @@ of the `make<SpecialName,...>` calls finds nothing to cast (the types are identi
 cast), so the op gets `PTRSUB(vn, 0)` inserted after it. The C++ loop (`for(iter=bb->beginOp(); ...; ++iter)`) is live, so the PTRSUB it just
 inserted is visited next: its token type is `bool *`, `testStructOffset0` is false, `castStandard(char [N] *, bool *)` differs in size, and a CAST is
 inserted. That prints `(char (*) [N])&local_120.CtorDtorConversion`. Ours collected the ops into a `Vec` first, so the inserted PTRSUB was never
-visited and no cast was made (E1 saw a cast only on the first call because of the shared varnode; with the snapshot there were none after this
-fix's probes either). `actions/casts.rs` now walks the live list (`chain_next` after the body, with `break 'body` in place of `continue`).
+visited and no cast was made on any of the `make<SpecialName,...>` calls. `actions/casts.rs` now walks the live list (`chain_next` after the body, with `break 'body` in place of `continue`).
 
 Regression coverage is the two golden comparisons (`classes_aarch64_o0/o2_c_against_the_stock_decompiler_window`), which pin `parseEncoding`.
