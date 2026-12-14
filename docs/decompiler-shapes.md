@@ -7657,6 +7657,7 @@ inserted. That prints `(char (*) [N])&local_120.CtorDtorConversion`. Ours collec
 visited and no cast was made on any of the `make<SpecialName,...>` calls. `actions/casts.rs` now walks the live list (`chain_next` after the body, with `break 'body` in place of `continue`).
 
 Regression coverage is the two golden comparisons (`classes_aarch64_o0/o2_c_against_the_stock_decompiler_window`), which pin `parseEncoding`.
+
 ## M: MIPS32 (slice 22)
 
 Fixtures `funcs-mips-O0|O2` and `shapes-mips-O0|O2` (`zig cc -target mipsel-linux-gnueabihf -O0|-O2 -g0 -fno-sanitize=all`,

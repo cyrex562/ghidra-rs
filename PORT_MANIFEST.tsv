@@ -15051,10 +15051,10 @@ orig_src/Ghidra/Processors/Loongarch/src/test.processors/java/ghidra/test/proces
 orig_src/Ghidra/Processors/Loongarch/src/test.processors/java/ghidra/test/processors/Loongarch64_O3_EmulatorTest.java	TODO	orig_src Ghidra Processors Loongarch src test.processors java ghidra test processors 
 orig_src/Ghidra/Processors/Loongarch/src/test.processors/java/ghidra/test/processors/Loongarch64f_O0_EmulatorTest.java	TODO	orig_src Ghidra Processors Loongarch src test.processors java ghidra test processors 
 orig_src/Ghidra/Processors/Loongarch/src/test.processors/java/ghidra/test/processors/Loongarch64f_O3_EmulatorTest.java	TODO	orig_src Ghidra Processors Loongarch src test.processors java ghidra test processors 
-orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/plugin/core/analysis/MipsAddressAnalyzer.java	TODO	orig_src Ghidra Processors MIPS src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/plugin/core/analysis/MipsAddressAnalyzer.java	DONEorig_src Ghidra Processors MIPS src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/plugin/core/analysis/MipsPreAnalyzer.java	TODO	orig_src Ghidra Processors MIPS src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/plugin/core/analysis/MipsSymbolAnalyzer.java	TODO	orig_src Ghidra Processors MIPS src main java ghidra app plugin core analysis 
-orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/util/bin/format/elf/extend/MIPS_ElfExtension.java	TODO	orig_src Ghidra Processors MIPS src main java ghidra app util bin format elf extend 
+orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/util/bin/format/elf/extend/MIPS_ElfExtension.java	DONEorig_src Ghidra Processors MIPS src main java ghidra app util bin format elf extend 
 orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/util/bin/format/elf/relocation/MIPS_Elf64Relocation.java	TODO	orig_src Ghidra Processors MIPS src main java ghidra app util bin format elf relocation 
 orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/util/bin/format/elf/relocation/MIPS_ElfRelocationContext.java	DONE	orig_src Ghidra Processors MIPS src main java ghidra app util bin format elf relocation 
 orig_src/Ghidra/Processors/MIPS/src/main/java/ghidra/app/util/bin/format/elf/relocation/MIPS_ElfRelocationHandler.java	TODO	orig_src Ghidra Processors MIPS src main java ghidra app util bin format elf relocation 
