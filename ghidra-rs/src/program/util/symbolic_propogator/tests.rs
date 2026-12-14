@@ -34,11 +34,21 @@ struct TestEvaluator {
     references: Vec<(Address, RefType)>,
     instructions_seen: Vec<Address>,
     returns_seen: usize,
+    /// Like the MIPS analyzer's `jalr t9` handling: on a computed call, clear this register and
+    /// add the operand-0 reference to the program before the propagator makes its own.
+    operand_ref_for_call: Option<(Arc<ProgramDB>, Register)>,
 }
 
 impl TestEvaluator {
     fn new(follow_false: bool) -> Self {
-        TestEvaluator { follow_false, stop_at: None, references: Vec::new(), instructions_seen: Vec::new(), returns_seen: 0 }
+        TestEvaluator {
+            follow_false,
+            stop_at: None,
+            references: Vec::new(),
+            instructions_seen: Vec::new(),
+            returns_seen: 0,
+            operand_ref_for_call: None,
+        }
     }
 }
 
@@ -54,14 +64,22 @@ impl ContextEvaluator for TestEvaluator {
 
     fn evaluate_reference(
         &mut self,
-        _context: &mut VarnodeContext,
-        _instr: &dyn Instruction,
+        context: &mut VarnodeContext,
+        instr: &dyn Instruction,
         _pcodeop: i32,
         address: &Address,
         _size: i32,
         _data_type: Option<&dyn crate::program::model::data::data_type::DataType>,
         ref_type: RefType,
     ) -> bool {
+        if let (Some((program, register)), RefType::ComputedCall) = (&self.operand_ref_for_call, ref_type) {
+            let _ = crate::program::model::lang::ProcessorContext::clear_register(context, register);
+            let store = program.get_reference_store();
+            let mut store = store.write().unwrap();
+            store
+                .add_memory_reference(instr.get_min_address(), address.clone(), ref_type, crate::program::model::symbol::SourceType::Analysis, 0)
+                .unwrap();
+        }
         self.references.push((address.clone(), ref_type));
         true
     }
@@ -187,6 +205,41 @@ fn mov_constant_then_indirect_call_makes_a_computed_call_reference() {
         "computed call reference on operand 0: {refs:?}"
     );
     assert_eq!(constant_at(&propagator, &program, TEXT + 5, "RAX"), Some(CALLEE));
+}
+
+/// The MIPS analyzer clears `t9` and adds the operand-0 reference of a `jalr t9` itself. The
+/// propagator then looks for the operand the reference belongs to: `InstructionDB` reports the
+/// operand the new reference sits on as an address operand, so the propagator's own reference
+/// lands on the same operand and is the same reference. Without that it found no operand (the
+/// register no longer holds the target) and made a second, mnemonic reference beside it, which
+/// a later `CALL_RETURN` override did not retype.
+#[test]
+fn a_computed_call_reference_added_by_the_evaluator_is_not_duplicated_on_the_mnemonic() {
+    let code = [0xb8, 0x00, 0x11, 0x40, 0x00, 0xff, 0xd0, 0xc3];
+    let Some(program) = program_with(&code, &CALLEE_CODE, true) else { return };
+    let mut propagator = propagator(&program);
+    let mut eval = TestEvaluator::new(false);
+    eval.operand_ref_for_call = Some((program.clone(), register(&program, "RAX")));
+
+    flow(&mut propagator, &program, TEXT, &mut eval);
+
+    assert_eq!(refs_from(&program, TEXT + 5), vec![(CALLEE, RefType::ComputedCall, 0)]);
+}
+
+/// `Instruction.getNext()` of the propagator's instruction is the listing's next instruction
+/// (the delay-slot instruction after a MIPS `jalr`), which `makeReference` falls back to.
+#[test]
+fn get_next_instruction_is_the_instruction_after() {
+    let code = [0xb8, 0x00, 0x11, 0x40, 0x00, 0xff, 0xd0, 0xc3];
+    let Some(program) = program_with(&code, &CALLEE_CODE, true) else { return };
+    let mut propagator = propagator(&program);
+    let mov = propagator.get_instruction_at(&at(&program, TEXT)).expect("mov");
+    let call = propagator.get_next_instruction(&mov).expect("the call follows the mov");
+    assert_eq!(call.get_min_address(), at(&program, TEXT + 5));
+    let ret = propagator.get_next_instruction(&call).expect("the ret follows the call");
+    assert_eq!(ret.get_min_address(), at(&program, TEXT + 7));
+    let callee = propagator.get_next_instruction(&ret).expect("the callee's first instruction is the next one by address");
+    assert_eq!(callee.get_min_address(), at(&program, CALLEE));
 }
 
 #[test]

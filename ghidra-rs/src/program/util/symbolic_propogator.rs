@@ -878,6 +878,20 @@ impl SymbolicPropogator {
         instr
     }
 
+    /// `Instruction.getNext()` on the listing's instruction: the first instruction starting after
+    /// `instruction`. The propagator's instructions are built outside the listing, so the
+    /// instruction's own `get_next` (the program listing's next code unit) has nothing to ask.
+    pub(crate) fn get_next_instruction(&mut self, instruction: &Arc<dyn Instruction>) -> Option<Arc<dyn Instruction>> {
+        let next = {
+            let memory = Program::get_memory(&*self.program)?;
+            let listing = self.program.get_listing_store();
+            let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+            let id = listing.instruction_after(&instruction.get_min_address())?;
+            self.build_instruction(&listing, id, &*memory)
+        };
+        next
+    }
+
     fn get_instruction_flows(&mut self, instruction: &Arc<dyn Instruction>) -> Vec<Address> {
         let addr = instruction.get_min_address();
         if let Some(flows) = self.instruction_flows_cache.get(&addr) {

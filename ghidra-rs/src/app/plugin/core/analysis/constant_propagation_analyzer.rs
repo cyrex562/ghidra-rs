@@ -788,14 +788,14 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
         monitor.initialize(locations.len() as i64);
         if !locations.is_empty() {
             monitor.set_message(&self.base.get_name().to_string());
-            // runParallelAddressAnalysis, one location at a time
+            // runParallelAddressAnalysis, one location at a time. Java starts every function
+            // entry's flow together on its own thread, so no flow is skipped because an earlier
+            // one already reached its entry: a flow that ran from a no-return call (still
+            // unmarked CALL_RETURN at this point) into the next function must not stand in for
+            // that function's own flow, which has its own register state (MIPS gp, t9).
             let mut analyzed = AddressSet::new();
             for location in &locations {
                 monitor.check_cancelled()?;
-                if analyzed.contains(location) {
-                    monitor.increment_progress(1);
-                    continue;
-                }
                 let result = self.analyze_location(db, location, None, monitor)?;
                 analyzed.add_set(&result);
                 monitor.increment_progress(1);

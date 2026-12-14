@@ -7695,20 +7695,38 @@ through `t9` the `t9` context of its target. Options: `Assume T9 set to Function
 
 | fixture | calls missing | C exact |
 | --- | --- | --- |
-| funcs-mips-O0 | 18 -> 1 (+1 extra) | 4 / 8 -> 7 / 8 |
-| funcs-mips-O2 | 4 -> 1 (+1 extra) | 5 / 8 -> 8 / 8 |
+| funcs-mips-O0 | 18 -> 0 (calls, data, frames and signatures all match) | 4 / 8 -> 8 / 8 |
+| funcs-mips-O2 | 4 -> 0 (calls, data, frames and signatures all match) | 5 / 8 -> 8 / 8 |
 | shapes-mips-O2 | 16 -> 0 (all functions, bodies, calls and signatures match; 1 data row and 2 frames differ) | 27 / 41 -> 41 / 41 |
 
-Pins: `FUNCS_MIPS_O0` (8, 7, 7), `FUNCS_MIPS_O2` (8, 8, 8), `SHAPES_MIPS_O2` (41, 41, 41) in `decompiler_c_output.rs`;
+Pins: `FUNCS_MIPS_O0` (8, 8, 8), `FUNCS_MIPS_O2` (8, 8, 8), `SHAPES_MIPS_O2` (41, 41, 41) in `decompiler_c_output.rs`;
 `default_analysis_matches_stock_ghidra_on_the_mips_*` in `program_import.rs`.
+
+**Slice 22 J: the call and string leftovers, three causes.**
+
+- **No flow was skipped in Java, and one of ours was.** `ConstantPropagationAnalyzer.added` runs a flow from every function
+  entry (`runParallelAddressAnalysis`, one thread each), and a MIPS flow has no body restriction. The flow from `die`
+  (`0x20758`) runs `jalr t9` to the no-return `exit` and falls into `main`; at that point the call has no `CALL_RETURN`
+  override yet (the Call-Fixup Installer sets it later). It laid `t9`-relative references over `main` and `main`'s own flow
+  was skipped because it had been "covered", so `gp` and `at` stayed wrong: no `jalr` reference at `0x2087c`, no string
+  reference at `0x103a8`. Every entry is flowed again now. (The sequential port had skipped covered entries as an
+  optimisation; no Java thread knows what another reached.)
+- **`findOpIndexForRef` ran on an instruction that cannot see references.** The propagator's instructions are
+  `PseudoInstruction`s; Java's are `InstructionDB`, whose `getOperandType`/`getAddress` add the operand's primary reference. The
+  MIPS analyzer clears `t9` and adds the operand-0 reference of a `jalr t9` first, so the propagator found no operand for the
+  target and made a second, mnemonic reference. `set_flow_override` (`CALL_RETURN`, stock's `COMPUTED_CALL_TERMINATOR`) retyped
+  only one of the two, leaving a `COMPUTED_CALL` at `0x207a0` and `0x20660` that stock does not have. The propagator now adds the
+  reference to the operand type and address (`operand_type_with_references`, `operand_address_with_references`).
+- **`Instruction.getNext()` was empty.** `makeReference` retries on the next instruction when an instruction with a delay slot
+  has no operand for the reference (the `addiu a0,at,0x4b4` after `jalr` gets the `PARAM` reference to the string). The Rust
+  instruction's `get_next` asks the program listing, which does not exist for it, so the retry gave up and the string at
+  `0x104b4` of `shapes-mips-O2` stayed `undefined7`. `get_next_instruction` asks the listing store.
 
 **Left.**
 
-- `funcs-mips-O0` `main`: the `jalr t9` at `0x2087c` (to `0x31004`) gets no `COMPUTED_CALL`; it follows other calls, so `gp` or
-  the stack reload after a call is probably not tracked. Not investigated further.
-- A call to a no-return thunk (`0x207a0` and `0x20660` to `0x31008`) is a `COMPUTED_CALL`, stock's is
-  `COMPUTED_CALL_TERMINATOR`: the reference is made after `FindNoReturnFunctionsAnalyzer` set the call overrides.
-- The string at `0x103a8` of `funcs-mips-O0` stays `undefined8`.
+- `shapes-mips-O2`: the `.debug_pubnames` pointer data row, and two frames (the function at `0x21d94` lacks stock's
+  `local_18` and a frame size of 40, the one at `0x21e98` lacks the stack parameter `maybe_rem`; stock names these from its
+  decompiler-based stack analysis).
 - **`shapes-mips-O0` is not gated: its analysis does not finish.** Analysis loops: Decompiler Switch Analysis finds the same
   33 functions every round (`0x2d410 0x41784 0x41aa8 0x4213c 0x425fc 0x4563c 0x4595c 0x45e4c 0x46264 0x5b800 0x5bb40 0x5c018
   0x5c364 0x69d98 0x6ac6c 0x6b9b4 0x6c044 0x6c5f8 0x6d084 0x6e198 0x6f1c8 0x6f8f8 0x6ff60 0x70bbc 0x71710 0x72108 0x72728

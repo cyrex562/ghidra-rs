@@ -2462,8 +2462,7 @@ mod tests {
         let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
         let data = diff_data(&golden, &parity_data_of(p));
         let golden = parse_frames_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-frames.tsv"))).unwrap()).unwrap();
-        let frames = diff_frames(&golden, &frames_from_store(db));
-        let golden =
+        let frames = diff_frames(&golden, &frames_from_store(db));        let golden =
             parse_signatures_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-signatures.tsv"))).unwrap()).unwrap();
         let signatures = diff_signatures(&golden, &signatures_from_program(db));
         MipsGap {
@@ -2477,48 +2476,41 @@ mod tests {
         }
     }
 
-    fn mips_call(from: u64, to: u64, ref_type: &str) -> ghidra_rs::app::plugin::core::analysis::parity::CallRow {
-        ghidra_rs::app::plugin::core::analysis::parity::CallRow { from, to, to_external: false, ref_type: ref_type.to_string() }
-    }
-
-    /// `funcs-mips-O0` (MIPS32 PIC, zig cc): every function, body, frame and signature matches stock, and so does every
-    /// call and jump but two: the `jalr t9` at `0x2087c` (printf, after other calls) gets no `COMPUTED_CALL`, and the
-    /// call to the no-return thunk at `0x31008` is a `COMPUTED_CALL`, not a `COMPUTED_CALL_TERMINATOR`. The only data
-    /// difference is the string at `0x103a8` that stays `undefined8`. The `jr` jump tables resolve through the
-    /// `DecompilerSwitchAnalyzer`, the GOT slots are filled by `MIPS_ElfExtension` and `gp`/`t9` are tracked by the
-    /// MIPS constant propagation (see `docs/decompiler-shapes.md`, "M: MIPS32").
+    /// `funcs-mips-O0` (MIPS32 PIC, zig cc): every function, body, call and jump, data row, frame and signature matches
+    /// stock. The `jr` jump tables resolve through the `DecompilerSwitchAnalyzer`, the GOT slots are filled by
+    /// `MIPS_ElfExtension` and `gp`/`t9` are tracked by the MIPS constant propagation (see `docs/decompiler-shapes.md`,
+    /// "M: MIPS32").
     #[test]
-    fn default_analysis_matches_stock_ghidra_on_the_mips_o0_build_except_two_calls_and_a_string() {
-        let test = "default_analysis_matches_stock_ghidra_on_the_mips_o0_build_except_two_calls_and_a_string";
+    fn default_analysis_matches_stock_ghidra_on_the_mips_o0_build() {
+        let test = "default_analysis_matches_stock_ghidra_on_the_mips_o0_build";
         let Some(p) = analyzed(test, "funcs-mips-O0") else { return };
         let gap = mips_gap(&p, "funcs-mips-O0");
         assert_eq!(gap.functions, (0, 0, 0));
-        assert_eq!(gap.missing_calls, vec![mips_call(0x2087c, 0x31004, "COMPUTED_CALL")]);
-        assert_eq!(gap.extra_calls, vec![mips_call(0x207a0, 0x31008, "COMPUTED_CALL")]);
-        assert_eq!(gap.data, (0, 0, 1), "{}", gap.data_report);
-        assert!(gap.data_report.contains("000103a8"), "{}", gap.data_report);
+        assert_eq!(gap.missing_calls, vec![]);
+        assert_eq!(gap.extra_calls, vec![]);
+        assert_eq!(gap.data, (0, 0, 0), "{}", gap.data_report);
         assert_eq!(gap.frames, (0, 0, 0));
         assert_eq!(gap.signatures, (0, 0, 0));
     }
 
-    /// `funcs-mips-O2`: functions, data, frames and signatures all match; the calls differ in the call to the no-return
-    /// thunk (a `COMPUTED_CALL` where stock has a `COMPUTED_CALL_TERMINATOR`) and the `jalr t9` at `0x20704`.
+    /// `funcs-mips-O2`: functions, calls, data, frames and signatures all match stock.
     #[test]
-    fn default_analysis_matches_stock_ghidra_on_the_mips_o2_build_except_two_calls() {
-        let test = "default_analysis_matches_stock_ghidra_on_the_mips_o2_build_except_two_calls";
+    fn default_analysis_matches_stock_ghidra_on_the_mips_o2_build() {
+        let test = "default_analysis_matches_stock_ghidra_on_the_mips_o2_build";
         let Some(p) = analyzed(test, "funcs-mips-O2") else { return };
         let gap = mips_gap(&p, "funcs-mips-O2");
         assert_eq!(gap.functions, (0, 0, 0));
-        assert_eq!(gap.missing_calls, vec![mips_call(0x20704, 0x31004, "COMPUTED_CALL")]);
-        assert_eq!(gap.extra_calls, vec![mips_call(0x20660, 0x31008, "COMPUTED_CALL")]);
+        assert_eq!(gap.missing_calls, vec![]);
+        assert_eq!(gap.extra_calls, vec![]);
         assert_eq!(gap.data, (0, 0, 0), "{}", gap.data_report);
         assert_eq!(gap.frames, (0, 0, 0));
         assert_eq!(gap.signatures, (0, 0, 0));
     }
 
     /// `shapes-mips-O2` (zig's compiler-rt included): every function, body, call and jump, and signature matches stock. The
-    /// remaining differences are one data row (the `.debug_pubnames` pointer is missing and the string at `0x104b4`
-    /// stays `undefined7`) and two frames.
+    /// remaining differences are one data row (the `.debug_pubnames` pointer is missing) and two frames (the stack
+    /// variable `local_18` and size 40 of the function at `0x21d94`, and the stack parameter `maybe_rem` of the one at
+    /// `0x21e98`, which stock's decompiler-based stack analysis names).
     #[test]
     fn default_analysis_matches_stock_ghidra_on_the_mips_shapes_o2_build_up_to_the_pinned_gap() {
         let test = "default_analysis_matches_stock_ghidra_on_the_mips_shapes_o2_build_up_to_the_pinned_gap";
@@ -2526,7 +2518,7 @@ mod tests {
         let gap = mips_gap(&p, "shapes-mips-O2");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames, gap.signatures),
-            ((0, 0, 0), 0, 0, (1, 0, 1), (0, 0, 2), (0, 0, 0)),
+            ((0, 0, 0), 0, 0, (1, 0, 0), (0, 0, 2), (0, 0, 0)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,
