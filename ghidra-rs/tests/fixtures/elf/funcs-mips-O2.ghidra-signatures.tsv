@@ -1,0 +1,16 @@
+# ghidra 12.2 funcs-mips-O2
+# entry	name	signature_source	prototype
+000204d0	__start	DEFAULT	undefined processEntry __start(void)
+00020530	leaf_add	DEFAULT	undefined leaf_add(void)
+0002055c	fact	DEFAULT	undefined fact(void)
+000205a4	apply	DEFAULT	undefined apply(void)
+000205d4	classify	DEFAULT	undefined classify(void)
+00020618	die	DEFAULT	undefined die(void)
+00020668	main	DEFAULT	undefined main(void)
+00020758	triple	DEFAULT	undefined triple(void)
+00031000	__libc_start_main	DEFAULT	undefined __libc_start_main(void)
+00031004	printf	IMPORTED	int printf(char * __format, ...)
+00031008	exit	IMPORTED	noreturn void exit(int __status)
+external:00000001	__libc_start_main	DEFAULT	undefined __libc_start_main(void)
+external:00000002	printf	IMPORTED	int printf(char * __format, ...)
+external:00000003	exit	IMPORTED	noreturn void exit(int __status)

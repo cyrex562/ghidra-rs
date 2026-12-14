@@ -1,0 +1,48 @@
+# ghidra 12.2 shapes-mips-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+00020b00	__start	false		false	00020b00-00020b57
+00020b60	point_dist2	false		false	00020b60-00020b97
+00020b98	rect_area	false		false	00020b98-00020bd7
+00020bd8	rect_grow	false		false	00020bd8-00020c2b
+00020c2c	union_swap	false		false	00020c2c-00020c57
+00020c58	union_float_bits	false		false	00020c58-00020c83
+00020c84	catalog_total	false		false	00020c84-00020cff
+00020d00	catalog_find	false		false	00020d00-00020db7
+00020db8	count_chars	false		false	00020db8-00020e17
+00020e18	copy_upper	false		false	00020e18-00020ea7
+00020ea8	str_hash	false		false	00020ea8-00020f07
+00020f08	lerp	false		false	00020f08-00020f37
+00020f38	scale_f	false		false	00020f38-00020f7b
+00020f7c	poly	false		false	00020f7c-00020fd7
+00020fd8	float_to_int_clamped	false		false	00020fd8-00021037
+00021038	flags_pack	false		false	00021038-00021077
+00021078	flags_bump	false		false	00021078-000210d3
+000210d4	sum_all	false		false	000210d4-00021143
+00021144	log_value	false		false	00021144-0002118b
+0002118c	find_pair	false		false	0002118c-0002125b
+0002125c	nested_switch	false		false	0002125c-000212e3
+000212e4	goto_retry	false		false	000212e4-00021343
+00021344	dispatch	false		false	00021344-000213a3
+000213a4	list_push	false		false	000213a4-000213ff
+00021400	list_sum	false		false	00021400-00021447
+00021448	list_free	false		false	00021448-000214a3
+000214a4	fib	false		false	000214a4-00021523
+00021524	mul64	false		false	00021524-00021563
+00021564	div64	false		false	00021564-000215b3
+000215b4	mod64	false		false	000215b4-00021607
+00021608	shifts	false		false	00021608-0002164b
+0002164c	next_id	false		false	0002164c-0002168b
+0002168c	table_lookup	false		false	0002168c-00021703
+00021704	main	false		false	00021704-00021c5f
+00021c60	op_add	false		false	00021c60-00021c87
+00021c88	op_sub	false		false	00021c88-00021caf
+00021cb0	op_mul	false		false	00021cb0-00021cd7
+00021cd8	strlen	false		false	00021cd8-00021d13
+00021d14	__umoddi3	false		false	00021d14-00021d5f
+00021d60	__divdi3	false		false	00021d60-00021e17
+00021e18	__udivmoddi4	false		false	00021e18-00022267
+00043000	__libc_start_main	true	external:00000001	false	00043000-00043000
+00043004	strcmp	true	external:00000002	false	00043004-00043004
+00043008	printf	true	external:00000003	false	00043008-00043008
+0004300c	malloc	true	external:00000004	false	0004300c-0004300c
+00043010	free	true	external:00000005	false	00043010-00043010

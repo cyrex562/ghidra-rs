@@ -63,6 +63,8 @@ pub enum ProcessorChecks {
     X86,
     /// The evaluator `ArmAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_arm`]).
     Arm,
+    /// The evaluator `MipsAddressAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_mips`]).
+    Mips,
 }
 
 /// The evaluator [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
@@ -88,6 +90,8 @@ pub struct ConstantPropagationContextEvaluator<'m> {
     checks: ProcessorChecks,
     /// The `ARM` analyzer's registers and propagator flag, for [`ProcessorChecks::Arm`].
     arm: Option<arm::ArmState>,
+    /// The `MIPS` analyzer's registers and assumptions, for [`ProcessorChecks::Mips`].
+    mips: Option<mips::MipsState>,
 }
 
 impl<'m> ConstantPropagationContextEvaluator<'m> {
@@ -106,6 +110,7 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             max_speculative_offset: 256,
             checks: ProcessorChecks::Generic,
             arm: None,
+            mips: None,
         }
     }
 
@@ -146,6 +151,34 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
         self.arm = Some(arm::ArmState::new(&self.program, encountered_branch));
         self.checks = ProcessorChecks::Arm;
         self
+    }
+
+    /// The evaluator `MipsAddressAnalyzer.flowConstants` builds: the MIPS overrides of
+    /// `evaluateContextBefore`, `evaluateContext`, `evaluateReference` and `unknownValue`.
+    /// `function_entry` is the entry of the function being flowed, `gp_assumption` the analyzer's
+    /// shared `gp_assumption_value`.
+    pub fn with_mips(
+        mut self,
+        function_entry: Option<Address>,
+        gp_assumption: Arc<std::sync::Mutex<Option<Address>>>,
+        assume_t9_entry: bool,
+        discover_global_gp: bool,
+    ) -> Self {
+        self.mips = Some(mips::MipsState::new(
+            &self.program,
+            function_entry,
+            gp_assumption,
+            assume_t9_entry,
+            discover_global_gp,
+        ));
+        self.checks = ProcessorChecks::Mips;
+        self
+    }
+
+    /// The bodies of the functions whose `t9` the MIPS evaluator assumed (`coveredSet`); empty for
+    /// any other evaluator.
+    pub fn mips_covered_set(&self) -> AddressSet {
+        self.mips.as_ref().map(|m| m.covered().clone()).unwrap_or_default()
     }
 
     /// `setTrustWritableMemory`: trust reads from memory that is marked writable.
@@ -403,13 +436,14 @@ fn is_undefined_type(data_type: &dyn DataType) -> bool {
 
 impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
     fn evaluate_context_before(&mut self, _context: &mut VarnodeContext, _instr: &dyn Instruction) -> bool {
-        false
+        self.mips.as_ref().is_some_and(mips::MipsState::must_stop_now)
     }
 
     fn evaluate_context(&mut self, context: &mut VarnodeContext, instr: &dyn Instruction) -> bool {
         match self.checks {
             ProcessorChecks::X86 => self.x86_evaluate_context(context, instr),
             ProcessorChecks::Arm => return self.arm_evaluate_context(context, instr),
+            ProcessorChecks::Mips => return self.mips_evaluate_context(context, instr),
             ProcessorChecks::Generic => {}
         }
         false
@@ -427,6 +461,11 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
     ) -> bool {
         if self.checks == ProcessorChecks::Arm {
             if let Some(decided) = self.arm_evaluate_reference(context, instr, pcodeop, address, size, ref_type) {
+                return decided;
+            }
+        }
+        if self.checks == ProcessorChecks::Mips {
+            if let Some(decided) = self.mips_evaluate_reference(context, instr, address, ref_type) {
                 return decided;
             }
         }
@@ -482,7 +521,10 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         false
     }
 
-    fn unknown_value(&mut self, _context: &mut VarnodeContext, _instruction: &dyn Instruction, _node: &Varnode) -> Option<i64> {
+    fn unknown_value(&mut self, context: &mut VarnodeContext, _instruction: &dyn Instruction, node: &Varnode) -> Option<i64> {
+        if self.checks == ProcessorChecks::Mips {
+            return self.mips_unknown_value(context, node);
+        }
         None
     }
 
@@ -502,6 +544,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
 }
 
 mod arm;
+mod mips;
 
 #[cfg(test)]
 mod tests;

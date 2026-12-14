@@ -30,6 +30,12 @@ if command -v zig >/dev/null 2>&1; then
     # runtime statically, so these are ~1 MB and -O0 has ~450 (real, named) functions.
     zig cc -target arm-linux-gnueabihf -mthumb -O0 -g0 -fno-sanitize=all -o funcs-thumb-O0 funcs.c
     zig cc -target arm-linux-gnueabihf -mthumb -O2 -g0 -fno-sanitize=all -o funcs-thumb-O2 funcs.c
+    # 32-bit little-endian MIPS (MIPS32r2, o32 ABI, dynamically linked against glibc; slice 22 M). Delay slots,
+    # the gp register and PIC calls through t9.
+    for opt in O0 O2; do
+        zig cc -target mipsel-linux-gnueabihf -$opt -g0 -fno-sanitize=all -o funcs-mips-$opt funcs.c
+        zig cc -target mipsel-linux-gnueabihf -$opt -g0 -fno-sanitize=all -o shapes-mips-$opt shapes.c
+    done
 else
     echo "zig not found: skipping the AArch64 variants"
 fi

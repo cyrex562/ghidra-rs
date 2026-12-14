@@ -56,8 +56,9 @@ use std::sync::Arc;
 
 use super::{ElfLoadError, ElfProgramBuilder};
 use crate::app::util::opinion::elf_loader_options_factory as options_factory;
-use crate::format::elf::elf_constants::{EM_AARCH64, EM_ARM, EM_X86_64};
+use crate::format::elf::elf_constants::{EM_AARCH64, EM_ARM, EM_MIPS, EM_X86_64};
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
+use crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory;
 use crate::format::elf::elf_relocation::ElfRelocation;
 use crate::format::elf::elf_relocation_table::ElfRelocationTable;
 use crate::format::elf::elf_section_header_constants::{DOT_GOT, DOT_PLT};
@@ -863,6 +864,12 @@ impl ElfProgramBuilder<'_> {
     /// an image with section headers: every initialized `.got*` block's slots become pointers.
     pub(super) fn process_got_plt(&self, monitor: &dyn TaskMonitor) -> Result<(), ElfLoadError> {
         monitor.set_message("Processing PLT/GOT ...");
+        // `MIPS_ElfExtension.processGotPlt` fixes up its GOT before `super.processGotPlt` (the default markup below)
+        if self.elf.e_machine() as u16 == EM_MIPS {
+            if let Some(extension) = ElfExtensionFactory::get_extension_for_load(self) {
+                extension.process_got_plt(self, monitor)?;
+            }
+        }
         if self.elf.get_section_header_count() == 0 {
             self.phase2_unavailable("dynamic PLT/GOT markup (no section headers)");
             return Ok(());

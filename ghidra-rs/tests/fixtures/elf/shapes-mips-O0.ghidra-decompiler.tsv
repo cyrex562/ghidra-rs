@@ -1,0 +1,505 @@
+# ghidra 12.2 shapes-mips-O0
+# entry	name	num_params	return_type	param_storage
+0002c5f0	__start	3	void	v0:4,Stack[0x0]:4,Stack[0x4]:1
+0002c650	point_dist2	4	int	a0:4,a1:4,a2:4,a3:4
+0002c6c4	rect_area	1	int	a0:4
+0002c71c	rect_grow	2	void	a0:4,a1:4
+0002c79c	union_swap	1	undefined4	a0:4
+0002c804	union_float_bits	1	float	a0:4
+0002c848	catalog_total	0	double	
+0002c924	catalog_find	1	int	a0:4
+0002ca0c	count_chars	2	int	a0:4,a1:1
+0002cac8	copy_upper	2	void	a0:4,a1:4
+0002cc0c	str_hash	1	uint	a0:4
+0002ccb0	lerp	2	double	f12_13:8,f14_15:8
+0002ccfc	scale_f	3	float	f12:4,a0:4,a1:4
+0002cd54	poly	1	double	f12_13:8
+0002cdc4	float_to_int_clamped	1	int	f12_13:8
+0002ce98	flags_pack	3	int	a0:4,a1:4,a2:4
+0002cff4	flags_bump	1	ulonglong	a0:4
+0002d0c0	sum_all	1	int	a0:4
+0002d1c4	log_value	2	void	a0:4,a1:4
+0002d21c	find_pair	3	int	a0:4,a1:4,a2:4
+0002d410	nested_switch	2	int	a0:4,a1:4
+0002d574	goto_retry	1	int	a0:4
+0002d660	dispatch	3	undefined4	a0:4,a1:4,a2:4
+0002d718	list_push	2	undefined4 *	a0:4,a1:4
+0002d784	list_sum	1	int	a0:4
+0002d804	list_free	1	undefined4	a0:4
+0002d890	fib	1	int	a0:4
+0002d948	mul64	4	undefined8	a0:4,a1:4,a2:4,a3:4
+0002d9cc	div64	4	i64	a0:4,a1:4,a2:4,a3:4
+0002da80	mod64	4	u64	a0:4,a1:4,a2:4,a3:4
+0002db34	shifts	3	int	a0:4,a1:4,a2:4
+0002dba8	next_id	0	void	
+0002dbfc	table_lookup	1	int	a0:4
+0002dc8c	main	2	uint	a0:4,a1:4
+0002e3fc	op_add	2	int	a0:4,a1:4
+0002e438	op_sub	2	int	a0:4,a1:4
+0002e474	op_mul	2	int	a0:4,a1:4
+0002e4b0	__negsi2	1	i32	a0:4
+0002e4d8	strlen	1	usize	a0:4
+0002e514	bcmp	3	c_int	a0:4,a1:4,a2:4
+0002e570	memcmp	3	c_int	a0:4,a1:4,a2:4
+0002e5cc	fastMemset	3	?[*]u8	a0:4,a1:4,a2:4
+0002e6dc	__negxf2	1	void	a3:4,a2:4,a1:4,a0:4
+0002e728	__negtf2	1	void	a3:4,a2:4,a1:4,a0:4
+0002e780	__negdf2	1	f64	f12_13:8
+0002e7a8	__negsf2	1	f32	f12:4
+0002e7d0	__neghf2	1	u16	a0:2
+0002e7f8	__negti2	2	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+0002e858	__negdi2	1	i64	a1:4,a0:4
+0002e88c	clzsi2_generic	1	i32	a0:4
+0002e918	__ffsti2	1	i32	a3:4,a2:4,a1:4,a0:4
+0002ea4c	__ffsdi2	1	i32	a1:4,a0:4
+0002eb40	__ffssi2	1	i32	a0:4
+0002ebe8	__ctzti2	1	i32	a3:4,a2:4,a1:4,a0:4
+0002ed18	__ctzdi2	1	i32	a1:4,a0:4
+0002ee08	__ctzsi2	1	i32	a0:4
+0002eea8	__clzti2	1	i32	a3:4,a2:4,a1:4,a0:4
+0002f088	__clzdi2	1	i32	a1:4,a0:4
+0002f17c	__memset_chk	4	?[*]u8	a0:4,a1:4,a2:4,a3:4
+0002f29c	__memmove_chk	4	?[*]u8	a0:4,a1:4,a2:4,a3:4
+0002f2f4	__memcpy_chk	4	?[*]u8	a0:4,a1:4,a2:4,a3:4
+0002f464	__strncat_chk	4	u8 *	a0:4,a1:4,a2:4,a3:4
+0002f510	__strcat_chk	3	u8 *	a0:4,a1:4,a2:4
+0002f588	__strncpy_chk	4	u8 *	a0:4,a1:4,a2:4,a3:4
+0002f620	__strcpy_chk	3	u8 *	a0:4,a1:4,a2:4
+0002f690	__chk_fail	0	uint *	
+0002f6a4	memmoveFast	3	?[*]u8	a0:4,a1:4,a2:4
+0002f88c	memcpyFast	3	?[*]u8	a0:4,a1:4,a2:4
+0002f9ec	__atomic_load	3	void	a0:4,a1:4,a2:4
+0002fa7c	__atomic_compare_exchange_16	3	i32	a0:4,a1:4,Stack[0x10]:8,a3:4,a2:4
+0002fb64	__atomic_compare_exchange_8	3	i32	a0:4,a1:4,a3:4,a2:4
+0002fc14	__atomic_compare_exchange_4	3	i32	a0:4,a1:4,a2:4
+0002fc70	__atomic_compare_exchange_2	3	i32	a0:4,a1:4,a2:2
+0002fd0c	__atomic_compare_exchange_1	3	i32	a0:4,a1:4,a2:1
+0002fda8	__atomic_exchange_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+0002fe44	__atomic_exchange_8	2	u64	a0:4,a3:4,a2:4
+0002fec4	__atomic_exchange_4	2	u32	a0:4,a1:4
+0002ff04	__atomic_exchange_2	2	u16	a0:4,a1:2
+0002ff7c	__atomic_exchange_1	2	u8	a0:4,a1:1
+0002fff4	__atomic_store_16	2	void	a0:4,Stack[0x10]:8,a3:4,a2:4
+0003007c	__atomic_store_8	2	void	a0:4,a3:4,a2:4
+000300f4	__atomic_store_4	2	void	a0:4,a1:4
+00030124	__atomic_store_2	2	void	a0:4,a1:2
+00030154	__atomic_store_1	2	void	a0:4,a1:1
+00030184	__atomic_load_16	2	u128 *	a0:4 (auto),a1:4
+00030208	__atomic_load_8	1	u64	a0:4
+00030280	__atomic_load_4	1	u32	a0:4
+000302ac	__atomic_load_2	1	u16	a0:4
+000302dc	__atomic_load_1	1	u8	a0:4
+0003030c	__atomic_fetch_umin_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+000303e4	__atomic_fetch_umin_8	2	u64	a0:4,a3:4,a2:4
+0003047c	__atomic_fetch_umin_4	2	u32	a0:4,a1:4
+000304c4	__atomic_fetch_umin_2	2	u16	a0:4,a1:2
+0003054c	__atomic_fetch_umin_1	2	u8	a0:4,a1:1
+000305d4	__atomic_fetch_umax_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+000306ac	__atomic_fetch_umax_8	2	u64	a0:4,a3:4,a2:4
+00030744	__atomic_fetch_umax_4	2	u32	a0:4,a1:4
+0003078c	__atomic_fetch_umax_2	2	u16	a0:4,a1:2
+00030814	__atomic_fetch_umax_1	2	u8	a0:4,a1:1
+0003089c	__atomic_fetch_nand_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+00030958	__atomic_fetch_nand_8	2	u64	a0:4,a3:4,a2:4
+000309e8	__atomic_fetch_nand_4	2	u32	a0:4,a1:4
+00030a2c	__atomic_fetch_nand_2	2	u16	a0:4,a1:2
+00030aac	__atomic_fetch_nand_1	2	u8	a0:4,a1:1
+00030b2c	__atomic_fetch_xor_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+00030bd8	__atomic_fetch_xor_8	2	u64	a0:4,a3:4,a2:4
+00030c60	__atomic_fetch_xor_4	2	u32	a0:4,a1:4
+00030ca0	__atomic_fetch_xor_2	2	u16	a0:4,a1:2
+00030d1c	__atomic_fetch_xor_1	2	u8	a0:4,a1:1
+00030d98	__atomic_fetch_or_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+00030e44	__atomic_fetch_or_8	2	u64	a0:4,a3:4,a2:4
+00030ecc	__atomic_fetch_or_4	2	u32	a0:4,a1:4
+00030f0c	__atomic_fetch_or_2	2	u16	a0:4,a1:2
+00030f88	__atomic_fetch_or_1	2	u8	a0:4,a1:1
+00031004	__atomic_fetch_and_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+000310b0	__atomic_fetch_and_8	2	u64	a0:4,a3:4,a2:4
+00031138	__atomic_fetch_and_4	2	u32	a0:4,a1:4
+00031178	__atomic_fetch_and_2	2	u16	a0:4,a1:2
+000311f4	__atomic_fetch_and_1	2	u8	a0:4,a1:1
+00031270	__atomic_fetch_sub_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+00031344	__atomic_fetch_sub_8	2	u64	a0:4,a3:4,a2:4
+000313d4	__atomic_fetch_sub_4	2	u32	a0:4,a1:4
+00031414	__atomic_fetch_sub_2	2	u16	a0:4,a1:2
+00031490	__atomic_fetch_sub_1	2	u8	a0:4,a1:1
+0003150c	__atomic_fetch_add_16	3	u128 *	a0:4 (auto),a1:4,Stack[0x10]:8,a3:4,a2:4
+000315e0	__atomic_fetch_add_8	2	u64	a0:4,a3:4,a2:4
+00031670	__atomic_fetch_add_4	2	u32	a0:4,a1:4
+000316b0	__atomic_fetch_add_2	2	u16	a0:4,a1:2
+0003172c	__atomic_fetch_add_1	2	u8	a0:4,a1:1
+000317a8	__atomic_compare_exchange	4	i32	a0:4,a1:4,a2:4,a3:4
+00031894	__atomic_exchange	4	void	a0:4,a1:4,a2:4,a3:4
+00031948	__atomic_store	3	void	a0:4,a1:4,a2:4
+000319d8	clear_cache	2	void	a0:4,a1:4
+00031a50	__udivei4	4	void	a0:4,a1:4,a2:4,a3:4
+00031f40	__umodei5	4	void	a0:4,a1:4,a2:4,a3:4
+00032488	__udivei5	4	void	a0:4,a1:4,a2:4,a3:4
+0003297c	__umodei4	4	void	a0:4,a1:4,a2:4,a3:4
+00032ec0	__divei4	4	void	a0:4,a1:4,a2:4,a3:4
+00033438	__modei5	5	void	a0:4,a1:4,a2:4,a3:4,Stack[0x10]:4
+00033a88	__divei5	5	void	a0:4,a1:4,a2:4,a3:4,Stack[0x10]:4
+00034074	__modei4	4	void	a0:4,a1:4,a2:4,a3:4
+00034670	__trunch	1	u16	a0:2
+00034868	truncq	1	void	a3:4,a2:4,a1:4,a0:4
+00034a68	__truncx	1	void	a3:4,a2:4,a1:4,a0:4
+00034de8	trunc	1	f64	f12_13:8
+00034eac	truncf	1	f32	f12:4
+00034f34	__tanh	1	u16	a0:2
+000350f0	tan_f64	1	f64	f12_13:8
+000354c0	tan_f32	FAILED	Low-level Error: Could not finish collapsing block structure
+000358b4	rem_pio2	2	i32	f12_13:8,a2:4
+0003615c	rem_pio2f	2	i32	f12:4,a1:4
+000362dc	rem_pio2_large	3	i32	a0:4,a1:4,a2:4
+00036dd8	ldexp__func_29	2	f64	f12_13:8,a2:4
+0003707c	tanq	1	void	a3:4,a2:4,a1:4,a0:4
+0003740c	__tanx	1	void	a3:4,a2:4,a1:4,a0:4
+000376ac	rem_pio2l__func_33	2	i32	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:4
+00039608	rem_pio2l__func_36	2	i32	a2:2,a1:4,a0:4,a3:4
+0003b18c	ldexp__func_39	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:4
+0003b600	ldexp__func_42	2	void	a2:2,a1:4,a0:4,a3:4
+0003b9b4	ilogb__func_38	0	i32	
+0003ba84	tanx	3	void	a2:2,a1:4,a0:4,Stack[0x10]:10,Stack[0x1c]:4
+0003d43c	tanq	1	void	a0:4
+0003f920	tan	1	f64	f12_13:8
+0003f960	tanf	1	f32	f12:4
+0003f9a0	__sqrth	1	u16	a0:2
+0003fb24	sqrt_f64	1	f64	f12_13:8
+0003fe18	sqrtq	1	void	a3:4,a2:4,a1:4,a0:4
+0004080c	__sqrtx	1	void	a3:4,a2:4,a1:4,a0:4
+00041284	sqrt	1	f64	f12_13:8
+000412c4	sqrtf	1	f32	f12:4
+0004144c	sincosh	3	void	a0:2,a1:4,a2:4
+00041718	sincosl	3	void	f12_13:8,a2:4,a3:4
+00041784	sincos_f64	1	void	f12_13:8
+00041aa8	sincos_f32	1	void	f12:4
+0004213c	sincosq	3	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:4,Stack[0x14]:4
+000425fc	sincosx	3	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:4,Stack[0x14]:4
+000429b4	cosq	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00043584	cosx	2	void	a2:2,a1:4,a0:4,Stack[0x10]:10
+00043d50	sinx	3	void	a2:2,a1:4,a0:4,Stack[0x10]:10,Stack[0x1c]:4
+0004466c	sinq	3	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:4
+000453a8	sincos	3	void	f12_13:8,a2:4,a3:4
+00045414	sincosf	3	void	f12:4,a1:4,a2:4
+00045480	__sinh	1	u16	a0:2
+0004563c	sin_f64	1	f64	f12_13:8
+0004595c	sin_f32	FAILED	Low-level Error: Could not finish collapsing block structure
+00045e4c	sinq	1	void	a3:4,a2:4,a1:4,a0:4
+00046264	__sinx	1	void	a3:4,a2:4,a1:4,a0:4
+0004659c	sin	1	f64	f12_13:8
+000465dc	sinf	1	f32	f12:4
+0004661c	__roundh	1	u16	a0:2
+00046870	roundq	1	void	a3:4,a2:4,a1:4,a0:4
+000468f8	__roundx	1	void	a3:4,a2:4,a1:4,a0:4
+00046b40	round_f128	0	void	
+000470a4	round	1	f64	f12_13:8
+00047194	roundf	1	f32	f12:4
+00047274	__log2h	1	u16	a0:2
+0004757c	log2_f64	1	f64	f12_13:8
+0004779c	log2q	1	void	a3:4,a2:4,a1:4,a0:4
+00047838	__log2x	1	void	a3:4,a2:4,a1:4,a0:4
+00047a90	log2_f128	1	void	a3:4,a2:4,a1:4,a0:4
+0004a924	log2	1	f64	f12_13:8
+0004a964	log2f	1	f32	f12:4
+0004aaf4	__log10h	1	u16	a0:2
+0004ae10	log10_f64	1	f64	f12_13:8
+0004b050	log10q	1	void	a3:4,a2:4,a1:4,a0:4
+0004b0ec	__log10x	1	void	a3:4,a2:4,a1:4,a0:4
+0004b344	log10_f128	1	void	a3:4,a2:4,a1:4,a0:4
+0004e1e8	log10	1	f64	f12_13:8
+0004e228	log10f	1	f32	f12:4
+0004e3cc	__logh	1	u16	a0:2
+0004e6b4	log_f64	1	f64	f12_13:8
+0004e978	logq	1	void	a3:4,a2:4,a1:4,a0:4
+0004ea14	__logx	1	void	a3:4,a2:4,a1:4,a0:4
+0004ec6c	log_f128	1	void	a3:4,a2:4,a1:4,a0:4
+00051864	log	1	f64	f12_13:8
+000518a4	logf	1	f32	f12:4
+00051a14	__fmodh	2	u16	a0:2,a1:2
+00051c64	fmod_f64	2	f64	f12_13:8,f14_15:8
+00051f78	fmod_f32	2	f32	f0:4,f1:4
+00052154	fmodq	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00052924	__fmodx	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00052f30	fmod	2	f64	f12_13:8,f14_15:8
+00052f74	fmodf	2	f32	f12:4,f14:4
+00052fb8	__fminh	2	u16	a0:2,a1:2
+000530e4	fminq	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00053380	__fminx	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00053544	fmin	2	f64	f12_13:8,f14_15:8
+000535b0	fminf	2	f32	f12:4,f14:4
+0005361c	__fmaxh	2	u16	a0:2,a1:2
+00053748	fmaxq	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+000539e4	__fmaxx	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00053ba8	fmax	2	f64	f12_13:8,f14_15:8
+00053c14	fmaxf	2	f32	f12:4,f14:4
+00053c80	__fmah	3	u16	a0:2,a1:2,a2:2
+00053f64	fma_f64	3	f64	f12_13:8,f14_15:8,Stack[0x10]:8
+000544e4	add_and_denorm	3	f64	f12_13:8,f14_15:8,Stack[0x10]:4
+000545ac	fmaq	3	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:16
+00054690	fma_f128	3	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:16
+00055adc	__fmax	3	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:16
+00055ebc	add_and_denorm128	3	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:4
+00056094	add_adjusted128	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+000561f4	dd_add128	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+000564d4	fma	3	f64	f12_13:8,f14_15:8,Stack[0x10]:8
+0005651c	fmaf	3	f32	f12:4,f14:4,a2:4
+00056558	__floorh	1	u16	a0:2
+00056680	ceilq	1	void	a3:4,a2:4,a1:4,a0:4
+00056bbc	__ceilx	1	void	a3:4,a2:4,a1:4,a0:4
+00056fa4	ceil	1	f64	f12_13:8
+00057084	ceilf	1	f32	f12:4
+00057164	__ceilh	1	u16	a0:2
+00057294	floorq	1	void	a3:4,a2:4,a1:4,a0:4
+000577ec	__floorx	1	void	a3:4,a2:4,a1:4,a0:4
+00057be8	floor	1	f64	f12_13:8
+00057cc4	floorf	1	f32	f12:4
+00057da8	__fabsh	1	u16	a0:2
+00057dd0	fabsq	1	void	a3:4,a2:4,a1:4,a0:4
+00057e24	__fabsx	1	void	a3:4,a2:4,a1:4,a0:4
+00057e70	fabs	1	f64	f12_13:8
+00057ea8	fabsf	1	f32	f12:4
+00057ed8	__exp2h	1	u16	a0:2
+000581cc	exp2_f64	1	f64	f12_13:8
+000583a4	exp2q	1	void	a3:4,a2:4,a1:4,a0:4
+00058440	__exp2x	1	void	a3:4,a2:4,a1:4,a0:4
+00058698	exp2	1	void	a3:4,a2:4,a1:4,a0:4
+00059734	expFinalize	3	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:4,Stack[0x14]:4
+00059980	exp2	1	f64	f12_13:8
+000599c0	exp2f	1	f32	f12:4
+00059b40	__exph	1	u16	a0:2
+00059cfc	exp_f64	1	f64	f12_13:8
+00059f14	exp_f32	1	f32	f12:4
+0005a0f4	expq	1	void	a3:4,a2:4,a1:4,a0:4
+0005a190	ldexp__func_83	2	f32	f12:4,a1:4
+0005a328	exp	1	void	a3:4,a2:4,a1:4,a0:4
+0005b36c	__expx	1	void	a3:4,a2:4,a1:4,a0:4
+0005b5c4	exp	1	f64	f12_13:8
+0005b604	expf	1	f32	f12:4
+0005b644	__cosh	1	u16	a0:2
+0005b800	cos_f64	1	f64	f12_13:8
+0005bb40	cos_f32	1	f32	f12:4
+0005c018	cosq	1	void	a3:4,a2:4,a1:4,a0:4
+0005c364	__cosx	1	void	a3:4,a2:4,a1:4,a0:4
+0005c5dc	cos	1	f64	f12_13:8
+0005c61c	cosf	1	f32	f12:4
+0005c65c	__divhc3	4	void	a0:2,a1:2,a2:2,a3:2
+0005ccf4	__divtc3	4	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:16,Stack[0x30]:16
+0005e134	ldexp__func_87	2	f16	f12:2,a1:4
+0005e2b4	__divxc3	4	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:16,Stack[0x30]:16
+0005f5c8	__divdc3	4	void	f12_13:8,f14_15:8,Stack[0x10]:8,Stack[0x18]:8
+0005fa2c	__divsc3	4	void	f12:4,f14:4,a2:4,a3:4
+0005fdc0	__mulhc3	4	void	a0:2,a1:2,a2:2,a3:2
+0006013c	__multc3	4	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:16,Stack[0x30]:16
+00060ec8	__mulxc3	4	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16,Stack[0x20]:16,Stack[0x30]:16
+000619fc	__muldc3	4	void	f12_13:8,f14_15:8,Stack[0x10]:8,Stack[0x18]:8
+00061dd0	__mulsc3	4	void	f12:4,f14:4,a2:4,a3:4
+00062078	__powihf2	2	u16	a0:2,a1:4
+00062174	__powitf2	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:4
+000623d0	__powixf2	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:4
+00062618	__powidf2	2	f64	f12_13:8,a2:4
+000626a8	__powisf2	2	f32	f12:4,a1:4
+00062738	__divtf3	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00063bf4	__divxf3	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00064aa4	__divdf3	2	f64	f12_13:8,f14_15:8
+00065074	__divhf3	2	u16	a0:2,a1:2
+000652c4	__divsf3	2	f32	f12:4,f14:4
+00065308	div_f32	2	f32	f12:4,f14:4
+00065624	__mulhf3	2	u16	a0:2,a1:2
+0006582c	__multf3	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00066340	__mulxf3	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00066880	__muldf3	2	f64	f12_13:8,f14_15:8
+00066d24	__mulsf3	2	f32	f12:4,f14:4
+00066f8c	__subhf3	2	u16	a0:2,a1:2
+00066fd4	__subtf3	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+0006709c	add_f16	2	f16	f12:2,f14:2
+00067304	add_f128	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00067bd8	__subxf3	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00067c84	__subdf3	2	f64	f12_13:8,f14_15:8
+00067cc8	add_f80	2	void	a2:2,a1:4,a0:4,Stack[0x10]:10
+000684c0	add_f64	2	f64	f12_13:8,f14_15:8
+00068980	__subsf3	2	f32	f12:4,f14:4
+000689c4	add_f32	2	f32	f12:4,f14:4
+00068c50	__addhf3	2	u16	a0:2,a1:2
+00068c94	__addtf3	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00068d54	__addxf3	2	void	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00068dfc	__adddf3	2	f64	f12_13:8,f14_15:8
+00068e40	__addsf3	2	f32	f12:4,f14:4
+00068e84	__cmphf2	2	compiler_rt.comparef.Order	a0:2,a1:2
+00068f84	__unordtf2	2	c_long	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00069020	__getf2	2	compiler_rt.comparef.Order	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+000691ec	__cmptf2	2	compiler_rt.comparef.Order	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+000693b8	__unordxf2	2	c_long	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00069444	__gexf2	2	compiler_rt.comparef.Order	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+00069568	__cmpxf2	2	compiler_rt.comparef.Order	a3:4,a2:4,a1:4,a0:4,Stack[0x10]:16
+0006968c	__unorddf2	2	c_long	f12_13:8,f14_15:8
+000696f0	__gedf2	2	compiler_rt.comparef.Order	f12_13:8,f14_15:8
+0006982c	__cmpdf2	2	compiler_rt.comparef.Order	f12_13:8,f14_15:8
+00069968	__unordsf2	2	c_long	f12:4,f14:4
+000699ac	__gesf2	2	compiler_rt.comparef.Order	f12:4,f14:4
+00069aa0	__cmpsf2	2	compiler_rt.comparef.Order	f12:4,f14:4
+00069b94	__unordhf2	2	c_long	a0:2,a1:2
+00069bd0	__gehf2	2	compiler_rt.comparef.Order	a0:2,a1:2
+00069cd0	__floatunsihf	1	u16	a0:4
+00069d98	__floatuneitf	2	void	a0:4,a1:4
+0006a7d8	__floatuntitf	1	void	a3:4,a2:4,a1:4,a0:4
+0006aa84	__floatunditf	1	void	a1:4,a0:4
+0006ab90	__floatunsitf	1	void	a0:4
+0006ac6c	__floatuneixf	2	void	a0:4,a1:4
+0006b604	__floatuntixf	1	void	a3:4,a2:4,a1:4,a0:4
+0006b85c	__floatundixf	1	void	a1:4,a0:4
+0006b940	__floatunsixf	1	void	a0:4
+0006b9b4	__floatuneidf	2	f64	a0:4,a1:4
+0006bc74	__floatuntidf	1	f64	a3:4,a2:4,a1:4,a0:4
+0006be64	__floatundidf	1	f64	a1:4,a0:4
+0006bfb8	__floatunsidf	1	f64	a0:4
+0006c044	__floatuneisf	2	f32	a0:4,a1:4
+0006c2a4	__floatuntisf	1	f32	a3:4,a2:4,a1:4,a0:4
+0006c438	__floatundisf	1	f32	a1:4,a0:4
+0006c53c	__floatunsisf	1	f32	a0:4
+0006c5f8	__floatuneihf	2	u16	a0:4,a1:4
+0006ccec	__floatuntihf	1	u16	a3:4,a2:4,a1:4,a0:4
+0006ce8c	__floatundihf	1	u16	a1:4,a0:4
+0006cf9c	__floatsihf	1	u16	a0:4
+0006d084	__floateitf	2	void	a0:4,a1:4
+0006dc54	__floattitf	1	void	a3:4,a2:4,a1:4,a0:4
+0006df6c	__floatditf	1	void	a1:4,a0:4
+0006e0a4	__floatsitf	1	void	a0:4
+0006e198	__floateixf	2	void	a0:4,a1:4
+0006ed74	__floattixf	1	void	a3:4,a2:4,a1:4,a0:4
+0006f030	__floatdixf	1	void	a1:4,a0:4
+0006f140	__floatsixf	1	void	a0:4
+0006f1c8	__floateidf	2	f64	a0:4,a1:4
+0006f480	__floattidf	1	f64	a3:4,a2:4,a1:4,a0:4
+0006f6d4	__floatdidf	1	f64	a1:4,a0:4
+0006f854	__floatsidf	1	f64	a0:4
+0006f8f8	__floateisf	2	f32	a0:4,a1:4
+0006fb64	__floattisf	1	f32	a3:4,a2:4,a1:4,a0:4
+0006fd5c	__floatdisf	1	f32	a1:4,a0:4
+0006fe8c	__floatsisf	1	f32	a0:4
+0006ff60	__floateihf	2	u16	a0:4,a1:4
+000707e8	__floattihf	1	u16	a3:4,a2:4,a1:4,a0:4
+000709f4	__floatdihf	1	u16	a1:4,a0:4
+00070b3c	__fixunshfsi	1	u32	a0:2
+00070bbc	__fixunstfei	3	void	a0:4,a1:4,Stack[0x10]:8,a3:4,a2:4
+000713bc	__fixunstfti	2	u128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+0007156c	__fixunstfdi	1	u64	a3:4,a2:4,a1:4,a0:4
+0007164c	__fixunstfsi	1	u32	a3:4,a2:4,a1:4,a0:4
+00071710	__fixunsxfei	3	void	a0:4,a1:4,Stack[0x10]:8,a3:4,a2:4
+00071db8	__fixunsxfti	2	u128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00071f64	__fixunsxfdi	1	u64	a3:4,a2:4,a1:4,a0:4
+00072054	__fixunsxfsi	1	u32	a3:4,a2:4,a1:4,a0:4
+00072108	__fixunsdfei	3	void	a0:4,a1:4,a3:4,a2:4
+00072464	__fixunsdfti	2	u128 *	a0:4 (auto),f12_13:8
+000725c0	__fixunsdfdi	1	u64	f12_13:8
+00072698	__fixunsdfsi	1	u32	f12_13:8
+00072728	__fixunssfei	3	void	a0:4,a1:4,a2:4
+00072994	__fixunssfti	1	u128 *	f12:4
+00072ac4	__fixunssfdi	1	u64	f12:4
+00072b78	__fixunssfsi	1	u32	f12:4
+00072bf8	__fixunshfei	3	void	a0:4,a1:4,a2:2
+0007314c	__fixunshfti	2	u128 *	a0:4 (auto),a1:2
+00073284	__fixunshfdi	1	u64	a0:2
+00073338	__fixhfsi	1	i32	a0:2
+000733d4	__fixtfei	3	void	a0:4,a1:4,Stack[0x10]:8,a3:4,a2:4
+00073f0c	__fixtfti	2	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+000740f4	__fixtfdi	1	i64	a3:4,a2:4,a1:4,a0:4
+000741fc	__fixtfsi	1	i32	a3:4,a2:4,a1:4,a0:4
+000742d8	__fixxfei	3	void	a0:4,a1:4,Stack[0x10]:8,a3:4,a2:4
+00074bf8	__fixxfti	2	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00074dd4	__fixxfdi	1	i64	a3:4,a2:4,a1:4,a0:4
+00074ed0	__fixxfsi	1	i32	a3:4,a2:4,a1:4,a0:4
+00074f9c	__fixdfei	3	void	a0:4,a1:4,a3:4,a2:4
+000753ac	__fixdfti	2	i128 *	a0:4 (auto),f12_13:8
+00075558	__fixdfdi	1	i64	f12_13:8
+00075658	__fixdfsi	1	i32	f12_13:8
+00075700	__fixsfei	3	void	a0:4,a1:4,a2:4
+000759c0	__fixsfti	1	i128 *	f12:4
+00075b4c	__fixsfdi	1	i64	f12:4
+00075c1c	__fixsfsi	1	i32	f12:4
+00075cb4	__fixhfei	3	void	a0:4,a1:4,a2:2
+00076380	__fixhfti	2	i128 *	a0:4 (auto),a1:2
+00076500	__fixhfdi	1	i64	a0:2
+000765d8	__truncsfhf2	1	u16	f12:4
+000766ec	__trunctfxf2	1	void	a3:4,a2:4,a1:4,a0:4
+00076858	__trunctfdf2	1	f64	a3:4,a2:4,a1:4,a0:4
+00076b38	__truncxfdf2	1	f64	a3:4,a2:4,a1:4,a0:4
+00076d08	__trunctfsf2	1	f32	a3:4,a2:4,a1:4,a0:4
+00076f9c	__truncxfsf2	1	f32	a3:4,a2:4,a1:4,a0:4
+00077124	__truncdfsf2	1	f32	f12_13:8
+000772b8	__trunctfhf2	1	u16	a3:4,a2:4,a1:4,a0:4
+00077538	__truncxfhf2	1	u16	a3:4,a2:4,a1:4,a0:4
+000776bc	__truncdfhf2	1	u16	f12_13:8
+00077840	__extendhfsf2	1	f32	a0:2
+000778f8	__extendxftf2	1	void	a3:4,a2:4,a1:4,a0:4
+000779e8	__extenddftf2	1	void	f12_13:8
+00077b80	__extenddfxf2	1	void	f12_13:8
+00077ce0	__extendsftf2	1	void	f12:4
+00077e4c	__extendsfxf2	1	void	f12:4
+00077f58	__extendsfdf2	1	f64	f12:4
+00078040	__extendhftf2	1	void	a0:2
+000781a8	__extendhfxf2	1	void	a0:2
+000782ac	__extendhfdf2	1	f64	a0:2
+00078390	__mulosi4	3	i32	a0:4,a1:4,a2:4
+000783f0	__muloti4	3	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4,Stack[0x18]:4
+000788e4	__mulodi4	3	i64	a1:4,a0:4,a3:4,a2:4,Stack[0x10]:4
+00078a14	__mulvsi3	2	i32	a0:4,a1:4
+00078a70	__subvdi3	2	i64	a1:4,a0:4,a3:4,a2:4
+00078abc	__subvsi3	2	i32	a0:4,a1:4
+00078afc	__addvdi3	2	i64	a1:4,a0:4,a3:4,a2:4
+00078b48	__addvsi3	2	i32	a0:4,a1:4
+00078b88	__negvsi2	1	i32	a0:4
+00078bc0	__negvti2	2	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00078c40	__negvdi2	1	i64	a1:4,a0:4
+00078c8c	__absvti2	2	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00078d14	__absvdi2	1	i64	a1:4,a0:4
+00078d68	__absvsi2	1	i32	a0:4
+00078da4	__umodti3	2	u128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00078e04	__udivmodti4	3	u128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4,Stack[0x18]:4
+00078e58	udivmod__func_180	4	u128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4,Stack[0x18]:16,Stack[0x28]:4
+00079a84	__divti3	2	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00079bcc	__udivti3	2	u128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00079c1c	__modti3	2	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00079d64	__mulsi3	2	i32	a0:4,a1:4
+00079dac	__multi3	2	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+00079eac	__muldi3	2	i64	a1:4,a0:4,a3:4,a2:4
+00079f24	__divmodti4	3	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4,Stack[0x18]:4
+0007a1c4	__udivmodsi4	3	u32	a0:4,a1:4,a2:4
+0007a280	__divmodsi4	3	i32	a0:4,a1:4,a2:4
+0007a2e4	__umoddi3	2	u64	a1:4,a0:4,a3:4,a2:4
+0007a330	__umodsi3	2	u32	a0:4,a1:4
+0007a3e8	__moddi3	2	i64	a1:4,a0:4,a3:4,a2:4
+0007a498	__modsi3	2	i32	a0:4,a1:4
+0007a4f8	__udivdi3	2	u64	a1:4,a0:4,a3:4,a2:4
+0007a53c	__divdi3	2	i64	a1:4,a0:4,a3:4,a2:4
+0007a5f4	__udivsi3	2	u32	a0:4,a1:4
+0007a6ac	__divsi3	2	i32	a0:4,a1:4
+0007a704	__divmoddi4	3	i64	a1:4,a0:4,a3:4,a2:4,Stack[0x10]:4
+0007a814	__udivmoddi4	3	u64	a1:4,a0:4,a3:4,a2:4,Stack[0x10]:4
+0007ac64	__ashlsi3	2	i32	a0:4,a1:4
+0007acdc	__lshrdi3	2	i64	a1:4,a0:4,a2:4
+0007ad3c	__ashrdi3	2	i64	a1:4,a0:4,a2:4
+0007ad9c	__ashldi3	2	i64	a1:4,a0:4,a2:4
+0007adfc	__lshrti3	3	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4,Stack[0x18]:4
+0007aefc	__ashrti3	3	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4,Stack[0x18]:4
+0007b000	__ashlti3	3	i128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4,Stack[0x18]:4
+0007b100	__lshrsi3	2	i32	a0:4,a1:4
+0007b174	__ashrsi3	2	i32	a0:4,a1:4
+0007b1f0	__cmpsi2	2	i32	a0:4,a1:4
+0007b224	__ucmpti2	1	i32	a3:4,a2:4,a1:4,a0:4
+0007b2a8	__ucmpdi2	2	i32	a1:4,a0:4,a3:4,a2:4
+0007b2f0	__ucmpsi2	2	i32	a0:4,a1:4
+0007b324	__cmpti2	1	i32	a3:4,a2:4,a1:4,a0:4
+0007b3a8	__cmpdi2	2	i32	a1:4,a0:4,a3:4,a2:4
+0007b3f0	__bswapsi2	1	u32	a0:4
+0007b41c	__bswapti2	2	u128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+0007b464	__bswapdi2	1	u64	a1:4,a0:4
+0007b498	__bitreversesi2	1	u32	a0:4
+0007b518	__bitreverseti2	2	u128 *	a0:4 (auto),Stack[0x10]:8,a3:4,a2:4
+0007b664	__bitreversedi2	1	u64	a1:4,a0:4
+0007b728	__popcountsi2	1	i32	a0:4
+0007b7a8	__popcountti2	1	i32	a3:4,a2:4,a1:4,a0:4
+0007b900	__popcountdi2	1	i32	a1:4,a0:4
+0007b9c8	__paritysi2	1	i32	a0:4
+0007ba14	__parityti2	1	i32	a3:4,a2:4,a1:4,a0:4
+0007ba84	__paritydi2	1	i32	a1:4,a0:4

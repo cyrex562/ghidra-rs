@@ -76,6 +76,8 @@ pub enum ProcessorFlavor {
     X86,
     /// `ArmAnalyzer`.
     Arm,
+    /// `MipsAddressAnalyzer`.
+    Mips,
 }
 
 impl ProcessorFlavor {
@@ -85,6 +87,7 @@ impl ProcessorFlavor {
             ProcessorFlavor::Basic => "Basic",
             ProcessorFlavor::X86 => "x86",
             ProcessorFlavor::Arm => "ARM",
+            ProcessorFlavor::Mips => "MIPS",
         }
     }
 
@@ -93,6 +96,7 @@ impl ProcessorFlavor {
             ProcessorFlavor::Basic => ProcessorChecks::Generic,
             ProcessorFlavor::X86 => ProcessorChecks::X86,
             ProcessorFlavor::Arm => ProcessorChecks::Arm,
+            ProcessorFlavor::Mips => ProcessorChecks::Mips,
         }
     }
 }
@@ -149,9 +153,25 @@ pub struct ConstantPropagationAnalyzer {
     max_speculative_ref_address: i64,
     /// Whether the program-dependent defaults have been applied to the option fields.
     program_defaults_applied: bool,
+    /// `MipsAddressAnalyzer.gp_assumption_value`: the value of `gp` the functions flowed from now on
+    /// are assumed to start with.
+    mips_gp_assumption: std::sync::Arc<Mutex<Option<Address>>>,
+    /// `MipsAddressAnalyzer.assumeT9EntryAddress`.
+    mips_assume_t9_entry: bool,
+    /// `MipsAddressAnalyzer.discoverGlobalGPSetting`.
+    mips_discover_global_gp: bool,
 }
 
 impl ConstantPropagationAnalyzer {
+    /// `MipsAddressAnalyzer.OPTION_NAME_ASSUME_T9_ENTRY`.
+    pub const MIPS_ASSUME_T9_ENTRY_OPTION_NAME: &'static str = "Assume T9 set to Function entry";
+    const MIPS_ASSUME_T9_ENTRY_OPTION_DESCRIPTION: &'static str =
+        "Turn on to assume that T9 is set to the entry address of a function when unset T9 register usage encountered";
+    /// `MipsAddressAnalyzer.OPTION_NAME_RECOVER_GP`.
+    pub const MIPS_RECOVER_GP_OPTION_NAME: &'static str = "Recover global GP register writes";
+    const MIPS_RECOVER_GP_OPTION_DESCRIPTION: &'static str =
+        "Discover writes to the global GP register and assume as constant at the start of functions if only one value has been discovered.";
+
     const NAME: &'static str = " Constant Reference Analyzer";
     const DESCRIPTION: &'static str =
         " Constant Propagation Analyzer for constant references computed with multiple instructions.";
@@ -229,6 +249,55 @@ impl ConstantPropagationAnalyzer {
             min_speculative_ref_address: 1024,
             max_speculative_ref_address: 256,
             program_defaults_applied: false,
+            mips_gp_assumption: std::sync::Arc::new(Mutex::new(None)),
+            mips_assume_t9_entry: true,
+            mips_discover_global_gp: true,
+        }
+    }
+
+    /// `MipsAddressAnalyzer.checkForGlobalGP`: the value `gp` is assumed to have on entry to a
+    /// function, from the `_mips_gp_value` label the loader made, the `gp` context already set in
+    /// `set`, or the `_gp` (or only `_gp_1`) label.
+    fn check_for_global_gp(&self, program: &ProgramDB, set: &dyn AddressSetView) {
+        use crate::program::model::lang::ProcessorContextView as _;
+        use crate::program::model::listing::ProgramContext as _;
+        let mut assumption = self.mips_gp_assumption.lock().unwrap_or_else(|p| p.into_inner());
+        *assumption = None;
+        if !self.mips_discover_global_gp {
+            return;
+        }
+        let label_at = |name: &str| -> Option<Address> {
+            let table = Program::get_symbol_table(program)?;
+            table.get_symbols_by_name(name).ok()?.into_iter().next().map(|s| s.get_address())
+        };
+        if let Some(address) = label_at("_mips_gp_value") {
+            *assumption = Some(address);
+            return;
+        }
+        let gp = program.get_program_context_store().read().unwrap_or_else(|p| p.into_inner()).get_register("gp");
+        if let (Some(gp), false) = (gp, set.is_empty()) {
+            let context = program.get_program_context_store();
+            let context = context.read().unwrap_or_else(|p| p.into_inner());
+            for range in context.get_register_value_address_ranges(&gp) {
+                if set.contains_range(&range.min_address(), &range.max_address()) {
+                    if let Some(value) = context.get_register_value(&gp, &range.min_address()).and_then(|v| v.unsigned_value()) {
+                        *assumption = Some(range.min_address().space().address((value as u64 & 0xffff_ffff) as i64));
+                        return;
+                    }
+                }
+            }
+        }
+        let gp_label = label_at("_gp").or_else(|| label_at("_GP"));
+        if gp_label.is_some() {
+            *assumption = gp_label;
+        }
+        let Some(s1) = label_at("_gp_1") else { return };
+        if assumption.as_ref() == Some(&s1) {
+            *assumption = None;
+            return;
+        }
+        if label_at("_gp_2").is_none() {
+            *assumption = Some(s1);
         }
     }
 
@@ -241,7 +310,7 @@ impl ConstantPropagationAnalyzer {
     /// calling `super.canAnalyze`: `ArmAnalyzer.canAnalyze` does not, so its options keep the
     /// class defaults.
     fn derives_program_defaults(&self) -> bool {
-        self.flavor != ProcessorFlavor::Arm
+        self.flavor != ProcessorFlavor::Arm && self.flavor != ProcessorFlavor::Mips
     }
 
     fn apply_program_defaults(&mut self, defaults: ProgramDefaults) {
@@ -415,8 +484,34 @@ impl ConstantPropagationAnalyzer {
         sym_eval: &mut SymbolicPropogator,
         monitor: &dyn TaskMonitor,
     ) -> Result<AddressSet, CancelledException> {
+        let mut flow_start = flow_start.clone();
+        let mut flow_set = flow_set;
+        let mut mips_function_entry = None;
+        if self.flavor == ProcessorFlavor::Mips {
+            // `MipsAddressAnalyzer.flowConstants`: flow from the function's entry, with `gp` assumed
+            // to be the value the functions seen so far agree on; the flow set is not restricted
+            let entry = {
+                let functions = program.get_function_store();
+                let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+                functions.function_containing(&flow_start).map(|f| f.entry().clone())
+            };
+            if let Some(entry) = entry {
+                flow_start = entry.clone();
+                self.set_mips_gp_context(program, &entry);
+                mips_function_entry = Some(entry);
+            }
+            flow_set = None;
+        }
+        let flow_start = &flow_start;
         let mut eval = ConstantPropagationContextEvaluator::new(program.clone(), monitor);
-        eval = if self.flavor == ProcessorFlavor::Arm {
+        eval = if self.flavor == ProcessorFlavor::Mips {
+            eval.with_mips(
+                mips_function_entry,
+                self.mips_gp_assumption.clone(),
+                self.mips_assume_t9_entry,
+                self.mips_discover_global_gp,
+            )
+        } else if self.flavor == ProcessorFlavor::Arm {
             eval.with_arm(sym_eval.encountered_branch_handle())
         } else {
             eval.with_checks(self.flavor.checks())
@@ -426,7 +521,24 @@ impl ConstantPropagationAnalyzer {
             .set_max_speculative_offset(self.max_speculative_ref_address)
             .set_min_store_load_offset(self.min_store_load_ref_address)
             .set_create_complex_data_from_pointers(self.create_complex_data_from_pointers);
-        sym_eval.flow_constants(flow_start, flow_set, &mut eval, true, monitor)
+        let mut result = sym_eval.flow_constants(flow_start, flow_set, &mut eval, true, monitor)?;
+        result.add_set(&eval.mips_covered_set());
+        Ok(result)
+    }
+
+    /// The `gp` part of `MipsAddressAnalyzer.flowConstants`: the entry of the function gets the
+    /// assumed `gp` as context when it has none.
+    fn set_mips_gp_context(&self, program: &ProgramDB, entry: &Address) {
+        use crate::program::model::listing::ProgramContext as _;
+        let Some(assumption) = self.mips_gp_assumption.lock().unwrap_or_else(|p| p.into_inner()).clone() else {
+            return;
+        };
+        let context = program.get_program_context_store();
+        let mut context = context.write().unwrap_or_else(|p| p.into_inner());
+        let Some(gp) = context.get_register("gp") else { return };
+        if context.get_value(&gp, entry, false).is_none() {
+            let _ = context.set_value(&gp, entry, entry, Some(i128::from(assumption.offset())));
+        }
     }
 
     /// `createData`: undefined data of `size` bytes at `address`, unless something is already
@@ -543,6 +655,20 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
             None,
             Self::MAX_SPECULATIVE_REFADDRESS_OPTION_DESCRIPTION,
         );
+        if self.flavor == ProcessorFlavor::Mips {
+            options.register_option(
+                Self::MIPS_ASSUME_T9_ENTRY_OPTION_NAME,
+                Box::new(self.mips_assume_t9_entry),
+                None,
+                Self::MIPS_ASSUME_T9_ENTRY_OPTION_DESCRIPTION,
+            );
+            options.register_option(
+                Self::MIPS_RECOVER_GP_OPTION_NAME,
+                Box::new(self.mips_discover_global_gp),
+                None,
+                Self::MIPS_RECOVER_GP_OPTION_DESCRIPTION,
+            );
+        }
     }
 
     fn options_changed(&mut self, options: &dyn Options, program: &dyn Program) {
@@ -567,6 +693,12 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
             options.get_long(Self::MIN_SPECULATIVE_REFADDRESS_OPTION_NAME, self.min_speculative_ref_address);
         self.max_speculative_ref_address =
             options.get_long(Self::MAX_SPECULATIVE_REFADDRESS_OPTION_NAME, self.max_speculative_ref_address);
+        if self.flavor == ProcessorFlavor::Mips {
+            self.mips_assume_t9_entry =
+                options.get_boolean(Self::MIPS_ASSUME_T9_ENTRY_OPTION_NAME, self.mips_assume_t9_entry);
+            self.mips_discover_global_gp =
+                options.get_boolean(Self::MIPS_RECOVER_GP_OPTION_NAME, self.mips_discover_global_gp);
+        }
     }
 
     /// `added`: flow constants from every function entry point in `set` (and from the call
@@ -582,6 +714,10 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
         let Some(db) = program.as_program_db() else { return Ok(false) };
         if !self.program_defaults_applied {
             self.apply_program_defaults(ProgramDefaults::of(db));
+        }
+
+        if self.flavor == ProcessorFlavor::Mips {
+            self.check_for_global_gp(db, set);
         }
 
         let mut unanalyzed_set = AddressSet::from_set(set);

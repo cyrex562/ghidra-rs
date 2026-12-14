@@ -1,0 +1,13 @@
+# ghidra 12.2 funcs-mips-O0
+# entry	name	is_thunk	thunk_target	no_return	body
+000204e0	__start	false		false	000204e0-00020537
+00020540	leaf_add	false		false	00020540-00020583
+00020584	fact	false		false	00020584-00020623
+00020624	apply	false		false	00020624-00020663
+00020664	classify	false		false	00020664-00020757
+00020758	die	false		false	00020758-000207a7
+000207a8	main	false		false	000207a8-000208db
+000208dc	triple	false		false	000208dc-00020913
+00031000	__libc_start_main	true	external:00000001	false	00031000-00031000
+00031004	printf	true	external:00000002	false	00031004-00031004
+00031008	exit	true	external:00000003	true	00031008-00031008

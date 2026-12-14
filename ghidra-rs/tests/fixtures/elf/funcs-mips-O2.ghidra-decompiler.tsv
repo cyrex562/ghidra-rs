@@ -1,0 +1,10 @@
+# ghidra 12.2 funcs-mips-O2
+# entry	name	num_params	return_type	param_storage
+000204d0	__start	3	void	v0:4,Stack[0x0]:4,Stack[0x4]:1
+00020530	leaf_add	2	int	a0:4,a1:4
+0002055c	fact	1	int	a0:4
+000205a4	apply	2	void	a0:4,a1:4
+000205d4	classify	1	int	a0:4
+00020618	die	1	void	a0:4
+00020668	main	1	int	a0:4
+00020758	triple	1	int	a0:4

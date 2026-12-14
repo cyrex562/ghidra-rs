@@ -9,6 +9,7 @@ use crate::app::plugin::core::analysis::aarch64_plt_thunk_analyzer::AArch64PltTh
 use crate::app::plugin::core::analysis::apply_data_archive_analyzer::ApplyDataArchiveAnalyzer;
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
+use crate::app::plugin::core::analysis::mips_address_analyzer::MipsAddressAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
 use crate::app::plugin::core::analysis::decompiler_call_convention_analyzer::DecompilerCallConventionAnalyzer;
 use crate::app::plugin::core::analysis::decompiler_function_analyzer::DecompilerFunctionAnalyzer;
@@ -74,6 +75,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ConstantPropagationAnalyzer::new()),
         Box::new(X86Analyzer::new()),
         Box::new(ArmAnalyzer::new()),
+        Box::new(MipsAddressAnalyzer::new()),
         Box::new(FunctionStartPreFuncAnalyzer::new()),
         Box::new(FunctionStartAnalyzer::new()),
         Box::new(FunctionStartFuncAnalyzer::new()),

@@ -3327,3 +3327,61 @@ const FEATURES_AARCH64_O0_MUST_MATCH: [&str; 6] = ["1011090__start", "1011980_de
 const FEATURES_AARCH64_O2_MUST_MATCH: [&str; 6] = ["1010ec0__start", "10112ac_dense_switch", "101133c_sparse_switch", "10110d8_newton_sqrt", "1011500_try_jump", "10119e0_main"];
 const CLASSES_AARCH64_O0_MUST_MATCH: [&str; 28] =["1023744_length_error_abi_nie220108_", "1021d20__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC2B9nie220108ILi0EEEPKc", "102418c_get_new_handler", "102419c_demangling_terminate_handler", "10242a8_demangling_unexpected_handler", "1024314_set_new_handler", "1024330___cxa_get_globals", "1024358___cxa_get_globals_fast", "102051c__start", "10205ac_main", "1027738_push_back", "1022114_push", "1022214_pop", "10222f4_sum", "1022420_operator_", "1022880_bump", "1020988_shape_total", "1020ff8_exception_total", "1021340_vector_total", "1021478_classify", "10218e8_Pair", "1021f2c_Square", "1020880_describe", "1024380___cxa_demangle", "1025538_parseType", "1026d38_parseName", "1027430_parseTemplateArg", "1024a80_parseEncoding"];
 const CLASSES_AARCH64_O2_MUST_MATCH: [&str; 18] = ["101a618_main", "101b0b4_length_error_abi_nie220108_", "101b2fc_demangling_terminate_handler", "101b408_demangling_unexpected_handler", "101b424___cxa_get_globals", "101b44c___cxa_get_globals_fast", "101a5c8__start", "101afe4_area", "101b150__Square", "101af14_guarded", "101afc8__Rect", "101b178_operator__", "101b2ec_get_new_handler", "101b474___cxa_demangle", "101c62c_parseType", "101de2c_parseName", "101e524_parseTemplateArg", "101bb74_parseEncoding"];
+
+// ---- MIPS32 builds of funcs.c and shapes.c (slice 22, task M); see `docs/decompiler-shapes.md`, "M: MIPS32" ----
+
+/// `(total, exact, whitespace-insensitive)` of one MIPS32 build; `must_match` are the `entry_name` labels that
+/// print exactly as stock's.
+fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&str], fixture: &str) {
+    eprintln!("{fixture} (total, exact, normalised): {:?}; different: {:?}", (cmp.total, cmp.exact.len(), cmp.normalised), cmp.different);
+    eprintln!("{fixture} exact: {:?}", cmp.exact);
+    for label in must_match {
+        assert!(cmp.exact.iter().any(|n| n == label), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(cmp.total, expected.0);
+    assert!(cmp.exact.len() >= expected.1, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
+    assert!(cmp.normalised >= expected.2, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
+}
+
+/// `(total, exact, whitespace-insensitive)` floors of the MIPS32 builds, as measured (slice 22 M: the MIPS GOT slots are
+/// filled and `gp`/`t9` are tracked, so the PIC calls and the jump tables resolve). `funcs-mips-O0`'s `main` still differs
+/// (a `jalr t9` after several calls gets no call reference). `shapes-mips-O0` is not gated: its analysis does not finish
+/// (see `docs/decompiler-shapes.md`, "M: MIPS32").
+const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 7, 7);
+const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
+const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
+const FUNCS_MIPS_O0_MUST_MATCH: [&str; 7] =
+    ["204e0___start", "20540_leaf_add", "20584_fact", "20624_apply", "20664_classify", "20758_die", "208dc_triple"];
+const FUNCS_MIPS_O2_MUST_MATCH: [&str; 8] =
+    ["204d0___start", "20530_leaf_add", "2055c_fact", "205a4_apply", "205d4_classify", "20618_die", "20668_main", "20758_triple"];
+const SHAPES_MIPS_O2_MUST_MATCH: [&str; 8] = [
+    "20b00___start",
+    "20c84_catalog_total",
+    "2125c_nested_switch",
+    "21344_dispatch",
+    "213a4_list_push",
+    "2168c_table_lookup",
+    "21704_main",
+    "21e18___udivmoddi4",
+];
+
+#[test]
+fn funcs_mips_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_mips_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-mips-O0", import_elf, 8, &dist);
+    mips_check(&cmp, FUNCS_MIPS_O0, &FUNCS_MIPS_O0_MUST_MATCH, "funcs-mips-O0");
+}
+
+#[test]
+fn funcs_mips_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_mips_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-mips-O2", import_elf, 8, &dist);
+    mips_check(&cmp, FUNCS_MIPS_O2, &FUNCS_MIPS_O2_MUST_MATCH, "funcs-mips-O2");
+}
+
+#[test]
+fn shapes_mips_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_mips_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-mips-O2", import_elf, 41, &dist);
+    mips_check(&cmp, SHAPES_MIPS_O2, &SHAPES_MIPS_O2_MUST_MATCH, "shapes-mips-O2");
+}

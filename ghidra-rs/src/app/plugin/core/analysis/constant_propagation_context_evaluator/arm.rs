@@ -319,7 +319,7 @@ impl ConstantPropagationContextEvaluator<'_> {
     }
 
     /// `instr.setFlowOverride(flow)`.
-    fn set_flow_override(&self, address: &Address, flow: FlowOverride) {
+    pub(super) fn set_flow_override(&self, address: &Address, flow: FlowOverride) {
         let listing = self.program.get_listing_store();
         let mut listing = listing.write().unwrap_or_else(|p| p.into_inner());
         let memory = self.program.get_memory();
