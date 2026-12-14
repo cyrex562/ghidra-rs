@@ -69,6 +69,10 @@ core, now in scope), the MIPS `jalr t9` COMPUTED_CALL leftovers, and the RISC-V 
 - **J · MIPS call leftovers.** The `jalr t9` calls with no `COMPUTED_CALL` (funcs-mips-O0 0x2087c, -O2 0x20704), the
   no-return thunk calls that should be `COMPUTED_CALL_TERMINATOR`, and the strings at 0x103a8 / 0x104b4. Raise the
   pins it moves. Full suite by 15:00.
+- **V · RISC-V leftovers (started 14:05).** The extra 8-byte pointer laid over a double constant in both shapes
+  builds (`ram:01005280` -O0, `ram:01004b30` -O2), which also drives 3 of the 5 inexact C functions; the
+  string-length and missing-string rows; and `gp = &__global_pointer$;` printed in funcs-O0 `main` where stock does
+  not. Full suite by 15:45.
 
 ## Progress
 
@@ -76,3 +80,4 @@ core, now in scope), the MIPS `jalr t9` COMPUTED_CALL leftovers, and the RISC-V 
 |---|---|---|
 | P | 78ea0741c | `parseEncoding` matches stock at O0 and O2. E1's "type loop" diagnosis was wrong: stock alternates the symbol the same way. The divergence was `ActionSetCasts` iterating a snapshot of each block's ops, so the `PTRSUB(vn,0)` that `castOutput` inserts after a `testStructOffset0` hit was never visited and got no cast. It now walks the live list as C++ does. classes-aarch64 C (210,209,209) -> (210,210,210), (53,52,52) -> (53,53,53). Stock trace from a `zig c++` build of the 12.2 decompiler, swapped into a copy of the dist. Suite 39,641 passed, 0 failed, 13 ignored. |
 | M | 8e0161313 | MIPS32 (`mipsel-linux-gnueabihf`) end to end. `MIPS_ElfExtension` (GOT, RegInfo, `_mips_gp*`) and `MipsAddressAnalyzer` (t9 = entry, gp, `_gp_N`) ported in part; manifest rows stay TODO, omissions in `docs/decompiler-shapes.md`. C funcs-O0 4 -> 7/8, funcs-O2 5 -> 8/8, shapes-O2 27 -> 41/41. shapes-O0 not gated (analysis does not converge). Suite 39,655 passed, 0 failed, 13 ignored (an earlier run had 2 timer tests fail under load from a concurrent suite). |
+| R | 3cbbfb5ed | RISC-V 64 (`riscv64-linux-gnu`) end to end. Machine 243 -> `RISCV:LE:64:default`, `RiscvElfExtension`, RELATIVE/32/64/JUMP_SLOT relocations, `gp = __global_pointer$` from `RISCVAddressAnalyzer`. `DefaultAddressFactory` parity: with more than one physical space (sleigh OTHER excluded) every space shows its name, so default labels are `FUN_ram_...`. Analysis exact on functions, calls, frames and signatures for all four builds. C funcs-O0 13/14, funcs-O2 14/14, shapes-O0 45/47, shapes-O2 42/45. Suite 39,664 passed, 0 failed, 13 ignored. |
