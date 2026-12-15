@@ -2611,16 +2611,16 @@ mod tests {
         }
     }
 
-    /// The defined data of the RISC-V 64 builds: `funcs` matches stock Ghidra exactly. `shapes`
-    /// differs by the rows pinned here, so an improvement and a regression both fail:
-    /// a `double` constant in `.rodata` that ours types as an 8-byte `pointer` (stock leaves it
-    /// undefined), and one string of the `-O0` build that ours makes a byte too long and one of
-    /// the `-O2` build that ours does not make.
+    /// The defined data of the RISC-V 64 builds: all match stock Ghidra row for row except the
+    /// 7-byte string `%s=%d\n` at `010005b0` of `shapes-O2`, which ours does not make (pinned, so an
+    /// improvement and a regression both fail). The `double` constants once typed as 8-byte
+    /// `pointer`s and the 9-byte `?washer` string were one cause: a pointer value of `0x3fd0...`
+    /// aliased the `$d` symbol at address 0 in the symbol index (48-bit address keys).
     #[test]
     fn default_analysis_data_matches_stock_ghidra_on_the_riscv64_builds() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
         // (golden rows, missing, extra, mismatched)
-        let pins = [(278, 0, 0, 0), (254, 0, 0, 0), (608, 0, 1, 1), (587, 1, 1, 0)];
+        let pins = [(278, 0, 0, 0), (254, 0, 0, 0), (608, 0, 0, 0), (587, 1, 0, 0)];
         for (fixture, (rows, missing, extra, mismatched)) in RISCV64_FIXTURES.into_iter().zip(pins) {
             let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_riscv64_builds", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();

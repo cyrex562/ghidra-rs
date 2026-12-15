@@ -3399,8 +3399,8 @@ fn shapes_mips_o2_c_against_the_stock_decompiler_window() {
 /// `(total, exact, whitespace-insensitive)` of the RISC-V 64 builds (`zig cc -target riscv64-linux-gnu`).
 const FUNCS_RISCV64_O0: (usize, usize, usize) = (14, 13, 13);
 const FUNCS_RISCV64_O2: (usize, usize, usize) = (14, 14, 14);
-const SHAPES_RISCV64_O0: (usize, usize, usize) = (47, 45, 45);
-const SHAPES_RISCV64_O2: (usize, usize, usize) = (45, 42, 42);
+const SHAPES_RISCV64_O0: (usize, usize, usize) = (47, 47, 47);
+const SHAPES_RISCV64_O2: (usize, usize, usize) = (45, 44, 44);
 
 #[test]
 fn funcs_riscv64_o0_c_against_the_stock_decompiler_window() {

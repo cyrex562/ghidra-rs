@@ -7804,15 +7804,22 @@ C output (`decompiler_c_output`), exact of total, before the `gp` assumption the
 | shapes-riscv64-O0 | 2 of 47 | 45 of 47 |
 | shapes-riscv64-O2 | 2 of 45 | 42 of 45 |
 
-Pins: `FUNCS_RISCV64_O0` (14, 13, 13), `FUNCS_RISCV64_O2` (14, 14, 14), `SHAPES_RISCV64_O0` (47, 45, 45), `SHAPES_RISCV64_O2` (45, 42, 42); nothing normalises, so exact and
+Pins: `FUNCS_RISCV64_O0` (14, 13, 13), `FUNCS_RISCV64_O2` (14, 14, 14), `SHAPES_RISCV64_O0` (47, 47, 47), `SHAPES_RISCV64_O2` (45, 44, 44); nothing normalises, so exact and
 normalised are the same.
 
-Left (all measured, none fixed):
+### V: RISC-V 64 leftovers (slice 22/23)
 
-* Data, `shapes`: ours types an 8-byte `pointer` over a `double` constant stock leaves undefined (`ram:01005280` at `-O0`, `ram:01004b30` at `-O2`; the bytes are
-  `0x3fd0000000000000`). It is made by `OperandReferenceAnalyzer::check_for_pointer` or by a neighbouring analyzer, not by the loader; stock's `PointerDataType` check
-  rejects it, so some test of the target in `check_for_pointer` differs. This is also the cause of the `catalog_total` (both) and `main` (both) C differences: ours prints
-  `(&PTR__d_ram_01005280)[...]` and `lerp(...,&_d,&_d)` where stock prints the constants.
-* Data, `shapes-O0`: the string `?washer` at `0100529f` is 9 bytes in ours, 8 in stock. `shapes-O2`: the 7-byte string `%s=%d\n` at `010005b0` is not made by ours, so `log_value`
-  calls through `&_d` instead of the string.
-* C, `funcs-O0` `main`: ours prints `gp = &__global_pointer_;` and stock does not; the rest of the function is identical. Which gp value stock has at `main`'s entry is not known.
+* **Fixed: `pointer` over a `double`, and the 9-byte `?washer` string.** One cause. A symbol is looked up by an address key that keeps 48 bits of offset
+  (`AddressMapDB.get_key`); the pointer value `0x3fd0000000000000` masked to `0`, which is the RISC-V `$d` mapping symbol, so `check_for_pointer` found a non-default
+  symbol "at" the target and typed the double as a pointer (and a string next to it overlapped). `SymbolManagerDB::symbol_ids_at` now returns nothing for an offset
+  beyond 48 bits. Unit test `an_offset_beyond_48_bits_does_not_alias_a_low_symbol`. Data of the four builds: only the string below differs. C: shapes-O0 45 -> 47 of 47,
+  shapes-O2 42 -> 44 of 45.
+* **Left, data: `shapes-O2` `%s=%d\n` at `010005b0`** (pinned, 1 missing). In stock the reference `0x100219c` -> `010005b0` (PARAM) is seen by `OperandReferenceAnalyzer` only when
+  `RISCVAddressAnalyzer` flows without a flow set: its `flowConstants` calls `symEval.flowConstants(flowStart, null, ...)`, ours restricts to the function body. Also left, C:
+  `shapes-O2` `log_value` (the same string) and `funcs-O0` `main` (`gp = &__global_pointer_;`).
+* **Why `gp` is missing at `main` in stock `funcs-O0`:** `die` ends in a call to a no-return function and falls through into `main`; the unrestricted flow from `die`
+  reaches `main`, and `runParallelAddressAnalysis` skips a location an earlier *finished* flow already reached, so `main`'s own entry (where the analyzer sets `gp`) never runs.
+* **Tried and not merged** (branch `port/s22-v-riscv-unrestricted`): the unrestricted flow plus a two-flows-in-flight skip model plus Java's `HashSet<Address>` iteration order
+  of the locations gives funcs-O0 14/14, shapes-O0 47/47, shapes-O2 45/45, all data rows exact, but funcs-O2 12/14 (`main`, `triple` skipped in ours, not in stock). The
+  skip depends on thread timing (two worker threads); the two builds need windows of different lengths, so no deterministic model matches both. Not merged because
+  funcs-O2 would fall below its floor of 14.
