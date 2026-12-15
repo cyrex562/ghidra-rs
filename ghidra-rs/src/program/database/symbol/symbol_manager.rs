@@ -294,8 +294,18 @@ impl SymbolManagerDB {
     /// Whether a stored (non-dynamic) symbol exists at `addr`: `SymbolManager`'s
     /// `adapter.hasSymbol(addr)`, answered from the address index.
     pub fn has_stored_symbol(&self, addr: &Address) -> bool {
+        !self.symbol_ids_at(addr).is_empty()
+    }
+
+    /// The IDs of the symbols stored at `addr`. An address key keeps 48 bits of offset, so an
+    /// offset beyond that (a pointer read out of the bytes of a `double`, say) has no key and
+    /// no symbol; masking it would alias it onto a low address, `0x3fd0000000000000` onto `0`.
+    fn symbol_ids_at(&self, addr: &Address) -> Vec<i64> {
+        if !addr.is_special_address() && (addr.offset() as u64) >> 48 != 0 {
+            return Vec::new();
+        }
         let addr_key = self.addr_map.read().unwrap().get_key(addr, false);
-        !self.symbol_ids_at_key(addr_key).is_empty()
+        self.symbol_ids_at_key(addr_key)
     }
 
     /// The stored (non-dynamic) primary symbol at the memory address `addr`. Unlike
@@ -407,8 +417,7 @@ impl SymbolManagerDB {
     /// The records at `addr`, in table (ID) order: the address index's IDs, each read by key
     /// (Java's `adapter.getSymbolIDs(addr)` then `getSymbol(id)`).
     fn records_at(&self, addr: &Address) -> io::Result<Vec<DBRecord>> {
-        let addr_key = self.addr_map.read().unwrap().get_key(addr, false);
-        let ids = self.symbol_ids_at_key(addr_key);
+        let ids = self.symbol_ids_at(addr);
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -1648,6 +1657,27 @@ mod symbol_manager_db_tests {
         let namespace_mgr =
             Arc::new(RwLock::new(NamespaceManagerDB::new(handle.clone(), addr_map.clone()).unwrap()));
         (SymbolManagerDB::new(handle, addr_map, namespace_mgr, true).unwrap(), space)
+    }
+
+    /// A pointer value beyond the 48 bits of an address key finds no symbol; it must not alias the
+    /// symbol at address 0 (RISC-V's `$d` mapping symbol), as `0x3fd0000000000000` once did, which
+    /// made `OperandReferenceAnalyzer.checkForPointer` type a `double` constant as a pointer.
+    #[test]
+    fn an_offset_beyond_48_bits_does_not_alias_a_low_symbol() {
+        let handle = Arc::new(RwLock::new(DBHandle::new().unwrap()));
+        let space = AddressSpace::new("ram", 64, 1, AddressSpaceType::Ram, 1);
+        let factory = Arc::new(DefaultAddressFactory::new(vec![space.clone()]));
+        let addr_map = Arc::new(RwLock::new(AddressMapDB::new(handle.clone(), factory).unwrap()));
+        let namespace_mgr =
+            Arc::new(RwLock::new(NamespaceManagerDB::new(handle.clone(), addr_map.clone()).unwrap()));
+        let mut mgr = SymbolManagerDB::new(handle, addr_map, namespace_mgr, true).unwrap();
+        let zero =Address::new(space.clone(), 0);
+        mgr.create_label(&zero, "$d", SourceType::Imported).unwrap();
+        let huge = Address::new(space, 0x3fd0_0000_0000_0000);
+        assert!(mgr.get_primary_symbol(&zero).unwrap().is_some());
+        assert!(mgr.get_primary_symbol(&huge).unwrap().is_none());
+        assert!(mgr.has_stored_symbol(&zero));
+        assert!(!mgr.has_stored_symbol(&huge));
     }
 
     /// A namespace that only has an ID -- all `createLabel(.., Namespace, ..)` reads from it.
