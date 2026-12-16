@@ -3345,11 +3345,13 @@ fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&
 
 /// `(total, exact, whitespace-insensitive)` floors of the MIPS32 builds, as measured (slice 22 M: the MIPS GOT slots are
 /// filled and `gp`/`t9` are tracked, so the PIC calls and the jump tables resolve; slice 22 J: `funcs-mips-O0`'s `main`
-/// gets its `jalr t9` call references and string, so every function prints as stock's). `shapes-mips-O0` is not gated:
-/// its analysis does not finish (see `docs/decompiler-shapes.md`, "M: MIPS32").
+/// gets its `jalr t9` call references and string, so every function prints as stock's; slice 23 S: `shapes-mips-O0`'s analysis
+/// finishes now that the decompile of `__udivei4`, which never settles in stock either, stops at its timeout, and it is gated
+/// at its measured 429 of 501; see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
 const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 8, 8);
 const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
 const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
+const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 429, 429);
 const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
     "204e0___start",
     "20540_leaf_add",
@@ -3362,6 +3364,16 @@ const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
 ];
 const FUNCS_MIPS_O2_MUST_MATCH: [&str; 8] =
     ["204d0___start", "20530_leaf_add", "2055c_fact", "205a4_apply", "205d4_classify", "20618_die", "20668_main", "20758_triple"];
+const SHAPES_MIPS_O0_MUST_MATCH: [&str; 8] = [
+    "2c5f0___start",
+    "2d410_nested_switch",
+    "2d660_dispatch",
+    "2d718_list_push",
+    "2dbfc_table_lookup",
+    "2dc8c_main",
+    "31a50___udivei4",
+    "2d948_mul64",
+];
 const SHAPES_MIPS_O2_MUST_MATCH: [&str; 8] = [
     "20b00___start",
     "20c84_catalog_total",
@@ -3392,6 +3404,13 @@ fn shapes_mips_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("shapes_mips_o2_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("elf", "shapes-mips-O2", import_elf, 41, &dist);
     mips_check(&cmp, SHAPES_MIPS_O2, &SHAPES_MIPS_O2_MUST_MATCH, "shapes-mips-O2");
+}
+
+#[test]
+fn shapes_mips_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_mips_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-mips-O0", import_elf, 501, &dist);
+    mips_check(&cmp, SHAPES_MIPS_O0, &SHAPES_MIPS_O0_MUST_MATCH, "shapes-mips-O0");
 }
 
 // ---- RISC-V 64 (slice 22, task R): see `docs/decompiler-shapes.md`, "R: RISC-V 64" ----

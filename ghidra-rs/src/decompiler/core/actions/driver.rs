@@ -101,9 +101,27 @@ pub fn run_root(
     data: &mut Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
 ) -> Result<RunReport, RunError> {
+    run_root_until(db, root, data, env, None)
+}
+
+/// [`run_root`], stopped with [`ActionError::Cancelled`] once `deadline` has passed. The C++ actions cannot be
+/// interrupted: the Java side kills the decompiler process when its timeout runs out, which is what a deadline
+/// stands for in-process. Stock Ghidra needs it: the stack-array rules of some functions (`__udivei4` of
+/// `shapes-mips-O0`) never settle, so `ActionRestructureVarnode` runs again and again until the process is killed.
+///
+/// # Errors
+/// As [`run_root`], or [`ActionError::Cancelled`] when the deadline passes.
+pub fn run_root_until(
+    db: &mut ActionDatabase,
+    root: &str,
+    data: &mut Funcdata,
+    env: &mut FuncEnvMut<'_, '_>,
+    deadline: Option<std::time::Instant>,
+) -> Result<RunReport, RunError> {
     let skipped = db.derive_action_allow_missing(root)?;
     db.set_current(root)?;
     let mut ctl = ActionControl::new();
+    ctl.deadline = deadline;
     let act = db.get_current_mut().ok_or_else(|| ActionDbError::NoSuchGroup(root.to_string()))?;
     act.reset(data, env).map_err(ActionError::from)?;
     perform_guarded(act, data, env, &mut ctl)?;

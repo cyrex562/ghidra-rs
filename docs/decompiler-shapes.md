@@ -7727,7 +7727,7 @@ Pins: `FUNCS_MIPS_O0` (8, 8, 8), `FUNCS_MIPS_O2` (8, 8, 8), `SHAPES_MIPS_O2` (41
 - `shapes-mips-O2`: the `.debug_pubnames` pointer data row, and two frames (the function at `0x21d94` lacks stock's
   `local_18` and a frame size of 40, the one at `0x21e98` lacks the stack parameter `maybe_rem`; stock names these from its
   decompiler-based stack analysis).
-- **`shapes-mips-O0` is not gated: its analysis does not finish.** Analysis loops: Decompiler Switch Analysis finds the same
+- **`shapes-mips-O0` was not gated in slice 22: its analysis did not finish** (fixed in slice 23, see "S: the shapes-mips-O0 decompile loop" below; the stack-array growth described here is stock's behaviour too). Analysis loops: Decompiler Switch Analysis finds the same
   33 functions every round (`0x2d410 0x41784 0x41aa8 0x4213c 0x425fc 0x4563c 0x4595c 0x45e4c 0x46264 0x5b800 0x5bb40 0x5c018
   0x5c364 0x69d98 0x6ac6c 0x6b9b4 0x6c044 0x6c5f8 0x6d084 0x6e198 0x6f1c8 0x6f8f8 0x6ff60 0x70bbc 0x71710 0x72108 0x72728
   0x72bf8 0x733d4 0x742d8 0x74f9c 0x75700 0x75cb4`) and decompiles all of them each round (each decompile completes; a round
@@ -7766,10 +7766,46 @@ Pins: `FUNCS_MIPS_O0` (8, 8, 8), `FUNCS_MIPS_O2` (8, 8, 8), `SHAPES_MIPS_O2` (41
   `TypeSpacebase::isOffsetValid`/`nearestArrayedComponent*` was compared with the Rust and matches.
 
   To reproduce: import `shapes-mips-O0` with `AnalysisMode::Default` (about 10 minutes of build plus run on a loaded machine);
-  the process never leaves Call Convention ID. Not gated for that reason; the floors stay unpinned.
+  the process never left Call Convention ID. Not gated for that reason in slice 22.
 - Not ported: `MipsPreAnalyzer` (lwl/lwr pairing), `MipsSymbolAnalyzer` (MIPS16 low-bit symbols), `.MIPS.options` and
   `.MIPS.stubs` processing, `MIPS_ElfRelocationHandler` (the fixtures have no relocation tables), the `Attempt to recover
   switch tables` and `Mark dual instruction references` options (both default off), the `GP Global Register Set` bookmark.
+
+## S: the shapes-mips-O0 decompile loop (slice 23)
+
+**Cause: stock Ghidra loops too; the missing piece was the timeout.** L (slice 22) found that Call Convention ID never leaves the decompile of
+`__udivei4` (`0x31a50`, compiler-rt, O0), where `ActionRestructureVarnode` grows a stack array 4 bytes backward each pass and
+`ptrsubundo` keeps undoing `pushptr`/`ptrarith`. S compared `varmap.cc` (`RangeHint::*`, `MapState::*`, `AliasChecker::*`,
+`ScopeLocal::restructure`/`adjustFit`/`createEntry`/`markNotMapped`) and `LoadGuard::establishRange`/`finalizeRange` against the Rust line by
+line: no difference. Then a stock decompiler was built from the 12.2 sources (`zig c++ -target x86_64-windows-gnu -O1`, the `ghidra_opt`
+file set of the Makefile, `varmap.cc` instrumented to log every `restructure` pass, `decompile.exe` swapped into a copy of the dist in
+%TEMP%) and Ghidra was run headless on `shapes-mips-O0` with default analysis. The stock log shows the same thing: more than 7000
+`restructureVarnode` passes of `__udivei4`, the same alias offsets pass by pass (`ffffdfd0`, `ffffdfcc`, `ffffdfc8`, ... one step lower every
+second pass) and the same guard (`min=ffffbfd4 max=ffffcfd3 step=4`); "Call Convention ID 64.266 secs" in the analysis summary is the
+60 second `Analysis Decompiler Timeout (sec)` option plus start-up. The goldens exist because Java kills the decompiler process at that
+timeout and moves on. In the decompiler window (`decompile` style, DWARF-less options) the function does settle and prints as stock's.
+
+**Fix: the deadline.** `DecompInterface::decompile_function_at` only compared the elapsed time after the in-process run returned. The
+action tree now has a deadline (`ActionControl::with_deadline`, checked by the same `check` that serves the cancel flag, before every
+action and every rule application) and `run_root_until` passes it; the interface sets it from `timeout_secs`. A decompile that runs
+out is reported `TimedOut`, as before. The analysis therefore ends the function's decompile after 60 s, like stock. This is not an iteration cap:
+the actions are as in C++, only the process-kill that Java does is modelled.
+
+**Tests.** `a_passed_deadline_cancels_before_anything_runs`, `a_deadline_in_the_future_lets_the_run_finish` (action tree);
+`udivei4_decompile_stops_at_the_timeout` (`ghidra-ui-model/tests/mips_o0_udivei4.rs`, the function with the analysis's own interface and a
+1 second timeout); and the two gates below, whose analysis only ends because of the deadline.
+
+**shapes-mips-O0, measured and pinned** (default analysis takes 28 minutes in a debug build, of which 60 s is this timeout):
+
+| gate | measured |
+| --- | --- |
+| `default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap` | functions (0 missing, 0 extra, 1 differing); calls 0 missing, 7 extra (`COMPUTED_JUMP` rows from `0x45c4c` and `0x45c94`, switch targets stock does not have); data 1 missing (`.debug_pubnames`), 5 extra, 1 differing (`0x10d78` is 2 bytes in stock); frames 137 differing; signatures 2 or 3 differing (the count depends on how far the 60 s decompiles got under load; pinned as a range, the rest exactly) |
+| `shapes_mips_o0_c_against_the_stock_decompiler_window` | 501 functions, 429 exact, 429 whitespace-insensitive (floor `(501, 429, 429)`); must-match: `__start`, `nested_switch`, `dispatch`, `list_push`, `table_lookup`, `main`, `mul64`, `__udivei4` |
+
+The 72 functions that differ are mostly compiler-rt (soft-float `*q`/`*x` routines, `__memset_chk` family, `__*vsi3`); the first line of most
+diffs is a stack variable that stock names `local_30` where ours has `uStack_30` of the same size (`undefined4 local_30` against
+`undefined4 uStack_30`), the same difference as the 137 frames: stock's stack analysis puts these locals in the local range, ours
+names them as the other side of the stack split. Left for a later slice.
 
 ## R: RISC-V 64 (slice 22)
 

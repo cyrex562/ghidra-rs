@@ -674,6 +674,28 @@ fn raised_flag_cancels_before_anything_runs() {
     assert!(drain(&rx).is_empty());
 }
 
+#[test]
+fn a_passed_deadline_cancels_before_anything_runs() {
+    let t = toy();
+    let mut f = fx(&t);
+    let (tx, rx) = channel();
+    let mut g = group_of(0, "grp", vec![probe(&tx, "A", &[1])]);
+    let mut ctl = ActionControl::with_deadline(std::time::Instant::now());
+    assert!(matches!(g.perform(&mut f.fd, &mut f.w.env(), &mut ctl), Err(ActionError::Cancelled)));
+    assert!(drain(&rx).is_empty());
+}
+
+#[test]
+fn a_deadline_in_the_future_lets_the_run_finish() {
+    let t = toy();
+    let mut f = fx(&t);
+    let (tx, rx) = channel();
+    let mut g = group_of(0, "grp", vec![probe(&tx, "A", &[])]);
+    let mut ctl = ActionControl::with_deadline(std::time::Instant::now() + std::time::Duration::from_secs(3600));
+    assert!(g.perform(&mut f.fd, &mut f.w.env(), &mut ctl).is_ok());
+    assert_eq!(drain(&rx), ["A"]);
+}
+
 struct Canceller {
     flag: Arc<AtomicBool>,
 }

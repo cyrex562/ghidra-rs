@@ -34,7 +34,7 @@ use crate::app::decompiler::decompile_results::{
     CallOpInput, DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, PcodeCallOp, RecoveredPrototype,
     RecoveredVariable, VariableStorage,
 };
-use crate::decompiler::core::actions::{run_root, standard_database};
+use crate::decompiler::core::actions::{run_root_until, standard_database};
 use crate::decompiler::core::address::{Address as CoreAddress, BitRange};
 use crate::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram};
 use crate::decompiler::core::database::{Database, FuncId, GhidraEnv, SymbolKind};
@@ -207,8 +207,8 @@ impl<'p> DecompInterface<'p> {
 
     /// `decompileFunction`, for the function that starts at `entry`, or for an
     /// `UndefinedFunction` when the program has none there. `timeout_secs` of zero or less means
-    /// no limit; the decompile is not interrupted, but one that overruns the limit is reported as
-    /// timed out with no results, as when Java kills the process. The monitor is checked before
+    /// no limit; at the limit the actions stop (the in-process stand-in for Java killing the decompiler
+    /// process) and the decompile is reported as timed out with no results. The monitor is checked before
     /// the decompile starts and after it ends.
     pub fn decompile_function_at(
         &self,
@@ -235,11 +235,13 @@ impl<'p> DecompInterface<'p> {
             );
         }
         let started = Instant::now();
+        // The Java side kills the decompiler process when the timeout runs out; the actions stop at the deadline
+        let deadline = (timeout_secs > 0).then(|| started + Duration::from_secs(timeout_secs as u64));
         let facts = function_facts(program, entry);
         let undefined = facts.is_none();
         let name = facts.as_ref().map_or_else(|| undefined_function_name(entry), |f| f.name.clone());
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            self.run(program, wrapper, entry, &name, facts.as_ref())
+            self.run(program, wrapper, entry, &name, facts.as_ref(), deadline)
         }));
         let fail = |message: String| {
             DecompileResults::failed(DecompileStatus::Failed, Some(entry.clone()), name.clone(), undefined, message)
@@ -265,7 +267,7 @@ impl<'p> DecompInterface<'p> {
                 "Decompile cancelled".to_string(),
             );
         }
-        if timeout_secs > 0 && started.elapsed() > Duration::from_secs(timeout_secs as u64) {
+        if timeout_secs > 0 && started.elapsed() >= Duration::from_secs(timeout_secs as u64) {
             return DecompileResults::failed(
                 DecompileStatus::TimedOut,
                 Some(entry.clone()),
@@ -294,6 +296,7 @@ impl<'p> DecompInterface<'p> {
         entry: &Address,
         name: &str,
         facts: Option<&FunctionFacts>,
+        deadline: Option<Instant>,
     ) -> Result<RunOutput, String> {
         let low = |e: CoreError| e.to_string();
         let addr = wrapper
@@ -361,7 +364,7 @@ impl<'p> DecompInterface<'p> {
             // of the default model the shell was built with
             fd.reset_local_window(&mut env).map_err(low)?;
         }
-        let report = run_root(&mut adb, &self.style, &mut fd, &mut env).map_err(|e| e.to_string())?;
+        let report = run_root_until(&mut adb, &self.style, &mut fd, &mut env, deadline).map_err(|e| e.to_string())?;
         let c_code = if self.print_c_code && self.style == "decompile" {
             Some(print_c(&mut fd, &mut env, wrapper, &addr).map_err(low)?)
         } else {
