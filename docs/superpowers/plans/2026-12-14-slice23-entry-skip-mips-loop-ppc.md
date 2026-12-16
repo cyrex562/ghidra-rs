@@ -43,6 +43,13 @@ Java in the dist's `*-src.zip`.
   fix the largest causes in order of functions moved. Shared-core (endianness) fixes come first. Full suite by
   04:00.
 
+## Outage and reset window (2026-12-15 19:50 – 2026-12-16 03:50 EST)
+
+All three agents stopped on an API outage (the network could not reach the API server) partway through Round 1. Their
+worktrees kept the work: V had committed the 48-bit symbol-key fix and the RISC-V pins (6ebfc2aaa, de5b818b8); S and
+W had uncommitted changes. The coordinator resumed all three at 19:50 with the slice window reset to eight working
+hours. New suite deadlines: V and S 01:30, W 02:00, hard stops 30 minutes later.
+
 ## Progress
 
 | task | merge | result |
