@@ -7799,7 +7799,7 @@ the actions are as in C++, only the process-kill that Java does is modelled.
 
 | gate | measured |
 | --- | --- |
-| `default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap` | functions (0 missing, 0 extra, 1 differing); calls 0 missing, 7 extra (`COMPUTED_JUMP` rows from `0x45c4c` and `0x45c94`, switch targets stock does not have); data 1 missing (`.debug_pubnames`), 5 extra, 1 differing (`0x10d78` is 2 bytes in stock); frames 137 differing; signatures 3 differing |
+| `default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap` | functions (0 missing, 0 extra, 1 differing); calls 0 missing, 7 extra (`COMPUTED_JUMP` rows from `0x45c4c` and `0x45c94`, switch targets stock does not have); data 1 missing (`.debug_pubnames`), 5 extra, 1 differing (`0x10d78` is 2 bytes in stock); frames 137 differing; signatures 2 or 3 differing (the count depends on how far the 60 s decompiles got under load; pinned as a range, the rest exactly) |
 | `shapes_mips_o0_c_against_the_stock_decompiler_window` | 501 functions, 429 exact, 429 whitespace-insensitive (floor `(501, 429, 429)`); must-match: `__start`, `nested_switch`, `dispatch`, `list_push`, `table_lookup`, `main`, `mul64`, `__udivei4` |
 
 The 72 functions that differ are mostly compiler-rt (soft-float `*q`/`*x` routines, `__memset_chk` family, `__*vsi3`); the first line of most
