@@ -772,7 +772,9 @@ impl Run<'_> {
 
         // get the value in address form of the bytes at address a
         let memory = self.memory();
-        let pointer_size = target.space().pointer_size();
+        // (the value is as wide as the program's default pointer, not the target space's: an overlay of
+        // the 64-bit `OTHER` space, like a debug section's, has 8-byte pointers)
+        let pointer_size = Program::get_default_pointer_size(program);
         let Some(test_addr) = self.pointer_value(memory.as_ref(), target, pointer_size) else { return false };
 
         // test that the value isn't 0 (normally 0 is not found in memory anyway, so better to be
@@ -797,7 +799,7 @@ impl Run<'_> {
             }
         }
 
-        if self.desired_data_memory_contains_reference(target, pointer_size) {
+        if self.desired_data_memory_contains_reference(target, target.space().pointer_size()) {
             return false;
         }
 
@@ -1201,6 +1203,47 @@ mod tests {
         run(&mut db);
         let pointer = db.defined_data_at(&at(&db, 0x2000)).expect("a pointer");
         assert!(pointer.is_pointer());
+    }
+
+    /// `checkForPointer` reads `program.getDefaultPointerSize()` bytes whatever the target's space: a reference to the
+    /// start of an overlay of the 64-bit `OTHER` space (a debug section the ELF loader keeps outside the image) in a
+    /// 32-bit program is to a 4-byte pointer, not an 8-byte value.
+    #[test]
+    fn a_reference_into_an_overlay_of_a_wider_space_reads_the_programs_pointer_size() {
+        use crate::app::plugin::core::analysis::test_support::program_of_language;
+        use crate::program::model::address::AddressSpace;
+        let test = "a_reference_into_an_overlay_of_a_wider_space_reads_the_programs_pointer_size";
+        // jr ra; nop
+        let code = [0x08u8, 0x00, 0xe0, 0x03, 0x00, 0x00, 0x00, 0x00];
+        let Some(mut db) =
+            program_of_language(test, "MIPS:LE:32:default", &[Block { name: ".text", start: 0x1000, bytes: &code, execute: true }])
+        else {
+            return;
+        };
+        disassemble(&db, 0x1000);
+        // the section's first word is a length: 0x2000, inside the 0x2100 bytes of the block; the word after it is
+        // zero, so an 8-byte read would be the value 0x2000 as well, except for the high word of the next field
+        let mut bytes = vec![0u8; 0x2100];
+        bytes[..4].copy_from_slice(&0x2000u32.to_le_bytes());
+        bytes[4..8].copy_from_slice(&0x1234_5678u32.to_le_bytes());
+        let start = {
+            let memory = db.get_memory();
+            let mut memory = memory.write().unwrap();
+            let block = memory
+                .create_initialized_block("dbg", &AddressSpace::other_space().address(0), Some(&mut &bytes[..]), bytes.len() as i64, None, true)
+                .unwrap();
+            let start = block.read().unwrap().get_start();
+            start
+        };
+        db.get_reference_store()
+            .write()
+            .unwrap()
+            .add_memory_reference(at(&db, 0x1000), start.clone(), RefType::Data, SourceType::Imported, 0)
+            .unwrap();
+        run_added(&mut OperandReferenceAnalyzer::new(), &mut db, None);
+        let pointer = db.defined_data_at(&start).expect("a pointer at the overlay's first word");
+        assert!(pointer.is_pointer());
+        assert_eq!(pointer.length(), 4);
     }
 
     #[test]

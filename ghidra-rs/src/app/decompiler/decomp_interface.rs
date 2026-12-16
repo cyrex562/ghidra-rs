@@ -2016,6 +2016,32 @@ mod tests {
         assert_eq!(type_display_name(&f, to_td), "LPINT *");
     }
 
+    /// `FunctionUpdateType.DYNAMIC_STORAGE_FORMAL_PARAMS` on MIPS o32: `a0` to `a3` carry the first four words, the
+    /// fifth is at offset 16 of the stack (what `maybe_rem` of compiler-rt's `__udivmoddi4` is).
+    #[test]
+    fn the_calling_convention_puts_the_fifth_mips_word_parameter_on_the_stack() {
+        use crate::app::plugin::core::analysis::test_support::{program_of_language, Block};
+        use crate::program::model::data::function_definition_value::ParameterValue;
+        let test = "the_calling_convention_puts_the_fifth_mips_word_parameter_on_the_stack";
+        let Some(program) = program_of_language(test, "MIPS:LE:32:default", &[Block { name: ".text", start: 0x1000, bytes: &[0; 16], execute: true }])
+        else {
+            return;
+        };
+        let parameter = |name: &str| ParameterValue { name: name.to_string(), data_type: SignatureDataType::BuiltIn("int".to_string()), comment: None };
+        let signature = StoredSignature {
+            return_type: SignatureDataType::BuiltIn("int".to_string()),
+            parameters: ["a", "b", "c", "d", "e"].into_iter().map(parameter).collect(),
+            has_var_args: false,
+        };
+        let facts = parameter_storage_facts(&program, &signature);
+        let slots: Vec<_> = facts.iter().map(|f| f.stack).collect();
+        assert_eq!(slots, vec![None, None, None, None, Some((16, 4))]);
+        assert!(facts.iter().all(|f| !f.indirect));
+
+        let few = StoredSignature { parameters: vec![parameter("a")], ..signature };
+        assert_eq!(parameter_storage_facts(&program, &few), vec![ParameterStorageFact::default()]);
+    }
+
     #[test]
     fn a_return_wider_than_eight_bytes_may_need_the_hidden_pointer_and_an_int_does_not() {
         let named = NamedTypeStore::default();

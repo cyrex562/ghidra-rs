@@ -211,8 +211,10 @@ impl NewFunctionStackAnalysisCmd {
         };
         let geometry = program.frame_geometry(calling_convention.as_deref());
 
+        let shared = Arc::new(program.shared_handle());
         let mut evaluator = StackEvaluator {
             program,
+            shared: shared.clone(),
             stack_reg: stack_reg.clone(),
             is_x86,
             geometry,
@@ -226,7 +228,6 @@ impl NewFunctionStackAnalysisCmd {
         // Add stack variables with undefined types to map to simplify merging
         evaluator.add_function_stack_variables_to_sorted_list(&frame);
 
-        let shared = Arc::new(program.shared_handle());
         let mut sym_eval = SymbolicPropogator::with_options(shared, false);
         sym_eval.set_param_ref_check(false);
         sym_eval.set_return_ref_check(false);
@@ -435,6 +436,8 @@ fn extend_offset(offset: i64, bit_length: i32) -> i64 {
 /// (`sortedVariables`, `purge`).
 struct StackEvaluator<'p> {
     program: &'p ProgramDB,
+    /// The program as the propagator holds it, to find the instruction in a delay slot.
+    shared: Arc<ProgramDB>,
     stack_reg: Register,
     is_x86: bool,
     geometry: FrameGeometry,
@@ -650,7 +653,11 @@ impl StackEvaluator<'_> {
             op_index = self.get_stack_op_index(context, instr, address.offset() as i32);
             // if didn't get the right opIndex, and has a delay slot, check for a good stack ref
             if op_index == -1 && instr.get_prototype().has_delay_slots() {
-                let Some(next) = instr.get_next() else { return };
+                // the propagator's instructions are built outside the listing, so their own `get_next` is empty
+                let Some(next) = crate::program::util::symbolic_propogator::SymbolicPropogator::instruction_after(&self.shared, &instr.get_min_address())
+                else {
+                    return;
+                };
                 op_index = self.get_stack_op_index(context, &*next, address.offset() as i32);
                 delay_slot = Some(next);
             }

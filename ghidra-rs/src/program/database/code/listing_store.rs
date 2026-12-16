@@ -383,7 +383,7 @@ impl ListingStore {
         data_type: Arc<dyn DataType>,
         length: i32,
     ) -> Result<DefinedData, CodeUnitInsertionException> {
-        let length = Self::resolve_data_length(memory, &address, &data_type, length)?;
+        let length = Self::resolve_data_length(memory, &address, &data_type, length, self.default_pointer_size())?;
         let end = address
             .add_no_wrap(i64::from(length) - 1)
             .map_err(|_| CodeUnitInsertionException::new("Code unit would extend beyond Address space"))?;
@@ -405,20 +405,27 @@ impl ListingStore {
             || data_type.as_typedef().is_some_and(|typedef| typedef.get_base_data_type().as_pointer().is_some())
     }
 
+    /// The pointer size of the program's data organization: the default address space's (the size of an
+    /// unsized pointer wherever it is, even in an overlay of a wider space such as a debug section's).
+    fn default_pointer_size(&self) -> i32 {
+        crate::program::model::lang::Language::get_default_space(&*self.language).pointer_size()
+    }
+
     /// The length data of `data_type` at `address` would have: the type's own, or for a dynamic
     /// type (a string) the length it measures from the bytes at the address, bounded by the
     /// caller's `length` when given (Java: `Dynamic.getLength(buf, length)`), or for an unsized
-    /// pointer the size of the address space it is defined in (Java: the program data type
-    /// manager's data organization).
+    /// pointer the program's default pointer size (Java: the program data type manager's data
+    /// organization).
     fn resolve_data_length(
         memory: &dyn Memory,
         address: &Address,
         data_type: &Arc<dyn DataType>,
         length: i32,
+        default_pointer_size: i32,
     ) -> Result<i32, CodeUnitInsertionException> {
         let length = match data_type.as_dynamic() {
             None if Self::is_pointer_or_pointer_typedef(data_type) && data_type.has_language_dependant_length() => {
-                address.space().pointer_size()
+                default_pointer_size
             }
             Some(dynamic) => {
                 let buffer = MemoryRefBuffer { memory, address: address.clone() };
@@ -455,7 +462,7 @@ impl ListingStore {
         data_type: Arc<dyn DataType>,
         length: i32,
     ) -> Result<DefinedData, CodeUnitInsertionException> {
-        let resolved = Self::resolve_data_length(memory, &address, &data_type, length)?;
+        let resolved = Self::resolve_data_length(memory, &address, &data_type, length, self.default_pointer_size())?;
         let end = address
             .add_no_wrap(i64::from(resolved) - 1)
             .map_err(|_| CodeUnitInsertionException::new("Code unit would extend beyond Address space"))?;
@@ -498,7 +505,7 @@ impl ListingStore {
             return Err(CodeUnitInsertionException::new(format!("Could not create Data at address {address}")));
         }
         // the data type's instance: its length cannot be had for a type that has none
-        let new_length = Self::resolve_data_length(memory, &address, &data_type, length)?;
+        let new_length = Self::resolve_data_length(memory, &address, &data_type, length, self.default_pointer_size())?;
         if let Ok(created) = self.create_data(memory, address.clone(), data_type.clone(), length) {
             return Ok(created);
         }

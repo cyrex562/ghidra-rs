@@ -7724,9 +7724,8 @@ Pins: `FUNCS_MIPS_O0` (8, 8, 8), `FUNCS_MIPS_O2` (8, 8, 8), `SHAPES_MIPS_O2` (41
 
 **Left.**
 
-- `shapes-mips-O2`: the `.debug_pubnames` pointer data row, and two frames (the function at `0x21d94` lacks stock's
-  `local_18` and a frame size of 40, the one at `0x21e98` lacks the stack parameter `maybe_rem`; stock names these from its
-  decompiler-based stack analysis).
+- ~~`shapes-mips-O2`: the `.debug_pubnames` pointer data row and two frames~~ (slice 23, X: all three differences were in
+  shared code, the pin is now exact: data, frames and signatures 0/0/0, see "X: shapes-mips-O2 leftovers" below).
 - **`shapes-mips-O0` was not gated in slice 22: its analysis did not finish** (fixed in slice 23, see "S: the shapes-mips-O0 decompile loop" below; the stack-array growth described here is stock's behaviour too). Analysis loops: Decompiler Switch Analysis finds the same
   33 functions every round (`0x2d410 0x41784 0x41aa8 0x4213c 0x425fc 0x4563c 0x4595c 0x45e4c 0x46264 0x5b800 0x5bb40 0x5c018
   0x5c364 0x69d98 0x6ac6c 0x6b9b4 0x6c044 0x6c5f8 0x6d084 0x6e198 0x6f1c8 0x6f8f8 0x6ff60 0x70bbc 0x71710 0x72108 0x72728
@@ -7913,3 +7912,28 @@ Left (measured, not fixed):
 * **-O2 C: the 16 and 16 functions that differ** are the same two groups plus the 64-bit-register parameter trials (`r3` against `_r3`) of `__udivdi3`, `frexp`, `__init_libc`: not analysed.
 * **-O0 C: 40 and 40 functions** (the groups above plus `qsort`/`partialInsertionSort`'s function-pointer types).
 * **Data:** two 4-byte pointers stock defines at offset 0 of `.debug_pubnames` and `.debug_pubtypes` (both fixtures), and at -O0 an `undefined2` where ours makes `undefined4` (`00011798`, `00011820`).
+
+## X: shapes-mips-O2 leftovers (slice 23)
+
+`shapes-mips-O2`'s analysis now matches stock on every pinned row (it had one data row and two frames). The three causes:
+
+- **`.debug_pubnames` pointer (`OperandReferenceAnalyzer.checkForPointer`).** The ELF loader's `_elfSectionHeaders` fields
+  refer to the start of every debug section (an overlay of the 64-bit `OTHER` space), and "References to Pointers" makes
+  a pointer of one when its first word is a believable address in the block (the unit length `0x60a6` of `.debug_pubnames`
+  is; the other sections' words are not). Java reads `program.getDefaultPointerSize()` bytes (4) and clears that many;
+  ours used the target space's pointer size (8), read an 8-byte value that is no address and refused. Only the
+  `desiredDataMemoryContainsReference` test uses `target.getPointerSize()`. (Found by a headless probe of stock: the
+  reference and the `pointer` at `.debug_pubnames::0` exist there.)
+- **`__umoddi3`'s frame (`NewFunctionStackAnalysisCmd.checkForStackOffset`).** The `sw v0,16(sp)` that stores the
+  address of `r` is in the delay slot of the `bal`; the propagator reports the stack offset on the `bal`, and Java then
+  looks at `instr.getNext()`. The propagator's instructions are built outside the listing, so ours had no next
+  instruction and gave up (the same gap `get_next_instruction` closed for the propagator itself). The stack evaluator now
+  asks the listing (`SymbolicPropogator::instruction_after`), which adds `local_18` and a frame size of 40.
+- **`__udivmoddi4`'s `maybe_rem` (`DWARFFunction.updateFunctionSignature`).** Its DWARF locations are `DW_OP_breg30`
+  location lists, which give no storage, so the signature is committed with dynamic storage
+  (`DYNAMIC_STORAGE_FORMAL_PARAMS`) and the calling convention lays the parameters out: o32 puts the fifth word at stack
+  offset 16, a stack parameter of the function's frame named `maybe_rem`. Ours kept the signature but left the frame
+  without stack parameters. X wrote this first; it duplicated W's cause 4 above and was merged into it: `parameter_storage_facts`
+  asks the decompiler's prototype model (the default convention) for the storage, and
+  `DWARFFunction::place_dynamic_stack_parameters` places the stack ones in the frame.
+
