@@ -2526,6 +2526,27 @@ mod tests {
         );
     }
 
+    /// `shapes-mips-O0` (zig's compiler-rt included). Its Call Convention ID analysis meets `__udivei4`, which the
+    /// decompiler never settles on (stock's does not either, see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0
+    /// decompile loop"); the analysis stops that decompile at its 60 second timeout, as Java does, and finishes. Measured
+    /// against stock: every function exists with its entry and 1 of them differs in a property, no call is missing and 7
+    /// computed jumps are extra, 1 data row is missing, 5 are extra and 1 differs, 137 frame entries differ and 3
+    /// signatures differ.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap() {
+        let test = "default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap";
+        let Some(p) = analyzed(test, "shapes-mips-O0") else { return };
+        let gap = mips_gap(&p, "shapes-mips-O0");
+        assert_eq!(
+            (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames, gap.signatures),
+            ((0, 0, 1), 0, 7, (1, 5, 1), (0, 0, 137), (0, 0, 3)),
+            "{} {:?} {:?}",
+            gap.data_report,
+            gap.missing_calls,
+            gap.extra_calls
+        );
+    }
+
     // ---- RISC-V 64 (slice 22, task R): `funcs.c` and `shapes.c` built by `zig cc -target riscv64-linux-gnu` ----
 
     const RISCV64_FIXTURES: [&str; 4] = ["funcs-riscv64-O0", "funcs-riscv64-O2", "shapes-riscv64-O0", "shapes-riscv64-O2"];

@@ -85,6 +85,10 @@ pub type ActionResult<T> = Result<T, ActionError>;
 pub struct ActionControl<'c> {
     /// Raised by another thread to stop the run; checked before each member action and rule application.
     pub cancel: Option<&'c std::sync::atomic::AtomicBool>,
+    /// The time at which the run is stopped, as the Java side kills a decompiler process that has run past its
+    /// timeout (`DecompileProcess` disposes the process when `DecompInterface.decompileFunction` times out).
+    /// The C++ actions have no such check and a function whose actions never settle runs until then.
+    pub deadline: Option<std::time::Instant>,
     /// The messages that C++ sends to `Architecture::printWarning` (`"Applied action x"`).
     pub messages: Vec<String>,
 }
@@ -92,18 +96,27 @@ pub struct ActionControl<'c> {
 impl<'c> ActionControl<'c> {
     /// A control with no cancellation flag.
     pub fn new() -> Self {
-        ActionControl { cancel: None, messages: Vec::new() }
+        ActionControl { cancel: None, deadline: None, messages: Vec::new() }
     }
 
     /// A control that stops when `flag` becomes `true`.
     pub fn with_cancel(flag: &'c std::sync::atomic::AtomicBool) -> Self {
-        ActionControl { cancel: Some(flag), messages: Vec::new() }
+        ActionControl { cancel: Some(flag), deadline: None, messages: Vec::new() }
     }
 
-    /// Fail with [`ActionError::Cancelled`] if the flag is raised.
+    /// A control that stops once `deadline` has passed.
+    pub fn with_deadline(deadline: std::time::Instant) -> Self {
+        ActionControl { cancel: None, deadline: Some(deadline), messages: Vec::new() }
+    }
+
+    /// Fail with [`ActionError::Cancelled`] if the flag is raised or the deadline has passed.
     pub(crate) fn check(&self) -> ActionResult<()> {
         match self.cancel {
-            Some(f) if f.load(std::sync::atomic::Ordering::Relaxed) => Err(ActionError::Cancelled),
+            Some(f) if f.load(std::sync::atomic::Ordering::Relaxed) => return Err(ActionError::Cancelled),
+            _ => {}
+        }
+        match self.deadline {
+            Some(d) if std::time::Instant::now() >= d => Err(ActionError::Cancelled),
             _ => Ok(()),
         }
     }
