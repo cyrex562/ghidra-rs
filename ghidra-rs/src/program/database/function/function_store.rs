@@ -129,6 +129,9 @@ pub struct FunctionRecord {
     signature_source: SourceType,
     committed_storage: Option<CommittedStorage>,
     hidden_return: Option<bool>,
+    /// Which formal parameters the model passes by pointer (`pointermax`), see
+    /// [`set_indirect_parameters`](FunctionStore::set_indirect_parameters); empty when none.
+    indirect_params: Vec<bool>,
     frame: FunctionFrame,
     symbol_id: Option<i64>,
     external: Option<ExtLocId>,
@@ -470,6 +473,7 @@ impl FunctionStore {
                 signature_source: SourceType::Default,
                 committed_storage: None,
                 hidden_return: None,
+                indirect_params: Vec::new(),
                 frame: FunctionFrame::new(),
                 symbol_id: Some(symbol.get_id()),
                 external: None,
@@ -518,6 +522,7 @@ impl FunctionStore {
                 signature_source: SourceType::Default,
                 committed_storage: None,
                 hidden_return: None,
+                indirect_params: Vec::new(),
                 frame: FunctionFrame::new(),
                 symbol_id: None,
                 external: Some(loc),
@@ -715,6 +720,7 @@ impl FunctionStore {
                 // (naming a convention where there was none leaves the default model, which was asked)
                 if r.calling_convention.is_some() && r.calling_convention.as_deref() != name {
                     r.hidden_return = None;
+                    r.indirect_params.clear();
                 }
                 r.calling_convention = name.map(str::to_string);
             })
@@ -732,6 +738,21 @@ impl FunctionStore {
             .and_then(|owner| self.records.get(&owner))
             .is_some_and(|r| r.hidden_return == Some(true))
             && !self.has_custom_variable_storage(id)
+    }
+
+    /// Records which formal parameters of the signature of the function `id` the model passes by
+    /// pointer (`ParamListStandard`'s `pointermax` / `convert_to_ptr` rules: a parameter of a data type the
+    /// register entries cannot hold is forced indirect, and `Parameter.getDataType` is then a pointer to
+    /// the formal type, which is what the prototype string shows). One flag per formal parameter. False
+    /// when `id` is not in the store.
+    pub fn set_indirect_parameters(&mut self, id: FunctionId, indirect: Vec<bool>) -> bool {
+        match self.records.get_mut(&id) {
+            Some(record) => {
+                record.indirect_params = indirect;
+                true
+            }
+            None => false,
+        }
     }
 
     /// Records whether the signature of the function `id` needs the hidden return pointer (see
@@ -826,6 +847,7 @@ impl FunctionStore {
                 // storage assigned to another signature's parameters is not this one's
                 record.committed_storage = None;
                 record.hidden_return = None;
+                record.indirect_params.clear();
                 true
             }
             _ => false,
@@ -931,12 +953,25 @@ impl FunctionStore {
         // the auto-parameters come before the formal parameters: the hidden return pointer, then `this`
         let hidden = self.hidden_return_parameter(id);
         let this = hidden.into_iter().chain(self.this_parameter(id, symbols));
+        let indirect = self.flag_owner(id).and_then(|owner| self.records.get(&owner)).map(|r| r.indirect_params.clone()).unwrap_or_default();
         Some(match self.signature(id) {
             Some(signature) => format_prototype(
                 &signature.return_type,
                 calling_convention,
                 &name,
-                &this.chain(signature.parameters.iter().cloned()).collect::<Vec<_>>(),
+                &this
+                    .chain(signature.parameters.iter().enumerate().map(|(at, parameter)| {
+                        if indirect.get(at).copied().unwrap_or(false) {
+                            let pointer_length = self.records.get(&id).map_or(4, |r| r.entry.space().pointer_size());
+                            ParameterValue {
+                                data_type: SignatureDataType::Pointer { target: Some(Box::new(parameter.data_type.clone())), length: pointer_length },
+                                ..parameter.clone()
+                            }
+                        } else {
+                            parameter.clone()
+                        }
+                    }))
+                    .collect::<Vec<_>>(),
                 signature.has_var_args,
                 self.has_no_return(id),
                 include_calling_convention,

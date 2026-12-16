@@ -452,6 +452,7 @@ impl<'a> DWARFFunction<'a> {
     /// `updateFunctionSignature()`: writes the signature to the Ghidra function.
     pub fn update_function_signature(&self, prog: &DWARFProgram, program: &ProgramDB) {
         let Some(id) = self.function else { return };
+        let mut dynamic_stack: Vec<Option<(i32, i32)>> = Vec::new();
         {
             let functions = program.get_function_store();
             let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
@@ -490,7 +491,10 @@ impl<'a> DWARFFunction<'a> {
                 if custom_hidden {
                     signature.return_type = SignatureDataType::BuiltIn("void".to_string());
                 }
+                let facts = crate::app::decompiler::decomp_interface::parameter_storage_facts(program, &signature);
                 functions.set_signature(id, signature, SourceType::Imported);
+                functions.set_indirect_parameters(id, facts.iter().map(|f| f.indirect).collect());
+                dynamic_stack = facts.iter().map(|f| f.stack).collect();
                 if !storage_mode {
                     functions.set_hidden_return_pointer(id, hidden);
                 }
@@ -508,7 +512,9 @@ impl<'a> DWARFFunction<'a> {
             }
             functions.set_no_return(id, self.no_return);
         }
-        if self.signature_commit_mode != CommitMode::NoParams {
+        if self.signature_commit_mode == CommitMode::Formal {
+            self.place_dynamic_stack_parameters(program, id, &dynamic_stack);
+        } else if self.signature_commit_mode != CommitMode::NoParams {
             self.place_stack_parameters(prog, program, id);
         }
     }
@@ -530,6 +536,35 @@ impl<'a> DWARFFunction<'a> {
             })
             .collect::<Option<Vec<_>>>()?;
         Some(CommittedStorage { output: None, inputs, custom: true })
+    }
+
+    /// A function committed with dynamic storage (`CommitMode::Formal`) has the storage its calling convention
+    /// assigns each parameter (`FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS`): those the model puts on the
+    /// stack are stack parameters of its frame, named as the signature names them.
+    fn place_dynamic_stack_parameters(&self, program: &ProgramDB, id: FunctionId, stack: &[Option<(i32, i32)>]) {
+        let mut stack_params = Vec::new();
+        for (dvar, place) in self.params.iter().zip(stack) {
+            let Some((offset, length)) = *place else { continue };
+            let mut variable = StackVariable::new(
+                StackVariableKind::Parameter,
+                offset,
+                length,
+                FrameDataType::Defined(dvar.data_type.display_name()),
+                SourceType::Imported,
+            );
+            if !dvar.name.is_anon() {
+                variable.set_name(Some(dvar.name.get_name()), SourceType::Imported);
+            }
+            stack_params.push(variable);
+        }
+        if stack_params.is_empty() {
+            return;
+        }
+        let functions = program.get_function_store();
+        let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+        if let Some(frame) = functions.frame_mut(id) {
+            frame.replace_parameters(stack_params);
+        }
     }
 
     /// The parameters that are stored on the stack take their place in the function's frame, as

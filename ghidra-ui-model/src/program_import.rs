@@ -2667,49 +2667,61 @@ mod tests {
 
     const PPC_FIXTURES: [&str; 4] = ["funcs-ppc-O0", "funcs-ppc-O2", "shapes-ppc-O0", "shapes-ppc-O2"];
 
-    /// Prints the function, call, data, frame and signature diffs against stock Ghidra for the PowerPC 32 fixtures
-    /// (run with `--nocapture`).
+    /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2 finds in the
+    /// PowerPC 32 big-endian builds (imported as `PowerPC:BE:32:e500`, as stock imports them) is found by our default
+    /// analysis, with the same entry, name, body and frame; we find no other. The signatures differ by the pinned
+    /// rows (an improvement and a regression both fail): the DWARF struct conflict of zig's musl `FILE` and
+    /// `mbstate_t` (stock keeps a declaration-only `FILE` and the full one as `FILE.conflict`; ours has one type),
+    /// and at -O0 the compiler-rt functions that return a 128-bit integer or a complex/`f128` struct, which stock
+    /// prints with the hidden return pointer's type as the return (`u128 * __fixunsdfti`), ours as `void`.
     #[test]
-    fn ppc_parity_report_against_stock_ghidra() {
+    fn default_analysis_matches_stock_ghidra_on_the_ppc_builds() {
         use ghidra_rs::app::plugin::core::analysis::parity::{
-            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_data_tsv, parse_frames_tsv,
-            parse_functions_tsv, parse_signatures_tsv,
+            diff_calls, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv,
         };
-        for fixture in PPC_FIXTURES {
-            let test = "ppc_parity_report_against_stock_ghidra";
-            let Some(p) = analyzed(test, fixture) else { return };
+        // (functions with thunks, calls, frames, signatures) of the golden files
+        let counts = [(780, 10852, 780, 780), (56, 776, 56, 56), (811, 11019, 811, 811), (104, 1065, 104, 104)];
+        // signature rows that differ: (missing, extra, mismatched)
+        let signature_pins = [(0, 0, 16), (0, 0, 6), (0, 0, 16), (0, 0, 6)];
+        for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in PPC_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_ppc_builds", fixture) else { return };
             let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
             let golden = parse_functions_tsv(&read("functions")).unwrap();
-            let ours = parity_rows_of(&p);
-            eprintln!("==== {fixture} functions: golden {} ours {}\n{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
             let golden = parse_calls_tsv(&read("calls")).unwrap();
-            let ours = parity_calls_of(&p);
-            let (missing, extra) = diff_calls(&golden, &ours);
-            eprintln!("==== {fixture} calls: golden {} ours {}", golden.len(), ours.len());
-            for r in &missing {
-                eprintln!("missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
-            }
-            for r in &extra {
-                eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
-            }
-            let golden = parse_data_tsv(&read("data")).unwrap();
-            let ours = parity_data_of(&p);
-            let diff = diff_data(&golden, &ours);
-            eprintln!(
-                "==== {fixture} data: golden {} ours {} missing {} extra {} mismatched {}\n{diff}",
-                golden.len(),
-                ours.len(),
-                diff.missing.len(),
-                diff.extra.len(),
-                diff.mismatched.len()
-            );
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
             let db = p.live.as_ref().expect("the live program stays open").program();
             let golden = parse_frames_tsv(&read("frames")).unwrap();
-            let ours = ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db);
-            eprintln!("==== {fixture} frames: golden {} ours {}\n{}", golden.len(), ours.len(), diff_frames(&golden, &ours));
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
             let golden = parse_signatures_tsv(&read("signatures")).unwrap();
-            let ours = ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db);
-            eprintln!("==== {fixture} signatures: golden {} ours {}\n{}", golden.len(), ours.len(), diff_signatures(&golden, &ours));
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), pin, "{fixture} signatures: {diff}");
+        }
+    }
+
+    /// The defined data of the PowerPC 32 builds differs from stock Ghidra by the rows pinned here, so an
+    /// improvement and a regression both fail: the two 4-byte `pointer` rows stock defines at the start of
+    /// `.debug_pubnames` and `.debug_pubtypes` (both builds), and at -O0 a 4-byte `undefined4` that ours makes
+    /// where stock has an `undefined2` (one row mismatched, one extra).
+    #[test]
+    fn default_analysis_data_matches_stock_ghidra_on_the_ppc_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (golden rows, missing, extra, mismatched)
+        let pins = [(7624, 2, 1, 1), (683, 2, 0, 0), (7902, 2, 1, 1), (1128, 2, 0, 0)];
+        for (fixture, (rows, missing, extra, mismatched)) in PPC_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_ppc_builds", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), rows, "{fixture}");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
         }
     }
 }
