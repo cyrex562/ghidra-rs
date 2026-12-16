@@ -2534,7 +2534,7 @@ mod tests {
     /// decompiler never settles on (stock's does not either, see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0
     /// decompile loop"); the analysis stops that decompile at its 60 second timeout, as Java does, and finishes. Measured
     /// against stock: every function exists with its entry and 1 of them differs in a property, no call is missing and 7
-    /// computed jumps are extra, 1 data row is missing, 5 are extra and 1 differs, 137 frame entries differ and 2 or 3
+    /// computed jumps are extra, no data row is missing, 5 are extra and 1 differs, 38 frame entries differ (137 and 1 missing before W/X: the stack parameters of dynamic storage and the default pointer size) and 2 or 3
     /// signatures differ (which of the two depends on how far the 60 second decompiles got under load, so the count is
     /// pinned as a range; the other numbers are exact on every run).
     #[test]
@@ -2544,7 +2544,7 @@ mod tests {
         let gap = mips_gap(&p, "shapes-mips-O0");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames),
-            ((0, 0, 1), 0, 7, (1, 5, 1), (0, 0, 137)),
+            ((0, 0, 1), 0, 7, (0, 5, 1), (0, 0, 38)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,
@@ -2707,14 +2707,13 @@ mod tests {
     }
 
     /// The defined data of the PowerPC 32 builds differs from stock Ghidra by the rows pinned here, so an
-    /// improvement and a regression both fail: the two 4-byte `pointer` rows stock defines at the start of
-    /// `.debug_pubnames` and `.debug_pubtypes` (both builds), and at -O0 a 4-byte `undefined4` that ours makes
+    /// improvement and a regression both fail: at -O0 a 4-byte `undefined4` that ours makes
     /// where stock has an `undefined2` (one row mismatched, one extra).
     #[test]
     fn default_analysis_data_matches_stock_ghidra_on_the_ppc_builds() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
         // (golden rows, missing, extra, mismatched)
-        let pins = [(7624, 2, 1, 1), (683, 2, 0, 0), (7902, 2, 1, 1), (1128, 2, 0, 0)];
+        let pins = [(7624, 0, 1, 1), (683, 0, 0, 0), (7902, 0, 1, 1), (1128, 0, 0, 0)];
         for (fixture, (rows, missing, extra, mismatched)) in PPC_FIXTURES.into_iter().zip(pins) {
             let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_ppc_builds", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
