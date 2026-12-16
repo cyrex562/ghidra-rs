@@ -1,0 +1,7 @@
+
+c_int isgraph(c_int c)
+
+{
+  return (c_int)((c - 0x21U & 0xff) < 0x5e);
+}
+

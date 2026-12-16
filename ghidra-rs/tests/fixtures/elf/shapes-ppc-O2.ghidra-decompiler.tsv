@@ -1,0 +1,106 @@
+# ghidra 12.2 shapes-ppc-O2
+# entry	name	num_params	return_type	param_storage
+00021e60	_start	0	void	
+00021e68	FUN_00021e68	0	void	
+00021e90	_start_c	1	void	_r3:4
+00021ee0	point_dist2	2	int	_r3:4,_r4:4
+00021f1c	rect_area	1	int	_r3:4
+00021f50	rect_grow	2	void	_r3:4,_r4:4
+00021f98	union_swap	0	uint	
+00021fc0	union_float_bits	0	void	
+00021fe4	catalog_total	0	void	
+00022078	catalog_find	1	undefined4	_r3:4
+00022118	count_chars	2	int	_r3:4,_r4:4
+00022168	copy_upper	2	void	_r3:4,_r4:4
+000221f4	str_hash	1	uint	_r3:4
+00022244	lerp	0	void	
+00022264	scale_f	0	void	
+000222ac	poly	0	void	
+000222f0	float_to_int_clamped	0	int	
+0002233c	flags_pack	3	uint	_r3:4,_r4:4,_r5:4
+00022360	flags_bump	1	uint	_r3:4
+000223b4	sum_all	0	int	
+00022488	log_value	2	void	_r3:4,_r4:4
+000224cc	find_pair	3	int	_r3:4,_r4:4,_r5:4
+00022590	nested_switch	2	uint	_r3:4,_r4:4
+00022610	goto_retry	1	uint	_r3:4
+00022660	dispatch	3	undefined4	_r3:4,_r4:4,_r5:4
+000226bc	list_push	2	void	_r3:4,_r4:4
+0002270c	list_sum	1	int	_r3:4
+00022750	list_free	1	void	_r3:4
+0002279c	fib	1	int	_r3:4
+00022818	mul64	4	int	_r3:4,_r4:4,_r5:4,_r6:4
+00022848	div64	0	undefined4	
+00022888	mod64	2	u64	_r3:4,_r4:4
+000228bc	shifts	3	int	_r3:4,_r4:4,_r5:4
+000228f4	next_id	0	void	
+0002291c	table_lookup	0	int	
+00022974	main	2	uint	_r3:4,_r4:4
+00022e1c	op_add	2	int	_r3:4,_r4:4
+00022e38	op_sub	2	int	_r3:4,_r4:4
+00022e54	op_mul	2	int	_r3:4,_r4:4
+00022e70	dummy	0	void	
+00022e88	dummy1	1	void	_r3:4
+00022ea0	__init_libc	2	void	_r3:4,_r4:4
+0002310c	libc_start_init	0	void	
+0002319c	__libc_start_main	6	int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4,_r8:4
+00023218	libc_start_main_stage2	3	int	_r3:4,_r4:4,_r5:4
+00023270	__init_tp	1	int	_r3:4
+0002332c	__copy_tls	1	void *	_r3:4
+00023420	static_init_tls	1	void	_r3:4
+000235f8	dummy	0	void	
+00023610	libc_exit_fini	0	void	
+00023674	exit	1	void	_r3:4
+000236a4	_Exit	1	void	_r3:4
+000236e0	printf	1	int	_r3:4
+00023778	dummy	1	int	_r3:4
+00023790	__stdio_close	1	int	_r3:4
+000237d4	__syscall_ret	1	long	_r3:4
+00023824	__errno_location	0	int *	
+00023840	__stdio_seek	3	off_t	_r3:4,Stack[0x8]:8,_r4:4
+00023870	__stdout_write	3	size_t	_r3:4,_r4:4,_r5:4
+00023914	__stdio_write	3	size_t	_r3:4,_r4:4,_r5:4
+00023aa0	vfprintf	3	int	_r3:4,_r4:4,_r5:4
+00023c7c	printf_core	5	int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+00025af4	pop_arg	3	void	_r3:4,_r4:4,_r5:4
+00025e30	pad	5	void	_r3:4,_r4:1,_r5:4,_r6:4,_r7:4
+00025f28	__lockfile	1	int	_r3:4
+0002605c	__unlockfile	1	void	_r3:4
+000260e8	__towrite	1	int	_r3:4
+00026154	__stdio_exit	0	void	
+000261c8	close_file	1	void	_r3:4
+0002626c	__ofl_lock	0	FILE * *	
+000262b0	__fwritex	3	size_t	_r3:4,_r4:4,_r5:4
+000263e0	strerror	1	char *	_r3:4
+0002643c	dummy	2	char *	_r3:4,_r4:4
+00026454	__lctrans	2	char *	_r3:4,_r4:4
+00026480	wctomb	2	int	_r3:4,_r4:4
+000264c0	wcrtomb	3	size_t	_r3:4,_r4:4,_r5:4
+000265f0	__lock	1	void	_r3:4
+0002678c	__set_thread_area	0	undefined4	
+00026798	__lseek	3	off_t	_r3:4,Stack[0x8]:8,_r4:4
+00026808	strnlen	2	usize	_r3:4,_r4:4
+0002685c	strcmp	2	c_int	_r3:4,_r4:4
+000268ec	frexp	2	f64	Stack[0x8]:8,_r3:4
+00026a0c	malloc	1	?[*]align(8)_u8	_r3:4
+00026a90	unmap	0	void	
+00026b28	getCpuCount	0	u32	
+000279dc	alloc	2	?[*]u8	_r3:4,_r4:1
+00027ccc	map	2	?[*]u8	_r3:4,_r4:1
+00027eac	free	1	void	_r3:4
+0002809c	sysconf	1	long	_r3:4
+0002836c	getrlimit	2	int	_r3:4,_r4:4
+000284b0	__lsysinfo	1	int	_r3:4
+000284ec	__getauxval	1	unsigned long	_r3:4
+0002857c	dummy	0	void	
+00028594	__munmap	2	int	_r3:4,_r4:4
+000285f4	sched_getaffinity	3	int	_r3:4,_r4:4,_r5:4
+00028624	do_getaffinity	3	int	_r3:4,_r4:4,_r5:4
+000286b0	__mmap	6	void *	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4,Stack[0x8]:8
+000287d0	strlen	1	usize	_r3:4
+00028804	fastMemset	3	?[*]u8	_r3:4,_r4:4,_r5:4
+000288c8	memcpyFast	3	?[*]u8	_r3:4,_r4:4,_r5:4
+0002899c	__umoddi3	2	u64	Stack[0x8]:8,Stack[0x10]:8
+000289d4	__udivdi3	2	u64	Stack[0x8]:8,Stack[0x10]:8
+00028a04	__divdi3	2	i64	Stack[0x8]:8,Stack[0x10]:8
+00028a7c	__udivmoddi4	3	u64	Stack[0x8]:8,Stack[0x10]:8,_r3:4

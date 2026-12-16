@@ -892,6 +892,21 @@ impl SymbolicPropogator {
         next
     }
 
+    /// `Instruction.getNext()` for an evaluator that is handed the propagator's instruction (see
+    /// [`SymbolicPropogator::get_next_instruction`]) and has no propagator of its own: the first
+    /// instruction of `program` that starts after `address`, built the way the propagator builds its own.
+    pub(crate) fn instruction_after(program: &Arc<ProgramDB>, address: &Address) -> Option<Arc<dyn Instruction>> {
+        let memory = Program::get_memory(&**program)?;
+        let listing = program.get_listing_store();
+        let listing = listing.read().unwrap_or_else(|p| p.into_inner());
+        let id = listing.instruction_after(address)?;
+        let language = program.get_language().clone();
+        let handle: Arc<dyn Program> = program.clone();
+        let instruction = listing.to_instruction(id, &*memory, Some(handle), SleighLanguage::get_address_factory(&language))?;
+        let instruction: Arc<dyn Instruction> = Arc::new(instruction);
+        Some(instruction)
+    }
+
     fn get_instruction_flows(&mut self, instruction: &Arc<dyn Instruction>) -> Vec<Address> {
         let addr = instruction.get_min_address();
         if let Some(flows) = self.instruction_flows_cache.get(&addr) {

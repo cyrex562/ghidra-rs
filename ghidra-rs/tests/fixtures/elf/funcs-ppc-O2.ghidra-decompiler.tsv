@@ -1,0 +1,58 @@
+# ghidra 12.2 funcs-ppc-O2
+# entry	name	num_params	return_type	param_storage
+00021470	_start	0	void	
+00021478	FUN_00021478	0	void	
+000214a0	_start_c	1	void	_r3:4
+000214f0	leaf_add	2	int	_r3:4,_r4:4
+00021510	fact	0	int	
+000215c0	apply	2	void	_r3:4,_r4:4
+000215f4	classify	1	int	_r3:4
+00021624	die	1	void	_r3:4
+00021660	main	1	undefined4	_r3:4
+00021704	triple	1	int	_r3:4
+00021720	dummy	0	void	
+00021738	dummy1	1	void	_r3:4
+00021750	__init_libc	2	void	_r3:4,_r4:4
+000219bc	libc_start_init	0	void	
+00021a4c	__libc_start_main	6	int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4,_r8:4
+00021ac8	libc_start_main_stage2	3	int	_r3:4,_r4:4,_r5:4
+00021b20	__init_tp	1	int	_r3:4
+00021bdc	__copy_tls	1	void *	_r3:4
+00021cd0	static_init_tls	1	void	_r3:4
+00021ea8	dummy	0	void	
+00021ec0	libc_exit_fini	0	void	
+00021f24	exit	1	void	_r3:4
+00021f54	_Exit	1	void	_r3:4
+00021f90	printf	1	int	_r3:4
+00022028	dummy	1	int	_r3:4
+00022040	__stdio_close	1	int	_r3:4
+00022084	__syscall_ret	1	long	_r3:4
+000220d4	__errno_location	0	int *	
+000220f0	__stdio_seek	3	off_t	_r3:4,Stack[0x8]:8,_r4:4
+00022120	__stdout_write	3	size_t	_r3:4,_r4:4,_r5:4
+000221c4	__stdio_write	3	size_t	_r3:4,_r4:4,_r5:4
+00022350	vfprintf	3	int	_r3:4,_r4:4,_r5:4
+0002252c	printf_core	5	int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+000243a4	pop_arg	3	void	_r3:4,_r4:4,_r5:4
+000246e0	pad	5	void	_r3:4,_r4:1,_r5:4,_r6:4,_r7:4
+000247d8	__lockfile	1	int	_r3:4
+0002490c	__unlockfile	1	void	_r3:4
+00024998	__towrite	1	int	_r3:4
+00024a04	__stdio_exit	0	void	
+00024a78	close_file	1	void	_r3:4
+00024b1c	__ofl_lock	0	FILE * *	
+00024b60	__fwritex	3	size_t	_r3:4,_r4:4,_r5:4
+00024c90	strerror	1	char *	_r3:4
+00024cec	dummy	2	char *	_r3:4,_r4:4
+00024d04	__lctrans	2	char *	_r3:4,_r4:4
+00024d30	wctomb	2	int	_r3:4,_r4:4
+00024d70	wcrtomb	3	size_t	_r3:4,_r4:4,_r5:4
+00024ea0	__lock	1	void	_r3:4
+0002503c	__set_thread_area	0	undefined4	
+00025048	__lseek	3	off_t	_r3:4,Stack[0x8]:8,_r4:4
+000250b8	strnlen	2	usize	_r3:4,_r4:4
+0002510c	frexp	2	f64	Stack[0x8]:8,_r3:4
+0002522c	fastMemset	3	?[*]u8	_r3:4,_r4:4,_r5:4
+000252f0	memcpyFast	3	?[*]u8	_r3:4,_r4:4,_r5:4
+000253c4	__udivdi3	2	u64	Stack[0x8]:8,Stack[0x10]:8
+000253f4	__udivmoddi4	3	u64	Stack[0x8]:8,Stack[0x10]:8,_r3:4

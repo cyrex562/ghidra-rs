@@ -256,3 +256,40 @@ fn offsets_extend_by_the_stack_pointer_width() {
     assert_eq!(extend_offset(0x10, 64), 16);
     assert_eq!(extend_offset(0xffff_fff0, 32), -16);
 }
+
+/// MIPS32 (little endian): `addiu sp,sp,-16; jal 0x2000; sw v0,4(sp); jr ra; nop`. The store that gives the
+/// frame its only variable is in the delay slot of the call.
+const MIPS_DELAY_SLOT_STORE: [u8; 20] = [
+    0xf0, 0xff, 0xbd, 0x27, // addiu sp,sp,-16
+    0x00, 0x08, 0x00, 0x0c, // jal 0x2000
+    0x04, 0x00, 0xa2, 0xaf, // sw v0,4(sp)   (delay slot)
+    0x08, 0x00, 0xe0, 0x03, // jr ra
+    0x00, 0x00, 0x00, 0x00, // nop           (delay slot)
+];
+
+/// `checkForStackOffset`: when the instruction the propagator reports the stack offset for (`jal`) has no operand
+/// with that offset, the instruction in its delay slot is the one that is looked at (`instr.getNext()`), and the
+/// variable and the reference are the delay slot's.
+#[test]
+fn a_stack_store_in_a_delay_slot_is_found_through_the_next_instruction() {
+    use crate::app::plugin::core::analysis::test_support::program_of_language;
+    let test = "a_stack_store_in_a_delay_slot_is_found_through_the_next_instruction";
+    let Some(program) = program_of_language(
+        test,
+        "MIPS:LE:32:default",
+        &[Block { name: ".text", start: 0x1000, bytes: &MIPS_DELAY_SLOT_STORE, execute: true }],
+    ) else {
+        return;
+    };
+    disassemble(&program, 0x1000);
+    let entry = at(&program, 0x1000);
+    let body = AddressSet::from_start_end(entry.clone(), at(&program, 0x1013));
+    program.create_function("f", &entry, &body, SourceType::Analysis).unwrap();
+    assert!(analyze(&program, false));
+
+    // sp is -16 after the addiu, so 4(sp) is -12
+    assert_eq!(variables(&program), vec![(-12, 4, "local_c".to_string())]);
+    let references: Vec<(i64, i32, i32)> =
+        frame_of(&program).references().iter().map(|r| (r.from.offset(), r.op_index, r.offset)).collect();
+    assert_eq!(references, vec![(0x1008, 1, -12)], "the reference is on the store at 0x1008, not on the jal");
+}

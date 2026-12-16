@@ -678,6 +678,22 @@ fn a_hidden_return_pointer_is_the_first_auto_parameter_of_the_prototype() {
 }
 
 #[test]
+fn a_parameter_the_model_passes_by_pointer_prints_as_a_pointer_to_its_type() {
+    let mut f = Fixture::new();
+    let id = f.create("to_string", 0x100, 0x10f, SourceType::Imported).unwrap();
+    f.store.set_calling_convention(id, Some("__cdecl"));
+    f.store.set_signature(id, string_signature(), SourceType::Imported);
+    let proto = |f: &Fixture| f.store.prototype_string(id, &f.symbols, &f.externals, true).unwrap();
+    assert_eq!(proto(&f), "string __cdecl to_string(int val)");
+    assert!(f.store.set_indirect_parameters(id, vec![true]));
+    assert_eq!(proto(&f), "string __cdecl to_string(int * val)");
+    // another signature forgets the flags: the new formal parameters are not known to be indirect
+    f.store.set_signature(id, string_signature(), SourceType::Imported);
+    assert_eq!(proto(&f), "string __cdecl to_string(int val)");
+    assert!(!f.store.set_indirect_parameters(FunctionId(0xdead), vec![true]));
+}
+
+#[test]
 fn a_function_with_custom_storage_has_no_hidden_return_pointer_auto_parameter() {
     let mut f = Fixture::new();
     let id = f.create("to_string", 0x100, 0x10f, SourceType::Imported).unwrap();

@@ -156,3 +156,13 @@ number of analysis differences and `decompiler_c_output` the C; the causes are i
 physical address spaces, so stock prints addresses as `ram:010016ac` and names default functions `FUN_ram_...`; the TSVs keep that, the `.ghidra-c/` file names drop the `ram:`.
 `ghidra-ui-model`'s `default_analysis_*_on_the_riscv64_builds` tests compare the analysis and `decompiler_c_output` the C; the causes and the remaining differences are in
 `docs/decompiler-shapes.md`, "R".
+
+## PowerPC 32, big-endian (slice 23, task W)
+
+`funcs-ppc-O0`, `funcs-ppc-O2`, `shapes-ppc-O0` and `shapes-ppc-O2` are `funcs.c` and `shapes.c` built by `zig cc -target powerpc-linux-musleabihf -O0|-O2 -g0
+-fno-sanitize=all` (the zig section of `build.sh`; zig 0.17.0 has no glibc for `powerpc`, so they are statically linked against its bundled musl, hard-float ABI, `ET_EXEC`, `EM_PPC` = 20). They
+are the first big-endian fixtures, and the first with every libc and compiler-rt function in the golden (780, 56, 811 and 104 functions), because zig's musl and compiler-rt objects carry DWARF. Stock Ghidra 12.2
+imports them as `PowerPC:BE:32:e500` (every 32-bit PowerPC variant matches the ELF opinion with the `default` compiler spec; the loader takes the first of a `HashSet`), whose 64-bit registers make
+the decompiler print `ulonglong` for `r3` and name the parameter registers `_r3`... Goldens: `TOOLS_DIR=<tools dir, /c/... form> scripts/fixtures/gen_golden.sh <fixture>...` and
+`gen_decompiler_golden.sh <fixture>...`. `ghidra-ui-model`'s `default_analysis_*_on_the_ppc_builds` tests compare the analysis and `decompiler_c_output` the C; the causes and the remaining
+differences are in `docs/decompiler-shapes.md`, "W".

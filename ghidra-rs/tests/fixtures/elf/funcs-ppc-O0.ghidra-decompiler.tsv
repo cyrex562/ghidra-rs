@@ -1,0 +1,782 @@
+# ghidra 12.2 funcs-ppc-O0
+# entry	name	num_params	return_type	param_storage
+0002f88c	_start	0	void	
+0002f894	FUN_0002f894	0	void	
+0002f8bc	_start_c	1	void	_r3:4
+0002f90c	leaf_add	2	int	_r3:4,_r4:4
+0002f93c	fact	1	int	_r3:4
+0002f9ac	apply	2	void	_r3:4,_r4:4
+0002f9ec	classify	1	undefined4	_r3:4
+0002fae0	die	1	void	_r3:4
+0002fb14	main	1	undefined4	_r3:4
+0002fbe8	triple	1	int	_r3:4
+0002fc0c	dummy	0	void	
+0002fc24	dummy1	1	void	_r3:4
+0002fc3c	__init_libc	2	void	_r3:4,_r4:4
+0002fea8	libc_start_init	0	void	
+0002ff38	__libc_start_main	6	int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4,_r8:4
+0002ffb4	libc_start_main_stage2	3	int	_r3:4,_r4:4,_r5:4
+0003000c	__init_tp	1	int	_r3:4
+000300c8	__copy_tls	1	void *	_r3:4
+000301bc	static_init_tls	1	void	_r3:4
+00030394	dummy	0	void	
+000303ac	libc_exit_fini	0	void	
+00030410	exit	1	void	_r3:4
+00030440	_Exit	1	void	_r3:4
+0003047c	printf	1	int	_r3:4
+00030514	dummy	1	int	_r3:4
+0003052c	__stdio_close	1	int	_r3:4
+00030570	__syscall_ret	1	long	_r3:4
+000305c0	__errno_location	0	int *	
+000305dc	__stdio_seek	3	off_t	_r3:4,Stack[0x8]:8,_r4:4
+0003060c	__stdout_write	3	size_t	_r3:4,_r4:4,_r5:4
+000306b0	__stdio_write	3	size_t	_r3:4,_r4:4,_r5:4
+0003083c	vfprintf	3	int	_r3:4,_r4:4,_r5:4
+00030a18	printf_core	5	int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+00032890	pop_arg	3	void	_r3:4,_r4:4,_r5:4
+00032bcc	pad	5	void	_r3:4,_r4:1,_r5:4,_r6:4,_r7:4
+00032cc4	__lockfile	1	int	_r3:4
+00032df8	__unlockfile	1	void	_r3:4
+00032e84	__towrite	1	int	_r3:4
+00032ef0	__towrite_needs_stdio_exit	0	void	
+00032f1c	__stdio_exit	0	void	
+00032f90	close_file	1	void	_r3:4
+00033034	__ofl_lock	0	FILE * *	
+00033078	__ofl_unlock	0	void	
+000330ac	__fwritex	3	size_t	_r3:4,_r4:4,_r5:4
+000331dc	fwrite	4	size_t	_r3:4,_r4:4,_r5:4,_r6:4
+000332b8	__strerror_l	2	char *	_r3:4,_r4:4
+00033310	strerror	1	char *	_r3:4
+0003336c	dummy	2	char *	_r3:4,_r4:4
+00033384	__lctrans	2	char *	_r3:4,_r4:4
+000333b0	__lctrans_cur	1	char *	_r3:4
+000333e4	wctomb	2	int	_r3:4,_r4:4
+00033424	wcrtomb	3	size_t	_r3:4,_r4:4,_r5:4
+00033554	__lock	1	void	_r3:4
+000336f0	__unlock	1	void	_r3:4
+00033794	__set_thread_area	0	undefined4	
+000337a0	__lseek	3	off_t	_r3:4,Stack[0x8]:8,_r4:4
+00033810	isalnum	1	c_int	_r3:4
+00033860	toascii	1	c_int	_r3:4
+0003387c	isascii	1	c_int	_r3:4
+0003389c	__toupper_l	1	c_int	_r3:4
+000338d8	__tolower_l	1	c_int	_r3:4
+00033914	__isxdigit_l	1	c_int	_r3:4
+00033964	__isupper_l	1	c_int	_r3:4
+00033994	__isspace_l	1	c_int	_r3:4
+000339d8	__ispunct_l	1	c_int	_r3:4
+00033a40	__isprint_l	1	c_int	_r3:4
+00033a70	__islower_l	1	c_int	_r3:4
+00033aa0	__isgraph_l	1	c_int	_r3:4
+00033ad0	__isdigit_l	1	c_int	_r3:4
+00033b00	__iscntrl_l	1	c_int	_r3:4
+00033b3c	__isblank_l	1	c_int	_r3:4
+00033b6c	__isalpha_l	1	c_int	_r3:4
+00033ba0	__isalnum_l	1	c_int	_r3:4
+00033bf0	toupper	1	c_int	_r3:4
+00033c2c	tolower	1	c_int	_r3:4
+00033c68	isxdigit	1	c_int	_r3:4
+00033cb8	isupper	1	c_int	_r3:4
+00033ce8	isspace	1	c_int	_r3:4
+00033d2c	ispunct	1	c_int	_r3:4
+00033d94	isprint	1	c_int	_r3:4
+00033dc4	islower	1	c_int	_r3:4
+00033df4	isgraph	1	c_int	_r3:4
+00033e24	isdigit	1	c_int	_r3:4
+00033e54	iscntrl	1	c_int	_r3:4
+00033e90	isblank	1	c_int	_r3:4
+00033ec0	isalpha	1	c_int	_r3:4
+00033ef4	wmemchr	3	?*i32	_r3:4,_r4:4,_r5:4
+00033f44	wcswcs	2	?[*:0]i32	_r3:4,_r4:4
+00033f70	wcsdup	1	?[*:0]i32	_r3:4
+00034044	wcsstr	2	?[*:0]i32	_r3:4,_r4:4
+00034330	wcstok	3	?[*:0]i32	_r3:4,_r4:4,_r5:4
+00034474	wcspbrk	2	?[*:0]i32	_r3:4,_r4:4
+0003451c	wcscspn	2	usize	_r3:4,_r4:4
+000345c0	wcsspn	2	usize	_r3:4,_r4:4
+00034664	wcsrchr	2	?[*:0]i32	_r3:4,_r4:4
+000346f0	wcschr	2	?[*:0]i32	_r3:4,_r4:4
+00034768	wcsncat	3	i32 *	_r3:4,_r4:4,_r5:4
+000347f0	wcscat	2	i32 *	_r3:4,_r4:4
+0003486c	wcsncpy	3	i32 *	_r3:4,_r4:4,_r5:4
+00034924	wcscpy	2	i32 *	_r3:4,_r4:4
+0003497c	wcpncpy	3	i32 *	_r3:4,_r4:4,_r5:4
+00034a34	wcpcpy	2	i32 *	_r3:4,_r4:4
+00034a90	wcsncmp	3	c_int	_r3:4,_r4:4,_r5:4
+00034b44	wcscmp	2	c_int	_r3:4,_r4:4
+00034bdc	wcsnlen	2	usize	_r3:4,_r4:4
+00034c30	wcslen	1	usize	_r3:4
+00034c64	wmemset	3	i32 *	_r3:4,_r4:4,_r5:4
+00034ca4	wmemmove	3	i32 *	_r3:4,_r4:4,_r5:4
+00034ce4	wmemcpy	3	i32 *	_r3:4,_r4:4,_r5:4
+00034d1c	wmemcmp	3	c_int	_r3:4,_r4:4,_r5:4
+00034dc0	rebootLinux	1	c_int	_r3:4
+00034e3c	madviseLinux	3	c_int	_r3:4,_r4:4,_r5:4
+00034e9c	posix_madviseLinux	3	c_int	_r3:4,_r4:4,_r5:4
+00034ed8	munlockallLinux	0	c_int	
+00034f38	munlockLinux	2	c_int	_r3:4,_r4:4
+00034f98	mprotectLinux	3	c_int	_r3:4,_r4:4,_r5:4
+00035060	mlockallLinux	1	c_int	_r3:4
+000350c0	mlockLinux	2	c_int	_r3:4,_r4:4
+00035120	mincoreLinux	3	c_int	_r3:4,_r4:4,_r5:4
+00035180	flockLinux	2	c_int	_r3:4,_r4:4
+000351e0	capsetLinux	2	c_int	_r3:4,_r4:4
+00035240	capgetLinux	2	c_int	_r3:4,_r4:4
+000352a0	isastream	1	c_int	_r3:4
+0003530c	bcopy	3	void	_r3:4,_r4:4,_r5:4
+00035344	__strncasecmp_l	3	c_int	_r3:4,_r4:4,_r5:4
+00035408	__strcasecmp_l	2	c_int	_r3:4,_r4:4
+000354d0	strncasecmp	3	c_int	_r3:4,_r4:4,_r5:4
+00035594	strcasecmp	2	c_int	_r3:4,_r4:4
+0003565c	ffsll	1	c_longlong	Stack[0x8]:8
+00035698	ffs	1	c_int	_r3:4
+000356b8	rindex	2	?[*:0]c_char	_r3:4,_r4:4
+00035748	index	2	?[*:0]c_char	_r3:4,_r4:4
+000357bc	bzero	2	void	_r3:4,_r4:4
+000357f0	strndup	2	?[*:0]c_char	_r3:4,_r4:4
+000358e0	__strxfrm_l	3	usize	_r3:4,_r4:4,_r5:4
+00035948	__strcoll_l	2	c_int	_r3:4,_r4:4
+000359d8	mempcpy	3	anyopaque *	_r3:4,_r4:4,_r5:4
+00035a14	memrchr	3	?*anyopaque	_r3:4,_r4:4,_r5:4
+00035a70	strcasestr	2	?[*:0]c_char	_r3:4,_r4:4
+00035cc8	strchrnul	2	c_char *	_r3:4,_r4:4
+00035d58	explicit_bzero	2	void	_r3:4,_r4:4
+00035d8c	strlcpy	3	usize	_r3:4,_r4:4,_r5:4
+00035e08	strlcat	3	usize	_r3:4,_r4:4,_r5:4
+00035eb4	strsep	2	?[*]c_char	_r3:4,_r4:4
+00035f74	memccpy	4	anyopaque *	_r3:4,_r4:4,_r5:4,_r6:4
+00035ff0	memmem	4	?*anyopaque	_r3:4,_r4:4,_r5:4,_r6:4
+00036058	strnlen	2	usize	_r3:4,_r4:4
+000360ac	find__func_50	0	void	
+000364a0	stpncpy	3	c_char *	_r3:4,_r4:4,_r5:4
+00036564	stpcpy	2	c_char *	_r3:4,_r4:4
+000365c4	strtok_r	3	?[*:0]c_char	_r3:4,_r4:4,_r5:4
+000366f0	strdup	1	?[*:0]c_char	_r3:4
+000367c8	strtok	2	?[*:0]c_char	_r3:4,_r4:4
+00036914	strstr	2	?[*:0]c_char	_r3:4,_r4:4
+000369ac	strpbrk	2	?[*:0]c_char	_r3:4,_r4:4
+00036a50	strspn	2	usize	_r3:4,_r4:4
+00036aec	strcspn	2	usize	_r3:4,_r4:4
+00036b88	strrchr	2	?[*:0]c_char	_r3:4,_r4:4
+00036c10	strchr	2	?[*:0]c_char	_r3:4,_r4:4
+00036c8c	strxfrm	3	usize	_r3:4,_r4:4,_r5:4
+00036cf4	strncmp	3	c_int	_r3:4,_r4:4,_r5:4
+00036d84	strcmp	2	c_int	_r3:4,_r4:4
+00036e14	strncat	3	c_char *	_r3:4,_r4:4,_r5:4
+00036ec0	strcat	2	c_char *	_r3:4,_r4:4
+00036f54	strncpy	3	c_char *	_r3:4,_r4:4,_r5:4
+00037004	strcpy	2	c_char *	_r3:4,_r4:4
+00037060	memchr	3	?*anyopaque	_r3:4,_r4:4,_r5:4
+000370b8	abs	1	c_int	_r3:4
+000370dc	bsearch	5	?*anyopaque	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+000371cc	qsort	4	void	_r3:4,_r4:4,_r5:4,_r6:4
+000386e4	wrap	3	c_int	_r3:4,_r4:4,_r5:4
+00038714	qsort_r	5	void	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+00039d54	partialInsertionSort__func_73	3	bool	_r3:4,_r4:4,_r5:4
+0003a0f4	breakPatterns__func_70	3	void	_r3:4,_r4:4,_r5:4
+0003a288	strtoimax	3	i64	_r3:4,_r4:4,_r5:4
+0003a644	strtoull	3	c_ulonglong	_r3:4,_r4:4,_r5:4
+0003a8f8	strtoul	3	c_ulong	_r3:4,_r4:4,_r5:4
+0003ab78	strtol	3	c_long	_r3:4,_r4:4,_r5:4
+0003aec4	atoll	1	c_longlong	_r3:4
+0003b088	atol	1	c_long	_r3:4
+0003b1e4	atoi	1	c_int	_r3:4
+0003b340	div	2	c.div_t	_r3:4,_r4:4
+0003b368	erand48	1	f64	_r3:4
+0003b3fc	srand48	1	void	_r3:4
+0003b454	seed48	1	c_ushort[3] *	_r3:4
+0003b4d4	lcong48	1	void	_r3:4
+0003b538	mrand48	0	c_long	
+0003b5a8	lrand48	0	c_long	
+0003b618	drand48	0	f64	
+0003b6a8	nrand48	1	c_long	_r3:4
+0003b720	jrand48	1	c_long	_r3:4
+0003b798	rand	0	c_int	
+0003b854	rand_r	1	c_int	_r3:4
+0003b908	srand	1	void	_r3:4
+0003b930	insque	2	void	_r3:4,_r4:4
+0003b98c	remque	1	void	_r3:4
+0003b9d8	pthread_spin_init	1	c_int	_r3:4
+0003ba00	pthread_spin_unlock	1	c_int	_r3:4
+0003ba30	pthread_spin_lock	1	c_int	_r3:4
+0003baa8	pthread_spin_trylock	1	c_int	_r3:4
+0003bb04	pthread_spin_destroy	0	c_int	
+0003bb20	frexpf	2	f32	_r3:4,_r4:4
+0003bbe4	rintf	1	f32	register:00004010:4
+0003bc78	rint	1	f64	f1:8
+0003bd68	copysignf	2	f32	register:00004010:4,register:00004020:4
+0003bda4	copysign	2	f64	f1:8,f2:8
+0003bde0	tanh	1	f64	f1:8
+0003bf3c	pow10f	1	f32	register:00004010:4
+0003bf68	pow10	1	f64	f1:8
+0003bf94	nanf	0	f32	
+0003bfb4	expm1__func_127	1	f64	f1:8
+0003c394	nan	0	f64	
+0003c3b4	modf	2	f64	Stack[0x8]:8,_r3:4
+0003c4ec	lroundf	1	c_long	register:00004010:4
+0003c524	lround	1	c_long	f1:8
+0003c55c	lrintf	1	c_long	register:00004010:4
+0003c5f8	lrint	1	c_long	f1:8
+0003c6a4	log1pf	1	f32	register:00004010:4
+0003c6d0	log1p	1	f64	f1:8
+0003c930	log1p__func_132	1	f32	register:00004010:4
+0003cb60	hypot	2	f64	f1:8,f2:8
+0003cd64	frexp	2	f64	Stack[0x8]:8,_r3:4
+0003ce84	finitef	1	c_int	register:00004010:4
+0003ceb8	finite	1	c_int	f1:8
+0003ceec	fdimf	2	f32	register:00004010:4,register:00004020:4
+0003cf44	fdim	2	f64	f1:8,f2:8
+0003cf9c	exp10f	1	f32	register:00004010:4
+0003d2fc	exp10	1	f64	f1:8
+0003d960	ldexp__func_144	2	f32	_r3:4,_r4:4
+0003db48	ldexp__func_146	2	f64	Stack[0x8]:8,_r3:4
+0003de04	cosh	1	f64	f1:8
+0003df00	cbrtf	1	f32	register:00004010:4
+0003dff4	cbrt	1	f64	f1:8
+0003e138	atan	1	f64	f1:8
+0003e380	asin	1	f64	f1:8
+0003e668	acoshf	1	f32	register:00004010:4
+0003e730	acos	1	f64	f1:8
+0003ea94	tanhf	1	f32	register:00004010:4
+0003ebf0	expm1__func_156	1	f32	register:00004010:4
+0003ef9c	modff	2	f32	_r3:4,_r4:4
+0003f0b4	coshf	1	f32	register:00004010:4
+0003f18c	atanf	1	f32	register:00004010:4
+0003f370	acosf	1	f32	register:00004010:4
+0003f5b8	atanl	1	c_longdouble	f1:8
+0003f5e4	hypotl	2	c_longdouble	f1:8,f2:8
+0003f610	hypotf	2	f32	register:00004010:4,register:00004020:4
+0003f6a0	malloc	1	?[*]align(8)_u8	_r3:4
+0003f724	unmap	0	void	
+0003f7bc	getCpuCount	0	u32	
+00040670	alloc	2	?[*]u8	_r3:4,_r4:1
+00040960	map	2	?[*]u8	_r3:4,_r4:1
+00040b40	valloc	1	?[*]align(8)_u8	_r3:4
+00040c1c	malloc_usable_size	1	usize	_r3:4
+00040c5c	free	1	void	_r3:4
+00040e4c	reallocarray	3	?[*]align(8)_u8	_r3:4,_r4:4,_r5:4
+00040ea0	realloc	2	?[*]align(8)_u8	_r3:4,_r4:4
+00041450	calloc	2	?[*]align(8)_u8	_r3:4,_r4:4
+00041500	posix_memalign	3	c_int	_r3:4,_r4:4,_r5:4
+000415bc	aligned_alloc	2	?[*]align(8)_u8	_r3:4,_r4:4
+00041664	unameLinux	1	c_int	_r3:4
+000416c4	_exit	1	void	_r3:4
+000416dc	swab	3	void	_r3:4,_r4:4,_r5:4
+00041728	execveLinux	3	c_int	_r3:4,_r4:4,_r5:4
+00041788	unlinkatLinux	3	c_int	_r3:4,_r4:4,_r5:4
+000417e8	unlinkLinux	1	c_int	_r3:4
+00041848	syncLinux	0	void	
+00041870	symlinkatLinux	3	c_int	_r3:4,_r4:4,_r5:4
+000418d0	symlinkLinux	2	c_int	_r3:4,_r4:4
+00041930	renameatLinux	4	c_int	_r3:4,_r4:4,_r5:4,_r6:4
+00041990	pipeLinux	1	c_int	_r3:4
+000419f0	linkatLinux	5	c_int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+00041a50	linkLinux	2	c_int	_r3:4,_r4:4
+00041ab0	rmdirLinux	1	c_int	_r3:4
+00041b10	getuidLinux	0	u32	
+00041b38	getppidLinux	0	i32	
+00041b60	getpidLinux	0	i32	
+00041b88	getsidLinux	1	i32	_r3:4
+00041be8	setpgrpLinux	0	i32	
+00041c18	setpgidLinux	2	c_int	_r3:4,_r4:4
+00041c78	getpgrpLinux	0	i32	
+00041ca4	getpgidLinux	1	i32	_r3:4
+00041d04	getgroupsLinux	2	c_int	_r3:4,_r4:4
+00041d64	getgidLinux	0	u32	
+00041d8c	geteuidLinux	0	u32	
+00041db4	getegidLinux	0	u32	
+00041ddc	dup3Linux	3	c_int	_r3:4,_r4:4,_r5:4
+00041e6c	dup2Linux	2	c_int	_r3:4,_r4:4
+00041eec	dupLinux	1	c_int	_r3:4
+00041f4c	ctermidLinux	1	c_char *	_r3:4
+00041fa0	chrootLinux	1	c_int	_r3:4
+00042000	lchownLinux	3	c_int	_r3:4,_r4:4,_r5:4
+00042060	fchownatLinux	5	c_int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+000420c0	posix_close	1	c_int	_r3:4
+00042130	close	1	c_int	_r3:4
+000421a0	chownLinux	3	c_int	_r3:4,_r4:4,_r5:4
+00042200	chdirLinux	1	c_int	_r3:4
+00042260	acctLinux	1	c_int	_r3:4
+000422c0	accessLinux	2	c_int	_r3:4,_r4:4
+00042320	imaxabs	1	i64	Stack[0x8]:8
+0004234c	imaxdiv	3	c.imaxdiv_t *	_r3:4 (auto),Stack[0x8]:8,Stack[0x10]:8
+000423c8	fallocateLinux	4	c_int	_r3:4,_r4:4,Stack[0x8]:8,Stack[0x10]:8
+00042428	teeLinux	4	isize	_r3:4,_r4:4,_r5:4,_r6:4
+00042488	posix_fallocateLinux	3	c_int	_r3:4,Stack[0x8]:8,Stack[0x10]:8
+000424ec	posix_fadviseLinux	4	c_int	_r3:4,Stack[0x8]:8,Stack[0x10]:8,_r4:4
+00042550	sysconf	1	long	_r3:4
+00042820	getrlimit	2	int	_r3:4,_r4:4
+00042964	__lsysinfo	1	int	_r3:4
+000429a0	__getauxval	1	unsigned long	_r3:4
+00042a30	dummy	0	void	
+00042a48	__munmap	2	int	_r3:4,_r4:4
+00042aa8	sched_setaffinity	3	int	_r3:4,_r4:4,_r5:4
+00042ae4	pthread_setaffinity_np	3	int	_r3:4,_r4:4,_r5:4
+00042b14	sched_getaffinity	3	int	_r3:4,_r4:4,_r5:4
+00042b44	do_getaffinity	3	int	_r3:4,_r4:4,_r5:4
+00042bd0	pthread_getaffinity_np	3	int	_r3:4,_r4:4,_r5:4
+00042c04	dummy	0	void	
+00042c1c	__mmap	6	void *	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4,Stack[0x8]:8
+00042d3c	dummy	0	void	
+00042d54	__mremap	4	void *	_r3:4,_r4:4,_r5:4,_r6:4
+00042e94	__negsi2	1	i32	_r3:4
+00042eb0	strlen	1	usize	_r3:4
+00042ee4	bcmp	3	c_int	_r3:4,_r4:4,_r5:4
+00042f3c	memcmp	3	c_int	_r3:4,_r4:4,_r5:4
+00042f80	fastMemset	3	?[*]u8	_r3:4,_r4:4,_r5:4
+00043044	__negxf2	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0004306c	__negtf2	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00043088	__negdf2	1	f64	f1:8
+000430a4	__negsf2	1	f32	register:00004010:4
+000430c0	__neghf2	1	u16	_r3:2
+000430dc	__negti2	2	i128 *	_r3:4 (auto),_r4:4
+00043104	__negdi2	1	i64	Stack[0x8]:8
+00043124	clzsi2_generic	1	i32	_r3:4
+000431d8	__ffsti2	1	i32	_r3:4
+00043398	__ffsdi2	1	i32	Stack[0x8]:8
+000434d8	__ffssi2	1	i32	_r3:4
+000435b4	__ctzti2	1	i32	_r3:4
+00043770	__ctzdi2	1	i32	Stack[0x8]:8
+000438ac	__ctzsi2	1	i32	_r3:4
+00043980	__clzti2	1	i32	_r3:4
+00043c0c	__clzdi2	1	i32	Stack[0x8]:8
+00043d50	__memset_chk	4	?[*]u8	_r3:4,_r4:4,_r5:4,_r6:4
+00043e20	__memmove_chk	4	?[*]u8	_r3:4,_r4:4,_r5:4,_r6:4
+00043e68	__memcpy_chk	4	?[*]u8	_r3:4,_r4:4,_r5:4,_r6:4
+00043f48	__strncat_chk	4	u8 *	_r3:4,_r4:4,_r5:4,_r6:4
+00044000	__strcat_chk	3	u8 *	_r3:4,_r4:4,_r5:4
+00044080	__strncpy_chk	4	u8 *	_r3:4,_r4:4,_r5:4,_r6:4
+00044104	__strcpy_chk	3	u8 *	_r3:4,_r4:4,_r5:4
+00044168	__chk_fail	0	void	
+00044178	memmoveFast	3	?[*]u8	_r3:4,_r4:4,_r5:4
+000442b4	memcpyFast	3	?[*]u8	_r3:4,_r4:4,_r5:4
+00044388	__atomic_load	3	void	_r3:4,_r4:4,_r5:4
+000443f8	__atomic_compare_exchange_16	3	i32	_r3:4,_r4:4,_r5:4
+000444d4	__atomic_compare_exchange_8	3	i32	_r3:4,_r4:4,Stack[0x8]:8
+00044560	__atomic_compare_exchange_4	3	i32	_r3:4,_r4:4,_r5:4
+000445c8	__atomic_compare_exchange_2	3	i32	_r3:4,_r4:4,_r5:2
+00044670	__atomic_compare_exchange_1	3	i32	_r3:4,_r4:4,_r5:1
+00044710	__atomic_exchange_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+0004478c	__atomic_exchange_8	2	u64	_r3:4,Stack[0x8]:8
+000447f0	__atomic_exchange_4	2	u32	_r3:4,_r4:4
+00044820	__atomic_exchange_2	2	u16	_r3:4,_r4:2
+0004487c	__atomic_exchange_1	2	u8	_r3:4,_r4:1
+000448d4	__atomic_store_16	2	void	_r3:4,_r4:4
+00044934	__atomic_store_8	2	void	_r3:4,Stack[0x8]:8
+0004498c	__atomic_store_4	2	void	_r3:4,_r4:4
+000449ac	__atomic_store_2	2	void	_r3:4,_r4:2
+000449cc	__atomic_store_1	2	void	_r3:4,_r4:1
+000449ec	__atomic_load_16	2	u128 *	_r3:4 (auto),_r4:4
+00044a4c	__atomic_load_8	1	u64	_r3:4
+00044aa4	__atomic_load_4	1	u32	_r3:4
+00044ad0	__atomic_load_2	1	u16	_r3:4
+00044afc	__atomic_load_1	1	u8	_r3:4
+00044b28	__atomic_fetch_umin_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+00044cc4	__atomic_fetch_umin_8	2	u64	_r3:4,Stack[0x8]:8
+00044d90	__atomic_fetch_umin_4	2	u32	_r3:4,_r4:4
+00044dc8	__atomic_fetch_umin_2	2	u16	_r3:4,_r4:2
+00044e30	__atomic_fetch_umin_1	2	u8	_r3:4,_r4:1
+00044e94	__atomic_fetch_umax_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+00045030	__atomic_fetch_umax_8	2	u64	_r3:4,Stack[0x8]:8
+000450fc	__atomic_fetch_umax_4	2	u32	_r3:4,_r4:4
+00045134	__atomic_fetch_umax_2	2	u16	_r3:4,_r4:2
+0004519c	__atomic_fetch_umax_1	2	u8	_r3:4,_r4:1
+00045200	__atomic_fetch_nand_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+0004528c	__atomic_fetch_nand_8	2	u64	_r3:4,Stack[0x8]:8
+000452f8	__atomic_fetch_nand_4	2	u32	_r3:4,_r4:4
+0004532c	__atomic_fetch_nand_2	2	u16	_r3:4,_r4:2
+0004538c	__atomic_fetch_nand_1	2	u8	_r3:4,_r4:1
+000453e8	__atomic_fetch_xor_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+00045474	__atomic_fetch_xor_8	2	u64	_r3:4,Stack[0x8]:8
+000454e0	__atomic_fetch_xor_4	2	u32	_r3:4,_r4:4
+00045514	__atomic_fetch_xor_2	2	u16	_r3:4,_r4:2
+00045574	__atomic_fetch_xor_1	2	u8	_r3:4,_r4:1
+000455d0	__atomic_fetch_or_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+0004565c	__atomic_fetch_or_8	2	u64	_r3:4,Stack[0x8]:8
+000456c8	__atomic_fetch_or_4	2	u32	_r3:4,_r4:4
+000456fc	__atomic_fetch_or_2	2	u16	_r3:4,_r4:2
+0004575c	__atomic_fetch_or_1	2	u8	_r3:4,_r4:1
+000457b8	__atomic_fetch_and_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+00045844	__atomic_fetch_and_8	2	u64	_r3:4,Stack[0x8]:8
+000458b0	__atomic_fetch_and_4	2	u32	_r3:4,_r4:4
+000458e4	__atomic_fetch_and_2	2	u16	_r3:4,_r4:2
+00045944	__atomic_fetch_and_1	2	u8	_r3:4,_r4:1
+000459a0	__atomic_fetch_sub_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+00045a2c	__atomic_fetch_sub_8	2	u64	_r3:4,Stack[0x8]:8
+00045a98	__atomic_fetch_sub_4	2	u32	_r3:4,_r4:4
+00045acc	__atomic_fetch_sub_2	2	u16	_r3:4,_r4:2
+00045b2c	__atomic_fetch_sub_1	2	u8	_r3:4,_r4:1
+00045b88	__atomic_fetch_add_16	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+00045c14	__atomic_fetch_add_8	2	u64	_r3:4,Stack[0x8]:8
+00045c80	__atomic_fetch_add_4	2	u32	_r3:4,_r4:4
+00045cb4	__atomic_fetch_add_2	2	u16	_r3:4,_r4:2
+00045d14	__atomic_fetch_add_1	2	u8	_r3:4,_r4:1
+00045d70	__atomic_compare_exchange	4	i32	_r3:4,_r4:4,_r5:4,_r6:4
+00045e2c	__atomic_exchange	4	void	_r3:4,_r4:4,_r5:4,_r6:4
+00045eb8	__atomic_store	3	void	_r3:4,_r4:4,_r5:4
+00045f28	__udivei4	4	void	_r3:4,_r4:4,_r5:4,_r6:4
+000464f4	__umodei5	4	void	_r3:4,_r4:4,_r5:4,_r6:4
+00046b1c	__udivei5	4	void	_r3:4,_r4:4,_r5:4,_r6:4
+000470e8	__umodei4	4	void	_r3:4,_r4:4,_r5:4,_r6:4
+00047710	__divei4	4	void	_r3:4,_r4:4,_r5:4,_r6:4
+00047db0	__modei5	5	void	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+0004850c	__divei5	5	void	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+00048bf0	__modei4	4	void	_r3:4,_r4:4,_r5:4,_r6:4
+0004930c	__trunch	1	u16	_r3:2
+000494cc	truncq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00049698	__truncx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+000498bc	trunc	1	f64	f1:8
+00049954	truncf	1	f32	register:00004010:4
+000499c0	__tanh	1	u16	_r3:2
+00049b48	tan_f64	1	f64	f1:8
+00049f48	tan_f32	1	f32	register:00004010:4
+0004a380	rem_pio2	2	i32	Stack[0x8]:8,_r3:4
+0004ab24	rem_pio2_large	3	i32	_r3:4,_r4:4,_r5:4
+0004b6ac	ldexp__func_29	2	f64	Stack[0x8]:8,_r3:4
+0004b968	tanq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+0004bb6c	__tanx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0004be18	rem_pio2l__func_33	2	i32	_r3:4,_r4:4
+0004c984	rem_pio2l__func_36	2	i32	_r3:4,_r4:4
+0004e13c	ldexp__func_39	2	void	_r3:4,_r4:4
+0004e6e4	ldexp__func_42	2	void	_r3:4,_r4:4
+0004ec00	ilogb__func_38	0	i32	
+0004ed3c	tanx	3	void	_r3:4,_r4:4,_r5:4
+00050c5c	tanq	1	void	_r3:4
+00051ccc	tan	1	f64	f1:8
+00051cf8	tanf	1	f32	register:00004010:4
+00051d24	__sqrth	1	u16	_r3:2
+00051e50	sqrt_f64	1	f64	f1:8
+000520e0	sqrtq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00052d10	__sqrtx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0005352c	sqrt	1	f64	f1:8
+00053558	sqrtf	1	f32	register:00004010:4
+000536a4	sincosh	3	void	_r3:2,_r4:4,_r5:4
+00053924	sincosl	3	void	Stack[0x8]:8,_r3:4,_r4:4
+0005397c	sincos_f64	1	void	f1:8
+00053ccc	sincos_f32	1	void	register:00004010:4
+00054424	sincosq	3	void	_r3:4,_r4:4,_r5:4
+00054ba0	sincosx	3	void	_r3:4,_r4:4,_r5:4
+000556a8	cosq	1	void	_r3:4
+00055cb0	cosx	2	void	_r3:4,_r4:4
+00056824	sinx	3	void	_r3:4,_r4:4,_r5:4
+00057550	sinq	2	void	_r3:4,_r4:4
+00057bf4	sincos	3	void	Stack[0x8]:8,_r3:4,_r4:4
+00057c4c	sincosf	3	void	_r3:4,_r4:4,_r5:4
+00057ca4	__sinh	1	u16	_r3:2
+00057e2c	sin_f64	1	f64	f1:8
+000581a0	sin_f32	1	f32	register:00004010:4
+000586fc	sinq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00058d80	__sinx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+000598ec	sin	1	f64	f1:8
+00059918	sinf	1	f32	register:00004010:4
+00059944	__roundh	1	u16	_r3:2
+00059b68	roundq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00059d6c	__roundx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0005a000	round	1	f64	f1:8
+0005a0d8	roundf	1	f32	register:00004010:4
+0005a1b0	__log2h	1	u16	_r3:2
+0005a4bc	log2_f64	1	f64	f1:8
+0005a6e0	log2q	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+0005a734	__log2x	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0005a7c4	log2_f128	1	void	_r3:4
+0005b640	log2	1	f64	f1:8
+0005b66c	log2f	1	f32	register:00004010:4
+0005b83c	__log10h	1	u16	_r3:2
+0005bb64	log10_f64	1	f64	f1:8
+0005bda4	log10q	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+0005bdf8	__log10x	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0005be88	log10_f128	1	void	_r3:4
+0005cd2c	log10	1	f64	f1:8
+0005cd58	log10f	1	f32	register:00004010:4
+0005cf44	__logh	1	u16	_r3:2
+0005d228	log_f64	1	f64	f1:8
+0005d504	logq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+0005d558	__logx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0005d5e8	log_f128	1	void	_r3:4
+0005e2fc	log	1	f64	f1:8
+0005e328	logf	1	f32	register:00004010:4
+0005e4d0	__fmodh	2	u16	_r3:2,_r4:2
+0005e6d8	fmod_f64	2	f64	f1:8,f2:8
+0005ea04	fmod_f32	2	f32	register:00004010:4,register:00004020:4
+0005eba4	fmodq	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+0005f018	__fmodx	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+0005f780	fmod	2	f64	f1:8,f2:8
+0005f7ac	fmodf	2	f32	register:00004010:4,register:00004020:4
+0005f7d8	__fminh	2	u16	_r3:2,_r4:2
+0005f8b8	fminq	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+0005fa08	__fminx	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+0005fb58	fmin	2	f64	f1:8,f2:8
+0005fbbc	fminf	2	f32	register:00004010:4,register:00004020:4
+0005fc20	__fmaxh	2	u16	_r3:2,_r4:2
+0005fcfc	fmaxq	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+0005fe4c	__fmaxx	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+0005ff9c	fmax	2	f64	f1:8,f2:8
+0005fffc	fmaxf	2	f32	register:00004010:4,register:00004020:4
+0006005c	__fmah	3	u16	_r3:2,_r4:2,_r5:2
+000602dc	fma_f64	3	f64	f1:8,f2:8,f3:8
+000608b0	add_and_denorm	3	f64	Stack[0x8]:8,Stack[0x10]:8,_r3:4
+00060968	fmaq	4	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4,_r6:4
+00060a00	fma_f128	1	void	_r3:4
+00061908	__fmax	4	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4,_r6:4
+00061a5c	add_and_denorm128	1	void	_r3:4
+00061ce8	add_adjusted128	0	void	
+00061f0c	fma	3	f64	f1:8,f2:8,f3:8
+00061f38	fmaf	3	f32	register:00004010:4,register:00004020:4,register:00004030:4
+00061f5c	__floorh	1	u16	_r3:2
+00062080	ceilq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00062294	__ceilx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+00062704	ceil	1	f64	f1:8
+000627e4	ceilf	1	f32	register:00004010:4
+000628b0	__ceilh	1	u16	_r3:2
+000629e4	floorq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00062bf8	__floorx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+00063068	floor	1	f64	f1:8
+00063148	floorf	1	f32	register:00004010:4
+00063218	__fabsh	1	u16	_r3:2
+00063234	fabsq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00063250	__fabsx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+00063278	fabs	1	f64	f1:8
+00063294	fabsf	1	f32	register:00004010:4
+000632b0	__exp2h	1	u16	_r3:2
+00063564	exp2_f64	1	f64	f1:8
+00063760	exp2q	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+000637b4	__exp2x	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+00063844	exp2	1	void	_r3:4
+00063fb4	exp2	1	f64	f1:8
+00063fe0	exp2f	1	f32	register:00004010:4
+00064158	__exph	1	u16	_r3:2
+000642e0	exp_f64	1	f64	f1:8
+00064504	exp_f32	1	f32	register:00004010:4
+000646f8	expq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+0006474c	ldexp__func_83	2	f32	_r3:4,_r4:4
+00064934	exp	1	void	_r3:4
+000650ac	__expx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0006513c	exp	1	f64	f1:8
+00065168	expf	1	f32	register:00004010:4
+00065194	__cosh	1	u16	_r3:2
+0006531c	cos_f64	1	f64	f1:8
+000656b8	cos_f32	1	f32	register:00004010:4
+00065b68	cosq	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00065d3c	__cosx	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+00066024	cos	1	f64	f1:8
+00066050	cosf	1	f32	register:00004010:4
+0006607c	__divhc3	4	compiler_rt.complexAbi(f16,compiler_rt.softFloatAbi(f16)).Abi	_r3:2,_r4:2,_r5:2,_r6:2
+000665bc	__divtc3	5	compiler_rt.complexAbi(f128,compiler_rt.f128__struct_0).Abi *	_r3:4 (auto),_r4:4,_r5:4,_r6:4,_r7:4
+000672fc	ldexp__func_87	2	f16	_r3:2,_r4:4
+00067458	__divxc3	5	compiler_rt.complexAbi(f80,compiler_rt.f80__struct_2).Abi *	_r3:4 (auto),_r4:4,_r5:4,_r6:4,_r7:4
+00068f2c	__divdc3	4	compiler_rt.complexAbi(f64,compiler_rt.hardFloatAbi(f64)).Abi *	f1:8,f2:8,f3:8,f4:8
+000693fc	__divsc3	4	compiler_rt.complexAbi(f32,compiler_rt.hardFloatAbi(f32)).Abi	register:00004010:4,register:00004020:4,register:00004030:4,register:00004040:4
+000697a8	__mulhc3	4	compiler_rt.complexAbi(f16,compiler_rt.softFloatAbi(f16)).Abi	_r3:2,_r4:2,_r5:2,_r6:2
+00069b14	__multc3	5	compiler_rt.complexAbi(f128,compiler_rt.f128__struct_0).Abi *	_r3:4 (auto),_r4:4,_r5:4,_r6:4,_r7:4
+0006a950	__mulxc3	5	compiler_rt.complexAbi(f80,compiler_rt.f80__struct_2).Abi *	_r3:4 (auto),_r4:4,_r5:4,_r6:4,_r7:4
+0006baa4	__muldc3	4	compiler_rt.complexAbi(f64,compiler_rt.hardFloatAbi(f64)).Abi *	f1:8,f2:8,f3:8,f4:8
+0006bf14	__mulsc3	4	compiler_rt.complexAbi(f32,compiler_rt.hardFloatAbi(f32)).Abi	register:00004010:4,register:00004020:4,register:00004030:4,register:00004040:4
+0006c338	__powihf2	2	u16	_r3:2,_r4:4
+0006c3f4	__powitf2	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+0006c584	__powixf2	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+0006c854	__powidf2	2	f64	Stack[0x8]:8,_r3:4
+0006c8e4	__powisf2	2	f32	_r3:4,_r4:4
+0006c974	__divtf3	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+0006e2c0	__divxf3	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+0006f0a4	__divdf3	2	f64	f1:8,f2:8
+0006f6f8	__divhf3	2	u16	_r3:2,_r4:2
+0006f900	__divsf3	2	f32	register:00004010:4,register:00004020:4
+0006f92c	div_f32	2	f32	register:00004010:4,register:00004020:4
+0006fc6c	__mulhf3	2	u16	_r3:2,_r4:2
+0006fe8c	__multf3	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+00070b64	__mulxf3	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+00071194	__muldf3	2	f64	f1:8,f2:8
+000716bc	__mulsf3	2	f32	register:00004010:4,register:00004020:4
+0007195c	__subhf3	2	u16	_r3:2,_r4:2
+00071994	__subtf3	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+00071a00	add_f16	2	f16	_r3:2,_r4:2
+00071ca4	add_f128	2	void	_r3:4,_r4:4
+0007287c	__subxf3	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+00072900	__subdf3	2	f64	f1:8,f2:8
+00072930	add_f80	2	void	_r3:4,_r4:4
+000733cc	add_f64	2	f64	f1:8,f2:8
+0007393c	__subsf3	2	f32	register:00004010:4,register:00004020:4
+0007396c	add_f32	2	f32	register:00004010:4,register:00004020:4
+00073c60	__addhf3	2	u16	_r3:2,_r4:2
+00073c90	__addtf3	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+00073cf8	__addxf3	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+00073d78	__adddf3	2	f64	f1:8,f2:8
+00073da4	__addsf3	2	f32	register:00004010:4,register:00004020:4
+00073dd0	__cmphf2	2	compiler_rt.comparef.Order	_r3:2,_r4:2
+00073eac	__unordtf2	2	c_long	_r3:4,_r4:4
+00073f7c	__getf2	2	compiler_rt.comparef.Order	_r3:4,_r4:4
+0007435c	__cmptf2	2	compiler_rt.comparef.Order	_r3:4,_r4:4
+0007473c	__unordxf2	2	c_long	_r3:4,_r4:4
+0007483c	__gexf2	2	compiler_rt.comparef.Order	_r3:4,_r4:4
+000749ac	__cmpxf2	2	compiler_rt.comparef.Order	_r3:4,_r4:4
+00074b1c	__unorddf2	2	c_long	f1:8,f2:8
+00074bac	__gedf2	2	compiler_rt.comparef.Order	f1:8,f2:8
+00074dd0	__cmpdf2	2	compiler_rt.comparef.Order	f1:8,f2:8
+00074ff4	__unordsf2	2	c_long	register:00004010:4,register:00004020:4
+00075060	__gesf2	2	compiler_rt.comparef.Order	register:00004010:4,register:00004020:4
+0007513c	__cmpsf2	2	compiler_rt.comparef.Order	register:00004010:4,register:00004020:4
+00075218	__unordhf2	2	c_long	_r3:2,_r4:2
+00075270	__gehf2	2	compiler_rt.comparef.Order	_r3:2,_r4:2
+0007534c	__floatunsihf	1	u16	_r3:4
+000753f8	__floatuneitf	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+00075728	__floatuntitf	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+0007596c	__floatunditf	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),Stack[0x8]:8
+00075a44	__floatunsitf	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00075aec	__floatuneixf	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+00075e20	__floatuntixf	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+00076048	__floatundixf	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),Stack[0x8]:8
+00076110	__floatunsixf	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0007617c	__floatuneidf	2	f64	_r3:4,_r4:4
+00076410	__floatuntidf	1	f64	_r3:4
+000765e4	__floatundidf	1	f64	Stack[0x8]:8
+00076708	__floatunsidf	1	f64	_r3:4
+00076780	__floatuneisf	2	f32	_r3:4,_r4:4
+000769d8	__floatuntisf	1	f32	_r3:4
+00076b70	__floatundisf	1	f32	Stack[0x8]:8
+00076c64	__floatunsisf	1	f32	_r3:4
+00076d08	__floatuneihf	2	u16	_r3:4,_r4:4
+00077344	__floatuntihf	1	u16	_r3:4
+000774e4	__floatundihf	1	u16	Stack[0x8]:8
+000775f4	__floatsihf	1	u16	_r3:4
+000776c0	__floateitf	3	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4,_r5:4
+00077a20	__floattitf	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00077c94	__floatditf	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),Stack[0x8]:8
+00077d84	__floatsitf	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+00077e40	__floateixf	3	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4,_r5:4
+000781e4	__floattixf	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+00078444	__floatdixf	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),Stack[0x8]:8
+00078524	__floatsixf	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+000785a4	__floateidf	2	f64	_r3:4,_r4:4
+00078844	__floattidf	1	f64	_r3:4
+00078a4c	__floatdidf	1	f64	Stack[0x8]:8
+00078b8c	__floatsidf	1	f64	_r3:4
+00078c18	__floateisf	2	f32	_r3:4,_r4:4
+00078ea4	__floattisf	1	f32	_r3:4
+00079070	__floatdisf	1	f32	Stack[0x8]:8
+00079180	__floatsisf	1	f32	_r3:4
+00079238	__floateihf	2	u16	_r3:4,_r4:4
+00079958	__floattihf	1	u16	_r3:4
+00079b20	__floatdihf	1	u16	Stack[0x8]:8
+00079c48	__fixunshfsi	1	u32	_r3:2
+00079cc4	__fixunstfei	3	void	_r3:4,_r4:4,_r5:4
+00079fd0	__fixunstfti	2	u128 *	_r3:4 (auto),_r4:4
+0007a14c	__fixunstfdi	1	u64	_r3:4
+0007a210	__fixunstfsi	1	u32	_r3:4
+0007a2b8	__fixunsxfei	3	void	_r3:4,_r4:4,_r5:4
+0007a570	__fixunsxfti	2	u128 *	_r3:4 (auto),_r4:4
+0007a6ec	__fixunsxfdi	1	u64	_r3:4
+0007a7b4	__fixunsxfsi	1	u32	_r3:4
+0007a844	__fixunsdfei	3	void	_r3:4,_r4:4,Stack[0x8]:8
+0007ab28	__fixunsdfti	1	u128 *	f1:8
+0007ac74	__fixunsdfdi	1	u64	f1:8
+0007ad40	__fixunsdfsi	1	u32	f1:8
+0007adc4	__fixunssfei	3	void	_r3:4,_r4:4,_r5:4
+0007b020	__fixunssfti	1	u128 *	register:00004010:4
+0007b148	__fixunssfdi	1	u64	register:00004010:4
+0007b1f0	__fixunssfsi	1	u32	register:00004010:4
+0007b278	__fixunshfei	3	void	_r3:4,_r4:4,_r5:2
+0007b7a4	__fixunshfti	2	u128 *	_r3:4 (auto),_r4:2
+0007b8c8	__fixunshfdi	1	u64	_r3:2
+0007b964	__fixhfsi	1	i32	_r3:2
+0007ba00	__fixtfei	3	void	_r3:4,_r4:4,_r5:4
+0007c058	__fixtfti	2	i128 *	_r3:4 (auto),_r4:4
+0007c21c	__fixtfdi	1	i64	_r3:4
+0007c30c	__fixtfsi	1	i32	_r3:4
+0007c3d0	__fixxfei	3	void	_r3:4,_r4:4,_r5:4
+0007c7a4	__fixxfti	2	i128 *	_r3:4 (auto),_r4:4
+0007c950	__fixxfdi	1	i64	_r3:4
+0007ca38	__fixxfsi	1	i32	_r3:4
+0007caec	__fixdfei	3	void	_r3:4,_r4:4,Stack[0x8]:8
+0007cea8	__fixdfti	1	i128 *	f1:8
+0007d030	__fixdfdi	1	i64	f1:8
+0007d130	__fixdfsi	1	i32	f1:8
+0007d1cc	__fixsfei	3	void	_r3:4,_r4:4,_r5:4
+0007d4b4	__fixsfti	1	i128 *	register:00004010:4
+0007d620	__fixsfdi	1	i64	register:00004010:4
+0007d6fc	__fixsfsi	1	i32	register:00004010:4
+0007d79c	__fixhfei	3	void	_r3:4,_r4:4,_r5:2
+0007de04	__fixhfti	2	i128 *	_r3:4 (auto),_r4:2
+0007df68	__fixhfdi	1	i64	_r3:2
+0007e030	__truncsfhf2	1	u16	register:00004010:4
+0007e124	__trunctfxf2	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:4
+0007e25c	__trunctfdf2	1	f64	_r3:4
+0007e568	__truncxfdf2	1	f64	_r3:4
+0007e6c0	__trunctfsf2	1	f32	_r3:4
+0007ea14	__truncxfsf2	1	f32	_r3:4
+0007ebb8	__truncdfsf2	1	f32	f1:8
+0007ed44	__trunctfhf2	1	u16	_r3:4
+0007f0ac	__truncxfhf2	1	u16	_r3:4
+0007f248	__truncdfhf2	1	u16	f1:8
+0007f420	__extendhfsf2	1	f32	_r3:2
+0007f4b8	__extendxftf2	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:4
+0007f658	__extenddftf2	1	compiler_rt.f128__struct_0.Abi__struct_1 *	f1:8
+0007f7a0	__extenddfxf2	1	compiler_rt.f80__struct_2.Abi *	f1:8
+0007f8c0	__extendsftf2	1	compiler_rt.f128__struct_0.Abi__struct_1 *	register:00004010:4
+0007f9e0	__extendsfxf2	1	compiler_rt.f80__struct_2.Abi *	register:00004010:4
+0007fac4	__extendsfdf2	1	f64	register:00004010:4
+0007fb8c	__extendhftf2	2	compiler_rt.f128__struct_0.Abi__struct_1 *	_r3:4 (auto),_r4:2
+0007fd58	__extendhfxf2	2	compiler_rt.f80__struct_2.Abi *	_r3:4 (auto),_r4:2
+0007fe2c	__extendhfdf2	1	f64	_r3:2
+0007fee0	__mulosi4	3	i32	_r3:4,_r4:4,_r5:4
+0007ff3c	__muloti4	4	i128 *	_r3:4 (auto),_r4:4,_r5:4,_r6:4
+0008022c	__mulodi4	3	i64	Stack[0x8]:8,Stack[0x10]:8,_r3:4
+000802f0	__mulvsi3	2	i32	_r3:4,_r4:4
+00080340	__subvdi3	2	i64	Stack[0x8]:8,Stack[0x10]:8
+00080378	__subvsi3	2	i32	_r3:4,_r4:4
+000803ac	__addvdi3	2	i64	Stack[0x8]:8,Stack[0x10]:8
+000803e4	__addvsi3	2	i32	_r3:4,_r4:4
+00080418	__negvsi2	1	i32	_r3:4
+00080444	__negvti2	2	i128 *	_r3:4 (auto),_r4:4
+00080484	__negvdi2	1	i64	Stack[0x8]:8
+000804b4	__absvti2	2	i128 *	_r3:4 (auto),_r4:4
+000804f8	__absvdi2	1	i64	Stack[0x8]:8
+0008052c	__absvsi2	1	i32	_r3:4
+00080558	__umodti3	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+0008059c	__udivmodti4	4	u128 *	_r3:4 (auto),_r4:4,_r5:4,_r6:4
+000805d0	udivmod__func_180	4	u128 *	_r3:4 (auto),_r4:4,_r5:4,_r6:4
+000815c4	__divti3	3	i128 *	_r3:4 (auto),_r4:4,_r5:4
+00081674	__udivti3	3	u128 *	_r3:4 (auto),_r4:4,_r5:4
+000816a8	__modti3	3	i128 *	_r3:4 (auto),_r4:4,_r5:4
+0008175c	__mulsi3	2	i32	_r3:4,_r4:4
+000817a0	__multi3	3	i128 *	_r3:4 (auto),_r4:4,_r5:4
+0008186c	__muldi3	2	i64	Stack[0x8]:8,Stack[0x10]:8
+000818dc	__divmodti4	4	i128 *	_r3:4 (auto),_r4:4,_r5:4,_r6:4
+00081ab8	__udivmodsi4	3	u32	_r3:4,_r4:4,_r5:4
+00081b60	__divmodsi4	3	i32	_r3:4,_r4:4,_r5:4
+00081bb4	__umoddi3	2	u64	Stack[0x8]:8,Stack[0x10]:8
+00081bec	__umodsi3	2	u32	_r3:4,_r4:4
+00081c8c	__moddi3	2	i64	Stack[0x8]:8,Stack[0x10]:8
+00081d04	__modsi3	2	i32	_r3:4,_r4:4
+00081d50	__udivdi3	2	u64	Stack[0x8]:8,Stack[0x10]:8
+00081d80	__divdi3	2	i64	Stack[0x8]:8,Stack[0x10]:8
+00081df8	__udivsi3	2	u32	_r3:4,_r4:4
+00081ea0	__divsi3	2	i32	_r3:4,_r4:4
+00081ee4	__divmoddi4	3	i64	Stack[0x8]:8,Stack[0x10]:8,_r3:4
+00081fc0	__udivmoddi4	3	u64	Stack[0x8]:8,Stack[0x10]:8,_r3:4
+000823d4	__ashlsi3	2	i32	_r3:4,_r4:4
+00082434	__lshrdi3	2	i64	Stack[0x8]:8,_r3:4
+0008248c	__ashrdi3	2	i64	Stack[0x8]:8,_r3:4
+000824ec	__ashldi3	2	i64	Stack[0x8]:8,_r3:4
+00082544	__lshrti3	3	i128 *	_r3:4 (auto),_r4:4,_r5:4
+0008265c	__ashrti3	3	i128 *	_r3:4 (auto),_r4:4,_r5:4
+0008277c	__ashlti3	3	i128 *	_r3:4 (auto),_r4:4,_r5:4
+0008288c	__lshrsi3	2	i32	_r3:4,_r4:4
+000828f0	__ashrsi3	2	i32	_r3:4,_r4:4
+00082960	__cmpsi2	2	i32	_r3:4,_r4:4
+0008299c	__ucmpti2	2	i32	_r3:4,_r4:4
+00082ad8	__ucmpdi2	2	i32	Stack[0x8]:8,Stack[0x10]:8
+00082b64	__ucmpsi2	2	i32	_r3:4,_r4:4
+00082b90	__cmpti2	2	i32	_r3:4,_r4:4
+00082ce4	__cmpdi2	2	i32	Stack[0x8]:8,Stack[0x10]:8
+00082d78	__bswapsi2	1	u32	_r3:4
+00082da0	__bswapti2	2	u128 *	_r3:4 (auto),_r4:4
+00082df0	__bswapdi2	1	u64	Stack[0x8]:8
+00082e24	__bitreversesi2	1	u32	_r3:4
+00082eb4	__bitreverseti2	2	u128 *	_r3:4 (auto),_r4:4
+0008301c	__bitreversedi2	1	u64	Stack[0x8]:8
+000830f4	__popcountsi2	1	i32	_r3:4
+00083164	__popcountti2	1	i32	_r3:4
+000832a0	__popcountdi2	1	i32	Stack[0x8]:8
+00083354	__paritysi2	1	i32	_r3:4
+00083394	__parityti2	1	i32	_r3:4
+000833f0	__paritydi2	1	i32	Stack[0x8]:8

@@ -242,7 +242,12 @@ fn language_for(
         (8, 1, 2) => Ok(("MIPS", "mips32be.sla", "MIPS:BE:32:default")),
         // RISCV.opinion: EM_RISCV, 64-bit little-endian, variant default (the lp64d build of the language)
         (243, 2, 1) => Ok(("RISCV", "riscv.lp64d.sla", "RISCV:LE:64:default")),
-        (m @ (8 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        // PowerPC.opinion: EM_PPC (20), size 32 matches every PowerPC 32-bit variant of the endianness, all with the
+        // `default` compiler spec, so they are all "preferred" and the loader takes the first of a `HashSet<QueryResult>`
+        // (ElfLoader.findSupportedLoadSpecs, LoadSpecChooser.CHOOSE_THE_FIRST_PREFERRED). For big-endian that is the
+        // e500 family, as the stock 12.2 headless import of the PowerPC fixtures reports; 64-bit-wide registers.
+        (20, 1, 2) => Ok(("PowerPC", "ppc_32_e500_be.sla", "PowerPC:BE:32:e500")),
+        (m @ (8 | 20 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -2507,18 +2512,17 @@ mod tests {
         assert_eq!(gap.signatures, (0, 0, 0));
     }
 
-    /// `shapes-mips-O2` (zig's compiler-rt included): every function, body, call and jump, and signature matches stock. The
-    /// remaining differences are one data row (the `.debug_pubnames` pointer is missing) and two frames (the stack
-    /// variable `local_18` and size 40 of the function at `0x21d94`, and the stack parameter `maybe_rem` of the one at
-    /// `0x21e98`, which stock's decompiler-based stack analysis names).
+    /// `shapes-mips-O2` (zig's compiler-rt included): functions, calls and jumps, data rows (the `.debug_pubnames` pointer
+    /// the Reference analyzer makes from the section header table's reference), frames (the delay-slot store of
+    /// `__umoddi3`'s call and `__udivmoddi4`'s stack parameter `maybe_rem`) and signatures all match stock.
     #[test]
-    fn default_analysis_matches_stock_ghidra_on_the_mips_shapes_o2_build_up_to_the_pinned_gap() {
-        let test = "default_analysis_matches_stock_ghidra_on_the_mips_shapes_o2_build_up_to_the_pinned_gap";
+    fn default_analysis_matches_stock_ghidra_on_the_mips_shapes_o2_build() {
+        let test = "default_analysis_matches_stock_ghidra_on_the_mips_shapes_o2_build";
         let Some(p) = analyzed(test, "shapes-mips-O2") else { return };
         let gap = mips_gap(&p, "shapes-mips-O2");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames, gap.signatures),
-            ((0, 0, 0), 0, 0, (1, 0, 0), (0, 0, 2), (0, 0, 0)),
+            ((0, 0, 0), 0, 0, (0, 0, 0), (0, 0, 0), (0, 0, 0)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,
@@ -2530,7 +2534,7 @@ mod tests {
     /// decompiler never settles on (stock's does not either, see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0
     /// decompile loop"); the analysis stops that decompile at its 60 second timeout, as Java does, and finishes. Measured
     /// against stock: every function exists with its entry and 1 of them differs in a property, no call is missing and 7
-    /// computed jumps are extra, 1 data row is missing, 5 are extra and 1 differs, 137 frame entries differ and 2 or 3
+    /// computed jumps are extra, no data row is missing, 5 are extra and 1 differs, 38 frame entries differ (137 and 1 missing before W/X: the stack parameters of dynamic storage and the default pointer size) and 2 or 3
     /// signatures differ (which of the two depends on how far the 60 second decompiles got under load, so the count is
     /// pinned as a range; the other numbers are exact on every run).
     #[test]
@@ -2540,7 +2544,7 @@ mod tests {
         let gap = mips_gap(&p, "shapes-mips-O0");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames),
-            ((0, 0, 1), 0, 7, (1, 5, 1), (0, 0, 137)),
+            ((0, 0, 1), 0, 7, (0, 5, 1), (0, 0, 38)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,
@@ -2651,6 +2655,67 @@ mod tests {
         let pins = [(278, 0, 0, 0), (254, 0, 0, 0), (608, 0, 0, 0), (587, 1, 0, 0)];
         for (fixture, (rows, missing, extra, mismatched)) in RISCV64_FIXTURES.into_iter().zip(pins) {
             let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_riscv64_builds", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), rows, "{fixture}");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
+        }
+    }
+
+    // ---- PowerPC 32 big-endian (slice 23, task W): `funcs.c` and `shapes.c` built by `zig cc -target powerpc-linux-musleabihf` ----
+
+    const PPC_FIXTURES: [&str; 4] = ["funcs-ppc-O0", "funcs-ppc-O2", "shapes-ppc-O0", "shapes-ppc-O2"];
+
+    /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2 finds in the
+    /// PowerPC 32 big-endian builds (imported as `PowerPC:BE:32:e500`, as stock imports them) is found by our default
+    /// analysis, with the same entry, name, body and frame; we find no other. The signatures differ by the pinned
+    /// rows (an improvement and a regression both fail): the DWARF struct conflict of zig's musl `FILE` and
+    /// `mbstate_t` (stock keeps a declaration-only `FILE` and the full one as `FILE.conflict`; ours has one type),
+    /// and at -O0 the compiler-rt functions that return a 128-bit integer or a complex/`f128` struct, which stock
+    /// prints with the hidden return pointer's type as the return (`u128 * __fixunsdfti`), ours as `void`.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_ppc_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv,
+        };
+        // (functions with thunks, calls, frames, signatures) of the golden files
+        let counts = [(780, 10852, 780, 780), (56, 776, 56, 56), (811, 11019, 811, 811), (104, 1065, 104, 104)];
+        // signature rows that differ: (missing, extra, mismatched)
+        let signature_pins = [(0, 0, 16), (0, 0, 6), (0, 0, 16), (0, 0, 6)];
+        for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in PPC_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_ppc_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), pin, "{fixture} signatures: {diff}");
+        }
+    }
+
+    /// The defined data of the PowerPC 32 builds differs from stock Ghidra by the rows pinned here, so an
+    /// improvement and a regression both fail: at -O0 a 4-byte `undefined4` that ours makes
+    /// where stock has an `undefined2` (one row mismatched, one extra).
+    #[test]
+    fn default_analysis_data_matches_stock_ghidra_on_the_ppc_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (golden rows, missing, extra, mismatched)
+        let pins = [(7624, 0, 1, 1), (683, 0, 0, 0), (7902, 0, 1, 1), (1128, 0, 0, 0)];
+        for (fixture, (rows, missing, extra, mismatched)) in PPC_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_ppc_builds", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
             assert_eq!(golden.len(), rows, "{fixture}");
             let diff = diff_data(&golden, &parity_data_of(&p));

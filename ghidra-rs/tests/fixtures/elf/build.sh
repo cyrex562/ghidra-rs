@@ -41,6 +41,12 @@ if command -v zig >/dev/null 2>&1; then
         zig cc -target riscv64-linux-gnu -$opt -g0 -fno-sanitize=all -o funcs-riscv64-$opt funcs.c
         zig cc -target riscv64-linux-gnu -$opt -g0 -fno-sanitize=all -o shapes-riscv64-$opt shapes.c
     done
+    # PowerPC 32, big-endian (slice 23, task W): funcs.c and shapes.c, statically linked against musl (zig has no
+    # glibc for powerpc; hard-float ABI). The first big-endian fixtures. Language PowerPC:BE:32:default.
+    for opt in O0 O2; do
+        zig cc -target powerpc-linux-musleabihf -$opt -g0 -fno-sanitize=all -o funcs-ppc-$opt funcs.c
+        zig cc -target powerpc-linux-musleabihf -$opt -g0 -fno-sanitize=all -o shapes-ppc-$opt shapes.c
+    done
 else
     echo "zig not found: skipping the AArch64 variants"
 fi

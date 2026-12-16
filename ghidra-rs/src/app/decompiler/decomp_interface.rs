@@ -1343,6 +1343,95 @@ pub(crate) fn hidden_return_pointers(program: &ProgramDB, signatures: &[&StoredS
     answers
 }
 
+/// What the default calling convention's model assigns one formal parameter of a stored signature.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ParameterStorageFact {
+    /// Passed by pointer (the `pointermax` / `convert_to_ptr` rules of `ParamListStandard.assignAddress`,
+    /// `ParameterPieces.indirectstorage`): `Parameter.getDataType` is then a pointer to the formal type.
+    pub indirect: bool,
+    /// The stack storage `(offset, length)` of a parameter the model puts on the stack.
+    pub stack: Option<(i32, i32)>,
+}
+
+/// What the default calling convention assigns each formal parameter of `signature`, one entry per
+/// parameter (`PrototypeModel.getStorageLocations`). Every entry is the default when the program has no
+/// decompiler language or a type has no decompiler form (storage cannot be assigned).
+pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSignature) -> Vec<ParameterStorageFact> {
+    let none = vec![ParameterStorageFact::default(); signature.parameters.len()];
+    let named = program.named_type_definitions();
+    if signature.parameters.is_empty() {
+        return none;
+    }
+    let probe = || -> CoreResult<Vec<ParameterStorageFact>> {
+        let none = vec![ParameterStorageFact::default(); signature.parameters.len()];
+        let wrapper = ProgramDbDecompilerProgram::new(program)?;
+        let mut arch = Architecture::from_program(&wrapper)?;
+        let org = ProgramTypes {
+            org: wrapper.data_organization()?,
+            named: named.clone(),
+            data_types: program.program_data_types(),
+            building: Arc::default(),
+        };
+        let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces())?);
+        types.setup_sizes();
+        types.setup_program_core_types(&org.org)?;
+        let mut db = Database::new(false);
+        let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
+        let Some(model) = env.arch.default_model() else { return Ok(none) };
+        let outtype = match &signature.return_type {
+            SignatureDataType::Default => env.types.get_type_void()?,
+            t => match resolve_type(t, &mut env, &org)? {
+                Some(t) => t,
+                None => return Ok(none),
+            },
+        };
+        let mut intypes = Vec::with_capacity(signature.parameters.len());
+        for parameter in &signature.parameters {
+            match resolve_type(&parameter.data_type, &mut env, &org)? {
+                Some(t) => intypes.push(t),
+                None => return Ok(none),
+            }
+        }
+        let pieces = PrototypePieces {
+            model: Some(model),
+            name: String::new(),
+            outtype,
+            intypes,
+            innames: signature.parameters.iter().map(|p| p.name.clone()).collect(),
+            first_var_arg_slot: if signature.has_var_args { signature.parameters.len() as i32 } else { -1 },
+        };
+        let mut assigned = Vec::new();
+        match env.arch.assign_parameter_storage(model, env.types, &pieces, &mut assigned, true) {
+            Ok(()) => {}
+            Err(CoreError::ParamUnassigned(_)) => return Ok(none),
+            Err(e) => return Err(e),
+        }
+        // the formal parameters are the last pieces, after the return value and any auto-parameters
+        let formal = assigned.len().saturating_sub(signature.parameters.len());
+        let stack = env.arch.stack_space();
+        let mask = stack.map(|stack| env.arch.spaces().space(stack).wrap_offset(u64::MAX));
+        let mut facts = Vec::with_capacity(signature.parameters.len());
+        for piece in assigned.iter().skip(formal).take(signature.parameters.len()) {
+            let on_stack = stack.is_some_and(|stack| piece.addr.space == stack);
+            let length = piece.ty.map_or(0, |t| env.types.get(t).size());
+            facts.push(ParameterStorageFact {
+                indirect: piece.flags & piece_flags::INDIRECTSTORAGE != 0,
+                stack: match mask {
+                    Some(mask) if on_stack && length > 0 => {
+                        // a stack offset is signed in the space's width
+                        let offset = if piece.addr.offset > mask >> 1 { piece.addr.offset.wrapping_sub(mask).wrapping_sub(1) as i64 } else { piece.addr.offset as i64 };
+                        Some((offset as i32, length))
+                    }
+                    _ => None,
+                },
+            });
+        }
+        facts.resize(signature.parameters.len(), ParameterStorageFact::default());
+        Ok(facts)
+    };
+    probe().unwrap_or(none)
+}
+
 /// Whether the return type of the program's stored signature needs a hidden return pointer under the
 /// default calling convention: the model gives the function an auto-parameter
 /// (`PrototypeModel.getStorageLocations` with auto-parameters, as `FunctionVariables` loads them).
@@ -1925,6 +2014,32 @@ mod tests {
         assert_eq!(type_display_name(&f, td), "LPINT");
         let to_td = f.get_type_pointer(8, td, 1).unwrap();
         assert_eq!(type_display_name(&f, to_td), "LPINT *");
+    }
+
+    /// `FunctionUpdateType.DYNAMIC_STORAGE_FORMAL_PARAMS` on MIPS o32: `a0` to `a3` carry the first four words, the
+    /// fifth is at offset 16 of the stack (what `maybe_rem` of compiler-rt's `__udivmoddi4` is).
+    #[test]
+    fn the_calling_convention_puts_the_fifth_mips_word_parameter_on_the_stack() {
+        use crate::app::plugin::core::analysis::test_support::{program_of_language, Block};
+        use crate::program::model::data::function_definition_value::ParameterValue;
+        let test = "the_calling_convention_puts_the_fifth_mips_word_parameter_on_the_stack";
+        let Some(program) = program_of_language(test, "MIPS:LE:32:default", &[Block { name: ".text", start: 0x1000, bytes: &[0; 16], execute: true }])
+        else {
+            return;
+        };
+        let parameter = |name: &str| ParameterValue { name: name.to_string(), data_type: SignatureDataType::BuiltIn("int".to_string()), comment: None };
+        let signature = StoredSignature {
+            return_type: SignatureDataType::BuiltIn("int".to_string()),
+            parameters: ["a", "b", "c", "d", "e"].into_iter().map(parameter).collect(),
+            has_var_args: false,
+        };
+        let facts = parameter_storage_facts(&program, &signature);
+        let slots: Vec<_> = facts.iter().map(|f| f.stack).collect();
+        assert_eq!(slots, vec![None, None, None, None, Some((16, 4))]);
+        assert!(facts.iter().all(|f| !f.indirect));
+
+        let few = StoredSignature { parameters: vec![parameter("a")], ..signature };
+        assert_eq!(parameter_storage_facts(&program, &few), vec![ParameterStorageFact::default()]);
     }
 
     #[test]
