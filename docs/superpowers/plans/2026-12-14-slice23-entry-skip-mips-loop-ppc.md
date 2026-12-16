@@ -50,6 +50,11 @@ worktrees kept the work: V had committed the 48-bit symbol-key fix and the RISC-
 W had uncommitted changes. The coordinator resumed all three at 19:50 with the slice window reset to eight working
 hours. New suite deadlines: V and S 01:30, W 02:00, hard stops 30 minutes later.
 
+## Round 1b (started 20:05)
+
+- **X · shapes-mips-O2 analysis leftovers** (slice 22 left-over item 4): the `.debug_pubnames` pointer row and the
+  frames of 0x21d94 and 0x21e98. Fix at the cause, tighten the pins. Full suite by 01:30.
+
 ## Progress
 
 | task | merge | result |
