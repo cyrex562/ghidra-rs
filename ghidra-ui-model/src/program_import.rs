@@ -242,7 +242,12 @@ fn language_for(
         (8, 1, 2) => Ok(("MIPS", "mips32be.sla", "MIPS:BE:32:default")),
         // RISCV.opinion: EM_RISCV, 64-bit little-endian, variant default (the lp64d build of the language)
         (243, 2, 1) => Ok(("RISCV", "riscv.lp64d.sla", "RISCV:LE:64:default")),
-        (m @ (8 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        // PowerPC.opinion: EM_PPC (20), size 32 matches every PowerPC 32-bit variant of the endianness, all with the
+        // `default` compiler spec, so they are all "preferred" and the loader takes the first of a `HashSet<QueryResult>`
+        // (ElfLoader.findSupportedLoadSpecs, LoadSpecChooser.CHOOSE_THE_FIRST_PREFERRED). For big-endian that is the
+        // e500 family, as the stock 12.2 headless import of the PowerPC fixtures reports; 64-bit-wide registers.
+        (20, 1, 2) => Ok(("PowerPC", "ppc_32_e500_be.sla", "PowerPC:BE:32:e500")),
+        (m @ (8 | 20 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -2655,6 +2660,56 @@ mod tests {
             assert_eq!(golden.len(), rows, "{fixture}");
             let diff = diff_data(&golden, &parity_data_of(&p));
             assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
+        }
+    }
+
+    // ---- PowerPC 32 big-endian (slice 23, task W): `funcs.c` and `shapes.c` built by `zig cc -target powerpc-linux-musleabihf` ----
+
+    const PPC_FIXTURES: [&str; 4] = ["funcs-ppc-O0", "funcs-ppc-O2", "shapes-ppc-O0", "shapes-ppc-O2"];
+
+    /// Prints the function, call, data, frame and signature diffs against stock Ghidra for the PowerPC 32 fixtures
+    /// (run with `--nocapture`).
+    #[test]
+    fn ppc_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_data_tsv, parse_frames_tsv,
+            parse_functions_tsv, parse_signatures_tsv,
+        };
+        for fixture in PPC_FIXTURES {
+            let test = "ppc_parity_report_against_stock_ghidra";
+            let Some(p) = analyzed(test, fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            let ours = parity_rows_of(&p);
+            eprintln!("==== {fixture} functions: golden {} ours {}\n{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            let ours = parity_calls_of(&p);
+            let (missing, extra) = diff_calls(&golden, &ours);
+            eprintln!("==== {fixture} calls: golden {} ours {}", golden.len(), ours.len());
+            for r in &missing {
+                eprintln!("missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            for r in &extra {
+                eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            let ours = parity_data_of(&p);
+            let diff = diff_data(&golden, &ours);
+            eprintln!(
+                "==== {fixture} data: golden {} ours {} missing {} extra {} mismatched {}\n{diff}",
+                golden.len(),
+                ours.len(),
+                diff.missing.len(),
+                diff.extra.len(),
+                diff.mismatched.len()
+            );
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            let ours = ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db);
+            eprintln!("==== {fixture} frames: golden {} ours {}\n{}", golden.len(), ours.len(), diff_frames(&golden, &ours));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            let ours = ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db);
+            eprintln!("==== {fixture} signatures: golden {} ours {}\n{}", golden.len(), ours.len(), diff_signatures(&golden, &ours));
         }
     }
 }

@@ -3448,3 +3448,40 @@ fn shapes_riscv64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-riscv64-O2", import_elf, 40, &dist);
     aarch64_check(&cmp, SHAPES_RISCV64_O2, &[], "shapes-riscv64-O2");
 }
+
+// ---- PowerPC 32 big-endian builds of funcs.c and shapes.c (slice 23, task W); see `docs/decompiler-shapes.md`, "W: PowerPC 32" ----
+
+/// `(total, exact, whitespace-insensitive)` of the PowerPC 32 builds (`zig cc -target powerpc-linux-musleabihf`, static,
+/// so every function of zig's bundled musl and compiler-rt is in the golden).
+const FUNCS_PPC_O0: (usize, usize, usize) = (780, 0, 0);
+const FUNCS_PPC_O2: (usize, usize, usize) = (56, 0, 0);
+const SHAPES_PPC_O0: (usize, usize, usize) = (811, 0, 0);
+const SHAPES_PPC_O2: (usize, usize, usize) = (104, 0, 0);
+
+#[test]
+fn funcs_ppc_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_ppc_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-ppc-O0", import_elf, 780, &dist);
+    aarch64_check(&cmp, FUNCS_PPC_O0, &[], "funcs-ppc-O0");
+}
+
+#[test]
+fn funcs_ppc_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_ppc_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-ppc-O2", import_elf, 56, &dist);
+    aarch64_check(&cmp, FUNCS_PPC_O2, &[], "funcs-ppc-O2");
+}
+
+#[test]
+fn shapes_ppc_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_ppc_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-ppc-O0", import_elf, 811, &dist);
+    aarch64_check(&cmp, SHAPES_PPC_O0, &[], "shapes-ppc-O0");
+}
+
+#[test]
+fn shapes_ppc_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_ppc_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-ppc-O2", import_elf, 104, &dist);
+    aarch64_check(&cmp, SHAPES_PPC_O2, &[], "shapes-ppc-O2");
+}

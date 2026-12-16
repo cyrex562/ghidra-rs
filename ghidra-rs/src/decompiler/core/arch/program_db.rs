@@ -143,7 +143,10 @@ pub fn encode_translator(
             let size = description.get_truncated_space_size(&name).unwrap_or(0);
             encoder.open_element(ELEM_TRUNCATE_SPACE)?;
             encoder.write_string(ATTRIB_SPACE, &name)?;
-            encoder.write_signed_integer(ATTRIB_SIZE, size as i64)?;
+            // C++ `TruncationTag::decode` reads the size with `readUnsignedInteger`, which the packed decoder only
+            // accepts as an unsigned integer (Java writes it signed, which the XML form the stock bridge uses for
+            // the language hides), so a truncated language (the PowerPC e500 ones) would not open.
+            encoder.write_unsigned_integer(ATTRIB_SIZE, size.max(0) as u64)?;
             encoder.close_element(ELEM_TRUNCATE_SPACE)?;
         }
     }
