@@ -2513,9 +2513,9 @@ mod tests {
     }
 
     /// `shapes-mips-O2` (zig's compiler-rt included): every function, body, call and jump, and signature matches stock. The
-    /// remaining differences are one data row (the `.debug_pubnames` pointer is missing) and two frames (the stack
-    /// variable `local_18` and size 40 of the function at `0x21d94`, and the stack parameter `maybe_rem` of the one at
-    /// `0x21e98`, which stock's decompiler-based stack analysis names).
+    /// remaining differences are one data row (the `.debug_pubnames` pointer is missing) and one frame (the stack
+    /// variable `local_18` and size 40 of the function at `0x21d94`, which stock's decompiler-based stack analysis names; the
+    /// stack parameter `maybe_rem` of `0x21e98` is placed since slice 23 W, from the model's parameter assignment).
     #[test]
     fn default_analysis_matches_stock_ghidra_on_the_mips_shapes_o2_build_up_to_the_pinned_gap() {
         let test = "default_analysis_matches_stock_ghidra_on_the_mips_shapes_o2_build_up_to_the_pinned_gap";
@@ -2523,7 +2523,7 @@ mod tests {
         let gap = mips_gap(&p, "shapes-mips-O2");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames, gap.signatures),
-            ((0, 0, 0), 0, 0, (1, 0, 0), (0, 0, 2), (0, 0, 0)),
+            ((0, 0, 0), 0, 0, (1, 0, 0), (0, 0, 1), (0, 0, 0)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,
