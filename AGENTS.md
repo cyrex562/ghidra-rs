@@ -44,19 +44,21 @@ a `target/` of about 30 GB. They had grown to roughly 300 GB of disk before this
 
 - Right after merging a branch, the coordinator removes its worktree. Do not just clear its
   `target/`: remove the whole worktree. The branch stays.
-- At the end of every slice, sweep the worktrees with `scripts/clean_worktrees.ps1`. Run it once
-  dry (`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean_worktrees.ps1`), then
-  again with `-Apply`. This machine's execution policy blocks unsigned scripts; `-ExecutionPolicy
-  Bypass` applies to that one process only.
+- At the end of every slice, sweep the worktrees. On Linux/macOS run `scripts/clean_worktrees.sh`
+  once dry, then again with `--apply`. On Windows run `scripts/clean_worktrees.ps1`
+  (`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean_worktrees.ps1`, then
+  `-Apply`); the execution policy there blocks unsigned scripts, and `-ExecutionPolicy Bypass`
+  applies to that one process only.
   - It removes unlocked worktrees whose HEAD is merged into `main` and whose tracked files are
     unchanged.
   - It keeps locked worktrees (a running agent), unmerged worktrees, and worktrees with real edits.
     Report the ones it keeps in the slice's Final section.
-- Never delete a worktree with `rm -rf` or `Remove-Item -Recurse`. Worktrees contain junctions
-  (`orig_src`, `tools`) into the main checkout, and a delete that follows them destroys the real
-  `orig_src` or the Ghidra dist. Unlink junctions first, non-recursively, as the script does, or
-  use the script.
-- Agents write scratch output (logs, probes) to `%TEMP%`, not into the worktree.
+- Never delete a worktree with `rm -rf` or `Remove-Item -Recurse`. Worktrees contain links
+  (`orig_src`, `tools`) into the main checkout: junctions on Windows, made with
+  `cmd //c mklink /J`, and symlinks on Linux, made with `ln -s <main>/orig_src orig_src`. A delete
+  that follows one destroys the real `orig_src` or the Ghidra dist. Unlink the links first,
+  non-recursively, as the scripts do, or use the scripts.
+- Agents write scratch output (logs, probes) to `%TEMP%` / `$TMPDIR`, not into the worktree.
 
 ### Work priority (user, 2026-11-29)
 

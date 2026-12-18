@@ -1,0 +1,56 @@
+# Slice 24 (2026-12-18 18:40 – 2026-12-19 02:40 EST): the Linux move, PowerPC C leftovers, MIPS naming, i386 ELF
+
+**Goal.**
+- The project moved from the Windows machine to a Linux box (Ubuntu 26.04, 32 cores, 121 GB RAM, ~900 GB free).
+  Get the build and the full suite green here first.
+- Work slice 23's leftovers 2 and 3: PowerPC C differences, and `shapes-mips-O0` stack naming plus extra switch-target call rows.
+- Widen "import a real ELF -> analyze -> decompile, matching Ghidra" to **32-bit x86 ELF** (`EM_386`). That's the most
+  common real-world target still unsupported, and it reuses the x86 Sleigh language the msvc32 PE fixtures already exercise.
+
+**Reference source.** The 12.2 release source, not `orig_src`: C++ under the dist's
+`Ghidra/Features/Decompiler/src/decompile/cpp/`, Java in the dist's `*-src.zip`.
+
+## Setup on the new machine (coordinator)
+
+- apt: `build-essential` (no `cc` was installed, so nothing linked), `clang`, `cmake`, `ninja-build`,
+  `pkg-config`, `qt6-base-dev`, `qt6-base-private-dev`, `openjdk-25-jdk-headless` (the default `java` is 26,
+  also fine for 12.2), `zig` 0.14.1.
+- `.cargo/config.toml`: the `__rust_probestack` alias named the symbol hash of the old toolchain. It now names
+  Rust 1.100.1's.
+- `ghidra-qt/third_party/ads` submodule was not initialized; `git submodule update --init`.
+- `scripts/clean_worktrees.sh`: the Linux counterpart of `clean_worktrees.ps1` (dry by default, `--apply`).
+  Tested on a throwaway merged worktree with `orig_src`/`tools` symlinks: worktree removed, the real dirs intact.
+  AGENTS.md's worktree section now names both scripts and the Linux link command.
+- `ghidra-rs/tests/fixtures/sla/` (`8085.sla`, `skel.sla`, from `gen_sla_fixtures.sh`, generated 23:11 before the
+  session) is left untracked: nothing reads it yet.
+
+## Process
+
+As slice 23, with these changes:
+- Three agents (Sonnet), each in its own worktree. Before building, each links the main checkout's ignored dirs
+  into its worktree: `ln -s /home/box-admin/Projects/ghidra-rs/orig_src orig_src` and the same for `tools`.
+- Suites run plain `cargo test --workspace --exclude ghidra-qt --no-fail-fast` (no Windows wrapper). Agents
+  announce a suite start and the coordinator staggers them.
+- Standing approval: a denied shell file write may be redone with Edit/Write; say so in the report.
+- Scratch output goes to `$TMPDIR` or the agent's scratchpad, never into the worktree.
+- Merged worktrees are removed right after the merge; `clean_worktrees.sh` sweeps at the end.
+
+## Round 1
+
+- **P · PowerPC C leftovers.** Re-measure the four PPC C floors on main first (not re-measured after X's fixes) and
+  raise them. Then, in order of functions moved: the `FILE`/`mbstate_t` `.conflict` types (stock keeps a
+  declaration-only `FILE` plus the full structure), 128-bit / `f128` / complex returns printing `void` where stock prints
+  `u128 *`, and qsort function-pointer types. Every other C floor must hold.
+- **M · shapes-mips-O0 naming and switch rows.** `local_30` vs `uStack_30` stack naming (frames and C), and the 7 extra
+  switch-target call rows. Tighten the frame and C pins. If time remains: the RISC-V shapes-O2 string at `010005b0`.
+- **I · i386 ELF.** Build `funcs-i386-O0/-O2` and `shapes-i386-O0/-O2` with `zig cc -target x86-linux-gnu -g0`
+  (add to `build.sh`), generate stock goldens, add the `EM_386` language mapping (`x86:LE:32:default`, gcc compiler
+  spec per `x86.opinion`), import / analysis / C tests with measured counts as floors and pins, then fix the largest
+  causes in order of functions moved (PIC `__x86.get_pc_thunk.*`, cdecl stack parameters).
+
+## Progress
+
+| task | merge | result |
+|---|---|---|
+
+## Final
