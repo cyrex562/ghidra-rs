@@ -2534,9 +2534,9 @@ mod tests {
     /// decompiler never settles on (stock's does not either, see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0
     /// decompile loop"); the analysis stops that decompile at its 60 second timeout, as Java does, and finishes. Measured
     /// against stock: every function exists with its entry and 1 of them differs in a property, no call is missing and 7
-    /// computed jumps are extra, no data row is missing, 5 are extra and 1 differs, 38 frame entries differ (137 and 1 missing before W/X: the stack parameters of dynamic storage and the default pointer size) and 2 or 3
+    /// computed jumps are extra, no data row is missing, 5 are extra and 1 differs, 38 frame entries differ (137 and 1 missing before W/X: the stack parameters of dynamic storage and the default pointer size) and 1 or 2
     /// signatures differ (which of the two depends on how far the 60 second decompiles got under load, so the count is
-    /// pinned as a range; the other numbers are exact on every run).
+    /// pinned as a range; the other numbers are exact on every run; one fewer since the hidden return of a custom-storage function keeps the model's return piece, slice 24 P).
     #[test]
     fn default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap() {
         let test = "default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap";
@@ -2552,7 +2552,7 @@ mod tests {
         );
         let (missing, extra, differing) = gap.signatures;
         assert!(
-            (missing, extra) == (0, 0) && (2..=3).contains(&differing),
+            (missing, extra) == (0, 0) && (1..=2).contains(&differing),
             "signatures (missing, extra, differing) = {:?}",
             gap.signatures
         );
