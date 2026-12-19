@@ -8,3 +8,4 @@ pub mod hexagon_elf_constants;
 pub mod hexagon_elf_program_header_constants;
 pub mod mips_elf_extension;
 pub mod riscv_elf_extension;
+pub mod x86_32_elf_extension;

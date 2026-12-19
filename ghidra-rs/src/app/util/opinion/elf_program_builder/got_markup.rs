@@ -58,7 +58,7 @@ use std::sync::Arc;
 
 use super::{ElfLoadError, ElfProgramBuilder};
 use crate::app::util::opinion::elf_loader_options_factory as options_factory;
-use crate::format::elf::elf_constants::{EM_AARCH64, EM_ARM, EM_MIPS, EM_RISCV, EM_X86_64};
+use crate::format::elf::elf_constants::{EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_RISCV, EM_X86_64};
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory;
 use crate::format::elf::elf_relocation::ElfRelocation;
@@ -118,6 +118,23 @@ const R_RISCV_RELATIVE: i32 = 3;
 const R_RISCV_COPY: i32 = 4;
 const R_RISCV_JUMP_SLOT: i32 = 5;
 
+// X86_32_ElfRelocationType ids applied here.
+const R_386_32: i32 = 1;
+const R_386_PC32: i32 = 2;
+const R_386_GOT32: i32 = 3;
+const R_386_PLT32: i32 = 4;
+const R_386_COPY: i32 = 5;
+const R_386_GLOB_DAT: i32 = 6;
+const R_386_JMP_SLOT: i32 = 7;
+const R_386_RELATIVE: i32 = 8;
+const R_386_GOTOFF: i32 = 9;
+const R_386_GOTPC: i32 = 10;
+const R_386_TLS_TPOFF: i32 = 14;
+const R_386_TLS_DTPMOD32: i32 = 35;
+const R_386_TLS_DTPOFF32: i32 = 36;
+const R_386_TLS_TPOFF32: i32 = 37;
+const R_386_IRELATIVE: i32 = 42;
+
 // X86_64_ElfRelocationType ids applied here.
 const R_X86_64_64: i32 = 1;
 const R_X86_64_COPY: i32 = 5;
@@ -162,7 +179,7 @@ impl ElfProgramBuilder<'_> {
         self.markup_relocation_tables();
         let perform = options_factory::perform_relocations(self.options);
         let machine = self.elf.e_machine() as u16;
-        let supported = machine == EM_X86_64 || machine == EM_AARCH64 || machine == EM_ARM || machine == EM_RISCV;
+        let supported = machine == EM_X86_64 || machine == EM_386 || machine == EM_AARCH64 || machine == EM_ARM || machine == EM_RISCV;
         if perform && !supported {
             self.log("ELF relocation handler extension not found!  Unable to process relocations.");
             return Ok(());
@@ -183,6 +200,7 @@ impl ElfProgramBuilder<'_> {
                 EM_AARCH64 => "AArch64",
                 EM_ARM => "ARM",
                 EM_RISCV => "RISC-V",
+                EM_386 => "x86-32",
                 _ => "x86-64",
             };
             self.log(&format!("ELF {arch} relocation type {ty} is not applied by this loader yet ({count} relocations)"));
@@ -363,6 +381,17 @@ impl ElfProgramBuilder<'_> {
             (EM_ARM, R_ARM_JUMP_SLOT) => "R_ARM_JUMP_SLOT",
             (EM_ARM, R_ARM_RELATIVE) => "R_ARM_RELATIVE",
             (EM_ARM, R_ARM_PREL31) => "R_ARM_PREL31",
+            (EM_386, R_386_32) => "R_386_32",
+            (EM_386, R_386_PC32) => "R_386_PC32",
+            (EM_386, R_386_GOT32) => "R_386_GOT32",
+            (EM_386, R_386_PLT32) => "R_386_PLT32",
+            (EM_386, R_386_COPY) => "R_386_COPY",
+            (EM_386, R_386_GLOB_DAT) => "R_386_GLOB_DAT",
+            (EM_386, R_386_JMP_SLOT) => "R_386_JMP_SLOT",
+            (EM_386, R_386_RELATIVE) => "R_386_RELATIVE",
+            (EM_386, R_386_GOTOFF) => "R_386_GOTOFF",
+            (EM_386, R_386_GOTPC) => "R_386_GOTPC",
+            (EM_386, R_386_IRELATIVE) => "R_386_IRELATIVE",
             (EM_RISCV, R_RISCV_32) => "R_RISCV_32",
             (EM_RISCV, R_RISCV_64) => "R_RISCV_64",
             (EM_RISCV, R_RISCV_RELATIVE) => "R_RISCV_RELATIVE",
@@ -453,6 +482,8 @@ impl ElfProgramBuilder<'_> {
             R_ARM_RELATIVE
         } else if machine == EM_RISCV {
             R_RISCV_RELATIVE
+        } else if machine == EM_386 {
+            R_386_RELATIVE
         } else {
             R_X86_64_RELATIVE
         }
@@ -476,6 +507,9 @@ impl ElfProgramBuilder<'_> {
         }
         if self.elf.e_machine() as u16 == EM_RISCV {
             return self.apply_riscv_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
+        }
+        if self.elf.e_machine() as u16 == EM_386 {
+            return self.apply_x86_32_relocation(reloc, ty, reloc_addr, symbol_index, symbol);
         }
         let symbol_name = symbol
             .and_then(|s| s.get_name_as_string())
@@ -617,6 +651,113 @@ impl ElfProgramBuilder<'_> {
                 &format!("EXTERNAL Data ELF Relocation with offset: External Location = {name}{adj}"),
             );
         }
+    }
+
+    /// `X86_32_ElfRelocationHandler.relocate`. Every type it applies writes a 32-bit word; the
+    /// addend is the relocation's, or (`REL` tables) the word already in memory. `R_386_IRELATIVE`
+    /// and the TLS types are unsupported, `R_386_COPY` is the runtime-copy warning, and a type
+    /// outside the handler's switch is `markAsUnhandled`.
+    fn apply_x86_32_relocation(
+        &self,
+        reloc: &ElfRelocation,
+        ty: i32,
+        reloc_addr: &Address,
+        symbol_index: i32,
+        symbol: Option<&crate::format::elf::elf_symbol::ElfSymbol>,
+    ) -> Result<RelocationResult, RelocFailure> {
+        let symbol_name = symbol
+            .and_then(|s| s.get_name_as_string())
+            .map(elf_symbol_name_utils::replace_invalid_chars)
+            .unwrap_or_default();
+        let memory = self.program.get_memory().ok_or("program has no memory")?;
+        let block = memory.get_block(reloc_addr).ok_or("Block is non-existent")?;
+        if !block.is_initialized() {
+            return Err("Uninitialized memory".into());
+        }
+        drop(block);
+        let big_endian = self.elf.is_big_endian();
+        let current = || -> Result<i64, String> {
+            let mut bytes = [0u8; 4];
+            if memory.get_bytes(reloc_addr, &mut bytes) != 4 {
+                return Err(format!("Unable to read bytes at {reloc_addr}"));
+            }
+            Ok(i64::from(if big_endian { i32::from_be_bytes(bytes) } else { i32::from_le_bytes(bytes) }))
+        };
+        let offset = i64::from(reloc_addr.addressable_word_offset() as i32);
+        let addend = if reloc.has_addend() { reloc.get_addend() } else { current()? };
+        let value: i32 = match ty {
+            R_386_RELATIVE => {
+                if self.elf.is_pre_linked() {
+                    (current()?.wrapping_add(self.get_image_base_word_adjustment_offset())) as i32
+                } else {
+                    let base = self.program.get_image_base().map_or(0, |a| a.addressable_word_offset());
+                    base.wrapping_add(addend) as i32
+                }
+            }
+            R_386_IRELATIVE => {
+                self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "Indirect computed relocation not supported");
+                return Ok(RelocationResult::UNSUPPORTED);
+            }
+            R_386_GOTPC => match self.get_got_value() {
+                // similar to R_386_PC32 but uses .got address instead of symbol address
+                Some(got) => got.wrapping_add(addend).wrapping_sub(offset) as i32,
+                None => {
+                    self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "Unable to locate GOT");
+                    return Ok(RelocationResult::FAILURE);
+                }
+            },
+            R_386_COPY => {
+                self.mark_as_warning(
+                    reloc_addr,
+                    ty,
+                    symbol_index,
+                    &symbol_name,
+                    &format!("Runtime copy not supported ({}-bytes)", symbol.map_or(0, |s| s.get_size())),
+                );
+                return Ok(RelocationResult::UNSUPPORTED);
+            }
+            R_386_TLS_DTPMOD32 | R_386_TLS_DTPOFF32 | R_386_TLS_TPOFF32 | R_386_TLS_TPOFF => {
+                self.mark_as_warning(reloc_addr, ty, symbol_index, &symbol_name, "Thread Local Symbol relocation not supported");
+                return Ok(RelocationResult::UNSUPPORTED);
+            }
+            R_386_32 | R_386_PC32 | R_386_GOT32 | R_386_PLT32 | R_386_GLOB_DAT | R_386_JMP_SLOT | R_386_GOTOFF => {
+                // handleUnresolvedSymbol: a symbol the loader did not place cannot be applied
+                let symbol_address = match symbol {
+                    _ if symbol_index == 0 => None,
+                    Some(symbol) => Some(self.get_elf_symbol_address(symbol).ok_or(RelocFailure::Unresolved)?),
+                    None => return Err(RelocFailure::Unresolved),
+                };
+                let symbol_value = symbol_address.as_ref().map_or(0, |a| a.addressable_word_offset());
+                match ty {
+                    R_386_32 => {
+                        if symbol_index != 0 && addend != 0 && !symbol.is_some_and(|s| s.is_section()) {
+                            self.warn_external_offset_relocation(reloc_addr, symbol_address.as_ref(), &symbol_name, addend);
+                            self.apply_component_offset_pointer(reloc_addr, addend);
+                        }
+                        symbol_value.wrapping_add(addend) as i32
+                    }
+                    R_386_PC32 | R_386_PLT32 => symbol_value.wrapping_add(addend).wrapping_sub(offset) as i32,
+                    R_386_GOT32 => symbol_value.wrapping_add(addend) as i32,
+                    R_386_GOTOFF => match self.get_got_value() {
+                        Some(got) => (symbol_value as i32).wrapping_add(addend as i32).wrapping_sub(got as i32),
+                        None => {
+                            self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "Unable to locate GOT");
+                            return Ok(RelocationResult::FAILURE);
+                        }
+                    },
+                    _ => symbol_value as i32, // GLOB_DAT, JMP_SLOT: S
+                }
+            }
+            _ => {
+                self.mark_as_unhandled(reloc_addr, ty, symbol_index, Some(&symbol_name));
+                return Ok(RelocationResult::UNSUPPORTED);
+            }
+        };
+        drop(memory);
+        let bytes = if big_endian { value.to_be_bytes() } else { value.to_le_bytes() };
+        let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
+        memory.set_bytes(reloc_addr, &bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+        Ok(RelocationResult::new(RelocationStatus::Applied, 4))
     }
 
     /// `AARCH64_ElfRelocationHandler.relocate` for the relocation types a linked (`ET_EXEC` /
@@ -990,7 +1131,14 @@ impl ElfProgramBuilder<'_> {
             monitor.check_cancelled()?;
             self.process_got(&start, &end);
         }
-        self.process_plt_section(monitor)
+        self.process_plt_section(monitor)?;
+        // `X86_32_ElfExtension.processGotPlt` runs the default markup (above), then paints EBX over the PLT
+        if self.elf.e_machine() as u16 == EM_386 {
+            if let Some(extension) = ElfExtensionFactory::get_extension_for_load(self) {
+                extension.process_got_plt(self, monitor)?;
+            }
+        }
+        Ok(())
     }
 
     /// Port of `ElfDefaultGotPltMarkup.processPLTSection`.

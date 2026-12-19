@@ -4,7 +4,7 @@
 //! first whose `canHandle` accepts the image. Rust has no classpath scan, so the extensions that
 //! have been ported are listed explicitly in one static registry; the lookup semantics (first
 //! accepting extension wins, `None` meaning "use the default `ElfLoadAdapter`") are unchanged.
-//! Java has no x86 extension (x86-64 images load with the default adapter), so none is listed.
+//! Java has an x86 extension for 32-bit images only (x86-64 images load with the default adapter).
 
 use crate::format::elf::elf_header::ElfHeader;
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
@@ -13,14 +13,16 @@ use crate::format::elf::extend::arm_elf_extension::ArmElfExtension;
 use crate::format::elf::extend::elf_extension::ElfExtension;
 use crate::format::elf::extend::mips_elf_extension::MipsElfExtension;
 use crate::format::elf::extend::riscv_elf_extension::RiscvElfExtension;
+use crate::format::elf::extend::x86_32_elf_extension::X86_32ElfExtension;
 
 static AARCH64: Aarch64ElfExtension = Aarch64ElfExtension;
 static ARM: ArmElfExtension = ArmElfExtension;
 static MIPS: MipsElfExtension = MipsElfExtension;
 static RISCV: RiscvElfExtension = RiscvElfExtension;
+static X86_32: X86_32ElfExtension = X86_32ElfExtension;
 
 /// Every ported `ElfExtension`, in lookup order.
-static EXTENSIONS: [&(dyn ElfExtension); 4] = [&AARCH64, &ARM, &MIPS, &RISCV];
+static EXTENSIONS: [&(dyn ElfExtension); 5] = [&AARCH64, &ARM, &MIPS, &RISCV, &X86_32];
 
 /// Lookup of the processor-specific ELF extension for an image.
 pub struct ElfExtensionFactory;
@@ -54,6 +56,6 @@ mod tests {
             .iter()
             .map(|e| e.get_data_type_suffix())
             .collect();
-        assert_eq!(suffixes, vec![Some("_AARCH64"), Some("_ARM"), Some("_MIPS"), Some("_RISCV")]);
+        assert_eq!(suffixes, vec![Some("_AARCH64"), Some("_ARM"), Some("_MIPS"), Some("_RISCV"), Some("_x86")]);
     }
 }

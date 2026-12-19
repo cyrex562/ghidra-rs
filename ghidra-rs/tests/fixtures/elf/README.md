@@ -166,3 +166,10 @@ imports them as `PowerPC:BE:32:e500` (every 32-bit PowerPC variant matches the E
 the decompiler print `ulonglong` for `r3` and name the parameter registers `_r3`... Goldens: `TOOLS_DIR=<tools dir, /c/... form> scripts/fixtures/gen_golden.sh <fixture>...` and
 `gen_decompiler_golden.sh <fixture>...`. `ghidra-ui-model`'s `default_analysis_*_on_the_ppc_builds` tests compare the analysis and `decompiler_c_output` the C; the causes and the remaining
 differences are in `docs/decompiler-shapes.md`, "W".
+
+## 32-bit x86 (slice 24, task I)
+
+`funcs-i386-O0`, `funcs-i386-O2`, `shapes-i386-O0` and `shapes-i386-O2` are `funcs.c` and `shapes.c` built by `zig cc -target x86-linux-gnu -O0|-O2 -g0 -fno-sanitize=all` (zig 0.14.1, the zig section of
+`build.sh`; dynamically linked against glibc, non-PIE `ET_EXEC`, image base 0x10000, `EM_386` = 3). Stock Ghidra 12.2 imports them as `x86:LE:32:default:gcc` (`__cdecl` default model). The PLT stubs
+become thunks to external functions through the `.rel.plt` relocations. Goldens: `bash scripts/fixtures/gen_golden.sh <fixture>...` and `gen_decompiler_golden.sh <fixture>...` (JDK 25).
+`ghidra-ui-model`'s `default_analysis_*_on_the_i386_builds` tests compare the analysis and `decompiler_c_output` the C; the causes are in `docs/decompiler-shapes.md`, "I: i386".

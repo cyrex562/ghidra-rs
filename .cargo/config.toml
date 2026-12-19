@@ -1,19 +1,15 @@
 # Link settings the TEST binary needs (the library rlib links fine; a full executable link
-# only happens for tests). Two fixes, neither affects `cargo build --lib`:
+# only happens for tests):
 #
-#   1) -L <libpython config dir>: pyo3 `auto-initialize` embeds CPython, so the test binary
-#      needs -lpython3.14; only the versioned .so is in the default lib path.
+#   -L <libpython config dir>: pyo3 `auto-initialize` embeds CPython, so the test binary
+#      needs -lpython3.14; on some distributions only the versioned .so is in the default lib path.
 #
-#   2) --defsym __rust_probestack=...: wasmer-vm 4.4 references the plain `__rust_probestack`,
-#      but Rust 1.96 renamed it to the v0-mangled internal symbol below (still defined in
-#      compiler_builtins). Alias the old name to the real implementation so wasmer links.
-#      NOTE: the mangled name embeds a toolchain-version hash; if a Rust upgrade breaks the
-#      test link with "undefined symbol: __rust_probestack", refresh it with:
-#        nm $(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcompiler_builtins-*.rlib | grep probestack
+# (An earlier `--defsym=__rust_probestack=<hashed symbol>` alias for wasmer-vm was removed on
+# 2026-12-18: Rust 1.100.1 provides `__rust_probestack` itself, and the alias named a
+# toolchain-specific hash that broke every test link after an upgrade.)
 [target.x86_64-unknown-linux-gnu]
 rustflags = [
     "-L", "/usr/lib/python3.14/config-3.14-x86_64-linux-gnu",
-    "-C", "link-arg=-Wl,--defsym=__rust_probestack=_RNvCs6dWlJzLIJ2Z_7___rustc17___rust_probestack",
 ]
 
 # Windows (MSVC): embed a manifest declaring `asInvoker` in every linked executable (test

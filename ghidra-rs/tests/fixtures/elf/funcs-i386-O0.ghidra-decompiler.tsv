@@ -1,0 +1,14 @@
+# ghidra 12.2 funcs-i386-O0
+# entry	name	num_params	return_type	param_storage
+00011460	_start	3	void	EDX:4,Stack[0x0]:4,Stack[0x4]:1
+00011492	__i686.get_pc_thunk.bx	0	void	
+000114a0	leaf_add	2	int	Stack[0x4]:4,Stack[0x8]:4
+000114c0	fact	1	int	Stack[0x4]:4
+00011520	apply	2	void	Stack[0x4]:4,Stack[0x8]:4
+00011550	classify	1	undefined4	Stack[0x4]:4
+000115e0	die	1	void	Stack[0x4]:4
+00011620	main	1	undefined4	Stack[0x4]:4
+000116f0	triple	1	int	Stack[0x4]:4
+00011700	__libc_csu_init	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00011750	__libc_csu_fini	0	void	
+00011760	FUN_00011760	0	void	

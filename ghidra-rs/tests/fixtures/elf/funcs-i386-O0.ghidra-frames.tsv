@@ -1,0 +1,14 @@
+# ghidra 12.2 funcs-i386-O0
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00011460	processEntry	2147483647	8	-8:4:local_8
+00011492	unknown	0	4	0:4:local_res0
+000114a0	unknown	0	4	
+000114c0	unknown	0	32	-28:4:local_1c,-20:4:local_14,-16:4:local_10,-12:4:local_c
+00011520	unknown	0	16	-12:4:local_c
+00011550	unknown	0	20	-16:4:local_10,-12:4:local_c,-8:4:local_8
+000115e0	unknown	2147483647	32	-28:4:local_1c,-24:4:local_18,-12:4:local_c
+00011620	unknown	0	48	-44:4:local_2c,-40:4:local_28,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+000116f0	unknown	0	4	
+00011700	unknown	0	4	4:4:argc,8:4:argv,12:4:envp
+00011750	unknown	0	4	
+00011760	unknown	2147483647	4	

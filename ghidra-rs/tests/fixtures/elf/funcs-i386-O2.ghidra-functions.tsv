@@ -1,0 +1,20 @@
+# ghidra 12.2 funcs-i386-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+00011470	_start	false		false	00011470-000114a1
+000114a2	__i686.get_pc_thunk.bx	false		false	000114a2-000114a5
+000114b0	leaf_add	false		false	000114b0-000114be
+000114c0	fact	false		false	000114c0-000115ce
+000115d0	apply	false		false	000115d0-000115ef
+000115f0	classify	false		false	000115f0-00011609
+00011610	die	false		true	00011610-00011640
+00011650	main	false		false	00011650-000116e3
+000116f0	triple	false		false	000116f0-000116fa
+00011700	__libc_csu_init	false		false	00011700-0001174e
+00011750	__libc_csu_fini	false		false	00011750-00011754
+00011760	FUN_00011760	false		false	00011760-0001176b
+00011770	__libc_start_main	true	00013000	false	00011770-00011775
+00011780	printf	true	00013004	false	00011780-00011785
+00011790	exit	true	00013008	true	00011790-00011795
+00013000	__libc_start_main	true	external:00000001	false	00013000-00013000
+00013004	printf	true	external:00000002	false	00013004-00013004
+00013008	exit	true	external:00000003	true	00013008-00013008

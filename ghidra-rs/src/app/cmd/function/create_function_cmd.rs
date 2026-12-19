@@ -384,11 +384,19 @@ impl CreateFunctionCmd {
         Ok(true)
     }
 
-    /// `listing.getCodeUnitAt(entry) != null`: an instruction, defined data, or a byte of memory.
+    /// `listing.getCodeUnitAt(entry) != null`: an instruction or defined data starting at `entry`, or an
+    /// undefined byte of memory. An address inside an instruction or inside defined data (a component
+    /// of a structure or array) has no code unit *at* it.
     fn has_code_unit_at(&self, program: &ProgramDB, entry: &Address) -> bool {
-        instruction_at(program, entry)
-            || program.defined_data_at(entry).is_some()
-            || program.get_memory().read().unwrap_or_else(|p| p.into_inner()).contains(entry)
+        if instruction_at(program, entry) || program.defined_data_at(entry).is_some() {
+            return true;
+        }
+        let inside_instruction =
+            program.get_listing_store().read().unwrap_or_else(|p| p.into_inner()).instruction_containing(entry).is_some();
+        if inside_instruction || program.defined_data_containing(entry).is_some() {
+            return false;
+        }
+        program.get_memory().read().unwrap_or_else(|p| p.into_inner()).contains(entry)
     }
 
     /// `handleExistingFunction`.
