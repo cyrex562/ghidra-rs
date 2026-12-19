@@ -2535,8 +2535,9 @@ mod tests {
     /// `shapes-mips-O0` (zig's compiler-rt included). Its Call Convention ID analysis meets `__udivei4`, which the
     /// decompiler never settles on (stock's does not either, see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0
     /// decompile loop"); the analysis stops that decompile at its 60 second timeout, as Java does, and finishes. Measured
-    /// against stock (slice 24): every function and call matches; one data row is extra and one differs (a 1-byte
-    /// `DAT_0009b9a8` stock lacks); 2 frames differ (`tanx`, `__divxc3`: stock splits one local 6+2, ours 4+4). Signatures
+    /// against stock (slice 24): every function, call and data row matches (round 3 A: the constant-propagation
+    /// flows now skip a start an earlier flow already covered, in Java's `HashSet` order, so the 1-byte `DAT_0009b9a8` stock
+    /// lacks is gone); 2 frames differ (`tanx`, `__divxc3`: stock splits one local 6+2, ours 4+4). Signatures
     /// match on an idle machine (0 differ since P's custom-storage hidden return and M's o32 joined-storage parameters);
     /// under load a 60 second decompile can stop early (`tanx` then loses its `__stdcall`), so the signature count is
     /// pinned as the range 0..=2. The other numbers are exact on every run.
@@ -2547,7 +2548,7 @@ mod tests {
         let gap = mips_gap(&p, "shapes-mips-O0");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames),
-            ((0, 0, 0), 0, 0, (0, 1, 1), (0, 0, 2)),
+            ((0, 0, 0), 0, 0, (0, 0, 0), (0, 0, 2)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,
@@ -2711,13 +2712,14 @@ mod tests {
     }
 
     /// The defined data of the PowerPC 32 builds differs from stock Ghidra by the rows pinned here, so an
-    /// improvement and a regression both fail: at -O0 a 4-byte `undefined4` that ours makes
-    /// where stock has an `undefined2` (one row mismatched, one extra).
+    /// improvement and a regression both fail: all four builds match exactly (round 3 A: the constant-propagation
+    /// flows skip a start an earlier flow covered, in Java's `HashSet` order, which removed the 4-byte `undefined4` at -O0 that
+    /// ours made where stock has an `undefined2`).
     #[test]
     fn default_analysis_data_matches_stock_ghidra_on_the_ppc_builds() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
         // (golden rows, missing, extra, mismatched)
-        let pins = [(7624, 0, 1, 1), (683, 0, 0, 0), (7902, 0, 1, 1), (1128, 0, 0, 0)];
+        let pins = [(7624, 0, 0, 0), (683, 0, 0, 0), (7902, 0, 0, 0), (1128, 0, 0, 0)];
         for (fixture, (rows, missing, extra, mismatched)) in PPC_FIXTURES.into_iter().zip(pins) {
             let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_ppc_builds", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
