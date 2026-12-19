@@ -69,3 +69,35 @@ primary symbol comes out as `FUN_00c43368`. The setup branch is held until that 
 | T | none (diagnosis only) | Two shapes-mips-O0 leftovers traced, not fixed. (1) `DAT_0009b9a8`: we make a Read `0x78dd0 -> 0x9b9a8` (no memory block) that stock lacks. The `__*v*` leaf functions at `0x78a14..0x78d68` fall through their `break` into the next entry, chaining into `__umodti3`; round 2 of `MipsAddressAnalyzer` re-flows `__negvsi2` with the assumed `t9 = 0x78b88` through the chain, so `lw at,-0x7fbc(at)` at `0x78dd0` resolves to `0x9b9a8` before the correct GOT read `0x9bbc4`. The flow code matches Java line by line; lead: Java `ConstantPropagationAnalyzer.runAddressAnalysis` skips a location already in an earlier flow's result (`analyzedSet.contains`), ours deliberately does not. Restoring the skip needs the MIPS/ARM/x86 analysis tests and a deterministic order (Java's is a thread-pool race). (2) Data `10d78`/`10d7c`: `add_f80`'s 16-byte struct copy (`lw at,0xc/8/4/0(a2)` at `0x6841c..`) reads through `a1 = movz(a1, 0x10d70, at)` at `0x681bc`; we keep `a1 = 0x10d70` on that path and the u4 replaces stock's u2. Check whether `at` is known there. `tanx`/`__divxc3` frames not started. |
 
 ## Final
+
+Round 2 (05:15 UTC): D (i386 `div64`, then RISC-V) and T (MIPS leftovers), targeted tests only.
+
+| task | merge | result |
+|---|---|---|
+| D | 1eac07127 | `div64` starts with an alignment `push eax`; under the compiler spec's `__cdecl/__regparm` merge EAX looked like a register parameter, giving `__regparm1` and a fifth `__divdi3` argument. The goldens come from `DecompileSignatures.java`'s bare `new DecompileOptions()` (not `grabFromProgram`), whose `protoEvalModel` is `default`; stock 12.2 headless confirms `__regparm1` with a bare `DecompInterface` and `__cdecl` with those options. Ported `OptionProtoEval` (`protoeval` in `OptionDatabase`) and `DecompileOptions.proto_eval_model` (`None` keeps the spec's eval model, which the analyzers need: making `default` universal broke five msvc32 C tests). The C harness sets `default`. shapes-i386-O2 41/41. RISC-V item not started. |
+
+Suites: baseline 39,728 / 2 failed (`bin_ls_*`); combined I+L+P+M 39,740 / 0 failed / 13 ignored, pushed as `main` aa1bfdf80 (07:00 UTC). D merged on top (1eac07127); its full suite ran after the slice end and `main` is pushed with it only if green.
+
+Results:
+
+| area | before | after |
+|---|---|---|
+| i386 ELF (4 zig builds) | no language mapping | analysis exact; C 12/12, 12/12, 41/41, 41/41 |
+| PPC C -O0 funcs / shapes | 740, 771 | 758/780, 789/811 |
+| shapes-mips-O0 frames / calls / data | 38 / 7 extra / (0,5,1) | 2 / 0 / (0,1,1) |
+| shapes-mips-O0 C | 429/501 | 464/501 |
+| `bin_ls_*` (uutils host `ls`) | 2 failing | pass; plus a checked-in PIE fixture test |
+
+Review items:
+- Agent I deleted the `__rust_probestack` alias as unneeded; it was not (nested worktree inherited the parent config). Restored in a31bc69ca. Agents that touch `.cargo/config.toml` must be verified from the main checkout.
+- `/bin/ls` on this box is uutils; host-binary tests are fragile, prefer checked-in fixtures.
+- The shapes-mips-O0 signature pin is 0..=2 because 60 s decompile timeouts under load drop `tanx`'s `__stdcall`.
+
+Worktrees: all six slice worktrees removed by `clean_worktrees.sh --apply`; none kept. Branches remain.
+
+Left over:
+- PPC `FILE.conflict`/`mbstate_t.conflict` (DWARF structure resolution redesign) and function-pointer members printing `code *`.
+- MIPS `DAT_0009b9a8` (lead: `ConstantPropagationAnalyzer` skip of already-analyzed locations), data `10d78`/`10d7c` (`movz` at `0x681bc`), `tanx`/`__divxc3` frame split. See row T.
+- RISC-V shapes-O2 `010005b0` string and `log_value`.
+- `DecompileOptions.grabFromProgram` is still not applied; doing it would let analyzers drop the `None` convention.
+- i386 manifest rows stay TODO (see row I).
