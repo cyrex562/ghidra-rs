@@ -48,6 +48,16 @@ As slice 23, with these changes:
   spec per `x86.opinion`), import / analysis / C tests with measured counts as floors and pins, then fix the largest
   causes in order of functions moved (PIC `__x86.get_pc_thunk.*`, cdecl stack parameters).
 
+## Baseline on Linux (coordinator, 01:14 UTC)
+
+Full suite on `port/s24-linux-setup`: 39,728 passed, 2 failed, 13 ignored; `cargo build -p ghidra-qt` builds against
+Qt 6.10. The two failures are `bin_ls_*` listing tests that read the machine's `/bin/ls` and skip when it is absent,
+so they never ran on Windows. Here `/bin/ls` is uutils coreutils, and the `__libc_start_main` external location's
+primary symbol comes out as `FUN_00c43368`. The setup branch is held until that is resolved.
+
+- **L · `/bin/ls` (uutils) listing failures** (added 01:20 UTC). Compare with stock 12.2 on the same binary; fix the cause
+  or make the expectation stock's.
+
 ## Progress
 
 | task | merge | result |
