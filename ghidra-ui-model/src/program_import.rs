@@ -2778,21 +2778,5 @@ mod tests {
             assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
         }
     }
-
-    #[test]
-    fn zz_i386_debug() {
-        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, parse_calls_tsv};
-        let f = std::env::var("ZZ_FIX").unwrap_or("funcs-i386-O0".into());
-        let Some(p) = analyzed("zz", &f) else { return };
-        let golden = parse_calls_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{f}.ghidra-calls.tsv"))).unwrap()).unwrap();
-        let ours = parity_calls_of(&p);
-        let (missing, extra) = diff_calls(&golden, &ours);
-        eprintln!("MISSING {missing:x?}\nEXTRA {extra:x?}");
-        {
-            let db = p.live.as_ref().unwrap().program();
-            eprintln!("FUNCS {:x?}", functions_of(&p).range(0x10000..0x10200).collect::<Vec<_>>());
-            let _ = db;
-        }
-        eprintln!("ROWS {:x?}", ours.iter().filter(|r| format!("{r:x?}").contains("10101")).collect::<Vec<_>>());
-    }
 }
+
