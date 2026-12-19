@@ -3461,9 +3461,9 @@ fn shapes_riscv64_o2_c_against_the_stock_decompiler_window() {
 
 /// `(total, exact, whitespace-insensitive)` of the PowerPC 32 builds (`zig cc -target powerpc-linux-musleabihf`, static,
 /// so every function of zig's bundled musl and compiler-rt is in the golden).
-const FUNCS_PPC_O0: (usize, usize, usize) = (780, 764, 764);
+const FUNCS_PPC_O0: (usize, usize, usize) = (780, 767, 767);
 const FUNCS_PPC_O2: (usize, usize, usize) = (56, 46, 46);
-const SHAPES_PPC_O0: (usize, usize, usize) = (811, 795, 795);
+const SHAPES_PPC_O0: (usize, usize, usize) = (811, 798, 798);
 const SHAPES_PPC_O2: (usize, usize, usize) = (104, 94, 94);
 
 #[test]

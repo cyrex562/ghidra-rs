@@ -321,6 +321,7 @@ impl<'p> DecompInterface<'p> {
             named: program.named_type_definitions(),
             data_types: program.program_data_types(),
             building: Arc::default(),
+            protos: Arc::default(),
         };
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).map_err(low)?);
         types.setup_sizes();
@@ -822,6 +823,10 @@ pub(crate) struct ProgramTypes {
     /// The structures and unions whose fields are being described (a field may point back to the
     /// type that holds it).
     building: Arc<std::sync::Mutex<Vec<String>>>,
+    /// The prototypes of the code data-types built so far in this run, which a code data-type
+    /// names by [`ProtoId`](crate::decompiler::core::types::ProtoId) (its index): what
+    /// `TypeCode::getPrototype` reads for a function pointer.
+    protos: Arc<std::sync::Mutex<Vec<FuncProto>>>,
 }
 
 impl std::ops::Deref for ProgramTypes {
@@ -942,7 +947,7 @@ fn resolve_type(
                     // (`encodeFunctionDefinition`)
                     SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, category, name } => {
                         match org.named.get_or_by_name(category, name) {
-                            Some(NamedTypeDefinition::FunctionDefinition(_)) => env.types.get_type_code_named(name)?,
+                            Some(NamedTypeDefinition::FunctionDefinition(def)) => function_definition_code(def, env, org)?,
                             _ => env.types.get_type_code()?,
                         }
                     }
@@ -988,6 +993,44 @@ fn resolve_type(
             _ => None,
         },
     })
+}
+
+/// The code data-type of a function definition: `encodeFunctionDefinition` sends a `<type
+/// metatype="code">` of the definition's name with the `<prototype>` of
+/// `new FunctionPrototype(type, cspec, voidInputIsVarargs)`, and `decodeCode` makes a stub of that
+/// name, decodes the prototype (which may name the stub again) and attaches it. A prototype whose
+/// types or storage the decompiler cannot be given leaves the code type without one.
+fn function_definition_code(def: &FunctionDefinitionValue, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<TypeId> {
+    let code = env.types.get_type_code_stub(&def.name)?;
+    if !env.types.get(code).is_incomplete() {
+        return Ok(code);
+    }
+    let key = format!("function definition {}/{}", def.category, def.name);
+    {
+        let mut building = org.building.lock().unwrap_or_else(|p| p.into_inner());
+        if building.iter().any(|n| *n == key) {
+            return Ok(code); // the prototype names its own code type
+        }
+        building.push(key.clone());
+    }
+    let built = override_proto(def, -1, true, env, org);
+    {
+        let mut building = org.building.lock().unwrap_or_else(|p| p.into_inner());
+        building.retain(|n| *n != key);
+    }
+    let (proto_ref, flags) = match built? {
+        Some(proto) => {
+            let summary = proto.summary(&env.view());
+            let mut protos = org.protos.lock().unwrap_or_else(|p| p.into_inner());
+            let id = crate::decompiler::core::types::ProtoId(protos.len() as u32);
+            protos.push(proto);
+            // `decodeCode`: a `<prototype>` implies a variable length
+            (Some(crate::decompiler::core::types::ProtoRef { id, summary }), crate::decompiler::core::types::datatype::type_flags::VARIABLE_LENGTH)
+        }
+        None => (None, 0),
+    };
+    env.types.set_prototype(proto_ref, code, flags)?;
+    Ok(code)
 }
 
 /// Whether the typedef `name`, through other typedefs, is a typedef of a function definition. The
@@ -1272,7 +1315,7 @@ fn install_call_overrides(
     for (callsite, signature) in read_overrides(program, id) {
         let Some(addr) = wrapper.to_address(&callsite) else { continue };
         let first_var_arg = get_first_var_arg(program, &callsite);
-        let built = override_proto(&signature, first_var_arg, env, org)?;
+        let built = override_proto(&signature, first_var_arg, false, env, org)?;
         if let Some(proto) = built {
             fd.override_mut().insert_proto_override(addr, proto);
         }
@@ -1350,6 +1393,7 @@ pub(crate) fn hidden_return_kinds(program: &ProgramDB, signatures: &[&StoredSign
             named: named.clone(),
             data_types: program.program_data_types(),
             building: Arc::default(),
+            protos: Arc::default(),
         };
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces())?);
         types.setup_sizes();
@@ -1397,6 +1441,7 @@ pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSig
             named: named.clone(),
             data_types: program.program_data_types(),
             building: Arc::default(),
+            protos: Arc::default(),
         };
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces())?);
         types.setup_sizes();
@@ -1532,6 +1577,7 @@ fn stored_return_is_hidden(
 fn override_proto(
     signature: &FunctionDefinitionValue,
     first_var_arg: i32,
+    void_is_varargs: bool,
     env: &mut FuncEnvMut<'_, '_>,
     org: &ProgramTypes,
 ) -> CoreResult<Option<FuncProto>> {
@@ -1580,7 +1626,8 @@ fn override_proto(
     proto.set_internal(model, void, env.arch);
     proto.set_model(Some(model), env.arch);
     proto.set_model_lock(true);
-    proto.set_dotdotdot(signature.has_var_args);
+    // `FunctionPrototype(FunctionSignature, cspec, voidimpliesdotdotdot)`
+    proto.set_dotdotdot(signature.has_var_args || (void_is_varargs && signature.parameters.is_empty()));
     proto.set_no_return(signature.has_no_return);
 
     // the return value: its storage is the model's, its data-type is locked
@@ -1727,6 +1774,11 @@ impl FlowFunctions for ProgramFunctions {
     /// item whose primary reference is external) stands for
     /// (`DecompileCallback.getExternalRef`: `listing.getFunctionAt(extRef.getToAddress())`), with
     /// the symbol at the slot's address.
+    fn query_pointer_prototype(&self, id: crate::decompiler::core::types::ProtoId) -> Option<FuncProto> {
+        let protos = self.org.protos.lock().unwrap_or_else(|p| p.into_inner());
+        protos.get(id.0 as usize).cloned()
+    }
+
     fn query_external_ref_function(&self, env: &mut FuncEnvMut<'_, '_>, addr: &CoreAddress) -> CoreResult<Option<FlowCallee>> {
         let Some(model) = self.model_address(addr) else { return Ok(None) };
         let (target, label) = match crate::decompiler::core::arch::external_reference_of(&self.program, &model) {
@@ -2156,6 +2208,7 @@ mod tests {
             }),
             data_types: Arc::default(),
             building: Arc::default(),
+            protos: Arc::default(),
         }
     }
 

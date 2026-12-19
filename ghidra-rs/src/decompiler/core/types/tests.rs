@@ -1246,6 +1246,22 @@ fn set_prototype_on_incomplete_code() {
 }
 
 #[test]
+fn code_stub_is_found_again_after_its_prototype_is_set() {
+    // `decodeCode`: a stub of the name, the prototype attached later; asking for the stub of the
+    // name again finds the code type, whose prototype it must not clash with
+    let mut f = factory();
+    let int4 = ty(&f, "int4");
+    let stub = f.get_type_code_stub("callback").unwrap();
+    assert!(f.get(stub).is_incomplete());
+    assert_eq!(f.get_type_code_stub("callback").unwrap(), stub);
+    f.set_prototype(Some(proto_ref(3, Some("m"), &[int4], Some(int4))), stub, fl::VARIABLE_LENGTH).unwrap();
+    let again = f.get_type_code_stub("callback").unwrap();
+    assert_eq!(again, stub);
+    assert!(!f.get(again).is_incomplete());
+    assert_eq!(f.get(again).as_code().unwrap().proto.as_ref().unwrap().id, ProtoId(3));
+}
+
+#[test]
 fn spacebase_types() {
     let m = arch64();
     let mut f = factory();

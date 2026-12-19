@@ -1507,6 +1507,20 @@ impl TypeFactory {
         self.find_add(tmp)
     }
 
+    /// Create (or find) the named code data-type `nm` as the stub `decodeCode` makes before it
+    /// decodes the `<prototype>`: incomplete, so that [`set_prototype`](Self::set_prototype) can
+    /// attach the prototype once it is built (the prototype may name the code type again).
+    pub fn get_type_code_stub(&mut self, nm: &str) -> CoreResult<TypeId> {
+        if let Some(existing) = self.find_by_id_local(nm, hash_name(nm)) {
+            return Ok(existing); // `decodeCode`: a code type of the name is already there
+        }
+        let mut tmp = Datatype::new_code();
+        tmp.name = nm.to_string();
+        tmp.display_name = nm.to_string();
+        tmp.id = hash_name(nm);
+        self.find_add(tmp)
+    }
+
     /// Create (or find) an anonymous code data-type carrying the given prototype
     /// (`getTypeCode(const PrototypePieces &)`). The caller turns its prototype description into
     /// a [`ProtoRef`]; as in C++ the result is variable length.
