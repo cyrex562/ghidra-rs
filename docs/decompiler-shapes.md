@@ -7937,3 +7937,17 @@ Left (measured, not fixed):
   asks the decompiler's prototype model (the default convention) for the storage, and
   `DWARFFunction::place_dynamic_stack_parameters` places the stack ones in the frame.
 
+
+## I: i386 (slice 24)
+
+Fixtures: `funcs-i386-O0|O2` and `shapes-i386-O0|O2` (`zig cc -target x86-linux-gnu -g0`, glibc, dynamic, `EM_386`). Stock 12.2 picks `x86:LE:32:default:gcc`. Golden function counts 18, 18, 61 and 57; C windows of 12, 12, 41 and 41.
+
+Result: functions, calls, frames, signatures and data exact on all four builds (signature and data pins all zero). C: funcs-i386-O0 12 of 12, funcs-i386-O2 12 of 12, shapes-i386-O0 41 of 41, shapes-i386-O2 40 of 41
+(`div64` differs).
+
+Causes, in the order they moved functions:
+
+1. `EM_386` was not a language (`program_import.rs`) and its relocations were not processed (`X86_32_ElfRelocationHandler`, now in `got_markup.rs`); without the `.rel.plt` JUMP_SLOT relocations the PLT stubs were neither thunks nor named (`__libc_start_main`, `printf`, `exit` no-return) and three bogus functions appeared at the PLT.
+2. `X86_32_ElfExtension`: the `_x86` data type suffix (`Elf32_Dyn_x86`) and the EBX value (the `DT_PLTGOT` address) painted over the `.plt*` blocks.
+3. `CreateFunctionCmd.has_code_unit_at` treated an address inside defined data or an instruction as having a code unit; Java's `getCodeUnitAt` is null there. A computed call target inside `Elf32_Phdr[11]` made a function at 0x10101.
+4. `DWARFFunction.update_function_signature`: a dynamic-storage function under an unknown calling convention with stack parameters (`__libc_csu_init`: `Stack[0x4]`, `[0x8]`, `[0xc]`) gets custom storage, as stock does, so Call Convention ID leaves it `unknown`.

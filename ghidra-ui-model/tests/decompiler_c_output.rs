@@ -3485,3 +3485,40 @@ fn shapes_ppc_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-ppc-O2", import_elf, 104, &dist);
     aarch64_check(&cmp, SHAPES_PPC_O2, &["21ee0_point_dist2", "21f1c_rect_area", "2279c_fib", "22818_mul64"], "shapes-ppc-O2");
 }
+
+// ---- 32-bit x86 builds of funcs.c and shapes.c (slice 24, task I); see `docs/decompiler-shapes.md`, "I: i386" ----
+
+/// `(total, exact, whitespace-insensitive)` of the 32-bit x86 builds (`zig cc -target x86-linux-gnu`, dynamically
+/// linked against glibc, `x86:LE:32:default:gcc`).
+const FUNCS_I386_O0: (usize, usize, usize) = (12, 12, 12);
+const FUNCS_I386_O2: (usize, usize, usize) = (12, 12, 12);
+const SHAPES_I386_O0: (usize, usize, usize) = (41, 41, 41);
+const SHAPES_I386_O2: (usize, usize, usize) = (41, 40, 40);
+
+#[test]
+fn funcs_i386_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_i386_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-i386-O0", import_elf, 12, &dist);
+    aarch64_check(&cmp, FUNCS_I386_O0, &[], "funcs-i386-O0");
+}
+
+#[test]
+fn funcs_i386_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_i386_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-i386-O2", import_elf, 12, &dist);
+    aarch64_check(&cmp, FUNCS_I386_O2, &[], "funcs-i386-O2");
+}
+
+#[test]
+fn shapes_i386_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_i386_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-i386-O0", import_elf, 41, &dist);
+    aarch64_check(&cmp, SHAPES_I386_O0, &[], "shapes-i386-O0");
+}
+
+#[test]
+fn shapes_i386_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_i386_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-i386-O2", import_elf, 41, &dist);
+    aarch64_check(&cmp, SHAPES_I386_O2, &[], "shapes-i386-O2");
+}
