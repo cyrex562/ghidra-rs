@@ -194,15 +194,15 @@ const PIN_PE_O0: Counts = Counts {
     signature_diff: (0, 0, 6),
 };
 /// `features-O2.exe`: functions and calls exact (the `longjmp` call at `1400017b1` and the body of `140001790` match stock); 14 signature rows differ;
-/// data: `140034970`/`140034978` (stock two `undefined8`, ours `undefined4`, a hole, `undefined1`: the last access of the pair
-/// is 4 and 1 bytes wide here, and 8 wide in stock, whose flows run on two threads in hash order; see "F1" in `docs/decompiler-shapes.md`).
+/// the data rows match since the constant propagator takes its starts in Java's `HashSet` order with two workers (slice 24
+/// round 3 A/X; `140034970`/`140034978` had depended on that order, see "F1" in `docs/decompiler-shapes.md`).
 const PIN_PE_O2: Counts = Counts {
     functions: 581,
     function_diff: (0, 0, 0),
     calls: 5175,
     call_diff: (0, 0),
     data: 2096,
-    data_diff: (0, 1, 2),
+    data_diff: (0, 0, 0),
     frames: 550,
     frame_diff: (0, 0, 0),
     signatures: 624,

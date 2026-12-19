@@ -192,15 +192,16 @@ const PIN_PE_O0: Counts = Counts {
     signatures: 602,
     signature_diff: (0, 0, 10),
 };
-/// `shapes-O2.exe`: the functions are exact (the switch case blocks are `switchD_1400017ac::caseD_<n>`, N2); one extra data
-/// row and two of another type (`140033600`, which stock keeps as one `undefined8`; D3), five prototypes (N2 and W1).
+/// `shapes-O2.exe`: the functions are exact (the switch case blocks are `switchD_1400017ac::caseD_<n>`, N2); the data rows
+/// match since the constant propagator takes its starts in Java's `HashSet` order with two workers (slice 24 round 3 A/X;
+/// `140033600` had depended on that order, D3); five prototypes differ (N2 and W1).
 const PIN_PE_O2: Counts = Counts {
     functions: 562,
     function_diff: (0, 0, 0),
     calls: 5140,
     call_diff: (0, 0),
     data: 1892,
-    data_diff: (0, 1, 2),
+    data_diff: (0, 0, 0),
     frames: 532,
     frame_diff: (0, 0, 0),
     signatures: 602,

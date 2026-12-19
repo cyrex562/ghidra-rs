@@ -101,3 +101,26 @@ Left over:
 - RISC-V shapes-O2 `010005b0` string and `log_value`.
 - `DecompileOptions.grabFromProgram` is still not applied; doing it would let analyzers drop the `None` convention.
 - i386 manifest rows stay TODO (see row I).
+
+## Round 3 (2026-12-19, 12:44 UTC, on the user's "go ahead with round 2")
+
+Five agents on the leftovers (A, B, C, R, F), then X on an interaction between A and R.
+
+| task | merge | result |
+|---|---|---|
+| R | 557aab840 | RISC-V `flow_constants` passes no flow set, as `RISCVAddressAnalyzer.flowConstants` calls `flowConstants(flowStart, null, ...)`: `log_value`'s tail `jr` flows into the PLT stub, whose jump to the `printf` thunk is a call with `a0 = 0x10005b0`, so the PARAM reference makes the string. shapes-riscv64-O2 data 1 missing -> 0, C 44 -> 45/45. |
+| F | 7d62b5616 | Not the function-definition encoder: `complete_composite` never ran `resolveIncompleteTypedefs` (stock runs it at the end of `decodeTypeNoRef`), so a typedef made while its struct was incomplete (musl `FILE` via `_IO_FILE.prev`) had no fields, and every `f->x` printed as a cast offset (`*(code **)((int)f + 0x24)`). PPC C +6 on each fixture (764/780, 46/56, 795/811, 94/104), shapes-mips-O0 +3. The real `code *` left is `partialInsertionSort__func_73` (`TypeDesc::Code` carries no prototype). |
+| C | ccda44794 | Ported `MipsPreAnalyzer` (manifest DONE): unaligned `lwl`/`lwr`, `swl`/`swr` pairs get `PAIR_INSTRUCTION_FLAG` and are re-disassembled, so the stack analyzer sees the unaligned access. shapes-mips-O0 frames 2 -> 0. |
+| A | 8751060bc | `ConstantPropagationAnalyzer.added` takes locations in Java `HashSet<Address>` iteration order (`java_hash_set_order`) and skips a start a finished flow already covered (Java's `analyzedSet` check, removed in slice 22 J). `finish_import` no longer pre-disassembles entry points under default analysis (Java's `reAnalyzeAll` sees no instructions), which had put 568 padding-gap starts into PE's location set and broken its hash order. shapes-mips-O0 data (0,1,1) -> (0,0,0) (`DAT_0009b9a8` gone, and B's `10d78`/`10d7c` rows, which were the same ordering cause), PPC -O0 data pins -> 0, and the PE -O2 data pins of classes, features and shapes `.exe` -> (0,0,0) (their comments had put the old differences down to the propagator's thread order). |
+| X | 8751060bc | With R's unrestricted flow and A's skip, `die`'s flow ran through the `exit` stub into `main`/`triple` and they were skipped (no `gp` context, C lost `gp = &__global_pointer_`). The two-worker model now uses flow length (a worker takes the next location when free) instead of "previous queue position in flight". funcs-riscv64-O2 back to 14/14. |
+| B | none | Diagnosis only: the movz propagation is correct (stock reaches `0x6841c` with `a1 = 0x10d70` too); the rows depend on which function's flow creates the data first. Fixed by A. |
+
+Suites: R+F 39,741 / 0 failed (pushed 7d62b5616); +C 39,747 / 0 (pushed ccda44794); +A/X 39,746 / 3 failed, all three PE -O2 data pins now exact where they pinned differences; tightened, the three binaries rerun green: 39,749 / 0 failed / 13 ignored.
+
+Combined C (exact): shapes-mips-O0 464 -> 496/501, funcs-riscv64-O0 13 -> 14/14, funcs-riscv64-O2 14/14, shapes-riscv64-O2 45/45, PPC as F. Floors tightened in f3baa3e4f.
+
+Review items:
+- A and X model a Java thread race (`HashSet` order, 2 pool workers) deterministically. It reproduces stock on every fixture, but it is a model; `java_hash_set_order` assumes `GenericAddressSpace` hashing (ram), and Java clamps `maxThreadCount` to the pool size where ours takes the option as is.
+- C: the re-disassembled pairs are journalled, so the analysis manager may re-queue instruction analyzers over them (Java does not notify); no effect seen.
+
+Left over: PPC `FILE.conflict`, vararg union locals and `partialInsertionSort__func_73`'s `code *`; shapes-mips-O0 C (`log*_f128`, `__divtf3`, `__divxf3`); `DecompileOptions.grabFromProgram` still not applied.

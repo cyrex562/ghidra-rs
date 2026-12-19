@@ -192,15 +192,15 @@ const PIN_PE_O0: Counts = Counts {
     signatures: 1610,
     signature_diff: (0, 0, 28),
 };
-/// `classes-O2.exe`: as `-O0.exe` (24 signature rows differ); the one data row that differs is `140070600`, `undefined8` in stock and `undefined4` here (which of two undefined cells
-/// survives depends on the thread order of the constant propagator, as for `140033600` in shapes).
+/// `classes-O2.exe`: as `-O0.exe` (24 signature rows differ); the data rows match since the constant propagator takes its
+/// starts in Java's `HashSet` order with two workers (slice 24 round 3 A/X); `140070600` had depended on that order.
 const PIN_PE_O2: Counts = Counts {
     functions: 1377,
     function_diff: (0, 0, 0),
     calls: 13127,
     call_diff: (0, 0),
     data: 8115,
-    data_diff: (0, 0, 1),
+    data_diff: (0, 0, 0),
     frames: 1323,
     frame_diff: (0, 0, 0),
     signatures: 1465,
