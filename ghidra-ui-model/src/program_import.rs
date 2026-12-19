@@ -382,9 +382,14 @@ fn finish_import(
         .unwrap_or_default();
     let keep = executable_entries(&entries.iter().map(|a| a.offset() as u64).collect::<Vec<_>>(), &exec);
     let mut disassembler = Disassembler::get_program_disassembler(&db, Arc::new(DummyMonitor), None);
-    for entry in entries.iter().filter(|a| keep.contains(&(a.offset() as u64))) {
-        // errors stay local to their flow; the rest still disassembles
-        let _ = disassembler.disassemble_program(&db, entry, None, true);
+    // With the default analysis the "Disassemble Entry Points" analyzer does this, as in Java: its
+    // `reAnalyzeAll` then meets a program with no instructions and queues no code-defined set (a
+    // whole-memory one would hand the constant propagation every padding gap as a start).
+    if analysis != AnalysisMode::Default {
+        for entry in entries.iter().filter(|a| keep.contains(&(a.offset() as u64))) {
+            // errors stay local to their flow; the rest still disassembles
+            let _ = disassembler.disassemble_program(&db, entry, None, true);
+        }
     }
     drop(disassembler);
     drop(loaded);
