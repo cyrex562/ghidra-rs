@@ -76,7 +76,7 @@ Round 2 (05:15 UTC): D (i386 `div64`, then RISC-V) and T (MIPS leftovers), targe
 |---|---|---|
 | D | 1eac07127 | `div64` starts with an alignment `push eax`; under the compiler spec's `__cdecl/__regparm` merge EAX looked like a register parameter, giving `__regparm1` and a fifth `__divdi3` argument. The goldens come from `DecompileSignatures.java`'s bare `new DecompileOptions()` (not `grabFromProgram`), whose `protoEvalModel` is `default`; stock 12.2 headless confirms `__regparm1` with a bare `DecompInterface` and `__cdecl` with those options. Ported `OptionProtoEval` (`protoeval` in `OptionDatabase`) and `DecompileOptions.proto_eval_model` (`None` keeps the spec's eval model, which the analyzers need: making `default` universal broke five msvc32 C tests). The C harness sets `default`. shapes-i386-O2 41/41. RISC-V item not started. |
 
-Suites: baseline 39,728 / 2 failed (`bin_ls_*`); combined I+L+P+M 39,740 / 0 failed / 13 ignored, pushed as `main` aa1bfdf80 (07:00 UTC). D merged on top (1eac07127); its full suite ran after the slice end and `main` is pushed with it only if green.
+Suites: baseline 39,728 / 2 failed (`bin_ls_*`); combined I+L+P+M 39,740 / 0 failed / 13 ignored, pushed as `main` aa1bfdf80 (07:00 UTC). D merged on top (1eac07127): full suite 39,740 / 0 failed / 13 ignored (finished 08:38 UTC, after the slice end), then pushed.
 
 Results:
 
