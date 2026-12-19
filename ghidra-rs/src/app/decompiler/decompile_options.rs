@@ -13,7 +13,7 @@
 //! Options Java sends that the core has no switch for yet (and so are not fields): "Infer constant
 //! pointers", "Recover -for- loops", "Alias Blocking", "Simplify bitfield access" (the `bitfields`
 //! rule group is registered, but the C++ default is also "on" and nothing reads the toggle),
-//! "Print 'NULL'", in-place operators, the namespace strategy, `protoEvalModel`, and the NaN
+//! "Print 'NULL'", in-place operators, the namespace strategy, and the NaN
 //! `Compare` mode (the core has the `All` switch only).
 
 use crate::decompiler::core::arch::{SPLIT_ARRAY, SPLIT_POINTER, SPLIT_STRUCT};
@@ -66,6 +66,13 @@ pub struct DecompileOptions {
     pub max_jump_table_entries: u32,
     /// Maximum bad instructions in a function (`maxBadData`).
     pub max_bad_data: u32,
+    /// `protoEvalModel` (the `<protoeval>` option): the prototype model the decompiler assumes for a
+    /// function whose model is not set. `Some("default")` is the compiler specification's default
+    /// model, so that no `<resolveprototype>` merge is tried, as for a Java `DecompileOptions` that
+    /// was not filled by `grabFromProgram` (the stock-C goldens). `None` leaves the specification's
+    /// own `<eval_current_prototype>`, which is what `grabFromProgram` makes of the option and what
+    /// the analyzers run with.
+    pub proto_eval_model: Option<String>,
 }
 
 impl Default for DecompileOptions {
@@ -83,6 +90,7 @@ impl Default for DecompileOptions {
             max_instructions_per: SUGGESTED_MAX_INSTRUCTIONS,
             max_jump_table_entries: SUGGESTED_MAX_JUMPTABLE_ENTRIES,
             max_bad_data: SUGGESTED_MAX_BADDATA,
+            proto_eval_model: None,
         }
     }
 }
@@ -111,6 +119,16 @@ impl DecompileOptions {
     /// `setMaxInstructions`.
     pub fn set_max_instructions(&mut self, num: u32) {
         self.max_instructions_per = num;
+    }
+
+    /// `getProtoEvalModel`.
+    pub fn proto_eval_model(&self) -> Option<&str> {
+        self.proto_eval_model.as_deref()
+    }
+
+    /// `setProtoEvalModel`.
+    pub fn set_proto_eval_model(&mut self, name: &str) {
+        self.proto_eval_model = Some(name.to_string());
     }
 
     /// `getMaxJumpTableEntries`.
@@ -159,12 +177,15 @@ mod tests {
 
     #[test]
     fn defaults_are_javas() {
-        let o = DecompileOptions::new();
+        let mut o = DecompileOptions::new();
         assert!(o.predicate && o.read_only && o.eliminate_unreachable && o.simplify_double_precision);
         assert!(!o.ignore_unimplemented);
         assert_eq!(o.nan_ignore, NanIgnore::Compare);
         assert_eq!(o.max_instructions(), 100_000);
         assert_eq!(o.max_jump_table_entries(), 1024);
+        assert_eq!(o.proto_eval_model(), None);
+        o.set_proto_eval_model("default");
+        assert_eq!(o.proto_eval_model(), Some("default"));
         assert_eq!(o.split_config(), SPLIT_STRUCT | SPLIT_ARRAY | SPLIT_POINTER);
         assert_eq!(o.flow_options(false), FlowOptions::default());
     }

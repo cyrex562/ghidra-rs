@@ -309,6 +309,11 @@ impl<'p> DecompInterface<'p> {
         arch.set_max_instructions(self.options.max_instructions());
         arch.set_nan_ignore_all(self.options.nan_ignore == crate::app::decompiler::decompile_options::NanIgnore::All);
         arch.set_split_datatype_config(self.options.split_config());
+        // `protoeval`: `default` is the default model itself, not the compiler specification's
+        // `<eval_current_prototype>` merge of models
+        if let Some(model) = self.options.proto_eval_model() {
+            crate::decompiler::core::arch::OptionDatabase::set(&mut arch, None, "protoeval", model, "", "").map_err(low)?;
+        }
         // `TypeFactoryGhidra`: the core types are the ones the program's Java side names, from its
         // data organization, not the standalone `int4` / `xunknown8` list
         let org = ProgramTypes {

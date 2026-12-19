@@ -69,8 +69,12 @@ fn the_commands_set_the_fields_of_the_architecture() {
     assert!(set("splitdatatype", "union", "", "").is_err());
     assert_eq!(set("nanignore", "all", "", "").unwrap(), "Nan ignore configuration set to: all");
     assert!(set("nanignore", "some", "", "").is_err());
+    assert_eq!(set("protoeval", "default", "", "").unwrap(), "Set current evaluation to default");
+    assert!(set("protoeval", "", "", "").is_err(), "the model is required");
+    assert!(set("protoeval", "__nosuchmodel", "", "").is_err(), "the model must exist");
     assert!(set("braceformat", "same", "", "").is_err(), "an option this database does not carry");
 
+    assert_eq!(arch.eval_current_model(), arch.default_model(), "`default` replaces the evaluation model with the default one");
     assert!(arch.readonly_propagate());
     assert!(!arch.infer_pointers());
     assert!(!arch.analyze_for_loops());
