@@ -1094,7 +1094,7 @@ impl TypeFactory {
     /// Run through typedefs that were initially defined on incomplete data-types. If the
     /// data-type is now complete, copy the fields or prototype into the typedef and remove it
     /// from the list (`resolveIncompleteTypedefs`).
-    pub(super) fn resolve_incomplete_typedefs(&mut self) -> CoreResult<()> {
+    pub fn resolve_incomplete_typedefs(&mut self) -> CoreResult<()> {
         let mut i = 0;
         while i < self.incomplete_typedefs().len() {
             let dt = self.incomplete_typedefs()[i];
