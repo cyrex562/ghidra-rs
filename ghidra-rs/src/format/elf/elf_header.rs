@@ -407,7 +407,12 @@ impl ElfHeader {
         // ElfExtensionFactory.getLoadAdapter(this): the first processor extension that handles this header
         // names the types derived from the image's data (`Elf64_Dyn_AARCH64`); with none, the default adapter's
         // (no suffix) stays installed.
-        self.extension_type_suffix = ElfExtensionFactory::get_load_adapter(self).and_then(|e| e.get_data_type_suffix());
+        let adapter = ElfExtensionFactory::get_load_adapter(self);
+        self.extension_type_suffix = adapter.and_then(|e| e.get_data_type_suffix());
+        // `ElfLoadAdapter.addDynamicTypes`: the extension's own `DT_*` types join the defaults.
+        if let (Some(adapter), Some(map)) = (adapter, self.dynamic_type_map.as_mut()) {
+            adapter.add_dynamic_types(map);
+        }
     }
 
     /// Perform parse of all supported headers. Idempotent.

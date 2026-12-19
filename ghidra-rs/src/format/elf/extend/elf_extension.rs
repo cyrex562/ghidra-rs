@@ -39,6 +39,12 @@ pub trait ElfExtension: Send + Sync {
         ElfLoadAdapter::new().get_data_type_suffix()
     }
 
+    /// `addDynamicTypes`: the extension's own `DT_*` types. Java reflects over the extension's
+    /// `public static final ElfDynamicType` fields; Rust names them explicitly. The default adds none.
+    fn add_dynamic_types(&self, dynamic_type_map: &mut std::collections::HashMap<i32, crate::format::elf::elf_dynamic_type::ElfDynamicType>) {
+        ElfLoadAdapter::new().add_dynamic_types(dynamic_type_map);
+    }
+
     /// `processElf`: extension specific processing after the headers and tables are marked up and
     /// before relocations are applied.
     fn process_elf(

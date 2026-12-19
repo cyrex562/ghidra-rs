@@ -2535,10 +2535,11 @@ mod tests {
     /// `shapes-mips-O0` (zig's compiler-rt included). Its Call Convention ID analysis meets `__udivei4`, which the
     /// decompiler never settles on (stock's does not either, see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0
     /// decompile loop"); the analysis stops that decompile at its 60 second timeout, as Java does, and finishes. Measured
-    /// against stock: every function exists with its entry and 1 of them differs in a property, no call is missing and 7
-    /// computed jumps are extra, no data row is missing, 5 are extra and 1 differs, 38 frame entries differ (137 and 1 missing before W/X: the stack parameters of dynamic storage and the default pointer size) and 1 or 2
-    /// signatures differ (which of the two depends on how far the 60 second decompiles got under load, so the count is
-    /// pinned as a range; the other numbers are exact on every run; one fewer since the hidden return of a custom-storage function keeps the model's return piece, slice 24 P).
+    /// against stock (slice 24): every function and call matches; one data row is extra and one differs (a 1-byte
+    /// `DAT_0009b9a8` stock lacks); 2 frames differ (`tanx`, `__divxc3`: stock splits one local 6+2, ours 4+4). Signatures
+    /// match on an idle machine (0 differ since P's custom-storage hidden return and M's o32 joined-storage parameters);
+    /// under load a 60 second decompile can stop early (`tanx` then loses its `__stdcall`), so the signature count is
+    /// pinned as the range 0..=2. The other numbers are exact on every run.
     #[test]
     fn default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap() {
         let test = "default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap";
@@ -2546,7 +2547,7 @@ mod tests {
         let gap = mips_gap(&p, "shapes-mips-O0");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames),
-            ((0, 0, 1), 0, 7, (0, 5, 1), (0, 0, 38)),
+            ((0, 0, 0), 0, 0, (0, 1, 1), (0, 0, 2)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,
@@ -2554,7 +2555,7 @@ mod tests {
         );
         let (missing, extra, differing) = gap.signatures;
         assert!(
-            (missing, extra) == (0, 0) && (1..=2).contains(&differing),
+            (missing, extra) == (0, 0) && (0..=2).contains(&differing),
             "signatures (missing, extra, differing) = {:?}",
             gap.signatures
         );

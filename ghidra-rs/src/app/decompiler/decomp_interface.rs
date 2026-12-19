@@ -1430,14 +1430,26 @@ pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSig
         let mask = stack.map(|stack| env.arch.spaces().space(stack).wrap_offset(u64::MAX));
         let mut facts = Vec::with_capacity(signature.parameters.len());
         for piece in assigned.iter().skip(formal).take(signature.parameters.len()) {
-            let on_stack = stack.is_some_and(|stack| piece.addr.space == stack);
             let length = piece.ty.map_or(0, |t| env.types.get(t).size());
+            // `VariableStorage.getStackOffset`: the stack varnode of simple storage, or of compound (joined) storage
+            // whose first or last varnode is a stack one (o32 splits a 16-byte integer into `Stack[0x10]:8,a3:4,a2:4`)
+            let stack_offset = stack.and_then(|stack| {
+                if piece.addr.space == stack {
+                    return Some(piece.addr.offset);
+                }
+                if !piece.addr.is_join(env.arch.spaces()) {
+                    return None;
+                }
+                let record = env.arch.spaces().find_join(piece.addr.offset).ok()?;
+                let (first, last) = (record.pieces().first()?, record.pieces().last()?);
+                [first, last].into_iter().find(|v| v.space == stack).map(|v| v.offset)
+            });
             facts.push(ParameterStorageFact {
                 indirect: piece.flags & piece_flags::INDIRECTSTORAGE != 0,
-                stack: match mask {
-                    Some(mask) if on_stack && length > 0 => {
+                stack: match (mask, stack_offset) {
+                    (Some(mask), Some(stack_offset)) if length > 0 => {
                         // a stack offset is signed in the space's width
-                        let offset = if piece.addr.offset > mask >> 1 { piece.addr.offset.wrapping_sub(mask).wrapping_sub(1) as i64 } else { piece.addr.offset as i64 };
+                        let offset = if stack_offset > mask >> 1 { stack_offset.wrapping_sub(mask).wrapping_sub(1) as i64 } else { stack_offset as i64 };
                         Some((offset as i32, length))
                     }
                     _ => None,
@@ -2072,6 +2084,32 @@ mod tests {
 
         let few = StoredSignature { parameters: vec![parameter("a")], ..signature };
         assert_eq!(parameter_storage_facts(&program, &few), vec![ParameterStorageFact::default()]);
+    }
+
+    /// `VariableStorage.getStackOffset` of compound storage: o32 puts a 16-byte integer that follows a word parameter in
+    /// `Stack[0x10]:8,a3:4,a2:4` (a join whose first varnode is on the stack), which stock's frame lists as a 16-byte stack
+    /// parameter at offset 16 (`__negti2`'s `a`). Alone it takes all four argument registers and has no stack part.
+    #[test]
+    fn a_wide_mips_parameter_that_spills_to_the_stack_is_a_stack_parameter_of_its_full_length() {
+        use crate::app::plugin::core::analysis::test_support::{program_of_language, Block};
+        use crate::program::model::data::function_definition_value::ParameterValue;
+        let test = "a_wide_mips_parameter_that_spills_to_the_stack_is_a_stack_parameter_of_its_full_length";
+        let Some(program) = program_of_language(test, "MIPS:LE:32:default", &[Block { name: ".text", start: 0x1000, bytes: &[0; 16], execute: true }])
+        else {
+            return;
+        };
+        let parameter = |name: &str, ty: &str| ParameterValue { name: name.to_string(), data_type: SignatureDataType::BuiltIn(ty.to_string()), comment: None };
+        let signature = |parameters: Vec<ParameterValue>| StoredSignature { return_type: SignatureDataType::BuiltIn("int".to_string()), parameters, has_var_args: false };
+        let alone = parameter_storage_facts(&program, &signature(vec![parameter("a", "int16")]));
+        assert_eq!(alone.iter().map(|f| f.stack).collect::<Vec<_>>(), vec![None]);
+        let after_a_word = parameter_storage_facts(&program, &signature(vec![parameter("n", "int"), parameter("a", "int16")]));
+        assert_eq!(after_a_word.iter().map(|f| f.stack).collect::<Vec<_>>(), vec![None, Some((16, 16))]);
+        assert!(after_a_word.iter().all(|f| !f.indirect));
+        let ptr = SignatureDataType::Pointer { target: Some(Box::new(SignatureDataType::BuiltIn("int".to_string()))), length: 4 };
+        let mut p3 = parameter("o", "int");
+        p3.data_type = ptr;
+        let behind = parameter_storage_facts(&program, &signature(vec![parameter("n", "int"), parameter("a", "int16"), p3]));
+        assert_eq!(behind.iter().map(|f| f.stack).collect::<Vec<_>>(), vec![None, Some((16, 16)), Some((24, 4))]);
     }
 
     #[test]
