@@ -3425,7 +3425,7 @@ fn shapes_mips_o0_c_against_the_stock_decompiler_window() {
 const FUNCS_RISCV64_O0: (usize, usize, usize) = (14, 13, 13);
 const FUNCS_RISCV64_O2: (usize, usize, usize) = (14, 14, 14);
 const SHAPES_RISCV64_O0: (usize, usize, usize) = (47, 47, 47);
-const SHAPES_RISCV64_O2: (usize, usize, usize) = (45, 44, 44);
+const SHAPES_RISCV64_O2: (usize, usize, usize) = (45, 45, 45);
 
 #[test]
 fn funcs_riscv64_o0_c_against_the_stock_decompiler_window() {
