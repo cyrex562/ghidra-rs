@@ -786,23 +786,57 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
         // the bodies from the given set of addresses
         let mut locations = Vec::new();
         self.find_locations_remove_function_bodies(db, &mut unanalyzed_set, &mut locations, monitor)?;
-        locations.sort();
-        locations.dedup();
+        // Java keeps the locations in a `HashSet<Address>` and its thread pool takes them in
+        // that set's iteration order, which decides which flows are skipped below.
+        let locations = java_hash_set_order(locations);
 
         monitor.initialize(locations.len() as i64);
         if !locations.is_empty() {
             monitor.set_message(&self.base.get_name().to_string());
-            // runParallelAddressAnalysis, one location at a time. Java starts every function
-            // entry's flow together on its own thread, so no flow is skipped because an earlier
-            // one already reached its entry: a flow that ran from a no-return call (still
-            // unmarked CALL_RETURN at this point) into the next function must not stand in for
-            // that function's own flow, which has its own register state (MIPS gp, t9).
+            // runParallelAddressAnalysis -> runAddressAnalysis. Java queues the locations on a
+            // thread pool with `maxThreadCount` (2) flows in progress, and a flow whose start is
+            // already in the union of the flows that finished earlier is skipped. Which flows
+            // have finished when another one starts is a race, so it is modelled
+            // deterministically: locations go in `HashSet` iteration order, a worker takes the
+            // next location as soon as it is free, and a flow takes as long as the number of
+            // addresses it visited (a location with no instruction, or one already covered, takes
+            // none). A flow that ran from a no-return call (still unmarked CALL_RETURN at this
+            // point) into the next function therefore is still running while the workers get
+            // through the short flows queued behind it, so it cannot stand in for them (each
+            // function's own register state, MIPS gp and t9, is what they compute); it does cover
+            // the entries queued after it finishes: skipped entries never set their own `t9`
+            // context, which is what stock's chained `__*v*` leaf functions show.
+            let workers = self.max_thread_count.max(1) as usize;
+            // when each worker is free again
+            let mut free_at = vec![0u64; workers];
+            // flows that have not finished yet, with the time they do
+            let mut running: Vec<(u64, AddressSet)> = Vec::new();
             let mut analyzed = AddressSet::new();
             for location in &locations {
                 monitor.check_cancelled()?;
+                let (worker, start) = free_at.iter().copied().enumerate().min_by_key(|&(_, t)| t).unwrap_or((0, 0));
+                // flows that have finished before this one starts
+                let mut index = 0;
+                while index < running.len() {
+                    if running[index].0 <= start {
+                        let (_, finished) = running.remove(index);
+                        analyzed.add_set(&finished);
+                    } else {
+                        index += 1;
+                    }
+                }
+                if analyzed.contains(location) {
+                    monitor.increment_progress(1);
+                    continue;
+                }
                 let result = self.analyze_location(db, location, None, monitor)?;
-                analyzed.add_set(&result);
+                let end = start + result.num_addresses();
+                free_at[worker] = end;
+                running.push((end, result));
                 monitor.increment_progress(1);
+            }
+            for (_, result) in &running {
+                analyzed.add_set(result);
             }
             // get rid of any reached addresses
             unanalyzed_set.delete_set(&analyzed);
@@ -899,3 +933,40 @@ impl ConstantPropagationAnalyzer {
 
 #[cfg(test)]
 mod tests;
+
+/// The order Java's `HashSet<Address>` iterates `locations` in: insertion order inside a bucket,
+/// buckets in index order, the table sized as `HashMap` grows it (16, doubled while more than
+/// three quarters full). `GenericAddress.hashCode` is `(spaceHash << 16) ^ (hi ^ lo)` with
+/// `GenericAddressSpace.computeHashCode` = `name.hashCode() ^ type`; duplicates keep their first
+/// position.
+fn java_hash_set_order(locations: Vec<Address>) -> Vec<Address> {
+    fn string_hash(name: &str) -> i32 {
+        name.encode_utf16().fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
+    }
+    fn hash(address: &Address) -> i32 {
+        let space = address.space();
+        let space_hash = string_hash(space.name()) ^ space.space_type() as i32;
+        let offset = address.offset();
+        (space_hash << 16) ^ ((offset >> 32) as i32 ^ offset as i32)
+    }
+    let mut unique: Vec<Address> = Vec::with_capacity(locations.len());
+    let mut seen = HashSet::new();
+    for location in locations {
+        if seen.insert(location.clone()) {
+            unique.push(location);
+        }
+    }
+    let mut capacity = 16usize;
+    while unique.len() * 4 > capacity * 3 {
+        capacity *= 2;
+    }
+    let mut keyed: Vec<(usize, Address)> = unique
+        .into_iter()
+        .map(|address| {
+            let h = hash(&address) as u32;
+            (((h ^ (h >> 16)) as usize) & (capacity - 1), address)
+        })
+        .collect();
+    keyed.sort_by_key(|(bucket, _)| *bucket); // stable: insertion order within a bucket
+    keyed.into_iter().map(|(_, address)| address).collect()
+}
