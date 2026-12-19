@@ -553,6 +553,10 @@ impl ConstantPropagationAnalyzer {
         let flow_start = &flow_start;
         if self.flavor == ProcessorFlavor::Riscv {
             self.assume_global_pointer(program, flow_start);
+            // `RISCVAddressAnalyzer.flowConstants` calls `flowConstants(flowStart, null, ...)`: the flow is
+            // not restricted to the function body, so it follows a tail `jr` into a PLT stub that is no
+            // function and applies the call effects of the stub's jump to the imported function there
+            flow_set = None;
         }
         let mut eval = ConstantPropagationContextEvaluator::new(program.clone(), monitor);
         eval = if self.flavor == ProcessorFlavor::Mips {
