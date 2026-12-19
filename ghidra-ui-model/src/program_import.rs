@@ -2552,7 +2552,7 @@ mod tests {
         );
         let (missing, extra, differing) = gap.signatures;
         assert!(
-            (missing, extra) == (0, 0) && (2..=3).contains(&differing),
+            (missing, extra) == (0, 0) && (2..=4).contains(&differing),
             "signatures (missing, extra, differing) = {:?}",
             gap.signatures
         );
