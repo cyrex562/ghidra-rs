@@ -261,11 +261,17 @@ impl FunctionFrame {
 
     /// Replaces the frame's parameters by `parameters` (sorted by offset), leaving locals alone.
     /// Parameters of the new list that overlap a local are dropped, as the storage cannot be
-    /// both.
+    /// both. Parameters may overlap each other: a parameter in compound storage (o32's
+    /// `Stack[0x10]:8,a3:4,a2:4`) is a variable of its full length at its stack offset
+    /// (`VariableStorage.getStackOffset`), and the next parameter starts inside that length.
     pub fn replace_parameters(&mut self, parameters: Vec<StackVariable>) {
         self.variables.retain(|v| !v.is_parameter());
         for parameter in parameters {
-            let _ = self.add_variable(parameter);
+            if parameter.length <= 0 || self.variables.iter().any(|v| !v.is_parameter() && v.intersects(&parameter)) {
+                continue;
+            }
+            let index = self.variables.partition_point(|v| v.offset <= parameter.offset);
+            self.variables.insert(index, parameter);
         }
     }
 
