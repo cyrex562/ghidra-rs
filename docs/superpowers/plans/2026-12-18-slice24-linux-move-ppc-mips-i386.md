@@ -62,5 +62,6 @@ primary symbol comes out as `FUN_00c43368`. The setup branch is held until that 
 
 | task | merge | result |
 |---|---|---|
+| I | 34861e554 | Stock 12.2 imports all four zig builds (`x86-linux-gnu`, glibc, non-PIE, base 0x10000) as `x86:LE:32:default:gcc`. Ported the X86_32 ELF relocations (in `got_markup.rs`) and `X86_32_ElfExtension` (`_x86` data-type suffix, EBX = `DT_PLTGOT` over `.plt*`). Two shared fixes: `CreateFunctionCmd.has_code_unit_at` returns false inside an instruction or defined data, as `getCodeUnitAt` returns null there (removed a bogus function inside `Elf32_Phdr[11]`); the DWARF stack-frame register compares by value, so the -O2 `DW_OP_reg5` frame base resolves. Also stack-only DWARF parameters become custom stack storage. Analysis exact (functions, calls, frames, signatures, data) on all four builds; C 12/12, 12/12, 41/41, 40/41 (`div64` left). The agent's worktree started from `origin/main`, so it dropped the stale probestack alias instead of refreshing it; the alias is unneeded on Rust 1.100.1 and the merge keeps the deletion. Suite: lib 2 failures (`bin_ls_*`, L's task) plus the shapes-mips-O0 frames pin at 39 vs 38 under load 25–40 (passes alone; timing-dependent per its doc comment). Manifest rows stay TODO: the relocation handler is not a class-shaped port and the extension has one unit test. |
 
 ## Final
