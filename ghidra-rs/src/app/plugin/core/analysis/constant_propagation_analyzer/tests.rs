@@ -330,3 +330,47 @@ fn options_are_registered_with_the_programs_defaults_and_read_back() {
     assert_eq!(inner.min_speculative_ref_address, 77);
     assert_eq!(inner.max_speculative_ref_address, 512, "the program's default where nothing was set");
 }
+
+mod java_hash_set_order_tests {
+    use super::super::java_hash_set_order;
+    use crate::program::model::address::{Address, AddressSpace, AddressSpaceType};
+    use std::sync::Arc;
+
+    fn ram() -> Arc<AddressSpace> {
+        AddressSpace::new("ram", 32, 1, AddressSpaceType::Ram, 0)
+    }
+
+    /// `HashSet<Address>` of 16 buckets: `ram` hashes to `(112670 ^ 1) << 16`, so with offsets under
+    /// 0x10000 the bucket is `(hash ^ hash >>> 16) & 15`. Duplicates keep their first place, and
+    /// addresses in one bucket stay in insertion order.
+    #[test]
+    fn small_set_orders_by_bucket_then_insertion() {
+        let space = ram();
+        let addr = |o: i64| Address::new(space.clone(), o);
+        let order = java_hash_set_order(vec![addr(0x30), addr(0x21), addr(0x30), addr(0x10), addr(0x20)]);
+        let offsets: Vec<i64> = order.iter().map(|a| a.offset()).collect();
+        // buckets: 0x21 -> 14; 0x30, 0x10 and 0x20 -> 15
+        assert_eq!(offsets, vec![0x21, 0x30, 0x10, 0x20]);
+    }
+
+    /// The order stock's thread pool took the `__*v*` compiler-rt leaf functions of `shapes-mips-O0` in:
+    /// the chained ones (`0x78c8c`, `0x78d14`, `0x78d68`, `0x78da4`) come after `0x78c40`, whose flow
+    /// covers them, and `0x78a14` comes before `0x78a70`..`0x78bc0`; that is why stock's `t9`
+    /// context is set at exactly `0x78a14`, `0x78c40` and `0x78e04`.
+    #[test]
+    fn shapes_mips_o0_function_entries_come_in_the_order_stock_flowed_them() {
+        let space = ram();
+        let entries: Vec<Address> = include_str!("../../../../../../tests/fixtures/elf/shapes-mips-O0.ghidra-functions.tsv")
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .map(|l| Address::new(space.clone(), i64::from_str_radix(l.split('\t').next().unwrap(), 16).unwrap()))
+            .collect();
+        assert_eq!(entries.len(), 508);
+        let order: Vec<i64> = java_hash_set_order(entries).iter().map(|a| a.offset()).collect();
+        let pos = |o: i64| order.iter().position(|x| *x == o).unwrap();
+        let expected = [0x78c40, 0x78c8c, 0x78d14, 0x78d68, 0x78da4, 0x78a14, 0x78e04, 0x78a70];
+        let positions: Vec<usize> = expected.iter().map(|o| pos(*o)).collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]), "{positions:?}");
+        assert_eq!(positions[0], 45);
+    }
+}

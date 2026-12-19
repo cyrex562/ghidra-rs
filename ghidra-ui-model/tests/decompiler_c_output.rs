@@ -3353,11 +3353,12 @@ fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&
 /// filled and `gp`/`t9` are tracked, so the PIC calls and the jump tables resolve; slice 22 J: `funcs-mips-O0`'s `main`
 /// gets its `jalr t9` call references and string, so every function prints as stock's; slice 23 S: `shapes-mips-O0`'s analysis
 /// finishes now that the decompile of `__udivei4`, which never settles in stock either, stops at its timeout, and it is gated
-/// at its measured 429 of 501; see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
+/// at its measured 429 of 501, 464 in slice 24 and 477 once the constant-propagation flows took
+/// Java's skip of covered starts in `HashSet` order (round 3 A: no bogus `DAT_0009b9a8`); see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
 const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 8, 8);
 const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
 const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
-const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 467, 467);
+const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 477, 477);
 const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
     "204e0___start",
     "20540_leaf_add",
