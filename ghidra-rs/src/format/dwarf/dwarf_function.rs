@@ -505,6 +505,21 @@ impl<'a> DWARFFunction<'a> {
                     if let Some(storage) = self.custom_storage() {
                         functions.set_committed_storage(id, Some(storage));
                     }
+                } else if functions.calling_convention_of(id).is_none_or(|name| name == UNKNOWN_CALLING_CONVENTION) {
+                    // dynamic storage under an unknown calling convention: no model assigns the parameters'
+                    // storage, so they stay where the stack frame has them (32-bit x86 `Stack[0x4]`, `Stack[0x8]`,
+                    // ...) in custom storage mode, which the Call Convention ID analysis leaves alone
+                    let inputs = dynamic_stack
+                        .iter()
+                        .map(|place| place.map(|(offset, length)| StorageVarnode {
+                            space: "stack".to_string(),
+                            offset: offset as u64,
+                            size: length.max(0) as u32,
+                        }))
+                        .collect::<Option<Vec<_>>>();
+                    if let Some(inputs) = inputs.filter(|inputs| !inputs.is_empty()) {
+                        functions.set_committed_storage(id, Some(CommittedStorage { output: None, inputs, custom: true }));
+                    }
                 }
             } else {
                 // omit setting the signature source to allow other analyzers to provide param info
@@ -520,8 +535,8 @@ impl<'a> DWARFFunction<'a> {
     }
 
     /// The custom storage of the parameters (`Function.hasCustomVariableStorage`): each parameter
-    /// in one register. `None` when a parameter has other storage (the store keeps one varnode per
-    /// parameter).
+    /// in one register or at one stack offset. `None` when a parameter has other storage (the store
+    /// keeps one varnode per parameter).
     fn custom_storage(&self) -> Option<CommittedStorage> {
         let inputs = self
             .params
@@ -529,6 +544,12 @@ impl<'a> DWARFFunction<'a> {
             .map(|dvar| match dvar.get_varnodes(false).as_slice() {
                 [v] if v.get_address().is_register_address() => Some(StorageVarnode {
                     space: "register".to_string(),
+                    offset: v.get_offset() as u64,
+                    size: v.get_size().max(0) as u32,
+                }),
+                // a parameter at a frame offset (the stack-passed parameters of 32-bit x86)
+                [v] if v.get_address().is_stack_address() => Some(StorageVarnode {
+                    space: "stack".to_string(),
                     offset: v.get_offset() as u64,
                     size: v.get_size().max(0) as u32,
                 }),
