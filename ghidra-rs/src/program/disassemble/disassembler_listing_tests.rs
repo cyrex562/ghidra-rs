@@ -627,7 +627,7 @@ fn bin_ls_operands_read_as_ghidras_listing_shows_them() {
     let name_of = |to: &Address| -> String {
         let stored = program.get_symbol_table().read().unwrap().get_primary_symbol(to).unwrap();
         if let Some(symbol) = stored.filter(|s| !s.is_dynamic()) {
-            return symbol.get_name().to_string();
+            return program.symbol_display_name(symbol.as_ref());
         }
         let is_instruction = program.get_listing_store().read().unwrap().instruction_at(to).is_some();
         let types: Vec<RefType> = program.references_to(to).iter().map(|r| r.reference_type()).collect();
@@ -655,7 +655,7 @@ fn bin_ls_operands_read_as_ghidras_listing_shows_them() {
         }
         let target = from_pointer[0].to_address();
         let symbol = program.get_symbol_table().read().unwrap().get_primary_symbol(&target).unwrap()?;
-        (!symbol.is_dynamic()).then(|| format!("->{}", symbol.get_name()))
+        (!symbol.is_dynamic()).then(|| format!("->{}", program.symbol_display_name(symbol.as_ref())))
     };
 
     let rel32 = |b: &[u8]| i64::from(i32::from_le_bytes(b.try_into().unwrap()));
@@ -708,8 +708,27 @@ fn bin_ls_operands_read_as_ghidras_listing_shows_them() {
 /// `/bin/ls` is absent.
 #[test]
 fn bin_ls_start_calls_libc_start_main_through_a_got_pointer() {
-    use crate::program::model::symbol::{Reference, SymbolTable};
     let Some((program, _, entry)) = load_bin_ls() else { return };
+    assert_start_calls_libc_start_main_through_a_got_pointer(&program, &entry);
+}
+
+/// The ELF import of `__libc_start_main` as stock Ghidra leaves it before analysis, checked on
+/// the checked-in PIE fixture so the coverage does not depend on the machine's `/bin/ls`: the
+/// import's linkage function is a DEFAULT-source thunk (`ElfProgramBuilder.evaluateElfSymbol`
+/// reverts the thunk symbol with `removeSymbolSpecial`), whose `Function`/`Symbol.getName()` is
+/// its target's name, so `_start`'s `CALL [GOT]` reads `qword ptr [->__libc_start_main]`.
+#[test]
+fn pie_fixture_start_calls_libc_start_main_through_a_got_pointer() {
+    let Some((program, _, entry)) = load_funcs_fixture("funcs-O0-pie", "pie_fixture_start_calls_libc_start_main")
+    else {
+        return;
+    };
+    assert_start_calls_libc_start_main_through_a_got_pointer(&program, &entry);
+}
+
+fn assert_start_calls_libc_start_main_through_a_got_pointer(program: &Arc<ProgramDB>, entry: &Address) {
+    use crate::program::model::symbol::{Reference, SymbolTable};
+    let (program, entry) = (program, entry.clone());
     let mut disassembler = Disassembler::get_program_disassembler(&program, Arc::new(DummyMonitor), None);
     disassembler.disassemble_program(&program, &entry, None, true);
 
@@ -729,7 +748,10 @@ fn bin_ls_start_calls_libc_start_main_through_a_got_pointer() {
     assert_eq!(refs[0].reference_type(), RefType::Data);
     let target = refs[0].to_address();
     let symbol = program.get_symbol_table().read().unwrap().get_primary_symbol(&target).unwrap().expect("no symbol at the import");
-    assert_eq!(symbol.get_name(), "__libc_start_main");
+    // the import's thunk keeps a DEFAULT-source symbol (`FUN_<addr>`) and reads as its target:
+    // `Symbol.getName()` is `symbol_display_name` here
+    assert_eq!(symbol.get_source(), SourceType::Default);
+    assert_eq!(program.symbol_display_name(symbol.as_ref()), "__libc_start_main");
     let block = MemoryMapDB::as_memory(&program.get_memory()).get_block(&target).map(|b| b.get_name().to_string());
     assert_eq!(block.as_deref(), Some("EXTERNAL"));
 
