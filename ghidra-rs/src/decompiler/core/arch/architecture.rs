@@ -613,6 +613,12 @@ impl<'a> Architecture<'a> {
         self.eval_current
     }
 
+    /// Set the model assumed when recovering the prototype of the function being decompiled
+    /// (`evalfp_current`, as `OptionProtoEval` does).
+    pub fn set_eval_current_model(&mut self, model: Option<ModelId>) {
+        self.eval_current = model;
+    }
+
     /// The model to assume when recovering the prototype of a called function
     /// (`evalfp_called`).
     pub fn eval_called_model(&self) -> Option<ModelId> {

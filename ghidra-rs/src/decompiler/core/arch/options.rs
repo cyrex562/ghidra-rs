@@ -19,8 +19,9 @@
 //! | `maxinstruction` | `OptionMaxInstruction` | `max_instructions` |
 //! | `splitdatatype` | `OptionSplitDatatypes` | `split_datatype_config`, toggles `splitcopy`, `splitpointer` |
 //! | `nanignore` | `OptionNanIgnore` | `nan_ignore_all`, `nan_ignore_compare`, toggles rule `ignorenan` |
+//! | `protoeval` | `OptionProtoEval` | `evalfp_current` |
 //!
-//! The commands that configure printing, comments, prototype models, inlining, the action database
+//! The commands that configure printing, comments, the other prototype models, inlining, the action database
 //! as a whole, the language or the namespace strategy are not ported here (they need the printer, the
 //! function database or the full `Architecture`); naming one is an "Unknown option" error, as for any
 //! element that is not an option.
@@ -34,14 +35,14 @@ use crate::decompiler::core::error::{CoreError, CoreResult};
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::ids::{
     ElementId, ATTRIB_CONTENT, ELEM_ALIASBLOCK, ELEM_ANALYZEFORLOOPS, ELEM_INFERCONSTPTR, ELEM_JUMPTABLEMAX,
-    ELEM_MAXINSTRUCTION, ELEM_NANIGNORE, ELEM_OPTIONSLIST, ELEM_PARAM1, ELEM_PARAM2, ELEM_PARAM3, ELEM_READONLY,
+    ELEM_MAXINSTRUCTION, ELEM_NANIGNORE, ELEM_OPTIONSLIST, ELEM_PARAM1, ELEM_PARAM2, ELEM_PARAM3, ELEM_PROTOEVAL, ELEM_READONLY,
     ELEM_SPLITDATATYPE,
 };
 
 use super::architecture::{Architecture, SPLIT_ARRAY, SPLIT_POINTER, SPLIT_STRUCT};
 
 /// The commands this database dispatches.
-const COMMANDS: [ElementId; 8] = [
+const COMMANDS: [ElementId; 9] = [
     ELEM_READONLY,
     ELEM_INFERCONSTPTR,
     ELEM_ANALYZEFORLOOPS,
@@ -50,6 +51,7 @@ const COMMANDS: [ElementId; 8] = [
     ELEM_MAXINSTRUCTION,
     ELEM_SPLITDATATYPE,
     ELEM_NANIGNORE,
+    ELEM_PROTOEVAL,
 ];
 
 fn parse_error(msg: impl Into<String>) -> CoreError {
@@ -157,6 +159,19 @@ impl OptionDatabase {
                 } else {
                     "Read-only memory locations now do not propagate".into()
                 })
+            }
+            "protoeval" => {
+                // OptionProtoEval: `default` is the default model, not the `<eval_current_prototype>` merge
+                if p1.is_empty() {
+                    return Err(parse_error("Must specify prototype model"));
+                }
+                let model = if p1 == "default" {
+                    arch.default_model()
+                } else {
+                    Some(arch.model_by_name(p1).ok_or_else(|| parse_error(format!("Unknown prototype model: {p1}")))?)
+                };
+                arch.set_eval_current_model(model);
+                Ok(format!("Set current evaluation to {p1}"))
             }
             "inferconstptr" => {
                 // OptionInferConstPtr

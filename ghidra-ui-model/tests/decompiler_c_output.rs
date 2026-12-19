@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ghidra_rs::app::decompiler::DecompInterface;
+use ghidra_rs::app::decompiler::{DecompInterface, DecompileOptions};
 use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution;
 use ghidra_rs::decompiler::core::address::Address as CoreAddress;
 use ghidra_rs::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram};
@@ -167,6 +167,12 @@ fn compare_fixture(dir: &str, fixture: &str, import: Importer, min_functions: us
         std::fs::create_dir_all(d).unwrap();
     }
     let mut iface = DecompInterface::new();
+    // The goldens come from `new DecompileOptions()`, which `DecompileSignatures.java` does not fill by
+    // `grabFromProgram`: its `protoEvalModel` is `default`, so a function whose convention the analysis
+    // did not set is decompiled with the default model, not the specification's merge of models.
+    let mut options = DecompileOptions::new();
+    options.set_proto_eval_model("default");
+    assert!(iface.set_options(options));
     assert!(iface.open_program(program));
     assert!(iface.toggle_c_code(true));
     // `GHIDRA_RS_C_ONLY=<substring>,<substring>` decompiles only the functions whose label contains one of them (triage).
@@ -3493,7 +3499,7 @@ fn shapes_ppc_o2_c_against_the_stock_decompiler_window() {
 const FUNCS_I386_O0: (usize, usize, usize) = (12, 12, 12);
 const FUNCS_I386_O2: (usize, usize, usize) = (12, 12, 12);
 const SHAPES_I386_O0: (usize, usize, usize) = (41, 41, 41);
-const SHAPES_I386_O2: (usize, usize, usize) = (41, 40, 40);
+const SHAPES_I386_O2: (usize, usize, usize) = (41, 41, 41);
 
 #[test]
 fn funcs_i386_o0_c_against_the_stock_decompiler_window() {
