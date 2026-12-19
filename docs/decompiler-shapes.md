@@ -7801,7 +7801,7 @@ the actions are as in C++, only the process-kill that Java does is modelled.
 
 | gate | measured |
 | --- | --- |
-| `default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap` | functions exact (0, 0, 0); calls 0 missing, 0 extra; data (0 missing, 1 extra `00010d7c`, 1 differing `00010d78`); frames 2 differing (`tanx`, `__divxc3`, variable-size splits); signatures 2 to 3 differing |
+| `default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap` | functions exact (0, 0, 0); calls 0 missing, 0 extra; data (0 missing, 1 extra `00010d7c`, 1 differing `00010d78`); frames exact (0, 0, 0) since `MipsPreAnalyzer` (see "MipsPreAnalyzer" below); signatures 2 to 3 differing |
 | `shapes_mips_o0_c_against_the_stock_decompiler_window` | 501 functions, 464 exact, 464 whitespace-insensitive (floor `(501, 464, 464)`); must-match: `__start`, `nested_switch`, `dispatch`, `list_push`, `table_lookup`, `main`, `mul64`, `__udivei4` |
 
 ### M: what slice 24 fixed on shapes-mips-O0
@@ -7818,6 +7818,12 @@ the actions are as in C++, only the process-kill that Java does is modelled.
 - **`__DT_MIPS_BASE_ADDRESS`.** `MIPS_ElfExtension.addDynamicTypes` registers the `DT_MIPS_*` types; `ElfHeader::init_elf_load_adapter`
   only added the defaults, so `DT_MIPS_BASE_ADDRESS` (an address type) made no label and `rem_pio2l` and `exp2_f64` printed
   `Elf32_Ehdr_00010000`.
+
+- **`MipsPreAnalyzer` (the last 2 frame rows, `tanx` and `__divxc3`).** The analyzer was not ported, so the unaligned pairs
+  `lwl`/`lwr`, `swl`/`swr` (and `ldl`/`ldr`, `sdl`/`sdr`) kept the p-code of the unpaired form: a read-modify-write of the aligned
+  word, with no store or load at the instruction's own address. The Stack analyzer saw no stack access for the `swr`/`lwr` at
+  `local_4c8+2` and made 4+4 locals where stock, whose `MipsPreAnalyzer` sets `PAIR_INSTRUCTION_FLAG` and re-disassembles the pair
+  (one instruction does the whole unaligned access, the other nothing), accumulates 2+4+2 into 6+2. Frame diffs 2 to 0.
 
 Still different (37 functions): soft-float and `*_chk` compiler-rt routines (type recovery and local layout), 128-bit returns that
 print `void` where stock prints `u128 *`, and ten `__*v*` functions at `0x78a70..0x78d68` that carry an extra "Globals starting with

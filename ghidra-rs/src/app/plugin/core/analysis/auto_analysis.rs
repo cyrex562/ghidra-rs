@@ -10,6 +10,7 @@ use crate::app::plugin::core::analysis::apply_data_archive_analyzer::ApplyDataAr
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
 use crate::app::plugin::core::analysis::mips_address_analyzer::MipsAddressAnalyzer;
+use crate::app::plugin::core::analysis::mips_pre_analyzer::MipsPreAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
 use crate::app::plugin::core::analysis::decompiler_call_convention_analyzer::DecompilerCallConventionAnalyzer;
 use crate::app::plugin::core::analysis::decompiler_function_analyzer::DecompilerFunctionAnalyzer;
@@ -75,6 +76,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ConstantPropagationAnalyzer::new()),
         Box::new(X86Analyzer::new()),
         Box::new(ArmAnalyzer::new()),
+        Box::new(MipsPreAnalyzer::new()),
         Box::new(MipsAddressAnalyzer::new()),
         // RISCVAddressAnalyzer: the generic evaluator after assuming gp = __global_pointer$ at each function entry
         Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::Riscv)),
@@ -320,6 +322,7 @@ mod tests {
                 ("Basic Constant Reference Analyzer".to_string(), 596),
                 ("x86 Constant Reference Analyzer".to_string(), 596),
                 ("ARM Constant Reference Analyzer".to_string(), 596),
+                ("MIPS UnAlligned Instruction Fix".to_string(), AnalysisPriority::block_analysis().after().priority()),
                 ("MIPS Constant Reference Analyzer".to_string(), 596),
                 ("RISCV Constant Reference Analyzer".to_string(), 596),
                 ("Function Start Pre Search".to_string(), 199),
