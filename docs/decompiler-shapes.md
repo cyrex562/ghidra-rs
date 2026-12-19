@@ -7913,6 +7913,30 @@ Left (measured, not fixed):
 * **-O0 C: 40 and 40 functions** (the groups above plus `qsort`/`partialInsertionSort`'s function-pointer types).
 * **Data:** two 4-byte pointers stock defines at offset 0 of `.debug_pubnames` and `.debug_pubtypes` (both fixtures), and at -O0 an `undefined2` where ours makes `undefined4` (`00011798`, `00011820`).
 
+### P: PowerPC C leftovers (slice 24)
+
+Re-measured on the Linux tree: the pinned floors were right (740, 40, 771, 88 exact). One cause fixed:
+
+* **Hidden return of a custom-storage function (`DWARFFunction.updateFunctionSignature`).** A function committed with the DWARF storage first gets
+  its return through dynamic storage, then the parameters with custom storage and the return kept as the dynamic update left it
+  (`FunctionVariables.updateFunction`: `returnVar = returnParam`). What the return is then is the model's return piece
+  (`ParamListStandardOut.assignMap`): `HIDDENRET_SPECIALREG_VOID` (ARM, AArch64) gives `void` (`INDIRECT_VOID_STORAGE`), `HIDDENRET_PTRPARAM`
+  (PowerPC) gives the pointer to the type in the return register, `u128 * __fixunsdfti(f64 a)`. `hidden_return_kinds` tells them apart.
+  PPC signature rows 16 -> 6 at -O0, C exact 740 -> 758 (funcs-O0) and 771 -> 789 (shapes-O0).
+
+Left, with the cause found:
+
+* **`FILE.conflict` / `mbstate_t.conflict` (6 signature rows, 22 -O0 and 16 -O2 functions).** Headless stock shows `_IO_FILE` and `_IO_FILE.conflict` both full (144 bytes,
+  31 members) and `__mbstate_t`/`__mbstate_t.conflict` both 8 bytes: the second differs only in `flags`/`__opaque1` being `uintptr_t` (the DWARF base
+  type `unsigned int` of that unit was remapped to the builtin `uintptr_t` by its `typedef uintptr_t`, which ours also does) instead of `uint`, and a
+  builtin is not looked through by `doRelaxedCompare`. Stock resolves the whole impl graph of a root DIE at once (`DWARFDataTypeManager.doGetDataType`:
+  the typedef, its structure, the function-pointer members that name `FILE` again), so the conflict name spreads over the cycle (`_func_int_FILE_ptr.conflict`,
+  `FILE.conflict *`). Ours files a structure once with `record_named_type` (first wins) and names a typedef by its target's unresolved name; only typedefs go
+  through `NamedTypeStore::resolve`. Fixing it needs structures and unions filed through `resolve_named_type` with the cycle's names rewritten, and builtin typedef
+  replacements (`uintptr_t`) kept distinct from typedefs in the comparison.
+* **qsort's function-pointer types.** The struct member `compare` prints `code *` where stock prints the named function definition, and a call through it
+  returns `c_int` (the DWARF base type `c_int`) where ours prints `int`: the code type carries no prototype.
+
 ## X: shapes-mips-O2 leftovers (slice 23)
 
 `shapes-mips-O2`'s analysis now matches stock on every pinned row (it had one data row and two frames). The three causes:
