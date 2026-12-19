@@ -27,6 +27,7 @@
 //!   used here are named).
 
 use crate::format::elf::elf_constants::EM_MIPS;
+use crate::format::elf::elf_dynamic_type::{add_dynamic_type, ElfDynamicType, ElfDynamicValueType};
 use crate::format::elf::elf_header::ElfHeader;
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::elf_structs::{array, dword, enum_type, qword, ElfStruct};
@@ -97,6 +98,62 @@ impl ElfExtension for MipsElfExtension {
                 .as_program_db()
                 .and_then(|db| db.get_language().processor_name())
                 .is_some_and(|name| name == "MIPS")
+    }
+
+    /// `addDynamicTypes`: the `DT_MIPS_*` types `MIPS_ElfExtension` declares.
+    fn add_dynamic_types(&self, dynamic_type_map: &mut std::collections::HashMap<i32, ElfDynamicType>) {
+        const MIPS_DYNAMIC_TYPES: &[(i32, &str, &str, ElfDynamicValueType)] = &[
+        (0x70000001, "DT_MIPS_RLD_VERSION", "32 bit version number for runtime linker interface", ElfDynamicValueType::Value),
+        (0x70000002, "DT_MIPS_TIME_STAMP", "Time stamp", ElfDynamicValueType::Value),
+        (0x70000003, "DT_MIPS_ICHECKSUM", "Checksum of external strings and common sizes", ElfDynamicValueType::Value),
+        (0x70000004, "DT_MIPS_IVERSION", "Index of version string in string table", ElfDynamicValueType::String),
+        (0x70000005, "DT_MIPS_FLAGS", "32 bits of flags", ElfDynamicValueType::Value),
+        (0x70000006, "DT_MIPS_BASE_ADDRESS", "Base address of the segment", ElfDynamicValueType::Address),
+        (0x70000007, "DT_MIPS_MSYM", "", ElfDynamicValueType::Value),
+        (0x70000008, "DT_MIPS_CONFLICT", "Address of .conflict section", ElfDynamicValueType::Address),
+        (0x70000009, "DT_MIPS_LIBLIST", "Address of .liblist section", ElfDynamicValueType::Address),
+        (0x7000000a, "DT_MIPS_LOCAL_GOTNO", "Number of local global offset table entries", ElfDynamicValueType::Value),
+        (0x7000000b, "DT_MIPS_CONFLICTNO", "Number of entries in the .conflict section", ElfDynamicValueType::Value),
+        (0x70000010, "DT_MIPS_LIBLISTNO", "Number of entries in the .liblist section", ElfDynamicValueType::Value),
+        (0x70000011, "DT_MIPS_SYMTABNO", "Number of entries in the .dynsym section", ElfDynamicValueType::Value),
+        (0x70000012, "DT_MIPS_UNREFEXTNO", "Index of first external dynamic symbol not referenced locally", ElfDynamicValueType::Value),
+        (0x70000013, "DT_MIPS_GOTSYM", "Index of first dynamic symbol in global offset table", ElfDynamicValueType::Value),
+        (0x70000014, "DT_MIPS_HIPAGENO", "Number of page table entries in global offset table", ElfDynamicValueType::Value),
+        (0x70000016, "DT_MIPS_RLD_MAP", "Address of run time loader map, used for debugging", ElfDynamicValueType::Address),
+        (0x70000017, "DT_MIPS_DELTA_CLASS", "Delta C++ class definition", ElfDynamicValueType::Value),
+        (0x70000018, "DT_MIPS_DELTA_CLASS_NO", "Number of entries in DT_MIPS_DELTA_CLASS", ElfDynamicValueType::Value),
+        (0x70000019, "DT_MIPS_DELTA_INSTANCE", "Delta C++ class instances", ElfDynamicValueType::Value),
+        (0x7000001a, "DT_MIPS_DELTA_INSTANCE_NO", "Number of entries in DT_MIPS_DELTA_INSTANCE", ElfDynamicValueType::Value),
+        (0x7000001b, "DT_MIPS_DELTA_RELOC", "Delta relocations", ElfDynamicValueType::Address),
+        (0x7000001c, "DT_MIPS_DELTA_RELOC_NO", "Number of entries in DT_MIPS_DELTA_RELOC", ElfDynamicValueType::Value),
+        (0x7000001d, "DT_MIPS_DELTA_SYM", "Delta symbols that Delta relocations refer to", ElfDynamicValueType::Address),
+        (0x7000001e, "DT_MIPS_DELTA_SYM_NO", "Number of entries in DT_MIPS_DELTA_SYM", ElfDynamicValueType::Value),
+        (0x70000020, "DT_MIPS_DELTA_CLASSSYM", "Delta symbols that hold class declarations", ElfDynamicValueType::Value),
+        (0x70000021, "DT_MIPS_DELTA_CLASSSYM_NO", "Number of entries in DT_MIPS_DELTA_CLASSSYM", ElfDynamicValueType::Value),
+        (0x70000022, "DT_MIPS_CXX_FLAGS", "Flags indicating information about C++ flavor", ElfDynamicValueType::Value),
+        (0x70000023, "DT_MIPS_PIXIE_INIT", "Pixie information", ElfDynamicValueType::Value),
+        (0x70000024, "DT_MIPS_SYMBOL_LIB", "Address of .MIPS.symlib", ElfDynamicValueType::Value),
+        (0x70000025, "DT_MIPS_LOCALPAGE_GOTIDX", "The GOT index of the first PTE for a segment", ElfDynamicValueType::Value),
+        (0x70000026, "DT_MIPS_LOCAL_GOTIDX", "GOT index of the first PTE for a local symbol", ElfDynamicValueType::Value),
+        (0x70000027, "DT_MIPS_HIDDEN_GOTIDX", "The GOT index of the first PTE for a hidden symbol", ElfDynamicValueType::Value),
+        (0x70000028, "DT_MIPS_PROTECTED_GOTIDX", "The GOT index of the first PTE for a protected symbol", ElfDynamicValueType::Value),
+        (0x70000029, "DT_MIPS_OPTIONS", "Address of `.MIPS.options'", ElfDynamicValueType::Address),
+        (0x7000002a, "DT_MIPS_INTERFACE", "Address of `.interface'", ElfDynamicValueType::Address),
+        (0x7000002b, "DT_MIPS_DYNSTR_ALIGN", "", ElfDynamicValueType::Value),
+        (0x7000002c, "DT_MIPS_INTERFACE_SIZE", "Size of the .interface section", ElfDynamicValueType::Value),
+        (0x7000002d, "DT_MIPS_RLD_TEXT_RESOLVE_ADDR", "Size of rld_text_resolve function stored in the GOT", ElfDynamicValueType::Address),
+        (0x7000002e, "DT_MIPS_PERF_SUFFIX", "Default suffix of DSO to be added by rld on dlopen() calls", ElfDynamicValueType::Value),
+        (0x7000002f, "DT_MIPS_COMPACT_SIZE", "Size of compact relocation section (O32)", ElfDynamicValueType::Value),
+        (0x70000030, "DT_MIPS_GP_VALUE", "GP value for auxiliary GOTs", ElfDynamicValueType::Address),
+        (0x70000031, "DT_MIPS_AUX_DYNAMIC", "Address of auxiliary .dynamic", ElfDynamicValueType::Address),
+        (0x70000032, "DT_MIPS_PLTGOT", "Address of the base of the PLTGOT", ElfDynamicValueType::Address),
+        (0x70000034, "DT_MIPS_RWPLT", "Points to the base of a writable PLT", ElfDynamicValueType::Address),
+        (0x70000035, "DT_MIPS_RLD_MAP_REL", "Relative offset of run time loader map, used for debugging", ElfDynamicValueType::Value),
+        ];
+        for (value, name, description, value_type) in MIPS_DYNAMIC_TYPES {
+            // Java's `addDynamicType` rejects a duplicate and logs it; the defaults declare none of these.
+            let _ = add_dynamic_type(ElfDynamicType::new(*value, *name, *description, *value_type), dynamic_type_map);
+        }
     }
 
     /// `getDataTypeSuffix`.
@@ -567,5 +624,20 @@ mod tests {
         assert_eq!(PT_MIPS_REGINFO, 0x70000000);
         assert_eq!(SHT_MIPS_REGINFO, 0x70000006);
         assert_eq!(STO_MIPS_MIPS16 & 0xf0, 0xf0);
+    }
+
+    #[test]
+    fn the_extension_adds_the_dt_mips_types_to_the_dynamic_type_map() {
+        let mut map = std::collections::HashMap::new();
+        crate::format::elf::elf_dynamic_type::add_default_types(&mut map);
+        let before = map.len();
+        MipsElfExtension::new().add_dynamic_types(&mut map);
+        assert_eq!(map.len() - before, 46);
+        let base = &map[&0x7000_0006];
+        assert_eq!(base.name, "DT_MIPS_BASE_ADDRESS");
+        assert_eq!(base.value_type, ElfDynamicValueType::Address);
+        assert_eq!(map[&0x7000_0004].value_type, ElfDynamicValueType::String);
+        assert_eq!(map[&0x7000_0035].name, "DT_MIPS_RLD_MAP_REL");
+        assert_eq!(map[&0x7000_0035].value_type, ElfDynamicValueType::Value);
     }
 }
