@@ -3353,12 +3353,13 @@ fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&
 /// filled and `gp`/`t9` are tracked, so the PIC calls and the jump tables resolve; slice 22 J: `funcs-mips-O0`'s `main`
 /// gets its `jalr t9` call references and string, so every function prints as stock's; slice 23 S: `shapes-mips-O0`'s analysis
 /// finishes now that the decompile of `__udivei4`, which never settles in stock either, stops at its timeout, and it is gated
-/// at its measured 429 of 501, 464 in slice 24 and 477 once the constant-propagation flows took
-/// Java's skip of covered starts in `HashSet` order (round 3 A: no bogus `DAT_0009b9a8`); see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
+/// at its measured 429 of 501, 464 in slice 24, 477 once the constant-propagation flows took
+/// Java's skip of covered starts in `HashSet` order (round 3 A: no bogus `DAT_0009b9a8`), and 496 with F's completed
+/// typedefs and C's `MipsPreAnalyzer` on top; see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
 const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 8, 8);
 const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
 const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
-const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 477, 477);
+const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 496, 496);
 const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
     "204e0___start",
     "20540_leaf_add",
@@ -3423,7 +3424,7 @@ fn shapes_mips_o0_c_against_the_stock_decompiler_window() {
 // ---- RISC-V 64 (slice 22, task R): see `docs/decompiler-shapes.md`, "R: RISC-V 64" ----
 
 /// `(total, exact, whitespace-insensitive)` of the RISC-V 64 builds (`zig cc -target riscv64-linux-gnu`).
-const FUNCS_RISCV64_O0: (usize, usize, usize) = (14, 13, 13);
+const FUNCS_RISCV64_O0: (usize, usize, usize) = (14, 14, 14);
 const FUNCS_RISCV64_O2: (usize, usize, usize) = (14, 14, 14);
 const SHAPES_RISCV64_O0: (usize, usize, usize) = (47, 47, 47);
 const SHAPES_RISCV64_O2: (usize, usize, usize) = (45, 45, 45);
