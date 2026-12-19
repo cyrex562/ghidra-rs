@@ -797,35 +797,45 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
             // thread pool with `maxThreadCount` (2) flows in progress, and a flow whose start is
             // already in the union of the flows that finished earlier is skipped. Which flows
             // have finished when another one starts is a race, so it is modelled
-            // deterministically: locations go in `HashSet` iteration order, and with two
-            // workers the previous location's flow is still running when this one starts, so
-            // only the flows before that one can have covered it. A flow that ran from a
-            // no-return call (still unmarked CALL_RETURN at this point) into the next function
-            // therefore cannot stand in for the flow of the location queued right behind it
-            // (that function's own register state, MIPS gp and t9, is what it computes), but it
-            // does cover every later entry it reached: skipped entries never set their own `t9`
+            // deterministically: locations go in `HashSet` iteration order, a worker takes the
+            // next location as soon as it is free, and a flow takes as long as the number of
+            // addresses it visited (a location with no instruction, or one already covered, takes
+            // none). A flow that ran from a no-return call (still unmarked CALL_RETURN at this
+            // point) into the next function therefore is still running while the workers get
+            // through the short flows queued behind it, so it cannot stand in for them (each
+            // function's own register state, MIPS gp and t9, is what they compute); it does cover
+            // the entries queued after it finishes: skipped entries never set their own `t9`
             // context, which is what stock's chained `__*v*` leaf functions show.
-            let in_flight = (self.max_thread_count.max(1) as usize).saturating_sub(1);
-            let mut results: Vec<AddressSet> = Vec::with_capacity(locations.len());
+            let workers = self.max_thread_count.max(1) as usize;
+            // when each worker is free again
+            let mut free_at = vec![0u64; workers];
+            // flows that have not finished yet, with the time they do
+            let mut running: Vec<(u64, AddressSet)> = Vec::new();
             let mut analyzed = AddressSet::new();
-            let mut finished = 0usize;
             for location in &locations {
                 monitor.check_cancelled()?;
+                let (worker, start) = free_at.iter().copied().enumerate().min_by_key(|&(_, t)| t).unwrap_or((0, 0));
                 // flows that have finished before this one starts
-                while finished + in_flight < results.len() {
-                    analyzed.add_set(&results[finished]);
-                    finished += 1;
+                let mut index = 0;
+                while index < running.len() {
+                    if running[index].0 <= start {
+                        let (_, finished) = running.remove(index);
+                        analyzed.add_set(&finished);
+                    } else {
+                        index += 1;
+                    }
                 }
                 if analyzed.contains(location) {
-                    results.push(AddressSet::new());
                     monitor.increment_progress(1);
                     continue;
                 }
                 let result = self.analyze_location(db, location, None, monitor)?;
-                results.push(result);
+                let end = start + result.num_addresses();
+                free_at[worker] = end;
+                running.push((end, result));
                 monitor.increment_progress(1);
             }
-            for result in &results[finished..] {
+            for (_, result) in &running {
                 analyzed.add_set(result);
             }
             // get rid of any reached addresses
