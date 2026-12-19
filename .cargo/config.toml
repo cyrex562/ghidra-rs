@@ -13,7 +13,6 @@
 [target.x86_64-unknown-linux-gnu]
 rustflags = [
     "-L", "/usr/lib/python3.14/config-3.14-x86_64-linux-gnu",
-    "-C", "link-arg=-Wl,--defsym=__rust_probestack=_RNvCsGIExRX8pES_7___rustc17___rust_probestack",
 ]
 
 # Windows (MSVC): embed a manifest declaring `asInvoker` in every linked executable (test

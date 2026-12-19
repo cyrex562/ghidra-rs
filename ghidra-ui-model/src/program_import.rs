@@ -233,6 +233,8 @@ fn language_for(
         (40, 1, 2) if flags & EF_ARM_BE8 != 0 => Ok(("ARM", "ARM8_le.sla", "ARM:LEBE:32:v8LEInstruction")),
         (40, 1, 2) => Ok(("ARM", "ARM8_be.sla", "ARM:BE:32:v8")),
         (62, 2, 1) => Ok(("x86", "x86-64.sla", "x86:LE:64:default")),
+        // x86.opinion: EM_386 (3), size 32, little-endian: variant default, compiler spec gcc
+        (3, 1, 1) => Ok(("x86", "x86.sla", "x86:LE:32:default")),
         (62, 1, _) => Err("unsupported ELF: 32-bit x86-64 (x32)".into()),
         (183, 2, 1) => Ok(("AARCH64", "AARCH64.sla", "AARCH64:LE:64:v8A")),
         (183, 2, 2) => Ok(("AARCH64", "AARCH64BE.sla", "AARCH64:BE:64:v8A")),
@@ -247,7 +249,7 @@ fn language_for(
         // (ElfLoader.findSupportedLoadSpecs, LoadSpecChooser.CHOOSE_THE_FIRST_PREFERRED). For big-endian that is the
         // e500 family, as the stock 12.2 headless import of the PowerPC fixtures reports; 64-bit-wide registers.
         (20, 1, 2) => Ok(("PowerPC", "ppc_32_e500_be.sla", "PowerPC:BE:32:e500")),
-        (m @ (8 | 20 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        (m @ (3 | 8 | 20 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -2721,5 +2723,76 @@ mod tests {
             let diff = diff_data(&golden, &parity_data_of(&p));
             assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
         }
+    }
+    // ---- 32-bit x86 ELF (slice 24, task I): `funcs.c` and `shapes.c` built by `zig cc -target x86-linux-gnu` ----
+
+    const I386_FIXTURES: [&str; 4] = ["funcs-i386-O0", "funcs-i386-O2", "shapes-i386-O0", "shapes-i386-O2"];
+
+    /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2 finds in the
+    /// 32-bit x86 builds (imported as `x86:LE:32:default:gcc`, as stock imports them) is found by our default
+    /// analysis; the signature rows that differ are pinned (an improvement and a regression both fail).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_i386_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv,
+        };
+        // (functions with thunks, calls, frames, signatures) of the golden files
+        let counts = [(18, 44, 12, 21), (18, 30, 12, 21), (61, 183, 41, 71), (57, 152, 41, 65)];
+        // signature rows that differ: (missing, extra, mismatched)
+        let signature_pins = [(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)];
+        for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in I386_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_i386_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), pin, "{fixture} signatures: {diff}");
+        }
+    }
+
+    /// The defined data of the 32-bit x86 builds against stock Ghidra's, with the differing rows pinned.
+    #[test]
+    fn default_analysis_data_matches_stock_ghidra_on_the_i386_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (golden rows, missing, extra, mismatched)
+        let pins = [(195, 0, 0, 0), (179, 0, 0, 0), (498, 0, 0, 0), (472, 0, 0, 0)];
+        for (fixture, (rows, missing, extra, mismatched)) in I386_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_i386_builds", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), rows, "{fixture}");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
+        }
+    }
+
+    #[test]
+    fn zz_i386_debug() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, parse_calls_tsv};
+        let f = std::env::var("ZZ_FIX").unwrap_or("funcs-i386-O0".into());
+        let Some(p) = analyzed("zz", &f) else { return };
+        let golden = parse_calls_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{f}.ghidra-calls.tsv"))).unwrap()).unwrap();
+        let ours = parity_calls_of(&p);
+        let (missing, extra) = diff_calls(&golden, &ours);
+        eprintln!("MISSING {missing:x?}\nEXTRA {extra:x?}");
+        {
+            let db = p.live.as_ref().unwrap().program();
+            eprintln!("FUNCS {:x?}", functions_of(&p).range(0x10000..0x10200).collect::<Vec<_>>());
+            let _ = db;
+        }
+        eprintln!("ROWS {:x?}", ours.iter().filter(|r| format!("{r:x?}").contains("10101")).collect::<Vec<_>>());
     }
 }

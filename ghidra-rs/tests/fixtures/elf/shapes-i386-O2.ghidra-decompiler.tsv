@@ -1,0 +1,43 @@
+# ghidra 12.2 shapes-i386-O2
+# entry	name	num_params	return_type	param_storage
+00011b10	_start	3	void	EDX:4,Stack[0x0]:4,Stack[0x4]:1
+00011b42	__i686.get_pc_thunk.bx	0	void	
+00011b50	point_dist2	4	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00011b70	rect_area	1	int	Stack[0x4]:4
+00011b90	rect_grow	2	void	Stack[0x4]:4,Stack[0x8]:4
+00011bc0	union_swap	1	uint	Stack[0x4]:4
+00011bd0	union_float_bits	1	longdouble	Stack[0x4]:4
+00011bf0	catalog_total	0	longdouble	
+00011c60	catalog_find	1	uint	Stack[0x4]:4
+00011cd0	count_chars	2	int	Stack[0x4]:4,Stack[0x8]:1
+00011d10	copy_upper	2	void	Stack[0x4]:4,Stack[0x8]:4
+00011ee0	str_hash	1	uint	Stack[0x4]:4
+00011f30	lerp	3	longdouble	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:8
+00011f60	scale_f	2	longdouble	Stack[0x4]:4,Stack[0x8]:4
+00011f90	poly	1	longdouble	Stack[0x4]:8
+00011fe0	float_to_int_clamped	1	int	Stack[0x4]:8
+00012020	flags_pack	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012040	flags_bump	1	uint	Stack[0x4]:4
+00012080	sum_all	2	int	Stack[0x4]:4,Stack[0x8]:4
+00012190	log_value	2	void	Stack[0x4]:4,Stack[0x8]:4
+000121c0	find_pair	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012280	nested_switch	2	uint	Stack[0x4]:4,Stack[0x8]:4
+000122d0	goto_retry	1	uint	Stack[0x4]:4
+00012300	dispatch	3	undefined4	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012340	list_push	2	void	Stack[0x4]:4,Stack[0x8]:4
+00012380	list_sum	1	int	Stack[0x4]:4
+000123a0	list_free	1	void	Stack[0x4]:4
+000123e0	fib	1	int	Stack[0x4]:4
+00012440	mul64	4	undefined8	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00012460	div64	4	undefined4	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+000124a0	mod64	4	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+000124e0	shifts	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:1
+00012510	next_id	0	void	
+00012530	table_lookup	1	int	Stack[0x4]:4
+00012570	main	2	uint	Stack[0x4]:4,Stack[0x8]:4
+00012980	op_add	2	int	Stack[0x4]:4,Stack[0x8]:4
+00012990	op_sub	2	int	Stack[0x4]:4,Stack[0x8]:4
+000129a0	op_mul	2	int	Stack[0x4]:4,Stack[0x8]:4
+000129b0	__libc_csu_init	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012a00	__libc_csu_fini	0	void	
+00012a10	FUN_00012a10	0	void	

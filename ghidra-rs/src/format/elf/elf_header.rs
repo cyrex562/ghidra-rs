@@ -2165,10 +2165,10 @@ mod tests {
     }
 
     /// `getTypeSuffix`: the processor extension that handles the image names the types derived from its data
-    /// (`Elf64_Dyn_AARCH64`, `Elf32_Dyn_ARM`); x86-64 has no extension and so no suffix.
+    /// (`Elf64_Dyn_AARCH64`, `Elf32_Dyn_ARM`); x86-64 has no extension and so no suffix (32-bit x86 has `_x86`).
     #[test]
     fn the_handling_extension_gives_the_type_suffix() {
-        for (machine, is64, suffix) in [(183u16, true, Some("_AARCH64")), (40, false, Some("_ARM")), (62, true, None)] {
+        for (machine, is64, suffix) in [(183u16, true, Some("_AARCH64")), (40, false, Some("_ARM")), (62, true, None), (3, false, Some("_x86")), (3, true, None)] {
             let mut img = static_image(is64, true);
             img.e_machine = machine;
             let mut elf = ElfHeader::new(provider(img.build()), None).unwrap();

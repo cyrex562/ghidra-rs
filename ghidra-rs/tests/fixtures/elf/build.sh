@@ -47,6 +47,12 @@ if command -v zig >/dev/null 2>&1; then
         zig cc -target powerpc-linux-musleabihf -$opt -g0 -fno-sanitize=all -o funcs-ppc-$opt funcs.c
         zig cc -target powerpc-linux-musleabihf -$opt -g0 -fno-sanitize=all -o shapes-ppc-$opt shapes.c
     done
+    # 32-bit x86, little-endian (slice 24, task I): funcs.c and shapes.c, dynamically linked against glibc
+    # (non-PIE ET_EXEC; built with zig 0.14.1 on Linux). PIC thunks, cdecl stack parameters, PLT calls.
+    for opt in O0 O2; do
+        zig cc -target x86-linux-gnu -$opt -g0 -fno-sanitize=all -o funcs-i386-$opt funcs.c
+        zig cc -target x86-linux-gnu -$opt -g0 -fno-sanitize=all -o shapes-i386-$opt shapes.c
+    done
 else
     echo "zig not found: skipping the AArch64 variants"
 fi
