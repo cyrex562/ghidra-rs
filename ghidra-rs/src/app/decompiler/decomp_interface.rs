@@ -1198,11 +1198,14 @@ fn complete_composite(
     // the archive's alignment, or the largest of the fields' (`TypeStruct::decodeFields`)
     let alignment = fields.iter().map(|f| env.types.get(f.ty).alignment()).fold(value.alignment.max(1), i32::max);
     if is_union {
-        env.types.set_fields_union(fields, id, size, alignment, 0)
+        env.types.set_fields_union(fields, id, size, alignment, 0)?;
     } else {
         let flags = if bitfields.is_empty() { 0 } else { crate::decompiler::core::types::type_flags::HAS_BITFIELDS };
-        env.types.set_fields_struct(fields, bitfields, id, size, alignment, flags)
+        env.types.set_fields_struct(fields, bitfields, id, size, alignment, flags)?;
     }
+    // `decodeTypeNoRef` ends by completing the typedefs made over this composite while it was still
+    // incomplete (a field that points back at the type through its typedef)
+    env.types.resolve_incomplete_typedefs()
 }
 
 /// A built-in type of Ghidra's data-type manager by name: the core type of that name, else the
@@ -2243,6 +2246,49 @@ mod tests {
         assert_eq!(bits, vec![("lo", 4, 0, 3), ("hi", 4, 3, 5)]);
         let fields: Vec<_> = data.fields.iter().map(|f| (f.name.as_str(), f.offset)).collect();
         assert_eq!(fields, vec![("whole", 0), ("mid", 5)]);
+    }
+
+    /// A structure with a field that points back at it through its typedef (`FILE` of `_IO_FILE`'s `prev`): the typedef
+    /// is made while the structure is still incomplete and takes its fields when the structure is complete
+    /// (`resolveIncompleteTypedefs` at the end of `decodeTypeNoRef`), so a pointer to the typedef has fields to offer.
+    #[test]
+    fn a_typedef_made_over_an_incomplete_structure_gets_its_fields() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        use crate::program::model::data::function_definition_value::{ComponentValue, CompositeValue};
+        let named = |kind, name: &str| SignatureDataType::Named { kind, category: "/".into(), name: name.into() };
+        let field = |ordinal, offset, name: &str, data_type| ComponentValue {
+            ordinal,
+            offset,
+            field_name: Some(name.into()),
+            data_type,
+            length: 4,
+            bit_field: None,
+        };
+        let node = CompositeValue {
+            length: 8,
+            alignment: 4,
+            components: vec![
+                field(0, 0, "value", SignatureDataType::BuiltIn("int".into())),
+                field(
+                    1,
+                    4,
+                    "next",
+                    SignatureDataType::Pointer { target: Some(Box::new(named(NamedTypeKind::Typedef, "NODE"))), length: 4 },
+                ),
+            ],
+        };
+        let org = program_types(vec![
+            ("_NODE", NamedTypeDefinition::Structure(node)),
+            ("NODE", NamedTypeDefinition::Typedef { target: named(NamedTypeKind::Structure, "_NODE"), length: 8 }),
+        ]);
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let mut env = world.env();
+        let ty = resolve_type(&named(NamedTypeKind::Typedef, "NODE"), &mut env, &org).unwrap().unwrap();
+        assert_eq!(env.types.get(ty).name(), "NODE");
+        let fields: Vec<_> = env.types.get(ty).as_struct().unwrap().fields.iter().map(|f| (f.name.clone(), f.offset)).collect();
+        assert_eq!(fields, vec![("value".to_string(), 0), ("next".to_string(), 4)]);
+        assert!(env.types.incomplete_typedefs().is_empty());
     }
 
     /// `PEXCEPTION_ROUTINE` (`windows_vs12_64.gdt`) is a typedef of a pointer to the typedef
