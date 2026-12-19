@@ -2540,9 +2540,10 @@ mod tests {
     /// `shapes-mips-O0` (zig's compiler-rt included). Its Call Convention ID analysis meets `__udivei4`, which the
     /// decompiler never settles on (stock's does not either, see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0
     /// decompile loop"); the analysis stops that decompile at its 60 second timeout, as Java does, and finishes. Measured
-    /// against stock (slice 24): every function, call and data row matches (round 3 A: the constant-propagation
-    /// flows now skip a start an earlier flow already covered, in Java's `HashSet` order, so the 1-byte `DAT_0009b9a8` stock
-    /// lacks is gone); 2 frames differ (`tanx`, `__divxc3`: stock splits one local 6+2, ours 4+4). Signatures
+    /// against stock (slice 24): every function, call, data row and frame matches (round 3 A: the
+    /// constant-propagation flows skip a start an earlier flow already covered, in Java's `HashSet` order, so the
+    /// 1-byte `DAT_0009b9a8` stock lacks is gone; round 3 C: `MipsPreAnalyzer` pairs the unaligned `lwl`/`lwr` and
+    /// `swl`/`swr`, so `tanx` and `__divxc3` get stock's 6+2 byte locals instead of 4+4). Signatures
     /// match on an idle machine (0 differ since P's custom-storage hidden return and M's o32 joined-storage parameters);
     /// under load a 60 second decompile can stop early (`tanx` then loses its `__stdcall`), so the signature count is
     /// pinned as the range 0..=2. The other numbers are exact on every run.
@@ -2553,7 +2554,7 @@ mod tests {
         let gap = mips_gap(&p, "shapes-mips-O0");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames),
-            ((0, 0, 0), 0, 0, (0, 0, 0), (0, 0, 2)),
+            ((0, 0, 0), 0, 0, (0, 0, 0), (0, 0, 0)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,
