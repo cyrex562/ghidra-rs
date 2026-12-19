@@ -2544,7 +2544,7 @@ mod tests {
         let gap = mips_gap(&p, "shapes-mips-O0");
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames),
-            ((0, 0, 1), 0, 7, (0, 5, 1), (0, 0, 38)),
+            ((0, 0, 0), 0, 0, (0, 1, 1), (0, 0, 2)),
             "{} {:?} {:?}",
             gap.data_report,
             gap.missing_calls,

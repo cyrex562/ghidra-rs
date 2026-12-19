@@ -3351,7 +3351,7 @@ fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&
 const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 8, 8);
 const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
 const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
-const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 429, 429);
+const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 464, 464);
 const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
     "204e0___start",
     "20540_leaf_add",

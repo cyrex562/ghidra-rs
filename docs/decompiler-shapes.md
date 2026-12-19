@@ -3729,6 +3729,9 @@ graph as the earlier removals of the list left it. The first arm is removed, the
 (`removingCreatesRedundancy`) and stays, as an empty `if` clause. Where the list holds no interacting blocks the behaviour is
 that of C++ exactly.
 
+**Superseded in slice 24 (M):** this re-test is removed. It made `sin_f32` on shapes-mips-O0 decompile where stock fails with the same
+error, which added 7 switch references. With C++'s behaviour restored `0x14000da20` still decompiles (later changes cover it).
+
 ### Fetch on a miss
 The core's symbol queries are `&self` on `Database` and read the cache only. They now go through `ProtoEnvMut` (alias
 `FuncEnvMut`), which holds the architecture (so the program), the database and the data-types:
@@ -7798,13 +7801,27 @@ the actions are as in C++, only the process-kill that Java does is modelled.
 
 | gate | measured |
 | --- | --- |
-| `default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap` | functions (0 missing, 0 extra, 1 differing); calls 0 missing, 7 extra (`COMPUTED_JUMP` rows from `0x45c4c` and `0x45c94`, switch targets stock does not have); data 1 missing (`.debug_pubnames`), 5 extra, 1 differing (`0x10d78` is 2 bytes in stock); frames 137 differing; signatures 2 or 3 differing (the count depends on how far the 60 s decompiles got under load; pinned as a range, the rest exactly) |
-| `shapes_mips_o0_c_against_the_stock_decompiler_window` | 501 functions, 429 exact, 429 whitespace-insensitive (floor `(501, 429, 429)`); must-match: `__start`, `nested_switch`, `dispatch`, `list_push`, `table_lookup`, `main`, `mul64`, `__udivei4` |
+| `default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap` | functions exact (0, 0, 0); calls 0 missing, 0 extra; data (0 missing, 1 extra `00010d7c`, 1 differing `00010d78`); frames 2 differing (`tanx`, `__divxc3`, variable-size splits); signatures 2 to 3 differing |
+| `shapes_mips_o0_c_against_the_stock_decompiler_window` | 501 functions, 464 exact, 464 whitespace-insensitive (floor `(501, 464, 464)`); must-match: `__start`, `nested_switch`, `dispatch`, `list_push`, `table_lookup`, `main`, `mul64`, `__udivei4` |
 
-The 72 functions that differ are mostly compiler-rt (soft-float `*q`/`*x` routines, `__memset_chk` family, `__*vsi3`); the first line of most
-diffs is a stack variable that stock names `local_30` where ours has `uStack_30` of the same size (`undefined4 local_30` against
-`undefined4 uStack_30`), the same difference as the 137 frames: stock's stack analysis puts these locals in the local range, ours
-names them as the other side of the stack split. Left for a later slice.
+### M: what slice 24 fixed on shapes-mips-O0
+
+- **`local_30` against `uStack_30`, and 36 of the 38 frame rows.** o32 passes a 16-byte integer that follows a word parameter as
+  joined storage `Stack[0x10]:8,a3:4,a2:4`. `VariableStorage.getStackOffset` takes the stack offset of the first or the last varnode,
+  so stock's frame has a 16-byte parameter at offset 16 (`16:16:a`), and a following parameter (`overflow` at 24) overlaps it.
+  `parameter_storage_facts` now reads the stack part of a joined piece, and `FunctionFrame::replace_parameters` lets parameters
+  overlap each other. Frame diffs 38 to 2 (`tanx` and `__divxc3`: stock splits one local as `local_4c8:6`+`local_4c2:2`, ours as 4+4).
+- **The 7 extra switch rows (and one extra function).** `ActionLateDoNothing` re-tested `removingCreatesRedundancy` before each
+  removal (the "G1" deviation above). With stock's behaviour (the whole list is removed) `sin_f32` (`0x4595c`) fails with "Could not
+  finish collapsing block structure", exactly as the stock golden says, so `DecompilerSwitchAnalyzer` adds no references. The deviation is
+  gone; PE `funcs-O0` `0x14000da20` (`pe_o0_da20_decompiles_with_the_real_global_ranges`) still decompiles.
+- **`__DT_MIPS_BASE_ADDRESS`.** `MIPS_ElfExtension.addDynamicTypes` registers the `DT_MIPS_*` types; `ElfHeader::init_elf_load_adapter`
+  only added the defaults, so `DT_MIPS_BASE_ADDRESS` (an address type) made no label and `rem_pio2l` and `exp2_f64` printed
+  `Elf32_Ehdr_00010000`.
+
+Still different (37 functions): soft-float and `*_chk` compiler-rt routines (type recovery and local layout), 128-bit returns that
+print `void` where stock prints `u128 *`, and ten `__*v*` functions at `0x78a70..0x78d68` that carry an extra "Globals starting with
+'_' overlap smaller symbols" header (the 1-byte `DAT_0009b9a8` symbol is not in stock; its origin was not found).
 
 ## R: RISC-V 64 (slice 22)
 
