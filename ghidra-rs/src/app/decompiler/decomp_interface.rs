@@ -1311,7 +1311,25 @@ fn is_wide_scalar_name(name: &str) -> bool {
 /// when a return type could need the pointer. Every answer is `false` when the program has no decompiler
 /// language.
 pub(crate) fn hidden_return_pointers(program: &ProgramDB, signatures: &[&StoredSignature]) -> Vec<bool> {
-    let mut answers = vec![false; signatures.len()];
+    hidden_return_kinds(program, signatures).into_iter().map(|kind| kind != HiddenReturn::None).collect()
+}
+
+/// How a return value reaches the caller when the model returns it through a hidden pointer
+/// (`ParamListStandardOut.assignMap`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HiddenReturn {
+    /// The value is returned in registers or the signature returns nothing.
+    None,
+    /// `HIDDENRET_PTRPARAM`: the return piece is a pointer to the type, assigned the model's return register
+    /// (PowerPC: `u128 *` in `r3`).
+    Pointer,
+    /// `HIDDENRET_SPECIALREG_VOID`: the return piece is `void` (ARM, AArch64).
+    Void,
+}
+
+/// [`hidden_return_pointers`] with the kind of hidden return the model assigns.
+pub(crate) fn hidden_return_kinds(program: &ProgramDB, signatures: &[&StoredSignature]) -> Vec<HiddenReturn> {
+    let mut answers = vec![HiddenReturn::None; signatures.len()];
     let named = program.named_type_definitions();
     if !signatures.iter().any(|sig| may_return_in_memory(&sig.return_type, &named)) {
         return answers;
@@ -1332,13 +1350,13 @@ pub(crate) fn hidden_return_pointers(program: &ProgramDB, signatures: &[&StoredS
         let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
         for (answer, sig) in answers.iter_mut().zip(signatures) {
             if may_return_in_memory(&sig.return_type, &named) {
-                *answer = stored_return_is_hidden(sig, &mut env, &org)?;
+                *answer = stored_return_hidden_kind(sig, &mut env, &org)?;
             }
         }
         Ok(())
     };
     if probe().is_err() {
-        answers.iter_mut().for_each(|a| *a = false);
+        answers.iter_mut().for_each(|a| *a = HiddenReturn::None);
     }
     answers
 }
@@ -1436,20 +1454,20 @@ pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSig
 /// default calling convention: the model gives the function an auto-parameter
 /// (`PrototypeModel.getStorageLocations` with auto-parameters, as `FunctionVariables` loads them).
 /// A return type the decompiler cannot be given or that has no storage has none.
-fn stored_return_is_hidden(
+fn stored_return_hidden_kind(
     signature: &StoredSignature,
     env: &mut FuncEnvMut<'_, '_>,
     org: &ProgramTypes,
-) -> CoreResult<bool> {
+) -> CoreResult<HiddenReturn> {
     if has_no_storage(&signature.return_type, &org.named) {
-        return Ok(false);
+        return Ok(HiddenReturn::None);
     }
-    let Some(model) = env.arch.default_model() else { return Ok(false) };
+    let Some(model) = env.arch.default_model() else { return Ok(HiddenReturn::None) };
     let outtype = match &signature.return_type {
         SignatureDataType::Default => env.types.get_type_void()?,
         t => match resolve_type(t, env, org)? {
             Some(t) => t,
-            None => return Ok(false),
+            None => return Ok(HiddenReturn::None),
         },
     };
     let pieces = PrototypePieces {
@@ -1463,10 +1481,24 @@ fn stored_return_is_hidden(
     let mut assigned = Vec::new();
     match env.arch.assign_parameter_storage(model, env.types, &pieces, &mut assigned, true) {
         Ok(()) => {}
-        Err(CoreError::ParamUnassigned(_)) => return Ok(false),
+        Err(CoreError::ParamUnassigned(_)) => return Ok(HiddenReturn::None),
         Err(e) => return Err(e),
     }
-    Ok(assigned.iter().skip(1).any(|p| p.flags & piece_flags::HIDDENRETPARM != 0))
+    if !assigned.iter().skip(1).any(|p| p.flags & piece_flags::HIDDENRETPARM != 0) {
+        return Ok(HiddenReturn::None);
+    }
+    // the return piece of a hidden return is the pointer to the type, or `void` for `HIDDENRET_SPECIALREG_VOID`
+    let void = env.types.get_type_void()?;
+    Ok(if assigned.first().is_some_and(|p| p.ty == Some(void)) { HiddenReturn::Void } else { HiddenReturn::Pointer })
+}
+
+/// Whether the model returns the stored signature's value through a hidden pointer.
+fn stored_return_is_hidden(
+    signature: &StoredSignature,
+    env: &mut FuncEnvMut<'_, '_>,
+    org: &ProgramTypes,
+) -> CoreResult<bool> {
+    Ok(stored_return_hidden_kind(signature, env, org)? != HiddenReturn::None)
 }
 
 /// The prototype of a call-site override: `new FunctionPrototype(sig, cspec, false)` as

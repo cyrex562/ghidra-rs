@@ -481,7 +481,9 @@ impl<'a> DWARFFunction<'a> {
                     has_var_args: self.var_arg,
                 };
                 // does the return go through a hidden pointer (the `__return_storage_ptr__` auto-parameter)?
-                let hidden = crate::app::decompiler::decomp_interface::hidden_return_pointers(program, &[&signature])[0];
+                use crate::app::decompiler::decomp_interface::HiddenReturn;
+                let hidden_kind = crate::app::decompiler::decomp_interface::hidden_return_kinds(program, &[&signature])[0];
+                let hidden = hidden_kind != HiddenReturn::None;
                 // `updateFunctionSignature`: a return with no storage is committed first with dynamic
                 // storage, then the parameters with custom storage and no return ("this logic is faulty
                 // and borks the auto _return_storage_ptr_ when present", the Java says): the custom
@@ -489,7 +491,16 @@ impl<'a> DWARFFunction<'a> {
                 let storage_mode = self.signature_commit_mode == CommitMode::Storage;
                 let custom_hidden = storage_mode && hidden && !self.retval.is_zero_byte() && self.retval.is_missing_storage();
                 if custom_hidden {
-                    signature.return_type = SignatureDataType::BuiltIn("void".to_string());
+                    // the return piece the model assigned is what the custom function keeps: `void` when the model
+                    // says so (`HIDDENRET_SPECIALREG_VOID`: ARM, AArch64), else the pointer to the type in the
+                    // return register (`HIDDENRET_PTRPARAM`: PowerPC's `u128 *`); `ReturnParameterDB.getDataType`
+                    signature.return_type = match hidden_kind {
+                        HiddenReturn::Pointer => SignatureDataType::Pointer {
+                            target: Some(Box::new(signature.return_type.clone())),
+                            length: crate::program::model::listing::program::Program::get_default_pointer_size(program),
+                        },
+                        _ => SignatureDataType::BuiltIn("void".to_string()),
+                    };
                 }
                 let facts = crate::app::decompiler::decomp_interface::parameter_storage_facts(program, &signature);
                 functions.set_signature(id, signature, SourceType::Imported);

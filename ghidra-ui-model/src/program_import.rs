@@ -2670,9 +2670,10 @@ mod tests {
     /// PowerPC 32 big-endian builds (imported as `PowerPC:BE:32:e500`, as stock imports them) is found by our default
     /// analysis, with the same entry, name, body and frame; we find no other. The signatures differ by the pinned
     /// rows (an improvement and a regression both fail): the DWARF struct conflict of zig's musl `FILE` and
-    /// `mbstate_t` (stock keeps a declaration-only `FILE` and the full one as `FILE.conflict`; ours has one type),
-    /// and at -O0 the compiler-rt functions that return a 128-bit integer or a complex/`f128` struct, which stock
-    /// prints with the hidden return pointer's type as the return (`u128 * __fixunsdfti`), ours as `void`.
+    /// `mbstate_t` (stock resolves each type's whole graph at once and keeps the later `FILE` as `FILE.conflict`
+    /// over `_IO_FILE.conflict` once its members differ, `uint` against `uintptr_t`; ours files a structure once, so
+    /// it has one type). The compiler-rt functions that return a 128-bit integer or a complex/`f128` struct print
+    /// the model's return piece, `u128 * __fixunsdfti` (`HIDDENRET_PTRPARAM`), where ARM's is `void`.
     #[test]
     fn default_analysis_matches_stock_ghidra_on_the_ppc_builds() {
         use ghidra_rs::app::plugin::core::analysis::parity::{
@@ -2682,7 +2683,7 @@ mod tests {
         // (functions with thunks, calls, frames, signatures) of the golden files
         let counts = [(780, 10852, 780, 780), (56, 776, 56, 56), (811, 11019, 811, 811), (104, 1065, 104, 104)];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 16), (0, 0, 6), (0, 0, 16), (0, 0, 6)];
+        let signature_pins = [(0, 0, 6), (0, 0, 6), (0, 0, 6), (0, 0, 6)];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in PPC_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_ppc_builds", fixture) else { return };
             let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
