@@ -505,21 +505,6 @@ impl<'a> DWARFFunction<'a> {
                     if let Some(storage) = self.custom_storage() {
                         functions.set_committed_storage(id, Some(storage));
                     }
-                } else if functions.calling_convention_of(id).is_none_or(|name| name == UNKNOWN_CALLING_CONVENTION) {
-                    // dynamic storage under an unknown calling convention: no model assigns the parameters'
-                    // storage, so they stay where the stack frame has them (32-bit x86 `Stack[0x4]`, `Stack[0x8]`,
-                    // ...) in custom storage mode, which the Call Convention ID analysis leaves alone
-                    let inputs = dynamic_stack
-                        .iter()
-                        .map(|place| place.map(|(offset, length)| StorageVarnode {
-                            space: "stack".to_string(),
-                            offset: offset as u64,
-                            size: length.max(0) as u32,
-                        }))
-                        .collect::<Option<Vec<_>>>();
-                    if let Some(inputs) = inputs.filter(|inputs| !inputs.is_empty()) {
-                        functions.set_committed_storage(id, Some(CommittedStorage { output: None, inputs, custom: true }));
-                    }
                 }
             } else {
                 // omit setting the signature source to allow other analyzers to provide param info

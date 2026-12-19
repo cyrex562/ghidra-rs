@@ -101,7 +101,9 @@ impl ValueReader for StaticStackRegisterValueReader {
 /// Java compares registers with `==`, and `Register` does not override `equals`, so identity is the
 /// comparison being ported.
 fn same_register(reg: &RegisterRef, other: Option<&RegisterRef>) -> bool {
-    other.is_some_and(|other| crate::program::model::lang::Register::same(reg, other))
+    // the registers of one language, read through the language and through the DWARF mappings, are
+    // equal values though not always the same handle
+    other.is_some_and(|other| crate::program::model::lang::Register::same(reg, other) || **reg == **other)
 }
 
 /// `DWARFProgram.getStackSpace().getAddress(offset)`, wrapped in a varnode.
