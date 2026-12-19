@@ -41,3 +41,6 @@ port_history.tsv
 test_health.txt
 FLAKY_TESTS.tsv
 /tools/jdk/
+
+# Agent worktrees (Claude Code)
+/.claude/worktrees/
