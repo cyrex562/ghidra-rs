@@ -31,7 +31,7 @@
 //! equivalent type once a conflict type's components have been resolved. A typedef's target is
 //! complete when the typedef is resolved, so that pass cannot change a typedef's name.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -44,6 +44,39 @@ use super::named_type_store::NamedTypeStore;
 
 /// `DataType.CONFLICT_SUFFIX`.
 pub const CONFLICT_SUFFIX: &str = ".conflict";
+
+/// The character that ends the real category path of a *provisional* type: a type of a DWARF import
+/// session that is not in the store yet. Java compares the "impl" types of the graph being resolved
+/// with the types in the manager; here such a type is a [`NamedTypeDefinition`] in a
+/// [`PendingTypes`] map, named by a category path made unique by this character and a number
+/// (`/DWARF/stdio.h` is `/DWARF/stdio.h\u{1}7`), so that two types of one name in one session stay
+/// apart until [`NamedTypeStore::decide`] gives each its final name.
+pub const PROVISIONAL_MARK: char = '\u{1}';
+
+/// The types of a resolve in progress, by (provisional category path, name): the "impl" side of the
+/// comparison [`NamedTypeStore::decide`] makes.
+pub type PendingTypes = HashMap<(String, String), NamedTypeDefinition>;
+
+/// Whether the category path is a provisional one (see [`PROVISIONAL_MARK`]).
+pub fn is_provisional(category: &str) -> bool {
+    category.contains(PROVISIONAL_MARK)
+}
+
+/// The real category path of a possibly provisional one.
+pub fn plain_category(category: &str) -> &str {
+    category.split(PROVISIONAL_MARK).next().unwrap_or(category)
+}
+
+/// What [`NamedTypeStore::decide`] decided for an added type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResolveDecision {
+    /// An existing type of this name is used; the added type is discarded.
+    UseExisting(String),
+    /// The added type replaces the existing type of this name (its definition is filed there).
+    ReplaceExisting(String),
+    /// The added type is new, filed under this name (the type's own, or a `.conflict` name).
+    Create(String),
+}
 
 static BASE_DATATYPE_CONFLICT_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(&format!("{}(_?\\d+)?$", regex::escape(CONFLICT_SUFFIX))).expect("a valid pattern"));
@@ -99,14 +132,24 @@ fn is_size_compatible(src: &CompositeValue, target: &CompositeValue) -> bool {
 /// (`visitedDataTypes`).
 struct Comparison<'a> {
     store: &'a NamedTypeStore,
+    pending: &'a PendingTypes,
     visited: HashSet<(SignatureDataType, SignatureDataType)>,
 }
 
 impl Comparison<'_> {
+    /// The definition of a named type: a provisional one is a pending type, any other is in the store.
+    fn lookup(&self, category: &str, name: &str) -> Option<&NamedTypeDefinition> {
+        if is_provisional(category) {
+            self.pending.get(&(category.to_string(), name.to_string()))
+        } else {
+            self.store.get(category, name)
+        }
+    }
+
     /// The type a typedef named by `sig` stands for, when `sig` names a typedef of the store.
     fn typedef_target(&self, sig: &SignatureDataType) -> Option<&SignatureDataType> {
         let SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } = sig else { return None };
-        match self.store.get(category, name) {
+        match self.lookup(category, name) {
             Some(NamedTypeDefinition::Typedef { target, .. }) => Some(target),
             _ => None,
         }
@@ -116,12 +159,12 @@ impl Comparison<'_> {
         let SignatureDataType::Named { kind: NamedTypeKind::Structure | NamedTypeKind::Union, category, name } = sig else {
             return None;
         };
-        self.store.get(category, name)
+        self.lookup(category, name)
     }
 
     fn function_definition_of(&self, sig: &SignatureDataType) -> Option<&FunctionDefinitionValue> {
         let SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, category, name } = sig else { return None };
-        match self.store.get(category, name) {
+        match self.lookup(category, name) {
             Some(NamedTypeDefinition::FunctionDefinition(definition)) => Some(definition),
             _ => None,
         }
@@ -179,7 +222,7 @@ impl Comparison<'_> {
                     let (added_def, existing_def) = (added_def.clone(), existing_def.clone());
                     return self.compare_function_definitions(&added_def, &existing_def, depth);
                 }
-                if is_equivalent_named(added, existing, self.store) {
+                if self.is_equivalent_named(added, existing) {
                     ConflictResult::UseExisting
                 } else {
                     ConflictResult::RenameAndAdd
@@ -315,27 +358,29 @@ fn composite_body(definition: &NamedTypeDefinition) -> Option<&CompositeValue> {
     }
 }
 
-/// `DataType.isEquivalent` of two types that name something of the store the comparison above
-/// does not look into: the same kind of type of the same category, whose names are equal ignoring
-/// a conflict suffix (`DataTypeUtilities.equalsIgnoreConflict`), and, when the store has both,
-/// whose definitions are equal.
-fn is_equivalent_named(added: &SignatureDataType, existing: &SignatureDataType, store: &NamedTypeStore) -> bool {
-    let (
-        SignatureDataType::Named { kind: added_kind, category: added_category, name: added_name },
-        SignatureDataType::Named { kind: existing_kind, category: existing_category, name: existing_name },
-    ) = (added, existing)
-    else {
-        return false;
-    };
-    if added_kind != existing_kind
-        || added_category != existing_category
-        || get_name_without_conflict(added_name) != get_name_without_conflict(existing_name)
-    {
-        return false;
-    }
-    match (store.get(added_category, added_name), store.get(existing_category, existing_name)) {
-        (Some(added_def), Some(existing_def)) => added_def == existing_def,
-        _ => false,
+impl Comparison<'_> {
+    /// `DataType.isEquivalent` of two types that name something of the store the comparison above
+    /// does not look into: the same kind of type of the same category, whose names are equal ignoring
+    /// a conflict suffix (`DataTypeUtilities.equalsIgnoreConflict`), and, when the store has both,
+    /// whose definitions are equal.
+    fn is_equivalent_named(&self, added: &SignatureDataType, existing: &SignatureDataType) -> bool {
+        let (
+            SignatureDataType::Named { kind: added_kind, category: added_category, name: added_name },
+            SignatureDataType::Named { kind: existing_kind, category: existing_category, name: existing_name },
+        ) = (added, existing)
+        else {
+            return false;
+        };
+        if added_kind != existing_kind
+            || plain_category(added_category) != plain_category(existing_category)
+            || get_name_without_conflict(added_name) != get_name_without_conflict(existing_name)
+        {
+            return false;
+        }
+        match (self.lookup(added_category, added_name), self.lookup(existing_category, existing_name)) {
+            (Some(added_def), Some(existing_def)) => added_def == existing_def,
+            _ => false,
+        }
     }
 }
 
@@ -343,7 +388,18 @@ impl NamedTypeStore {
     /// `DWARFDataTypeConflictHandler.resolveConflict(addedDataType, existingDataType)`: what to do
     /// with `added`, a type whose name `existing` already has.
     pub fn resolve_conflict(&self, added: &NamedTypeDefinition, existing: &NamedTypeDefinition) -> ConflictResult {
-        let mut comparison = Comparison { store: self, visited: HashSet::new() };
+        self.resolve_conflict_with(&PendingTypes::new(), added, existing)
+    }
+
+    /// [`resolve_conflict`](Self::resolve_conflict) where `added` (and the types of the store that
+    /// were filed with it) may name the provisional types of `pending`.
+    pub fn resolve_conflict_with(
+        &self,
+        pending: &PendingTypes,
+        added: &NamedTypeDefinition,
+        existing: &NamedTypeDefinition,
+    ) -> ConflictResult {
+        let mut comparison = Comparison { store: self, pending, visited: HashSet::new() };
         match (added, existing) {
             (
                 NamedTypeDefinition::Typedef { target: added_target, .. },
@@ -377,31 +433,36 @@ impl NamedTypeStore {
             .collect()
     }
 
-    /// `isEquivalent(existing, added, handler)` under the DWARF handler: a typedef is equivalent
-    /// when its target is the same or the handler would use the existing type; any other type
-    /// when its definition is.
-    fn is_equivalent_under_handler(&self, added: &NamedTypeDefinition, existing: &NamedTypeDefinition) -> bool {
+    /// `isEquivalent(existing, added, handler)` under the DWARF handler: a structure, union,
+    /// function definition or typedef is equivalent when the handler would use the existing type
+    /// (or the definitions are equal); any other type when its definition is.
+    fn is_equivalent_under_handler(&self, pending: &PendingTypes, added: &NamedTypeDefinition, existing: &NamedTypeDefinition) -> bool {
         match (added, existing) {
             (NamedTypeDefinition::Typedef { target: a, .. }, NamedTypeDefinition::Typedef { target: e, .. }) => {
-                a == e || self.resolve_conflict(added, existing) == ConflictResult::UseExisting
+                a == e || self.resolve_conflict_with(pending, added, existing) == ConflictResult::UseExisting
+            }
+            (NamedTypeDefinition::Structure(_), NamedTypeDefinition::Structure(_))
+            | (NamedTypeDefinition::Union(_), NamedTypeDefinition::Union(_))
+            | (NamedTypeDefinition::FunctionDefinition(_), NamedTypeDefinition::FunctionDefinition(_)) => {
+                added == existing || self.resolve_conflict_with(pending, added, existing) == ConflictResult::UseExisting
             }
             _ => added == existing,
         }
     }
 
-    /// `DataTypeManagerDB.resolve(dataType, DWARFDataTypeConflictHandler.INSTANCE)` for a named
-    /// type of `category` and `name`: files `definition` and answers the name it is filed under.
+    /// `DataTypeManagerDB.resolve(dataType, DWARFDataTypeConflictHandler.INSTANCE)`, the decision
+    /// part: what becomes of the added type `definition`, of `category` and `name`, given the types
+    /// of the store (`pending` holds the provisional types `definition` may name).
     ///
-    /// That is `name` when nothing else is there, the name of an equivalent type already there,
-    /// the name of the existing type the handler decides to use (the definition of which is kept),
-    /// or a `.conflict` name when the handler renames the added type. When the handler replaces
-    /// the existing type, `definition` is filed under the existing name.
-    pub fn resolve(&mut self, category: &str, name: &str, definition: NamedTypeDefinition) -> String {
+    /// That is the existing type the added one is equivalent to, or that the handler decides to use
+    /// (or to replace), else a new type, under `name` when nothing is there or a `.conflict` name
+    /// when the handler renames the added type.
+    pub fn decide(&self, pending: &PendingTypes, category: &str, name: &str, definition: &NamedTypeDefinition) -> ResolveDecision {
         // findEquivalentDataTypeSameLocation: the exact name first, then every related name
         let exact = self.get(category, name).cloned();
         if let Some(existing) = &exact {
-            if self.is_equivalent_under_handler(&definition, existing) {
-                return name.to_string();
+            if self.is_equivalent_under_handler(pending, definition, existing) {
+                return ResolveDecision::UseExisting(name.to_string());
             }
         }
         let related = self.related_by_name(category, name);
@@ -409,13 +470,13 @@ impl NamedTypeStore {
             if candidate == name {
                 continue;
             }
-            if self.get(category, candidate).is_some_and(|existing| self.is_equivalent_under_handler(&definition, existing)) {
-                return candidate.clone();
+            if self.get(category, candidate).is_some_and(|existing| self.is_equivalent_under_handler(pending, definition, existing)) {
+                return ResolveDecision::UseExisting(candidate.clone());
             }
         }
 
         // findDataTypeSameLocation: the existing type of the same kind, else any
-        let kind = kind_of(&definition);
+        let kind = kind_of(definition);
         let same_kind = |store: &Self, candidate: &str| store.get(category, candidate).is_some_and(|d| kind_of(d) == kind);
         let existing_name = if exact.as_ref().is_some_and(|d| kind_of(d) == kind) {
             Some(name.to_string())
@@ -429,20 +490,29 @@ impl NamedTypeStore {
         };
         let Some(existing_name) = existing_name else {
             // nothing of the name: the type keeps its name
-            self.insert(category, name, definition);
-            return name.to_string();
+            return ResolveDecision::Create(name.to_string());
         };
         let existing = self.get(category, &existing_name).cloned().expect("the existing type is in the store");
-        match self.resolve_conflict(&definition, &existing) {
-            ConflictResult::UseExisting => existing_name,
-            ConflictResult::ReplaceExisting => {
-                self.insert(category, &existing_name, definition);
-                existing_name
-            }
-            ConflictResult::RenameAndAdd => {
-                let conflict = self.get_unused_conflict_name(category, name);
-                self.insert(category, &conflict, definition);
-                conflict
+        match self.resolve_conflict_with(pending, definition, &existing) {
+            ConflictResult::UseExisting => ResolveDecision::UseExisting(existing_name),
+            ConflictResult::ReplaceExisting => ResolveDecision::ReplaceExisting(existing_name),
+            ConflictResult::RenameAndAdd => ResolveDecision::Create(self.get_unused_conflict_name(category, name)),
+        }
+    }
+
+    /// [`decide`](Self::decide) for a type that names no provisional type, carried out: files
+    /// `definition` and answers the name it is filed under.
+    ///
+    /// That is `name` when nothing else is there, the name of an equivalent type already there,
+    /// the name of the existing type the handler decides to use (the definition of which is kept),
+    /// or a `.conflict` name when the handler renames the added type. When the handler replaces
+    /// the existing type, `definition` is filed under the existing name.
+    pub fn resolve(&mut self, category: &str, name: &str, definition: NamedTypeDefinition) -> String {
+        match self.decide(&PendingTypes::new(), category, name, &definition) {
+            ResolveDecision::UseExisting(name) => name,
+            ResolveDecision::ReplaceExisting(name) | ResolveDecision::Create(name) => {
+                self.insert(category, &name, definition);
+                name
             }
         }
     }
@@ -611,6 +681,73 @@ mod tests {
         assert_eq!(store.resolve("/", "f", definition("int", &["int"])), "f");
         assert_eq!(store.resolve("/", "f", definition("int", &["long"])), "f.conflict");
         assert_eq!(store.resolve("/", "f", definition("int", &["int", "int"])), "f.conflict1");
+    }
+
+    fn provisional(kind: NamedTypeKind, id: u32, name: &str) -> SignatureDataType {
+        named(kind, &format!("/{PROVISIONAL_MARK}{id}"), name)
+    }
+
+    /// `FILE` and `_IO_FILE` of musl: a structure whose member is another builtin than the one of the
+    /// stored structure is a conflict, and so is the typedef of it, though the typedef names the same
+    /// type by name; the pending types are told from the stored ones by their category path.
+    #[test]
+    fn pending_types_are_compared_with_the_stored_ones_by_their_definitions() {
+        let mut store = NamedTypeStore::new();
+        store.insert("/", "S", structure(4, vec![component(0, 0, "flags", builtin("uint"), 4)]));
+        store.insert("/", "T", typedef(named(NamedTypeKind::Structure, "/", "S"), 4));
+        let mut pending = PendingTypes::new();
+        let s_same = provisional(NamedTypeKind::Structure, 1, "S");
+        pending.insert(("/\u{1}1".into(), "S".into()), structure(4, vec![component(0, 0, "flags", builtin("uint"), 4)]));
+        let s_other = provisional(NamedTypeKind::Structure, 2, "S");
+        pending.insert(("/\u{1}2".into(), "S".into()), structure(4, vec![component(0, 0, "flags", builtin("uintptr_t"), 4)]));
+        let t_other = typedef(s_other.clone(), 4);
+        let t_same = typedef(s_same.clone(), 4);
+        let definition = |key: &str| pending.get(&(key.to_string(), "S".to_string())).unwrap().clone();
+
+        // the same members: the stored structure is used; another builtin: a conflict
+        assert_eq!(store.decide(&pending, "/", "S", &definition("/\u{1}1")), ResolveDecision::UseExisting("S".into()));
+        assert_eq!(store.decide(&pending, "/", "S", &definition("/\u{1}2")), ResolveDecision::Create("S.conflict".into()));
+        // a typedef of each is told by what it is of
+        assert_eq!(store.decide(&pending, "/", "T", &t_same), ResolveDecision::UseExisting("T".into()));
+        assert_eq!(store.decide(&pending, "/", "T", &t_other), ResolveDecision::Create("T.conflict".into()));
+
+        // once the conflict structure and typedef are stored, a pending structure like them is them
+        store.insert("/", "S.conflict", definition("/\u{1}2"));
+        store.insert("/", "T.conflict", t_other.clone());
+        let mut again = pending.clone();
+        again.insert(("/\u{1}3".into(), "S".into()), structure(4, vec![component(0, 0, "flags", builtin("uintptr_t"), 4)]));
+        let t_again = typedef(provisional(NamedTypeKind::Structure, 3, "S"), 4);
+        assert_eq!(store.decide(&again, "/", "S", &again[&("/\u{1}3".to_string(), "S".to_string())]), ResolveDecision::UseExisting("S.conflict".into()));
+        assert_eq!(store.decide(&again, "/", "T", &t_again), ResolveDecision::UseExisting("T.conflict".into()));
+    }
+
+    /// A structure refers to itself through a typedef and a pointer: the pair being compared is not
+    /// compared again, so the cycle does not make the structures differ.
+    #[test]
+    fn a_cycle_through_pending_types_is_equivalent_to_the_stored_cycle() {
+        let pointer = |target: SignatureDataType| SignatureDataType::Pointer { target: Some(Box::new(target)), length: 4 };
+        let mut store = NamedTypeStore::new();
+        store.insert("/", "node", structure(8, vec![
+            component(0, 0, "value", builtin("int"), 4),
+            component(1, 4, "next", pointer(named(NamedTypeKind::Typedef, "/", "node_t")), 4),
+        ]));
+        store.insert("/", "node_t", typedef(named(NamedTypeKind::Structure, "/", "node"), 8));
+        let mut pending = PendingTypes::new();
+        let body = structure(8, vec![
+            component(0, 0, "value", builtin("int"), 4),
+            component(1, 4, "next", pointer(provisional(NamedTypeKind::Typedef, 2, "node_t")), 4),
+        ]);
+        pending.insert(("/\u{1}1".into(), "node".into()), body.clone());
+        pending.insert(("/\u{1}2".into(), "node_t".into()), typedef(provisional(NamedTypeKind::Structure, 1, "node"), 8));
+        assert_eq!(store.decide(&pending, "/", "node", &body), ResolveDecision::UseExisting("node".into()));
+        let typedef_definition = pending[&("/\u{1}2".to_string(), "node_t".to_string())].clone();
+        assert_eq!(store.decide(&pending, "/", "node_t", &typedef_definition), ResolveDecision::UseExisting("node_t".into()));
+        // and the cycle that has another member type is a conflict
+        let other = structure(8, vec![
+            component(0, 0, "value", builtin("long"), 4),
+            component(1, 4, "next", pointer(provisional(NamedTypeKind::Typedef, 2, "node_t")), 4),
+        ]);
+        assert_eq!(store.decide(&pending, "/", "node", &other), ResolveDecision::Create("node.conflict".into()));
     }
 
     #[test]
