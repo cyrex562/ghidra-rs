@@ -1513,25 +1513,17 @@ impl BlockArena {
 
     /// Sort the components of `g` into their final order (`orderBlocks`): entry block first,
     /// blocks ending in a `RETURN` last, the rest by index. Blocks that tie (several return
-    /// blocks) keep their relative order.
+    /// blocks) end up in libstdc++'s `std::sort` order.
     pub fn order_blocks(&mut self, g: BlockId, obank: &PcodeOpBank) {
         let mut list = self.components(g).to_vec();
         if list.len() == 1 {
             return;
         }
-        // `compare_final_order` as a sort key: the entry block first, return blocks last (they tie
-        // among themselves), everything else by index.
-        list.sort_by_key(|&bl| {
-            let index = self.blocks[bl].index;
-            let is_ret =
-                self.last_op_of(bl).is_some_and(|op| obank[op].code() == OpCode::CpuiReturn);
-            if index == 0 {
-                (0, 0)
-            } else if is_ret {
-                (2, 0)
-            } else {
-                (1, index)
-            }
+        // `std::sort` with `FlowBlock::compareFinalOrder`: return blocks tie among themselves, so the
+        // order they land in is the library's (see `stl_sort`)
+        let this = &*self;
+        crate::decompiler::core::stl_sort::stl_sort_by(&mut list, |&bl1, &bl2| {
+            this.compare_final_order(bl1, bl2, obank)
         });
         if let Some(l) = self.blocks[g].components_mut() {
             *l = list;

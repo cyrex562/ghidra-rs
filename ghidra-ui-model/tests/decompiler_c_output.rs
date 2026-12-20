@@ -948,10 +948,11 @@ fn classes_o2_exe_c_against_the_stock_decompiler_window() {
 const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
 /// Round 5 (goldens regenerated on Linux): `classes-O2`'s and `classes-aarch64-O2`'s `main` differ in the operand order of one long
 /// sum, so 32 of 33 and 52 of 53; the PE builds went from 1434/1292 to 1459/1313 exact with the new goldens and to 1466/1320 with
-/// `mergeLinear` in libstdc++'s sort order.
-const CLASSES_O2: (usize, usize, usize) = (33, 32, 32);
+/// `mergeLinear` in libstdc++'s sort order. Round 6 (`TermOrder::sortTerms` in libstdc++'s sort order, `docs/decompiler-shapes.md`, "Round 6"): the
+/// two `main`s are exact (33 of 33, 53 of 53) and `classes-O2.exe` is 1321 of 1322.
+const CLASSES_O2: (usize, usize, usize) = (33, 33, 33);
 const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1466, 1466);
-const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1320, 1320);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1321, 1321);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
@@ -1138,7 +1139,8 @@ const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "405f9e__Square",
     "405fd0__fini",
 ];
-const CLASSES_O2_MUST_MATCH: [&str; 32] = [
+const CLASSES_O2_MUST_MATCH: [&str; 33] = [
+    "4014a0_main",
     "401000__init",
     "401ff0__start",
     "402020__dl_relocate_static_pie",
@@ -1362,7 +1364,8 @@ const CLASSES_PE_O0_MUST_MATCH: [&str; 188] = [
     "140038e70_FUN_140038e70",
     "140039020_FUN_140039020",
 ];
-const CLASSES_PE_O2_MUST_MATCH: [&str; 51] = [
+const CLASSES_PE_O2_MUST_MATCH: [&str; 52] = [
+    "140001030_FUN_140001030",
     "140001000_FUN_140001000",
     "140001010_FUN_140001010",
     "140001020_FUN_140001020",
@@ -3219,13 +3222,13 @@ const SHAPES_AARCH64_O2: (usize, usize, usize) = (40, 40, 40);
 const FEATURES_AARCH64_O0: (usize, usize, usize) = (56, 56, 56);
 const FEATURES_AARCH64_O2: (usize, usize, usize) = (56, 56, 56);
 const CLASSES_AARCH64_O0: (usize, usize, usize) = (210, 210, 210);
-const CLASSES_AARCH64_O2: (usize, usize, usize) = (53, 52, 52);
+const CLASSES_AARCH64_O2: (usize, usize, usize) = (53, 53, 53);
 const SHAPES_AARCH64_O0_MUST_MATCH: [&str; 6] = ["1010c48__start", "1010d70_union_swap", "10115a4_nested_switch", "1011754_dispatch", "1011a7c_main", "1011910_mul64"];
 const SHAPES_AARCH64_O2_MUST_MATCH: [&str; 6] = ["1010b18__start", "1010b9c_union_swap", "1011010_nested_switch", "10110ac_dispatch", "1011244_main", "10111a0_mul64"];
 const FEATURES_AARCH64_O0_MUST_MATCH: [&str; 6] = ["1011090__start", "1011980_dense_switch", "1011adc_sparse_switch", "10114f4_newton_sqrt", "1011e90_try_jump", "1012980_main"];
 const FEATURES_AARCH64_O2_MUST_MATCH: [&str; 6] = ["1010ec0__start", "10112ac_dense_switch", "101133c_sparse_switch", "10110d8_newton_sqrt", "1011500_try_jump", "10119e0_main"];
 const CLASSES_AARCH64_O0_MUST_MATCH: [&str; 28] =["1023744_length_error_abi_nie220108_", "1021d20__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC2B9nie220108ILi0EEEPKc", "102418c_get_new_handler", "102419c_demangling_terminate_handler", "10242a8_demangling_unexpected_handler", "1024314_set_new_handler", "1024330___cxa_get_globals", "1024358___cxa_get_globals_fast", "102051c__start", "10205ac_main", "1027738_push_back", "1022114_push", "1022214_pop", "10222f4_sum", "1022420_operator_", "1022880_bump", "1020988_shape_total", "1020ff8_exception_total", "1021340_vector_total", "1021478_classify", "10218e8_Pair", "1021f2c_Square", "1020880_describe", "1024380___cxa_demangle", "1025538_parseType", "1026d38_parseName", "1027430_parseTemplateArg", "1024a80_parseEncoding"];
-const CLASSES_AARCH64_O2_MUST_MATCH: [&str; 17] = ["101b0b4_length_error_abi_nie220108_", "101b2fc_demangling_terminate_handler", "101b408_demangling_unexpected_handler", "101b424___cxa_get_globals", "101b44c___cxa_get_globals_fast", "101a5c8__start", "101afe4_area", "101b150__Square", "101af14_guarded", "101afc8__Rect", "101b178_operator__", "101b2ec_get_new_handler", "101b474___cxa_demangle", "101c62c_parseType", "101de2c_parseName", "101e524_parseTemplateArg", "101bb74_parseEncoding"];
+const CLASSES_AARCH64_O2_MUST_MATCH: [&str; 18] = ["101a618_main", "101b0b4_length_error_abi_nie220108_", "101b2fc_demangling_terminate_handler", "101b408_demangling_unexpected_handler", "101b424___cxa_get_globals", "101b44c___cxa_get_globals_fast", "101a5c8__start", "101afe4_area", "101b150__Square", "101af14_guarded", "101afc8__Rect", "101b178_operator__", "101b2ec_get_new_handler", "101b474___cxa_demangle", "101c62c_parseType", "101de2c_parseName", "101e524_parseTemplateArg", "101bb74_parseEncoding"];
 
 // ---- MIPS32 builds of funcs.c and shapes.c (slice 22, task M); see `docs/decompiler-shapes.md`, "M: MIPS32" ----
 

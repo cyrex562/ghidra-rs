@@ -7846,6 +7846,51 @@ from the Windows `decompile.exe`, for goldens produced on Windows; it is gone, t
 Other `sort(` calls of the C++ with tie-prone comparators were checked: `compareCopyByInVarnode` and `PcodeOpSet::compareByBlock` are total
 orders; `compareByHigh` (pointer order) only matters beyond 16 nodes of one call.
 
+### Round 6: every `sort(` of the C++ audited against its Rust counterpart
+
+Rule: a C++ `std::sort` whose comparator can tie on distinct elements is `stl_sort_by` / `stl_sort_vec_by` (`core/stl_sort.rs`) over the same
+element sequence; `stable_sort` and `list::sort` are Rust's stable `sort_by`; a strict total order (or ties between indistinguishable values) may
+use any sort. Verdicts (C++ site -> Rust site):
+
+| C++ site | comparator | verdict | changed |
+|---|---|---|---|
+| expression.cc `TermOrder::sortTerms` (`additiveCompare`) | `termOrder == -1`: all constants tie, and so do terms at one address | `std::sort`, ties | yes, `ir/expression.rs` `sort_terms` (was stable `sort_by`) |
+| block.hh `BlockGraph::orderBlocks` (`compareFinalOrder`) | return blocks tie (not even a strict weak order for the entry block) | `std::sort`, ties | yes, `ir/block_arena.rs` `order_blocks` (was `sort_by_key`) |
+| merge.cc `mergeLinear` (`compareHighByBlock`) | ties | `std::sort`, ties | already, `merge/mod.rs` |
+| merge.cc `snipOutputInterference` (`PcodeOpNode::compareByHigh`, `HighVariable*` order) | nodes of one high tie; the first of a group places its snip | `std::sort`, ties | yes, `merge/trim.rs` (group order is the pointer order of the C++, our `HighId` order) |
+| merge.cc `findAllIntoCopies` (`compareCopyByInVarnode`) | in-varnode, block, op order | total | no |
+| merge.cc `eliminateIntersect` (`stable_sort` of `BlockVarnode`) | block index | stable | no (`sort_by_key`) |
+| constseq.cc `HeapSequence::deduplicatePairs` (`compareOutput`) | pairs with the same output storage tie; `copy[0]` becomes the head | `std::sort`, ties | yes, `rules/batch_g/const_seq.rs` |
+| constseq.cc `ArraySequence::checkInterference` (`WriteNode::operator<`) | op order within one block | total | no |
+| bitfield.cc `establishFields` (`BitFieldTriple::compare`) | fields starting at the same bit tie | `std::sort`, ties | yes, `rules/bitfield/state.rs` (was a stable insertion sort; differs beyond 16 fields) |
+| bitfield.cc `doTrace` (`pullList.sort()`) | `PullRecord::operator<` | `list::sort`, stable | no (`sort_by_less`, a stable insertion sort) |
+| fspec.cc `ParamActive::sortTrials`, `sortFixedPosition` (fspec.hh) | trials with no entry, or the same storage, tie | `std::sort`, ties | yes, `fspec/param_active.rs` (was stable `sort_by`) |
+| fspec.cc `FuncProto`/`ProtoModel` `effectlist` (`compareByAddress`, 2 sites) | space and offset only: records of one offset and different sizes tie | `std::sort`, ties | yes, `fspec/proto_model.rs`, `fspec/func_proto.rs` |
+| fspec.cc `likelytrash`, `internalstorage`, `groupSet`, `overlapSet` | `VarnodeData` / `int` values: ties are equal values | indistinguishable | no |
+| fspec.cc `ScoreProtoModel::doScore` (`PEntry` by slot) | one entry per slot | total | no |
+| fspec.cc `FuncCallSpecs::countMatchingCalls` (`compareByEntryAddress`) | ties are counted, order does not matter | order-independent | no |
+| funcdata.cc `sortCallSpecs` (`compareCallspecs`) | block index, then op order | total | no |
+| funcdata_op.cc `cseEliminateList` (`stable_sort`, `compareCseHash`) | | stable | no (`sort_by_key`) |
+| jumptable.cc `LoadTable::collapseTable` (`operator<` by address) | tables at one address tie | `std::sort`, ties | yes, `emulate/emulate_function.rs` |
+| jumptable.cc `block2addr` (`IndexPair::operator<`) | position, then index | total | no |
+| prefersplit.cc `initialize` (`PreferSplitRecord::operator<`) | space, size, offset: duplicate records tie | `std::sort`, ties | yes, `heritage/prefer_split.rs` |
+| cover.cc `PcodeOpSet::finalize` (`compareByBlock`) | block, then op order | total | no |
+| dynamic.cc `DynamicHash::buildOpDown` (`ToOpEdge::operator<`) | address, order, slot | total | no |
+| flow.cc `dedupUnprocessed` (`Address`) | ties are equal addresses | indistinguishable | no |
+| block.cc `BlockSwitch::finalizeCaseOrder` (`stable_sort`, `CaseOrder::compare`) | | stable | no (`sort_by`) |
+| block.cc `BlockMap::sortList` (`compareBlockIndex`) | block index | total | no |
+| blockaction.cc `LoopBody::mergeIdenticalHeads` (`compare_ends`) | head then first tail: one body per back edge | total | no |
+| blockaction.cc `CollapseStructure::orderLoopBodies` (`loopbody.sort()`, `list`) | depth, descending | `list::sort`, stable | no (`sort_by`) |
+| blockaction.cc `TraceDAG::selectBadEdge` (`badedgelist.sort()`) | `BadEdgeScore::operator<`: ties | `list::sort`, stable | no (`sort_by`) |
+| coreaction.cc `StackEqn` (`stable_sort`) | | stable | no (`sort_by_key`) |
+| coreaction.cc `ActionConditionalConst` (`PcodeOpNode::operator<`) | op time, then slot | total | no |
+| coreaction.cc `ActionInputPrototype` (`refs.sort()`, `list`) | | `list::sort`, stable | no (`sort_by`) |
+| architecture.cc `cacheAddrSpaceProperties` (`compareByIndex`) | space index | total | no |
+| ruleaction.cc `RuleConditionalMove::constructBool` (`compareOp`) | at most 4 ops: insertion sort, stable | stable in effect | no |
+| varmap.cc `AliasChecker::sortAlias` | `uintb` values | indistinguishable | no |
+| varmap.cc `ScopeLocal::restructure` (`stable_sort`, `RangeHint::compareRanges`) | | stable | no (`sort_by`) |
+| signature.cc / signature.hh (`SigManager`), codedata.cc (`targethits.sort()`), interface.cc (`comlist`) | | not ported (feature / console only) | no |
+
 Still different (3): `log2_f128`, `log10_f128`, `log_f128` print 8 extra-copy statements fewer than stock (`uVar8 = local_2f0; uVar14 = local_2ec;` before the
 call, and the later reads use them): the later reads of those two stack words read the stack variable directly in ours. No sort variant
 changes it (stable, reversed, libstdc++, MSVC with other thresholds), nor the `vn < vn2` pointer-order choice of `eliminateIntersect`.

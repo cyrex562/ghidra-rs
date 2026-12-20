@@ -464,7 +464,9 @@ impl Merge {
         let high_of = |fd: &Funcdata, (o, slot): (OpId, usize)| {
             fd.graph.ir.obank[o].input(slot).and_then(|vn| fd.graph.ir.vbank[vn].high())
         };
-        correctable.sort_by_key(|&node| high_of(fd, node)); // PcodeOpNode::compareByHigh
+        // `std::sort` with `PcodeOpNode::compareByHigh`: nodes of one high tie, and the first of a group decides
+        // where its snip copy goes, so the library's tie order matters (see `stl_sort`)
+        crate::decompiler::core::stl_sort::stl_sort_by(&mut correctable, |&a, &b| high_of(fd, a) < high_of(fd, b));
         let mut snipop: Option<OpId> = None;
         let mut cur_high: Option<HighId> = None;
         for (insertop, slot) in correctable {

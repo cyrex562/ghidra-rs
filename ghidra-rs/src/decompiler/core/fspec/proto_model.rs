@@ -706,7 +706,7 @@ impl ProtoModel {
                 self.effectlist.push(EffectRecord::new(*ra, EffectKind::ReturnAddress));
             }
         }
-        self.effectlist.sort_by(EffectRecord::compare_by_address);
+        crate::decompiler::core::stl_sort::stl_sort_by(&mut self.effectlist, EffectRecord::less_by_address); // `std::sort`
         self.likelytrash.sort();
         self.internalstorage.sort();
         if !sawlocalrange {

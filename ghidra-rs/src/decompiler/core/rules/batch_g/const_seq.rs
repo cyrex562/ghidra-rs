@@ -1166,13 +1166,11 @@ impl HeapSequence {
             return Ok(true);
         }
         let mut order: Vec<usize> = (0..pairs.len()).collect();
-        order.sort_by(|&a, &b| {
+        // `std::sort` with `compareOutput`: pairs sharing storage tie, and the first of them becomes the head
+        // the others are replaced by, so the library's tie order matters (see `stl_sort`)
+        crate::decompiler::core::stl_sort::stl_sort_by(&mut order, |&a, &b| {
             let (v1, v2) = (vn(d, pairs[a].out_vn), vn(d, pairs[b].out_vn)); // compareOutput
-            v1.space()
-                .0
-                .cmp(&v2.space().0)
-                .then(v1.offset().cmp(&v2.offset()))
-                .then(v1.size().cmp(&v2.size()))
+            (v1.space().0, v1.offset(), v1.size()) < (v2.space().0, v2.offset(), v2.size())
         });
         let mut head = order[0];
         let mut dup_count = 0;
