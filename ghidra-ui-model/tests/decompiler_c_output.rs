@@ -414,11 +414,12 @@ const THUMB_LIBRARY_MUST_MATCH: [&str; 13] = [
     "__aeabi_fixsfti",
 ];
 
-/// Functions of `funcs-thumb-O0` (all 440, the statically linked C library included) whose C is exactly stock's: 439 since the
-/// goldens were regenerated on Linux (round 5): `__divtf3` now prints two of its registers swapped (`iVar11`/`iVar14`, a sort tie order).
-const THUMB_O0_EXACT_FLOOR: usize = 439;
+/// Functions of `funcs-thumb-O0` (all 440, the statically linked C library included) whose C is exactly stock's: all of them
+/// since round 5 (goldens regenerated on Linux, and `Merge::mergeLinear` sorts in libstdc++'s `std::sort` order, which gives `__divtf3`'s
+/// `iVar11`/`iVar14` stock's way round).
+const THUMB_O0_EXACT_FLOOR: usize = 440;
 /// Functions of `funcs-thumb-O0` whose C is stock's up to whitespace.
-const THUMB_O0_NORMALISED_FLOOR: usize = 439;
+const THUMB_O0_NORMALISED_FLOOR: usize = 440;
 
 #[test]
 fn thumb_o0_all_functions_c_against_the_stock_decompiler_window() {
@@ -946,10 +947,11 @@ fn classes_o2_exe_c_against_the_stock_decompiler_window() {
 /// namespaces). The PE builds have no symbols and print `FUN_<entry>` on both sides. Causes: `docs/decompiler-shapes.md`, "G6" and "K1".
 const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
 /// Round 5 (goldens regenerated on Linux): `classes-O2`'s and `classes-aarch64-O2`'s `main` differ in the operand order of one long
-/// sum (a sort tie order), so 32 of 33 and 52 of 53; the PE builds went from 1434/1292 to 1459/1313 exact.
+/// sum, so 32 of 33 and 52 of 53; the PE builds went from 1434/1292 to 1459/1313 exact with the new goldens and to 1466/1320 with
+/// `mergeLinear` in libstdc++'s sort order.
 const CLASSES_O2: (usize, usize, usize) = (33, 32, 32);
-const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1459, 1459);
-const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1313, 1313);
+const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1466, 1466);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1320, 1320);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
@@ -3246,12 +3248,13 @@ fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&
 /// finishes now that the decompile of `__udivei4`, which never settles in stock either, stops at its timeout, and it is gated
 /// at its measured 429 of 501, 464 in slice 24, 477 once the constant-propagation flows took
 /// Java's skip of covered starts in `HashSet` order (round 3 A: no bogus `DAT_0009b9a8`), and 496 with F's completed
-/// typedefs and C's `MipsPreAnalyzer` on top, and 495 with the Linux goldens (round 5: `__divxc3` differs in a sort tie order; the
-/// libgcc functions whose analysis varies from run to run keep their committed C); see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
+/// typedefs and C's `MipsPreAnalyzer` on top, and 497 with the Linux goldens and `mergeLinear` in libstdc++'s sort order (round 5: `__divtf3`
+/// and `__divxf3` match; `__divxc3` and `log_f128`/`log2_f128`/`log10_f128` differ; the libgcc functions whose stock analysis varies from
+/// run to run keep their committed C); see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
 const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 8, 8);
 const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
 const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
-const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 495, 495);
+const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 497, 497);
 const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
     "204e0___start",
     "20540_leaf_add",
