@@ -98,7 +98,10 @@ impl PreferSplitManager {
 
     /// Put the records in the order [`find_record`](Self::find_record) needs (`initialize`).
     pub fn initialize(records: &mut [PreferSplitRecord]) {
-        records.sort_by(PreferSplitRecord::order);
+        // `std::sort`; records of one storage tie (see `stl_sort`)
+        let mut sorted = records.to_vec();
+        crate::decompiler::core::stl_sort::stl_sort_vec_by(&mut sorted, |a, b| PreferSplitRecord::order(a, b) == std::cmp::Ordering::Less);
+        records.clone_from_slice(&sorted);
     }
 
     /// The record that applies to the storage `(space, offset, size)`, if any (`findRecord`).

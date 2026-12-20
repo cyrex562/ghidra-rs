@@ -495,12 +495,15 @@ impl ParamActive {
     /// Sort the trials in formal parameter order (`sortTrials`); `entries` are the entries of
     /// the list the trials were matched against.
     pub fn sort_trials(&mut self, entries: &[ParamEntry]) {
-        self.trial.sort_by(|a, b| a.compare(b, entries));
+        // `std::sort`: trials with no entry, or the same storage, tie (see `stl_sort`)
+        crate::decompiler::core::stl_sort::stl_sort_vec_by(&mut self.trial, |a, b| a.compare(b, entries) == Ordering::Less);
     }
 
     /// Sort the trials by fixed position and then formal parameter order (`sortFixedPosition`).
     pub fn sort_fixed_position(&mut self, entries: &[ParamEntry]) {
-        self.trial.sort_by(|a, b| ParamTrial::fixed_position_compare(a, b, entries));
+        crate::decompiler::core::stl_sort::stl_sort_vec_by(&mut self.trial, |a, b| {
+            ParamTrial::fixed_position_compare(a, b, entries) == Ordering::Less
+        });
     }
 
     /// Remove trials that were found not to be parameters, renumbering the slots

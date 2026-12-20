@@ -38,8 +38,20 @@ impl ActionLeaf for ActionDefaultParams {
             let Some(fc) = data.call_spec(fcid) else { continue };
             if !fc.proto().has_model() {
                 let entry = *fc.entry_address();
-                let callee = if entry.is_invalid() { None } else { self.funcs.query_function(env, &entry)? };
+                // A recursive call finds the function being decompiled itself (`Scope::queryFunction`
+                // returns this very `Funcdata`), whose symbol-backed prototype is copied by sharing its
+                // local scope, so the call's parameters follow the types the symbols are given.
+                let own = (!entry.is_invalid() && entry == data.address()).then(|| data.func_proto().clone());
+                let callee = if own.is_some() || entry.is_invalid() { None } else { self.funcs.query_function(env, &entry)? };
                 let Some(fc) = data.call_spec_mut(fcid) else { continue };
+                if let Some(own) = own {
+                    fc.proto_mut().copy_from(&own);
+                    if !fc.proto().is_model_locked() && !fc.proto().has_matching_model(evalfp) {
+                        fc.proto_mut().set_model(evalfp, env.arch);
+                    }
+                    insert_pcode(data, env, fcid)?;
+                    continue;
+                }
                 match callee {
                     Some(other) => {
                         fc.proto_mut().copy_from(&other.proto);

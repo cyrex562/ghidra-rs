@@ -167,7 +167,8 @@ impl BitFieldTransform {
         let bitrange = BitRange::new(self.initial_offset, node_size, 0, vn_bit_size, self.is_big_endian);
         let mut overlap: Vec<BitFieldTriple> = Vec::new();
         env.types.collect_bit_fields(parent, 0, &mut overlap, self.initial_offset, node_size);
-        sort_by_less(&mut overlap, |a, b| BitFieldTriple::less(env.types, a, b));
+        // `std::sort`; fields starting at the same bit tie, so the library's tie order matters
+        crate::decompiler::core::stl_sort::stl_sort_by(&mut overlap, |a, b| BitFieldTriple::less(env.types, a, b));
         let mut pos = 0;
         for triple in &overlap {
             // Iterate from least significant to most

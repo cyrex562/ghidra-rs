@@ -548,17 +548,9 @@ impl TermOrder {
         let view = obank.view(NoBlocks);
         self.sorter = (0..self.terms.len()).collect();
         let terms = &self.terms;
-        self.sorter.sort_by(|&a, &b| {
-            let tv = |x: usize, y: usize| {
-                Varnode::term_order(terms[x].vn, terms[y].vn, vbank, &view) == -1
-            };
-            if tv(a, b) {
-                Ordering::Less
-            } else if tv(b, a) {
-                Ordering::Greater
-            } else {
-                Ordering::Equal
-            }
+        // `std::sort` with ties (constants, equal addresses): libstdc++'s order, see `stl_sort`
+        crate::decompiler::core::stl_sort::stl_sort_by(&mut self.sorter, |&a, &b| {
+            Varnode::term_order(terms[a].vn, terms[b].vn, vbank, &view) == -1
         });
     }
 

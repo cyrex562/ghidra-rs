@@ -514,6 +514,9 @@ impl TypeFactory {
                     } else {
                         self.set_fields_struct(fd, Vec::new(), id, size, align, 0)?;
                     }
+                    // `decodeStruct`/`decodeUnion`: a typedef made while the composite was an incomplete
+                    // stub (a member points back to the typedef) takes the completed fields and size
+                    self.resolve_incomplete_typedefs()?;
                 }
                 id
             }

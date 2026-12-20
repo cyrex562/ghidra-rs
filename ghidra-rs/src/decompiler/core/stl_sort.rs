@@ -26,6 +26,15 @@ pub fn stl_sort_by<T: Copy>(v: &mut [T], mut less: impl FnMut(&T, &T) -> bool) {
     final_insertion_sort(v, n, &mut less);
 }
 
+/// [`stl_sort_by`] for elements that are not `Copy`: the order is computed on indices and the elements are then
+/// moved into it, which gives the same permutation `std::sort` would.
+pub fn stl_sort_vec_by<T>(v: &mut Vec<T>, less: impl Fn(&T, &T) -> bool) {
+    let mut idx: Vec<usize> = (0..v.len()).collect();
+    stl_sort_by(&mut idx, |&a, &b| less(&v[a], &v[b]));
+    let mut slots: Vec<Option<T>> = std::mem::take(v).into_iter().map(Some).collect();
+    v.extend(idx.into_iter().map(|i| slots[i].take().expect("a permutation visits each element once")));
+}
+
 /// `std::partial_sort(first, last, last, less)`: heap sort of the whole slice (the introsort's fallback).
 pub fn stl_heap_sort_by<T: Copy>(v: &mut [T], mut less: impl FnMut(&T, &T) -> bool) {
     let n = v.len();
@@ -284,6 +293,18 @@ mod tests {
             let mut down: Vec<usize> = (0..n).rev().collect();
             stl_sort_by(&mut down, |a, b| a < b);
             assert_eq!(down, (0..n).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn vec_variant_gives_the_same_order_for_non_copy_elements() {
+        for n in [0usize, 5, 17, 100, 1000] {
+            let items: Vec<(u64, usize)> = (0..n).map(|i| ((i as u64 * 7919) % 5, i)).collect();
+            let mut copy = items.clone();
+            stl_sort_by(&mut copy, |a, b| a.0 < b.0);
+            let mut owned: Vec<(String, usize)> = items.iter().map(|&(k, i)| (k.to_string(), i)).collect();
+            stl_sort_vec_by(&mut owned, |a, b| a.0 < b.0);
+            assert_eq!(copy.iter().map(|p| p.1).collect::<Vec<_>>(), owned.iter().map(|p| p.1).collect::<Vec<_>>());
         }
     }
 }

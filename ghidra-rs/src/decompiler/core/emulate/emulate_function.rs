@@ -84,7 +84,8 @@ impl LoadTable {
             return;
         }
 
-        table.sort_by_key(|t| t.addr);
+        // `std::sort` by address: tables at one address tie (see `stl_sort`)
+        crate::decompiler::core::stl_sort::stl_sort_vec_by(table, |a, b| a.addr < b.addr);
 
         let mut count = 1usize;
         let mut last = 0usize;
