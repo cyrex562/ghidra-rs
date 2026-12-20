@@ -40,6 +40,7 @@ use crate::program::model::data::function_definition_value::{
     BitFieldValue, ComponentValue, CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind,
     ParameterValue, SignatureDataType,
 };
+use crate::program::model::data::named_type_conflict::{is_provisional, plain_category, PendingTypes, PROVISIONAL_MARK};
 use crate::util::msg::Msg;
 
 /// `CompilerSpec.CALLING_CONVENTION_thiscall`.
@@ -71,11 +72,14 @@ fn is_valid_bit_field_base(data_type: &SignatureDataType) -> bool {
 
 /// `BitFieldDataType.isValidBaseDataType`: a typedef is looked through to its base type first, so a bit-field of
 /// libc++'s `size_type` (a typedef of `unsigned long`) is valid.
-fn is_valid_bit_field_base_through_typedefs(dwarf_dtm: &DWARFDataTypeManager, data_type: &SignatureDataType) -> bool {
+fn is_valid_bit_field_base_through_typedefs(
+    typedef_target: &dyn Fn(&str, &str) -> Option<SignatureDataType>,
+    data_type: &SignatureDataType,
+) -> bool {
     let mut current = data_type.clone();
     for _ in 0..64 {
         let SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } = &current else { break };
-        let Some(target) = dwarf_dtm.typedef_target(category, name) else { return false };
+        let Some(target) = typedef_target(category, name) else { return false };
         current = target;
     }
     is_valid_bit_field_base(&current)
@@ -87,12 +91,33 @@ pub struct DWARFDataTypeImporter<'p> {
     dwarf_dtm: &'p DWARFDataTypeManager,
     /// Offsets of the DIEs being converted, to stop loops in the types.
     recursion_tracking_offset_to_loop_count: RefCell<HashMap<u64, i32>>,
+    /// The types made in this session, which are committed to the data type manager together.
+    session: RefCell<Session>,
+}
+
+/// The types a [`DWARFDataTypeImporter`] has made and not committed: Java's `impl` data types
+/// (`DWARFDataType`, `dieOffsetToDataTypeMap`), which `DataTypeManagerDB.resolve` turns into the
+/// manager's types all at once, in a graph. See [`DWARFDataTypeManager::commit_import_session`].
+#[derive(Default)]
+struct Session {
+    next_id: u32,
+    /// The structures, unions, typedefs and function definitions made, by provisional category path
+    /// and name.
+    pending: PendingTypes,
+    /// `dieOffsetToDataTypeMap`: the type each DIE converted to in this session, and the source
+    /// file and line of the DIE.
+    by_offset: HashMap<u64, (DWARFType, Option<DWARFSourceInfo>)>,
 }
 
 impl<'p> DWARFDataTypeImporter<'p> {
     /// `DWARFDataTypeImporter(DWARFProgram, DWARFDataTypeManager)`.
     pub fn new(prog: &'p DWARFProgram, dwarf_dtm: &'p DWARFDataTypeManager) -> Self {
-        DWARFDataTypeImporter { prog, dwarf_dtm, recursion_tracking_offset_to_loop_count: RefCell::new(HashMap::new()) }
+        DWARFDataTypeImporter {
+            prog,
+            dwarf_dtm,
+            recursion_tracking_offset_to_loop_count: RefCell::new(HashMap::new()),
+            session: RefCell::new(Session::default()),
+        }
     }
 
     fn track_recursion(&self, id: u64, delta: i32) -> bool {
@@ -106,13 +131,99 @@ impl<'p> DWARFDataTypeImporter<'p> {
         true
     }
 
+    /// `DWARFDataTypeManager.doGetDataType`: converts the DIE to a type and commits the types made
+    /// on the way to the data type manager (`DataTypeManagerDB.resolve` with the DWARF conflict
+    /// handler), `None` if there is a problem with the DWARF data. The type has the names the
+    /// manager gave the types it holds.
+    pub fn import_data_type(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
+        let root = self.get_data_type(diea)?;
+        let session = self.session.take();
+        let entries = session.by_offset.into_iter().map(|(offset, (data_type, dsi))| (offset, data_type, dsi)).collect();
+        Some(self.dwarf_dtm.commit_import_session(session.pending, entries, root))
+    }
+
+    /// The type a DIE converted to in this session (`dieOffsetToDataTypeMap`).
+    fn session_type(&self, offset: u64) -> Option<DWARFType> {
+        self.session.borrow().by_offset.get(&offset).map(|(data_type, _)| data_type.clone())
+    }
+
+    /// `recordTempDataType`: records the type a DIE converted to in this session.
+    fn record(&self, offset: u64, data_type: DWARFType, dsi: Option<DWARFSourceInfo>) {
+        self.session.borrow_mut().by_offset.insert(offset, (data_type, dsi));
+    }
+
+    /// A named type of this session: its definition is held until the session is committed, and the
+    /// type is named by a provisional category path (see [`PROVISIONAL_MARK`]).
+    fn new_pending(&self, kind: NamedTypeKind, dni: &DWARFName, length: i32, definition: NamedTypeDefinition) -> DWARFType {
+        let named = Self::named(kind, dni, length);
+        let SignatureDataType::Named { category, name, .. } = &named.data_type else { return named };
+        self.new_pending_in(kind, category, name, length, definition)
+    }
+
+    /// [`new_pending`](Self::new_pending) of the type of this category path and name.
+    fn new_pending_in(&self, kind: NamedTypeKind, category: &str, name: &str, length: i32, definition: NamedTypeDefinition) -> DWARFType {
+        let mut session = self.session.borrow_mut();
+        session.next_id += 1;
+        let category = format!("{category}{PROVISIONAL_MARK}{}", session.next_id);
+        session.pending.insert((category.clone(), name.to_string()), definition);
+        DWARFType::new(SignatureDataType::Named { kind, category, name: name.to_string() }, length)
+    }
+
+    /// Gives the pending type its definition (the stub of a structure is made first, then filled in).
+    fn set_pending(&self, data_type: &DWARFType, definition: NamedTypeDefinition) {
+        if let SignatureDataType::Named { category, name, .. } = &data_type.data_type {
+            self.session.borrow_mut().pending.insert((category.clone(), name.clone()), definition);
+        }
+    }
+
+    /// The type the typedef `name` of `category` stands for, in this session or in the manager.
+    fn typedef_target(&self, category: &str, name: &str) -> Option<SignatureDataType> {
+        if is_provisional(category) {
+            return match self.session.borrow().pending.get(&(category.to_string(), name.to_string())) {
+                Some(NamedTypeDefinition::Typedef { target, .. }) => Some(target.clone()),
+                _ => None,
+            };
+        }
+        self.dwarf_dtm.typedef_target(category, name)
+    }
+
+    /// The length of the defined structure or union `name` of `category`, in this session or in the manager.
+    fn defined_composite_length(&self, category: &str, name: &str) -> Option<i32> {
+        let in_session = self.session.borrow().pending.iter().find_map(|((c, n), definition)| match definition {
+            NamedTypeDefinition::Structure(body) | NamedTypeDefinition::Union(body)
+                if n == name && plain_category(c) == category && body.length > 0 =>
+            {
+                Some(body.length)
+            }
+            _ => None,
+        });
+        in_session.or_else(|| self.dwarf_dtm.defined_composite_length(category, name))
+    }
+
+    /// `shouldReuseAlreadyImportedDT`: a type the manager holds from another session is reused unless it
+    /// is a structure or union with no definition, so a later definition of it gets a chance.
+    fn should_reuse_already_imported(&self, data_type: &DWARFType) -> bool {
+        match &data_type.data_type {
+            SignatureDataType::Named { kind: NamedTypeKind::Structure | NamedTypeKind::Union, category, name } => {
+                !self.dwarf_dtm.is_not_yet_defined(category, name)
+            }
+            _ => true,
+        }
+    }
+
     /// `getDataType(DIEAggregate, DWARFDataType)`: converts the DIE to a type, `None` (the
     /// caller's default) if there is a problem with the DWARF data. A DIE already converted by
     /// this program converts to the same type.
     pub fn get_data_type(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
-        // a datatype that has already been constructed for this DIEA is reused
-        if let Some(result) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+        // a datatype that has already been constructed for this DIEA is reused: first one of this
+        // session, then one imported in a different session
+        if let Some(result) = self.session_type(diea.get_offset()) {
             return Some(result);
+        }
+        if let Some(result) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+            if self.should_reuse_already_imported(&result) {
+                return Some(result);
+            }
         }
         if !self.track_recursion(diea.get_offset(), 1) {
             return None;
@@ -146,7 +257,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
         self.track_recursion(diea.get_offset(), -1);
         if let Some(result) = &result {
             // store mapping info for this datatype
-            self.dwarf_dtm.add_data_type_with_source_info(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
+            self.record(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
         }
         result
     }
@@ -192,26 +303,22 @@ impl<'p> DWARFDataTypeImporter<'p> {
             dni = dni.replace_name(&mangled_name, dni.get_original_name());
         }
         // a function definition has no length of its own: a pointer to one is what is used
-        let result = Self::named(NamedTypeKind::FunctionDefinition, &dni, 1);
-        if let SignatureDataType::Named { category, name, .. } = &result.data_type {
-            self.dwarf_dtm.record_named_type(
-                category,
-                name,
-                NamedTypeDefinition::FunctionDefinition(FunctionDefinitionValue {
-                    name: name.clone(),
-                    category: category.clone(),
-                    comment: None,
-                    return_type: return_type.data_type.clone(),
-                    parameters: params
-                        .iter()
-                        .map(|p| ParameterValue { name: String::new(), data_type: p.clone(), comment: None })
-                        .collect(),
-                    has_var_args,
-                    has_no_return,
-                    calling_convention: calling_convention.unwrap_or("default").to_string(),
-                }),
-            );
-        }
+        let plain = Self::named(NamedTypeKind::FunctionDefinition, &dni, 1);
+        let SignatureDataType::Named { category, name, .. } = &plain.data_type else { return None };
+        let definition = NamedTypeDefinition::FunctionDefinition(FunctionDefinitionValue {
+            name: name.clone(),
+            category: category.clone(),
+            comment: None,
+            return_type: return_type.data_type.clone(),
+            parameters: params
+                .iter()
+                .map(|p| ParameterValue { name: String::new(), data_type: p.clone(), comment: None })
+                .collect(),
+            has_var_args,
+            has_no_return,
+            calling_convention: calling_convention.unwrap_or("default").to_string(),
+        });
+        let result = self.new_pending(NamedTypeKind::FunctionDefinition, &dni, 1, definition);
         Some(result)
     }
 
@@ -293,7 +400,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
                 return;
             }
         }
-        self.dwarf_dtm.add_data_type(base.get_offset(), result.clone());
+        self.record(base.get_offset(), result.clone(), None);
     }
 
     /// `makeDataTypeForConst`: a simple passthru; the type this qualifier applies to.
@@ -364,32 +471,31 @@ impl<'p> DWARFDataTypeImporter<'p> {
             struct_size = 0;
         }
         let kind = if diea.get_tag() == Some(DWARFTag::DwTagUnionType) { NamedTypeKind::Union } else { NamedTypeKind::Structure };
-        let mut result = Self::named(kind, &dni, struct_size as i32);
-        if struct_size == 0 && diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
+        let is_declaration = diea.get_bool(DWARFAttributeId::DwAtDeclaration, false);
+        let mut length = struct_size as i32;
+        if struct_size == 0 && is_declaration {
             // a declaration is resolved to the defined type of its name (the DWARF conflict handler uses the
             // existing type for an empty one), so a member of this type has that type's size
-            if let SignatureDataType::Named { category, name, .. } = &result.data_type {
-                if let Some(length) = self.dwarf_dtm.defined_composite_length(category, name) {
-                    result.length = length;
+            if let SignatureDataType::Named { category, name, .. } = &Self::named(kind, &dni, 0).data_type {
+                if let Some(defined) = self.defined_composite_length(category, name) {
+                    length = defined;
                 }
             }
         }
-        if kind == NamedTypeKind::Union && !diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
-            // as for a structure, the stub is published first (`populateStubUnion`)
-            self.dwarf_dtm.add_data_type_with_source_info(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
-            if let SignatureDataType::Named { category, name, .. } = &result.data_type {
-                let body = self.populate_stub_union(diea);
-                self.dwarf_dtm.record_named_type(category, name, NamedTypeDefinition::Union(body));
-            }
+        // the stub is made first, empty, so a member that points back to the structure finds it
+        // (`dieOffsetToDataTypeMap`); the fields are filled in after (`finishStruct`)
+        let empty = CompositeValue { length: struct_size as i32, alignment: 1, components: Vec::new() };
+        let stub = if kind == NamedTypeKind::Union { NamedTypeDefinition::Union(empty) } else { NamedTypeDefinition::Structure(empty) };
+        let result = self.new_pending(kind, &dni, length, stub);
+        if kind == NamedTypeKind::Union && !is_declaration {
+            self.record(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
+            let body = self.populate_stub_union(diea);
+            self.set_pending(&result, NamedTypeDefinition::Union(body));
         }
         if kind == NamedTypeKind::Structure && struct_size > 0 {
-            // publish the stub first so a member that points back to the structure finds it
-            // (`dieOffsetToDataTypeMap`), then fill in the fields (`finishStruct`)
-            self.dwarf_dtm.add_data_type_with_source_info(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
-            if let (SignatureDataType::Named { category, name, .. }, Some(body)) =
-                (&result.data_type, self.populate_stub_struct(diea, struct_size as i32))
-            {
-                self.dwarf_dtm.record_named_type(category, name, NamedTypeDefinition::Structure(body));
+            self.record(diea.get_offset(), result.clone(), DWARFSourceInfo::create(diea));
+            if let Some(body) = self.populate_stub_struct(diea, struct_size as i32) {
+                self.set_pending(&result, NamedTypeDefinition::Structure(body));
             }
         }
         result
@@ -447,7 +553,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
                         return None;
                     }
                     let bit_size = child.parse_int(DWARFAttributeId::DwAtBitSize, -1).ok()?;
-                    if !is_valid_bit_field_base_through_typedefs(self.dwarf_dtm, &member_type.data_type) {
+                    if !is_valid_bit_field_base_through_typedefs(&|category, name| self.typedef_target(category, name), &member_type.data_type) {
                         continue;
                     }
                     let container_len = if has_member_offset {
@@ -573,7 +679,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
         let element_diea = diea.get_type_ref();
         let had_element_type = element_diea.is_some();
         let element_type = self.get_type_or_void(element_diea);
-        if let Some(cached) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+        if let Some(cached) = self.session_type(diea.get_offset()) {
             return Some(cached);
         }
         if !had_element_type || element_type.is_void() {
@@ -633,7 +739,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
     fn make_data_type_for_pointer(&self, diea: &DIEAggregate<'_>) -> Option<DWARFType> {
         let refd = self.get_type_or_void(diea.get_type_ref());
         let byte_size = diea.parse_int(DWARFAttributeId::DwAtByteSize, diea.get_compilation_unit().get_pointer_size() as i32).ok()?;
-        if let Some(cached) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+        if let Some(cached) = self.session_type(diea.get_offset()) {
             return Some(cached);
         }
         let byte_size = if byte_size == self.dwarf_dtm.sizes().pointer { -1 } else { byte_size };
@@ -659,31 +765,22 @@ impl<'p> DWARFDataTypeImporter<'p> {
         // a typedef of the offset type that names the containing and member types, and for a named
         // DIE a second typedef of that one with the DIE's own name
         let offset_type = self.dwarf_dtm.get_offset_type(byte_size)?;
-        // (`DataTypeManager.resolve` with the DWARF conflict handler names a same-named typedef that differs `.conflict`)
-        let inner_name = self.dwarf_dtm.resolve_named_type(
+        let inner = self.new_pending_in(
+            NamedTypeKind::Typedef,
             &category,
             &name,
+            offset_type.length,
             NamedTypeDefinition::Typedef { target: offset_type.data_type.clone(), length: offset_type.length },
         );
-        let result_name = if dni.is_anon() {
-            inner_name
-        } else {
-            self.dwarf_dtm.resolve_named_type(
-                &category,
-                &dni.get_name(),
-                NamedTypeDefinition::Typedef {
-                    target: SignatureDataType::Named {
-                        kind: NamedTypeKind::Typedef,
-                        category: category.clone(),
-                        name: inner_name,
-                    },
-                    length: byte_size,
-                },
-            )
-        };
-        Some(DWARFType::new(
-            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name: result_name },
+        if dni.is_anon() {
+            return Some(inner);
+        }
+        Some(self.new_pending_in(
+            NamedTypeKind::Typedef,
+            &category,
+            &dni.get_name(),
             byte_size,
+            NamedTypeDefinition::Typedef { target: inner.data_type, length: byte_size },
         ))
     }
 
@@ -704,13 +801,13 @@ impl<'p> DWARFDataTypeImporter<'p> {
             }
         }
         let refd_dt = self.get_type_or_void(refd_diea);
-        if let Some(cached) = self.dwarf_dtm.get_cached_data_type(diea.get_offset()) {
+        if let Some(cached) = self.session_type(diea.get_offset()) {
             return Some(cached);
         }
 
         let typedef_path = typedef_dni.as_data_type_path().map(|(category, name)| format!("{}/{}", category.get_path().trim_end_matches('/'), name));
         let path_of = |data_type: &SignatureDataType| match data_type {
-            SignatureDataType::Named { category, name, .. } => Some(format!("{}/{}", category.trim_end_matches('/'), name)),
+            SignatureDataType::Named { category, name, .. } => Some(format!("{}/{}", plain_category(category).trim_end_matches('/'), name)),
             SignatureDataType::BuiltIn(name) => Some(format!("/{name}")),
             _ => None,
         };
@@ -737,17 +834,15 @@ impl<'p> DWARFDataTypeImporter<'p> {
             let new_name = format!("{}_typedef", typedef_dni.get_name());
             typedef_dni = typedef_dni.replace_name(&new_name, Some(&new_name));
         }
-        let mut result = Self::named(NamedTypeKind::Typedef, &typedef_dni, refd_dt.length);
-        if let SignatureDataType::Named { category, name, .. } = &mut result.data_type {
-            // the typedef is resolved against the types of its category: it keeps its name, takes
-            // the name of an equivalent typedef there, or is a `.conflict` of one that differs
-            *name = self.dwarf_dtm.resolve_named_type(
-                category,
-                name,
-                NamedTypeDefinition::Typedef { target: refd_dt.data_type.clone(), length: refd_dt.length },
-            );
-        }
-        Some(result)
+        // the typedef is resolved against the types of its category when the session is committed:
+        // it keeps its name, takes the name of an equivalent typedef there, or is a `.conflict` of
+        // one that differs
+        Some(self.new_pending(
+            NamedTypeKind::Typedef,
+            &typedef_dni,
+            refd_dt.length,
+            NamedTypeDefinition::Typedef { target: refd_dt.data_type.clone(), length: refd_dt.length },
+        ))
     }
 
     /// `makeDataTypeForUnspecifiedType`: the base type the unspecified type is named for, most
