@@ -71,6 +71,7 @@ pub mod ir;
 pub mod jumptable;
 pub mod load_image;
 pub mod load_image_xml;
+pub mod stl_sort;
 pub mod multiprecision;
 pub mod op_behavior;
 #[cfg(test)]
