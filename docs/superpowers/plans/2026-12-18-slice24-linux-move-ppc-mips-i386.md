@@ -143,3 +143,17 @@ Suite: 39,754 passed / 0 failed / 13 ignored; pushed 79c5e0881.
 Decision needed (user): the PE `.exe` signature and C goldens, and the MIPS tie order, were produced by the Windows build of stock Ghidra, whose native decompiler's output depends on the platform's STL sort and heap layout. Either keep the Windows goldens (merge M5's MSVC sort; the `.exe` signature pins stay non-zero) or regenerate them with stock on Linux (`scripts/fixtures/gen_golden.sh`, `gen_decompiler_golden.sh`; M5 then switches to the libstdc++ order).
 
 Left over: PPC `vfprintf(&__stdout_FILE)` address-of, `(uchar *)0x0` cast in `(*f->write)`, `close_file` `unaff_r30/31`, printf_core's anonymous-union `__u`, qsort/`partialInsertionSort`, pthread `*affinity_np`; register-local variables (store schema change); shapes-mips-O0 `log*_f128`; DWARF builtin replacement of the `__`-prefixed aliases, wchar_t/char16_t/char32_t, `*_fast*`, `u_int*_t`.
+
+## Round 5 (2026-12-20, on the user's "yes, regenerate the goldens")
+
+The user chose to make stock Ghidra 12.2 on this Linux box the reference host.
+
+| task | merge | result |
+|---|---|---|
+| G | 0623c0b67 | Every golden regenerated with stock on Linux, each fixture twice with separate Ghidra homes. 155 files changed (148 in the 8 MinGW PE builds; 7 ELF); MSVC PE and Mach-O byte-identical. All deterministic except stock's own analysis of `funcs-riscv64-O0` `main` (`gp = &__global_pointer_;` in about half the runs) and `shapes-mips-O0`'s libgcc rows and 13 C files; those keep their committed content. PE `.exe` signature pins -> (0,0,0); the P1 run-to-run allowance lists are empty; `decompiler_param_id`'s RCX/XMM0 test now pins that the two goldens agree. |
+| M5b | 0623c0b67 | `Merge::mergeLinear` sorts with a port of libstdc++'s `std::sort` (`decompiler/core/stl_sort.rs`, from g++ 15.2.0 headers; tie order checked against g++), as stock's Linux decompiler does. Replaces M5's MSVC sort (branch `port/s24-r4-m5-mips-c` not merged). |
+
+Combined C (exact): classes-O0.exe 1434 -> 1466/1467, classes-O2.exe 1292 -> 1320/1322, every other MinGW PE build all exact, funcs-thumb-O0 440/440, shapes-mips-O0 496 -> 497/501 (`__divtf3`, `__divxf3` match; `__divxc3` newly differs on the Linux golden), classes-O2 / classes-aarch64-O2 32/33 and 52/53 (`main`: operand order of one long sum).
+Suite: 39,757 passed / 0 failed / 13 ignored; pushed 0623c0b67.
+
+Left over: classes `main` sum order; classes-O0.exe `14003a260`, classes-O2.exe `140001030`, `140037810`; shapes-mips-O0 `__divxc3` and `log*_f128`; plus round 4's PPC list.
