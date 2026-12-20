@@ -1481,6 +1481,8 @@ LAB_0004ed68:
             uVar20 = local_34;
             uVar29 = local_30;
             uVar30 = local_2c;
+            uVar31 = local_4c4[0x77];
+            uVar18 = local_2e4;
             __multf3(a_46,b_46);
             a_47._0_4_ = &local_38;
             a_47._4_4_ = &local_58;
@@ -1495,11 +1497,9 @@ LAB_0004ed68:
             local_58 = local_148;
             b_47._4_4_ = uVar30;
             b_47._0_4_ = uVar29;
-            b_47._8_4_ = local_4c4[0x77];
-            b_47._12_4_ = local_2e4;
+            b_47._8_4_ = uVar31;
+            b_47._12_4_ = uVar18;
             a_47._12_4_ = uVar20;
-            uVar18 = local_4c4[0x77];
-            uVar9 = local_2e4;
             add_f128((f128)a_47,(f128)b_47);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
             a_48._0_4_ = &local_38;
@@ -1515,8 +1515,8 @@ LAB_0004ed68:
             local_48 = local_38;
             b_48._4_4_ = uVar30;
             b_48._0_4_ = uVar29;
-            b_48._8_4_ = uVar18;
-            b_48._12_4_ = uVar9;
+            b_48._8_4_ = uVar31;
+            b_48._12_4_ = uVar18;
             a_48._12_4_ = local_2c;
             add_f128((f128)a_48,(f128)b_48);
                     /* Unresolved local var: compiler_rt.f128__struct_0.Repr repr@[???] */
@@ -1529,8 +1529,8 @@ LAB_0004ed68:
             local_44 = local_34;
             b_49._4_4_ = uVar30;
             b_49._0_4_ = uVar29;
-            b_49._8_4_ = uVar18;
-            b_49._12_4_ = uVar9;
+            b_49._8_4_ = uVar31;
+            b_49._12_4_ = uVar18;
             a_49._12_4_ = local_2c;
             local_58 = uVar10;
             local_54 = uVar24;

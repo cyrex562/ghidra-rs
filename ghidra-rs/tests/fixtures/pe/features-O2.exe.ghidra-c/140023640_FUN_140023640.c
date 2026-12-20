@@ -1,5 +1,5 @@
 
-ulonglong FUN_140023640(ulonglong *param_1,ulonglong param_2)
+ulonglong FUN_140023640(undefined8 param_1,ulonglong param_2)
 
 {
   uint uVar1;
@@ -8,6 +8,7 @@ ulonglong FUN_140023640(ulonglong *param_1,ulonglong param_2)
   byte bVar4;
   ushort uVar5;
   uint uVar6;
+  ulonglong *in_RCX;
   ulonglong *puVar7;
   longlong lVar8;
   uint uVar9;
@@ -17,13 +18,14 @@ ulonglong FUN_140023640(ulonglong *param_1,ulonglong param_2)
   ulonglong uVar13;
   bool bVar14;
   float fVar15;
-  undefined4 in_XMM0_Db;
+  undefined4 uVar16;
   undefined4 extraout_XMM0_Db;
   ulonglong local_38;
   ulonglong uStack_30;
   ulonglong local_28;
   longlong local_20;
   
+  uVar16 = (undefined4)((ulonglong)param_1 >> 0x20);
   if (param_2 == 0) {
     uVar6 = 1;
   }
@@ -48,19 +50,19 @@ ulonglong FUN_140023640(ulonglong *param_1,ulonglong param_2)
   case 0:
     return 0;
   case 1:
-    fVar15 = (float)(int)*param_1;
+    fVar15 = (float)(int)(uint)*in_RCX;
     goto LAB_14002371d;
   case 2:
-    fVar15 = (float)(longlong)*param_1;
+    fVar15 = (float)(longlong)*in_RCX;
     goto LAB_14002371d;
   case 3:
-    local_28 = *(longlong *)((longlong)param_1 + 4) << 0x20 | (ulonglong)(uint)*param_1;
-    local_20 = *(longlong *)((longlong)param_1 + 4) >> 0x20;
+    local_28 = *(longlong *)((longlong)in_RCX + 4) << 0x20 | (ulonglong)(uint)*in_RCX;
+    local_20 = *(longlong *)((longlong)in_RCX + 4) >> 0x20;
     puVar7 = &local_28;
     break;
   case 4:
-    local_38 = *param_1;
-    uStack_30 = param_1[1];
+    local_38 = *in_RCX;
+    uStack_30 = in_RCX[1];
     puVar7 = &local_38;
     break;
   default:
@@ -68,11 +70,11 @@ ulonglong FUN_140023640(ulonglong *param_1,ulonglong param_2)
       lVar8 = 0;
     }
     else {
-      uVar11 = *(int *)((longlong)param_1 + uVar13 * 4 + -4) >> 0x1f;
+      uVar11 = *(int *)((longlong)in_RCX + uVar13 * 4 + -4) >> 0x1f;
       lVar8 = 0;
       do {
         uVar13 = uVar13 - 1;
-        uVar1 = *(uint *)((longlong)param_1 + uVar13 * 4);
+        uVar1 = *(uint *)((longlong)in_RCX + uVar13 * 4);
         uVar9 = uVar1 ^ uVar11;
         uVar3 = 0x1f;
         if (uVar9 != 0) {
@@ -92,31 +94,31 @@ ulonglong FUN_140023640(ulonglong *param_1,ulonglong param_2)
     if (uVar12 != 0) {
       lVar8 = 0;
       do {
-        if (*(int *)((longlong)param_1 + lVar8) != 0) {
+        if (*(int *)((longlong)in_RCX + lVar8) != 0) {
           bVar14 = true;
           goto LAB_1400237cb;
         }
         lVar8 = lVar8 + 4;
       } while (uVar12 * 4 != lVar8);
     }
-    bVar14 = (*(uint *)((longlong)param_1 + uVar12 * 4) & ~(-1 << (bVar4 & 0x1f))) != 0;
+    bVar14 = (*(uint *)((longlong)in_RCX + uVar12 * 4) & ~(-1 << (bVar4 & 0x1f))) != 0;
 LAB_1400237cb:
     if ((short)uVar6 == 0) {
-      param_1 = (ulonglong *)0x1;
+      in_RCX = (ulonglong *)0x1;
     }
-    uVar6 = (uint)(*(ushort *)((longlong)param_1 + (uVar13 >> 3)) >> (bVar4 & 7));
+    uVar6 = (uint)(*(ushort *)((longlong)in_RCX + (uVar13 >> 3)) >> (bVar4 & 7));
     if (2 < (bVar4 & 7)) {
-      uVar6 = (uint)*(byte *)((longlong)param_1 + (uVar13 >> 3) + 2) <<
+      uVar6 = (uint)*(byte *)((longlong)in_RCX + (uVar13 >> 3) + 2) <<
               (0xe - (bVar4 + 6 & 7) & 0x1f) | uVar6;
     }
-    uVar12 = FUN_140026c10(CONCAT44(in_XMM0_Db,(float)((int)(short)((uVar6 | bVar14) << 2) >> 2)));
+    uVar12 = FUN_140026c10(CONCAT44(uVar16,(float)((int)(short)((uVar6 | bVar14) << 2) >> 2)));
     uVar13 = FUN_14001a010(uVar12,(int)uVar13);
     return uVar13;
   }
   fVar15 = (float)FUN_140023450(puVar7);
-  in_XMM0_Db = extraout_XMM0_Db;
+  uVar16 = extraout_XMM0_Db;
 LAB_14002371d:
-  uVar13 = FUN_140026c10(CONCAT44(in_XMM0_Db,fVar15));
+  uVar13 = FUN_140026c10(CONCAT44(uVar16,fVar15));
   return uVar13;
 }
 

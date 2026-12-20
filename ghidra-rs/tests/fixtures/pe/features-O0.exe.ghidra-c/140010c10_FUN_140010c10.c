@@ -1,30 +1,31 @@
 
-double FUN_140010c10(undefined8 param_1)
+double FUN_140010c10(double param_1)
 
 {
   uint uVar1;
-  double in_XMM0_Qa;
+  undefined8 in_RCX;
   double dVar2;
   double dVar3;
   double dVar4;
   double local_48;
   double local_40;
   
-  uVar1 = (uint)((ulonglong)in_XMM0_Qa >> 0x20) & 0x7fffffff;
+  uVar1 = (uint)((ulonglong)param_1 >> 0x20) & 0x7fffffff;
   if (uVar1 < 0x3fe921fc) {
     if (uVar1 < 0x3e500000) {
-      return in_XMM0_Qa;
+      return param_1;
     }
-    dVar2 = in_XMM0_Qa * in_XMM0_Qa;
-    return in_XMM0_Qa +
-           ((dVar2 * (dVar2 * 2.7557313707070068e-06 + -0.0001984126982985795) + 0.00833333333332249
-            + dVar2 * dVar2 * dVar2 * (dVar2 * 1.58969099521155e-10 + -2.5050760253406863e-08)) *
-            dVar2 + -0.16666666666666632) * in_XMM0_Qa * dVar2;
+    dVar2 = param_1 * param_1;
+    return param_1 + ((dVar2 * (dVar2 * 2.7557313707070068e-06 + -0.0001984126982985795) +
+                       0.00833333333332249 +
+                      dVar2 * dVar2 * dVar2 *
+                      (dVar2 * 1.58969099521155e-10 + -2.5050760253406863e-08)) * dVar2 +
+                     -0.16666666666666632) * param_1 * dVar2;
   }
   if (0x7fefffff < uVar1) {
-    return in_XMM0_Qa - in_XMM0_Qa;
+    return param_1 - param_1;
   }
-  uVar1 = FUN_14000cd50(param_1,&local_48);
+  uVar1 = FUN_14000cd50(in_RCX,&local_48);
   dVar2 = local_48 * local_48;
   dVar3 = dVar2 * dVar2;
   switch(uVar1 & 3) {

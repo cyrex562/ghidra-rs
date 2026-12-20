@@ -392,10 +392,10 @@ LAB_0101ad68:
     uVar7 = local_b8._8_4_;
   }
   uVar3 = local_d0 + uVar28 + iVar29 +
-          local_d4 + param_1 * 0x29 +
+          local_d4 +
           (uVar3 + param_1 * param_1) * 3 + (param_1 * 2 + 5 + (param_1 + 1) * 3) * (param_1 + 1) +
           (uVar3 + param_1) * uVar6 + iVar31 + iVar30 + iVar14 + iVar32 + iVar4 + iVar19 + uVar7 +
-          iVar18 + iVar17 + iVar5 + iVar34 + iVar13 + 0x444;
+          iVar18 + iVar17 + iVar5 + iVar34 + iVar13 + param_1 * 0x29 + 0x444;
   uVar41 = (ulong)&local_b8 | 1;
   if (bVar12) {
     uVar41 = local_b8._16_8_;

@@ -1,5 +1,5 @@
 
-ulong FUN_14000df70(byte *param_1,undefined8 param_2,uint param_3,undefined8 param_4)
+ulong FUN_14000df70(byte *param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
   int iVar1;
@@ -9,9 +9,10 @@ ulong FUN_14000df70(byte *param_1,undefined8 param_2,uint param_3,undefined8 par
   longlong *in_RDX;
   char **_EndPtr;
   byte *_Str;
+  uint in_R8D;
   ulonglong uVar5;
+  undefined8 in_R9;
   undefined8 uVar6;
-  undefined8 in_XMM3_Qa;
   char *local_50;
   byte local_48;
   undefined4 local_47;
@@ -25,7 +26,6 @@ ulong FUN_14000df70(byte *param_1,undefined8 param_2,uint param_3,undefined8 par
   undefined1 uStack_33;
   undefined2 uStack_32;
   
-  uVar5 = (ulonglong)param_3;
   local_50 = (char *)0x0;
   if ((*param_1 & 1) == 0) {
     _Str = param_1 + 1;
@@ -38,7 +38,8 @@ ulong FUN_14000df70(byte *param_1,undefined8 param_2,uint param_3,undefined8 par
   piVar4 = _errno();
   *piVar4 = 0;
   _EndPtr = &local_50;
-  uVar3 = strtoul((char *)_Str,_EndPtr,param_3);
+  uVar5 = (ulonglong)in_R8D;
+  uVar3 = strtoul((char *)_Str,_EndPtr,in_R8D);
   piVar4 = _errno();
   iVar2 = *piVar4;
   *piVar4 = iVar1;
@@ -53,7 +54,7 @@ ulong FUN_14000df70(byte *param_1,undefined8 param_2,uint param_3,undefined8 par
     local_38 = 0x65676e61;
     uStack_34 = 0;
                     /* WARNING: Subroutine does not return */
-    FUN_14000de90((undefined8 *)&local_47,_EndPtr,uVar5,param_4);
+    FUN_14000de90((undefined8 *)&local_47,_EndPtr,uVar5,in_R9);
   }
   if ((longlong)local_50 - (longlong)_Str == 0) {
     local_48 = 0x28;
@@ -66,13 +67,13 @@ ulong FUN_14000df70(byte *param_1,undefined8 param_2,uint param_3,undefined8 par
     local_38 = 0x6f697372;
     uStack_34 = 0x6e;
     uStack_33 = 0;
-    uVar6 = FUN_140010890((undefined8 *)&local_47,_EndPtr,uVar5,param_4);
+    uVar6 = FUN_140010890((undefined8 *)&local_47,_EndPtr,uVar5,in_R9);
     if ((local_48 & 1) != 0) {
       uVar6 = FUN_140007720((void *)CONCAT26(uStack_32,
                                              CONCAT15(uStack_33,CONCAT14(uStack_34,local_38))));
     }
                     /* WARNING: Subroutine does not return */
-    FUN_140011400(uVar6,param_2,uVar5,in_XMM3_Qa);
+    FUN_140011400(uVar6,param_2,param_3,param_4);
   }
   if (in_RDX != (longlong *)0x0) {
     *in_RDX = (longlong)local_50 - (longlong)_Str;

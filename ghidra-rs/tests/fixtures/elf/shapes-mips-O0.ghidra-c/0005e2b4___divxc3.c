@@ -568,9 +568,9 @@ LAB_0005e4f4:
   b_03._12_4_ = iVar16;
   a_03.mantissa._4_4_ = piVar17;
   a_03.mantissa._0_4_ = auStack_278;
-  a_03._12_4_ = local_34;
+  a_06._12_4_ = local_34;
   __divxf3(a_03,b_03);
-  ldexp__func_42((f80)CONCAT28((short)-local_3c8,CONCAT44(auStack_278,&local_248)),a_03._12_4_);
+  ldexp__func_42((f80)CONCAT28((short)-local_3c8,CONCAT44(auStack_278,&local_248)),a_06._12_4_);
   a_04.mantissa._0_4_ = &local_218;
   local_234 = lhs_imag._12_4_;
   uVar11 = (uint)auStack_21b & 3;
@@ -643,9 +643,9 @@ LAB_0005e4f4:
   b_06._12_4_ = iVar16;
   a_06.mantissa._4_4_ = piVar17;
   a_06.mantissa._0_4_ = auStack_1d8;
-  a_03._12_4_ = local_34;
+  a_06._12_4_ = local_34;
   __divxf3(a_06,b_06);
-  ldexp__func_42((f80)CONCAT28((short)-local_3c8,CONCAT44(auStack_1d8,&local_1a8)),a_03._12_4_);
+  ldexp__func_42((f80)CONCAT28((short)-local_3c8,CONCAT44(auStack_1d8,&local_1a8)),a_06._12_4_);
                     /* Unresolved local var: math.F80 a_rep@[???]
                        Unresolved local var: math.F80 b_rep@[???] */
                     /* Unresolved local var: math.F80 a_rep@[???]

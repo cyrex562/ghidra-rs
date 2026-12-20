@@ -1,5 +1,5 @@
 
-void FUN_1400087b0(ulonglong *param_1,undefined8 param_2,ulonglong param_3,undefined **param_4)
+void FUN_1400087b0(ulonglong *param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
   byte bVar1;
@@ -19,13 +19,14 @@ void FUN_1400087b0(ulonglong *param_1,undefined8 param_2,ulonglong param_3,undef
   ulonglong uVar14;
   byte *pbVar15;
   ulonglong uVar16;
+  ulonglong in_R8;
   ulonglong uVar17;
+  undefined **in_R9;
   undefined **ppuVar18;
   byte *unaff_R12;
   ulonglong unaff_R13;
   ulonglong uVar19;
   undefined **ppuVar20;
-  undefined8 in_XMM3_Qa;
   byte *local_58;
   undefined **local_50;
   undefined **local_48;
@@ -34,7 +35,7 @@ void FUN_1400087b0(ulonglong *param_1,undefined8 param_2,ulonglong param_3,undef
     uVar5 = 0;
     FUN_140007990((ulonglong *)0x0);
                     /* WARNING: Subroutine does not return */
-    FUN_140005b00(uVar5,in_RDX,param_3,param_4);
+    FUN_140005b00(uVar5,in_RDX,in_R8,in_R9);
   }
   FUN_140007990(param_1);
   uVar5 = FUN_140007910(param_1);
@@ -52,7 +53,7 @@ void FUN_1400087b0(ulonglong *param_1,undefined8 param_2,ulonglong param_3,undef
     unaff_R12 = (byte *)param_1[-3];
     uVar16 = param_1[-2];
   }
-  puVar8 = (ulonglong *)FUN_140005b50(puVar7,in_RDX,param_3,param_4);
+  puVar8 = (ulonglong *)FUN_140005b50(puVar7,in_RDX,in_R8,in_R9);
   FUN_140007990(puVar8);
   if ((char)uVar5 != '\0') {
     local_58 = unaff_R12 + 1;
@@ -65,7 +66,7 @@ void FUN_1400087b0(ulonglong *param_1,undefined8 param_2,ulonglong param_3,undef
     ppuVar11 = ppuVar20;
     if (bVar1 != 0xff) goto LAB_140008863;
     do {
-      FUN_140005ba0(puVar6,uVar14,uVar17,param_4);
+      FUN_140005ba0(puVar6,uVar14,uVar17,in_R9);
       uVar19 = unaff_R13;
       ppuVar11 = ppuVar20;
 LAB_140008863:
@@ -112,25 +113,25 @@ LAB_140008863:
         FUN_140005a40();
         uVar5 = FUN_140007c20();
                     /* WARNING: Subroutine does not return */
-        FUN_140011400(uVar5,param_2,uVar17,in_XMM3_Qa);
+        FUN_140011400(uVar5,param_2,param_3,param_4);
       }
     }
     ppuVar20 = &PTR_FUN_140058b08;
     local_50 = &PTR_FUN_140058b08;
-    param_4 = &PTR_PTR_140058b20;
-    param_3 = (ulonglong)(uint)bVar1;
-    bVar4 = FUN_140008b30(uVar19,(longlong)in_RDX,param_3,0x140058b20,(longlong)&local_50,param_1,
+    in_R9 = &PTR_PTR_140058b20;
+    in_R8 = (ulonglong)(uint)bVar1;
+    bVar4 = FUN_140008b30(uVar19,(longlong)in_RDX,in_R8,0x140058b20,(longlong)&local_50,param_1,
                           uVar16);
     if (!bVar4) goto LAB_140008969;
     FUN_140005a40();
   }
   FUN_140007c20();
-  FUN_140005ba0(puVar6,in_RDX,param_3,param_4);
+  FUN_140005ba0(puVar6,in_RDX,in_R8,in_R9);
 LAB_140008969:
   FUN_140007c20();
-  pauVar12 = FUN_140007930(8,in_RDX,param_3,param_4);
+  pauVar12 = FUN_140007930(8,in_RDX,in_R8,in_R9);
   *(undefined ***)*pauVar12 = ppuVar20;
                     /* WARNING: Subroutine does not return */
-  FUN_140007b90((longlong)pauVar12,&PTR_PTR_140058b20,FUN_140005a40,param_4);
+  FUN_140007b90((longlong)pauVar12,&PTR_PTR_140058b20,FUN_140005a40,in_R9);
 }
 

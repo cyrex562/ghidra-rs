@@ -1,8 +1,7 @@
 
-void FUN_14000bc40(byte *param_1,undefined8 param_2,uint param_3)
+void FUN_14000bc40(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
-  undefined8 in_XMM2_Qa;
   byte local_20 [24];
   
   local_20[0] = 8;
@@ -11,7 +10,7 @@ void FUN_14000bc40(byte *param_1,undefined8 param_2,uint param_3)
   local_20[3] = 0x6f;
   local_20[4] = 0x6c;
   local_20[5] = 0;
-  FUN_14000df10(local_20,param_1,in_XMM2_Qa,(ulonglong)param_3);
+  FUN_14000df10(local_20,param_2,param_3,param_4);
   return;
 }
 

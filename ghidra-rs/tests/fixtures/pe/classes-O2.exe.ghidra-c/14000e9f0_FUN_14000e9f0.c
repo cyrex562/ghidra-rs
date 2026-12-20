@@ -1,16 +1,15 @@
 
-void FUN_14000e9f0(undefined8 *param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
+void FUN_14000e9f0(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
   undefined8 uVar1;
   FILE *_File;
-  undefined4 in_XMM0_Da;
-  undefined4 in_XMM0_Db;
+  undefined8 *in_RCX;
   _CONTEXT local_658;
   _UNWIND_HISTORY_TABLE local_188;
   EXCEPTION_RECORD local_b0;
   
-  if (param_1[2] == 0) {
+  if (in_RCX[2] == 0) {
     local_b0.ExceptionRecord = (_EXCEPTION_RECORD *)0x0;
     local_b0.ExceptionAddress = (PVOID)0x0;
     local_b0.ExceptionInformation[4] = 0;
@@ -59,16 +58,15 @@ void FUN_14000e9f0(undefined8 *param_1,undefined8 param_2,undefined8 param_3,und
     local_b0.ExceptionFlags = 1;
     local_b0.NumberParameters = 4;
     local_b0._28_4_ = 0;
-    local_b0.ExceptionInformation[1] = param_1[3];
-    local_b0.ExceptionInformation[2] = param_1[4];
-    local_b0.ExceptionInformation[3] = param_1[5];
-    local_b0.ExceptionInformation[0] = (ULONG_PTR)param_1;
-    RtlUnwindEx((PVOID)local_b0.ExceptionInformation[1],(PVOID)param_1[4],&local_b0,param_1,
-                &local_658,&local_188);
+    local_b0.ExceptionInformation[1] = in_RCX[3];
+    local_b0.ExceptionInformation[2] = in_RCX[4];
+    local_b0.ExceptionInformation[3] = in_RCX[5];
+    RtlUnwindEx((PVOID)local_b0.ExceptionInformation[1],(PVOID)in_RCX[4],&local_b0,in_RCX,&local_658
+                ,&local_188);
   }
   else {
-    FUN_140036e80(CONCAT44(in_XMM0_Db,in_XMM0_Da),param_2,param_3,param_4);
-    FUN_14000eb80(&local_658.P1Home,param_1,(undefined *)param_1[2],param_1[6]);
+    FUN_140036e80(param_1,param_2,param_3,param_4);
+    FUN_14000eb80(&local_658.P1Home,in_RCX,(undefined *)in_RCX[2],in_RCX[6]);
   }
   uVar1 = __acrt_iob_func(2);
   FUN_140035c80(uVar1,"libunwind: %s - %s\n","_Unwind_Resume","_Unwind_Resume() can\'t return");

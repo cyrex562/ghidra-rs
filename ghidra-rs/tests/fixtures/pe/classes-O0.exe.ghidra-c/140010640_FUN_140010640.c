@@ -1,5 +1,5 @@
 
-undefined8 * FUN_140010640(byte *param_1,undefined8 param_2,longlong *param_3,undefined8 param_4)
+undefined8 * FUN_140010640(byte *param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
   ulonglong uVar1;
@@ -16,6 +16,7 @@ undefined8 * FUN_140010640(byte *param_1,undefined8 param_2,longlong *param_3,un
   byte *pbVar8;
   undefined8 *puVar9;
   ulonglong uVar10;
+  longlong *in_R8;
   ulonglong uVar11;
   uint in_R9D;
   uint uVar12;
@@ -96,8 +97,8 @@ undefined8 * FUN_140010640(byte *param_1,undefined8 param_2,longlong *param_3,un
   }
   else {
     if ((longlong)local_60 - (longlong)pbVar8 != 0) {
-      if (param_3 != (longlong *)0x0) {
-        *param_3 = (longlong)local_60 - (longlong)pbVar8;
+      if (in_R8 != (longlong *)0x0) {
+        *in_R8 = (longlong)local_60 - (longlong)pbVar8;
       }
       return puVar9;
     }
@@ -148,7 +149,7 @@ undefined8 * FUN_140010640(byte *param_1,undefined8 param_2,longlong *param_3,un
         uVar15 = FUN_140007720(local_48);
       }
                     /* WARNING: Subroutine does not return */
-      FUN_140011400(uVar15,param_2,uVar11,param_4);
+      FUN_140011400(uVar15,param_2,param_3,param_4);
     }
   }
                     /* WARNING: Subroutine does not return */

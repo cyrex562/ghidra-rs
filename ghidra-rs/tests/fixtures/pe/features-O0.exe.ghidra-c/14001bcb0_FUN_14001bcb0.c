@@ -1,15 +1,15 @@
 
 /* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
 
-undefined8 FUN_14001bcb0(undefined8 param_1,float param_2,ulonglong param_3,ulonglong param_4)
+undefined8 FUN_14001bcb0(float param_1,float param_2,ulonglong param_3,ulonglong param_4)
 
 {
   uint uVar1;
   undefined4 extraout_EAX;
   int iVar2;
+  undefined8 in_RCX;
   uint uVar3;
   int iVar4;
-  float in_XMM0_Da;
   float fVar5;
   float fVar6;
   ulonglong uVar7;
@@ -36,8 +36,8 @@ undefined8 FUN_14001bcb0(undefined8 param_1,float param_2,ulonglong param_3,ulon
 joined_r0x00014001bd6f:
     iVar2 = 0;
     if (1 < uVar3) {
-      param_3 = FUN_140018c40(param_1,-iVar4);
-      param_4 = FUN_140018c40(param_1,-iVar4);
+      param_3 = FUN_140018c40(in_RCX,-iVar4);
+      param_4 = FUN_140018c40(in_RCX,-iVar4);
       iVar2 = iVar4;
     }
   }
@@ -63,14 +63,14 @@ joined_r0x00014001bd6f:
   fVar5 = (float)param_3;
   auVar12._0_4_ = (float)param_4;
   fVar8 = auVar12._0_4_ * auVar12._0_4_ + fVar5 * fVar5;
-  uVar7 = FUN_140018c40(param_1,-iVar2);
+  uVar7 = FUN_140018c40(in_RCX,-iVar2);
   local_80 = (float)uVar7;
-  uVar7 = FUN_140018c40(param_1,-iVar2);
+  uVar7 = FUN_140018c40(in_RCX,-iVar2);
   fVar6 = (float)uVar7;
   if ((NAN(local_80)) && (!(!NAN(fVar6) && !NAN(fVar6)))) {
-    if (((fVar8 != 0.0) || (NAN(fVar8))) || ((NAN(in_XMM0_Da) && (NAN(param_2))))) {
-      auVar10._0_4_ = -(uint)(ABS(in_XMM0_Da) == INFINITY);
-      auVar10._4_4_ = -(uint)(ABS(in_XMM0_Da) == INFINITY);
+    if (((fVar8 != 0.0) || (NAN(fVar8))) || ((NAN(param_1) && (NAN(param_2))))) {
+      auVar10._0_4_ = -(uint)(ABS(param_1) == INFINITY);
+      auVar10._4_4_ = -(uint)(ABS(param_1) == INFINITY);
       auVar10._8_4_ = -(uint)(ABS(param_2) == INFINITY);
       auVar10._12_4_ = -(uint)(ABS(param_2) == INFINITY);
       iVar2 = movmskpd(extraout_EAX,auVar10);
@@ -78,8 +78,8 @@ joined_r0x00014001bd6f:
       if (((iVar2 == 0) || (fVar8 = ABS(fVar5), 0x7f7fffff < (uint)fVar8)) ||
          (fVar8 = ABS(auVar12._0_4_), 0x7f7fffff < (uint)fVar8)) {
         if (iVar4 != 0x7fffffff) goto LAB_14001bf87;
-        auVar11._0_4_ = -(uint)(-0x800001 < (int)-ABS(in_XMM0_Da));
-        auVar11._4_4_ = -(uint)(-0x800001 < (int)-ABS(in_XMM0_Da));
+        auVar11._0_4_ = -(uint)(-0x800001 < (int)-ABS(param_1));
+        auVar11._4_4_ = -(uint)(-0x800001 < (int)-ABS(param_1));
         auVar11._8_4_ = -(uint)(-0x800001 < (int)-ABS(param_2));
         auVar11._12_4_ = -(uint)(-0x800001 < (int)-ABS(param_2));
         uVar3 = movmskpd(fVar8,auVar11);
@@ -98,12 +98,12 @@ joined_r0x00014001bd6f:
         fVar6 = auVar14._0_4_;
         fVar5 = auVar14._4_4_;
         fVar8 = 0.0;
-        local_80 = (in_XMM0_Da * fVar5 + param_2 * fVar6) * 0.0;
-        fVar6 = param_2 * fVar5 - in_XMM0_Da * fVar6;
+        local_80 = (param_1 * fVar5 + param_2 * fVar6) * 0.0;
+        fVar6 = param_2 * fVar5 - param_1 * fVar6;
       }
       else {
-        fVar6 = (float)((uint)in_XMM0_Da & 0x80000000 |
-                       -(uint)(ABS(in_XMM0_Da) == INFINITY) & 0x3f800000);
+        fVar6 = (float)((uint)param_1 & 0x80000000 | -(uint)(ABS(param_1) == INFINITY) & 0x3f800000)
+        ;
         fVar9 = (float)((uint)param_2 & 0x80000000 | -(uint)(ABS(param_2) == INFINITY) & 0x3f800000)
         ;
         fVar8 = INFINITY;
@@ -114,7 +114,7 @@ joined_r0x00014001bd6f:
     }
     else {
       fVar6 = (float)((uint)fVar5 & 0x80000000 | (uint)DAT_14002dcc0);
-      local_80 = in_XMM0_Da * fVar6;
+      local_80 = param_1 * fVar6;
       fVar6 = param_2 * fVar6;
     }
   }

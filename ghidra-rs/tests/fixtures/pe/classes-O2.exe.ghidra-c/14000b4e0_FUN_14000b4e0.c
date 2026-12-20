@@ -1,8 +1,7 @@
 
-void FUN_14000b4e0(byte *param_1,undefined8 param_2,undefined8 param_3)
+void FUN_14000b4e0(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
-  uint in_R8D;
   byte local_20 [24];
   
   local_20[0] = 8;
@@ -11,7 +10,7 @@ void FUN_14000b4e0(byte *param_1,undefined8 param_2,undefined8 param_3)
   local_20[3] = 0x6f;
   local_20[4] = 0x69;
   local_20[5] = 0;
-  FUN_14000dc30(local_20,param_1,param_3,(ulonglong)in_R8D);
+  FUN_14000dc30(local_20,param_2,param_3,param_4);
   return;
 }
 

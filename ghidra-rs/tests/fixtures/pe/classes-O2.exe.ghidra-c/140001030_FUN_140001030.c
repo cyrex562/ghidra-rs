@@ -494,8 +494,8 @@ LAB_140001912:
   uVar7 = (int)uVar16 + uVar7 + local_48 +
           iVar24 * 0x1f + local_4c + (local_b8 + iVar24 + (int)local_e8 * 3) * (int)local_e8 +
           local_5c + local_60 + iVar14 + local_b4 + iVar19 + iVar13 + local_ac + local_98 +
-          (int)local_e0 + local_a8 + (uint)local_41 * 2 + local_a4 +
-          local_6c + local_b0 + local_64 + local_68 + 0x441;
+          (int)local_e0 + local_a8 + (uint)local_41 * 2 + 0x441 + local_a4 +
+          local_6c + local_b0 + local_64 + local_68;
   FUN_140002c60("%s total=%d live=%d\n",puVar23,(ulonglong)uVar7,(ulonglong)DAT_14006f220);
   if ((local_a0 & 1) != 0) {
     FUN_140004d10(local_90);

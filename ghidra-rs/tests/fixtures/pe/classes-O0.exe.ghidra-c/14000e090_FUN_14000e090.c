@@ -1,5 +1,5 @@
 
-undefined8 FUN_14000e090(byte *param_1,undefined8 param_2,ulonglong param_3,undefined8 param_4)
+undefined8 FUN_14000e090(byte *param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
   int iVar1;
@@ -9,8 +9,9 @@ undefined8 FUN_14000e090(byte *param_1,undefined8 param_2,ulonglong param_3,unde
   longlong *in_RDX;
   longlong *plVar5;
   byte *pbVar6;
+  ulonglong in_R8;
   ulonglong uVar7;
-  undefined8 in_XMM3_Qa;
+  undefined8 in_R9;
   longlong local_50;
   byte local_48;
   undefined4 local_47;
@@ -36,7 +37,7 @@ undefined8 FUN_14000e090(byte *param_1,undefined8 param_2,ulonglong param_3,unde
   piVar3 = _errno();
   *piVar3 = 0;
   plVar5 = &local_50;
-  uVar7 = param_3 & 0xffffffff;
+  uVar7 = in_R8 & 0xffffffff;
   uVar4 = strtoll(pbVar6);
   piVar3 = _errno();
   iVar2 = *piVar3;
@@ -52,7 +53,7 @@ undefined8 FUN_14000e090(byte *param_1,undefined8 param_2,ulonglong param_3,unde
     local_38 = 0x65676e61;
     uStack_34 = 0;
                     /* WARNING: Subroutine does not return */
-    FUN_14000de90((undefined8 *)&local_47,plVar5,uVar7,param_4);
+    FUN_14000de90((undefined8 *)&local_47,plVar5,uVar7,in_R9);
   }
   if (local_50 - (longlong)pbVar6 == 0) {
     local_48 = 0x28;
@@ -65,13 +66,13 @@ undefined8 FUN_14000e090(byte *param_1,undefined8 param_2,ulonglong param_3,unde
     local_38 = 0x6f697372;
     uStack_34 = 0x6e;
     uStack_33 = 0;
-    uVar4 = FUN_140010890((undefined8 *)&local_47,plVar5,uVar7,param_4);
+    uVar4 = FUN_140010890((undefined8 *)&local_47,plVar5,uVar7,in_R9);
     if ((local_48 & 1) != 0) {
       uVar4 = FUN_140007720((void *)CONCAT26(uStack_32,
                                              CONCAT15(uStack_33,CONCAT14(uStack_34,local_38))));
     }
                     /* WARNING: Subroutine does not return */
-    FUN_140011400(uVar4,param_2,uVar7,in_XMM3_Qa);
+    FUN_140011400(uVar4,param_2,param_3,param_4);
   }
   if (in_RDX != (longlong *)0x0) {
     *in_RDX = local_50 - (longlong)pbVar6;

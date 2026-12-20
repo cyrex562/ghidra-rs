@@ -475,9 +475,10 @@ LAB_00401da0:
   std::_Vector_base<int,std::allocator<int>>::~_Vector_base
             ((_Vector_base<int,std::allocator<int>> *)&local_178);
   uVar6 = iVar1 * iVar1 * 3 + iVar1 * param_1 +
-          iVar5 + iVar29 + local_1d4 + local_198 + iVar4 + local_1d0 + (int)((ulong)lVar11 >> 0x20)
-          + param_1 * 0x14 + iVar20 * 10 + iVar21 + (int)lVar16 + local_1a4 + iVar23 +
-          iVar24 + iVar7 + local_180 + iVar28 + 0x3fc + (int)local_150;
+          iVar5 + iVar29 + local_1d4 + local_198 + iVar4 +
+          local_1d0 + 0x3fc + (int)((ulong)lVar11 >> 0x20) + iVar20 * 10 + iVar21 + (int)lVar16 +
+          local_1a4 + iVar23 + iVar24 + iVar7 + local_180 + param_1 * 0x14 + iVar28 + (int)local_150
+  ;
                     /* try { // try from 00401ec1 to 00401ec5 has its CatchHandler @ 00401fb0 */
   __printf_chk(2,"%s total=%d live=%d\n",local_158,uVar6,geo::Shape::live_count);
   std::__cxx11::string::_M_dispose();

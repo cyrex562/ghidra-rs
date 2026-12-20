@@ -1,16 +1,18 @@
 
-ulong FUN_14000b560(byte *param_1,longlong *param_2,undefined8 param_3,undefined8 param_4)
+ulong FUN_14000b560(byte *param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
   int iVar1;
   int iVar2;
   ulong uVar3;
   int *piVar4;
-  undefined8 *puVar5;
+  longlong *in_RDX;
   char **_EndPtr;
   byte *_Str;
   uint in_R8D;
-  ulonglong uVar6;
+  ulonglong uVar5;
+  undefined8 in_R9;
+  undefined8 uVar6;
   char *local_50;
   byte local_48;
   undefined4 local_47;
@@ -36,7 +38,7 @@ ulong FUN_14000b560(byte *param_1,longlong *param_2,undefined8 param_3,undefined
   piVar4 = _errno();
   *piVar4 = 0;
   _EndPtr = &local_50;
-  uVar6 = (ulonglong)in_R8D;
+  uVar5 = (ulonglong)in_R8D;
   uVar3 = strtoul((char *)_Str,_EndPtr,in_R8D);
   piVar4 = _errno();
   iVar2 = *piVar4;
@@ -52,7 +54,7 @@ ulong FUN_14000b560(byte *param_1,longlong *param_2,undefined8 param_3,undefined
     local_38 = 0x65676e61;
     uStack_34 = 0;
                     /* WARNING: Subroutine does not return */
-    FUN_14000b480((undefined8 *)&local_47,_EndPtr,uVar6,param_4);
+    FUN_14000b480((undefined8 *)&local_47,_EndPtr,uVar5,in_R9);
   }
   if ((longlong)local_50 - (longlong)_Str == 0) {
     local_48 = 0x28;
@@ -65,15 +67,16 @@ ulong FUN_14000b560(byte *param_1,longlong *param_2,undefined8 param_3,undefined
     local_38 = 0x6f697372;
     uStack_34 = 0x6e;
     uStack_33 = 0;
-    puVar5 = (undefined8 *)FUN_14000de80((undefined8 *)&local_47,_EndPtr,uVar6,param_4);
+    uVar6 = FUN_14000de80((undefined8 *)&local_47,_EndPtr,uVar5,in_R9);
     if ((local_48 & 1) != 0) {
-      FUN_140004d10((void *)CONCAT26(uStack_32,CONCAT15(uStack_33,CONCAT14(uStack_34,local_38))));
+      uVar6 = FUN_140004d10((void *)CONCAT26(uStack_32,
+                                             CONCAT15(uStack_33,CONCAT14(uStack_34,local_38))));
     }
                     /* WARNING: Subroutine does not return */
-    FUN_14000e9f0(puVar5,_EndPtr,param_3,param_4);
+    FUN_14000e9f0(uVar6,param_2,param_3,param_4);
   }
-  if (param_2 != (longlong *)0x0) {
-    *param_2 = (longlong)local_50 - (longlong)_Str;
+  if (in_RDX != (longlong *)0x0) {
+    *in_RDX = (longlong)local_50 - (longlong)_Str;
   }
   return uVar3;
 }

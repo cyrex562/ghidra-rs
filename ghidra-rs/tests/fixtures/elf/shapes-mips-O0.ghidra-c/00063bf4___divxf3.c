@@ -385,8 +385,8 @@ void __divxf3(compiler_rt_f80__struct_2_Abi a,compiler_rt_f80__struct_2_Abi b)
                        Unresolved local var: u128 sum6@[???] */
   lVar3 = (ulonglong)uVar26 * (ulonglong)uVar22;
   lVar5 = (ulonglong)uVar24 * (ulonglong)uVar32;
-  uVar11 = (uint)lVar5;
-  uVar23 = (uint)((ulonglong)lVar5 >> 0x20);
+  uVar23 = (uint)lVar5;
+  uVar11 = (uint)((ulonglong)lVar5 >> 0x20);
   uVar27 = -((uint)bVar8 + (int)((ulonglong)uVar32 * (ulonglong)(uint)b._12_4_ >> 0x20) +
              (uint)(uVar13 < uVar27) + (uint)(uVar25 < uVar13) + (uint)(uVar25 != 0) +
             (uint)(-uVar25 < uVar20));
@@ -397,7 +397,7 @@ void __divxf3(compiler_rt_f80__struct_2_Abi a,compiler_rt_f80__struct_2_Abi b)
   lVar6 = (ulonglong)uVar27 * (ulonglong)uVar32;
   lVar9 = lVar4 + (ulonglong)uVar24 * (ulonglong)uVar22;
   uVar32 = (uint)lVar9;
-  uVar24 = uVar11 + (int)lVar3;
+  uVar24 = uVar23 + (int)lVar3;
   uVar13 = (uVar16 & 0x3fff) << 2 | local_58[9] >> 0x1e;
   uVar27 = (uint)((ulonglong)lVar9 >> 0x20);
   uVar16 = local_58[8] << 2;
@@ -407,10 +407,10 @@ void __divxf3(compiler_rt_f80__struct_2_Abi a,compiler_rt_f80__struct_2_Abi b)
   if (uVar27 == uVar10) {
     bVar8 = uVar32 < (uint)lVar4;
   }
-  uVar18 = (uint)(uVar24 < uVar11);
+  uVar18 = (uint)(uVar24 < uVar23);
   uVar22 = uVar26 + (uVar32 + (int)((ulonglong)uVar19 * (ulonglong)uVar22 >> 0x20) < uVar32);
-  uVar19 = uVar20 + (int)lVar5;
-  uVar27 = uVar23 + (int)((ulonglong)lVar3 >> 0x20) + uVar18;
+  uVar32 = uVar20 + (int)lVar5;
+  uVar27 = uVar11 + (int)((ulonglong)lVar3 >> 0x20) + uVar18;
   uVar33 = uVar22 - 2;
                     /* Unresolved local var: u128 sum1@[???]
                        Unresolved local var: u64 Word_LoMask@[???]
@@ -436,136 +436,136 @@ void __divxf3(compiler_rt_f80__struct_2_Abi a,compiler_rt_f80__struct_2_Abi b)
                        Unresolved local var: u128 sum6@[???]
                        Unresolved local var: u128 sum3@[???] */
   lVar3 = (ulonglong)uVar33 * (ulonglong)uVar13;
-  uVar11 = (uint)((ulonglong)lVar3 >> 0x20);
-  uVar32 = uVar27 + bVar8 + (uint)(uVar26 < uVar24);
+  uVar10 = (uint)((ulonglong)lVar3 >> 0x20);
+  uVar23 = uVar27 + bVar8 + (uint)(uVar26 < uVar24);
   lVar4 = (ulonglong)uVar33 * (ulonglong)uVar30;
-  uVar10 = (uint)((ulonglong)lVar4 >> 0x20);
-  uVar28 = uVar32 + uVar19;
-  uVar20 = (uint)(uVar19 < uVar20);
+  uVar19 = (uint)((ulonglong)lVar4 >> 0x20);
+  uVar28 = uVar23 + uVar32;
+  uVar32 = (uint)(uVar32 < uVar20);
   uVar34 = uVar28 + (uVar22 < uVar26);
-  uVar19 = (uint)(uVar32 < uVar27);
-  if (uVar32 == uVar27) {
-    uVar19 = (uint)(uVar26 < uVar24);
+  uVar20 = (uint)(uVar23 < uVar27);
+  if (uVar23 == uVar27) {
+    uVar20 = (uint)(uVar26 < uVar24);
   }
   uVar24 = (uint)(uVar34 < uVar28);
   uVar21 = (uVar34 + (uVar33 < uVar22)) - 1;
   if (uVar22 < uVar26 == 0) {
     uVar24 = 0;
   }
-  uVar26 = (uint)(uVar27 < uVar23);
-  if (uVar27 == uVar23) {
+  uVar26 = (uint)(uVar27 < uVar11);
+  if (uVar27 == uVar11) {
     uVar26 = uVar18;
   }
-  uVar23 = (uint)(uVar21 < uVar34);
+  uVar11 = (uint)(uVar21 < uVar34);
   if (uVar21 == uVar34) {
-    uVar23 = (uint)(uVar33 < uVar22);
+    uVar11 = (uint)(uVar33 < uVar22);
   }
-  uVar19 = uVar26 + uVar19;
-  uVar27 = uVar25 + (int)((ulonglong)lVar5 >> 0x20) + uVar20;
-  uVar32 = uVar19 + (uVar28 < uVar32);
+  uVar20 = uVar26 + uVar20;
+  uVar27 = uVar25 + (int)((ulonglong)lVar5 >> 0x20) + uVar32;
+  uVar23 = uVar20 + (uVar28 < uVar23);
   uVar18 = uVar27 + (int)lVar6;
-  uVar28 = uVar32 + uVar18;
+  uVar28 = uVar23 + uVar18;
   uVar24 = uVar28 + uVar24;
-  uVar23 = (uVar24 - 1) + uVar23;
+  uVar11 = (uVar24 - 1) + uVar11;
   uVar22 = (uint)(uVar27 < uVar25);
   if (uVar27 == uVar25) {
-    uVar22 = uVar20;
+    uVar22 = uVar32;
   }
-  uVar22 = (((uint)(uVar19 < uVar26) + (uint)(uVar32 < uVar19) +
+  uVar32 = (((uint)(uVar20 < uVar26) + (uint)(uVar23 < uVar20) +
              uVar22 + (int)((ulonglong)lVar6 >> 0x20) + (uint)(uVar18 < uVar27) +
-             (uint)(uVar28 < uVar32) + (uint)(uVar24 < uVar28)) - (uint)(uVar24 == 0)) +
-           (uint)(uVar23 < uVar24 - 1);
+             (uint)(uVar28 < uVar23) + (uint)(uVar24 < uVar28)) - (uint)(uVar24 == 0)) +
+           (uint)(uVar11 < uVar24 - 1);
   lVar6 = lVar4 + (ulonglong)uVar21 * (ulonglong)uVar16;
   uVar24 = (uint)((ulonglong)lVar6 >> 0x20);
-  uVar20 = (uint)((ulonglong)uVar21 * (ulonglong)uVar13);
-  uVar19 = (uint)((ulonglong)uVar21 * (ulonglong)uVar13 >> 0x20);
+  uVar22 = (uint)((ulonglong)uVar21 * (ulonglong)uVar13);
+  uVar20 = (uint)((ulonglong)uVar21 * (ulonglong)uVar13 >> 0x20);
   local_78 = local_78 + (uVar29 - uVar31);
-  uVar29 = (uint)((ulonglong)uVar23 * (ulonglong)uVar13);
-  uVar31 = (uint)((ulonglong)uVar23 * (ulonglong)uVar13 >> 0x20);
+  uVar29 = (uint)((ulonglong)uVar11 * (ulonglong)uVar13);
+  uVar31 = (uint)((ulonglong)uVar11 * (ulonglong)uVar13 >> 0x20);
   lVar5 = lVar3 + (ulonglong)uVar21 * (ulonglong)uVar30;
-  lVar9 = (ulonglong)uVar23 * (ulonglong)uVar16 + lVar5;
+  lVar9 = (ulonglong)uVar11 * (ulonglong)uVar16 + lVar5;
   uVar27 = (uint)lVar9;
   uVar26 = (uint)((ulonglong)lVar5 >> 0x20);
   uVar25 = (uint)((ulonglong)lVar9 >> 0x20);
-  uVar32 = uVar29 + (int)((ulonglong)uVar30 * (ulonglong)uVar22);
+  uVar23 = uVar29 + (int)((ulonglong)uVar30 * (ulonglong)uVar32);
   bVar8 = uVar25 < uVar26;
   if (uVar25 == uVar26) {
     bVar8 = uVar27 < (uint)lVar5;
   }
-  uVar29 = (uint)(uVar32 < uVar29);
-  bVar7 = uVar26 < uVar11;
-  if (uVar26 == uVar11) {
+  uVar29 = (uint)(uVar23 < uVar29);
+  bVar7 = uVar26 < uVar10;
+  if (uVar26 == uVar10) {
     bVar7 = (uint)lVar5 < (uint)lVar3;
   }
-  uVar11 = uVar31 + (int)((ulonglong)uVar30 * (ulonglong)uVar22 >> 0x20) + uVar29;
-  bVar1 = uVar24 < uVar10;
-  if (uVar24 == uVar10) {
+  uVar10 = uVar31 + (int)((ulonglong)uVar30 * (ulonglong)uVar32 >> 0x20) + uVar29;
+  bVar1 = uVar24 < uVar19;
+  if (uVar24 == uVar19) {
     bVar1 = (uint)lVar6 < (uint)lVar4;
   }
-  uVar28 = uVar20 + (int)((ulonglong)uVar16 * (ulonglong)uVar22);
+  uVar28 = uVar22 + (int)((ulonglong)uVar16 * (ulonglong)uVar32);
   uVar26 = (uint)bVar7 + (uint)bVar8;
-  uVar18 = uVar11 + (int)((ulonglong)uVar22 * (ulonglong)uVar13);
+  uVar18 = uVar10 + (int)((ulonglong)uVar32 * (ulonglong)uVar13);
   uVar24 = (uint)(uVar27 + uVar24 < uVar27);
-  uVar10 = (uint)(uVar11 < uVar31);
-  if (uVar11 == uVar31) {
-    uVar10 = uVar29;
+  uVar19 = (uint)(uVar10 < uVar31);
+  if (uVar10 == uVar31) {
+    uVar19 = uVar29;
   }
-  uVar31 = uVar32 + uVar26;
-  uVar27 = uVar28 + (int)((ulonglong)uVar23 * (ulonglong)uVar30);
-  uVar13 = uVar10 + (int)((ulonglong)uVar22 * (ulonglong)uVar13 >> 0x20);
+  uVar31 = uVar23 + uVar26;
+  uVar27 = uVar28 + (int)((ulonglong)uVar11 * (ulonglong)uVar30);
+  uVar13 = uVar19 + (int)((ulonglong)uVar32 * (ulonglong)uVar13 >> 0x20);
   uVar33 = (uint)(uVar27 < uVar28);
-  uVar20 = (uint)(uVar28 < uVar20);
+  uVar22 = (uint)(uVar28 < uVar22);
   uVar28 = uVar25 + bVar1 + uVar24;
-  uVar34 = uVar19 + (int)((ulonglong)uVar16 * (ulonglong)uVar22 >> 0x20) + uVar20;
-  uVar22 = uVar18 + (uVar26 < bVar7) + (uint)(uVar31 < uVar32);
-  uVar16 = uVar13 + (uVar18 < uVar11);
-  uVar29 = (uint)(uVar22 < uVar18);
-  if (uVar22 == uVar18) {
-    uVar29 = (uint)(uVar31 < uVar32);
+  uVar34 = uVar20 + (int)((ulonglong)uVar16 * (ulonglong)uVar32 >> 0x20) + uVar22;
+  uVar32 = uVar18 + (uVar26 < bVar7) + (uint)(uVar31 < uVar23);
+  uVar16 = uVar13 + (uVar18 < uVar10);
+  uVar29 = (uint)(uVar32 < uVar18);
+  if (uVar32 == uVar18) {
+    uVar29 = (uint)(uVar31 < uVar23);
   }
-  uVar32 = uVar34 + (int)((ulonglong)uVar23 * (ulonglong)uVar30 >> 0x20) + uVar33;
+  uVar10 = uVar34 + (int)((ulonglong)uVar11 * (ulonglong)uVar30 >> 0x20) + uVar33;
   uVar29 = uVar16 + uVar29;
-  uVar11 = (uint)(uVar32 < uVar34);
-  if (uVar32 == uVar34) {
+  uVar11 = (uint)(uVar10 < uVar34);
+  if (uVar10 == uVar34) {
     uVar11 = uVar33;
   }
-  uVar23 = (uint)(uVar34 < uVar19);
-  if (uVar34 == uVar19) {
-    uVar23 = uVar20;
+  uVar23 = (uint)(uVar34 < uVar20);
+  if (uVar34 == uVar20) {
+    uVar23 = uVar22;
   }
-  uVar19 = (uint)(uVar28 < uVar25);
+  uVar20 = (uint)(uVar28 < uVar25);
   if (uVar28 == uVar25) {
-    uVar19 = uVar24;
+    uVar20 = uVar24;
   }
-  uVar32 = uVar31 + uVar32;
+  uVar10 = uVar31 + uVar10;
   uVar24 = uVar29 + (uVar23 + uVar11 < uVar23);
-  uVar23 = uVar22 + uVar23 + uVar11 + (uint)(uVar32 < uVar31);
-  uVar20 = uVar19 + (uVar28 + uVar27 < uVar28);
-  uVar11 = (uint)(uVar23 < uVar22);
-  if (uVar23 == uVar22) {
-    uVar11 = (uint)(uVar32 < uVar31);
+  uVar23 = uVar32 + uVar23 + uVar11 + (uint)(uVar10 < uVar31);
+  uVar22 = uVar20 + (uVar28 + uVar27 < uVar28);
+  uVar11 = (uint)(uVar23 < uVar32);
+  if (uVar23 == uVar32) {
+    uVar11 = (uint)(uVar10 < uVar31);
   }
-  uVar31 = uVar32 + uVar20;
+  uVar31 = uVar10 + uVar22;
   uVar11 = uVar24 + uVar11;
-  uVar19 = uVar23 + (uVar20 < uVar19) + (uint)(uVar31 < uVar32);
-  uVar20 = (uint)(uVar19 < uVar23);
-  if (uVar19 == uVar23) {
-    uVar20 = (uint)(uVar31 < uVar32);
+  uVar20 = uVar23 + (uVar22 < uVar20) + (uint)(uVar31 < uVar10);
+  uVar22 = (uint)(uVar20 < uVar23);
+  if (uVar20 == uVar23) {
+    uVar22 = (uint)(uVar31 < uVar10);
   }
-  uVar20 = uVar11 + uVar20;
-  if ((char)((uVar13 < uVar10) + (uVar16 < uVar13) + (uVar29 < uVar16) + (uVar24 < uVar29) +
-             (uVar11 < uVar24) + (uVar20 < uVar11)) == '\0' && uVar20 == 0) {
+  uVar22 = uVar11 + uVar22;
+  if ((char)((uVar13 < uVar19) + (uVar16 < uVar13) + (uVar29 < uVar16) + (uVar24 < uVar29) +
+             (uVar11 < uVar24) + (uVar22 < uVar11)) == '\0' && uVar22 == 0) {
     local_78 = local_78 + -1;
   }
   else {
-    uVar31 = uVar31 >> 1 | uVar19 * -0x80000000;
-    uVar19 = uVar19 >> 1 | uVar20 * -0x80000000;
+    uVar31 = uVar31 >> 1 | uVar20 * -0x80000000;
+    uVar20 = uVar20 >> 1 | uVar22 * -0x80000000;
   }
   if (local_78 < 0x4000) {
     iVar2 = (int)((ulonglong)uVar31 * (ulonglong)(uint)b._8_4_);
     uVar29 = -iVar2;
     uVar16 = -((int)((ulonglong)uVar31 * (ulonglong)(uint)b._8_4_ >> 0x20) + uVar31 * b._12_4_ +
-               uVar19 * b._8_4_ + (uint)(iVar2 != 0));
+               uVar20 * b._8_4_ + (uint)(iVar2 != 0));
     if (local_78 < -0x3ffe) {
       if (local_78 + 0x3fff == 0) {
         uVar11 = (uint)b._12_4_ >> 1 | uVar12 << 0x1f;
@@ -573,7 +573,7 @@ void __divxf3(compiler_rt_f80__struct_2_Abi a,compiler_rt_f80__struct_2_Abi b)
         if (uVar11 == uVar16) {
           bVar8 = ((uint)b._8_4_ >> 1 | b._12_4_ << 0x1f) < uVar29;
         }
-        if ((uVar12 >> 1 == 0 && bVar8) && (uVar31 == 0xffffffff && uVar19 == 0x7fffffff)) {
+        if ((uVar12 >> 1 == 0 && bVar8) && (uVar31 == 0xffffffff && uVar20 == 0x7fffffff)) {
           local_58[9] = 0x80000000;
           b._8_4_ = 0;
           uVar17 = uVar17 | 1;
@@ -596,8 +596,8 @@ void __divxf3(compiler_rt_f80__struct_2_Abi a,compiler_rt_f80__struct_2_Abi b)
         uVar29 = 0;
       }
       uVar12 = (uint)(uVar31 + uVar29 < uVar31);
-      local_58[9] = uVar19 + uVar12;
-      uVar14 = (ushort)(local_58[9] < uVar19);
+      local_58[9] = uVar20 + uVar12;
+      uVar14 = (ushort)(local_58[9] < uVar20);
       local_58[9] = local_58[9] | 0x80000000;
       if (uVar12 == 0) {
         uVar14 = 0;
