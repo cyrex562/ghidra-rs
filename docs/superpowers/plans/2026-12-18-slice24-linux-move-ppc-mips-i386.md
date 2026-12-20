@@ -157,3 +157,16 @@ Combined C (exact): classes-O0.exe 1434 -> 1466/1467, classes-O2.exe 1292 -> 132
 Suite: 39,757 passed / 0 failed / 13 ignored; pushed 0623c0b67.
 
 Left over: classes `main` sum order; classes-O0.exe `14003a260`, classes-O2.exe `140001030`, `140037810`; shapes-mips-O0 `__divxc3` and `log*_f128`; plus round 4's PPC list.
+
+## Round 6 (2026-12-20, on the user's "continue")
+
+| task | merge | result |
+|---|---|---|
+| S | ddeba504b | Audit of every C++ `std::sort` whose comparator can tie: TermOrder::sortTerms, orderBlocks, snipOutputInterference, HeapSequence dedup, bitfield overlap, ParamActive, effect lists, LoadTable and PreferSplit now use `stl_sort_by` (libstdc++ order). Table in `docs/decompiler-shapes.md`. classes-O2 33/33, classes-aarch64-O2 53/53. |
+| P1 | ddeba504b | PPC: FILE-style typedefs are completed once their struct completes; size_t/ptrdiff_t/intmax_t/uintmax_t are fabricated only when the program lacks them; big-endian DWARF bit-fields are placed as Java's `insertBitFieldAt`. PPC 775/53/806/101 -> 779/55/810/103. |
+| E | ddeba504b | `ActionDefaultParams` copies the live prototype for a recursive call. classes-O0.exe 1467/1467, classes-O2.exe 1322/1322. |
+| P2 | not merged | Same bit-field fix as P1 (branch `port/s24-r6-p2-ppc-misc` kept). |
+| M6 | no commit | `log*_f128` on shapes-mips-O0 is a Merge::mergeMarker processing-order effect: delaying two INDIRECT pairs after the 3495..3851 chain makes log2_f128 exact, but why stock processes them in that order is not yet known. Next step: build stock's C++ decompiler with prints in mergeMarker / HighIntersectTest::intersection. `__divxc3` is a variable-naming tie (`a_03` vs `a_06`), not investigated. |
+
+Combined C: every fixture exact except funcs-ppc-O0 779/780, funcs-ppc-O2 55/56, shapes-ppc-O0 810/811, shapes-ppc-O2 103/104 (all `printf_core`'s register-stored local `__u`, which needs a store schema change: awaiting user approval) and shapes-mips-O0 497/501 (`__divxc3`, `log_f128`, `log2_f128`, `log10_f128`).
+Suite: 39,758 passed / 0 failed / 13 ignored; pushed ddeba504b.
