@@ -1,5 +1,5 @@
 
-undefined8 FUN_14000e8d0(byte *param_1,undefined8 param_2,ulonglong param_3,undefined8 param_4)
+undefined8 FUN_14000e8d0(byte *param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
   int iVar1;
@@ -9,6 +9,7 @@ undefined8 FUN_14000e8d0(byte *param_1,undefined8 param_2,ulonglong param_3,unde
   longlong *in_RDX;
   longlong *plVar5;
   byte *pbVar6;
+  ulonglong in_R8;
   ulonglong uVar7;
   undefined8 in_R9;
   longlong local_50;
@@ -36,7 +37,7 @@ undefined8 FUN_14000e8d0(byte *param_1,undefined8 param_2,ulonglong param_3,unde
   piVar3 = _errno();
   *piVar3 = 0;
   plVar5 = &local_50;
-  uVar7 = param_3 & 0xffffffff;
+  uVar7 = in_R8 & 0xffffffff;
   uVar4 = wcstoull(pbVar6);
   piVar3 = _errno();
   iVar2 = *piVar3;
@@ -71,7 +72,7 @@ undefined8 FUN_14000e8d0(byte *param_1,undefined8 param_2,ulonglong param_3,unde
                                              CONCAT16(uStack_32,CONCAT15(uStack_33,local_38))));
     }
                     /* WARNING: Subroutine does not return */
-    FUN_140011400(uVar4,param_2,uVar7,param_4);
+    FUN_140011400(uVar4,param_2,param_3,param_4);
   }
   if (in_RDX != (longlong *)0x0) {
     *in_RDX = local_50 - (longlong)pbVar6 >> 1;

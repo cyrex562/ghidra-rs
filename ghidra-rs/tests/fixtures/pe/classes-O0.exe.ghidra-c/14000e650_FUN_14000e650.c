@@ -1,8 +1,7 @@
 
-void FUN_14000e650(undefined8 param_1,undefined8 param_2,uint param_3)
+void FUN_14000e650(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4)
 
 {
-  longlong *in_RDX;
   byte local_20 [24];
   
   local_20[0] = 8;
@@ -11,7 +10,7 @@ void FUN_14000e650(undefined8 param_1,undefined8 param_2,uint param_3)
   local_20[3] = 0x6f;
   local_20[4] = 0x6c;
   local_20[5] = 0;
-  FUN_140010920(local_20,param_2,in_RDX,(ulonglong)param_3);
+  FUN_140010920(local_20,param_2,param_3,param_4);
   return;
 }
 

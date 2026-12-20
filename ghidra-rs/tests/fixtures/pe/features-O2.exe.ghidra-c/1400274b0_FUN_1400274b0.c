@@ -1,5 +1,5 @@
 
-ulonglong FUN_1400274b0(ulonglong *param_1)
+ulonglong FUN_1400274b0(ulonglong param_1)
 
 {
   ulonglong uVar1;
@@ -7,16 +7,16 @@ ulonglong FUN_1400274b0(ulonglong *param_1)
   ushort uVar3;
   uint uVar4;
   byte bVar5;
+  ulonglong *in_RCX;
   ulonglong uVar6;
   ushort uVar7;
   ulonglong uVar8;
   ulonglong uVar9;
   ulonglong uVar10;
   ulonglong uVar11;
-  ulonglong in_XMM0_Qa;
   
-  uVar1 = *param_1;
-  uVar2 = param_1[1];
+  uVar1 = *in_RCX;
+  uVar2 = in_RCX[1];
   uVar6 = uVar2 & 0x7fffffffffffffff;
   uVar4 = (uint)(uVar6 >> 0x20);
   if (uVar6 + 0xc00f000000000000 < uVar6 + 0xbff1000000000000) {
@@ -77,6 +77,6 @@ ulonglong FUN_1400274b0(ulonglong *param_1)
   else {
     uVar7 = (ushort)(uVar4 >> 6) & 0x1ff | 0x7e00;
   }
-  return in_XMM0_Qa & 0xffffffffffff0000 | (ulonglong)(uVar7 | (ushort)(uVar2 >> 0x30) & 0x8000);
+  return param_1 & 0xffffffffffff0000 | (ulonglong)(uVar7 | (ushort)(uVar2 >> 0x30) & 0x8000);
 }
 

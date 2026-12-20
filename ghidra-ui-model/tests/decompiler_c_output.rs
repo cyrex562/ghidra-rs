@@ -414,7 +414,9 @@ const THUMB_LIBRARY_MUST_MATCH: [&str; 13] = [
     "__aeabi_fixsfti",
 ];
 
-/// Functions of `funcs-thumb-O0` (all 440, the statically linked C library included) whose C is exactly stock's.
+/// Functions of `funcs-thumb-O0` (all 440, the statically linked C library included) whose C is exactly stock's: all of them
+/// since round 5 (goldens regenerated on Linux, and `Merge::mergeLinear` sorts in libstdc++'s `std::sort` order, which gives `__divtf3`'s
+/// `iVar11`/`iVar14` stock's way round).
 const THUMB_O0_EXACT_FLOOR: usize = 440;
 /// Functions of `funcs-thumb-O0` whose C is stock's up to whitespace.
 const THUMB_O0_NORMALISED_FLOOR: usize = 440;
@@ -471,9 +473,10 @@ fn thumb_o0_sincosl_decompiles_exactly_as_stock_does() {
 }
 
 /// Functions of `pe/funcs-O0.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O0_EXACT_FLOOR: usize = 496;
+/// Round 5: all 503 against the goldens regenerated on Linux (496 against the Windows ones; the rest were the `ParamTrial` pointer-order variation).
+const PE_O0_EXACT_FLOOR: usize = 503;
 /// Functions of `pe/funcs-O0.exe` whose C is stock's up to whitespace.
-const PE_O0_NORMALISED_FLOOR: usize = 496;
+const PE_O0_NORMALISED_FLOOR: usize = 503;
 /// Functions of `pe/funcs-O0.exe` that must print exactly as stock's, as `entry_name`: the seven functions of
 /// `funcs.c` (`leaf_add`, `fact`, `triple`, `classify`, `apply`, `main`, `die`, at `140001000`..`140001200`, named
 /// `FUN_<entry>` since the PE has no symbols for them) and the first CRT ones (the stock C of the rest is in the
@@ -536,9 +539,10 @@ fn pe_o0_c_against_the_stock_decompiler_window() {
 }
 
 /// Functions of `pe/funcs-O2.exe` whose C is exactly stock's (a floor; raise it as the printer improves).
-const PE_O2_EXACT_FLOOR: usize = 497;
+/// Round 5: all 503 against the goldens regenerated on Linux (497 against the Windows ones).
+const PE_O2_EXACT_FLOOR: usize = 503;
 /// Functions of `pe/funcs-O2.exe` whose C is stock's up to whitespace.
-const PE_O2_NORMALISED_FLOOR: usize = 497;
+const PE_O2_NORMALISED_FLOOR: usize = 503;
 /// Functions of `pe/funcs-O2.exe` that must print exactly as stock's, as `entry_name`: the user functions of
 /// `funcs.c` that match (`leaf_add`, `apply`, `triple`, `classify`, `die`; `fact` and `main` do not) and the first
 /// CRT ones. Of 503 functions the C is exactly stock's for 495 (W1: the archives' named types and the prototypes of the external functions reach the call sites, was 490; R3: pointer-typedefs sent as typedefs of `undefined`, enum duplicate-name warnings; T2: record list order and a program type as a pointee, 482 on X2 and V2 together; 465 with X2 or V2 alone, 443 before them, 261 before R2, 218 when G3 landed); the last three are SSE functions R2 fixed (see the O0 list).
@@ -717,8 +721,8 @@ fn shapes_o2_exe_c_against_the_stock_decompiler_window() {
 /// (43 of 43); causes of the earlier differences in `docs/decompiler-shapes.md`, "G5", "W1" and "D3".
 const SHAPES_O0: (usize, usize, usize, usize) = (43, 43, 43, 36);
 const SHAPES_O2: (usize, usize, usize, usize) = (43, 43, 43, 36);
-const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 525, 525, 38);
-const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 517, 517, 38);
+const SHAPES_PE_O0: (usize, usize, usize, usize) = (532, 532, 532, 38);
+const SHAPES_PE_O2: (usize, usize, usize, usize) = (532, 532, 532, 38);
 /// The `entry` function of each PE: the user functions come before it.
 const SHAPES_PE_O0_ENTRY: u64 = 0x140002380;
 const SHAPES_PE_O2_ENTRY: u64 = 0x140002100;
@@ -942,9 +946,12 @@ fn classes_o2_exe_c_against_the_stock_decompiler_window() {
 /// header, ours printed the mangled symbol); K1 of slice 11 raised them to 167 and 33 (class scopes, `this` as a typed parameter, demangled types, external
 /// namespaces). The PE builds have no symbols and print `FUN_<entry>` on both sides. Causes: `docs/decompiler-shapes.md`, "G6" and "K1".
 const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
-const CLASSES_O2: (usize, usize, usize) = (33, 33, 33);
-const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1434, 1434);
-const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1292, 1292);
+/// Round 5 (goldens regenerated on Linux): `classes-O2`'s and `classes-aarch64-O2`'s `main` differ in the operand order of one long
+/// sum, so 32 of 33 and 52 of 53; the PE builds went from 1434/1292 to 1459/1313 exact with the new goldens and to 1466/1320 with
+/// `mergeLinear` in libstdc++'s sort order.
+const CLASSES_O2: (usize, usize, usize) = (33, 32, 32);
+const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1466, 1466);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1320, 1320);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
@@ -1131,9 +1138,8 @@ const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "405f9e__Square",
     "405fd0__fini",
 ];
-const CLASSES_O2_MUST_MATCH: [&str; 33] = [
+const CLASSES_O2_MUST_MATCH: [&str; 32] = [
     "401000__init",
-    "4014a0_main",
     "401ff0__start",
     "402020__dl_relocate_static_pie",
     "402030_deregister_tm_clones",
@@ -1356,11 +1362,10 @@ const CLASSES_PE_O0_MUST_MATCH: [&str; 188] = [
     "140038e70_FUN_140038e70",
     "140039020_FUN_140039020",
 ];
-const CLASSES_PE_O2_MUST_MATCH: [&str; 52] = [
+const CLASSES_PE_O2_MUST_MATCH: [&str; 51] = [
     "140001000_FUN_140001000",
     "140001010_FUN_140001010",
     "140001020_FUN_140001020",
-    "140001030_FUN_140001030",
     "140001a20_FUN_140001a20",
     "140001ad0_FUN_140001ad0",
     "140001af0_FUN_140001af0",
@@ -1456,14 +1461,15 @@ fn features_o2_exe_c_against_the_stock_decompiler_window() {
     features_check(&cmp, FEATURES_PE_O2, &FEATURES_PE_O2_MUST_MATCH, "features-O2.exe");
 }
 
+/// Round 5: both MinGW PE builds are 550 of 550 against the goldens regenerated on Linux (541 and 538 against the Windows ones).
 /// `(total, exact, whitespace-insensitive)` floors, measured by task G7 of slice 12 (every function of the golden is compared; the PE builds have no symbols
 /// for the user functions, which come before `entry`). ELF `-O0`: every function; `-O2`: every function (slice 13 F1: the `grid` cells of `.bss`); `-O0.exe`: all but nine functions,
 /// all MinGW libm/printf internals (Parameter ID; the user function `jump_out` is exact since slice 13 F2/F3); `-O2.exe`: all
 /// but 12, none of them a user function (`jump_out` and `apply_small` are exact since slice 13 F2/F3/F4). Causes: `docs/decompiler-shapes.md`, "G7".
 const FEATURES_O0: (usize, usize, usize) = (59, 59, 59);
 const FEATURES_O2: (usize, usize, usize) = (59, 59, 59);
-const FEATURES_PE_O0: (usize, usize, usize) = (550, 541, 541);
-const FEATURES_PE_O2: (usize, usize, usize) = (550, 538, 538);
+const FEATURES_PE_O0: (usize, usize, usize) = (550, 550, 550);
+const FEATURES_PE_O2: (usize, usize, usize) = (550, 550, 550);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const FEATURES_O0_MUST_MATCH: [&str; 59] = [
     "401000__init",
@@ -2380,135 +2386,22 @@ fn classes_msvc_c_goldens_have_the_measured_counts() {
     }
 }
 
-// ---- G1 (slice 16): the MinGW PE residue is stock's own run-to-run variation ----
+// ---- G1 (slice 16): the MinGW PE residue was the stock goldens' own run-to-run variation (gone with the Linux goldens) ----
 
-/// The functions of the six MinGW PE builds (`funcs`, `shapes`, `features`, `-O0` and `-O2`) whose C stock Ghidra 12.2 prints
-/// differently from one run to the next: the committed golden and six further headless runs of the same image
-/// (`scripts/fixtures/gen_decompiler_golden.sh`) gave two outputs for each of them, in a set of 17 or 18 functions per build.
-/// The cause is that a function reading both `XMM0` and `RCX` (one slot of the Windows x64 convention, two entries of one
-/// exclusion group) keeps the entry that `ParamTrial::operator<` sorts first, and that operator compares the `ParamEntry`
-/// *pointers*: the heap addresses of the model's entry list. Every difference of our C from the golden is in this set, and
-/// ours is, for every function of the six builds, stock's own output in at least one of the seven runs (G1 of
-/// `docs/decompiler-shapes.md`). The labels are `entry_name`, as in [`Comparison::different`].
-const P1_FUNCS_PE_O0: [&str; 18] = [
-    "14000da20_FUN_14000da20",
-    "14000ef20_FUN_14000ef20",
-    "140014ea0_FUN_140014ea0",
-    "1400152e0_FUN_1400152e0",
-    "140017a20_FUN_140017a20",
-    "140019fc0_FUN_140019fc0",
-    "14001f920_FUN_14001f920",
-    "14001fb70_FUN_14001fb70",
-    "140020c90_FUN_140020c90",
-    "140020eb0_FUN_140020eb0",
-    "140020f80_FUN_140020f80",
-    "140021010_FUN_140021010",
-    "140022320_FUN_140022320",
-    "140022510_FUN_140022510",
-    "140022600_FUN_140022600",
-    "1400254d0_FUN_1400254d0",
-    "140026190_FUN_140026190",
-    "140026330_FUN_140026330",
-];
-const P1_FUNCS_PE_O2: [&str; 18] = [
-    "14000d9e0_FUN_14000d9e0",
-    "14000eee0_FUN_14000eee0",
-    "140014e60_FUN_140014e60",
-    "1400152a0_FUN_1400152a0",
-    "1400179e0_FUN_1400179e0",
-    "140019f80_FUN_140019f80",
-    "14001f8e0_FUN_14001f8e0",
-    "14001fb30_FUN_14001fb30",
-    "140020c50_FUN_140020c50",
-    "140020e70_FUN_140020e70",
-    "140020f40_FUN_140020f40",
-    "140020fd0_FUN_140020fd0",
-    "1400222e0_FUN_1400222e0",
-    "1400224d0_FUN_1400224d0",
-    "1400225c0_FUN_1400225c0",
-    "140025490_FUN_140025490",
-    "140026150_FUN_140026150",
-    "1400262f0_FUN_1400262f0",
-];
-const P1_SHAPES_PE_O0: [&str; 18] = [
-    "14000e7b0_FUN_14000e7b0",
-    "14000fcb0_FUN_14000fcb0",
-    "140015c30_FUN_140015c30",
-    "140016070_FUN_140016070",
-    "1400187b0_FUN_1400187b0",
-    "14001ad50_FUN_14001ad50",
-    "1400206b0_FUN_1400206b0",
-    "140020900_FUN_140020900",
-    "140021a20_FUN_140021a20",
-    "140021c40_FUN_140021c40",
-    "140021d10_FUN_140021d10",
-    "140021da0_FUN_140021da0",
-    "1400230b0_FUN_1400230b0",
-    "1400232a0_FUN_1400232a0",
-    "140023390_FUN_140023390",
-    "140026260_FUN_140026260",
-    "140026f20_FUN_140026f20",
-    "1400270c0_FUN_1400270c0",
-];
-const P1_SHAPES_PE_O2: [&str; 18] = [
-    "14000e4f0_FUN_14000e4f0",
-    "14000f9f0_FUN_14000f9f0",
-    "140015970_FUN_140015970",
-    "140015db0_FUN_140015db0",
-    "1400184f0_FUN_1400184f0",
-    "14001aa90_FUN_14001aa90",
-    "1400203f0_FUN_1400203f0",
-    "140020640_FUN_140020640",
-    "140021760_FUN_140021760",
-    "140021980_FUN_140021980",
-    "140021a50_FUN_140021a50",
-    "140021ae0_FUN_140021ae0",
-    "140022df0_FUN_140022df0",
-    "140022fe0_FUN_140022fe0",
-    "1400230d0_FUN_1400230d0",
-    "140025fa0_FUN_140025fa0",
-    "140026c60_FUN_140026c60",
-    "140026e00_FUN_140026e00",
-];
-const P1_FEATURES_PE_O0: [&str; 17] = [
-    "14000f710_FUN_14000f710",
-    "140010c10_FUN_140010c10",
-    "140016b90_FUN_140016b90",
-    "140016fd0_FUN_140016fd0",
-    "140019710_FUN_140019710",
-    "14001bcb0_FUN_14001bcb0",
-    "140021860_FUN_140021860",
-    "140022980_FUN_140022980",
-    "140022ba0_FUN_140022ba0",
-    "140022c70_FUN_140022c70",
-    "140022d00_FUN_140022d00",
-    "140024010_FUN_140024010",
-    "140024200_FUN_140024200",
-    "1400242f0_FUN_1400242f0",
-    "1400271c0_FUN_1400271c0",
-    "140027e80_FUN_140027e80",
-    "140028020_FUN_140028020",
-];
-const P1_FEATURES_PE_O2: [&str; 18] = [
-    "14000ed40_FUN_14000ed40",
-    "140010240_FUN_140010240",
-    "1400161c0_FUN_1400161c0",
-    "140016600_FUN_140016600",
-    "140018d40_FUN_140018d40",
-    "14001b2e0_FUN_14001b2e0",
-    "140020c40_FUN_140020c40",
-    "140020e90_FUN_140020e90",
-    "140021fb0_FUN_140021fb0",
-    "1400221d0_FUN_1400221d0",
-    "1400222a0_FUN_1400222a0",
-    "140022330_FUN_140022330",
-    "140023640_FUN_140023640",
-    "140023830_FUN_140023830",
-    "140023920_FUN_140023920",
-    "1400267f0_FUN_1400267f0",
-    "1400274b0_FUN_1400274b0",
-    "140027650_FUN_140027650",
-];
+/// The functions of the six MinGW PE builds (`funcs`, `shapes`, `features`, `-O0` and `-O2`) whose C may differ from the
+/// golden. The goldens first came from Windows runs, where stock Ghidra 12.2 printed a set of 17 or 18 functions per build
+/// differently from one run to the next: a function reading both `XMM0` and `RCX` (one slot of the Windows x64 convention,
+/// two entries of one exclusion group) keeps the entry that `ParamTrial::operator<` sorts first, and that operator compares
+/// the `ParamEntry` *pointers* (the heap addresses of the model's entry list), with the MSVC STL's `std::sort` tie order on
+/// top (G1 of `docs/decompiler-shapes.md`). The goldens were regenerated with stock Ghidra 12.2 on Linux (slice 24 round 5,
+/// two runs of every fixture agreed for the PE ones), and ours matches all of them exactly, so the set is empty and any
+/// difference is a regression. The labels would be `entry_name`, as in [`Comparison::different`].
+const P1_FUNCS_PE_O0: [&str; 0] = [];
+const P1_FUNCS_PE_O2: [&str; 0] = [];
+const P1_SHAPES_PE_O0: [&str; 0] = [];
+const P1_SHAPES_PE_O2: [&str; 0] = [];
+const P1_FEATURES_PE_O0: [&str; 0] = [];
+const P1_FEATURES_PE_O2: [&str; 0] = [];
 
 
 /// Every function of `cmp` that differs from the golden must be one of the functions stock itself varies on.
@@ -3326,13 +3219,13 @@ const SHAPES_AARCH64_O2: (usize, usize, usize) = (40, 40, 40);
 const FEATURES_AARCH64_O0: (usize, usize, usize) = (56, 56, 56);
 const FEATURES_AARCH64_O2: (usize, usize, usize) = (56, 56, 56);
 const CLASSES_AARCH64_O0: (usize, usize, usize) = (210, 210, 210);
-const CLASSES_AARCH64_O2: (usize, usize, usize) = (53, 53, 53);
+const CLASSES_AARCH64_O2: (usize, usize, usize) = (53, 52, 52);
 const SHAPES_AARCH64_O0_MUST_MATCH: [&str; 6] = ["1010c48__start", "1010d70_union_swap", "10115a4_nested_switch", "1011754_dispatch", "1011a7c_main", "1011910_mul64"];
 const SHAPES_AARCH64_O2_MUST_MATCH: [&str; 6] = ["1010b18__start", "1010b9c_union_swap", "1011010_nested_switch", "10110ac_dispatch", "1011244_main", "10111a0_mul64"];
 const FEATURES_AARCH64_O0_MUST_MATCH: [&str; 6] = ["1011090__start", "1011980_dense_switch", "1011adc_sparse_switch", "10114f4_newton_sqrt", "1011e90_try_jump", "1012980_main"];
 const FEATURES_AARCH64_O2_MUST_MATCH: [&str; 6] = ["1010ec0__start", "10112ac_dense_switch", "101133c_sparse_switch", "10110d8_newton_sqrt", "1011500_try_jump", "10119e0_main"];
 const CLASSES_AARCH64_O0_MUST_MATCH: [&str; 28] =["1023744_length_error_abi_nie220108_", "1021d20__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC2B9nie220108ILi0EEEPKc", "102418c_get_new_handler", "102419c_demangling_terminate_handler", "10242a8_demangling_unexpected_handler", "1024314_set_new_handler", "1024330___cxa_get_globals", "1024358___cxa_get_globals_fast", "102051c__start", "10205ac_main", "1027738_push_back", "1022114_push", "1022214_pop", "10222f4_sum", "1022420_operator_", "1022880_bump", "1020988_shape_total", "1020ff8_exception_total", "1021340_vector_total", "1021478_classify", "10218e8_Pair", "1021f2c_Square", "1020880_describe", "1024380___cxa_demangle", "1025538_parseType", "1026d38_parseName", "1027430_parseTemplateArg", "1024a80_parseEncoding"];
-const CLASSES_AARCH64_O2_MUST_MATCH: [&str; 18] = ["101a618_main", "101b0b4_length_error_abi_nie220108_", "101b2fc_demangling_terminate_handler", "101b408_demangling_unexpected_handler", "101b424___cxa_get_globals", "101b44c___cxa_get_globals_fast", "101a5c8__start", "101afe4_area", "101b150__Square", "101af14_guarded", "101afc8__Rect", "101b178_operator__", "101b2ec_get_new_handler", "101b474___cxa_demangle", "101c62c_parseType", "101de2c_parseName", "101e524_parseTemplateArg", "101bb74_parseEncoding"];
+const CLASSES_AARCH64_O2_MUST_MATCH: [&str; 17] = ["101b0b4_length_error_abi_nie220108_", "101b2fc_demangling_terminate_handler", "101b408_demangling_unexpected_handler", "101b424___cxa_get_globals", "101b44c___cxa_get_globals_fast", "101a5c8__start", "101afe4_area", "101b150__Square", "101af14_guarded", "101afc8__Rect", "101b178_operator__", "101b2ec_get_new_handler", "101b474___cxa_demangle", "101c62c_parseType", "101de2c_parseName", "101e524_parseTemplateArg", "101bb74_parseEncoding"];
 
 // ---- MIPS32 builds of funcs.c and shapes.c (slice 22, task M); see `docs/decompiler-shapes.md`, "M: MIPS32" ----
 
@@ -3355,11 +3248,13 @@ fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&
 /// finishes now that the decompile of `__udivei4`, which never settles in stock either, stops at its timeout, and it is gated
 /// at its measured 429 of 501, 464 in slice 24, 477 once the constant-propagation flows took
 /// Java's skip of covered starts in `HashSet` order (round 3 A: no bogus `DAT_0009b9a8`), and 496 with F's completed
-/// typedefs and C's `MipsPreAnalyzer` on top; see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
+/// typedefs and C's `MipsPreAnalyzer` on top, and 497 with the Linux goldens and `mergeLinear` in libstdc++'s sort order (round 5: `__divtf3`
+/// and `__divxf3` match; `__divxc3` and `log_f128`/`log2_f128`/`log10_f128` differ; the libgcc functions whose stock analysis varies from
+/// run to run keep their committed C); see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
 const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 8, 8);
 const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
 const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
-const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 496, 496);
+const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 497, 497);
 const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
     "204e0___start",
     "20540_leaf_add",

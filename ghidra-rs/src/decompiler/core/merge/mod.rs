@@ -47,7 +47,6 @@ mod intersect;
 mod predicates;
 mod trim;
 
-use std::cmp::Ordering;
 use std::sync::OnceLock;
 
 use crate::decompiler::core::error::{CoreError, CoreResult};
@@ -270,15 +269,8 @@ impl Merge {
         for &h in &highvec {
             self.test_cache.update_high(fd, h);
         }
-        highvec.sort_by(|&a, &b| {
-            if Self::high_less(fd, a, b) {
-                Ordering::Less
-            } else if Self::high_less(fd, b, a) {
-                Ordering::Greater
-            } else {
-                Ordering::Equal
-            }
-        });
+        // `std::sort` with ties: the order of equal elements is the library's (see `stl_sort`)
+        crate::decompiler::core::stl_sort::stl_sort_by(&mut highvec, |&a, &b| Self::high_less(fd, a, b));
         let mut highstack: Vec<HighId> = Vec::new();
         for high in highvec {
             let mut merged = false;

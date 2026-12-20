@@ -179,8 +179,8 @@ const PIN_ELF_O2: Counts = Counts {
     signatures: 88,
     signature_diff: (0, 0, 0),
 };
-/// `features-O0.exe`: functions, calls (the `longjmp` call through the IAT is `COMPUTED_CALL_TERMINATOR`, as stock's), frames and data exact; 6 signature rows
-/// differ (Parameter ID).
+/// `features-O0.exe`: functions, calls (the `longjmp` call through the IAT is `COMPUTED_CALL_TERMINATOR`, as stock's), frames and data exact; the signature rows are exact
+/// against the Linux goldens (round 5; 6 differed against the Windows ones, Parameter ID run-to-run variation).
 const PIN_PE_O0: Counts = Counts {
     functions: 581,
     function_diff: (0, 0, 0),
@@ -191,9 +191,9 @@ const PIN_PE_O0: Counts = Counts {
     frames: 550,
     frame_diff: (0, 0, 0),
     signatures: 624,
-    signature_diff: (0, 0, 6),
+    signature_diff: (0, 0, 0),
 };
-/// `features-O2.exe`: functions and calls exact (the `longjmp` call at `1400017b1` and the body of `140001790` match stock); 14 signature rows differ;
+/// `features-O2.exe`: functions and calls exact (the `longjmp` call at `1400017b1` and the body of `140001790` match stock); the signature rows are exact (14 differed against the Windows goldens);
 /// the data rows match since the constant propagator takes its starts in Java's `HashSet` order with two workers (slice 24
 /// round 3 A/X; `140034970`/`140034978` had depended on that order, see "F1" in `docs/decompiler-shapes.md`).
 const PIN_PE_O2: Counts = Counts {
@@ -206,7 +206,7 @@ const PIN_PE_O2: Counts = Counts {
     frames: 550,
     frame_diff: (0, 0, 0),
     signatures: 624,
-    signature_diff: (0, 0, 14),
+    signature_diff: (0, 0, 0),
 };
 
 // ---- the MSVC builds (slice 14, task G8): `features.c` and `funcs.c` built with `cl /Od|/O2 /MD` (see `ghidra-rs/tests/fixtures/pe/build_msvc.cmd`);

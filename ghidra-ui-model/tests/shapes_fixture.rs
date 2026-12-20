@@ -178,8 +178,8 @@ const PIN_ELF_O2: Counts = Counts {
     signatures: 66,
     signature_diff: (0, 0, 0),
 };
-/// `shapes-O0.exe`: the defined data is exact (D3: the address tables are `undefined *`), and ten Parameter ID prototypes
-/// that differ in one parameter type (the external rows of the signatures golden are all listed since W1).
+/// `shapes-O0.exe`: the defined data is exact (D3: the address tables are `undefined *`), and the Parameter ID prototypes are exact against the Linux goldens (round 5; ten differed in one
+/// parameter type against the Windows ones; the external rows of the signatures golden are all listed since W1).
 const PIN_PE_O0: Counts = Counts {
     functions: 562,
     function_diff: (0, 0, 0),
@@ -190,11 +190,11 @@ const PIN_PE_O0: Counts = Counts {
     frames: 532,
     frame_diff: (0, 0, 0),
     signatures: 602,
-    signature_diff: (0, 0, 10),
+    signature_diff: (0, 0, 0),
 };
 /// `shapes-O2.exe`: the functions are exact (the switch case blocks are `switchD_1400017ac::caseD_<n>`, N2); the data rows
 /// match since the constant propagator takes its starts in Java's `HashSet` order with two workers (slice 24 round 3 A/X;
-/// `140033600` had depended on that order, D3); five prototypes differ (N2 and W1).
+/// `140033600` had depended on that order, D3); the prototypes are exact (five differed against the Windows goldens).
 const PIN_PE_O2: Counts = Counts {
     functions: 562,
     function_diff: (0, 0, 0),
@@ -205,7 +205,7 @@ const PIN_PE_O2: Counts = Counts {
     frames: 532,
     frame_diff: (0, 0, 0),
     signatures: 602,
-    signature_diff: (0, 0, 5),
+    signature_diff: (0, 0, 0),
 };
 
 // ---- AArch64 builds (slice 18, task A1): zig cc -target aarch64-linux-gnu, see `docs/decompiler-shapes.md`, "A1" ----

@@ -702,8 +702,8 @@ LAB_0004c3a0:
     iVar10 = uVar30 + CARRY4(uVar24,uVar21);
     local_b8 = local_b8 + -1;
     bVar43 = -(uVar24 + uVar21) < (uint)(iVar31 == 0);
-    iVar11 = uVar24 + uVar21 + (uint)(iVar31 != 0);
-    iVar14 = iVar10 + (uint)!bVar43;
+    iVar14 = uVar24 + uVar21 + (uint)(iVar31 != 0);
+    iVar11 = iVar10 + (uint)!bVar43;
     iVar10 = local_90 * 0x20000 -
              (b.hi._4_4_ * uVar37 +
               uVar17 * in_stack_00000010 + local_8c * uVar20 + uVar12 * local_58[3] +
@@ -714,15 +714,15 @@ LAB_0004c3a0:
     if (0x3fff < local_b8) goto LAB_0004cbd4;
 LAB_0004ca9c:
     uVar37 = -iVar31;
-    uVar24 = -iVar11;
-    uVar20 = -iVar14;
+    uVar24 = -iVar14;
+    uVar20 = -iVar11;
     if (-0x3fff < local_b8) {
                     /* Unresolved local var: u128 absResult@[???] */
       uVar38 = iVar10 << 1 | uVar20 >> 0x1f;
-      uVar24 = iVar14 * -2 | uVar24 >> 0x1f;
+      uVar24 = iVar11 * -2 | uVar24 >> 0x1f;
       uVar20 = (uVar21 & 0xffff) + (local_b8 + 0x3fff) * 0x10000;
       bVar43 = CARRY4(uVar17,(uint)(0xfffffffe < uVar12));
-      uVar21 = iVar11 * -2 | uVar37 >> 0x1f;
+      uVar21 = iVar14 * -2 | uVar37 >> 0x1f;
       bVar45 = (uint)(in_stack_00000010 < uVar24 ||
                      uVar24 - in_stack_00000010 <
                      (uint)(b.hi._4_4_ < uVar21 ||
@@ -750,13 +750,13 @@ LAB_0004ca9c:
       uVar38 = 2 - local_b8;
       if ((uVar38 & 0x7f) < 0x71) {
         uVar20 = iVar10 << 1 | uVar20 >> 0x1f;
-        uVar13 = iVar14 * -2 | uVar24 >> 0x1f;
+        uVar13 = iVar11 * -2 | uVar24 >> 0x1f;
         local_6c = 0;
         local_70 = 0;
         local_74 = 0;
         local_78 = 0;
         bVar43 = CARRY4(uVar17,(uint)(0xfffffffe < uVar12));
-        uVar24 = iVar11 * -2 | uVar37 >> 0x1f;
+        uVar24 = iVar14 * -2 | uVar37 >> 0x1f;
         uVar37 = uVar38 & 0x1f;
         local_88[0] = uVar12 + 1;
         local_88[1] = uVar17 + (0xfffffffe < uVar12);
@@ -789,9 +789,9 @@ LAB_0004ca9c:
     }
                     /* Unresolved local var: u128 absResult@[???] */
     uVar38 = iVar10 << 1 | uVar20 >> 0x1f;
-    uVar13 = iVar14 * -2 | uVar24 >> 0x1f;
+    uVar13 = iVar11 * -2 | uVar24 >> 0x1f;
     bVar43 = CARRY4(uVar17,(uint)(0xfffffffe < uVar12));
-    uVar24 = iVar11 * -2 | uVar37 >> 0x1f;
+    uVar24 = iVar14 * -2 | uVar37 >> 0x1f;
     uVar20 = b.hi._4_4_ - uVar24;
     bVar45 = uVar24 < b.hi._4_4_;
     uVar24 = (uVar21 & 0xffff) + (uint)CARRY4(uVar30,(uint)bVar43);
@@ -854,8 +854,8 @@ LAB_0004ca9c:
     uVar24 = (uint)((ulonglong)local_8c * (ulonglong)uVar12 >> 0x20);
     iVar10 = uVar37 + CARRY4(uVar38,uVar24);
     bVar43 = -(uVar38 + uVar24) < (uint)(iVar31 == 0);
-    iVar11 = uVar38 + uVar24 + (uint)(iVar31 != 0);
-    iVar14 = iVar10 + (uint)!bVar43;
+    iVar14 = uVar38 + uVar24 + (uint)(iVar31 != 0);
+    iVar11 = iVar10 + (uint)!bVar43;
     iVar10 = local_90 * 0x10000 -
              (uVar17 * in_stack_00000010 +
               b.hi._4_4_ * uVar30 + uVar12 * local_58[3] + local_8c * (uVar20 >> 1) +

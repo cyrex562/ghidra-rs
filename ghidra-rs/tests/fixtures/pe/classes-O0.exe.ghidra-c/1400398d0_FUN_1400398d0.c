@@ -10,6 +10,7 @@ FUN_1400398d0(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined
   undefined8 unaff_RBP;
   undefined8 unaff_RSI;
   undefined8 unaff_RDI;
+  undefined8 in_R8;
   undefined8 in_R9;
   undefined8 in_R10;
   undefined8 in_R11;
@@ -19,7 +20,6 @@ FUN_1400398d0(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined
   undefined8 unaff_R15;
   undefined8 in_XMM0_Qb;
   undefined8 in_XMM1_Qb;
-  undefined8 in_XMM2_Qa;
   undefined8 in_XMM2_Qb;
   undefined8 in_XMM3_Qb;
   undefined8 in_XMM4_Qa;
@@ -57,7 +57,7 @@ FUN_1400398d0(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined
   in_RCX[6] = unaff_RBP;
   in_RCX[7] = register0x00000020;
   in_RCX[7] = in_RCX[7] + 8;
-  in_RCX[8] = param_3;
+  in_RCX[8] = in_R8;
   in_RCX[9] = in_R9;
   in_RCX[10] = in_R10;
   in_RCX[0xb] = in_R11;
@@ -70,7 +70,7 @@ FUN_1400398d0(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined
   in_RCX[0x17] = in_XMM0_Qb;
   in_RCX[0x18] = param_2;
   in_RCX[0x19] = in_XMM1_Qb;
-  in_RCX[0x1a] = in_XMM2_Qa;
+  in_RCX[0x1a] = param_3;
   in_RCX[0x1b] = in_XMM2_Qb;
   in_RCX[0x1c] = param_4;
   in_RCX[0x1d] = in_XMM3_Qb;

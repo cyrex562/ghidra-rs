@@ -5,14 +5,14 @@ FUN_14000d9c0(ulonglong *param_1,undefined8 param_2,undefined8 param_3,undefined
 {
   uint uVar1;
   undefined8 *puVar2;
+  undefined8 in_RDX;
   ulonglong uVar3;
   ulonglong uVar4;
-  undefined8 in_XMM1_Qa;
   undefined1 local_60 [8];
   ulonglong uStack_58;
   undefined8 *local_50;
   
-  local_50 = (undefined8 *)FUN_140004c30(0x30,param_2,param_3,param_4);
+  local_50 = (undefined8 *)FUN_140004c30(0x30,in_RDX,param_3,param_4);
   local_60 = (undefined1  [8])0x19;
   uStack_58 = 0x14;
   *local_50 = 0;
@@ -33,7 +33,7 @@ FUN_14000d9c0(ulonglong *param_1,undefined8 param_2,undefined8 param_3,undefined
     if ((local_60[0] & 1) != 0) {
       puVar2 = local_50;
     }
-    uVar1 = FUN_1400368e0((longlong)puVar2,uVar4 + 1,&DAT_140056c96,in_XMM1_Qa);
+    uVar1 = FUN_1400368e0((longlong)puVar2,uVar4 + 1,&DAT_140056c96,param_2);
     if ((int)uVar1 < 0) {
       uVar3 = uVar4 * 2 + 1;
     }

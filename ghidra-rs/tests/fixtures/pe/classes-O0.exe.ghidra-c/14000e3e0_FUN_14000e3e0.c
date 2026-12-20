@@ -8,6 +8,7 @@ double FUN_14000e3e0(byte *param_1,undefined8 param_2,undefined8 param_3,undefin
   longlong *in_RDX;
   char **_EndPtr;
   byte *_Str;
+  undefined8 in_R8;
   undefined8 in_R9;
   double dVar4;
   undefined8 uVar5;
@@ -44,7 +45,7 @@ double FUN_14000e3e0(byte *param_1,undefined8 param_2,undefined8 param_3,undefin
     uStack_44 = 0x61722066;
     local_40 = 0x65676e;
                     /* WARNING: Subroutine does not return */
-    FUN_14000de90((undefined8 *)&local_4f,_EndPtr,param_3,in_R9);
+    FUN_14000de90((undefined8 *)&local_4f,_EndPtr,in_R8,in_R9);
   }
   if ((longlong)local_58 - (longlong)_Str == 0) {
     local_50 = 0x26;
@@ -54,7 +55,7 @@ double FUN_14000e3e0(byte *param_1,undefined8 param_2,undefined8 param_3,undefin
     uStack_44 = 0x7265766e;
     local_40 = 0x6e6f6973;
     uStack_3c = uStack_3c & 0xffffff00;
-    uVar5 = FUN_140010890((undefined8 *)&local_4f,_EndPtr,param_3,in_R9);
+    uVar5 = FUN_140010890((undefined8 *)&local_4f,_EndPtr,in_R8,in_R9);
     if ((local_50 & 1) != 0) {
       uVar5 = FUN_140007720((void *)CONCAT44(uStack_3c,local_40));
     }

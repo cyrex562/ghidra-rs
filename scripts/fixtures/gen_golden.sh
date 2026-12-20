@@ -9,9 +9,12 @@
 #   ghidra-rs/tests/fixtures/elf/<name>.ghidra-data.tsv
 # (format documented in ExportFunctions.java). The outputs are committed; rerunning with the same
 # Ghidra and fixtures reproduces them byte for byte, so the script is idempotent.
-# Exception: the PE fixtures' *.ghidra-signatures.tsv rows with source ANALYSIS come from the
-# decompiler-based "Decompiler Parameter ID" analyzer, which is not deterministic run to run (a
-# few parameter types differ); keep the committed files rather than the regenerated ones.
+# The goldens are generated with stock Ghidra 12.2 on Linux (regenerated in slice 24 round 5; the first set came from a
+# Windows host, whose MSVC STL `std::sort` tie order and heap-pointer order differed from the Linux build's). Two runs of
+# every PE and Mach-O fixture agree byte for byte, including the PE *.ghidra-signatures.tsv rows with source ANALYSIS.
+# Two ELF fixtures vary from run to run (the parallel analysis): shapes-mips-O0 (the libgcc functions' functions/calls/
+# frames rows and 13 C files) and funcs-riscv64-O0 (a `gp = &__global_pointer_;` line in main's C); for those files keep
+# the committed content rather than a regenerated one.
 #
 # GHIDRA_HOME_DIR overrides the settings directory (default: <dist>/headless-home).
 # Requires tools/ghidra-dist/ghidra_*_PUBLIC (scripts/fixtures/setup_ghidra.sh) and the JDK that

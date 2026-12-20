@@ -18,10 +18,10 @@
 # A name starting funcs-x86_64- or funcs-arm64- is a Mach-O fixture (tests/fixtures/macho/), made with the same
 # options as the others. GHIDRA_HOME_DIR overrides the settings directory (default: <dist>/headless-home).
 # A fixture name ending in .exe (funcs-O0.exe) is read from, and written to, tests/fixtures/pe/ with the
-# same file names: pe/<name>.ghidra-decompiler.tsv and pe/<name>.ghidra-c/. The ELF fixtures are decompiled by
-# a bare DecompInterface (the decompiler's built-in option defaults, as their checked-in goldens were made);
-# the PE ones with DecompileOptions' defaults (setOptions), which is what the decompiler window uses. The
-# difference shows where read-only memory is read, as in the PE `.rdata` pointer slots of the MinGW CRT.
+# same file names: pe/<name>.ghidra-decompiler.tsv and pe/<name>.ghidra-c/. Every fixture is decompiled with
+# DecompileOptions' defaults (setOptions), which is what the decompiler window uses; a bare DecompInterface (the
+# decompiler's built-in option defaults) would differ where read-only memory is read, as in the PE `.rdata`
+# pointer slots of the MinGW CRT. The goldens are generated on Linux (see gen_golden.sh for what varies run to run).
 #
 set -euo pipefail
 
@@ -85,7 +85,7 @@ for name in "${names[@]}"; do
   if [ -d "$work/$name.c" ]; then
     mkdir -p "$FIX/$name.ghidra-c"
     for f in "$work/$name.c"/*.c; do
-      tr -d '' < "$f" > "$FIX/$name.ghidra-c/$(basename "$f")"
+      tr -d '\r' < "$f" > "$FIX/$name.ghidra-c/$(basename "$f")"
     done
     echo "   C files: $(ls "$FIX/$name.ghidra-c" | wc -l)"
   fi

@@ -7829,6 +7829,27 @@ Still different (37 functions): soft-float and `*_chk` compiler-rt routines (typ
 print `void` where stock prints `u128 *`, and ten `__*v*` functions at `0x78a70..0x78d68` that carry an extra "Globals starting with
 '_' overlap smaller symbols" header (the 1-byte `DAT_0009b9a8` symbol is not in stock; its origin was not found).
 
+### Round 4/5: `std::sort` as libstdc++ does (`mergeLinear`)
+
+`Merge::mergeLinear` does `sort(highvec, compareHighByBlock)`, which compares the first block of the cover, the address of the first instance and
+the address of its defining op, so the two halves of one instruction's result (the `SUBPIECE`s of a 32 x 32 -> 64 multiply) tie, and `std::sort` is
+not stable. A stable sort left `__divtf3` and `__divxf3` (shapes-mips-O0) differing from stock in variable naming only (`uVar19` and `uVar20`
+swapped, `int` against `uint` declarations). Ties are left in the library's order: libstdc++ insertion sorts only at most 16 elements after its
+introsort partitioning, so any function with more variables of one type depends on the exact algorithm.
+
+The reference is stock Ghidra running on Linux, whose `os/linux_x86_64/decompile` uses libstdc++, so `core/stl_sort.rs` ports libstdc++'s
+`std::sort` (`__introsort_loop` with `_S_threshold = 16`, depth limit `2 * floor(log2 n)`, `__move_median_to_first(first, first + 1, mid, last - 1)`,
+`__unguarded_partition`, `__partial_sort` heap fallback with the exact `__adjust_heap`/`__push_heap` sequence, then `__final_insertion_sort`),
+read from GCC 15.2.0's `bits/stl_algo.h` and `bits/stl_heap.h`. Its tests embed index orders produced by compiling the same sort with g++ 15.2.0
+over `(key, index)` pairs with many ties (lengths 10, 17, 33, 100, 1000, and the heap fallback). (An earlier attempt ported the Microsoft STL
+from the Windows `decompile.exe`, for goldens produced on Windows; it is gone, the goldens are from Linux.)
+Other `sort(` calls of the C++ with tie-prone comparators were checked: `compareCopyByInVarnode` and `PcodeOpSet::compareByBlock` are total
+orders; `compareByHigh` (pointer order) only matters beyond 16 nodes of one call.
+
+Still different (3): `log2_f128`, `log10_f128`, `log_f128` print 8 extra-copy statements fewer than stock (`uVar8 = local_2f0; uVar14 = local_2ec;` before the
+call, and the later reads use them): the later reads of those two stack words read the stack variable directly in ours. No sort variant
+changes it (stable, reversed, libstdc++, MSVC with other thresholds), nor the `vn < vn2` pointer-order choice of `eliminateIntersect`.
+
 ## R: RISC-V 64 (slice 22)
 
 Fixtures `funcs-riscv64-{O0,O2}` and `shapes-riscv64-{O0,O2}` (`zig cc -target riscv64-linux-gnu`, dynamic, RVC, `RISCV:LE:64:default`
