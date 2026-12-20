@@ -2695,7 +2695,7 @@ mod tests {
         // (functions with thunks, calls, frames, signatures) of the golden files
         let counts = [(780, 10852, 780, 780), (56, 776, 56, 56), (811, 11019, 811, 811), (104, 1065, 104, 104)];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 6), (0, 0, 6), (0, 0, 6), (0, 0, 6)];
+        let signature_pins = [(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in PPC_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_ppc_builds", fixture) else { return };
             let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();

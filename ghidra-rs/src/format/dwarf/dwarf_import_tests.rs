@@ -846,3 +846,110 @@ fn a_base_class_that_refers_to_a_declaration_keeps_the_size_of_the_definition() 
     let fields: Vec<(Option<&str>, i32, i32)> = d.components.iter().map(|c| (c.field_name.as_deref(), c.offset, c.length)).collect();
     assert_eq!(fields, [(Some("super_E"), 0, 4), (Some("y"), 4, 4)]);
 }
+
+/// Two hand-assembled DWARF 4 units that both define `typedef struct S { unsigned long f; } T;`. The second also has
+/// `typedef unsigned long uintptr_t`, which comes before its structure, so (as stock's `DWARFDataTypeManager` caches the
+/// offset of the base type a builtin-replaced typedef is of) the structure's `f` is a `uintptr_t` there and the two
+/// structures differ.
+fn conflicting_struct_units() -> (Vec<u8>, Vec<u8>) {
+    fn abbrev(code: u8, tag: u8, children: bool, attrs: &[(u8, u8)]) -> Vec<u8> {
+        let mut out = vec![code, tag, children as u8];
+        for (name, form) in attrs {
+            out.extend([*name, *form]);
+        }
+        out.extend([0, 0]);
+        out
+    }
+    const STRING: u8 = 0x08;
+    const DATA1: u8 = 0x0b;
+    const REF4: u8 = 0x13;
+    let mut abbrevs = Vec::new();
+    abbrevs.extend(abbrev(1, 0x11, true, &[(0x03, STRING)]));
+    abbrevs.extend(abbrev(2, 0x24, false, &[(0x03, STRING), (0x0b, DATA1), (0x3e, DATA1)]));
+    abbrevs.extend(abbrev(3, 0x13, true, &[(0x03, STRING), (0x0b, DATA1)]));
+    abbrevs.extend(abbrev(4, 0x0d, false, &[(0x03, STRING), (0x49, REF4), (0x38, DATA1)]));
+    abbrevs.extend(abbrev(5, 0x16, false, &[(0x03, STRING), (0x49, REF4)]));
+    abbrevs.push(0);
+
+    let header = 11usize; // unit_length, version, abbrev_offset, address_size
+    let unit = |with_uintptr: bool| {
+        let mut body: Vec<u8> = Vec::new();
+        let offset = |body: &Vec<u8>| (header + body.len()) as u32;
+        let cstr = |body: &mut Vec<u8>, text: &str| {
+            body.extend(text.as_bytes());
+            body.push(0);
+        };
+        body.push(1);
+        cstr(&mut body, "t.c");
+        let long_offset = offset(&body);
+        body.push(2);
+        cstr(&mut body, "long unsigned int");
+        body.extend([8, 7]);
+        if with_uintptr {
+            body.push(5);
+            cstr(&mut body, "uint64_t");
+            body.extend(long_offset.to_le_bytes());
+        }
+        let struct_offset = offset(&body);
+        body.push(3);
+        cstr(&mut body, "S");
+        body.push(8);
+        body.push(4);
+        cstr(&mut body, "f");
+        body.extend(long_offset.to_le_bytes());
+        body.push(0);
+        body.push(0);
+        body.push(5);
+        cstr(&mut body, "T");
+        body.extend(struct_offset.to_le_bytes());
+        body.push(0);
+        let mut info = Vec::new();
+        info.extend(((header - 4 + body.len()) as u32).to_le_bytes());
+        info.extend(4u16.to_le_bytes());
+        info.extend(0u32.to_le_bytes());
+        info.push(8);
+        info.extend(body);
+        info
+    };
+    let mut info = unit(false);
+    info.extend(unit(true));
+    (info, abbrevs)
+}
+
+/// Stock resolves the types of a DIE as a graph (`DataTypeManagerDB.resolve` with the DWARF conflict handler): a structure
+/// that differs from the one of its name is `S.conflict`, and a typedef of it is a different type from the typedef of the
+/// first one, `T.conflict`, so a structure and its typedef are conflicts together (musl's `FILE` and `_IO_FILE`).
+#[test]
+fn a_structure_that_differs_makes_its_typedef_a_conflict_too() {
+    use crate::app::plugin::core::analysis::test_support::{x86_program, Block};
+    use crate::app::util::opinion::elf_loader::ELF_NAME;
+    use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+    let (info, abbrevs) = conflicting_struct_units();
+    let data = [0u8; 16];
+    let blocks = [
+        Block { name: ".data", start: 0x601000, bytes: &data, execute: false },
+        Block { name: ".debug_info", start: 0x1000_0000, bytes: &info, execute: false },
+        Block { name: ".debug_abbrev", start: 0x1001_0000, bytes: &abbrevs, execute: false },
+    ];
+    let Some(mut db) = x86_program("a_structure_that_differs_makes_its_typedef_a_conflict_too", &blocks) else { return };
+    db.set_executable_format(ELF_NAME);
+    let mut analyzer = DWARFAnalyzer::new();
+    let mut log = MessageLog::new();
+    let done = AbstractAnalyzer::added(&mut analyzer, &mut db, &AddressSet::new(), &DummyMonitor, &mut log).unwrap();
+    assert!(done, "{log}");
+    let named = db.named_type_definitions();
+    let member = |name: &str| match named.get_by_name(name) {
+        Some(NamedTypeDefinition::Structure(body)) => body.components[0].data_type.display_name(),
+        other => panic!("{name} is not a structure: {other:?}"),
+    };
+    let typedef_target = |name: &str| match named.get_by_name(name) {
+        Some(NamedTypeDefinition::Typedef { target, .. }) => target.display_name(),
+        other => panic!("{name} is not a typedef: {other:?}"),
+    };
+    assert_eq!(member("S"), "long unsigned int");
+    assert_eq!(member("S.conflict"), "uint64_t");
+    assert_eq!(typedef_target("T"), "S");
+    assert_eq!(typedef_target("T.conflict"), "S.conflict");
+    assert!(named.get_by_name("S.conflict1").is_none());
+    assert!(named.get_by_name("T.conflict1").is_none());
+}

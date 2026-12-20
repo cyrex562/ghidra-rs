@@ -32,6 +32,7 @@ use crate::format::dwarf::dwarf_source_info::DWARFSourceInfo;
 use crate::program::model::data::category_path::CategoryPath;
 use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
 use crate::program::model::data::function_definition_value::{NamedTypeDefinition, NamedTypeKind, SignatureDataType};
+use crate::program::model::data::named_type_conflict::{is_provisional, plain_category, PendingTypes, ResolveDecision};
 use crate::program::model::data::named_type_store::NamedTypeStore;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
@@ -459,8 +460,21 @@ impl DWARFDataTypeManager {
         });
 
         if let Some(name) = name {
-            // a typedef named for the DWARF type (a typedef that a built-in of the same name
-            // replaces displays the same), under the name the data type manager gives it
+            let signed = match encoding {
+                Some(DWARFEncoding::Signed) | Some(DWARFEncoding::SignedChar) => Some(true),
+                Some(DWARFEncoding::Unsigned) | Some(DWARFEncoding::UnsignedChar) => Some(false),
+                _ => None,
+            };
+            // `DataTypeUtilities.getTypedefReplacement`: a typedef that a built-in of the same name
+            // replaces is that built-in, not a typedef of its own: a type that differs from it
+            // (`uint`, for a `uintptr_t` member) when the two are compared
+            if let Some(built_in) = self.builtin_typedef_replacement(name, &data_type, signed) {
+                self.lock()
+                    .base_data_types
+                    .insert(mangled_name.unwrap_or_default(), BaseType { data_type: built_in.clone(), signed });
+                return built_in;
+            }
+            // a typedef named for the DWARF type, under the name the data type manager gives it
             let resolved_name = self.resolve_named_type(
                 "/DWARF",
                 name,
@@ -474,17 +488,32 @@ impl DWARFDataTypeManager {
                 },
                 data_type.length,
             );
-            let signed = match encoding {
-                Some(DWARFEncoding::Signed) | Some(DWARFEncoding::SignedChar) => Some(true),
-                Some(DWARFEncoding::Unsigned) | Some(DWARFEncoding::UnsignedChar) => Some(false),
-                _ => None,
-            };
             self.lock().base_data_types.insert(
                 mangled_name.unwrap_or_default(),
                 BaseType { data_type: data_type.clone(), signed },
             );
         }
         data_type
+    }
+
+    /// `DataTypeUtilities.getTypedefReplacement(typedef, true)` of the typedef `name` of `target`, for
+    /// the typedefs a built-in of the same name replaces (`int32_t`, `uintptr_t`, ...): the built-in
+    /// when it has the typedef's length and, being an integer, the signedness of the DWARF type.
+    fn builtin_typedef_replacement(&self, name: &str, target: &DWARFType, signed: Option<bool>) -> Option<DWARFType> {
+        let (length, replacement_signed) = match name {
+            "int8_t" => (1, true),
+            "uint8_t" => (1, false),
+            "int16_t" => (2, true),
+            "uint16_t" => (2, false),
+            "int32_t" => (4, true),
+            "uint32_t" => (4, false),
+            "int64_t" => (8, true),
+            "uint64_t" => (8, false),
+            "intptr_t" => (self.sizes.pointer, true),
+            "uintptr_t" => (self.sizes.pointer, false),
+            _ => return None,
+        };
+        (target.length == length && signed == Some(replacement_signed)).then(|| DWARFType::built_in(name, length))
     }
 
     /// Creates a string with the data type's size and type info so that the data type can be
@@ -530,6 +559,65 @@ impl DWARFDataTypeManager {
     /// Every named type recorded, for the program's data type store.
     pub fn named_types(&self) -> NamedTypeStore {
         self.lock().named_types.clone()
+    }
+
+    /// Whether the structure or union `name` of category path `category` is held with no size and no
+    /// components (`isNotYetDefined`): a declaration, whose definition a later import may bring.
+    pub fn is_not_yet_defined(&self, category: &str, name: &str) -> bool {
+        match self.lock().named_types.get(category, name) {
+            Some(NamedTypeDefinition::Structure(body)) | Some(NamedTypeDefinition::Union(body)) => {
+                body.length == 0 && body.components.is_empty()
+            }
+            _ => false,
+        }
+    }
+
+    /// `DataTypeManagerDB.resolve(dataType, DWARFDataTypeConflictHandler.INSTANCE)` of the types a
+    /// [`DWARFDataTypeImporter`](crate::format::dwarf::dwarf_data_type_importer::DWARFDataTypeImporter)
+    /// made for one root DIE, followed by `DataTypeGraphComparator.compare` that records what each DIE
+    /// converted to: answers `root` with the names the data type manager gave its types.
+    ///
+    /// `pending` holds the structures, unions, typedefs and function definitions of the session,
+    /// each named by a provisional category path, and `entries` the type of each DIE of the session
+    /// with the source info of the DIE. The graph of types `root` names is resolved from the root, each
+    /// type before the types its definition names: a type is filed under its own name, under the
+    /// name of an equivalent type already there or one the DWARF conflict handler chooses to use or
+    /// replace, or under a `.conflict` name. The types a used type would have named are not filed:
+    /// Java discards them as well.
+    pub fn commit_import_session(&self, pending: PendingTypes, entries: Vec<(u64, DWARFType, Option<DWARFSourceInfo>)>, root: DWARFType) -> DWARFType {
+        let mut state = self.lock();
+        let mut resolver = SessionResolver { pending: &pending, resolved: HashMap::new(), created: Vec::new() };
+        resolver.visit(&mut state.named_types, &root.data_type);
+        // the types filed so far name provisional types: now they have their final names
+        for key in std::mem::take(&mut resolver.created) {
+            let Some(definition) = pending.get(&key) else { continue };
+            let Some(final_name) = resolver.resolved.get(&key).cloned() else { continue };
+            let mut definition = definition.clone();
+            resolver.remap_definition(&mut definition, &final_name);
+            state.named_types.insert(plain_category(&key.0), &final_name, definition);
+        }
+        let finish = |named_types: &NamedTypeStore, data_type: &DWARFType| -> Option<DWARFType> {
+            let mut data_type = resolver.remap_type(data_type)?;
+            if let (SignatureDataType::Named { category, name, .. }, 0) = (&data_type.data_type, data_type.length) {
+                // a declaration has the size of the definition it was resolved to
+                if let Some(NamedTypeDefinition::Structure(body) | NamedTypeDefinition::Union(body)) = named_types.get(category, name) {
+                    data_type.length = body.length;
+                }
+            }
+            Some(data_type)
+        };
+        let mut entries = entries;
+        entries.sort_by_key(|(offset, _, _)| *offset);
+        for (offset, data_type, dsi) in entries {
+            let Some(data_type) = finish(&state.named_types, &data_type) else { continue };
+            if let (Some(dsi), SignatureDataType::Named { category, name, .. }) = (dsi, &data_type.data_type) {
+                if Self::is_good_dwarf_source_info(&dsi) {
+                    state.source_info.entry((category.clone(), name.clone())).or_insert(dsi);
+                }
+            }
+            state.offset_to_type.insert(offset, data_type);
+        }
+        finish(&state.named_types, &root).unwrap_or(root)
     }
 
     /// `importAllDataTypes(TaskMonitor)`: converts every type DIE of the program, in the order of
@@ -746,7 +834,7 @@ impl DWARFDataTypeManager {
             return Some(cached);
         }
         crate::format::dwarf::dwarf_data_type_importer::DWARFDataTypeImporter::new(prog, self)
-            .get_data_type(diea)
+            .import_data_type(diea)
             .or(default)
     }
 
@@ -762,6 +850,112 @@ impl DWARFDataTypeManager {
         }
     }
 }
+
+/// The resolution of the provisional types of one import session against the named types of the
+/// data type manager (see [`DWARFDataTypeManager::commit_import_session`]).
+struct SessionResolver<'a> {
+    pending: &'a PendingTypes,
+    /// The final name of each provisional type decided so far.
+    resolved: HashMap<(String, String), String>,
+    /// The provisional types filed (new or replacing), whose definitions are filed again with final names.
+    created: Vec<(String, String)>,
+}
+
+impl SessionResolver<'_> {
+    /// Resolves the types `data_type` names: a provisional type is decided and, when it is filed, so
+    /// are the types its definition names.
+    fn visit(&mut self, store: &mut NamedTypeStore, data_type: &SignatureDataType) {
+        match data_type {
+            SignatureDataType::Named { category, name, .. } if is_provisional(category) => {
+                let key = (category.clone(), name.clone());
+                if self.resolved.contains_key(&key) {
+                    return;
+                }
+                let Some(definition) = self.pending.get(&key) else { return };
+                let plain = plain_category(category);
+                let final_name = match store.decide(self.pending, plain, name, definition) {
+                    ResolveDecision::UseExisting(existing) => {
+                        self.resolved.insert(key, existing);
+                        return;
+                    }
+                    ResolveDecision::ReplaceExisting(existing) | ResolveDecision::Create(existing) => existing,
+                };
+                // filed now, with the names of the session in it, so that the types resolved next
+                // are compared with it; filed again once every name is final
+                store.insert(plain, &final_name, definition.clone());
+                self.resolved.insert(key.clone(), final_name);
+                self.created.push(key);
+                for named in Self::named_by(definition) {
+                    self.visit(store, &named);
+                }
+            }
+            SignatureDataType::Pointer { target: Some(target), .. } => self.visit(store, target),
+            SignatureDataType::Array { element, .. } => self.visit(store, element),
+            _ => {}
+        }
+    }
+
+    /// The types a definition names, in the order the definition holds them.
+    fn named_by(definition: &NamedTypeDefinition) -> Vec<SignatureDataType> {
+        match definition {
+            NamedTypeDefinition::Typedef { target, .. } => vec![target.clone()],
+            NamedTypeDefinition::FunctionDefinition(value) => {
+                std::iter::once(value.return_type.clone()).chain(value.parameters.iter().map(|p| p.data_type.clone())).collect()
+            }
+            NamedTypeDefinition::Structure(body) | NamedTypeDefinition::Union(body) => {
+                body.components.iter().map(|c| c.data_type.clone()).collect()
+            }
+            NamedTypeDefinition::Enum { .. } => Vec::new(),
+        }
+    }
+
+    /// The type with the final names, `None` when it names a provisional type that was not resolved.
+    fn remap_signature(&self, data_type: &SignatureDataType) -> Option<SignatureDataType> {
+        Some(match data_type {
+            SignatureDataType::Named { kind, category, name } if is_provisional(category) => {
+                let final_name = self.resolved.get(&(category.clone(), name.clone()))?;
+                SignatureDataType::Named { kind: *kind, category: plain_category(category).to_string(), name: final_name.clone() }
+            }
+            SignatureDataType::Pointer { target: Some(target), length } => {
+                SignatureDataType::Pointer { target: Some(Box::new(self.remap_signature(target)?)), length: *length }
+            }
+            SignatureDataType::Array { element, count } => {
+                SignatureDataType::Array { element: Box::new(self.remap_signature(element)?), count: *count }
+            }
+            other => other.clone(),
+        })
+    }
+
+    fn remap_type(&self, data_type: &DWARFType) -> Option<DWARFType> {
+        Some(DWARFType::new(self.remap_signature(&data_type.data_type)?, data_type.length))
+    }
+
+    /// Gives the definition the final names of the types it names, and its own name.
+    fn remap_definition(&self, definition: &mut NamedTypeDefinition, final_name: &str) {
+        let remap = |data_type: &mut SignatureDataType| {
+            if let Some(remapped) = self.remap_signature(data_type) {
+                *data_type = remapped;
+            }
+        };
+        match definition {
+            NamedTypeDefinition::Typedef { target, .. } => remap(target),
+            NamedTypeDefinition::FunctionDefinition(value) => {
+                value.name = final_name.to_string();
+                remap(&mut value.return_type);
+                for parameter in &mut value.parameters {
+                    remap(&mut parameter.data_type);
+                }
+            }
+            NamedTypeDefinition::Structure(body) | NamedTypeDefinition::Union(body) => {
+                for component in &mut body.components {
+                    remap(&mut component.data_type);
+                }
+            }
+            NamedTypeDefinition::Enum { .. } => {}
+        }
+    }
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -784,6 +978,35 @@ mod tests {
         assert_eq!(uchar.display_name(), "uchar");
         assert_eq!(dtm.get_base_type_by_name("double"), Some(DWARFType::built_in("double", 8)));
         assert_eq!(dtm.get_base_type_by_name("nope"), None);
+    }
+
+    /// `DataTypeUtilities.getTypedefReplacement`: a typedef named as a built-in of the same name, of a type of its
+    /// length and signedness, is that built-in (which is not the type underneath it when two types are compared).
+    #[test]
+    fn a_typedef_named_as_a_builtin_of_its_length_and_signedness_is_the_builtin() {
+        let dtm = lp64();
+        let unsigned = DWARFEncoding::Unsigned.value() as i32;
+        let signed = DWARFEncoding::Signed.value() as i32;
+        let uintptr = dtm.get_base_type(Some("uintptr_t"), 8, unsigned, false, false, true);
+        assert_eq!(uintptr, DWARFType::built_in("uintptr_t", 8));
+        // found again by its name
+        assert_eq!(dtm.get_base_type(Some("uintptr_t"), 8, unsigned, false, false, true), uintptr);
+        assert_eq!(dtm.get_base_type(Some("intptr_t"), 8, signed, false, false, true), DWARFType::built_in("intptr_t", 8));
+        assert_eq!(dtm.get_base_type(Some("int32_t"), 4, signed, false, false, true), DWARFType::built_in("int32_t", 4));
+        assert_eq!(dtm.get_base_type(Some("uint8_t"), 1, DWARFEncoding::UnsignedChar.value() as i32, false, false, true), DWARFType::built_in("uint8_t", 1));
+        // another signedness or length is a typedef of the type, as is another name
+        assert!(matches!(
+            dtm.get_base_type(Some("uintptr_t"), 8, signed, false, false, true).data_type,
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, .. }
+        ));
+        assert!(matches!(
+            dtm.get_base_type(Some("int32_t"), 8, signed, false, false, true).data_type,
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, .. }
+        ));
+        assert!(matches!(
+            dtm.get_base_type(Some("size_type"), 8, unsigned, false, false, true).data_type,
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, .. }
+        ));
     }
 
     #[test]

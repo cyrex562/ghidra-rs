@@ -228,6 +228,10 @@ impl ProgramDataOrganization {
             "uint32_t" => Some(BuiltinType::base(name, 4, Metatype::Uint)),
             "int64_t" => Some(BuiltinType::base(name, 8, Metatype::Int)),
             "uint64_t" => Some(BuiltinType::base(name, 8, Metatype::Uint)),
+            // `PointerSizedIntegerDataType` and `UnsignedPointerSizedIntegerDataType` (C99 `intptr_t`, `uintptr_t`), which
+            // `DataTypeUtilities.getTypedefReplacement` makes of the DWARF typedefs of those names
+            "intptr_t" => Some(BuiltinType::base(name, self.pointer_size, Metatype::Int)),
+            "uintptr_t" => Some(BuiltinType::base(name, self.pointer_size, Metatype::Uint)),
             "int16" => Some(BuiltinType::base(name, 16, Metatype::Int)),
             "uint16" => Some(BuiltinType::base(name, 16, Metatype::Uint)),
             "float2" => Some(BuiltinType::base(name, 2, Metatype::Float)),
