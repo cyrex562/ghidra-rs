@@ -950,8 +950,10 @@ const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
 /// sum, so 32 of 33 and 52 of 53; the PE builds went from 1434/1292 to 1459/1313 exact with the new goldens and to 1466/1320 with
 /// `mergeLinear` in libstdc++'s sort order.
 const CLASSES_O2: (usize, usize, usize) = (33, 32, 32);
-const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1466, 1466);
-const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1320, 1320);
+/// A recursive call copies the prototype of the function being decompiled, so its parameters follow the types the symbols are given:
+/// `14003a260` and `140037810` print their self-call arguments with stock's casts (1467/1321 exact; `140001030` of O2 is the `TermOrder` sort tie).
+const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1467, 1467);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1321, 1321);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
@@ -1172,7 +1174,7 @@ const CLASSES_O2_MUST_MATCH: [&str; 32] = [
     "4022d0___Vector_base",
     "4022f4__fini",
 ];
-const CLASSES_PE_O0_MUST_MATCH: [&str; 188] = [
+const CLASSES_PE_O0_MUST_MATCH: [&str; 189] = [
     "140001000_FUN_140001000",
     "140001020_FUN_140001020",
     "140001040_FUN_140001040",
@@ -1361,8 +1363,9 @@ const CLASSES_PE_O0_MUST_MATCH: [&str; 188] = [
     "140011970_FUN_140011970",
     "140038e70_FUN_140038e70",
     "140039020_FUN_140039020",
+    "14003a260_FUN_14003a260",
 ];
-const CLASSES_PE_O2_MUST_MATCH: [&str; 51] = [
+const CLASSES_PE_O2_MUST_MATCH: [&str; 52] = [
     "140001000_FUN_140001000",
     "140001010_FUN_140001010",
     "140001020_FUN_140001020",
@@ -1414,6 +1417,7 @@ const CLASSES_PE_O2_MUST_MATCH: [&str; 51] = [
     "14000ef60_FUN_14000ef60",
     "140036420_FUN_140036420",
     "1400365d0_FUN_1400365d0",
+    "140037810_FUN_140037810",
 ];
 
 // ---- features.c (slice 12, task G7): the fourth fixture (floating point, structures by value, switches, setjmp, varargs); see
