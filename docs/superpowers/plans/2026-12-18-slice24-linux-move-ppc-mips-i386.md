@@ -124,3 +124,22 @@ Review items:
 - C: the re-disassembled pairs are journalled, so the analysis manager may re-queue instruction analyzers over them (Java does not notify); no effect seen.
 
 Left over: PPC `FILE.conflict`, vararg union locals and `partialInsertionSort__func_73`'s `code *`; shapes-mips-O0 C (`log*_f128`, `__divtf3`, `__divxf3`); `DecompileOptions.grabFromProgram` still not applied.
+
+## Round 4 (2026-12-19 22:12 UTC, on the user's "continue")
+
+Five agents: W1, W2 (PE `.exe` signature pins), Q (PPC function-pointer types), M5 (shapes-mips-O0 C), K (PPC `FILE.conflict`).
+
+| task | merge | result |
+|---|---|---|
+| W1 | none | PE `double` vs `undefined8` parameters: stock headless on this Linux box gives exactly our signatures. The goldens came from the Windows machine, and stock `ParamTrial::operator<` orders trials by `ParamEntry*` heap pointer, so XMM0 vs RCX depends on the machine. Not a port bug. |
+| W2 | none | classes `.exe` pointer parameters: all 24 (O2) and 28 (O0) differing rows equal stock-on-Linux; same golden-machine cause. Regenerating the C goldens on Linux would change 38 files (reverted, not committed). |
+| Q | 79c5e0881 | Function-pointer members print their prototype (`function_definition_code()`, the `protos` arena). PPC C +3 on each -O0 fixture. |
+| K | 79c5e0881 | DWARF struct/union/typedef/funcdef import holds pending definitions per import session and resolves them through the named-type conflict handler (Java `DataTypeManagerDB.resolve`), and `get_base_type` replaces the stdint typedefs (int8_t..uint64_t, intptr_t, uintptr_t) with builtins as Java's `getTypedefReplacement` does. On PPC32 `uintptr_t` and `_IO_FILE.flags` share one `unsigned int` DIE, so a later `_IO_FILE` differs and stock makes `_IO_FILE.conflict` / `FILE.conflict` / `__mbstate_t.conflict`; ours now does too. PPC signature pins (0,0,6) -> (0,0,0). |
+| M5 | **held** (`port/s24-r4-m5-mips-c`, 08fbdd514) | `__divtf3`/`__divxf3`: `Merge::mergeLinear`'s `std::sort` is unstable and ties on the two halves of one op's output; above 32 elements the tie order is the STL's. Ported MSVC's `_Sort_unchecked` (read from the release's `decompile.exe`); shapes-mips-O0 496 -> 498/501. A libstdc++ sort instead reproduces stock-on-Linux exactly. Held because it binds the port to the Windows goldens; see the decision below. `log*_f128` (stack-word copies around a `__multf3` call) not root-caused. |
+
+Combined Q+K C (exact): funcs-ppc-O0 775/780, funcs-ppc-O2 53/56, shapes-ppc-O0 806/811, shapes-ppc-O2 101/104 (more than either alone; floors 3b9b3f318).
+Suite: 39,754 passed / 0 failed / 13 ignored; pushed 79c5e0881.
+
+Decision needed (user): the PE `.exe` signature and C goldens, and the MIPS tie order, were produced by the Windows build of stock Ghidra, whose native decompiler's output depends on the platform's STL sort and heap layout. Either keep the Windows goldens (merge M5's MSVC sort; the `.exe` signature pins stay non-zero) or regenerate them with stock on Linux (`scripts/fixtures/gen_golden.sh`, `gen_decompiler_golden.sh`; M5 then switches to the libstdc++ order).
+
+Left over: PPC `vfprintf(&__stdout_FILE)` address-of, `(uchar *)0x0` cast in `(*f->write)`, `close_file` `unaff_r30/31`, printf_core's anonymous-union `__u`, qsort/`partialInsertionSort`, pthread `*affinity_np`; register-local variables (store schema change); shapes-mips-O0 `log*_f128`; DWARF builtin replacement of the `__`-prefixed aliases, wchar_t/char16_t/char32_t, `*_fast*`, `u_int*_t`.
