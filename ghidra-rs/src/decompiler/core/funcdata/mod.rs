@@ -785,7 +785,8 @@ impl Funcdata {
             (ind, o.order())
         };
         let mut ids = std::mem::take(&mut self.qlst);
-        ids.sort_by_key(|&id| key(self, id));
+        // `std::sort`: the key ties for calls whose ops share an order value, and libstdc++'s unstable order decides them.
+        crate::decompiler::core::stl_sort::stl_sort_by(&mut ids, |&a, &b| key(self, a) < key(self, b));
         self.qlst = ids;
     }
 

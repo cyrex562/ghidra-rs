@@ -3257,11 +3257,12 @@ fn mips_check(cmp: &Comparison, expected: (usize, usize, usize), must_match: &[&
 /// Java's skip of covered starts in `HashSet` order (round 3 A: no bogus `DAT_0009b9a8`), and 496 with F's completed
 /// typedefs and C's `MipsPreAnalyzer` on top, and 497 with the Linux goldens and `mergeLinear` in libstdc++'s sort order (round 5: `__divtf3`
 /// and `__divxf3` match; `__divxc3` and `log_f128`/`log2_f128`/`log10_f128` differ; the libgcc functions whose stock analysis varies from
-/// run to run keep their committed C); see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
+/// run to run keep their committed C), and all 501 once `sortCallSpecs` sorts in libstdc++'s order (round 7 M: calls whose ops tie on block
+/// index and order fixed the order of the INDIRECTs that heritage's `guardCalls` creates, and so `mergeMarker`'s walk); see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0 decompile loop").
 const FUNCS_MIPS_O0: (usize, usize, usize) = (8, 8, 8);
 const FUNCS_MIPS_O2: (usize, usize, usize) = (8, 8, 8);
 const SHAPES_MIPS_O2: (usize, usize, usize) = (41, 41, 41);
-const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 497, 497);
+const SHAPES_MIPS_O0: (usize, usize, usize) = (501, 501, 501);
 const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
     "204e0___start",
     "20540_leaf_add",
@@ -3274,7 +3275,11 @@ const FUNCS_MIPS_O0_MUST_MATCH: [&str; 8] = [
 ];
 const FUNCS_MIPS_O2_MUST_MATCH: [&str; 8] =
     ["204d0___start", "20530_leaf_add", "2055c_fact", "205a4_apply", "205d4_classify", "20618_die", "20668_main", "20758_triple"];
-const SHAPES_MIPS_O0_MUST_MATCH: [&str; 8] = [
+const SHAPES_MIPS_O0_MUST_MATCH: [&str; 12] = [
+    "47a90_log2_f128",
+    "4b344_log10_f128",
+    "4ec6c_log_f128",
+    "5e2b4___divxc3",
     "2c5f0___start",
     "2d410_nested_switch",
     "2d660_dispatch",
