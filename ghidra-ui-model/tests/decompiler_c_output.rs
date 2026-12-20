@@ -951,9 +951,10 @@ const CLASSES_O0: (usize, usize, usize) = (183, 183, 183);
 /// `mergeLinear` in libstdc++'s sort order. Round 6 (`TermOrder::sortTerms` in libstdc++'s sort order, `docs/decompiler-shapes.md`, "Round 6"): the
 /// two `main`s are exact (33 of 33, 53 of 53). A recursive call copies the prototype of the function being decompiled, so its parameters
 /// follow the types the symbols are given: `14003a260` and `140037810` print their self-call arguments with stock's casts.
+/// Every function of both PE builds is now exact.
 const CLASSES_O2: (usize, usize, usize) = (33, 33, 33);
 const CLASSES_PE_O0: (usize, usize, usize) = (1467, 1467, 1467);
-const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1321, 1321);
+const CLASSES_PE_O2: (usize, usize, usize) = (1322, 1322, 1322);
 /// Functions that print exactly as stock's today: every exact function of the ELF builds; of the PE builds the exact ones before `entry`, and `entry`.
 const CLASSES_O0_MUST_MATCH: [&str; 183] = [
     "402000__init",
