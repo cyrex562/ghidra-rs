@@ -16,9 +16,9 @@
 //!
 //! # Not ported
 //!
-//! Structures (members, bit-fields on a little endian program, base classes), unions (their members at offset 0) and enumerations (with
+//! Structures (members, bit-fields, base classes), unions (their members at offset 0) and enumerations (with
 //! their enumerators, without Java's merging of same-named enums) are recorded with their bodies; a declaration,
-//! a structure with bit-fields on a big endian program, packing and `mergeEnumValues` are not ported. The same
+//! packing and `mergeEnumValues` are not ported. The same
 //! goes for pointers to members' offset typedefs' targets and the `DW_LANG_Go` function pointer
 //! special cases.
 
@@ -508,8 +508,8 @@ impl<'p> DWARFDataTypeImporter<'p> {
     /// placed at its `DW_AT_data_member_location`, named `field_<n>` when it has no name. A member
     /// whose type cannot be converted or whose location cannot be read is left out, as is one that
     /// does not fit in the structure or overlaps one placed before it, as Java leaves them out.
-    /// A bit-field becomes a bit-field component in the first byte holding its bits; `None` for a
-    /// structure of a big endian program with bit-fields, or for a declaration; those keep no body.
+    /// A bit-field becomes a bit-field component in the minimal bytes holding its bits; `None` for a
+    /// declaration, which keeps no body.
     fn populate_stub_struct(&self, diea: &DIEAggregate<'_>, struct_size: i32) -> Option<CompositeValue> {
         if diea.get_bool(DWARFAttributeId::DwAtDeclaration, false) {
             return None;
@@ -547,11 +547,7 @@ impl<'p> DWARFDataTypeImporter<'p> {
                     offset = parsed;
                 }
                 if child.has_attribute(DWARFAttributeId::DwAtBitSize) {
-                    // a bit-field (little endian only: where the bits sit in the bytes of a big
-                    // endian container differs, and such a structure keeps no body)
-                    if self.dwarf_dtm.is_big_endian() {
-                        return None;
-                    }
+                    let big_endian = self.dwarf_dtm.is_big_endian();
                     let bit_size = child.parse_int(DWARFAttributeId::DwAtBitSize, -1).ok()?;
                     if !is_valid_bit_field_base_through_typedefs(&|category, name| self.typedef_target(category, name), &member_type.data_type) {
                         continue;
@@ -569,15 +565,24 @@ impl<'p> DWARFDataTypeImporter<'p> {
                         let bit_offset = child.parse_int(DWARFAttributeId::DwAtBitOffset, -1).ok()?;
                         (bit_offset, container_bit_len - bit_offset - bit_size)
                     } else {
-                        (data_bit_offset, data_bit_offset - offset * 8)
+                        // the bit offset counted from the container's first byte, as Ghidra counts it from the
+                        // least significant bit: a big endian container's first byte is its most significant
+                        let from_start = data_bit_offset - offset * 8;
+                        (data_bit_offset, if big_endian { container_bit_len - from_start - bit_size } else { from_start })
                     };
                     if bit_offset < 0 || ghidra_bit_offset < 0 || ghidra_bit_offset >= container_bit_len || bit_size <= 0 {
                         continue;
                     }
-                    // the component sits in the first byte holding bits of the field
-                    let component_offset = offset + ghidra_bit_offset / 8;
+                    // the component sits in the minimal storage holding the field's bits
+                    // (`StructureDataType.insertBitFieldAt`: the byte of the least significant bit counted from the
+                    // container's start, or from its end for a big endian one)
                     let in_byte_offset = ghidra_bit_offset % 8;
                     let storage = (in_byte_offset + bit_size + 7) / 8;
+                    let component_offset = if big_endian {
+                        offset + container_len - (bit_size + ghidra_bit_offset + 7) / 8
+                    } else {
+                        offset + ghidra_bit_offset / 8
+                    };
                     if component_offset + storage > struct_size {
                         continue;
                     }

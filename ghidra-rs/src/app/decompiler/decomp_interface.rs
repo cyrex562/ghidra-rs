@@ -1664,7 +1664,10 @@ fn resolve_override_type(
 ) -> CoreResult<Option<TypeId>> {
     let sizes = FormatTypeSizes { pointer_size: org.pointer_size, int_size: org.int_size, long_size: org.long_size };
     let base_of = |t: &SignatureDataType| match t {
-        SignatureDataType::Named { kind: NamedTypeKind::Typedef, name, .. } => fabricated_typedef_base(name, &sizes),
+        // only a typedef the program does not define is fabricated; a program's own `size_t` stays a typedef
+        SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } if org.named.get_or_by_name(category, name).is_none() => {
+            fabricated_typedef_base(name, &sizes)
+        }
         _ => None,
     };
     match sig {
