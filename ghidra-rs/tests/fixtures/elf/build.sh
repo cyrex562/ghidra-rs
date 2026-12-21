@@ -71,6 +71,16 @@ g++ -O2 -no-pie -o classes-O2 classes.cpp
 gcc -O0 -no-pie -o features-O0 features.c
 gcc -O2 -no-pie -o features-O2 features.c
 
+# ET_REL relocatable objects (slice 24 round 8, task O): funcs.c and shapes.c compiled with -c (x86-64 gcc), plus one
+# AArch64 object (zig, if installed). Exercises section-by-section loading, relocation at import, undefined symbols.
+for opt in O0 O2; do
+    gcc -c -$opt -o funcs-$opt.o funcs.c
+    gcc -c -$opt -o shapes-$opt.o shapes.c
+done
+if command -v zig >/dev/null 2>&1; then
+    zig cc -target aarch64-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-aarch64-O2.o shapes.c
+fi
+
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):
 #   funcs-O0.insns.txt  every .text instruction: <addr> <length> <MNEMONIC> <direct branch/call target | ->
 #   funcs-O0.funcs.txt  every defined function symbol: <addr> <size> <name>

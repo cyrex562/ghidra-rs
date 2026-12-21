@@ -204,6 +204,8 @@ pub struct ElfProgramBuilder<'a> {
     /// Where a relocation was processed: stands in for `Program.getRelocationTable()
     /// .hasRelocation(addr)`, since the program's relocation table is not ported.
     relocated: RefCell<HashSet<Address>>,
+    /// The object module GOT (`ElfGotRelocationContext`).
+    got: RefCell<got_context::GotState>,
 }
 
 impl<'a> ElfProgramBuilder<'a> {
@@ -236,6 +238,7 @@ impl<'a> ElfProgramBuilder<'a> {
             resolver: RefCell::new(resolver),
             symbol_map: RefCell::new(HashMap::new()),
             allocated_regions: RefCell::new(Vec::new()),
+            got: RefCell::new(got_context::GotState::default()),
             external_block: RefCell::new(symbols::ExternalBlockState::default()),
             unavailable_logged: RefCell::new(HashSet::new()),
             relocated: RefCell::new(HashSet::new()),
@@ -1797,6 +1800,7 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
     }
 }
 
+mod got_context;
 mod got_markup;
 mod markup;
 mod symbols;

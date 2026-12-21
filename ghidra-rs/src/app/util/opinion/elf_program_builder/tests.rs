@@ -1400,7 +1400,7 @@ mod aarch64_relocations {
     const R_AARCH64_GLOB_DAT: u64 = 1025;
     const R_AARCH64_JUMP_SLOT: u64 = 1026;
     const R_AARCH64_RELATIVE: u64 = 1027;
-    const R_AARCH64_MOVW_UABS_G0: u64 = 263;
+    const R_AARCH64_LD_PREL_LO19: u64 = 273;
     const GOT: u64 = BASE + 0x3000;
 
     /// `(slot offset into .got.plt, type, symbol index, addend)` for each RELA entry.
@@ -1523,14 +1523,14 @@ mod aarch64_relocations {
     }
 
     #[test]
-    fn copy_and_object_file_relocations_are_not_applied_and_are_reported() {
-        let entries = [(0, R_AARCH64_COPY, 1, 0), (8, R_AARCH64_MOVW_UABS_G0, 1, 0), (16, R_AARCH64_MOVW_UABS_G0, 1, 0)];
+    fn copy_and_unported_object_file_relocations_are_not_applied_and_are_reported() {
+        let entries = [(0, R_AARCH64_COPY, 1, 0), (8, R_AARCH64_LD_PREL_LO19, 1, 0), (16, R_AARCH64_LD_PREL_LO19, 1, 0)];
         let Some((program, _, log)) = loaded("copy_and_object_file", &entries, [0x5555_5555_5555_5555; 8]) else { return };
         assert_eq!(word(program.as_ref(), 0), 0x5555_5555_5555_5555);
         assert_eq!(word(program.as_ref(), 8), 0x5555_5555_5555_5555);
         let text = log.to_string();
         assert!(text.contains("Runtime copy not supported (0-bytes)"), "{text}");
-        assert!(text.contains("AArch64 relocation type 263 is not applied by this loader yet (2 relocations)"), "{text}");
+        assert!(text.contains("AArch64 relocation type 273 is not applied by this loader yet (2 relocations)"), "{text}");
     }
 
     #[test]
@@ -1984,5 +1984,37 @@ mod x86_64_component_offset_pointers {
         let entries = [(TEXT + 8, R_X86_64_64, 1, 0x10)];
         let Some(program) = loaded("a_relocation_in_an_execute_block", &entries) else { return };
         assert_eq!(data_at(&program, TEXT + 8), None);
+    }
+}
+
+/// Relocatable objects (`ET_REL`): each relocation table is applied to the section it names, at that
+/// section's load address, as `X86_64_ElfRelocationHandler.relocate` does (slice 24 round 8, task O).
+mod relocatable_objects {
+    use crate::program::disassemble::disassembler::listing_tests::load_funcs_fixture;
+    use crate::program::model::listing::Program;
+
+    fn word(program: &dyn Program, at: i64) -> u32 {
+        let memory = program.get_memory().unwrap();
+        let address = program.get_image_base().unwrap().space().address(at);
+        let mut bytes = [0u8; 4];
+        assert_eq!(memory.get_bytes(&address, &mut bytes), 4, "{at:x}");
+        u32::from_le_bytes(bytes)
+    }
+
+    /// `funcs-O0.o`: `.text` is placed at 0x100000, `.rodata` follows at 0x1001d2 and the EXTERNAL block holds
+    /// `printf` at 0x101000. The `R_X86_64_PLT32` at .text+0x131 (`call printf`, addend -4) becomes
+    /// `S + A - P` = 0x101000 - 4 - 0x100131; the `R_X86_64_PC32` at .text+0x122 against `.rodata` (addend -4)
+    /// becomes 0x1001d2 - 4 - 0x100122.
+    #[test]
+    fn x86_64_pc32_and_plt32_relocations_are_applied_at_import() {
+        let Some((_, program, _)) =
+            load_funcs_fixture("funcs-O0.o", "x86_64_pc32_and_plt32_relocations_are_applied_at_import")
+        else {
+            return;
+        };
+        assert_eq!(word(program.as_ref(), 0x100131), 0x101000 - 4 - 0x100131);
+        assert_eq!(word(program.as_ref(), 0x100122), 0x1001d2 - 4 - 0x100122);
+        // a call to a function of the same object: fact at .text+0x1b, relocated at .text+0x39
+        assert_eq!(word(program.as_ref(), 0x100039), 0x10001bu32.wrapping_sub(4).wrapping_sub(0x100039));
     }
 }

@@ -19,25 +19,35 @@
 //!   `RELATIVE`, `ABS64/32/16`, `PREL64/32/16`, `GLOB_DAT` and `JUMP_SLOT` (with their `P32`
 //!   twins; a `JUMP_SLOT` to an EXTERNAL or `.plt` symbol also makes the import's external
 //!   function linkage), and `COPY` reported as unsupported. The instruction-patching types of
-//!   object files (`MOVW_*`, `ADR_PREL_PG_HI21`, `*_LO12_NC`, `CALL26`/`JUMP26`, GOT-page
-//!   relocations) need relocatable-object loading and are counted in the log like the x86-64
-//!   types below, so `AARCH64_ElfRelocationHandler` itself stays unported.
+//!   object files (`MOVW_UABS_*`, `ADR_PREL_PG_HI21`, `*_LO12_NC`, `CALL26`/`JUMP26`, GOT-page
+//!   relocations) are applied for relocatable objects (below); the rest are counted in the log.
 //!
 //! * The data relocations of `ARM_ElfRelocationHandler.relocate` for a linked 32-bit ARM image
 //!   (`REL` tables: the addend is read back from the relocated word): `RELATIVE`, `ABS32`,
 //!   `ABS16`, `ABS_8`, `REL32`, `PREL31`, `GLOB_DAT` and `JUMP_SLOT` (which, as for AArch64, makes
 //!   the import's external function linkage), and `COPY` reported as unsupported. The
-//!   instruction-patching types (`PC24`, `CALL`, `JUMP24`, `PLT32`, `MOVW`/`MOVT`, `THM_*`) need
-//!   relocatable-object loading and are counted in the log.
+//!   instruction-patching types (`PC24`, `CALL`, `JUMP24`, `PLT32`, `MOVW`/`MOVT`, `THM_*`) are
+//!   not applied by this loader and are counted in the log.
 //! * The data relocations of `RISCV_ElfRelocationHandler.relocate` for a linked RISC-V image
 //!   (`RELA` tables): `RELATIVE`, `32`, `64` and `JUMP_SLOT`, and `COPY` reported as unsupported.
 //!
 //! # Not yet ported
 //!
-//! * Other machines' relocation handlers, the remaining x86-64 relocation types (each kind
-//!   is logged once with its count), relocatable objects (`ET_REL`: section-relative bases and
-//!   GOT allocation). A relocation of a type not ported here is recorded `UNSUPPORTED` (Java's
-//!   handler would apply it) and, unlike Java's, bookmarked only by the log line above.
+//! * Other machines' relocation handlers, the remaining x86-64 relocation types (the relaxed
+//!   `GOTPCRELX`/`REX_GOTPCRELX` forms among them; each unhandled kind is logged once with its
+//!   count), and the object-module relocations of the other machines. A relocation of a type not
+//!   ported here is recorded `UNSUPPORTED` (Java's handler would apply it) and, unlike Java's,
+//!   bookmarked only by the log line above.
+//!
+//! # Relocatable objects (`ET_REL`)
+//!
+//! Each relocation table is applied at its target section's load address (`processRelocationTable`),
+//! x86-64 with `PC32`/`PLT32`/`32`/`32S`/`64`/`16`/`8`/`SIZE*`/`GOT*` types and AArch64 with the
+//! instruction-patching types (`MOVW_UABS_*`, `ADR_PREL_PG_HI21`, `*_LO12_NC`, `CALL26`/`JUMP26`,
+//! the GOT-page types). GOT-relative types allocate a `%got` block (`got_context.rs`).
+//! `processDynamicPLTGOT` (no section headers), `processPLTSection` (PLT disassembly and
+//! external-function conversion), marking `.got` blocks read-only, `setConstant` (a no-op for
+//! `.got` blocks anyway), and the ARM pre-link image-base heuristic are not ported.
 //!
 //! # The relocation table
 //!
@@ -79,6 +89,8 @@ use crate::format::elf::elf_symbol_name_utils;
 use crate::program::model::listing::bookmark_type;
 use crate::program::model::reloc::{RelocationResult, RelocationStatus};
 use crate::util::task::{DummyMonitor, TaskMonitor};
+use crate::format::elf::relocation::aarch64_elf_relocation_type::Aarch64ElfRelocationType as A64;
+use crate::format::elf::relocation::x86_64_elf_relocation_type::X86_64ElfRelocationType as X64;
 
 // AARCH64_ElfRelocationType ids applied here.
 const R_AARCH64_P32_ABS32: i32 = 1;
@@ -137,6 +149,19 @@ const R_386_IRELATIVE: i32 = 42;
 
 // X86_64_ElfRelocationType ids applied here.
 const R_X86_64_64: i32 = 1;
+const R_X86_64_PC32: i32 = 2;
+const R_X86_64_GOT32: i32 = 3;
+const R_X86_64_PLT32: i32 = 4;
+const R_X86_64_32: i32 = 10;
+const R_X86_64_32S: i32 = 11;
+const R_X86_64_16: i32 = 12;
+const R_X86_64_PC16: i32 = 13;
+const R_X86_64_8: i32 = 14;
+const R_X86_64_PC8: i32 = 15;
+const R_X86_64_GOTOFF64: i32 = 25;
+const R_X86_64_GOTPC32: i32 = 26;
+const R_X86_64_SIZE32: i32 = 32;
+const R_X86_64_SIZE64: i32 = 33;
 const R_X86_64_COPY: i32 = 5;
 const R_X86_64_DTPMOD64: i32 = 16;
 const R_X86_64_DTPOFF64: i32 = 17;
@@ -147,6 +172,47 @@ const R_X86_64_JUMP_SLOT: i32 = 7;
 const R_X86_64_RELATIVE: i32 = 8;
 const R_X86_64_IRELATIVE: i32 = 37;
 const R_X86_64_RELATIVE64: i32 = 38;
+
+// AARCH64_ElfRelocationType ids of the instruction-patching relocations of object modules.
+macro_rules! a64_ids {
+    ($($name:ident),* $(,)?) => {
+        $(const $name: i32 = A64::$name.type_id_value();)*
+    };
+}
+a64_ids!(
+    R_AARCH64_MOVW_UABS_G0,
+    R_AARCH64_MOVW_UABS_G0_NC,
+    R_AARCH64_MOVW_UABS_G1,
+    R_AARCH64_MOVW_UABS_G1_NC,
+    R_AARCH64_MOVW_UABS_G2,
+    R_AARCH64_MOVW_UABS_G2_NC,
+    R_AARCH64_MOVW_UABS_G3,
+    R_AARCH64_ADR_PREL_PG_HI21,
+    R_AARCH64_P32_ADR_PREL_PG_HI21,
+    R_AARCH64_ADD_ABS_LO12_NC,
+    R_AARCH64_P32_ADD_ABS_LO12_NC,
+    R_AARCH64_LDST8_ABS_LO12_NC,
+    R_AARCH64_P32_LDST8_ABS_LO12_NC,
+    R_AARCH64_LDST16_ABS_LO12_NC,
+    R_AARCH64_P32_LDST16_ABS_LO12_NC,
+    R_AARCH64_LDST32_ABS_LO12_NC,
+    R_AARCH64_P32_LDST32_ABS_LO12_NC,
+    R_AARCH64_LDST64_ABS_LO12_NC,
+    R_AARCH64_P32_LDST64_ABS_LO12_NC,
+    R_AARCH64_LDST128_ABS_LO12_NC,
+    R_AARCH64_JUMP26,
+    R_AARCH64_P32_JUMP26,
+    R_AARCH64_CALL26,
+    R_AARCH64_P32_CALL26,
+    R_AARCH64_ADR_GOT_PAGE,
+    R_AARCH64_P32_ADR_GOT_PAGE,
+    R_AARCH64_LD64_GOT_LO12_NC,
+    R_AARCH64_P32_LD32_GOT_LO12_NC,
+);
+
+// X86_64_ElfRelocationType ids of the GOT-relative relocations.
+const R_X86_64_GOTPCREL: i32 = X64::R_X86_64_GOTPCREL.type_id_value();
+const R_X86_64_GOTPCREL64: i32 = X64::R_X86_64_GOTPCREL64.type_id_value();
 
 /// Why a relocation handler could not apply a relocation.
 enum RelocFailure {
@@ -184,17 +250,13 @@ impl ElfProgramBuilder<'_> {
             self.log("ELF relocation handler extension not found!  Unable to process relocations.");
             return Ok(());
         }
-        if self.elf.is_relocatable() {
-            if perform {
-                self.phase2_unavailable("relocatable object relocations");
-            }
-            return Ok(());
-        }
         let mut unhandled: BTreeMap<i32, usize> = BTreeMap::new();
         for table in tables {
             monitor.check_cancelled()?;
             self.process_relocation_table(table, perform, &mut unhandled, monitor)?;
         }
+        // ElfRelocationContext.dispose: flush an object module's GOT
+        self.create_got();
         for (ty, count) in unhandled {
             let arch = match machine {
                 EM_AARCH64 => "AArch64",
@@ -218,7 +280,25 @@ impl ElfProgramBuilder<'_> {
         unhandled: &mut BTreeMap<i32, usize>,
         monitor: &dyn TaskMonitor,
     ) -> Result<(), ElfLoadError> {
-        let base = self.get_default_address(self.elf.adjust_address_for_prelink(0));
+        let mut base = self.get_default_address(self.elf.adjust_address_for_prelink(0));
+        if let Some(section) = table.get_section_to_be_relocated(&self.elf) {
+            // relocation offsets are relative to the start of the section's load address
+            match self.find_load_address(section, 0) {
+                Some(load_address) => {
+                    if self.elf.is_relocatable() {
+                        base = load_address;
+                    }
+                }
+                None => {
+                    self.log(&format!(
+                        "Failed to identify relocation base address for relocation table 0x{:x} [section: {}]",
+                        table.get_address_offset(),
+                        section.get_name_as_string()
+                    ));
+                    return Ok(());
+                }
+            }
+        }
         let symbol_table = table.get_associated_symbol_table();
         let missing_symbol_table = table.is_missing_required_symbol_table();
         if missing_symbol_table && perform {
@@ -352,6 +432,19 @@ impl ElfProgramBuilder<'_> {
     fn type_detail(&self, ty: i32) -> String {
         let name = match (self.elf.e_machine() as u16, ty) {
             (EM_X86_64, R_X86_64_64) => "R_X86_64_64",
+            (EM_X86_64, R_X86_64_PC32) => "R_X86_64_PC32",
+            (EM_X86_64, R_X86_64_GOT32) => "R_X86_64_GOT32",
+            (EM_X86_64, R_X86_64_PLT32) => "R_X86_64_PLT32",
+            (EM_X86_64, R_X86_64_32) => "R_X86_64_32",
+            (EM_X86_64, R_X86_64_32S) => "R_X86_64_32S",
+            (EM_X86_64, R_X86_64_16) => "R_X86_64_16",
+            (EM_X86_64, R_X86_64_PC16) => "R_X86_64_PC16",
+            (EM_X86_64, R_X86_64_8) => "R_X86_64_8",
+            (EM_X86_64, R_X86_64_PC8) => "R_X86_64_PC8",
+            (EM_X86_64, R_X86_64_GOTOFF64) => "R_X86_64_GOTOFF64",
+            (EM_X86_64, R_X86_64_GOTPC32) => "R_X86_64_GOTPC32",
+            (EM_X86_64, R_X86_64_SIZE32) => "R_X86_64_SIZE32",
+            (EM_X86_64, R_X86_64_SIZE64) => "R_X86_64_SIZE64",
             (EM_X86_64, R_X86_64_COPY) => "R_X86_64_COPY",
             (EM_X86_64, R_X86_64_GLOB_DAT) => "R_X86_64_GLOB_DAT",
             (EM_X86_64, R_X86_64_JUMP_SLOT) => "R_X86_64_JUMP_SLOT",
@@ -535,7 +628,27 @@ impl ElfProgramBuilder<'_> {
         }
         if !matches!(
             ty,
-            R_X86_64_64 | R_X86_64_GLOB_DAT | R_X86_64_JUMP_SLOT | R_X86_64_RELATIVE | R_X86_64_RELATIVE64 | R_X86_64_IRELATIVE
+            R_X86_64_64
+                | R_X86_64_GLOB_DAT
+                | R_X86_64_JUMP_SLOT
+                | R_X86_64_RELATIVE
+                | R_X86_64_RELATIVE64
+                | R_X86_64_IRELATIVE
+                | R_X86_64_PC32
+                | R_X86_64_PLT32
+                | R_X86_64_32
+                | R_X86_64_32S
+                | R_X86_64_16
+                | R_X86_64_PC16
+                | R_X86_64_8
+                | R_X86_64_PC8
+                | R_X86_64_GOT32
+                | R_X86_64_SIZE32
+                | R_X86_64_SIZE64
+                | R_X86_64_GOTOFF64
+                | R_X86_64_GOTPC32
+                | R_X86_64_GOTPCREL
+                | R_X86_64_GOTPCREL64
         ) {
             *unhandled.entry(ty).or_default() += 1;
             return Ok(RelocationResult::UNSUPPORTED);
@@ -553,6 +666,7 @@ impl ElfProgramBuilder<'_> {
             Ok(if self.elf.is_big_endian() { i64::from_be_bytes(bytes) } else { i64::from_le_bytes(bytes) })
         };
         let addend = if reloc.has_addend() { reloc.get_addend() } else { current()? };
+        let mut byte_length = 8usize; // most relocations affect 8 bytes
         let value = match ty {
             R_X86_64_RELATIVE | R_X86_64_RELATIVE64 => {
                 let adjustment = self.get_image_base_word_adjustment_offset();
@@ -573,22 +687,82 @@ impl ElfProgramBuilder<'_> {
                         .ok_or(RelocFailure::Unresolved)?,
                     None => return Err(RelocFailure::Unresolved),
                 };
-                symbol_value.wrapping_add(addend)
+                let offset = reloc_addr.addressable_word_offset();
+                let symbol_size = symbol.map_or(0, |s| s.get_size()) as i64;
+                match ty {
+                    R_X86_64_PC32 | R_X86_64_PLT32 => {
+                        byte_length = 4;
+                        symbol_value.wrapping_add(addend).wrapping_sub(offset)
+                    }
+                    R_X86_64_PC16 => {
+                        byte_length = 2;
+                        symbol_value.wrapping_add(addend).wrapping_sub(offset)
+                    }
+                    R_X86_64_PC8 => {
+                        byte_length = 1;
+                        symbol_value.wrapping_add(addend).wrapping_sub(offset)
+                    }
+                    R_X86_64_32 | R_X86_64_32S | R_X86_64_GOT32 => {
+                        byte_length = 4;
+                        symbol_value.wrapping_add(addend)
+                    }
+                    R_X86_64_16 => {
+                        byte_length = 2;
+                        symbol_value.wrapping_add(addend)
+                    }
+                    R_X86_64_8 => {
+                        byte_length = 1;
+                        symbol_value.wrapping_add(addend)
+                    }
+                    R_X86_64_SIZE32 => {
+                        byte_length = 4;
+                        symbol_size.wrapping_add(addend)
+                    }
+                    R_X86_64_SIZE64 => symbol_size.wrapping_add(addend),
+                    R_X86_64_GOTPCREL | R_X86_64_GOTPCREL64 => {
+                        let Some(entry) = symbol.and_then(|s| self.get_got_entry_address(s)) else {
+                            self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "GOT allocation failure");
+                            return Ok(RelocationResult::FAILURE);
+                        };
+                        if ty == R_X86_64_GOTPCREL {
+                            byte_length = 4;
+                        }
+                        entry.offset().wrapping_add(addend).wrapping_sub(offset)
+                    }
+                    R_X86_64_GOTOFF64 => match self.got_value_or_allocate() {
+                        Some(got) => symbol_value.wrapping_add(addend).wrapping_sub(got),
+                        None => {
+                            self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "GOT allocation failure");
+                            return Ok(RelocationResult::FAILURE);
+                        }
+                    },
+                    R_X86_64_GOTPC32 => match self.got_value_or_allocate() {
+                        Some(got) => {
+                            byte_length = 4;
+                            got.wrapping_add(addend).wrapping_sub(offset)
+                        }
+                        None => {
+                            self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "Failed to identify _GLOBAL_OFFSET_TABLE_");
+                            return Ok(RelocationResult::FAILURE);
+                        }
+                    },
+                    _ => symbol_value.wrapping_add(addend), // 64, GLOB_DAT, JUMP_SLOT
+                }
             }
         };
         drop(block);
         drop(memory);
-        let bytes = if self.elf.is_big_endian() { value.to_be_bytes() } else { value.to_le_bytes() };
+        let all = if self.elf.is_big_endian() { value.to_be_bytes() } else { value.to_le_bytes() };
+        let bytes: &[u8] = if self.elf.is_big_endian() { &all[8 - byte_length..] } else { &all[..byte_length] };
         let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
-        memory.set_bytes(reloc_addr, &bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+        memory.set_bytes(reloc_addr, bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
         drop(memory);
         if ty == R_X86_64_64 && symbol_index != 0 && addend != 0 && !symbol.is_some_and(|s| s.is_section()) {
             let symbol_addr = symbol.and_then(|s| self.get_elf_symbol_address(s));
             self.warn_external_offset_relocation(reloc_addr, symbol_addr.as_ref(), &symbol_name, addend);
             self.apply_component_offset_pointer(reloc_addr, addend);
         }
-        // every relocation handled here affects 8 bytes (`byteLength`'s default)
-        Ok(RelocationResult::new(RelocationStatus::Applied, 8))
+        Ok(RelocationResult::new(RelocationStatus::Applied, byte_length as i32))
     }
 
     /// `ElfRelocationHandler.applyComponentOffsetPointer`: a pointer-typedef (`pointer
@@ -763,9 +937,9 @@ impl ElfProgramBuilder<'_> {
     /// `AARCH64_ElfRelocationHandler.relocate` for the relocation types a linked (`ET_EXEC` /
     /// `ET_DYN`) image's dynamic tables carry: `RELATIVE`, `ABS64/32/16`, `PREL64/32/16`,
     /// `GLOB_DAT`, `JUMP_SLOT` (each with its ILP32 `P32` twin where Java has one) and the
-    /// unsupported `COPY`. The instruction-patching types of relocatable objects (`MOVW_*`,
-    /// `ADR_PREL_PG_HI21`, `*_LO12_NC`, `CALL26`, GOT-page relocations) need relocatable-object
-    /// loading, which this loader does not have; they are counted in `unhandled`.
+    /// unsupported `COPY`, plus the instruction-patching types of relocatable objects (`MOVW_UABS_*`,
+    /// `ADR_PREL_PG_HI21`, `*_LO12_NC`, `CALL26`/`JUMP26`, the GOT-page types: instructions are
+    /// patched little-endian). Any other type is counted in `unhandled`.
     fn apply_aarch64_relocation(
         &self,
         reloc: &ElfRelocation,
@@ -796,7 +970,7 @@ impl ElfProgramBuilder<'_> {
                 | R_AARCH64_P32_GLOB_DAT
                 | R_AARCH64_JUMP_SLOT
                 | R_AARCH64_P32_JUMP_SLOT
-        );
+        ) || Self::is_aarch64_instruction_relocation(ty);
         if !handled {
             *unhandled.entry(ty).or_default() += 1;
             return Ok(RelocationResult::UNSUPPORTED);
@@ -814,6 +988,16 @@ impl ElfProgramBuilder<'_> {
             return Ok(RelocationResult::UNSUPPORTED);
         }
         let big_endian = self.elf.is_big_endian();
+        // a GOT-relative relocation allocates (or finds) the symbol's GOT entry first
+        let got_entry = if matches!(
+            ty,
+            R_AARCH64_ADR_GOT_PAGE | R_AARCH64_P32_ADR_GOT_PAGE | R_AARCH64_LD64_GOT_LO12_NC | R_AARCH64_P32_LD32_GOT_LO12_NC
+        ) {
+            symbol.and_then(|s| self.get_got_entry_address(s))
+        } else {
+            None
+        };
+        let mut overflow_error = false;
         let memory = self.program.get_memory().ok_or("program has no memory")?;
         let block = memory.get_block(reloc_addr).ok_or("Block is non-existent")?;
         if !block.is_initialized() {
@@ -853,6 +1037,73 @@ impl ElfProgramBuilder<'_> {
                 };
                 let symbol_value = symbol_address.as_ref().map_or(0, |a| a.addressable_word_offset());
                 let offset = reloc_addr.offset();
+                let symbol_plus_addend = symbol_value.wrapping_add(addend);
+                if Self::is_aarch64_instruction_relocation(ty) {
+                    // the instruction word at the relocation, patched in place (instructions are little-endian)
+                    let mut word = [0u8; 4];
+                    if memory.get_bytes(reloc_addr, &mut word) != 4 {
+                        return Err(format!("Unable to read bytes at {reloc_addr}").into());
+                    }
+                    let old = u32::from_le_bytes(word);
+                    let page = |value: i64| value & !0xfff;
+                    let patched: u32 = match ty {
+                        R_AARCH64_MOVW_UABS_G0 | R_AARCH64_MOVW_UABS_G0_NC => Self::movw_immediate(old, symbol_plus_addend, 0),
+                        R_AARCH64_MOVW_UABS_G1 | R_AARCH64_MOVW_UABS_G1_NC => Self::movw_immediate(old, symbol_plus_addend, 16),
+                        R_AARCH64_MOVW_UABS_G2 | R_AARCH64_MOVW_UABS_G2_NC => Self::movw_immediate(old, symbol_plus_addend, 32),
+                        R_AARCH64_MOVW_UABS_G3 => Self::movw_immediate(old, symbol_plus_addend, 48),
+                        R_AARCH64_ADR_PREL_PG_HI21 | R_AARCH64_P32_ADR_PREL_PG_HI21 => {
+                            let v = (page(symbol_plus_addend).wrapping_sub(page(offset)) >> 12) & 0x1f_ffff;
+                            (old & 0x9f00_001f) | (((v << 3) & 0xff_ffe0) as u32) | (((v & 0x3) << 29) as u32)
+                        }
+                        R_AARCH64_ADD_ABS_LO12_NC
+                        | R_AARCH64_P32_ADD_ABS_LO12_NC
+                        | R_AARCH64_LDST8_ABS_LO12_NC
+                        | R_AARCH64_P32_LDST8_ABS_LO12_NC => old | ((((symbol_plus_addend & 0xfff) as u32)) << 10),
+                        R_AARCH64_JUMP26 | R_AARCH64_P32_JUMP26 | R_AARCH64_CALL26 | R_AARCH64_P32_CALL26 => {
+                            old | (((symbol_plus_addend.wrapping_sub(offset) >> 2) & 0x03ff_ffff) as u32)
+                        }
+                        R_AARCH64_LDST16_ABS_LO12_NC | R_AARCH64_P32_LDST16_ABS_LO12_NC => {
+                            old | ((((symbol_plus_addend & 0xffe) >> 1) as u32) << 10)
+                        }
+                        R_AARCH64_LDST32_ABS_LO12_NC | R_AARCH64_P32_LDST32_ABS_LO12_NC => {
+                            old | ((((symbol_plus_addend & 0xffc) >> 2) as u32) << 10)
+                        }
+                        R_AARCH64_LDST64_ABS_LO12_NC | R_AARCH64_P32_LDST64_ABS_LO12_NC => {
+                            old | ((((symbol_plus_addend & 0xff8) >> 3) as u32) << 10)
+                        }
+                        R_AARCH64_LDST128_ABS_LO12_NC => old | ((((symbol_plus_addend & 0xff0) >> 4) as u32) << 10),
+                        _ => {
+                            // R_AARCH64_[P32_]ADR_GOT_PAGE and R_AARCH64_LD64_GOT_LO12_NC / P32_LD32_GOT_LO12_NC
+                            let Some(entry) = got_entry.clone() else {
+                                self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "GOT allocation failure");
+                                return Ok(RelocationResult::FAILURE);
+                            };
+                            if matches!(ty, R_AARCH64_ADR_GOT_PAGE | R_AARCH64_P32_ADR_GOT_PAGE) {
+                                // ADRP: Page(G(GDAT(S))) - Page(P), bits [32:12]
+                                let v = (page(entry.offset()).wrapping_sub(page(offset)) & 0x1_ffff_f000) >> 12;
+                                let lo_bits = (v & 0x3) as u32;
+                                let hi_bits = (v as u32) >> 2;
+                                (old & 0x9f00_001f) | (lo_bits << 29) | (hi_bits << 5)
+                            } else {
+                                // LD/ST immediate field: bits [11:3] (bits [11:2] for the ILP32 type)
+                                let mut lo12 = (entry.offset() & 0xfff) as u32;
+                                lo12 &= if ty == R_AARCH64_P32_LD32_GOT_LO12_NC { !0x3 } else { !0x7 };
+                                (old & 0xffc0_03ff) | (lo12 << 10)
+                            }
+                        }
+                    };
+                    // MOVW_UABS_G0..G2 (without _NC) report an immediate that does not fit, after applying it
+                    let (checked, shift) = match ty {
+                        R_AARCH64_MOVW_UABS_G0 => (true, 0),
+                        R_AARCH64_MOVW_UABS_G1 => (true, 16),
+                        R_AARCH64_MOVW_UABS_G2 => (true, 32),
+                        _ => (false, 0),
+                    };
+                    if checked && (symbol_plus_addend >> shift) > 0xffff {
+                        overflow_error = true;
+                    }
+                    (i64::from(patched), 4)
+                } else {
                 match ty {
                     R_AARCH64_ABS64 => (symbol_value.wrapping_add(addend), 8),
                     R_AARCH64_ABS32 | R_AARCH64_P32_ABS32 => (symbol_value.wrapping_add(addend), 4),
@@ -886,13 +1137,61 @@ impl ElfProgramBuilder<'_> {
                         (symbol_value, word)
                     }
                 }
+                }
             }
         };
         drop(memory);
-        let bytes = if big_endian { value.to_be_bytes()[8 - length..].to_vec() } else { value.to_le_bytes()[..length].to_vec() };
+        let little_endian_word = !big_endian || Self::is_aarch64_instruction_relocation(ty);
+        let bytes = if little_endian_word { value.to_le_bytes()[..length].to_vec() } else { value.to_be_bytes()[8 - length..].to_vec() };
         let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
         memory.set_bytes(reloc_addr, &bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+        drop(memory);
+        if overflow_error {
+            // relocation already applied; report overflow condition
+            self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "Failed overflow check for immediate value");
+        }
         Ok(RelocationResult::new(RelocationStatus::Applied, length as i32))
+    }
+
+    /// The instruction-patching relocation types of `AARCH64_ElfRelocationHandler` that an object module carries.
+    fn is_aarch64_instruction_relocation(ty: i32) -> bool {
+        matches!(
+            ty,
+            R_AARCH64_MOVW_UABS_G0
+                | R_AARCH64_MOVW_UABS_G0_NC
+                | R_AARCH64_MOVW_UABS_G1
+                | R_AARCH64_MOVW_UABS_G1_NC
+                | R_AARCH64_MOVW_UABS_G2
+                | R_AARCH64_MOVW_UABS_G2_NC
+                | R_AARCH64_MOVW_UABS_G3
+                | R_AARCH64_ADR_PREL_PG_HI21
+                | R_AARCH64_P32_ADR_PREL_PG_HI21
+                | R_AARCH64_ADD_ABS_LO12_NC
+                | R_AARCH64_P32_ADD_ABS_LO12_NC
+                | R_AARCH64_LDST8_ABS_LO12_NC
+                | R_AARCH64_P32_LDST8_ABS_LO12_NC
+                | R_AARCH64_LDST16_ABS_LO12_NC
+                | R_AARCH64_P32_LDST16_ABS_LO12_NC
+                | R_AARCH64_LDST32_ABS_LO12_NC
+                | R_AARCH64_P32_LDST32_ABS_LO12_NC
+                | R_AARCH64_LDST64_ABS_LO12_NC
+                | R_AARCH64_P32_LDST64_ABS_LO12_NC
+                | R_AARCH64_LDST128_ABS_LO12_NC
+                | R_AARCH64_JUMP26
+                | R_AARCH64_P32_JUMP26
+                | R_AARCH64_CALL26
+                | R_AARCH64_P32_CALL26
+                | R_AARCH64_ADR_GOT_PAGE
+                | R_AARCH64_P32_ADR_GOT_PAGE
+                | R_AARCH64_LD64_GOT_LO12_NC
+                | R_AARCH64_P32_LD32_GOT_LO12_NC
+        )
+    }
+
+    /// `MOV[ZK]` immediate: `((S+A) >> shift) & 0xffff` placed in bits [20:5] of `old`.
+    fn movw_immediate(old: u32, symbol_plus_addend: i64, shift: u32) -> u32 {
+        let imm = symbol_plus_addend >> shift;
+        (old & !(0xffff << 5)) | (((imm & 0xffff) as u32) << 5)
     }
 
     /// `RISCV_ElfRelocationHandler.relocate` (12.2) for the relocation types a linked (`ET_EXEC` /

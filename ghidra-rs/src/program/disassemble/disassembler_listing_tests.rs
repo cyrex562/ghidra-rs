@@ -276,9 +276,9 @@ fn load_x86_64_elf(
     }
     let e_entry = u64::from_le_bytes(bytes[0x18..0x20].try_into().unwrap());
     let e_type = u16::from_le_bytes([bytes[16], bytes[17]]);
-    // ET_DYN images are rebased to 0x100000; an ET_EXEC image is loaded at the base it links at
+    // ET_DYN images and ET_REL objects are rebased to 0x100000; an ET_EXEC image is loaded at the base it links at
     // (an image base option of another value would rebase it, as in Java's ElfProgramBuilder)
-    let image_base: u64 = if e_type == 3 {
+    let image_base: u64 = if e_type == 3 || e_type == 1 {
         0x100000
     } else {
         crate::format::elf::elf_header::ElfHeader::new(provider(bytes.clone()), None).unwrap().find_image_base() as u64
@@ -295,7 +295,8 @@ fn load_x86_64_elf(
     let entry = Address::new(language.get_default_space(), entry_offset);
     let entries: Vec<i64> =
         dyn_program.get_symbol_table().unwrap().get_external_entry_point_iterator().map(|a| a.offset()).collect();
-    assert!(entries.contains(&entry_offset), "entry {entry_offset:#x} not in {entries:x?}");
+    // a relocatable object (ET_REL) has no entry point
+    assert!(e_type == 1 || entries.contains(&entry_offset), "entry {entry_offset:#x} not in {entries:x?}");
     Some((program, dyn_program, entry))
 }
 
