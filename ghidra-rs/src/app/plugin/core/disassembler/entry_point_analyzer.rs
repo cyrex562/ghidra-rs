@@ -18,9 +18,11 @@
 //! A label that is not an external entry point is disassembled only if
 //! [`PseudoDisassembler`] finds a valid subroutine there (`moveSuspectSymbolsToDoLaterSet`,
 //! `checkDoLaterSet`, `processDoLaterSet`); with a single external entry point there is nothing to
-//! doubt. Java puts the doubted labels off with a one-time analysis at
-//! `REFERENCE_ANALYSIS.before()`, after the function analyzers have run; an analyzer here is not
-//! handed the manager, so they are checked and disassembled at the end of `added`.
+//! doubt. As in Java, the doubted labels are put off (`processDoLaterSet`) with a one-time analysis
+//! at `REFERENCE_ANALYSIS.before()`, after the code analyzers (the decompiler switch analysis among
+//! them) have run over what the entry points reached: a function nothing calls is disassembled
+//! only then. An analyzer here is not handed the manager, so the request travels on the program
+//! ([`ProgramDB::request_analysis`]).
 //!
 //! # Not ported
 //!
@@ -41,7 +43,7 @@ use crate::app::services::analyzer_type::AnalyzerType;
 use crate::app::util::pseudo_disassembler::PseudoDisassembler;
 use crate::app::util::importer::message_log::MessageLog;
 use crate::framework::options::Options;
-use crate::program::database::program_db::ProgramDB;
+use crate::program::database::program_db::{DeferredAnalysis, ProgramDB};
 use crate::program::disassemble::disassembler::Disassembler;
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
 use crate::program::model::block::flow_view::ProgramHandles;
@@ -397,6 +399,21 @@ impl AbstractAnalyzer for EntryPointAnalyzer {
         _log: &mut MessageLog,
     ) -> Result<bool, CancelledException> {
         let Some(program) = program.as_program_db() else { return Ok(false) };
+        self.added_to(program, set, monitor)
+    }
+}
+
+impl EntryPointAnalyzer {
+    /// `added`, on a database program.
+    ///
+    /// # Errors
+    /// [`CancelledException`] when `monitor` is cancelled.
+    pub fn added_to(
+        &mut self,
+        program: &ProgramDB,
+        set: &dyn AddressSetView,
+        monitor: &dyn TaskMonitor,
+    ) -> Result<bool, CancelledException> {
         monitor.initialize(set.num_addresses() as i64);
 
         let executable = execute_set(program);
@@ -443,14 +460,48 @@ impl AbstractAnalyzer for EntryPointAnalyzer {
         monitor.check_cancelled()?;
         Self::do_disassembly(program, &do_now);
 
-        // Anything on the do-later set is checked, and what is valid is disassembled
+        // Anything on the do-later set is checked
         self.check_do_later_set(program, monitor, &mut do_later)?;
         monitor.check_cancelled()?;
-        Self::do_disassembly(program, &do_later);
+
+        // and what is valid is disassembled, later
+        self.process_do_later_set(program, &do_later);
 
         // look at the single function entry points, and see if they need to be re-created
         Self::fix_dummy_function_bodies(program, monitor, &redo_functions)?;
         Ok(true)
+    }
+
+    /// `processDoLaterSet`: at `BLOCK_ANALYSIS` the do-later set is put off with a one-time
+    /// analysis at `REFERENCE_ANALYSIS.before()`; the one-time analysis (any other priority) has
+    /// come back in, and disassembles it now.
+    fn process_do_later_set(&self, program: &ProgramDB, do_later: &BTreeSet<Address>) {
+        // nothing to do
+        if do_later.is_empty() {
+            return;
+        }
+        if *self.base.get_priority() == AnalysisPriority::block_analysis() {
+            let mut set = AddressSet::new();
+            for address in do_later {
+                set.add_range(address, address);
+            }
+            let respect_execute_flags = self.respect_execute_flags;
+            let later = AnalysisPriority::reference_analysis().before();
+            program.request_analysis(DeferredAnalysis {
+                name: format!("{} - One Time", Self::NAME),
+                priority: later.priority(),
+                set,
+                run: Arc::new(move |db, set, monitor| {
+                    let mut analyzer = EntryPointAnalyzer::new();
+                    analyzer.base.set_priority(later.clone());
+                    analyzer.respect_execute_flags = respect_execute_flags;
+                    analyzer.added_to(db, set, monitor).unwrap_or(false)
+                }),
+            });
+        } else {
+            // came back in, just do it now
+            Self::do_disassembly(program, do_later);
+        }
     }
 }
 
@@ -463,6 +514,19 @@ mod tests {
     };
     use crate::app::plugin::core::function::function_analyzer::call_graph_program;
     use crate::app::services::analyzer::Analyzer;
+
+    /// Runs the one-time analyses the analyzer asked the program for (what the manager does at
+    /// their priority), and says how many there were.
+    fn run_deferred(program: &ProgramDB) -> usize {
+        let requests = program.take_deferred_analyses();
+        for request in &requests {
+            assert_eq!(request.name, "Disassemble Entry Points - One Time");
+            // REFERENCE_ANALYSIS.before()
+            assert_eq!(request.priority, AnalysisPriority::reference_analysis().before().priority());
+            assert!((request.run)(program, &request.set, &DummyMonitor));
+        }
+        requests.len()
+    }
 
     #[test]
     fn it_is_the_disassemble_entry_points_byte_analyzer() {
@@ -489,7 +553,13 @@ mod tests {
         let mut analyzer = EntryPointAnalyzer::new();
         assert!(run_added(&mut analyzer, &mut program, None));
 
-        // the flow from the entry is disassembled, and so is the other label's code
+        // the flow from the entry is disassembled; the other label's code is put off (Java's
+        // `processDoLaterSet`) until the one-time analysis runs
+        assert_eq!(
+            instruction_offsets(&program),
+            vec![0x1000, 0x1005, 0x100a, 0x1010, 0x1011, 0x1012, 0x1020, 0x1030]
+        );
+        assert_eq!(run_deferred(&program), 1);
         assert_eq!(
             instruction_offsets(&program),
             vec![0x1000, 0x1005, 0x100a, 0x1010, 0x1011, 0x1012, 0x1020, 0x1030, 0x1040, 0x1045]
@@ -541,6 +611,7 @@ mod tests {
         label(&program, 0x2000, "not_code");
         let mut analyzer = EntryPointAnalyzer::new();
         run_added(&mut analyzer, &mut program, None);
+        assert_eq!(run_deferred(&program), 1);
         assert_eq!(instruction_offsets(&program), vec![0x1000, 0x1001, 0x1004, 0x1006, 0x1007]);
     }
 
@@ -573,8 +644,39 @@ mod tests {
         label(&program, 0x1000, "helper");
         let mut analyzer = EntryPointAnalyzer::new();
         run_added(&mut analyzer, &mut program, None);
+        // a label that is not an external entry point is checked, and disassembled later
+        assert!(instruction_offsets(&program).is_empty());
+        assert_eq!(run_deferred(&program), 1);
         assert_eq!(instruction_offsets(&program).len(), 5);
         assert!(function_entries(&program).is_empty());
+    }
+
+    /// What `macho/classes-arm64-O2`'s `printInitListAsType` (called by nothing) needs: the decompiler switch analysis
+    /// runs over the code the entry points reached before a label's code is disassembled, so the one-time analysis
+    /// is a request on the program, at `REFERENCE_ANALYSIS.before()`, covering the label; the one-time analyzer
+    /// (any other priority than `BLOCK_ANALYSIS`) disassembles at once and asks for nothing.
+    #[test]
+    fn the_code_of_a_doubted_label_is_a_one_time_request_and_the_one_time_analyzer_does_it_now() {
+        let Some(mut program) = x86_program(
+            "the_code_of_a_doubted_label_is_a_one_time_request_and_the_one_time_analyzer_does_it_now",
+            &[Block { name: "text", start: 0x1000, bytes: &PROLOGUE, execute: true }],
+        ) else {
+            return;
+        };
+        label(&program, 0x1000, "helper");
+        let mut analyzer = EntryPointAnalyzer::new();
+        run_added(&mut analyzer, &mut program, None);
+        let requests = program.take_deferred_analyses();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].set.contains(&at(&program, 0x1000)));
+        assert_eq!(requests[0].set.num_addresses(), 1);
+
+        let mut one_time = EntryPointAnalyzer::new();
+        one_time.base.set_priority(AnalysisPriority::reference_analysis().before());
+        let set = AddressSet::from_address(at(&program, 0x1000));
+        assert!(one_time.added_to(&program, &set, &DummyMonitor).unwrap());
+        assert_eq!(instruction_offsets(&program).len(), 5);
+        assert!(program.take_deferred_analyses().is_empty());
     }
 
     #[test]

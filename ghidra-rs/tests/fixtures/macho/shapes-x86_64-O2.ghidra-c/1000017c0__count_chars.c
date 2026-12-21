@@ -1,0 +1,20 @@
+
+int _count_chars(char *param_1,char param_2)
+
+{
+  int iVar1;
+  char cVar2;
+  
+  cVar2 = *param_1;
+  if (cVar2 == '\0') {
+    return 0;
+  }
+  iVar1 = 0;
+  do {
+    param_1 = param_1 + 1;
+    iVar1 = iVar1 + (uint)(cVar2 == param_2);
+    cVar2 = *param_1;
+  } while (cVar2 != '\0');
+  return iVar1;
+}
+

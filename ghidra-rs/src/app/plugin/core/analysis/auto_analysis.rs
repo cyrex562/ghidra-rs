@@ -435,6 +435,8 @@ mod tests {
                 "Decompiler Switch Analysis",
                 "Demangler GNU",
                 "Disassemble Entry Points",
+                // the label's code is a one-time request at REFERENCE_ANALYSIS.before() (`processDoLaterSet`)
+                "Disassemble Entry Points - One Time",
                 "ELF Scalar Operand References",
                 "External Entry References",
                 "Function ID",

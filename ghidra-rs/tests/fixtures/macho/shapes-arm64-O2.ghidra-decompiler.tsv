@@ -1,0 +1,36 @@
+# ghidra 12.2 shapes-arm64-O2
+# entry	name	num_params	return_type	param_storage
+100001678	_point_dist2	2	int	x0:8,x1:8
+100001690	_rect_area	1	int	x0:8
+1000016a8	_rect_grow	2	undefined8	x0:8,w1:4
+1000016c4	_union_swap	1	uint	w0:4
+1000016cc	_union_float_bits	1	float	w0:4
+1000016d8	_catalog_total	0	undefined1[16]	
+100001724	_catalog_find	1	undefined4	x0:8
+10000178c	_count_chars	2	int	x0:8,w1:1
+1000017c0	_copy_upper	2	void	x0:8,x1:8
+100001918	_str_hash	1	uint	x0:8
+100001948	_lerp	3	undefined1[16]	d0:8,d1:8,d2:8
+100001954	_scale_f	2	float	s0:4,w0:4
+100001964	_poly	1	undefined1[16]	d0:8
+100001984	_float_to_int_clamped	1	int	d0:8
+1000019bc	_flags_pack	3	uint	w0:4,w1:4,w2:4
+1000019cc	_flags_bump	1	uint	x0:8
+1000019fc	_sum_all	1	int	w0:4
+100001ac0	_log_value	2	int	x0:8,w1:4
+100001ae8	_find_pair	3	int	x0:8,w1:4,w2:4
+100001b74	_nested_switch	2	ulong	w0:4,x1:8
+100001bd8	_goto_retry	1	uint	w0:4
+100001c0c	_dispatch	3	int	w0:4,w1:4,w2:4
+100001c34	_list_push	2	void	x0:8,w1:4
+100001c64	_list_sum	1	int	x0:8
+100001c84	_list_free	1	void	x0:8
+100001cb0	_fib	1	int	w0:4
+100001d00	_mul64	2	long	x0:8,x1:8
+100001d08	_div64	2	long	x0:8,x1:8
+100001d1c	_mod64	2	ulong	x0:8,x1:8
+100001d2c	_shifts	3	int	w0:4,w1:4,w2:4
+100001d4c	_next_id	0	void	
+100001d60	_table_lookup	1	int	w0:4
+100001da0	entry	2	uint	x0:8,x1:8
+100002144	_op_add	2	int	w0:4,w1:4

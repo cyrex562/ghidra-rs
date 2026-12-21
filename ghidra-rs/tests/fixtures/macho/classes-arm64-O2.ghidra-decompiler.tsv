@@ -1,0 +1,59 @@
+# ghidra 12.2 classes-arm64-O2
+# entry	name	num_params	return_type	param_storage
+100001808	entry	1	uint	w0:4
+100002268	~Rect	1	void	x0:8 (auto)
+10000228c	~Rect	1	void	x0:8 (auto)
+1000022a4	area	1	int	x0:8 (auto)
+1000022b0	perimeter	1	int	x0:8 (auto)
+1000022c0	kind	0	char *	
+1000022cc	~Shape	1	void	x0:8 (auto)
+1000022d0	~Shape	1	void	x0:8 (auto)
+1000022d4	kind	0	char *	
+1000022e0	~Circle	1	void	x0:8 (auto)
+100002304	~Circle	1	void	x0:8 (auto)
+10000231c	area	1	int	x0:8 (auto)
+10000232c	perimeter	1	int	x0:8 (auto)
+10000233c	kind	0	char *	
+100002348	__throw_length_error[abi:nie220108]	1	void	x0:8
+100002398	length_error[abi:nie220108]	2	void	x0:8 (auto),x1:8
+1000023bc	___clang_call_terminate	0	void	
+1000023cc	__throw_bad_array_new_length[abi:nie220108]	0	void	
+1000023f4	~Square	1	void	x0:8 (auto)
+100002418	~Square	1	void	x0:8 (auto)
+100002430	kind	0	char *	
+10000243c	guarded	1	int	w0:4
+1000024f8	operator()	1	void	x0:8 (auto)
+1000025d8	__throw_length_error[abi:nie220108]	0	void	
+1000025ec	operator.delete	1	void	x0:8
+1000025f0	operator.delete	2	void	x0:8,x1:8
+1000025f4	operator.delete[]	1	void	x0:8
+1000025f8	operator.new	1	void *	x0:8
+100002638	operator.new[]	1	void *	x0:8
+10000263c	__throw_bad_alloc	0	void	
+100002664	logic_error	2	logic_error *	x0:8 (auto),x1:8
+1000026e8	append	3	string *	x0:8 (auto),x1:8,x2:8
+100002844	__throw_length_error[abi:nie220108]	0	void	
+100002858	to_string	1	byte *	w0:4
+100002960	__base_10_u32[abi:nie220108]	2	char *	x0:8,w1:4
+100002d34	___abort_message	1	void	x0:8
+100002d90	demangling_terminate_handler	0	void	
+100002e9c	demangling_unexpected_handler	0	void	
+100002eb8	___cxa_demangle	4	void *	x0:8,x1:8,x2:8,x3:8
+1000034d0	~ManglingParser	1	ManglingParser<(anonymous_namespace)::DefaultAllocator> *	x0:8 (auto)
+100003590	~OutputBuffer	1	void	x0:8 (auto)
+100003594	~OutputBuffer	1	void	x0:8 (auto)
+10000359c	printLeft	2	void	x0:8 (auto),x1:8
+1000035b4	printRight	2	void	x0:8 (auto),x1:8
+1000035cc	notifyInsertion	2	void	x0:8,x1:8
+1000035d0	notifyDeletion	2	void	x0:8,x1:8
+1000035d4	consumeIf	3	undefined8	x0:8,x1:8,x2:8
+10000362c	parseEncoding	1	Node *	w0:1
+100003fd0	parseNumber	2	undefined1[16]	x0:8 (auto),w1:1
+100004060	make<(anonymous_namespace)::itanium_demangle::SpecialName,char_const(&)[34],(anonymous_namespace)::itanium_demangle::Node*&>	3	Node *	x0:8 (auto),x1:8,x2:8
+10000410c	parseType	1	Node *	x0:8 (auto)
+100005828	SaveTemplateParams	2	SaveTemplateParams *	x0:8 (auto),x1:8
+1000059c4	parseName	2	Node *	x0:8 (auto),x1:8
+1000060bc	parseTemplateArg	1	undefined8 *	x0:8 (auto)
+1000063c8	push_back	2	void	x0:8 (auto),x1:8
+100006480	make<(anonymous_namespace)::itanium_demangle::EnableIfAttr,(anonymous_namespace)::itanium_demangle::NodeArray>	2	Node *	x0:8 (auto),x1:8
+100006518	popTrailingNodeArray	2	undefined1[16]	x0:8 (auto),x1:8

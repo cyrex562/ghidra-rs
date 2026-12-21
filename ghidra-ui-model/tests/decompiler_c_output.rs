@@ -3163,6 +3163,59 @@ fn macho_arm64_o2_c_against_the_stock_decompiler_window() {
     macho_check(&cmp, 6, 6, 6, &["_leaf_add", "_fact", "_apply", "_classify", "_die", "entry"]);
 }
 
+// ---- Mach-O builds of shapes.c and classes.cpp (slice 24 round 8, task X): `zig cc -target {x86_64,aarch64}-macos -g0` ----
+
+/// `(total, exact, whitespace-insensitive)` of one Mach-O `shapes`/`classes` build against its stock C golden.
+/// A floor: every function of these goldens prints exactly as stock's, so any drop fails.
+fn macho_build_check(fixture: &str, expected: (usize, usize, usize), must_match: &[&str], dist: &Path) {
+    let cmp = compare_macho_n(fixture, 30, dist);
+    eprintln!("{fixture} (total, exact, normalised): {:?}; different: {:?}", (cmp.total, cmp.exact.len(), cmp.normalised), cmp.different);
+    for label in must_match {
+        assert!(cmp.exact.iter().any(|n| n.ends_with(label)), "{label} no longer prints exactly as stock Ghidra's");
+    }
+    assert_eq!(cmp.total, expected.0);
+    assert!(cmp.exact.len() >= expected.1, "only {} functions print exactly as stock Ghidra's", cmp.exact.len());
+    assert!(cmp.normalised >= expected.2, "only {} functions print as stock Ghidra's up to whitespace", cmp.normalised);
+}
+
+fn compare_macho_n(fixture: &str, min_functions: usize, dist: &Path) -> Comparison {
+    compare_fixture("macho", fixture, import_macho, min_functions, dist)
+}
+
+const SHAPES_MACHO_MUST_MATCH: [&str; 5] = ["_union_swap", "_nested_switch", "_dispatch", "_mul64", "entry"];
+
+#[test]
+fn shapes_macho_x86_64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_x86_64_o0_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("shapes-x86_64-O0", (36, 36, 36), &SHAPES_MACHO_MUST_MATCH, &dist);
+}
+
+#[test]
+fn shapes_macho_x86_64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_x86_64_o2_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("shapes-x86_64-O2", (34, 34, 34), &SHAPES_MACHO_MUST_MATCH, &dist);
+}
+
+#[test]
+fn shapes_macho_arm64_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_arm64_o0_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("shapes-arm64-O0", (36, 36, 36), &SHAPES_MACHO_MUST_MATCH, &dist);
+}
+
+#[test]
+fn shapes_macho_arm64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_arm64_o2_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("shapes-arm64-O2", (34, 34, 34), &SHAPES_MACHO_MUST_MATCH, &dist);
+}
+
+#[test]
+fn classes_macho_arm64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("classes_macho_arm64_o2_c_against_the_stock_decompiler_window") else { return };
+    // the three `__stubs` whose `br x16` stock Ghidra turns into a call-return (`operator.delete`, `operator.delete[]`,
+    // `operator.new[]`), and the demangler's switch functions
+    macho_build_check("classes-arm64-O2", (57, 57, 57), &["operator.delete", "operator.delete__", "operator.new__", "parseType", "___cxa_demangle", "entry"], &dist);
+}
+
 // ---- AArch64 builds of shapes.c, features.c and classes.cpp (slice 18, task A1); see `docs/decompiler-shapes.md`, "A1" ----
 
 /// `(total, exact, whitespace-insensitive)` of one `<source>-aarch64-<O>` build, which every function of the

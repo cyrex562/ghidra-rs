@@ -2298,6 +2298,12 @@ mod tests {
         }
     }
 
+    /// Every checked-in Mach-O fixture.
+    const MACHO_ALL: [&str; 9] = [
+        "funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2",
+        "shapes-x86_64-O0", "shapes-x86_64-O2", "shapes-arm64-O0", "shapes-arm64-O2", "classes-arm64-O2",
+    ];
+
     fn macho_fixture(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/macho").join(name)
     }
@@ -2312,7 +2318,7 @@ mod tests {
     #[test]
     fn macho_parity_report_against_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv};
-        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+        for fixture in MACHO_ALL {
             let Some(p) = analyzed_macho("macho_parity_report_against_stock_ghidra", fixture, AnalysisMode::Default) else { return };
             let golden = parse_functions_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-functions.tsv"))).unwrap()).unwrap();
             let ours = parity_rows_of(&p);
@@ -2331,8 +2337,9 @@ mod tests {
         }
     }
 
-    /// The default analysis of the four Mach-O fixtures (`funcs.c` built by `zig cc` for x86-64 and
-    /// arm64 at `-O0`/`-O2`) against the stock Ghidra 12.2 goldens (`*.ghidra-functions.tsv`,
+    /// The default analysis of the nine Mach-O fixtures (`funcs.c` and `shapes.c` built by `zig cc` for x86-64 and
+    /// arm64 at `-O0`/`-O2`, and `classes.cpp` for arm64 at `-O2`, whose libc++ and demangler make 582 functions, 5421
+    /// references and 41 `__stubs` thunks, switch jump tables with byte offsets among them) against the stock Ghidra 12.2 goldens (`*.ghidra-functions.tsv`,
     /// `*.ghidra-calls.tsv`): every function (the `entry` main, the program's functions, and the
     /// `_exit`/`_printf` stub thunks to their external functions with the same `external:N` ids),
     /// body, no-return flag and call/jump reference matches exactly. That includes `_classify`
@@ -2344,7 +2351,7 @@ mod tests {
         use ghidra_rs::app::plugin::core::analysis::parity::{
             diff_calls, diff_functions, parse_calls_tsv, parse_functions_tsv,
         };
-        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+        for fixture in MACHO_ALL {
             let Some(p) = analyzed_macho("macho_default_analysis_matches_stock_ghidra", fixture, AnalysisMode::Default) else {
                 return;
             };
@@ -2362,7 +2369,7 @@ mod tests {
     }
 
     /// Every defined data item stock Ghidra 12.2 has is one our Mach-O import has, at the same
-    /// address with the same length and data type name, and we have no other, on all four
+    /// address with the same length and data type name, and we have no other, on all nine
     /// fixtures -- the load commands' own markup (`LoadCommand.markup`: the dyld info rebase,
     /// bind and export opcodes and strings, the `nlist` symbol table and its strings, the
     /// indirect symbol table, the function starts' `uleb128`s, the data-in-code entry, the code
@@ -2375,7 +2382,7 @@ mod tests {
     #[test]
     fn macho_defined_data_matches_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
-        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+        for fixture in MACHO_ALL {
             let Some(p) = analyzed_macho("macho_defined_data_matches_stock_ghidra", fixture, AnalysisMode::Default) else {
                 return;
             };
@@ -2398,7 +2405,7 @@ mod tests {
     #[test]
     fn macho_data_parity_report_against_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
-        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+        for fixture in MACHO_ALL {
             let Some(p) = analyzed_macho("macho_data_parity_report_against_stock_ghidra", fixture, AnalysisMode::Default) else {
                 return;
             };
@@ -2431,7 +2438,7 @@ mod tests {
     #[test]
     fn macho_strings_analyzer_leaves_the_marked_up_dyld_info_alone() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
-        for fixture in ["funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2"] {
+        for fixture in MACHO_ALL {
             let Some(p) = analyzed_macho("macho_strings_analyzer_leaves_the_marked_up_dyld_info_alone", fixture, AnalysisMode::Default)
             else {
                 return;

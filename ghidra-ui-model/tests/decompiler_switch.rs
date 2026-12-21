@@ -259,3 +259,23 @@ fn the_macho_arm64_computed_jumps_are_stub_jumps_outside_every_function() {
         assert_eq!(report(name, &out), (0, 0), "{name}");
     }
 }
+
+/// The Mach-O `shapes` and `classes` builds (slice 24 round 8, task X): every switch jump of the stock goldens, and what
+/// the `jumptable` root recovers of it: `(jumps, recovered with the golden's destinations)`. `classes-arm64-O2` has five;
+/// the fifth (`0x100009658`, golden destination 1) is in a function whose flow reaches bytes the decompiler cannot
+/// read, which stock Ghidra's decompiler also reports ("Unable to read bytes", "Bad instruction count exceeded").
+#[test]
+fn macho_shapes_and_classes_switches_are_recovered() {
+    let Some(dist) = require_ghidra_distribution("macho_shapes_and_classes_switches_are_recovered") else { return };
+    for (name, expected) in [
+        ("shapes-x86_64-O0", (1, 1)),
+        ("shapes-x86_64-O2", (2, 2)),
+        ("shapes-arm64-O0", (0, 0)),
+        ("shapes-arm64-O2", (1, 1)),
+        ("classes-arm64-O2", (5, 4)),
+    ] {
+        let path = fixtures().join("macho").join(name);
+        let out = compare(&path, |p, d| import_macho(p, d, AnalysisMode::None).unwrap(), &dist);
+        assert_eq!(report(name, &out), expected, "{name}");
+    }
+}
