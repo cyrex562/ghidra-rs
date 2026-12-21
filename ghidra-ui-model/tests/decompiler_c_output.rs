@@ -3437,3 +3437,35 @@ fn shapes_i386_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-i386-O2", import_elf, 41, &dist);
     aarch64_check(&cmp, SHAPES_I386_O2, &[], "shapes-i386-O2");
 }
+
+// ---- ELF shared libraries (slice 24 round 8, task L): `shapes.c` built `-shared -fPIC` ----
+
+/// `(total, exact, whitespace-insensitive)` floors of the shared libraries (ET_DYN, loaded at 0x100000, no entry point:
+/// the exported dynamic symbols are the functions and every global call goes through the PLT).
+const LIBSHAPES_O0: (usize, usize, usize) = (41, 41, 41);
+const LIBSHAPES_O2: (usize, usize, usize) = (41, 41, 41);
+const LIBSHAPES_AARCH64_O2: (usize, usize, usize) = (37, 37, 37);
+const LIBSHAPES_O0_MUST_MATCH: [&str; 6] = ["101000__init", "101f00_dispatch", "10174b_catalog_total", "101cc3_find_pair", "10216c_main", "102644__fini"];
+const LIBSHAPES_O2_MUST_MATCH: [&str; 5] = ["101000__init", "101e20_dispatch", "101500_main", "101d90_nested_switch", "101fdc__fini"];
+const LIBSHAPES_AARCH64_O2_MUST_MATCH: [&str; 4] = ["111938_dispatch", "111ad0_main", "11189c_nested_switch", "111ea0_FUN_00111ea0"];
+
+#[test]
+fn libshapes_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("libshapes_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "libshapes-O0.so", import_elf, 30, &dist);
+    aarch64_check(&cmp, LIBSHAPES_O0, &LIBSHAPES_O0_MUST_MATCH, "libshapes-O0.so");
+}
+
+#[test]
+fn libshapes_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("libshapes_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "libshapes-O2.so", import_elf, 30, &dist);
+    aarch64_check(&cmp, LIBSHAPES_O2, &LIBSHAPES_O2_MUST_MATCH, "libshapes-O2.so");
+}
+
+#[test]
+fn libshapes_aarch64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("libshapes_aarch64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "libshapes-aarch64-O2.so", import_elf, 30, &dist);
+    aarch64_check(&cmp, LIBSHAPES_AARCH64_O2, &LIBSHAPES_AARCH64_O2_MUST_MATCH, "libshapes-aarch64-O2.so");
+}

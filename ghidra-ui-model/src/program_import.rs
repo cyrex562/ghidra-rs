@@ -2790,5 +2790,59 @@ mod tests {
             assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
         }
     }
+    // ---- ELF shared libraries (slice 24 round 8, task L): `shapes.c` built `-shared -fPIC` (ET_DYN, no entry point) ----
+
+    const SHARED_LIB_FIXTURES: [&str; 3] = ["libshapes-O0.so", "libshapes-O2.so", "libshapes-aarch64-O2.so"];
+
+    /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2 finds in the
+    /// shared libraries (x86-64 and AArch64, loaded at the 64-bit ET_DYN image base 0x100000) is found by our default
+    /// analysis; the differing signature rows are pinned (an improvement and a regression both fail).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_shared_libraries() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv,
+        };
+        // (functions with thunks, calls, frames, signatures) of the golden files
+        let counts = [(93, 226, 41, 104), (91, 188, 41, 101), (79, 140, 37, 84)];
+        // signature rows that differ: (missing, extra, mismatched)
+        let signature_pins = [(0, 0, 0), (0, 0, 0), (0, 0, 0)];
+        for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in SHARED_LIB_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_shared_libraries", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), pin, "{fixture} signatures: {diff}");
+        }
+    }
+
+    /// The defined data of the shared libraries against stock Ghidra's, with the differing rows pinned.
+    #[test]
+    fn default_analysis_data_matches_stock_ghidra_on_the_shared_libraries() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (golden rows, missing, extra, mismatched)
+        let pins = [(579, 0, 0, 0), (524, 0, 0, 0), (455, 0, 0, 0)];
+        for (fixture, (rows, missing, extra, mismatched)) in SHARED_LIB_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_shared_libraries", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), rows, "{fixture}");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
+        }
+    }
 }
 

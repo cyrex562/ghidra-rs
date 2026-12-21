@@ -1,0 +1,39 @@
+# ghidra 12.2 libshapes-aarch64-O2.so
+# entry	name	num_params	return_type	param_storage
+001113dc	point_dist2	2	int	x0:8,x1:8
+001113f4	rect_area	1	int	x0:8
+0011140c	rect_grow	2	undefined8	x0:8,w1:4
+00111428	union_swap	1	uint	w0:4
+00111430	union_float_bits	1	float	w0:4
+0011143c	catalog_total	0	undefined1[16]	
+0011147c	catalog_find	1	undefined4	x0:8
+001114e4	count_chars	2	int	x0:8,w1:1
+00111518	copy_upper	2	void	x0:8,x1:8
+00111650	str_hash	1	uint	x0:8
+00111680	lerp	3	undefined1[16]	d0:8,d1:8,d2:8
+0011168c	scale_f	2	float	s0:4,w0:4
+0011169c	poly	1	undefined1[16]	d0:8
+001116bc	float_to_int_clamped	1	int	d0:8
+001116f4	flags_pack	3	uint	w0:4,w1:4,w2:4
+00111704	flags_bump	1	uint	x0:8
+00111738	sum_all	1	int	w0:4
+001117f4	log_value	2	int	x0:8,w1:4
+00111808	find_pair	3	int	x0:8,w1:4,w2:4
+0011189c	nested_switch	2	uint	w0:4,w1:4
+00111904	goto_retry	1	uint	w0:4
+00111938	dispatch	3	int	w0:4,w1:4,w2:4
+00111960	list_push	2	void	x0:8,w1:4
+00111990	list_sum	1	int	x0:8
+001119b0	list_free	1	void	x0:8
+001119dc	fib	1	int	w0:4
+00111a2c	mul64	2	long	x0:8,x1:8
+00111a34	div64	2	long	x0:8,x1:8
+00111a48	mod64	2	ulong	x0:8,x1:8
+00111a58	shifts	3	int	w0:4,w1:4,w2:4
+00111a78	next_id	0	void	
+00111a8c	table_lookup	1	int	w0:4
+00111ad0	main	2	uint	w0:4,x1:8
+00111e88	op_add	2	int	w0:4,w1:4
+00111e90	op_sub	2	int	w0:4,w1:4
+00111e98	op_mul	2	int	w0:4,w1:4
+00111ea0	FUN_00111ea0	0	void	
