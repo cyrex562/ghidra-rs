@@ -127,7 +127,13 @@ impl ApplyFunctionDataTypesCmd {
                             self.resolve_into_program(program, &component.data_type);
                         }
                     }
-                    NamedTypeDefinition::FunctionDefinition(_) | NamedTypeDefinition::Enum { .. } => {}
+                    NamedTypeDefinition::FunctionDefinition(definition) => {
+                        self.resolve_into_program(program, &definition.return_type);
+                        for parameter in &definition.parameters {
+                            self.resolve_into_program(program, &parameter.data_type);
+                        }
+                    }
+                    NamedTypeDefinition::Enum { .. } => {}
                 }
             }
             _ => {}

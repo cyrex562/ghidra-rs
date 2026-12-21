@@ -13,6 +13,9 @@ zig c++ -target x86_64-windows-gnu -O0 -fno-sanitize=all -o classes-O0.exe ../el
 zig c++ -target x86_64-windows-gnu -O2 -fno-sanitize=all -o classes-O2.exe ../elf/classes.cpp
 zig cc -target x86_64-windows-gnu -O0 -fno-sanitize=all -o features-O0.exe ../elf/features.c
 zig cc -target x86_64-windows-gnu -O2 -fno-sanitize=all -o features-O2.exe ../elf/features.c
+zig cc -target x86_64-windows-gnu -shared -O2 -fno-sanitize=all -o shapes-O2.dll ../elf/shapes.c
+zig cc -target x86-windows-gnu -shared -O2 -fno-sanitize=all -o shapes-x86-O2.dll ../elf/shapes.c
+rm -f shapes-O2.pdb shapes-x86-O2.pdb shapes.lib shapes-x86.lib
 rm -f classes-O0.pdb classes-O2.pdb classes-O0.lib classes-O2.lib
 rm -f shapes-O0.pdb shapes-O2.pdb shapes-O0.lib shapes-O2.lib
 rm -f funcs-O0.pdb funcs-O2.pdb funcs-O0.lib funcs-O2.lib

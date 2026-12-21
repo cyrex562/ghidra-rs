@@ -978,6 +978,16 @@ impl FunctionStore {
                             parameter.clone()
                         }
                     }))
+                    .enumerate()
+                    // `ParameterDB.getName`: a parameter without a name is `param_<ordinal + 1>`
+                    // (the auto-parameters take the first ordinals)
+                    .map(|(ordinal, parameter)| {
+                        if parameter.name.is_empty() {
+                            ParameterValue { name: format!("param_{}", ordinal + 1), ..parameter }
+                        } else {
+                            parameter
+                        }
+                    })
                     .collect::<Vec<_>>(),
                 signature.has_var_args,
                 self.has_no_return(id),
