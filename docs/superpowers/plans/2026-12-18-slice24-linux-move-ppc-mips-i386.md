@@ -180,3 +180,14 @@ Suite: 39,758 passed / 0 failed / 13 ignored; pushed ddeba504b.
 
 Combined C: every fixture exact.
 Suite: 39,762 passed / 0 failed / 13 ignored; pushed 60bd973e2.
+
+## Round 8 (2026-12-21, on the user's "continue"): new input kinds
+
+| task | merge | result |
+|---|---|---|
+| L | 54da3080a | ELF shared libraries: `libshapes-O0.so`, `libshapes-O2.so` (gcc `-shared -fPIC`), `libshapes-aarch64-O2.so` (zig). Goldens deterministic. Already exact on functions, calls, data, frames, signatures and C (41/41, 41/41, 37/37): fixtures and tests only. |
+| O | 777061931 | ELF relocatable objects: `funcs-O0.o`, `funcs-O2.o`, `shapes-O0.o`, `shapes-O2.o` (gcc `-c`), `shapes-aarch64-O2.o` (zig). `process_relocations` returned early for ET_REL; now each table is applied at its target section (`processRelocationTable`), x86-64 PC32/PLT32/32/32S/16/8/SIZE/GOT* and AArch64 MOVW/ADR/ADD/LDST/CALL26/JUMP26/GOT types are ported, and `ElfGotRelocationContext` (object-module `%got`) is in `elf_program_builder/got_context.rs`. All exact; C 7/7, 7/7, 36/36 x3. Not ported: x86-64 GOTPCRELX relaxation; ET_REL relocations of ARM/RISC-V/MIPS/PPC (reported UNSUPPORTED). |
+| X | b3f5468e7 | Mach-O `shapes-{x86_64,arm64}-{O0,O2}` and `classes-arm64-O2` (zig c++, libc++ inside). `EntryPointAnalyzer` now defers doubted labels to the one-time "Disassemble Entry Points - One Time" analysis (`processDoLaterSet`), which recovered `printInitListAsType`'s byte-offset jump table: classes-arm64-O2 functions/calls/data/C all exact (C 54 -> 57/57). |
+| F | 431204c32 | The full suite failed shapes-mips-O0 once under load: `tanx`'s Call Convention ID decompile takes ~85 s in a debug build under load and hit the 60 s wall clock (its `__stdcall` dropped). Debug builds scale decompile timeouts by 3 (`TIMEOUT_SCALE`), release keeps Java's limit. 3/3 passes under `stress-ng`. |
+
+Suites: d7e2702b8 39,781 / 1 failed (the F flake); 431204c32 39,782 / 0 failed / 13 ignored, pushed.
