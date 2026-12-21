@@ -61,6 +61,14 @@ fi
 gcc -O0 -no-pie -o shapes-O0 shapes.c
 gcc -O2 -no-pie -o shapes-O2 shapes.c
 
+# Shared libraries (slice 24 round 8, task L): shapes.c as ET_DYN -shared -fPIC (exported dynamic symbols, GOT/PLT
+# through relocations, no entry point, .init_array/.fini_array).
+gcc -O0 -shared -fPIC -o libshapes-O0.so shapes.c
+gcc -O2 -shared -fPIC -o libshapes-O2.so shapes.c
+if command -v zig >/dev/null 2>&1; then
+    zig cc -target aarch64-linux-gnu -O2 -shared -fPIC -g0 -fno-sanitize=all -o libshapes-aarch64-O2.so shapes.c
+fi
+
 # classes.cpp: the C++ fixture (vtables, RTTI, multiple inheritance, templates, exceptions, a little STL),
 # dynamically linked against libstdc++.
 g++ -O0 -no-pie -o classes-O0 classes.cpp

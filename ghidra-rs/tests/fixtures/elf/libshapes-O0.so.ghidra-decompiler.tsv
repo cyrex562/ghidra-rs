@@ -1,0 +1,43 @@
+# ghidra 12.2 libshapes-O0.so
+# entry	name	num_params	return_type	param_storage
+00101000	_init	1	int	RDI:8
+00101520	deregister_tm_clones	0	void	
+00101550	register_tm_clones	0	void	
+00101590	__do_global_dtors_aux	0	void	
+001015d9	point_dist2	2	int	RDI:8,RSI:8
+00101611	rect_area	1	int	RDI:8
+00101645	rect_grow	2	void	RDI:8,ESI:4
+001016a1	union_swap	1	undefined4	EDI:4
+00101708	union_float_bits	1	void	EDI:4
+0010174b	catalog_total	0	double	
+001017d2	catalog_find	1	int	RDI:8
+00101831	count_chars	2	int	RDI:8,SIL:1
+00101870	copy_upper	2	void	RDI:8,RSI:8
+00101903	str_hash	1	uint	RDI:8
+0010194f	lerp	3	double	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8
+0010197c	scale_f	2	undefined8	XMM0_Da:4,EDI:4
+001019ab	poly	1	double	XMM0_Qa:8
+001019fd	float_to_int_clamped	1	int	XMM0_Qa:8
+00101a41	flags_pack	3	short	DIL:1,SIL:1,DX:2
+00101b03	flags_bump	1	ushort	RDI:8
+00101b62	sum_all	15	int	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,EDI:4,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:4
+00101c8f	log_value	2	void	RDI:8,ESI:4
+00101cc3	find_pair	3	int	RDI:8,ESI:4,EDX:4
+00101dd6	nested_switch	2	int	EDI:4,ESI:4
+00101e6f	goto_retry	1	int	EDI:4
+00101ebb	op_add	2	int	EDI:4,ESI:4
+00101ed3	op_sub	2	int	EDI:4,ESI:4
+00101ee9	op_mul	2	int	EDI:4,ESI:4
+00101f00	dispatch	3	undefined8	EDI:4,ESI:4,EDX:4
+00101f4e	list_push	2	undefined4 *	RDI:8,ESI:4
+00101f8a	list_sum	1	int	RDI:8
+00101fc0	list_free	1	void	RDI:8
+00101ffd	fib	1	int	EDI:4
+0010203c	mul64	2	long	RDI:8,RSI:8
+00102057	div64	2	long	RDI:8,RSI:8
+00102081	mod64	2	ulong	RDI:8,RSI:8
+001020b0	shifts	3	int	EDI:4,ESI:4,DL:1
+001020f8	next_id	0	int	
+00102117	table_lookup	1	int	EDI:4
+0010216c	main	2	uint	EDI:4,RSI:8
+00102644	_fini	0	void	
