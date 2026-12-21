@@ -1,0 +1,44 @@
+# ghidra 12.2 shapes-arm64-O0
+# entry	name	is_thunk	thunk_target	no_return	body
+100001678	_point_dist2	false		false	100001678-1000016c7
+1000016c8	_rect_area	false		false	1000016c8-100001703
+100001704	_rect_grow	false		false	100001704-100001767
+100001768	_union_swap	false		false	100001768-1000017b3
+1000017b4	_union_float_bits	false		false	1000017b4-1000017d7
+1000017d8	_catalog_total	false		false	1000017d8-10000185f
+100001860	_catalog_find	false		false	100001860-1000018eb
+1000018ec	_count_chars	false		false	1000018ec-100001953
+100001954	_copy_upper	false		false	100001954-100001a1b
+100001a1c	_str_hash	false		false	100001a1c-100001a77
+100001a78	_lerp	false		false	100001a78-100001aa7
+100001aa8	_scale_f	false		false	100001aa8-100001acf
+100001ad0	_poly	false		false	100001ad0-100001b07
+100001b08	_float_to_int_clamped	false		false	100001b08-100001b7b
+100001b7c	_flags_pack	false		false	100001b7c-100001c4b
+100001c4c	_flags_bump	false		false	100001c4c-100001ccb
+100001ccc	_sum_all	false		false	100001ccc-100001d87
+100001d88	_log_value	false		false	100001d88-100001dc7
+100001dc8	_find_pair	false		false	100001dc8-100001ef7
+100001ef8	_nested_switch	false		false	100001ef8-100002007
+100002008	_goto_retry	false		false	100002008-1000020a7
+1000020a8	_dispatch	false		false	1000020a8-100002117
+100002118	_list_push	false		false	100002118-10000215f
+100002160	_list_sum	false		false	100002160-1000021ab
+1000021ac	_list_free	false		false	1000021ac-1000021f7
+1000021f8	_fib	false		false	1000021f8-100002263
+100002264	_mul64	false		false	100002264-100002283
+100002284	_div64	false		false	100002284-1000022c7
+1000022c8	_mod64	false		false	1000022c8-100002313
+100002314	_shifts	false		false	100002314-100002363
+100002364	_next_id	false		false	100002364-100002377
+100002378	_table_lookup	false		false	100002378-1000023cf
+1000023d0	entry	false		false	1000023d0-10000289b
+10000289c	_op_add	false		false	10000289c-1000028bb
+1000028bc	_op_sub	false		false	1000028bc-1000028db
+1000028dc	_op_mul	false		false	1000028dc-1000028fb
+100002944	___stack_chk_fail	true	external:00000001	true	100002944-10000294f
+100002950	_printf	true	external:00000002	false	100002950-10000295b
+10000295c	_strcmp	true	external:00000003	false	10000295c-100002967
+100002968	_strlen	true	external:00000004	false	100002968-100002973
+100002974	_free	true	external:00000005	false	100002974-10000297f
+100002980	_malloc	true	external:00000006	false	100002980-10000298b

@@ -1,0 +1,41 @@
+# ghidra 12.2 shapes-arm64-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+100001678	_point_dist2	false		false	100001678-10000168f
+100001690	_rect_area	false		false	100001690-1000016a7
+1000016a8	_rect_grow	false		false	1000016a8-1000016c3
+1000016c4	_union_swap	false		false	1000016c4-1000016cb
+1000016cc	_union_float_bits	false		false	1000016cc-1000016d7
+1000016d8	_catalog_total	false		false	1000016d8-100001723
+100001724	_catalog_find	false		false	100001724-10000178b
+10000178c	_count_chars	false		false	10000178c-1000017bf
+1000017c0	_copy_upper	false		false	1000017c0-100001917
+100001918	_str_hash	false		false	100001918-100001947
+100001948	_lerp	false		false	100001948-100001953
+100001954	_scale_f	false		false	100001954-100001963
+100001964	_poly	false		false	100001964-100001983
+100001984	_float_to_int_clamped	false		false	100001984-1000019bb
+1000019bc	_flags_pack	false		false	1000019bc-1000019cb
+1000019cc	_flags_bump	false		false	1000019cc-1000019fb
+1000019fc	_sum_all	false		false	1000019fc-100001abf
+100001ac0	_log_value	false		false	100001ac0-100001ae7
+100001ae8	_find_pair	false		false	100001ae8-100001b73
+100001b74	_nested_switch	false		false	100001b74-100001bd7
+100001bd8	_goto_retry	false		false	100001bd8-100001c0b
+100001c0c	_dispatch	false		false	100001c0c-100001c33,10000214c-10000215b
+100001c34	_list_push	false		false	100001c34-100001c63
+100001c64	_list_sum	false		false	100001c64-100001c83
+100001c84	_list_free	false		false	100001c84-100001caf
+100001cb0	_fib	false		false	100001cb0-100001cff
+100001d00	_mul64	false		false	100001d00-100001d07
+100001d08	_div64	false		false	100001d08-100001d1b
+100001d1c	_mod64	false		false	100001d1c-100001d2b
+100001d2c	_shifts	false		false	100001d2c-100001d4b
+100001d4c	_next_id	false		false	100001d4c-100001d5f
+100001d60	_table_lookup	false		false	100001d60-100001d9f
+100001da0	entry	false		false	100001da0-100002143
+100002144	_op_add	false		false	100002144-10000214b
+100002198	_printf	true	external:00000001	false	100002198-1000021a3
+1000021a4	_strcmp	true	external:00000002	false	1000021a4-1000021af
+1000021b0	_strlen	true	external:00000003	false	1000021b0-1000021bb
+1000021bc	_free	true	external:00000004	false	1000021bc-1000021c7
+1000021c8	_malloc	true	external:00000005	false	1000021c8-1000021d3

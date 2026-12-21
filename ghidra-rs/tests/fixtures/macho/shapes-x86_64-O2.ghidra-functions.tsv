@@ -1,0 +1,41 @@
+# ghidra 12.2 shapes-x86_64-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+100001670	_point_dist2	false		false	100001670-100001691
+1000016a0	_rect_area	false		false	1000016a0-1000016b3
+1000016c0	_rect_grow	false		false	1000016c0-1000016e6
+1000016f0	_union_swap	false		false	1000016f0-1000016f9
+100001700	_union_float_bits	false		false	100001700-10000170d
+100001710	_catalog_total	false		false	100001710-100001758
+100001760	_catalog_find	false		false	100001760-1000017ba
+1000017c0	_count_chars	false		false	1000017c0-1000017e8
+1000017f0	_copy_upper	false		false	1000017f0-1000019a1
+1000019b0	_str_hash	false		false	1000019b0-1000019f2
+100001a00	_lerp	false		false	100001a00-100001a11
+100001a20	_scale_f	false		false	100001a20-100001a35
+100001a40	_poly	false		false	100001a40-100001a71
+100001a80	_float_to_int_clamped	false		false	100001a80-100001aab
+100001ab0	_flags_pack	false		false	100001ab0-100001ac6
+100001ad0	_flags_bump	false		false	100001ad0-100001b00
+100001b10	_sum_all	false		false	100001b10-100001ba9,100001bb0-100001bdc,100001be0-100001c27
+100001c30	_log_value	false		false	100001c30-100001c47
+100001c50	_find_pair	false		false	100001c50-100001cf6
+100001d00	_nested_switch	false		false	100001d00-100001d41
+100001d60	_goto_retry	false		false	100001d60-100001d8c
+100001d90	_dispatch	false		false	100001d90-100001dad,100002310-100002319,100002320-10000232a
+100001db0	_list_push	false		false	100001db0-100001dd0
+100001de0	_list_sum	false		false	100001de0-100001dff
+100001e00	_list_free	false		false	100001e00-100001e27
+100001e30	_fib	false		false	100001e30-100001e70
+100001e80	_mul64	false		false	100001e80-100001e8c
+100001e90	_div64	false		false	100001e90-100001ea6
+100001eb0	_mod64	false		false	100001eb0-100001ec5
+100001ed0	_shifts	false		false	100001ed0-100001eeb
+100001ef0	_next_id	false		false	100001ef0-100001f03
+100001f10	_table_lookup	false		false	100001f10-100001f41
+100001f50	entry	false		false	100001f50-1000022f9
+100002300	_op_add	false		false	100002300-100002308
+10000232c	_printf	true	external:00000001	false	10000232c-100002331
+100002332	_strcmp	true	external:00000002	false	100002332-100002337
+100002338	_strlen	true	external:00000003	false	100002338-10000233d
+10000233e	_free	true	external:00000004	false	10000233e-100002343
+100002344	_malloc	true	external:00000005	false	100002344-100002349
