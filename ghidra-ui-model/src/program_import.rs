@@ -2469,6 +2469,8 @@ mod tests {
         /// Signatures missing, extra or differing.
         signatures: (usize, usize, usize),
         data_report: String,
+        /// The frame and signature diffs, for failure messages.
+        frame_report: String,
     }
 
     fn mips_gap(p: &ImportedProgram, fixture: &str) -> MipsGap {
@@ -2492,6 +2494,7 @@ mod tests {
             frames: (frames.missing.len(), frames.extra.len(), frames.mismatched.len()),
             signatures: (signatures.missing.len(), signatures.extra.len(), signatures.mismatched.len()),
             data_report: data.to_string(),
+            frame_report: format!("frames: {frames}\nsignatures: {signatures}"),
         }
     }
 
@@ -2552,8 +2555,9 @@ mod tests {
     /// 1-byte `DAT_0009b9a8` stock lacks is gone; round 3 C: `MipsPreAnalyzer` pairs the unaligned `lwl`/`lwr` and
     /// `swl`/`swr`, so `tanx` and `__divxc3` get stock's 6+2 byte locals instead of 4+4). Signatures
     /// match on an idle machine (0 differ since P's custom-storage hidden return and M's o32 joined-storage parameters);
-    /// under load a 60 second decompile can stop early (`tanx` then loses its `__stdcall`), so the signature count is
-    /// pinned as the range 0..=2. The other numbers are exact on every run.
+    /// a debug build's decompile of `tanx` takes 60 to 90 seconds, so `DecompInterface` scales its timeouts by 3 in debug
+    /// builds (`TIMEOUT_SCALE`; before that, load made `tanx` time out and lose its `__stdcall`, one frame and one
+    /// signature differing). The signature count stays pinned as the range 0..=2. The other numbers are exact on every run.
     #[test]
     fn default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap() {
         let test = "default_analysis_matches_stock_ghidra_on_the_mips_shapes_o0_build_up_to_the_pinned_gap";
@@ -2562,10 +2566,11 @@ mod tests {
         assert_eq!(
             (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames),
             ((0, 0, 0), 0, 0, (0, 0, 0), (0, 0, 0)),
-            "{} {:?} {:?}",
+            "{} {:?} {:?}\n{}",
             gap.data_report,
             gap.missing_calls,
-            gap.extra_calls
+            gap.extra_calls,
+            gap.frame_report
         );
         let (missing, extra, differing) = gap.signatures;
         assert!(

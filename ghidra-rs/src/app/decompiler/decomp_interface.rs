@@ -27,6 +27,15 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Multiplier applied to every decompile timeout. Java's timeout kills a native C++ process that decompiles a
+/// function in well under a second; here the same decompile runs in-process, and an unoptimised build is 10 to 50
+/// times slower than a release one. Under load a decompile that stock finishes in seconds (the `tanx` of
+/// `shapes-mips-O0` takes 60 to 90 seconds in a debug build) would hit the 60 second wall clock and change the
+/// analysis result from run to run. Debug builds, which exist for development and tests, therefore wait three
+/// times as long (180 seconds leaves `tanx` a wide margin); a decompile that never settles (`__udivei4`) still
+/// ends at the limit, and release builds keep Java's limit exactly.
+const TIMEOUT_SCALE: u32 = if cfg!(debug_assertions) { 3 } else { 1 };
+
 use crate::app::decompiler::decompile_options::DecompileOptions;
 use crate::app::plugin::core::string::variadic::format_string_parser::{fabricated_typedef_base, FormatTypeSizes};
 use crate::app::decompiler::call_overrides::{get_first_var_arg, read_overrides};
@@ -236,7 +245,8 @@ impl<'p> DecompInterface<'p> {
         }
         let started = Instant::now();
         // The Java side kills the decompiler process when the timeout runs out; the actions stop at the deadline
-        let deadline = (timeout_secs > 0).then(|| started + Duration::from_secs(timeout_secs as u64));
+        let limit = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs as u64) * TIMEOUT_SCALE);
+        let deadline = limit.map(|l| started + l);
         let facts = function_facts(program, entry);
         let undefined = facts.is_none();
         let name = facts.as_ref().map_or_else(|| undefined_function_name(entry), |f| f.name.clone());
@@ -267,7 +277,7 @@ impl<'p> DecompInterface<'p> {
                 "Decompile cancelled".to_string(),
             );
         }
-        if timeout_secs > 0 && started.elapsed() >= Duration::from_secs(timeout_secs as u64) {
+        if limit.is_some_and(|l| started.elapsed() >= l) {
             return DecompileResults::failed(
                 DecompileStatus::TimedOut,
                 Some(entry.clone()),
