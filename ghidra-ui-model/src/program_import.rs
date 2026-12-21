@@ -2857,7 +2857,7 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 9] = [
+    const REL_FIXTURES: [&str; 12] = [
         "funcs-O0.o",
         "funcs-O2.o",
         "shapes-O0.o",
@@ -2867,7 +2867,93 @@ mod tests {
         "shapes-i386-O2.o",
         "shapes-riscv64-O2.o",
         "shapes-ppc-O2.o",
+        "shapes-arm-O2.o",
+        "shapes-thumb-O2.o",
+        "shapes-mips-O2.o",
     ];
+
+
+    /// The relocations of the ARM, Thumb and MIPS32 objects as applied at import (without analysis).
+    fn imported_object(test: &str, fixture: &str) -> Option<ImportedProgram> {
+        let dist = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)?;
+        Some(import_elf(&funcs_fixture(fixture), &dist, AnalysisMode::None).unwrap())
+    }
+
+    fn object_bytes(p: &ImportedProgram, at: i64, n: usize) -> Vec<u8> {
+        use ghidra_rs::program::model::listing::Program;
+        let program: &dyn Program = &**p.live.as_ref().unwrap().program();
+        let memory = program.get_memory().unwrap();
+        let address = program.get_image_base().unwrap().space().address(at);
+        let mut bytes = vec![0u8; n];
+        assert_eq!(memory.get_bytes(&address, &mut bytes), n, "{at:x}");
+        bytes
+    }
+
+    fn object_word(p: &ImportedProgram, at: i64) -> u32 {
+        u32::from_le_bytes(object_bytes(p, at, 4).try_into().unwrap())
+    }
+
+    /// The address of the EXTERNAL-block `strcmp` the relocations of the objects point at.
+    fn external_strcmp(p: &ImportedProgram) -> i64 {
+        use ghidra_rs::program::model::listing::Program;
+        let program: &dyn Program = &**p.live.as_ref().unwrap().program();
+        let table = program.get_symbol_table().unwrap();
+        table.get_symbols_by_name("strcmp").unwrap().first().unwrap().get_address().offset()
+    }
+
+    /// `R_ARM_CALL` at .text+0xf0 (`bl strcmp`): `(S + A - P) >> 2` in the low 24 bits of the instruction.
+    #[test]
+    fn arm_call_relocation_is_applied_at_import() {
+        let Some(p) = imported_object("arm_call_relocation_is_applied_at_import", "shapes-arm-O2.o") else { return };
+        let target = external_strcmp(&p);
+        let site = 0x10000 + 0xf0;
+        // the REL addend is the instruction's own -2 words (PC bias), applied by the extraction
+        let expected = 0xeb00_0000 | (((target - site - 8) >> 2) as u32 & 0x00ff_ffff);
+        assert_eq!(object_word(&p, site), expected);
+    }
+
+    /// `R_ARM_THM_CALL` at .text+0xae (`bl strcmp`): the two Thumb halfwords carry `S + A - P` as S/I1/I2/imm10/imm11.
+    #[test]
+    fn thumb_call_relocation_is_applied_at_import() {
+        let Some(p) = imported_object("thumb_call_relocation_is_applied_at_import", "shapes-thumb-O2.o") else { return };
+        let target = external_strcmp(&p);
+        let site = 0x10000 + 0xae;
+        let b = object_bytes(&p, site, 4);
+        let (high, low) = (i64::from(u16::from_le_bytes([b[0], b[1]])), i64::from(u16::from_le_bytes([b[2], b[3]])));
+        let s = (high >> 10) & 1;
+        let i1 = 1 - (((low >> 13) & 1) ^ s);
+        let i2 = 1 - (((low >> 11) & 1) ^ s);
+        let imm = ((s << 24) | (i1 << 23) | (i2 << 22) | ((high & 0x3ff) << 12) | ((low & 0x7ff) << 1)) - (s << 25);
+        assert_eq!(high & 0xf800, 0xf000);
+        assert_eq!(imm, target - site - 4);
+    }
+
+    /// `R_MIPS_JALR` against an import becomes `jal <import>`; the `R_MIPS_CALL16` before it holds the import's
+    /// entry of the section GOT (`%got.text`) as an offset from gp = GOT + 0x7ff0.
+    #[test]
+    fn mips_jalr_becomes_jal_and_call16_uses_the_section_got() {
+        use ghidra_rs::program::model::listing::Program;
+        let Some(p) = imported_object("mips_jalr_becomes_jal_and_call16_uses_the_section_got", "shapes-mips-O2.o") else { return };
+        // the JALR made `strcmp`'s external function linkage (a thunk whose symbol is the external function's), so
+        // the label lookup of the ARM tests does not apply: the thunk is at 0x12004 in the golden
+        let target = 0x12004;
+        assert_eq!(object_word(&p, 0x10000 + 0x1e0), 0x0c00_0000 | ((target >> 2) as u32 & 0x03ff_ffff));
+        let program: &dyn Program = &**p.live.as_ref().unwrap().program();
+        let memory = program.get_memory().unwrap();
+        let handle = memory.get_block_handles().into_iter().find(|h| h.read().unwrap().get_name() == "%got.text").expect("section GOT block");
+        let (start, size) = {
+            let b = handle.read().unwrap();
+            (b.get_start().offset(), b.get_size() as i64)
+        };
+        let entry = start + 0x7ff0 + i64::from((object_word(&p, 0x10000 + 0x1d4) & 0xffff) as u16 as i16);
+        assert!(entry >= start && entry < start + size, "{entry:x} in {start:x}+{size:x}");
+        assert_eq!(object_word(&p, entry), target as u32);
+    }
+
+    /// `GHIDRA_RS_REL_ONLY=<substring>` restricts the relocatable-object tests to the fixtures whose name contains it.
+    fn rel_fixture_selected(fixture: &str) -> bool {
+        std::env::var("GHIDRA_RS_REL_ONLY").map_or(true, |only| fixture.contains(&only))
+    }
 
     /// Functions, calls, frames and signatures of the ET_REL objects against stock Ghidra 12.2; the signature rows
     /// that differ are pinned (an improvement and a regression both fail).
@@ -2888,10 +2974,16 @@ mod tests {
             (43, 122, 36, 50),
             (41, 102, 36, 46),
             (43, 108, 36, 50),
+            (43, 91, 36, 50),
+            (43, 92, 36, 50),
+            (43, 95, 36, 50),
         ];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 9];
+        let signature_pins = [(0, 0, 0); 12];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
+            if !rel_fixture_selected(fixture) {
+                continue;
+            }
             let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_relocatable_objects", fixture) else { return };
             let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
             let golden = parse_functions_tsv(&read("functions")).unwrap();
@@ -2948,8 +3040,14 @@ mod tests {
             (345, 0, 0, 0),
             (413, 0, 0, 0),
             (328, 0, 0, 0),
+            (154, 0, 0, 0),
+            (153, 0, 0, 0),
+            (454, 0, 0, 0),
         ];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
+            if !rel_fixture_selected(fixture) {
+                continue;
+            }
             let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_relocatable_objects", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
             assert_eq!(golden.len(), rows, "{fixture}");

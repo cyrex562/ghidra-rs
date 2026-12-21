@@ -206,6 +206,8 @@ pub struct ElfProgramBuilder<'a> {
     relocated: RefCell<HashSet<Address>>,
     /// The object module GOT (`ElfGotRelocationContext`).
     got: RefCell<got_context::GotState>,
+    /// The state of `MIPS_ElfRelocationContext` (deferred HI16/GOT16 relocations, section GOT).
+    mips: RefCell<mips_relocations::MipsState>,
 }
 
 impl<'a> ElfProgramBuilder<'a> {
@@ -239,6 +241,7 @@ impl<'a> ElfProgramBuilder<'a> {
             symbol_map: RefCell::new(HashMap::new()),
             allocated_regions: RefCell::new(Vec::new()),
             got: RefCell::new(got_context::GotState::default()),
+            mips: RefCell::new(mips_relocations::MipsState::default()),
             external_block: RefCell::new(symbols::ExternalBlockState::default()),
             unavailable_logged: RefCell::new(HashSet::new()),
             relocated: RefCell::new(HashSet::new()),
@@ -1818,8 +1821,10 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
     }
 }
 
+mod arm_relocations;
 mod got_context;
 mod got_markup;
+mod mips_relocations;
 mod markup;
 mod symbols;
 

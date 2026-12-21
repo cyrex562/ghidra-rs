@@ -1583,7 +1583,7 @@ mod arm_loading {
     const GOT: u64 = BASE + 0x2000;
     const R_ARM_ABS32: u32 = 2;
     const R_ARM_REL32: u32 = 3;
-    const R_ARM_CALL: u32 = 28;
+    const R_ARM_GOT_PREL: u32 = 96;
     const R_ARM_GLOB_DAT: u32 = 21;
     const R_ARM_JUMP_SLOT: u32 = 22;
     const R_ARM_RELATIVE: u32 = 23;
@@ -1788,12 +1788,12 @@ mod arm_loading {
     }
 
     #[test]
-    fn object_file_relocations_are_not_applied_and_are_reported() {
-        let entries = [(0, R_ARM_CALL, 1), (4, R_ARM_CALL, 1)];
+    fn unported_object_file_relocations_are_not_applied_and_are_reported() {
+        let entries = [(0, R_ARM_GOT_PREL, 1), (4, R_ARM_GOT_PREL, 1)];
         let Some((program, _, log)) = loaded("arm_object_relocations", &entries, [0x5555_5555; 8]) else { return };
         assert_eq!(word(program.as_ref(), 0), 0x5555_5555);
         let text = log.to_string();
-        assert!(text.contains("ARM relocation type 28 is not applied by this loader yet (2 relocations)"), "{text}");
+        assert!(text.contains("ARM relocation type 96 is not applied by this loader yet (2 relocations)"), "{text}");
     }
 }
 

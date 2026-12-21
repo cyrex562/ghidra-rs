@@ -87,6 +87,11 @@ for opt in O0 O2; do
 done
 if command -v zig >/dev/null 2>&1; then
     zig cc -target aarch64-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-aarch64-O2.o shapes.c
+    # slice 24 round 9, task A: ARM (R_ARM_CALL/JUMP24/GOT_PREL), real Thumb (R_ARM_THM_CALL; zig ignores a bare -mthumb
+    # for arm-linux-gnueabihf, so Thumb needs +thumb_mode) and MIPS32 (HI16/LO16, GOT16/CALL16, GPREL32, PC32) objects.
+    zig cc -target arm-linux-gnueabihf -mthumb -c -O2 -g0 -fno-sanitize=all -o shapes-arm-O2.o shapes.c
+    zig cc -target arm-linux-gnueabihf -mcpu=cortex_a8+thumb_mode -c -O2 -g0 -fno-sanitize=all -o shapes-thumb-O2.o shapes.c
+    zig cc -target mipsel-linux-gnueabihf -c -O2 -g0 -fno-sanitize=all -o shapes-mips-O2.o shapes.c
 fi
 # Slice 24 round 9, task G: -fPIC object (R_X86_64_REX_GOTPCRELX / GOTPCREL, relaxed at import) and a 32-bit x86
 # object (R_386_32/PC32/PLT32/GOTOFF/GOTPC/GOT32X).
