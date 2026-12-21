@@ -191,3 +191,15 @@ Suite: 39,762 passed / 0 failed / 13 ignored; pushed 60bd973e2.
 | F | 431204c32 | The full suite failed shapes-mips-O0 once under load: `tanx`'s Call Convention ID decompile takes ~85 s in a debug build under load and hit the 60 s wall clock (its `__stdcall` dropped). Debug builds scale decompile timeouts by 3 (`TIMEOUT_SCALE`), release keeps Java's limit. 3/3 passes under `stress-ng`. |
 
 Suites: d7e2702b8 39,781 / 1 failed (the F flake); 431204c32 39,782 / 0 failed / 13 ignored, pushed.
+
+## Round 9 (2026-12-21, on the user's "continue"): more object files, PE DLLs
+
+| task | merge | result |
+|---|---|---|
+| G | 6086a57a4 | `shapes-pic-O2.o` (gcc `-fPIC`) and `shapes-i386-O2.o`: x86-64 GOTPCRELX/REX_GOTPCRELX load relaxation and Java's artificial relocation-table entries (`add_artificial_reloc_table_entry`). C 36/36 both. |
+| D | 5e0d2a24a | PE DLLs `shapes-O2.dll`, `shapes-x86-O2.dll` (zig mingw): export/import comments (`PeComments`), `param_N` names for unnamed parameters in prototype strings, archive `_func_<n>` function definitions resolved by ApplyFunctionDataTypes. Analysis pins exact; C 522/522, 95/95. |
+| V | 791cc069c | `shapes-riscv64-O2.o` (C 36/36) and `shapes-ppc-O2.o` (C 35/36): RISC-V and PPC32 ET_REL relocation handlers (`got_markup/riscv_ppc.rs`). Left: PPC `log_value` types printf varargs params (`char*`/`int`) where stock leaves `undefined4` (format string not defined data); `R_PPC_EMB_SDA21` not ported. |
+| A | df4ef2bd1 | `shapes-arm-O2.o`, `shapes-thumb-O2.o`, `shapes-mips-O2.o`: ARM_ElfRelocationHandler and MIPS_ElfRelocationHandler/Context (HI16/LO16 and GOT16 pairing, section GOT, GPREL, JALR->JAL). All exact, C 36/36. MIPS64 packed relocations not ported. |
+
+Combined C: every fixture exact except shapes-ppc-O2.o 35/36 (`log_value`).
+Suite: 39,807 passed / 0 failed / 13 ignored; pushed df4ef2bd1.
