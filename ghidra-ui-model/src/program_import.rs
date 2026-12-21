@@ -2857,7 +2857,8 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 5] = ["funcs-O0.o", "funcs-O2.o", "shapes-O0.o", "shapes-O2.o", "shapes-aarch64-O2.o"];
+    const REL_FIXTURES: [&str; 7] =
+        ["funcs-O0.o", "funcs-O2.o", "shapes-O0.o", "shapes-O2.o", "shapes-aarch64-O2.o", "shapes-pic-O2.o", "shapes-i386-O2.o"];
 
     /// Functions, calls, frames and signatures of the ET_REL objects against stock Ghidra 12.2; the signature rows
     /// that differ are pinned (an improvement and a regression both fail).
@@ -2868,9 +2869,9 @@ mod tests {
             parse_signatures_tsv,
         };
         // (functions with thunks, calls, frames, signatures) of the golden files
-        let counts = [(9, 32, 7, 11), (9, 12, 7, 11), (43, 134, 36, 50), (42, 98, 36, 48), (41, 103, 36, 46)];
+        let counts = [(9, 32, 7, 11), (9, 12, 7, 11), (43, 134, 36, 50), (42, 98, 36, 48), (41, 103, 36, 46), (42, 98, 36, 48), (43, 122, 36, 50)];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 5];
+        let signature_pins = [(0, 0, 0); 7];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_relocatable_objects", fixture) else { return };
             let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
@@ -2894,12 +2895,31 @@ mod tests {
         }
     }
 
+    /// The two `R_X86_64_REX_GOTPCRELX` loads of `shapes-pic-O2.o` are relaxed `mov` -> `lea` as
+    /// `X86_64_ElfRelocationHandler` does: each logs a 2-byte artificial `APPLIED_OTHER` entry at the opcode and is
+    /// itself applied (4 bytes).
+    #[test]
+    fn gotpcrelx_loads_are_relaxed_with_artificial_relocation_entries() {
+        use ghidra_rs::program::model::listing::Program;
+        use ghidra_rs::program::model::reloc::{RelocationStatus, RelocationTable};
+        let Some(p) = analyzed("gotpcrelx_loads_are_relaxed_with_artificial_relocation_entries", "shapes-pic-O2.o") else { return };
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let table = db.get_relocation_table().expect("relocation table");
+        let all: Vec<_> = table.relocation_iter().collect();
+        let artificial: Vec<_> = all.iter().filter(|r| r.status() == RelocationStatus::AppliedOther).collect();
+        assert_eq!(artificial.len(), 2);
+        assert!(artificial.iter().all(|r| r.length() == 2 && r.type_() == 0));
+        let gotpcrelx: Vec<_> = all.iter().filter(|r| r.type_() == 42).collect();
+        assert_eq!(gotpcrelx.len(), 2);
+        assert!(gotpcrelx.iter().all(|r| r.status() == RelocationStatus::Applied && r.length() == 4));
+    }
+
     /// The defined data of the relocatable objects against stock Ghidra's, with the differing rows pinned.
     #[test]
     fn default_analysis_data_matches_stock_ghidra_on_the_relocatable_objects() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
         // (golden rows, missing, extra, mismatched)
-        let pins = [(84, 0, 0, 0), (78, 0, 0, 0), (325, 0, 0, 0), (297, 0, 0, 0), (271, 0, 0, 0)];
+        let pins = [(84, 0, 0, 0), (78, 0, 0, 0), (325, 0, 0, 0), (297, 0, 0, 0), (271, 0, 0, 0), (299, 0, 0, 0), (345, 0, 0, 0)];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
             let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_relocatable_objects", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();

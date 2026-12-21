@@ -1794,9 +1794,27 @@ impl ElfLoadHelper for ElfProgramBuilder<'_> {
         Ok(data_value(&bytes, self.elf.is_big_endian(), sign_extend))
     }
 
-    fn add_artificial_reloc_table_entry(&self, _address: Address, _length: i32) -> bool {
-        self.phase2_unavailable("relocation table");
-        false
+    fn add_artificial_reloc_table_entry(&self, address: Address, length: i32) -> bool {
+        use crate::program::model::reloc::RelocationStatus;
+        let Some(mut table) = self.program.get_relocation_table() else {
+            return false;
+        };
+        let Ok(max_addr) = address.add_no_wrap(i64::from(length) - 1) else {
+            Msg::error("ElfProgramBuilder", &format!("Failed to generate fake relocation data at {address}"));
+            return false;
+        };
+        let mut has_conflict = table
+            .get_relocations(&address)
+            .iter()
+            .any(|r| r.status() != RelocationStatus::AppliedOther || r.length() != length as usize);
+        if !has_conflict {
+            has_conflict = table.get_relocation_address_after(&address).is_some_and(|next| next <= max_addr);
+        }
+        if has_conflict {
+            Msg::warn("ElfProgramBuilder", &format!("Artificial relocation for {address} conflicts with a previous relocation"));
+        }
+        table.add_with_byte_length(address, RelocationStatus::AppliedOther, 0, Vec::new(), length, None);
+        true
     }
 }
 
