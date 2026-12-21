@@ -3568,3 +3568,30 @@ fn shapes_relocatable_aarch64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-aarch64-O2.o", import_elf, 36, &dist);
     aarch64_check(&cmp, SHAPES_REL_AARCH64_O2, &[], "shapes-aarch64-O2.o");
 }
+
+// ---- ARM, Thumb and MIPS32 relocatable objects of shapes.c (slice 24 round 9, task A) ----
+
+const SHAPES_REL_ARM_O2: (usize, usize, usize) = (36, 36, 36);
+const SHAPES_REL_THUMB_O2: (usize, usize, usize) = (36, 36, 36);
+const SHAPES_REL_MIPS_O2: (usize, usize, usize) = (36, 36, 36);
+
+#[test]
+fn shapes_relocatable_arm_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_arm_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-arm-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_ARM_O2, &[], "shapes-arm-O2.o");
+}
+
+#[test]
+fn shapes_relocatable_thumb_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_thumb_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-thumb-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_THUMB_O2, &[], "shapes-thumb-O2.o");
+}
+
+#[test]
+fn shapes_relocatable_mips_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_mips_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-mips-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_MIPS_O2, &[], "shapes-mips-O2.o");
+}

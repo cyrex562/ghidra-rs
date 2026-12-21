@@ -27,7 +27,10 @@
 //!   `ABS16`, `ABS_8`, `REL32`, `PREL31`, `GLOB_DAT` and `JUMP_SLOT` (which, as for AArch64, makes
 //!   the import's external function linkage), and `COPY` reported as unsupported. The
 //!   instruction-patching types (`PC24`, `CALL`, `JUMP24`, `PLT32`, `MOVW`/`MOVT`, `THM_*`) are
-//!   not applied by this loader and are counted in the log.
+//!   in `arm_relocations.rs`; other types are `markAsUnhandled` and counted in the log.
+//! * 32-bit MIPS (`mips_relocations.rs`): `MIPS_ElfRelocationHandler.relocate` with
+//!   `MIPS_ElfRelocationContext` (deferred HI16/GOT16 pairing with LO16, compound relocations,
+//!   the per-section `%got<section>` GOT, JALR to `jal` for imports), for objects and linked images.
 //! * The data relocations of `RISCV_ElfRelocationHandler.relocate` for a linked RISC-V image
 //!   (`RELA` tables): `RELATIVE`, `32`, `64` and `JUMP_SLOT`, and `COPY` reported as unsupported.
 //!
@@ -215,7 +218,7 @@ const R_X86_64_GOTPCREL: i32 = X64::R_X86_64_GOTPCREL.type_id_value();
 const R_X86_64_GOTPCREL64: i32 = X64::R_X86_64_GOTPCREL64.type_id_value();
 
 /// Why a relocation handler could not apply a relocation.
-enum RelocFailure {
+pub(super) enum RelocFailure {
     /// `handleUnresolvedSymbol`: the relocation's symbol was not placed by the loader.
     Unresolved,
     /// A `MemoryAccessException` (or an error reported in its place) with its message.
@@ -245,7 +248,12 @@ impl ElfProgramBuilder<'_> {
         self.markup_relocation_tables();
         let perform = options_factory::perform_relocations(self.options);
         let machine = self.elf.e_machine() as u16;
-        let supported = machine == EM_X86_64 || machine == EM_386 || machine == EM_AARCH64 || machine == EM_ARM || machine == EM_RISCV;
+        let supported = machine == EM_X86_64
+            || machine == EM_386
+            || machine == EM_AARCH64
+            || machine == EM_ARM
+            || machine == EM_RISCV
+            || self.handles_mips_relocations();
         if perform && !supported {
             self.log("ELF relocation handler extension not found!  Unable to process relocations.");
             return Ok(());
@@ -262,6 +270,7 @@ impl ElfProgramBuilder<'_> {
                 EM_AARCH64 => "AArch64",
                 EM_ARM => "ARM",
                 EM_RISCV => "RISC-V",
+                EM_MIPS => "MIPS",
                 EM_386 => "x86-32",
                 _ => "x86-64",
             };
@@ -301,6 +310,10 @@ impl ElfProgramBuilder<'_> {
         }
         let symbol_table = table.get_associated_symbol_table();
         let missing_symbol_table = table.is_missing_required_symbol_table();
+        let mips = self.handles_mips_relocations();
+        if mips {
+            self.mips_start_table(table);
+        }
         if missing_symbol_table && perform {
             self.log("Unable to apply dynamic relocations due to missing symbol table");
         }
@@ -346,6 +359,9 @@ impl ElfProgramBuilder<'_> {
                     symbol_name,
                 );
             }
+        }
+        if mips {
+            self.mips_end_table();
         }
         Ok(())
     }
@@ -423,7 +439,7 @@ impl ElfProgramBuilder<'_> {
     }
 
     /// `ElfRelocationHandler.getDefaultRelocationTypeDetail`.
-    fn default_type_detail(ty: i32) -> String {
+    pub(super) fn default_type_detail(ty: i32) -> String {
         format!("Type = {} (0x{:x})", ty as u32, ty as u32)
     }
 
@@ -490,6 +506,14 @@ impl ElfProgramBuilder<'_> {
             (EM_RISCV, R_RISCV_RELATIVE) => "R_RISCV_RELATIVE",
             (EM_RISCV, R_RISCV_COPY) => "R_RISCV_COPY",
             (EM_RISCV, R_RISCV_JUMP_SLOT) => "R_RISCV_JUMP_SLOT",
+            (EM_ARM, _) => match super::arm_relocations::arm_instruction_type_name(ty) {
+                Some(name) => name,
+                None => return Self::default_type_detail(ty),
+            },
+            (EM_MIPS, _) => match super::mips_relocations::mips_type_name(ty) {
+                Some(name) => name,
+                None => return Self::default_type_detail(ty),
+            },
             _ => return Self::default_type_detail(ty),
         };
         format!("{name} ({ty}, 0x{ty:x})")
@@ -498,7 +522,7 @@ impl ElfProgramBuilder<'_> {
     /// `ElfRelocationHandler.markupErrorOrWarning`: the import-log line and the "Relocation"
     /// bookmark at the relocation address.
     #[allow(clippy::too_many_arguments)]
-    fn markup(
+    pub(super) fn markup(
         &self,
         main_msg: &str,
         tail_msg: Option<&str>,
@@ -544,12 +568,12 @@ impl ElfProgramBuilder<'_> {
     }
 
     /// `AbstractElfRelocationHandler.markAsError`.
-    fn mark_as_error(&self, addr: &Address, ty: i32, symbol_index: i32, symbol_name: Option<&str>, msg: &str) {
+    pub(super) fn mark_as_error(&self, addr: &Address, ty: i32, symbol_index: i32, symbol_name: Option<&str>, msg: &str) {
         self.markup("Elf Relocation Failure", Some(msg), addr, &self.type_detail(ty), symbol_index, symbol_name, bookmark_type::ERROR);
     }
 
     /// `AbstractElfRelocationHandler.markAsWarning`.
-    fn mark_as_warning(&self, addr: &Address, ty: i32, symbol_index: i32, symbol_name: &str, msg: &str) {
+    pub(super) fn mark_as_warning(&self, addr: &Address, ty: i32, symbol_index: i32, symbol_name: &str, msg: &str) {
         self.markup(
             "ELF Relocation Failure",
             Some(msg),
@@ -562,7 +586,7 @@ impl ElfProgramBuilder<'_> {
     }
 
     /// `AbstractElfRelocationHandler.markAsUnhandled`.
-    fn mark_as_unhandled(&self, addr: &Address, ty: i32, symbol_index: i32, symbol_name: Option<&str>) {
+    pub(super) fn mark_as_unhandled(&self, addr: &Address, ty: i32, symbol_index: i32, symbol_name: Option<&str>) {
         self.markup("Unhandled ELF Relocation", None, addr, &self.type_detail(ty), symbol_index, symbol_name, bookmark_type::ERROR);
     }
 
@@ -597,6 +621,9 @@ impl ElfProgramBuilder<'_> {
         }
         if self.elf.e_machine() as u16 == EM_ARM {
             return self.apply_arm_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
+        }
+        if self.handles_mips_relocations() {
+            return self.apply_mips_relocation(reloc, ty, reloc_addr, symbol);
         }
         if self.elf.e_machine() as u16 == EM_RISCV {
             return self.apply_riscv_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
@@ -1305,7 +1332,11 @@ impl ElfProgramBuilder<'_> {
                 | R_ARM_PREL31
                 | R_ARM_GLOB_DAT
                 | R_ARM_JUMP_SLOT
-        ) {
+        ) && !Self::is_arm_instruction_relocation(ty)
+        {
+            // ARM_ElfRelocationHandler's default case
+            let symbol_name = symbol.and_then(|s| s.get_name_as_string()).map(elf_symbol_name_utils::replace_invalid_chars);
+            self.mark_as_unhandled(reloc_addr, ty, symbol_index, symbol_name.as_deref());
             *unhandled.entry(ty).or_default() += 1;
             return Ok(RelocationResult::UNSUPPORTED);
         }
@@ -1350,6 +1381,10 @@ impl ElfProgramBuilder<'_> {
                 None => return Err(RelocFailure::Unresolved),
             };
             let symbol_value = symbol_address.as_ref().map_or(0, |a| a.addressable_word_offset());
+            if Self::is_arm_instruction_relocation(ty) {
+                drop(memory);
+                return self.apply_arm_instruction_relocation(reloc, ty, reloc_addr, symbol_value);
+            }
             let offset = i64::from(reloc_addr.offset() as u32);
             match ty {
                 R_ARM_ABS32 | R_ARM_GLOB_DAT => {
