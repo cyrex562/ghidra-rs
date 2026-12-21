@@ -2687,12 +2687,9 @@ mod tests {
 
     /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2 finds in the
     /// PowerPC 32 big-endian builds (imported as `PowerPC:BE:32:e500`, as stock imports them) is found by our default
-    /// analysis, with the same entry, name, body and frame; we find no other. The signatures differ by the pinned
-    /// rows (an improvement and a regression both fail): the DWARF struct conflict of zig's musl `FILE` and
-    /// `mbstate_t` (stock resolves each type's whole graph at once and keeps the later `FILE` as `FILE.conflict`
-    /// over `_IO_FILE.conflict` once its members differ, `uint` against `uintptr_t`; ours files a structure once, so
-    /// it has one type). The compiler-rt functions that return a 128-bit integer or a complex/`f128` struct print
-    /// the model's return piece, `u128 * __fixunsdfti` (`HIDDENRET_PTRPARAM`), where ARM's is `void`.
+    /// analysis, with the same entry, name, body, frame and signature; we find no other. The signature diffs are
+    /// pinned at zero (the musl `FILE`/`mbstate_t` DWARF conflict types and the `HIDDENRET_PTRPARAM` return piece,
+    /// `u128 * __fixunsdfti`, once differed; both match since slice 24).
     #[test]
     fn default_analysis_matches_stock_ghidra_on_the_ppc_builds() {
         use ghidra_rs::app::plugin::core::analysis::parity::{
