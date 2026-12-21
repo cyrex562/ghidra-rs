@@ -1,0 +1,43 @@
+# ghidra 12.2 shapes-riscv64-O2.o
+# entry	name	is_thunk	thunk_target	no_return	body
+ram:00100000	point_dist2	false		false	ram:00100000-ram:00100025
+ram:00100026	rect_area	false		false	ram:00100026-ram:00100045
+ram:00100046	rect_grow	false		false	ram:00100046-ram:0010006d
+ram:0010006e	union_swap	false		false	ram:0010006e-ram:0010009b
+ram:0010009c	union_float_bits	false		false	ram:0010009c-ram:001000b3
+ram:001000b4	catalog_total	false		false	ram:001000b4-ram:001000f3
+ram:001000f4	catalog_find	false		false	ram:001000f4-ram:0010014f
+ram:00100150	count_chars	false		false	ram:00100150-ram:00100181
+ram:00100182	copy_upper	false		false	ram:00100182-ram:001001d7
+ram:001001d8	str_hash	false		false	ram:001001d8-ram:00100215
+ram:00100216	lerp	false		false	ram:00100216-ram:0010022d
+ram:0010022e	scale_f	false		false	ram:0010022e-ram:0010024d
+ram:0010024e	poly	false		false	ram:0010024e-ram:0010028f
+ram:00100290	float_to_int_clamped	false		false	ram:00100290-ram:001002cf
+ram:001002d0	flags_pack	false		false	ram:001002d0-ram:001002ed
+ram:001002ee	flags_bump	false		false	ram:001002ee-ram:00100327
+ram:00100328	sum_all	false		false	ram:00100328-ram:0010037b
+ram:0010037c	log_value	false		false	ram:0010037c-ram:001003a1
+ram:001003a2	find_pair	false		false	ram:001003a2-ram:0010041f
+ram:00100420	nested_switch	false		false	ram:00100420-ram:00100467
+ram:00100468	goto_retry	false		false	ram:00100468-ram:0010049d
+ram:0010049e	dispatch	false		false	ram:0010049e-ram:001004cf
+ram:001004d0	list_push	false		false	ram:001004d0-ram:001004fb
+ram:001004fc	list_sum	false		false	ram:001004fc-ram:0010051d
+ram:0010051e	list_free	false		false	ram:0010051e-ram:00100541
+ram:00100542	fib	false		false	ram:00100542-ram:00100581
+ram:00100582	mul64	false		false	ram:00100582-ram:00100595
+ram:00100596	div64	false		false	ram:00100596-ram:001005af
+ram:001005b0	mod64	false		false	ram:001005b0-ram:001005c5
+ram:001005c6	shifts	false		false	ram:001005c6-ram:001005eb
+ram:001005ec	next_id	false		false	ram:001005ec-ram:00100609
+ram:0010060a	table_lookup	false		false	ram:0010060a-ram:0010064b
+ram:0010064c	main	false		false	ram:0010064c-ram:00100a1d
+ram:00100a1e	op_add	false		false	ram:00100a1e-ram:00100a2f
+ram:00100a30	op_sub	false		false	ram:00100a30-ram:00100a41
+ram:00100a42	op_mul	false		false	ram:00100a42-ram:00100a55
+ram:00102000	strcmp	true	external:00000002	false	ram:00102000-ram:00102000
+ram:00102008	strlen	true	external:00000003	false	ram:00102008-ram:00102008
+ram:00102010	printf	true	external:00000001	false	ram:00102010-ram:00102010
+ram:00102018	malloc	true	external:00000004	false	ram:00102018-ram:00102018
+ram:00102020	free	true	external:00000005	false	ram:00102020-ram:00102020

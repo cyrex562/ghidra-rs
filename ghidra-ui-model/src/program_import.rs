@@ -2857,7 +2857,7 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 5] = ["funcs-O0.o", "funcs-O2.o", "shapes-O0.o", "shapes-O2.o", "shapes-aarch64-O2.o"];
+    const REL_FIXTURES: [&str; 7] = ["funcs-O0.o", "funcs-O2.o", "shapes-O0.o", "shapes-O2.o", "shapes-aarch64-O2.o", "shapes-riscv64-O2.o", "shapes-ppc-O2.o"];
 
     /// Functions, calls, frames and signatures of the ET_REL objects against stock Ghidra 12.2; the signature rows
     /// that differ are pinned (an improvement and a regression both fail).
@@ -2868,9 +2868,9 @@ mod tests {
             parse_signatures_tsv,
         };
         // (functions with thunks, calls, frames, signatures) of the golden files
-        let counts = [(9, 32, 7, 11), (9, 12, 7, 11), (43, 134, 36, 50), (42, 98, 36, 48), (41, 103, 36, 46)];
+        let counts = [(9, 32, 7, 11), (9, 12, 7, 11), (43, 134, 36, 50), (42, 98, 36, 48), (41, 103, 36, 46), (41, 102, 36, 46), (43, 108, 36, 50)];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 5];
+        let signature_pins = [(0, 0, 0); 7];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_relocatable_objects", fixture) else { return };
             let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
@@ -2899,7 +2899,7 @@ mod tests {
     fn default_analysis_data_matches_stock_ghidra_on_the_relocatable_objects() {
         use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
         // (golden rows, missing, extra, mismatched)
-        let pins = [(84, 0, 0, 0), (78, 0, 0, 0), (325, 0, 0, 0), (297, 0, 0, 0), (271, 0, 0, 0)];
+        let pins = [(84, 0, 0, 0), (78, 0, 0, 0), (325, 0, 0, 0), (297, 0, 0, 0), (271, 0, 0, 0), (413, 0, 0, 0), (328, 0, 0, 0)];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
             let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_relocatable_objects", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();

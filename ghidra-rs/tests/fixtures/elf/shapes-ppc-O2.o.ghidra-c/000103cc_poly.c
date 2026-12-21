@@ -1,0 +1,7 @@
+
+void poly(void)
+
+{
+  return;
+}
+

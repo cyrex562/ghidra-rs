@@ -1,0 +1,45 @@
+# ghidra 12.2 shapes-ppc-O2.o
+# entry	name	is_thunk	thunk_target	no_return	body
+00010000	point_dist2	false		false	00010000-0001003b
+0001003c	rect_area	false		false	0001003c-0001006f
+00010070	rect_grow	false		false	00010070-000100b7
+000100b8	union_swap	false		false	000100b8-000100df
+000100e0	union_float_bits	false		false	000100e0-00010103
+00010104	catalog_total	false		false	00010104-00010197
+00010198	catalog_find	false		false	00010198-00010237
+00010238	count_chars	false		false	00010238-00010287
+00010288	copy_upper	false		false	00010288-00010313
+00010314	str_hash	false		false	00010314-00010363
+00010364	lerp	false		false	00010364-00010383
+00010384	scale_f	false		false	00010384-000103cb
+000103cc	poly	false		false	000103cc-0001040f
+00010410	float_to_int_clamped	false		false	00010410-0001045b
+0001045c	flags_pack	false		false	0001045c-0001047f
+00010480	flags_bump	false		false	00010480-000104d3
+000104d4	sum_all	false		false	000104d4-000105a7
+000105a8	log_value	false		false	000105a8-000105eb
+000105ec	find_pair	false		false	000105ec-000106af
+000106b0	nested_switch	false		false	000106b0-0001072f
+00010730	goto_retry	false		false	00010730-0001077f
+00010780	dispatch	false		false	00010780-000107db
+000107dc	list_push	false		false	000107dc-0001082b
+0001082c	list_sum	false		false	0001082c-0001086f
+00010870	list_free	false		false	00010870-000108bb
+000108bc	fib	false		false	000108bc-00010937
+00010938	mul64	false		false	00010938-00010967
+00010968	div64	false		false	00010968-000109a7
+000109a8	mod64	false		false	000109a8-000109db
+000109dc	shifts	false		false	000109dc-00010a13
+00010a14	next_id	false		false	00010a14-00010a3b
+00010a3c	table_lookup	false		false	00010a3c-00010a93
+00010a94	main	false		false	00010a94-00010f3b
+00010f3c	op_add	false		false	00010f3c-00010f57
+00010f58	op_sub	false		false	00010f58-00010f73
+00010f74	op_mul	false		false	00010f74-00010f8f
+00012000	strcmp	true	external:00000001	false	00012000-00012000
+00012004	strlen	true	external:00000002	false	00012004-00012004
+00012008	printf	true	external:00000003	false	00012008-00012008
+0001200c	malloc	true	external:00000004	false	0001200c-0001200c
+00012010	free	true	external:00000005	false	00012010-00012010
+00012014	__divdi3	true	external:00000006	false	00012014-00012014
+00012018	__umoddi3	true	external:00000007	false	00012018-00012018
