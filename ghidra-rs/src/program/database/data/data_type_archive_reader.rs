@@ -275,7 +275,7 @@ impl DataTypeArchiveReader {
         Ok(Some(resolved))
     }
 
-    /// The ID of each typedef, composite and enum of the archive, by kind, category and name.
+    /// The ID of each typedef, composite, enum and function definition of the archive, by kind, category and name.
     fn named_type_index(&self) -> Result<HashMap<(NamedTypeKind, String, String), i64>, ArchiveError> {
         let mut index = HashMap::new();
         let mut add = |table: &Option<TableData>,
@@ -294,6 +294,7 @@ impl DataTypeArchiveReader {
         };
         add(&self.typedefs, &|_, _| Ok(NamedTypeKind::Typedef))?;
         add(&self.enums, &|_, _| Ok(NamedTypeKind::Enum))?;
+        add(&self.function_defs, &|_, _| Ok(NamedTypeKind::FunctionDefinition))?;
         add(&self.composites, &|table, record| {
             Ok(if record.boolean(table.column("Is Union")?) { NamedTypeKind::Union } else { NamedTypeKind::Structure })
         })?;
@@ -345,6 +346,7 @@ impl DataTypeArchiveReader {
         kind: NamedTypeKind,
         id: i64,
         components_by_parent: &HashMap<i64, Vec<i64>>,
+        definition_parameters: &std::cell::OnceCell<HashMap<i64, Vec<ParameterValue>>>,
     ) -> Result<Option<NamedTypeDefinition>, ArchiveError> {
         Ok(match kind {
             NamedTypeKind::Typedef => {
@@ -385,7 +387,14 @@ impl DataTypeArchiveReader {
                 let signed = values.iter().any(|(_, v)| *v < 0);
                 Some(NamedTypeDefinition::Enum { length, signed, values })
             }
-            NamedTypeKind::FunctionDefinition => None,
+            NamedTypeKind::FunctionDefinition => {
+                if definition_parameters.get().is_none() {
+                    // the parameter table is read once, by the first definition that is asked for
+                    let _ = definition_parameters.set(self.definition_parameters()?);
+                }
+                let parameters = definition_parameters.get().expect("set above");
+                Some(NamedTypeDefinition::FunctionDefinition(self.definition_at(id, parameters)?))
+            }
         })
     }
 
@@ -405,8 +414,8 @@ impl DataTypeArchiveReader {
     /// manager together with a function signature. Keyed by type name; where a typedef and a
     /// structure share a name the structure is kept (the typedef then adds nothing).
     ///
-    /// Function definitions mentioned as pointees are not described (the decompiler is given a
-    /// plain `code` type for them).
+    /// A function definition mentioned as a pointee (an anonymous `_func_<n>` of a function
+    /// pointer parameter, say) is described by its own signature, whose types are followed too.
     ///
     /// # Errors
     /// [`ArchiveError`] if a type or one of its components cannot be read.
@@ -422,6 +431,7 @@ impl DataTypeArchiveReader {
                 components_by_parent.entry(table.records[key].long(parent_col)).or_default().push(*key);
             }
         }
+        let definition_parameters = std::cell::OnceCell::new();
         let mut out = NamedTypeStore::new();
         let mut seen: HashSet<(NamedTypeKind, String, String)> = HashSet::new();
         let mut work: Vec<SignatureDataType> = Vec::new();
@@ -440,11 +450,15 @@ impl DataTypeArchiveReader {
                     }
                     let Some(&id) = index.get(&key) else { continue };
                     let (_, category, name) = key;
-                    let Some(body) = self.named_type_body(kind, id, &components_by_parent)? else { continue };
+                    let Some(body) = self.named_type_body(kind, id, &components_by_parent, &definition_parameters)? else { continue };
                     match &body {
                         NamedTypeDefinition::Typedef { target, .. } => work.push(target.clone()),
                         NamedTypeDefinition::Structure(c) | NamedTypeDefinition::Union(c) => {
                             work.extend(c.components.iter().map(|c| c.data_type.clone()))
+                        }
+                        NamedTypeDefinition::FunctionDefinition(d) => {
+                            work.push(d.return_type.clone());
+                            work.extend(d.parameters.iter().map(|p| p.data_type.clone()));
                         }
                         _ => {}
                     }
@@ -460,24 +474,9 @@ impl DataTypeArchiveReader {
         Ok(out)
     }
 
-    /// Every function definition in the archive, in data type ID order
-    /// (`Category.getDataTypes` filtered by `FunctionDefinition`, over every category).
-    ///
-    /// # Errors
-    /// [`ArchiveError`] if a definition or a type it mentions cannot be read.
-    pub fn function_definitions(&self) -> Result<Vec<FunctionDefinitionValue>, ArchiveError> {
-        let Some(defs) = &self.function_defs else { return Ok(Vec::new()) };
-        let name_col = defs.column("Name")?;
-        let comment_col = defs.column("Comment")?;
-        let category_col = defs.column("Category ID")?;
-        let return_col = defs.column("Return Type ID")?;
-        let flags_col = defs.column("Flags")?;
-        let cc_col = defs.column("Call Conv ID")?;
-        // `FunctionDefinitionDBAdapterV1` (read-only in Java, the archive is not upgraded): the
-        // column holds the ordinal of the old `GenericCallingConvention`, not a name ID
-        let generic_calling_conventions = defs.schema.version() < 2;
-
-        // the parameters of each definition, by ordinal
+    /// The parameters of the function definitions, by definition key, each in ordinal order
+    /// (`FunctionDefinitionDB.getArguments`).
+    fn definition_parameters(&self) -> Result<HashMap<i64, Vec<ParameterValue>>, ArchiveError> {
         let mut parameters: HashMap<i64, Vec<(i32, ParameterValue)>> = HashMap::new();
         if let Some(table) = &self.parameters {
             let parent_col = table.column("Parent ID")?;
@@ -498,30 +497,49 @@ impl DataTypeArchiveReader {
                 ));
             }
         }
+        Ok(parameters
+            .into_iter()
+            .map(|(key, mut params)| {
+                params.sort_by_key(|(ordinal, _)| *ordinal);
+                (key, params.into_iter().map(|(_, p)| p).collect())
+            })
+            .collect())
+    }
 
-        let mut definitions = Vec::with_capacity(defs.keys.len());
-        for key in &defs.keys {
-            let record = &defs.records[key];
-            let flags = record.integer(flags_col) as i8;
-            let mut params = parameters.remove(key).unwrap_or_default();
-            params.sort_by_key(|(ordinal, _)| *ordinal);
-            definitions.push(FunctionDefinitionValue {
-                name: record.string(name_col).unwrap_or("").to_string(),
-                category: self.category_path(record.long(category_col))?,
-                comment: record.string(comment_col).map(str::to_string),
-                // `getReturnType`: a missing type reads as `DataType.DEFAULT`
-                return_type: self.resolve(record.long(return_col), 0)?.unwrap_or(SignatureDataType::Default),
-                parameters: params.into_iter().map(|(_, p)| p).collect(),
-                has_var_args: flags & FUNCTION_DEF_VARARG_FLAG != 0,
-                has_no_return: flags & FUNCTION_DEF_NORETURN_FLAG != 0,
-                calling_convention: if generic_calling_conventions {
-                    Self::generic_calling_convention_name(record.integer(cc_col) as i8).to_string()
-                } else {
-                    self.calling_convention_name(record.integer(cc_col) as i8)
-                },
-            });
-        }
-        Ok(definitions)
+    /// The function definition of record `key` of the definitions table, with its `parameters`.
+    fn definition_at(&self, key: i64, parameters: &HashMap<i64, Vec<ParameterValue>>) -> Result<FunctionDefinitionValue, ArchiveError> {
+        let (defs, record) = Self::record(&self.function_defs, key, "function definition")?;
+        let flags = record.integer(defs.column("Flags")?) as i8;
+        // `FunctionDefinitionDBAdapterV1` (read-only in Java, the archive is not upgraded): the
+        // column holds the ordinal of the old `GenericCallingConvention`, not a name ID
+        let generic_calling_conventions = defs.schema.version() < 2;
+        let cc = record.integer(defs.column("Call Conv ID")?) as i8;
+        Ok(FunctionDefinitionValue {
+            name: record.string(defs.column("Name")?).unwrap_or("").to_string(),
+            category: self.category_path(record.long(defs.column("Category ID")?))?,
+            comment: record.string(defs.column("Comment")?).map(str::to_string),
+            // `getReturnType`: a missing type reads as `DataType.DEFAULT`
+            return_type: self.resolve(record.long(defs.column("Return Type ID")?), 0)?.unwrap_or(SignatureDataType::Default),
+            parameters: parameters.get(&key).cloned().unwrap_or_default(),
+            has_var_args: flags & FUNCTION_DEF_VARARG_FLAG != 0,
+            has_no_return: flags & FUNCTION_DEF_NORETURN_FLAG != 0,
+            calling_convention: if generic_calling_conventions {
+                Self::generic_calling_convention_name(cc).to_string()
+            } else {
+                self.calling_convention_name(cc)
+            },
+        })
+    }
+
+    /// Every function definition in the archive, in data type ID order
+    /// (`Category.getDataTypes` filtered by `FunctionDefinition`, over every category).
+    ///
+    /// # Errors
+    /// [`ArchiveError`] if a definition or a type it mentions cannot be read.
+    pub fn function_definitions(&self) -> Result<Vec<FunctionDefinitionValue>, ArchiveError> {
+        let Some(defs) = &self.function_defs else { return Ok(Vec::new()) };
+        let parameters = self.definition_parameters()?;
+        defs.keys.iter().map(|key| self.definition_at(*key, &parameters)).collect()
     }
 }
 
@@ -631,6 +649,29 @@ mod tests {
 
         let Some(NamedTypeDefinition::Typedef { target, .. }) = types.get_by_name("DWORD") else { panic!() };
         assert!(matches!(target, SignatureDataType::BuiltIn(name) if name == "ulong"), "{target:?}");
+    }
+
+    /// A function pointer parameter points at an anonymous function definition (`_func_<n>`),
+    /// which `named_types_of` describes by its own signature (the `atexit` of the Windows
+    /// archive takes a `void (*)(void)`).
+    #[test]
+    fn windows_archive_named_types_of_a_function_pointer_parameter() {
+        let Some(dist) = require_ghidra_distribution("windows_archive_named_types_of_a_function_pointer_parameter") else { return };
+        let path = dist.join("Ghidra/Features/Base/data/typeinfo/win32/windows_vs12_64.gdt");
+        let reader = DataTypeArchiveReader::open(&path).unwrap();
+        let defs: Vec<_> = reader.function_definitions().unwrap().into_iter().filter(|d| d.name == "atexit").collect();
+        assert_eq!(defs.len(), 1);
+        let SignatureDataType::Pointer { target: Some(target), .. } = &defs[0].parameters[0].data_type else {
+            panic!("{:?}", defs[0].parameters)
+        };
+        let SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, category, name } = &**target else { panic!("{target:?}") };
+        assert!(name.starts_with("_func_"), "{name}");
+        let types = reader.named_types_of(&defs).unwrap();
+        let Some(NamedTypeDefinition::FunctionDefinition(pointee)) = types.get(category, name) else {
+            panic!("{:?}", types.get(category, name))
+        };
+        assert_eq!(&pointee.name, name);
+        assert!(pointee.parameters.is_empty());
     }
 
     /// Every archive of the distribution opens and yields its function definitions.

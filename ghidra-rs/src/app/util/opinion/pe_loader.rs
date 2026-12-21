@@ -31,10 +31,9 @@
 //! # Not ported
 //!
 //! * `AbstractPeDebugLoader`'s debug-directory processing (CodeView, misc, fixup and COFF debug
-//!   blocks: PDB info serialization, demangling, line-number and source-file comments), and its
-//!   plate/pre/post/EOL comment maps (`setComment`/`processComments`): `Program` exposes no way to
-//!   set a comment, so the comments Java derives from imports, exports and COFF auxiliary symbols
-//!   are not recorded. The COFF symbol table of the file header *is* applied (`processSymbols`).
+//!   blocks: PDB info serialization, demangling, line-number and source-file comments). The comment
+//!   maps (`setComment`/`processComments`) are [`PeComments`]: the import and export comments are
+//!   recorded; the COFF auxiliary-symbol comments are not. The COFF symbol table of the file header *is* applied (`processSymbols`).
 //! * `processProperties`: `ProgramDB` has no program options to store `SectionAlignment` and the
 //!   `Relocatable` flag in, and the Golang build id/info markup needs a listing that can define
 //!   those structures.
@@ -77,7 +76,7 @@ use crate::program::database::external::external_store::ExternalStore;
 use crate::program::database::mem::file_bytes::FileBytes;
 use crate::program::model::address::{Address, AddressSet};
 use crate::program::model::lang::language_service::LanguageService;
-use crate::program::model::listing::Program;
+use crate::program::model::listing::{CommentType, Program};
 use crate::program::model::reloc::relocation_table::RelocationTable;
 use crate::program::model::symbol::{RefType, SourceType, SymbolTable};
 use crate::util::msg::Msg;
@@ -97,6 +96,45 @@ pub const PARSE_CLI_HEADERS_OPTION_NAME: &str = "Parse CLI headers (if present)"
 
 /// `PeLoader.PARSE_CLI_HEADERS_OPTION_DEFAULT`.
 const PARSE_CLI_HEADERS_OPTION_DEFAULT: bool = true;
+
+/// `AbstractPeDebugLoader`'s comment maps (`setComment`) and `processComments`: the comments the
+/// loader derives are collected per address and kind (a second comment at one place is appended on
+/// a new line) and set on the listing together, once the data directories were processed.
+#[derive(Default)]
+struct PeComments {
+    comments: HashMap<(Address, CommentType), String>,
+}
+
+impl PeComments {
+    /// `AbstractPeDebugLoader.setComment`.
+    fn set(&mut self, comment_type: CommentType, address: &Address, comment: &str) {
+        let buffer = self.comments.entry((address.clone(), comment_type)).or_default();
+        if !buffer.is_empty() {
+            buffer.push('\n');
+        }
+        buffer.push_str(comment);
+    }
+
+    /// `AbstractPeDebugLoader.processComments`: plate, pre, post, then EOL comments, each kind by
+    /// ascending address.
+    fn apply(self, program: &dyn Program, monitor: &dyn TaskMonitor) {
+        let Some(db) = program.as_program_db() else { return };
+        let mut entries: Vec<_> = self.comments.into_iter().collect();
+        let rank = |t: CommentType| match t {
+            CommentType::Plate => 0,
+            CommentType::Pre => 1,
+            CommentType::Post => 2,
+            _ => 3,
+        };
+        entries.sort_by(|((a, at), _), ((b, bt), _)| rank(*at).cmp(&rank(*bt)).then_with(|| a.cmp(b)));
+        for ((address, comment_type), text) in entries {
+            if monitor.is_cancelled() {
+                return;
+            }
+            db.set_comment(&address, comment_type, Some(&text));
+        }
+    }
+}
 
 /// `SymbolUtilities.ORDINAL_PREFIX`.
 const ORDINAL_PREFIX: &str = "Ordinal_";
@@ -280,10 +318,12 @@ impl PeLoader {
                 .map_err(|e| io::Error::other(e.to_string()))?;
         }
 
-        self.process_exports(nt, program, monitor, log);
-        self.process_imports(nt, program, monitor, log);
+        let mut comments = PeComments::default();
+        self.process_exports(nt, program, monitor, log, &mut comments);
+        self.process_imports(nt, program, monitor, log, &mut comments);
         self.process_delay_imports(nt, program, monitor, log);
         self.process_relocations(nt, program, monitor);
+        comments.apply(program, monitor);
         self.process_symbols(nt, &section_to_address, program, monitor, log);
 
         self.process_entry_points(nt, program, monitor, log);
@@ -569,7 +609,14 @@ impl PeLoader {
     /// `PeLoader.processExports(...)`: each export is an external entry point labelled with its
     /// name and ordinal; each forwarder is a thunk (in the `EXTERNAL` block) of the external
     /// function it names.
-    fn process_exports(&self, nt: &NTHeader, program: &dyn Program, monitor: &dyn TaskMonitor, log: &MessageLog) {
+    fn process_exports(
+        &self,
+        nt: &NTHeader,
+        program: &dyn Program,
+        monitor: &dyn TaskMonitor,
+        log: &MessageLog,
+        comments: &mut PeComments,
+    ) {
         if monitor.is_cancelled() {
             return;
         }
@@ -596,6 +643,7 @@ impl PeLoader {
                 return;
             }
             let address = Address::new(space.clone(), export.address() as i64);
+            comments.set(CommentType::Pre, &address, export.comment());
             if export.is_forwarded() {
                 let forwarder = read_terminated_string(program, &address);
                 if crate::format::pe::pe_utils::create_terminated_string(program, &address, log) {
@@ -605,7 +653,9 @@ impl PeLoader {
                     let dot = string.find('.').unwrap_or(0);
                     let lib_name = format!("{}.dll", &string[..dot]);
                     let ext_symbol_name = string.get(dot + 1..).unwrap_or("").to_string();
-                    self.add_forwarder(program, export.name(), export.ordinal(), &address, &ext, &lib_name, &ext_symbol_name, log);
+                    if self.add_forwarder(program, export.name(), export.ordinal(), &address, &ext, &lib_name, &ext_symbol_name, log) {
+                        comments.set(CommentType::Plate, &ext, export.comment());
+                    }
                     ext_addr = ext.add(pointer_size).ok();
                 }
             } else {
@@ -636,22 +686,22 @@ impl PeLoader {
         lib_name: &str,
         ext_symbol_name: &str,
         log: &MessageLog,
-    ) {
-        let Some(db) = program.as_program_db() else { return };
+    ) -> bool {
+        let Some(db) = program.as_program_db() else { return false };
         add_external_entry_point(program, ext_addr);
         let body = AddressSet::from_address(ext_addr.clone());
         let function = match db.create_function(name, ext_addr, &body, SourceType::Imported) {
             Ok(function) => function,
             Err(e) => {
                 log.append_msg(format!("External location not created: {e}"));
-                return;
+                return false;
             }
         };
         let thunked = match db.add_ext_function(Some(&lib_name.to_uppercase()), ext_symbol_name, SourceType::Imported) {
             Ok((_, external)) => external,
             Err(e) => {
                 log.append_msg(format!("External location not created: {e}"));
-                return;
+                return false;
             }
         };
         let linked = db
@@ -661,12 +711,12 @@ impl PeLoader {
             .set_thunked_function(function, Some(thunked));
         if let Err(e) = linked {
             log.append_msg(format!("External location not created: {e}"));
-            return;
+            return false;
         }
         if let Some(mut symbols) = program.get_symbol_table() {
             if let Err(e) = symbols.create_label(ext_addr, &format!("{ORDINAL_PREFIX}{ordinal}"), SourceType::Imported) {
                 log.append_msg(format!("External location not created: {e}"));
-                return;
+                return false;
             }
         }
         let references = db.get_reference_store();
@@ -674,12 +724,20 @@ impl PeLoader {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .add_memory_reference(address.clone(), ext_addr.clone(), RefType::Data, SourceType::Imported, 0);
+        true
     }
 
     /// `PeLoader.processImports(...)`: every import whose IAT slot is pointer data gets an
     /// external reference, in place of the memory reference creating the pointer made, to the
     /// external location of the import in its (upper-cased) DLL.
-    fn process_imports(&self, nt: &NTHeader, program: &dyn Program, monitor: &dyn TaskMonitor, log: &MessageLog) {
+    fn process_imports(
+        &self,
+        nt: &NTHeader,
+        program: &dyn Program,
+        monitor: &dyn TaskMonitor,
+        log: &MessageLog,
+        comments: &mut PeComments,
+    ) {
         if monitor.is_cancelled() {
             return;
         }
@@ -701,6 +759,7 @@ impl PeLoader {
                 addr &= 0x0000_0000_ffff_ffff;
             }
             let address = Address::new(space.clone(), addr);
+            comments.set(CommentType::Pre, &address, import_info.comment());
             self.add_external_reference(program, &address, import_info.dll(), import_info.name(), log);
         }
     }
@@ -1472,6 +1531,52 @@ mod tests {
     /// `PeLoader.load` on the zig/MinGW-w64 x86-64 `funcs-O0.exe` into a `ProgramDB` on the local
     /// Ghidra distribution's `x86-64.sla` (skipped when absent): the blocks, the image base, the
     /// import references, the TLS callbacks, the entry point and the `.pdata` functions.
+    #[test]
+    fn comments_at_one_address_are_joined_by_a_newline() {
+        use crate::program::model::address::{AddressSpace, AddressSpaceType};
+        let at = AddressSpace::new("ram", 64, 1, AddressSpaceType::Ram, 0).address(0x1000);
+        let mut comments = PeComments::default();
+        comments.set(CommentType::Pre, &at, "first");
+        comments.set(CommentType::Pre, &at, "second");
+        comments.set(CommentType::Plate, &at, "plate");
+        assert_eq!(comments.comments[&(at.clone(), CommentType::Pre)], "first\nsecond");
+        assert_eq!(comments.comments[&(at, CommentType::Plate)], "plate");
+    }
+
+    /// A MinGW DLL: its exports are external entry points named and numbered (`Ordinal_<n>`), each
+    /// with the loader's `0x<rva>  <ordinal>  <name>` comment before it (which the decompiler prints
+    /// above the function), and the DLL's entry is `entry`.
+    #[test]
+    fn load_shapes_o2_dll_exports_with_labels_and_comments() {
+        let Some(sla) = dist_sla("x86", "x86-64.sla") else { return };
+        let decoder = build_decoder(&sla, Arc::new(DefaultAddressFactory::new(vec![]))).unwrap();
+        let language = Arc::new(SleighLanguage::decode(&decoder, "x86:LE:64:default".to_string()).unwrap());
+        let db = Arc::new(ProgramDB::new("shapes-O2.dll".into(), language).unwrap());
+        let program: Arc<dyn Program> = db.clone();
+        let log = Arc::new(MessageLog::new());
+        PeLoader::new().load(provider(fixture("shapes-O2.dll")), &program, &[], &log, &DummyMonitor).unwrap();
+
+        let image_base = 0x1_8000_0000_i64;
+        assert_eq!(program.get_image_base().unwrap().offset(), image_base);
+        let at = |offset: i64| Address::new(program.get_image_base().unwrap().space().clone(), image_base + offset);
+        let symbols = db.get_symbol_table();
+        let symbols = symbols.read().unwrap();
+        let names_at = |address: &Address| -> Vec<String> {
+            symbols.get_symbols(address).unwrap().iter().map(|s| s.get_name().to_string()).collect()
+        };
+        // ordinals 1 and 3 of the export directory: `_CRT_INIT` and `atexit`
+        for (rva, name, ordinal) in [(0x1d30_i64, "_CRT_INIT", 1), (0x2090, "atexit", 3)] {
+            let address = at(rva);
+            let names = names_at(&address);
+            assert!(names.contains(&name.to_string()), "{names:?}");
+            assert!(names.contains(&format!("Ordinal_{ordinal}")), "{names:?}");
+            assert_eq!(db.get_comment(CommentType::Pre, &address), Some(format!("0x{rva:x}  {ordinal}  {name}")));
+        }
+        let entry_points: Vec<i64> = symbols.get_external_entry_point_iterator().map(|a| a.offset()).collect();
+        assert!(entry_points.contains(&(image_base + 0x1d30)), "an export is an external entry point");
+        assert!(names_at(&at(0x1f20)).contains(&"entry".to_string()), "the DLL's entry point is DllMainCRTStartup");
+    }
+
     #[test]
     fn load_funcs_o0_exe_into_program_db_with_real_language() {
         use crate::program::model::mem::Memory;

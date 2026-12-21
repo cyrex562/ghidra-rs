@@ -250,3 +250,48 @@ const PIN_AARCH64_O2: Counts = Counts {
     signatures: 61,
     signature_diff: (0,0,0),
 };
+
+// ---- MinGW DLLs (slice 24 round 9, task D): zig cc -shared, see `ghidra-rs/tests/fixtures/pe/build.sh` ----
+
+#[test]
+fn shapes_o2_dll_analysis_against_stock_ghidra() {
+    let Some(c) = pe_counts("shapes_o2_dll_analysis_against_stock_ghidra", "shapes-O2.dll") else { return };
+    eprintln!("shapes-O2.dll: {c:#?}");
+    assert_eq!(c, PIN_PE_DLL_O2);
+}
+
+#[test]
+fn shapes_x86_o2_dll_analysis_against_stock_ghidra() {
+    let Some(c) = pe_counts("shapes_x86_o2_dll_analysis_against_stock_ghidra", "shapes-x86-O2.dll") else { return };
+    eprintln!("shapes-x86-O2.dll: {c:#?}");
+    assert_eq!(c, PIN_PE_X86_DLL_O2);
+}
+
+/// `shapes-O2.dll` (x86-64 MinGW DLL with named exports, `DllMain` as `entry`, base relocations): every table is exact against
+/// the Linux goldens (round 9 task D; the one difference at the start was the unnamed parameter of the archive's `atexit`
+/// signature, which stock prints as `param_1`).
+const PIN_PE_DLL_O2: Counts = Counts {
+    functions: 537,
+    function_diff: (0, 0, 0),
+    calls: 5097,
+    call_diff: (0, 0),
+    data: 1898,
+    data_diff: (0, 0, 0),
+    frames: 522,
+    frame_diff: (0, 0, 0),
+    signatures: 561,
+    signature_diff: (0, 0, 0),
+};
+/// `shapes-x86-O2.dll` (32-bit MinGW DLL): exact as well.
+const PIN_PE_X86_DLL_O2: Counts = Counts {
+    functions: 108,
+    function_diff: (0, 0, 0),
+    calls: 822,
+    call_diff: (0, 0),
+    data: 2224,
+    data_diff: (0, 0, 0),
+    frames: 95,
+    frame_diff: (0, 0, 0),
+    signatures: 132,
+    signature_diff: (0, 0, 0),
+};

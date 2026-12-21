@@ -3584,3 +3584,32 @@ fn shapes_relocatable_i386_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-i386-O2.o", import_elf, 36, &dist);
     aarch64_check(&cmp, SHAPES_REL_I386_O2, &[], "shapes-i386-O2.o");
 }
+
+// ---- MinGW DLLs (slice 24 round 9, task D): `shapes.c` built with `zig cc -shared`, x86-64 and 32-bit ----
+
+#[test]
+fn shapes_o2_dll_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_o2_dll_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-O2.dll", import_pe, 500, &dist);
+    let summary = shapes_summary(&cmp, |l| pe_user(l, SHAPES_PE_DLL_O2_ENTRY));
+    eprintln!("shapes-O2.dll (total, exact, normalised, user exact): {summary:?}; different: {:?}", cmp.different);
+    assert!(cmp.different.is_empty(), "shapes-O2.dll: differences from stock: {:?}", cmp.different);
+    assert_eq!(summary, SHAPES_PE_DLL_O2);
+}
+
+#[test]
+fn shapes_x86_o2_dll_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_x86_o2_dll_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-x86-O2.dll", import_pe, 90, &dist);
+    let summary = shapes_summary(&cmp, |l| pe_user(l, SHAPES_PE_X86_DLL_O2_ENTRY));
+    eprintln!("shapes-x86-O2.dll (total, exact, normalised, user exact): {summary:?}; different: {:?}", cmp.different);
+    assert!(cmp.different.is_empty(), "shapes-x86-O2.dll: differences from stock: {:?}", cmp.different);
+    assert_eq!(summary, SHAPES_PE_X86_DLL_O2);
+}
+
+/// `(total, exact, whitespace-insensitive, user functions exact)` of the DLL builds, pinned exactly: a function that stops
+/// printing as stock's and an improvement both fail. The user functions are the ones laid out before `entry`.
+const SHAPES_PE_DLL_O2: (usize, usize, usize, usize) = (522, 522, 522, 37);
+const SHAPES_PE_DLL_O2_ENTRY: u64 = 0x180001f20;
+const SHAPES_PE_X86_DLL_O2: (usize, usize, usize, usize) = (95, 95, 95, 34);
+const SHAPES_PE_X86_DLL_O2_ENTRY: u64 = 0x10001ed0;
