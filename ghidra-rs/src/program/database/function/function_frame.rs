@@ -22,14 +22,49 @@
 //!
 //! # Not here yet
 //!
-//! Variables with register or memory storage, variable comments, first-use offsets and
-//! compound storage: the store has no function signature to hang them on. A stack variable's
+//! Variable comments and compound storage. (A local variable with register or other
+//! non-stack storage and its first-use offset is a [`StorageLocal`], kept on the function's
+//! record next to the frame.) A stack variable's
 //! data type is either `undefined`/`undefinedN` (what analysis creates) or a named type
 //! ([`FrameDataType::Defined`]) that analysis treats as user-chosen and leaves alone.
 
 use crate::program::model::address::Address;
 use crate::program::model::listing::function::{DEFAULT_LOCAL_PREFIX, DEFAULT_LOCAL_RESERVED_PREFIX, DEFAULT_PARAM_PREFIX};
 use crate::program::model::symbol::SourceType;
+
+/// A local variable whose storage is not in the stack frame (`LocalVariableImpl` with register
+/// storage), with the offset from the function's entry at which that storage becomes valid
+/// (`Variable.getFirstUseOffset`). `LocalSymbolMap.grabFromFunction` sends it to the decompiler
+/// as a name-locked symbol mapped at its storage and used from `entry + first_use_offset`.
+///
+/// The store keeps one varnode per variable (as it does for committed parameter storage).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageLocal {
+    /// The variable's name.
+    pub name: String,
+    /// The variable's data type.
+    pub data_type: FrameDataType,
+    /// The variable's storage: the address space by name, the offset in it, and the size.
+    pub storage: crate::program::database::function::function_store::StorageVarnode,
+    /// `Variable.getFirstUseOffset`: the offset from the function's entry point where the
+    /// storage starts to hold the variable.
+    pub first_use_offset: i32,
+    /// `Variable.getSource`.
+    pub source: SourceType,
+}
+
+impl StorageLocal {
+    /// `Undefined.isUndefined(variable.getDataType())`.
+    pub fn is_undefined(&self) -> bool {
+        self.data_type == FrameDataType::Undefined
+    }
+
+    /// `VariableStorage.intersects`: the two storages share a byte of one space.
+    pub fn intersects(&self, space: &str, offset: u64, size: u32) -> bool {
+        let (a, b) = (&self.storage, (offset, offset.saturating_add(u64::from(size.max(1))) - 1));
+        a.space == space && a.offset <= b.1 && b.0 <= a.offset.saturating_add(u64::from(a.size.max(1))) - 1
+    }
+}
 
 /// The data type of a stack variable.
 #[derive(Debug, Clone, PartialEq, Eq)]

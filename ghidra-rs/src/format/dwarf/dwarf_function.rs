@@ -8,10 +8,11 @@
 //!   function is its [`FunctionId`].
 //! * The function store holds a function's signature as formal parameter types and names
 //!   ([`StoredSignature`]) and its stack frame as stack variables, with no variable storage and
-//!   no register variables. [`DWARFFunction::update_function_signature`] therefore stores the
+//!   no register parameters. [`DWARFFunction::update_function_signature`] therefore stores the
 //!   return type, the parameter names and types and the varargs flag, and puts a parameter that
-//!   is stored on the stack into the frame; a parameter's register storage and a local variable
-//!   that is not on the stack are not kept. The commit mode only decides whether the stack
+//!   is stored on the stack into the frame; a parameter's register storage is not kept. A local
+//!   variable that is not on the stack (`DW_OP_regx`) is a [`StorageLocal`] on the function's
+//!   record, with the first-use offset `DWARFVariable.asLocalVariable` gives it. The commit mode only decides whether the stack
 //!   parameters are placed.
 //! * A function in a namespace (a C++ method, a Zig or Rust module function) is created in it:
 //!   [`DWARFFunction::sync_with_existing_ghidra_function`] makes the namespace path of its DWARF name
@@ -44,7 +45,7 @@ use crate::format::dwarf::expression::dwarf_expression::DWARFExpression;
 use crate::format::dwarf::expression::dwarf_expression_evaluator::DWARFExpressionEvaluator;
 use crate::format::dwarf::funcfixup;
 use crate::format::dwarf::name_deduper::NameDeduper;
-use crate::program::database::function::function_frame::{FrameDataType, StackVariable, StackVariableKind};
+use crate::program::database::function::function_frame::{FrameDataType, StackVariable, StackVariableKind, StorageLocal};
 use crate::program::database::function::{CommittedStorage, FunctionId, StorageVarnode, StoredSignature};
 use crate::program::database::program_db::ProgramDB;
 use crate::program::model::address::{Address, AddressSet};
@@ -103,6 +104,9 @@ pub struct DWARFFunction<'a> {
     pub local_var_errors: bool,
     /// How much of the signature to write.
     pub signature_commit_mode: CommitMode,
+    /// The storage the calling convention assigns each formal parameter of the stored signature
+    /// (`Function.getParameters` of a function with dynamic storage), worked out on first use.
+    dynamic_param_storage: std::sync::OnceLock<Vec<Vec<StorageVarnode>>>,
     /// Whether the function does not return.
     pub no_return: bool,
     /// Where the function was declared in the source.
@@ -147,6 +151,7 @@ impl<'a> DWARFFunction<'a> {
             local_vars: Vec::new(),
             local_var_errors: false,
             signature_commit_mode: CommitMode::Storage,
+            dynamic_param_storage: std::sync::OnceLock::new(),
             no_return: diea.get_bool(DWARFAttributeId::DwAtNoreturn, false),
             source_info: DWARFSourceInfo::create(&diea),
             // Check if the function is an external function
@@ -281,7 +286,14 @@ impl<'a> DWARFFunction<'a> {
         if dvar.lexical_offset != 0 {
             return false;
         }
-        let Some(range) = stack_range_of(dvar) else { return false };
+        let Some(range) = stack_range_of(dvar) else {
+            // `VariableStorage.intersects` of the storage outside the stack
+            let storage = non_stack_varnodes(dvar);
+            return !storage.is_empty()
+                && self.params.iter().any(|param| {
+                    non_stack_varnodes(param).iter().any(|p| storage.iter().any(|v| varnodes_intersect(p, v)))
+                });
+        };
         self.params.iter().filter_map(stack_range_of).any(|param_range| ranges_intersect(range, param_range))
     }
 
@@ -303,11 +315,13 @@ impl<'a> DWARFFunction<'a> {
         let functions = functions.read().unwrap_or_else(|p| p.into_inner());
         let Some(frame) = functions.stack_frame(id) else { return Vec::new() };
         let geometry = program.frame_geometry(functions.calling_convention_of(id));
-        frame
+        let mut names: Vec<String> = frame
             .locals()
             .filter(|v| !v.is_undefined())
             .map(|v| frame.variable_name(v, &geometry))
-            .collect()
+            .collect();
+        names.extend(functions.storage_locals(id).iter().filter(|v| !v.is_undefined()).map(|v| v.name.clone()));
+        names
     }
 
     /// `getNonParamSymbolNames()`: the names of the symbols of the function that are not
@@ -622,7 +636,7 @@ impl<'a> DWARFFunction<'a> {
     pub fn commit_local_variable(&self, prog: &DWARFProgram, program: &ProgramDB, dvar: &DWARFVariable) {
         let Some(id) = self.function else { return };
         let Some((offset, length)) = stack_range_of(dvar) else {
-            // a variable that is not on the stack has no place in the function's frame
+            self.commit_storage_local(prog, program, dvar, id);
             return;
         };
         let decl_info = dvar.get_decl_info_string();
@@ -693,6 +707,129 @@ impl<'a> DWARFFunction<'a> {
             );
         }
     }
+}
+
+impl DWARFFunction<'_> {
+    /// `commitLocalVariable(DWARFVariable)` for a variable that is not stored on the stack alone
+    /// (a register): `asLocalVariable` gives it the first-use offset `lexicalOffset`, and
+    /// `addLocalVariable` removes the undefined locals with the same first-use offset whose storage it
+    /// shares. Storage of more than one varnode is not kept by the store: the variable is omitted, with
+    /// the warning Java logs for a variable it cannot add.
+    fn commit_storage_local(&self, prog: &DWARFProgram, program: &ProgramDB, dvar: &DWARFVariable, id: FunctionId) {
+        let function_name = crate::app::cmd::function::create_function_cmd::function_name(program, id).unwrap_or_default();
+        let decl_info = dvar.get_decl_info_string();
+        let varnodes = dvar.get_varnodes(prog.is_big_endian());
+        let storage_text = varnodes
+            .iter()
+            .map(|v| format!("{}[{:x}]:{}", v.get_address().space().name(), v.get_offset(), v.get_size()))
+            .collect::<Vec<_>>()
+            .join(",");
+        let omitted = |address: &Address| {
+            prog.log_warning_at(
+                program,
+                address,
+                &function_name,
+                &format!("Local omitted variable {decl_info}[{storage_text}] scope starts here"),
+            );
+        };
+        let scope_start = self.address.add(dvar.lexical_offset).unwrap_or_else(|_| self.address.clone());
+        let [varnode] = varnodes.as_slice() else {
+            omitted(&scope_start);
+            return;
+        };
+        if varnode.get_size() <= 0 || varnode.get_address().is_stack_address() || varnode.get_address().is_constant_address() {
+            omitted(&scope_start);
+            return;
+        }
+        if self.has_conflict_with_param_storage(dvar) {
+            prog.log_warning_at(
+                program,
+                &self.address,
+                &function_name,
+                &format!("Local variable {decl_info}[{storage_text}] conflicts with parameter, skipped."),
+            );
+            return;
+        }
+        let storage = StorageVarnode {
+            space: varnode.get_address().space().name().to_string(),
+            offset: varnode.get_offset() as u64,
+            size: varnode.get_size() as u32,
+        };
+        let first_use_offset = dvar.lexical_offset as i32;
+        let existing = {
+            let functions = program.get_function_store();
+            let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+            functions.storage_locals(id).to_vec()
+        };
+        // `hasConflictWithExistingLocalVariableStorage`: a variable with a defined type that has the same
+        // first-use offset and shares storage; the function's parameters are variables with first-use offset
+        // 0, and those of a function committed with dynamic storage have the storage its convention gave them
+        let param_conflict = first_use_offset == 0
+            && self.signature_commit_mode == CommitMode::Formal
+            && self.dynamic_parameter_storage(program, id).iter().flatten().any(|p| {
+                p.space == storage.space
+                    && ranges_intersect((p.offset as i64, i64::from(p.size.max(1))), (storage.offset as i64, i64::from(storage.size.max(1))))
+            });
+        if param_conflict
+            || existing.iter().any(|other| {
+                other.first_use_offset == first_use_offset
+                    && other.intersects(&storage.space, storage.offset, storage.size)
+                    && !other.is_undefined()
+            })
+        {
+            omitted(&scope_start);
+            return;
+        }
+        let mut name_deduper = NameDeduper::new();
+        name_deduper.add_reserved_names(self.get_all_local_variable_names());
+        name_deduper.add_used_names(self.get_all_param_names());
+        name_deduper.add_used_names(self.get_existing_local_variable_names(program));
+        let orig_name = dvar.name.get_name();
+        let name = name_deduper.get_unique_name(Some(&orig_name)).unwrap_or(orig_name);
+        let local = StorageLocal {
+            name,
+            data_type: FrameDataType::Defined(dvar.data_type.display_name()),
+            storage,
+            first_use_offset,
+            source: SourceType::Imported,
+        };
+        let functions = program.get_function_store();
+        let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+        functions.add_storage_local(id, local);
+    }
+}
+
+impl DWARFFunction<'_> {
+    /// The storage the function's calling convention assigns each formal parameter of its stored
+    /// signature (what `Variable.getVariableStorage` gives a dynamic-storage parameter).
+    fn dynamic_parameter_storage(&self, program: &ProgramDB, id: FunctionId) -> &[Vec<StorageVarnode>] {
+        self.dynamic_param_storage.get_or_init(|| {
+            let signature = {
+                let functions = program.get_function_store();
+                let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+                functions.signature(id).cloned()
+            };
+            signature
+                .map(|s| {
+                    crate::app::decompiler::decomp_interface::parameter_storage_facts(program, &s)
+                        .into_iter()
+                        .map(|f| f.varnodes)
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+    }
+}
+
+/// The varnodes of a variable that are not stack storage.
+fn non_stack_varnodes(dvar: &DWARFVariable) -> Vec<crate::program::model::pcode::Varnode> {
+    dvar.get_varnodes(false).into_iter().filter(|v| !v.get_address().is_stack_address()).collect()
+}
+
+/// `Varnode`s of one address space that share a byte.
+fn varnodes_intersect(a: &crate::program::model::pcode::Varnode, b: &crate::program::model::pcode::Varnode) -> bool {
+    a.get_address().space().name() == b.get_address().space().name()
+        && ranges_intersect((a.get_offset(), a.get_size().max(1) as i64), (b.get_offset(), b.get_size().max(1) as i64))
 }
 
 /// The stack range (offset, length) a variable is stored at, if it is a stack variable.

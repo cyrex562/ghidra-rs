@@ -3363,10 +3363,10 @@ fn shapes_riscv64_o2_c_against_the_stock_decompiler_window() {
 
 /// `(total, exact, whitespace-insensitive)` of the PowerPC 32 builds (`zig cc -target powerpc-linux-musleabihf`, static,
 /// so every function of zig's bundled musl and compiler-rt is in the golden).
-const FUNCS_PPC_O0: (usize, usize, usize) = (780, 779, 779);
-const FUNCS_PPC_O2: (usize, usize, usize) = (56, 55, 55);
-const SHAPES_PPC_O0: (usize, usize, usize) = (811, 810, 810);
-const SHAPES_PPC_O2: (usize, usize, usize) = (104, 103, 103);
+const FUNCS_PPC_O0: (usize, usize, usize) = (780, 780, 780);
+const FUNCS_PPC_O2: (usize, usize, usize) = (56, 56, 56);
+const SHAPES_PPC_O0: (usize, usize, usize) = (811, 811, 811);
+const SHAPES_PPC_O2: (usize, usize, usize) = (104, 104, 104);
 
 #[test]
 fn funcs_ppc_o0_c_against_the_stock_decompiler_window() {
@@ -3379,7 +3379,7 @@ fn funcs_ppc_o0_c_against_the_stock_decompiler_window() {
 fn funcs_ppc_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("funcs_ppc_o2_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("elf", "funcs-ppc-O2", import_elf, 56, &dist);
-    aarch64_check(&cmp, FUNCS_PPC_O2, &["214f0_leaf_add", "21510_fact", "215c0_apply", "215f4_classify", "21624_die", "21660_main"], "funcs-ppc-O2");
+    aarch64_check(&cmp, FUNCS_PPC_O2, &["214f0_leaf_add", "21510_fact", "215c0_apply", "215f4_classify", "21624_die", "21660_main", "2252c_printf_core"], "funcs-ppc-O2");
 }
 
 #[test]
@@ -3393,7 +3393,7 @@ fn shapes_ppc_o0_c_against_the_stock_decompiler_window() {
 fn shapes_ppc_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("shapes_ppc_o2_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("elf", "shapes-ppc-O2", import_elf, 104, &dist);
-    aarch64_check(&cmp, SHAPES_PPC_O2, &["21ee0_point_dist2", "21f1c_rect_area", "2279c_fib", "22818_mul64"], "shapes-ppc-O2");
+    aarch64_check(&cmp, SHAPES_PPC_O2, &["21ee0_point_dist2", "21f1c_rect_area", "2279c_fib", "22818_mul64", "23c7c_printf_core"], "shapes-ppc-O2");
 }
 
 // ---- 32-bit x86 builds of funcs.c and shapes.c (slice 24, task I); see `docs/decompiler-shapes.md`, "I: i386" ----

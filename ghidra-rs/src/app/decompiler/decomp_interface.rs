@@ -456,7 +456,8 @@ pub(crate) struct FunctionFacts {
     pub(crate) signature: Option<StoredSignature>,
     /// The signature's source is not `DEFAULT`: the types are locked.
     pub(crate) signature_set: bool,
-    /// The local variables of the stack frame (`Function.getLocalVariables`).
+    /// The local variables of the function (`Function.getLocalVariables`): those of the stack frame,
+    /// then those stored in registers.
     pub(crate) locals: Vec<LocalFact>,
     /// The storage the signature was committed with (a function whose storage is custom has it
     /// different from the calling convention's).
@@ -467,14 +468,24 @@ pub(crate) struct FunctionFacts {
     pub(crate) extra_pop: i32,
 }
 
-/// A local variable of the function's stack frame as `LocalSymbolMap.grabFromFunction` sends it:
-/// named (name-locked, whatever the name), and type-locked when its data type is not `undefined`.
+/// Where a local variable is stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum LocalStorage {
+    /// In the stack frame, at this stack offset.
+    Stack(i32),
+    /// In another address space (a register): its name and the offset in it, and the offset from
+    /// the function's entry from which the variable lives there (`Variable.getFirstUseOffset`).
+    Space { space: String, offset: u64, first_use_offset: i32 },
+}
+
+/// A local variable of the function as `LocalSymbolMap.grabFromFunction` sends it: named
+/// (name-locked, whatever the name), and type-locked when its data type is not `undefined`.
 #[derive(Clone, Debug)]
 pub(crate) struct LocalFact {
     /// The variable's name (a default `local_<hex>` name too).
     pub(crate) name: String,
-    /// The stack offset of the variable.
-    pub(crate) offset: i32,
+    /// The variable's storage.
+    pub(crate) storage: LocalStorage,
     /// The size in bytes.
     pub(crate) length: i32,
     /// The data type's name, `None` for `undefined`.
@@ -528,19 +539,30 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
     };
     let frame = rec.frame();
     let geometry = program.frame_geometry(convention.as_deref());
+    let frame_data_type = |t: &crate::program::database::function::FrameDataType| match t {
+        crate::program::database::function::FrameDataType::Undefined => None,
+        crate::program::database::function::FrameDataType::Defined(name) => Some(name.clone()),
+    };
     let locals = frame
         .variables()
         .iter()
         .filter(|v| !v.is_parameter())
         .map(|v| LocalFact {
             name: frame.variable_name(v, &geometry),
-            offset: v.offset(),
+            storage: LocalStorage::Stack(v.offset()),
             length: v.length(),
-            data_type: match v.data_type() {
-                crate::program::database::function::FrameDataType::Undefined => None,
-                crate::program::database::function::FrameDataType::Defined(name) => Some(name.clone()),
-            },
+            data_type: frame_data_type(v.data_type()),
         })
+        .chain(store.storage_locals(id).iter().map(|v| LocalFact {
+            name: v.name.clone(),
+            storage: LocalStorage::Space {
+                space: v.storage.space.clone(),
+                offset: v.storage.offset,
+                first_use_offset: v.first_use_offset,
+            },
+            length: v.storage.size as i32,
+            data_type: frame_data_type(&v.data_type),
+        }))
         .collect();
     Some(FunctionFacts {
         name: program.function_name_at(entry).unwrap_or_default(),
@@ -762,9 +784,10 @@ fn apply_committed_storage(proto: &mut FuncProto, storage: &CommittedStorage, en
     Ok(())
 }
 
-/// The function's stack-frame variables as the local scope has them after `HighFunction.encode`
+/// The function's local variables as the local scope has them after `HighFunction.encode`
 /// (`LocalSymbolMap.grabFromFunction` and `ScopeLocal::decode`): each is a name-locked symbol at its
-/// stack storage, type-locked when its data type is not `undefined`; the name-locked ones whose
+/// storage (a variable outside the stack is used only from `entry + firstUseOffset`: the symbol's
+/// use-limit is that one address), type-locked when its data type is not `undefined`; the name-locked ones whose
 /// type is not locked turn into name recommendations (`collectNameRecs`), which name a variable the
 /// decompiler creates at that storage. A data type the decompiler cannot be given by name leaves
 /// the symbol unlocked in type.
@@ -780,6 +803,19 @@ fn install_local_variables(
     }
     let mask = env.arch.spaces().space(stack).wrap_offset(u64::MAX);
     for local in &facts.locals {
+        let (addr, usepoint) = match &local.storage {
+            LocalStorage::Stack(offset) => {
+                (CoreAddress::new(stack, (*offset as i64 as u64) & mask), CoreAddress::invalid())
+            }
+            LocalStorage::Space { space, offset, first_use_offset } => {
+                let Some(space) = env.arch.spaces().space_by_name(space) else { continue };
+                // `dbFunction.getEntryPoint().addWrap(local.getFirstUseOffset())`
+                let entry = fd.address();
+                let code = env.arch.spaces().space(entry.space);
+                let first_use = code.wrap_offset(entry.offset.wrapping_add(*first_use_offset as i64 as u64));
+                (CoreAddress::new(space, *offset), CoreAddress::new(entry.space, first_use))
+            }
+        };
         let defined = match &local.data_type {
             Some(name) => resolve_type(&frame_signature_type(name, &org.named), env, org)?,
             None => None,
@@ -796,8 +832,7 @@ fn install_local_variables(
             }
         };
         let type_locked = defined.is_some_and(|t| t == ct);
-        let addr = CoreAddress::new(stack, (local.offset as i64 as u64) & mask);
-        let entry = env.db.add_symbol_at(scope, &local.name, ct, &addr, &CoreAddress::invalid(), env.arch.spaces(), env.types)?;
+        let entry = env.db.add_symbol_at(scope, &local.name, ct, &addr, &usepoint, env.arch.spaces(), env.types)?;
         let sym = env.db.entry(entry).symbol();
         let lock = crate::decompiler::core::ir::varnode_flags::NAMELOCK
             | if type_locked { crate::decompiler::core::ir::varnode_flags::TYPELOCK } else { 0 };
@@ -1414,13 +1449,16 @@ pub(crate) fn hidden_return_kinds(program: &ProgramDB, signatures: &[&StoredSign
 }
 
 /// What the default calling convention's model assigns one formal parameter of a stored signature.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ParameterStorageFact {
     /// Passed by pointer (the `pointermax` / `convert_to_ptr` rules of `ParamListStandard.assignAddress`,
     /// `ParameterPieces.indirectstorage`): `Parameter.getDataType` is then a pointer to the formal type.
     pub indirect: bool,
     /// The stack storage `(offset, length)` of a parameter the model puts on the stack.
     pub stack: Option<(i32, i32)>,
+    /// The varnodes of the parameter's storage (`VariableStorage.getVarnodes`): one, or the pieces of
+    /// compound storage in the model's order. Empty when no storage could be assigned.
+    pub varnodes: Vec<StorageVarnode>,
 }
 
 /// What the default calling convention assigns each formal parameter of `signature`, one entry per
@@ -1497,7 +1535,28 @@ pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSig
                 let (first, last) = (record.pieces().first()?, record.pieces().last()?);
                 [first, last].into_iter().find(|v| v.space == stack).map(|v| v.offset)
             });
+            let varnodes = if piece.addr.is_join(env.arch.spaces()) {
+                match env.arch.spaces().find_join(piece.addr.offset) {
+                    Ok(record) => record
+                        .pieces()
+                        .iter()
+                        .map(|v| StorageVarnode {
+                            space: env.arch.spaces().space(v.space).name().to_string(),
+                            offset: v.offset,
+                            size: v.size,
+                        })
+                        .collect(),
+                    Err(_) => Vec::new(),
+                }
+            } else {
+                vec![StorageVarnode {
+                    space: env.arch.spaces().space(piece.addr.space).name().to_string(),
+                    offset: piece.addr.offset,
+                    size: length.max(0) as u32,
+                }]
+            };
             facts.push(ParameterStorageFact {
+                varnodes,
                 indirect: piece.flags & piece_flags::INDIRECTSTORAGE != 0,
                 stack: match (mask, stack_offset) {
                     (Some(mask), Some(stack_offset)) if length > 0 => {
@@ -2146,7 +2205,17 @@ mod tests {
         assert!(facts.iter().all(|f| !f.indirect));
 
         let few = StoredSignature { parameters: vec![parameter("a")], ..signature };
-        assert_eq!(parameter_storage_facts(&program, &few), vec![ParameterStorageFact::default()]);
+        // a parameter in a register: nothing on the stack, and its storage is that register (`a0`, offset 0x10)
+        assert_eq!(
+            parameter_storage_facts(&program, &few),
+            vec![ParameterStorageFact {
+                indirect: false,
+                stack: None,
+                varnodes: vec![StorageVarnode { space: "register".to_string(), offset: 0x10, size: 4 }],
+            }]
+        );
+        // the fifth word is on the stack: its varnode is the stack slot
+        assert_eq!(facts[4].varnodes, vec![StorageVarnode { space: "stack".to_string(), offset: 16, size: 4 }]);
     }
 
     /// `VariableStorage.getStackOffset` of compound storage: o32 puts a 16-byte integer that follows a word parameter in
@@ -2596,6 +2665,47 @@ mod tests {
         assert!(program.get_function_store().write().unwrap().set_call_fixup(id, Some("security_check_cookie")));
         let facts = function_facts(&program, &entry).unwrap();
         assert_eq!(facts.call_fixup.as_deref(), Some("security_check_cookie"));
+    }
+
+    /// `LocalSymbolMap.grabFromFunction`: a local variable in a register is sent as a name-locked
+    /// symbol at its storage, used from `entry + firstUseOffset`; the function's facts carry its
+    /// storage and first-use offset after the stack-frame locals.
+    #[test]
+    fn a_register_local_is_a_fact_with_its_storage_and_first_use_offset() {
+        use crate::app::plugin::core::analysis::test_support::{at, function, x86_program, Block};
+        use crate::program::database::function::{FrameDataType, StorageLocal};
+        let code = [0x31u8, 0xc0, 0xc3];
+        let Some(program) = x86_program(
+            "a_register_local_is_a_fact_with_its_storage_and_first_use_offset",
+            &[Block { name: "text", start: 0x1000, bytes: &code, execute: true }],
+        ) else {
+            return;
+        };
+        let entry = at(&program, 0x1000);
+        let body = crate::program::model::address::AddressSet::from_start_end(entry.clone(), at(&program, 0x1002));
+        program.create_function("f", &entry, &body, crate::program::model::symbol::SourceType::UserDefined).unwrap();
+        let id = function(&program, 0x1000).unwrap().id();
+        let local = StorageLocal {
+            name: "counter".to_string(),
+            data_type: FrameDataType::Defined("int".to_string()),
+            storage: StorageVarnode { space: "register".to_string(), offset: 0x30, size: 4 },
+            first_use_offset: 2,
+            source: SourceType::Imported,
+        };
+        assert!(program.get_function_store().write().unwrap().add_storage_local(id, local));
+        let facts = function_facts(&program, &entry).unwrap();
+        let [fact] = facts.locals.as_slice() else { panic!("{:?}", facts.locals) };
+        assert_eq!(fact.name, "counter");
+        assert_eq!(fact.storage, LocalStorage::Space { space: "register".to_string(), offset: 0x30, first_use_offset: 2 });
+        assert_eq!((fact.length, fact.data_type.as_deref()), (4, Some("int")));
+
+        // the decompiler is given the symbol: a type-locked local that nothing uses is still declared
+        let mut decompiler = DecompInterface::new();
+        decompiler.toggle_c_code(true);
+        assert!(decompiler.open_program(&program));
+        let results = decompiler.decompile_function_at(&entry, 60, &crate::util::task::DummyMonitor);
+        let c = results.get_c_code().unwrap_or_else(|| panic!("{:?}", results.get_error_message())).to_string();
+        assert!(c.contains("int counter;"), "{c}");
     }
 
     #[test]
