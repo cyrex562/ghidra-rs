@@ -1,0 +1,9 @@
+# ghidra 12.2 funcs-O0.o
+# entry	name	num_params	return_type	param_storage
+00100000	leaf_add	2	int	EDI:4,ESI:4
+0010001b	fact	1	int	EDI:4
+0010004a	triple	1	int	EDI:4
+00100060	apply	2	void	RDI:8,ESI:4
+00100080	classify	1	undefined8	EDI:4
+0010010d	die	1	void	EDI:4
+0010013f	main	1	undefined8	EDI:4

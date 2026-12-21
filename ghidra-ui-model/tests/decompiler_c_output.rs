@@ -3469,3 +3469,49 @@ fn libshapes_aarch64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "libshapes-aarch64-O2.so", import_elf, 30, &dist);
     aarch64_check(&cmp, LIBSHAPES_AARCH64_O2, &LIBSHAPES_AARCH64_O2_MUST_MATCH, "libshapes-aarch64-O2.so");
 }
+
+// ---- ELF relocatable objects (`gcc -c` / `zig cc -c`) of funcs.c and shapes.c (slice 24 round 8, task O) ----
+
+/// `(total, exact, whitespace-insensitive)` of the ET_REL objects: the sections are placed one after another from
+/// 0x100000 as stock's loader does, the relocations are applied at import, and undefined symbols are
+/// thunks in the EXTERNAL block.
+const FUNCS_REL_O0: (usize, usize, usize) = (7, 7, 7);
+const FUNCS_REL_O2: (usize, usize, usize) = (7, 7, 7);
+const SHAPES_REL_O0: (usize, usize, usize) = (36, 36, 36);
+const SHAPES_REL_O2: (usize, usize, usize) = (36, 36, 36);
+const SHAPES_REL_AARCH64_O2: (usize, usize, usize) = (36, 36, 36);
+
+#[test]
+fn funcs_relocatable_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_relocatable_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-O0.o", import_elf, 7, &dist);
+    aarch64_check(&cmp, FUNCS_REL_O0, &[], "funcs-O0.o");
+}
+
+#[test]
+fn funcs_relocatable_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_relocatable_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-O2.o", import_elf, 7, &dist);
+    aarch64_check(&cmp, FUNCS_REL_O2, &[], "funcs-O2.o");
+}
+
+#[test]
+fn shapes_relocatable_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-O0.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_O0, &[], "shapes-O0.o");
+}
+
+#[test]
+fn shapes_relocatable_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_O2, &[], "shapes-O2.o");
+}
+
+#[test]
+fn shapes_relocatable_aarch64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_aarch64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-aarch64-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_AARCH64_O2, &[], "shapes-aarch64-O2.o");
+}

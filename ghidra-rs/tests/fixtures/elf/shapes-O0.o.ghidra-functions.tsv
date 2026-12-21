@@ -1,0 +1,45 @@
+# ghidra 12.2 shapes-O0.o
+# entry	name	is_thunk	thunk_target	no_return	body
+00100000	point_dist2	false		false	00100000-00100037
+00100038	rect_area	false		false	00100038-0010006b
+0010006c	rect_grow	false		false	0010006c-001000c7
+001000c8	union_swap	false		false	001000c8-0010012e
+0010012f	union_float_bits	false		false	0010012f-00100171
+00100172	catalog_total	false		false	00100172-001001f8
+001001f9	catalog_find	false		false	001001f9-00100257
+00100258	count_chars	false		false	00100258-00100296
+00100297	copy_upper	false		false	00100297-00100329
+0010032a	str_hash	false		false	0010032a-00100375
+00100376	lerp	false		false	00100376-001003a2
+001003a3	scale_f	false		false	001003a3-001003d1
+001003d2	poly	false		false	001003d2-00100423
+00100424	float_to_int_clamped	false		false	00100424-00100467
+00100468	flags_pack	false		false	00100468-00100529
+0010052a	flags_bump	false		false	0010052a-00100588
+00100589	sum_all	false		false	00100589-001006b5
+001006b6	log_value	false		false	001006b6-001006e9
+001006ea	find_pair	false		false	001006ea-001007fc
+001007fd	nested_switch	false		false	001007fd-00100895
+00100896	goto_retry	false		false	00100896-001008e1
+001008e2	op_add	false		false	001008e2-001008f9
+001008fa	op_sub	false		false	001008fa-0010090f
+00100910	op_mul	false		false	00100910-00100926
+00100927	dispatch	false		false	00100927-00100974
+00100975	list_push	false		false	00100975-001009b0
+001009b1	list_sum	false		false	001009b1-001009e6
+001009e7	list_free	false		false	001009e7-00100a23
+00100a24	fib	false		false	00100a24-00100a62
+00100a63	mul64	false		false	00100a63-00100a7d
+00100a7e	div64	false		false	00100a7e-00100aa7
+00100aa8	mod64	false		false	00100aa8-00100ad6
+00100ad7	shifts	false		false	00100ad7-00100b1e
+00100b1f	next_id	false		false	00100b1f-00100b3d
+00100b3e	table_lookup	false		false	00100b3e-00100b92
+00100b93	main	false		false	00100b93-0010105e
+00102000	__stack_chk_fail	true	external:00000001	true	00102000-00102000
+00102008	strcmp	true	external:00000002	false	00102008-00102008
+00102010	strlen	true	external:00000003	false	00102010-00102010
+00102018	memset	true	external:00000004	false	00102018-00102018
+00102020	printf	true	external:00000005	false	00102020-00102020
+00102028	malloc	true	external:00000006	false	00102028-00102028
+00102030	free	true	external:00000007	false	00102030-00102030
