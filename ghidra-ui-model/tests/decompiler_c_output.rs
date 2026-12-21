@@ -3533,6 +3533,8 @@ const FUNCS_REL_O2: (usize, usize, usize) = (7, 7, 7);
 const SHAPES_REL_O0: (usize, usize, usize) = (36, 36, 36);
 const SHAPES_REL_O2: (usize, usize, usize) = (36, 36, 36);
 const SHAPES_REL_AARCH64_O2: (usize, usize, usize) = (36, 36, 36);
+const SHAPES_REL_PIC_O2: (usize, usize, usize) = (36, 36, 36);
+const SHAPES_REL_I386_O2: (usize, usize, usize) = (36, 36, 36);
 
 #[test]
 fn funcs_relocatable_o0_c_against_the_stock_decompiler_window() {
@@ -3567,4 +3569,18 @@ fn shapes_relocatable_aarch64_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("shapes_relocatable_aarch64_o2_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("elf", "shapes-aarch64-O2.o", import_elf, 36, &dist);
     aarch64_check(&cmp, SHAPES_REL_AARCH64_O2, &[], "shapes-aarch64-O2.o");
+}
+
+#[test]
+fn shapes_relocatable_pic_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_pic_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-pic-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_PIC_O2, &[], "shapes-pic-O2.o");
+}
+
+#[test]
+fn shapes_relocatable_i386_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_i386_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-i386-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_I386_O2, &[], "shapes-i386-O2.o");
 }

@@ -88,6 +88,12 @@ done
 if command -v zig >/dev/null 2>&1; then
     zig cc -target aarch64-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-aarch64-O2.o shapes.c
 fi
+# Slice 24 round 9, task G: -fPIC object (R_X86_64_REX_GOTPCRELX / GOTPCREL, relaxed at import) and a 32-bit x86
+# object (R_386_32/PC32/PLT32/GOTOFF/GOTPC/GOT32X).
+gcc -fPIC -c -O2 -o shapes-pic-O2.o shapes.c
+if command -v zig >/dev/null 2>&1; then
+    zig cc -target x86-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-i386-O2.o shapes.c
+fi
 
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):
 #   funcs-O0.insns.txt  every .text instruction: <addr> <length> <MNEMONIC> <direct branch/call target | ->

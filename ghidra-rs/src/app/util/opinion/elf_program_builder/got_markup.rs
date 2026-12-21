@@ -33,13 +33,16 @@
 //!
 //! # Not yet ported
 //!
-//! * Other machines' relocation handlers, the remaining x86-64 relocation types (the relaxed
-//!   `GOTPCRELX`/`REX_GOTPCRELX` forms among them; each unhandled kind is logged once with its
+//! * Other machines' relocation handlers, the remaining x86-64 relocation types (each unhandled kind is logged once with its
 //!   count), and the object-module relocations of the other machines. A relocation of a type not
 //!   ported here is recorded `UNSUPPORTED` (Java's handler would apply it) and, unlike Java's,
 //!   bookmarked only by the log line above.
 //!
 //! # Relocatable objects (`ET_REL`)
+//!
+//! `GOTPCRELX`/`REX_GOTPCRELX` are relaxed as `X86_64_ElfRelocationHandler` does (MOV -> LEA, indirect
+//! JMP -> JMP + NOP, indirect CALL -> addr32 CALL), each logging a 2-byte artificial relocation entry
+//! (`addArtificialRelocTableEntry`); any other instruction falls through to the `GOTPCREL` handling.
 //!
 //! Each relocation table is applied at its target section's load address (`processRelocationTable`),
 //! x86-64 with `PC32`/`PLT32`/`32`/`32S`/`64`/`16`/`8`/`SIZE*`/`GOT*` types and AArch64 with the
@@ -213,6 +216,8 @@ a64_ids!(
 // X86_64_ElfRelocationType ids of the GOT-relative relocations.
 const R_X86_64_GOTPCREL: i32 = X64::R_X86_64_GOTPCREL.type_id_value();
 const R_X86_64_GOTPCREL64: i32 = X64::R_X86_64_GOTPCREL64.type_id_value();
+const R_X86_64_GOTPCRELX: i32 = X64::R_X86_64_GOTPCRELX.type_id_value();
+const R_X86_64_REX_GOTPCRELX: i32 = X64::R_X86_64_REX_GOTPCRELX.type_id_value();
 
 /// Why a relocation handler could not apply a relocation.
 enum RelocFailure {
@@ -649,6 +654,8 @@ impl ElfProgramBuilder<'_> {
                 | R_X86_64_GOTPC32
                 | R_X86_64_GOTPCREL
                 | R_X86_64_GOTPCREL64
+                | R_X86_64_GOTPCRELX
+                | R_X86_64_REX_GOTPCRELX
         ) {
             *unhandled.entry(ty).or_default() += 1;
             return Ok(RelocationResult::UNSUPPORTED);
@@ -665,8 +672,12 @@ impl ElfProgramBuilder<'_> {
             }
             Ok(if self.elf.is_big_endian() { i64::from_be_bytes(bytes) } else { i64::from_le_bytes(bytes) })
         };
-        let addend = if reloc.has_addend() { reloc.get_addend() } else { current()? };
+        let mut addend = if reloc.has_addend() { reloc.get_addend() } else { current()? };
         let mut byte_length = 8usize; // most relocations affect 8 bytes
+        // Where the value is stored (the relaxed JMP stores it one byte before the relocation address), and the
+        // instruction bytes a relaxation rewrites.
+        let mut write_addr = reloc_addr.clone();
+        let mut patches: Vec<(Address, u8)> = Vec::new();
         let value = match ty {
             R_X86_64_RELATIVE | R_X86_64_RELATIVE64 => {
                 let adjustment = self.get_image_base_word_adjustment_offset();
@@ -719,12 +730,59 @@ impl ElfProgramBuilder<'_> {
                         symbol_size.wrapping_add(addend)
                     }
                     R_X86_64_SIZE64 => symbol_size.wrapping_add(addend),
-                    R_X86_64_GOTPCREL | R_X86_64_GOTPCREL64 => {
+                    R_X86_64_GOTPCRELX | R_X86_64_REX_GOTPCRELX
+                        if {
+                            // Check for supported relax cases (assumes non-PIC): an attempt at the
+                            // indirect-to-direct instruction transformation.
+                            let (Ok(op_addr), Ok(mod_rm_addr)) = (reloc_addr.subtract_no_wrap(2), reloc_addr.subtract_no_wrap(1)) else {
+                                return Err("Unable to read bytes".to_string().into());
+                            };
+                            let (mut op, mut mod_rm) = ([0u8; 1], [0u8; 1]);
+                            if memory.get_bytes(&op_addr, &mut op) != 1 || memory.get_bytes(&mod_rm_addr, &mut mod_rm) != 1 {
+                                return Err(format!("Unable to read bytes at {op_addr}").into());
+                            }
+                            let (op, mod_rm) = (op[0], mod_rm[0]);
+                            // STT_NOTYPE..=STT_COMMON only: OS-specific symbol types are not transformed
+                            let transformable = symbol.is_some_and(|s| (0..=5).contains(&(s.get_type() as i32)));
+                            let mut direct: Option<Address> = None;
+                            if !transformable {
+                            } else if op == 0x8b {
+                                // MOV -> LEA
+                                self.add_artificial_reloc_table_entry(op_addr.clone(), 2);
+                                patches.push((op_addr.clone(), 0x8d));
+                                direct = Some(reloc_addr.clone());
+                            } else if op == 0xff && mod_rm == 0x25 {
+                                // indirect JMP -> direct JMP, padded with a NOP
+                                self.add_artificial_reloc_table_entry(op_addr.clone(), 2);
+                                patches.push((op_addr.clone(), 0xe9));
+                                patches.push((reloc_addr.add_wrap(3), 0x90));
+                                direct = Some(mod_rm_addr.clone());
+                                addend += 1;
+                            } else if op == 0xff && mod_rm == 0x15 {
+                                // indirect CALL -> addr32-prefixed direct CALL
+                                self.add_artificial_reloc_table_entry(op_addr.clone(), 2);
+                                patches.push((op_addr.clone(), 0x67));
+                                patches.push((mod_rm_addr.clone(), 0xe8));
+                                direct = Some(reloc_addr.clone());
+                            }
+                            match direct {
+                                Some(addr) => {
+                                    write_addr = addr;
+                                    true
+                                }
+                                None => false,
+                            }
+                        } =>
+                    {
+                        byte_length = 4;
+                        symbol_value.wrapping_add(addend).wrapping_sub(offset)
+                    }
+                    R_X86_64_GOTPCREL | R_X86_64_GOTPCREL64 | R_X86_64_GOTPCRELX | R_X86_64_REX_GOTPCRELX => {
                         let Some(entry) = symbol.and_then(|s| self.get_got_entry_address(s)) else {
                             self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "GOT allocation failure");
                             return Ok(RelocationResult::FAILURE);
                         };
-                        if ty == R_X86_64_GOTPCREL {
+                        if ty != R_X86_64_GOTPCREL64 {
                             byte_length = 4;
                         }
                         entry.offset().wrapping_add(addend).wrapping_sub(offset)
@@ -755,7 +813,10 @@ impl ElfProgramBuilder<'_> {
         let all = if self.elf.is_big_endian() { value.to_be_bytes() } else { value.to_le_bytes() };
         let bytes: &[u8] = if self.elf.is_big_endian() { &all[8 - byte_length..] } else { &all[..byte_length] };
         let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
-        memory.set_bytes(reloc_addr, bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+        for (addr, byte) in &patches {
+            memory.set_bytes(addr, &[*byte]).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+        }
+        memory.set_bytes(&write_addr, bytes).map_err(|e| RelocFailure::Memory(e.to_string()))?;
         drop(memory);
         if ty == R_X86_64_64 && symbol_index != 0 && addend != 0 && !symbol.is_some_and(|s| s.is_section()) {
             let symbol_addr = symbol.and_then(|s| self.get_elf_symbol_address(s));
