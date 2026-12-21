@@ -1,0 +1,38 @@
+# ghidra 12.2 shapes-ppc-O2.o
+# entry	name	num_params	return_type	param_storage
+00010000	point_dist2	2	int	_r3:4,_r4:4
+0001003c	rect_area	1	int	_r3:4
+00010070	rect_grow	2	void	_r3:4,_r4:4
+000100b8	union_swap	0	uint	
+000100e0	union_float_bits	0	void	
+00010104	catalog_total	0	void	
+00010198	catalog_find	1	undefined4	_r3:4
+00010238	count_chars	2	int	_r3:4,_r4:4
+00010288	copy_upper	2	void	_r3:4,_r4:4
+00010314	str_hash	1	uint	_r3:4
+00010364	lerp	0	void	
+00010384	scale_f	0	void	
+000103cc	poly	0	void	
+00010410	float_to_int_clamped	0	int	
+0001045c	flags_pack	3	uint	_r3:4,_r4:4,_r5:4
+00010480	flags_bump	1	uint	_r3:4
+000104d4	sum_all	0	int	
+000105a8	log_value	2	void	_r3:4,_r4:4
+000105ec	find_pair	3	int	_r3:4,_r4:4,_r5:4
+000106b0	nested_switch	2	uint	_r3:4,_r4:4
+00010730	goto_retry	1	uint	_r3:4
+00010780	dispatch	3	undefined4	_r3:4,_r4:4,_r5:4
+000107dc	list_push	2	void	_r3:4,_r4:4
+0001082c	list_sum	1	int	_r3:4
+00010870	list_free	1	void	_r3:4
+000108bc	fib	1	int	_r3:4
+00010938	mul64	4	int	_r3:4,_r4:4,_r5:4,_r6:4
+00010968	div64	0	undefined4	
+000109a8	mod64	0	void	
+000109dc	shifts	3	int	_r3:4,_r4:4,_r5:4
+00010a14	next_id	0	void	
+00010a3c	table_lookup	0	int	
+00010a94	main	2	uint	_r3:4,_r4:4
+00010f3c	op_add	2	int	_r3:4,_r4:4
+00010f58	op_sub	2	int	_r3:4,_r4:4
+00010f74	op_mul	2	int	_r3:4,_r4:4

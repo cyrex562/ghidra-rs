@@ -3613,3 +3613,24 @@ const SHAPES_PE_DLL_O2: (usize, usize, usize, usize) = (522, 522, 522, 37);
 const SHAPES_PE_DLL_O2_ENTRY: u64 = 0x180001f20;
 const SHAPES_PE_X86_DLL_O2: (usize, usize, usize, usize) = (95, 95, 95, 34);
 const SHAPES_PE_X86_DLL_O2_ENTRY: u64 = 0x10001ed0;
+
+// ---- RISC-V 64 and PowerPC 32 relocatable objects of shapes.c (slice 24 round 9, task V) ----
+
+/// `(total, exact, whitespace-insensitive)` of `shapes.c -O2 -c` for RISC-V 64 (`R_RISCV_CALL_PLT`,
+/// `PCREL_HI20`/`LO12`) and big-endian PowerPC 32 (`R_PPC_REL24`, `ADDR16_HA`/`LO`).
+const SHAPES_REL_RISCV64_O2: (usize, usize, usize) = (36, 36, 36);
+const SHAPES_REL_PPC_O2: (usize, usize, usize) = (36, 35, 35);
+
+#[test]
+fn shapes_relocatable_riscv64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_riscv64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-riscv64-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_RISCV64_O2, &[], "shapes-riscv64-O2.o");
+}
+
+#[test]
+fn shapes_relocatable_ppc_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_ppc_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-ppc-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_PPC_O2, &[], "shapes-ppc-O2.o");
+}

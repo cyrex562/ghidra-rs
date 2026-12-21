@@ -1,0 +1,38 @@
+# ghidra 12.2 shapes-riscv64-O2.o
+# entry	calling_convention	stack_purge	local_size	stack_variables
+ram:00100000	unknown	2147483647	16	-16:8:local_10
+ram:00100026	unknown	2147483647	16	-16:8:local_10
+ram:00100046	unknown	2147483647	16	-16:8:local_10
+ram:0010006e	unknown	2147483647	16	-16:8:local_10
+ram:0010009c	unknown	2147483647	16	-16:8:local_10
+ram:001000b4	unknown	2147483647	16	-16:8:local_10
+ram:001000f4	unknown	2147483647	32	-32:8:local_20
+ram:00100150	unknown	2147483647	16	-16:8:local_10
+ram:00100182	unknown	2147483647	32	-32:8:local_20
+ram:001001d8	unknown	2147483647	16	-16:8:local_10
+ram:00100216	unknown	2147483647	16	-16:8:local_10
+ram:0010022e	unknown	2147483647	16	-16:8:local_10
+ram:0010024e	unknown	2147483647	16	-16:8:local_10
+ram:00100290	unknown	2147483647	16	-16:8:local_10
+ram:001002d0	unknown	2147483647	16	-16:8:local_10
+ram:001002ee	unknown	2147483647	16	-16:8:local_10
+ram:00100328	unknown	2147483647	0	
+ram:0010037c	unknown	2147483647	16	-16:8:local_10
+ram:001003a2	unknown	2147483647	0	
+ram:00100420	unknown	2147483647	16	-16:8:local_10
+ram:00100468	unknown	2147483647	16	-16:8:local_10
+ram:0010049e	unknown	2147483647	16	-16:8:local_10
+ram:001004d0	unknown	2147483647	32	-32:8:local_20
+ram:001004fc	unknown	2147483647	16	-16:8:local_10
+ram:0010051e	unknown	2147483647	0	
+ram:00100542	unknown	2147483647	0	
+ram:00100582	unknown	2147483647	16	-16:8:local_10
+ram:00100596	unknown	2147483647	16	-16:8:local_10
+ram:001005b0	unknown	2147483647	16	-16:8:local_10
+ram:001005c6	unknown	2147483647	16	-16:8:local_10
+ram:001005ec	unknown	2147483647	16	-16:8:local_10
+ram:0010060a	unknown	2147483647	0	
+ram:0010064c	unknown	2147483647	320	-320:8:local_140,-312:8:local_138,-304:8:local_130,-296:8:local_128,-288:8:local_120,-280:8:local_118,-272:8:local_110,-264:8:local_108,-256:8:local_100,-248:8:local_f8,-240:8:local_f0,-232:8:local_e8,-224:8:local_e0,-216:8:local_d8,-208:8:local_d0,-164:4:local_a4,-160:8:local_a0,-152:8:local_98
+ram:00100a1e	unknown	2147483647	16	-16:8:local_10
+ram:00100a30	unknown	2147483647	16	-16:8:local_10
+ram:00100a42	unknown	2147483647	16	-16:8:local_10

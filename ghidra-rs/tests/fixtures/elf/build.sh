@@ -95,6 +95,13 @@ if command -v zig >/dev/null 2>&1; then
     zig cc -target x86-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-i386-O2.o shapes.c
 fi
 
+# RISC-V 64 and PowerPC 32 (big-endian) objects (slice 24 round 9, task V): the instruction-patching relocations of
+# RISC-V (CALL_PLT, PCREL_HI20/LO12, GOT_HI20, ADD/SUB32, 32_PCREL) and PowerPC (REL24, REL32, ADDR16_HA/LO, ADDR32).
+if command -v zig >/dev/null 2>&1; then
+    zig cc -target riscv64-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-riscv64-O2.o shapes.c
+    zig cc -target powerpc-linux-musleabihf -c -O2 -g0 -fno-sanitize=all -o shapes-ppc-O2.o shapes.c
+fi
+
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):
 #   funcs-O0.insns.txt  every .text instruction: <addr> <length> <MNEMONIC> <direct branch/call target | ->
 #   funcs-O0.funcs.txt  every defined function symbol: <addr> <size> <name>
