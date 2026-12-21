@@ -37,7 +37,7 @@ pub use function_adapter_v2::FunctionAdapterV2;
 pub use function_adapter_v3::FunctionAdapterV3;
 pub use function_db::FunctionDb;
 pub use function_frame::{
-    FrameDataType, FrameError, FrameGeometry, FrameStackReference, FunctionFrame, StackVariable, StackVariableKind,
+    FrameDataType, FrameError, FrameGeometry, FrameStackReference, FunctionFrame, StackVariable, StackVariableKind, StorageLocal,
 };
 pub use function_manager_db::{FunctionManagerDb, SignatureUpgradeError};
 pub use function_store::{

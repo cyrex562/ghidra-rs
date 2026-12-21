@@ -40,14 +40,17 @@
 //! and the stack references that use them); see [`FunctionStore::stack_frame`],
 //! [`FunctionStore::stack_purge_size`] and [`FunctionStore::frame_mut`].
 //!
-//! Not here yet: register parameters and locals, tags, call fixups,
+//! Register (non-stack) local variables are [`StorageLocal`]s on the record
+//! ([`FunctionStore::storage_locals`], [`FunctionStore::add_storage_local`]).
+//!
+//! Not here yet: register parameters, tags, call fixups,
 //! non-global namespaces, removal of variable references and function-scoped labels when a body
 //! shrinks, and the change events Java fires through the program.
 
 use std::collections::BTreeMap;
 
 use crate::program::database::external::{ExtLocId, ExternalStore};
-use crate::program::database::function::function_frame::FunctionFrame;
+use crate::program::database::function::function_frame::{FunctionFrame, StorageLocal};
 use crate::program::database::function::overlapping_function_exception::OverlappingFunctionException;
 use crate::program::database::symbol::{OverlappingNamespaceException, SymbolManagerDB};
 use crate::program::model::address::{Address, AddressRange, AddressSet, AddressSetView};
@@ -133,6 +136,8 @@ pub struct FunctionRecord {
     /// [`set_indirect_parameters`](FunctionStore::set_indirect_parameters); empty when none.
     indirect_params: Vec<bool>,
     frame: FunctionFrame,
+    /// The local variables stored outside the stack frame, in the order they were added.
+    storage_locals: Vec<StorageLocal>,
     symbol_id: Option<i64>,
     external: Option<ExtLocId>,
 }
@@ -475,6 +480,7 @@ impl FunctionStore {
                 hidden_return: None,
                 indirect_params: Vec::new(),
                 frame: FunctionFrame::new(),
+                storage_locals: Vec::new(),
                 symbol_id: Some(symbol.get_id()),
                 external: None,
             },
@@ -524,6 +530,7 @@ impl FunctionStore {
                 hidden_return: None,
                 indirect_params: Vec::new(),
                 frame: FunctionFrame::new(),
+                storage_locals: Vec::new(),
                 symbol_id: None,
                 external: Some(loc),
             },
@@ -1040,6 +1047,26 @@ impl FunctionStore {
             }
         }
         Some(&record.frame)
+    }
+
+    /// The local variables of the function `id` that are stored outside its stack frame
+    /// (`Function.getLocalVariables` with register storage), in the order they were added.
+    pub fn storage_locals(&self, id: FunctionId) -> &[StorageLocal] {
+        self.records.get(&id).map_or(&[], |r| r.storage_locals.as_slice())
+    }
+
+    /// `Function.addLocalVariable` for a variable with non-stack storage, after
+    /// `VariableUtilities.checkVariableConflict(function, var, storage, true)`: the function's
+    /// other storage locals with the same first-use offset whose storage intersects the new one
+    /// are removed. No analysis change is recorded. False when `id` is not in the store.
+    pub fn add_storage_local(&mut self, id: FunctionId, local: StorageLocal) -> bool {
+        let Some(record) = self.records.get_mut(&id) else { return false };
+        record.storage_locals.retain(|other| {
+            other.first_use_offset != local.first_use_offset
+                || !other.intersects(&local.storage.space, local.storage.offset, local.storage.size)
+        });
+        record.storage_locals.push(local);
+        true
     }
 
     /// The frame of the function `id` itself, for changing its variables (a thunk's own frame:

@@ -1,6 +1,7 @@
 use std::sync::{Arc, RwLock};
 
 use super::*;
+use crate::program::database::function::function_frame::FrameDataType;
 use crate::program::database::external::ExternalStore;
 use crate::framework::db::DBHandle;
 use crate::program::database::map::AddressMapDB;
@@ -704,4 +705,50 @@ fn a_function_with_custom_storage_has_no_hidden_return_pointer_auto_parameter() 
     assert!(!f.store.has_hidden_return_pointer(id));
     let proto = f.store.prototype_string(id, &f.symbols, &f.externals, false).unwrap();
     assert_eq!(proto, "string to_string(int val)");
+}
+
+fn storage_local(name: &str, register: u64, size: u32, first_use_offset: i32, defined: bool) -> StorageLocal {
+    StorageLocal {
+        name: name.to_string(),
+        data_type: if defined { FrameDataType::Defined("long".to_string()) } else { FrameDataType::Undefined },
+        storage: StorageVarnode { space: "register".to_string(), offset: register, size },
+        first_use_offset,
+        source: SourceType::Imported,
+    }
+}
+
+#[test]
+fn a_register_local_is_kept_with_its_first_use_offset() {
+    let mut f = Fixture::new();
+    let id = f.create("", 0x1000, 0x100f, SourceType::Default).unwrap();
+    assert!(f.store.storage_locals(id).is_empty());
+    assert!(f.store.add_storage_local(id, storage_local("__u", 0x108, 8, 0, true)));
+    assert!(f.store.add_storage_local(id, storage_local("i", 0x20, 4, 6, true)));
+    let locals = f.store.storage_locals(id);
+    assert_eq!(locals.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["__u", "i"]);
+    assert_eq!(locals[0].storage, StorageVarnode { space: "register".to_string(), offset: 0x108, size: 8 });
+    assert_eq!(locals[1].first_use_offset, 6);
+}
+
+#[test]
+fn a_register_local_replaces_one_it_shares_storage_and_first_use_with() {
+    // `VariableUtilities.checkVariableConflict(.., true)`: same first-use offset and intersecting storage
+    let mut f = Fixture::new();
+    let id = f.create("", 0x1000, 0x100f, SourceType::Default).unwrap();
+    f.store.add_storage_local(id, storage_local("a", 0x20, 8, 0, false));
+    f.store.add_storage_local(id, storage_local("b", 0x28, 4, 0, true));
+    // overlaps `a` (0x20..0x27) at the same first use: `a` goes; a different first-use offset or a disjoint register stays
+    f.store.add_storage_local(id, storage_local("c", 0x24, 4, 0, true));
+    f.store.add_storage_local(id, storage_local("d", 0x20, 4, 8, true));
+    let names: Vec<_> = f.store.storage_locals(id).iter().map(|l| l.name.clone()).collect();
+    assert_eq!(names, ["b", "c", "d"]);
+}
+
+#[test]
+fn storage_locals_of_a_missing_function_are_empty() {
+    let mut f = Fixture::new();
+    let id = f.create("", 0x1000, 0x100f, SourceType::Default).unwrap();
+    f.remove(0x1000);
+    assert!(f.store.storage_locals(id).is_empty());
+    assert!(!f.store.add_storage_local(id, storage_local("x", 0, 4, 0, true)));
 }
