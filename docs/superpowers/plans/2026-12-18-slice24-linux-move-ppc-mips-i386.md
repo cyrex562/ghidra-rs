@@ -170,3 +170,13 @@ Left over: classes `main` sum order; classes-O0.exe `14003a260`, classes-O2.exe 
 
 Combined C: every fixture exact except funcs-ppc-O0 779/780, funcs-ppc-O2 55/56, shapes-ppc-O0 810/811, shapes-ppc-O2 103/104 (all `printf_core`'s register-stored local `__u`, which needs a store schema change: awaiting user approval) and shapes-mips-O0 497/501 (`__divxc3`, `log_f128`, `log2_f128`, `log10_f128`).
 Suite: 39,758 passed / 0 failed / 13 ignored; pushed ddeba504b.
+
+## Round 7 (2026-12-21, on the user's approval of the register-local store change)
+
+| task | merge | result |
+|---|---|---|
+| R | 0d63e00fb | Register-stored locals (approved store change): DWARF import keeps them (`commit_storage_local`, first-use offset = lexical offset, Java's parameter/local storage conflict checks), `FunctionRecord.storage_locals: Vec<StorageLocal>` (in-memory; one varnode per local, compound storage omitted with Java's warning), `LocalFact.storage: LocalStorage::{Stack, Space}`, installed as name-locked symbols with use-point entry+firstUseOffset (`LocalSymbolMap.grabFromFunction`). `ParameterStorageFact` carries varnodes so a local colliding with a dynamic-storage parameter is dropped (MIPS `__powisf2`). PPC 780/780, 56/56, 811/811, 104/104. |
+| M7 | 60bd973e2 | `Funcdata::sortCallSpecs` sorts with `stl_sort_by`: calls in one block tie on (block, order), and the tie order sets heritage's INDIRECT order and so mergeMarker's walk. Found with an instrumented stock C++ build (scratchpad `m7/`). shapes-mips-O0 501/501. |
+
+Combined C: every fixture exact.
+Suite: 39,762 passed / 0 failed / 13 ignored; pushed 60bd973e2.
