@@ -1,0 +1,35 @@
+# ghidra 12.2 shapes-x86-O2.obj
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00008c00	__cdecl	0	4	
+00008c20	__cdecl	0	4	
+00008c40	__cdecl	0	4	
+00008c70	__cdecl	0	4	
+00008c80	__cdecl	0	12	-8:4:local_8
+00008ca0	__cdecl	0	20	-16:8:local_10
+00008d00	__cdecl	0	4	
+00008d60	__cdecl	0	4	
+00008da0	__cdecl	0	32	-28:4:local_1c,-24:4:local_18,-20:4:local_14
+00008f50	__cdecl	0	4	
+00008fa0	__cdecl	0	20	-16:8:local_10
+00008fd0	__cdecl	0	12	-8:4:local_8
+00009000	__cdecl	0	20	-16:8:local_10
+00009050	__cdecl	0	4	
+00009080	__cdecl	0	4	
+000090a0	__cdecl	0	4	
+000090e0	__cdecl	0	28	-24:4:local_18,-20:4:local_14,-16:1:local_10
+000091e0	__cdecl	0	4	
+00009200	__cdecl	0	40	-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14
+000092c0	__cdecl	0	4	
+00009300	__cdecl	0	4	
+00009330	__cdecl	0	4	
+00009360	__cdecl	0	4	
+00009380	__cdecl	0	4	
+000093a0	__cdecl	0	4	
+000093d0	__cdecl	0	4	
+00009410	__cdecl	0	4	
+00009430	__cdecl	0	4	
+00009460	__cdecl	0	4	
+00009490	__cdecl	0	4	
+000094c0	__cdecl	0	4	
+000094d0	__cdecl	0	4	
+00009500	__cdecl	0	20	-16:1:local_10

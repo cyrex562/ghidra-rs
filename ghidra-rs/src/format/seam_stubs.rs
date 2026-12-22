@@ -810,23 +810,6 @@ pub trait AoutHeaderMIPS: AoutHeader + Send + Sync {
     fn get_gp_value(&self) -> i32;
 }
 
-/// Placeholder for `ghidra.app.util.bin.format.coff.CoffSectionHeader`, referenced by
-/// [`CoffFileHeader`](crate::format::coff::coff_file_header::CoffFileHeader) before the real
-/// class is ported.
-pub trait CoffSectionHeader: Send + Sync {
-}
-
-/// Placeholder for `ghidra.app.util.bin.format.coff.CoffRelocation`, referenced by
-/// [`CoffRelocationHandler`](crate::format::coff::relocation::coff_relocation_handler) before the real class is ported.
-pub trait CoffRelocation: Send + Sync {
-    fn sizeof(&self) -> i32;
-    fn get_address(&self) -> i64;
-    fn get_symbol_index(&self) -> i64;
-    fn get_extended_address(&self) -> i16;
-    fn get_type(&self) -> i16;
-    fn to_data_type(&self) -> std::io::Result<Box<dyn crate::program::model::data::data_type::DataType>>;
-}
-
 /// Placeholder for `ghidra.app.util.bin.format.macho.commands.SegmentCommand`, referenced by
 /// [`LoadCommand`](crate::format::macho::commands::load_command::LoadCommand) before the real
 /// class is ported. Only the accessors `LoadCommand`'s `getContainingSegment`/`fileOffsetToAddress`

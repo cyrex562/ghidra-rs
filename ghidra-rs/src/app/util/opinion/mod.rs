@@ -32,6 +32,7 @@ pub mod loader_tier;
 pub mod memory_section;
 pub mod memory_section_resolver;
 pub mod opinion_exception;
+pub mod coff_loader;
 pub mod pe_loader;
 pub mod query_opinion_service;
 pub mod query_result;

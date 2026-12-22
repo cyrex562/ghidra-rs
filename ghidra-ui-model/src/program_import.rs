@@ -589,6 +589,74 @@ pub fn import_pe_with_compiler_spec(
     finish_import(db, loaded, name, language, analysis)
 }
 
+/// (processor dir, .sla file, language id) for a COFF file's machine (`CoffFileHeader.getMachine()`), as the
+/// `x86.opinion` entries of the (MS) COFF loader give: x86 `332` and x86-64 `-31132` (`0x8664`).
+fn coff_language_for(machine: u16) -> Result<(&'static str, &'static str, &'static str), String> {
+    use ghidra_rs::format::coff::coff_machine_type::{IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386};
+    match machine {
+        IMAGE_FILE_MACHINE_AMD64 => Ok(("x86", "x86-64.sla", "x86:LE:64:default")),
+        IMAGE_FILE_MACHINE_I386 => Ok(("x86", "x86.sla", "x86:LE:32:default")),
+        m => Err(format!("unsupported COFF machine {m:#x}")),
+    }
+}
+
+/// Imports the COFF file (an object file, `.obj`/`.o`) at `path` using the compiled languages under `dist`, then
+/// analyzes it as `analysis` says: `MSCoffLoader` (a file with a `.drectve` or `.debug$S` section, as Visual
+/// Studio and zig write them; compiler spec `windows`) or `CoffLoader` (any other; `gcc`) builds the program --
+/// section blocks, symbols, the `EXTERNAL` block, relocations and the header markup -- and the rest is as for
+/// [`import_elf`].
+pub fn import_coff(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<ImportedProgram, String> {
+    use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
+    use ghidra_rs::app::util::bin::byte_array_provider::ByteArrayProvider;
+    use ghidra_rs::app::util::bin::byte_provider::ByteProvider;
+    use ghidra_rs::app::util::importer::message_log::MessageLog;
+    use ghidra_rs::app::util::opinion::coff_loader::loader_for;
+    use ghidra_rs::format::coff::coff_file_header::CoffFileHeader;
+    use ghidra_rs::program::model::lang::LanguageID;
+    use ghidra_rs::program::model::listing::Program;
+    use ghidra_rs::program::util::default_language_service::DefaultLanguageService;
+    use ghidra_rs::util::task::DummyMonitor;
+    use std::rc::Rc;
+
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let provider: Rc<dyn ByteProvider> = Rc::new(ByteArrayProvider::new(bytes));
+    let mut header = CoffFileHeader::from_byte_provider(Rc::clone(&provider))
+        .map_err(|e| format!("not a COFF file: {}: {e}", path.display()))?;
+    header.parse_section_headers().map_err(|e| format!("bad COFF section headers: {e}"))?;
+    let (processor, sla_file, language) = coff_language_for(header.machine() as u16)?;
+    let sla = dist.join("Ghidra/Processors").join(processor).join("data/languages").join(sla_file);
+    if !sla.is_file() {
+        return Err(format!(
+            "no compiled language {} (set GHIDRA_RS_GHIDRA_DIST to a Ghidra install)",
+            sla.display()
+        ));
+    }
+    let loader = loader_for(&header);
+
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(dist));
+    let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
+    let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
+    // x86.opinion: "MS Common Object File Format (COFF)" -> windows, "Common Object File Format (COFF)" -> gcc
+    let wanted = if loader.is_microsoft_format() { "windows" } else { "gcc" };
+    let ids = db.compatible_compiler_spec_ids();
+    db.set_compiler_spec_id(
+        ids.iter()
+            .find(|id| id.get_id_as_string() == wanted)
+            .or(ids.first())
+            .cloned()
+            .unwrap_or_else(|| ghidra_rs::program::model::lang::CompilerSpecID::new(Some(wanted))),
+    );
+    let loaded: Arc<dyn Program> = db.clone();
+
+    let log = Arc::new(MessageLog::new());
+    loader
+        .load(provider, &loaded, &[], &log, &DummyMonitor)
+        .map_err(|e| format!("COFF load failed: {e}"))?;
+    finish_import(db, loaded, name, language, analysis)
+}
+
 /// (processor dir, .sla file) of a language `import_macho` imports.
 fn macho_sla_for(language: &str) -> Result<(&'static str, &'static str), String> {
     match language {
@@ -3150,5 +3218,72 @@ mod tests {
             let diff = diff_data(&golden, &parity_data_of(&p));
             assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
         }
+    }
+
+    // ---- COFF relocatable objects (slice 24 round 10, task C): `shapes.c` built with `zig cc -c` ----
+
+    const COFF_FIXTURES: [&str; 2] = ["shapes-O2.obj", "shapes-x86-O2.obj"];
+
+    fn analyzed_coff(test: &str, fixture: &str, analysis: AnalysisMode) -> Option<ImportedProgram> {
+        let dist = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)?;
+        Some(import_coff(&pe_fixture(fixture), &dist, analysis).unwrap())
+    }
+
+    /// The functions (with the thunks), calls, frames, signatures and data of the COFF objects are exactly stock
+    /// Ghidra 12.2's (`MSCoffLoader`: the sections are fake-linked from `0x2000`, the section symbols are not
+    /// loaded, so a relocation against one fails with "missing required symbol" as in stock, and the 8-byte slots
+    /// of the undefined symbols sit in the EXTERNAL block). Pins: golden rows per category.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_coff_objects() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store,
+            parse_calls_tsv, parse_data_tsv, parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv,
+            signatures_from_program,
+        };
+        // (functions, calls, frames, signatures, data rows)
+        let pins = [(40, 109, 34, 46, 110), (41, 103, 33, 49, 122)];
+        for (fixture, pin) in COFF_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed_coff("default_analysis_matches_stock_ghidra_on_the_coff_objects", fixture, AnalysisMode::Default) else { return };
+            let read = |ext: &str| std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture}: functions differ from stock: {diff}");
+            let functions = golden.len();
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: calls missing {missing:x?} extra {extra:x?}");
+            let calls = golden.len();
+            let db = p.live.as_ref().unwrap().program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            let diff = diff_frames(&golden, &frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture}: frames differ from stock: {diff}");
+            let frames = golden.len();
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            let diff = diff_signatures(&golden, &signatures_from_program(db));
+            assert!(diff.is_empty(), "{fixture}: signatures differ from stock: {diff}");
+            let signatures = golden.len();
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert!(diff.is_empty(), "{fixture}: data differs from stock: {diff}");
+            assert_eq!((functions, calls, frames, signatures, golden.len()), pin, "{fixture}: golden row counts");
+        }
+    }
+
+    /// The relocations of a COFF object are applied at import: the call in `log_value` of the x86-64 object is a
+    /// REL32 to the thunk of `printf`, and the table has an entry (status, type, symbol) for it.
+    #[test]
+    fn coff_relocations_are_applied_and_recorded_at_import() {
+        let Some(p) = analyzed_coff("coff_relocations_are_applied_and_recorded_at_import", "shapes-O2.obj", AnalysisMode::None) else { return };
+        use ghidra_rs::program::model::listing::Program;
+        use ghidra_rs::program::model::reloc::{RelocationStatus, RelocationTable};
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let table = db.get_relocation_table().expect("relocation table");
+        let all: Vec<_> = table.relocation_iter().collect();
+        assert!(!all.is_empty(), "the object has relocations");
+        let applied = all.iter().filter(|r| r.status() == RelocationStatus::Applied).count();
+        let failed = all.iter().filter(|r| r.status() == RelocationStatus::Failure).count();
+        // stock: the 141 relocations against section symbols fail with "missing required symbol"
+        assert_eq!(failed, 141);
+        assert!(applied > 0);
     }
 }

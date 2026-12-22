@@ -1,0 +1,36 @@
+# ghidra 12.2 shapes-O2.obj
+# entry	name	num_params	return_type	param_storage
+00007800	point_dist2	2	int	RCX:8,RDX:8
+00007830	rect_area	1	int	RCX:8
+00007850	rect_grow	2	void	RCX:8,EDX:4
+00007880	union_swap	1	uint	ECX:4
+00007890	union_float_bits	1	float	ECX:4
+000078a0	catalog_total	0	double	
+000078f0	catalog_find	1	int	RCX:8
+00007960	count_chars	2	int	RCX:8,DL:1
+000079a0	copy_upper	2	void	RCX:8,RDX:8
+00007b80	str_hash	1	uint	RCX:8
+00007bd0	lerp	3	double	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8
+00007bf0	scale_f	2	float	XMM0_Da:4,EDX:4
+00007c10	poly	1	double	XMM0_Qa:8
+00007c50	float_to_int_clamped	1	int	XMM0_Qa:8
+00007c80	flags_pack	3	uint	ECX:4,EDX:4,R8D:4
+00007ca0	flags_bump	1	uint	RCX:8
+00007ce0	sum_all	1	int	ECX:4
+00007e30	log_value	2	void	RCX:8,EDX:4
+00007e60	find_pair	3	void	RCX:8,EDX:4,R8D:4
+00007f10	nested_switch	1	undefined8	ECX:4
+00007f60	goto_retry	1	uint	ECX:4
+00007f90	dispatch	3	int	ECX:4,EDX:4,R8D:4
+00007fb0	list_push	2	void	RCX:8,EDX:4
+00007fe0	list_sum	1	int	RCX:8
+00008000	list_free	1	void	RCX:8
+00008030	fib	1	int	ECX:4
+00008070	mul64	2	longlong	RCX:8,RDX:8
+00008080	div64	2	ulonglong	RCX:8,RDX:8
+000080b0	mod64	2	ulonglong	RCX:8,RDX:8
+000080e0	shifts	3	int	ECX:4,EDX:4,R8B:1
+00008110	next_id	0	void	
+00008130	table_lookup	1	int	ECX:4
+00008170	main	2	uint	ECX:4,RDX:8
+00008500	op_add	2	int	ECX:4,EDX:4

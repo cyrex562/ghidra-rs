@@ -17,7 +17,7 @@
 #
 # A name starting funcs-|shapes-x86_64- or -arm64-, or classes-arm64-, is a Mach-O fixture (tests/fixtures/macho/), made with the same
 # options as the others. GHIDRA_HOME_DIR overrides the settings directory (default: <dist>/headless-home).
-# A fixture name ending in .exe or .dll (funcs-O0.exe) is read from, and written to, tests/fixtures/pe/ with the
+# A fixture name ending in .exe, .dll or .obj (funcs-O0.exe) is read from, and written to, tests/fixtures/pe/ with the
 # same file names: pe/<name>.ghidra-decompiler.tsv and pe/<name>.ghidra-c/. Every fixture is decompiled with
 # DecompileOptions' defaults (setOptions), which is what the decompiler window uses; a bare DecompInterface (the
 # decompiler's built-in option defaults) would differ where read-only memory is read, as in the PE `.rdata`
@@ -68,7 +68,7 @@ for name in "${names[@]}"; do
   # A name ending in .exe is a PE fixture (tests/fixtures/pe/funcs-O0.exe -> funcs-O0.exe.ghidra-c/);
   # everything else is an ELF fixture, as before.
   case "$name" in
-    *.exe|*.dll) FIX="$FIXROOT/pe"; script_opts="options" ;;
+    *.exe|*.dll|*.obj) FIX="$FIXROOT/pe"; script_opts="options" ;;
     funcs-x86_64-*|funcs-arm64-*|shapes-x86_64-*|shapes-arm64-*|classes-arm64-*) FIX="$FIXROOT/macho"; script_opts="options" ;;
     *) FIX="$FIXROOT/elf"; script_opts="options" ;;
   esac

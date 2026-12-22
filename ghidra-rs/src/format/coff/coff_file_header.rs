@@ -5,13 +5,16 @@ use std::rc::Rc;
 use thiserror::Error;
 
 use crate::app::util::bin::binary_reader::BinaryReader;
+use crate::app::util::bin::byte_provider::ByteProvider;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
 use crate::filesystem::ghidra::g_binary_reader::GByteStore;
 use crate::format::coff::aout_header_factory::create_aout_header;
 use crate::format::coff::coff_exception::CoffException;
 use crate::format::coff::coff_machine_type;
 use crate::format::coff::coff_symbol::CoffSymbol;
-use crate::format::seam_stubs::{AoutHeader, CoffSectionHeader};
+use crate::format::coff::coff_section_header::{CoffHeaderInfo, CoffSectionHeader};
+use crate::format::seam_stubs::AoutHeader;
+use crate::format::pe::pe_type_builder as tb;
 use crate::program::model::data::data_type::DataType;
 use crate::util::task::TaskMonitor;
 
@@ -35,16 +38,9 @@ pub enum CoffFileHeaderError {
 /// `CoffRelocationContext`, and `CoffRelocationHandler` were built against; those are updated to
 /// hold/reference this concrete type.
 ///
-/// `parseSectionHeaders()` and the section-header portion of `parse()` construct
-/// `CoffSectionHeader`/`CoffSectionHeader{1,2,3}` instances via `CoffSectionHeaderFactory`, none
-/// of which are ported yet (only an empty marker-trait placeholder exists for
-/// [`CoffSectionHeader`](crate::format::seam_stubs::CoffSectionHeader), with no factory and no
-/// byte layout to skip by). [`sections`](Self::sections) therefore stays empty until those land;
-/// see [`parse_section_headers`](Self::parse_section_headers) and
-/// [`parse`](Self::parse) for details. `AoutHeaderFactory::create_aout_header` similarly cannot
-/// yet construct a real `AoutHeader`/`AoutHeaderMIPS` when an optional header is present, so
-/// `parse()` propagates that as an error in that case (a COFF file with `f_opthdr == 0` --
-/// common for plain object files -- parses fully).
+/// `AoutHeaderFactory::create_aout_header` cannot yet construct a real `AoutHeader`/`AoutHeaderMIPS`
+/// when an optional header is present, so `parse()` propagates that as an error in that case (a
+/// COFF file with `f_opthdr == 0` -- plain object files -- parses fully).
 pub struct CoffFileHeader {
     f_magic: i16,
     f_nscns: i16,
@@ -56,7 +52,7 @@ pub struct CoffFileHeader {
     f_target_id: i16,
     reader: BinaryReader,
     aout_header: Option<Box<dyn AoutHeader>>,
-    sections: Vec<Box<dyn CoffSectionHeader>>,
+    sections: Vec<CoffSectionHeader>,
     symbols: Vec<CoffSymbol>,
 }
 
@@ -66,9 +62,13 @@ impl CoffFileHeader {
     ///
     /// Port of `CoffFileHeader(GByteStore)`.
     pub fn new(provider: Rc<RefCell<dyn GByteStore>>) -> Result<Self, CoffFileHeaderError> {
+        Self::from_byte_provider(Rc::new(crate::app::util::bin::binary_reader::GByteStoreProvider(Rc::clone(&provider))))
+    }
+
+    /// Reads a `CoffFileHeader` from a [`ByteProvider`], as the loaders hold their input.
+    pub fn from_byte_provider(provider: Rc<dyn ByteProvider>) -> Result<Self, CoffFileHeaderError> {
         // Probe for matches using both little and big endian.
-        let mut reader: BinaryReader =
-            BinaryReader::new(std::rc::Rc::new(crate::app::util::bin::binary_reader::GByteStoreProvider(Rc::clone(&provider))), true);
+        let mut reader: BinaryReader = BinaryReader::new(provider, true);
         if !Self::probe_valid(&reader)? {
             reader.set_little_endian(false);
             if !Self::probe_valid(&reader)? {
@@ -207,16 +207,31 @@ impl CoffFileHeader {
         }
     }
 
+    /// The fields of this header the section headers, relocations and symbols are read with.
+    pub fn info(&self) -> CoffHeaderInfo {
+        CoffHeaderInfo {
+            magic: self.f_magic,
+            symbol_table_pointer: self.f_symptr,
+            symbol_table_entries: self.f_nsyms,
+        }
+    }
+
     /// Reads just the section headers, not including line numbers and relocations.
     ///
-    /// Port of `parseSectionHeaders()`. See the struct's own docs for why
-    /// [`sections`](Self::sections) stays empty: `CoffSectionHeaderFactory` and its
-    /// `CoffSectionHeader{,1,2,3}` products are not ported yet, so no section headers can
-    /// actually be constructed. Java restores the reader's position in a `finally` block
-    /// regardless of what happens inside, so leaving the reader's position untouched here (this
-    /// is a no-op) is externally equivalent for callers that only care about position.
+    /// Port of `parseSectionHeaders()`. The reader's position is restored afterwards.
     pub fn parse_section_headers(&mut self) -> io::Result<()> {
-        Ok(())
+        let original_index = self.reader.get_pointer_index();
+        let info = self.info();
+        let result = (|| {
+            self.reader.set_pointer_index(self.sizeof() as u64 + self.f_opthdr as u16 as u64);
+            for _ in 0..self.f_nscns {
+                let section = CoffSectionHeader::read(&mut self.reader, &info)?;
+                self.sections.push(section);
+            }
+            Ok(())
+        })();
+        self.reader.set_pointer_index(original_index);
+        result
     }
 
     /// Finishes the parsing of this file header: the optional (a.out) header, section headers,
@@ -227,21 +242,25 @@ impl CoffFileHeader {
     pub fn parse(&mut self, monitor: &dyn TaskMonitor) -> Result<(), CoffFileHeaderError> {
         monitor.set_message("Completing file header parsing...");
         let original_index = self.reader.get_pointer_index();
-        let result = self.parse_inner();
+        let result = self.parse_inner(monitor);
         self.reader.set_pointer_index(original_index);
         result
     }
 
-    fn parse_inner(&mut self) -> Result<(), CoffFileHeaderError> {
+    fn parse_inner(&mut self, monitor: &dyn TaskMonitor) -> Result<(), CoffFileHeaderError> {
+        let info = self.info();
         self.reader.set_pointer_index(self.sizeof() as u64);
         self.aout_header =
             create_aout_header(&mut self.reader, self.f_opthdr, self.f_magic)?;
 
-        // See parse_section_headers()'s docs: real CoffSectionHeader instances cannot be
-        // constructed yet, so the section-header loop (and the per-section `section.parse(...)`
-        // Java performs here) is skipped; `sections` stays empty.
+        self.reader.set_pointer_index(self.sizeof() as u64 + self.f_opthdr as u16 as u64);
+        for _ in 0..self.f_nscns {
+            let mut section = CoffSectionHeader::read(&mut self.reader, &info)?;
+            section.parse(&mut self.reader, &info, monitor)?;
+            self.sections.push(section);
+        }
 
-        self.reader.set_pointer_index(self.f_symptr as u64);
+        self.reader.set_pointer_index(self.f_symptr as u32 as u64);
         let mut i: i32 = 0;
         while i < self.f_nsyms {
             let symbol =
@@ -253,12 +272,21 @@ impl CoffFileHeader {
         Ok(())
     }
 
-    /// Returns the sections in this COFF header. See the struct's own docs for why this is
-    /// always empty for now.
+    /// Returns the sections in this COFF header.
     ///
     /// Port of `getSections()`.
-    pub fn sections(&self) -> &[Box<dyn CoffSectionHeader>] {
+    pub fn sections(&self) -> &[CoffSectionHeader] {
         &self.sections
+    }
+
+    /// Mutable access to the sections (`CoffSectionHeader.move` relocates them).
+    pub fn sections_mut(&mut self) -> &mut [CoffSectionHeader] {
+        &mut self.sections
+    }
+
+    /// Mutable access to the symbols (`CoffSymbol.move` relocates them).
+    pub fn symbols_mut(&mut self) -> &mut [CoffSymbol] {
+        &mut self.symbols
     }
 
     /// Returns the symbols in this COFF header.
@@ -276,7 +304,7 @@ impl CoffFileHeader {
                 return Some(symbol);
             }
             actual_index += 1;
-            actual_index += symbol.auxiliary_symbols().len() as i64;
+            actual_index += i64::from(symbol.auxiliary_count());
         }
         None
     }
@@ -332,13 +360,20 @@ impl CoffFileHeader {
 }
 
 impl StructConverter for CoffFileHeader {
-    /// Mirrors `toDataType()`. Not yet buildable: it requires `StructureDataType` (a mutable,
-    /// constructible `Structure`), which is not ported yet.
+    /// Port of `toDataType()`.
     fn to_data_type(&self) -> Result<Box<dyn DataType>, ToDataTypeError> {
-        Err(ToDataTypeError::Io(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "CoffFileHeader::to_data_type requires StructureDataType, which is not yet ported",
-        )))
+        let mut s = tb::new_struct("CoffFileHeader");
+        tb::add(&mut s, tb::word(), "f_magic", None)?;
+        tb::add(&mut s, tb::word(), "f_nscns", None)?;
+        tb::add(&mut s, tb::dword(), "f_timdat", None)?;
+        tb::add(&mut s, tb::dword(), "f_symptr", None)?;
+        tb::add(&mut s, tb::dword(), "f_nsyms", None)?;
+        tb::add(&mut s, tb::word(), "f_opthdr", None)?;
+        tb::add(&mut s, tb::word(), "f_flags", None)?;
+        if Self::is_coff_level_one_or_two(self.f_magic) {
+            tb::add(&mut s, tb::word(), "f_target_id", None)?;
+        }
+        Ok(Box::new(s))
     }
 }
 

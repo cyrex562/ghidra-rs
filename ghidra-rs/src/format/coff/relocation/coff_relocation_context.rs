@@ -2,9 +2,9 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::format::coff::coff_file_header::CoffFileHeader;
+use crate::format::coff::coff_relocation::CoffRelocation;
+use crate::format::coff::coff_section_header::CoffSectionHeader;
 use crate::format::relocation_exception::RelocationError;
-use crate::format::seam_stubs::{CoffRelocation, CoffSectionHeader};
 use crate::program::model::address::Address;
 use crate::program::model::listing::program::Program;
 use crate::program::model::symbol::Symbol;
@@ -14,16 +14,14 @@ use crate::program::model::symbol::Symbol;
 /// during processing of relocations.
 pub struct CoffRelocationContext {
     program: Arc<dyn Program>,
-    header: CoffFileHeader,
     /// Symbol lookup, keyed by COFF symbol-table index.
     ///
-    /// Java keys this map by `CoffSymbol` object identity: `header.getSymbolAtIndex(index)`
-    /// returns the same reference on every call, so looking the returned object back up in
-    /// `Map<CoffSymbol, Symbol>` finds the entry originally inserted for that symbol. This port
-    /// instead keys directly by the index that produces that identity in Java -- an equivalent
-    /// lookup once `symbols_map` is built consistently.
+    /// Java keys this map by `CoffSymbol` object identity and resolves the relocation's index to
+    /// that object with `header.getSymbolAtIndex(index)`. This port keys directly by the index
+    /// that produces that identity in Java: an equivalent lookup once `symbols_map` is built
+    /// consistently (the loader inserts the symbol's table index, auxiliary records counted).
     symbols_map: HashMap<i64, Arc<dyn Symbol>>,
-    section: Option<Box<dyn CoffSectionHeader>>,
+    section: Option<CoffSectionHeader>,
     context_map: HashMap<String, Box<dyn Any + Send + Sync>>,
 }
 
@@ -32,24 +30,13 @@ impl CoffRelocationContext {
     ///
     /// # Arguments
     /// * `program` - program to which relocations are applied
-    /// * `header` - COFF file header
     /// * `symbols_map` - symbol lookup, keyed by COFF symbol-table index
-    pub fn new(
-        program: Arc<dyn Program>,
-        header: CoffFileHeader,
-        symbols_map: HashMap<i64, Arc<dyn Symbol>>,
-    ) -> Self {
-        Self {
-            program,
-            header,
-            symbols_map,
-            section: None,
-            context_map: HashMap::new(),
-        }
+    pub fn new(program: Arc<dyn Program>, symbols_map: HashMap<i64, Arc<dyn Symbol>>) -> Self {
+        Self { program, symbols_map, section: None, context_map: HashMap::new() }
     }
 
     /// Reset context at start of COFF section relocation processing.
-    pub fn reset_context(&mut self, coff_section: Box<dyn CoffSectionHeader>) {
+    pub fn reset_context(&mut self, coff_section: CoffSectionHeader) {
         self.section = Some(coff_section);
         self.context_map.clear();
     }
@@ -60,8 +47,8 @@ impl CoffRelocationContext {
     }
 
     /// Get COFF section to which relocations are being applied.
-    pub fn get_section(&self) -> Option<&dyn CoffSectionHeader> {
-        self.section.as_deref()
+    pub fn get_section(&self) -> Option<&CoffSectionHeader> {
+        self.section.as_ref()
     }
 
     /// Get symbol required to process a relocation. Should only be invoked when a symbol is
@@ -69,17 +56,9 @@ impl CoffRelocationContext {
     ///
     /// # Errors
     /// Returns [`RelocationError`] if the symbol is not found.
-    pub fn get_symbol(
-        &self,
-        relocation: &dyn CoffRelocation,
-    ) -> Result<Arc<dyn Symbol>, RelocationError> {
-        let index = relocation.get_symbol_index();
-        // Exercise the header's index resolution for parity with Java (a real implementation
-        // may lazily parse the symbol table here); see the `symbols_map` field doc for why the
-        // returned value itself cannot be used as the map key through this seam.
-        let _ = self.header.symbol_at_index(index);
+    pub fn get_symbol(&self, relocation: &CoffRelocation) -> Result<Arc<dyn Symbol>, RelocationError> {
         self.symbols_map
-            .get(&index)
+            .get(&relocation.symbol_index())
             .cloned()
             .ok_or_else(|| RelocationError::new("missing required symbol"))
     }
@@ -89,10 +68,7 @@ impl CoffRelocationContext {
     ///
     /// # Errors
     /// Returns [`RelocationError`] if the symbol is not found.
-    pub fn get_symbol_address(
-        &self,
-        relocation: &dyn CoffRelocation,
-    ) -> Result<Address, RelocationError> {
+    pub fn get_symbol_address(&self, relocation: &CoffRelocation) -> Result<Address, RelocationError> {
         Ok(self.get_symbol(relocation)?.get_address())
     }
 
@@ -126,6 +102,8 @@ impl CoffRelocationContext {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::util::bin::binary_reader::BinaryReader;
+    use crate::format::coff::coff_section_header::CoffHeaderInfo;
     use crate::program::model::address::{AddressSpace, AddressSpaceType};
     use crate::program::model::symbol::{SourceType, SymbolType};
 
@@ -137,81 +115,6 @@ mod tests {
         }
         fn get_language_id(&self) -> String {
             "test:LE:32:default".to_string()
-        }
-    }
-
-    struct VecProvider(Vec<u8>);
-
-    impl crate::filesystem::ghidra::g_binary_reader::GByteStore for VecProvider {
-        fn length(&mut self) -> std::io::Result<u64> {
-            Ok(self.0.len() as u64)
-        }
-        fn is_valid_index(&mut self, index: u64) -> bool {
-            index < self.0.len() as u64
-        }
-        fn read_byte(&mut self, index: u64) -> std::io::Result<u8> {
-            self.0
-                .get(index as usize)
-                .copied()
-                .ok_or(std::io::Error::from(std::io::ErrorKind::UnexpectedEof))
-        }
-        fn read_bytes(&mut self, index: u64, length: usize) -> std::io::Result<Vec<u8>> {
-            let start = index as usize;
-            let end = start + length;
-            self.0
-                .get(start..end)
-                .map(|s| s.to_vec())
-                .ok_or(std::io::Error::from(std::io::ErrorKind::UnexpectedEof))
-        }
-        fn write_byte(&mut self, _index: u64, _value: u8) -> std::io::Result<()> {
-            Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
-        }
-        fn write_bytes(&mut self, _index: u64, _values: &[u8]) -> std::io::Result<()> {
-            Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
-        }
-    }
-
-    /// Builds a minimal valid (0 sections, 0 symbols, no optional header) little-endian COFF
-    /// file header for tests that only need a `CoffFileHeader` to exist, not to have any
-    /// particular symbols.
-    fn mock_coff_file_header() -> CoffFileHeader {
-        let mut data = Vec::new();
-        data.extend_from_slice(&0x014ci16.to_le_bytes()); // f_magic: IMAGE_FILE_MACHINE_I386
-        data.extend_from_slice(&0i16.to_le_bytes()); // f_nscns
-        data.extend_from_slice(&0i32.to_le_bytes()); // f_timdat
-        data.extend_from_slice(&0i32.to_le_bytes()); // f_symptr
-        data.extend_from_slice(&0i32.to_le_bytes()); // f_nsyms
-        data.extend_from_slice(&0i16.to_le_bytes()); // f_opthdr
-        data.extend_from_slice(&0i16.to_le_bytes()); // f_flags
-        // isValid()'s MIN_BYTE_LENGTH is 22 (see CoffFileHeader's own tests for details).
-        data.resize(22, 0);
-        let provider = std::rc::Rc::new(std::cell::RefCell::new(VecProvider(data)));
-        CoffFileHeader::new(provider).expect("mock header should parse")
-    }
-
-    struct MockRelocation {
-        symbol_index: i64,
-    }
-    impl CoffRelocation for MockRelocation {
-        fn sizeof(&self) -> i32 {
-            10
-        }
-        fn get_address(&self) -> i64 {
-            0x1000
-        }
-        fn get_symbol_index(&self) -> i64 {
-            self.symbol_index
-        }
-        fn get_extended_address(&self) -> i16 {
-            0
-        }
-        fn get_type(&self) -> i16 {
-            0
-        }
-        fn to_data_type(
-            &self,
-        ) -> std::io::Result<Box<dyn crate::program::model::data::data_type::DataType>> {
-            Err(std::io::Error::new(std::io::ErrorKind::Other, "unimplemented"))
         }
     }
 
@@ -250,18 +153,21 @@ mod tests {
     fn context_with_symbol(index: i64, address: Address) -> CoffRelocationContext {
         let mut symbols_map: HashMap<i64, Arc<dyn Symbol>> = HashMap::new();
         symbols_map.insert(index, Arc::new(MockSymbol { address }));
-        CoffRelocationContext::new(
-            Arc::new(MockProgram),
-            mock_coff_file_header(),
-            symbols_map,
-        )
+        CoffRelocationContext::new(Arc::new(MockProgram), symbols_map)
+    }
+
+    fn a_section() -> CoffSectionHeader {
+        let mut bytes = b".text\0\0\0".to_vec();
+        bytes.extend_from_slice(&[0; 32]);
+        let info = CoffHeaderInfo { magic: 0x014c, symbol_table_pointer: 0, symbol_table_entries: 0 };
+        CoffSectionHeader::read(&mut BinaryReader::from_bytes(bytes, true), &info).unwrap()
     }
 
     #[test]
     fn get_symbol_returns_mapped_symbol() {
         let address = test_address(0x400000);
         let ctx = context_with_symbol(3, address.clone());
-        let relocation = MockRelocation { symbol_index: 3 };
+        let relocation = CoffRelocation::new(0x1000, 3, 0);
 
         let symbol = ctx.get_symbol(&relocation).expect("symbol should be found");
         assert_eq!(symbol.get_address(), address);
@@ -270,7 +176,7 @@ mod tests {
     #[test]
     fn get_symbol_errors_when_missing() {
         let ctx = context_with_symbol(3, test_address(0x400000));
-        let relocation = MockRelocation { symbol_index: 99 };
+        let relocation = CoffRelocation::new(0x1000, 99, 0);
 
         let err = match ctx.get_symbol(&relocation) {
             Err(err) => err,
@@ -283,7 +189,7 @@ mod tests {
     fn get_symbol_address_matches_java_delegation() {
         let address = test_address(0x401000);
         let ctx = context_with_symbol(1, address.clone());
-        let relocation = MockRelocation { symbol_index: 1 };
+        let relocation = CoffRelocation::new(0x1000, 1, 0);
 
         let resolved = ctx.get_symbol_address(&relocation).expect("address should resolve");
         assert_eq!(resolved, address);
@@ -291,17 +197,14 @@ mod tests {
 
     #[test]
     fn reset_context_replaces_section_and_clears_context_map() {
-        struct StubSection;
-        impl CoffSectionHeader for StubSection {}
-
         let mut ctx = context_with_symbol(1, test_address(0));
         ctx.put_context_value("k", Box::new(42i32));
         assert!(ctx.get_context_value("k").is_some());
 
-        ctx.reset_context(Box::new(StubSection));
+        ctx.reset_context(a_section());
 
         assert!(ctx.get_context_value("k").is_none());
-        assert!(ctx.get_section().is_some());
+        assert_eq!(ctx.get_section().map(CoffSectionHeader::name), Some(".text"));
     }
 
     #[test]

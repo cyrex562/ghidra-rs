@@ -57,3 +57,12 @@ C builds above plus `/EHsc /GR` (C++ exceptions and RTTI on): `/Od` or `/O2`, `/
 functions are stripped, so the goldens name them `FUN_<address>`. `msvc_compat.h` is unchanged.
 Goldens as for the other PE fixtures (`FIXTURE_DIR=pe TOOLS_DIR=<tools> scripts/fixtures/gen_golden.sh classes-msvc-O0.exe classes-msvc-O2.exe`, then `scripts/fixtures/gen_decompiler_golden.sh` with the same names).
 Pinned by `ghidra-ui-model/tests/classes_fixture.rs` and `decompiler_c_output.rs`; see `docs/decompiler-shapes.md`, "X1".
+
+## `shapes-O2.obj`, `shapes-x86-O2.obj` (slice 24 round 10, task C)
+
+COFF relocatable objects: `../elf/shapes.c` (not edited) built by `build.sh` with `zig cc -target x86_64-windows-gnu -O2 -c` and `-target x86-windows-gnu -O2 -c` (33091 and 38701 bytes; 9 and 8 sections).
+zig's `-msvc` targets ship no C headers (`stdio.h` not found), so these are MinGW-ABI objects, not MSVC `/GL` output. They carry `.debug$S`/`.debug$T`, so stock Ghidra 12.2 picks
+"MS Common Object File Format (COFF)" (compiler spec `windows`). Stock fake-links the sections (all at address 0) from `0x2000` (`.text` lands at `0x7800`), skips the section symbols (so a relocation against a section
+symbol fails with "missing required symbol", 141 of them in the x86-64 object) and puts the undefined symbols in 8-byte slots of an EXTERNAL block. Goldens as for the other PE fixtures
+(`FIXTURE_DIR=pe TOOLS_DIR=<tools> scripts/fixtures/gen_golden.sh shapes-O2.obj shapes-x86-O2.obj`, then `scripts/fixtures/gen_decompiler_golden.sh` with the same names); generated twice with separate Ghidra homes,
+byte-identical. Imported by `program_import::import_coff`; pinned by `program_import::tests::default_analysis_matches_stock_ghidra_on_the_coff_objects` and `decompiler_c_output.rs`.
