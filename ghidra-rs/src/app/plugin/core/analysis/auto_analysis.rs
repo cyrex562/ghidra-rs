@@ -332,8 +332,12 @@ mod tests {
                 ("ARM Constant Reference Analyzer".to_string(), 596),
                 ("MIPS UnAlligned Instruction Fix".to_string(), AnalysisPriority::block_analysis().after().priority()),
                 ("MIPS Constant Reference Analyzer".to_string(), 596),
+                ("PowerPC Constant Reference Analyzer".to_string(), 596),
                 ("RISCV Constant Reference Analyzer".to_string(), 596),
                 ("Loongarch Constant Reference Analyzer".to_string(), 596),
+                // SparcAnalyzer: FUNCTION_ANALYSIS.after(); SparcEarlyAddressAnalyzer: DISASSEMBLY (same name, as in Java)
+                ("Sparc Constant Reference Analyzer".to_string(), AnalysisPriority::function_analysis().after().priority()),
+                ("Sparc Constant Reference Analyzer".to_string(), AnalysisPriority::disassembly().priority()),
                 ("Function Start Pre Search".to_string(), 199),
                 ("Function Start Search".to_string(), 402),
                 ("Function Start Search".to_string(), 498),
