@@ -808,7 +808,7 @@ fn process_op(
         if rl.base().is_disabled() {
             continue;
         }
-        ctl.check()?;
+        ctl.check_rule()?;
         rl.base_mut().count_tests += 1;
         let res = rl.apply_op(op, data, env)?;
         if res > 0 {

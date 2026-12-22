@@ -8065,3 +8065,29 @@ Causes, in the order they moved functions:
 3. `CreateFunctionCmd.has_code_unit_at` treated an address inside defined data or an instruction as having a code unit; Java's `getCodeUnitAt` is null there. A computed call target inside `Elf32_Phdr[11]` made a function at 0x10101.
 4. `StaticStackRegisterValueReader` compared the stack frame register with `Register::same` (handle identity), which failed for the EBP read through the language against the EBP of the DWARF register mappings (`x86.dwarf` `<stack_frame register="EBP" offset="-4"/>`); the `DW_OP_reg5` frame base of the -O2 builds therefore did not resolve, every DWARF parameter lost its storage, and `__libc_csu_init` (`Stack[0x4]`, `[0x8]`, `[0xc]`, custom storage in stock) fell to Formal mode, where Call Convention ID set `__cdecl`. Registers now compare by value as well (`DWARFExpressionEvaluator.withStaticStackRegisterValues`).
 5. `DWARFFunction.custom_storage`: a Storage-mode function whose parameters are stack varnodes (the -O0 builds, `DW_OP_call_frame_cfa` frame base) commits them as custom stack storage.
+
+
+## S: SQLite (slice 24 round 11)
+
+Fixture: `sqlite-O2` (SQLite amalgamation + driver, `gcc -O2 -g0 -no-pie`, glibc, dynamic; 1401 functions, 1310 decompiled; `ghidra-rs/tests/fixtures/elf/README.md`). Stock 12.2 imports it as
+`x86:LE:64:default:gcc`. Stock headless on this host: about 95 s for the default analysis, about 3.5 min to decompile every function (both with the JVM start). Ours, release: 94 s for
+the import and analysis, 95 s to decompile all 1310 functions; debug: about 15 minutes for the analysis (see `tests/sqlite_fixture.rs` for how the debug run is bounded).
+
+First measurement: functions 1401 (0 missing, 0 extra, 1 body differs), calls 37731 (2009 missing, 0 extra), data 13948 (180 missing, 2 extra, 13 mismatched), frames 1310 (1 differs),
+signatures 1454 (exact); C: the whole comparison was one function different from stock's in everything but the first line. Everything but the data mismatches came from one function.
+
+1. **The rule pool asked the clock before every rule application** (`ActionControl::check`, `Instant::now`). `sqlite3VdbeExec` (5300 lines of C, a 144-way `switch`) applies about 40 million
+   rule tests; on this host the clock source is `hpet`, where `clock_gettime` is a system call (1.2 microseconds), so 48 of the 60 seconds of its decompile went into reading the clock and the
+   "Decompiler Switch Analysis - One Time" decompile hit its 60 s timeout. With no result the jump table was never recovered: the 144 `COMPUTED_JUMP` rows, the `switch` cases' own flow rows
+   (`CONDITIONAL_JUMP`, `UNCONDITIONAL_JUMP`, calls) never created, the function's body and frame, and the 180 `uint` data rows of the table itself were all missing. `check_rule` reads the cancel flag every time and the clock every 1024th call; the decompile takes 29 s instead of more than 60 s.
+   (Measured with a sampling thread that recorded which rule was running: 77 000 of 95 000 samples were in the check.)
+2. **A function created over a label in a namespace kept the global namespace** (`CreateFunctionCmd`: `nameSpace = oldParentNamespace`; `createMemoryFunctionSymbol(addr, name, namespace, source)`).
+   `SharedReturnAnalysisCmd` created the function at `caseD_0` (a switch case another function jumps to as a shared return) and the old code made it a global `caseD_0` beside the label in
+   `switchD_004243c8`, so the C header read `caseD_0` where stock's reads `switchD_004243c8::caseD_0`. `SymbolManagerDB::create_memory_function_symbol_in`, `FunctionStore::create_function_in` and
+   `ProgramDB::create_function_in` take the namespace; the command keeps the label's unless it is a function's.
+
+Left: `sqlite3_test_control` (`466940`). Stock keeps the global `sqlite3PendingByte` in a local: `uVar17 = sqlite3PendingByte;` after the argument shuffling, `uVar17 = (uint)local_60;` in the one
+`case` that stores to it (`if (newVal) sqlite3PendingByte = newVal;`), `sqlite3PendingByte = uVar17;` at the common exit. Ours prints `sqlite3PendingByte = (uint)local_60;` in the `case` and
+nothing at the exit. The assembly stores once, in the `case` (`466cf0`), and loads the global once (`466cd1`); stock's form is `guardReturns`' address-forced `COPY` at the `RETURN` and a `MULTIEQUAL`
+of the global that `Merge::mergeAddrTied` could not fold into the global's high variable (every `sqlite3_free` and `sqlite3Malloc` call in the function puts an `INDIRECT` on it); ours folds
+them. A lead for `merge/` (`mergeAddrTied`, `mergeIndirect`, and `Merge::collectCovers` order), not bisected.

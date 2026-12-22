@@ -696,6 +696,20 @@ fn a_deadline_in_the_future_lets_the_run_finish() {
     assert_eq!(drain(&rx), ["A"]);
 }
 
+#[test]
+fn the_rule_check_reads_the_clock_only_every_so_many_calls_but_the_flag_every_time() {
+    // A rule pool asks before every rule application; the deadline is looked at on every 1024th ask, so a passed
+    // deadline cancels within 1024 rule applications, while `check` (one per action) looks every time.
+    let ctl = ActionControl::with_deadline(std::time::Instant::now());
+    assert!(matches!(ctl.check(), Err(ActionError::Cancelled)));
+    let asks_until_cancelled = (1..=4096).find(|_| ctl.check_rule().is_err()).expect("a passed deadline cancels");
+    assert_eq!(asks_until_cancelled, 1024);
+    let flag = AtomicBool::new(true);
+    assert!(matches!(ActionControl::with_cancel(&flag).check_rule(), Err(ActionError::Cancelled)));
+    let later = ActionControl::with_deadline(std::time::Instant::now() + std::time::Duration::from_secs(3600));
+    assert!((0..5000).all(|_| later.check_rule().is_ok()));
+}
+
 struct Canceller {
     flag: Arc<AtomicBool>,
 }

@@ -1,0 +1,70 @@
+
+void sqlite3ErrorMsg(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4,
+                    undefined8 param_5,undefined8 param_6,undefined8 param_7,undefined8 param_8,
+                    long *param_9,undefined8 param_10,undefined8 param_11,undefined8 param_12,
+                    undefined8 param_13,undefined8 param_14,undefined1 param_15)
+
+{
+  long lVar1;
+  char in_AL;
+  long lVar2;
+  long in_FS_OFFSET;
+  undefined4 local_e8;
+  undefined4 local_e4;
+  undefined1 *local_e0;
+  undefined1 *local_d8;
+  long local_d0;
+  undefined1 local_c8 [16];
+  undefined8 local_b8;
+  undefined8 local_b0;
+  undefined8 local_a8;
+  undefined8 local_a0;
+  undefined8 local_98;
+  undefined8 local_88;
+  undefined8 local_78;
+  undefined8 local_68;
+  undefined8 local_58;
+  undefined8 local_48;
+  undefined8 local_38;
+  undefined8 local_28;
+  
+  if (in_AL != '\0') {
+    local_98 = param_1;
+    local_88 = param_2;
+    local_78 = param_3;
+    local_68 = param_4;
+    local_58 = param_5;
+    local_48 = param_6;
+    local_38 = param_7;
+    local_28 = param_8;
+  }
+  local_d0 = *(long *)(in_FS_OFFSET + 0x28);
+  lVar1 = *param_9;
+  local_e0 = &param_15;
+  local_e8 = 0x10;
+  local_d8 = local_c8;
+  local_e4 = 0x30;
+  local_b8 = param_11;
+  local_b0 = param_12;
+  local_a8 = param_13;
+  local_a0 = param_14;
+  lVar2 = sqlite3VMPrintf(lVar1,param_10,&local_e8);
+  if (*(char *)(lVar1 + 0x67) == '\0') {
+    *(int *)(param_9 + 6) = (int)param_9[6] + 1;
+    if (param_9[1] != 0) {
+      sqlite3DbFreeNN(lVar1);
+    }
+    param_9[1] = lVar2;
+    *(undefined4 *)(param_9 + 3) = 1;
+    param_9[0x2f] = 0;
+  }
+  else if (lVar2 != 0) {
+    sqlite3DbFreeNN(lVar1,lVar2);
+  }
+  if (local_d0 != *(long *)(in_FS_OFFSET + 0x28)) {
+                    /* WARNING: Subroutine does not return */
+    __stack_chk_fail();
+  }
+  return;
+}
+

@@ -160,3 +160,14 @@ objdump -d -j .text -M intel -w funcs-O0 | awk -F'\t' '
 readelf -sW funcs-O0 | awk '$4 == "FUNC" && $7 != "UND" { printf "%s %d %s\n", $2, $3, $8 }' > funcs-O0.funcs.txt
 
 ls -l funcs-*
+
+# Slice 24 round 11, task S: SQLite 3.35.x amalgamation (public domain; the libsqlite3-sys 0.23.2 copy) plus a small
+# driver, -O2 -g0, dynamically linked against glibc, no extension loading and no threading (a few thousand functions: the
+# first fixture of real-world size). sqlite3.c is committed xz-compressed (8.4 MB -> ~1.5 MB) as sqlite3.c.xz and
+# unpacked into a temporary directory for the build; sqlite3.h is committed as is.
+sqlite_tmp="$(mktemp -d)"
+xz -dc sqlite3.c.xz > "$sqlite_tmp/sqlite3.c"
+gcc -O2 -g0 -no-pie -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0 -I. -I"$sqlite_tmp" \
+    -o sqlite-O2 sqlite-driver.c "$sqlite_tmp/sqlite3.c" -lm
+rm -f "$sqlite_tmp/sqlite3.c"
+rmdir "$sqlite_tmp"

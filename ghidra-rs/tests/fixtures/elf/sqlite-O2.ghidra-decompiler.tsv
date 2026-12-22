@@ -1,0 +1,1312 @@
+# ghidra 12.2 sqlite-O2
+# entry	name	num_params	return_type	param_storage
+00402000	_init	1	int	RDI:8
+004025a0	main	2	undefined8	EDI:4,RSI:8
+004026d0	_start	3	void	RDX:8,Stack[0x0]:8,Stack[0x8]:1
+00402700	_dl_relocate_static_pie	0	void	
+00402710	deregister_tm_clones	0	void	
+00402740	register_tm_clones	0	void	
+00402780	__do_global_dtors_aux	0	void	
+004027c0	print_row	4	undefined8	RDI:8,ESI:4,RDX:8,RCX:8
+00402880	sqlite3LookasideUsed	2	int	RDI:8,RSI:8
+00402930	vfsUnlink	1	void	RDI:8
+004029a0	sqlite3MemSize	1	undefined4	RDI:8
+004029b0	sqlite3MemRoundup	1	uint	EDI:4
+004029c0	sqlite3MemInit	0	undefined8	
+004029d0	sqlite3Utf8Read	1	uint	RDI:8
+00402aa0	sqlite3Dequote	1	void	RDI:8
+00402b10	sqlite3DequoteToken	1	void	RDI:8
+00402b90	sqlite3StrICmp	2	void	RDI:8,RSI:8
+00402bf0	sqlite3AtoF	4	int	RDI:8,RSI:8,EDX:4,ECX:4
+004032e0	sqlite3Atoi64	4	uint	RDI:8,RSI:8,EDX:4,ECX:4
+00403680	sqlite3GetUInt32	2	bool	RDI:8,RSI:8
+00403710	putVarint64	2	int	RDI:8,RSI:8
+004037f0	sqlite3GetVarint	2	undefined8	RDI:8,RSI:8
+004039e0	nolockCheckReservedLock	2	undefined8	RDI:8,RSI:8
+004039f0	nolockLock	0	undefined8	
+00403a00	dotlockCheckReservedLock	2	undefined8	RDI:8,RSI:8
+00403a30	posixIoFinderImpl	0	undefined1 *	
+00403a40	nolockIoFinderImpl	0	undefined1 *	
+00403a50	dotlockIoFinderImpl	0	undefined1 *	
+00403a60	memdbTruncate	2	undefined8	RDI:8,RSI:8
+00403a80	memdbFileSize	2	undefined8	RDI:8,RSI:8
+00403aa0	memdbLock	2	undefined8	RDI:8,ESI:4
+00403b40	memdbDeviceCharacteristics	0	undefined8	
+00403b50	memdbFetch	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+00403ba0	memdbUnfetch	1	undefined8	RDI:8
+00403bb0	memdbAccess	0	undefined8	
+00403bc0	memdbDlOpen	1	void	RDI:8
+00403bd0	memdbDlError	1	void	RDI:8
+00403be0	memdbDlSym	1	void	RDI:8
+00403bf0	memdbDlClose	1	void	RDI:8
+00403c00	memdbRandomness	1	void	RDI:8
+00403c10	memdbSleep	1	void	RDI:8
+00403c20	memdbGetLastError	1	void	RDI:8
+00403c30	memdbCurrentTimeInt64	1	void	RDI:8
+00403c40	sqlite3BitvecTestNotNull	2	uint	RDI:8,ESI:4
+00403d10	pcacheManageDirtyList	2	void	RDI:8,RSI:8
+00403dc0	sqlite3PcacheSetPageSize	2	undefined8	RDI:8,ESI:4
+00403e60	sqlite3PcacheDrop	1	void	RDI:8
+00403ea0	pcache1Pagecount	1	undefined4	RDI:8
+00403eb0	pcache1Rekey	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+00403f20	rowSetNDeepTree	2	long	RDI:8,ESI:4
+00403fa0	pagerUnlockDb	2	undefined8	RDI:8,SIL:1
+00404010	pagerLockDb	2	undefined8	RDI:8,ESI:4
+00404080	pagerPagecount	2	undefined8	RDI:8,RSI:8
+00404140	sqlite3PagerSetFlags	2	void	RDI:8,ESI:4
+004041e0	databaseIsUnmoved	1	undefined8	RDI:8
+00404270	getPageError	3	undefined4	RDI:8,RSI:8,RDX:8
+00404280	walChecksumBytes	5	void	EDI:4,RSI:8,EDX:4,RCX:8,R8:8
+00404340	querySharedCacheTableLock	3	undefined8	RDI:8,ESI:4,DL:1
+004043b0	btreeParseCellPtrNoPayload	3	void	RDI:8,RSI:8,RDX:8
+004043e0	cellSizePtr	2	uint	RDI:8,RSI:8
+00404490	cellSizePtrNoPayload	2	int	RDI:8,RSI:8
+004044c0	btreeGetPage	3	int	RDI:8,RSI:8,RDX:8
+00404550	computeCellSize	2	undefined2	RDI:8,ESI:4
+00404590	btreeHeapInsert	2	void	RDI:8,ESI:4
+004045e0	doubleToInt64	1	long	XMM0_Qa:8
+00404620	sqlite3NoopDestructor	0	void	
+00404630	sqlite3VdbeChangeP2	3	void	RDI:8,ESI:4,EDX:4
+00404670	sqlite3VdbeFrameMemDel	1	void	RDI:8
+00404690	vdbeSorterExtendFile	3	void	RDI:8,RSI:8,RDX:8
+00404760	vdbeSorterMerge	3	undefined8	RDI:8,RSI:8,RDX:8
+00404850	memjrnlFileSize	2	undefined8	RDI:8,RSI:8
+00404860	sqlite3WalkWinDefnDummyCallback	0	void	
+00404870	sqlite3WalkerDepthIncrease	1	undefined8	RDI:8
+00404880	sqlite3WalkerDepthDecrease	1	void	RDI:8
+00404890	sqlite3ExprWalkNoop	0	undefined8	
+004048a0	incrAggDepth	2	undefined8	RDI:8,RSI:8
+004048c0	gatherSelectWindowsSelectCallback	2	bool	RDI:8,RSI:8
+004048d0	sqlite3SelectWalkFail	1	undefined8	RDI:8
+004048e0	sqlite3ExprSimplifiedAndOr	1	char *	RDI:8
+004049a0	sqlite3ExprIsInteger	2	undefined8	RDI:8,RSI:8
+00404a64	FUN_00404a64	1	bool	RDI:8
+00404ad0	sqlite3ExprNeedsNoAffinityChange	2	uint	RDI:8,SIL:1
+00404b90	setDoNotMergeFlagOnCopy	1	void	RDI:8
+00404bf0	selectRefLeave	2	void	RDI:8,RSI:8
+00404c10	renameUnmapExprCb	2	undefined8	RDI:8,RSI:8
+00404c80	recomputeColumnsNotIndexed	1	void	RDI:8
+00404d00	sqlite3SrcListAssignCursors	2	void	RDI:8,RSI:8
+00404d70	pragmaVtabEof	1	bool	RDI:8
+00404d80	pragmaVtabRowid	2	undefined8	RDI:8,RSI:8
+00404d90	sqlite3SetJoinExpr	2	void	RDI:8,ESI:4
+00404e10	unsetJoinExpr	2	void	RDI:8,ESI:4
+00404ee0	srclistRenumberCursors	4	void	RDI:8,RSI:8,RDX:8,ECX:4
+00404f90	sqlite3SelectPopWith	2	void	RDI:8,RSI:8
+00404fe0	disableTerm	2	void	RDI:8,RSI:8
+00405090	whereLoopCheaperProperSubset	2	ulong	RDI:8,RSI:8
+004051a0	whereLoopFindLesser	2	ulong *	RDI:8,RSI:8
+004052d0	noopStepFunc	0	void	
+004052e0	sqlite3JournalOpen	5	undefined8	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4
+00405340	pager_truncate	2	int	RDI:8,ESI:4
+00405470	memdbRead	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+00405500	memjrnlRead	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+00405600	walMerge	6	void	RDI:8,RSI:8,EDX:4,RCX:8,R8:8,R9:8
+004056f0	sqlite3BitvecClear	3	void	RDI:8,ESI:4,RDX:8
+00405850	sqlite3DefaultRowEst	1	void	RDI:8
+004059b0	sqlite3GetInt32	2	undefined8	RDI:8,RSI:8
+00405b60	sqlite3AffinityType	2	ulong	RDI:8,RSI:8
+00405dc4	FUN_00405dc4	1	ulong	RDI:8
+00405e90	sqlite3VdbeSwap	2	void	RDI:8,RSI:8
+00405f80	vdbePmaWriteBlob	3	void	RDI:8,RSI:8,EDX:4
+00406020	unixNextSystemCall	2	undefined *	RDI:8,RSI:8
+004060d0	unixGetSystemCall	2	undefined *	RDI:8,RSI:8
+00406130	unixSetSystemCall	3	undefined8	RDI:8,RSI:8,RDX:8
+00406210	getDigits	7	int	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:8
+00406360	unixGetpagesize	0	void	
+00406380	unixGetLastError	0	int	
+004063a0	unixCheckReservedLock	2	undefined8	RDI:8,RSI:8
+00406480	posixOpen	2	void	RDI:8,ESI:4
+00406490	seekAndWriteFd	5	int	EDI:4,RSI:8,RDX:8,ECX:4,R8:8
+00406510	unixWrite	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+004065a0	unixRead	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+00406750	unixCurrentTimeInt64	2	undefined8	RDI:8,RSI:8
+004067d0	unixSleep	2	int	RDI:8,ESI:4
+00406800	sqlite3BlobCompare	2	int	RDI:8,RSI:8
+004068e0	binCollFunc	5	int	RDI:8,ESI:4,RDX:8,ECX:4,R8:8
+00406920	rtrimCollFunc	5	int	RDI:8,ESI:4,RDX:8,ECX:4,R8:8
+004069b0	getCellInfo	1	void	RDI:8
+00406a00	walDecodeFrame	5	undefined8	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+00406ab0	sqlite3LogEst	1	int	RDI:8
+00406b10	estimateIndexWidth	1	void	RDI:8
+00406b90	sqlite3VListNameToNum	3	undefined4	RDI:8,RSI:8,EDX:4
+00406c30	patternCompare	4	ulong	RDI:8,RSI:8,RDX:8,ECX:4
+00407090	sqlite3MemFree	1	void	RDI:8
+004070a0	sqlite3OsCurrentTimeInt64	2	ulong	RDI:8,RSI:8
+00407130	invokeProfileCallback	2	void	RDI:8,RSI:8
+004071e0	sqlite3_free	1	void	RDI:8
+00407240	memdbClose	1	undefined8	RDI:8
+00407310	walIndexClose	2	void	RDI:8,ESI:4
+004073a0	memjrnlClose	1	undefined8	RDI:8
+004073d0	vdbePmaWriterFinish	2	undefined4	RDI:8,RSI:8
+00407450	sqlite3SystemError	2	void	RDI:8,ESI:4
+004074b0	sqlite3GetVarint32	2	undefined8	RDI:8,RSI:8
+00407550	sqlite3LogEstAdd	2	int	EDI:4,ESI:4
+004075c0	insertElement	3	void	RDI:8,RSI:8,RDX:8
+00407640	unixDeviceCharacteristics	1	void	RDI:8
+00407670	unixAccess	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+00407720	sqlite3PcacheMove	2	void	RDI:8,ESI:4
+00407770	pcache1Free	1	void	RDI:8
+00407800	memjrnlTruncate	2	undefined8	RDI:8,RSI:8
+004078d0	exprRefToSrcList	2	undefined8	RDI:8,RSI:8
+00407970	sqlite3ReleaseTempReg.part.0	2	void	RDI:8,ESI:4
+00407990	sqlite3GetTempRange	2	int	RDI:8,ESI:4
+00407a00	exprIdxCover	2	undefined8	RDI:8,RSI:8
+00407a70	sqlite3TableColumnToStorage.part.0	2	int	RDI:8,SI:2
+00407ae0	setAllPagerFlags.part.0	1	void	RDI:8
+00407b40	sqlite3SchemaToIndex.part.0	2	int	RDI:8,RSI:8
+00407b70	sqliteDefaultBusyCallback	2	undefined8	RDI:8,ESI:4
+00407bb0	sqlite3OomFault	1	void	RDI:8
+00407c10	pcache1Shutdown	0	void	
+00407c30	pcache1Init	0	undefined8	
+00407c90	computeYMD.part.0	1	void	RDI:8
+00407dc0	sqlite3DecOrHexToI64	2	ulong	RDI:8,RSI:8
+00407ef0	dotlockUnlock	2	undefined8	RDI:8,ESI:4
+00407f50	unixFileSize	2	undefined8	RDI:8,RSI:8
+00407fe0	sqlite3Malloc	1	long	RDI:8
+00408100	dbMallocRawFinish	2	long	RDI:8,RSI:8
+00408140	sqlite3IndexAffinityStr	2	long	RDI:8,RSI:8
+00408280	sqlite3MallocZero	1	void *	RDI:8
+004082b0	pcache1Alloc	1	undefined8 *	EDI:4
+004083a0	setupLookaside	4	undefined8	RDI:8,RSI:8,EDX:4,ECX:4
+00408660	sqlite3Realloc	2	long	RDI:8,RSI:8
+00408780	memdbWrite	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+004088e0	sqlite3VtabMakeWritable	2	void	RDI:8,RSI:8
+00408980	vdbePmaReadBlob	3	undefined8	RDI:8,ESI:4,RDX:8
+00408b40	memdbOpen	5	undefined8	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+00408d20	sqlite3DbMallocRawNN	2	undefined8 *	RDI:8,RSI:8
+00408e00	sqlite3DbStrNDup	3	void *	RDI:8,RSI:8,RDX:8
+00408e50	sqlite3DbSpanDup	3	void	RDI:8,RSI:8,EDX:4
+00408ea0	sqlite3KeyInfoAlloc	3	undefined4 *	RDI:8,ESI:4,EDX:4
+00408f30	sqlite3HexToBlob	3	undefined1 *	RDI:8,RSI:8,RDX:8
+00408fd0	sqlite3ExprAlloc	4	undefined1 *	RDI:8,ESI:4,RDX:8,ECX:4
+004091f0	sqlite3Expr	3	void	RDI:8,RSI:8,RDX:8
+00409260	sqlite3_strnicmp.part.0	3	int	RDI:8,RSI:8,EDX:4
+004092b0	pragmaVtabBestIndex	2	undefined8	RDI:8,RSI:8
+004093b0	decodeIntArray.constprop.0	4	void	RDI:8,ESI:4,RDX:8,RCX:8
+00409560	vdbePmaReadVarint.constprop.0	2	undefined8	RDI:8,RSI:8
+00409650	keywordCode.part.0.constprop.0	3	void	RDI:8,ESI:4,RDX:8
+00409770	sqlite3GetToken	2	ulong	RDI:8,RSI:8
+0040a0d0	getToken	1	int	RDI:8
+0040a180	identPut	3	void	RDI:8,RSI:8,RDX:8
+0040a340	memjrnlSync	0	undefined8	
+0040a350	noopValueFunc	0	void	
+0040a360	parseHhMmSs	2	bool	RDI:8,RSI:8
+0040a5d0	resolveRemoveWindowsCb	2	undefined8	RDI:8,RSI:8
+0040a610	sqlite3WindowExtraAggFuncDepth	2	undefined8	RDI:8,RSI:8
+0040a640	exprNodeIsDeterministic	2	undefined8	RDI:8,RSI:8
+0040a670	checkConstraintExprNode	2	undefined8	RDI:8,RSI:8
+0040a6b0	exprColumnFlagUnion	2	undefined8	RDI:8,RSI:8
+0040a6f0	pagerFlushOnCommit	2	ulong	RDI:8,ESI:4
+0040a780	whereLoopOutputAdjust.isra.0	4	void	EDI:4,RSI:8,RDX:8,CX:2
+0040a960	translateColumnToCopy.isra.0	6	void	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4,R9D:4
+0040aa20	whereOrInsert.isra.0	4	void	RDI:8,RSI:8,DX:2,CX:2
+0040ab00	sqlite3ColumnColl.isra.0	2	char *	RDI:8,RSI:8
+0040ab40	sqlite3ColumnExpr.isra.0	2	undefined8	RDI:8,SI:2
+0040ab80	sqlite3ExprColUsed.isra.0	2	long	DI:2,RSI:8
+0040abe0	recomputeColumnsUsedExpr	2	undefined8	RDI:8,RSI:8
+0040ac20	vdbePmaReaderSeek	4	undefined8	RDI:8,RSI:8,RDX:8,RCX:8
+0040ad70	serialGet.isra.0	3	void	RDI:8,ESI:4,RDX:8
+0040add0	sqlite3VdbeSerialGet	3	ulong	RDI:8,RSI:8,RDX:8
+0040af10	sqlite3VdbeEnter.isra.0	2	void	RDI:8,ESI:4
+0040af60	memRealValue.isra.0	3	void	DIL:1,ESI:4,RDX:8
+0040afb0	memIntValue.isra.0	3	undefined8	DIL:1,ESI:4,RDX:8
+0040b000	sqlite3VdbeIntValue	1	undefined8	RDI:8
+0040b050	sqlite3BtreeSetAutoVacuum.isra.0	3	undefined8	RDI:8,RSI:8,EDX:4
+0040b090	sqlite3BtreeSetSpillSize.isra.0	3	ulong	RDI:8,RSI:8,EDX:4
+0040b110	sqlite3BtreeSetCacheSize.isra.0	3	void	RDI:8,RSI:8,RDX:8
+0040b160	btreeParseCellAdjustSizeForOverflow.isra.0	5	ulong	DI:2,ESI:4,RDX:8,CX:2,R8:8
+0040b1a0	btreeParseCellPtrIndex	3	void	RDI:8,RSI:8,RDX:8
+0040b250	btreeParseCellPtr	3	void	RDI:8,RSI:8,RDX:8
+0040b350	sqlite3PcacheRelease	1	void	RDI:8
+0040b3a0	sqlite3PagerUnrefNotNull	1	void	RDI:8
+0040b400	unixFileLock.isra.0	4	undefined8	RDI:8,ESI:4,DX:2,RCX:8
+0040b4c0	sqlite3SelectWalkNoop	0	undefined8	
+0040b4d0	nolockUnlock	0	undefined8	
+0040b4e0	memdbSync	0	undefined8	
+0040b4f0	sqlite3MemShutdown	0	void	
+0040b500	unixShmBarrier	0	void	
+0040b510	unixSectorSize	1	int	RDI:8
+0040b540	pagerFixMaplimit	1	void	RDI:8
+0040b5e0	renumberCursorsCb	2	undefined8	RDI:8,RSI:8
+0040b640	sqlite3RowSetInsert	2	void	RDI:8,RSI:8
+0040b6f0	pcache1TruncateUnsafe	2	void	RDI:8,ESI:4
+0040b800	pcache1Truncate	2	void	RDI:8,ESI:4
+0040b840	unixCurrentTime	2	undefined8	RDI:8,RSI:8
+0040b8d0	btreeInvokeBusyHandler	1	undefined8	RDI:8
+0040b920	sqlite3ExprAddCollateString	3	long	RDI:8,RSI:8,RDX:8
+0040b9b0	sqlite3VdbeMemNumerify.isra.0	1	void	RDI:8
+0040bae0	setSectorSize	1	void	RDI:8
+0040bb50	dupedExprSize	2	uint	RDI:8,ESI:4
+0040bcb0	computeJD.part.0	1	void	RDI:8
+0040be50	computeHMS.part.0	1	void	RDI:8
+0040bf10	computeYMD_HMS	1	void	RDI:8
+0040bf40	heightOfSelect	2	void	RDI:8,RSI:8
+0040c050	exprSetHeight	1	void	RDI:8
+0040c190	sqlite3PcacheMakeClean	1	void	RDI:8
+0040c1e0	sqlite3PcacheTruncate	2	void	RDI:8,ESI:4
+0040c2b0	sqlite3PcacheDirtyList.isra.0	1	undefined1 *	RDI:8
+0040c540	rowSetEntrySort	1	long *	RDI:8
+0040c740	walBusyLock	5	undefined8	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4
+0040c7d0	pcache1EnforceMaxPage	1	void	RDI:8
+0040c8c0	pcache1Cachesize	2	void	RDI:8,ESI:4
+0040c920	pcache1Shrink	1	void	RDI:8
+0040c960	pcache1Destroy	1	void	RDI:8
+0040c9f0	walIndexWriteHdr	1	void	RDI:8
+0040ca90	walIndexTryHdr	2	undefined8	RDI:8,RSI:8
+0040cc60	applyNumericAffinity	2	void	RDI:8,ESI:4
+0040cd90	unixUnfetch	3	undefined8	RDI:8,RSI:8,RDX:8
+0040cde0	pcacheFetchFinishWithInit	3	void	RDI:8,ESI:4,RDX:8
+0040ce40	sqlite3PagerLookup	2	long *	RDI:8,RSI:8
+0040ceb0	btreePageLookup	2	long	RDI:8,ESI:4
+0040cf00	getSafetyLevel	3	uint	RDI:8,ESI:4,EDX:4
+0040d020	pcache1Unpin	3	void	RDI:8,RSI:8,EDX:4
+0040d0e0	nocaseCollatingFunc	5	ulong	RDI:8,ESI:4,RDX:8,ECX:4,R8:8
+0040d130	sqlite3DbMallocZero	2	void *	RDI:8,RSI:8
+0040d170	sqlite3VtabOverloadFunction	4	undefined8 *	RDI:8,RSI:8,EDX:4,RCX:8
+0040d350	resizeIndexObject	3	undefined8	RDI:8,RSI:8,EDX:4
+0040d420	sqlite3AllocateIndexObject	4	void	RDI:8,SI:2,EDX:4,RCX:8
+0040d4a0	sqlite3RenameTokenMap.part.0	3	void	RDI:8,RSI:8,RDX:8
+0040d4f0	sqlite3VdbeSorterInit	3	undefined8	RDI:8,ESI:4,RDX:8
+0040d660	pagerSyncHotJournal	1	void	RDI:8
+0040d6b0	sqlite3VdbeAllocUnpackedRecord	1	void	RDI:8
+0040d700	vdbeSorterSort	2	undefined1	RDI:8,RSI:8
+0040d950	preserveExpr	2	void	RDI:8,RSI:8
+0040d9d0	whereIndexExprTransColumn	2	undefined8	RDI:8,RSI:8
+0040da70	sqlite3InsertBuiltinFuncs	2	void	RDI:8,ESI:4
+0040db70	sqlite3DbStrDup	2	void *	RDI:8,RSI:8
+0040dbe0	checkColumnOverlap	2	undefined8	RDI:8,RSI:8
+0040dcb0	pager_wait_on_lock	2	int	RDI:8,ESI:4
+0040dd30	sqlite3PagerSync	2	ulong	RDI:8,RSI:8
+0040dd80	rowSetTreeToList	3	void	RDI:8,RSI:8,RDX:8
+0040e020	sqlite3RowSetTest	3	undefined8	RDI:8,ESI:4,RDX:8
+0040e360	sqlite3WalEndReadTransaction	1	void	RDI:8
+0040e3d0	updateRangeAffinityStr	3	void	RDI:8,ESI:4,RDX:8
+0040e510	measureAllocationSize	2	void	RDI:8,RSI:8
+0040e560	sqlite3DbFreeNN	2	void	RDI:8,RSI:8
+0040e5d0	resolveP2Values	2	void	RDI:8,RSI:8
+0040e750	sqlite3VdbeDeleteAuxData	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+0040e7f0	agginfoFree	2	void	RDI:8,RSI:8
+0040e840	whereLoopClearUnion	2	void	RDI:8,RSI:8
+0040e8e0	sqlite3VdbeMemFinalize	2	undefined4	RDI:8,RSI:8
+0040e9b0	vdbeMemClearExternAndSetNull	1	void	RDI:8
+0040e9f0	vdbeClrCopy	3	void	RDI:8,RSI:8,EDX:4
+0040ea20	sqlite3VdbeMemShallowCopy	3	void	RDI:8,RSI:8,DX:2
+0040ea60	out2PrereleaseWithClear	1	long	RDI:8
+0040eaa0	vdbeReleaseAndSetInt64	2	void	RDI:8,RSI:8
+0040eaf0	vdbeMemClear	1	void	RDI:8
+0040eb40	sqlite3VdbeMemRelease	1	void	RDI:8
+0040eb60	sqlite3TransferBindings.isra.0	2	void	RDI:8,RSI:8
+0040ec20	sqlite3CollapseDatabaseArray	1	void	RDI:8
+0040ed40	whereUndoExprMods	1	void	RDI:8
+0040edb0	whereLoopResize	3	undefined8	RDI:8,RSI:8,EDX:4
+0040ee40	sqlite3IdListDup	2	long *	RDI:8,RSI:8
+0040ef10	dbReallocFinish	3	void *	RDI:8,RSI:8,RDX:8
+0040efe0	sqlite3DbRealloc	3	ulong	RDI:8,RSI:8,RDX:8
+0040f030	sqlite3ColumnSetColl	3	void	RDI:8,RSI:8,RDX:8
+0040f100	selectRefEnter	2	undefined8	RDI:8,RSI:8
+0040f1b0	sqlite3ArrayAllocate	5	long	RDI:8,RSI:8,EDX:4,RCX:8,R8:8
+0040f290	growVTrans	1	undefined8	RDI:8
+0040f310	whereLoopInsert	2	undefined4	RDI:8,RSI:8
+0040f630	sqlite3VtabUnlock	1	void	RDI:8
+0040f6e0	callFinaliser	2	void	RDI:8,ESI:4
+0040f780	sqlite3VtabSavepoint	3	int	RDI:8,ESI:4,EDX:4
+0040f890	lockTable	5	void	RDI:8,ESI:4,EDX:4,CL:1,R8:8
+0040f9c0	sqlite3TableLock	2	void	RDI:8,ESI:4
+0040f9f0	last_insert_rowid	1	void	RDI:8
+0040fa20	changes	1	void	RDI:8
+0040fa50	total_changes	1	void	RDI:8
+0040fa80	fkParentIsModified	4	undefined8	RDI:8,RSI:8,RDX:8,ECX:4
+0040fba0	dotlockLock	2	undefined8	RDI:8,SIL:1
+0040fc50	walWriteToLog	4	void	RDI:8,RSI:8,EDX:4,RCX:8
+0040fd40	sqlite3CloseSavepoints	1	void	RDI:8
+0040fe00	findElementWithHash	3	undefined8 *	RDI:8,RSI:8,RDX:8
+0040fef0	sqlite3HashInsert	3	long	RDI:8,RSI:8,RDX:8
+00410240	sqlite3FindCollSeq.part.0	4	undefined8 *	RDI:8,ESI:4,RDX:8,ECX:4
+00410360	sqlite3IsShadowTableOf	3	undefined8	RDI:8,RSI:8,RDX:8
+00410440	sqlite3ErrorFinish	2	void	RDI:8,ESI:4
+004104d0	apiHandleError	2	uint	RDI:8,ESI:4
+00410550	releaseMemArray.part.0	2	void	RDI:8,ESI:4
+004105f0	sqlite3VdbeSetNumCols	2	void	RDI:8,ESI:4
+004106e0	sqlite3RowSetDelete	1	void	RDI:8
+004107b0	pragmaLocate	1	undefined * *	RDI:8
+004108a0	pagerOpenSavepoint	2	undefined8	RDI:8,ESI:4
+00410a20	renameColumnIdlistNames.part.0.isra.0	5	void	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+00410b40	sqlite3IdListDelete.part.0	2	void	RDI:8,RSI:8
+00410c20	growOpArray.isra.0	1	undefined8	RDI:8
+00410d20	sqlite3VdbeAddOpList.constprop.0	3	byte *	RDI:8,ESI:4,RDX:8
+00410e10	sqlite3ColumnIndex	2	int	RDI:8,RSI:8
+00410ee0	isDupColumn	4	undefined8	RDI:8,ESI:4,RDX:8,ECX:4
+00410fa0	finalDbSize	3	uint	RDI:8,ESI:4,EDX:4
+00411070	sqlite3VdbeMemSetRowSet	1	undefined8	RDI:8
+004111a0	sqlite3SrcListIndexedBy	3	void	RDI:8,RSI:8,RDX:8
+00411220	sqlite3VdbeRecordUnpack	4	void	RDI:8,ESI:4,RDX:8,RCX:8
+004113c0	sqlite3ReleaseTempRange	3	void	RDI:8,ESI:4,EDX:4
+00411400	columnTypeImpl	2	char *	RDI:8,RSI:8
+00411590	sqlite3FindDbName	2	int	RDI:8,RSI:8
+00411670	memdbFromDbSchema	2	long *	RDI:8,RSI:8
+004116e0	vdbePmaReaderClear	1	void	RDI:8
+00411790	vdbePmaReaderNext	1	ulong	RDI:8
+00411ad0	vdbeMergeEngineStep	2	ulong	RDI:8,RSI:8
+00411ca0	sqlite3VdbeSorterReset	2	void	RDI:8,RSI:8
+00411e60	sqlite3SrcListDelete	2	void	RDI:8,RSI:8
+00411fb0	clearSelect	3	void	RDI:8,RSI:8,EDX:4
+004120f0	sqlite3SelectDelete	2	void	RDI:8,RSI:8
+00412110	sqlite3ExprDeleteNN	2	void	RDI:8,RSI:8
+00412220	exprListDeleteNN	2	void	RDI:8,RSI:8
+00412290	sqlite3ExprListDelete	2	void	RDI:8,RSI:8
+004122b0	sqlite3DeleteColumnNames	2	void	RDI:8,RSI:8
+00412400	sqlite3ParserReset	1	void	RDI:8
+00412530	sqlite3DeleteReturning	2	void	RDI:8,RSI:8
+00412580	sqlite3WindowAssemble	5	long	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+004125f0	sqlite3WithDelete.part.0	2	void	RDI:8,RSI:8
+00412670	sqlite3WithDelete	2	void	RDI:8,RSI:8
+00412690	sqlite3WindowDelete	2	void	RDI:8,RSI:8
+00412760	upsertDelete	2	void	RDI:8,RSI:8
+004127e0	sqlite3FreeIndex	2	void	RDI:8,RSI:8
+00412850	sqlite3WhereClauseClear	1	void	RDI:8
+00412910	whereInfoFree	2	void	RDI:8,RSI:8
+004129f0	fkTriggerDelete	2	void	RDI:8,RSI:8
+00412a70	deleteTable	2	void	RDI:8,RSI:8
+00412d20	sqlite3DeleteTable	2	void	RDI:8,RSI:8
+00412d50	sqlite3ExprListAppendNew	2	undefined8 *	RDI:8,RSI:8
+00412db0	sqlite3SelectNew	9	undefined1 *	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:8,Stack[0x10]:4,Stack[0x18]:8
+00412f90	sqlite3UpsertNew	6	long *	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8
+00413080	sqlite3DeleteTriggerStep	2	void	RDI:8,RSI:8
+00413150	sqlite3DeleteTrigger.part.0	2	void	RDI:8,RSI:8
+004131c0	sqlite3SchemaClear	1	void	RDI:8
+00413390	sqlite3ResetAllSchemasOfConnection	1	void	RDI:8
+004134b0	sqlite3ResetOneSchema	2	void	RDI:8,ESI:4
+00413540	yy_destructor.isra.0	3	void	RDI:8,SI:2,RDX:8
+004136f0	releasePage.part.0.isra.0	1	void	RDI:8
+00413750	sqlite3PagerSetPagesize	3	int	RDI:8,RSI:8,EDX:4
+004139e0	sqlite3BtreeSetPageSize.isra.0	5	undefined8	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4
+00413aa0	walRestartHdr	2	void	RDI:8,ESI:4
+00413b00	sqlite3IndexAffinityOk	2	bool	RDI:8,SIL:1
+00413ba0	termCanDriveIndex.isra.0	5	undefined8	RDI:8,RSI:8,EDX:4,ECX:4,R8:8
+00413bf0	pager_write_changecounter.part.0	1	void	RDI:8
+00413c20	sqlite3IdListAppend	3	long *	RDI:8,RSI:8,RDX:8
+00413d50	sqlite3VdbeBooleanValue	2	uint	RDI:8,ESI:4
+00413de0	statAccumDestructor	1	void	RDI:8
+00413e60	sqlite3VdbeMemIntegerify.isra.0	1	void	RDI:8
+00413ee0	sqlite3ExprListSetName.part.0	4	void	RDI:8,RSI:8,RDX:8,ECX:4
+00413f80	triggerStepAllocate	5	undefined1 *	RDI:8,SIL:1,RDX:8,RCX:8,R8:8
+004140a0	exprTableRegister	4	long	RDI:8,RSI:8,EDX:4,CX:2
+00414210	renameColumnElistNames.part.0	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+00414350	unixLock	2	undefined4	RDI:8,ESI:4
+00414790	sqlite3TriggerList.isra.0	3	long	RDI:8,SIL:1,RDX:8
+00414880	resizeResolveLabel	3	void	RDI:8,RSI:8,EDX:4
+00414980	sqlite3VdbeResolveLabel	2	void	RDI:8,ESI:4
+004149c0	freeP4FuncCtx	2	void	RDI:8,RSI:8
+00414a70	signFunc	3	void	RDI:8,RSI:8,RDX:8
+00414b90	vdbeMergeEngineNew	1	int *	EDI:4
+00414c50	vdbeMergeEngineLevel0	4	ulong	RDI:8,ESI:4,RDX:8,RCX:8
+00414de0	freeP4Mem	2	void	RDI:8,RSI:8
+00414e90	sqlite3ValueFree.part.0	1	void	RDI:8
+00414f40	freeP4	3	void	RDI:8,ESI:4,RDX:8
+00415000	vdbeFreeOpArray	3	void	RDI:8,RSI:8,EDX:4
+00415090	sqlite3VdbeClearObject	2	void	RDI:8,RSI:8
+00415230	sqlite3VdbeDelete	1	void	RDI:8
+00415290	sqlite3VdbeChangeP4	4	void	RDI:8,ESI:4,RDX:8,ECX:4
+00415310	vdbeChangeP4Full	4	void	RDI:8,RSI:8,RDX:8,ECX:4
+004153c0	sqlite3VdbeChangeToNoop.isra.0	2	void	RDI:8,ESI:4
+00415420	sqlite3ExprListAppendGrow	3	int *	RDI:8,RSI:8,RDX:8
+00415500	sqlite3ExprListAppend	3	int *	RDI:8,RSI:8,RDX:8
+00415550	sqlite3AddCheckConstraint	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+004156e0	unixShmLock	4	undefined8	RDI:8,ESI:4,EDX:4,CL:1
+00415a10	exprINAffinity.isra.0	2	long	RDI:8,RSI:8
+00415c10	tokenExpr	4	undefined1 *	RDI:8,SIL:1,RDX:8,RCX:8
+00415d40	sqlite3FindFunction	5	char *	RDI:8,RSI:8,EDX:4,ECX:4,R8B:1
+00416190	sqlite3FindIndex	3	long	RDI:8,RSI:8,RDX:8
+004162c0	sqlite3CreateColumnExpr	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+004163a0	strAccumFinishRealloc	1	void *	RDI:8
+00416440	pcache1ResizeHash	1	void	RDI:8
+00416570	pcache1Create	3	undefined8 *	EDI:4,ESI:4,EDX:4
+004166a0	pcache1FetchStage2	3	long *	RDI:8,ESI:4,EDX:4
+00416ad0	pcache1Fetch	3	long	RDI:8,ESI:4,EDX:4
+00416b50	sqlite3BitvecSet	2	uint	RDI:8,ESI:4
+00416e00	whereClauseInsert	3	ulong	RDI:8,RSI:8,DX:2
+00417000	sqlite3WhereSplit	3	void	RDI:8,RSI:8,DL:1
+00417090	sqlite3DbFree	2	void	RDI:8,RSI:8
+00417110	sqlite3ColumnSetExpr	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+00417220	pragmaVtabDisconnect	1	undefined8	RDI:8
+00417290	sqlite3BitvecDestroy	1	void	RDI:8
+00417600	releaseAllSavepoints	1	void	RDI:8
+004176e0	pager_unlock	1	void	RDI:8
+00417960	vdbeSorterOpenTempFile	3	int	RDI:8,RSI:8,RDX:8
+00417a80	vdbeSorterListToPMA	2	void	RDI:8,RSI:8
+00417cd0	sqlite3VdbeSorterWrite.isra.0	2	undefined4	RDI:8,RSI:8
+00417fb0	vdbeMergeEngineInit.constprop.0	2	ulong	RDI:8,RSI:8
+004181a0	vdbeIncrMergerNew	3	undefined8	RDI:8,RSI:8,RDX:8
+00418280	vdbeSorterMergeTreeBuild	3	int	RDI:8,RSI:8,RDX:8
+004186f0	sqlite3VdbeMemGrow	3	undefined8	RDI:8,ESI:4,EDX:4
+004188e0	sqlite3VdbeMemExpandBlob	1	undefined8	RDI:8
+00418940	computeNumericType	1	undefined8	RDI:8
+00418a10	vdbeMemAddTerminator	1	undefined8	RDI:8
+00418a70	sqlite3VdbeMemMakeWriteable	1	undefined8	RDI:8
+00418af0	sqlite3VdbeMemTranslate	2	undefined8	RDI:8,SIL:1
+00419240	sqlite3VdbeMemCopy	2	undefined8	RDI:8,RSI:8
+004192b0	createAggContext	2	undefined8	RDI:8,RSI:8
+00419370	ntileInvFunc	1	void	RDI:8
+004193b0	percent_rankInvFunc	1	void	RDI:8
+004193f0	dense_rankStepFunc	1	void	RDI:8
+00419440	cume_distInvFunc	1	void	RDI:8
+00419480	percent_rankStepFunc	1	void	RDI:8
+004194d0	row_numberStepFunc	1	void	RDI:8
+00419520	cume_distStepFunc	1	void	RDI:8
+00419570	rankValueFunc	1	void	RDI:8
+004195f0	last_valueValueFunc	1	void	RDI:8
+00419670	rankStepFunc	1	void	RDI:8
+004196c0	minMaxValue	1	void	RDI:8
+00419730	minMaxFinalize	1	void	RDI:8
+004197c0	row_numberValueFunc	1	void	RDI:8
+00419850	countFinalize	1	void	RDI:8
+004198e0	last_valueInvFunc	1	void	RDI:8
+00419960	dense_rankValueFunc	1	void	RDI:8
+00419a30	countInverse	3	void	RDI:8,ESI:4,RDX:8
+00419aa0	countStep	3	void	RDI:8,ESI:4,RDX:8
+00419b10	first_valueFinalizeFunc	1	void	RDI:8
+00419ba0	nth_valueFinalizeFunc	1	void	RDI:8
+00419c30	last_valueFinalizeFunc	1	void	RDI:8
+00419cc0	totalFinalize	1	void	RDI:8
+00419de0	cume_distValueFunc	1	void	RDI:8
+00419eb0	avgFinalize	1	void	RDI:8
+00419f90	percent_rankValueFunc	1	void	RDI:8
+0041a0c0	sumInverse	3	void	RDI:8,RSI:8,RDX:8
+0041a210	sumStep	3	void	RDI:8,RSI:8,RDX:8
+0041a370	readSuperJournal	3	int	RDI:8,RSI:8,EDX:4
+0041a610	ntileValueFunc	1	void	RDI:8
+0041a6e0	renameQuotefixExprCb	2	undefined8	RDI:8,RSI:8
+0041a760	walEncodeFrame	5	void	RDI:8,ESI:4,EDX:4,RCX:8,R8:8
+0041a7f0	walWriteOneFrame.isra.0	5	void	RDI:8,RSI:8,EDX:4,ECX:4,R8:8
+0041a870	pagerOpenWal	1	int	RDI:8
+0041aa60	sqlite3PagerOpenWal	2	undefined8	RDI:8,RSI:8
+0041ab00	pager_end_transaction	3	uint	RDI:8,ESI:4,EDX:4
+0041b180	sqlite3ExprIdToTrueFalse	1	undefined8	RDI:8
+0041b260	exprNodeIsConstant	2	undefined8	RDI:8,RSI:8
+0041b3c0	sqlite3IsRowid	1	undefined8	RDI:8
+0041b490	pagerAddPageToRollbackJournal	1	uint	RDI:8
+0041b640	readJournalHdr	5	undefined8	RDI:8,ESI:4,RDX:8,RCX:8,R8:8
+0041b870	autoIncBegin	3	int	RDI:8,ESI:4,RDX:8
+0041b9f0	sqlite3VtabCreateModule	5	long *	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+0041bb70	sqlite3VdbeMemSetStr	5	undefined8	RDI:8,RSI:8,RDX:8,CL:1,R8:8
+0041c0a0	sqlite3VdbeTransferError	1	undefined4	RDI:8
+0041c190	localtimeOffset	3	long	RDI:8,RSI:8,RDX:8
+0041c3e0	absFunc	3	void	RDI:8,RSI:8,RDX:8
+0041c610	ntileStepFunc	3	void	RDI:8,RSI:8,RDX:8
+0041c6f0	sumFinalize	1	void	RDI:8
+0041c820	sqlite3Utf16to8.constprop.0	3	undefined8	RDI:8,RSI:8,EDX:4
+0041c8d0	setResultStrOrError	4	void	RDI:8,RSI:8,EDX:4,CL:1
+0041c950	pragmaVtabColumn	3	undefined8	RDI:8,RSI:8,EDX:4
+0041ca90	compileoptiongetFunc	3	void	RDI:8,RSI:8,RDX:8
+0041cad0	setPragmaResultColumnNames	2	void	RDI:8,RSI:8
+0041cb90	zeroblobFunc	3	void	RDI:8,RSI:8,RDX:8
+0041cc50	versionFunc	1	void	RDI:8
+0041ccf0	sourceidFunc	1	void	RDI:8
+0041cd90	typeofFunc	3	void	RDI:8,RSI:8,RDX:8
+0041ce40	sqlite3VdbeMakeReady	2	void	RDI:8,RSI:8
+0041d410	sqlite3WhereExprUsageNN	2	ulong	RDI:8,RSI:8
+0041d680	exprSelectUsage	2	ulong	RDI:8,RSI:8
+0041d8a0	sqlite3MatchEName.part.0.isra.0	4	undefined8	RDI:8,RSI:8,RDX:8,RCX:8
+0041da20	printfTempBuf	2	long	RDI:8,RSI:8
+0041db20	walIndexPageRealloc	3	ulong	RDI:8,ESI:4,RDX:8
+0041dcc0	walHashGet	3	ulong	RDI:8,RSI:8,RDX:8
+0041dd60	walCleanupHash	1	void	RDI:8
+0041de30	growOp3	5	int	RDI:8,SIL:1,EDX:4,ECX:4,R8D:4
+0041dec0	sqlite3VdbeAddOp3	5	ulong	RDI:8,ESI:4,EDX:4,ECX:4,R8D:4
+0041df30	sqlite3VdbeCreate	1	long *	RDI:8
+0041dfd0	sqlite3GetVdbe.part.0	1	void	RDI:8
+0041e000	windowAggFinal.isra.0	3	void	RDI:8,RSI:8,EDX:4
+0041e240	finalizeAggFunctions.isra.0	2	void	RDI:8,RSI:8
+0041e360	windowReadPeerValues.isra.0	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+0041e470	sqlite3CompleteInsertion	9	void	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9:8,Stack[0x8]:4,Stack[0x10]:1,Stack[0x18]:1
+0041e700	sqlite3VdbeMultiLoad	7	void	RDI:8,ESI:4,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:8
+0041e980	pragmaFunclistLine	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+0041ea60	sqlite3VdbeGoto.isra.0	2	void	RDI:8,ESI:4
+0041ead0	sqlite3VdbeAddOp0.isra.0	2	void	RDI:8,SIL:1
+0041eb30	sqlite3VdbeAddOp4	7	int	RDI:8,ESI:4,EDX:4,ECX:4,R8D:4,R9:8,Stack[0x8]:4
+0041ebc0	sqlite3TableAffinity	3	ulong	RDI:8,RSI:8,RDX:8
+0041edc0	sqlite3VdbeEndCoroutine	2	void	RDI:8,ESI:4
+0041ee50	sqlite3VdbeAddOp4Int	6	int	RDI:8,ESI:4,EDX:4,ECX:4,R8D:4,R9D:4
+0041ef00	sqlite3ChangeCookie.isra.0	3	void	RDI:8,RSI:8,EDX:4
+0041ef80	sqlite3VdbeLoadString	3	ulong	RDI:8,ESI:4,RDX:8
+0041f050	sqlite3VdbeAddOp4Dup8.constprop.0.isra.0	5	void	RDI:8,ESI:4,EDX:4,RCX:8,R8D:4
+0041f130	codeReal.part.0	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+0041f1d0	returnSingleInt	2	void	RDI:8,RSI:8
+0041f260	integrityCheckResultRow	1	int	RDI:8
+0041f370	sqlite3SetHasNullFlag	3	void	RDI:8,ESI:4,EDX:4
+0041f480	sqlite3HaltConstraint	6	void	RDI:8,ESI:4,EDX:4,RCX:8,R8B:1,R9W:2
+0041f5c0	sqlite3VdbeAddParseSchemaOp	4	void	RDI:8,ESI:4,RDX:8,CX:2
+0041f6f0	renameReloadSchema.part.0	3	void	RDI:8,ESI:4,DX:2
+0041f770	returnSingleText.part.0	2	void	RDI:8,RSI:8
+0041f8a0	sqlite3ForceNotReadOnly	1	void	RDI:8
+0041f990	sqlite3VdbeAddFunctionCall.isra.0	7	void	RDI:8,ESI:4,EDX:4,ECX:4,R8D:4,R9:8,Stack[0x8]:4
+0041faf0	renameTableExprCb	2	undefined8	RDI:8,RSI:8
+0041fb70	fixDistinctOpenEph	4	void	RDI:8,ESI:4,EDX:4,ECX:4
+0041fd20	codeApplyAffinity.isra.0	4	void	RDI:8,ESI:4,EDX:4,RCX:8
+0041fe40	sqlite3SchemaGet	2	undefined8 *	RDI:8,RSI:8
+0041ffa0	windowCheckValue	3	void	RDI:8,ESI:4,EDX:4
+00420230	subjournalPageIfRequired	1	uint	RDI:8
+00420440	sqlite3StrAccumEnlarge	2	int	RDI:8,ESI:4
+004206b0	enlargeAndAppend	3	void	RDI:8,RSI:8,EDX:4
+004206f0	walkExpr	2	uint	RDI:8,RSI:8
+00420810	impliesNotNullRow	2	bool	RDI:8,RSI:8
+00420980	sqlite3ExprImpliesNonNullRow	2	undefined2	RDI:8,ESI:4
+00420ac0	sqlite3ExprAnalyzeAggList	2	void	RDI:8,RSI:8
+00420b90	walkWindowList	3	undefined8	RDI:8,RSI:8,EDX:4
+00420cc0	sqlite3RenameExprlistUnmap.part.0	2	void	RDI:8,RSI:8
+00420de0	sqlite3WalkSelect	2	uint	RDI:8,RSI:8
+004210b0	sqlite3SelectDup	3	undefined8	RDI:8,RSI:8,EDX:4
+00421350	exprDup	4	char *	RDI:8,RSI:8,EDX:4,RCX:8
+00421840	sqlite3ExprListDup	3	undefined8 *	RDI:8,RSI:8,EDX:4
+00421a20	sqlite3WithDup	2	int *	RDI:8,RSI:8
+00421af0	sqlite3WindowDup	3	undefined8 *	RDI:8,RSI:8,RDX:8
+00421c30	propagateConstantExprRewriteOne	3	undefined8	RDI:8,RSI:8,EDX:4
+00421d50	propagateConstantExprRewrite	2	undefined8	RDI:8,RSI:8
+00421e20	sqlite3UpsertDup	2	undefined8	RDI:8,RSI:8
+00421ed0	resolveAlias	5	void	RDI:8,RSI:8,EDX:4,RCX:8,R8D:4
+004220c0	agginfoPersistExprCb	2	undefined8	RDI:8,RSI:8
+004221a0	exprListAppendList	4	int *	RDI:8,RSI:8,RDX:8,ECX:4
+00422350	sqlite3SrcListDup	3	int *	RDI:8,RSI:8,EDX:4
+00422520	renameWalkTrigger	2	void	RDI:8,RSI:8
+004226c0	selectWindowRewriteSelectCb	2	bool	RDI:8,RSI:8
+00422700	sqlite3SelectPrep	3	void	RDI:8,RSI:8,RDX:8
+004228b0	renameWalkWith.isra.0	2	void	RDI:8,RSI:8
+00422aa0	renameTableSelectCb	2	undefined8	RDI:8,RSI:8
+00422b70	renameColumnSelectCb	2	undefined8	RDI:8,RSI:8
+00422ba0	renameUnmapSelectCb	2	undefined4	RDI:8,RSI:8
+00422db0	renameColumnExprCb	2	undefined8	RDI:8,RSI:8
+00422e80	generateOutputSubroutine	8	int	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4,R9D:4,Stack[0x8]:8,Stack[0x10]:4
+004233c0	generateSortTail	5	void	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+00423cf0	sqlite3FindTable	3	long	RDI:8,RSI:8,RDX:8
+00424120	sqlite3ShadowTableName	2	undefined8	RDI:8,RSI:8
+00424180	analysisLoader	3	undefined8	RDI:8,RSI:8,RDX:8
+00424380	sqlite3_db_status	5	undefined8	RDI:8,ESI:4,RDX:8,RCX:8,R8D:4
+0042443b	FUN_0042443b	0	void	
+00424630	caseD_0	1	undefined8	RDI:8
+00424880	sqlite3_release_memory	0	undefined8	
+00424890	sqlite3_memory_alarm	0	undefined8	
+004248a0	sqlite3_memory_used	0	undefined8	
+004248b0	sqlite3_memory_highwater	1	undefined8	EDI:4
+004248d0	sqlite3_msize	1	long	RDI:8
+00424900	sqlite3_str_appendchar	3	void	RDI:8,ESI:4,DL:1
+00424990	sqlite3_str_append	3	void	RDI:8,RSI:8,EDX:4
+004249d0	explainAppendTerm	6	void	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4,R9:8
+00424bc0	sqlite3_str_appendall	2	void	RDI:8,RSI:8
+00424c50	sqlite3_str_finish	1	undefined8	RDI:8
+00424cc0	sqlite3_str_errcode	1	undefined1	RDI:8
+00424ce0	sqlite3_str_length	1	undefined4	RDI:8
+00424cf0	sqlite3_str_value	1	undefined8	RDI:8
+00424d20	sqlite3_str_reset	1	void	RDI:8
+00424d80	sqlite3_str_appendf	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+00424e40	sqlite3UniqueConstraint	3	void	RDI:8,ESI:4,RDX:8
+00425090	sqlite3VdbeExpandSql	2	long	RDI:8,RSI:8
+00425610	sqlite3VdbeMemStringify	3	undefined8	RDI:8,SIL:1,DL:1
+004258f0	valueToText	2	undefined8	RDI:8,SIL:1
+00425a00	valueBytes	2	undefined4	RDI:8,SIL:1
+00425a30	sqlite3ValueBytes	2	ulong	RDI:8,SIL:1
+00425a70	unicodeFunc	3	void	RDI:8,RSI:8,RDX:8
+00425b30	vdbeCompareMemString	4	ulong	RDI:8,RSI:8,RDX:8,RCX:8
+00425d30	sqlite3MemCompare	3	ulong	RDI:8,RSI:8,RDX:8
+00425e40	nullifFunc	3	void	RDI:8,RSI:8,RDX:8
+00425ea0	minmaxFunc	3	void	RDI:8,ESI:4,RDX:8
+00425f90	minmaxStep	3	void	RDI:8,RSI:8,RDX:8
+00426090	printfFunc	3	void	RDI:8,ESI:4,RDX:8
+00426220	lengthFunc	3	void	RDI:8,RSI:8,RDX:8
+00426360	groupConcatInverse	3	void	RDI:8,RSI:8,RDX:8
+004264d0	likeFunc	3	void	RDI:8,ESI:4,RDX:8
+00426810	sqlite3_str_vappendf	3	void	RDI:8,RSI:8,RDX:8
+00428ba0	sqlite3_snprintf	15	long	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,EDI:4,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+00428cb0	memdbFullPathname	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+00428ce0	renderLogMsg	1	void	EDI:4
+00428dc0	sqlite3_log	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+00428e80	robust_open	3	int	RDI:8,ESI:4,EDX:4
+00428f90	verifyDbFile	1	void	RDI:8
+004290b0	walLimitSize	2	void	RDI:8,RSI:8
+00429180	sqlite3MemRealloc	2	long *	RDI:8,ESI:4
+004291e0	sqlite3MemMalloc	1	long *	EDI:4
+00429230	errlogFunc	3	void	RDI:8,RSI:8,RDX:8
+004292b0	sqlite3_status64	4	undefined8	EDI:4,RSI:8,RDX:8,ECX:4
+00429330	decodeFlags	2	undefined8	RDI:8,ESI:4
+00429420	zeroPage	2	void	RDI:8,ESI:4
+00429520	walIndexAppend	3	int	RDI:8,ESI:4,EDX:4
+00429720	ptrmapGet	4	ulong	RDI:8,ESI:4,RDX:8,RCX:8
+00429850	getOverflowPage	4	ulong	RDI:8,ESI:4,RDX:8,RCX:8
+00429a20	btreeGetUnusedPage	3	undefined8	RDI:8,RSI:8,RDX:8
+00429b10	sqlite3VdbeRecordCompareWithSkip	4	int	EDI:4,RSI:8,RDX:8,ECX:4
+0042a1a0	sqlite3VdbeRecordCompare	0	void	
+0042a1b0	vdbeSorterCompare	6	void	RDI:8,RSI:8,RDX:8,ECX:4,R8:8,R9D:4
+0042a220	vdbeRecordCompareInt	3	ulong	RDI:8,RSI:8,RDX:8
+0042a350	vdbeSorterCompareText	6	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8:8,R9D:4
+0042a500	vdbeSorterCompareInt	6	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8:8,R9D:4
+0042a6b0	vdbeRecordCompareString	3	ulong	EDI:4,RSI:8,RDX:8
+0042a850	btreeCursor	5	undefined8	RDI:8,ESI:4,EDX:4,RCX:8,R8:8
+0042a9c0	btreeComputeFreeSpace	1	undefined8	RDI:8
+0042ab10	freeSpace	3	undefined8	RDI:8,ESI:4,EDX:4
+0042aec0	pageFreeArray	4	int	RDI:8,ESI:4,EDX:4,RCX:8
+0042aff0	dropCell.part.0	4	void	RDI:8,ESI:4,EDX:4,RCX:8
+0042b150	pageFindSlot	3	long	RDI:8,ESI:4,RDX:8
+0042b2b0	defragmentPage	2	undefined8	RDI:8,ESI:4
+0042b770	rebuildPage	4	undefined8	RDI:8,ESI:4,EDX:4,RCX:8
+0042ba20	btreeCellSizeCheck.constprop.0	1	undefined8	RDI:8
+0042bb20	btreeInitPage	1	undefined8	RDI:8
+0042bc20	pageReinit	1	void	RDI:8
+0042bc50	getAndInitPage	5	int	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4
+0042bde0	moveToChild	2	undefined8	RDI:8,RSI:8
+0042be70	moveToRoot	1	ulong	RDI:8
+0042c010	sqlite3BtreeCount	3	undefined8	RDI:8,RSI:8,RDX:8
+0042c180	sqlite3WalFindFrame.constprop.0	3	undefined8	RDI:8,ESI:4,RDX:8
+0042c2f0	readDbPage	1	undefined8	RDI:8
+0042c410	pagerUndoCallback	1	int	RDI:8
+0042c4a0	pageInsertArray	7	undefined8	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4,R9D:4,Stack[0x8]:8
+0042c6b0	vdbeUnbind	2	undefined8	RDI:8,ESI:4
+0042c860	bindText	6	ulong	RDI:8,ESI:4,RDX:8,RCX:8,R8:8,R9B:1
+0042c960	sqlite3_status	4	undefined8	EDI:4,RSI:8,RDX:8,ECX:4
+0042c9e0	sqlite3SafetyCheckOk	1	undefined8	RDI:8
+0042ca70	moveToRightmost	1	undefined8	RDI:8
+0042cb50	sqlite3BtreeLast	2	undefined8	RDI:8,RSI:8
+0042cbe0	moveToLeftmost	1	undefined8	RDI:8
+0042ccc0	closePendingFds	1	void	RDI:8
+0042cd80	posixUnlock.constprop.0	2	undefined8	RDI:8,ESI:4
+0042cf60	robust_close	3	char *	RDI:8,ESI:4,EDX:4
+0042d000	openDirectory	2	undefined8	RDI:8,RSI:8
+0042d140	unixTruncate	2	undefined8	RDI:8,RSI:8
+0042d220	unixRandomness	3	int	RDI:8,ESI:4,RDX:8
+0042d340	closeUnixFile.isra.0	1	void	RDI:8
+0042d420	unixClose	1	undefined8	RDI:8
+0042d4e0	nolockClose	0	undefined8	
+0042d500	dotlockClose	1	undefined8	RDI:8
+0042d560	unixShmPurge	1	void	RDI:8
+0042d6b0	unixShmUnmap	2	undefined8	RDI:8,ESI:4
+0042d740	unixSync	1	undefined4	RDI:8
+0042d890	unixDelete	3	uint	RDI:8,RSI:8,EDX:4
+0042da30	unixMapfile	2	undefined8	RDI:8,RSI:8
+0042dc30	unixFetch	4	undefined8	RDI:8,RSI:8,EDX:4,RCX:8
+0042dcd0	unixLockSharedMemory	2	undefined8	RDI:8,RSI:8
+0042dea0	sqlite3VMPrintf	1	undefined1 *	RDI:8
+0042df80	sqlite3ErrorWithMsg	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,ESI:4,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+0042e0f0	sqlite3CreateFunc	11	uint	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9:8,Stack[0x8]:8,Stack[0x10]:8,Stack[0x18]:8,Stack[0x20]:8,Stack[0x28]:8
+0042e4e0	createFunctionApi	11	undefined8	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9:8,Stack[0x8]:8,Stack[0x10]:8,Stack[0x18]:8,Stack[0x20]:8,Stack[0x28]:8
+0042e630	createCollation	6	undefined8	RDI:8,RSI:8,DL:1,RCX:8,R8:8,R9:8
+0042e8e0	sqlite3ErrorMsg	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+0042ea00	sqlite3GetCollSeq	4	long *	RDI:8,SIL:1,RDX:8,RCX:8
+0042eca0	sqlite3LocateCollSeq	2	void	RDI:8,RSI:8
+0042ed40	sqlite3KeyInfoOfIndex	2	int *	RDI:8,RSI:8
+0042ee50	sqlite3VdbeSetP4KeyInfo	1	void	RDI:8
+0042eeb0	sqlite3WhereEnd	1	void	RDI:8
+0042fb50	sqlite3OpenTable	5	void	RDI:8,ESI:4,EDX:4,RCX:8,R8D:4
+0042fce0	autoIncrementEnd	1	void	RDI:8
+0042fe10	sqlite3OpenTableAndIndices	8	ulong	RDI:8,RSI:8,EDX:4,CL:1,R8D:4,R9:8,Stack[0x8]:8,Stack[0x10]:8
+004300f0	fkLookupParent	9	void	RDI:8,ESI:4,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:4,Stack[0x10]:4,Stack[0x18]:4
+00430880	sqlite3ExprCollSeq	2	undefined8 *	RDI:8,RSI:8
+00430a90	sqlite3BinaryCompareCollSeq	3	void	RDI:8,RSI:8,RDX:8
+00430ae0	whereRangeVectorLen	5	int	RDI:8,ESI:4,RDX:8,ECX:4,R8:8
+00430d70	codeCompare.part.0.isra.0	9	void	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4,R9D:4,Stack[0x8]:4,Stack[0x10]:1,Stack[0x18]:4
+00430ef0	constInsert	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+00431060	findConstInWhere	2	void	RDI:8,RSI:8
+004311f0	sqlite3SelectAddColumnTypeAndCollation	4	void	RDI:8,RSI:8,RDX:8,CL:1
+00431410	selectAddSubqueryTypeInfo	2	void	RDI:8,RSI:8
+004314c0	codeDistinct	6	int	RDI:8,ESI:4,EDX:4,ECX:4,R8:8,R9D:4
+004316d0	sqlite3KeyInfoFromExprList	4	long	RDI:8,RSI:8,EDX:4,ECX:4
+00431780	windowIfNewPeer	5	void	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4
+004318c0	windowCodeRangeTest	6	void	RDI:8,ESI:4,RDX:8,ECX:4,R8D:4,R9D:4
+00431ea0	multiSelectCollSeq	3	long	RDI:8,RSI:8,EDX:4
+00432030	multiSelectOrderByKeyInfo.constprop.0	2	long	RDI:8,RSI:8
+00432350	codeInteger	4	void	RDI:8,RSI:8,EDX:4,RCX:8
+00432520	sqlite3AuthCheck	1	ulong	RDI:8
+004325d0	sqlite3Savepoint	3	void	RDI:8,ESI:4,RDX:8
+00432730	analyzeOneTable	6	void	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4,R9D:4
+004333d0	sqlite3TwoPartName	4	ulong	RDI:8,RSI:8,RDX:8,RCX:8
+004334a0	addModuleArgument	3	void	RDI:8,RSI:8,RDX:8
+00433540	sqlite3IndexedByLookup	2	undefined8	RDI:8,RSI:8
+004335f0	sqlite3ResolveOrderGroupBy	4	undefined8	RDI:8,RSI:8,RDX:8,RCX:8
+004336f0	sqlite3AddColumn	5	void	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+00433cc0	sqlite3AddDefaultValue	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+00433f80	sqlite3HasExplicitNulls.part.0	2	undefined8	RDI:8,RSI:8
+00434010	sqlite3CreateForeignKey	5	void	RDI:8,RSI:8,RDX:8,RCX:8,R8W:2
+004345b0	fixSelectCb	2	undefined8	RDI:8,RSI:8
+00434720	fixExprCb	2	undefined8	RDI:8,RSI:8
+00434780	sqlite3SrcListEnlarge	4	uint *	RDI:8,RSI:8,EDX:4,ECX:4
+00434900	sqlite3SrcListAppendList	3	long	RDI:8,RSI:8,RDX:8
+00434980	sqlite3SrcListAppend	4	int *	RDI:8,RSI:8,RDX:8,RCX:8
+00434ae0	sqlite3TriggerStepSrc	2	long	RDI:8,RSI:8
+00434b90	sqlite3SrcListAppendFromTerm	8	int *	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:8,Stack[0x10]:8
+00434dc0	convertCompoundSelectToSubquery	2	undefined8	RDI:8,RSI:8
+00434ff0	sqlite3JoinType	4	byte	RDI:8,RSI:8,RDX:8,RCX:8
+00435190	sqlite3TriggersExist	5	long	RDI:8,RSI:8,EDX:4,RCX:8,R8:8
+00435380	sqlite3IsReadOnly	3	undefined8	RDI:8,RSI:8,EDX:4
+00435470	sqlite3AddReturning	2	void	RDI:8,RSI:8
+00435610	sqlite3ExprAssignVarNumber	3	void	RDI:8,RSI:8,EDX:4
+00435a20	sqlite3ExprFunction	4	long	RDI:8,RSI:8,RDX:8,ECX:4
+00435b10	parserDoubleLinkSelect.part.0	2	void	RDI:8,RSI:8
+00435c30	parserAddExprIdListTerm	5	int *	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4
+00435db0	isAlterableTable	2	undefined8	RDI:8,RSI:8
+00435e80	sqlite3WithAdd	3	int *	RDI:8,RSI:8,RDX:8
+00436060	sqlite3WindowAlloc	7	long	RDI:8,ESI:4,EDX:4,RCX:8,R8D:4,R9:8,Stack[0x8]:1
+004363e0	sqlite3FkLocateIndex.constprop.0	5	undefined8	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+00436770	sqlite3FkOldmask.part.0	2	uint	RDI:8,RSI:8
+004368e0	whereLoopAddVirtualOne	7	uint	RDI:8,RSI:8,RDX:8,CX:2,R8:8,R9D:4,Stack[0x8]:8
+00436e60	whereLoopAddVirtual	3	int	RDI:8,RSI:8,RDX:8
+004375b0	disallowAggregatesInOrderByCb	2	undefined8	RDI:8,RSI:8
+004375f0	substExpr	2	char *	RDI:8,RSI:8
+004379c0	substSelect.part.0	3	void	RDI:8,RSI:8,EDX:4
+00437b50	sqlite3ResolveExprListNames	2	undefined8	RDI:8,RSI:8
+00437cc0	sqlite3AddGenerated	3	void	RDI:8,RSI:8,RDX:8
+00437ed0	sqlite3WindowChain	3	void	RDI:8,RSI:8,RDX:8
+00438010	sqlite3ResolveExprNames	2	bool	RDI:8,RSI:8
+00438140	sqlite3ResolveSelfReference	5	void	RDI:8,RSI:8,EDX:4,RCX:8,R8:8
+00438230	sqlite3PExprAddSelect	3	void	RDI:8,RSI:8,RDX:8
+004382c0	sqlite3PExpr	4	undefined1 *	RDI:8,SIL:1,RDX:8,RCX:8
+004383b0	sqlite3ExprForVectorField	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+00438460	sqlite3ExprAnd	3	long	RDI:8,RSI:8,RDX:8
+00438570	havingToWhereExprCb	2	undefined8	RDI:8,RSI:8
+00438740	pushDownWhereTerms.isra.0	5	void	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4
+004389c0	addWhereTerm	8	void	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4,R9D:4,Stack[0x8]:1,Stack[0x10]:8
+00438a60	flattenSubquery	4	undefined4	RDI:8,RSI:8,EDX:4,ECX:4
+00439530	fkActionTrigger	4	long	RDI:8,RSI:8,RDX:8,RCX:8
+00439ed0	sqlite3ExprListAppendVector	4	int *	RDI:8,RSI:8,RDX:8,RCX:8
+0043a210	sqlite3ExprCheckIN	2	undefined8	RDI:8,RSI:8
+0043a300	sqlite3VdbeError	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+0043a3f0	sqlite3MPrintf	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+0043a4b0	vtabCallConstructor	5	int	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+0043a960	sqlite3GenerateColumnNames	2	void	RDI:8,RSI:8
+0043ac00	sqlite3RowidConstraint	3	void	RDI:8,ESI:4,RDX:8
+0043ac80	renameEditSql	5	undefined4	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4
+0043b060	corruptSchema	3	void	RDI:8,RSI:8,RDX:8
+0043b190	sqlite3VdbeExplain	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,SIL:1,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+0043b350	resetAccumulator	2	void	RDI:8,RSI:8
+0043b4c0	checkAppendMsg	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+0043b620	checkRef	2	undefined8	RDI:8,ESI:4
+0043b6a0	checkPtrmap	4	void	RDI:8,RSI:8,DL:1,ECX:4
+0043b780	checkList	4	void	RDI:8,ESI:4,EDX:4,ECX:4
+0043ba50	checkTreePage	4	int	RDI:8,ESI:4,RDX:8,RCX:8
+0043c2e0	sqlite3BtreeIntegrityCheck.isra.0	7	undefined1 *	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4,R9D:4,Stack[0x8]:8
+0043c950	sqlite3_vsnprintf	4	void	EDI:4,RSI:8,RDX:8,RCX:8
+0043c9e0	applyAffinity	3	void	RDI:8,SIL:1,DL:1
+0043caa0	sqlite3VdbeMemCast	3	undefined8	RDI:8,SIL:1,DL:1
+0043cc60	sqlite3VdbeGetBoundValue.constprop.0	2	long	RDI:8,ESI:4
+0043cd00	valueFromExpr.constprop.0	5	undefined4	RDI:8,RSI:8,DL:1,CL:1,R8:8
+0043d230	windowExprGtZero.isra.0	2	bool	RDI:8,RSI:8
+0043d2d0	sqlite3WhereExplainOneScan.isra.0	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+0043d8d0	sqlite3_stricmp	2	int	RDI:8,RSI:8
+0043d940	sqlite3CheckObjectName	4	undefined8	RDI:8,RSI:8,RDX:8,RCX:8
+0043dad0	sqlite3ExprCompare.part.0	4	char	RDI:8,RSI:8,RDX:8,ECX:4
+0043e0f0	exprMightBeIndexed2	4	undefined8	RDI:8,RSI:8,RDX:8,RCX:8
+0043e280	exprMightBeIndexed	5	undefined8	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4
+0043e2f0	resolveOrderByTermToExprList	3	int	RDI:8,RSI:8,RDX:8
+0043e3e0	whereApplyPartialIndexConstraints	3	void	RDI:8,ESI:4,RDX:8
+0043e460	exprNodeIsConstantOrGroupBy	2	undefined8	RDI:8,RSI:8
+0043e560	exprImpliesNotNull	5	bool	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4
+0043e710	whereIndexExprTransNode	2	undefined8	RDI:8,RSI:8
+0043e7a0	resolveOrderGroupBy	4	undefined8	RDI:8,RSI:8,RDX:8,RCX:8
+0043eab0	resolveSelectStep	2	undefined8	RDI:8,RSI:8
+0043f4b0	sqlite3ExprListCompare	3	undefined8	RDI:8,RSI:8,EDX:4
+0043f580	sqlite3ExprImpliesExpr	4	undefined8	RDI:8,RSI:8,RDX:8,RCX:8
+0043f650	whereUsablePartialIndex	4	undefined8	EDI:4,ESI:4,RDX:8,RCX:8
+0043f740	selectWindowRewriteExprCb	2	char	RDI:8,RSI:8
+0043f990	whereScanNext	1	long *	RDI:8
+0043fd50	whereScanInitIndexExpr.constprop.0	1	void	RDI:8
+0043fd70	whereScanInit	6	undefined8	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4,R9:8
+0043fe50	sqlite3WhereFindTerm	5	long	RDI:8,ESI:4,EDX:4,RCX:8,R8W:2
+0043ff00	wherePathSatisfiesOrderBy	7	uint	RDI:8,RSI:8,RDX:8,ECX:4,R8W:2,R9:8,Stack[0x8]:8
+00440b00	wherePathSolver.isra.0	2	void	RDI:8,SI:2
+00441550	whereLoopAddBtreeIndex	4	int	RDI:8,RSI:8,RDX:8,CX:2
+00442210	whereLoopAddBtree	2	void	RDI:8,RSI:8
+00442c00	whereLoopAddOr	3	int	RDI:8,RSI:8,RDX:8
+00443160	analyzeAggregate	2	undefined4	RDI:8,RSI:8
+004434f0	xferCompatibleIndex	2	bool	RDI:8,RSI:8
+004436a0	sqlite3WindowCompare	4	ulong	RDI:8,RSI:8,RDX:8,ECX:4
+00443810	sqlite3WindowLink	2	void	RDI:8,RSI:8
+004438b0	gatherSelectWindowsCallback	2	undefined8	RDI:8,RSI:8
+004438e0	sqlite3_strnicmp	2	ulong	RDI:8,RSI:8
+00443910	sqlite3_os_end	0	undefined8	
+00443934	FUN_00443934	1	undefined8	RDI:8
+00443960	sqlite3_enable_shared_cache	1	undefined8	EDI:4
+00443970	sqlite3_backup_remaining	1	undefined4	RDI:8
+00443980	sqlite3_backup_pagecount	1	undefined4	RDI:8
+00443990	sqlite3_expired	1	bool	RDI:8
+004439b0	sqlite3_clear_bindings	1	undefined8	RDI:8
+00443a40	sqlite3_value_blob	1	undefined8	RDI:8
+00443ad0	statPush	3	void	RDI:8,RSI:8,RDX:8
+00443c30	substrFunc	3	void	RDI:8,ESI:4,RDX:8
+004442d0	sqlite3_value_bytes	1	ulong	RDI:8
+00444320	sqlite3_value_bytes16	1	ulong	RDI:8
+00444370	sqlite3_value_double	1	double	RDI:8
+004443c0	sqlite3_value_int	1	ulong	RDI:8
+00444420	sqlite3_value_int64	1	undefined8	RDI:8
+00444470	sqlite3_value_subtype	1	undefined1	RDI:8
+00444490	sqlite3_value_pointer	2	undefined8	RDI:8,RSI:8
+004444f0	sqlite3_value_text	1	undefined8	RDI:8
+00444540	sqlite3_value_text16	1	undefined8	RDI:8
+00444590	sqlite3_value_text16be	1	undefined8	RDI:8
+004445e0	sqlite3_value_text16le	1	undefined8	RDI:8
+00444630	sqlite3_value_type	1	undefined1	RDI:8
+00444650	sqlite3_value_nochange	1	bool	RDI:8
+00444670	sqlite3_value_frombind	1	byte	RDI:8
+00444680	sqlite3_value_free	1	void	RDI:8
+00444730	sqlite3_result_blob	4	void	RDI:8,RSI:8,EDX:4,RCX:8
+004447c0	sqlite3_result_blob64	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+00444840	sqlite3_result_double	2	void	XMM0_Qa:8,RDI:8
+004448d0	sqlite3_result_error	3	void	RDI:8,RSI:8,EDX:4
+00444900	sqlite3_result_error16	3	void	RDI:8,RSI:8,EDX:4
+00444930	sqlite3_result_int	2	void	RDI:8,ESI:4
+00444960	sqlite3_result_int64	2	void	RDI:8,RSI:8
+00444990	sqlite3_result_null	1	void	RDI:8
+004449c0	sqlite3_result_pointer	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+00444a40	sqlite3_result_subtype	2	void	RDI:8,SIL:1
+00444a60	sqlite3_result_text	4	void	RDI:8,RSI:8,EDX:4,RCX:8
+00444af0	sqlite3_result_text64	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+00444b80	sqlite3_result_text16	4	void	RDI:8,RSI:8,EDX:4,RCX:8
+00444c10	sqlite3_result_text16be	4	void	RDI:8,RSI:8,EDX:4,RCX:8
+00444ca0	sqlite3_result_text16le	4	void	RDI:8,RSI:8,EDX:4,RCX:8
+00444d30	sqlite3_result_value	1	void	RDI:8
+00444d40	sqlite3_result_zeroblob	2	void	RDI:8,ESI:4
+00444da0	sqlite3_result_zeroblob64	2	undefined8	RDI:8,RSI:8
+00444e20	sqlite3_result_error_code	2	void	RDI:8,ESI:4
+00444ec0	sqlite3ResultStrAccum	2	void	RDI:8,RSI:8
+00444f60	statGet	3	void	RDI:8,RSI:8,RDX:8
+00445060	groupConcatFinalize	1	void	RDI:8
+004450c0	sqlite3_result_error_toobig	1	void	RDI:8
+004450f0	sqlite3_result_error_nomem	1	void	RDI:8
+00445190	statInit	3	void	RDI:8,RSI:8,RDX:8
+00445270	contextMalloc	2	long	RDI:8,RSI:8
+004452f0	quoteFunc	3	void	RDI:8,RSI:8,RDX:8
+00445750	hexFunc	3	void	RDI:8,RSI:8,RDX:8
+00445830	lowerFunc	3	void	RDI:8,RSI:8,RDX:8
+00445950	upperFunc	3	void	RDI:8,RSI:8,RDX:8
+00445a80	trimFunc	3	void	RDI:8,ESI:4,RDX:8
+00445f20	replaceFunc	3	void	RDI:8,RSI:8,RDX:8
+00446310	groupConcatValue	1	void	RDI:8
+004463e0	sqlite3_user_data	1	undefined8	RDI:8
+004463f0	sqlite3_context_db_handle	1	undefined8	RDI:8
+00446400	sqlite3_vtab_nochange	1	bool	RDI:8
+00446420	sqlite3_aggregate_context	1	undefined8	RDI:8
+00446440	sqlite3_get_auxdata	2	undefined8	RDI:8,ESI:4
+00446490	sqlite3_set_auxdata	4	void	RDI:8,ESI:4,RDX:8,RCX:8
+00446580	sqlite3_aggregate_count	1	undefined4	RDI:8
+00446590	sqlite3_column_count	1	undefined2	RDI:8
+004465b0	sqlite3_data_count	1	undefined2	RDI:8
+004465e0	sqlite3_column_blob	2	undefined8	RDI:8,ESI:4
+004466a0	sqlite3_column_bytes	2	ulong	RDI:8,ESI:4
+00446770	sqlite3_column_bytes16	2	ulong	RDI:8,ESI:4
+00446840	sqlite3_column_double	2	double	RDI:8,ESI:4
+00446920	sqlite3_column_int	2	undefined4	RDI:8,ESI:4
+004469d0	sqlite3_column_int64	2	undefined8	RDI:8,ESI:4
+00446a90	sqlite3_column_text	2	undefined8	RDI:8,ESI:4
+00446b60	sqlite3_column_value	2	undefined1 *	RDI:8,ESI:4
+00446c20	sqlite3_column_text16	2	undefined8	RDI:8,ESI:4
+00446cf0	sqlite3_column_type	2	undefined1	RDI:8,ESI:4
+00446da0	sqlite3_column_name	2	undefined8	RDI:8,ESI:4
+00446e70	sqlite3_column_name16	2	undefined8	RDI:8,ESI:4
+00446f40	sqlite3_column_decltype	2	undefined8	RDI:8,ESI:4
+00447000	sqlite3_column_decltype16	2	undefined8	RDI:8,ESI:4
+004470c0	sqlite3_bind_blob	0	void	
+004470d0	sqlite3_bind_blob64	0	void	
+004470e0	sqlite3_bind_double	3	ulong	XMM0_Qa:8,RDI:8,ESI:4
+00447190	sqlite3_bind_int	3	ulong	RDI:8,ESI:4,EDX:4
+00447210	sqlite3_bind_int64	3	ulong	RDI:8,ESI:4,RDX:8
+004472a0	sqlite3_bind_pointer	5	ulong	RDI:8,ESI:4,RDX:8,RCX:8,R8:8
+00447340	sqlite3_bind_text	0	void	
+00447360	sqlite3_bind_text64	0	void	
+00447380	sqlite3_bind_text16	0	void	
+004473a0	sqlite3_bind_value	3	undefined8	RDI:8,RSI:8,RDX:8
+004475e0	sqlite3_bind_zeroblob	3	ulong	RDI:8,ESI:4,EDX:4
+00447670	sqlite3_bind_zeroblob64	3	undefined8	RDI:8,ESI:4,RDX:8
+00447760	sqlite3_bind_parameter_count	1	int	RDI:8
+00447770	sqlite3_bind_parameter_name	2	long	RDI:8,ESI:4
+004477c0	sqlite3_bind_parameter_index	2	undefined8	RDI:8,RSI:8
+00447810	sqlite3_transfer_bindings	2	undefined8	RDI:8,RSI:8
+00447880	sqlite3_db_handle	1	undefined8	RDI:8
+004478a0	sqlite3_stmt_readonly	1	byte	RDI:8
+004478c0	sqlite3_stmt_isexplain	1	byte	RDI:8
+004478e0	sqlite3_stmt_busy	1	uint	RDI:8
+00447910	sqlite3_next_stmt	2	undefined8	RDI:8,RSI:8
+00447930	sqlite3_stmt_status	3	undefined4	RDI:8,ESI:4,EDX:4
+004479e0	sqlite3_sql	1	undefined8	RDI:8
+00447a00	sqlite3_expanded_sql	1	undefined8	RDI:8
+00447a30	sqlite3_value_numeric_type	1	char	RDI:8
+00447a80	sqlite3_blob_bytes	1	undefined4	RDI:8
+00447aa0	sqlite3_set_authorizer	3	undefined8	RDI:8,RSI:8,RDX:8
+00447ae0	sqlite3_strglob	2	void	RDI:8,RSI:8
+00447b00	sqlite3_strlike	3	void	RDI:8,RSI:8,EDX:4
+00447b20	sqlite3_cancel_auto_extension	1	undefined8	RDI:8
+00447b90	sqlite3_free_table	1	void	RDI:8
+00447bf0	sqlite3_create_module	1	undefined8	RDI:8
+00447c20	sqlite3_create_module_v2	5	ulong	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+00447c80	sqlite3_drop_modules	2	undefined8	RDI:8,RSI:8
+00447d50	sqlite3_vtab_on_conflict	1	undefined1	RDI:8
+00447d70	sqlite3_vtab_config	3	undefined8	RDI:8,ESI:4,DL:1
+00447ea0	sqlite3_vtab_collation	2	char *	RDI:8,ESI:4
+00447f40	sqlite3_keyword_name	3	bool	EDI:4,RSI:8,RDX:8
+00447f80	sqlite3_keyword_count	0	undefined8	
+00447f90	sqlite3_keyword_check	2	bool	RDI:8,ESI:4
+00447ff0	sqlite3_complete	1	bool	RDI:8
+00448620	sqlite3_libversion	0	char *	
+00448630	sqlite3_libversion_number	0	undefined8	
+00448640	sqlite3_threadsafe	0	undefined8	
+00448650	sqlite3_config	3	undefined4	EDI:4,RSI:8,EDX:4
+00448c50	sqlite3_initialize	0	int	
+004490c0	sqlite3_vfs_find	1	char *	RDI:8
+00449130	sqlite3_vfs_register	2	ulong	RDI:8,ESI:4
+004491b0	sqlite3_vfs_unregister	1	ulong	RDI:8
+004491e0	sqlite3_soft_heap_limit64	1	undefined8	RDI:8
+00449250	sqlite3_soft_heap_limit	1	void	EDI:4
+00449260	sqlite3_hard_heap_limit64	1	undefined8	RDI:8
+004492b0	sqlite3_malloc	1	undefined8	EDI:4
+004492e0	sqlite3_malloc64	1	undefined8	RDI:8
+00449310	sqlite3_realloc	2	undefined8	RDI:8,ESI:4
+00449350	sqlite3_realloc64	2	undefined8	RDI:8,RSI:8
+00449390	sqlite3_vmprintf	2	undefined1 *	RDI:8,RSI:8
+00449450	sqlite3_reset_auto_extension	0	void	
+004494a0	sqlite3_complete16	1	int	RDI:8
+004495a0	sqlite3_shutdown	0	undefined8	
+004496b0	sqlite3_os_init	0	undefined8	
+00449780	sqlite3_auto_extension	1	int	RDI:8
+00449850	sqlite3_mprintf	15	undefined1 *	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+004499d0	memdbFileControl	3	undefined8	RDI:8,ESI:4,RDX:8
+00449a50	sqlite3AuthReadCol	4	uint	RDI:8,RSI:8,RDX:8,ECX:4
+00449b70	resolveExprStep	2	char	RDI:8,RSI:8
+0044c160	renameColumnParseError	5	void	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+0044c2a0	sqlite3NotPureFunc	1	undefined8	RDI:8
+0044c360	isDate	4	bool	RDI:8,ESI:4,RDX:8,RCX:8
+0044d200	strftimeFunc	3	void	RDI:8,ESI:4,RDX:8
+0044da10	datetimeFunc	1	void	RDI:8
+0044daf0	ctimestampFunc	1	void	RDI:8
+0044db00	timeFunc	1	void	RDI:8
+0044dbb0	ctimeFunc	1	void	RDI:8
+0044dbc0	dateFunc	1	void	RDI:8
+0044dc70	cdateFunc	1	void	RDI:8
+0044dc80	juliandayFunc	1	void	RDI:8
+0044dd60	roundFunc	3	void	RDI:8,ESI:4,RDX:8
+0044e050	sqlite3InvalidFunction	1	void	RDI:8
+0044e0b0	pragmaVtabOpen	2	undefined8	RDI:8,RSI:8
+0044e110	sqlite3_str_new	1	undefined1[16] *	RDI:8
+0044e170	memjrnlWrite	4	ulong	RDI:8,RSI:8,EDX:4,RCX:8
+0044e450	sqlite3_value_dup	1	undefined1[16] *	RDI:8
+0044e500	first_valueStepFunc	3	void	RDI:8,RSI:8,RDX:8
+0044e590	nth_valueStepFunc	3	void	RDI:8,RSI:8,RDX:8
+0044e750	last_valueStepFunc	3	void	RDI:8,RSI:8,RDX:8
+0044e7f0	instrFunc	3	void	RDI:8,RSI:8,RDX:8
+0044ec40	sqlite3_get_table_cb	4	undefined8	RDI:8,ESI:4,RDX:8,RCX:8
+0044ee10	charFunc	3	void	RDI:8,ESI:4,RDX:8
+0044efb0	sqlite3_randomness.part.0	2	void	EDI:4,RSI:8
+0044f2d0	sqlite3_randomness	2	void	EDI:4,RSI:8
+0044f320	sqlite3ColumnsFromExprList.isra.0	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+0044f890	sqlite3ResultSetOfSelect	3	undefined8 *	RDI:8,RSI:8,DL:1
+0044f9a0	sqlite3WindowRewrite	2	undefined8	RDI:8,RSI:8
+00450250	sqlite3ViewGetColumnNames	2	int	RDI:8,RSI:8
+004505e0	sqlite3ExpandSubquery	2	bool	RDI:8,RSI:8
+004506b0	unixGetTempname	2	undefined4	EDI:4,RSI:8
+00450800	randomFunc	1	void	RDI:8
+00450890	randomBlob	3	void	RDI:8,RSI:8,RDX:8
+00450930	unixFullPathname	4	int	RDI:8,RSI:8,EDX:4,RCX:8
+00450fd0	writeJournalHdr.constprop.0	1	undefined8	RDI:8
+00451160	syncJournal.part.0	2	undefined8	RDI:8,ESI:4
+00451400	pager_write	1	ulong	RDI:8
+00451660	pagerWriteLargeSector	1	int	RDI:8
+00451880	sqlite3PagerWrite	1	ulong	RDI:8
+004518d0	backupOnePage	4	ulong	RDI:8,ESI:4,RDX:8,ECX:4
+00451aa0	backupUpdate	3	void	RDI:8,ESI:4,RDX:8
+00451b00	pager_write_pagelist	2	int	RDI:8,RSI:8
+00451cd0	pager_playback_one_page	5	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4
+00452210	pager_playback	2	int	RDI:8,ESI:4
+00452890	sqlite3PagerSavepoint.part.0	3	int	RDI:8,ESI:4,EDX:4
+00452ef0	sqlite3PagerRollback	1	uint	RDI:8
+00453020	pagerUnlockAndRollback	1	void	RDI:8
+004530b0	getPageNormal	4	ulong	RDI:8,RSI:8,RDX:8,RCX:8
+00453430	getPageMMap	4	ulong	RDI:8,ESI:4,RDX:8,ECX:4
+004536c0	btreeEndTransaction	1	void	RDI:8
+00453870	sqlite3BtreeCommitPhaseTwo	2	ulong	RDI:8,ESI:4
+00453980	copyPayload	5	int	RDI:8,RSI:8,EDX:4,ECX:4,R8:8
+00453a00	accessPayload	5	ulong	RDI:8,ESI:4,EDX:4,RCX:8,R8D:4
+00453dc0	saveCursorKey	1	int	RDI:8
+00453e60	saveCursorPosition	1	int	RDI:8
+00453ef0	saveCursorsOnList	3	undefined8	RDI:8,ESI:4,RDX:8
+00453fc0	saveAllCursors.isra.0	3	undefined8	RDI:8,ESI:4,RDX:8
+00454010	sqlite3BtreeTripAllCursors	3	int	RDI:8,ESI:4,EDX:4
+00454120	sqlite3BtreeRollback.isra.0	3	void	RDI:8,RSI:8,RDX:8
+00454270	sqlite3RollbackAll	2	void	RDI:8,ESI:4
+00454470	sqlite3BtreeIndexMoveto	3	int	RDI:8,RSI:8,RDX:8
+00454830	btreeMoveto	5	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+00454930	btreeRestoreCursorPosition	1	ulong	RDI:8
+004549f0	handleMovedCursor	1	undefined8	RDI:8
+00454a70	btreePrevious.constprop.0	1	undefined8	RDI:8
+00454bc0	sqlite3BtreePrevious	1	undefined8	RDI:8
+00454c00	btreeNext.constprop.0	1	undefined8	RDI:8
+00454db0	sqlite3BtreeNext	1	undefined8	RDI:8
+00454e00	sqlite3BtreeTableMoveto	4	int	RDI:8,RSI:8,DL:1,RCX:8
+00455140	sqlite3VdbeFinishMoveto	1	undefined8	RDI:8
+004551e0	accessPayloadChecked	4	undefined8	RDI:8,ESI:4,EDX:4,RCX:8
+00455240	sqlite3BtreePayloadChecked	1	void	RDI:8
+00455260	sqlite3BtreePutData	4	undefined8	RDI:8,ESI:4,EDX:4,RCX:8
+004552f0	sqlite3VdbeMemFromBtree	4	ulong	RDI:8,ESI:4,EDX:4,RCX:8
+00455420	btreeOverwriteContent	5	int	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4
+00455560	btreeOverwriteCell	2	int	RDI:8,RSI:8
+00455750	newDatabase	1	ulong	RDI:8
+00455820	sqlite3BtreeSavepoint.part.0.isra.0	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+004558d0	vdbeCloseStatement	2	ulong	RDI:8,ESI:4
+00455a50	allocateBtreePage	5	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8B:1
+00456400	ptrmapPut	5	void	RDI:8,ESI:4,DL:1,ECX:4,R8:8
+004565e0	ptrmapPutOvflPtr	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+004566b0	setChildPtrmaps	1	int	RDI:8
+004567e0	copyNodeContent.part.0	3	void	RDI:8,RSI:8,RDX:8
+004568c0	sqlite3BtreeTransferRow	3	int	RDI:8,RSI:8,RDX:8
+00456dc0	relocatePage	6	ulong	RDI:8,RSI:8,DL:1,ECX:4,R8D:4,R9D:4
+00457390	incrVacuumStep	4	int	RDI:8,ESI:4,EDX:4,ECX:4
+004576a0	freePage2	3	int	RDI:8,RSI:8,EDX:4
+00457b60	clearCellOverflow.isra.0	6	int	RDI:8,RSI:8,RDX:8,ECX:4,R8W:2,R9W:2
+00457d50	insertCell	7	void	RDI:8,ESI:4,RDX:8,ECX:4,R8:8,R9D:4,Stack[0x8]:8
+00458160	balance_nonroot	5	uint	RDI:8,ESI:4,RDX:8,ECX:4,R8D:4
+0045a090	balance	1	uint	RDI:8
+0045a7d0	sqlite3BtreeInsert	4	ulong	RDI:8,RSI:8,EDX:4,ECX:4
+0045b410	sqlite3BtreeDelete	2	ulong	RDI:8,RSI:8
+0045ba00	clearDatabasePage	4	ulong	RDI:8,RSI:8,EDX:4,RCX:8
+0045bc60	sqlite3BtreeClearTable	3	void	RDI:8,RSI:8,RDX:8
+0045bd40	sqlite3BtreeUpdateMeta.isra.0	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+0045bdb0	btreeCreateTable	3	ulong	RDI:8,RSI:8,EDX:4
+0045c180	btreeDropTable	3	ulong	RDI:8,RSI:8,RDX:8
+0045c470	sqlite3ParseUri.constprop.0	6	undefined4	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8
+0045cce0	groupConcatStep	3	void	RDI:8,ESI:4,RDX:8
+0045d060	unixFileControl	3	undefined8	RDI:8,ESI:4,RDX:8
+0045d580	walIndexReadHdr	2	int	RDI:8,RSI:8
+0045df60	walTryBeginRead	4	int	RDI:8,RSI:8,EDX:4,ECX:4
+0045e700	pagerWalFrames	4	ulong	RDI:8,RSI:8,EDX:4,ECX:4
+0045f160	pagerStress	2	undefined8	RDI:8,RSI:8
+0045f280	sqlite3PagerCommitPhaseOne.part.0	3	ulong	RDI:8,RSI:8,EDX:4
+0045f720	sqlite3BtreeCommitPhaseOne.part.0	2	ulong	RDI:8,RSI:8
+0045faa0	sqlite3PagerSharedLock	1	uint	RDI:8
+00460240	sqlite3PagerSetJournalMode	2	uint	RDI:8,ESI:4
+004604b0	sqlite3BtreeBeginTrans	3	ulong	RDI:8,ESI:4,RDX:8
+00460f30	sqlite3BtreeSetVersion	2	void	RDI:8,ESI:4
+00460fd0	sqlite3_backup_step	2	int	RDI:8,ESI:4
+00461930	sqlite3WalCheckpoint	10	int	RDI:8,RSI:8,EDX:4,RCX:8,R8:8,R9D:4,Stack[0x8]:4,Stack[0x10]:8,Stack[0x18]:8,Stack[0x20]:8
+00462970	sqlite3WalClose	5	int	RDI:8,RSI:8,EDX:4,ECX:4,R8:8
+00462b40	sqlite3PagerClose.isra.0	2	void	RDI:8,RSI:8
+00462cf0	sqlite3BtreeClose.isra.0	1	void	RDI:8
+00462e20	sqlite3VdbeFreeCursor	2	void	RDI:8,RSI:8
+00463020	allocateCursor	5	void	RDI:8,ESI:4,EDX:4,CL:1,R8B:1
+004631c0	sqlite3VdbeFrameRestore	1	undefined4	RDI:8
+004632f0	sqlite3VdbeHalt	1	undefined8	RDI:8
+004640c0	sqlite3VdbeReset	1	uint	RDI:8
+004641e0	sqlite3_reset	1	undefined8	RDI:8
+00464290	renameParseCleanup	1	void	RDI:8
+00464480	blobReadWrite	5	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+00464620	sqlite3_blob_read	0	void	
+00464630	sqlite3_blob_write	0	void	
+00464640	detachFunc	3	void	RDI:8,RSI:8,RDX:8
+00464900	invalidateTempStorage	1	undefined8	RDI:8
+00464980	sqlite3LeaveMutexAndCloseZombie	1	void	RDI:8
+00464e80	sqlite3Close	2	undefined8	RDI:8,ESI:4
+004651a0	sqlite3_backup_finish	1	int	RDI:8
+004652a0	sqlite3_finalize	1	undefined4	RDI:8
+004653b0	sqlite3_blob_close	1	undefined8	RDI:8
+004653e0	pragmaVtabClose	1	undefined8	RDI:8
+00465430	sqlite3Checkpoint	5	ulong	RDI:8,ESI:4,EDX:4,RCX:8,R8:8
+004655a0	sqlite3_db_mutex	1	undefined8	RDI:8
+004655b0	sqlite3_db_release_memory	1	undefined8	RDI:8
+00465660	sqlite3_db_cacheflush	1	uint	RDI:8
+004657e0	sqlite3_db_config	5	undefined8	RDI:8,ESI:4,RDX:8,ECX:4,R8D:4
+00465980	sqlite3_last_insert_rowid	1	undefined8	RDI:8
+00465990	sqlite3_set_last_insert_rowid	2	void	RDI:8,RSI:8
+004659a0	sqlite3_changes64	1	undefined8	RDI:8
+004659b0	sqlite3_changes	1	undefined4	RDI:8
+004659c0	sqlite3_total_changes64	1	undefined8	RDI:8
+004659d0	sqlite3_total_changes	1	undefined4	RDI:8
+004659e0	sqlite3_txn_state	2	uint	RDI:8,RSI:8
+00465a70	sqlite3_close	1	void	RDI:8
+00465a80	sqlite3_close_v2	1	void	RDI:8
+00465a90	sqlite3_busy_handler	3	undefined8	RDI:8,RSI:8,RDX:8
+00465ac0	sqlite3_progress_handler	4	void	RDI:8,ESI:4,RDX:8,RCX:8
+00465af0	sqlite3_busy_timeout	2	undefined8	RDI:8,ESI:4
+00465b30	sqlite3_interrupt	1	void	RDI:8
+00465b40	sqlite3_create_function	1	undefined8	RDI:8
+00465b90	sqlite3_create_function_v2	0	void	
+00465bc0	sqlite3_create_window_function	0	void	
+00465bf0	sqlite3_create_function16	8	undefined8	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9:8,Stack[0x8]:8,Stack[0x10]:8
+00465cb0	sqlite3_overload_function	3	undefined8	RDI:8,RSI:8,EDX:4
+00465d40	sqlite3_trace	3	undefined8	RDI:8,RSI:8,RDX:8
+00465d70	sqlite3_trace_v2	4	undefined8	RDI:8,ESI:4,RDX:8,RCX:8
+00465da0	sqlite3_profile	3	undefined8	RDI:8,RSI:8,RDX:8
+00465de0	sqlite3_commit_hook	3	undefined8	RDI:8,RSI:8,RDX:8
+00465e00	sqlite3_update_hook	3	undefined8	RDI:8,RSI:8,RDX:8
+00465e20	sqlite3_rollback_hook	3	undefined8	RDI:8,RSI:8,RDX:8
+00465e40	sqlite3_autovacuum_pages	4	undefined8	RDI:8,RSI:8,RDX:8,RCX:8
+00465ea0	sqlite3_wal_autocheckpoint	2	undefined8	RDI:8,ESI:4
+00465ed0	sqlite3_wal_hook	3	undefined8	RDI:8,RSI:8,RDX:8
+00465ef0	sqlite3_wal_checkpoint_v2	5	ulong	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+00466020	sqlite3WalDefaultHook	4	undefined8	EDI:4,RSI:8,RDX:8,ECX:4
+00466090	sqlite3_wal_checkpoint	2	void	RDI:8,RSI:8
+004660a0	sqlite3_errmsg	1	char *	RDI:8
+004661f0	sqlite3_errmsg16	1	wchar16 *	RDI:8
+004663e0	sqlite3_errcode	1	uint	RDI:8
+00466480	sqlite3_extended_errcode	1	undefined4	RDI:8
+00466520	sqlite3_system_errno	1	undefined4	RDI:8
+00466530	sqlite3_errstr	1	char *	EDI:4
+00466590	sqlite3_limit	3	undefined4	RDI:8,ESI:4,EDX:4
+004665d0	sqlite3_create_collation	5	undefined8	RDI:8,RSI:8,DL:1,RCX:8,R8:8
+00466610	sqlite3_create_collation_v2	3	undefined8	RDI:8,RSI:8,DL:1
+00466640	sqlite3_create_collation16	5	undefined8	RDI:8,RSI:8,DL:1,RCX:8,R8:8
+004666e0	sqlite3_collation_needed	3	undefined8	RDI:8,RSI:8,RDX:8
+00466700	sqlite3_collation_needed16	3	undefined8	RDI:8,RSI:8,RDX:8
+00466730	sqlite3_global_recover	0	undefined8	
+00466740	sqlite3_get_autocommit	1	undefined1	RDI:8
+00466750	sqlite3_thread_cleanup	0	void	
+00466760	sqlite3_sleep	1	ulong	EDI:4
+004667b0	sqlite3_extended_result_codes	2	undefined8	RDI:8,ESI:4
+004667c0	sqlite3_file_control	4	undefined4	RDI:8,RSI:8,EDX:4,RCX:8
+00466940	sqlite3_test_control	7	uint	EDI:4,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+00467380	sqlite3_create_filename	5	undefined4 *	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+004674f0	sqlite3_free_filename	1	void	RDI:8
+00467530	sqlite3_uri_parameter	2	char *	RDI:8,RSI:8
+004675c0	unixOpen	5	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+00468370	sqlite3BtreeOpen	6	uint	RDI:8,RSI:8,RDX:8,RCX:8,R8B:1,R9D:4
+00469260	sqlite3OpenTempDatabase	1	undefined8	RDI:8
+00469360	findBtree	3	undefined8	RDI:8,RSI:8,RDX:8
+004694f0	sqlite3_backup_init	4	undefined1[16] *	RDI:8,RSI:8,RDX:8,RCX:8
+00469610	sqlite3CodeVerifySchemaAtToplevel	2	void	RDI:8,ESI:4
+00469640	sqlite3CodeVerifyNamedSchema	2	void	RDI:8,RSI:8
+00469740	sqlite3BeginWriteOperation	3	void	RDI:8,SIL:1,EDX:4
+004697c0	sqlite3FindInIndex	6	int	RDI:8,RSI:8,EDX:4,RCX:8,R8:8,R9:8
+0046adb0	sqlite3ExprCodeIN	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+0046baa0	sqlite3ExprIfTrue	4	void	RDI:8,RSI:8,RDX:8,ECX:4
+0046bfe0	sqlite3ExprIfFalse	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+0046c530	sqlite3ExprIfFalseDup.constprop.0	3	void	RDI:8,RSI:8,EDX:4
+0046c5d0	sqlite3GenerateIndexKey	8	int	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4,R9:8,Stack[0x8]:8,Stack[0x10]:4
+0046c920	sqlite3RefillIndex	3	void	RDI:8,RSI:8,EDX:4
+0046d060	reindexTable.part.0	3	void	RDI:8,RSI:8,RDX:8
+0046d1f0	reindexDatabases	2	void	RDI:8,RSI:8
+0046d270	sqlite3WhereBegin	7	long *	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9W:2,Stack[0x8]:4
+0046f7f0	sqlite3Select	3	ulong	RDI:8,RSI:8,RDX:8
+00474000	sqlite3CodeSubselect	2	uint	RDI:8,RSI:8
+004744b0	sqlite3ExprCodeTarget	3	ulong	RDI:8,RSI:8,EDX:4
+00476350	codeEqualityTerm	6	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4,R9D:4
+00476cc0	sqlite3ExprCode.part.0	3	void	RDI:8,RSI:8,EDX:4
+00476d10	sqlite3FinishCoding	1	void	RDI:8
+004773f0	sqlite3ExprCodeCopy	3	void	RDI:8,RSI:8,EDX:4
+00477480	sqlite3ExprCodeGeneratedColumn	4	void	RDI:8,RSI:8,RDX:8,ECX:4
+004776a0	sqlite3ExprCodeGetColumnOfTable	5	void	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4
+00477a80	sqlite3ComputeGeneratedColumns	3	void	RDI:8,ESI:4,RDX:8
+00477d30	sqlite3ExprCodeRunJustOnce	3	ulong	RDI:8,RSI:8,RDX:8
+00477fa0	sqlite3ExprCodeFactorable	3	void	RDI:8,RSI:8,RDX:8
+00478070	codeReturningTrigger	4	void	RDI:8,RSI:8,RDX:8,ECX:4
+00478550	computeLimitRegisters	3	void	RDI:8,RSI:8,EDX:4
+00478760	codeExprOrVector	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+00478840	sqlite3Vacuum	3	void	RDI:8,RSI:8,RDX:8
+00478a40	codeAttach	7	void	RDI:8,ESI:4,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:8
+00478e40	sqlite3ExprCodeTemp	3	void	RDI:8,RSI:8,RDX:8
+00478fd0	sqlite3WhereCodeOneLoopStart	6	ulong	RDI:8,RSI:8,RDX:8,ECX:4,R8:8,R9:8
+0047c460	exprCodeVector	3	ulong	RDI:8,RSI:8,RDX:8
+0047c640	exprCodeBetween	6	void	RDI:8,RSI:8,EDX:4,RCX:8,R8D:4,R9:8
+0047c920	exprVectorRegister.constprop.0	6	ulong	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9:8
+0047ca00	exprAnalyze	3	void	RDI:8,RSI:8,EDX:4
+0047f120	sqlite3ExprCodeExprList.isra.0	5	void	RDI:8,RSI:8,EDX:4,ECX:4,R8B:1
+0047f360	windowAggStep.isra.0	5	void	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4
+0047fb10	windowReturnOneRow	1	void	RDI:8
+00480560	windowCodeOp	4	int	RDI:8,ESI:4,RDX:8,ECX:4
+00480dc0	updateAccumulator	4	void	RDI:8,ESI:4,RDX:8,RCX:8
+004813f0	pushOntoSorter	7	void	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4,R9D:4,Stack[0x8]:4
+00481a30	selectInnerLoop	8	void	RDI:8,RSI:8,EDX:4,RCX:8,R8:8,R9:8,Stack[0x8]:4,Stack[0x10]:4
+004827d0	multiSelect	3	uint	RDI:8,RSI:8,RDX:8
+00484e40	sqlite3MaterializeView.constprop.0	6	void	RDI:8,RSI:8,RDX:8,ECX:4,R8:8,R9:8
+00484fd0	updateFromSelect.isra.0	6	void	RDI:8,ESI:4,RDX:8,RCX:8,R8:8,R9:8
+00485340	fkScanChildren	8	void	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:4,Stack[0x10]:4
+00485880	sqlite3GenerateRowIndexDelete.isra.0	7	void	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4,R9:8,Stack[0x8]:4
+00485af0	openDatabase	4	int	RDI:8,RSI:8,EDX:4,RCX:8
+004860f0	sqlite3_open	2	void	RDI:8,RSI:8
+00486110	sqlite3_open16	2	uint	RDI:8,RSI:8
+00486270	sqlite3VdbeExec	1	ulong	RDI:8
+0048f7b0	sqlite3_step	1	uint	RDI:8
+00490780	pragmaVtabNext	1	undefined4	RDI:8
+00490800	sqlite3_exec	5	int	RDI:8,RSI:8,RDX:8,RCX:8,R8:8
+00491160	sqlite3AnalysisLoad	2	int	RDI:8,ESI:4
+00491310	sqlite3InitOne	4	uint	RDI:8,ESI:4,RDX:8,ECX:4
+00491900	sqlite3Init	2	undefined8	RDI:8,RSI:8
+004919c0	sqlite3ReadSchema	1	undefined8	RDI:8
+00491a20	sqlite3StartTable	7	void	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4,R9D:4,Stack[0x8]:4
+00492270	sqlite3LocateTable	4	long	RDI:8,RSI:8,RDX:8,RCX:8
+00492620	sqlite3LocateTableItem	3	void	RDI:8,ESI:4,RDX:8
+00492670	selectExpander	2	undefined4	RDI:8,RSI:8
+00493bd0	sqlite3SrcListLookup	2	long	RDI:8,RSI:8
+00493c70	sqlite3BeginTrigger	10	void	RDI:8,RSI:8,RDX:8,ECX:4,R8B:1,R9:8,Stack[0x8]:8,Stack[0x10]:8,Stack[0x18]:4,Stack[0x20]:4
+004944a0	sqlite3AlterBeginAddColumn	2	void	RDI:8,RSI:8
+00494700	renameResolveTrigger	1	ulong	RDI:8
+00494ae0	sqlite3FkCheck	6	void	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9D:4
+00495300	sqlite3Update.constprop.0	6	void	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4,R9:8
+004983f0	sqlite3UpsertDoUpdate	5	void	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4
+00498740	getRowTrigger	4	long *	RDI:8,RSI:8,RDX:8,ECX:4
+00498fd0	sqlite3TriggerColmask	7	uint	RDI:8,RSI:8,RDX:8,ECX:4,R8B:1,R9:8,Stack[0x8]:4
+004990b0	sqlite3CodeRowTriggerDirect	6	void	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4,R9D:4
+00499200	sqlite3CodeRowTrigger	9	void	RDI:8,RSI:8,EDX:4,RCX:8,R8D:4,R9:8,Stack[0x8]:4,Stack[0x10]:4,Stack[0x18]:4
+004992f0	sqlite3GenerateRowDelete	11	void	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4,R9D:4,Stack[0x8]:2,Stack[0x10]:1,Stack[0x18]:1,Stack[0x20]:1,Stack[0x28]:4
+00499870	sqlite3GenerateConstraintChecks	13	void	RDI:8,RSI:8,RDX:8,ECX:4,R8D:4,R9D:4,Stack[0x8]:4,Stack[0x10]:1,Stack[0x18]:1,Stack[0x20]:4,Stack[0x28]:8,Stack[0x30]:8,Stack[0x38]:8
+0049c010	sqlite3Insert	6	void	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4,R9:8
+0049eb30	sqlite3DeleteFrom.constprop.0	3	void	RDI:8,RSI:8,RDX:8
+0049fe00	sqlite3Reindex	3	void	RDI:8,RSI:8,RDX:8
+004a0080	yy_reduce.isra.0	5	undefined2	RDI:8,ESI:4,RDX:8,RCX:8,R8:8
+004a3ba0	sqlite3RunParser.constprop.0	3	undefined8	RDI:8,RSI:8,RDX:8
+004a44f0	renameParseSql	5	undefined8	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4
+004a4600	renameQuotefixFunc	3	void	RDI:8,RSI:8,RDX:8
+004a4a80	dropColumnFunc	3	void	RDI:8,RSI:8,RDX:8
+004a4d50	renameTableTest	3	void	RDI:8,RSI:8,RDX:8
+004a5160	renameTableFunc	3	void	RDI:8,RSI:8,RDX:8
+004a5930	renameColumnFunc	3	void	RDI:8,RSI:8,RDX:8
+004a6480	sqlite3_declare_vtab	2	undefined4	RDI:8,RSI:8
+004a67c0	pragmaVtabConnect	6	int	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8
+004a6a60	sqlite3NestedParse	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+004a6d40	sqlite3ClearStatTables	4	void	RDI:8,ESI:4,RDX:8,RCX:8
+004a6e00	sqlite3DropTriggerPtr	2	void	RDI:8,RSI:8
+004a7080	sqlite3DropTrigger	3	void	RDI:8,RSI:8,EDX:4
+004a7240	destroyRootPage	3	void	RDI:8,ESI:4,EDX:4
+004a7370	sqlite3DropIndex	3	void	RDI:8,RSI:8,RDX:8
+004a76b0	sqlite3DropTable	4	void	RDI:8,RSI:8,EDX:4,ECX:4
+004a82b0	sqlite3CreateIndex	11	void	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9D:4,Stack[0x8]:8,Stack[0x10]:8,Stack[0x18]:4,Stack[0x20]:4,Stack[0x28]:1
+004a9b10	sqlite3AddPrimaryKey	5	void	RDI:8,RSI:8,EDX:4,ECX:4,R8D:4
+004a9ef0	sqlite3EndTable	5	void	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+004ab330	sqlite3CreateView	8	void	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:8,Stack[0x10]:4
+004ab6b0	sqlite3FinishTrigger	3	void	RDI:8,RSI:8,RDX:8
+004abc60	openStatTable	4	void	RDI:8,ESI:4,EDX:4,RCX:8
+004abef0	analyzeDatabase	2	void	RDI:8,ESI:4
+004abff0	analyzeTable	3	void	RDI:8,RSI:8,RDX:8
+004ac130	sqlite3Analyze	3	void	RDI:8,RSI:8,RDX:8
+004ac390	sqlite3AlterRenameTable	3	void	RDI:8,RSI:8,RDX:8
+004ac850	sqlite3AlterFinishAddColumn	2	void	RDI:8,RSI:8
+004acdf0	sqlite3VtabFinishParse	2	void	RDI:8,RSI:8
+004ad240	sqlite3AlterRenameColumn	4	void	RDI:8,RSI:8,RDX:8,RCX:8
+004ad6c0	sqlite3AlterDropColumn	3	void	RDI:8,RSI:8,RDX:8
+004ae000	sqlite3Prepare	7	int	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9:8,Stack[0x8]:8
+004ae600	sqlite3LockAndPrepare	7	undefined8	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9:8,Stack[0x8]:8
+004ae7b0	sqlite3_prepare	0	void	
+004ae7d0	sqlite3Pragma	5	void	RDI:8,RSI:8,RDX:8,RCX:8,R8D:4
+004b2d30	sqlite3_prepare_v2	0	void	
+004b2d50	pragmaVtabFilter	5	int	RDI:8,RSI:8,RDX:8,ECX:4,R8:8
+004b2fc0	sqlite3_prepare_v3	0	void	
+004b2fe0	sqlite3Prepare16	6	undefined8	RDI:8,RSI:8,EDX:4,ECX:4,R8:8,R9:8
+004b3270	sqlite3_prepare16	0	void	
+004b3290	sqlite3_prepare16_v2	0	void	
+004b32b0	sqlite3_prepare16_v3	0	void	
+004b32c0	sqlite3InitCallback	3	undefined8	RDI:8,RSI:8,RDX:8
+004b35d0	sqlite3_table_column_metadata	9	undefined8	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:8,Stack[0x10]:8,Stack[0x18]:8
+004b3a80	sqlite3_get_table	6	int	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8
+004b3d10	sqlite3_serialize	4	void *	RDI:8,RSI:8,RDX:8,RCX:8
+004b3fc0	sqlite3_deserialize	6	int	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9D:4
+004b4190	execSql	3	int	RDI:8,RSI:8,RDX:8
+004b4400	execSqlF	15	undefined4	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+004b4500	sqlite3RunVacuum	4	int	RDI:8,RSI:8,EDX:4,RCX:8
+004b4d40	blobSeekToRow	3	int	RDI:8,RSI:8,RDX:8
+004b4ef0	sqlite3_blob_open	7	undefined8	RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9D:4,Stack[0x8]:8
+004b5840	sqlite3_blob_reopen	2	undefined8	RDI:8,RSI:8
+004b5980	attachFunc	3	void	RDI:8,RSI:8,RDX:8
+004b62f0	unixShmMap	6	ulong	RDI:8,ESI:4,EDX:4,ECX:4,R8:8,R9:8
+004b6a70	sqlite3_uri_key	2	char *	RDI:8,ESI:4
+004b6af0	sqlite3_uri_boolean	3	bool	RDI:8,RSI:8,EDX:4
+004b6b30	sqlite3_uri_int64	3	undefined8	RDI:8,RSI:8,RDX:8
+004b6b90	sqlite3_filename_database	1	void	RDI:8
+004b6bc0	sqlite3_filename_journal	1	char *	RDI:8
+004b6c30	sqlite3_filename_wal	0	char *	
+004b6c60	sqlite3_db_filename	2	undefined8	RDI:8,RSI:8
+004b6cc0	sqlite3_db_readonly	2	uint	RDI:8,RSI:8
+004b6d10	sqlite3_compileoption_used	1	undefined8	RDI:8
+004b6ea0	compileoptionusedFunc	3	void	RDI:8,RSI:8,RDX:8
+004b6f10	sqlite3_compileoption_get	1	undefined *	EDI:4
+004b6f30	sqlite3_sourceid	0	undefined *	
+004b6f3c	_fini	0	void	

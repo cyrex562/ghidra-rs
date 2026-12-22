@@ -396,7 +396,24 @@ impl FunctionStore {
         source: SourceType,
         symbols: &mut SymbolManagerDB,
     ) -> Result<FunctionId, FunctionError> {
-        self.create(name, entry, body, None, source, symbols, &ExternalStore::new())
+        self.create(name, crate::program::model::symbol::GLOBAL_NAMESPACE_ID, entry, body, None, source, symbols, &ExternalStore::new())
+    }
+
+    /// [`FunctionStore::create_function`] in the namespace `namespace_id` (`FunctionManagerDB.createFunction(name,
+    /// nameSpace, entryPoint, body, source)`): the function symbol is created inside it.
+    ///
+    /// # Errors
+    /// As [`FunctionStore::create_function`].
+    pub fn create_function_in(
+        &mut self,
+        name: &str,
+        namespace_id: i64,
+        entry: &Address,
+        body: &dyn AddressSetView,
+        source: SourceType,
+        symbols: &mut SymbolManagerDB,
+    ) -> Result<FunctionId, FunctionError> {
+        self.create(name, namespace_id, entry, body, None, source, symbols, &ExternalStore::new())
     }
 
     /// `FunctionManagerDB.createThunkFunction`: as [`FunctionStore::create_function`], for a
@@ -416,13 +433,14 @@ impl FunctionStore {
         symbols: &mut SymbolManagerDB,
         externals: &ExternalStore,
     ) -> Result<FunctionId, FunctionError> {
-        self.create(name, entry, body, Some(thunked), source, symbols, externals)
+        self.create(name, crate::program::model::symbol::GLOBAL_NAMESPACE_ID, entry, body, Some(thunked), source, symbols, externals)
     }
 
     #[allow(clippy::too_many_arguments)]
     fn create(
         &mut self,
         name: &str,
+        namespace_id: i64,
         entry: &Address,
         body: &dyn AddressSetView,
         thunked: Option<FunctionId>,
@@ -457,7 +475,7 @@ impl FunctionStore {
             }
         }
 
-        let symbol = symbols.create_memory_function_symbol(entry, name, source)?;
+        let symbol = symbols.create_memory_function_symbol_in(entry, name, namespace_id, source)?;
         let id = FunctionId(self.next_id);
         self.next_id += 1;
         self.insert_ranges(id, body);

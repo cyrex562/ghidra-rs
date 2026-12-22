@@ -1,0 +1,7 @@
+
+void noopValueFunc(void)
+
+{
+  return;
+}
+

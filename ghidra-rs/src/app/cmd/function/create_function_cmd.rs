@@ -19,8 +19,6 @@
 //!
 //! # Not ported
 //!
-//! * Namespaces other than global: Java keeps the namespace of the label the function replaces;
-//!   the function store creates every function in the global namespace.
 //! * `getSignatureSource`: the function store keeps no signature, so a function always counts as
 //!   having a DEFAULT signature in [`fixup_function_body`] (as a function nobody has given a
 //!   signature does in Java).
@@ -42,7 +40,7 @@ use crate::program::model::address::{Address, AddressSet, AddressSetView};
 use crate::program::model::block::flow_view::ProgramHandles;
 use crate::program::model::block::FollowFlow;
 use crate::program::model::mem::Memory;
-use crate::program::model::symbol::{RefType, Reference, SourceType, Symbol};
+use crate::program::model::symbol::{RefType, Reference, SourceType, Symbol, SymbolTable, SymbolType, GLOBAL_NAMESPACE_ID};
 use crate::util::exception::CancelledException;
 use crate::util::task::{DummyMonitor, TaskMonitor};
 
@@ -120,6 +118,8 @@ pub struct CreateFunctionCmd {
     source: SourceType,
     find_entry_point: bool,
     recreate_function: bool,
+    /// The id of the namespace the function is created in (`nameSpace` of `applyTo`).
+    name_space_id: i64,
     referring_thunk_addresses: Option<Vec<Address>>,
 }
 
@@ -146,6 +146,7 @@ impl CreateFunctionCmd {
             source,
             find_entry_point,
             recreate_function,
+            name_space_id: GLOBAL_NAMESPACE_ID,
             referring_thunk_addresses: None,
         }
     }
@@ -222,6 +223,7 @@ impl CreateFunctionCmd {
                 continue;
             }
 
+            self.name_space_id = GLOBAL_NAMESPACE_ID;
             let (func_name, tmp_source) = match &self.name {
                 Some(name) => (name.clone(), self.source),
                 None => {
@@ -233,7 +235,24 @@ impl CreateFunctionCmd {
                         .ok()
                         .flatten();
                     match old {
-                        Some(sym) if sym.get_source() != SourceType::Default => (sym.get_name().to_string(), sym.get_source()),
+                        Some(sym) if sym.get_source() != SourceType::Default => {
+                            // the function keeps the namespace of the label it replaces, unless that is a function's:
+                            // a function can't have another function as its parent
+                            let parent = sym.get_parent_id();
+                            let parent_is_function = parent != GLOBAL_NAMESPACE_ID
+                                && program
+                                    .get_symbol_table()
+                                    .read()
+                                    .unwrap_or_else(|p| p.into_inner())
+                                    .get_symbol(parent)
+                                    .ok()
+                                    .flatten()
+                                    .is_some_and(|p| p.get_symbol_type() == SymbolType::Function);
+                            if !parent_is_function {
+                                self.name_space_id = parent;
+                            }
+                            (sym.get_name().to_string(), sym.get_source())
+                        }
                         _ => (SymbolManagerDB::default_function_name(&orig_entry), SourceType::Default),
                     }
                 }
@@ -380,7 +399,7 @@ impl CreateFunctionCmd {
                 }
             }
         }
-        self.new_func = Some(program.create_function(func_name, entry, &body, name_source)?);
+        self.new_func = Some(program.create_function_in(func_name, self.name_space_id, entry, &body, name_source)?);
         Ok(true)
     }
 
