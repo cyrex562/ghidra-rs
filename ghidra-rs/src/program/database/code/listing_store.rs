@@ -274,6 +274,59 @@ impl ListingStore {
         true
     }
 
+    /// Sets instruction `id`'s fall-through. Port of `InstructionDB.setFallThrough(Address)`: an address equal to the
+    /// default fall-through clears the override (and the fall-through reference); `None` removes the fall-through
+    /// (the instruction becomes terminal: no reference is added, the override records the removal); another address
+    /// redirects it and gets a `FALL_THROUGH` reference from the instruction. Returns `false` when nothing changed.
+    ///
+    /// Takes the reference store's write lock (listing before references).
+    ///
+    /// # Panics
+    /// As [`ListingStore::record`].
+    pub fn set_fall_through(&mut self, id: InstructionId, fall_through: Option<Address>, memory: &dyn Memory) -> bool {
+        let address = self.record(id).address().clone();
+        let snapshot = self.snapshot(id, memory);
+        let default = InstructionView::new(self.record(id), &snapshot).default_fall_through();
+        let before = self.record(id).fall_through_override().cloned();
+        let clear_fall_through_refs = |references: &mut ReferenceStore, keep: Option<&Address>| {
+            for reference in references.references_from(&address) {
+                if reference.reference_type() == RefType::FallThrough && keep != Some(&reference.to_address()) {
+                    references.delete(reference.id());
+                }
+            }
+        };
+        let mut references = self.references.write().unwrap_or_else(|p| p.into_inner());
+        let after = if fall_through == default {
+            clear_fall_through_refs(&mut references, None);
+            None
+        } else {
+            match fall_through {
+                None => {
+                    clear_fall_through_refs(&mut references, None);
+                    Some(FallThroughOverride::Removed)
+                }
+                Some(target) => {
+                    clear_fall_through_refs(&mut references, Some(&target));
+                    let _ = references.add_memory_reference(
+                        address.clone(),
+                        target.clone(),
+                        RefType::FallThrough,
+                        SourceType::UserDefined,
+                        crate::program::model::listing::code_unit::MNEMONIC,
+                    );
+                    Some(FallThroughOverride::Target(target))
+                }
+            }
+        };
+        drop(references);
+        if before == after {
+            return false;
+        }
+        self.records.get_mut(&id).expect("record exists").record.set_fall_through_override(after);
+        self.changes.record_code_added(&address, &address);
+        true
+    }
+
     /// Lays down instruction `id`'s default references (`CodeManager.addReferencesForInstruction`).
     fn add_references_for_instruction(&self, id: InstructionId, memory: &dyn Memory) {
         let snapshot = self.snapshot(id, memory);

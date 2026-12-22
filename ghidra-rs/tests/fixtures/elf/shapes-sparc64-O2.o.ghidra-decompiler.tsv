@@ -1,0 +1,81 @@
+# ghidra 12.2 shapes-sparc64-O2.o
+# entry	name	num_params	return_type	param_storage
+00101000	point_dist2	2	int	o0:8,o1:8
+00101034	rect_area	1	longlong	o0:8
+00101060	rect_grow	2	int *	o0:8,o1:4
+0010109c	union_swap	1	ulonglong	o0:8
+001010d8	union_float_bits	1	undefined8	o0:8
+001010f0	catalog_total	0	undefined8	
+00101170	catalog_find	1	longlong	o0:8
+00101194	FUN_00101194	1	longlong	o0:4
+001011ac	FUN_001011ac	1	longlong	o0:4
+001011c4	FUN_001011c4	1	longlong	o0:4
+001011f4	count_chars	2	longlong	o0:8,o1:1
+00101250	copy_upper	2	char *	o0:8,o1:8
+00101254	FUN_00101254	0	char *	
+001012a0	str_hash	1	uint	o0:8
+001012f4	lerp	1	undefined8	o0:8
+0010130c	scale_f	0	undefined8	
+0010134c	poly	0	undefined8	
+001013c0	float_to_int_clamped	1	longlong	fd0:8
+00101434	flags_pack	3	ulonglong	o0:8,o1:8,o2:8
+00101468	flags_bump	1	ulonglong	o0:8
+001014b4	sum_all	1	longlong	o0:4
+00101518	log_value	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+00101544	FUN_00101544	0	void	
+0010154c	find_pair	3	longlong	o0:8,o1:4,o2:4
+00101618	nested_switch	2	longlong	o0:4,o1:4
+001016a0	goto_retry	1	longlong	o0:4
+001016e8	dispatch	3	longlong	o0:4,o1:4,o2:4
+0010173c	list_push	2	undefined4 *	o0:8,o1:4
+00101740	FUN_00101740	0	undefined4 *	
+00101758	list_sum	1	longlong	o0:8
+00101780	list_free	1	undefined8	o0:8
+00101790	FUN_00101790	1	undefined8	o0:8
+001017a8	fib	1	longlong	o0:4
+001017cc	FUN_001017cc	0	longlong	
+001017f4	mul64	2	longlong	o0:8,o1:8
+00101804	div64	2	longlong	o0:8,o1:8
+00101824	mod64	2	ulonglong	o0:8,o1:8
+00101844	shifts	3	longlong	o0:4,o1:8,o2:1
+00101874	next_id	0	longlong	
+001018ac	table_lookup	1	longlong	o0:8
+001018f0	FUN_001018f0	0	longlong	
+00101908	main	3	ulonglong	fd0:8,o0:8,o1:8
+00101954	FUN_00101954	2	ulonglong	fd0:8,o0:8
+00101968	FUN_00101968	1	ulonglong	fd0:8
+00101970	FUN_00101970	1	ulonglong	fd0:8
+00101978	FUN_00101978	2	ulonglong	fd0:8,o0:8
+001019a0	FUN_001019a0	1	ulonglong	o0:8
+001019b8	FUN_001019b8	1	ulonglong	o0:8
+001019d4	FUN_001019d4	0	ulonglong	
+001019dc	FUN_001019dc	0	ulonglong	
+001019e8	FUN_001019e8	0	ulonglong	
+00101a08	FUN_00101a08	1	ulonglong	o0:8
+00101a24	FUN_00101a24	2	ulonglong	o0:8,o1:8
+00101a34	FUN_00101a34	0	ulonglong	
+00101a68	FUN_00101a68	2	ulonglong	o0:8,o1:8
+00101aa8	FUN_00101aa8	2	ulonglong	o0:8,o1:8
+00101ac8	FUN_00101ac8	1	ulonglong	o0:8
+00101adc	FUN_00101adc	1	ulonglong	o0:8
+00101b08	FUN_00101b08	3	ulonglong	fd0:8,fd2:8,o0:8
+00101b14	FUN_00101b14	0	ulonglong	
+00101b30	FUN_00101b30	1	ulonglong	fd0:8
+00101b68	FUN_00101b68	2	ulonglong	fd0:8,fd2:8
+00101b74	FUN_00101b74	1	ulonglong	fd0:8
+00101b84	FUN_00101b84	0	ulonglong	
+00101bb4	FUN_00101bb4	1	ulonglong	o0:8
+00101c04	FUN_00101c04	0	ulonglong	
+00101c10	FUN_00101c10	0	ulonglong	
+00101c1c	FUN_00101c1c	0	ulonglong	
+00101c3c	FUN_00101c3c	1	ulonglong	o0:8
+00101c4c	FUN_00101c4c	1	ulonglong	o0:8
+00101c5c	FUN_00101c5c	0	ulonglong	
+00101c78	FUN_00101c78	1	ulonglong	o0:8
+00101c80	FUN_00101c80	1	ulonglong	o0:8
+00101c88	FUN_00101c88	1	ulonglong	o0:8
+00101c94	FUN_00101c94	0	ulonglong	
+00101d4c	FUN_00101d4c	0	undefined1	
+00101d64	op_add	2	longlong	o0:4,o1:4
+00101d78	op_sub	2	longlong	o0:4,o1:4
+00101d8c	op_mul	2	longlong	o0:4,o1:4

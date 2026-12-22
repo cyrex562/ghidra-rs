@@ -65,6 +65,8 @@ pub enum ProcessorChecks {
     Arm,
     /// The evaluator `MipsAddressAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_mips`]).
     Mips,
+    /// The evaluator `SparcAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_sparc`]).
+    Sparc,
 }
 
 /// The evaluator [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
@@ -92,6 +94,8 @@ pub struct ConstantPropagationContextEvaluator<'m> {
     arm: Option<arm::ArmState>,
     /// The `MIPS` analyzer's registers and assumptions, for [`ProcessorChecks::Mips`].
     mips: Option<mips::MipsState>,
+    /// The `Sparc` analyzer's `o7` register and option, for [`ProcessorChecks::Sparc`].
+    sparc: Option<sparc::SparcState>,
 }
 
 impl<'m> ConstantPropagationContextEvaluator<'m> {
@@ -111,6 +115,7 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             checks: ProcessorChecks::Generic,
             arm: None,
             mips: None,
+            sparc: None,
         }
     }
 
@@ -172,6 +177,15 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             discover_global_gp,
         ));
         self.checks = ProcessorChecks::Mips;
+        self
+    }
+
+    /// The evaluator `SparcAnalyzer.flowConstants` builds: its `evaluateContext` makes a call whose delay slot
+    /// sets the `o7` link register from a non-constant (a `restore`) share the callee's return.
+    /// `o7_call_return_analysis` is the analyzer's `Call/Return o7 check` option.
+    pub fn with_sparc(mut self, o7_call_return_analysis: bool) -> Self {
+        self.sparc = Some(sparc::SparcState::new(&self.program, o7_call_return_analysis));
+        self.checks = ProcessorChecks::Sparc;
         self
     }
 
@@ -444,6 +458,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
             ProcessorChecks::X86 => self.x86_evaluate_context(context, instr),
             ProcessorChecks::Arm => return self.arm_evaluate_context(context, instr),
             ProcessorChecks::Mips => return self.mips_evaluate_context(context, instr),
+            ProcessorChecks::Sparc => return self.sparc_evaluate_context(context, instr),
             ProcessorChecks::Generic => {}
         }
         false
@@ -545,6 +560,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
 
 mod arm;
 mod mips;
+mod sparc;
 
 #[cfg(test)]
 mod tests;

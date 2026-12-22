@@ -1,0 +1,480 @@
+# ghidra 12.2 funcs-sparc64-O2
+# entry	name	num_params	return_type	param_storage
+00130368	FUN_00130368	0	void	
+0023a000	_start	0	void	
+0023b000	leaf_add	2	longlong	o0:4,o1:4
+0023b018	fact	1	longlong	o0:4
+0023b054	apply	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0023b064	classify	1	longlong	o0:4
+0023b088	die	1	void	o0:4
+0023b0b8	main	1	longlong	o0:8
+0023b14c	triple	1	longlong	o0:4
+0023b160	__sparc_get_pc_thunk.l7	0	void	
+0023b1a0	lstat	2	int	o0:8,o1:8
+0023b1bc	lstat64	2	int	o0:8,o1:8
+0023b1d8	fstat	2	int	o0:4,o1:8
+0023b1f4	stat	2	int	o0:8,o1:8
+0023b210	stat64	2	int	o0:8,o1:8
+0023b22c	atexit	1	int	o0:8
+0023b258	at_quick_exit	1	int	o0:8
+0023b284	__stack_chk_fail_local	6	longlong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0023b290	fstat64	2	int	o0:4,o1:8
+0023b2ac	fstatat64	4	int	o0:4,o1:8,o2:8,o3:4
+0023b2d0	pthread_atfork	3	int	o0:8,o1:8,o2:8
+0023b2fc	mknodat	4	int	o0:4,o1:8,o2:4,o3:4
+0023b324	mknod	3	int	o0:8,o1:4,o2:4
+0023b348	fstatat	4	int	o0:4,o1:8,o2:8,o3:4
+0023b36c	__libc_csu_init	1	undefined8	o0:8
+0023b3e0	__libc_csu_fini	1	undefined8	o0:8
+0023b3ec	__negsi2	1	longlong	o0:4
+0023b400	strlen	1	size_t	o0:8
+0023b420	bcmp	3	int	o0:8,o1:8,o2:4
+0023b464	memcmp	3	int	o0:8,o1:8,o2:4
+0023b4a4	memset	3	void *	o0:8,o1:4,o2:4
+0023b684	__negxf2	3	undefined8 *	o0:8,o1:8,o2:2
+0023b6a0	__negtf2	1	undefined8	o0:8
+0023b6b0	__negdf2	1	undefined8	o0:8
+0023b6c0	__negsf2	1	undefined8	o0:8
+0023b6d0	__neghf2	1	ulonglong	o0:8
+0023b6e4	__negti2	2	longlong	o0:8,o1:8
+0023b708	__negdi2	1	longlong	o0:8
+0023b718	__clzsi2	1	longlong	o0:8
+0023b794	__ffsti2	2	longlong	o0:8,o1:8
+0023b8a4	__ffsdi2	1	longlong	o0:8
+0023b950	__ffssi2	1	longlong	o0:8
+0023b9ec	__ctzti2	2	longlong	o0:8,o1:8
+0023baf8	__ctzdi2	1	longlong	o0:8
+0023bba0	__ctzsi2	1	longlong	o0:8
+0023bc38	__clzti2	2	longlong	o0:8,o1:8
+0023bd38	__clzdi2	1	longlong	o0:8
+0023bdb0	__memset_chk	6	undefined1 *	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0023bfa0	__memmove_chk	6	undefined1 *	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0023bfbc	__memcpy_chk	6	undefined1 *	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0023c1c8	__strncat_chk	5	longlong	o0:8,o1:8,o2:8,o3:8,o4:8
+0023c290	__strcat_chk	4	longlong	o0:8,o1:8,o2:8,o3:8
+0023c308	__strncpy_chk	6	longlong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0023c37c	__strcpy_chk	3	longlong	o0:8,o1:8,o2:8
+0023c3c8	__chk_fail	6	undefined1 *	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0023c3d0	memmove	3	void *	o0:8,o1:8,o2:4
+0023c828	memcpy	3	void *	o0:8,o1:8,o2:4
+0023ca24	__atomic_load	3	ulonglong	o0:8,o1:8,o2:8
+0023ca98	__atomic_compare_exchange_16	4	undefined8	o0:8,o1:8,o2:8,o3:8
+0023cb30	__atomic_compare_exchange_8	3	undefined8	o0:8,o1:8,o2:8
+0023cb80	__atomic_compare_exchange_4	3	undefined8	o0:8,o1:8,o2:4
+0023cbd0	__atomic_compare_exchange_2	3	undefined8	o0:8,o1:8,o2:8
+0023cc78	__atomic_compare_exchange_1	3	undefined8	o0:8,o1:8,o2:8
+0023cd1c	__atomic_exchange_16	4	undefined8	o0:8,o1:8,o2:8,o3:8
+0023cd74	__atomic_exchange_8	2	longlong	o0:8,o1:8
+0023cdb0	__atomic_exchange_4	2	undefined4	o0:8,o1:4
+0023cdcc	__atomic_exchange_2	2	uint	o0:8,o1:8
+0023ce38	__atomic_exchange_1	2	uint	o0:8,o1:8
+0023cea0	__atomic_store_16	4	undefined8 *	o0:8,o1:8,o2:8,o3:8
+0023cef0	__atomic_store_8	2	undefined8 *	o0:8,o1:8
+0023cf08	__atomic_store_4	2	undefined4 *	o0:8,o1:4
+0023cf20	__atomic_store_2	2	undefined2 *	o0:8,o1:2
+0023cf38	__atomic_store_1	2	undefined1 *	o0:8,o1:1
+0023cf50	__atomic_load_16	1	undefined8	o0:8
+0023cfa0	__atomic_load_8	1	undefined8	o0:8
+0023cfb4	__atomic_load_4	1	undefined4	o0:8
+0023cfcc	__atomic_load_2	1	undefined2	o0:8
+0023cfe4	__atomic_load_1	1	undefined1	o0:8
+0023cffc	__atomic_fetch_umin_16	4	ulonglong	o0:8,o1:8,o2:8,o3:8
+0023d080	__atomic_fetch_umin_8	2	ulonglong	o0:8,o1:8
+0023d0c4	__atomic_fetch_umin_4	2	uint	o0:8,o1:4
+0023d10c	__atomic_fetch_umin_2	2	uint	o0:8,o1:8
+0023d190	__atomic_fetch_umin_1	2	uint	o0:8,o1:8
+0023d210	__atomic_fetch_umax_16	4	ulonglong	o0:8,o1:8,o2:8,o3:8
+0023d294	__atomic_fetch_umax_8	2	ulonglong	o0:8,o1:8
+0023d2d8	__atomic_fetch_umax_4	2	uint	o0:8,o1:4
+0023d320	__atomic_fetch_umax_2	2	uint	o0:8,o1:8
+0023d3a4	__atomic_fetch_umax_1	2	uint	o0:8,o1:8
+0023d424	__atomic_fetch_nand_16	4	ulonglong	o0:8,o1:8,o2:8,o3:8
+0023d48c	__atomic_fetch_nand_8	2	ulonglong	o0:8,o1:8
+0023d4cc	__atomic_fetch_nand_4	2	uint	o0:8,o1:4
+0023d510	__atomic_fetch_nand_2	2	uint	o0:8,o1:8
+0023d584	__atomic_fetch_nand_1	2	uint	o0:8,o1:8
+0023d5f4	__atomic_fetch_xor_16	4	ulonglong	o0:8,o1:8,o2:8,o3:8
+0023d654	__atomic_fetch_xor_8	2	ulonglong	o0:8,o1:8
+0023d690	__atomic_fetch_xor_4	2	uint	o0:8,o1:4
+0023d6d0	__atomic_fetch_xor_2	2	uint	o0:8,o1:8
+0023d730	__atomic_fetch_xor_1	2	uint	o0:8,o1:8
+0023d788	__atomic_fetch_or_16	4	ulonglong	o0:8,o1:8,o2:8,o3:8
+0023d7e8	__atomic_fetch_or_8	2	ulonglong	o0:8,o1:8
+0023d824	__atomic_fetch_or_4	2	uint	o0:8,o1:4
+0023d864	__atomic_fetch_or_2	2	uint	o0:8,o1:8
+0023d8c4	__atomic_fetch_or_1	2	uint	o0:8,o1:8
+0023d91c	__atomic_fetch_and_16	4	ulonglong	o0:8,o1:8,o2:8,o3:8
+0023d97c	__atomic_fetch_and_8	2	ulonglong	o0:8,o1:8
+0023d9b8	__atomic_fetch_and_4	2	uint	o0:8,o1:4
+0023d9f8	__atomic_fetch_and_2	2	uint	o0:8,o1:8
+0023da60	__atomic_fetch_and_1	2	uint	o0:8,o1:8
+0023dac4	__atomic_fetch_sub_16	4	longlong	o0:8,o1:8,o2:8,o3:8
+0023db38	__atomic_fetch_sub_8	2	longlong	o0:8,o1:8
+0023db74	__atomic_fetch_sub_4	2	int	o0:8,o1:4
+0023dbb4	__atomic_fetch_sub_2	2	uint	o0:8,o1:8
+0023dc28	__atomic_fetch_sub_1	2	uint	o0:8,o1:8
+0023dc98	__atomic_fetch_add_16	4	longlong	o0:8,o1:8,o2:8,o3:8
+0023dd0c	__atomic_fetch_add_8	2	longlong	o0:8,o1:8
+0023dd48	__atomic_fetch_add_4	2	int	o0:8,o1:4
+0023dd88	__atomic_fetch_add_2	2	uint	o0:8,o1:8
+0023ddfc	__atomic_fetch_add_1	2	uint	o0:8,o1:8
+0023de6c	__atomic_compare_exchange	4	undefined8	o0:4,o1:8,o2:8,o3:8
+0023df54	__atomic_exchange	4	ulonglong	o0:4,o1:8,o2:8,o3:8
+0023dfe8	__atomic_store	3	ulonglong	o0:8,o1:8,o2:8
+0023e05c	__udivei4	4	undefined4 *	o0:8,o1:8,o2:8,o3:8
+0023e4f4	__umodei5	5	undefined4 *	o0:8,o1:8,o2:8,o3:8,o4:8
+0023ea44	__udivei5	5	undefined4 *	o0:8,o1:8,o2:8,o3:8,o4:8
+0023eedc	__umodei4	4	undefined4 *	o0:8,o1:8,o2:8,o3:8
+0023f42c	__divei4	4	uint *	o0:8,o1:8,o2:8,o3:8
+0023f9b8	__modei5	5	uint *	o0:8,o1:8,o2:8,o3:8,o4:8
+00240084	__divei5	5	uint *	o0:8,o1:8,o2:8,o3:8,o4:8
+0024064c	__modei4	4	uint *	o0:8,o1:8,o2:8,o3:8
+00240cdc	__trunch	2	ulonglong	fd0:8,o0:8
+00240d68	truncl	2	ulonglong	fd0:8,fd2:8
+00240e98	__truncx	5	undefined8 *	fd0:8,fd2:8,o0:8,o1:8,o2:8
+00240fe8	trunc	1	double	fd0:8
+00241064	truncf	1	float	fs1:4
+002410e4	__tanh	1	double	fd0:8
+00241110	tanl	2	undefined8 *	fd0:8,fd2:8
+00241308	FUN_00241308	2	undefined * *	fs1:4,o0:8
+00241774	FUN_00241774	6	double *	Stack[0x7ef]:8,fd0:8,fd2:8,o0:8,o1:8,o2:8
+00242598	FUN_00242598	3	undefined1 *	fs1:4,o0:8,o1:8
+00242760	FUN_00242760	5	ulonglong	o0:8,o1:8,o2:4,o3:8,o4:8
+00243334	FUN_00243334	5	ulonglong *	fd0:8,fd2:8,o0:8,o1:8,o2:8
+00243738	FUN_00243738	3	double	fd0:8,o0:8,o1:8
+002439f4	FUN_002439f4	6	undefined * *	fd0:8,fd2:8,fd4:8,fd6:8,fd8:8,fd10:8
+00244f50	__tanx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+002451b4	tan	1	double	fd0:8
+0024572c	FUN_0024572c	4	double *	Stack[0x7ef]:8,fs1:4,o0:8,o1:8
+00246cdc	FUN_00246cdc	4	double *	Stack[0x7ef]:8,fd0:8,o0:8,o1:8
+00247778	FUN_00247778	3	ulonglong *	o0:8,o1:8,o2:8
+00247a98	FUN_00247a98	5	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8,o3:4
+00249724	tanf	1	float	fs1:4
+00249730	__sqrth	2	ulonglong	fd0:8,o0:8
+002498f0	sqrtl	8	undefined8 *	fd0:8,fd2:8,o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+00249e70	_Qp_sqrt	3	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8
+00249ebc	__sqrtx	4	ulonglong *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+0024a56c	sqrt	1	double	fd0:8
+0024a7d8	sqrtf	1	float	fs1:4
+0024a9a0	__sincosh	3	undefined4 *	o0:4,o1:8,o2:8
+0024a9e8	sincosl	7	undefined8 *	Stack[0x7ef]:8,fd0:8,fd2:8,o0:8,o1:8,o2:8,o3:8
+0024aa30	FUN_0024aa30	7	double *	fd0:8,fd2:8,fd4:8,fd6:8,fd8:8,fd10:8,o0:8
+0024c770	FUN_0024c770	3	float *	fd0:8,fs3:4,o0:8
+0024d03c	sincosf128	7	undefined8 *	Stack[0x7ef]:8,fd0:8,fd2:8,o0:8,o1:8,o2:8,o3:8
+0024d084	__sincosx	3	undefined8 * * * *	Stack[0x7ef]:8,o0:8,o1:8
+0024da20	sincos	3	void	fd0:8,o1:8,o2:8
+0024deb0	FUN_0024deb0	4	undefined8	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+0024e900	FUN_0024e900	5	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8,o3:4
+0024f4f4	sincosf	3	void	fs1:4,o1:8,o2:8
+0024f520	__sinh	1	double	fd0:8
+0024f54c	sinl	12	undefined8 *	fd0:8,fd2:8,fd4:8,fd6:8,fd8:8,fd10:8,o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+002533ac	FUN_002533ac	2	undefined * *	fs1:4,o0:8
+002539e4	__sinx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+002543f4	sin	1	double	fd0:8
+002548d4	sinf	1	float	fs1:4
+002548e0	__roundh	2	ulonglong	fd0:8,o0:8
+002549e8	roundf128	2	undefined8 *	fd0:8,fd2:8
+00254d2c	__roundx	5	undefined8 *	fd0:8,fd2:8,o0:8,o1:8,o2:8
+00255098	round	1	double	fd0:8
+0025518c	roundf	1	float	fs1:4
+00255288	__log2h	2	ulonglong	fd0:8,o0:8
+002554c8	log2l	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+002554d4	FUN_002554d4	2	undefined8 *	fd0:8,fd2:8
+00256ab0	__log2x	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+00256af4	log2	1	double	fd0:8
+00256da4	log2f	1	float	fs1:4
+00256fcc	__log10h	2	ulonglong	fd0:8,o0:8
+00257238	log10l	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+00257244	FUN_00257244	2	undefined8 *	fd0:8,fd2:8
+00258878	__log10x	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+002588bc	log10	1	double	fd0:8
+00258b98	log10f	1	float	fs1:4
+00258dec	__logh	2	ulonglong	fd0:8,o0:8
+00259004	logl	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+00259010	FUN_00259010	2	undefined8 *	fd0:8,fd2:8
+0025a3fc	__logx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+0025a440	log	1	double	fd0:8
+0025a860	logf	1	float	fs1:4
+0025aa60	__fmodh	3	ulonglong	fd0:8,o0:4,o1:8
+0025aa9c	fmodl	12	undefined * *	fd0:8,fd2:8,fd4:8,fd6:8,fd8:8,fd10:8,o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0025b040	FUN_0025b040	2	ulonglong	fs1:4,fs3:4
+0025b268	__fmodx	4	ulonglong *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+0025b6f8	fmod	2	double	fd0:8,fd2:8
+0025b95c	fmodf	2	float	fs1:4,fs3:4
+0025b968	__fminh	3	ulonglong	fd0:8,o0:8,o1:8
+0025b9fc	fminl	5	ulonglong	fd0:8,fd2:8,fd4:8,fd6:8,o0:8
+0025bb14	__fminx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+0025bc14	fmin	2	double	fd0:8,fd2:8
+0025bc80	fminf	2	float	fs1:4,fs3:4
+0025bcec	__fmaxh	3	ulonglong	fd0:8,o0:8,o1:8
+0025bd74	fmaxf128	5	ulonglong	fd0:8,fd2:8,fd4:8,fd6:8,o0:8
+0025be84	__fmaxx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+0025bf84	fmax	2	double	fd0:8,fd2:8
+0025bfe4	fmaxf	2	float	fs1:4,fs3:4
+0025c044	__fmah	4	ulonglong	fd0:8,o0:4,o1:4,o2:8
+0025c08c	fmal	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0025c098	FUN_0025c098	6	undefined8 *	fd0:8,fd2:8,fd4:8,fd6:8,fd8:8,fd10:8
+0025d178	FUN_0025d178	5	void	Stack[0x7ef]:8,fd0:8,fd2:8,fd4:8,fd6:8
+0025d3f8	__fmax	2	double	fd0:8,fd2:8
+0025d490	fma	3	double	fd0:8,fd2:8,fd4:8
+0025dce0	fmaf	3	float	fs1:4,fs3:4,fs5:4
+0025dcfc	FUN_0025dcfc	8	void	fd0:8,fd2:8,o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0025dd90	__floorh	2	ulonglong	fd0:8,o0:8
+0025deb0	ceill	4	undefined * *	fd0:8,fd2:8,fd4:8,fd6:8
+0025e1ec	__ceilx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:2
+0025e590	ceil	1	double	fd0:8
+0025e660	ceilf	1	float	fs1:4
+0025e754	__ceilh	2	ulonglong	fd0:8,o0:8
+0025e868	floorl	2	undefined * *	fd0:8,fd2:8
+0025eba0	__floorx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:2
+0025ef44	floor	1	double	fd0:8
+0025f010	floorf	1	float	fs1:4
+0025f10c	__fabsh	1	ulonglong	o0:8
+0025f124	fabsl	1	undefined8	o0:8
+0025f134	__fabsx	3	undefined8 *	o0:8,o1:8,o2:2
+0025f150	fabs	1	double	fd0:8
+0025f160	fabsf	1	float	fs1:4
+0025f170	__exp2h	2	ulonglong	fd0:8,o0:8
+0025f360	exp2l	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0025f36c	FUN_0025f36c	2	undefined8 *	fd0:8,fd2:8
+0025fc0c	__exp2x	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+0025fc50	exp2	1	double	fd0:8
+0025fec4	exp2f	1	float	fs1:4
+002600b0	__exph	2	ulonglong	fd0:8,o0:8
+002600dc	expl	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+002600e8	FUN_002600e8	2	undefined8 *	fd0:8,fd2:8
+0026098c	FUN_0026098c	1	undefined * *	fs1:4
+00260bec	FUN_00260bec	3	ulonglong	fs1:4,o0:8,o1:8
+00260e70	__expx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+00260eb4	exp	1	double	fd0:8
+0026116c	expf	1	float	fs1:4
+00261178	__cosh	1	double	fd0:8
+002611a4	cosl	9	undefined8 *	Stack[0x7ef]:8,fd0:8,fd2:8,o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0026526c	FUN_0026526c	2	undefined * *	fs1:4,o0:8
+00265898	__cosx	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+00265b14	cos	1	double	fd0:8
+0026601c	cosf	1	float	fs1:4
+00266028	__divhc3	5	ulonglong	fd0:8,o0:4,o1:8,o2:8,o3:8
+00266644	__divtc3	6	undefined8 *	fd0:8,fd2:8,fd4:8,fd6:8,fd8:8,fd10:8
+00267348	FUN_00267348	3	ulonglong	fd0:8,o0:8,o1:8
+00267550	__divxc3	5	undefined8	o0:8,o1:8,o2:8,o3:8,o4:8
+002689f8	__divdc3	5	double *	Stack[0x7ef]:8,fd0:8,fd2:8,fd4:8,fd6:8
+00268e70	__divsc3	4	float *	fd0:8,fs3:4,fs5:4,fs7:4
+00269288	__mulhc3	5	ulonglong	fd0:8,o0:4,o1:4,o2:4,o3:4
+00269708	__multc3	6	undefined * *	fd0:8,fd2:8,fd4:8,fd6:8,fd8:8,fd10:8
+0026a2d4	__mulxc3	3	undefined8 *	o0:8,o1:8,o2:8
+0026aedc	__muldc3	5	undefined * *	Stack[0x7ef]:8,fd0:8,fd2:8,fd4:8,fd6:8
+0026b2ec	__mulsc3	4	undefined * *	fs1:4,fs3:4,fs5:4,fs7:4
+0026b6b4	__powihf2	3	ulonglong	fd0:8,o0:8,o1:4
+0026b784	__powitf2	6	undefined8 *	Stack[0x7ef]:8,fd0:8,fd2:8,o0:8,o1:8,o2:8
+0026b904	__powixf2	6	undefined8 *	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0026bb58	__powidf2	2	ulonglong	o0:8,o1:8
+0026bbf4	__powisf2	2	ulonglong	o0:8,o1:8
+0026bc90	_Qp_div	3	undefined * *	o0:8,o1:8,o2:8
+0026ca14	__divxf3	3	ulonglong	o0:8,o1:8,o2:4
+0026d378	__divdf3	2	undefined8 *	fd0:8,fd2:8
+0026d83c	__divhf3	3	ulonglong	fd0:8,o0:4,o1:8
+0026d878	__divsf3	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0026d884	FUN_0026d884	2	undefined4 *	fs1:4,fs3:4
+0026dc78	__mulhf3	2	ulonglong	o0:8,o1:8
+0026df18	_Qp_mul	3	ulonglong	o0:8,o1:8,o2:8
+0026e6f8	__mulxf3	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+0026eb6c	__muldf3	2	undefined8 *	fd0:8,fd2:8
+0026ef44	__mulsf3	2	undefined4 *	fs1:4,fs3:4
+0026f270	__subhf3	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0026f284	_Qp_sub	3	undefined8 *	o0:8,o1:8,o2:8
+0026f2b0	FUN_0026f2b0	2	ulonglong	o0:8,o1:8
+0026f5f0	FUN_0026f5f0	4	ulonglong *	fd0:8,fd2:8,fd4:8,fd6:8
+0026fc60	__subxf3	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:2
+0026fcb4	__subdf3	8	void	fd0:8,fd2:8,o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0026fcc4	FUN_0026fcc4	4	ulonglong	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+002702ac	FUN_002702ac	2	undefined * *	fd0:8,fd2:8
+002706c0	__subsf3	8	void	fd0:8,fs3:4,o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+002706d0	FUN_002706d0	2	ulonglong	fs1:4,fs3:4
+00270a4c	__addhf3	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+00270a58	_Qp_add	3	undefined8 *	o0:8,o1:8,o2:8
+00270a80	__addxf3	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:2
+00270ac4	__adddf3	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+00270ad0	__addsf3	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+00270adc	__lehf2	2	undefined8	o0:2,o1:2
+00270bb4	_Qp_fge	2	byte	o0:8,o1:8
+00270d3c	_Qp_fgt	2	byte	o0:8,o1:8
+00270ec4	_Qp_fle	2	byte	o0:8,o1:8
+0027104c	_Qp_flt	2	byte	o0:8,o1:8
+002711d4	_Qp_fne	2	bool	o0:8,o1:8
+00271364	_Qp_feq	2	byte	o0:8,o1:8
+002714e8	_Qp_cmp	2	undefined8	o0:8,o1:8
+002716d4	__unordxf2	2	bool	o0:8,o1:8
+0027175c	__gexf2	2	undefined8	o0:8,o1:2
+002718a4	__lexf2	2	undefined8	o0:8,o1:2
+002719ec	__unorddf2	2	bool	fd0:8,fd2:8
+00271a60	__gedf2	2	undefined8	fd0:8,fd2:8
+00271b54	__ledf2	2	undefined8	fd0:8,fd2:8
+00271c48	__unordsf2	2	bool	fs1:4,fs3:4
+00271c98	__gesf2	2	undefined8	fs1:4,fs3:4
+00271d74	__lesf2	2	undefined8	fs1:4,fs3:4
+00271e50	__unordhf2	2	bool	o0:4,o1:4
+00271e8c	__gehf2	2	undefined8	o0:2,o1:2
+00271f64	__floatunsihf	1	longlong	o0:8
+00272050	__floatuneitf	2	int *	o0:8,o1:8
+002724d0	__floatuntitf	3	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8
+00272670	_Qp_uxtoq	2	longlong *	o0:8,o1:8
+00272704	_Qp_uitoq	2	longlong *	o0:8,o1:4
+00272798	__floatuneixf	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+00272bb4	__floatuntixf	4	ulonglong *	o0:8,o1:8,o2:8,o3:8
+00272d28	__floatundixf	2	ulonglong *	o0:8,o1:8
+00272db0	__floatunsixf	2	ulonglong *	o0:8,o1:4
+00272e40	__floatuneidf	2	int *	o0:8,o1:8
+00273294	__floatuntidf	2	ulonglong	o0:8,o1:8
+002733ec	__floatundidf	1	longlong	o0:8
+00273508	__floatunsidf	1	ulonglong	o0:8
+0027358c	__floatuneisf	2	int *	o0:8,o1:8
+002738e4	__floatuntisf	2	ulonglong	o0:8,o1:8
+00273a08	__floatundisf	1	longlong	o0:8
+00273af0	__floatunsisf	1	ulonglong	o0:8
+00273bd0	__floatuneihf	4	ulonglong *	Stack[0x7ef]:8,fd0:8,o0:8,o1:8
+00273f1c	__floatuntihf	2	longlong	o0:8,o1:8
+0027404c	__floatundihf	1	longlong	o0:8
+00274140	__floatsihf	1	ulonglong	o0:8
+0027424c	__floateitf	2	int *	o0:8,o1:8
+002746cc	__floattitf	3	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8
+002748a8	_Qp_xtoq	2	ulonglong *	o0:8,o1:8
+00274960	_Qp_itoq	2	ulonglong *	o0:8,o1:4
+00274a20	__floateixf	4	undefined8 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8
+00274e68	__floattixf	4	ulonglong *	o0:8,o1:8,o2:8,o3:8
+00275018	__floatdixf	2	ulonglong *	o0:8,o1:8
+002750b4	__floatsixf	2	ulonglong *	o0:8,o1:4
+00275168	__floateidf	2	uint *	o0:8,o1:8
+002754d4	__floattidf	2	ulonglong	o0:8,o1:8
+00275668	__floatdidf	1	ulonglong	o0:8
+002757a4	__floatsidf	1	ulonglong	o0:8
+00275854	__floateisf	2	uint *	o0:8,o1:8
+00275b50	__floattisf	2	ulonglong	o0:8,o1:8
+00275cac	__floatdisf	1	ulonglong	o0:8
+00275db0	__floatsisf	1	ulonglong	o0:8
+00275ea8	__floateihf	3	uint *	fd0:8,o0:8,o1:8
+0027618c	__floattihf	2	ulonglong	o0:8,o1:8
+002762fc	__floatdihf	1	ulonglong	o0:8
+00276410	__fixunshfsi	1	ulonglong	o0:8
+002764a4	__fixunstfei	7	undefined8 * * * * * *	Stack[0x7ef]:8,fd0:8,fd2:8,fd4:8,fd6:8,o0:8,o1:8
+00276b30	__fixunstfti	2	ulonglong	fd0:8,fd2:8
+00276c18	_Qp_qtoux	1	ulonglong	o0:8
+00276cc8	_Qp_qtoui	1	ulonglong	o0:8
+00276d7c	__fixunsxfei	5	byte *	Stack[0x7ef]:8,o0:8,o1:8,o2:8,o3:8
+0027713c	__fixunsxfti	2	ulonglong	o0:8,o1:2
+002771fc	__fixunsxfdi	2	undefined8	o0:8,o1:4
+00277280	__fixunsxfsi	2	ulonglong	o0:8,o1:2
+00277300	__fixunsdfei	5	uint *	fd0:8,fd2:8,fd4:8,o0:8,o1:8
+0027799c	__fixunsdfti	1	undefined8	fd0:8
+00277a5c	__fixunsdfdi	1	ulonglong	fd0:8
+00277b08	__fixunsdfsi	1	ulonglong	fd0:8
+00277ba4	__fixunssfei	5	uint *	fd0:8,fs3:4,fs5:4,o0:8,o1:8
+00278044	__fixunssfti	1	undefined8	fs1:4
+002780e4	__fixunssfdi	1	ulonglong	fs1:4
+00278174	__fixunssfsi	1	ulonglong	fs1:4
+0027820c	__fixunshfei	5	uint *	fd0:8,fs3:4,o0:8,o1:8,o2:8
+0027857c	__fixunshfti	1	undefined8	o0:8
+00278620	__fixunshfdi	1	ulonglong	o0:8
+002786b0	__fixhfsi	1	longlong	o0:8
+00278744	__fixtfei	7	byte *	Stack[0x7ef]:8,fd0:8,fd2:8,fd4:8,fd6:8,o0:8,o1:8
+00278c98	__fixtfti	2	ulonglong	fd0:8,fd2:8
+00278db0	_Qp_qtox	1	ulonglong	o0:8
+00278e70	_Qp_qtoi	1	longlong	o0:8
+00278f34	__fixxfei	5	undefined4 *	Stack[0x7ef]:8,o0:8,o1:8,o2:8,o3:8
+00279320	__fixxfti	2	ulonglong	o0:8,o1:4
+00279414	__fixxfdi	2	ulonglong	o0:8,o1:4
+002794b0	__fixxfsi	2	longlong	o0:8,o1:4
+00279538	__fixdfei	5	byte *	fd0:8,fd2:8,fd4:8,o0:8,o1:8
+00279a5c	__fixdfti	1	ulonglong	fd0:8
+00279b48	__fixdfdi	1	ulonglong	fd0:8
+00279c08	__fixdfsi	1	longlong	fd0:8
+00279cb4	__fixsfei	5	int *	fd0:8,fd2:8,fs5:4,o0:8,o1:8
+0027a00c	__fixsfti	1	ulonglong	fs1:4
+0027a0e8	__fixsfdi	1	ulonglong	fs1:4
+0027a198	__fixsfsi	1	longlong	fs1:4
+0027a234	__fixhfei	4	int *	fd0:8,o0:8,o1:8,o2:8
+0027a590	__fixhfti	1	ulonglong	o0:8
+0027a668	__fixhfdi	1	ulonglong	o0:8
+0027a710	__gnu_f2h_ieee	1	ulonglong	fs1:4
+0027a85c	__trunctfxf2	5	ulonglong *	fd0:8,fd2:8,fd4:8,fd6:8,o0:8
+0027a9b8	_Qp_qtod	1	ulonglong	o0:8
+0027ac2c	__truncxfdf2	2	ulonglong	o0:8,o1:8
+0027adcc	_Qp_qtos	1	ulonglong	o0:8
+0027aff4	__truncxfsf2	2	ulonglong	o0:8,o1:8
+0027b19c	__truncdfsf2	1	ulonglong	fd0:8
+0027b358	__trunctfhf2	2	ulonglong	fd0:8,fd2:8
+0027b5a0	__truncxfhf2	2	ulonglong	o0:8,o1:8
+0027b778	__truncdfhf2	1	ulonglong	fd0:8
+0027b948	__gnu_h2f_ieee	1	ulonglong	o0:8
+0027ba04	__extendxftf2	2	ulonglong	o0:8,o1:8
+0027bad0	_Qp_dtoq	3	ulonglong *	fd0:8,fd2:8,o0:8
+0027bc24	__extenddfxf2	3	ulonglong *	fd0:8,fd2:8,o0:8
+0027bd84	_Qp_stoq	3	ulonglong *	fd0:8,fs3:4,o0:8
+0027beb0	__extendsfxf2	3	ulonglong *	fd0:8,fs3:4,o0:8
+0027bfec	__extendsfdf2	1	ulonglong	fs1:4
+0027c104	__extendhftf2	2	ulonglong	Stack[0x7ef]:8,o0:8
+0027c228	__extendhfxf2	2	ulonglong *	o0:8,o1:8
+0027c350	__extendhfdf2	1	ulonglong	o0:8
+0027c44c	__mulosi4	3	longlong	o0:8,o1:8,o2:8
+0027c484	__muloti4	5	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8
+0027c5d0	__mulodi4	3	ulonglong	o0:8,o1:8,o2:8
+0027c648	__mulvsi3	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c684	__subvdi3	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c6b4	__subvsi3	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c6e4	__addvdi3	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c714	__addvsi3	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c744	__negvsi2	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c76c	__negvti2	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c7bc	__negvdi2	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c7f4	__absvti2	6	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c834	__absvdi2	6	longlong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c85c	__absvsi2	6	longlong	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c888	__umodti3	5	undefined8	Stack[0x7ef]:8,o0:8,o1:8,o2:8,o3:8
+0027c8bc	__udivmodti4	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027c8c8	FUN_0027c8c8	5	ulonglong	o0:8,o1:8,o2:8,o3:8,o4:8
+0027cdbc	__divti3	4	longlong	o0:8,o1:8,o2:8,o3:8
+0027ce4c	__udivti3	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027ce58	__modti3	5	longlong	Stack[0x7ef]:8,o0:8,o1:8,o2:8,o3:8
+0027cef4	__mulsi3	2	longlong	o0:8,o1:8
+0027cf44	__multi3	4	longlong	o0:8,o1:8,o2:8,o3:8
+0027cfac	__muldi3	2	longlong	o0:8,o1:8
+0027d030	__divmodti4	5	longlong	o0:8,o1:8,o2:8,o3:8,o4:8
+0027d0fc	__udivmodsi4	3	ulonglong	o0:8,o1:8,o2:8
+0027d1e4	__divmodsi4	3	longlong	o0:4,o1:4,o2:8
+0027d230	__umoddi3	2	undefined8	o0:8,o1:8
+0027d250	__umodsi3	2	ulonglong	o0:8,o1:8
+0027d334	__moddi3	2	longlong	o0:8,o1:8
+0027d36c	__modsi3	2	longlong	o0:4,o1:4
+0027d3b4	__udivdi3	6	void	o0:8,o1:8,o2:8,o3:8,o4:8,o5:8
+0027d3c0	__divdi3	2	longlong	o0:8,o1:8
+0027d3fc	__udivsi3	2	ulonglong	o0:8,o1:8
+0027d4d8	__divsi3	2	longlong	o0:4,o1:4
+0027d518	__divmoddi4	3	longlong	o0:8,o1:8,o2:8
+0027d560	__udivmoddi4	3	ulonglong	o0:8,o1:8,o2:8
+0027da04	__ashlsi3	2	longlong	o0:8,o1:4
+0027da70	__lshrdi3	2	ulonglong	o0:8,o1:4
+0027dac8	__ashrdi3	2	ulonglong	o0:8,o1:4
+0027db20	__ashldi3	2	ulonglong	o0:8,o1:4
+0027db7c	__lshrti3	3	ulonglong	o0:8,o1:8,o2:4
+0027dbc8	__ashrti3	3	longlong	o0:8,o1:8,o2:4
+0027dc20	__ashlti3	3	ulonglong	o0:8,o1:8,o2:4
+0027dc6c	__lshrsi3	2	longlong	o0:8,o1:4
+0027dcd0	__ashrsi3	2	longlong	o0:8,o1:4
+0027dd44	__cmpsi2	2	longlong	o0:4,o1:4
+0027dd70	__ucmpti2	4	longlong	o0:8,o1:8,o2:8,o3:8
+0027ddc4	__ucmpdi2	2	longlong	o0:8,o1:8
+0027ddf0	__ucmpsi2	2	longlong	o0:4,o1:4
+0027de1c	__cmpti2	4	longlong	o0:8,o1:8,o2:8,o3:8
+0027de70	__cmpdi2	2	longlong	o0:8,o1:8
+0027de9c	__bswapsi2	1	ulonglong	o0:8
+0027ded8	__bswapti2	2	ulonglong	o0:8,o1:8
+0027df9c	__bswapdi2	1	ulonglong	o0:8
+0027e00c	__bitreversesi2	1	ulonglong	o0:8
+0027e09c	__bitreverseti2	2	ulonglong	o0:8,o1:8
+0027e208	__bitreversedi2	1	ulonglong	o0:8
+0027e2e4	__popcountsi2	1	ulonglong	o0:8
+0027e348	__popcountti2	2	longlong	o0:8,o1:8
+0027e3f4	__popcountdi2	1	ulonglong	o0:8
+0027e470	__paritysi2	1	uint	o0:8
+0027e4ac	__parityti2	2	uint	o0:8,o1:8
+0027e51c	__paritydi2	1	uint	o0:8

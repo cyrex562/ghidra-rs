@@ -3754,3 +3754,32 @@ fn shapes_relocatable_mips64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-mips64-O2.o", import_elf, 35, &dist);
     aarch64_check(&cmp, SHAPES_REL_MIPS64_O2, &[], "shapes-mips64-O2.o");
 }
+
+// ---- SPARC V9 64-bit, big-endian (slice 24 round 11, task K): `funcs.c`/`shapes.c` built by `zig cc -target sparc64-linux-gnu` ----
+
+/// `(total, exact, whitespace-insensitive)` of the executables and the `-c` object. The executables carry zig's
+/// static libc and compiler_rt parts (about 500 real functions), so most of the rows are library code.
+const FUNCS_SPARC64_O2: (usize, usize, usize) = (478, 478, 478);
+const SHAPES_SPARC64_O2: (usize, usize, usize) = (506, 506, 506);
+const SHAPES_REL_SPARC64_O2: (usize, usize, usize) = (79, 79, 79);
+
+#[test]
+fn funcs_sparc64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_sparc64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-sparc64-O2", import_elf, 478, &dist);
+    aarch64_check(&cmp, FUNCS_SPARC64_O2, &[], "funcs-sparc64-O2");
+}
+
+#[test]
+fn shapes_sparc64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_sparc64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-sparc64-O2", import_elf, 506, &dist);
+    aarch64_check(&cmp, SHAPES_SPARC64_O2, &[], "shapes-sparc64-O2");
+}
+
+#[test]
+fn shapes_relocatable_sparc64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_sparc64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-sparc64-O2.o", import_elf, 79, &dist);
+    aarch64_check(&cmp, SHAPES_REL_SPARC64_O2, &[], "shapes-sparc64-O2.o");
+}

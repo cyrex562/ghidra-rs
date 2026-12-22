@@ -293,3 +293,23 @@ fn a_stack_store_in_a_delay_slot_is_found_through_the_next_instruction() {
         frame_of(&program).references().iter().map(|r| (r.from.offset(), r.op_index, r.offset)).collect();
     assert_eq!(references, vec![(0x1008, 1, -12)], "the reference is on the store at 0x1008, not on the jal");
 }
+
+/// `push rbp; mov rbp,rsp; mov [rbp+4],rax; mov [rbp-0x10],rax; pop rbp; ret`: the 8-byte store at stack offset -4
+/// spans the 0 offset, which `VariableStorage` refuses (locals and parameters stay separate), so no variable is made
+/// for it -- the stack reference stays -- while the store at -0x18 is an ordinary local.
+const SPANNING_STORE: [u8; 13] = [0x55, 0x48, 0x89, 0xe5, 0x48, 0x89, 0x45, 0x04, 0x48, 0x89, 0x45, 0xf0, 0x5d];
+
+#[test]
+fn a_stack_access_spanning_the_zero_offset_makes_no_variable() {
+    let mut code = SPANNING_STORE.to_vec();
+    code.extend_from_slice(&[0xc3, 0x90, 0x90]);
+    let Some(program) = program_with_function("a_stack_access_spanning_the_zero_offset_makes_no_variable", &code) else {
+        return;
+    };
+    assert!(analyze(&program, false));
+    // rbp = -8: [rbp+4] is -4 (8 bytes spans 0), [rbp-0x10] is -24
+    assert_eq!(variables(&program), vec![(-24, 8, "local_18".to_string())]);
+    let frame = frame_of(&program);
+    let offsets: Vec<i32> = frame.references().iter().map(|r| r.offset).collect();
+    assert!(offsets.contains(&-4), "the reference of the spanning store stays: {offsets:?}");
+}

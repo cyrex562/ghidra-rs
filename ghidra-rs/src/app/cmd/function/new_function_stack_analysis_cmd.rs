@@ -540,6 +540,12 @@ impl StackEvaluator<'_> {
             (offset, size)
         };
 
+        // `new LocalVariableImpl(...)` -> `VariableStorage`: a stack varnode may not span the 0 offset (locals and
+        // parameters stay separate), which throws InvalidInputException after the intersecting variables were merged
+        // away; `defineFuncVariable` logs it and the stack reference stays.
+        if offset < 0 && i64::from(-offset) < i64::from(length) {
+            return;
+        }
         let kind = if is_param { StackVariableKind::Parameter } else { StackVariableKind::Local };
         self.add_variable_to_sorted_list(StackVariable::new(
             kind,

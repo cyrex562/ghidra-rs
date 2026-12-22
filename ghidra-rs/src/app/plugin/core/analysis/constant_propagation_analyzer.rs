@@ -84,6 +84,9 @@ pub enum ProcessorFlavor {
     /// `RISCVAddressAnalyzer`: the generic evaluator (its overrides only return `mustStopNow`, which is
     /// never set), after assuming the `gp` register's value at every function entry.
     Riscv,
+    /// `SparcAnalyzer`: the evaluator treats a call whose delay slot sets the `o7` link register from a non-constant
+    /// (a `restore`) as a call that shares the callee's return. Runs after function analysis.
+    Sparc,
 }
 
 impl ProcessorFlavor {
@@ -95,6 +98,7 @@ impl ProcessorFlavor {
             ProcessorFlavor::Arm => "ARM",
             ProcessorFlavor::Mips => "MIPS",
             ProcessorFlavor::Riscv => "RISCV",
+            ProcessorFlavor::Sparc => "Sparc",
         }
     }
 
@@ -104,6 +108,7 @@ impl ProcessorFlavor {
             ProcessorFlavor::X86 => ProcessorChecks::X86,
             ProcessorFlavor::Arm => ProcessorChecks::Arm,
             ProcessorFlavor::Mips => ProcessorChecks::Mips,
+            ProcessorFlavor::Sparc => ProcessorChecks::Sparc,
         }
     }
 }
@@ -170,6 +175,8 @@ pub struct ConstantPropagationAnalyzer {
     /// `RISCVAddressAnalyzer.gp_assumption_value`: the address of `__global_pointer$`, which every function
     /// without a `gp` value of its own is assumed to start with.
     gp_assumption: Option<Address>,
+    /// `SparcAnalyzer.o7CallReturnAnalysis`.
+    sparc_o7_call_return_analysis: bool,
 }
 
 impl ConstantPropagationAnalyzer {
@@ -181,6 +188,11 @@ impl ConstantPropagationAnalyzer {
     pub const MIPS_RECOVER_GP_OPTION_NAME: &'static str = "Recover global GP register writes";
     const MIPS_RECOVER_GP_OPTION_DESCRIPTION: &'static str =
         "Discover writes to the global GP register and assume as constant at the start of functions if only one value has been discovered.";
+
+    /// `SparcAnalyzer.O7_CALLRETURN_NAME`.
+    pub const SPARC_O7_CALLRETURN_OPTION_NAME: &'static str = "Call/Return o7 check";
+    const SPARC_O7_CALLRETURN_OPTION_DESCRIPTION: &'static str =
+        "Turn on check for setting of o7 return link register in delay slot of all calls";
 
     const NAME: &'static str = " Constant Reference Analyzer";
     const DESCRIPTION: &'static str =
@@ -243,6 +255,10 @@ impl ConstantPropagationAnalyzer {
             AnalyzerType::InstructionAnalyzer,
         );
         base.set_priority(AnalysisPriority::reference_analysis().before().before().before().before());
+        if flavor == ProcessorFlavor::Sparc {
+            // `SparcAnalyzer()`: setPriority(AnalysisPriority.FUNCTION_ANALYSIS.after())
+            base.set_priority(AnalysisPriority::function_analysis().after());
+        }
         // always enabled, will be disabled if another analyzer has claimed/registered for a real
         // processor in the canAnalyze() function.
         base.set_default_enablement(true);
@@ -263,6 +279,7 @@ impl ConstantPropagationAnalyzer {
             mips_assume_t9_entry: true,
             mips_discover_global_gp: true,
             gp_assumption: None,
+            sparc_o7_call_return_analysis: true,
         }
     }
 
@@ -321,7 +338,7 @@ impl ConstantPropagationAnalyzer {
     /// calling `super.canAnalyze`: `ArmAnalyzer.canAnalyze` does not, so its options keep the
     /// class defaults.
     fn derives_program_defaults(&self) -> bool {
-        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv)
+        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv | ProcessorFlavor::Sparc)
     }
 
     /// `RISCVAddressAnalyzer.checkForGlobalGP`: the address of the `__global_pointer$` symbol, if the program has
@@ -568,6 +585,8 @@ impl ConstantPropagationAnalyzer {
             )
         } else if self.flavor == ProcessorFlavor::Arm {
             eval.with_arm(sym_eval.encountered_branch_handle())
+        } else if self.flavor == ProcessorFlavor::Sparc {
+            eval.with_sparc(self.sparc_o7_call_return_analysis)
         } else {
             eval.with_checks(self.flavor.checks())
         }
@@ -710,6 +729,14 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
             None,
             Self::MAX_SPECULATIVE_REFADDRESS_OPTION_DESCRIPTION,
         );
+        if self.flavor == ProcessorFlavor::Sparc {
+            options.register_option(
+                Self::SPARC_O7_CALLRETURN_OPTION_NAME,
+                Box::new(self.sparc_o7_call_return_analysis),
+                None,
+                Self::SPARC_O7_CALLRETURN_OPTION_DESCRIPTION,
+            );
+        }
         if self.flavor == ProcessorFlavor::Mips {
             options.register_option(
                 Self::MIPS_ASSUME_T9_ENTRY_OPTION_NAME,
@@ -748,6 +775,10 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
             options.get_long(Self::MIN_SPECULATIVE_REFADDRESS_OPTION_NAME, self.min_speculative_ref_address);
         self.max_speculative_ref_address =
             options.get_long(Self::MAX_SPECULATIVE_REFADDRESS_OPTION_NAME, self.max_speculative_ref_address);
+        if self.flavor == ProcessorFlavor::Sparc {
+            self.sparc_o7_call_return_analysis =
+                options.get_boolean(Self::SPARC_O7_CALLRETURN_OPTION_NAME, self.sparc_o7_call_return_analysis);
+        }
         if self.flavor == ProcessorFlavor::Mips {
             self.mips_assume_t9_entry =
                 options.get_boolean(Self::MIPS_ASSUME_T9_ENTRY_OPTION_NAME, self.mips_assume_t9_entry);
