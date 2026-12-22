@@ -203,3 +203,15 @@ Suites: d7e2702b8 39,781 / 1 failed (the F flake); 431204c32 39,782 / 0 failed /
 
 Combined C: every fixture exact except shapes-ppc-O2.o 35/36 (`log_value`).
 Suite: 39,807 passed / 0 failed / 13 ignored; pushed df4ef2bd1.
+
+## Round 10 (2026-12-22, on the user's "continue"): COFF objects, MIPS64, PPC64LE
+
+| task | merge | result |
+|---|---|---|
+| Q | 951f31cb5 | PPC `.o` `log_value` exact: stock's `FunctionDB.getParameter(int)` does not follow a thunk (`getParameterCount` does), so `searchForHiddenFormatStrings` never fires through an EXTERNAL thunk; `PcodeFunctionParser::callee` now reports a thunk as unset. `R_PPC_EMB_SDA21` ported (`_SDA_BASE_`/`_SDA2_BASE_`, r13/r2 context); fixture `sda-ppc-O2.o` assembled by zig with relocations rewritten by `patch_ppc_sda21.py` (no LLVM tool emits SDA21). shapes-ppc-O2.o C 36/36, sda-ppc-O2.o 1/1. |
+| P | 5725ab5c4 | PPC64 LE ELFv2: `funcs-ppc64le-O2`, `shapes-ppc64le-O2`, `shapes-ppc64le-O2.o` (zig musl). New `power_pc64_elf_extension.rs` (TOC_BASE, local-entry `.name` functions with global-entry thunks, r12/r2 context, `.plt` markup), `got_markup/ppc64.rs` (PowerPC64_ElfRelocationHandler). `FunctionStore` writes through a thunk now reach its target (as FunctionDB). All exact; C 53/53, 99/99, 36/36. ELFv1 (`.opd`, big-endian) not ported. |
+| C | 18ec232d0 | Windows COFF objects: `CoffLoader`/`MSCoffLoader` (`coff_loader.rs`, `import_coff`), section header/relocation/line number, X86_64/X86_32 COFF relocation handlers. `shapes-O2.obj`, `shapes-x86-O2.obj` (zig `-windows-gnu`, MinGW ABI: zig's msvc targets ship no headers). `ApplyFunctionSignatureCmd` computes the stack purge for 32-bit stack conventions. All exact; C 34/34, 33/33. Not ported: AoutHeader (linked COFF images), ARM/AArch64/PPC COFF handlers, CoffArchive; no MSVC-built object. |
+| M | 3cab243d3 | MIPS64 n64 LE: `funcs-mips64-O2`, `shapes-mips64-O2`, `shapes-mips64-O2.o` (zig gnuabi64). Packed ET_REL relocations (`MIPS_Elf64Relocation`, up to three types per entry), `processMipsOptions`, `flowISA` mask (sign-extended, was truncating 64-bit targets on all MIPS), data-organized `ulong` in jump tables, `<aggressivetrim signext>` decoded. All exact; C 10/10, 39/39, 35/35. No big-endian MIPS64 fixture. |
+
+Combined C: every fixture exact.
+Suite: 39,854 passed / 0 failed / 13 ignored; pushed 3cab243d3.
