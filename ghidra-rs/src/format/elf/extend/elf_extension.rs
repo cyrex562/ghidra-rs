@@ -64,6 +64,16 @@ pub trait ElfExtension: Send + Sync {
         ElfLoadAdapter::new().process_got_plt(elf_load_helper, monitor)
     }
 
+    /// The part of `processGotPlt` that follows its `super.processGotPlt` call (the default GOT/PLT
+    /// markup, which the builder runs); [`process_got_plt`](Self::process_got_plt) is the part before it.
+    fn process_got_plt_after_default_markup(
+        &self,
+        _elf_load_helper: &dyn ElfLoadHelper,
+        _monitor: &dyn TaskMonitor,
+    ) -> Result<(), CancelledException> {
+        Ok(())
+    }
+
     /// `creatingFunction`: adjust the address of a function about to be created.
     fn creating_function(&self, elf_load_helper: &dyn ElfLoadHelper, function_address: Address) -> Address {
         ElfLoadAdapter::new().creating_function(elf_load_helper, function_address)

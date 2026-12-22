@@ -1,0 +1,101 @@
+# ghidra 12.2 shapes-ppc64le-O2
+# entry	name	num_params	return_type	param_storage
+01011d80	_start	0	void	
+01011db8	._start_c	1	void	r3:8
+01011e20	point_dist2	2	int	r3:8,r4:8
+01011e50	rect_area	1	long	r3:8
+01011e80	rect_grow	2	void	r3:8,r4:4
+01011ec0	union_swap	1	ulong	r3:8
+01011ee0	union_float_bits	1	undefined8	r3:8
+01011f08	.catalog_total	0	undefined8	
+01011f68	.catalog_find	1	long	r3:8
+01012020	count_chars	2	long	r3:8,r4:4
+01012078	.copy_upper	8	void	f1:8,f2:8,f3:8,f4:8,f5:8,f6:8,r3:8,r4:8
+01012470	str_hash	1	ulong	r3:8
+010124c0	lerp	0	void	
+010124e8	.scale_f	3	undefined8	f1:8,r3:8,r4:4
+01012510	poly	1	void	f1:8
+01012558	.float_to_int_clamped	0	long	
+010125a0	flags_pack	3	ulong	r3:8,r4:8,r5:8
+010125c0	flags_bump	1	ulong	r3:8
+01012608	.sum_all	1	long	r3:8
+010129d8	.log_value	2	long	r3:8,r4:8
+01012a30	find_pair	3	long	r3:8,r4:4,r5:4
+01012b10	nested_switch	2	long	r3:4,r4:4
+01012b90	goto_retry	1	long	r3:4
+01012be8	.dispatch	3	long	r3:4,r4:8,r5:8
+01012c68	.list_push	2	void	r3:8,r4:4
+01012cd0	list_sum	1	long	r3:8
+01012d18	.list_free	1	void	r3:8
+01012d88	.fib	1	long	r3:4
+01012e40	mul64	2	long	r3:8,r4:8
+01012e60	div64	2	long	r3:8,r4:8
+01012e90	mod64	2	ulong	r3:8,r4:8
+01012ec0	shifts	3	long	r3:4,r4:4,r5:4
+01012f08	.next_id	0	long	
+01012f38	.table_lookup	1	long	r3:8
+01012fb8	.main	2	ulong	r3:8,r4:8
+01013430	op_add	2	long	r3:4,r4:4
+01013450	op_sub	2	long	r3:4,r4:4
+01013470	op_mul	2	long	r3:4,r4:4
+01013488	dummy	0	void	
+01013498	dummy1	1	void	r3:8
+010134b0	.__init_libc	2	void	r3:8,r4:8
+01013724	.__libc_start_init	0	void	
+010137d0	.__libc_start_main	6	int	r3:8,r4:4,r5:8,r6:8,r7:8,r8:8
+01013868	.libc_start_main_stage2	3	int	r3:8,r4:4,r5:8
+010138e8	.__init_tp	1	int	r3:8
+010139b8	.__copy_tls	1	void *	r3:8
+01013acc	.__init_tls	1	void	r3:8
+01013ca8	dummy	0	void	
+01013cc0	.__libc_exit_fini	0	void	
+01013d48	.exit	1	void	r3:4
+01013d94	_Exit	1	void	r3:4
+01013dd8	.printf	1	int	r3:8
+01013e48	dummy	1	int	r3:4
+01013e60	.__stdio_close	1	int	r3:8
+01013ec8	.__syscall_ret	1	long	r3:8
+01013f24	__errno_location	0	int *	
+01013f40	.__stdio_seek	3	off_t	r3:8,r4:8,r5:4
+01013f88	.__stdout_write	3	size_t	r3:8,r4:8,r5:8
+01014044	.__stdio_write	3	size_t	r3:8,r4:8,r5:8
+0101420c	.vfprintf	3	wchar_t	r3:8,r4:8,r5:8
+01014400	.printf_core	5	wchar_t	r3:8,r4:8,r5:8,r6:8,r7:8
+010161c0	pop_arg	3	void	r3:8,r4:4,r5:8
+01016334	.pad	5	void	r3:8,r4:1,r5:4,r6:4,r7:4
+01016444	__lockfile	1	int	r3:8
+01016574	__unlockfile	1	void	r3:8
+010165f8	__towrite	1	int	r3:8
+01016664	.__stdio_exit_needed	0	void	
+010166fc	.close_file	1	void	r3:8
+010167c4	.__ofl_lock	0	FILE * *	
+01016820	.__fwritex	3	size_t	r3:8,r4:8,r5:8
+01016980	.strerror	1	char *	r3:4
+010169e4	dummy	2	char *	r3:8,r4:8
+010169fc	.__lctrans	2	char *	r3:8,r4:8
+01016a40	.wctomb	2	wchar_t	r3:8,r4:4
+01016a9c	.wcrtomb	3	size_t	r3:8,r4:4,r5:8
+01016be8	.__lock	1	void	r3:8
+01016d80	__set_thread_area	0	undefined8	
+01016d94	.lseek	3	off_t	r3:4,r4:8,r5:4
+01016e00	strnlen	2	usize	r3:8,r4:8
+01016e50	strcmp	2	c_int	r3:8,r4:8
+01016ed0	frexp	2	f64	f1:8,r4:8
+01016f98	.malloc	1	?[*]align(8)_u8	r3:8
+01017028	.heap.PageAllocator.unmap	0	void	
+010170e8	.heap.SmpAllocator.getCpuCount	0	u32	
+010172a8	.heap.SmpAllocator.alloc	2	?[*]u8	r3:8,r4:1
+010174f8	.heap.PageAllocator.map	2	?[*]u8	r3:8,r4:1
+010176f8	.free	1	void	r3:8
+01017884	.sysconf	1	long	r3:4
+01017b3c	.getrlimit	2	int	r3:4,r4:8
+01017c48	.sysinfo	1	int	r3:8
+01017ca0	.getauxval	1	unsigned long	r3:8
+01017d38	dummy	0	void	
+01017d50	.munmap	2	int	r3:8,r4:8
+01017dd0	.sched_getaffinity	3	int	r3:4,r4:8,r5:8
+01017e1c	.do_getaffinity	3	int	r3:4,r4:8,r5:8
+01017ec0	.mmap	6	void *	r3:8,r4:8,r5:4,r6:4,r7:4,r8:8
+01018000	strlen	1	usize	r3:8
+01018050	fastMemset	3	?[*]u8	r3:8,r4:4,r5:8
+01018240	memcpyFast	3	?[*]u8	r3:8,r4:8,r5:8

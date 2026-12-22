@@ -1,0 +1,87 @@
+
+void rect_grow(ulong *param_1,uint param_2)
+
+{
+  undefined1 auVar1 [16];
+  undefined1 auVar2 [16];
+  undefined1 auVar3 [16];
+  undefined1 auVar4 [16];
+  undefined1 auVar5 [16];
+  undefined1 auVar6 [16];
+  undefined1 auVar7 [16];
+  undefined1 auVar8 [16];
+  undefined1 auVar9 [16];
+  undefined1 auVar10 [16];
+  undefined1 auVar11 [16];
+  ulong uVar12;
+  int in_vr2_32_3;
+  int iVar13;
+  int in_vr2_32_2;
+  int iVar14;
+  int in_vr2_32_1;
+  int iVar15;
+  int in_vr2_32_0;
+  int iVar16;
+  int in_vr3_32_3;
+  int in_vr3_32_2;
+  int in_vr3_32_1;
+  int in_vr3_32_0;
+  undefined1 auVar17 [16];
+  
+  uVar12 = param_1[1];
+  auVar17._8_8_ = *param_1;
+  auVar17._0_8_ = uVar12;
+  auVar1._8_8_ = *param_1;
+  auVar1._0_8_ = uVar12;
+  auVar4._4_4_ = in_vr2_32_2;
+  auVar4._0_4_ = in_vr2_32_3;
+  auVar4._8_4_ = in_vr2_32_1;
+  auVar4._12_4_ = in_vr2_32_0;
+  xxpermdiOp(auVar17,auVar1,auVar4);
+  auVar2._8_4_ = param_2;
+  auVar2._0_8_ = uVar12;
+  auVar2._12_4_ = 0;
+  auVar10._4_4_ = in_vr3_32_2;
+  auVar10._0_4_ = in_vr3_32_3;
+  auVar10._8_4_ = in_vr3_32_1;
+  auVar10._12_4_ = in_vr3_32_0;
+  xxspltwOp(auVar2,auVar10);
+  auVar5._4_4_ = in_vr2_32_2;
+  auVar5._0_4_ = in_vr2_32_3;
+  auVar5._8_4_ = in_vr2_32_1;
+  auVar5._12_4_ = in_vr2_32_0;
+  auVar11._4_4_ = in_vr3_32_2;
+  auVar11._0_4_ = in_vr3_32_3;
+  auVar11._8_4_ = in_vr3_32_1;
+  auVar11._12_4_ = in_vr3_32_0;
+  auVar17 = vectorSubtractUnsignedWordModulo(auVar5,auVar11);
+  iVar16 = in_vr2_32_0 + in_vr3_32_0;
+  iVar15 = in_vr2_32_1 + in_vr3_32_1;
+  iVar14 = in_vr2_32_2 + in_vr3_32_2;
+  iVar13 = in_vr2_32_3 + in_vr3_32_3;
+  auVar6._4_4_ = iVar14;
+  auVar6._0_4_ = iVar13;
+  auVar6._8_4_ = iVar15;
+  auVar6._12_4_ = iVar16;
+  auVar7._4_4_ = iVar14;
+  auVar7._0_4_ = iVar13;
+  auVar7._8_4_ = iVar15;
+  auVar7._12_4_ = iVar16;
+  xxpermdiOp(auVar6,auVar17,auVar7);
+  auVar3._8_4_ = param_2;
+  auVar3._0_8_ = uVar12;
+  auVar3._12_4_ = 0;
+  auVar8._4_4_ = iVar14;
+  auVar8._0_4_ = iVar13;
+  auVar8._8_4_ = iVar15;
+  auVar8._12_4_ = iVar16;
+  auVar9._4_4_ = iVar14;
+  auVar9._0_4_ = iVar13;
+  auVar9._8_4_ = iVar15;
+  auVar9._12_4_ = iVar16;
+  xxpermdiOp(auVar8,auVar9,auVar3);
+  *param_1 = (ulong)param_2;
+  param_1[1] = uVar12;
+  return;
+}
+

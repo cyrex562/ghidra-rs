@@ -1,0 +1,88 @@
+# ghidra 12.2 funcs-ppc64le-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+010114c0	_start	false		false	010114c0-010114eb
+010114f0	_start_c	true	010114f8	false	010114f0-010114f7
+010114f8	._start_c	false		false	010114f8-0101154b
+01011560	leaf_add	false		false	01011560-0101156f
+01011580	fact	true	01011588	false	01011580-01011587
+01011588	.fact	false		false	01011588-010117c3
+010117d0	apply	true	010117d8	false	010117d0-010117d7
+010117d8	.apply	false		false	010117d8-01011817
+01011830	classify	false		false	01011830-0101184b
+01011860	die	true	01011868	true	01011860-01011867
+01011868	.die	false		true	01011868-010118a3
+010118c0	main	true	010118c8	false	010118c0-010118c7
+010118c8	.main	false		false	010118c8-01011973
+01011980	triple	false		false	01011980-0101198f
+0101199c	dummy	false		false	0101199c-0101199f
+010119ac	dummy1	false		false	010119ac-010119af
+010119bc	__init_libc	true	010119c4	false	010119bc-010119c3
+010119c4	.__init_libc	false		false	010119c4-01011b9f,01011ba4-01011be3,01011be8-01011c23
+01011c30	libc_start_init	true	01011c38	false	01011c30-01011c37
+01011c38	.__libc_start_init	false		false	01011c38-01011ccf
+01011cdc	__libc_start_main	true	01011ce4	false	01011cdc-01011ce3
+01011ce4	.__libc_start_main	false		false	01011ce4-01011d67
+01011d74	libc_start_main_stage2	true	01011d7c	false	01011d74-01011d7b
+01011d7c	.libc_start_main_stage2	false		false	01011d7c-01011de3
+01011df4	__init_tp	true	01011dfc	false	01011df4-01011dfb
+01011dfc	.__init_tp	false		false	01011dfc-01011eb7
+01011ec4	__copy_tls	true	01011ecc	false	01011ec4-01011ecb
+01011ecc	.__copy_tls	false		false	01011ecc-01011fcb
+01011fd8	static_init_tls	true	01011fe0	false	01011fd8-01011fdf
+01011fe0	.__init_tls	false		false	01011fe0-01012197,0101219c-010121af
+010121bc	dummy	false		false	010121bc-010121bf
+010121cc	libc_exit_fini	true	010121d4	false	010121cc-010121d3
+010121d4	.__libc_exit_fini	false		false	010121d4-01012247
+01012254	exit	true	0101225c	true	01012254-0101225b
+0101225c	.exit	false		true	0101225c-01012297
+010122a8	_Exit	false		true	010122a8-010122d7
+010122e4	printf	true	010122ec	false	010122e4-010122eb
+010122ec	.printf	false		false	010122ec-0101234f
+0101235c	dummy	false		false	0101235c-0101235f
+0101236c	__stdio_close	true	01012374	false	0101236c-01012373
+01012374	.__stdio_close	false		false	01012374-010123c3
+010123d0	__syscall_ret	true	010123d8	false	010123d0-010123d7
+010123d8	.__syscall_ret	false		false	010123d8-01012427
+01012434	__errno_location	false		false	01012434-0101243b
+01012448	__stdio_seek	true	01012450	false	01012448-0101244f
+01012450	.__stdio_seek	false		false	01012450-01012483
+01012490	__stdout_write	true	01012498	false	01012490-01012497
+01012498	.__stdout_write	false		false	01012498-0101253f
+0101254c	__stdio_write	true	01012554	false	0101254c-01012553
+01012554	.__stdio_write	false		false	01012554-01012707
+01012714	vfprintf	true	0101271c	false	01012714-0101271b
+0101271c	.vfprintf	false		false	0101271c-010128fb
+01012908	printf_core	true	01012910	false	01012908-0101290f
+01012910	.printf_core	false		false	01012910-010146c3
+010146d0	pop_arg	false		false	010146d0-0101482f
+0101483c	pad	true	01014844	false	0101483c-01014843
+01014844	.pad	false		false	01014844-01014947
+01014954	__lockfile	false		false	01014954-01014a77
+01014a84	__unlockfile	false		false	01014a84-01014afb
+01014b08	__towrite	false		false	01014b08-01014b5f
+01014b6c	__stdio_exit	true	01014b74	false	01014b6c-01014b73
+01014b74	.__stdio_exit_needed	false		false	01014b74-01014bf3
+01014c04	close_file	true	01014c0c	false	01014c04-01014c0b
+01014c0c	.close_file	false		false	01014c0c-01014cbf
+01014ccc	__ofl_lock	true	01014cd4	false	01014ccc-01014cd3
+01014cd4	.__ofl_lock	false		false	01014cd4-01014d1b
+01014d28	__fwritex	true	01014d30	false	01014d28-01014d2f
+01014d30	.__fwritex	false		false	01014d30-01014e7b
+01014e88	strerror	true	01014e90	false	01014e88-01014e8f
+01014e90	.strerror	false		false	01014e90-01014ee7
+01014ef4	dummy	false		false	01014ef4-01014ef7
+01014f04	__lctrans	true	01014f0c	false	01014f04-01014f0b
+01014f0c	.__lctrans	false		false	01014f0c-01014f3b
+01014f48	wctomb	true	01014f50	false	01014f48-01014f4f
+01014f50	.wctomb	false		false	01014f50-01014f97
+01014fa4	wcrtomb	true	01014fac	false	01014fa4-01014fab
+01014fac	.wcrtomb	false		false	01014fac-010150e3
+010150f0	__lock	true	010150f8	false	010150f0-010150f7
+010150f8	.__lock	false		false	010150f8-01015283
+01015290	__set_thread_area	false		false	01015290-0101529b
+0101529c	__lseek	true	010152a4	false	0101529c-010152a3
+010152a4	.lseek	false		false	010152a4-01015303
+01015320	strnlen	false		false	01015320-01015363
+01015370	frexp	false		false	01015370-01015417
+01015430	fastMemset	false		false	01015430-01015613
+01015620	memcpyFast	false		false	01015620-0101589f

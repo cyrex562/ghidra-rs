@@ -603,9 +603,11 @@ fn committed_storage_follows_the_signature_it_was_committed_with() {
     assert!(f.store.set_signature(id, signature.clone(), SourceType::Analysis));
     assert!(f.store.set_committed_storage(id, Some(storage.clone())));
     assert_eq!(f.store.committed_storage(id), Some(&storage));
-    // a thunk reads its target's, and has none of its own to set
+    // a thunk reads its target's, and a change made through it lands on its target (`FunctionDB` delegates)
     assert_eq!(f.store.committed_storage(thunk), Some(&storage));
-    assert!(!f.store.set_committed_storage(thunk, None));
+    assert!(f.store.set_committed_storage(thunk, None));
+    assert!(f.store.committed_storage(id).is_none());
+    assert!(f.store.set_committed_storage(id, Some(storage.clone())));
     // another signature's parameters are not stored at this storage
     assert!(f.store.set_signature(id, signature, SourceType::UserDefined));
     assert!(f.store.committed_storage(id).is_none());
@@ -751,4 +753,26 @@ fn storage_locals_of_a_missing_function_are_empty() {
     f.remove(0x1000);
     assert!(f.store.storage_locals(id).is_empty());
     assert!(!f.store.add_storage_local(id, storage_local("x", 0, 4, 0, true)));
+}
+
+#[test]
+fn a_thunk_hands_signature_calling_convention_and_locals_to_its_target() {
+    let mut f = Fixture::new();
+    let id = f.create("f", 0x100, 0x10f, SourceType::UserDefined).unwrap();
+    let thunk = f.thunk("t", 0x200, id, SourceType::UserDefined);
+    let signature = StoredSignature { return_type: SignatureDataType::Default, parameters: Vec::new(), has_var_args: false };
+    assert!(f.store.set_signature(thunk, signature, SourceType::Imported));
+    assert_eq!(f.store.signature_source(id), SourceType::Imported);
+    assert!(f.store.set_calling_convention(thunk, Some("__stdcall")));
+    assert_eq!(f.store.calling_convention_of(id), Some("__stdcall"));
+    let local = StorageLocal {
+        name: "u".into(),
+        data_type: FrameDataType::Undefined,
+        storage: StorageVarnode { space: "register".into(), offset: 0x40, size: 8 },
+        first_use_offset: 0,
+        source: SourceType::Imported,
+    };
+    assert!(f.store.add_storage_local(thunk, local));
+    assert_eq!(f.store.storage_locals(id).len(), 1);
+    assert_eq!(f.store.storage_locals(thunk).len(), 1);
 }

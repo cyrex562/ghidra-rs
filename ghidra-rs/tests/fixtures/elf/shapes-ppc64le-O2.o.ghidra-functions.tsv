@@ -1,0 +1,57 @@
+# ghidra 12.2 shapes-ppc64le-O2.o
+# entry	name	is_thunk	thunk_target	no_return	body
+00100000	point_dist2	false		false	00100000-00100023
+00100030	rect_area	false		false	00100030-00100053
+00100060	rect_grow	false		false	00100060-00100087
+001000a0	union_swap	false		false	001000a0-001000b3
+001000c0	union_float_bits	false		false	001000c0-001000d3
+001000e0	catalog_total	true	001000e8	false	001000e0-001000e7
+001000e8	.catalog_total	false		false	001000e8-00100133
+00100140	catalog_find	true	00100148	false	00100140-00100147
+00100148	.catalog_find	false		false	00100148-001001ef
+00100200	count_chars	false		false	00100200-0010023b
+00100250	copy_upper	true	00100258	false	00100250-00100257
+00100258	.copy_upper	false		false	00100258-0010063f
+00100650	str_hash	false		false	00100650-0010068f
+001006a0	lerp	false		false	001006a0-001006ab
+001006c0	scale_f	true	001006c8	false	001006c0-001006c7
+001006c8	.scale_f	false		false	001006c8-001006e3
+001006f0	poly	false		false	001006f0-00100723
+00100730	float_to_int_clamped	true	00100738	false	00100730-00100737
+00100738	.float_to_int_clamped	false		false	00100738-0010076f
+00100780	flags_pack	false		false	00100780-0010078f
+001007a0	flags_bump	false		false	001007a0-001007cf
+001007e0	sum_all	true	001007e8	false	001007e0-001007e7
+001007e8	.sum_all	false		false	001007e8-00100b9b
+00100bb0	log_value	true	00100bb8	false	00100bb0-00100bb7
+00100bb8	.log_value	false		false	00100bb8-00100bfb
+00100c10	find_pair	false		false	00100c10-00100c9b,00100ca0-00100ce3
+00100cf0	nested_switch	false		false	00100cf0-00100d63
+00100d70	goto_retry	false		false	00100d70-00100db3
+00100dc0	dispatch	true	00100dc8	false	00100dc0-00100dc7
+00100dc8	.dispatch	false		false	00100dc8-00100e2f
+00100e40	list_push	true	00100e48	false	00100e40-00100e47
+00100e48	.list_push	false		false	00100e48-00100e9b
+00100eb0	list_sum	false		false	00100eb0-00100edb
+00100ef0	list_free	true	00100ef8	false	00100ef0-00100ef7
+00100ef8	.list_free	false		false	00100ef8-00100f4f
+00100f60	fib	true	00100f68	false	00100f60-00100f67
+00100f68	.fib	false		false	00100f68-00101007
+00101020	mul64	false		false	00101020-00101027
+00101040	div64	false		false	00101040-00101057
+00101070	mod64	false		false	00101070-00101087
+001010a0	shifts	false		false	001010a0-001010c7
+001010e0	next_id	true	001010e8	false	001010e0-001010e7
+001010e8	.next_id	false		false	001010e8-001010ff
+00101110	table_lookup	true	00101118	false	00101110-00101117
+00101118	.table_lookup	false		false	00101118-00101177
+00101190	main	true	00101198	false	00101190-00101197
+00101198	.main	false		false	00101198-001015ff
+00101610	op_add	false		false	00101610-0010161b
+00101630	op_sub	false		false	00101630-0010163b
+00101650	op_mul	false		false	00101650-0010165b
+00102008	strcmp	true	external:00000001	false	00102008-00102008
+00102010	strlen	true	external:00000002	false	00102010-00102010
+00102018	printf	true	external:00000003	false	00102018-00102018
+00102020	malloc	true	external:00000004	false	00102020-00102020
+00102028	free	true	external:00000005	false	00102028-00102028

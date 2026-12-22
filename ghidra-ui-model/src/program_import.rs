@@ -249,7 +249,10 @@ fn language_for(
         // (ElfLoader.findSupportedLoadSpecs, LoadSpecChooser.CHOOSE_THE_FIRST_PREFERRED). For big-endian that is the
         // e500 family, as the stock 12.2 headless import of the PowerPC fixtures reports; 64-bit-wide registers.
         (20, 1, 2) => Ok(("PowerPC", "ppc_32_e500_be.sla", "PowerPC:BE:32:e500")),
-        (m @ (3 | 8 | 20 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        // EM_PPC64 (21), size 64, little-endian (ELFv2): the same "first preferred" rule picks the altivec A2 variant
+        // (`ppc_64_isa_altivec_le.sla`), as the stock 12.2 headless import of the PowerPC 64 fixtures reports.
+        (21, 2, 1) => Ok(("PowerPC", "ppc_64_isa_altivec_le.sla", "PowerPC:LE:64:A2ALT")),
+        (m @ (3 | 8 | 20 | 21 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -2857,7 +2860,7 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 12] = [
+    const REL_FIXTURES: [&str; 13] = [
         "funcs-O0.o",
         "funcs-O2.o",
         "shapes-O0.o",
@@ -2870,6 +2873,7 @@ mod tests {
         "shapes-arm-O2.o",
         "shapes-thumb-O2.o",
         "shapes-mips-O2.o",
+        "shapes-ppc64le-O2.o",
     ];
 
 
@@ -2977,9 +2981,10 @@ mod tests {
             (43, 91, 36, 50),
             (43, 92, 36, 50),
             (43, 95, 36, 50),
+            (55, 108, 36, 60),
         ];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 12];
+        let signature_pins = [(0, 0, 0); 13];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             if !rel_fixture_selected(fixture) {
                 continue;
@@ -3043,12 +3048,68 @@ mod tests {
             (154, 0, 0, 0),
             (153, 0, 0, 0),
             (454, 0, 0, 0),
+            (261, 0, 0, 0),
         ];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
             if !rel_fixture_selected(fixture) {
                 continue;
             }
             let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_relocatable_objects", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), rows, "{fixture}");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
+        }
+    }
+
+    // ---- PowerPC 64 little-endian, ELFv2 (slice 24 round 10, task P): `funcs.c` and `shapes.c` built by `zig cc -target powerpc64le-linux-musl` ----
+
+    const PPC64LE_FIXTURES: [&str; 2] = ["funcs-ppc64le-O2", "shapes-ppc64le-O2"];
+
+    /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2 finds in the
+    /// PowerPC 64 little-endian builds (imported as `PowerPC:LE:64:A2ALT`, as stock imports them) against ours; the
+    /// signature rows that differ are pinned (an improvement and a regression both fail).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_ppc64le_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv,
+        };
+        // (functions with thunks, calls, frames, signatures) of the golden files
+        let counts = [(86, 596, 53, 86), (156, 843, 99, 156)];
+        // signature rows that differ: (missing, extra, mismatched)
+        let signature_pins = [(0, 0, 0), (0, 0, 0)];
+        for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in PPC64LE_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_ppc64le_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), pin, "{fixture} signatures: {diff}");
+        }
+    }
+
+    /// The defined data of the PowerPC 64 little-endian builds against stock Ghidra's, with the differing rows pinned.
+    #[test]
+    fn default_analysis_data_matches_stock_ghidra_on_the_ppc64le_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (golden rows, missing, extra, mismatched)
+        let pins = [(637, 0, 0, 0), (998, 0, 0, 0)];
+        for (fixture, (rows, missing, extra, mismatched)) in PPC64LE_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_ppc64le_builds", fixture) else { return };
             let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
             assert_eq!(golden.len(), rows, "{fixture}");
             let diff = diff_data(&golden, &parity_data_of(&p));

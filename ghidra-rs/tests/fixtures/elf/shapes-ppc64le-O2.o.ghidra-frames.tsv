@@ -1,0 +1,38 @@
+# ghidra 12.2 shapes-ppc64le-O2.o
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00100000	unknown	2147483647	112	
+00100030	unknown	2147483647	112	
+00100060	unknown	2147483647	112	
+001000a0	unknown	2147483647	112	
+001000c0	unknown	2147483647	112	
+001000e8	unknown	2147483647	112	
+00100148	unknown	2147483647	176	-64:8:local_40,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+00100200	unknown	2147483647	112	
+00100258	unknown	2147483647	224	-112:8:local_70,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+00100650	unknown	2147483647	112	
+001006a0	unknown	2147483647	112	
+001006c8	unknown	2147483647	112	
+001006f0	unknown	2147483647	112	
+00100738	unknown	2147483647	112	
+00100780	unknown	2147483647	112	
+001007a0	unknown	2147483647	112	
+001007e8	unknown	2147483647	168	-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,40:8:local_res28,48:8:local_res30,56:8:local_res38,64:8:local_res40,72:8:local_res48,80:8:local_res50,88:8:local_res58,96:4:local_res60,104:4:local_res68
+00100bb8	unknown	2147483647	224	-112:8:local_70,-8:8:local_8,16:8:local_res10
+00100c10	unknown	2147483647	152	-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10
+00100cf0	unknown	2147483647	112	
+00100d70	unknown	2147483647	112	
+00100dc8	unknown	2147483647	160	-48:8:local_30,-24:8:local_18,-8:8:local_8,16:8:local_res10
+00100e48	unknown	2147483647	176	-64:8:local_40,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+00100eb0	unknown	2147483647	112	
+00100ef8	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+00100f68	unknown	2147483647	176	-64:8:local_40,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+00101020	unknown	2147483647	112	
+00101040	unknown	2147483647	112	
+00101070	unknown	2147483647	112	
+001010a0	unknown	2147483647	112	
+001010e8	unknown	2147483647	112	
+00101118	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+00101198	unknown	2147483647	528	-416:8:local_1a0,-312:8:local_138,-304:8:local_130,-296:8:local_128,-288:8:local_120,-280:8:local_118,-272:8:local_110,-264:8:local_108,-256:8:local_100,-212:4:local_d4,-208:8:local_d0,-184:8:local_b8,-176:8:local_b0,-168:8:local_a8,-160:8:local_a0,-152:8:local_98,-144:8:local_90,-136:8:local_88,-128:8:local_80,-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+00101610	unknown	2147483647	112	
+00101630	unknown	2147483647	112	
+00101650	unknown	2147483647	112	

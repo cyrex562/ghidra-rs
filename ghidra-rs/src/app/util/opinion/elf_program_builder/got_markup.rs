@@ -74,7 +74,7 @@ use std::sync::Arc;
 
 use super::{ElfLoadError, ElfProgramBuilder};
 use crate::app::util::opinion::elf_loader_options_factory as options_factory;
-use crate::format::elf::elf_constants::{EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_PPC, EM_RISCV, EM_X86_64};
+use crate::format::elf::elf_constants::{EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_PPC, EM_PPC64, EM_RISCV, EM_X86_64};
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory;
 use crate::format::elf::elf_relocation::ElfRelocation;
@@ -131,6 +131,7 @@ const R_ARM_PREL31: i32 = 42;
 
 // RISCV_ElfRelocationType ids applied here.
 const R_PPC_RELATIVE: i32 = 22;
+const R_PPC64_RELATIVE: i32 = 22;
 const R_RISCV_32: i32 = 1;
 const R_RISCV_64: i32 = 2;
 const R_RISCV_RELATIVE: i32 = 3;
@@ -243,6 +244,7 @@ impl From<&str> for RelocFailure {
     }
 }
 
+mod ppc64;
 mod riscv_ppc;
 
 impl ElfProgramBuilder<'_> {
@@ -262,6 +264,7 @@ impl ElfProgramBuilder<'_> {
             || machine == EM_ARM
             || machine == EM_RISCV
             || (machine == EM_PPC && self.elf.is32_bit())
+            || (machine == EM_PPC64 && self.elf.is64_bit())
             || self.handles_mips_relocations();
         if perform && !supported {
             self.log("ELF relocation handler extension not found!  Unable to process relocations.");
@@ -279,7 +282,7 @@ impl ElfProgramBuilder<'_> {
                 EM_AARCH64 => "AArch64",
                 EM_ARM => "ARM",
                 EM_RISCV => "RISC-V",
-                EM_PPC => "PowerPC",
+                EM_PPC | EM_PPC64 => "PowerPC",
                 EM_MIPS => "MIPS",
                 EM_386 => "x86-32",
                 _ => "x86-64",
@@ -514,6 +517,7 @@ impl ElfProgramBuilder<'_> {
             (EM_386, R_386_GOTPC) => "R_386_GOTPC",
             (EM_386, R_386_IRELATIVE) => "R_386_IRELATIVE",
             (EM_RISCV, _) if riscv_ppc::riscv_type_name(ty).is_some() => riscv_ppc::riscv_type_name(ty).unwrap_or_default(),
+            (EM_PPC64, _) if ppc64::ppc64_type_name(ty).is_some() => ppc64::ppc64_type_name(ty).unwrap_or_default(),
             (EM_PPC, _) if riscv_ppc::ppc_type_name(ty).is_some() => riscv_ppc::ppc_type_name(ty).unwrap_or_default(),
             (EM_ARM, _) => match super::arm_relocations::arm_instruction_type_name(ty) {
                 Some(name) => name,
@@ -606,6 +610,8 @@ impl ElfProgramBuilder<'_> {
             R_AARCH64_RELATIVE
         } else if machine == EM_ARM {
             R_ARM_RELATIVE
+        } else if machine == EM_PPC64 {
+            R_PPC64_RELATIVE
         } else if machine == EM_PPC {
             R_PPC_RELATIVE
         } else if machine == EM_RISCV {
@@ -639,6 +645,9 @@ impl ElfProgramBuilder<'_> {
         }
         if self.elf.e_machine() as u16 == EM_RISCV {
             return self.apply_riscv_relocation(table, reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
+        }
+        if self.elf.e_machine() as u16 == EM_PPC64 {
+            return self.apply_ppc64_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
         }
         if self.elf.e_machine() as u16 == EM_PPC {
             return self.apply_ppc_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
@@ -1431,7 +1440,7 @@ impl ElfProgramBuilder<'_> {
     pub(super) fn process_got_plt(&self, monitor: &dyn TaskMonitor) -> Result<(), ElfLoadError> {
         monitor.set_message("Processing PLT/GOT ...");
         // `MIPS_ElfExtension.processGotPlt` fixes up its GOT before `super.processGotPlt` (the default markup below)
-        if self.elf.e_machine() as u16 == EM_MIPS {
+        if self.elf.e_machine() as u16 == EM_MIPS || self.elf.e_machine() as u16 == EM_PPC64 {
             if let Some(extension) = ElfExtensionFactory::get_extension_for_load(self) {
                 extension.process_got_plt(self, monitor)?;
             }
@@ -1457,6 +1466,12 @@ impl ElfProgramBuilder<'_> {
             self.process_got(&start, &end);
         }
         self.process_plt_section(monitor)?;
+        // `PowerPC64_ElfExtension.processGotPlt` paints TOC_BASE as r2 and marks up the PLT after the default markup
+        if self.elf.e_machine() as u16 == EM_PPC64 {
+            if let Some(extension) = ElfExtensionFactory::get_extension_for_load(self) {
+                extension.process_got_plt_after_default_markup(self, monitor)?;
+            }
+        }
         // `X86_32_ElfExtension.processGotPlt` runs the default markup (above), then paints EBX over the PLT
         if self.elf.e_machine() as u16 == EM_386 {
             if let Some(extension) = ElfExtensionFactory::get_extension_for_load(self) {

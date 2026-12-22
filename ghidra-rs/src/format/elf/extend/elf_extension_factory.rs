@@ -12,17 +12,19 @@ use crate::format::elf::extend::aarch64_elf_extension::Aarch64ElfExtension;
 use crate::format::elf::extend::arm_elf_extension::ArmElfExtension;
 use crate::format::elf::extend::elf_extension::ElfExtension;
 use crate::format::elf::extend::mips_elf_extension::MipsElfExtension;
+use crate::format::elf::extend::power_pc64_elf_extension::PowerPc64ElfExtension;
 use crate::format::elf::extend::riscv_elf_extension::RiscvElfExtension;
 use crate::format::elf::extend::x86_32_elf_extension::X86_32ElfExtension;
 
 static AARCH64: Aarch64ElfExtension = Aarch64ElfExtension;
 static ARM: ArmElfExtension = ArmElfExtension;
 static MIPS: MipsElfExtension = MipsElfExtension;
+static PPC64: PowerPc64ElfExtension = PowerPc64ElfExtension;
 static RISCV: RiscvElfExtension = RiscvElfExtension;
 static X86_32: X86_32ElfExtension = X86_32ElfExtension;
 
 /// Every ported `ElfExtension`, in lookup order.
-static EXTENSIONS: [&(dyn ElfExtension); 5] = [&AARCH64, &ARM, &MIPS, &RISCV, &X86_32];
+static EXTENSIONS: [&(dyn ElfExtension); 6] = [&AARCH64, &ARM, &MIPS, &PPC64, &RISCV, &X86_32];
 
 /// Lookup of the processor-specific ELF extension for an image.
 pub struct ElfExtensionFactory;
@@ -56,6 +58,6 @@ mod tests {
             .iter()
             .map(|e| e.get_data_type_suffix())
             .collect();
-        assert_eq!(suffixes, vec![Some("_AARCH64"), Some("_ARM"), Some("_MIPS"), Some("_RISCV"), Some("_x86")]);
+        assert_eq!(suffixes, vec![Some("_AARCH64"), Some("_ARM"), Some("_MIPS"), Some("_PPC64"), Some("_RISCV"), Some("_x86")]);
     }
 }
