@@ -215,3 +215,15 @@ Suite: 39,807 passed / 0 failed / 13 ignored; pushed df4ef2bd1.
 
 Combined C: every fixture exact.
 Suite: 39,854 passed / 0 failed / 13 ignored; pushed 3cab243d3.
+
+## Round 11 (2026-12-22, on the user's "continue"): LoongArch64, big-endian 64-bit, SPARC64, SQLite
+
+| task | merge | result |
+|---|---|---|
+| L | 3937ec6ce | LoongArch64 (`EM_LOONGARCH`, 258): `language_for` arms, `got_markup/loongarch.rs` (relocation handler), `ProcessorFlavor::Loongarch` (LoongsonAnalyzer). `funcs/shapes-loongarch64-O2` and `.o` fixtures; all exact; C 12/12, 44/44, 78/78. 32-bit and lp64f variants untested; the parity-report test prints, no pins. |
+| B | ac714f165 | Big-endian 64-bit: MIPS64 BE and PPC64 BE ELFv1 (`.opd` function descriptors in `power_pc64_elf_extension.rs`, `PowerPC:BE:64:A2ALT`), `ProcessorFlavor::PowerPc` with `constant_propagation_context_evaluator/ppc.rs`. All exact; C 10/39/35 and 78/137/36. `PowerPC64_ElfExtension` manifest row set back to TODO: the `_ELFv1_PPC64_FN_DESCR_TYPE_` equate is not recorded (no equate table yet). |
+| K | c14dd9744 | SPARC V9 64-bit: `sparc:BE:64:default`, `got_markup/sparc.rs` (SPARC64_ElfRelocationHandler, JMP_SLOT PLT stubs), SparcAnalyzer (o7 call/return), SparcEarlyAddressAnalyzer, `ListingStore::set_fall_through`; stack variables may not span offset 0. All exact; C 478/506/79. 32-bit SPARC not wired; PC10/PC22 `.o` failures have no stock relocation golden. |
+| S | 1b5c3a1d6 | SQLite amalgamation `sqlite-O2` (1401 functions): analysis exact, C 1309/1310 (`sqlite3_test_control` differs; lead: Merge `mergeAddrTied`/`mergeIndirect` on a global's phi). `ActionControl::check_rule` reads the clock every 1024th call (the 144-way switch of `sqlite3VdbeExec` timed out); functions keep the label's namespace; `GHIDRA_RS_DECOMPILE_TIMEOUT_SCALE`. Debug test checks a 167-function subset (~16 min), release all 1310. |
+| fix | 89fc1216b | Merge artifact: the default-registry priority test lacked the PowerPC and Sparc analyzers (priorities checked against 12.2 Java: Sparc 501 and 300). |
+
+First full suite: 39,889 passed / 1 failed (that test). Re-run on 89fc1216b: 23 binaries, 39,890 passed / 0 failed / 13 ignored; pushed 89fc1216b.
