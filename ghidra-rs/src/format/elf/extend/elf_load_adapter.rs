@@ -432,8 +432,8 @@ impl ElfLoadAdapter {
     ///
     /// `elf_header` is for header field access only.
     pub fn get_relocation_class(&self, elf_header: &ElfHeader) -> Option<ElfRelocationFactory> {
-        let _ = elf_header;
-        None
+        // the extension that supplies one: `MIPS_ElfExtension` (`MIPS_Elf64Relocation` for an ELF64 image)
+        crate::format::elf::extend::mips_elf_extension::get_relocation_class(elf_header)
     }
 
     /// Add extension-specific load options to `options`. The base extension adds none.

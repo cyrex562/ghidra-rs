@@ -1,0 +1,12 @@
+# ghidra 12.2 funcs-mips64-O2
+# entry	name	num_params	return_type	param_storage
+01010700	__start	0	void	
+01010760	leaf_add	2	int	a0_lo:4,a1_lo:4
+01010790	fact	1	int	a0_lo:4
+010107e0	apply	2	undefined4	a0:8,a1:8
+01010818	classify	1	int	a0:8
+01010860	die	1	void	a0_lo:4
+010108a8	main	1	int	a0:8
+01010988	triple	1	int	a0_lo:4
+010109b8	__libc_csu_init	3	void	a0_lo:4,a1:8,a2:8
+01010a68	__libc_csu_fini	0	void	

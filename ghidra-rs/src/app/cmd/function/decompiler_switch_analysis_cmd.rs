@@ -600,10 +600,10 @@ fn unsigned_data_type_of_size(program: &ProgramDB, size: i32) -> Arc<dyn DataTyp
                 return Arc::new(UnsignedShortDataType::new(None));
             }
             if size == org.get_long_size() {
-                return Arc::new(UnsignedLongDataType::new(None));
+                return Arc::new(UnsignedLongDataType::with_data_organization(org));
             }
             if size == org.get_long_long_size() {
-                return Arc::new(UnsignedLongLongDataType::new(None));
+                return Arc::new(UnsignedLongLongDataType::with_data_organization(org));
             }
         }
     }

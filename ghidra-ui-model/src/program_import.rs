@@ -242,6 +242,9 @@ fn language_for(
         // for MIPS32 r1/r2 with the o32 ABI (what zig and gcc emit) select the default compiler spec
         (8, 1, 1) => Ok(("MIPS", "mips32le.sla", "MIPS:LE:32:default")),
         (8, 1, 2) => Ok(("MIPS", "mips32be.sla", "MIPS:BE:32:default")),
+        // MIPS.opinion: ELF primary 8, size 64, variant default (MIPS64 with the n64 ABI)
+        (8, 2, 1) => Ok(("MIPS", "mips64le.sla", "MIPS:LE:64:default")),
+        (8, 2, 2) => Ok(("MIPS", "mips64be.sla", "MIPS:BE:64:default")),
         // RISCV.opinion: EM_RISCV, 64-bit little-endian, variant default (the lp64d build of the language)
         (243, 2, 1) => Ok(("RISCV", "riscv.lp64d.sla", "RISCV:LE:64:default")),
         // PowerPC.opinion: EM_PPC (20), size 32 matches every PowerPC 32-bit variant of the endianness, all with the
@@ -2547,6 +2550,40 @@ mod tests {
         );
     }
 
+    /// `funcs-mips64-O2` (MIPS64r2, n64 ABI, PIC): functions, calls, data, frames and signatures against stock.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_mips64_funcs_o2_build() {
+        let test = "default_analysis_matches_stock_ghidra_on_the_mips64_funcs_o2_build";
+        let Some(p) = analyzed(test, "funcs-mips64-O2") else { return };
+        let gap = mips_gap(&p, "funcs-mips64-O2");
+        assert_eq!(
+            (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames, gap.signatures),
+            ((0, 0, 0), 0, 0, (0, 0, 0), (0, 0, 0), (0, 0, 0)),
+            "{} {:?} {:?} {}",
+            gap.data_report,
+            gap.missing_calls,
+            gap.extra_calls,
+            gap.frame_report
+        );
+    }
+
+    /// `shapes-mips64-O2`: functions, calls, data, frames and signatures against stock.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_mips64_shapes_o2_build() {
+        let test = "default_analysis_matches_stock_ghidra_on_the_mips64_shapes_o2_build";
+        let Some(p) = analyzed(test, "shapes-mips64-O2") else { return };
+        let gap = mips_gap(&p, "shapes-mips64-O2");
+        assert_eq!(
+            (gap.functions, gap.missing_calls.len(), gap.extra_calls.len(), gap.data, gap.frames, gap.signatures),
+            ((0, 0, 0), 0, 0, (0, 0, 0), (0, 0, 0), (0, 0, 0)),
+            "{} {:?} {:?} {}",
+            gap.data_report,
+            gap.missing_calls,
+            gap.extra_calls,
+            gap.frame_report
+        );
+    }
+
     /// `shapes-mips-O0` (zig's compiler-rt included). Its Call Convention ID analysis meets `__udivei4`, which the
     /// decompiler never settles on (stock's does not either, see `docs/decompiler-shapes.md`, "S: the shapes-mips-O0
     /// decompile loop"); the analysis stops that decompile at its 60 second timeout, as Java does, and finishes. Measured
@@ -2857,7 +2894,7 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 12] = [
+    const REL_FIXTURES: [&str; 13] = [
         "funcs-O0.o",
         "funcs-O2.o",
         "shapes-O0.o",
@@ -2870,6 +2907,7 @@ mod tests {
         "shapes-arm-O2.o",
         "shapes-thumb-O2.o",
         "shapes-mips-O2.o",
+        "shapes-mips64-O2.o",
     ];
 
 
@@ -2977,9 +3015,10 @@ mod tests {
             (43, 91, 36, 50),
             (43, 92, 36, 50),
             (43, 95, 36, 50),
+            (41, 85, 36, 46),
         ];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 12];
+        let signature_pins = [(0, 0, 0); 13];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             if !rel_fixture_selected(fixture) {
                 continue;
@@ -3043,6 +3082,7 @@ mod tests {
             (154, 0, 0, 0),
             (153, 0, 0, 0),
             (454, 0, 0, 0),
+            (422, 0, 0, 0),
         ];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
             if !rel_fixture_selected(fixture) {
