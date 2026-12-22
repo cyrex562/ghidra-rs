@@ -91,22 +91,29 @@ pub struct ActionControl<'c> {
     pub deadline: Option<std::time::Instant>,
     /// The messages that C++ sends to `Architecture::printWarning` (`"Applied action x"`).
     pub messages: Vec<String>,
+    /// Calls to [`check`](Self::check) so far: the clock is read only on every [`DEADLINE_CHECK_INTERVAL`]th one.
+    ticks: std::cell::Cell<u32>,
 }
+
+/// How many calls of [`ActionControl::check`] share one reading of the clock. A rule pool checks before every rule
+/// application (tens of millions of them on a function of a few thousand blocks), and `Instant::now` is a system call on
+/// hosts whose clock source is not the TSC.
+const DEADLINE_CHECK_INTERVAL: u32 = 1024;
 
 impl<'c> ActionControl<'c> {
     /// A control with no cancellation flag.
     pub fn new() -> Self {
-        ActionControl { cancel: None, deadline: None, messages: Vec::new() }
+        ActionControl { cancel: None, deadline: None, messages: Vec::new(), ticks: std::cell::Cell::new(0) }
     }
 
     /// A control that stops when `flag` becomes `true`.
     pub fn with_cancel(flag: &'c std::sync::atomic::AtomicBool) -> Self {
-        ActionControl { cancel: Some(flag), deadline: None, messages: Vec::new() }
+        ActionControl { cancel: Some(flag), deadline: None, messages: Vec::new(), ticks: std::cell::Cell::new(0) }
     }
 
     /// A control that stops once `deadline` has passed.
     pub fn with_deadline(deadline: std::time::Instant) -> Self {
-        ActionControl { cancel: None, deadline: Some(deadline), messages: Vec::new() }
+        ActionControl { cancel: None, deadline: Some(deadline), messages: Vec::new(), ticks: std::cell::Cell::new(0) }
     }
 
     /// Fail with [`ActionError::Cancelled`] if the flag is raised or the deadline has passed.
@@ -118,6 +125,27 @@ impl<'c> ActionControl<'c> {
         match self.deadline {
             Some(d) if std::time::Instant::now() >= d => Err(ActionError::Cancelled),
             _ => Ok(()),
+        }
+    }
+
+    /// [`check`](Self::check) for the inner loop of a rule pool, which asks before every rule application: the flag is
+    /// read every time, the clock only every [`DEADLINE_CHECK_INTERVAL`]th time.
+    pub(crate) fn check_rule(&self) -> ActionResult<()> {
+        match self.cancel {
+            Some(f) if f.load(std::sync::atomic::Ordering::Relaxed) => return Err(ActionError::Cancelled),
+            _ => {}
+        }
+        match self.deadline {
+            Some(d) => {
+                let ticks = self.ticks.get().wrapping_add(1);
+                self.ticks.set(ticks);
+                if ticks % DEADLINE_CHECK_INTERVAL == 0 && std::time::Instant::now() >= d {
+                    Err(ActionError::Cancelled)
+                } else {
+                    Ok(())
+                }
+            }
+            None => Ok(()),
         }
     }
 }

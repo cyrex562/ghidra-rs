@@ -180,3 +180,12 @@ and then passed through `patch_ppc_sda21.py`: no LLVM front end or assembler emi
 `R_PPC_ADDR16_LO` relocations into `R_PPC_EMB_SDA21` (109) at the instruction's own address, which is how gas lays the
 relocation out. `bump` reads and writes `g_count` (`.sdata`, off `r13`), reads `g_limit` (`.sdata2`, off `r2`) and writes
 `g_zero` (`.sbss`, off `r13`). The goldens were generated twice (separate Ghidra homes) and are byte-identical.
+
+## SQLite (slice 24 round 11, task S)
+
+`sqlite-O2` is the SQLite 3.35 amalgamation (public domain; the `libsqlite3-sys` 0.23.2 copy) plus `sqlite-driver.c` (opens `:memory:`, runs each argument as a statement, prints the
+rows), built by the last section of `build.sh`: `gcc -O2 -g0 -no-pie -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0`, dynamically linked against glibc, 967,992 bytes, 1401 functions in
+the golden (1310 decompiled): the first fixture of real-world size, with a 144-way `switch` in `sqlite3VdbeExec`. `sqlite3.c` (8.4 MB) is committed as `sqlite3.c.xz` (1.5 MB) beside
+`sqlite3.h`, so the build is reproducible without the cargo registry; `build.sh` unpacks it into a temporary directory. Goldens: `bash scripts/fixtures/gen_golden.sh sqlite-O2` (about 95 s) and
+`gen_decompiler_golden.sh sqlite-O2` (about 3.5 min); both were generated twice with separate Ghidra homes and are byte-identical (the 1310 C files included). `ghidra-ui-model`'s
+`tests/sqlite_fixture.rs` compares the analysis and the C; the causes are in `docs/decompiler-shapes.md`, "S: SQLite".

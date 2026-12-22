@@ -701,10 +701,26 @@ impl ProgramDB {
         body: &dyn AddressSetView,
         source: SourceType,
     ) -> Result<FunctionId, FunctionError> {
+        self.create_function_in(name, crate::program::model::symbol::GLOBAL_NAMESPACE_ID, entry, body, source)
+    }
+
+    /// [`ProgramDB::create_function`] with the function symbol created in the namespace `namespace_id`
+    /// (`FunctionManagerDB.createFunction(name, nameSpace, entryPoint, body, source)`).
+    ///
+    /// # Errors
+    /// As [`ProgramDB::create_function`].
+    pub fn create_function_in(
+        &self,
+        name: &str,
+        namespace_id: i64,
+        entry: &Address,
+        body: &dyn AddressSetView,
+        source: SourceType,
+    ) -> Result<FunctionId, FunctionError> {
         self.check_entry_not_data(entry)?;
         let mut functions = self.functions.write().unwrap_or_else(|p| p.into_inner());
         let mut symbols = self.symbol_mgr.write().unwrap_or_else(|p| p.into_inner());
-        functions.create_function(name, entry, body, source, &mut symbols)
+        functions.create_function_in(name, namespace_id, entry, body, source, &mut symbols)
     }
 
     /// `FunctionManagerDB.createThunkFunction` (see [`FunctionStore::create_thunk_function`]),

@@ -911,11 +911,24 @@ impl SymbolManagerDB {
     /// `InvalidInputException` for a non-memory address, an invalid name ("Symbol name ..."), or
     /// a function already at `addr`.
     ///
-    /// Not ported: namespaces other than global, the symbol-added event.
+    /// Not ported: the symbol-added event.
     pub fn create_memory_function_symbol(
         &mut self,
         addr: &Address,
         name: &str,
+        source: SourceType,
+    ) -> Result<Arc<dyn Symbol>, InvalidInputException> {
+        self.create_memory_function_symbol_in(addr, name, GLOBAL_NAMESPACE_ID, source)
+    }
+
+    /// [`create_memory_function_symbol`](Self::create_memory_function_symbol) in the namespace `namespace_id` (Java's
+    /// `namespace` argument): the symbol that is already there with that name in that namespace is the one reused or
+    /// promoted, and the function symbol is created inside it.
+    pub fn create_memory_function_symbol_in(
+        &mut self,
+        addr: &Address,
+        name: &str,
+        namespace_id: i64,
         source: SourceType,
     ) -> Result<Arc<dyn Symbol>, InvalidInputException> {
         struct Utils;
@@ -924,7 +937,6 @@ impl SymbolManagerDB {
         if !addr.is_memory_address() {
             return Err(InvalidInputException::with_message("memory address required"));
         }
-        let namespace_id = GLOBAL_NAMESPACE_ID;
         let name = if source == SourceType::Default {
             ""
         } else {

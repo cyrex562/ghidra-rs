@@ -648,6 +648,27 @@ fn a_label_in_a_namespace_renames_and_moves_the_default_function_at_its_address(
     assert_eq!(f.symbol_names_at(0x1000), vec![("caseD_1".to_string(), SymbolType::Function, true)]);
 }
 
+#[test]
+fn a_function_created_in_a_namespace_promotes_the_label_there() {
+    // CreateFunctionCmd keeps the namespace of the label it replaces: the switch's `caseD_1` label becomes the function
+    // symbol `switchD_00001800::caseD_1`, and no label is left beside it (SymbolManager.createMemoryFunctionSymbol).
+    let mut f = Fixture::new();
+    let global = f.symbols.get_namespace_by_id(0).unwrap().unwrap();
+    let switch = f.symbols.get_or_create_name_space(global, "switchD_00001800", SourceType::Analysis).unwrap();
+    let entry = f.at(0x1000);
+    f.symbols.create_label_in_namespace(&entry, "caseD_1", switch.clone(), SourceType::Analysis).unwrap();
+    let body = f.body(0x1000, 0x1003);
+    let id = f
+        .store
+        .create_function_in("caseD_1", switch.get_id(), &entry, &body, SourceType::Analysis, &mut f.symbols)
+        .unwrap();
+    assert_eq!(f.name(id), "caseD_1");
+    let symbol = f.symbol_of(id);
+    assert_eq!(symbol.get_parent_id(), switch.get_id());
+    assert_eq!(symbol.get_symbol_type(), SymbolType::Function);
+    assert_eq!(f.symbol_names_at(0x1000), vec![("caseD_1".to_string(), SymbolType::Function, true)]);
+}
+
 fn string_signature() -> StoredSignature {
     let string = SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/DWARF".into(), name: "string".into() };
     let val = ParameterValue { name: "val".into(), data_type: SignatureDataType::BuiltIn("int".into()), comment: None };

@@ -34,7 +34,21 @@ use std::time::{Duration, Instant};
 /// analysis result from run to run. Debug builds, which exist for development and tests, therefore wait three
 /// times as long (180 seconds leaves `tanx` a wide margin); a decompile that never settles (`__udivei4`) still
 /// ends at the limit, and release builds keep Java's limit exactly.
-const TIMEOUT_SCALE: u32 = if cfg!(debug_assertions) { 3 } else { 1 };
+const DEFAULT_TIMEOUT_SCALE: u32 = if cfg!(debug_assertions) { 3 } else { 1 };
+
+/// Name of the environment variable that replaces [`DEFAULT_TIMEOUT_SCALE`] (a positive integer, read once). A test
+/// of a program whose biggest function decompiles in tens of seconds in a release build (`sqlite3VdbeExec` of the
+/// SQLite fixture, 29 s) needs more than three times the limit in a debug build, which is about nine times slower.
+pub const TIMEOUT_SCALE_ENV: &str = "GHIDRA_RS_DECOMPILE_TIMEOUT_SCALE";
+
+/// The multiplier of every decompile timeout: [`TIMEOUT_SCALE_ENV`] when it holds a positive integer, else
+/// [`DEFAULT_TIMEOUT_SCALE`].
+fn timeout_scale() -> u32 {
+    static SCALE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *SCALE.get_or_init(|| {
+        std::env::var(TIMEOUT_SCALE_ENV).ok().and_then(|v| v.trim().parse::<u32>().ok()).filter(|s| *s > 0).unwrap_or(DEFAULT_TIMEOUT_SCALE)
+    })
+}
 
 use crate::app::decompiler::decompile_options::DecompileOptions;
 use crate::app::plugin::core::string::variadic::format_string_parser::{fabricated_typedef_base, FormatTypeSizes};
@@ -245,7 +259,7 @@ impl<'p> DecompInterface<'p> {
         }
         let started = Instant::now();
         // The Java side kills the decompiler process when the timeout runs out; the actions stop at the deadline
-        let limit = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs as u64) * TIMEOUT_SCALE);
+        let limit = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs as u64) * timeout_scale());
         let deadline = limit.map(|l| started + l);
         let facts = function_facts(program, entry);
         let undefined = facts.is_none();

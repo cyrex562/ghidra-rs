@@ -1,0 +1,7 @@
+
+void unixShmBarrier(void)
+
+{
+  return;
+}
+

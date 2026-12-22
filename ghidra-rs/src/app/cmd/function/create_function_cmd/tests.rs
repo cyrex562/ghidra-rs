@@ -108,6 +108,30 @@ fn a_function_named_by_its_label_keeps_the_name_and_source() {
 }
 
 #[test]
+fn a_function_replacing_a_label_keeps_its_namespace_unless_it_is_a_functions() {
+    // A switch's `caseD_<n>` label lives in `switchD_<addr>`; the function created over it is `switchD_<addr>::caseD_<n>`
+    // (CreateFunctionCmd: `nameSpace = oldParentNamespace`).
+    let program = program_with(toy(), 0x1000, &TOY_FLOWS, &[0x1000]);
+    let switch_id = {
+        let table = program.get_symbol_table();
+        let mut symbols = table.write().unwrap();
+        let global = symbols.get_namespace_by_id(0).unwrap().unwrap();
+        let switch = symbols.get_or_create_name_space(global, "switchD_00001800", SourceType::Analysis).unwrap();
+        symbols.create_label_in_namespace(&at(&program, 0x1000), "caseD_0", switch.clone(), SourceType::Analysis).unwrap();
+        switch.get_id()
+    };
+    let id = create(&program, 0x1000).unwrap();
+    assert_eq!(name_of(&program, id), "caseD_0");
+    let table = program.get_symbol_table();
+    let symbols = table.read().unwrap();
+    let symbol = symbols.get_symbol(record(&program, id).symbol_id().unwrap()).unwrap().unwrap();
+    assert_eq!(symbol.get_parent_id(), switch_id);
+    assert_eq!(symbol.get_symbol_type(), SymbolType::Function);
+    let at_entry = symbols.get_symbols(&at(&program, 0x1000)).unwrap();
+    assert_eq!(at_entry.len(), 1, "the label was promoted, not kept beside the function");
+}
+
+#[test]
 fn an_explicit_body_is_used_as_given() {
     let program = program_with(toy(), 0x1000, &TOY_FLOWS, &[0x1000]);
     let body = range(&program, 0x1000, 0x1005);
