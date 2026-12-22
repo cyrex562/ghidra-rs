@@ -1,0 +1,46 @@
+# ghidra 12.2 shapes-loongarch64-O2
+# entry	name	num_params	return_type	param_storage
+ram:01010c20	_start	1	long	a0:8
+ram:01010c60	point_dist2	2	long	a0_lo:4,a1_lo:4
+ram:01010ca0	rect_area	1	long	a0:8
+ram:01010ce0	rect_grow	2	void	a0:8,a1_lo:4
+ram:01010d40	union_swap	1	long	a0:8
+ram:01010d80	union_float_bits	1	float	a0_lo:4
+ram:01010dc0	catalog_total	0	double	
+ram:01010e40	catalog_find	1	ulong	a0:8
+ram:01010ee0	count_chars	2	long	a0:8,a1_lo:1
+ram:01010f40	copy_upper	2	undefined8	a0:8,a1:8
+ram:010110c0	str_hash	1	uint	a0:8
+ram:01011140	lerp	3	double	fa0:8,fa1:8,fa2:8
+ram:01011180	scale_f	2	float	fa0_lo:4,a0_lo:4
+ram:010111c0	poly	1	double	fa0:8
+ram:01011200	float_to_int_clamped	1	long	fa0:8
+ram:01011260	flags_pack	3	ulong	a0:8,a1:8,a2:8
+ram:010112a0	flags_bump	1	ulong	a0:8
+ram:01011300	sum_all	1	long	a0:8
+ram:01011460	log_value	2	long	a0:8,a1:8
+ram:010114a0	find_pair	3	long	a0:8,a1:8,a2:8
+ram:01011560	nested_switch	2	ulong	a0:8,a1:8
+ram:010115e0	goto_retry	1	ulong	a0:8
+ram:01011640	dispatch	3	long	a0:8,a1_lo:4,a2_lo:4
+ram:010116a0	list_push	2	void	a0:8,a1_lo:4
+ram:01011700	list_sum	1	long	a0:8
+ram:01011760	list_free	1	void	a0:8
+ram:010117c0	fib	1	long	a0:8
+ram:01011840	mul64	2	long	a0:8,a1:8
+ram:01011880	div64	2	long	a0:8,a1:8
+ram:010118c0	mod64	2	ulong	a0:8,a1:8
+ram:01011900	shifts	3	long	a0_lo:4,a1_lo:4,a2_lo:1
+ram:01011940	next_id	0	void	
+ram:01011980	table_lookup	1	long	a0:8
+ram:010119e0	main	2	ulong	a0:8,a1:8
+ram:01011ea0	op_add	2	long	a0_lo:4,a1_lo:4
+ram:01011ee0	op_sub	2	long	a0_lo:4,a1_lo:4
+ram:01011f20	op_mul	2	long	a0_lo:4,a1_lo:4
+ram:01011f70	FUN_ram_01011f70	0	void	
+ram:01011f80	FUN_ram_01011f80	0	void	
+ram:01011f90	FUN_ram_01011f90	2	void	a0:8,a1:8
+ram:01011fa0	FUN_ram_01011fa0	1	void	a0:8
+ram:01011fb0	FUN_ram_01011fb0	1	void	a0:8
+ram:01011fc0	FUN_ram_01011fc0	1	void	a0:8
+ram:01011fd0	FUN_ram_01011fd0	1	void	a0:8

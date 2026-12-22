@@ -1,0 +1,59 @@
+
+ulong FUN_ram_00101000(void)
+
+{
+  int iVar1;
+  int iVar2;
+  int iVar3;
+  int iVar4;
+  int iVar5;
+  int iVar6;
+  int iVar7;
+  int iVar8;
+  int iVar9;
+  undefined8 uVar10;
+  long unaff_fp;
+  ulong unaff_s0;
+  ulong uVar11;
+  ulong unaff_s1;
+  ulong unaff_s2;
+  float fVar12;
+  double unaff_fs0;
+  double unaff_fs1;
+  float unaff_fs2_lo;
+  double unaff_fs3;
+  
+  fVar12 = (float)FUN_ram_00101000();
+  uVar10 = FUN_ram_00101014(0x11223344);
+  *(undefined8 *)(unaff_fp + -0x130) = uVar10;
+  uVar10 = FUN_ram_00101034(unaff_s0 & 0xffffffff00000000 | unaff_s1 >> 0x20,
+                            unaff_s0 + (unaff_s2 & 0xffffffff) + 0x100000000);
+  *(undefined8 *)(unaff_fp + -0x138) = uVar10;
+  *(long *)(unaff_fp + -0x140) = (long)(int)fVar12;
+  iVar1 = FUN_ram_0010106c();
+  FUN_ram_0010107c();
+  iVar2 = FUN_ram_00101088((long)((int)unaff_s0 + 8));
+  uVar10 = *(undefined8 *)_FUN_ram_00101000;
+  iVar3 = FUN_ram_001010a8(uVar10);
+  iVar4 = FUN_ram_001010bc(uVar10);
+  iVar5 = FUN_ram_001010d0(uVar10,1000);
+  iVar6 = FUN_ram_001010ec((long)-(int)(unaff_s0 << 6),0xffffffff80000000);
+  iVar7 = FUN_ram_001010f8();
+  iVar8 = FUN_ram_00101104();
+  iVar9 = FUN_ram_00101114();
+  uVar11 = (ulong)((int)*(undefined8 *)(unaff_fp + -0xd0) + (int)*(undefined8 *)(unaff_fp + -200) +
+                   (int)unaff_fs0 + (int)*(undefined8 *)(unaff_fp + -0xd8) +
+                   (int)*(undefined8 *)(unaff_fp + -0xe0) + (int)*(undefined8 *)(unaff_fp + -0xe8) +
+                   (int)*(undefined8 *)(unaff_fp + -0xf0) + (int)*(undefined8 *)(unaff_fp + -0xf8) +
+                   (int)*(undefined8 *)(unaff_fp + -0x100) + (int)*(undefined8 *)(unaff_fp + -0x108)
+                   + (int)*(undefined8 *)(unaff_fp + -0x110) +
+                   (int)*(undefined8 *)(unaff_fp + -0x118) + (int)*(undefined8 *)(unaff_fp + -0x120)
+                   + (int)*(undefined8 *)(unaff_fp + -0x128) +
+                   (int)*(undefined8 *)(unaff_fp + -0x140) + (int)*(undefined8 *)(unaff_fp + -0x130)
+                   + (int)*(undefined8 *)(unaff_fp + -0x138) +
+                   (int)(unaff_fs1 + unaff_fs3 + (double)unaff_fs2_lo) + iVar1 + iVar2 + iVar6 +
+                   iVar7 + iVar4 + iVar3 + iVar5 + iVar8 + iVar9 + *_FUN_ram_00101000);
+  FUN_ram_001011d8(FUN_ram_00101000,uVar11);
+  return uVar11 & 0xff;
+}
+

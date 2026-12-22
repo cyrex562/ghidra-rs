@@ -3754,3 +3754,31 @@ fn shapes_relocatable_mips64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-mips64-O2.o", import_elf, 35, &dist);
     aarch64_check(&cmp, SHAPES_REL_MIPS64_O2, &[], "shapes-mips64-O2.o");
 }
+
+// ---- LoongArch64 (slice 24 round 11, task L): `zig cc -target loongarch64-linux-gnu` builds of funcs.c and shapes.c ----
+
+/// `(total, exact, whitespace-insensitive)` of the LoongArch64 builds, executables and the relocatable object.
+const FUNCS_LOONGARCH64_O2: (usize, usize, usize) = (12, 12, 12);
+const SHAPES_LOONGARCH64_O2: (usize, usize, usize) = (44, 44, 44);
+const SHAPES_REL_LOONGARCH64_O2: (usize, usize, usize) = (78, 78, 78);
+
+#[test]
+fn funcs_loongarch64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_loongarch64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-loongarch64-O2", import_elf, 10, &dist);
+    aarch64_check(&cmp, FUNCS_LOONGARCH64_O2, &[], "funcs-loongarch64-O2");
+}
+
+#[test]
+fn shapes_loongarch64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_loongarch64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-loongarch64-O2", import_elf, 35, &dist);
+    aarch64_check(&cmp, SHAPES_LOONGARCH64_O2, &[], "shapes-loongarch64-O2");
+}
+
+#[test]
+fn shapes_relocatable_loongarch64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_loongarch64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-loongarch64-O2.o", import_elf, 35, &dist);
+    aarch64_check(&cmp, SHAPES_REL_LOONGARCH64_O2, &[], "shapes-loongarch64-O2.o");
+}

@@ -1,0 +1,14 @@
+# ghidra 12.2 funcs-loongarch64-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+ram:010105e0	unknown	2147483647	0	
+ram:01010620	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+ram:01010660	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+ram:01010740	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+ram:01010780	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+ram:010107c0	unknown	2147483647	24	-24:8:local_18,-16:8:local_10,-8:8:local_8
+ram:01010800	unknown	2147483647	32	-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+ram:010108c0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+ram:01010910	unknown	2147483647	0	
+ram:01010920	unknown	2147483647	0	
+ram:01010930	unknown	2147483647	0	
+ram:01010940	unknown	2147483647	0	

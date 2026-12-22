@@ -54,6 +54,11 @@ if command -v zig >/dev/null 2>&1; then
     # Language PowerPC:LE:64:default.
     zig cc -target powerpc64le-linux-musl -O2 -g0 -fno-sanitize=all -o funcs-ppc64le-O2 funcs.c
     zig cc -target powerpc64le-linux-musl -O2 -g0 -fno-sanitize=all -o shapes-ppc64le-O2 shapes.c
+    # LoongArch64 (slice 24 round 11, task L): funcs.c and shapes.c, dynamically linked against glibc (lp64d), plus the
+    # shapes.c object (R_LARCH_CALL36, PCALA_HI20/LO12, GOT_PC_HI20/LO12, 32_PCREL, 64). Language Loongarch:LE:64:lp64d.
+    zig cc -target loongarch64-linux-gnu -O2 -g0 -fno-sanitize=all -o funcs-loongarch64-O2 funcs.c
+    zig cc -target loongarch64-linux-gnu -O2 -g0 -fno-sanitize=all -o shapes-loongarch64-O2 shapes.c
+    zig cc -target loongarch64-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-loongarch64-O2.o shapes.c
     # 32-bit x86, little-endian (slice 24, task I): funcs.c and shapes.c, dynamically linked against glibc
     # (non-PIE ET_EXEC; built with zig 0.14.1 on Linux). PIC thunks, cdecl stack parameters, PLT calls.
     for opt in O0 O2; do

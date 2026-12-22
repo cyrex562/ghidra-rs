@@ -1,0 +1,14 @@
+# ghidra 12.2 funcs-loongarch64-O2
+# entry	name	num_params	return_type	param_storage
+ram:010105e0	_start	1	long	a0:8
+ram:01010620	leaf_add	2	long	a0_lo:4,a1_lo:4
+ram:01010660	fact	1	long	a0:8
+ram:01010740	apply	2	void	a0:8,a1:8
+ram:01010780	classify	1	ulong	a0:8
+ram:010107c0	die	1	long	a0:8
+ram:01010800	main	1	long	a0:8
+ram:010108c0	triple	1	long	a0_lo:4
+ram:01010910	FUN_ram_01010910	0	void	
+ram:01010920	FUN_ram_01010920	0	void	
+ram:01010930	FUN_ram_01010930	1	void	a0:8
+ram:01010940	FUN_ram_01010940	1	void	a0_lo:4

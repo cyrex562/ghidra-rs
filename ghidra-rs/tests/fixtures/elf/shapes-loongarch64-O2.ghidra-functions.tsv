@@ -1,0 +1,53 @@
+# ghidra 12.2 shapes-loongarch64-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+ram:01010c20	_start	false		false	ram:01010c20-ram:01010c5f
+ram:01010c60	point_dist2	false		false	ram:01010c60-ram:01010c9b
+ram:01010ca0	rect_area	false		false	ram:01010ca0-ram:01010cdb
+ram:01010ce0	rect_grow	false		false	ram:01010ce0-ram:01010d2f
+ram:01010d40	union_swap	false		false	ram:01010d40-ram:01010d67
+ram:01010d80	union_float_bits	false		false	ram:01010d80-ram:01010da7
+ram:01010dc0	catalog_total	false		false	ram:01010dc0-ram:01010e27
+ram:01010e40	catalog_find	false		false	ram:01010e40-ram:01010ecf
+ram:01010ee0	count_chars	false		false	ram:01010ee0-ram:01010f3f
+ram:01010f40	copy_upper	false		false	ram:01010f40-ram:010110bb
+ram:010110c0	str_hash	false		false	ram:010110c0-ram:01011127
+ram:01011140	lerp	false		false	ram:01011140-ram:01011167
+ram:01011180	scale_f	false		false	ram:01011180-ram:010111af
+ram:010111c0	poly	false		false	ram:010111c0-ram:010111fb
+ram:01011200	float_to_int_clamped	false		false	ram:01011200-ram:01011253
+ram:01011260	flags_pack	false		false	ram:01011260-ram:0101128b
+ram:010112a0	flags_bump	false		false	ram:010112a0-ram:010112fb
+ram:01011300	sum_all	false		false	ram:01011300-ram:0101144b
+ram:01011460	log_value	false		false	ram:01011460-ram:0101149f
+ram:010114a0	find_pair	false		false	ram:010114a0-ram:0101151b,ram:01011520-ram:0101155b
+ram:01011560	nested_switch	false		false	ram:01011560-ram:010115db
+ram:010115e0	goto_retry	false		false	ram:010115e0-ram:0101163f
+ram:01011640	dispatch	false		false	ram:01011640-ram:01011693
+ram:010116a0	list_push	false		false	ram:010116a0-ram:010116eb
+ram:01011700	list_sum	false		false	ram:01011700-ram:0101174b
+ram:01011760	list_free	false		false	ram:01011760-ram:010117a7
+ram:010117c0	fib	false		false	ram:010117c0-ram:0101182f
+ram:01011840	mul64	false		false	ram:01011840-ram:01011863
+ram:01011880	div64	false		false	ram:01011880-ram:010118af
+ram:010118c0	mod64	false		false	ram:010118c0-ram:010118e7
+ram:01011900	shifts	false		false	ram:01011900-ram:0101193b
+ram:01011940	next_id	false		false	ram:01011940-ram:0101196f
+ram:01011980	table_lookup	false		false	ram:01011980-ram:010119db
+ram:010119e0	main	false		false	ram:010119e0-ram:01011e8b
+ram:01011ea0	op_add	false		false	ram:01011ea0-ram:01011ec3
+ram:01011ee0	op_sub	false		false	ram:01011ee0-ram:01011f03
+ram:01011f20	op_mul	false		false	ram:01011f20-ram:01011f43
+ram:01011f70	FUN_ram_01011f70	false		false	ram:01011f70-ram:01011f7f
+ram:01011f80	FUN_ram_01011f80	false		false	ram:01011f80-ram:01011f8b
+ram:01011f90	FUN_ram_01011f90	false		false	ram:01011f90-ram:01011f9f
+ram:01011fa0	FUN_ram_01011fa0	false		false	ram:01011fa0-ram:01011faf
+ram:01011fb0	FUN_ram_01011fb0	false		false	ram:01011fb0-ram:01011fbf
+ram:01011fc0	FUN_ram_01011fc0	false		false	ram:01011fc0-ram:01011fcf
+ram:01011fd0	FUN_ram_01011fd0	false		false	ram:01011fd0-ram:01011fdf
+ram:01033000	__libc_start_main	true	external:00000001	false	ram:01033000-ram:01033000
+ram:01033008	abort	true	external:00000002	true	ram:01033008-ram:01033008
+ram:01033010	strcmp	true	external:00000003	false	ram:01033010-ram:01033010
+ram:01033018	strlen	true	external:00000004	false	ram:01033018-ram:01033018
+ram:01033020	printf	true	external:00000005	false	ram:01033020-ram:01033020
+ram:01033028	malloc	true	external:00000006	false	ram:01033028-ram:01033028
+ram:01033030	free	true	external:00000007	false	ram:01033030-ram:01033030

@@ -84,6 +84,8 @@ pub enum ProcessorFlavor {
     /// `RISCVAddressAnalyzer`: the generic evaluator (its overrides only return `mustStopNow`, which is
     /// never set), after assuming the `gp` register's value at every function entry.
     Riscv,
+    /// `LoongsonAnalyzer`: the generic evaluator, except that a return to a constant address becomes a call-return.
+    Loongarch,
 }
 
 impl ProcessorFlavor {
@@ -95,12 +97,14 @@ impl ProcessorFlavor {
             ProcessorFlavor::Arm => "ARM",
             ProcessorFlavor::Mips => "MIPS",
             ProcessorFlavor::Riscv => "RISCV",
+            ProcessorFlavor::Loongarch => "Loongarch",
         }
     }
 
     fn checks(self) -> ProcessorChecks {
         match self {
             ProcessorFlavor::Basic | ProcessorFlavor::Riscv => ProcessorChecks::Generic,
+            ProcessorFlavor::Loongarch => ProcessorChecks::Loongarch,
             ProcessorFlavor::X86 => ProcessorChecks::X86,
             ProcessorFlavor::Arm => ProcessorChecks::Arm,
             ProcessorFlavor::Mips => ProcessorChecks::Mips,
@@ -321,7 +325,7 @@ impl ConstantPropagationAnalyzer {
     /// calling `super.canAnalyze`: `ArmAnalyzer.canAnalyze` does not, so its options keep the
     /// class defaults.
     fn derives_program_defaults(&self) -> bool {
-        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv)
+        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv | ProcessorFlavor::Loongarch)
     }
 
     /// `RISCVAddressAnalyzer.checkForGlobalGP`: the address of the `__global_pointer$` symbol, if the program has
@@ -568,6 +572,8 @@ impl ConstantPropagationAnalyzer {
             )
         } else if self.flavor == ProcessorFlavor::Arm {
             eval.with_arm(sym_eval.encountered_branch_handle())
+        } else if self.flavor == ProcessorFlavor::Loongarch {
+            eval.with_loongarch(flow_start.clone())
         } else {
             eval.with_checks(self.flavor.checks())
         }
