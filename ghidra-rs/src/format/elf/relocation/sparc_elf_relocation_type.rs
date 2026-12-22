@@ -105,6 +105,37 @@ pub enum SparcElfRelocationType {
 }
 
 impl SparcElfRelocationType {
+    /// Every relocation type, in declaration order.
+    pub const ALL: [Self; 94] = [
+        Self::R_SPARC_NONE, Self::R_SPARC_8, Self::R_SPARC_16, Self::R_SPARC_32, Self::R_SPARC_DISP8,
+        Self::R_SPARC_DISP16, Self::R_SPARC_DISP32, Self::R_SPARC_WDISP30, Self::R_SPARC_WDISP22, Self::R_SPARC_HI22,
+        Self::R_SPARC_22, Self::R_SPARC_13, Self::R_SPARC_LO10, Self::R_SPARC_GOT10, Self::R_SPARC_GOT13,
+        Self::R_SPARC_GOT22, Self::R_SPARC_PC10, Self::R_SPARC_PC22, Self::R_SPARC_WPLT30, Self::R_SPARC_COPY,
+        Self::R_SPARC_GLOB_DAT, Self::R_SPARC_JMP_SLOT, Self::R_SPARC_RELATIVE, Self::R_SPARC_UA32,
+        Self::R_SPARC_PLT32, Self::R_SPARC_HIPLT22, Self::R_SPARC_LOPLT10, Self::R_SPARC_PCPLT32,
+        Self::R_SPARC_PCPLT22, Self::R_SPARC_PCPLT10, Self::R_SPARC_10, Self::R_SPARC_11, Self::R_SPARC_64,
+        Self::R_SPARC_OLO10, Self::R_SPARC_HH22, Self::R_SPARC_HM10, Self::R_SPARC_LM22, Self::R_SPARC_PC_HH22,
+        Self::R_SPARC_PC_HM10, Self::R_SPARC_PC_LM22, Self::R_SPARC_WDISP16, Self::R_SPARC_WDISP19,
+        Self::R_SPARC_UNUSED_42, Self::R_SPARC_7, Self::R_SPARC_5, Self::R_SPARC_6, Self::R_SPARC_DISP64,
+        Self::R_SPARC_PLT64, Self::R_SPARC_HIX22, Self::R_SPARC_LOX10, Self::R_SPARC_H44, Self::R_SPARC_M44,
+        Self::R_SPARC_L44, Self::R_SPARC_REGISTER, Self::R_SPARC_UA64, Self::R_SPARC_UA16, Self::R_SPARC_TLS_GD_HI22,
+        Self::R_SPARC_TLS_GD_LO10, Self::R_SPARC_TLS_GD_ADD, Self::R_SPARC_TLS_GD_CALL, Self::R_SPARC_TLS_LDM_HI22,
+        Self::R_SPARC_TLS_LDM_LO10, Self::R_SPARC_TLS_LDM_ADD, Self::R_SPARC_TLS_LDM_CALL,
+        Self::R_SPARC_TLS_LDO_HIX22, Self::R_SPARC_TLS_LDO_LO10, Self::R_SPARC_TLS_LDO_DD, Self::R_SPARC_TLS_IE_HI22,
+        Self::R_SPARC_TLS_IE_LO10, Self::R_SPARC_TLS_IE_, Self::R_SPARC_TLS_IE_LDX, Self::R_SPARC_TLS_IE_ADD,
+        Self::R_SPARC_TLS_LE_HIX22, Self::R_SPARC_TLS_LE_LOX10, Self::R_SPARC_TLS_DTPMOD32,
+        Self::R_SPARC_TLS_DTPMOD64, Self::R_SPARC_TLS_DTPOFF32, Self::R_SPARC_TLS_DTPOFF64, Self::R_SPARC_TLS_TPOFF32,
+        Self::R_SPARC_TLS_TPOFF64, Self::R_SPARC_GOTDATA_HIX22, Self::R_SPARC_GOTDATA_LOX10,
+        Self::R_SPARC_GOTDATA_OP_HIX22, Self::R_SPARC_GOTDATA_OP_LOX10, Self::R_SPARC_GOTDATA_OP, Self::R_SPARC_H34,
+        Self::R_SPARC_SIZE32, Self::R_SPARC_SIZE64, Self::R_SPARC_WDISP10, Self::R_SPARC_JMP_IREL,
+        Self::R_SPARC_IRELATIVE, Self::R_SPARC_GNU_VTIHERIT, Self::R_SPARC_GNU_VTENTRY, Self::R_SPARC_REV32,
+    ];
+
+    /// The type with relocation type id `type_id`, if any.
+    pub fn from_type_id(type_id: i32) -> Option<Self> {
+        Self::ALL.iter().copied().find(|t| t.type_id_value() == type_id)
+    }
+
     /// Returns the numeric relocation type identifier, matching the Java `typeId` field.
     pub const fn type_id_value(self) -> i32 {
         use SparcElfRelocationType::*;

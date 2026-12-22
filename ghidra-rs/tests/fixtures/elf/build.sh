@@ -52,6 +52,11 @@ if command -v zig >/dev/null 2>&1; then
     done
     # PowerPC 64, little-endian ELFv2 (slice 24 round 10, task P): static musl, TOC (r2), global/local entry points.
     # Language PowerPC:LE:64:default.
+    # SPARC V9 64-bit, big-endian (slice 24 round 11, task K): dynamically linked against glibc. zig builds libc's
+    # non-shared parts and compiler_rt into the executable (~1000 functions) with DWARF; -Wl,-S drops the debug info.
+    # Register windows (save/restore), delay slots. Language sparc:BE:64:default.
+    zig cc -target sparc64-linux-gnu -O2 -g0 -fno-sanitize=all -Wl,-S -o funcs-sparc64-O2 funcs.c
+    zig cc -target sparc64-linux-gnu -O2 -g0 -fno-sanitize=all -Wl,-S -o shapes-sparc64-O2 shapes.c
     zig cc -target powerpc64le-linux-musl -O2 -g0 -fno-sanitize=all -o funcs-ppc64le-O2 funcs.c
     zig cc -target powerpc64le-linux-musl -O2 -g0 -fno-sanitize=all -o shapes-ppc64le-O2 shapes.c
     # LoongArch64 (slice 24 round 11, task L): funcs.c and shapes.c, dynamically linked against glibc (lp64d), plus the
@@ -113,6 +118,8 @@ if command -v zig >/dev/null 2>&1; then
     zig cc -target mipsel-linux-gnueabihf -c -O2 -g0 -fno-sanitize=all -o shapes-mips-O2.o shapes.c
     # Round 10, task M: MIPS64 (n64) object; its relocations are packed (up to three types per entry, r_ssym).
     zig cc -target mips64el-linux-gnuabi64 -c -O2 -g0 -fno-sanitize=all -o shapes-mips64-O2.o shapes.c
+    # Round 11, task K: SPARC V9 object (R_SPARC_WDISP30/HI22/LO10/HH22/..., RELA).
+    zig cc -target sparc64-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-sparc64-O2.o shapes.c
 fi
 # Slice 24 round 9, task G: -fPIC object (R_X86_64_REX_GOTPCRELX / GOTPCREL, relaxed at import) and a 32-bit x86
 # object (R_386_32/PC32/PLT32/GOTOFF/GOTPC/GOT32X).

@@ -1,0 +1,12 @@
+
+/* WARNING: Removing unreachable block (ram,0x00462f7c) */
+/* WARNING: Removing unreachable block (ram,0x00462f80) */
+
+void expl(undefined8 param_1,undefined8 param_2,undefined8 param_3,undefined8 param_4,
+         undefined8 param_5,undefined8 param_6)
+
+{
+  FUN_00462f88(param_1,param_2,param_3,param_4,param_5,param_6);
+  return;
+}
+

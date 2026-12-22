@@ -69,6 +69,8 @@ pub enum ProcessorChecks {
     Loongarch,
     /// The evaluator `PowerPCAddressAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_ppc`]).
     PowerPc,
+    /// The evaluator `SparcAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_sparc`]).
+    Sparc,
 }
 
 /// The evaluator [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
@@ -100,6 +102,8 @@ pub struct ConstantPropagationContextEvaluator<'m> {
     loongarch_flow_start: Option<Address>,
     /// The `PowerPC` analyzer's registers and options, for [`ProcessorChecks::PowerPc`].
     ppc: Option<ppc::PpcState>,
+    /// The `Sparc` analyzer's `o7` register and option, for [`ProcessorChecks::Sparc`].
+    sparc: Option<sparc::SparcState>,
 }
 
 impl<'m> ConstantPropagationContextEvaluator<'m> {
@@ -121,6 +125,7 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             mips: None,
             loongarch_flow_start: None,
             ppc: None,
+            sparc: None,
         }
     }
 
@@ -206,6 +211,15 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
     ) -> Self {
         self.ppc = Some(ppc::PpcState::new(&self.program, encountered_branch, propagate_r2, propagate_r30, mark_dual, starting_r2));
         self.checks = ProcessorChecks::PowerPc;
+        self
+    }
+
+    /// The evaluator `SparcAnalyzer.flowConstants` builds: its `evaluateContext` makes a call whose delay slot
+    /// sets the `o7` link register from a non-constant (a `restore`) share the callee's return.
+    /// `o7_call_return_analysis` is the analyzer's `Call/Return o7 check` option.
+    pub fn with_sparc(mut self, o7_call_return_analysis: bool) -> Self {
+        self.sparc = Some(sparc::SparcState::new(&self.program, o7_call_return_analysis));
+        self.checks = ProcessorChecks::Sparc;
         self
     }
 
@@ -479,6 +493,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
             ProcessorChecks::Arm => return self.arm_evaluate_context(context, instr),
             ProcessorChecks::Mips => return self.mips_evaluate_context(context, instr),
             ProcessorChecks::PowerPc => return self.ppc_evaluate_context(context, instr),
+            ProcessorChecks::Sparc => return self.sparc_evaluate_context(context, instr),
             ProcessorChecks::Generic | ProcessorChecks::Loongarch => {}
         }
         false
@@ -597,6 +612,7 @@ mod arm;
 mod loongarch;
 mod mips;
 mod ppc;
+mod sparc;
 
 #[cfg(test)]
 mod tests;

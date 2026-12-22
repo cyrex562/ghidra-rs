@@ -90,6 +90,9 @@ pub enum ProcessorFlavor {
     /// references a PowerPC instruction cannot hold (see
     /// [`ConstantPropagationContextEvaluator::with_ppc`](crate::app::plugin::core::analysis::constant_propagation_context_evaluator::ConstantPropagationContextEvaluator::with_ppc)).
     PowerPc,
+    /// `SparcAnalyzer`: the evaluator treats a call whose delay slot sets the `o7` link register from a non-constant
+    /// (a `restore`) as a call that shares the callee's return. Runs after function analysis.
+    Sparc,
 }
 
 impl ProcessorFlavor {
@@ -103,6 +106,7 @@ impl ProcessorFlavor {
             ProcessorFlavor::Riscv => "RISCV",
             ProcessorFlavor::Loongarch => "Loongarch",
             ProcessorFlavor::PowerPc => "PowerPC",
+            ProcessorFlavor::Sparc => "Sparc",
         }
     }
 
@@ -114,6 +118,7 @@ impl ProcessorFlavor {
             ProcessorFlavor::Arm => ProcessorChecks::Arm,
             ProcessorFlavor::Mips => ProcessorChecks::Mips,
             ProcessorFlavor::PowerPc => ProcessorChecks::PowerPc,
+            ProcessorFlavor::Sparc => ProcessorChecks::Sparc,
         }
     }
 }
@@ -191,6 +196,8 @@ pub struct ConstantPropagationAnalyzer {
     /// Whether the program-dependent defaults of the `r2`/`r30` options (the values `registerOptions` registers and
     /// `optionsChanged` then reads) have been applied to the fields, by either of them or by the first `added`.
     ppc_options_applied: bool,
+    /// `SparcAnalyzer.o7CallReturnAnalysis`.
+    sparc_o7_call_return_analysis: bool,
 }
 
 impl ConstantPropagationAnalyzer {
@@ -216,6 +223,10 @@ impl ConstantPropagationAnalyzer {
         "Turn on to mark all potential dual instruction refs,\n(lis - addi/orri/subi)\neven if they are not seen to be used as a reference.";
     /// `PowerPCAddressAnalyzer.OPTION_NAME_CHECK_NIBBLE`.
     pub const PPC_CHECK_NIBBLE_OPTION_NAME: &'static str = "Restrict Address to same 256M page";
+    /// `SparcAnalyzer.O7_CALLRETURN_NAME`.
+    pub const SPARC_O7_CALLRETURN_OPTION_NAME: &'static str = "Call/Return o7 check";
+    const SPARC_O7_CALLRETURN_OPTION_DESCRIPTION: &'static str =
+        "Turn on check for setting of o7 return link register in delay slot of all calls";
 
     const NAME: &'static str = " Constant Reference Analyzer";
     const DESCRIPTION: &'static str =
@@ -278,6 +289,10 @@ impl ConstantPropagationAnalyzer {
             AnalyzerType::InstructionAnalyzer,
         );
         base.set_priority(AnalysisPriority::reference_analysis().before().before().before().before());
+        if flavor == ProcessorFlavor::Sparc {
+            // `SparcAnalyzer()`: setPriority(AnalysisPriority.FUNCTION_ANALYSIS.after())
+            base.set_priority(AnalysisPriority::function_analysis().after());
+        }
         // always enabled, will be disabled if another analyzer has claimed/registered for a real
         // processor in the canAnalyze() function.
         base.set_default_enablement(true);
@@ -303,6 +318,7 @@ impl ConstantPropagationAnalyzer {
             ppc_mark_dual: false,
             ppc_check_high_nibble: false,
             ppc_options_applied: false,
+            sparc_o7_call_return_analysis: true,
         }
     }
 
@@ -361,7 +377,7 @@ impl ConstantPropagationAnalyzer {
     /// calling `super.canAnalyze`: `ArmAnalyzer.canAnalyze` (and the MIPS, RISC-V and PowerPC ones) does not, so its
     /// options keep the class defaults.
     fn derives_program_defaults(&self) -> bool {
-        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv | ProcessorFlavor::Loongarch | ProcessorFlavor::PowerPc)
+        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv | ProcessorFlavor::Loongarch | ProcessorFlavor::PowerPc | ProcessorFlavor::Sparc)
     }
 
     /// `RISCVAddressAnalyzer.checkForGlobalGP`: the address of the `__global_pointer$` symbol, if the program has
@@ -619,6 +635,8 @@ impl ConstantPropagationAnalyzer {
             eval.with_arm(sym_eval.encountered_branch_handle())
         } else if self.flavor == ProcessorFlavor::Loongarch {
             eval.with_loongarch(flow_start.clone())
+        } else if self.flavor == ProcessorFlavor::Sparc {
+            eval.with_sparc(self.sparc_o7_call_return_analysis)
         } else {
             eval.with_checks(self.flavor.checks())
         }
@@ -821,6 +839,14 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
                 Self::PPC_PROPAGATE_R30_OPTION_DESCRIPTION,
             );
         }
+        if self.flavor == ProcessorFlavor::Sparc {
+            options.register_option(
+                Self::SPARC_O7_CALLRETURN_OPTION_NAME,
+                Box::new(self.sparc_o7_call_return_analysis),
+                None,
+                Self::SPARC_O7_CALLRETURN_OPTION_DESCRIPTION,
+            );
+        }
         if self.flavor == ProcessorFlavor::Mips {
             options.register_option(
                 Self::MIPS_ASSUME_T9_ENTRY_OPTION_NAME,
@@ -865,6 +891,10 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
             self.ppc_propagate_r2 = options.get_boolean(Self::PPC_PROPAGATE_R2_OPTION_NAME, self.ppc_propagate_r2);
             self.ppc_propagate_r30 = options.get_boolean(Self::PPC_PROPAGATE_R30_OPTION_NAME, self.ppc_propagate_r30);
             self.ppc_options_applied = true;
+        }
+        if self.flavor == ProcessorFlavor::Sparc {
+            self.sparc_o7_call_return_analysis =
+                options.get_boolean(Self::SPARC_O7_CALLRETURN_OPTION_NAME, self.sparc_o7_call_return_analysis);
         }
         if self.flavor == ProcessorFlavor::Mips {
             self.mips_assume_t9_entry =

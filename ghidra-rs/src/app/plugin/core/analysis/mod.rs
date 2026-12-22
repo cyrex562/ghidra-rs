@@ -34,6 +34,7 @@ pub mod non_returning_function_names;
 pub mod operand_reference_analyzer;
 pub mod reference_address_pair;
 pub mod scalar_operand_analyzer;
+pub mod sparc_early_address_analyzer;
 pub mod switch_analysis_decompile_configurer;
 #[cfg(test)]
 pub(crate) mod test_support;

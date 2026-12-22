@@ -11,6 +11,7 @@ use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
 use crate::app::plugin::core::analysis::mips_address_analyzer::MipsAddressAnalyzer;
 use crate::app::plugin::core::analysis::mips_pre_analyzer::MipsPreAnalyzer;
+use crate::app::plugin::core::analysis::sparc_early_address_analyzer::SparcEarlyAddressAnalyzer;
 use crate::app::plugin::core::analysis::auto_analysis_manager::AutoAnalysisManager;
 use crate::app::plugin::core::analysis::decompiler_call_convention_analyzer::DecompilerCallConventionAnalyzer;
 use crate::app::plugin::core::analysis::decompiler_function_analyzer::DecompilerFunctionAnalyzer;
@@ -84,6 +85,9 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::Riscv)),
         // LoongsonAnalyzer
         Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::Loongarch)),
+        // SparcAnalyzer and SparcEarlyAddressAnalyzer (the latter right after disassembly)
+        Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::Sparc)),
+        Box::new(SparcEarlyAddressAnalyzer::new()),
         Box::new(FunctionStartPreFuncAnalyzer::new()),
         Box::new(FunctionStartAnalyzer::new()),
         Box::new(FunctionStartFuncAnalyzer::new()),

@@ -1,0 +1,11 @@
+
+void FUN_00130368(void)
+
+{
+  code *pcVar1;
+  
+                    /* WARNING: Does not return */
+  pcVar1 = (code *)IllegalInstructionTrap(0);
+  (*pcVar1)();
+}
+

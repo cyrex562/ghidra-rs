@@ -723,3 +723,44 @@ fn a_dynamic_types_address_component_gets_a_data_reference() {
     assert!(f.data_refs_from(0x5000).is_empty());
     assert_eq!(f.data_refs_from(0x5004), vec![f.at(0x1004)]);
 }
+
+#[test]
+fn setting_the_fall_through_removes_redirects_and_restores_it() {
+    use crate::program::model::listing::instruction_record::FallThroughOverride;
+    use crate::program::model::symbol::Reference;
+    let mut f = Fixture::new();
+    f.create(0x1000).unwrap();
+    let id = f.store.instruction_at(&f.at(0x1000)).unwrap();
+    let memory = Arc::clone(&f.memory);
+    let mem = memory.read().unwrap();
+    let default = f.store.to_instruction(id, &*mem, None, SleighLanguage::get_address_factory(&f.language)).unwrap().get_fall_through();
+    assert_eq!(default, Some(f.at(0x1002)));
+    let _ = f.store.take_changes();
+
+    // null: the instruction no longer falls through (no reference is added) and it is reported to analysis
+    assert!(f.store.set_fall_through(id, None, &*mem));
+    assert_eq!(f.store.record(id).fall_through_override(), Some(&FallThroughOverride::Removed));
+    let removed = f.store.to_instruction(id, &*mem, None, SleighLanguage::get_address_factory(&f.language)).unwrap();
+    assert_eq!(removed.get_fall_through(), None);
+    assert!(f.store.take_changes().code_added.contains(&f.at(0x1000)));
+    assert!(!f.store.set_fall_through(id, None, &*mem), "the same value changes nothing");
+
+    // another address: a FALL_THROUGH reference from the instruction
+    assert!(f.store.set_fall_through(id, Some(f.at(0x100b)), &*mem));
+    assert_eq!(f.store.record(id).fall_through_override(), Some(&FallThroughOverride::Target(f.at(0x100b))));
+    let references = f.store.references();
+    let fall_through_refs: Vec<_> = references
+        .read()
+        .unwrap()
+        .references_from(&f.at(0x1000))
+        .into_iter()
+        .filter(|r| r.reference_type() == RefType::FallThrough)
+        .collect();
+    assert_eq!(fall_through_refs.len(), 1);
+    assert_eq!(fall_through_refs[0].to_address(), f.at(0x100b));
+
+    // the default address: the override and the reference go
+    assert!(f.store.set_fall_through(id, default, &*mem));
+    assert_eq!(f.store.record(id).fall_through_override(), None);
+    assert!(references.read().unwrap().references_from(&f.at(0x1000)).iter().all(|r| r.reference_type() != RefType::FallThrough));
+}

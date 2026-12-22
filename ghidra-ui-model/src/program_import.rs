@@ -263,7 +263,9 @@ fn language_for(
         (258, 2, 1) if matches!(flags & 7, 1 | 3) => Ok(("Loongarch", "loongarch64_f64.sla", "Loongarch:LE:64:lp64d")),
         (258, 1, 1) if matches!(flags & 7, 1 | 2) => Ok(("Loongarch", "loongarch32_f32.sla", "Loongarch:LE:32:ilp32f")),
         (258, 1, 1) if flags & 7 == 3 => Ok(("Loongarch", "loongarch32_f64.sla", "Loongarch:LE:32:ilp32d")),
-        (m @ (3 | 8 | 20 | 21 | 40 | 62 | 183 | 243 | 258), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        // Sparc.opinion: EM_SPARCV9 (43), size 64, big-endian; SparcV9.ldefs has one 64-bit language (compiler spec `default`)
+        (43, 2, 2) => Ok(("Sparc", "SparcV9_64.sla", "sparc:BE:64:default")),
+        (m @ (3 | 8 | 20 | 21 | 40 | 43 | 62 | 183 | 243 | 258), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -2973,7 +2975,7 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 16] = [
+    const REL_FIXTURES: [&str; 17] = [
         "funcs-O0.o",
         "funcs-O2.o",
         "shapes-O0.o",
@@ -2990,6 +2992,7 @@ mod tests {
         "shapes-ppc64le-O2.o",
         "shapes-mips64-O2.o",
         "shapes-loongarch64-O2.o",
+        "shapes-sparc64-O2.o",
     ];
 
 
@@ -3133,9 +3136,10 @@ mod tests {
             (55, 108, 36, 60),
             (41, 85, 36, 46),
             (78, 107, 78, 78),
+            (79, 107, 79, 79),
         ];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 16];
+        let signature_pins = [(0, 0, 0); 17];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             if !rel_fixture_selected(fixture) {
                 continue;
@@ -3203,6 +3207,7 @@ mod tests {
             (261, 0, 0, 0),
             (422, 0, 0, 0),
             (385, 0, 0, 0),
+            (360, 0, 0, 0),
         ];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
             if !rel_fixture_selected(fixture) {
@@ -3532,5 +3537,113 @@ mod tests {
         assert_eq!(language_for(1, 1, 258, 0x43).unwrap().2, "Loongarch:LE:32:ilp32d");
         assert_eq!(language_for(1, 1, 258, 0x41).unwrap().2, "Loongarch:LE:32:ilp32f");
         assert!(language_for(2, 1, 258, 0x40).is_err());
+    }
+
+    // ---- SPARC V9 64-bit, big-endian (slice 24 round 11, task K): `funcs.c` and `shapes.c` built by `zig cc -target sparc64-linux-gnu` ----
+
+    const SPARC64_FIXTURES: [&str; 2] = ["funcs-sparc64-O2", "shapes-sparc64-O2"];
+
+    /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2 finds in the SPARC
+    /// V9 builds (imported as `sparc:BE:64:default`, as `Sparc.opinion` selects for `EM_SPARCV9`) against ours.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_sparc64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv,
+        };
+        // (functions with thunks, calls, frames, signatures) of the golden files
+        let counts = [(510, 5524, 478, 526), (542, 5618, 506, 560)];
+        // signature rows that differ: (missing, extra, mismatched)
+        let signature_pins = [(0, 0, 0), (0, 0, 0)];
+        for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in SPARC64_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_sparc64_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), pin, "{fixture} signatures: {diff}");
+        }
+    }
+
+    /// The defined data of the SPARC V9 builds against stock Ghidra's, with the differing rows pinned.
+    #[test]
+    fn default_analysis_data_matches_stock_ghidra_on_the_sparc64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (golden rows, missing, extra, mismatched)
+        let pins = [(6415, 0, 0, 0), (6762, 0, 0, 0)];
+        for (fixture, (rows, missing, extra, mismatched)) in SPARC64_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_sparc64_builds", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), rows, "{fixture}");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
+        }
+    }
+
+    /// `SPARC64_ElfRelocationHandler.relocate` on the dynamic relocations of the executable: every `R_SPARC_JMP_SLOT`
+    /// (the `.rela.plt` entries point into the `.plt` itself) writes the seven-instruction `sethi`/`or`/`sllx`/`jmpl`
+    /// stub that makes the PLT entry a thunk, and is recorded as an 8-byte application.
+    #[test]
+    fn sparc64_jmp_slot_relocations_write_the_plt_stubs() {
+        use ghidra_rs::program::model::listing::Program;
+        use ghidra_rs::program::model::reloc::{RelocationStatus, RelocationTable};
+        let Some(p) = imported_object("sparc64_jmp_slot_relocations_write_the_plt_stubs", "funcs-sparc64-O2") else { return };
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let table = db.get_relocation_table().expect("relocation table");
+        let all: Vec<_> = table.relocation_iter().collect();
+        let slots: Vec<_> = all.iter().filter(|r| r.type_() == 21).collect();
+        assert_eq!(slots.len(), 16, "the 16 PLT entries of the executable");
+        assert!(slots.iter().all(|r| r.status() == RelocationStatus::Applied && r.length() == 8));
+        // each stub: sethi %hi(..),%g1 ; sethi ..,%g5 ; or %g1,..,%g1 ; or %g5,..,%g5 ; sllx %g1,32,%g1 ; jmpl %g1+%g5 ; nop
+        for r in slots {
+            let at = r.address().offset();
+            let word = |i: i64| u32::from_be_bytes(object_bytes(&p, at + 4 * i, 4).try_into().unwrap());
+            assert_eq!(word(0) & 0xffc0_0000, 0x0300_0000, "sethi %g1 at {at:x}");
+            assert_eq!(word(1) & 0xffc0_0000, 0x0b00_0000, "sethi %g5 at {at:x}");
+            assert_eq!(word(2) & 0xffff_fc00, 0x8210_6000, "or %g1 at {at:x}");
+            assert_eq!(word(3) & 0xffff_fc00, 0x8a11_6000, "or %g5 at {at:x}");
+            assert_eq!([word(4), word(5), word(6)], [0x8328_7020, 0x81c0_4005, 0x0100_0000]);
+        }
+    }
+
+    /// The relocations of the SPARC object: `DISP32` and `64` are applied, the PLT/GOT forms the 12.2 handler does not
+    /// list (`WPLT30`, `GOT10`, `GOT22`) are unsupported and bookmarked as unhandled, and `PC10`/`PC22` against the
+    /// section-local string symbols fail (the symbol is not loaded).
+    #[test]
+    fn sparc64_object_relocations_are_applied_or_reported_unhandled() {
+        use ghidra_rs::program::model::listing::Program;
+        use ghidra_rs::program::model::reloc::RelocationTable;
+        let Some(p) = imported_object("sparc64_object_relocations_are_applied_or_reported_unhandled", "shapes-sparc64-O2.o") else { return };
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let table = db.get_relocation_table().expect("relocation table");
+        let mut by_type = std::collections::BTreeMap::<(i32, String), usize>::new();
+        for r in table.relocation_iter() {
+            *by_type.entry((r.type_(), format!("{:?}", r.status()))).or_default() += 1;
+        }
+        assert_eq!(
+            by_type.into_iter().collect::<Vec<_>>(),
+            vec![
+                ((6, "Applied".to_string()), 40),
+                ((13, "Unsupported".to_string()), 27),
+                ((15, "Unsupported".to_string()), 27),
+                ((16, "Failure".to_string()), 10),
+                ((17, "Failure".to_string()), 10),
+                ((18, "Unsupported".to_string()), 43),
+                ((32, "Applied".to_string()), 3),
+            ]
+        );
     }
 }
