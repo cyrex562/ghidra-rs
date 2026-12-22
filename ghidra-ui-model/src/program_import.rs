@@ -3410,49 +3410,43 @@ mod tests {
 
     const LOONGARCH64_FIXTURES: [&str; 2] = ["funcs-loongarch64-O2", "shapes-loongarch64-O2"];
 
-    /// Prints the function, call, data, frame and signature diffs against stock Ghidra for the LoongArch64 fixtures
-    /// (run with `--nocapture`).
+    /// Pins the per-category parity measurement against stock Ghidra for the LoongArch64 fixtures:
+    /// (golden rows, our rows) per category, all five diffs empty. Both sides have identical row counts.
     #[test]
     fn loongarch64_parity_report_against_stock_ghidra() {
         use ghidra_rs::app::plugin::core::analysis::parity::{
             diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_data_tsv, parse_frames_tsv,
             parse_functions_tsv, parse_signatures_tsv,
         };
-        for fixture in LOONGARCH64_FIXTURES {
+        // (functions, calls, data, frames, signatures) row counts, golden == ours
+        let pins = [(16, 20, 168, 12, 20), (51, 123, 485, 44, 58)];
+        for (fixture, (n_fn, n_calls, n_data, n_frames, n_sigs)) in LOONGARCH64_FIXTURES.into_iter().zip(pins) {
             let test = "loongarch64_parity_report_against_stock_ghidra";
             let Some(p) = analyzed(test, fixture) else { return };
             let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
             let golden = parse_functions_tsv(&read("functions")).unwrap();
             let ours = parity_rows_of(&p);
-            eprintln!("==== {fixture} functions: golden {} ours {}\n{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            assert_eq!((golden.len(), ours.len()), (n_fn, n_fn), "{fixture} functions");
+            assert!(diff_functions(&golden, &ours).is_empty(), "{fixture} functions");
             let golden = parse_calls_tsv(&read("calls")).unwrap();
             let ours = parity_calls_of(&p);
+            assert_eq!((golden.len(), ours.len()), (n_calls, n_calls), "{fixture} calls");
             let (missing, extra) = diff_calls(&golden, &ours);
-            eprintln!("==== {fixture} calls: golden {} ours {}", golden.len(), ours.len());
-            for r in &missing {
-                eprintln!("missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
-            }
-            for r in &extra {
-                eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
-            }
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture} calls: missing {missing:x?}, extra {extra:x?}");
             let golden = parse_data_tsv(&read("data")).unwrap();
             let ours = parity_data_of(&p);
+            assert_eq!((golden.len(), ours.len()), (n_data, n_data), "{fixture} data");
             let diff = diff_data(&golden, &ours);
-            eprintln!(
-                "==== {fixture} data: golden {} ours {} missing {} extra {} mismatched {}\n{diff}",
-                golden.len(),
-                ours.len(),
-                diff.missing.len(),
-                diff.extra.len(),
-                diff.mismatched.len()
-            );
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (0, 0, 0), "{fixture} data: {diff}");
             let db = p.live.as_ref().expect("the live program stays open").program();
             let golden = parse_frames_tsv(&read("frames")).unwrap();
             let ours = ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db);
-            eprintln!("==== {fixture} frames: golden {} ours {}\n{}", golden.len(), ours.len(), diff_frames(&golden, &ours));
+            assert_eq!((golden.len(), ours.len()), (n_frames, n_frames), "{fixture} frames");
+            assert!(diff_frames(&golden, &ours).is_empty(), "{fixture} frames");
             let golden = parse_signatures_tsv(&read("signatures")).unwrap();
             let ours = ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db);
-            eprintln!("==== {fixture} signatures: golden {} ours {}\n{}", golden.len(), ours.len(), diff_signatures(&golden, &ours));
+            assert_eq!((golden.len(), ours.len()), (n_sigs, n_sigs), "{fixture} signatures");
+            assert!(diff_signatures(&golden, &ours).is_empty(), "{fixture} signatures");
         }
     }
 
