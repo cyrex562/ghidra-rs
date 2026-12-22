@@ -173,3 +173,10 @@ differences are in `docs/decompiler-shapes.md`, "W".
 `build.sh`; dynamically linked against glibc, non-PIE `ET_EXEC`, image base 0x10000, `EM_386` = 3). Stock Ghidra 12.2 imports them as `x86:LE:32:default:gcc` (`__cdecl` default model). The PLT stubs
 become thunks to external functions through the `.rel.plt` relocations. Goldens: `bash scripts/fixtures/gen_golden.sh <fixture>...` and `gen_decompiler_golden.sh <fixture>...` (JDK 25).
 `ghidra-ui-model`'s `default_analysis_*_on_the_i386_builds` tests compare the analysis and `decompiler_c_output` the C; the causes are in `docs/decompiler-shapes.md`, "I: i386".
+
+`sda-ppc-O2.o` (slice 24 round 10, task Q) is `sda-ppc.s` assembled by `zig cc -target powerpc-linux-musleabihf -c -g0`
+and then passed through `patch_ppc_sda21.py`: no LLVM front end or assembler emits `R_PPC_EMB_SDA21` (clang has no
+`-msdata`, `-G` or `@sda21`), so the object names each small-data symbol with `@l` and the script turns the four
+`R_PPC_ADDR16_LO` relocations into `R_PPC_EMB_SDA21` (109) at the instruction's own address, which is how gas lays the
+relocation out. `bump` reads and writes `g_count` (`.sdata`, off `r13`), reads `g_limit` (`.sdata2`, off `r2`) and writes
+`g_zero` (`.sbss`, off `r13`). The goldens were generated twice (separate Ghidra homes) and are byte-identical.

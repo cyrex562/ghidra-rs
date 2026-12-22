@@ -105,6 +105,10 @@ fi
 if command -v zig >/dev/null 2>&1; then
     zig cc -target riscv64-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-riscv64-O2.o shapes.c
     zig cc -target powerpc-linux-musleabihf -c -O2 -g0 -fno-sanitize=all -o shapes-ppc-O2.o shapes.c
+    # Slice 24 round 10, task Q: R_PPC_EMB_SDA21 (small-data accesses off r13/r2). No LLVM front end emits it, so
+    # the object is assembled with @l operands and the relocations rewritten (see sda-ppc.s).
+    zig cc -target powerpc-linux-musleabihf -c -g0 -o sda-ppc-O2.o sda-ppc.s
+    python3 patch_ppc_sda21.py sda-ppc-O2.o
 fi
 
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):

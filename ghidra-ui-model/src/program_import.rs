@@ -2857,7 +2857,7 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 12] = [
+    const REL_FIXTURES: [&str; 13] = [
         "funcs-O0.o",
         "funcs-O2.o",
         "shapes-O0.o",
@@ -2870,6 +2870,7 @@ mod tests {
         "shapes-arm-O2.o",
         "shapes-thumb-O2.o",
         "shapes-mips-O2.o",
+        "sda-ppc-O2.o",
     ];
 
 
@@ -2950,6 +2951,38 @@ mod tests {
         assert_eq!(object_word(&p, entry), target as u32);
     }
 
+    /// The four `R_PPC_EMB_SDA21` relocations of `sda-ppc-O2.o` (`bump`: `lwz`/`stw` of `g_count`, `lwz` of
+    /// `g_limit`, `stw` of `g_zero`), applied at import as `PowerPC_ElfRelocationHandler` does: the instruction word
+    /// keeps its top 11 bits, takes the base register (`r13` for `.sdata`/`.sbss`, `r2` for `.sdata2`) in the RA field
+    /// and `symbol - base` in the low 16 bits. The bases are the labels `_SDA_BASE_` (start of `.sdata`..`.sbss`) and
+    /// `_SDA2_BASE_` (start of `.sdata2`) the context creates, and each is the `r13` / `r2` context value of the code.
+    #[test]
+    fn ppc_emb_sda21_relocations_are_applied_at_import() {
+        use ghidra_rs::program::model::listing::Program;
+        let Some(p) = imported_object("ppc_emb_sda21_relocations_are_applied_at_import", "sda-ppc-O2.o") else { return };
+        let program: &dyn Program = &**p.live.as_ref().unwrap().program();
+        let table = program.get_symbol_table().unwrap();
+        let address_of = |name: &str| table.get_symbols_by_name(name).unwrap().first().unwrap_or_else(|| panic!("{name}")).get_address().offset();
+        let (sda, sda2) = (address_of("_SDA_BASE_"), address_of("_SDA2_BASE_"));
+        let (count, zero, limit) = (address_of("g_count"), address_of("g_zero"), address_of("g_limit"));
+        // `.sdata` is the first block of the small-data range, `.sdata2` has a range of its own
+        assert_eq!((sda, sda2), (count, limit));
+        let word = |at: i64| u32::from_be_bytes(object_bytes(&p, at, 4).try_into().unwrap());
+        // lwz r4,0(0) / stw r4,0(0) / lwz r5,0(0) / stw r3,0(0), each rewritten
+        assert_eq!(word(0x10000), 0x8080_0000 | (13 << 16) | ((count - sda) as u32 & 0xffff));
+        assert_eq!(word(0x10008), 0x9080_0000 | (13 << 16) | ((count - sda) as u32 & 0xffff));
+        assert_eq!(word(0x1000c), 0x80a0_0000 | (2 << 16) | ((limit - sda2) as u32 & 0xffff));
+        assert_eq!(word(0x10014), 0x9060_0000 | (13 << 16) | ((zero - sda) as u32 & 0xffff));
+        assert_eq!(word(0x10000), 0x808d_0000);
+        assert_eq!(word(0x10014), 0x906d_0000 | (zero - sda) as u32);
+        let context = program.get_program_context().expect("a program context");
+        let text = program.get_image_base().unwrap().space().address(0x10000);
+        for (register, base) in [("r13", sda), ("r2", sda2)] {
+            let reg = context.get_register(register).unwrap();
+            assert_eq!(context.get_value(&reg, &text, false), Some(i128::from(base)), "{register}");
+        }
+    }
+
     /// `GHIDRA_RS_REL_ONLY=<substring>` restricts the relocatable-object tests to the fixtures whose name contains it.
     fn rel_fixture_selected(fixture: &str) -> bool {
         std::env::var("GHIDRA_RS_REL_ONLY").map_or(true, |only| fixture.contains(&only))
@@ -2977,9 +3010,10 @@ mod tests {
             (43, 91, 36, 50),
             (43, 92, 36, 50),
             (43, 95, 36, 50),
+            (1, 0, 1, 1),
         ];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 12];
+        let signature_pins = [(0, 0, 0); 13];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             if !rel_fixture_selected(fixture) {
                 continue;
@@ -3043,6 +3077,7 @@ mod tests {
             (154, 0, 0, 0),
             (153, 0, 0, 0),
             (454, 0, 0, 0),
+            (20, 0, 0, 0),
         ];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
             if !rel_fixture_selected(fixture) {

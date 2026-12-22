@@ -208,6 +208,8 @@ pub struct ElfProgramBuilder<'a> {
     got: RefCell<got_context::GotState>,
     /// The state of `MIPS_ElfRelocationContext` (deferred HI16/GOT16 relocations, section GOT).
     mips: RefCell<mips_relocations::MipsState>,
+    /// The `_SDA_BASE_` / `_SDA2_BASE_` of `PowerPC_ElfRelocationContext`.
+    ppc_sda: RefCell<got_markup::riscv_ppc::PpcSdaState>,
 }
 
 impl<'a> ElfProgramBuilder<'a> {
@@ -242,6 +244,7 @@ impl<'a> ElfProgramBuilder<'a> {
             allocated_regions: RefCell::new(Vec::new()),
             got: RefCell::new(got_context::GotState::default()),
             mips: RefCell::new(mips_relocations::MipsState::default()),
+            ppc_sda: RefCell::new(Default::default()),
             external_block: RefCell::new(symbols::ExternalBlockState::default()),
             unavailable_logged: RefCell::new(HashSet::new()),
             relocated: RefCell::new(HashSet::new()),

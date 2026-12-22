@@ -1,0 +1,22 @@
+# ghidra 12.2 sda-ppc-O2.o
+# address	length	data_type
+0001001c	4	undefined4
+00010020	4	undefined4
+00010024	4	undefined4
+.rela.text::00000000	48	Elf32_Rela[4]
+.shstrtab::00000001	6	string-utf8
+.shstrtab::00000007	11	string-utf8
+.shstrtab::00000012	7	string-utf8
+.shstrtab::00000019	6	string-utf8
+.shstrtab::0000001f	8	string-utf8
+.shstrtab::00000027	16	string-utf8
+.shstrtab::00000037	8	string-utf8
+.shstrtab::0000003f	10	string-utf8
+.shstrtab::00000049	8	string-utf8
+.strtab::00000001	8	string-utf8
+.strtab::00000009	7	string-utf8
+.strtab::00000010	8	string-utf8
+.strtab::00000018	5	string-utf8
+.symtab::00000000	144	Elf32_Sym[9]
+_elfheader::00000000	52	Elf32_Ehdr
+_elfsectionheaders::00000000	400	Elf32_Shdr[10]

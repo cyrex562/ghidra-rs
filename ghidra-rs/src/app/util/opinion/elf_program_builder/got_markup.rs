@@ -243,7 +243,7 @@ impl From<&str> for RelocFailure {
     }
 }
 
-mod riscv_ppc;
+pub(super) mod riscv_ppc;
 
 impl ElfProgramBuilder<'_> {
     /// Port of `processRelocations` for x86-64 images; see the module docs.

@@ -7,9 +7,10 @@
 //! table and the quirks of the Java source (for example RISC-V `R_RISCV_32_PCREL` and `SET16`
 //! writing a zero because Java stores the unset `value8`) are kept as the 12.2 release has them.
 //!
-//! `R_PPC_EMB_SDA21` needs the context's `_SDA_BASE_`/`_SDA2_BASE_` establishment (a created label
-//! and `r13`/`r2` context over every execute block), which the builder does not provide; it is
-//! reported as an unhandled relocation here.
+//! `R_PPC_EMB_SDA21` needs the context's `_SDA_BASE_`/`_SDA2_BASE_` establishment
+//! (`PowerPC_ElfRelocationContext`: an existing label, else one created over the `.sdata`/`.sbss`
+//! (`.sdata2`/`.sbss2`) blocks, and `r13`/`r2` context over every execute block), which
+//! [`PpcSdaState`] and the `ppc_sda_base` methods keep.
 
 use std::collections::BTreeMap;
 
@@ -21,6 +22,8 @@ use crate::format::elf::elf_symbol::ElfSymbol;
 use crate::format::elf::relocation::power_pc_elf_relocation_type::PowerPcElfRelocationType as P;
 use crate::format::elf::relocation::riscv_elf_relocation_type::RiscvElfRelocationType as R;
 use crate::program::model::address::Address;
+use crate::program::model::mem::memory_block::EXTERNAL_BLOCK_NAME;
+use crate::program::model::symbol::source_type::SourceType;
 use crate::program::model::reloc::{RelocationResult, RelocationStatus};
 
 const fn r(t: R) -> i32 {
@@ -68,6 +71,14 @@ const ALL_PPC: [P; 25] = [
     P::R_PPC_RELATIVE, P::R_PPC_UADDR32, P::R_PPC_UADDR16, P::R_PPC_REL32, P::R_PPC_EMB_SDA21, P::R_PPC_NONE,
     P::R_PPC_GOT16, P::R_PPC_PLTREL24, P::R_PPC_LOCAL24PC,
 ];
+
+/// `PowerPC_ElfRelocationContext.sdaBase` / `sda2Base`: each is unset until first asked for, then the
+/// base offset, or -1 when it could not be established (and is not tried again).
+#[derive(Default)]
+pub(crate) struct PpcSdaState {
+    sda: Option<i32>,
+    sda2: Option<i32>,
+}
 
 /// `getBitField`.
 fn bit_field(val: i32, shift_right: u32, bit_size: u32) -> i32 {
@@ -584,12 +595,134 @@ impl<'a> ElfProgramBuilder<'a> {
                     }
                 }
             }
+            t if t == p(P::R_PPC_EMB_SDA21) => {
+                // NOTE: PPC EABI V1.0 specifies this relocation on a 24-bit field address while
+                // GNU assumes a 32-bit field address.  Cope with this difference by forcing a
+                // 32-bit alignment of the relocation address.
+                let aligned = reloc_addr.add_wrap(-(reloc_addr.offset() & 3));
+                let reloc_addr = &aligned;
+                let old_value = cell.get_i32(reloc_addr)?;
+                let block_name = symbol_addr
+                    .as_ref()
+                    .and_then(|a| self.program.get_memory().and_then(|m| m.get_block(a)))
+                    .map(|b| b.get_name().to_string());
+                let mut base: Option<(i32, i32)> = None; // (sdaBase, gprID)
+                if let Some(block_name) = block_name.as_deref() {
+                    if block_name == ".sdata" || block_name == ".sbss" {
+                        base = self.ppc_sda_base(false).map(|b| (b, 13));
+                    } else if block_name == ".sdata2" || block_name == ".sbss2" {
+                        base = self.ppc_sda_base(true).map(|b| (b, 2));
+                    } else if block_name == ".PPC.EMB.sdata0" || block_name == ".PPC.EMB.sbss0" {
+                        base = Some((0, 0));
+                    } else if block_name == EXTERNAL_BLOCK_NAME {
+                        self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "Unsupported relocation for external symbol");
+                        return Ok(RelocationResult::FAILURE);
+                    }
+                }
+                let Some((sda_base, gpr_id)) = base else {
+                    self.mark_as_error(reloc_addr, ty, symbol_index, Some(&symbol_name), "Failed to identfy appropriate data block");
+                    return Ok(RelocationResult::FAILURE);
+                };
+                let mut new = ((symbol_value as i32).wrapping_sub(sda_base).wrapping_add(addend)) & 0xffff;
+                new |= gpr_id << 16;
+                new |= old_value & 0xffe0_0000u32 as i32;
+                cell.set_i32(reloc_addr, new)?;
+            }
             _ => {
                 self.mark_as_unhandled(reloc_addr, ty, symbol_index, Some(&symbol_name));
                 return Ok(RelocationResult::UNSUPPORTED);
             }
         }
         applied(byte_length)
+    }
+
+    /// `PowerPC_ElfRelocationContext.getSDABase` (`sda2` false) / `getSDA2Base`: the base offset,
+    /// established on first use and applied as the `r13` (`r2`) context value of every execute
+    /// block; `None` when it could not be established.
+    fn ppc_sda_base(&self, sda2: bool) -> Option<i32> {
+        let cached = if sda2 { self.ppc_sda.borrow().sda2 } else { self.ppc_sda.borrow().sda };
+        if let Some(base) = cached {
+            return (base != -1).then_some(base);
+        }
+        let (symbol, blocks, register): (&str, [&str; 2], &str) =
+            if sda2 { ("_SDA2_BASE_", [".sdata2", ".sbss2"], "r2") } else { ("_SDA_BASE_", [".sdata", ".sbss"], "r13") };
+        let base = self.ppc_base_offset(symbol, &blocks);
+        if sda2 {
+            self.ppc_sda.borrow_mut().sda2 = Some(base);
+        } else {
+            self.ppc_sda.borrow_mut().sda = Some(base);
+        }
+        if base == -1 {
+            self.log(&format!("ERROR: failed to establish {symbol}"));
+            return None;
+        }
+        self.ppc_set_register_context(register, base);
+        Some(base)
+    }
+
+    /// `PowerPC_ElfRelocationContext.setRegisterContext`: `value` for `register` over every block
+    /// with execute permission.
+    fn ppc_set_register_context(&self, register: &str, value: i32) {
+        let Some(reg) = self.program.get_register(register) else { return };
+        let Some(memory) = self.program.get_memory() else { return };
+        let Some(mut context) = self.program.get_program_context() else { return };
+        for block in memory.get_blocks() {
+            if block.is_execute() {
+                // no instructions should exist yet, so no context change can be refused
+                let _ = context.set_value(&reg, &block.get_start(), &block.get_end(), Some(i128::from(value)));
+            }
+        }
+    }
+
+    /// `PowerPC_ElfRelocationContext.getBaseOffset`: the offset of the label `symbol_name`, else
+    /// that of a label created at the start (the aligned middle, when the range is over 32K) of the
+    /// range of the named blocks; -1 on failure.
+    fn ppc_base_offset(&self, symbol_name: &str, block_names: &[&str]) -> i32 {
+        let found = self.program.get_symbol_table().and_then(|t| {
+            let symbols = t.get_label_or_function_symbols(symbol_name).ok()?;
+            match symbols.len() {
+                1 => symbols.into_iter().next(),
+                0 => None,
+                _ => {
+                    self.log(&format!("Multiple {symbol_name} symbols found!"));
+                    None
+                }
+            }
+        });
+        if let Some(base_symbol) = found {
+            let base_offset = base_symbol.get_address().offset() as i32;
+            self.log(&format!("Using {symbol_name} of 0x{base_offset:x}"));
+            return base_offset;
+        }
+        let Some(memory) = self.program.get_memory() else { return -1 };
+        let default_space = self.program.get_address_factory().and_then(|f| f.get_default_address_space());
+        let (mut min, mut max): (Option<Address>, Option<Address>) = (None, None);
+        for block_name in block_names {
+            let Some(block) = memory.get_block_by_name(block_name) else { continue };
+            if Some(block.get_start().space()) != default_space.as_ref() {
+                self.log(&format!("ERROR: {block_name} not in default space"));
+                return -1;
+            }
+            if min.as_ref().is_none_or(|m| block.get_start() < *m) {
+                min = Some(block.get_start());
+            }
+            if max.as_ref().is_none_or(|m| block.get_end() > *m) {
+                max = Some(block.get_end());
+            }
+        }
+        let (Some(min), Some(max)) = (min, max) else { return -1 };
+        let range = max.subtract(&min) + 1;
+        let mut base_addr = min;
+        if range > i64::from(i16::MAX) {
+            // use aligned midpoint of range
+            base_addr = base_addr.add_wrap((range / 2) & !0x0f_i64);
+        }
+        if let Some(mut symbol_table) = self.program.get_symbol_table() {
+            let _ = symbol_table.create_label(&base_addr, symbol_name, SourceType::Analysis);
+        }
+        let base_offset = base_addr.offset() as i32;
+        self.log(&format!("Defined {symbol_name} of 0x{base_offset:x}"));
+        base_offset
     }
 }
 
