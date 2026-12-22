@@ -3619,7 +3619,7 @@ const SHAPES_PE_X86_DLL_O2_ENTRY: u64 = 0x10001ed0;
 /// `(total, exact, whitespace-insensitive)` of `shapes.c -O2 -c` for RISC-V 64 (`R_RISCV_CALL_PLT`,
 /// `PCREL_HI20`/`LO12`) and big-endian PowerPC 32 (`R_PPC_REL24`, `ADDR16_HA`/`LO`).
 const SHAPES_REL_RISCV64_O2: (usize, usize, usize) = (36, 36, 36);
-const SHAPES_REL_PPC_O2: (usize, usize, usize) = (36, 35, 35);
+const SHAPES_REL_PPC_O2: (usize, usize, usize) = (36, 36, 36);
 
 #[test]
 fn shapes_relocatable_riscv64_o2_c_against_the_stock_decompiler_window() {
@@ -3633,6 +3633,18 @@ fn shapes_relocatable_ppc_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("shapes_relocatable_ppc_o2_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("elf", "shapes-ppc-O2.o", import_elf, 36, &dist);
     aarch64_check(&cmp, SHAPES_REL_PPC_O2, &[], "shapes-ppc-O2.o");
+}
+
+/// `sda-ppc-O2.o` (slice 24 round 10, task Q): small-data accesses through `R_PPC_EMB_SDA21`; stock's `bump` reads
+/// `g_count`, `g_zero` and the constant `g_limit` off `r13`/`r2`, which needs the relocation applied and the
+/// `_SDA_BASE_`/`_SDA2_BASE_` register context established.
+const SDA_REL_PPC_O2: (usize, usize, usize) = (1, 1, 1);
+
+#[test]
+fn sda_relocatable_ppc_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("sda_relocatable_ppc_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "sda-ppc-O2.o", import_elf, 1, &dist);
+    aarch64_check(&cmp, SDA_REL_PPC_O2, &[], "sda-ppc-O2.o");
 }
 
 // ---- ARM, Thumb and MIPS32 relocatable objects of shapes.c (slice 24 round 9, task A) ----

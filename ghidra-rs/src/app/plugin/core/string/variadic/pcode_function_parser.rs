@@ -85,6 +85,12 @@ impl<'a> PcodeFunctionParser<'a> {
 
     /// The function at `target`: its name, parameter count, whether its signature was set (its
     /// source is not `DEFAULT`) and its parameters' types.
+    ///
+    /// `searchForHiddenFormatStrings` reads the format parameter with `Function.getParameter(int)`.
+    /// For a thunk that is `null` in the release: `FunctionDB.getParameterCount` follows the thunk
+    /// to the function it thunks, but `getParameter(int)` reads the thunk's own (empty) variables.
+    /// So a call through a thunk, as every call to a function of an object module's EXTERNAL block
+    /// is, never has a hidden format string found: the "signature set" answer is false for it.
     fn callee(&self, target: &Address) -> Option<(String, usize, bool, Vec<SignatureDataType>)> {
         let store = self.program.get_function_store();
         let store = store.read().unwrap_or_else(|p| p.into_inner());
@@ -93,7 +99,7 @@ impl<'a> PcodeFunctionParser<'a> {
         let name = self.program.function_name_at(function.entry())?;
         let parameters: Vec<SignatureDataType> =
             store.signature(id).map(|s| s.parameters.iter().map(|p| p.data_type.clone()).collect()).unwrap_or_default();
-        Some((name, parameters.len(), store.signature_source(id) != SourceType::Default, parameters))
+        Some((name, parameters.len(), !function.is_thunk() && store.signature_source(id) != SourceType::Default, parameters))
     }
 
     /// `convertAddressToRamSpace`: the address in the default address space with the offset of
@@ -319,6 +325,24 @@ mod tests {
         }
         let parser = PcodeFunctionParser::new(&program);
         assert!(parser.parse_function_for_call_data(&[call(&program, &[0x2000, 5])], &HashMap::new(), &names(&["printf"])).is_empty());
+    }
+
+    #[test]
+    fn a_call_through_a_thunk_is_not_probed_for_a_hidden_format_string() {
+        let Some(program) = program("a_call_through_a_thunk_is_not_probed_for_a_hidden_format_string") else { return };
+        let thunk_entry = at(&program, 0x1008);
+        let target = program.get_function_store().read().unwrap().function_at(&at(&program, 0x1000)).unwrap().id();
+        let body = AddressSet::from_start_end(thunk_entry.clone(), thunk_entry.clone());
+        program.create_thunk_function("printf_thunk", &thunk_entry, &body, target, SourceType::Imported).unwrap();
+        let parser = PcodeFunctionParser::new(&program);
+        let names = names(&["printf", "printf_thunk"]);
+        // the thunk has the parameter count of printf, one, yet no parameter of its own to read
+        let mut op = call(&program, &[0x2000, 5]);
+        op.target = Some(thunk_entry);
+        assert!(parser.parse_function_for_call_data(&[op], &HashMap::new(), &names).is_empty());
+        // the same call straight to printf does find the format string
+        let found = parser.parse_function_for_call_data(&[call(&program, &[0x2000, 5])], &HashMap::new(), &names);
+        assert_eq!(found.len(), 1);
     }
 
     #[test]
