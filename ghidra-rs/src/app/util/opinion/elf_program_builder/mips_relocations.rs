@@ -1,4 +1,4 @@
-//! `MIPS_ElfRelocationHandler.relocate` and `MIPS_ElfRelocationContext` for 32-bit MIPS images.
+//! `MIPS_ElfRelocationHandler.relocate` and `MIPS_ElfRelocationContext` for MIPS images.
 //!
 //! The context keeps the state of a relocation pass between relocations: the deferred `HI16` and
 //! local `GOT16` relocations that wait for a matching `LO16` (matched by relocation type and
@@ -14,8 +14,8 @@
 //!
 //! # Not ported
 //!
-//! The 64-bit packed relocations (`MIPS_Elf64Relocation`: three types per entry) of MIPS64 images:
-//! those keep the generic path, which records them unsupported.
+//! The 64-bit packed relocations (`MIPS_Elf64Relocation`: three types per entry) of MIPS64 images are applied in
+//! [`ElfProgramBuilder::apply_mips_relocation`]; the entry itself is decoded by `mips_elf_extension`.
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -224,9 +224,9 @@ fn sign_extend(val: i32, bits: u32) -> i32 {
 }
 
 impl ElfProgramBuilder<'_> {
-    /// Whether the machine's relocations are handled by this module (32-bit MIPS).
+    /// Whether the machine's relocations are handled by this module (MIPS, 32 and 64 bit).
     pub(super) fn handles_mips_relocations(&self) -> bool {
-        self.elf.e_machine() as u16 == crate::format::elf::elf_constants::EM_MIPS && !self.elf.is64_bit()
+        self.elf.e_machine() as u16 == crate::format::elf::elf_constants::EM_MIPS
     }
 
     /// `startRelocationTableProcessing`.
@@ -602,10 +602,13 @@ impl ElfProgramBuilder<'_> {
         let _ = self.reloc_write_unsigned(&got16.reloc_addr, shuffled as u32, 4);
     }
 
-    /// `MIPS_ElfRelocationContext.processRelocation` + `doRelocate` + `MIPS_ElfRelocationHandler.relocate`
-    /// for a 32-bit image.
+    /// `MIPS_ElfRelocationContext.processRelocation`: a 32-bit entry is one relocation; a 64-bit entry packs up to
+    /// three (`r_type1`, `r_type2`, `r_type3`, applied in that order to the same location), the first against the
+    /// entry's symbol, the second against its special symbol (`r_ssym`), the third against no symbol. All but the last
+    /// save their value as the addend of the next.
     pub(super) fn apply_mips_relocation(
         &self,
+        table: &ElfRelocationTable,
         reloc: &ElfRelocation,
         ty: i32,
         reloc_addr: &Address,
@@ -616,7 +619,47 @@ impl ElfProgramBuilder<'_> {
             st.last_symbol_addr = None;
             st.last_elf_symbol = None;
         }
-        let save_value = self.mips_next_relocation_has_same_offset(reloc);
+        if !self.elf.is64_bit() {
+            let save_value = self.mips_next_relocation_has_same_offset(reloc);
+            return self.mips_do_relocate(reloc, ty, reloc_addr, symbol, save_value);
+        }
+        let symbol_table = table.get_associated_symbol_table();
+        let mut type_id = ty;
+        let mut symbol = symbol.cloned();
+        let mut last_result = RelocationResult::FAILURE;
+        for n in 0..3 {
+            if n == 1 {
+                // the symbol of the second slot is encoded in the entry's `r_ssym`; it need not match the first's
+                symbol = symbol_table.and_then(|t| t.get_symbol(reloc.get_special_symbol_index())).cloned();
+            } else if n == 2 {
+                // the third slot refers to no symbol
+                symbol = symbol_table.and_then(|t| t.get_symbol(0)).cloned();
+            }
+            let reloc_type = type_id & 0xff;
+            type_id >>= 8;
+            let next_reloc_type = if n < 2 { type_id & 0xff } else { 0 };
+            let save_value = if next_reloc_type == R_MIPS_NONE { self.mips_next_relocation_has_same_offset(reloc) } else { true };
+            let result = self.mips_do_relocate(reloc, reloc_type, reloc_addr, symbol.as_ref(), save_value)?;
+            if matches!(result.status(), RelocationStatus::Failure | RelocationStatus::Unsupported) {
+                return Ok(result);
+            }
+            last_result = result;
+            if next_reloc_type == R_MIPS_NONE {
+                break;
+            }
+        }
+        Ok(last_result)
+    }
+
+    /// `MIPS_ElfRelocationContext.doRelocate` + `MIPS_ElfRelocationHandler.relocate` for one relocation type.
+    fn mips_do_relocate(
+        &self,
+        reloc: &ElfRelocation,
+        ty: i32,
+        reloc_addr: &Address,
+        symbol: Option<&ElfSymbol>,
+        save_value: bool,
+    ) -> Result<RelocationResult, RelocFailure> {
         self.mips.borrow_mut().save_value_for_next_reloc = save_value;
         if ty == 0 {
             return Ok(RelocationResult::SKIPPED);
@@ -641,7 +684,7 @@ impl ElfProgramBuilder<'_> {
             return Ok(RelocationResult::UNSUPPORTED);
         }
         let mut ty = ty;
-        let offset = i64::from(reloc_addr.offset() as i32);
+        let offset = reloc_addr.addressable_word_offset();
 
         if symbol_index != 0 {
             let mut st = self.mips.borrow_mut();
@@ -832,7 +875,12 @@ impl ElfProgramBuilder<'_> {
                 }
                 value = symbol_value;
                 if extract {
-                    addend = i64::from(self.reloc_read_unsigned(reloc_addr, 4)? as i32);
+                    // extract the addend based upon the pointer size when saving a 64-bit addend for a packed relocation
+                    addend = if save_value && self.program.get_default_pointer_size() == 8 {
+                        self.mips_read_long(reloc_addr)?
+                    } else {
+                        i64::from(self.reloc_read_unsigned(reloc_addr, 4)? as i32)
+                    };
                 }
                 new_value = value + addend;
                 if save_value {
@@ -921,8 +969,42 @@ impl ElfProgramBuilder<'_> {
                     let out = if self.elf.is_big_endian() { new_value.to_be_bytes() } else { new_value.to_le_bytes() };
                     let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
                     memory.set_bytes(reloc_addr, &out).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+                    drop(memory);
                     byte_length = 8;
                     status = RelocationStatus::Applied;
+
+                    // possible offset-pointer use
+                    let (last_addr, last_symbol) = {
+                        let st = self.mips.borrow();
+                        (st.last_symbol_addr.clone(), st.last_elf_symbol.clone())
+                    };
+                    let mut addr = symbol_addr.clone();
+                    let mut name = symbol_name.unwrap_or("").to_string();
+                    let mut is_section_based = symbol.is_section();
+                    if symbol_index == 0 {
+                        if let (Some(last_addr), Some(last_symbol)) = (last_addr, last_symbol) {
+                            // handle a compound mips64 relocation
+                            addr = Some(last_addr);
+                            name = last_symbol.get_name_as_string().unwrap_or("").to_string();
+                            is_section_based = last_symbol.is_section();
+                        }
+                    }
+                    if let Some(addr) = addr {
+                        if !is_section_based {
+                            let mut offset_addend = addend;
+                            if symbol_index == 0 {
+                                // the addend used with a compound relocation and `lastSymbolAddr`
+                                offset_addend -= addr.offset();
+                            }
+                            if offset_addend != 0 {
+                                // create an offset-pointer and the resulting offset-reference
+                                self.warn_external_offset_relocation(reloc_addr, Some(&addr), &name, offset_addend);
+                                if self.elf.is64_bit() {
+                                    self.apply_component_offset_pointer(reloc_addr, offset_addend);
+                                }
+                            }
+                        }
+                    }
                 }
             }
             R_MIPS_HIGHER | R_MICROMIPS_HIGHER => {
@@ -1039,6 +1121,11 @@ impl ElfProgramBuilder<'_> {
             R_MIPS_JUMP_SLOT => {
                 if save_value {
                     self.mips.borrow_mut().saved_addend = symbol_value;
+                } else if self.elf.is64_bit() {
+                    let out = if self.elf.is_big_endian() { symbol_value.to_be_bytes() } else { symbol_value.to_le_bytes() };
+                    let mut memory = self.program.get_memory_mut().ok_or("program has no memory")?;
+                    memory.set_bytes(reloc_addr, &out).map_err(|e| RelocFailure::Memory(e.to_string()))?;
+                    byte_length = 8;
                 } else {
                     self.reloc_write_unsigned(reloc_addr, symbol_value as u32, 4)?;
                 }
@@ -1099,6 +1186,16 @@ impl ElfProgramBuilder<'_> {
         }
         self.mips.borrow_mut().use_saved_addend = save_value;
         Ok(RelocationResult::new(status, byte_length))
+    }
+
+    /// `memory.getLong(address)` in the image's byte order.
+    fn mips_read_long(&self, address: &Address) -> Result<i64, RelocFailure> {
+        let memory = self.program.get_memory().ok_or("program has no memory")?;
+        let mut bytes = [0u8; 8];
+        if memory.get_bytes(address, &mut bytes) != 8 {
+            return Err(format!("Unable to read bytes at {address}").into());
+        }
+        Ok(if self.elf.is_big_endian() { i64::from_be_bytes(bytes) } else { i64::from_le_bytes(bytes) })
     }
 
     /// Whether the function at `address` is a thunk (the linkage `createExternalFunctionLinkage` made or found).

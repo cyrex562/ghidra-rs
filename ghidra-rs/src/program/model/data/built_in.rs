@@ -344,6 +344,18 @@ impl BuiltInBase {
         }
     }
 
+    /// The state of a built-in named `name` bound directly to `data_organization` (what `new(dtm)` binds, for a caller
+    /// that holds the organization of a compiler specification rather than a data type manager).
+    pub fn with_data_organization(name: &str, data_organization: Arc<DataOrganizationImpl>) -> Self {
+        check_new_abstract_data_type_args(name, &NameValidation);
+        Self {
+            name: name.to_string(),
+            category_path: ROOT.clone(),
+            data_organization: Some(data_organization),
+            default_settings: DefaultSettingsSnapshot::default(),
+        }
+    }
+
     /// The state of a different built-in named `name` (in the root category) created for the same
     /// data type manager as this one. Stands in for `Other.dataType.clone(getDataTypeManager())`.
     pub fn rebound(&self, name: &str) -> Self {

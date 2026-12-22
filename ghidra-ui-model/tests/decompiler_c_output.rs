@@ -3724,3 +3724,33 @@ fn shapes_coff_x86_o2_c_against_the_stock_decompiler_window() {
     assert!(cmp.different.is_empty(), "shapes-x86-O2.obj: differences from stock: {:?}", cmp.different);
     aarch64_check(&cmp, SHAPES_COFF_X86_O2, &[], "shapes-x86-O2.obj");
 }
+
+// ---- MIPS64 (n64 ABI) builds of funcs.c and shapes.c, and the MIPS64 object (slice 24 round 10, task M) ----
+
+/// Every function of the three MIPS64 fixtures prints exactly as stock's: with the `<aggressivetrim signext="true"/>`
+/// element of `mips64le.cspec` decoded (`Architecture::decode_aggressive_trim`), the sign extensions of the 32-bit
+/// `v0` results are trimmed and the functions return `int`, not `long`.
+const FUNCS_MIPS64_O2: (usize, usize, usize) = (10, 10, 10);
+const SHAPES_MIPS64_O2: (usize, usize, usize) = (39, 39, 39);
+const SHAPES_REL_MIPS64_O2: (usize, usize, usize) = (35, 35, 35);
+
+#[test]
+fn funcs_mips64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_mips64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-mips64-O2", import_elf, 10, &dist);
+    mips_check(&cmp, FUNCS_MIPS64_O2, &[], "funcs-mips64-O2");
+}
+
+#[test]
+fn shapes_mips64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_mips64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-mips64-O2", import_elf, 39, &dist);
+    mips_check(&cmp, SHAPES_MIPS64_O2, &[], "shapes-mips64-O2");
+}
+
+#[test]
+fn shapes_relocatable_mips64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_mips64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-mips64-O2.o", import_elf, 35, &dist);
+    aarch64_check(&cmp, SHAPES_REL_MIPS64_O2, &[], "shapes-mips64-O2.o");
+}

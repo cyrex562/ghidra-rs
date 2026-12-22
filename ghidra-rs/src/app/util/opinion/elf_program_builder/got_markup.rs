@@ -641,7 +641,7 @@ impl ElfProgramBuilder<'_> {
             return self.apply_arm_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
         }
         if self.handles_mips_relocations() {
-            return self.apply_mips_relocation(reloc, ty, reloc_addr, symbol);
+            return self.apply_mips_relocation(table, reloc, ty, reloc_addr, symbol);
         }
         if self.elf.e_machine() as u16 == EM_RISCV {
             return self.apply_riscv_relocation(table, reloc, ty, reloc_addr, symbol_index, symbol, unhandled);

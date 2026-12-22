@@ -701,6 +701,13 @@ macro_rules! integer_data_type {
                 }
             }
 
+            /// An instance bound to `data_organization` (Java: `new T(dtm)` with the data type manager's organization).
+            pub fn with_data_organization(
+                data_organization: std::sync::Arc<$crate::program::model::data::data_organization_impl::DataOrganizationImpl>,
+            ) -> Self {
+                Self { base: $crate::program::model::data::built_in::BuiltInBase::with_data_organization($name, data_organization) }
+            }
+
             /// An instance sharing `base`'s data organization binding (Java:
             /// `T.dataType.clone(getDataTypeManager())`).
             pub fn bound_like(base: &$crate::program::model::data::built_in::BuiltInBase) -> Self {

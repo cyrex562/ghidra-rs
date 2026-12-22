@@ -36,6 +36,9 @@ if command -v zig >/dev/null 2>&1; then
         zig cc -target mipsel-linux-gnueabihf -$opt -g0 -fno-sanitize=all -o funcs-mips-$opt funcs.c
         zig cc -target mipsel-linux-gnueabihf -$opt -g0 -fno-sanitize=all -o shapes-mips-$opt shapes.c
     done
+    # 64-bit little-endian MIPS (slice 24 round 10, task M): MIPS64r2, n64 ABI, dynamically linked against glibc.
+    zig cc -target mips64el-linux-gnuabi64 -O2 -g0 -fno-sanitize=all -o funcs-mips64-O2 funcs.c
+    zig cc -target mips64el-linux-gnuabi64 -O2 -g0 -fno-sanitize=all -o shapes-mips64-O2 shapes.c
     # RISC-V 64 (slice 22, task R): funcs.c and shapes.c, dynamically linked against glibc (RVC, lp64d).
     for opt in O0 O2; do
         zig cc -target riscv64-linux-gnu -$opt -g0 -fno-sanitize=all -o funcs-riscv64-$opt funcs.c
@@ -96,6 +99,8 @@ if command -v zig >/dev/null 2>&1; then
     zig cc -target arm-linux-gnueabihf -mthumb -c -O2 -g0 -fno-sanitize=all -o shapes-arm-O2.o shapes.c
     zig cc -target arm-linux-gnueabihf -mcpu=cortex_a8+thumb_mode -c -O2 -g0 -fno-sanitize=all -o shapes-thumb-O2.o shapes.c
     zig cc -target mipsel-linux-gnueabihf -c -O2 -g0 -fno-sanitize=all -o shapes-mips-O2.o shapes.c
+    # Round 10, task M: MIPS64 (n64) object; its relocations are packed (up to three types per entry, r_ssym).
+    zig cc -target mips64el-linux-gnuabi64 -c -O2 -g0 -fno-sanitize=all -o shapes-mips64-O2.o shapes.c
 fi
 # Slice 24 round 9, task G: -fPIC object (R_X86_64_REX_GOTPCRELX / GOTPCREL, relaxed at import) and a 32-bit x86
 # object (R_386_32/PC32/PLT32/GOTOFF/GOTPC/GOT32X).

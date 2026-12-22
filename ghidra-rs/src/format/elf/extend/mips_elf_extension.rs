@@ -10,7 +10,7 @@
 //!   `ISA_MODE` handling of MIPS16/microMIPS symbols (`applyIsaMode`), and the `.MIPS.stubs`-style
 //!   `STO_MIPS_PLT` external function linkage.
 //! * `creatingFunction`, `calculateSymbolAddress` (the `SHN_MIPS_*` special section indexes).
-//! * `processElf`: the `.reginfo` / `PT_MIPS_REGINFO` markup and the pinned `_mips_gp0_value` symbol
+//! * `processElf`: the `.MIPS.options` / `PT_MIPS_OPTIONS` option records (`processMipsOptions`), the `.reginfo` / `PT_MIPS_REGINFO` markup and the pinned `_mips_gp0_value` symbol
 //!   (`processMipsRegInfo`), and `_mips_gp_value` from `DT_MIPS_GP_VALUE` (`processMipsDyanmics`).
 //! * `processGotPlt`'s MIPS part: `fixupGot` (the local and global GOT entries become pointers, an
 //!   undefined function symbol's entry gets its external function linkage) and `fixupMipsGot`
@@ -19,8 +19,8 @@
 //!
 //! # Not ported
 //!
-//! * `processMipsOptions` (the `.MIPS.options` / `PT_MIPS_OPTIONS` records), `processMipsStubsSection`
-//!   (`.MIPS.stubs`), the MIPS ELF64 relocation record (`getRelocationClass`), and PSP PRX images
+//! * `processMipsStubsSection`
+//!   (`.MIPS.stubs`), and PSP PRX images
 //!   (`getSectionSymbolRelativeOffset`): none occurs in a linked 32-bit executable the loader is
 //!   measured on.
 //! * The MIPS-specific program header, section header and dynamic type tables (only their values
@@ -29,8 +29,9 @@
 use crate::format::elf::elf_constants::EM_MIPS;
 use crate::format::elf::elf_dynamic_type::{add_dynamic_type, ElfDynamicType, ElfDynamicValueType};
 use crate::format::elf::elf_header::ElfHeader;
+use crate::format::elf::elf_relocation::{DecodedRelocationInfo, ElfRelocation};
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
-use crate::format::elf::elf_structs::{array, dword, enum_type, qword, ElfStruct};
+use crate::format::elf::elf_structs::{array, byte, dword, enum_type, qword, word, ElfStruct};
 use crate::format::elf::elf_symbol::ElfSymbol;
 use crate::format::elf::extend::elf_extension::ElfExtension;
 use crate::program::model::address::Address;
@@ -45,6 +46,14 @@ pub const MIPS_GP0_VALUE_SYMBOL: &str = "_mips_gp0_value";
 
 /// `PT_MIPS_REGINFO`.
 pub const PT_MIPS_REGINFO: i32 = 0x7000_0000;
+/// `PT_MIPS_OPTIONS`.
+pub const PT_MIPS_OPTIONS: i32 = 0x7000_0002;
+/// `SHT_MIPS_OPTIONS`.
+pub const SHT_MIPS_OPTIONS: i32 = 0x7000_000d;
+/// `DT_MIPS_OPTIONS`.
+pub const DT_MIPS_OPTIONS: i64 = 0x7000_0029;
+/// `ODK_REGINFO`.
+const ODK_REGINFO: u8 = 1;
 /// `SHT_MIPS_REGINFO`.
 pub const SHT_MIPS_REGINFO: i32 = 0x7000_0006;
 /// `DT_MIPS_LOCAL_GOTNO`.
@@ -81,6 +90,42 @@ impl MipsElfExtension {
     /// A new extension.
     pub fn new() -> Self {
         MipsElfExtension
+    }
+}
+
+/// `MIPS_ElfExtension.getRelocationClass`: a MIPS ELF64 image reads its relocations as `MIPS_Elf64Relocation`
+/// (`initElfRelocation`): `r_info` is a big-endian record `r_sym` (4 bytes), `r_ssym` (1), `r_type3`, `r_type2`,
+/// `r_type1` whose byte order follows the file's, so the symbol index, the special symbol index and the (up to three)
+/// packed types are re-decoded from it. `None` for any other image.
+pub fn get_relocation_class(elf_header: &ElfHeader) -> Option<crate::format::elf::extend::elf_load_adapter::ElfRelocationFactory> {
+    if elf_header.e_machine() as u16 == EM_MIPS && elf_header.is64_bit() {
+        Some(mips64_relocation)
+    } else {
+        None
+    }
+}
+
+/// `MIPS_Elf64Relocation.initElfRelocation` over the standard `Elf64_Rel`/`Elf64_Rela` entry.
+fn mips64_relocation(mut relocation: ElfRelocation, elf_header: &ElfHeader) -> ElfRelocation {
+    let decoded = decode_mips64_info(relocation.get_relocation_info(), elf_header.is_little_endian());
+    relocation.set_decoded_info(decoded);
+    relocation
+}
+
+/// Splits the `r_info` of a MIPS ELF64 relocation read as a 64-bit integer in the file's byte order.
+fn decode_mips64_info(info: i64, little_endian: bool) -> DecodedRelocationInfo {
+    let mut info = info;
+    if little_endian {
+        // revert to big-endian byte order
+        info = info.swap_bytes();
+    }
+    // the symbol index is the first four bytes of the record, in the file's byte order
+    let r_sym_bytes = ((info as u64 >> 32) as u32).to_be_bytes();
+    let symbol_index = if little_endian { u32::from_le_bytes(r_sym_bytes) } else { u32::from_be_bytes(r_sym_bytes) } as i32;
+    DecodedRelocationInfo {
+        symbol_index,
+        special_symbol_index: ((info as i32 as u32) >> 24 & 0xff) as i32,
+        type_: (info & 0xff_ffff) as i32,
     }
 }
 
@@ -312,22 +357,106 @@ fn update_non_relocatable_got_entries(elf_load_helper: &dyn ElfLoadHelper, elf_s
     }
 }
 
-/// `processMipsHeaders`: the `PT_MIPS_REGINFO` / `SHT_MIPS_REGINFO` record.
+/// `processMipsHeaders`: the `PT_MIPS_OPTIONS` / `SHT_MIPS_OPTIONS` / `DT_MIPS_OPTIONS` option records and the
+/// `PT_MIPS_REGINFO` / `SHT_MIPS_REGINFO` record.
 fn process_mips_headers(elf_load_helper: &dyn ElfLoadHelper) {
     let elf = elf_load_helper.get_elf_header();
+    let mut options_addr: Option<Address> = None;
     let mut reg_info_addr: Option<Address> = None;
     for header in elf.get_program_headers() {
-        if header.get_type() == PT_MIPS_REGINFO {
+        let header_type = header.get_type();
+        if header_type == PT_MIPS_OPTIONS {
+            options_addr = elf_load_helper.find_load_address(header, 0);
+        } else if header_type == PT_MIPS_REGINFO {
             reg_info_addr = elf_load_helper.find_load_address(header, 0);
         }
     }
     for header in elf.get_sections() {
-        if header.get_type() == SHT_MIPS_REGINFO {
+        let header_type = header.get_type();
+        if header_type == SHT_MIPS_OPTIONS {
+            options_addr = elf_load_helper.find_load_address(header, 0);
+        } else if header_type == SHT_MIPS_REGINFO {
             reg_info_addr = elf_load_helper.find_load_address(header, 0);
         }
     }
+    if options_addr.is_none() {
+        if let Some(dynamic_table) = elf.get_dynamic_table() {
+            if dynamic_table.contains_dynamic_value(DT_MIPS_OPTIONS) {
+                if let Ok(value) = dynamic_table.get_dynamic_value(DT_MIPS_OPTIONS) {
+                    options_addr = Some(elf_load_helper.get_default_address(elf.adjust_address_for_prelink(value)));
+                }
+            }
+        }
+    }
+    if let Some(addr) = options_addr {
+        process_mips_options(elf_load_helper, &addr);
+    }
     if let Some(addr) = reg_info_addr {
         process_mips_reg_info(elf_load_helper, &addr);
+    }
+}
+
+/// `processMipsOptions`: each option record of the `.MIPS.options` block gets an `ElfNN_MipsOptionHeader`; an
+/// `ODK_REGINFO` record is followed by the register info structure, any other record's description bytes by a byte
+/// array.
+fn process_mips_options(elf_load_helper: &dyn ElfLoadHelper, options_addr: &Address) {
+    let elf64 = elf_load_helper.get_elf_header().is64_bit();
+    let prefix = if elf64 { "Elf64" } else { "Elf32" };
+    let kinds = [
+        "ODK_NULL",
+        "ODK_REGINFO",
+        "ODK_EXCEPTIONS",
+        "ODK_PAD",
+        "ODK_HWPATCH",
+        "ODK_FILL",
+        "ODK_TAGS",
+        "ODK_HWAND",
+        "ODK_HWOR",
+        "ODK_GP_GROUP",
+        "ODK_IDENT",
+        "ODK_PAGESIZE",
+    ];
+    let make_header = || -> Option<Box<dyn crate::program::model::data::data_type::DataType>> {
+        let kind = enum_type(&format!("{prefix}_MipsOptionKind"), 1, kinds.iter().enumerate().map(|(i, n)| (*n, i as i64)));
+        let mut header = ElfStruct::new(&format!("{prefix}_MipsOptionHeader"));
+        header.add(kind, "kind").ok()?;
+        header.add(byte(), "size").ok()?;
+        header.add(word(), "section").ok()?;
+        header.add(dword(), "info").ok()?;
+        Some(header.finish())
+    };
+    const HEADER_LENGTH: i64 = 8;
+    let program = elf_load_helper.get_program();
+    let Some(memory) = program.get_memory() else { return };
+    let mut limit: i64 = memory
+        .get_block(options_addr)
+        .map_or(0, |block| block.get_end().offset().wrapping_sub(options_addr.offset()) as i64 + 1);
+    let mut next = options_addr.clone();
+    let mut option_data_size: i64 = 0;
+    while limit >= HEADER_LENGTH {
+        let Ok(moved) = next.add_no_wrap(option_data_size) else { return };
+        next = moved;
+        let Ok(kind) = memory.get_byte(&next) else { return };
+        if kind == 0 {
+            break;
+        }
+        let Some(header) = make_header() else { return };
+        let header_length = i64::from(header.get_length());
+        elf_load_helper.create_data(next.clone(), header);
+        let Ok(size_byte) = next.add_no_wrap(1).map_err(|_| ()).and_then(|a| memory.get_byte(&a).map_err(|_| ())) else { return };
+        let size = i64::from(size_byte) - header_length;
+        option_data_size = size + size % 8;
+        let Ok(moved) = next.add_no_wrap(header_length) else { return };
+        next = moved;
+        if kind == ODK_REGINFO {
+            process_mips_reg_info(elf_load_helper, &next);
+        } else if option_data_size > 0 {
+            // consume unprocessed option description bytes
+            if let Ok(bytes) = array(byte(), option_data_size as i32, 1) {
+                elf_load_helper.create_data(next.clone(), bytes);
+            }
+        }
+        limit -= HEADER_LENGTH + option_data_size;
     }
 }
 
@@ -598,6 +727,25 @@ fn set_table_entry_if_zero(
 
 #[cfg(test)]
 mod tests {
+    /// The first relocation of `shapes-mips64-O2.o` (`r_sym` 0x46, `r_ssym` 0, `r_type3` HI16, `r_type2` SUB,
+    /// `r_type1` GPREL16): 46 00 00 00 | 00 05 18 07 in a little-endian file.
+    #[test]
+    fn packed_mips64_info_decodes_little_endian() {
+        let info = i64::from_le_bytes([0x46, 0, 0, 0, 0x00, 0x05, 0x18, 0x07]);
+        let d = decode_mips64_info(info, true);
+        assert_eq!((d.symbol_index, d.special_symbol_index), (0x46, 0));
+        assert_eq!(d.type_, 0x05_18_07);
+    }
+
+    /// The same record in a big-endian file: `r_sym` is the high word, `r_type1` the low byte.
+    #[test]
+    fn packed_mips64_info_decodes_big_endian() {
+        let info = i64::from_be_bytes([0, 0, 0, 0x46, 0x02, 0x05, 0x18, 0x07]);
+        let d = decode_mips64_info(info, false);
+        assert_eq!((d.symbol_index, d.special_symbol_index), (0x46, 2));
+        assert_eq!(d.type_, 0x05_18_07);
+    }
+
     use super::*;
 
     #[test]

@@ -1,0 +1,41 @@
+# ghidra 12.2 shapes-mips64-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+01010d40	unknown	2147483647	0	
+01010da0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010df0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010e30	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010e88	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010eb8	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010ee8	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010f60	unknown	2147483647	40	-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+01011018	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011080	unknown	2147483647	40	-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+01011118	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011180	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+010111b0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+010111f8	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011258	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+010112c0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011308	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011368	unknown	2147483647	80	-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+010113f8	unknown	2147483647	24	-24:8:local_18,-16:8:local_10,-8:8:local_8
+01011448	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011528	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+010115b8	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011620	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011688	unknown	2147483647	40	-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+010116f0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011740	unknown	2147483647	32	-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+010117a0	unknown	2147483647	40	-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+01011820	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011850	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011890	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+010118d0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011918	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011958	unknown	2147483647	32	-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+010119e0	unknown	2147483647	236	-236:4:local_ec,-232:4:local_e8,-228:4:local_e4,-224:4:local_e0,-220:4:local_dc,-216:4:local_d8,-212:4:local_d4,-208:4:local_d0,-204:4:local_cc,-200:4:local_c8,-196:4:local_c4,-192:8:local_c0,-148:4:local_94,-144:8:local_90,-136:8:local_88,-128:8:local_80,-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+01011ec0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011ee8	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011f10	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01011f38	__stdcall	2147483647	56	-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+01011fe8	unknown	2147483647	16	-16:8:local_10,-8:8:local_8

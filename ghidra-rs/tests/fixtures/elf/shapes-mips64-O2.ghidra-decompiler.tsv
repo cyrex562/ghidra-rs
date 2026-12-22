@@ -1,0 +1,41 @@
+# ghidra 12.2 shapes-mips64-O2
+# entry	name	num_params	return_type	param_storage
+01010d40	__start	0	void	
+01010da0	point_dist2	2	int	a0:8,a1:8
+01010df0	rect_area	1	int	a0:8
+01010e30	rect_grow	2	void	a0:8,a1_lo:4
+01010e88	union_swap	1	int	a0:8
+01010eb8	union_float_bits	1	float	a0_lo:4
+01010ee8	catalog_total	0	double	
+01010f60	catalog_find	1	undefined4	a0:8
+01011018	count_chars	2	int	a0:8,a1_lo:1
+01011080	copy_upper	2	void	a0:8,a1:8
+01011118	str_hash	1	uint	a0:8
+01011180	lerp	3	double	f12:8,f13:8,f14:8
+010111b0	scale_f	2	float	f12:4,a1_lo:4
+010111f8	poly	1	double	f12:8
+01011258	float_to_int_clamped	1	int	f12:8
+010112c0	flags_pack	3	uint	a0_lo:4,a1_lo:4,a2_lo:4
+01011308	flags_bump	1	undefined4	a0:8
+01011368	sum_all	1	int	a0:8
+010113f8	log_value	2	void	a0:8,a1_lo:4
+01011448	find_pair	3	int	a0:8,a1_lo:4,a2_lo:4
+01011528	nested_switch	2	uint	a0:8,a1_lo:4
+010115b8	goto_retry	1	uint	a0_lo:4
+01011620	dispatch	3	undefined4	a0:8,a1_lo:4,a2_lo:4
+01011688	list_push	2	void	a0:8,a1_lo:4
+010116f0	list_sum	1	int	a0:8
+01011740	list_free	1	void	a0:8
+010117a0	fib	1	int	a0_lo:4
+01011820	mul64	2	long	a0:8,a1:8
+01011850	div64	2	long	a0:8,a1:8
+01011890	mod64	2	ulong	a0:8,a1:8
+010118d0	shifts	3	int	a0_lo:4,a1_lo:4,a2_lo:4
+01011918	next_id	0	void	
+01011958	table_lookup	1	int	a0:8
+010119e0	main	2	uint	a0:8,a1:8
+01011ec0	op_add	2	int	a0_lo:4,a1_lo:4
+01011ee8	op_sub	2	int	a0_lo:4,a1_lo:4
+01011f10	op_mul	2	int	a0_lo:4,a1_lo:4
+01011f38	__libc_csu_init	3	void	a0_lo:4,a1:8,a2:8
+01011fe8	__libc_csu_fini	0	void	

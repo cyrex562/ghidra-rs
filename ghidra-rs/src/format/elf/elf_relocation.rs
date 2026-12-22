@@ -27,7 +27,7 @@ use std::io;
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::ToDataTypeError;
 use crate::format::elf::elf_header::ElfHeader;
-use crate::format::elf::elf_structs::{dword, qword, ElfStruct};
+use crate::format::elf::elf_structs::{byte, dword, qword, ElfStruct};
 use crate::program::model::data::data_type::DataType;
 
 pub const R_OFFSET_COMMENT: &str = "location to apply the relocation action";
@@ -219,6 +219,19 @@ impl ElfRelocation {
 
     /// `Elf32_Rel`/`Elf32_Rela`/`Elf64_Rel`/`Elf64_Rela`. Mirrors `toDataType()`.
     pub fn to_data_type(&self) -> Result<Box<dyn DataType>, ToDataTypeError> {
+        if self.decoded.is_some() {
+            // `MIPS_Elf64Relocation.toDataType`
+            let mut s = ElfStruct::new(if self.has_addend { "Elf64_MIPS_Rela" } else { "Elf64_MIPS_Rel" });
+            s.add_with_comment(qword(), "r_offset", R_OFFSET_COMMENT)?;
+            s.add(dword(), "r_sym")?;
+            for name in ["r_ssym", "r_rtype3", "r_rtype2", "r_rtype1"] {
+                s.add(byte(), name)?;
+            }
+            if self.has_addend {
+                s.add_with_comment(qword(), "r_addend", R_ADDEND_COMMENT)?;
+            }
+            return Ok(s.finish());
+        }
         let mut name = if self.is32bit { "Elf32_Rel" } else { "Elf64_Rel" }.to_string();
         if self.has_addend {
             name.push('a');

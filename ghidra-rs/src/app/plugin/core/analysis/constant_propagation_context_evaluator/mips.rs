@@ -338,7 +338,7 @@ impl ConstantPropagationContextEvaluator<'_> {
     /// there) or the language has no `ISA_MODE`.
     fn mips_flow_isa(&self, instr: &dyn Instruction, context: &VarnodeContext, target: &Address) -> Option<Address> {
         let mips = self.mips.as_ref()?;
-        let addr = instr.get_min_address().space().address(target.offset() & 0xffff_fffe);
+        let addr = instr.get_min_address().space().address(target.offset() & !1);
         let isamode = mips.isamode.as_ref()?;
         let undefined = {
             let listing = self.program.get_listing_store();
