@@ -107,8 +107,14 @@ pub fn get_relocation_class(elf_header: &ElfHeader) -> Option<crate::format::elf
 
 /// `MIPS_Elf64Relocation.initElfRelocation` over the standard `Elf64_Rel`/`Elf64_Rela` entry.
 fn mips64_relocation(mut relocation: ElfRelocation, elf_header: &ElfHeader) -> ElfRelocation {
-    let mut info = relocation.get_relocation_info();
-    let little_endian = elf_header.is_little_endian();
+    let decoded = decode_mips64_info(relocation.get_relocation_info(), elf_header.is_little_endian());
+    relocation.set_decoded_info(decoded);
+    relocation
+}
+
+/// Splits the `r_info` of a MIPS ELF64 relocation read as a 64-bit integer in the file's byte order.
+fn decode_mips64_info(info: i64, little_endian: bool) -> DecodedRelocationInfo {
+    let mut info = info;
     if little_endian {
         // revert to big-endian byte order
         info = info.swap_bytes();
@@ -116,12 +122,11 @@ fn mips64_relocation(mut relocation: ElfRelocation, elf_header: &ElfHeader) -> E
     // the symbol index is the first four bytes of the record, in the file's byte order
     let r_sym_bytes = ((info as u64 >> 32) as u32).to_be_bytes();
     let symbol_index = if little_endian { u32::from_le_bytes(r_sym_bytes) } else { u32::from_be_bytes(r_sym_bytes) } as i32;
-    relocation.set_decoded_info(DecodedRelocationInfo {
+    DecodedRelocationInfo {
         symbol_index,
         special_symbol_index: ((info as i32 as u32) >> 24 & 0xff) as i32,
         type_: (info & 0xff_ffff) as i32,
-    });
-    relocation
+    }
 }
 
 impl ElfExtension for MipsElfExtension {
@@ -722,6 +727,25 @@ fn set_table_entry_if_zero(
 
 #[cfg(test)]
 mod tests {
+    /// The first relocation of `shapes-mips64-O2.o` (`r_sym` 0x46, `r_ssym` 0, `r_type3` HI16, `r_type2` SUB,
+    /// `r_type1` GPREL16): 46 00 00 00 | 00 05 18 07 in a little-endian file.
+    #[test]
+    fn packed_mips64_info_decodes_little_endian() {
+        let info = i64::from_le_bytes([0x46, 0, 0, 0, 0x00, 0x05, 0x18, 0x07]);
+        let d = decode_mips64_info(info, true);
+        assert_eq!((d.symbol_index, d.special_symbol_index), (0x46, 0));
+        assert_eq!(d.type_, 0x05_18_07);
+    }
+
+    /// The same record in a big-endian file: `r_sym` is the high word, `r_type1` the low byte.
+    #[test]
+    fn packed_mips64_info_decodes_big_endian() {
+        let info = i64::from_be_bytes([0, 0, 0, 0x46, 0x02, 0x05, 0x18, 0x07]);
+        let d = decode_mips64_info(info, false);
+        assert_eq!((d.symbol_index, d.special_symbol_index), (0x46, 2));
+        assert_eq!(d.type_, 0x05_18_07);
+    }
+
     use super::*;
 
     #[test]

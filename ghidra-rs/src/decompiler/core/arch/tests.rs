@@ -708,3 +708,18 @@ fn x86_64_instruction_pcode_of_undisassembled_call_matches_disassembled() {
     assert_eq!(shape(&from_pseudo), shape(&from_listing));
     assert_eq!(from_pseudo.ops.last().unwrap().opcode(), OpCode::CpuiCall);
 }
+
+/// `<aggressivetrim signext="true"/>` (the MIPS64 compiler specifications) turns on `aggressive_ext_trim`; without
+/// the element it stays off.
+#[test]
+fn aggressivetrim_signext_turns_on_aggressive_ext_trim() {
+    let program = toy(0);
+    assert!(!Architecture::from_program(&program).unwrap().aggressive_ext_trim());
+    let mut program = toy(0);
+    program.cspec_extra = |e| {
+        e.open_element(ELEM_AGGRESSIVETRIM).unwrap();
+        e.write_bool(ATTRIB_SIGNEXT, true).unwrap();
+        e.close_element(ELEM_AGGRESSIVETRIM).unwrap();
+    };
+    assert!(Architecture::from_program(&program).unwrap().aggressive_ext_trim());
+}

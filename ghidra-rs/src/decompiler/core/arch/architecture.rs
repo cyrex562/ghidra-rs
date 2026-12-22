@@ -20,8 +20,9 @@ use crate::decompiler::core::types::TypeFactory;
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::program::model::pcode::decoder::Decoder;
 use crate::program::model::pcode::ids::{
+    ELEM_AGGRESSIVETRIM,
     ATTRIB_ALIGN, ATTRIB_BIGENDIAN, ATTRIB_DELAY, ATTRIB_GROWTH, ATTRIB_NAME, ATTRIB_PARENT, ATTRIB_REGISTER,
-    ATTRIB_REVERSEJUSTIFY, ATTRIB_SPACE, ATTRIB_STYLE, ATTRIB_UNIQBASE, ATTRIB_VOLATILE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
+    ATTRIB_REVERSEJUSTIFY, ATTRIB_SIGNEXT, ATTRIB_SPACE, ATTRIB_STYLE, ATTRIB_UNIQBASE, ATTRIB_VOLATILE, ELEM_COMPILER_SPEC, ELEM_DEADCODEDELAY,
     ELEM_DEFAULT_PROTO, ELEM_EVAL_CALLED_PROTOTYPE, ELEM_EVAL_CURRENT_PROTOTYPE, ELEM_FUNCPTR, ELEM_GLOBAL,
     ELEM_INFERPTRBOUNDS, ELEM_JUMPASSIST, ELEM_MODELALIAS, ELEM_NOHIGHPTR, ELEM_PREFERSPLIT, ELEM_PROCESSOR_SPEC,
     ELEM_PROTOTYPE, ELEM_READONLY, ELEM_REGISTER, ELEM_REGISTER_DATA, ELEM_RESOLVEPROTOTYPE, ELEM_RETURNADDRESS, ELEM_SEGMENTOP, ELEM_SLEIGH,
@@ -158,7 +159,7 @@ impl<'a> Architecture<'a> {
     /// | `restoreFromSpec`: `buildPcodeInjectLibrary` | done: [`inject_library`](Self::inject_library) |
     /// | `parseProcessorConfig` | done for `<data_space>` (via [`DecompilerProgram::default_data_space`]); `<segmentop>`, `<jumpassist>`, `<volatile>` (op names and ranges) and `<register_data>` (laned registers, volatile registers) are decoded from [`DecompilerProgram::processor_spec`] (the volatile ranges are kept in [`volatile_ranges`](Self::volatile_ranges) for D11, the lane records in [`laned_registers`](Self::laned_registers)); `<incidentalcopy>` and `<inferptrbounds>` of the processor specification wait for D11 (symbol properties) |
     /// | `setDefaultFloatFormats` | done: [`DecompilerProgram::float_formats`] |
-    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<returnaddress>`, `<default_proto>`, `<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and `<modelalias>` (D8: the [`ProtoModel`] list, see [`models`](Self::models)); `<data_organization>`/`<enum>` wait for D3a, `<callfixup>`/`<callotherfixup>`/`<segmentop>` are decoded into the injection library and user-op manager, `<prefersplit>` fills [`split_records`](Self::split_records) (S2), `<funcptr>`/`<aggressivetrim>` for D10/D18, `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
+    /// | `parseCompilerConfig` | done for `<stackpointer>`, `<spacebase>`, `<readonly>`, `<global>`, `<nohighptr>`, `<deadcodedelay>`, `<inferptrbounds>`; `<returnaddress>`, `<default_proto>`, `<prototype>`, `<resolveprototype>`, `<eval_current_prototype>`, `<eval_called_prototype>` and `<modelalias>` (D8: the [`ProtoModel`] list, see [`models`](Self::models)); `<data_organization>`/`<enum>` wait for D3a, `<callfixup>`/`<callotherfixup>`/`<segmentop>` are decoded into the injection library and user-op manager, `<prefersplit>` fills [`split_records`](Self::split_records) (S2), `<funcptr>` and `<aggressivetrim>` (the `signext` attribute), `<context_data>` is ignored as `ContextGhidra` ignores it. Elements not listed are skipped |
     /// | `buildAction` (`ActionDatabase`) | D17 |
     /// | `print->initializeFromArchitecture` | later (printc) |
     /// | `symboltab->adjustCaches`, `buildSymbols` | D11 |
@@ -431,6 +432,8 @@ impl<'a> Architecture<'a> {
                     self.spaces.set_infer_ptr_bounds(&r);
                 }
                 decoder.close_element(id)?;
+            } else if sub == ELEM_AGGRESSIVETRIM.id {
+                self.decode_aggressive_trim(decoder)?;
             } else if sub == ELEM_FUNCPTR.id {
                 self.decode_func_ptr_align(decoder)?;
             } else if sub == ELEM_RETURNADDRESS.id {
@@ -477,6 +480,23 @@ impl<'a> Architecture<'a> {
         while decoder.peek_element()? != 0 {
             let storage = VarnodeData::decode(decoder, &mut self.spaces, program)?;
             self.split_records.push(PreferSplitRecord::in_half(storage));
+        }
+        decoder.close_element(elem)?;
+        Ok(())
+    }
+
+    /// `decodeAggressiveTrim`: an `<aggressivetrim>` element configures how aggressively the
+    /// decompiler trims inputs that look like they are sign extended (`signext`).
+    fn decode_aggressive_trim(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
+        let elem = decoder.open_element_with_id(ELEM_AGGRESSIVETRIM)?;
+        loop {
+            let attrib = decoder.get_next_attribute_id()?;
+            if attrib == 0 {
+                break;
+            }
+            if attrib == ATTRIB_SIGNEXT.id {
+                self.aggressive_ext_trim = decoder.read_bool()?;
+            }
         }
         decoder.close_element(elem)?;
         Ok(())

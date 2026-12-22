@@ -148,4 +148,13 @@ mod tests {
         assert_eq!(cloned.get_length(), 8);
         assert_eq!(UnsignedLongDataType::instance().get_length(), 4);
     }
+
+    /// A data type bound straight to a compiler specification's data organization (what `new(dtm)` binds).
+    #[test]
+    fn length_follows_a_bound_data_organization() {
+        use crate::program::model::data::data_type_manager::DataTypeManager;
+        let dt = UnsignedLongDataType::with_data_organization(Lp64Manager.get_data_organization());
+        assert_eq!(dt.get_length(), 8);
+        assert_eq!(dt.get_name(), "ulong");
+    }
 }
