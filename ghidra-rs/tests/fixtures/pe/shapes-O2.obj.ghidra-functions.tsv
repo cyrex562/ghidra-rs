@@ -1,0 +1,42 @@
+# ghidra 12.2 shapes-O2.obj
+# entry	name	is_thunk	thunk_target	no_return	body
+00007800	point_dist2	false		false	00007800-00007820
+00007830	rect_area	false		false	00007830-00007843
+00007850	rect_grow	false		false	00007850-00007876
+00007880	union_swap	false		false	00007880-00007889
+00007890	union_float_bits	false		false	00007890-0000789d
+000078a0	catalog_total	false		false	000078a0-000078e8
+000078f0	catalog_find	false		false	000078f0-00007951
+00007960	count_chars	false		false	00007960-0000799f
+000079a0	copy_upper	false		false	000079a0-00007b72
+00007b80	str_hash	false		false	00007b80-00007bc8
+00007bd0	lerp	false		false	00007bd0-00007be1
+00007bf0	scale_f	false		false	00007bf0-00007c05
+00007c10	poly	false		false	00007c10-00007c41
+00007c50	float_to_int_clamped	false		false	00007c50-00007c7b
+00007c80	flags_pack	false		false	00007c80-00007c98
+00007ca0	flags_bump	false		false	00007ca0-00007cd4
+00007ce0	sum_all	false		false	00007ce0-00007e25
+00007e30	log_value	false		false	00007e30-00007e52
+00007e60	find_pair	false		false	00007e60-00007f09
+00007f10	nested_switch	false		false	00007f10-00007f2c,00007f3d-00007f43
+00007f60	goto_retry	false		false	00007f60-00007f8e
+00007f90	dispatch	false		false	00007f90-00007faf,00008510-00008519,00008520-0000852a
+00007fb0	list_push	false		false	00007fb0-00007fd8
+00007fe0	list_sum	false		false	00007fe0-00007ffc
+00008000	list_free	false		false	00008000-00008027
+00008030	fib	false		false	00008030-0000806f
+00008070	mul64	false		false	00008070-0000807c
+00008080	div64	false		false	00008080-000080ae
+000080b0	mod64	false		false	000080b0-000080dd
+000080e0	shifts	false		false	000080e0-00008108
+00008110	next_id	false		false	00008110-00008124
+00008130	table_lookup	false		false	00008130-00008168
+00008170	main	false		false	00008170-000084fe
+00008500	op_add	false		false	00008500-00008508
+00009808	strcmp	true	external:00000001	false	00009808-00009808
+00009810	strlen	true	external:00000002	false	00009810-00009810
+00009818	printf	true	external:00000003	false	00009818-00009818
+00009820	malloc	true	external:00000004	false	00009820-00009820
+00009828	free	true	external:00000005	false	00009828-00009828
+00009830	__main	true	external:00000006	false	00009830-00009830

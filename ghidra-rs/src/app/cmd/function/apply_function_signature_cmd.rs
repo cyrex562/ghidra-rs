@@ -219,7 +219,7 @@ impl ApplyFunctionSignatureCmd {
         }
 
         self.assign_stack_parameters(program, id, pointer_size);
-        self.update_stack_purge_size(program, id, compiler_spec.as_deref());
+        self.update_stack_purge_size(program, id, compiler_spec.as_deref(), pointer_size);
         Ok(())
     }
 
@@ -371,20 +371,29 @@ impl ApplyFunctionSignatureCmd {
     }
 
     /// `updateStackPurgeSize`: a function whose purge is not known takes it from its calling
-    /// convention: none beyond the return address when the convention knows its `extrapop`.
+    /// convention: none beyond the return address when the convention knows its `extrapop`; else
+    /// the span of its parameters' stack storage, each parameter taking a whole number of stack
+    /// slots (the stack parameter alignment).
+    ///
+    /// Only conventions that pass every parameter on the stack of a 32-bit target (`__cdecl`,
+    /// `__stdcall`, and `__thiscall` past its `this` in a register -- the ones
+    /// [`assign_stack_parameters`](Self::assign_stack_parameters) lays out) have a span computed
+    /// here; for another convention, or a parameter of unknown size, the purge stays unknown.
     fn update_stack_purge_size(
         &self,
         program: &ProgramDB,
         id: FunctionId,
         compiler_spec: Option<&crate::program::model::lang::BasicCompilerSpec>,
+        pointer_size: i32,
     ) {
         let functions = program.get_function_store();
         let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
         if functions.stack_purge_size(id).is_some_and(|purge| purge != UNKNOWN_STACK_DEPTH_CHANGE) {
             return; // the purge is already known
         }
-        let convention = functions
-            .calling_convention_of(id)
+        let own_name = functions.calling_convention_of(id).map(str::to_string);
+        let convention = own_name
+            .as_deref()
             .and_then(|name| compiler_spec.and_then(|spec| spec.get_calling_convention(name)))
             .or_else(|| compiler_spec.and_then(|spec| spec.get_default_calling_convention()));
         let Some(convention) = convention else { return };
@@ -392,11 +401,31 @@ impl ApplyFunctionSignatureCmd {
             functions.set_stack_purge_size(id, 0);
             return;
         }
-        // an unknown extrapop with no parameters purges nothing; with parameters it is the span
-        // of their stack storage, which is not held here
-        if functions.signature(id).is_some_and(|s| s.parameters.is_empty()) {
+        let Some(signature) = functions.signature(id).cloned() else { return };
+        if signature.parameters.is_empty() {
+            // an unknown extrapop with no parameters purges nothing
             functions.set_stack_purge_size(id, 0);
+            return;
         }
+        let effective = own_name
+            .filter(|name| compiler_spec.is_some_and(|spec| spec.get_calling_convention(name).is_some()))
+            .or_else(|| compiler_spec.and_then(|spec| spec.get_default_calling_convention()).and_then(|c| c.get_name()));
+        if pointer_size != 4 || !matches!(effective.as_deref(), Some("__cdecl" | "__stdcall" | CALLING_CONVENTION_THISCALL)) {
+            return;
+        }
+        let program_types = program.named_type_definitions();
+        let first = usize::from(
+            effective.as_deref() == Some(CALLING_CONVENTION_THISCALL)
+                && signature.parameters.first().is_some_and(|p| p.name == THIS_PARAM_NAME),
+        );
+        let mut purge = 0;
+        for parameter in &signature.parameters[first..] {
+            match self.type_length(&program_types, &parameter.data_type, pointer_size, 0) {
+                Some(length) if length > 0 => purge += (length + pointer_size - 1) / pointer_size * pointer_size,
+                _ => return, // no storage for the parameter: the purge stays unknown
+            }
+        }
+        functions.set_stack_purge_size(id, purge);
     }
 }
 

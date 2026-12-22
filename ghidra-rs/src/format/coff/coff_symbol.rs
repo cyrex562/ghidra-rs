@@ -23,8 +23,9 @@ use crate::program::model::data::data_type::DataType;
 /// advances the reader past each aux record's bytes (each COFF aux record is the same size as a
 /// primary symbol table entry, [`coff_constants::SYMBOL_SIZEOF`]), but leaves
 /// [`auxiliary_symbols`](Self::auxiliary_symbols) empty until the aux-record subclasses land.
-/// This means [`is_section`](Self::is_section) can never observe a `CoffSymbolAuxSection` and
-/// so always returns `false`, matching Java only when a symbol truly has no aux records.
+/// [`is_section`](Self::is_section) only needs to know whether the aux record would have been a
+/// `CoffSymbolAuxSection`, which `CoffSymbolAuxFactory` decides from the symbol alone; that is
+/// recorded when the symbol is read.
 #[derive(Default)]
 pub struct CoffSymbol {
     e_name: String,
@@ -34,6 +35,9 @@ pub struct CoffSymbol {
     e_sclass: i8,
     e_numaux: i8,
     auxiliary_symbols: Vec<Box<dyn CoffSymbolAux>>,
+    /// Whether `CoffSymbolAuxFactory` would read this symbol's auxiliary record as a
+    /// `CoffSymbolAuxSection` (what `isSection()` looks for).
+    has_section_aux: bool,
 }
 
 impl CoffSymbol {
@@ -75,7 +79,7 @@ impl CoffSymbol {
             }
         }
 
-        Ok(CoffSymbol {
+        let mut symbol = CoffSymbol {
             e_name,
             e_value,
             e_scnum,
@@ -83,7 +87,15 @@ impl CoffSymbol {
             e_sclass,
             e_numaux,
             auxiliary_symbols: Vec::new(),
-        })
+            has_section_aux: false,
+        };
+        // CoffSymbolAuxFactory.read: a plain (no derived type, T_NULL basic type) C_STAT symbol's
+        // auxiliary records are section records.
+        symbol.has_section_aux = e_numaux > 0
+            && symbol.derived_type(1) == crate::format::coff::coff_symbol_type::DT_NON as i32
+            && symbol.basic_type() == T_NULL as i32
+            && e_sclass as i32 == crate::format::coff::coff_symbol_storage_class::C_STAT;
+        Ok(symbol)
     }
 
     /// Returns the name of this symbol.
@@ -173,9 +185,7 @@ impl CoffSymbol {
         {
             return false;
         }
-        self.auxiliary_symbols
-            .iter()
-            .any(|_aux| false /* no CoffSymbolAuxSection instances are ever constructed */)
+        self.has_section_aux
     }
 }
 

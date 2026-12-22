@@ -38,10 +38,23 @@ pub(crate) fn x86_program(test: &str, blocks: &[Block<'_>]) -> Option<ProgramDB>
 /// A program of `blocks` in the language `language_id` (e.g. `x86:LE:32:default`), or `None`
 /// (after saying why) when there is no Ghidra distribution.
 pub(crate) fn program_of_language(test: &str, language_id: &str, blocks: &[Block<'_>]) -> Option<ProgramDB> {
+    program_of_language_with_image_base(test, language_id, 0, blocks)
+}
+
+/// [`program_of_language`] with the image base set to `image_base` before the blocks are created.
+pub(crate) fn program_of_language_with_image_base(
+    test: &str,
+    language_id: &str,
+    image_base: i64,
+    blocks: &[Block<'_>],
+) -> Option<ProgramDB> {
     let dist = require_ghidra_distribution(test)?;
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
     let language = service.get_sleigh_language(&LanguageID::new(language_id).unwrap()).unwrap();
     let program = ProgramDB::new("test".into(), language.clone()).unwrap();
+    if image_base != 0 {
+        program.set_image_base(Address::new(language.get_default_space(), image_base), false).unwrap();
+    }
     {
         let memory = program.get_memory();
         let mut memory = memory.write().unwrap();

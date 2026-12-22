@@ -1,0 +1,43 @@
+# ghidra 12.2 shapes-x86-O2.obj
+# entry	name	is_thunk	thunk_target	no_return	body
+00008c00	point_dist2	false		false	00008c00-00008c18
+00008c20	rect_area	false		false	00008c20-00008c35
+00008c40	rect_grow	false		false	00008c40-00008c69
+00008c70	union_swap	false		false	00008c70-00008c79
+00008c80	union_float_bits	false		false	00008c80-00008c99
+00008ca0	catalog_total	false		false	00008ca0-00008cf7
+00008d00	catalog_find	false		false	00008d00-00008d51
+00008d60	count_chars	false		false	00008d60-00008d96
+00008da0	copy_upper	false		false	00008da0-00008f44
+00008f50	str_hash	false		false	00008f50-00008f92
+00008fa0	lerp	false		false	00008fa0-00008fcb
+00008fd0	scale_f	false		false	00008fd0-00008ff2
+00009000	poly	false		false	00009000-00009045
+00009050	float_to_int_clamped	false		false	00009050-0000907f
+00009080	flags_pack	false		false	00009080-0000909e
+000090a0	flags_bump	false		false	000090a0-000090d4
+000090e0	sum_all	false		false	000090e0-000091df
+000091e0	log_value	false		false	000091e0-000091f7
+00009200	find_pair	false		false	00009200-00009229,00009230-000092b1
+000092c0	nested_switch	false		false	000092c0-000092d4,000092e5-000092eb
+00009300	goto_retry	false		false	00009300-0000932d
+00009330	dispatch	false		false	00009330-00009350
+00009360	list_push	false		false	00009360-0000937d
+00009380	list_sum	false		false	00009380-0000939a
+000093a0	list_free	false		false	000093a0-000093c4
+000093d0	fib	false		false	000093d0-0000940f
+00009410	mul64	false		false	00009410-0000942c
+00009430	div64	false		false	00009430-00009456
+00009460	mod64	false		false	00009460-00009486
+00009490	shifts	false		false	00009490-000094b6
+000094c0	next_id	false		false	000094c0-000094cf
+000094d0	table_lookup	false		false	000094d0-000094f7
+00009500	main	false		false	00009500-000098e1
+0000aed8	_strcmp	true	external:00000001	false	0000aed8-0000aed8
+0000aee0	_strlen	true	external:00000002	false	0000aee0-0000aee0
+0000aee8	_printf	true	external:00000003	false	0000aee8-0000aee8
+0000aef0	_malloc	true	external:00000004	false	0000aef0-0000aef0
+0000aef8	_free	true	external:00000005	false	0000aef8-0000aef8
+0000af00	___divdi3	true	external:00000006	false	0000af00-0000af00
+0000af08	___umoddi3	true	external:00000007	false	0000af08-0000af08
+0000af10	___main	true	external:00000008	false	0000af10-0000af10

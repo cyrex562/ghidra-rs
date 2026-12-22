@@ -14,7 +14,7 @@ use ghidra_rs::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram
 use ghidra_rs::program::database::ProgramDB;
 use ghidra_rs::program::model::address::Address;
 use ghidra_rs::util::task::DummyMonitor;
-use ghidra_ui_model::program_import::{import_elf, import_macho, import_pe, AnalysisMode};
+use ghidra_ui_model::program_import::{import_coff, import_elf, import_macho, import_pe, AnalysisMode};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
@@ -3660,4 +3660,27 @@ fn shapes_relocatable_mips_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("shapes_relocatable_mips_o2_c_against_the_stock_decompiler_window") else { return };
     let cmp = compare_fixture("elf", "shapes-mips-O2.o", import_elf, 36, &dist);
     aarch64_check(&cmp, SHAPES_REL_MIPS_O2, &[], "shapes-mips-O2.o");
+}
+
+// ---- COFF relocatable objects (slice 24 round 10, task C): `shapes.c` built with `zig cc -c`, x86-64 and 32-bit ----
+
+/// `(total, exact, whitespace-insensitive)` of the COFF objects (`MSCoffLoader`: the sections are placed one after another
+/// from `0x2000`, the relocations are applied by `X86_64_CoffRelocationHandler`/`X86_32_CoffRelocationHandler`).
+const SHAPES_COFF_O2: (usize, usize, usize) = (34, 34, 34);
+const SHAPES_COFF_X86_O2: (usize, usize, usize) = (33, 33, 33);
+
+#[test]
+fn shapes_coff_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_coff_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-O2.obj", import_coff, 34, &dist);
+    assert!(cmp.different.is_empty(), "shapes-O2.obj: differences from stock: {:?}", cmp.different);
+    aarch64_check(&cmp, SHAPES_COFF_O2, &[], "shapes-O2.obj");
+}
+
+#[test]
+fn shapes_coff_x86_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_coff_x86_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-x86-O2.obj", import_coff, 33, &dist);
+    assert!(cmp.different.is_empty(), "shapes-x86-O2.obj: differences from stock: {:?}", cmp.different);
+    aarch64_check(&cmp, SHAPES_COFF_X86_O2, &[], "shapes-x86-O2.obj");
 }
