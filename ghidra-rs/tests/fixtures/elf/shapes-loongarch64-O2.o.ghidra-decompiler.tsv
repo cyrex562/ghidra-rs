@@ -1,0 +1,80 @@
+# ghidra 12.2 shapes-loongarch64-O2.o
+# entry	name	num_params	return_type	param_storage
+ram:00100000	point_dist2	2	long	a0_lo:4,a1_lo:4
+ram:00100040	rect_area	1	long	a0:8
+ram:00100080	rect_grow	2	void	a0:8,a1_lo:4
+ram:001000e0	union_swap	1	long	a0:8
+ram:00100120	union_float_bits	1	float	a0_lo:4
+ram:00100160	catalog_total	0	double	
+ram:001001e0	catalog_find	1	ulong	a0:8
+ram:0010020c	FUN_ram_0010020c	0	ulong	
+ram:00100220	FUN_ram_00100220	0	ulong	
+ram:00100234	FUN_ram_00100234	0	ulong	
+ram:00100280	count_chars	2	long	a0:8,a1_lo:1
+ram:001002e0	copy_upper	2	undefined8	a0:8,a1:8
+ram:00100304	FUN_ram_00100304	0	undefined8	
+ram:00100460	str_hash	1	uint	a0:8
+ram:001004e0	lerp	3	double	fa0:8,fa1:8,fa2:8
+ram:00100520	scale_f	2	float	fa0_lo:4,a0_lo:4
+ram:00100560	poly	1	double	fa0:8
+ram:001005a0	float_to_int_clamped	1	long	fa0:8
+ram:00100600	flags_pack	3	ulong	a0:8,a1:8,a2:8
+ram:00100640	flags_bump	1	ulong	a0:8
+ram:001006a0	sum_all	1	long	a0:8
+ram:00100800	log_value	2	void	a0:8,a1:8
+ram:00100840	find_pair	3	long	a0:8,a1:8,a2:8
+ram:00100900	nested_switch	1	undefined8	a0:8
+ram:00100980	goto_retry	1	ulong	a0:8
+ram:001009e0	dispatch	1	undefined8	a0:8
+ram:00100a40	list_push	2	void	a0:8,a1_lo:4
+ram:00100a64	FUN_ram_00100a64	0	void	
+ram:00100aa0	list_sum	1	long	a0:8
+ram:00100b00	list_free	1	void	a0:8
+ram:00100b24	FUN_ram_00100b24	0	void	
+ram:00100b60	fib	1	long	a0:8
+ram:00100b98	FUN_ram_00100b98	1	long	a0:8
+ram:00100be0	mul64	2	long	a0:8,a1:8
+ram:00100c20	div64	2	long	a0:8,a1:8
+ram:00100c60	mod64	2	ulong	a0:8,a1:8
+ram:00100ca0	shifts	3	long	a0_lo:4,a1_lo:4,a2_lo:1
+ram:00100ce0	next_id	0	void	
+ram:00100d20	table_lookup	1	long	a0:8
+ram:00100d5c	FUN_ram_00100d5c	0	long	
+ram:00100d80	main	2	ulong	a0:8,a1:8
+ram:00100dec	FUN_ram_00100dec	0	ulong	
+ram:00100e00	FUN_ram_00100e00	0	ulong	
+ram:00100e0c	FUN_ram_00100e0c	0	ulong	
+ram:00100e18	FUN_ram_00100e18	0	ulong	
+ram:00100e3c	FUN_ram_00100e3c	0	ulong	
+ram:00100e54	FUN_ram_00100e54	0	ulong	
+ram:00100e6c	FUN_ram_00100e6c	0	ulong	
+ram:00100e78	FUN_ram_00100e78	0	ulong	
+ram:00100e88	FUN_ram_00100e88	0	ulong	
+ram:00100eac	FUN_ram_00100eac	0	ulong	
+ram:00100ecc	FUN_ram_00100ecc	0	ulong	
+ram:00100ee0	FUN_ram_00100ee0	0	ulong	
+ram:00100f14	FUN_ram_00100f14	0	ulong	
+ram:00100f58	FUN_ram_00100f58	2	ulong	a0:8,a1:8
+ram:00100f7c	FUN_ram_00100f7c	0	ulong	
+ram:00100f94	FUN_ram_00100f94	0	ulong	
+ram:00100fb4	FUN_ram_00100fb4	0	ulong	
+ram:00100fc4	FUN_ram_00100fc4	0	ulong	
+ram:00100fd8	FUN_ram_00100fd8	0	ulong	
+ram:00100ff0	FUN_ram_00100ff0	0	ulong	
+ram:00101000	FUN_ram_00101000	0	ulong	
+ram:00101014	FUN_ram_00101014	0	ulong	
+ram:00101034	FUN_ram_00101034	0	ulong	
+ram:0010106c	FUN_ram_0010106c	0	ulong	
+ram:0010107c	FUN_ram_0010107c	0	ulong	
+ram:00101088	FUN_ram_00101088	0	ulong	
+ram:001010a8	FUN_ram_001010a8	0	ulong	
+ram:001010bc	FUN_ram_001010bc	0	ulong	
+ram:001010d0	FUN_ram_001010d0	0	ulong	
+ram:001010ec	FUN_ram_001010ec	0	ulong	
+ram:001010f8	FUN_ram_001010f8	0	ulong	
+ram:00101104	FUN_ram_00101104	0	ulong	
+ram:00101114	FUN_ram_00101114	0	ulong	
+ram:001011d8	FUN_ram_001011d8	0	undefined1	
+ram:00101240	op_add	2	long	a0_lo:4,a1_lo:4
+ram:00101280	op_sub	2	long	a0_lo:4,a1_lo:4
+ram:001012c0	op_mul	2	long	a0_lo:4,a1_lo:4

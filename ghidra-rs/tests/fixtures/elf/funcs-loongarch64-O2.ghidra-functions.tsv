@@ -1,0 +1,18 @@
+# ghidra 12.2 funcs-loongarch64-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+ram:010105e0	_start	false		false	ram:010105e0-ram:0101061f
+ram:01010620	leaf_add	false		false	ram:01010620-ram:01010647
+ram:01010660	fact	false		false	ram:01010660-ram:0101072f
+ram:01010740	apply	false		false	ram:01010740-ram:01010767
+ram:01010780	classify	false		false	ram:01010780-ram:010107bf
+ram:010107c0	die	false		false	ram:010107c0-ram:010107ff
+ram:01010800	main	false		false	ram:01010800-ram:010108bf
+ram:010108c0	triple	false		false	ram:010108c0-ram:010108e3
+ram:01010910	FUN_ram_01010910	false		false	ram:01010910-ram:0101091f
+ram:01010920	FUN_ram_01010920	false		false	ram:01010920-ram:0101092b
+ram:01010930	FUN_ram_01010930	false		false	ram:01010930-ram:0101093f
+ram:01010940	FUN_ram_01010940	false		false	ram:01010940-ram:0101094b
+ram:01024000	__libc_start_main	true	external:00000001	false	ram:01024000-ram:01024000
+ram:01024008	abort	true	external:00000002	true	ram:01024008-ram:01024008
+ram:01024010	printf	true	external:00000003	false	ram:01024010-ram:01024010
+ram:01024018	exit	true	external:00000004	true	ram:01024018-ram:01024018
