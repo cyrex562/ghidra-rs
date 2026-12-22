@@ -255,6 +255,8 @@ fn language_for(
         // EM_PPC64 (21), size 64, little-endian (ELFv2): the same "first preferred" rule picks the altivec A2 variant
         // (`ppc_64_isa_altivec_le.sla`), as the stock 12.2 headless import of the PowerPC 64 fixtures reports.
         (21, 2, 1) => Ok(("PowerPC", "ppc_64_isa_altivec_le.sla", "PowerPC:LE:64:A2ALT")),
+        // big-endian (ELFv1, function descriptors in `.opd`): likewise `PowerPC:BE:64:A2ALT` (`ppc_64_isa_altivec_be.sla`)
+        (21, 2, 2) => Ok(("PowerPC", "ppc_64_isa_altivec_be.sla", "PowerPC:BE:64:A2ALT")),
         (m @ (3 | 8 | 20 | 21 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
@@ -3258,6 +3260,69 @@ mod tests {
             let diff = diff_data(&golden, &parity_data_of(&p));
             assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
         }
+    }
+
+    // ---- Big-endian 64-bit (slice 24 round 11, task B): MIPS64 n64 (`zig cc -target mips64-linux-gnuabi64`) and PowerPC 64
+    // ELFv1 (`powerpc64-linux-musl -mabi=elfv1`: function descriptors in `.opd`), executables and ET_REL objects ----
+
+    /// Per fixture: (golden functions, calls, frames, signatures, data rows) and the pinned
+    /// (functions, missing calls, extra calls, data, frames, signatures) difference counts against stock Ghidra 12.2.
+    type BigEndian64Pin = (&'static str, [usize; 5], [usize; 8]);
+
+    const BE64_FIXTURES: [BigEndian64Pin; 6] = [
+        ("funcs-mips64be-O2", [13, 17, 10, 16, 182], [0; 8]),
+        ("shapes-mips64be-O2", [45, 100, 39, 51, 527], [0; 8]),
+        ("shapes-mips64be-O2.o", [41, 85, 36, 46, 422], [0; 8]),
+        ("funcs-ppc64-O2", [78, 595, 78, 78, 675], [0; 8]),
+        ("shapes-ppc64-O2", [137, 842, 137, 137, 1143], [0; 8]),
+        ("shapes-ppc64-O2.o", [41, 108, 36, 46, 372], [0; 8]),
+    ];
+
+    /// The functions (with thunks), calls, frames, signatures and data of the big-endian 64-bit builds against stock;
+    /// the differences are pinned (an improvement and a regression both fail).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_big_endian_64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv,
+            parse_data_tsv, parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv, signatures_from_program,
+        };
+        let mut failures = Vec::new();
+        for (fixture, counts, pin) in BE64_FIXTURES {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_big_endian_64_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), counts[0], "{fixture} functions");
+            let functions = diff_functions(&golden, &parity_rows_of(&p));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), counts[1], "{fixture} calls");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), counts[2], "{fixture} frames");
+            let frames = diff_frames(&golden, &frames_from_store(db));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), counts[3], "{fixture} signatures");
+            let signatures = diff_signatures(&golden, &signatures_from_program(db));
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            assert_eq!(golden.len(), counts[4], "{fixture} data");
+            let data = diff_data(&golden, &parity_data_of(&p));
+            let gap = [
+                functions.missing.len() + functions.extra.len() + functions.mismatched.len(),
+                missing.len(),
+                extra.len(),
+                data.missing.len() + data.extra.len() + data.mismatched.len(),
+                frames.missing.len() + frames.extra.len() + frames.mismatched.len(),
+                signatures.missing.len() + signatures.extra.len() + signatures.mismatched.len(),
+                0,
+                0,
+            ];
+            if gap != pin {
+                failures.push(format!(
+                    "{fixture}: {gap:?} != {pin:?}\nfunctions: {functions}\ncalls missing {missing:x?} extra {extra:x?}\ndata: {data}\nframes: {frames}\nsignatures: {signatures}"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
     }
 
     // ---- COFF relocatable objects (slice 24 round 10, task C): `shapes.c` built with `zig cc -c` ----

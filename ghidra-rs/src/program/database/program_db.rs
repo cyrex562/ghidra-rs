@@ -121,6 +121,8 @@ pub struct ProgramDB {
     /// Code an analyzer told the manager it defined (`AutoAnalysisManager.codeDefined`), for the
     /// manager to report to the instruction analyzers with the changes the stores recorded.
     code_defined_by_analyzers: Arc<Mutex<AddressSet>>,
+    /// The functions analyzers reported defined again (see [`ProgramDB::function_defined`]).
+    functions_defined_by_analyzers: Arc<Mutex<AddressSet>>,
     /// The comments set on code units (Java's `CommentsDBAdapter` rows), by address and type.
     comments: Arc<RwLock<HashMap<(Address, crate::program::model::listing::CommentType), String>>>,
     /// The boolean entries of the program's `Program.PROGRAM_INFO` options that are set
@@ -219,6 +221,7 @@ impl ProgramDB {
             address_set_properties: Arc::new(RwLock::new(HashMap::new())),
             deferred_analyses: Arc::new(Mutex::new(Vec::new())),
             code_defined_by_analyzers: Arc::new(Mutex::new(AddressSet::new())),
+            functions_defined_by_analyzers: Arc::new(Mutex::new(AddressSet::new())),
             comments: Arc::new(RwLock::new(HashMap::new())),
             program_info_flags: Arc::new(RwLock::new(std::collections::HashSet::new())),
             program_info,
@@ -264,6 +267,7 @@ impl ProgramDB {
             address_set_properties: self.address_set_properties.clone(),
             deferred_analyses: self.deferred_analyses.clone(),
             code_defined_by_analyzers: self.code_defined_by_analyzers.clone(),
+            functions_defined_by_analyzers: self.functions_defined_by_analyzers.clone(),
             comments: self.comments.clone(),
             program_info_flags: self.program_info_flags.clone(),
             program_info: self.program_info.clone(),
@@ -495,6 +499,13 @@ impl ProgramDB {
     /// instructions added and the manager schedules the instruction analyzers over it.
     pub fn code_defined(&self, set: &dyn AddressSetView) {
         self.code_defined_by_analyzers.lock().unwrap_or_else(|p| p.into_inner()).add_set(set);
+    }
+
+    /// `AutoAnalysisManager.functionDefined(AddressSetView)` for an analyzer, which is not handed the manager: records
+    /// `set` as functions that were defined, so the next [`take_analysis_changes`](Program::take_analysis_changes)
+    /// reports it among the functions added and the manager schedules the function analyzers over it again.
+    pub fn function_defined(&self, set: &dyn AddressSetView) {
+        self.functions_defined_by_analyzers.lock().unwrap_or_else(|p| p.into_inner()).add_set(set);
     }
 
     /// Takes the analyses requested since the last call, in request order.
@@ -1379,6 +1390,7 @@ impl Program for ProgramDB {
         let mut changes = self.listing.write().unwrap_or_else(|p| p.into_inner()).take_changes();
         changes.merge(self.functions.write().unwrap_or_else(|p| p.into_inner()).take_changes());
         changes.code_added.add_set(&std::mem::take(&mut *self.code_defined_by_analyzers.lock().unwrap_or_else(|p| p.into_inner())));
+        changes.functions_added.add_set(&std::mem::take(&mut *self.functions_defined_by_analyzers.lock().unwrap_or_else(|p| p.into_inner())));
         changes
     }
 

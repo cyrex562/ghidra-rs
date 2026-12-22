@@ -1,0 +1,14 @@
+
+long __syscall_ret(unsigned_long r)
+
+{
+  int *piVar1;
+  
+  if (r < 0xfffffffffffff001) {
+    return r;
+  }
+  piVar1 = __errno_location();
+  *piVar1 = -(int)r;
+  return -1;
+}
+

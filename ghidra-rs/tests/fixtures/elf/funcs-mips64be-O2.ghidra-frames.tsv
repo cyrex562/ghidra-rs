@@ -1,0 +1,12 @@
+# ghidra 12.2 funcs-mips64be-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+01010700	unknown	2147483647	0	
+01010760	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010790	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+010107e0	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010818	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+01010860	unknown	2147483647	32	-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+010108a8	unknown	2147483647	48	-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+01010988	unknown	2147483647	16	-16:8:local_10,-8:8:local_8
+010109b8	__stdcall	2147483647	56	-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8
+01010a68	unknown	2147483647	16	-16:8:local_10,-8:8:local_8

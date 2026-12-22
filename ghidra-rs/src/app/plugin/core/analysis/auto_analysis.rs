@@ -78,6 +78,8 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(ArmAnalyzer::new()),
         Box::new(MipsPreAnalyzer::new()),
         Box::new(MipsAddressAnalyzer::new()),
+        // PowerPCAddressAnalyzer: r2/r30 propagation into called functions and PowerPC reference filters
+        Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::PowerPc)),
         // RISCVAddressAnalyzer: the generic evaluator after assuming gp = __global_pointer$ at each function entry
         Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::Riscv)),
         Box::new(FunctionStartPreFuncAnalyzer::new()),

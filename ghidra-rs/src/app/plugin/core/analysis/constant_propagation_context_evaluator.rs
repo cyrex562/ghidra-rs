@@ -65,6 +65,8 @@ pub enum ProcessorChecks {
     Arm,
     /// The evaluator `MipsAddressAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_mips`]).
     Mips,
+    /// The evaluator `PowerPCAddressAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_ppc`]).
+    PowerPc,
 }
 
 /// The evaluator [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
@@ -92,6 +94,8 @@ pub struct ConstantPropagationContextEvaluator<'m> {
     arm: Option<arm::ArmState>,
     /// The `MIPS` analyzer's registers and assumptions, for [`ProcessorChecks::Mips`].
     mips: Option<mips::MipsState>,
+    /// The `PowerPC` analyzer's registers and options, for [`ProcessorChecks::PowerPc`].
+    ppc: Option<ppc::PpcState>,
 }
 
 impl<'m> ConstantPropagationContextEvaluator<'m> {
@@ -111,6 +115,7 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             checks: ProcessorChecks::Generic,
             arm: None,
             mips: None,
+            ppc: None,
         }
     }
 
@@ -172,6 +177,22 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             discover_global_gp,
         ));
         self.checks = ProcessorChecks::Mips;
+        self
+    }
+
+    /// The evaluator `PowerPCAddressAnalyzer.flowConstants` builds: the PowerPC overrides of `evaluateContext`,
+    /// `evaluateReference`, `evaluateDestination` and `unknownValue`. `starting_r2` is the value of `r2` at the start of
+    /// the flow (`startingR2Value`).
+    pub fn with_ppc(
+        mut self,
+        encountered_branch: Arc<AtomicBool>,
+        propagate_r2: bool,
+        propagate_r30: bool,
+        mark_dual: bool,
+        starting_r2: Option<i128>,
+    ) -> Self {
+        self.ppc = Some(ppc::PpcState::new(&self.program, encountered_branch, propagate_r2, propagate_r30, mark_dual, starting_r2));
+        self.checks = ProcessorChecks::PowerPc;
         self
     }
 
@@ -444,6 +465,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
             ProcessorChecks::X86 => self.x86_evaluate_context(context, instr),
             ProcessorChecks::Arm => return self.arm_evaluate_context(context, instr),
             ProcessorChecks::Mips => return self.mips_evaluate_context(context, instr),
+            ProcessorChecks::PowerPc => return self.ppc_evaluate_context(context, instr),
             ProcessorChecks::Generic => {}
         }
         false
@@ -466,6 +488,11 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         }
         if self.checks == ProcessorChecks::Mips {
             if let Some(decided) = self.mips_evaluate_reference(context, instr, address, ref_type) {
+                return decided;
+            }
+        }
+        if self.checks == ProcessorChecks::PowerPc {
+            if let Some(decided) = self.ppc_evaluate_reference(instr, pcodeop, address, size, ref_type) {
                 return decided;
             }
         }
@@ -503,6 +530,10 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
             self.arm_evaluate_destination(instruction);
             return false;
         }
+        if self.checks == ProcessorChecks::PowerPc {
+            self.ppc_evaluate_destination(instruction);
+            return false;
+        }
         if !instruction.get_flow_type().is_jump() {
             return false;
         }
@@ -525,6 +556,9 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         if self.checks == ProcessorChecks::Mips {
             return self.mips_unknown_value(context, node);
         }
+        if self.checks == ProcessorChecks::PowerPc {
+            return self.ppc_unknown_value(context, node);
+        }
         None
     }
 
@@ -545,6 +579,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
 
 mod arm;
 mod mips;
+mod ppc;
 
 #[cfg(test)]
 mod tests;

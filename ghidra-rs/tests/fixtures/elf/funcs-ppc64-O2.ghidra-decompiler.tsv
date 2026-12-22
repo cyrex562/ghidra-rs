@@ -1,0 +1,80 @@
+# ghidra 12.2 funcs-ppc64-O2
+# entry	name	num_params	return_type	param_storage
+010114c0	_start	0	void	
+010114f0	_start_c	1	void	r3:8
+010114f8	FUN_010114f8	1	void	r3:8
+01011560	leaf_add	2	long	r3:4,r4:4
+01011580	fact	1	long	r3:4
+010117d0	apply	2	void	r3:8,r4:8
+01011830	classify	1	long	r3:4
+01011860	die	1	void	r3:8
+010118b0	main	1	undefined8	r3:8
+01011970	triple	1	long	r3:4
+0101198c	dummy	0	void	
+0101199c	dummy1	1	void	r3:8
+010119ac	__init_libc	2	void	r3:8,r4:8
+010119b4	FUN_010119b4	2	void	r3:8,r4:8
+01011c28	libc_start_init	0	void	
+01011c30	FUN_01011c30	0	void	
+01011cd4	__libc_start_main	6	int	r3:8,r4:4,r5:8,r6:8,r7:8,r8:8
+01011cdc	FUN_01011cdc	3	void	r3:8,r4:8,r5:8
+01011d6c	libc_start_main_stage2	3	int	r3:8,r4:4,r5:8
+01011dec	__init_tp	1	int	r3:8
+01011df4	FUN_01011df4	1	undefined8	r3:8
+01011ebc	__copy_tls	1	void *	r3:8
+01011ec4	FUN_01011ec4	1	long	r3:8
+01011fd0	static_init_tls	1	void	r3:8
+01011fd8	FUN_01011fd8	1	void	r3:8
+010121b4	dummy	0	void	
+010121c4	libc_exit_fini	0	void	
+010121cc	FUN_010121cc	0	void	
+0101224c	exit	1	void	r3:4
+01012254	FUN_01012254	1	void	r3:4
+010122a0	_Exit	1	void	r3:4
+010122dc	printf	1	int	r3:8
+010122e4	FUN_010122e4	1	void	r3:8
+01012354	dummy	1	int	r3:4
+01012364	__stdio_close	1	int	r3:8
+010123d0	__syscall_ret	1	long	r3:8
+010123d8	FUN_010123d8	1	ulong	r3:8
+01012434	__errno_location	0	int *	
+01012448	__stdio_seek	3	off_t	r3:8,r4:8,r5:4
+01012490	__stdout_write	3	size_t	r3:8,r4:8,r5:8
+0101254c	__stdio_write	3	size_t	r3:8,r4:8,r5:8
+01012554	FUN_01012554	3	long	r3:8,r4:8,r5:8
+01012714	vfprintf	3	wchar_t	r3:8,r4:8,r5:8
+0101271c	FUN_0101271c	3	long	r3:8,r4:8,r5:8
+01012904	printf_core	5	wchar_t	r3:8,r4:8,r5:8,r6:8,r7:8
+0101290c	FUN_0101290c	7	long	f1:8,f2:8,r3:8,r4:8,r5:8,r6:8,r7:8
+010146d0	pop_arg	3	void	r3:8,r4:4,r5:8
+0101483c	pad	5	void	r3:8,r4:1,r5:4,r6:4,r7:4
+01014844	FUN_01014844	5	void	r3:8,r4:4,r5:4,r6:4,r7:8
+01014954	__lockfile	1	int	r3:8
+01014a84	__unlockfile	1	void	r3:8
+01014b08	__towrite	1	int	r3:8
+01014b6c	__stdio_exit	0	void	
+01014b74	FUN_01014b74	0	void	
+01014c04	close_file	1	void	r3:8
+01014c0c	FUN_01014c0c	1	void	r3:8
+01014ccc	__ofl_lock	0	FILE * *	
+01014cd4	FUN_01014cd4	0	undefined8 *	
+01014d28	__fwritex	3	size_t	r3:8,r4:8,r5:8
+01014d30	FUN_01014d30	3	size_t	r3:8,r4:8,r5:8
+01014e88	strerror	1	char *	r3:4
+01014e90	FUN_01014e90	1	void	r3:4
+01014ef4	dummy	2	char *	r3:8,r4:8
+01014f04	__lctrans	2	char *	r3:8,r4:8
+01014f0c	FUN_01014f0c	2	void	r3:8,r4:8
+01014f48	wctomb	2	wchar_t	r3:8,r4:4
+01014f50	FUN_01014f50	2	long	r3:8,r4:8
+01014fa4	wcrtomb	3	size_t	r3:8,r4:4,r5:8
+01014fac	FUN_01014fac	2	undefined8	r3:8,r4:8
+010150f0	__lock	1	void	r3:8
+010150f8	FUN_010150f8	1	void	r3:8
+01015290	__set_thread_area	0	undefined8	
+0101529c	__lseek	3	off_t	r3:4,r4:8,r5:4
+010152a4	FUN_010152a4	3	undefined8	r3:8,r4:8,r5:8
+01015320	strnlen	2	usize	r3:8,r4:8
+01015370	frexp	2	f64	f1:8,r4:8
+01015430	fastMemset	3	?[*]u8	r3:8,r4:4,r5:8
+01015620	memcpyFast	3	?[*]u8	r3:8,r4:8,r5:8

@@ -1,0 +1,40 @@
+# ghidra 12.2 shapes-mips64be-O2.o
+# entry	name	num_params	return_type	param_storage
+00100000	point_dist2	2	int	a0:8,a1:8
+00100050	rect_area	1	int	a0:8
+00100090	rect_grow	2	void	a0:8,a1_lo:4
+001000e8	union_swap	1	int	a0:8
+00100118	union_float_bits	1	float	a0_lo:4
+00100148	catalog_total	0	double	
+001001c0	catalog_find	1	undefined4	a0:8
+00100278	count_chars	2	int	a0:8,a1_lo:1
+001002e0	copy_upper	2	void	a0:8,a1:8
+00100378	str_hash	1	uint	a0:8
+001003e0	lerp	3	double	f12:8,f13:8,f14:8
+00100410	scale_f	2	float	f12:4,a1_lo:4
+00100458	poly	1	double	f12:8
+001004b8	float_to_int_clamped	1	int	f12:8
+00100520	flags_pack	3	uint	a0_lo:4,a1_lo:4,a2_lo:4
+00100568	flags_bump	1	undefined4	a0:8
+001005d0	sum_all	1	int	a0:8
+00100660	log_value	2	void	a0:8,a1_lo:4
+001006b0	find_pair	3	int	a0:8,a1_lo:4,a2_lo:4
+00100790	nested_switch	FAILED	Low-level Error: Bad instruction count exceeded:
+    ...
+    No pcode could be generated at address: r0x001f07d8
+00100820	goto_retry	1	uint	a0_lo:4
+00100888	dispatch	3	undefined4	a0:8,a1_lo:4,a2_lo:4
+001008f0	list_push	2	void	a0:8,a1_lo:4
+00100958	list_sum	1	int	a0:8
+001009a8	list_free	1	void	a0:8
+00100a08	fib	1	int	a0_lo:4
+00100a88	mul64	2	long	a0:8,a1:8
+00100ab8	div64	2	long	a0:8,a1:8
+00100af8	mod64	2	ulong	a0:8,a1:8
+00100b38	shifts	3	int	a0_lo:4,a1_lo:4,a2_lo:4
+00100b80	next_id	0	void	
+00100bc0	table_lookup	1	int	a0:8
+00100c48	main	2	uint	a0:8,a1:8
+00101128	op_add	2	int	a0_lo:4,a1_lo:4
+00101150	op_sub	2	int	a0_lo:4,a1_lo:4
+00101178	op_mul	2	int	a0_lo:4,a1_lo:4
