@@ -255,7 +255,13 @@ fn language_for(
         // EM_PPC64 (21), size 64, little-endian (ELFv2): the same "first preferred" rule picks the altivec A2 variant
         // (`ppc_64_isa_altivec_le.sla`), as the stock 12.2 headless import of the PowerPC 64 fixtures reports.
         (21, 2, 1) => Ok(("PowerPC", "ppc_64_isa_altivec_le.sla", "PowerPC:LE:64:A2ALT")),
-        (m @ (3 | 8 | 20 | 21 | 40 | 62 | 183 | 243), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        // loongarch.opinion: EM_LOONGARCH (258), little-endian; e_flags' low three bits (the ABI) select the variant:
+        // 1 and 3 are lp64d / ilp32d-or-f, 2 is lp64f (the table lists 32-bit 1 and 2 as ilp32f, 3 as ilp32d)
+        (258, 2, 1) if flags & 7 == 2 => Ok(("Loongarch", "loongarch64_f32.sla", "Loongarch:LE:64:lp64f")),
+        (258, 2, 1) if matches!(flags & 7, 1 | 3) => Ok(("Loongarch", "loongarch64_f64.sla", "Loongarch:LE:64:lp64d")),
+        (258, 1, 1) if matches!(flags & 7, 1 | 2) => Ok(("Loongarch", "loongarch32_f32.sla", "Loongarch:LE:32:ilp32f")),
+        (258, 1, 1) if flags & 7 == 3 => Ok(("Loongarch", "loongarch32_f64.sla", "Loongarch:LE:32:ilp32d")),
+        (m @ (3 | 8 | 20 | 21 | 40 | 62 | 183 | 243 | 258), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -2965,7 +2971,7 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 15] = [
+    const REL_FIXTURES: [&str; 16] = [
         "funcs-O0.o",
         "funcs-O2.o",
         "shapes-O0.o",
@@ -2981,6 +2987,7 @@ mod tests {
         "sda-ppc-O2.o",
         "shapes-ppc64le-O2.o",
         "shapes-mips64-O2.o",
+        "shapes-loongarch64-O2.o",
     ];
 
 
@@ -3123,9 +3130,10 @@ mod tests {
             (1, 0, 1, 1),
             (55, 108, 36, 60),
             (41, 85, 36, 46),
+            (78, 107, 78, 78),
         ];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 15];
+        let signature_pins = [(0, 0, 0); 16];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             if !rel_fixture_selected(fixture) {
                 continue;
@@ -3192,6 +3200,7 @@ mod tests {
             (20, 0, 0, 0),
             (261, 0, 0, 0),
             (422, 0, 0, 0),
+            (385, 0, 0, 0),
         ];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
             if !rel_fixture_selected(fixture) {
@@ -3325,5 +3334,138 @@ mod tests {
         // stock: the 141 relocations against section symbols fail with "missing required symbol"
         assert_eq!(failed, 141);
         assert!(applied > 0);
+    }
+
+    // ---- LoongArch64 (slice 24 round 11, task L): `funcs.c` and `shapes.c` built by `zig cc -target loongarch64-linux-gnu` ----
+
+    const LOONGARCH64_FIXTURES: [&str; 2] = ["funcs-loongarch64-O2", "shapes-loongarch64-O2"];
+
+    /// Prints the function, call, data, frame and signature diffs against stock Ghidra for the LoongArch64 fixtures
+    /// (run with `--nocapture`).
+    #[test]
+    fn loongarch64_parity_report_against_stock_ghidra() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_data_tsv, parse_frames_tsv,
+            parse_functions_tsv, parse_signatures_tsv,
+        };
+        for fixture in LOONGARCH64_FIXTURES {
+            let test = "loongarch64_parity_report_against_stock_ghidra";
+            let Some(p) = analyzed(test, fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            let ours = parity_rows_of(&p);
+            eprintln!("==== {fixture} functions: golden {} ours {}\n{}", golden.len(), ours.len(), diff_functions(&golden, &ours));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            let ours = parity_calls_of(&p);
+            let (missing, extra) = diff_calls(&golden, &ours);
+            eprintln!("==== {fixture} calls: golden {} ours {}", golden.len(), ours.len());
+            for r in &missing {
+                eprintln!("missing {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            for r in &extra {
+                eprintln!("extra   {:08x} -> {:08x} {}", r.from, r.to, r.ref_type);
+            }
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            let ours = parity_data_of(&p);
+            let diff = diff_data(&golden, &ours);
+            eprintln!(
+                "==== {fixture} data: golden {} ours {} missing {} extra {} mismatched {}\n{diff}",
+                golden.len(),
+                ours.len(),
+                diff.missing.len(),
+                diff.extra.len(),
+                diff.mismatched.len()
+            );
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            let ours = ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db);
+            eprintln!("==== {fixture} frames: golden {} ours {}\n{}", golden.len(), ours.len(), diff_frames(&golden, &ours));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            let ours = ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db);
+            eprintln!("==== {fixture} signatures: golden {} ours {}\n{}", golden.len(), ours.len(), diff_signatures(&golden, &ours));
+        }
+    }
+
+    /// Every function, thunk, call and jump reference, stack frame and signature stock Ghidra 12.2 finds in the
+    /// LoongArch64 builds (imported as `Loongarch:LE:64:lp64d`) is found by our default analysis, with the same entry,
+    /// name, body, frame and prototype; we find no other. Before the `JUMP_SLOT` relocations were applied the PLT
+    /// stubs' computed calls went to the lazy-binding entry `PLT0`, which became a bogus function.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_loongarch64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_frames, diff_functions, diff_signatures, parse_calls_tsv, parse_frames_tsv, parse_functions_tsv,
+            parse_signatures_tsv,
+        };
+        // (functions with thunks, calls, frames, signatures) of the golden files
+        let counts = [(16, 20, 12, 20), (51, 123, 44, 58)];
+        for (fixture, (n_functions, n_calls, n_frames, n_signatures)) in LOONGARCH64_FIXTURES.into_iter().zip(counts) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_loongarch64_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert!(diff.is_empty(), "{fixture} functions differ from stock Ghidra:\n{diff}");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &ghidra_rs::app::plugin::core::analysis::parity::frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &ghidra_rs::app::plugin::core::analysis::parity::signatures_from_program(db));
+            assert!(diff.is_empty(), "{fixture} signatures differ from stock Ghidra:\n{diff}");
+        }
+    }
+
+    /// The defined data of the LoongArch64 builds matches stock Ghidra's row for row.
+    #[test]
+    fn default_analysis_data_matches_stock_ghidra_on_the_loongarch64_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{diff_data, parse_data_tsv};
+        // (golden rows, missing, extra, mismatched)
+        let pins = [(168, 0, 0, 0), (485, 0, 0, 0)];
+        for (fixture, (rows, missing, extra, mismatched)) in LOONGARCH64_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_data_matches_stock_ghidra_on_the_loongarch64_builds", fixture) else { return };
+            let golden = parse_data_tsv(&std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
+            assert_eq!(golden.len(), rows, "{fixture}");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), (missing, extra, mismatched), "{fixture}: {diff}");
+        }
+    }
+
+    /// `Loongarch_ElfRelocationHandler` applies only the data relocations: `R_LARCH_64` of the `.data.rel.ro`
+    /// tables is resolved, while the instruction-patching types (`CALL36` (id 110, named `CALL32` by Ghidra), `PCALA_*`, `32_PCREL`) are recorded as
+    /// unsupported and leave the object code untouched (the original bytes stay in the table).
+    #[test]
+    fn loongarch_instruction_relocations_are_unsupported_and_data_relocations_apply() {
+        use ghidra_rs::program::model::listing::Program;
+        use ghidra_rs::program::model::reloc::{RelocationStatus, RelocationTable};
+        let Some(p) = imported_object("loongarch_instruction_relocations_are_unsupported_and_data_relocations_apply", "shapes-loongarch64-O2.o") else {
+            return;
+        };
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let table = db.get_relocation_table().expect("relocation table");
+        let all: Vec<_> = table.relocation_iter().collect();
+        // R_LARCH_64 (2) is applied with 8 bytes; R_LARCH_CALL36 (110), PCALA_HI20 (71), 32_PCREL (99) are not
+        let by_type = |ty: i32| all.iter().filter(|r| r.type_() == ty).collect::<Vec<_>>();
+        assert!(!by_type(2).is_empty());
+        assert!(by_type(2).iter().all(|r| r.status() == RelocationStatus::Applied && r.length() == 8));
+        for ty in [110, 71, 99] {
+            assert!(!by_type(ty).is_empty(), "type {ty}");
+            assert!(by_type(ty).iter().all(|r| r.status() == RelocationStatus::Unsupported), "type {ty}");
+        }
+    }
+
+    /// `EM_LOONGARCH` imports as the language `loongarch.opinion` picks from `e_flags`' ABI bits.
+    #[test]
+    fn loongarch_elf_machine_selects_the_language_by_abi() {
+        assert_eq!(language_for(2, 1, 258, 0x43).unwrap().2, "Loongarch:LE:64:lp64d");
+        assert_eq!(language_for(2, 1, 258, 0x42).unwrap().2, "Loongarch:LE:64:lp64f");
+        assert_eq!(language_for(1, 1, 258, 0x43).unwrap().2, "Loongarch:LE:32:ilp32d");
+        assert_eq!(language_for(1, 1, 258, 0x41).unwrap().2, "Loongarch:LE:32:ilp32f");
+        assert!(language_for(2, 1, 258, 0x40).is_err());
     }
 }

@@ -80,6 +80,8 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(MipsAddressAnalyzer::new()),
         // RISCVAddressAnalyzer: the generic evaluator after assuming gp = __global_pointer$ at each function entry
         Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::Riscv)),
+        // LoongsonAnalyzer
+        Box::new(ConstantPropagationAnalyzer::for_flavor(ProcessorFlavor::Loongarch)),
         Box::new(FunctionStartPreFuncAnalyzer::new()),
         Box::new(FunctionStartAnalyzer::new()),
         Box::new(FunctionStartFuncAnalyzer::new()),
@@ -325,6 +327,7 @@ mod tests {
                 ("MIPS UnAlligned Instruction Fix".to_string(), AnalysisPriority::block_analysis().after().priority()),
                 ("MIPS Constant Reference Analyzer".to_string(), 596),
                 ("RISCV Constant Reference Analyzer".to_string(), 596),
+                ("Loongarch Constant Reference Analyzer".to_string(), 596),
                 ("Function Start Pre Search".to_string(), 199),
                 ("Function Start Search".to_string(), 402),
                 ("Function Start Search".to_string(), 498),

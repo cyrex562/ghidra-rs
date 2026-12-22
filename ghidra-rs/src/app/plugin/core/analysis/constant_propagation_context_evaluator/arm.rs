@@ -312,7 +312,7 @@ impl ConstantPropagationContextEvaluator<'_> {
     }
 
     /// The flow override of the instruction at `address`.
-    fn flow_override_at(&self, address: &Address) -> FlowOverride {
+    pub(super) fn flow_override_at(&self, address: &Address) -> FlowOverride {
         let listing = self.program.get_listing_store();
         let listing = listing.read().unwrap_or_else(|p| p.into_inner());
         listing.instruction_at(address).map_or(FlowOverride::None, |id| listing.record(id).flow_override())

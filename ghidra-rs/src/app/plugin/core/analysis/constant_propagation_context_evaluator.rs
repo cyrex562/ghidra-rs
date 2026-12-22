@@ -65,6 +65,8 @@ pub enum ProcessorChecks {
     Arm,
     /// The evaluator `MipsAddressAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_mips`]).
     Mips,
+    /// The evaluator `LoongsonAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_loongarch`]).
+    Loongarch,
 }
 
 /// The evaluator [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
@@ -92,6 +94,8 @@ pub struct ConstantPropagationContextEvaluator<'m> {
     arm: Option<arm::ArmState>,
     /// The `MIPS` analyzer's registers and assumptions, for [`ProcessorChecks::Mips`].
     mips: Option<mips::MipsState>,
+    /// The flow start `LoongsonAnalyzer.evaluateReturn` asks the analysis manager to re-analyze, for [`ProcessorChecks::Loongarch`].
+    loongarch_flow_start: Option<Address>,
 }
 
 impl<'m> ConstantPropagationContextEvaluator<'m> {
@@ -111,6 +115,7 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             checks: ProcessorChecks::Generic,
             arm: None,
             mips: None,
+            loongarch_flow_start: None,
         }
     }
 
@@ -172,6 +177,14 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             discover_global_gp,
         ));
         self.checks = ProcessorChecks::Mips;
+        self
+    }
+
+    /// The evaluator `LoongsonAnalyzer.flowConstants` builds: the base evaluator whose `evaluateReturn` turns a return
+    /// to a constant address into a call-return flow override and has the analysis re-run from `flow_start`.
+    pub fn with_loongarch(mut self, flow_start: Address) -> Self {
+        self.loongarch_flow_start = Some(flow_start);
+        self.checks = ProcessorChecks::Loongarch;
         self
     }
 
@@ -444,7 +457,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
             ProcessorChecks::X86 => self.x86_evaluate_context(context, instr),
             ProcessorChecks::Arm => return self.arm_evaluate_context(context, instr),
             ProcessorChecks::Mips => return self.mips_evaluate_context(context, instr),
-            ProcessorChecks::Generic => {}
+            ProcessorChecks::Generic | ProcessorChecks::Loongarch => {}
         }
         false
     }
@@ -518,6 +531,9 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         if self.checks == ProcessorChecks::Arm {
             self.arm_evaluate_return(ret_vn, context, instruction);
         }
+        if self.checks == ProcessorChecks::Loongarch {
+            self.loongarch_evaluate_return(ret_vn, context, instruction);
+        }
         false
     }
 
@@ -544,6 +560,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
 }
 
 mod arm;
+mod loongarch;
 mod mips;
 
 #[cfg(test)]
