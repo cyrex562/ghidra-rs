@@ -1,0 +1,139 @@
+# ghidra 12.2 shapes-ppc64-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+01011da0	unknown	2147483647	112	
+01011dd0	__stdcall	2147483647	112	
+01011dd8	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01011e40	unknown	2147483647	112	
+01011e70	unknown	2147483647	112	
+01011ea0	unknown	2147483647	112	
+01011ed0	unknown	2147483647	112	
+01011ef0	unknown	2147483647	112	
+01011f10	unknown	2147483647	112	
+01011f70	unknown	2147483647	256	-144:8:local_90,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012030	unknown	2147483647	112	
+01012080	unknown	2147483647	304	-192:8:local_c0,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012430	unknown	2147483647	112	
+01012480	unknown	2147483647	112	
+010124a0	unknown	2147483647	112	
+010124d0	unknown	2147483647	112	
+01012510	unknown	2147483647	112	
+01012560	unknown	2147483647	112	
+01012580	unknown	2147483647	112	
+010125c0	unknown	2147483647	176	-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,56:8:local_res38,64:8:local_res40,72:8:local_res48,80:8:local_res50,88:8:local_res58,96:8:local_res60,104:8:local_res68
+010129b0	unknown	2147483647	240	-128:8:local_80,-8:8:local_8,16:8:local_res10
+01012a00	unknown	2147483647	152	-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10
+01012af0	unknown	2147483647	112	
+01012b70	unknown	2147483647	112	
+01012bc0	unknown	2147483647	240	-128:8:local_80,-88:8:local_58,-8:8:local_8,16:8:local_res10
+01012c40	unknown	2147483647	256	-144:8:local_90,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012ca0	unknown	2147483647	112	
+01012cf0	unknown	2147483647	240	-128:8:local_80,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012d60	unknown	2147483647	256	-144:8:local_90,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012e00	unknown	2147483647	112	
+01012e20	unknown	2147483647	112	
+01012e50	unknown	2147483647	112	
+01012e80	unknown	2147483647	112	
+01012ec0	unknown	2147483647	112	
+01012ef0	unknown	2147483647	240	-128:8:local_80,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012f60	unknown	2147483647	544	-432:8:local_1b0,-312:8:local_138,-304:8:local_130,-296:8:local_128,-288:8:local_120,-280:8:local_118,-272:8:local_110,-264:8:local_108,-256:8:local_100,-212:4:local_d4,-208:16:local_d0,-184:8:local_b8,-176:8:local_b0,-168:8:local_a8,-160:8:local_a0,-152:8:local_98,-144:8:local_90,-136:8:local_88,-128:8:local_80,-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010133d0	unknown	2147483647	112	
+010133f0	unknown	2147483647	112	
+01013410	unknown	2147483647	112	
+01013428	unknown	2147483647	112	
+01013438	__stdcall	2147483647	112	
+01013448	__stdcall	2147483647	112	
+01013450	unknown	2147483647	512	-400:8:local_190,-368:16:local_170,-352:8:local_160,-296:8:local_128,-256:8:local_100,-248:8:local_f8,-240:8:local_f0,-232:8:local_e8,-216:8:local_d8,-160:8:local_a0,-144:8:local_90,-96:8:local_60,-88:8:local_58,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010136c4	unknown	2147483647	112	
+010136cc	unknown	2147483647	176	-64:8:local_40,-40:8:local_28,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013770	__stdcall	2147483647	112	
+01013778	unknown	2147483647	176	-64:8:local_40,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013808	__stdcall	2147483647	192	-80:8:local_50,-56:8:local_38,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013888	__stdcall	2147483647	112	
+01013890	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013958	__stdcall	2147483647	112	
+01013960	unknown	2147483647	208	-96:8:local_60,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013a6c	__stdcall	2147483647	112	
+01013a74	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01013c50	unknown	2147483647	112	
+01013c60	unknown	2147483647	112	
+01013c68	unknown	2147483647	176	-64:8:local_40,-40:8:local_28,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013ce8	__stdcall	2147483647	112	
+01013cf0	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013d3c	__stdcall	2147483647	128	-16:8:local_10
+01013d78	__stdcall	2147483647	112	
+01013d80	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10,40:8:local_res28,48:8:local_res30,56:8:local_res38,64:8:local_res40,72:8:local_res48,80:8:local_res50,88:8:local_res58
+01013df0	__stdcall	2147483647	112	
+01013e00	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01013e70	__stdcall	2147483647	112	
+01013e78	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013ed4	unknown	2147483647	112	
+01013ee8	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01013f30	__stdcall	2147483647	192	-80:8:local_50,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01013fec	__stdcall	2147483647	112	
+01013ff4	unknown	2147483647	272	-160:8:local_a0,-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010141b4	__stdcall	2147483647	112	
+010141bc	unknown	2147483647	416	-304:8:local_130,-280:8:local_118,-112:16:local_70,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,8:4:local_res8,16:8:local_res10
+010143a4	__stdcall	2147483647	112	
+010143ac	unknown	2147483647	1248	-1136:8:local_470,-1084:4:local_43c,-1080:8:local_438,-1068:4:local_42c,-1064:8:local_428,-1056:8:local_420,-1048:8:local_418,-1040:8:local_410,-1028:4:local_404,-1024:8:local_400,-1016:4:local_3f8,-1012:4:local_3f4,-1008:8:local_3f0,-1000:8:local_3e8,-992:8:local_3e0,-984:8:local_3d8,-976:8:local_3d0,-964:4:local_3c4,-960:8:local_3c0,-952:8:local_3b8,-944:8:local_3b0,-936:8:local_3a8,-928:8:local_3a0,-920:8:local_398,-912:8:local_390,-904:8:local_388,-896:8:local_380,-888:8:local_378,-880:8:local_370,-872:8:local_368,-864:8:local_360,-852:4:local_354,-848:4:local_350,-840:4:local_348,-836:4:local_344,-809:1:local_329,-808:8:local_328,-790:1:local_316,-789:1:local_315,-788:1:local_314,-787:1:local_313,-786:1:local_312,-785:1:local_311,-779:1:local_30b,-778:1:local_30a,-764:4:local_2fc,-760:4:local_2f8,-756:4:local_2f4,-748:4:local_2ec,-216:8:local_d8,-208:8:local_d0,-200:8:local_c8,-192:8:local_c0,-184:8:local_b8,-176:8:local_b0,-168:8:local_a8,-160:8:local_a0,-152:8:local_98,-144:8:local_90,-136:8:local_88,-128:8:local_80,-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,8:4:local_res8,16:8:local_res10
+01016170	__stdcall	2147483647	112	
+010162dc	__stdcall	2147483647	112	
+010162e4	unknown	2147483647	448	-336:8:local_150,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,8:4:local_res8,16:8:local_res10
+010163f4	__stdcall	2147483647	144	-32:8:local_20,-24:8:local_18,-16:8:local_10
+01016524	__stdcall	2147483647	128	-16:8:local_10
+010165a8	__stdcall	2147483647	112	
+0101660c	unknown	2147483647	112	
+01016614	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010166a4	__stdcall	2147483647	112	
+010166ac	unknown	2147483647	160	-48:8:local_30,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+0101676c	unknown	2147483647	112	
+01016774	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010167c8	__stdcall	2147483647	112	
+010167d0	unknown	2147483647	192	-80:8:local_50,-56:8:local_38,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01016928	__stdcall	2147483647	112	
+01016930	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01016994	__stdcall	2147483647	112	
+010169a4	__stdcall	2147483647	112	
+010169ac	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+010169e8	__stdcall	2147483647	112	
+010169f0	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01016a44	__stdcall	2147483647	112	
+01016a4c	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01016b90	__stdcall	2147483647	112	
+01016b98	unknown	2147483647	152	-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10
+01016d30	unknown	2147483647	112	
+01016d3c	__stdcall	2147483647	112	
+01016d44	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01016dc0	__stdcall	2147483647	112	
+01016e10	__stdcall	2147483647	112	
+01016e90	__stdcall	2147483647	112	
+01016f50	__stdcall	2147483647	112	
+01016f58	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01016fe0	unknown	2147483647	176	-64:8:local_40,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010170a0	unknown	2147483647	112	
+010170a8	unknown	2147483647	336	-224:8:local_e0,-192:8:local_c0,-184:8:local_b8,-176:8:local_b0,-168:8:local_a8,-160:8:local_a0,-152:8:local_98,-144:8:local_90,-136:8:local_88,-128:8:local_80,-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01017260	__stdcall	2147483647	112	
+01017268	unknown	2147483647	208	-96:8:local_60,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010174b0	__stdcall	2147483647	112	
+010174b8	unknown	2147483647	208	-96:8:local_60,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010176b0	__stdcall	2147483647	112	
+010176b8	unknown	2147483647	192	-80:8:local_50,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+0101783c	__stdcall	2147483647	112	
+01017844	unknown	2147483647	688	-576:8:local_240,-504:8:local_1f8,-496:8:local_1f0,-480:8:local_1e0,-432:4:local_1b0,-168:1:local_a8,-40:8:local_28,-24:8:local_18,-16:8:local_10,-8:8:local_8,8:4:local_res8,16:8:local_res10
+01017af4	__stdcall	2147483647	112	
+01017afc	unknown	2147483647	192	-80:8:local_50,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01017c00	__stdcall	2147483647	112	
+01017c08	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01017c58	__stdcall	2147483647	112	
+01017c60	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01017cf8	unknown	2147483647	112	
+01017d08	__stdcall	2147483647	112	
+01017d10	unknown	2147483647	176	-64:8:local_40,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01017d88	__stdcall	2147483647	112	
+01017d90	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01017dd4	__stdcall	2147483647	112	
+01017ddc	unknown	2147483647	176	-64:8:local_40,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01017e78	__stdcall	2147483647	112	
+01017e80	unknown	2147483647	208	-96:8:local_60,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01017fc0	__stdcall	2147483647	112	
+01018010	__stdcall	2147483647	144	-32:8:local_20,-24:8:local_18,-16:8:local_10
+01018200	__stdcall	2147483647	232	-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10

@@ -3782,3 +3782,59 @@ fn shapes_relocatable_loongarch64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-loongarch64-O2.o", import_elf, 35, &dist);
     aarch64_check(&cmp, SHAPES_REL_LOONGARCH64_O2, &[], "shapes-loongarch64-O2.o");
 }
+
+// ---- Big-endian 64-bit: MIPS64 n64 and PowerPC 64 ELFv1 (slice 24 round 11, task B) ----
+
+/// `(total, exact, whitespace-insensitive)` of the MIPS64 big-endian builds of `funcs.c`/`shapes.c` (`zig cc -target
+/// mips64-linux-gnuabi64`) and the `-c` object.
+const FUNCS_MIPS64BE_O2: (usize, usize, usize) = (10, 10, 10);
+const SHAPES_MIPS64BE_O2: (usize, usize, usize) = (39, 39, 39);
+const SHAPES_REL_MIPS64BE_O2: (usize, usize, usize) = (35, 35, 35);
+
+#[test]
+fn funcs_mips64be_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_mips64be_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-mips64be-O2", import_elf, 10, &dist);
+    mips_check(&cmp, FUNCS_MIPS64BE_O2, &[], "funcs-mips64be-O2");
+}
+
+#[test]
+fn shapes_mips64be_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_mips64be_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-mips64be-O2", import_elf, 39, &dist);
+    mips_check(&cmp, SHAPES_MIPS64BE_O2, &[], "shapes-mips64be-O2");
+}
+
+#[test]
+fn shapes_relocatable_mips64be_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_mips64be_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-mips64be-O2.o", import_elf, 35, &dist);
+    aarch64_check(&cmp, SHAPES_REL_MIPS64BE_O2, &[], "shapes-mips64be-O2.o");
+}
+
+/// The PowerPC 64 big-endian ELFv1 builds (`zig cc -target powerpc64-linux-musl -mabi=elfv1`): function descriptors in
+/// `.opd`, `r2` set from each descriptor.
+const FUNCS_PPC64_O2: (usize, usize, usize) = (78, 78, 78);
+const SHAPES_PPC64_O2: (usize, usize, usize) = (137, 137, 137);
+const SHAPES_REL_PPC64_O2: (usize, usize, usize) = (36, 36, 36);
+
+#[test]
+fn funcs_ppc64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_ppc64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "funcs-ppc64-O2", import_elf, 78, &dist);
+    aarch64_check(&cmp, FUNCS_PPC64_O2, &[], "funcs-ppc64-O2");
+}
+
+#[test]
+fn shapes_ppc64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_ppc64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-ppc64-O2", import_elf, 137, &dist);
+    aarch64_check(&cmp, SHAPES_PPC64_O2, &[], "shapes-ppc64-O2");
+}
+
+#[test]
+fn shapes_relocatable_ppc64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_ppc64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-ppc64-O2.o", import_elf, 36, &dist);
+    aarch64_check(&cmp, SHAPES_REL_PPC64_O2, &[], "shapes-ppc64-O2.o");
+}

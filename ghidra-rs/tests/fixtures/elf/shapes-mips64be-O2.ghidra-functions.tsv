@@ -1,0 +1,47 @@
+# ghidra 12.2 shapes-mips64be-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+01010d40	__start	false		false	01010d40-01010d97
+01010da0	point_dist2	false		false	01010da0-01010def
+01010df0	rect_area	false		false	01010df0-01010e2f
+01010e30	rect_grow	false		false	01010e30-01010e83
+01010e88	union_swap	false		false	01010e88-01010eb7
+01010eb8	union_float_bits	false		false	01010eb8-01010ee3
+01010ee8	catalog_total	false		false	01010ee8-01010f5f
+01010f60	catalog_find	false		false	01010f60-01011013
+01011018	count_chars	false		false	01011018-0101107f
+01011080	copy_upper	false		false	01011080-01011117
+01011118	str_hash	false		false	01011118-0101117f
+01011180	lerp	false		false	01011180-010111ab
+010111b0	scale_f	false		false	010111b0-010111f3
+010111f8	poly	false		false	010111f8-01011253
+01011258	float_to_int_clamped	false		false	01011258-010112bb
+010112c0	flags_pack	false		false	010112c0-01011303
+01011308	flags_bump	false		false	01011308-0101136b
+01011370	sum_all	false		false	01011370-010113ff
+01011400	log_value	false		false	01011400-0101144f
+01011450	find_pair	false		false	01011450-0101152b
+01011530	nested_switch	false		false	01011530-010115bf
+010115c0	goto_retry	false		false	010115c0-01011623
+01011628	dispatch	false		false	01011628-0101168b
+01011690	list_push	false		false	01011690-010116f3
+010116f8	list_sum	false		false	010116f8-01011747
+01011748	list_free	false		false	01011748-010117a7
+010117a8	fib	false		false	010117a8-01011823
+01011828	mul64	false		false	01011828-01011853
+01011858	div64	false		false	01011858-01011897
+01011898	mod64	false		false	01011898-010118d3
+010118d8	shifts	false		false	010118d8-0101191b
+01011920	next_id	false		false	01011920-0101195f
+01011960	table_lookup	false		false	01011960-010119e3
+010119e8	main	false		false	010119e8-01011ec3
+01011ec8	op_add	false		false	01011ec8-01011eef
+01011ef0	op_sub	false		false	01011ef0-01011f17
+01011f18	op_mul	false		false	01011f18-01011f3f
+01011f40	__libc_csu_init	false		false	01011f40-01011fef
+01011ff0	__libc_csu_fini	false		false	01011ff0-01012013
+01033000	__libc_start_main	true	external:00000001	false	01033000-01033000
+01033008	strcmp	true	external:00000002	false	01033008-01033008
+01033010	strlen	true	external:00000003	false	01033010-01033010
+01033018	printf	true	external:00000004	false	01033018-01033018
+01033020	malloc	true	external:00000005	false	01033020-01033020
+01033028	free	true	external:00000006	false	01033028-01033028

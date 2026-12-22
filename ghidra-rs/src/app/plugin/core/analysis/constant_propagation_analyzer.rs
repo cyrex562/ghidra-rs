@@ -86,6 +86,10 @@ pub enum ProcessorFlavor {
     Riscv,
     /// `LoongsonAnalyzer`: the generic evaluator, except that a return to a constant address becomes a call-return.
     Loongarch,
+    /// `PowerPCAddressAnalyzer`: propagates `r2` (and `r30`) into the functions a function calls and filters the
+    /// references a PowerPC instruction cannot hold (see
+    /// [`ConstantPropagationContextEvaluator::with_ppc`](crate::app::plugin::core::analysis::constant_propagation_context_evaluator::ConstantPropagationContextEvaluator::with_ppc)).
+    PowerPc,
 }
 
 impl ProcessorFlavor {
@@ -98,6 +102,7 @@ impl ProcessorFlavor {
             ProcessorFlavor::Mips => "MIPS",
             ProcessorFlavor::Riscv => "RISCV",
             ProcessorFlavor::Loongarch => "Loongarch",
+            ProcessorFlavor::PowerPc => "PowerPC",
         }
     }
 
@@ -108,6 +113,7 @@ impl ProcessorFlavor {
             ProcessorFlavor::X86 => ProcessorChecks::X86,
             ProcessorFlavor::Arm => ProcessorChecks::Arm,
             ProcessorFlavor::Mips => ProcessorChecks::Mips,
+            ProcessorFlavor::PowerPc => ProcessorChecks::PowerPc,
         }
     }
 }
@@ -174,6 +180,17 @@ pub struct ConstantPropagationAnalyzer {
     /// `RISCVAddressAnalyzer.gp_assumption_value`: the address of `__global_pointer$`, which every function
     /// without a `gp` value of its own is assumed to start with.
     gp_assumption: Option<Address>,
+    /// `PowerPCAddressAnalyzer.propagateR2value`.
+    ppc_propagate_r2: bool,
+    /// `PowerPCAddressAnalyzer.propagateR30value`.
+    ppc_propagate_r30: bool,
+    /// `PowerPCAddressAnalyzer.markupDualInstructionOption`.
+    ppc_mark_dual: bool,
+    /// `PowerPCAddressAnalyzer.checkHighNibbleOption`.
+    ppc_check_high_nibble: bool,
+    /// Whether the program-dependent defaults of the `r2`/`r30` options (the values `registerOptions` registers and
+    /// `optionsChanged` then reads) have been applied to the fields, by either of them or by the first `added`.
+    ppc_options_applied: bool,
 }
 
 impl ConstantPropagationAnalyzer {
@@ -185,6 +202,20 @@ impl ConstantPropagationAnalyzer {
     pub const MIPS_RECOVER_GP_OPTION_NAME: &'static str = "Recover global GP register writes";
     const MIPS_RECOVER_GP_OPTION_DESCRIPTION: &'static str =
         "Discover writes to the global GP register and assume as constant at the start of functions if only one value has been discovered.";
+
+    /// `PowerPCAddressAnalyzer.OPTION_NAME_PROPAGATE_R2`.
+    pub const PPC_PROPAGATE_R2_OPTION_NAME: &'static str = "Propagate r2 register value";
+    const PPC_PROPAGATE_R2_OPTION_DESCRIPTION: &'static str =
+        "Propagate r2 register value into called functions\nto facilitate function descriptor resolution.";
+    /// `PowerPCAddressAnalyzer.OPTION_NAME_PROPAGATE_R30`.
+    pub const PPC_PROPAGATE_R30_OPTION_NAME: &'static str = "Propagate r30 register value";
+    const PPC_PROPAGATE_R30_OPTION_DESCRIPTION: &'static str = "Propagate r30 register value into called functions\n";
+    /// `PowerPCAddressAnalyzer.OPTION_NAME_MARK_DUAL_INSTRUCTION`.
+    pub const PPC_MARK_DUAL_OPTION_NAME: &'static str = "Mark dual instruction references";
+    const PPC_MARK_DUAL_OPTION_DESCRIPTION: &'static str =
+        "Turn on to mark all potential dual instruction refs,\n(lis - addi/orri/subi)\neven if they are not seen to be used as a reference.";
+    /// `PowerPCAddressAnalyzer.OPTION_NAME_CHECK_NIBBLE`.
+    pub const PPC_CHECK_NIBBLE_OPTION_NAME: &'static str = "Restrict Address to same 256M page";
 
     const NAME: &'static str = " Constant Reference Analyzer";
     const DESCRIPTION: &'static str =
@@ -267,6 +298,11 @@ impl ConstantPropagationAnalyzer {
             mips_assume_t9_entry: true,
             mips_discover_global_gp: true,
             gp_assumption: None,
+            ppc_propagate_r2: false,
+            ppc_propagate_r30: false,
+            ppc_mark_dual: false,
+            ppc_check_high_nibble: false,
+            ppc_options_applied: false,
         }
     }
 
@@ -322,10 +358,10 @@ impl ConstantPropagationAnalyzer {
     }
 
     /// Whether `canAnalyze` of this flavor derives the option defaults from the program, by
-    /// calling `super.canAnalyze`: `ArmAnalyzer.canAnalyze` does not, so its options keep the
-    /// class defaults.
+    /// calling `super.canAnalyze`: `ArmAnalyzer.canAnalyze` (and the MIPS, RISC-V and PowerPC ones) does not, so its
+    /// options keep the class defaults.
     fn derives_program_defaults(&self) -> bool {
-        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv | ProcessorFlavor::Loongarch)
+        !matches!(self.flavor, ProcessorFlavor::Arm | ProcessorFlavor::Mips | ProcessorFlavor::Riscv | ProcessorFlavor::Loongarch | ProcessorFlavor::PowerPc)
     }
 
     /// `RISCVAddressAnalyzer.checkForGlobalGP`: the address of the `__global_pointer$` symbol, if the program has
@@ -563,7 +599,16 @@ impl ConstantPropagationAnalyzer {
             flow_set = None;
         }
         let mut eval = ConstantPropagationContextEvaluator::new(program.clone(), monitor);
-        eval = if self.flavor == ProcessorFlavor::Mips {
+        eval = if self.flavor == ProcessorFlavor::PowerPc {
+            let starting_r2 = self.ppc_lookup_r2(program, flow_start);
+            eval.with_ppc(
+                sym_eval.encountered_branch_handle(),
+                self.ppc_propagate_r2,
+                self.ppc_propagate_r30,
+                self.ppc_mark_dual,
+                starting_r2,
+            )
+        } else if self.flavor == ProcessorFlavor::Mips {
             eval.with_mips(
                 mips_function_entry,
                 self.mips_gp_assumption.clone(),
@@ -585,6 +630,40 @@ impl ConstantPropagationAnalyzer {
         let mut result = sym_eval.flow_constants(flow_start, flow_set, &mut eval, true, monitor)?;
         result.add_set(&eval.mips_covered_set());
         Ok(result)
+    }
+
+    /// `PowerPCAddressAnalyzer.lookupR2`: the value of `r2` at the start of the flow, when `Propagate r2 register
+    /// value` is on and the program gave `r2` one there (`findR2Value` finds one only for a PEF image, which is not
+    /// loaded here).
+    fn ppc_lookup_r2(&self, program: &ProgramDB, flow_start: &Address) -> Option<i128> {
+        use crate::program::model::listing::ProgramContext as _;
+        if !self.ppc_propagate_r2 {
+            return None;
+        }
+        let context = program.get_program_context_store();
+        let context = context.read().unwrap_or_else(|p| p.into_inner());
+        let r2 = context.get_register("r2")?;
+        context.get_value(&r2, flow_start, false)
+    }
+
+    /// `PowerPCAddressAnalyzer.getDefaultPropagateR2Option`: a 64-bit ELF image.
+    fn ppc_default_propagate_r2(program: &dyn Program) -> bool {
+        use crate::app::util::opinion::elf_loader::ElfLoader;
+        let Some(db) = program.as_program_db() else { return false };
+        ElfLoader::is_elf_program(program) && db.get_language().get_language_description().get_size() == 64
+    }
+
+    /// `PowerPCAddressAnalyzer.getDefaultPropagateR30Option`: a 32-bit ELF image whose loader made `__DT_PPC_GOT`
+    /// (the V1.0 ABI relocatable PIC code that uses `r30` as the GOT pointer).
+    fn ppc_default_propagate_r30(program: &dyn Program) -> bool {
+        use crate::app::util::opinion::elf_loader::ElfLoader;
+        let Some(db) = program.as_program_db() else { return false };
+        ElfLoader::is_elf_program(program)
+            && db.get_language().get_language_description().get_size() == 32
+            && program
+                .get_symbol_table()
+                .and_then(|table| table.get_symbols_by_name("__DT_PPC_GOT").ok())
+                .is_some_and(|symbols| !symbols.is_empty())
     }
 
     /// The `gp` part of `MipsAddressAnalyzer.flowConstants`: the entry of the function gets the
@@ -716,6 +795,32 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
             None,
             Self::MAX_SPECULATIVE_REFADDRESS_OPTION_DESCRIPTION,
         );
+        if self.flavor == ProcessorFlavor::PowerPc {
+            options.register_option(
+                Self::PPC_CHECK_NIBBLE_OPTION_NAME,
+                Box::new(self.ppc_check_high_nibble),
+                None,
+                "",
+            );
+            options.register_option(
+                Self::PPC_MARK_DUAL_OPTION_NAME,
+                Box::new(self.ppc_mark_dual),
+                None,
+                Self::PPC_MARK_DUAL_OPTION_DESCRIPTION,
+            );
+            options.register_option(
+                Self::PPC_PROPAGATE_R2_OPTION_NAME,
+                Box::new(Self::ppc_default_propagate_r2(program)),
+                None,
+                Self::PPC_PROPAGATE_R2_OPTION_DESCRIPTION,
+            );
+            options.register_option(
+                Self::PPC_PROPAGATE_R30_OPTION_NAME,
+                Box::new(Self::ppc_default_propagate_r30(program)),
+                None,
+                Self::PPC_PROPAGATE_R30_OPTION_DESCRIPTION,
+            );
+        }
         if self.flavor == ProcessorFlavor::Mips {
             options.register_option(
                 Self::MIPS_ASSUME_T9_ENTRY_OPTION_NAME,
@@ -754,6 +859,13 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
             options.get_long(Self::MIN_SPECULATIVE_REFADDRESS_OPTION_NAME, self.min_speculative_ref_address);
         self.max_speculative_ref_address =
             options.get_long(Self::MAX_SPECULATIVE_REFADDRESS_OPTION_NAME, self.max_speculative_ref_address);
+        if self.flavor == ProcessorFlavor::PowerPc {
+            self.ppc_check_high_nibble = options.get_boolean(Self::PPC_CHECK_NIBBLE_OPTION_NAME, self.ppc_check_high_nibble);
+            self.ppc_mark_dual = options.get_boolean(Self::PPC_MARK_DUAL_OPTION_NAME, self.ppc_mark_dual);
+            self.ppc_propagate_r2 = options.get_boolean(Self::PPC_PROPAGATE_R2_OPTION_NAME, self.ppc_propagate_r2);
+            self.ppc_propagate_r30 = options.get_boolean(Self::PPC_PROPAGATE_R30_OPTION_NAME, self.ppc_propagate_r30);
+            self.ppc_options_applied = true;
+        }
         if self.flavor == ProcessorFlavor::Mips {
             self.mips_assume_t9_entry =
                 options.get_boolean(Self::MIPS_ASSUME_T9_ENTRY_OPTION_NAME, self.mips_assume_t9_entry);
@@ -775,6 +887,12 @@ impl AbstractAnalyzer for ConstantPropagationAnalyzer {
         let Some(db) = program.as_program_db() else { return Ok(false) };
         if !self.program_defaults_applied {
             self.apply_program_defaults(ProgramDefaults::of(db));
+        }
+        if self.flavor == ProcessorFlavor::PowerPc && !self.ppc_options_applied {
+            // the options were never read (a headless import): the fields take the values `registerOptions` registers
+            self.ppc_propagate_r2 = Self::ppc_default_propagate_r2(program);
+            self.ppc_propagate_r30 = Self::ppc_default_propagate_r30(program);
+            self.ppc_options_applied = true;
         }
         if self.flavor == ProcessorFlavor::Riscv {
             // check for the __global_pointer$ symbol to see what the global gp value should be

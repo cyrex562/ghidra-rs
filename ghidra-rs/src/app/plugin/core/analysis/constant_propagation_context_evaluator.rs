@@ -67,6 +67,8 @@ pub enum ProcessorChecks {
     Mips,
     /// The evaluator `LoongsonAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_loongarch`]).
     Loongarch,
+    /// The evaluator `PowerPCAddressAnalyzer.flowConstants` builds (see [`ConstantPropagationContextEvaluator::with_ppc`]).
+    PowerPc,
 }
 
 /// The evaluator [`SymbolicPropogator`](crate::program::util::symbolic_propogator::SymbolicPropogator)
@@ -96,6 +98,8 @@ pub struct ConstantPropagationContextEvaluator<'m> {
     mips: Option<mips::MipsState>,
     /// The flow start `LoongsonAnalyzer.evaluateReturn` asks the analysis manager to re-analyze, for [`ProcessorChecks::Loongarch`].
     loongarch_flow_start: Option<Address>,
+    /// The `PowerPC` analyzer's registers and options, for [`ProcessorChecks::PowerPc`].
+    ppc: Option<ppc::PpcState>,
 }
 
 impl<'m> ConstantPropagationContextEvaluator<'m> {
@@ -116,6 +120,7 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
             arm: None,
             mips: None,
             loongarch_flow_start: None,
+            ppc: None,
         }
     }
 
@@ -185,6 +190,22 @@ impl<'m> ConstantPropagationContextEvaluator<'m> {
     pub fn with_loongarch(mut self, flow_start: Address) -> Self {
         self.loongarch_flow_start = Some(flow_start);
         self.checks = ProcessorChecks::Loongarch;
+        self
+    }
+
+    /// The evaluator `PowerPCAddressAnalyzer.flowConstants` builds: the PowerPC overrides of `evaluateContext`,
+    /// `evaluateReference`, `evaluateDestination` and `unknownValue`. `starting_r2` is the value of `r2` at the start of
+    /// the flow (`startingR2Value`).
+    pub fn with_ppc(
+        mut self,
+        encountered_branch: Arc<AtomicBool>,
+        propagate_r2: bool,
+        propagate_r30: bool,
+        mark_dual: bool,
+        starting_r2: Option<i128>,
+    ) -> Self {
+        self.ppc = Some(ppc::PpcState::new(&self.program, encountered_branch, propagate_r2, propagate_r30, mark_dual, starting_r2));
+        self.checks = ProcessorChecks::PowerPc;
         self
     }
 
@@ -457,6 +478,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
             ProcessorChecks::X86 => self.x86_evaluate_context(context, instr),
             ProcessorChecks::Arm => return self.arm_evaluate_context(context, instr),
             ProcessorChecks::Mips => return self.mips_evaluate_context(context, instr),
+            ProcessorChecks::PowerPc => return self.ppc_evaluate_context(context, instr),
             ProcessorChecks::Generic | ProcessorChecks::Loongarch => {}
         }
         false
@@ -479,6 +501,11 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         }
         if self.checks == ProcessorChecks::Mips {
             if let Some(decided) = self.mips_evaluate_reference(context, instr, address, ref_type) {
+                return decided;
+            }
+        }
+        if self.checks == ProcessorChecks::PowerPc {
+            if let Some(decided) = self.ppc_evaluate_reference(instr, pcodeop, address, size, ref_type) {
                 return decided;
             }
         }
@@ -516,6 +543,10 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
             self.arm_evaluate_destination(instruction);
             return false;
         }
+        if self.checks == ProcessorChecks::PowerPc {
+            self.ppc_evaluate_destination(instruction);
+            return false;
+        }
         if !instruction.get_flow_type().is_jump() {
             return false;
         }
@@ -541,6 +572,9 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
         if self.checks == ProcessorChecks::Mips {
             return self.mips_unknown_value(context, node);
         }
+        if self.checks == ProcessorChecks::PowerPc {
+            return self.ppc_unknown_value(context, node);
+        }
         None
     }
 
@@ -562,6 +596,7 @@ impl ContextEvaluator for ConstantPropagationContextEvaluator<'_> {
 mod arm;
 mod loongarch;
 mod mips;
+mod ppc;
 
 #[cfg(test)]
 mod tests;
