@@ -47,6 +47,10 @@ if command -v zig >/dev/null 2>&1; then
         zig cc -target powerpc-linux-musleabihf -$opt -g0 -fno-sanitize=all -o funcs-ppc-$opt funcs.c
         zig cc -target powerpc-linux-musleabihf -$opt -g0 -fno-sanitize=all -o shapes-ppc-$opt shapes.c
     done
+    # PowerPC 64, little-endian ELFv2 (slice 24 round 10, task P): static musl, TOC (r2), global/local entry points.
+    # Language PowerPC:LE:64:default.
+    zig cc -target powerpc64le-linux-musl -O2 -g0 -fno-sanitize=all -o funcs-ppc64le-O2 funcs.c
+    zig cc -target powerpc64le-linux-musl -O2 -g0 -fno-sanitize=all -o shapes-ppc64le-O2 shapes.c
     # 32-bit x86, little-endian (slice 24, task I): funcs.c and shapes.c, dynamically linked against glibc
     # (non-PIE ET_EXEC; built with zig 0.14.1 on Linux). PIC thunks, cdecl stack parameters, PLT calls.
     for opt in O0 O2; do
@@ -109,6 +113,7 @@ if command -v zig >/dev/null 2>&1; then
     # the object is assembled with @l operands and the relocations rewritten (see sda-ppc.s).
     zig cc -target powerpc-linux-musleabihf -c -g0 -o sda-ppc-O2.o sda-ppc.s
     python3 patch_ppc_sda21.py sda-ppc-O2.o
+    zig cc -target powerpc64le-linux-musl -c -O2 -g0 -fno-sanitize=all -o shapes-ppc64le-O2.o shapes.c
 fi
 
 # Reference data for the end-to-end tests, derived from the toolchain (never typed by hand):

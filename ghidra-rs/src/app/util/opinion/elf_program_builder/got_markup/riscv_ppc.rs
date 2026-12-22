@@ -169,13 +169,13 @@ fn get_hi20_relocation(table: &ElfRelocationTable, hi20_symbol: &ElfSymbol) -> O
 }
 
 /// Bytes of memory at the relocation, read and written in the image's byte order.
-struct Cell<'a> {
-    builder: &'a ElfProgramBuilder<'a>,
-    big_endian: bool,
+pub(super) struct Cell<'a> {
+    pub(super) builder: &'a ElfProgramBuilder<'a>,
+    pub(super) big_endian: bool,
 }
 
 impl Cell<'_> {
-    fn get(&self, addr: &Address, len: usize) -> Result<u64, RelocFailure> {
+    pub(super) fn get(&self, addr: &Address, len: usize) -> Result<u64, RelocFailure> {
         let memory = self.builder.program.get_memory().ok_or("program has no memory")?;
         let mut bytes = [0u8; 8];
         if memory.get_bytes(addr, &mut bytes[..len]) != len {
@@ -189,7 +189,7 @@ impl Cell<'_> {
         Ok(value)
     }
 
-    fn put(&self, addr: &Address, len: usize, value: u64) -> Result<(), RelocFailure> {
+    pub(super) fn put(&self, addr: &Address, len: usize, value: u64) -> Result<(), RelocFailure> {
         let mut bytes = Vec::with_capacity(len);
         for i in 0..len {
             let shift = if self.big_endian { (len - 1 - i) * 8 } else { i * 8 };
@@ -199,11 +199,11 @@ impl Cell<'_> {
         memory.set_bytes(addr, &bytes).map_err(|e| RelocFailure::Memory(e.to_string()))
     }
 
-    fn get_i32(&self, addr: &Address) -> Result<i32, RelocFailure> {
+    pub(super) fn get_i32(&self, addr: &Address) -> Result<i32, RelocFailure> {
         self.get(addr, 4).map(|v| v as u32 as i32)
     }
 
-    fn set_i32(&self, addr: &Address, value: i32) -> Result<(), RelocFailure> {
+    pub(super) fn set_i32(&self, addr: &Address, value: i32) -> Result<(), RelocFailure> {
         self.put(addr, 4, u64::from(value as u32))
     }
 }
@@ -212,7 +212,7 @@ impl<'a> ElfProgramBuilder<'a> {
     /// The symbol value Java passes to `relocate` (`ElfRelocationContext.getSymbolValue`): the
     /// addressable word offset of the symbol's program address, or an error (`handleUnresolvedSymbol`)
     /// when a relocation names a symbol the loader did not place. Symbol index 0 is the null symbol.
-    fn resolved_symbol(&self, symbol: Option<&ElfSymbol>, symbol_index: i32) -> Result<(Option<Address>, i64), RelocFailure> {
+    pub(super) fn resolved_symbol(&self, symbol: Option<&ElfSymbol>, symbol_index: i32) -> Result<(Option<Address>, i64), RelocFailure> {
         match symbol {
             _ if symbol_index == 0 => Ok((None, 0)),
             Some(symbol) => {

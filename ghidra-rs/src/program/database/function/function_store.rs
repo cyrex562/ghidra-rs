@@ -720,6 +720,8 @@ impl FunctionStore {
     /// Sets the calling convention by name (`None` clears it). False when `id` is not in the
     /// store.
     pub fn set_calling_convention(&mut self, id: FunctionId, name: Option<&str>) -> bool {
+        // `FunctionDB.setCallingConvention`: a thunk hands the change to the function it thunks
+        let id = self.flag_owner(id).unwrap_or(id);
         self.records
             .get_mut(&id)
             .map(|r| {
@@ -766,6 +768,7 @@ impl FunctionStore {
     /// [`has_hidden_return_pointer`](Self::has_hidden_return_pointer)). False when `id` is not in
     /// the store or is a thunk.
     pub fn set_hidden_return_pointer(&mut self, id: FunctionId, hidden: bool) -> bool {
+        let id = self.flag_owner(id).unwrap_or(id);
         match self.records.get_mut(&id) {
             Some(record) if record.thunk_target.is_none() => {
                 record.hidden_return = Some(hidden);
@@ -796,9 +799,10 @@ impl FunctionStore {
 
     /// `Function.setSignatureSource`: changes only the source of the signature of the function
     /// `id`, leaving the signature as it is (a function with none reads as returning `undefined`
-    /// with no parameters). False when `id` is not in the store or is a thunk, which has no
-    /// signature of its own.
+    /// with no parameters). False when `id` is not in the store. A thunk hands the change to the
+    /// function it ultimately thunks (`FunctionDB` delegates), which has the signature.
     pub fn set_signature_source(&mut self, id: FunctionId, source: SourceType) -> bool {
+        let id = self.flag_owner(id).unwrap_or(id);
         match self.records.get_mut(&id) {
             Some(record) if record.thunk_target.is_none() => {
                 record.signature_source = source;
@@ -810,8 +814,9 @@ impl FunctionStore {
 
     /// Records the storage a recovered prototype was committed with for the function `id` (see
     /// [`CommittedStorage`]); call it after [`FunctionStore::set_signature`], which clears it.
-    /// False when `id` is not in the store or is a thunk.
+    /// False when `id` is not in the store; a thunk hands the change to the function it thunks.
     pub fn set_committed_storage(&mut self, id: FunctionId, storage: Option<CommittedStorage>) -> bool {
+        let id = self.flag_owner(id).unwrap_or(id);
         match self.records.get_mut(&id) {
             Some(record) if record.thunk_target.is_none() => {
                 record.committed_storage = storage;
@@ -844,9 +849,10 @@ impl FunctionStore {
 
     /// Applies `signature` to the function `id` with the given source (the effect of
     /// `Function.updateFunction` followed by `setVarArgs`, with the storage left to the calling
-    /// convention). False when `id` is not in the store or is a thunk, which has no signature
-    /// of its own. No analysis change is recorded: a signature is not an address-set event.
+    /// convention). False when `id` is not in the store; a thunk hands the change to the function it
+    /// ultimately thunks (`FunctionDB` delegates). No analysis change is recorded: a signature is not an address-set event.
     pub fn set_signature(&mut self, id: FunctionId, signature: StoredSignature, source: SourceType) -> bool {
+        let id = self.flag_owner(id).unwrap_or(id);
         match self.records.get_mut(&id) {
             Some(record) if record.thunk_target.is_none() => {
                 record.signature = Some(signature);
@@ -1062,14 +1068,18 @@ impl FunctionStore {
     /// The local variables of the function `id` that are stored outside its stack frame
     /// (`Function.getLocalVariables` with register storage), in the order they were added.
     pub fn storage_locals(&self, id: FunctionId) -> &[StorageLocal] {
+        // a thunk has no variables of its own (`FunctionDB.getLocalVariables` reads the thunked function's)
+        let id = self.flag_owner(id).unwrap_or(id);
         self.records.get(&id).map_or(&[], |r| r.storage_locals.as_slice())
     }
 
     /// `Function.addLocalVariable` for a variable with non-stack storage, after
     /// `VariableUtilities.checkVariableConflict(function, var, storage, true)`: the function's
     /// other storage locals with the same first-use offset whose storage intersects the new one
-    /// are removed. No analysis change is recorded. False when `id` is not in the store.
+    /// are removed. No analysis change is recorded. False when `id` is not in the store. A thunk
+    /// hands the variable to the function it ultimately thunks (`FunctionDB.addLocalVariable`).
     pub fn add_storage_local(&mut self, id: FunctionId, local: StorageLocal) -> bool {
+        let id = self.flag_owner(id).unwrap_or(id);
         let Some(record) = self.records.get_mut(&id) else { return false };
         record.storage_locals.retain(|other| {
             other.first_use_offset != local.first_use_offset
@@ -1079,10 +1089,12 @@ impl FunctionStore {
         true
     }
 
-    /// The frame of the function `id` itself, for changing its variables (a thunk's own frame:
-    /// callers do not edit a thunk's variables). No analysis change is recorded. `None` when `id`
-    /// is not in the store.
+    /// The frame of the function `id`, for changing its variables: a thunk has no variables of
+    /// its own, so this is the frame of the function it ultimately thunks (`FunctionDB` hands
+    /// `addLocalVariable` and the parameter changes on). No analysis change is recorded. `None`
+    /// when `id` is not in the store.
     pub fn frame_mut(&mut self, id: FunctionId) -> Option<&mut FunctionFrame> {
+        let id = self.flag_owner(id).unwrap_or(id);
         self.records.get_mut(&id).map(|r| &mut r.frame)
     }
 
