@@ -857,6 +857,34 @@ fn a_float_extension_parameter_can_be_given_its_register() {
 }
 
 #[test]
+fn custom_storage_larger_than_a_float_type_is_a_float_extension() {
+    let toy = toy();
+    let mut w = World::new(&toy);
+    let (int4, float4) = (w.t("int4"), w.t("float4"));
+    let mut fp = proto_with(&mut w, "__model1", int4, &[int4, float4], &["a", "b"]);
+    let (r3, r4) = (reg(&toy, "r3"), reg(&toy, "r4"));
+    // `MappedEntry.encode`: `b` is stored in an 8-byte register but its type is 4 bytes, so it is sent with a logical
+    // size: the join of that register. `a` is an integer and keeps the plain address whatever the storage size says
+    assert!(fp.set_custom_storage_sized(None, &[r3, r4], &[Some(8), Some(8)], &mut w.env()).unwrap());
+    let v = w.view();
+    assert_eq!(fp.param(0, &v).unwrap().address(v.params()), r3);
+    let b = fp.param(1, &v).unwrap().address(v.params());
+    assert!(b.is_join(w.arch.spaces()));
+    let record = w.arch.spaces().find_join(b.offset).unwrap();
+    assert!(record.is_float_extension());
+    assert_eq!(record.piece(0).addr(), r4);
+    // a storage of the type's own size, or a parameter the caller leaves out (a typedef), is not extended
+    let mut same = proto_with(&mut w, "__model1", int4, &[int4, float4], &["a", "b"]);
+    assert!(same.set_custom_storage_sized(None, &[r3, r4], &[None, Some(4)], &mut w.env()).unwrap());
+    let v = w.view();
+    assert_eq!(same.param(1, &v).unwrap().address(v.params()), r4);
+    let mut typedef = proto_with(&mut w, "__model1", int4, &[int4, float4], &["a", "b"]);
+    assert!(typedef.set_custom_storage_sized(None, &[r3, r4], &[None, None], &mut w.env()).unwrap());
+    let v = w.view();
+    assert_eq!(typedef.param(1, &v).unwrap().address(v.params()), r4);
+}
+
+#[test]
 fn a_join_inside_a_larger_register_is_merged_as_the_client_stores_it() {
     let toy = toy();
     let mut w = World::new(&toy);

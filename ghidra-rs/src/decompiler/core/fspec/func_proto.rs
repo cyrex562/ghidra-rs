@@ -814,11 +814,32 @@ impl FuncProto {
         inputs: &[Address],
         env: &mut ProtoEnvMut<'_, '_>,
     ) -> CoreResult<bool> {
+        self.set_custom_storage_sized(output, inputs, &[], env)
+    }
+
+    /// [`set_custom_storage`](Self::set_custom_storage) for storage whose size may differ from its data-type's:
+    /// `storage_sizes[i]` is the size of the storage of input `i` when it is a floating-point parameter that the
+    /// client sends with a logical size (`MappedEntry.encode`: a storage of another size than an
+    /// `AbstractFloatDataType`'s is encoded with `logicalsize` = the type's length). The decompiler reads
+    /// that as a float extension: the storage's register, `q0:16` for a `double`, joined down to the type's size.
+    /// An entry that is `None` (or missing), or a parameter whose type is not a float, keeps the plain address.
+    ///
+    /// # Errors
+    /// No store, or the store refuses a parameter.
+    pub fn set_custom_storage_sized(
+        &mut self,
+        output: Option<Address>,
+        inputs: &[Address],
+        storage_sizes: &[Option<u32>],
+        env: &mut ProtoEnvMut<'_, '_>,
+    ) -> CoreResult<bool> {
         if inputs.len() != self.num_params(env.db) {
             return Ok(false);
         }
         let mut pieces = Vec::with_capacity(inputs.len());
         let mut differs = false;
+        // (slot, the storage size, the type's size): the addresses that take a float extension
+        let mut extend = Vec::new();
         {
             let view = env.view();
             let penv = view.params();
@@ -826,6 +847,12 @@ impl FuncProto {
                 let Some(p) = self.param(i, &view) else { return Ok(false) };
                 if p.is_hidden_return(penv) || p.is_this_pointer(penv) || p.is_indirect_storage(penv) {
                     return Ok(false);
+                }
+                if let Some(Some(real)) = storage_sizes.get(i) {
+                    let logical = p.size(penv);
+                    if env.types.get(p.ty(penv)).metatype() == Metatype::Float && logical > 0 && logical != *real as i32 {
+                        extend.push((i, *real as i32, logical));
+                    }
                 }
                 differs |= p.address(penv) != *addr;
                 pieces.push((p.name(penv).to_string(), ParameterPieces { addr: *addr, ty: Some(p.ty(penv)), flags: 0 }));
@@ -835,6 +862,11 @@ impl FuncProto {
                     differs = true;
                 }
             }
+        }
+        for (i, real, logical) in extend {
+            let addr = env.arch.spaces_mut().construct_float_extension_address(&pieces[i].1.addr, real, logical)?;
+            differs |= addr != pieces[i].1.addr;
+            pieces[i].1.addr = addr;
         }
         if !differs {
             return Ok(false);

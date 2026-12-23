@@ -3965,8 +3965,13 @@ fn classes_macho_x86_64_o2_c_against_the_stock_decompiler_window() {
 fn compare_fixture_where(fixture: &str, min_functions: usize, dist: &Path, keep: &dyn Fn(u64, &str) -> bool) -> Comparison {
     let imported = import_elf(&fixtures().join("elf").join(fixture), dist, AnalysisMode::Default).unwrap();
     let program = imported.live.as_ref().expect("a live program").program();
-    let gold: Vec<_> = golden_c(&fixtures().join("elf").join(format!("{fixture}.ghidra-c"))).into_iter().filter(|(e, n, _)| keep(*e, n)).collect();
-    assert!(gold.len() >= min_functions, "the golden C files are missing");
+    // `GHIDRA_RS_C_ONLY=<substring>,<substring>` decompiles only the functions whose label contains one of them (triage).
+    let only: Vec<String> = std::env::var("GHIDRA_RS_C_ONLY").map(|v| v.split(',').map(str::to_string).collect()).unwrap_or_default();
+    let gold: Vec<_> = golden_c(&fixtures().join("elf").join(format!("{fixture}.ghidra-c")))
+        .into_iter()
+        .filter(|(e, n, _)| keep(*e, n) && (only.is_empty() || only.iter().any(|o| format!("{e:x}_{n}").contains(o.as_str()))))
+        .collect();
+    assert!(gold.len() >= min_functions || !only.is_empty(), "the golden C files are missing");
     let mut iface = DecompInterface::new();
     let mut options = DecompileOptions::new();
     options.set_proto_eval_model("default");
@@ -4009,9 +4014,10 @@ const DW_CLASSES_I386_LIBRARY_START: u64 = 0x1c080;
 /// The C of the `-g` builds of `shapes.c` and `classes.cpp` (the part of the zig `classes` builds that is `classes.cpp`
 /// itself, below the first function of libc++abi) against stock Ghidra's, with the DWARF types, parameter and
 /// variable names the analyzer gives. `(fixture, functions, the functions that still differ)`: an improvement
-/// and a regression both fail. What differs is the `uint32_t` argument of a variadic call (`(ulong)(uint)v`), the
-/// unlocked parameters of a variadic `__stdcall` function, the SIMD registers of floating point parameters on AArch64
-/// (`SUB168((float16)a,0)`) and the float/double register names of the i386 `shapes` `main`.
+/// and a regression both fail. What differs is the `uint32_t` argument of a variadic call on AArch64 (`(ulong)(uint)v`
+/// where stock prints `v`: stock's call input is the 4-byte parameter, ours keeps the zero extension to the argument
+/// register when the function's own parameters are locked) and the float/double variable names of the i386 `shapes`
+/// `main` (stock numbers the float variables before the doubles; ours the other way round).
 #[test]
 fn dw_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("dw_c_against_the_stock_decompiler_window") else { return };
@@ -4022,6 +4028,9 @@ fn dw_c_against_the_stock_decompiler_window() {
             "classes-i386-O2-g" => entry < DW_CLASSES_I386_LIBRARY_START,
             _ => true,
         });
+        if std::env::var_os("GHIDRA_RS_C_ONLY").is_some() {
+            continue; // a triage run decompiles a subset: the pins do not apply
+        }
         assert_eq!(cmp.total, total, "{fixture}");
         assert_eq!(cmp.different, different, "{fixture}: the functions that differ from stock Ghidra's C changed");
         assert_eq!(cmp.normalised, total - different.len(), "{fixture}: some functions differ only in whitespace");
@@ -4035,10 +4044,10 @@ const DW_C_PINS: [(&str, usize, &[&str]); 10] = [
     ("classes-O0-g", 183, &[]),
     ("classes-O2-g", 33, &[]),
     ("shapes-aarch64-O0-g", 40, &["1011440_log_value"]),
-    ("shapes-aarch64-O2-g", 40, &["1010df4_lerp", "1010e10_poly", "1010e30_float_to_int_clamped", "1010f68_log_value", "1011244_main"]),
+    ("shapes-aarch64-O2-g", 40, &["1010f68_log_value"]),
     ("classes-aarch64-O2-g", 24, &["101a618_main"]),
-    ("shapes-i386-O0-g", 39, &["12120_sum_all"]),
-    ("shapes-i386-O2-g", 39, &["12090_sum_all", "12570_main"]),
+    ("shapes-i386-O0-g", 39, &[]),
+    ("shapes-i386-O2-g", 39, &["12570_main"]),
     ("classes-i386-O2-g", 25, &[]),
 ];
 
