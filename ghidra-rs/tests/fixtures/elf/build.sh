@@ -226,3 +226,30 @@ if command -v zig >/dev/null 2>&1; then
     zig c++ -target aarch64-linux-gnu -O2 -g -fno-sanitize=all -o classes-aarch64-O2-g classes.cpp
     zig c++ -target x86-linux-gnu -O2 -g -fno-sanitize=all -o classes-i386-O2-g classes.cpp
 fi
+
+# Slice 24 round 14, task A32: 32-bit ARM and i386 breadth. ARM A32 (-marm) executables of funcs.c/shapes.c, REAL Thumb-2
+# executables (the user code is compiled with +thumb_mode and linked against zig's ARM-mode crt and compiler_rt: zig
+# rejects +thumb_mode for its own compiler_rt, and the funcs-thumb-* builds above are in fact ARM mode), ARM and i386
+# shared libraries (PLT/GOT, R_ARM_*/R_386_* dynamic relocations) and features.c/classes.cpp -O2 for ARM A32 and i386.
+# -Wl,--gc-sections keeps zig's statically linked compiler runtime from becoming 800 extra functions.
+if command -v zig >/dev/null 2>&1; then
+    t32_tmp="$(mktemp -d)"
+    for opt in O0 O2; do
+        zig cc -target arm-linux-gnueabihf -marm -$opt -g0 -fno-sanitize=all -Wl,--gc-sections -o funcs-arm-$opt funcs.c
+        zig cc -target arm-linux-gnueabihf -marm -$opt -g0 -fno-sanitize=all -Wl,--gc-sections -o shapes-arm-$opt shapes.c
+    done
+    for src in funcs shapes; do
+        zig cc -target arm-linux-gnueabihf -mcpu=cortex_a8+thumb_mode -c -O2 -g0 -fno-sanitize=all -o "$t32_tmp/$src.o" $src.c
+        zig cc -target arm-linux-gnueabihf -Wl,--gc-sections -o $src-thumb2-O2 "$t32_tmp/$src.o"
+    done
+    zig cc -target arm-linux-gnueabihf -marm -O2 -shared -fPIC -g0 -fno-sanitize=all -Wl,--gc-sections -o libshapes-arm-O2.so shapes.c
+    zig cc -target arm-linux-gnueabihf -mcpu=cortex_a8+thumb_mode -fPIC -c -O2 -g0 -fno-sanitize=all -o "$t32_tmp/shapes-pic.o" shapes.c
+    zig cc -target arm-linux-gnueabihf -shared -Wl,--gc-sections -o libshapes-thumb2-O2.so "$t32_tmp/shapes-pic.o"
+    zig cc -target x86-linux-gnu -O2 -shared -fPIC -g0 -fno-sanitize=all -o libshapes-i386-O2.so shapes.c
+    zig cc -target arm-linux-gnueabihf -marm -O2 -g0 -fno-sanitize=all -Wl,--gc-sections -o features-arm-O2 features.c
+    zig cc -target x86-linux-gnu -O2 -g0 -fno-sanitize=all -o features-i386-O2 features.c
+    zig c++ -target arm-linux-gnueabihf -marm -O2 -g0 -fno-sanitize=all -Wl,--gc-sections -o classes-arm-O2 classes.cpp
+    zig c++ -target x86-linux-gnu -O2 -g0 -fno-sanitize=all -o classes-i386-O2 classes.cpp
+    rm -f "$t32_tmp/funcs.o" "$t32_tmp/shapes.o" "$t32_tmp/shapes-pic.o"
+    rmdir "$t32_tmp"
+fi

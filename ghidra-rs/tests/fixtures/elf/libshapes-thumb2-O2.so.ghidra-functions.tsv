@@ -1,0 +1,86 @@
+# ghidra 12.2 libshapes-thumb2-O2.so
+# entry	name	is_thunk	thunk_target	no_return	body
+00020bd0	point_dist2	false		false	00020bd0-00020bdf
+00020be0	rect_area	false		false	00020be0-00020bf1
+00020bf2	rect_grow	false		false	00020bf2-00020c09
+00020c0a	union_swap	false		false	00020c0a-00020c11
+00020c12	union_float_bits	false		false	00020c12-00020c1f
+00020c20	catalog_total	false		false	00020c20-00020c69
+00020c70	catalog_find	false		false	00020c70-00020caf
+00020cb4	count_chars	false		false	00020cb4-00020cdb
+00020cdc	copy_upper	false		false	00020cdc-00020d63
+00020d64	str_hash	false		false	00020d64-00020d8f
+00020d90	lerp	false		false	00020d90-00020da1
+00020da2	scale_f	false		false	00020da2-00020dbb
+00020dbc	poly	false		false	00020dbc-00020de9
+00020df0	float_to_int_clamped	false		false	00020df0-00020e29
+00020e40	flags_pack	false		false	00020e40-00020e53
+00020e54	flags_bump	false		false	00020e54-00020e79
+00020e80	sum_all	false		false	00020e80-00020f35
+00020f50	log_value	false		false	00020f50-00020f63
+00020f68	find_pair	false		false	00020f68-00020fe5
+00020fe8	nested_switch	false		false	00020fe8-00020ff3,00020ffa-0002101b
+0002101c	goto_retry	false		false	0002101c-00021041
+00021044	dispatch	false		false	00021044-00021061
+00021068	list_push	false		false	00021068-0002107b
+0002107c	list_sum	false		false	0002107c-00021097
+00021098	list_free	false		false	00021098-000210b3
+000210b4	fib	false		false	000210b4-000210d1
+000210d2	mul64	false		false	000210d2-000210e5
+000210e6	div64	false		false	000210e6-000210fb
+000210fc	mod64	false		false	000210fc-00021115
+00021116	shifts	false		false	00021116-00021131
+00021134	next_id	false		false	00021134-00021143
+00021148	table_lookup	false		false	00021148-0002116b
+00021178	main	false		false	00021178-00021403
+00021430	op_add	false		false	00021430-00021437
+00021438	op_sub	false		false	00021438-0002143f
+00021440	op_mul	false		false	00021440-00021447
+00021448	strlen	false		false	00021448-0002146b
+0002146c	__aeabi_unwind_cpp_pr0	false		false	0002146c-00021477
+00021478	__aeabi_uldivmod	false		false	00021478-0002149b
+0002149c	__aeabi_ldivmod	false		false	0002149c-000214bf
+000214c0	__udivmoddi4	false		false	000214c0-00021897
+00021898	__divmoddi4	false		false	00021898-0002191b
+0002191c	__aeabi_uidiv	false		false	0002191c-000219a3
+000219a4	__ThumbV7PILongThunk_printf	true	00021b00	false	000219a4-000219af
+000219d0	point_dist2	true	00020bd0	false	000219d0-000219db
+000219e0	rect_area	true	00020be0	false	000219e0-000219eb
+000219f0	rect_grow	true	00020bf2	false	000219f0-000219fb
+00021a00	union_swap	true	00020c0a	false	00021a00-00021a0b
+00021a10	union_float_bits	true	00020c12	false	00021a10-00021a1b
+00021a20	catalog_total	true	00020c20	false	00021a20-00021a2b
+00021a30	catalog_find	true	00020c70	false	00021a30-00021a3b
+00021a40	strcmp	true	00042000	false	00021a40-00021a4b
+00021a50	count_chars	true	00020cb4	false	00021a50-00021a5b
+00021a60	copy_upper	true	00020cdc	false	00021a60-00021a6b
+00021a70	str_hash	true	00020d64	false	00021a70-00021a7b
+00021a80	lerp	true	00020d90	false	00021a80-00021a8b
+00021a90	scale_f	true	00020da2	false	00021a90-00021a9b
+00021aa0	poly	true	00020dbc	false	00021aa0-00021aab
+00021ab0	float_to_int_clamped	true	00020df0	false	00021ab0-00021abb
+00021ac0	flags_pack	true	00020e40	false	00021ac0-00021acb
+00021ad0	flags_bump	true	00020e54	false	00021ad0-00021adb
+00021ae0	sum_all	true	00020e80	false	00021ae0-00021aeb
+00021af0	log_value	true	00020f50	false	00021af0-00021afb
+00021b00	printf	true	00042004	false	00021b00-00021b0b
+00021b10	find_pair	true	00020f68	false	00021b10-00021b1b
+00021b20	nested_switch	true	00020fe8	false	00021b20-00021b2b
+00021b30	goto_retry	true	0002101c	false	00021b30-00021b3b
+00021b40	dispatch	true	00021044	false	00021b40-00021b4b
+00021b50	list_push	true	00021068	false	00021b50-00021b5b
+00021b60	malloc	true	00042008	false	00021b60-00021b6b
+00021b70	list_sum	true	0002107c	false	00021b70-00021b7b
+00021b80	list_free	true	00021098	false	00021b80-00021b8b
+00021b90	free	true	0004200c	false	00021b90-00021b9b
+00021ba0	fib	true	000210b4	false	00021ba0-00021bab
+00021bb0	mul64	true	000210d2	false	00021bb0-00021bbb
+00021bc0	div64	true	000210e6	false	00021bc0-00021bcb
+00021bd0	mod64	true	000210fc	false	00021bd0-00021bdb
+00021be0	shifts	true	00021116	false	00021be0-00021beb
+00021bf0	next_id	true	00021134	false	00021bf0-00021bfb
+00021c00	table_lookup	true	00021148	false	00021c00-00021c0b
+00042000	strcmp	true	external:00000001	false	00042000-00042000
+00042004	printf	true	external:00000002	false	00042004-00042004
+00042008	malloc	true	external:00000003	false	00042008-00042008
+0004200c	free	true	external:00000004	false	0004200c-0004200c

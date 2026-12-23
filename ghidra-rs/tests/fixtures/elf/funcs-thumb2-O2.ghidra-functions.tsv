@@ -1,0 +1,19 @@
+# ghidra 12.2 funcs-thumb2-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+00020370	_start	false		false	00020370-000203ab
+000203c0	leaf_add	false		false	000203c0-000203c9
+000203d0	fact	false		false	000203d0-00020433
+00020450	apply	false		false	00020450-0002045d
+0002045e	classify	false		false	0002045e-00020477
+00020478	die	false		true	00020478-0002048d
+00020494	main	false		false	00020494-000204e9
+000204f4	triple	false		false	000204f4-000204fd
+00020500	__aeabi_unwind_cpp_pr0	false		false	00020500-0002050b
+00020530	__libc_start_main	true	00031000	false	00020530-0002053b
+00020540	abort	true	00031004	true	00020540-0002054b
+00020550	printf	true	00031008	false	00020550-0002055b
+00020560	exit	true	0003100c	true	00020560-0002056b
+00031000	__libc_start_main	true	external:00000001	false	00031000-00031000
+00031004	abort	true	external:00000002	true	00031004-00031004
+00031008	printf	true	external:00000003	false	00031008-00031008
+0003100c	exit	true	external:00000004	true	0003100c-0003100c

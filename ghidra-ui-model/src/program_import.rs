@@ -4018,4 +4018,73 @@ mod tests {
         }
         assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
     }
+
+    // ---- 32-bit ARM and i386 breadth (slice 24 round 14, task A32) ----
+    //
+    // ARM-mode (`-marm`) and real Thumb-2 executables of `funcs.c`/`shapes.c`, ARM/Thumb-2/i386 shared libraries of
+    // `shapes.c`, and `features.c`/`classes.cpp` at -O2 for ARM and i386 (see `build.sh`, "task A32").
+
+    /// `(fixture, [functions, calls, frames, signatures, data] golden rows, [function, missing call, extra call, data,
+    /// frame, signature] differences against stock Ghidra)`.
+    const A32_FIXTURES: [(&str, [usize; 5], [usize; 6]); 13] = [
+        ("funcs-arm-O0", [17, 33, 9, 21, 2290], [0; 6]),
+        ("funcs-arm-O2", [17, 19, 9, 21, 2285], [0; 6]),
+        ("shapes-arm-O0", [57, 201, 45, 63, 2441], [0; 6]),
+        ("shapes-arm-O2", [55, 155, 44, 61, 2412], [0; 6]),
+        ("funcs-thumb2-O2", [17, 19, 9, 21, 2284], [0; 6]),
+        ("shapes-thumb2-O2", [57, 157, 44, 63, 2412], [0; 6]),
+        ("libshapes-arm-O2.so", [82, 183, 43, 86, 2585], [0; 6]),
+        ("libshapes-thumb2-O2.so", [84, 185, 43, 88, 2585], [0; 6]),
+        ("libshapes-i386-O2.so", [83, 206, 37, 90, 526], [0; 6]),
+        ("features-arm-O2", [80, 162, 64, 88, 2621], [0, 0, 0, 3, 0, 0]),
+        ("features-i386-O2", [71, 196, 55, 79, 717], [0; 6]),
+        ("classes-arm-O2", [550, 5486, 510, 570, 11295], [1, 0, 2, 1, 2, 1]),
+        ("classes-i386-O2", [556, 6549, 499, 585, 8003], [1, 1, 1, 0, 16, 6]),
+    ];
+
+    /// The default analysis against stock Ghidra 12.2 on the A32 fixtures: functions, calls, data, frames and
+    /// signatures, each difference count pinned (an improvement and a regression both fail).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_a32_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv,
+            parse_data_tsv, parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv, signatures_from_program,
+        };
+        let mut failures = Vec::new();
+        for (fixture, counts, pin) in A32_FIXTURES {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_a32_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            let n_functions = golden.len();
+            let functions = diff_functions(&golden, &parity_rows_of(&p));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            let n_calls = golden.len();
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            let n_frames = golden.len();
+            let frames = diff_frames(&golden, &frames_from_store(db));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            let n_signatures = golden.len();
+            let signatures = diff_signatures(&golden, &signatures_from_program(db));
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            let n_data = golden.len();
+            let data = diff_data(&golden, &parity_data_of(&p));
+            let gap = [
+                functions.missing.len() + functions.extra.len() + functions.mismatched.len(),
+                missing.len(),
+                extra.len(),
+                data.missing.len() + data.extra.len() + data.mismatched.len(),
+                frames.missing.len() + frames.extra.len() + frames.mismatched.len(),
+                signatures.missing.len() + signatures.extra.len() + signatures.mismatched.len(),
+            ];
+            let have = [n_functions, n_calls, n_frames, n_signatures, n_data];
+            if gap != pin || have != counts {
+                failures.push(format!(
+                    "{fixture}: rows {have:?} (pinned {counts:?}), gap {gap:?} (pinned {pin:?})\nfunctions: {functions}\ncalls missing {missing:x?} extra {extra:x?}\ndata: {data}\nframes: {frames}\nsignatures: {signatures}"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
+    }
 }

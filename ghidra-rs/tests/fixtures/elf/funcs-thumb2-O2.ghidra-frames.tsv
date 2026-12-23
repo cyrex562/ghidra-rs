@@ -1,0 +1,11 @@
+# ghidra 12.2 funcs-thumb2-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00020370	processEntry	2147483647	8	-8:4:local_8,-4:4:local_4
+000203c0	unknown	2147483647	0	
+000203d0	unknown	2147483647	0	
+00020450	unknown	2147483647	8	-8:4:local_8
+0002045e	unknown	2147483647	0	
+00020478	unknown	2147483647	0	
+00020494	unknown	2147483647	0	
+000204f4	unknown	2147483647	0	
+00020500	unknown	2147483647	0	

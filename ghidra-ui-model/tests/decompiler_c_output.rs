@@ -4116,3 +4116,31 @@ fn shapes_armt_o2_obj_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("pe", "shapes-armt-O2.obj", import_coff, 33, &dist);
     mips_check(&cmp, SHAPES_ARMT_O2_OBJ, &[], "shapes-armt-O2.obj");
 }
+
+// ---- 32-bit ARM and i386 breadth (slice 24 round 14, task A32): A32 and Thumb-2 executables, shared libraries, features.c and
+// classes.cpp; `(total, exact, whitespace-insensitive)` floors per fixture, see `build.sh` ----
+
+macro_rules! a32_c_test {
+    ($name:ident, $fixture:expr, $min:expr, $pin:expr, $must_match:expr) => {
+        #[test]
+        fn $name() {
+            let Some(dist) = require_ghidra_distribution(stringify!($name)) else { return };
+            let cmp = compare_fixture("elf", $fixture, import_elf, $min, &dist);
+            aarch64_check(&cmp, $pin, &$must_match, $fixture);
+        }
+    };
+}
+
+a32_c_test!(funcs_arm_o0_c_against_the_stock_decompiler_window, "funcs-arm-O0", 9, (9, 9, 9), []);
+a32_c_test!(funcs_arm_o2_c_against_the_stock_decompiler_window, "funcs-arm-O2", 9, (9, 9, 9), []);
+a32_c_test!(shapes_arm_o0_c_against_the_stock_decompiler_window, "shapes-arm-O0", 45, (45, 45, 45), []);
+a32_c_test!(shapes_arm_o2_c_against_the_stock_decompiler_window, "shapes-arm-O2", 44, (44, 44, 44), []);
+a32_c_test!(funcs_thumb2_o2_c_against_the_stock_decompiler_window, "funcs-thumb2-O2", 9, (9, 9, 9), []);
+a32_c_test!(shapes_thumb2_o2_c_against_the_stock_decompiler_window, "shapes-thumb2-O2", 44, (44, 44, 44), []);
+a32_c_test!(libshapes_arm_o2_so_c_against_the_stock_decompiler_window, "libshapes-arm-O2.so", 43, (43, 43, 43), []);
+a32_c_test!(libshapes_thumb2_o2_so_c_against_the_stock_decompiler_window, "libshapes-thumb2-O2.so", 43, (43, 43, 43), []);
+a32_c_test!(libshapes_i386_o2_so_c_against_the_stock_decompiler_window, "libshapes-i386-O2.so", 37, (37, 37, 37), []);
+a32_c_test!(features_arm_o2_c_against_the_stock_decompiler_window, "features-arm-O2", 64, (64, 62, 62), []);
+a32_c_test!(features_i386_o2_c_against_the_stock_decompiler_window, "features-i386-O2", 55, (55, 54, 54), []);
+a32_c_test!(classes_arm_o2_c_against_the_stock_decompiler_window, "classes-arm-O2", 53, (53, 53, 53), []);
+a32_c_test!(classes_i386_o2_c_against_the_stock_decompiler_window, "classes-i386-O2", 54, (54, 50, 50), []);

@@ -1,0 +1,512 @@
+# ghidra 12.2 classes-arm-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+000244a0	processEntry	2147483647	8	-8:4:local_8,-4:4:local_4
+000244f0	__stdcall	0	0	
+00024500	__stdcall	0	0	
+00024510	__stdcall	0	0	
+00024520	unknown	2147483647	148	-148:4:local_94,-144:4:local_90,-140:4:local_8c,-136:4:local_88,-132:4:local_84,-128:4:local_80,-124:4:local_7c,-120:4:local_78,-116:4:local_74,-112:4:local_70,-108:4:local_6c,-104:4:local_68,-100:4:local_64,-96:4:local_60,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:4:local_50,-76:4:local_4c,-72:4:local_48,-68:4:local_44,-64:4:local_40,-60:4:local_3c,-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-40:4:local_28
+00024ef8	__stdcall	0	0	
+00024f90	__thiscall	0	8	-8:4:local_8
+00024fbc	__thiscall	0	0	
+00024fd0	__thiscall	0	0	
+00024fe8	__stdcall	0	0	
+00025000	__thiscall	0	0	
+0002500c	__stdcall	0	0	
+00025024	__thiscall	0	8	-8:4:local_8
+00025050	__thiscall	0	0	
+00025068	__thiscall	0	0	
+00025080	__stdcall	0	0	
+00025098	unknown	0	0	
+000250e4	__thiscall	0	0	
+00025108	unknown	2147483647	0	
+00025118	unknown	0	0	
+00025148	__thiscall	0	0	
+00025180	__thiscall	0	8	-8:4:local_8
+000251ac	__stdcall	0	0	
+000251c4	__thiscall	0	48	-48:4:local_30,-44:4:local_2c,-40:4:local_28
+00025294	__stdcall	0	0	
+000252ac	unknown	2147483647	0	
+000252cc	unknown	2147483647	0	
+00025318	unknown	2147483647	0	
+00025338	unknown	2147483647	0	
+0002536c	unknown	2147483647	0	
+0002538c	unknown	2147483647	28	-28:4:local_1c
+000254c4	unknown	2147483647	0	
+000254ec	unknown	2147483647	0	
+00025508	unknown	2147483647	0	
+00025524	__stdcall	2147483647	4616	-4616:4:local_1208,-4612:4:local_1204,-4608:4:local_1200,-4604:4:local_11fc,-4600:4:local_11f8,-4596:4:local_11f4,-4592:4:local_11f0,-4588:4:local_11ec,-4584:4:local_11e8,-4580:4:local_11e4,-4576:4:local_11e0,-4572:4:local_11dc,-4568:4:local_11d8,-4564:4:local_11d4,-4560:4:local_11d0,-4556:1:local_11cc,-4552:4:local_11c8,-4548:4:local_11c4,-4544:4:local_11c0,-4540:4:local_11bc,-4536:4:local_11b8,-4532:8:local_11b4,-4516:8:local_11a4,-4500:8:local_1194,-4484:8:local_1184,-4468:8:local_1174,-4452:8:local_1164,-4436:8:local_1154,-4420:8:local_1144,-4404:4:local_1134,-4400:4:local_1130,-4396:4:local_112c,-4392:8:local_1128,-4376:8:local_1118,-4360:8:local_1108,-4344:8:local_10f8,-4328:8:local_10e8,-4312:8:local_10d8,-4296:8:local_10c8,-4280:8:local_10b8,-4264:4:local_10a8,-4260:4:local_10a4,-4256:4:local_10a0,-4252:8:local_109c,-4236:8:local_108c,-4220:4:local_107c,-4216:4:local_1078,-4212:4:local_1074,-4208:8:local_1070,-4192:4:local_1060,-4188:4:local_105c,-4184:4:local_1058,-4180:8:local_1054,-4164:2:local_1044,-4162:1:local_1042,-4160:4:local_1040,-4156:8:local_103c,-4144:4:local_1030,-4140:4:local_102c,-48:4:local_30
+00025b3c	__thiscall	2147483647	0	
+00025c04	__thiscall	2147483647	0	
+00025c10	__thiscall	2147483647	8	-8:4:local_8
+00025c24	__thiscall	2147483647	8	-8:4:local_8
+00025c48	__thiscall	2147483647	8	-8:4:local_8
+00025c6c	__thiscall	2147483647	0	
+00025c78	__thiscall	2147483647	0	
+00025c84	__thiscall	2147483647	0	
+00025cc8	__thiscall	2147483647	192	-192:4:local_c0,-188:4:local_bc,-184:4:local_b8,-180:4:local_b4,-172:4:local_ac,-168:4:local_a8,-164:4:local_a4,-160:4:local_a0,-156:4:local_9c,-152:4:local_98,-148:4:local_94,-144:4:local_90,-140:4:local_8c,-136:4:local_88,-132:4:local_84,-128:4:local_80,-124:1:local_7c,-120:4:local_78,-116:1:local_74
+0002679c	__thiscall	2147483647	0	
+00026838	__thiscall	2147483647	0	
+000268f0	__thiscall	2147483647	49	-49:1:local_31,-48:4:local_30,-44:4:local_2c,-40:4:local_28,-36:4:local_24,-32:4:local_20
+00028354	__thiscall	2147483647	0	
+000284e0	__thiscall	2147483647	136	-136:4:local_88,-132:4:local_84,-128:4:local_80,-124:4:local_7c,-116:4:local_74,-40:4:local_28
+00028ca4	__thiscall	2147483647	36	-36:4:local_24
+00029010	__thiscall	2147483647	0	
+000290b0	__thiscall	2147483647	0	
+00029150	__thiscall	2147483647	40	-40:4:local_28
+00029250	__thiscall	2147483647	0	0:4:args_3,4:4:args_4,8:4:args_5,12:4:args_6
+00029340	__thiscall	2147483647	0	
+00029500	__thiscall	2147483647	0	
+000295b8	__thiscall	2147483647	0	
+00029670	__thiscall	2147483647	0	
+00029728	__thiscall	2147483647	0	
+000297e0	__thiscall	2147483647	0	
+00029898	__thiscall	2147483647	0	
+00029a64	__thiscall	2147483647	0	
+00029b1c	__thiscall	2147483647	0	
+00029bc4	__thiscall	2147483647	0	
+00029c7c	__thiscall	2147483647	0	
+00029d34	__thiscall	2147483647	0	
+00029de8	__thiscall	2147483647	0	
+00029ea0	__thiscall	2147483647	44	-44:4:local_2c,-40:4:local_28
+0002a06c	__thiscall	2147483647	0	
+0002a07c	__thiscall	2147483647	0	
+0002a08c	__thiscall	2147483647	0	
+0002a09c	__thiscall	2147483647	0	
+0002a0a8	__thiscall	2147483647	0	
+0002a0b8	__thiscall	2147483647	0	
+0002a0d0	__thiscall	2147483647	8	-8:4:local_8
+0002a0e4	__thiscall	2147483647	24	-24:4:local_18
+0002a1a8	__thiscall	2147483647	0	
+0002a1b4	__thiscall	2147483647	8	-8:4:local_8
+0002a1c8	__thiscall	2147483647	24	-24:4:local_18
+0002a320	__thiscall	2147483647	0	
+0002a4ac	__thiscall	2147483647	0	
+0002a558	__thiscall	2147483647	0	
+0002a5f8	__thiscall	2147483647	0	
+0002a60c	__thiscall	2147483647	8	-8:4:local_8
+0002a620	__thiscall	2147483647	0	
+0002a6a0	__thiscall	2147483647	8	-8:4:local_8
+0002a6b4	__thiscall	2147483647	24	-24:4:local_18
+0002a7c0	__thiscall	2147483647	36	-36:4:local_24
+0002a93c	__thiscall	2147483647	60	-60:4:local_3c,-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-40:4:local_28
+0002ae70	__thiscall	2147483647	0	
+0002af18	__thiscall	2147483647	36	-36:4:local_24,-32:4:local_20
+0002b2f0	__thiscall	2147483647	0	
+0002b440	__thiscall	2147483647	0	
+0002b734	__thiscall	2147483647	68	-68:4:local_44,-64:4:local_40,-60:4:local_3c,-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-37:1:local_25
+0002bce4	__thiscall	2147483647	0	
+0002bd84	__thiscall	2147483647	0	
+0002be24	__thiscall	2147483647	0	
+0002bed0	__thiscall	2147483647	0	
+0002bf4c	__thiscall	2147483647	0	
+0002bfc4	__thiscall	2147483647	0	
+0002c03c	__thiscall	2147483647	0	
+0002c08c	__thiscall	2147483647	8	-8:4:local_8
+0002c0a0	__thiscall	2147483647	0	
+0002c0f0	__thiscall	2147483647	0	
+0002c140	__thiscall	2147483647	112	-112:4:local_70,-108:4:local_6c,-104:4:local_68,-96:4:local_60,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:4:local_50,-73:1:local_49,-72:4:local_48,-64:4:local_40,-60:4:local_3c,-53:1:local_35,-52:4:local_34,-45:1:local_2d,-44:4:local_2c,-40:4:local_28,-36:4:local_24
+0002d700	__thiscall	2147483647	0	
+0002d7c0	__thiscall	2147483647	0	
+0002d878	__thiscall	2147483647	0	0:4:args_3
+0002d944	__thiscall	2147483647	0	0:4:args_3,4:4:args_4,8:4:args_5
+0002da40	__thiscall	2147483647	0	0:4:args_3
+0002db10	__thiscall	2147483647	0	
+0002dbd0	__thiscall	2147483647	0	0:4:args_3
+0002dc98	__thiscall	2147483647	0	0:4:args_3
+0002dd64	__thiscall	2147483647	44	-44:4:local_2c,-40:4:local_28,-36:4:local_24,-32:4:local_20
+0002e94c	__thiscall	2147483647	40	-40:4:local_28
+0002ed30	__thiscall	2147483647	32	-32:4:local_20
+0002efdc	__thiscall	2147483647	0	
+0002f088	__thiscall	2147483647	0	
+0002f20c	__thiscall	2147483647	0	
+0002f2e0	__thiscall	2147483647	68	-68:4:local_44,-64:4:local_40,-60:4:local_3c,-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-40:4:local_28
+0002f834	__thiscall	2147483647	68	-68:4:local_44,-64:4:local_40,-60:4:local_3c,-56:4:local_38,-52:4:local_34,-48:4:local_30
+0002fbd0	__thiscall	2147483647	0	
+0002fc70	__thiscall	2147483647	0	
+0002fd10	__thiscall	2147483647	0	
+0002fdd4	__thiscall	2147483647	0	
+0002fe74	__thiscall	2147483647	0	
+0002ff24	__thiscall	2147483647	0	
+0002ffd0	__thiscall	2147483647	0	
+00030070	__thiscall	2147483647	40	-40:4:local_28
+000306d0	__thiscall	2147483647	0	0:4:args_3
+0003079c	__thiscall	2147483647	8	-8:4:local_8
+000307b0	__thiscall	2147483647	0	
+00030a74	__thiscall	2147483647	0	
+00030be4	__thiscall	2147483647	0	
+00030ca8	__thiscall	2147483647	8	-8:4:local_8
+00030cbc	__thiscall	2147483647	24	-24:4:local_18
+00030d58	__thiscall	2147483647	8	-8:4:local_8
+00030d6c	__thiscall	2147483647	0	
+00030e08	__thiscall	2147483647	8	-8:4:local_8
+00030e1c	__thiscall	2147483647	0	
+00030f30	__thiscall	2147483647	8	-8:4:local_8
+00030f44	__thiscall	2147483647	24	-24:4:local_18
+00030ff8	__thiscall	2147483647	8	-8:4:local_8
+0003100c	__thiscall	2147483647	0	
+000313cc	__thiscall	2147483647	0	
+000314dc	__thiscall	2147483647	8	-8:4:local_8
+000314f0	__thiscall	2147483647	0	
+000316cc	__thiscall	2147483647	8	-8:4:local_8
+000316e0	__thiscall	2147483647	0	
+000318f8	__thiscall	2147483647	8	-8:4:local_8
+0003190c	__thiscall	2147483647	0	
+00031b0c	__thiscall	2147483647	8	-8:4:local_8
+00031b20	__thiscall	2147483647	16	-16:4:local_10
+00031c38	__thiscall	2147483647	8	-8:4:local_8
+00031c4c	__thiscall	2147483647	0	
+00031e90	__thiscall	2147483647	8	-8:4:local_8
+00031ea4	__thiscall	2147483647	0	
+000320a0	__thiscall	2147483647	0	
+000321f4	__thiscall	2147483647	0	
+0003229c	__thiscall	2147483647	0	
+0003233c	__thiscall	2147483647	0	
+000323e8	__thiscall	2147483647	144	-144:4:local_90,-136:4:local_88,-132:4:local_84,-128:4:local_80,-124:4:local_7c,-120:4:local_78,-116:4:local_74,-112:4:local_70,-100:4:local_64,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:4:local_50,-76:4:local_4c,-72:4:local_48,-68:8:local_44,-52:8:local_34
+00032b54	__thiscall	2147483647	0	
+00032bf4	__thiscall	2147483647	0	
+00032ca4	__thiscall	2147483647	8	-8:4:local_8
+00032cb8	__thiscall	2147483647	0	
+00032fc4	__thiscall	2147483647	8	-8:4:local_8
+00032fd8	__thiscall	2147483647	0	
+00033074	__thiscall	2147483647	8	-8:4:local_8
+00033090	__thiscall	2147483647	48	-48:8:local_30,-40:8:local_28,-24:4:local_18,-20:4:local_14
+00033204	__thiscall	2147483647	8	-8:4:local_8
+00033220	__thiscall	2147483647	80	-80:4:local_50,-76:4:local_4c,-72:8:local_48,-56:8:local_38
+00033524	__thiscall	2147483647	8	-8:4:local_8
+00033540	__thiscall	2147483647	88	-88:4:local_58,-84:4:local_54,-80:8:local_50,-64:8:local_40,-54:8:local_36
+00033844	__thiscall	2147483647	8	-8:4:local_8
+00033858	__thiscall	2147483647	0	
+00033964	__thiscall	2147483647	120	-120:4:local_78,-116:4:local_74,-112:4:local_70,-108:4:local_6c,-104:4:local_68,-100:4:local_64,-96:4:local_60,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:8:local_50,-64:8:local_40,-48:4:local_30,-44:4:local_2c,-40:4:local_28
+00033f64	__thiscall	2147483647	0	0:4:args_3,4:4:args_4
+0003404c	__thiscall	2147483647	0	
+000340f8	__thiscall	2147483647	8	-8:4:local_8
+0003410c	__thiscall	2147483647	0	
+0003424c	__thiscall	2147483647	0	
+00034398	__thiscall	2147483647	0	
+00034438	__thiscall	2147483647	8	-8:4:local_8
+0003444c	__thiscall	2147483647	37	-37:1:local_25
+000346ac	__thiscall	2147483647	8	-8:4:local_8
+000346c0	__thiscall	2147483647	0	
+00034744	__thiscall	2147483647	0	
+00034790	__thiscall	2147483647	8	-8:4:local_8
+000347a4	__thiscall	2147483647	0	
+0003484c	__thiscall	2147483647	0	
+00034898	__thiscall	2147483647	8	-8:4:local_8
+000348ac	__thiscall	2147483647	0	
+00034960	__thiscall	2147483647	24	-24:4:local_18
+000349c4	__thiscall	2147483647	8	-8:4:local_8
+000349d8	__thiscall	2147483647	0	
+00034af8	__thiscall	2147483647	24	-24:4:local_18
+00034c08	__thiscall	2147483647	8	-8:4:local_8
+00034c1c	__thiscall	2147483647	0	
+00034ca4	__thiscall	2147483647	8	-8:4:local_8
+00034cc8	__thiscall	2147483647	8	-8:4:local_8
+00034cdc	__thiscall	2147483647	24	-24:4:local_18
+00034e2c	__thiscall	2147483647	24	-24:4:local_18
+000351c4	__thiscall	2147483647	8	-8:4:local_8
+000351d8	__thiscall	2147483647	0	
+000352cc	__thiscall	2147483647	8	-8:4:local_8
+000352e0	__thiscall	2147483647	0	
+0003552c	__thiscall	2147483647	0	
+000355cc	__thiscall	2147483647	8	-8:4:local_8
+000355e0	__thiscall	2147483647	0	
+000356c0	__thiscall	2147483647	8	-8:4:local_8
+000356d4	__thiscall	2147483647	32	-32:4:local_20
+00035adc	__thiscall	2147483647	36	-36:4:local_24,-32:1:local_20,-31:2:local_1f,-28:4:local_1c
+00035c38	__thiscall	2147483647	8	-8:4:local_8
+00035c4c	__thiscall	2147483647	40	-40:4:local_28
+00035e30	__thiscall	2147483647	8	-8:4:local_8
+00035e44	__thiscall	2147483647	24	-24:4:local_18
+0003608c	__thiscall	2147483647	8	-8:4:local_8
+000360a0	__thiscall	2147483647	24	-24:4:local_18
+000362f0	__thiscall	2147483647	8	-8:4:local_8
+00036304	__thiscall	2147483647	0	
+00036434	__thiscall	2147483647	8	-8:4:local_8
+00036448	__thiscall	2147483647	0	
+00036678	__thiscall	2147483647	8	-8:4:local_8
+0003668c	__thiscall	2147483647	0	
+000369a0	__thiscall	2147483647	8	-8:4:local_8
+000369b4	__thiscall	2147483647	0	
+00036acc	__thiscall	2147483647	8	-8:4:local_8
+00036ae0	__thiscall	2147483647	0	
+00036bf8	__thiscall	2147483647	8	-8:4:local_8
+00036c0c	__thiscall	2147483647	0	
+00036fac	__thiscall	2147483647	8	-8:4:local_8
+00036fc0	__thiscall	2147483647	0	
+000372e8	__thiscall	2147483647	8	-8:4:local_8
+000372fc	__thiscall	2147483647	28	-28:4:local_1c,-24:1:local_18,-23:2:local_17,-20:4:local_14
+00037494	__thiscall	2147483647	8	-8:4:local_8
+000374a8	__thiscall	2147483647	8	-8:4:local_8
+000374bc	__thiscall	2147483647	8	-8:4:local_8
+000374d0	__thiscall	2147483647	0	
+00037588	__thiscall	2147483647	32	-32:4:local_20
+00037678	__thiscall	2147483647	0	
+00037764	__thiscall	2147483647	32	-32:4:local_20
+00037978	__thiscall	2147483647	8	-8:4:local_8
+00037994	__thiscall	2147483647	8	-8:4:local_8
+000379a8	__thiscall	2147483647	24	-24:4:local_18
+00037a98	__thiscall	2147483647	0	
+00037e9c	__thiscall	2147483647	8	-8:4:local_8
+00037eb0	__thiscall	2147483647	16	-16:4:local_10
+00037f34	__thiscall	2147483647	8	-8:4:local_8
+00037f48	__thiscall	2147483647	0	
+0003800c	__thiscall	2147483647	8	-8:4:local_8
+00038020	__thiscall	2147483647	0	
+000380e8	__thiscall	2147483647	8	-8:4:local_8
+00038104	__thiscall	2147483647	8	-8:4:local_8
+00038118	__thiscall	2147483647	0	
+000381c8	__thiscall	2147483647	40	-40:4:local_28
+00038364	__thiscall	2147483647	0	
+00038410	__thiscall	2147483647	8	-8:4:local_8
+00038424	__thiscall	2147483647	0	
+00038590	__thiscall	2147483647	0	
+000385c4	__thiscall	2147483647	8	-8:4:local_8
+000385d8	__thiscall	2147483647	32	-32:4:local_20,-28:4:local_1c
+00038834	__thiscall	2147483647	8	-8:4:local_8
+00038850	__thiscall	2147483647	8	-8:4:local_8
+00038864	__thiscall	2147483647	0	
+000389b8	__thiscall	2147483647	8	-8:4:local_8
+000389cc	__thiscall	2147483647	0	
+00038ac0	__thiscall	2147483647	0	
+00038b64	__thiscall	2147483647	0	
+00038c1c	__thiscall	2147483647	8	-8:4:local_8
+00038c30	__thiscall	2147483647	32	-32:4:local_20,-28:4:local_1c
+00038d3c	__thiscall	2147483647	8	-8:4:local_8
+00038d58	__thiscall	2147483647	8	-8:4:local_8
+00038d6c	__thiscall	2147483647	24	-24:4:local_18
+00038e54	__thiscall	2147483647	8	-8:4:local_8
+00038e70	__thiscall	2147483647	8	-8:4:local_8
+00038e84	__thiscall	2147483647	24	-24:4:local_18
+00038f88	__thiscall	2147483647	8	-8:4:local_8
+00038fa4	__thiscall	2147483647	8	-8:4:local_8
+00038fb8	__thiscall	2147483647	24	-24:4:local_18
+000390a8	__stdcall	2147483647	0	
+00039158	__thiscall	2147483647	0	
+00039204	__thiscall	2147483647	0	
+000392ac	__thiscall	2147483647	8	-8:4:local_8
+000392c0	__thiscall	2147483647	24	-24:4:local_18
+000393b0	__thiscall	2147483647	16	-16:4:local_10
+00039424	__thiscall	2147483647	16	-16:4:local_10
+00039494	__thiscall	2147483647	16	-16:4:local_10
+00039504	__thiscall	2147483647	0	
+00039550	__thiscall	2147483647	8	-8:4:local_8
+00039564	__thiscall	2147483647	0	
+000395b8	__thiscall	2147483647	0	
+0003960c	__thiscall	2147483647	8	-8:4:local_8
+00039620	__thiscall	2147483647	0	
+0003970c	__thiscall	2147483647	8	-8:4:local_8
+00039728	__thiscall	2147483647	8	-8:4:local_8
+0003973c	__thiscall	2147483647	24	-24:4:local_18
+000397cc	__thiscall	2147483647	8	-8:4:local_8
+000397e0	__thiscall	2147483647	8	-8:4:local_8
+000397f4	__thiscall	2147483647	8	-8:4:local_8
+00039808	__thiscall	2147483647	0	
+00039854	__thiscall	2147483647	8	-8:4:local_8
+00039868	__thiscall	2147483647	0	
+00039950	__thiscall	2147483647	8	-8:4:local_8
+00039964	__thiscall	2147483647	0	
+00039a1c	__thiscall	2147483647	0	
+00039a2c	__thiscall	2147483647	0	
+00039a3c	__thiscall	2147483647	8	-8:4:local_8
+00039a50	__thiscall	2147483647	0	
+00039b48	__thiscall	2147483647	24	-24:4:local_18
+00039f90	__thiscall	2147483647	8	-8:4:local_8
+00039fa4	__thiscall	2147483647	0	
+0003a118	__thiscall	2147483647	56	-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-40:4:local_28
+0003a714	__thiscall	2147483647	56	-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-40:4:local_28
+0003abb4	__thiscall	2147483647	0	
+0003ac60	__thiscall	2147483647	0	
+0003ad0c	__thiscall	2147483647	0	
+0003adb8	__thiscall	2147483647	0	
+0003ae64	__thiscall	2147483647	0	
+0003af10	__thiscall	2147483647	0	
+0003afbc	__thiscall	2147483647	0	
+0003b068	__thiscall	2147483647	0	
+0003b11c	__thiscall	2147483647	0	
+0003b1bc	__thiscall	2147483647	0	
+0003b268	__thiscall	2147483647	0	
+0003b314	__thiscall	2147483647	0	
+0003b3c0	__thiscall	2147483647	0	
+0003b46c	__thiscall	2147483647	0	
+0003b518	__thiscall	2147483647	0	
+0003b5c8	__thiscall	2147483647	40	-40:4:local_28,-36:4:local_24
+0003b904	__thiscall	2147483647	32	-32:4:local_20
+0003ba58	__thiscall	2147483647	0	
+0003bb04	__thiscall	2147483647	0	
+0003bbc4	__thiscall	2147483647	0	
+0003bc7c	__thiscall	2147483647	0	
+0003bd34	__thiscall	2147483647	8	-8:4:local_8
+0003bd48	__thiscall	2147483647	0	
+0003bea8	__thiscall	2147483647	8	-8:4:local_8
+0003bebc	__thiscall	2147483647	0	
+0003c014	__thiscall	2147483647	0	
+0003c024	__thiscall	2147483647	0	
+0003c034	__thiscall	2147483647	8	-8:4:local_8
+0003c048	__thiscall	2147483647	0	
+0003c0c8	__thiscall	2147483647	0	
+0003c4a8	__thiscall	2147483647	8	-8:4:local_8
+0003c4bc	__thiscall	2147483647	0	
+0003c62c	__thiscall	2147483647	8	-8:4:local_8
+0003c640	__thiscall	2147483647	24	-24:4:local_18
+0003c7a0	__thiscall	2147483647	8	-8:4:local_8
+0003c7dc	__thiscall	2147483647	8	-8:4:local_8
+0003c814	__thiscall	2147483647	8	-8:4:local_8
+0003c84c	__thiscall	2147483647	8	-8:4:local_8
+0003c860	__thiscall	2147483647	0	
+0003c9f4	__thiscall	2147483647	8	-8:4:local_8
+0003ca18	__thiscall	2147483647	8	-8:4:local_8
+0003ca2c	__thiscall	2147483647	0	
+0003cb98	__thiscall	2147483647	8	-8:4:local_8
+0003cbac	__thiscall	2147483647	0	
+0003cc64	__thiscall	2147483647	8	-8:4:local_8
+0003cc78	__thiscall	2147483647	0	
+0003ce58	__thiscall	2147483647	8	-8:4:local_8
+0003ce6c	__thiscall	2147483647	0	
+0003cf04	__thiscall	2147483647	0	
+0003cfa4	__thiscall	2147483647	0	
+0003d04c	__thiscall	2147483647	8	-8:4:local_8
+0003d060	__thiscall	2147483647	0	
+0003d184	__thiscall	2147483647	8	-8:4:local_8
+0003d198	__thiscall	2147483647	0	
+0003d2ec	__thiscall	2147483647	0	
+0003d394	__thiscall	2147483647	0	
+0003d3a4	__thiscall	2147483647	0	
+0003d3b4	__thiscall	2147483647	0	
+0003de54	__thiscall	2147483647	8	-8:4:local_8
+0003de68	__thiscall	2147483647	8	-8:4:local_8
+0003de8c	__thiscall	2147483647	24	-24:4:local_18
+0003e00c	__thiscall	2147483647	0	
+0003e0c8	__thiscall	2147483647	8	-8:4:local_8
+0003e104	__thiscall	2147483647	8	-8:4:local_8
+0003e118	__thiscall	2147483647	0	
+0003e2f0	__thiscall	2147483647	16	-16:4:local_10
+0003e3dc	__thiscall	2147483647	8	-8:4:local_8
+0003e3f0	__thiscall	2147483647	24	-24:4:local_18
+0003e50c	__thiscall	2147483647	8	-8:4:local_8
+0003e548	__thiscall	2147483647	8	-8:4:local_8
+0003e55c	__thiscall	2147483647	0	
+0003e894	__thiscall	2147483647	24	-24:4:local_18
+0003e9d8	__thiscall	2147483647	8	-8:4:local_8
+0003ea14	__thiscall	2147483647	0	
+0003ea20	__thiscall	2147483647	8	-8:4:local_8
+0003ea34	__thiscall	2147483647	32	-32:4:local_20,-28:4:local_1c
+0003ec7c	__thiscall	2147483647	28	-28:4:local_1c
+0003edb4	__thiscall	2147483647	84	-84:4:local_54,-80:4:local_50,-76:4:local_4c,-72:4:local_48,-68:8:local_44,-52:8:local_34
+0003ef38	unknown	2147483647	0	
+0003ef50	__thiscall	2147483647	0	
+0003ef5c	__thiscall	2147483647	0	
+0003ef7c	__thiscall	2147483647	8	-8:4:local_8
+0003ef90	__thiscall	2147483647	0	
+0003efa8	__thiscall	2147483647	0	
+0003efc8	__thiscall	2147483647	8	-8:4:local_8
+0003efdc	__thiscall	2147483647	0	
+0003eff4	__thiscall	2147483647	16	-16:4:local_10
+0003f060	__thiscall	2147483647	16	-16:4:local_10
+0003f0c8	__thiscall	2147483647	0	
+0003f0d8	__thiscall	2147483647	16	-16:4:local_10
+0003f140	__stdcall	2147483647	8	-8:4:local_8
+0003f150	__stdcall	2147483647	8	-8:4:local_8
+0003f160	__stdcall	2147483647	8	-8:4:local_8
+0003f170	__stdcall	2147483647	40	-40:4:local_28,-12:4:local_c
+0003f1dc	__thiscall	2147483647	8	-8:4:local_8
+0003f1ec	__thiscall	2147483647	0	
+0003f1f8	__thiscall	2147483647	0	
+0003f204	__thiscall	2147483647	8	-8:4:local_8
+0003f21c	__thiscall	2147483647	8	-8:4:local_8
+0003f234	__thiscall	2147483647	84	-84:4:local_54,-80:8:local_50,-72:4:local_48,-68:4:local_44,-64:8:local_40,-48:8:local_30,-36:4:local_24,-32:4:local_20,-28:4:local_1c
+0003f30c	__stdcall	2147483647	104	-104:4:local_68,-96:4:local_60,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:8:local_50,-72:4:local_48,-68:4:local_44,-64:8:local_40,-56:4:local_38,-48:4:local_30,-44:4:local_2c,-40:4:local_28
+0003f538	__thiscall	2147483647	0	
+0003f5c4	__thiscall	2147483647	8	-8:4:local_8
+0003f664	__thiscall	2147483647	40	-40:4:local_28,-32:4:local_20,0:1:use_strcmp
+0003f808	__thiscall	2147483647	0	0:1:use_strcmp
+0003f910	__thiscall	2147483647	32	-32:4:local_20,0:4:path_below,4:1:use_strcmp
+0003fa2c	__thiscall	2147483647	0	0:4:path_below,4:1:use_strcmp
+0003fb1c	__thiscall	2147483647	0	
+0003fb28	unknown	2147483647	16	-16:4:local_10
+0003fb40	__stdcall	2147483647	0	
+0003fb50	__stdcall	2147483647	0	
+0003fb8c	__stdcall	2147483647	0	
+0003fbd0	__stdcall	2147483647	0	
+0003fc64	__stdcall	2147483647	0	
+0003fc7c	__stdcall	2147483647	0	
+0003fce0	__stdcall	2147483647	0	
+0003fd4c	__stdcall	2147483647	0	
+0003fd9c	__stdcall	2147483647	0	
+0003fdb8	__stdcall	2147483647	0	
+0003fe38	unknown	2147483647	0	
+0003fec8	unknown	2147483647	0	
+0003ffd8	unknown	2147483647	0	
+000400c8	__stdcall	2147483647	0	
+00040108	__stdcall	2147483647	0	
+00040238	__stdcall	2147483647	24	-24:4:local_18
+00040360	__stdcall	2147483647	80	-80:4:local_50,-72:4:local_48,-64:4:local_40,-56:4:local_38,-52:4:local_34,-48:4:local_30,-36:4:local_24
+00040608	__stdcall	2147483647	88	-88:4:local_58,-80:4:local_50,-76:4:local_4c,-72:4:local_48,-68:4:local_44,-64:4:local_40,-60:4:local_3c,-56:4:local_38,-52:4:local_34,-48:4:local_30,-44:4:local_2c,-40:4:local_28,0:4:context
+00040b98	__stdcall	2147483647	0	
+00040cf0	__thiscall	2147483647	0	
+00040d64	__thiscall	2147483647	40	-40:4:local_28,-28:4:local_1c
+00040e1c	__thiscall	2147483647	48	-48:4:local_30,-44:4:local_2c,-40:4:local_28,0:4:__n_copy,4:4:__n_del,8:4:__n_add,12:4:__p_new_stuff
+00040f34	__stdcall	2147483647	0	
+00040f4c	__stdcall	2147483647	40	-40:1:local_28
+00041038	__stdcall	2147483647	0	
+000414b0	__stdcall	2147483647	8	-8:4:local_8
+00041534	__stdcall	2147483647	48	-48:4:local_30,-44:4:local_2c,-40:4:local_28
+00041a60	__stdcall	2147483647	0	0:4:valuep
+00041b64	__stdcall	2147483647	0	0:4:valuep
+00041c7c	__stdcall	2147483647	48	-48:4:local_30,-44:4:local_2c,-40:4:local_28
+00041ea4	__stdcall	2147483647	8	-8:4:local_8
+00041ebc	__stdcall	2147483647	80	-80:4:local_50,-76:4:local_4c,-68:4:local_44
+0004207c	__stdcall	2147483647	8	-8:4:local_8
+00042094	__stdcall	2147483647	8	-8:4:local_8
+000420ac	__stdcall	2147483647	72	-72:4:local_48,-60:4:local_3c,-52:4:local_34,-40:4:local_28
+0004218c	__stdcall	2147483647	84	-84:4:local_54,-80:4:local_50,-68:4:local_44,-60:4:local_3c,-48:4:local_30,-40:4:local_28
+000422e8	__stdcall	2147483647	752	-752:4:local_2f0
+00042380	__stdcall	2147483647	80	-80:4:local_50,-72:4:local_48,-60:4:local_3c,-52:4:local_34,-40:4:local_28,0:4:stop_parameter
+00042474	__stdcall	2147483647	40	-40:4:local_28
+000424a0	__stdcall	2147483647	48	-48:4:local_30
+000424cc	__stdcall	2147483647	0	
+000424f0	__stdcall	2147483647	0	
+00042518	__stdcall	2147483647	52	-52:4:local_34,-44:4:local_2c,-36:4:local_24,-32:4:local_20,-28:4:local_1c
+00042600	__stdcall	2147483647	0	
+00042658	__stdcall	2147483647	48	-48:4:local_30
+00042740	__stdcall	2147483647	0	
+00042798	__stdcall	2147483647	0	
+000427f8	__stdcall	2147483647	8	-8:4:local_8
+00042814	__stdcall	2147483647	0	
+00042848	__stdcall	2147483647	0	
+00042868	__stdcall	2147483647	8	-8:4:local_8
+00042880	__thiscall	2147483647	0	
+0004288c	__thiscall	2147483647	0	
+00042898	__thiscall	2147483647	0	
+000428b4	__thiscall	2147483647	0	
+00042998	__thiscall	2147483647	0	
+00042a7c	__thiscall	2147483647	0	
+00042a98	__thiscall	2147483647	0	
+00042b74	__thiscall	2147483647	0	
+00042c5c	__thiscall	2147483647	32	-32:4:local_20,-28:4:local_1c
+00042ce8	__thiscall	2147483647	0	
+00042d38	__thiscall	2147483647	16	-16:4:local_10
+00042d8c	__thiscall	2147483647	0	
+00042d9c	__thiscall	2147483647	40	-40:4:local_28,-36:4:local_24
+00042e24	__thiscall	2147483647	44	-44:4:local_2c,-36:4:local_24,-28:4:local_1c,-24:4:local_18,-20:4:local_14
+00042ecc	__thiscall	2147483647	8	-8:4:local_8
+00042ee0	__thiscall	2147483647	0	
+00042ef4	__thiscall	2147483647	0	
+000430fc	__stdcall	2147483647	0	
+000431c8	__stdcall	2147483647	0	
+00043b80	__thiscall	0	0	
+00043b94	__stdcall	0	0	
+00043b9c	__stdcall	0	0	
+00043ba4	__stdcall	0	0	
+00043bac	unknown	2147483647	0	
+00043bc4	__stdcall	0	0	
+00043bcc	__stdcall	0	0	
+00043bd4	__stdcall	0	0	
+00043bdc	__stdcall	2147483647	0	
+00043c00	__stdcall	2147483647	0	
+00043c3c	__stdcall	2147483647	0	
+00043d60	__stdcall	2147483647	144	-144:8:local_90,-128:8:local_80,-112:8:local_70,-96:8:local_60,-80:8:local_50,-64:8:local_40,-48:8:local_30,-32:8:local_20
+00043f20	__stdcall	2147483647	0	
+00044030	__stdcall	2147483647	0	
+00044094	__stdcall	2147483647	8	-8:4:local_8
+000440a4	__stdcall	2147483647	0	
+00044130	__stdcall	2147483647	8	-8:4:local_8

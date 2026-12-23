@@ -1,0 +1,66 @@
+# ghidra 12.2 features-arm-O2
+# entry	name	num_params	return_type	param_storage
+000207d0	_start	3	void	r0:4,Stack[0x0]:4,Stack[0x4]:1
+00020820	vec2_dot	4	float	s0:4,s1:4,s2:4,s3:4
+00020838	vec2_add	4	undefined8	s0:4,s1:4,s2:4,s3:4
+0002084c	vec2_scale	3	undefined8	s0:4,s1:4,s2:4
+00020860	vec3d_len2	0	undefined4	
+0002087c	vec3d_cross	0	undefined4	
+000208ac	mix_conv	5	undefined4	s0:4,r0:4,r1:4,r2:4,r3:4
+00020904	round_trip	2	int	s0:4,s1:4
+00020944	weighted	2	undefined4	r0:4,r1:4
+000209ac	dmax	0	undefined4	
+000209c8	fclamp	3	float	s0:4,s1:4,s2:4
+000209ec	float_cmp	0	undefined4	
+00020a28	float_bits_sum	0	undefined4	
+00020a5c	newton_sqrt	0	undefined4	
+00020b10	small_sum	1	int	r0:4
+00020b24	small_swap	1	uint	r0:4
+00020b34	pair_add	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00020b74	mixed_make	3	void	s0:4,r0:4,r1:4
+00020b94	big_make	2	void	r0:4,r1:4
+00020c94	big_total	7	undefined4	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:8,Stack[0x8]:8,Stack[0x10]:8
+00020cf0	reg_pack	1	uint	r0:4
+00020d08	reg_unpack	1	uint	r0:4
+00020d28	day_name	1	undefined *	r0:4
+00020d5c	dense_switch	3	uint	r0:4,r1:4,r2:4
+00020e48	sparse_switch	1	undefined4	r0:4
+00020ecc	char_class	1	undefined4	r0:4
+000210bc	is_odd	1	undefined4	r0:4
+000210e0	is_even	1	undefined4	r0:4
+00021104	ackermann	2	void	r0:4,r1:4
+00021158	gcd_tail	3	int	r0:4,r1:4,r2:4
+000211a4	jump_out	1	void	r0:4
+000211d0	try_jump	1	void	r0:4
+000211fc	vsum_doubles	2	undefined4	r0:4,r1:4
+00021234	sum_doubles	0	undefined8	
+0002126c	format_into	4	void	r0:4,r1:4,r2:4,r3:4
+0002129c	small_first	1	int	r0:2
+000212ac	small_second	1	int	r0:4
+000212bc	small_both	1	int	r0:4
+000212d4	apply_small	2	void	r0:4,r1:4
+00021310	apply_unary	1	undefined4	r0:4
+00021340	twice	0	undefined4	
+00021350	negate	0	undefined4	
+00021360	grid_fill	0	void	
+00021404	grid_trace	1	int	r0:4
+00021484	matmul2	3	void	r0:4,r1:4,r2:4
+000214f8	counter_next	1	void	r0:4
+00021544	crc16	2	uint	r0:4,r1:4
+000215a8	month_of	1	undefined *	r0:4
+000215e4	word_count	1	int	r0:4
+00021630	reverse_in_place	1	void	r0:4
+0002166c	compare_ci	2	int	r0:4,r1:4
+000216b8	find_sub	2	int	r0:4,r1:4
+000216e0	main	2	uint	r0:4,r1:4
+00021e74	strlen	1	usize	r0:4
+00021e98	__aeabi_unwind_cpp_pr0	0	void	
+00021ea4	__aeabi_idivmod	0	void	
+00021ec0	__divmodsi4	3	i32	r0:4,r1:4,r2:4
+00021f00	__aeabi_ul2d	1	f64	r1:4,r0:4
+00021fe0	__aeabi_l2d	1	f64	r1:4,r0:4
+000220d8	__aeabi_l2f	1	f32	r1:4,r0:4
+0002219c	__aeabi_d2lz	0	i64	
+00022270	__aeabi_f2lz	1	i64	s0:4
+00022310	__aeabi_uidiv	2	u32	r0:4,r1:4
+00022398	__aeabi_idiv	2	i32	r0:4,r1:4

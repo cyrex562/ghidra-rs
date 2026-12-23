@@ -1,0 +1,11 @@
+# ghidra 12.2 funcs-arm-O0
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00020348	processEntry	2147483647	8	-8:4:local_8,-4:4:local_4
+0002038c	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+000203b8	unknown	2147483647	20	-20:4:local_14,-16:4:local_10,-12:4:local_c
+00020410	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+00020438	unknown	2147483647	20	-20:4:local_14,-16:4:local_10,-12:4:local_c
+000204ec	unknown	2147483647	12	-12:4:local_c
+00020518	unknown	2147483647	36	-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+000205dc	unknown	2147483647	12	-12:4:local_c
+00020600	unknown	2147483647	0	
