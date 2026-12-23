@@ -1,0 +1,36 @@
+# ghidra 12.2 libshapes-x86_64-O2.dylib
+# entry	name	num_params	return_type	param_storage
+00001640	_point_dist2	2	int	RDI:8,RSI:8
+00001670	_rect_area	1	int	RDI:8
+00001690	_rect_grow	2	void	RDI:8,ESI:4
+000016c0	_union_swap	1	uint	EDI:4
+000016d0	_union_float_bits	1	float	EDI:4
+000016e0	_catalog_total	0	double	
+00001730	_catalog_find	1	int	RDI:8
+00001790	_count_chars	2	int	RDI:8,SIL:1
+000017c0	_copy_upper	2	void	RDI:8,RSI:8
+00001980	_str_hash	1	uint	RDI:8
+000019d0	_lerp	3	double	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8
+000019f0	_scale_f	2	float	XMM0_Da:4,EDI:4
+00001a10	_poly	1	double	XMM0_Qa:8
+00001a50	_float_to_int_clamped	1	int	XMM0_Qa:8
+00001a80	_flags_pack	3	uint	EDI:4,ESI:4,EDX:4
+00001aa0	_flags_bump	1	uint	RDI:8
+00001ae0	_sum_all	1	int	EDI:4
+00001c00	_log_value	2	void	RDI:8,ESI:4
+00001c20	_find_pair	3	void	RDI:8,ESI:4,EDX:4
+00001cd0	_nested_switch	2	uint	EDI:4,ESI:4
+00001d30	_goto_retry	1	uint	EDI:4
+00001d60	_dispatch	3	int	EDI:4,ESI:4,EDX:4
+00001d80	_list_push	2	void	RDI:8,ESI:4
+00001db0	_list_sum	1	int	RDI:8
+00001dd0	_list_free	1	void	RDI:8
+00001e00	_fib	1	int	EDI:4
+00001e50	_mul64	2	long	RDI:8,RSI:8
+00001e60	_div64	2	long	RDI:8,RSI:8
+00001e80	_mod64	2	ulong	RDI:8,RSI:8
+00001ea0	_shifts	3	int	EDI:4,ESI:4,DL:1
+00001ec0	_next_id	0	void	
+00001ee0	_table_lookup	1	int	EDI:4
+00001f20	_main	2	uint	EDI:4,RSI:8
+000022d0	_op_add	2	int	EDI:4,ESI:4

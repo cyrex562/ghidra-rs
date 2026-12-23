@@ -1,0 +1,41 @@
+# ghidra 12.2 shapes-arm64-O2.o
+# entry	name	is_thunk	thunk_target	no_return	body
+00000000	ltmp0	false		false	00000000-00000017
+00000018	_rect_area	false		false	00000018-0000002f
+00000030	_rect_grow	false		false	00000030-0000004b
+0000004c	_union_swap	false		false	0000004c-00000053
+00000054	_union_float_bits	false		false	00000054-0000005f
+00000060	_catalog_total	false		false	00000060-000000ab
+000000ac	_catalog_find	false		false	000000ac-00000113
+00000114	_count_chars	false		false	00000114-00000147
+00000148	_copy_upper	false		false	00000148-0000029f
+000002a0	_str_hash	false		false	000002a0-000002cf
+000002d0	_lerp	false		false	000002d0-000002db
+000002dc	_scale_f	false		false	000002dc-000002eb
+000002ec	_poly	false		false	000002ec-0000030b
+0000030c	_float_to_int_clamped	false		false	0000030c-00000343
+00000344	_flags_pack	false		false	00000344-00000353
+00000354	_flags_bump	false		false	00000354-00000383
+00000384	_sum_all	false		false	00000384-00000447
+00000448	_log_value	false		false	00000448-0000046f
+00000470	_find_pair	false		false	00000470-000004fb
+000004fc	_nested_switch	false		false	000004fc-0000055f
+00000560	_goto_retry	false		false	00000560-00000593
+00000594	_dispatch	false		false	00000594-000005bb,00000ad4-00000ae3
+000005bc	_list_push	false		false	000005bc-000005eb
+000005ec	_list_sum	false		false	000005ec-0000060b
+0000060c	_list_free	false		false	0000060c-00000637
+00000638	_fib	false		false	00000638-00000687
+00000688	_mul64	false		false	00000688-0000068f
+00000690	_div64	false		false	00000690-000006a3
+000006a4	_mod64	false		false	000006a4-000006b3
+000006b4	_shifts	false		false	000006b4-000006d3
+000006d4	_next_id	false		false	000006d4-000006e7
+000006e8	_table_lookup	false		false	000006e8-00000727
+00000728	_main	false		false	00000728-00000acb
+00000acc	_op_add	false		false	00000acc-00000ad3
+00002000	_free	true	external:00000001	false	00002000-00002000
+00002100	_malloc	true	external:00000002	false	00002100-00002100
+00002200	_printf	true	external:00000003	false	00002200-00002200
+00002300	_strcmp	true	external:00000004	false	00002300-00002300
+00002400	_strlen	true	external:00000005	false	00002400-00002400

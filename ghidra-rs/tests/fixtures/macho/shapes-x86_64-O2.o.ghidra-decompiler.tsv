@@ -1,0 +1,36 @@
+# ghidra 12.2 shapes-x86_64-O2.o
+# entry	name	num_params	return_type	param_storage
+00000000	_point_dist2	2	int	RDI:8,RSI:8
+00000030	_rect_area	1	int	RDI:8
+00000050	_rect_grow	2	void	RDI:8,ESI:4
+00000080	_union_swap	1	uint	EDI:4
+00000090	_union_float_bits	1	float	EDI:4
+000000a0	_catalog_total	0	double	
+000000f0	_catalog_find	1	int	RDI:8
+00000150	_count_chars	2	int	RDI:8,SIL:1
+00000180	_copy_upper	2	void	RDI:8,RSI:8
+00000340	_str_hash	1	uint	RDI:8
+00000390	_lerp	3	double	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8
+000003b0	_scale_f	2	float	XMM0_Da:4,EDI:4
+000003d0	_poly	1	double	XMM0_Qa:8
+00000410	_float_to_int_clamped	1	int	XMM0_Qa:8
+00000440	_flags_pack	3	uint	EDI:4,ESI:4,EDX:4
+00000460	_flags_bump	1	uint	RDI:8
+000004a0	_sum_all	1	int	EDI:4
+000005c0	_log_value	2	void	RDI:8,RSI:8
+000005e0	_find_pair	3	void	RDI:8,ESI:4,EDX:4
+00000690	_nested_switch	2	uint	EDI:4,ESI:4
+000006f0	_goto_retry	1	uint	EDI:4
+00000720	_dispatch	3	int	EDI:4,ESI:4,EDX:4
+00000740	_list_push	2	void	RDI:8,ESI:4
+00000770	_list_sum	1	int	RDI:8
+00000790	_list_free	1	void	RDI:8
+000007c0	_fib	1	int	EDI:4
+00000810	_mul64	2	long	RDI:8,RSI:8
+00000820	_div64	2	long	RDI:8,RSI:8
+00000840	_mod64	2	ulong	RDI:8,RSI:8
+00000860	_shifts	3	int	EDI:4,ESI:4,DL:1
+00000880	_next_id	0	void	
+000008a0	_table_lookup	1	int	EDI:4
+000008e0	_main	2	uint	EDI:4,RSI:8
+00000c90	_op_add	2	int	EDI:4,ESI:4

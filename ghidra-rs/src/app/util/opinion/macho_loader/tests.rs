@@ -320,3 +320,46 @@ fn the_code_signature_is_marked_up_as_a_super_blob_with_a_code_directory() {
     let comment = db.get_comment(CommentType::Pre, &space_of(&db).address(0x1_0000_c61b));
     assert_eq!(comment.as_deref(), Some("CS_CodeDirectory hashes"));
 }
+
+#[test]
+fn a_universal_binary_gets_the_load_specs_of_its_slices_in_order() {
+    let loader = MachoLoader::new();
+    let specs = loader.find_supported_load_specs(provider(fixture("shapes-universal-O2"))).unwrap();
+    let languages: Vec<_> = specs.iter().map(|s| s.language).collect();
+    assert_eq!(languages, ["x86:LE:64:default", "AARCH64:LE:64:AppleSilicon"]);
+    // each is the spec of the thin Mach-O the slice holds
+    let thin = loader.find_supported_load_specs(provider(fixture("shapes-x86_64-O2"))).unwrap();
+    assert_eq!(specs[0], thin[0]);
+}
+
+#[test]
+fn a_universal_binary_loads_the_slice_of_the_programs_language() {
+    let Some(dist) = require_ghidra_distribution("a_universal_binary_loads_the_slice_of_the_programs_language") else { return };
+    let fat = fixture("shapes-universal-O2");
+    let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(&dist));
+    for (language, thin) in [("x86:LE:64:default", "shapes-x86_64-O2"), ("AARCH64:LE:64:AppleSilicon", "shapes-arm64-O2")] {
+        let lang = service.get_sleigh_language(&LanguageID::new(language).unwrap()).unwrap();
+        let db = Arc::new(ProgramDB::new("fat".to_owned(), lang).unwrap());
+        let cspec = db.compatible_compiler_spec_ids().into_iter().find(|id| id.get_id_as_string() == if language.starts_with("x86") { "gcc" } else { "default" }).unwrap();
+        db.set_compiler_spec_id(cspec);
+        let program: Arc<dyn Program> = db.clone();
+        let log = Arc::new(MessageLog::new());
+        MachoLoader::new().load(provider(fat.clone()), &program, &[], &log, &DummyMonitor).unwrap();
+        // the slice's bytes are the program's file bytes
+        let thin_db = {
+            let lang = service.get_sleigh_language(&LanguageID::new(language).unwrap()).unwrap();
+            let d = Arc::new(ProgramDB::new("thin".to_owned(), lang).unwrap());
+            let cs = d.compatible_compiler_spec_ids().into_iter().find(|id| id.get_id_as_string() == if language.starts_with("x86") { "gcc" } else { "default" }).unwrap();
+            d.set_compiler_spec_id(cs);
+            let p: Arc<dyn Program> = d.clone();
+            MachoLoader::new().load(provider(fixture(thin)), &p, &[], &log, &DummyMonitor).unwrap();
+            p
+        };
+        let names = |p: &Arc<dyn Program>| {
+            let memory = p.get_memory().unwrap();
+            let blocks = memory.get_blocks();
+            blocks.iter().map(|b| (b.get_name().to_string(), b.get_size())).collect::<Vec<_>>()
+        };
+        assert_eq!(names(&program), names(&thin_db), "{language}");
+    }
+}

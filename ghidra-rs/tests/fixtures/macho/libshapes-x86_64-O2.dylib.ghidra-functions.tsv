@@ -1,0 +1,41 @@
+# ghidra 12.2 libshapes-x86_64-O2.dylib
+# entry	name	is_thunk	thunk_target	no_return	body
+00001640	_point_dist2	false		false	00001640-00001661
+00001670	_rect_area	false		false	00001670-00001683
+00001690	_rect_grow	false		false	00001690-000016b6
+000016c0	_union_swap	false		false	000016c0-000016c9
+000016d0	_union_float_bits	false		false	000016d0-000016dd
+000016e0	_catalog_total	false		false	000016e0-00001728
+00001730	_catalog_find	false		false	00001730-0000178a
+00001790	_count_chars	false		false	00001790-000017b8
+000017c0	_copy_upper	false		false	000017c0-00001971
+00001980	_str_hash	false		false	00001980-000019c2
+000019d0	_lerp	false		false	000019d0-000019e1
+000019f0	_scale_f	false		false	000019f0-00001a05
+00001a10	_poly	false		false	00001a10-00001a41
+00001a50	_float_to_int_clamped	false		false	00001a50-00001a7b
+00001a80	_flags_pack	false		false	00001a80-00001a96
+00001aa0	_flags_bump	false		false	00001aa0-00001ad0
+00001ae0	_sum_all	false		false	00001ae0-00001b79,00001b80-00001bac,00001bb0-00001bf7
+00001c00	_log_value	false		false	00001c00-00001c17
+00001c20	_find_pair	false		false	00001c20-00001cc6
+00001cd0	_nested_switch	false		false	00001cd0-00001d11
+00001d30	_goto_retry	false		false	00001d30-00001d5c
+00001d60	_dispatch	false		false	00001d60-00001d7d,000022e0-000022e9,000022f0-000022fa
+00001d80	_list_push	false		false	00001d80-00001da0
+00001db0	_list_sum	false		false	00001db0-00001dcf
+00001dd0	_list_free	false		false	00001dd0-00001df7
+00001e00	_fib	false		false	00001e00-00001e40
+00001e50	_mul64	false		false	00001e50-00001e5c
+00001e60	_div64	false		false	00001e60-00001e76
+00001e80	_mod64	false		false	00001e80-00001e95
+00001ea0	_shifts	false		false	00001ea0-00001ebb
+00001ec0	_next_id	false		false	00001ec0-00001ed3
+00001ee0	_table_lookup	false		false	00001ee0-00001f11
+00001f20	_main	false		false	00001f20-000022c9
+000022d0	_op_add	false		false	000022d0-000022d8
+000022fc	_printf	true	external:00000001	false	000022fc-00002301
+00002302	_strcmp	true	external:00000002	false	00002302-00002307
+00002308	_strlen	true	external:00000003	false	00002308-0000230d
+0000230e	_free	true	external:00000004	false	0000230e-00002313
+00002314	_malloc	true	external:00000005	false	00002314-00002319
