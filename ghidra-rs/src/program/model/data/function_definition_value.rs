@@ -154,6 +154,19 @@ impl SignatureDataType {
         }
     }
 
+    /// `DataType.getDataTypePath().getPath()` of a type the way [`display_name`](Self::display_name) builds a
+    /// name: a named type is its category path and name (`/DWARF/string/pointer`), under the pointers and
+    /// arrays that decorate it. A stack variable of a program holds its type by this name, so that one of
+    /// several types of one name (`pointer` of each class) is the type the variable has.
+    pub fn path_name(&self) -> String {
+        match self {
+            SignatureDataType::Named { category, name, .. } => format!("{}/{name}", category.trim_end_matches('/')),
+            SignatureDataType::Pointer { target: Some(target), .. } => format!("{} *", target.path_name()),
+            SignatureDataType::Array { element, count } => format!("{}[{}]", element.path_name(), count),
+            other => other.display_name(),
+        }
+    }
+
     /// Whether this is `Undefined.isUndefined`: the default type or an `undefinedN`.
     pub fn is_undefined(&self) -> bool {
         match self {

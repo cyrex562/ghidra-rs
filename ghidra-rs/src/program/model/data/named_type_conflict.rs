@@ -399,7 +399,25 @@ impl NamedTypeStore {
         added: &NamedTypeDefinition,
         existing: &NamedTypeDefinition,
     ) -> ConflictResult {
+        self.resolve_conflict_between(pending, None, added, existing)
+    }
+
+    /// [`resolve_conflict_with`](Self::resolve_conflict_with) where `roots` are the types `added` and
+    /// `existing` are the definitions of (as a signature names them): `resolveConflict` is
+    /// `doStrictCompare` of the two types, which records the pair as visited first, so that a type
+    /// whose own definition names itself (a function pointer member taking a pointer to the
+    /// structure) compares the pair once and not again from inside.
+    fn resolve_conflict_between(
+        &self,
+        pending: &PendingTypes,
+        roots: Option<(SignatureDataType, SignatureDataType)>,
+        added: &NamedTypeDefinition,
+        existing: &NamedTypeDefinition,
+    ) -> ConflictResult {
         let mut comparison = Comparison { store: self, pending, visited: HashSet::new() };
+        if let Some(roots) = roots {
+            comparison.visited.insert(roots);
+        }
         match (added, existing) {
             (
                 NamedTypeDefinition::Typedef { target: added_target, .. },
@@ -436,15 +454,21 @@ impl NamedTypeStore {
     /// `isEquivalent(existing, added, handler)` under the DWARF handler: a structure, union,
     /// function definition or typedef is equivalent when the handler would use the existing type
     /// (or the definitions are equal); any other type when its definition is.
-    fn is_equivalent_under_handler(&self, pending: &PendingTypes, added: &NamedTypeDefinition, existing: &NamedTypeDefinition) -> bool {
+    fn is_equivalent_under_handler(
+        &self,
+        pending: &PendingTypes,
+        roots: (SignatureDataType, SignatureDataType),
+        added: &NamedTypeDefinition,
+        existing: &NamedTypeDefinition,
+    ) -> bool {
         match (added, existing) {
             (NamedTypeDefinition::Typedef { target: a, .. }, NamedTypeDefinition::Typedef { target: e, .. }) => {
-                a == e || self.resolve_conflict_with(pending, added, existing) == ConflictResult::UseExisting
+                a == e || self.resolve_conflict_between(pending, Some(roots), added, existing) == ConflictResult::UseExisting
             }
             (NamedTypeDefinition::Structure(_), NamedTypeDefinition::Structure(_))
             | (NamedTypeDefinition::Union(_), NamedTypeDefinition::Union(_))
             | (NamedTypeDefinition::FunctionDefinition(_), NamedTypeDefinition::FunctionDefinition(_)) => {
-                added == existing || self.resolve_conflict_with(pending, added, existing) == ConflictResult::UseExisting
+                added == existing || self.resolve_conflict_between(pending, Some(roots), added, existing) == ConflictResult::UseExisting
             }
             _ => added == existing,
         }
@@ -458,10 +482,25 @@ impl NamedTypeStore {
     /// (or to replace), else a new type, under `name` when nothing is there or a `.conflict` name
     /// when the handler renames the added type.
     pub fn decide(&self, pending: &PendingTypes, category: &str, name: &str, definition: &NamedTypeDefinition) -> ResolveDecision {
+        self.decide_as(pending, category, name, definition)
+    }
+
+    /// [`decide`](Self::decide) of the type the signatures name by `added_category` (a provisional
+    /// category path for a type of an import session) and `name`: the comparison needs that to know
+    /// when a type's definition names the type itself.
+    pub fn decide_as(&self, pending: &PendingTypes, added_category: &str, name: &str, definition: &NamedTypeDefinition) -> ResolveDecision {
+        let category = plain_category(added_category);
+        let kind = kind_of(definition);
+        let roots = |existing_name: &str| {
+            (
+                SignatureDataType::Named { kind, category: added_category.to_string(), name: name.to_string() },
+                SignatureDataType::Named { kind, category: category.to_string(), name: existing_name.to_string() },
+            )
+        };
         // findEquivalentDataTypeSameLocation: the exact name first, then every related name
         let exact = self.get(category, name).cloned();
         if let Some(existing) = &exact {
-            if self.is_equivalent_under_handler(pending, definition, existing) {
+            if self.is_equivalent_under_handler(pending, roots(name), definition, existing) {
                 return ResolveDecision::UseExisting(name.to_string());
             }
         }
@@ -470,13 +509,12 @@ impl NamedTypeStore {
             if candidate == name {
                 continue;
             }
-            if self.get(category, candidate).is_some_and(|existing| self.is_equivalent_under_handler(pending, definition, existing)) {
+            if self.get(category, candidate).is_some_and(|existing| self.is_equivalent_under_handler(pending, roots(candidate), definition, existing)) {
                 return ResolveDecision::UseExisting(candidate.clone());
             }
         }
 
         // findDataTypeSameLocation: the existing type of the same kind, else any
-        let kind = kind_of(definition);
         let same_kind = |store: &Self, candidate: &str| store.get(category, candidate).is_some_and(|d| kind_of(d) == kind);
         let existing_name = if exact.as_ref().is_some_and(|d| kind_of(d) == kind) {
             Some(name.to_string())
@@ -493,7 +531,7 @@ impl NamedTypeStore {
             return ResolveDecision::Create(name.to_string());
         };
         let existing = self.get(category, &existing_name).cloned().expect("the existing type is in the store");
-        match self.resolve_conflict_with(pending, definition, &existing) {
+        match self.resolve_conflict_between(pending, Some(roots(&existing_name)), definition, &existing) {
             ConflictResult::UseExisting => ResolveDecision::UseExisting(existing_name),
             ConflictResult::ReplaceExisting => ResolveDecision::ReplaceExisting(existing_name),
             ConflictResult::RenameAndAdd => ResolveDecision::Create(self.get_unused_conflict_name(category, name)),
@@ -611,6 +649,68 @@ mod tests {
         let array = |count: i32| SignatureDataType::Array { element: Box::new(builtin("char")), count };
         assert_eq!(store.resolve("/", "a", typedef(array(4), 4)), "a");
         assert_eq!(store.resolve("/", "a", typedef(array(5), 5)), "a.conflict");
+    }
+
+    /// `resolveConflict` is `doStrictCompare` of the two types, which records the pair as visited before it
+    /// compares anything. libunwind's and libc++abi's `_Unwind_Exception` name themselves through the cleanup
+    /// function; a comparison of the pair made again from inside would answer `USE_EXISTING` for the member
+    /// types already compared, and the structure with the extra member would replace the other. The two are
+    /// kept apart, as stock Ghidra keeps them (the second is `_Unwind_Exception.conflict`).
+    #[test]
+    fn a_structure_that_names_itself_is_not_compared_again_from_inside() {
+        let pointer = |target: SignatureDataType| SignatureDataType::Pointer { target: Some(Box::new(target)), length: 4 };
+        let word = named(NamedTypeKind::Typedef, "/DWARF", "Word");
+        let function = |category: &str, exception: SignatureDataType| {
+            NamedTypeDefinition::FunctionDefinition(FunctionDefinitionValue {
+                name: "cleanup_fn".into(),
+                category: category.into(),
+                comment: None,
+                return_type: builtin("void"),
+                parameters: vec![ParameterValue { name: String::new(), data_type: pointer(exception), comment: None }],
+                has_var_args: false,
+                has_no_return: false,
+                calling_convention: "default".into(),
+            })
+        };
+        let exception = named(NamedTypeKind::Structure, "/DWARF", "Exc");
+        let mut store = NamedTypeStore::new();
+        store.insert("/DWARF", "Word", typedef(builtin("uint"), 4));
+        store.insert("/DWARF", "Cleanup", typedef(pointer(named(NamedTypeKind::FunctionDefinition, "/DWARF", "cleanup_fn")), 4));
+        store.insert("/DWARF", "cleanup_fn", function("/DWARF", exception));
+        store.insert(
+            "/DWARF",
+            "Exc",
+            structure(
+                32,
+                vec![
+                    component(0, 0, "class", builtin("ulonglong"), 8),
+                    component(1, 8, "cleanup", named(NamedTypeKind::Typedef, "/DWARF", "Cleanup"), 4),
+                    component(2, 12, "private_1", word.clone(), 4),
+                    component(3, 16, "private_2", word, 4),
+                ],
+            ),
+        );
+
+        let category = format!("/DWARF{PROVISIONAL_MARK}1");
+        let function_category = format!("/DWARF{PROVISIONAL_MARK}3");
+        let added = structure(
+            32,
+            vec![
+                component(0, 0, "class", builtin("ulonglong"), 8),
+                component(1, 8, "cleanup", pointer(named(NamedTypeKind::FunctionDefinition, &function_category, "cleanup_fn")), 4),
+                // libunwind spells the word type `uintptr_t`, a built-in that is not the `uint` the typedef stands for
+                component(2, 12, "private_1", builtin("uintptr_t"), 4),
+                component(3, 16, "private_2", builtin("uintptr_t"), 4),
+                component(4, 20, "reserved", SignatureDataType::Array { element: Box::new(builtin("uint")), count: 3 }, 12),
+            ],
+        );
+        let mut pending = PendingTypes::new();
+        pending.insert((category.clone(), "Exc".to_string()), added.clone());
+        pending.insert(
+            (function_category.clone(), "cleanup_fn".to_string()),
+            function(&function_category, named(NamedTypeKind::Structure, &category, "Exc")),
+        );
+        assert_eq!(store.decide_as(&pending, &category, "Exc", &added), ResolveDecision::Create("Exc.conflict".to_string()));
     }
 
     #[test]

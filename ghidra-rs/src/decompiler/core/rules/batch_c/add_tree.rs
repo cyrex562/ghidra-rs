@@ -623,13 +623,14 @@ impl<'x, 'e, 'a> AddTreeState<'x, 'e, 'a> {
             newop = Some(op);
             let ptr_ty = vn(self.data, self.ptr).ty();
             if self.env.types.get(ptr_ty).needs_resolution() {
-                let ptrto_size = {
-                    let (ptrto, _) = pointer_parts(self.env, ptr_ty)?;
-                    self.env.types.get(ptrto).size()
-                };
+                // `((TypePointer *)ptr->getType())->getPtrTo()->getSize() == baseType->getSize()`. The varnode's own
+                // type needs resolution but is not always a pointer: a structure of one pointer (`iterator`) does
+                // too. C++ reads such a structure as if it were a pointer and gets a size that is not the base
+                // type's, so the field the base operation resolved the structure to is inherited.
+                let ptrto_size = self.env.types.get(ptr_ty).as_pointer().map(|pointer| pointer.ptrto).map(|ptrto| self.env.types.get(ptrto).size());
                 let base_size = self.env.types.get(self.base_type).size();
                 let mut cx = self.data.op_context(self.env);
-                if ptrto_size == base_size {
+                if ptrto_size == Some(base_size) {
                     cx.force_facing_type(ptr_ty, -1, op, 0)?; // Force type not to resolve before the index is applied
                 } else {
                     cx.inherit_union_field(ptr_ty, op, 0, base_op, self.base_slot as i32);

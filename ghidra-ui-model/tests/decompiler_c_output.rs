@@ -4009,10 +4009,9 @@ const DW_CLASSES_I386_LIBRARY_START: u64 = 0x1c080;
 /// The C of the `-g` builds of `shapes.c` and `classes.cpp` (the part of the zig `classes` builds that is `classes.cpp`
 /// itself, below the first function of libc++abi) against stock Ghidra's, with the DWARF types, parameter and
 /// variable names the analyzer gives. `(fixture, functions, the functions that still differ)`: an improvement
-/// and a regression both fail. What differs is the `pointer` typedef of `allocator<char>` (stock's offset cache keeps a
-/// pointer DIE that an equivalent structure was matched against under the typedef it met there), the
-/// `uint32_t` argument of a variadic call (`(ulong)(uint)v`), the unlocked parameters of a variadic `__stdcall`
-/// function, and the SIMD registers of floating point parameters on AArch64.
+/// and a regression both fail. What differs is the `uint32_t` argument of a variadic call (`(ulong)(uint)v`), the
+/// unlocked parameters of a variadic `__stdcall` function, the SIMD registers of floating point parameters on AArch64
+/// (`SUB168((float16)a,0)`) and the float/double register names of the i386 `shapes` `main`.
 #[test]
 fn dw_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("dw_c_against_the_stock_decompiler_window") else { return };
@@ -4033,11 +4032,7 @@ fn dw_c_against_the_stock_decompiler_window() {
 const DW_C_PINS: [(&str, usize, &[&str]); 10] = [
     ("shapes-O0-g", 43, &[]),
     ("shapes-O2-g", 43, &[]),
-    (
-        "classes-O0-g",
-        183,
-        &["403004_main", "4041be___resize_and_overwrite_std____cxx11__to_string_int____lambda_char___std__size_t____", "4049c2_reserve", "40551c_back", "405b02__M_mutate"],
-    ),
+    ("classes-O0-g", 183, &[]),
     ("classes-O2-g", 33, &[]),
     ("shapes-aarch64-O0-g", 40, &["1011440_log_value"]),
     ("shapes-aarch64-O2-g", 40, &["1010df4_lerp", "1010e10_poly", "1010e30_float_to_int_clamped", "1010f68_log_value", "1011244_main"]),
