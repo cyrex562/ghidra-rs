@@ -71,6 +71,13 @@ if command -v zig >/dev/null 2>&1; then
     zig cc -target mips64-linux-gnuabi64 -O2 -g0 -fno-sanitize=all -o shapes-mips64be-O2 shapes.c
     zig cc -target powerpc64-linux-musl -mabi=elfv1 -O2 -g0 -fno-sanitize=all -o funcs-ppc64-O2 funcs.c
     zig cc -target powerpc64-linux-musl -mabi=elfv1 -O2 -g0 -fno-sanitize=all -o shapes-ppc64-O2 shapes.c
+    # Slice 24 round 12, task R: switches.c, dense switches that compile to `lwzx`/`mtctr`/`bctr` jump tables (the path
+    # PowerPCAddressAnalyzer.recoverSwitches takes). LLVM builds PowerPC jump tables only from 64 cases by default.
+    for opt in O0 O2; do
+        zig cc -target powerpc-linux-musleabihf -$opt -g0 -fno-sanitize=all -mllvm -ppc-min-jump-table-entries=4 -o switches-ppc-$opt switches.c
+    done
+    zig cc -target powerpc64le-linux-musl -O2 -g0 -fno-sanitize=all -mllvm -ppc-min-jump-table-entries=4 -o switches-ppc64le-O2 switches.c
+    zig cc -target powerpc64-linux-musl -mabi=elfv1 -O2 -g0 -fno-sanitize=all -mllvm -ppc-min-jump-table-entries=4 -o switches-ppc64-O2 switches.c
     # 32-bit x86, little-endian (slice 24, task I): funcs.c and shapes.c, dynamically linked against glibc
     # (non-PIE ET_EXEC; built with zig 0.14.1 on Linux). PIC thunks, cdecl stack parameters, PLT calls.
     for opt in O0 O2; do

@@ -1,0 +1,92 @@
+# ghidra 12.2 switches-ppc64-O2
+# entry	name	num_params	return_type	param_storage
+01011660	_start	0	void	
+01011690	_start_c	1	void	r3:8
+01011698	FUN_01011698	1	void	r3:8
+01011700	act0	1	long	r3:4
+01011720	act1	1	long	r3:4
+01011740	act2	1	long	r3:4
+01011760	act3	1	ulong	r3:8
+01011780	act4	1	long	r3:4
+010117a0	act5	1	long	r3:4
+010117c0	act6	1	long	r3:4
+010117e0	act7	1	ulong	r3:8
+01011800	act8	1	ulong	r3:8
+01011820	act9	1	long	r3:4
+01011840	dispatch8	FAILED	Low-level Error: Bad instruction count exceeded:
+    ...
+    No pcode could be generated at address: r0x01035d98
+010118e0	dispatch_offset	1	undefined8	r3:8
+01011a90	dispatch_fall	FAILED	Low-level Error: Bad instruction count exceeded:
+    ...
+    No pcode could be generated at address: r0x01035d80
+01011b90	classify_char	1	void	r3:8
+01011c30	main	1	uint	r3:4
+01011dac	dummy	0	void	
+01011dbc	dummy1	1	void	r3:8
+01011dcc	__init_libc	2	void	r3:8,r4:8
+01011dd4	FUN_01011dd4	2	void	r3:8,r4:8
+01012048	libc_start_init	0	void	
+01012050	FUN_01012050	0	void	
+010120f4	__libc_start_main	6	int	r3:8,r4:4,r5:8,r6:8,r7:8,r8:8
+010120fc	FUN_010120fc	3	void	r3:8,r4:8,r5:8
+0101218c	libc_start_main_stage2	3	int	r3:8,r4:4,r5:8
+0101220c	__init_tp	1	int	r3:8
+01012214	FUN_01012214	1	undefined8	r3:8
+010122dc	__copy_tls	1	void *	r3:8
+010122e4	FUN_010122e4	1	long	r3:8
+010123f0	static_init_tls	1	void	r3:8
+010123f8	FUN_010123f8	1	void	r3:8
+010125d4	dummy	0	void	
+010125e4	libc_exit_fini	0	void	
+010125ec	FUN_010125ec	0	void	
+0101266c	exit	1	void	r3:4
+01012674	FUN_01012674	1	void	r3:4
+010126c0	_Exit	1	void	r3:4
+010126fc	printf	1	int	r3:8
+01012704	FUN_01012704	1	void	r3:8
+01012774	dummy	1	int	r3:4
+01012784	__stdio_close	1	int	r3:8
+010127f0	__syscall_ret	1	long	r3:8
+010127f8	FUN_010127f8	1	ulong	r3:8
+01012854	__errno_location	0	int *	
+01012868	__stdio_seek	3	off_t	r3:8,r4:8,r5:4
+010128b0	__stdout_write	3	size_t	r3:8,r4:8,r5:8
+0101296c	__stdio_write	3	size_t	r3:8,r4:8,r5:8
+01012974	FUN_01012974	3	long	r3:8,r4:8,r5:8
+01012b34	vfprintf	3	wchar_t	r3:8,r4:8,r5:8
+01012b3c	FUN_01012b3c	3	long	r3:8,r4:8,r5:8
+01012d24	printf_core	5	wchar_t	r3:8,r4:8,r5:8,r6:8,r7:8
+01012d2c	FUN_01012d2c	7	long	f1:8,f2:8,r3:8,r4:8,r5:8,r6:8,r7:8
+01014af0	pop_arg	3	void	r3:8,r4:4,r5:8
+01014c5c	pad	5	void	r3:8,r4:1,r5:4,r6:4,r7:4
+01014c64	FUN_01014c64	5	void	r3:8,r4:4,r5:4,r6:4,r7:8
+01014d74	__lockfile	1	int	r3:8
+01014ea4	__unlockfile	1	void	r3:8
+01014f28	__towrite	1	int	r3:8
+01014f8c	__stdio_exit	0	void	
+01014f94	FUN_01014f94	0	void	
+01015024	close_file	1	void	r3:8
+0101502c	FUN_0101502c	1	void	r3:8
+010150ec	__ofl_lock	0	FILE * *	
+010150f4	FUN_010150f4	0	long	
+01015148	__fwritex	3	size_t	r3:8,r4:8,r5:8
+01015150	FUN_01015150	3	size_t	r3:8,r4:8,r5:8
+010152a8	strerror	1	char *	r3:4
+010152b0	FUN_010152b0	1	void	r3:4
+01015314	dummy	2	char *	r3:8,r4:8
+01015324	__lctrans	2	char *	r3:8,r4:8
+0101532c	FUN_0101532c	2	void	r3:8,r4:8
+01015368	wctomb	2	wchar_t	r3:8,r4:4
+01015370	FUN_01015370	2	long	r3:8,r4:8
+010153c4	wcrtomb	3	size_t	r3:8,r4:4,r5:8
+010153cc	FUN_010153cc	2	undefined8	r3:8,r4:8
+01015510	__lock	1	void	r3:8
+01015518	FUN_01015518	1	void	r3:8
+010156b0	__set_thread_area	0	undefined8	
+010156bc	__lseek	3	off_t	r3:4,r4:8,r5:4
+010156c4	FUN_010156c4	3	undefined8	r3:8,r4:8,r5:8
+01015740	strnlen	2	usize	r3:8,r4:8
+01015790	frexp	2	f64	f1:8,r4:8
+01015850	fastMemset	3	?[*]u8	r3:8,r4:4,r5:8
+01015a40	memcpyFast	3	?[*]u8	r3:8,r4:8,r5:8

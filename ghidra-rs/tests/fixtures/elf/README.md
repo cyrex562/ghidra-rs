@@ -189,3 +189,12 @@ the golden (1310 decompiled): the first fixture of real-world size, with a 144-w
 `sqlite3.h`, so the build is reproducible without the cargo registry; `build.sh` unpacks it into a temporary directory. Goldens: `bash scripts/fixtures/gen_golden.sh sqlite-O2` (about 95 s) and
 `gen_decompiler_golden.sh sqlite-O2` (about 3.5 min); both were generated twice with separate Ghidra homes and are byte-identical (the 1310 C files included). `ghidra-ui-model`'s
 `tests/sqlite_fixture.rs` compares the analysis and the C; the causes are in `docs/decompiler-shapes.md`, "S: SQLite".
+
+## PowerPC jump-table switches (slice 24 round 12, task R)
+
+`switches.c` (dense `switch` statements whose cases call distinct functions) built as `switches-ppc-O0`,
+`switches-ppc-O2`, `switches-ppc64le-O2` and `switches-ppc64-O2` (ELFv1), with the other PowerPC flags of `build.sh` plus
+`-mllvm -ppc-min-jump-table-entries=4`: LLVM only builds a PowerPC jump table (`lwzx`/`mtctr`/`bctr`) from 64 cases by
+default. They exercise `PowerPCAddressAnalyzer.recoverSwitches`, which stock runs on every `bctr` (and which finds no
+target on these builds; see `constant_propagation_context_evaluator/ppc.rs`). Stock's decompiler fails on `dispatch8` and
+`dispatch_fall` of the ELFv1 build, so the golden has no C for them. Two golden generations are byte-identical.
