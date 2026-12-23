@@ -4139,3 +4139,22 @@ a32_c_test!(features_arm_o2_c_against_the_stock_decompiler_window, "features-arm
 a32_c_test!(features_i386_o2_c_against_the_stock_decompiler_window, "features-i386-O2", 55, (55, 54, 54), []);
 a32_c_test!(classes_arm_o2_c_against_the_stock_decompiler_window, "classes-arm-O2", 53, (53, 53, 53), []);
 a32_c_test!(classes_i386_o2_c_against_the_stock_decompiler_window, "classes-i386-O2", 54, (54, 50, 50), []);
+
+// ---- PDB debug info for PE (slice 24 round 15, task PX): shapes.c and classes.cpp linked with -g -gcodeview, the PDB beside the
+// image, applied by the PDB Universal analyzer; `(total, exact, whitespace-insensitive)` floors, see `build.sh` ----
+
+macro_rules! pdb_c_test {
+    ($name:ident, $fixture:expr, $min:expr, $pin:expr, $must_match:expr) => {
+        #[test]
+        fn $name() {
+            let Some(dist) = require_ghidra_distribution(stringify!($name)) else { return };
+            let cmp = compare_fixture("pe", $fixture, import_pe, $min, &dist);
+            aarch64_check(&cmp, $pin, &$must_match, $fixture);
+        }
+    };
+}
+
+pdb_c_test!(shapes_pdb_o2_c_against_the_stock_decompiler_window, "shapes-pdb-O2.exe", 534, (534, 529, 529), []);
+pdb_c_test!(shapes_pdb_x86_o2_c_against_the_stock_decompiler_window, "shapes-pdb-x86-O2.exe", 545, (545, 470, 470), []);
+pdb_c_test!(shapes_pdb_arm64_o2_c_against_the_stock_decompiler_window, "shapes-pdb-arm64-O2.exe", 640, (640, 606, 606), []);
+pdb_c_test!(classes_pdb_o2_c_against_the_stock_decompiler_window, "classes-pdb-O2.exe", 915, (915, 723, 723), []);

@@ -8722,7 +8722,7 @@ orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/Virtual
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/VxtManager.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/AbstractBlockContextApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/AbstractComplexTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/AbstractFunctionTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/AbstractFunctionTypeApplier.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ArgumentsListTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ArrayTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/BaseClassTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
@@ -8752,7 +8752,7 @@ orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/Lab
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/LocalOptimizedSymbolApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ManagedProcedureSymbolApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ManagedSymbolWithSlotSymbolApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/MemberFunctionTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/MemberFunctionTypeApplier.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/MemberTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ModifierTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/MsDataTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
@@ -8784,7 +8784,7 @@ orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/PeC
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/PointerTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/PrimitiveTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ProcedureIdEndSymbolApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ProcedureTypeApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ProcedureTypeApplier.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/PublicSymbolApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/ReferenceSymbolApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/pdbapplicator/RegisterRelativeSymbolApplier.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb pdbapplicator 

@@ -132,6 +132,8 @@ pub struct FunctionRecord {
     signature_source: SourceType,
     committed_storage: Option<CommittedStorage>,
     hidden_return: Option<bool>,
+    /// The model puts `this` before the hidden return pointer (`thisbeforeretpointer`).
+    this_before_hidden: bool,
     /// Which formal parameters the model passes by pointer (`pointermax`), see
     /// [`set_indirect_parameters`](FunctionStore::set_indirect_parameters); empty when none.
     indirect_params: Vec<bool>,
@@ -496,6 +498,7 @@ impl FunctionStore {
                 signature_source: SourceType::Default,
                 committed_storage: None,
                 hidden_return: None,
+                this_before_hidden: false,
                 indirect_params: Vec::new(),
                 frame: FunctionFrame::new(),
                 storage_locals: Vec::new(),
@@ -546,6 +549,7 @@ impl FunctionStore {
                 signature_source: SourceType::Default,
                 committed_storage: None,
                 hidden_return: None,
+                this_before_hidden: false,
                 indirect_params: Vec::new(),
                 frame: FunctionFrame::new(),
                 storage_locals: Vec::new(),
@@ -747,6 +751,7 @@ impl FunctionStore {
                 // (naming a convention where there was none leaves the default model, which was asked)
                 if r.calling_convention.is_some() && r.calling_convention.as_deref() != name {
                     r.hidden_return = None;
+                    r.this_before_hidden = false;
                     r.indirect_params.clear();
                 }
                 r.calling_convention = name.map(str::to_string);
@@ -790,6 +795,19 @@ impl FunctionStore {
         match self.records.get_mut(&id) {
             Some(record) if record.thunk_target.is_none() => {
                 record.hidden_return = Some(hidden);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Records that the model of the function `id` puts `this` before the hidden return pointer in its
+    /// auto-parameters (`ParamList.isThisBeforeRetPointer`), which the prototype string shows in that order.
+    pub fn set_this_before_hidden_return(&mut self, id: FunctionId, this_first: bool) -> bool {
+        let id = self.flag_owner(id).unwrap_or(id);
+        match self.records.get_mut(&id) {
+            Some(record) if record.thunk_target.is_none() => {
+                record.this_before_hidden = this_first;
                 true
             }
             _ => false,
@@ -878,6 +896,7 @@ impl FunctionStore {
                 // storage assigned to another signature's parameters is not this one's
                 record.committed_storage = None;
                 record.hidden_return = None;
+                record.this_before_hidden = false;
                 record.indirect_params.clear();
                 true
             }
@@ -983,7 +1002,13 @@ impl FunctionStore {
         let calling_convention = self.calling_convention_of(id).unwrap_or(UNKNOWN_CALLING_CONVENTION);
         // the auto-parameters come before the formal parameters: the hidden return pointer, then `this`
         let hidden = self.hidden_return_parameter(id);
-        let this = hidden.into_iter().chain(self.this_parameter(id, symbols));
+        let this_first = self.flag_owner(id).and_then(|owner| self.records.get(&owner)).is_some_and(|r| r.this_before_hidden);
+        let this = if this_first {
+            self.this_parameter(id, symbols).into_iter().chain(hidden).collect::<Vec<_>>()
+        } else {
+            hidden.into_iter().chain(self.this_parameter(id, symbols)).collect::<Vec<_>>()
+        }
+        .into_iter();
         let indirect = self.flag_owner(id).and_then(|owner| self.records.get(&owner)).map(|r| r.indirect_params.clone()).unwrap_or_default();
         Some(match self.signature(id) {
             Some(signature) => format_prototype(

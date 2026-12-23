@@ -1,0 +1,917 @@
+# ghidra 12.2 classes-pdb-O2.exe
+# entry	name	num_params	return_type	param_storage
+140001000	scale	1	int	ECX:4
+140001010	scale	2	int	ECX:4,EDX:4
+140001020	scale	1	long	ECX:4
+140001030	main	2	int	ECX:4,RDX:8
+140001a20	guarded	1	int	ECX:4
+140001ad0	~Rect	1	void	RCX:8 (auto)
+140001af0	area	1	int	RCX:8 (auto)
+140001b00	perimeter	1	int	RCX:8 (auto)
+140001b10	kind	1	char *	RCX:8 (auto)
+140001b20	~Shape	1	void	RCX:8 (auto)
+140001b30	kind	1	char *	RCX:8 (auto)
+140001b40	~Circle	1	void	RCX:8 (auto)
+140001b60	area	1	int	RCX:8 (auto)
+140001b70	perimeter	1	int	RCX:8 (auto)
+140001b80	kind	1	char *	RCX:8 (auto)
+140001b90	__throw_length_error	1	void	RCX:8
+140001bf0	length_error	2	length_error *	RCX:8 (auto),RDX:8
+140001c20	__clang_call_terminate	1	void	RCX:8
+140001c40	__throw_bad_array_new_length	0	void	
+140001c80	~Shape	1	void	RCX:8 (auto)
+140001ca0	~Square	1	void	RCX:8 (auto)
+140001cc0	kind	1	char *	RCX:8 (auto)
+140001cd0	~Widget	1	void	RCX:8 (auto)
+140001d00	~Widget	1	void	RCX:8 (auto)
+140001d30	name	1	char *	RCX:8 (auto)
+140001d50	bump	2	int	RCX:8 (auto),EDX:4
+140001d70	_ZThn16_N6WidgetD1Ev	1	void	RCX:8
+140001da0	_ZThn16_N6WidgetD0Ev	1	void	RCX:8
+140001dd0	_ZThn16_N6Widget4bumpEi	2	void	RCX:8,EDX:4
+140001df0	operator()	1	void	RCX:8 (auto)
+140001ee0	__throw_length_error	0	void	
+140001f00	WinMainCRTStartup	0	int	
+140001f20	__tmainCRTStartup	0	int	
+1400022d0	mainCRTStartup	0	int	
+1400022f0	atexit	1	int	RCX:8
+140002300	safe_flush	0	void	
+140002310	__mingw_invalidParameterHandler	5	void	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:8
+140002320	cpp_unhandled_exception_filter	1	long	RCX:8
+140002350	__dyn_tls_init	3	void	RCX:8,EDX:4,R8:8
+1400023d0	__tlregdtor	1	int	RCX:8
+1400023e0	__dyn_tls_dtor	3	void	RCX:8,EDX:4,R8:8
+140002400	__getmainargs	5	int	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:8
+140002470	__do_global_dtors	0	void	
+1400024c0	__do_global_ctors	0	void	
+140002530	__main	0	void	
+1400025c0	__mingw_SEH_error_handler	4	_EXCEPTION_DISPOSITION	RCX:8,RDX:8,R8:8,R9:8
+140002610	__mingw_raise_matherr	5	void	ECX:4,RDX:8,XMM2_Qa:8,XMM3_Qa:8,Stack[0x28]:8
+140002650	__mingw_setusermatherr	1	void	RCX:8
+140002670	__p___initenv	0	char * * *	
+140002680	_amsg_exit	1	void	ECX:4
+1400026c0	_fpreset	0	void	
+1400026d0	_matherr	1	int	RCX:8
+140002740	_pei386_runtime_relocator	0	void	
+140002a40	__write_memory	3	void	RCX:8,RDX:8,R8:8
+140002be0	__report_error	1	void	RCX:8
+140002c50	_setargv	0	int	
+140002c60	printf	1	int	RCX:8
+140002cc0	~logic_error	1	void	RCX:8 (auto)
+140002d00	~logic_error	1	void	RCX:8 (auto)
+140002d50	what	1	char *	RCX:8 (auto)
+140002d60	~runtime_error	1	void	RCX:8 (auto)
+140002da0	~runtime_error	1	void	RCX:8 (auto)
+140002df0	what	1	char *	RCX:8 (auto)
+140002e00	~domain_error	1	void	RCX:8 (auto)
+140002e50	~invalid_argument	1	void	RCX:8 (auto)
+140002ea0	~length_error	1	void	RCX:8 (auto)
+140002ef0	~out_of_range	1	void	RCX:8 (auto)
+140002f40	~range_error	1	void	RCX:8 (auto)
+140002f90	~overflow_error	1	void	RCX:8 (auto)
+140002fe0	~underflow_error	1	void	RCX:8 (auto)
+140003030	~exception	1	void	RCX:8 (auto)
+140003040	~exception	1	void	RCX:8 (auto)
+140003050	what	1	char *	RCX:8 (auto)
+140003060	~bad_exception	1	void	RCX:8 (auto)
+140003070	what	1	char *	RCX:8 (auto)
+140003080	bad_alloc	1	bad_alloc *	RCX:8 (auto)
+140003090	~bad_alloc	1	void	RCX:8 (auto)
+1400030a0	what	1	char *	RCX:8 (auto)
+1400030b0	bad_array_new_length	1	bad_array_new_length *	RCX:8 (auto)
+1400030c0	~bad_array_new_length	1	void	RCX:8 (auto)
+1400030d0	what	1	char *	RCX:8 (auto)
+1400030e0	get_unexpected	0	_func___cdecl_void *	
+1400030f0	terminate	0	void	
+140003140	__unexpected	1	void	RCX:8
+140003160	unexpected	0	void	
+140003180	get_terminate	0	_func___cdecl_void *	
+140003190	__terminate	1	void	RCX:8
+1400031d0	get_new_handler	0	_func___cdecl_void *	
+1400031e0	~__shim_type_info	1	void	RCX:8 (auto)
+1400031f0	~__shim_type_info	1	void	RCX:8 (auto)
+140003200	noop1	1	void	RCX:8 (auto)
+140003210	noop2	1	void	RCX:8 (auto)
+140003220	~__fundamental_type_info	1	void	RCX:8 (auto)
+140003250	~__array_type_info	1	void	RCX:8 (auto)
+140003280	~__function_type_info	1	void	RCX:8 (auto)
+1400032b0	~__enum_type_info	1	void	RCX:8 (auto)
+1400032e0	~__class_type_info	1	void	RCX:8 (auto)
+140003310	~__si_class_type_info	1	void	RCX:8 (auto)
+140003340	~__vmi_class_type_info	1	void	RCX:8 (auto)
+140003370	~__pbase_type_info	1	void	RCX:8 (auto)
+1400033a0	~__pointer_type_info	1	void	RCX:8 (auto)
+1400033d0	~__pointer_to_member_type_info	1	void	RCX:8 (auto)
+140003400	can_catch	3	bool	RCX:8 (auto),RDX:8,R8:8
+140003430	can_catch	3	bool	RCX:8 (auto),RDX:8,R8:8
+140003440	can_catch	3	bool	RCX:8 (auto),RDX:8,R8:8
+140003450	can_catch	3	bool	RCX:8 (auto),RDX:8,R8:8
+140003480	can_catch	3	bool	RCX:8 (auto),RDX:8,R8:8
+140003560	__dynamic_cast	4	void *	RCX:8,RDX:8,R8:8,R9:8
+1400037a0	process_found_base_class	4	void	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140003800	has_unambiguous_public_base	4	void	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140003890	has_unambiguous_public_base	4	void	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140003940	has_unambiguous_public_base	4	void	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400039b0	has_unambiguous_public_base	4	void	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140003b70	can_catch	3	bool	RCX:8 (auto),RDX:8,R8:8
+140003bf0	can_catch	3	bool	RCX:8 (auto),RDX:8,R8:8
+140003eb0	can_catch_nested	2	bool	RCX:8 (auto),RDX:8
+140003fb0	can_catch_nested	2	bool	RCX:8 (auto),RDX:8
+140004050	can_catch	3	bool	RCX:8 (auto),RDX:8,R8:8
+1400041e0	process_static_type_above_dst	5	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:4
+140004250	process_static_type_below_dst	4	void	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140004270	search_below_dst	5	void	RCX:8 (auto),RDX:8,R8:8,R9D:4,Stack[0x28]:1
+1400045e0	search_above_dst	6	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:4,Stack[0x30]:1
+140004640	search_below_dst	5	void	RCX:8 (auto),RDX:8,R8:8,R9D:4,Stack[0x28]:1
+140004680	search_below_dst	5	void	RCX:8 (auto),RDX:8,R8:8,R9D:4,Stack[0x28]:1
+1400047d0	search_below_dst	5	void	RCX:8 (auto),RDX:8,R8:8,R9D:4,Stack[0x28]:1
+1400048b0	search_above_dst	6	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:4,Stack[0x30]:1
+140004aa0	search_above_dst	6	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:4,Stack[0x30]:1
+140004b80	search_above_dst	6	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:4,Stack[0x30]:1
+140004c30	operator_new	1	void *	RCX:8
+140004ca0	operator_new	2	void *	RCX:8,RDX:8
+140004cd0	operator_new[]	1	void *	RCX:8
+140004ce0	operator_new[]	2	void *	RCX:8,RDX:8
+140004d10	operator_delete	1	void	RCX:8
+140004d20	operator_delete	2	void	RCX:8,RDX:8
+140004d30	operator_delete	2	void	RCX:8,RDX:8
+140004d40	operator_delete[]	1	void	RCX:8
+140004d50	operator_delete[]	2	void	RCX:8,RDX:8
+140004d60	operator_delete[]	2	void	RCX:8,RDX:8
+140004d70	operator_new	2	void *	RCX:8,RDX:8
+140004e00	operator_new	3	void *	RCX:8,RDX:8,R8:8
+140004e30	operator_new[]	2	void *	RCX:8,RDX:8
+140004e40	operator_new[]	3	void *	RCX:8,RDX:8,R8:8
+140004e70	operator_delete	2	void	RCX:8,RDX:8
+140004e90	operator_delete	3	void	RCX:8,RDX:8,R8:8
+140004ea0	operator_delete	3	void	RCX:8,RDX:8,R8:8
+140004eb0	operator_delete[]	2	void	RCX:8,RDX:8
+140004ec0	operator_delete[]	3	void	RCX:8,RDX:8,R8:8
+140004ed0	operator_delete[]	3	void	RCX:8,RDX:8,R8:8
+140004ee0	__setExceptionClass	2	void	RCX:8,RDX:8
+140004ef0	__getExceptionClass	1	ulong64	RCX:8
+140004f00	__isOurExceptionClass	1	bool	RCX:8
+140004f20	__cxa_allocate_exception	1	void *	RCX:8
+140004f80	__cxa_begin_catch	1	void *	RCX:8
+140005000	__cxa_free_exception	1	void	RCX:8
+140005030	__cxa_init_primary_exception	3	__cxa_exception *	RCX:8,RDX:8,R8:8
+1400050b0	exception_cleanup_func	2	void	ECX:4,RDX:8
+140005110	__cxa_allocate_dependent_exception	0	void *	
+140005170	__cxa_free_dependent_exception	1	void	RCX:8
+140005180	__cxa_throw	3	void	RCX:8,RDX:8,R8:8
+1400051d0	failed_throw	1	void	RCX:8
+140005200	__cxa_get_exception_ptr	1	void *	RCX:8
+140005210	__cxa_end_catch	0	void	
+1400052e0	__cxa_decrement_exception_refcount	1	void	RCX:8
+140005340	__cxa_call_terminate	1	void	RCX:8
+140005360	__cxa_current_exception_type	0	type_info *	
+1400053b0	__cxa_rethrow	0	void	
+140005470	__cxa_increment_exception_refcount	1	void	RCX:8
+140005490	__cxa_current_primary_exception	0	void *	
+140005500	__cxa_rethrow_primary_exception	1	void	RCX:8
+140005620	dependent_exception_cleanup	2	void	ECX:4,RDX:8
+1400056a0	__cxa_uncaught_exception	0	bool	
+1400056d0	__cxa_uncaught_exceptions	0	uint	
+140005700	__cxa_pure_virtual	0	void	
+140005720	__cxa_deleted_virtual	0	void	
+140005740	__gxx_personality_seh0	4	_EXCEPTION_DISPOSITION	RCX:8,RDX:8,R8:8,R9:8
+140005770	__gxx_personality_imp	5	<unnamed-tag_000014E0>	ECX:4,EDX:4,R8:8,R9:8,Stack[0x28]:8
+140005da0	__cxa_call_unexpected	1	void	RCX:8
+140005fe0	readEncodedPointer	3	ulong64	RCX:8,DL:1,R8:8
+140006120	exception_spec_can_catch	7	bool	RCX:8,RDX:8,R8B:1,R9:8,Stack[0x28]:8,Stack[0x30]:8,Stack[0x38]:8
+140006240	logic_error	2	logic_error.conflict *	RCX:8 (auto),RDX:8
+1400062d0	logic_error	2	logic_error.conflict *	RCX:8 (auto),RDX:8
+140006360	logic_error	2	logic_error.conflict *	RCX:8 (auto),RDX:8
+140006390	operator=	2	logic_error.conflict *	RCX:8 (auto),RDX:8
+1400063d0	runtime_error	2	runtime_error.conflict *	RCX:8 (auto),RDX:8
+140006460	runtime_error	2	runtime_error.conflict *	RCX:8 (auto),RDX:8
+1400064f0	runtime_error	2	runtime_error.conflict *	RCX:8 (auto),RDX:8
+140006520	operator=	2	runtime_error.conflict *	RCX:8 (auto),RDX:8
+140006560	__throw_runtime_error	1	void	RCX:8
+1400065c0	__init	4	void	RCX:8 (auto),RDX:8,R8:8,R9:8
+140006670	__init	4	void	RCX:8 (auto),RDX:8,R8:8,R9:8
+140006730	__init	3	void	RCX:8 (auto),RDX:8,R8:8
+1400067c0	__init	3	void	RCX:8 (auto),RDX:8,R8B:1
+140006850	basic_string	5	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+140006930	__throw_out_of_range	0	void	
+140006950	basic_string	5	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+140006a30	~basic_string	1	void	RCX:8 (auto)
+140006a50	~basic_string	1	void	RCX:8 (auto)
+140006a70	operator=	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),DL:1
+140006aa0	assign	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8B:1
+140006bb0	__grow_by_without_replace	7	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8,Stack[0x38]:8
+140006ce0	assign	4	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140006d30	assign	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8
+140006d40	append	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8B:1
+140006eb0	append	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8
+140006f90	append	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8
+140007060	__grow_by_and_replace	8	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8,Stack[0x38]:8,Stack[0x40]:8
+1400071b0	append	4	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400072b0	push_back	2	void	RCX:8 (auto),DL:1
+1400073e0	insert	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8
+140007420	insert	4	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140007550	insert	4	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9B:1
+140007710	insert	5	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+140007770	insert	3	__wrap_iter<char_*>	RCX:8 (auto),RDX:8,R8B:1
+140007920	replace	4	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140007970	replace	5	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+140007b20	replace	5	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:1
+140007c40	replace	6	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8
+140007ca0	resize	3	void	RCX:8 (auto),RDX:8,R8B:1
+140007cf0	reserve	2	void	RCX:8 (auto),RDX:8
+140007db0	__throw_length_error	0	void	
+140007dd0	copy	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+140007e40	find	3	ulong64	RCX:8 (auto),DL:1,R8:8
+140007eb0	find	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+140007f80	rfind	3	ulong64	RCX:8 (auto),DL:1,R8:8
+140007fd0	rfind	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400080b0	find_first_of	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+140008120	find_last_of	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400081b0	find_first_not_of	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+140008230	find_last_not_of	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400082b0	at	2	char *	RCX:8 (auto),RDX:8
+140008300	at	2	char *	RCX:8 (auto),RDX:8
+140008350	compare	2	int	RCX:8 (auto),RDX:8
+1400083d0	compare	5	int	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+140008450	compare	4	int	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400084e0	compare	6	int	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8
+1400085a0	basic_string	2	void	RCX:8 (auto),RDX:8
+1400085d0	__init_copy_ctor_external	3	void	RCX:8 (auto),RDX:8,R8:8
+140008660	basic_string	2	void	RCX:8 (auto),RDX:8
+140008690	basic_string	3	void	RCX:8 (auto),RDX:8,R8:8
+1400086c0	basic_string	3	void	RCX:8 (auto),RDX:8,R8:8
+1400086f0	assign	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8
+140008700	__assign_external	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8
+140008730	__assign_external	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8
+140008850	operator=	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8
+1400088b0	__assign_no_alias<0>	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8
+1400089b0	__assign_no_alias<1>	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8
+140008ab0	__grow_by	7	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8,Stack[0x38]:8
+140008bc0	erase	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8
+140008c20	__erase_external_with_move	3	void	RCX:8 (auto),RDX:8,R8:8
+140008cb0	__init	3	void	RCX:8 (auto),RDX:8,R8:8
+140008d50	__init	3	void	RCX:8 (auto),RDX:8,R8W:2
+140008ea0	basic_string	5	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+140008f90	__throw_out_of_range	0	void	
+140008fb0	basic_string	5	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+1400090a0	~basic_string	1	void	RCX:8 (auto)
+1400090c0	~basic_string	1	void	RCX:8 (auto)
+1400090e0	operator=	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),DX:2
+140009110	assign	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8W:2
+140009290	assign	4	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400092e0	assign	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8
+1400092f0	append	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8W:2
+140009480	append	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8
+140009560	append	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8
+140009630	__grow_by_and_replace	8	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8,Stack[0x38]:8,Stack[0x40]:8
+1400097a0	append	4	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400098a0	push_back	2	void	RCX:8 (auto),DX:2
+140009930	insert	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8
+140009970	insert	4	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140009ab0	insert	4	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9W:2
+140009c60	insert	5	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+140009cc0	insert	3	__wrap_iter<wchar_t_*>	RCX:8 (auto),RDX:8,R8W:2
+140009dd0	replace	4	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140009e20	replace	5	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+140009fe0	replace	5	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:2
+14000a1c0	replace	6	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8
+14000a230	resize	3	void	RCX:8 (auto),RDX:8,R8W:2
+14000a3e0	reserve	2	void	RCX:8 (auto),RDX:8
+14000a4b0	__throw_length_error	0	void	
+14000a4d0	copy	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000a530	find	3	ulong64	RCX:8 (auto),DX:2,R8:8
+14000a5a0	find	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000a680	rfind	3	ulong64	RCX:8 (auto),DX:2,R8:8
+14000a6e0	rfind	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000a7c0	find_first_of	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000a850	find_last_of	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000a8e0	find_first_not_of	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000a960	find_last_not_of	4	ulong64	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000a9f0	at	2	wchar_t *	RCX:8 (auto),RDX:8
+14000aa30	at	2	wchar_t *	RCX:8 (auto),RDX:8
+14000aa70	compare	2	int	RCX:8 (auto),RDX:8
+14000ab20	compare	5	int	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8
+14000abc0	compare	4	int	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000ac80	compare	6	int	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8
+14000ad60	basic_string	2	void	RCX:8 (auto),RDX:8
+14000ad90	__init_copy_ctor_external	3	void	RCX:8 (auto),RDX:8,R8:8
+14000ae20	basic_string	2	void	RCX:8 (auto),RDX:8
+14000ae50	basic_string	3	void	RCX:8 (auto),RDX:8,R8:8
+14000ae80	basic_string	3	void	RCX:8 (auto),RDX:8,R8:8
+14000aeb0	assign	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8
+14000aec0	__assign_external	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8
+14000aef0	__assign_external	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8
+14000afa0	operator=	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8
+14000b000	__assign_no_alias<0>	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8
+14000b080	__assign_no_alias<1>	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8
+14000b100	__grow_by	7	void	RCX:8 (auto),RDX:8,R8:8,R9:8,Stack[0x28]:8,Stack[0x30]:8,Stack[0x38]:8
+14000b240	erase	3	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8,R8:8
+14000b2b0	__erase_external_with_move	3	void	RCX:8 (auto),RDX:8,R8:8
+14000b340	operator+<char,std::__1::char_traits<char>,std::__1::allocator<char>_>	3	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8,R8:8
+14000b440	__throw_length_error	1	void	RCX:8 (auto)
+14000b460	__throw_out_of_range	1	void	RCX:8 (auto)
+14000b480	__throw_out_of_range	1	void	RCX:8
+14000b4e0	stoi	3	int	RCX:8,RDX:8,R8D:4
+14000b520	stol	3	long	RCX:8,RDX:8,R8D:4
+14000b560	stoul	3	ulong	RCX:8,RDX:8,R8D:4
+14000b680	stoll	3	long64	RCX:8,RDX:8,R8D:4
+14000b7a0	stoull	3	ulong64	RCX:8,RDX:8,R8D:4
+14000b8c0	stof	2	float	RCX:8,RDX:8
+14000b9d0	stod	2	double	RCX:8,RDX:8
+14000bae0	stold	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14000bc00	stoi	3	int	RCX:8,RDX:8,R8D:4
+14000bc40	stol	3	long	RCX:8,RDX:8,R8D:4
+14000bc80	stoul	3	ulong	RCX:8,RDX:8,R8D:4
+14000bda0	stoll	3	long64	RCX:8,RDX:8,R8D:4
+14000bec0	stoull	3	ulong64	RCX:8,RDX:8,R8D:4
+14000bfe0	stof	2	float	RCX:8,RDX:8
+14000c0f0	stod	2	double	RCX:8,RDX:8
+14000c200	stold	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14000c320	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),EDX:4
+14000c410	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),EDX:4
+14000c500	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8
+14000c6e0	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),EDX:4
+14000c780	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),EDX:4
+14000c820	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8
+14000c9b0	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),EDX:4
+14000cb30	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),EDX:4
+14000ccb0	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8
+14000cf20	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),EDX:4
+14000d050	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),EDX:4
+14000d180	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8
+14000d390	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),XMM1_Da:4
+14000d540	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),XMM1_Qa:8
+14000d6f0	to_string	2	basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_> *	RCX:8 (auto),RDX:8
+14000d8a0	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),XMM1_Da:4
+14000d9c0	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),XMM1_Qa:8
+14000dae0	to_wstring	2	basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_> *	RCX:8 (auto),RDX:8
+14000dc00	out_of_range	2	out_of_range.conflict *	RCX:8 (auto),RDX:8
+14000dc30	as_integer_helper<long,std::__1::basic_string<char,std::__1::char_traits<char>,std::__1::allocator<char>_>,long_(*)(const_char_*,_char_**,_int)>	5	long	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:8
+14000de80	__throw_invalid_argument	1	void	RCX:8
+14000dee0	invalid_argument	2	invalid_argument.conflict *	RCX:8 (auto),RDX:8
+14000df10	as_integer_helper<long,std::__1::basic_string<wchar_t,std::__1::char_traits<wchar_t>,std::__1::allocator<wchar_t>_>,long_(*)(const_wchar_t_*,_wchar_t_**,_int)>	5	long	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:8
+14000e160	__base_10_u32	2	char *	RCX:8,EDX:4
+14000e510	_GCC_specific_handler	5	_EXCEPTION_DISPOSITION	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+14000e920	__libunwind_seh_personality	5	<unnamed-tag_00001AF0>	ECX:4,EDX:4,R8:8,R9:8,Stack[0x28]:8
+14000e9b0	_Unwind_RaiseException	1	<unnamed-tag_00001AF0>	RCX:8
+14000e9f0	_Unwind_Resume	1	void	RCX:8
+14000eb80	unwind_phase2_forced	4	<unnamed-tag_00001AF0>	RCX:8,RDX:8,R8:8,R9:8
+14000ec80	_Unwind_ForcedUnwind	3	<unnamed-tag_00001AF0>	RCX:8,RDX:8,R8:8
+14000ece0	_Unwind_GetLanguageSpecificData	1	ulong64	RCX:8
+14000ecf0	_Unwind_GetRegionStart	1	ulong64	RCX:8
+14000ed00	~AbstractUnwindCursor	1	void	RCX:8 (auto)
+14000ed10	~UnwindCursor	1	void	RCX:8 (auto)
+14000ed20	validReg	2	bool	RCX:8 (auto),EDX:4
+14000ed30	getReg	2	ulong64	RCX:8 (auto),EDX:4
+14000eda0	setReg	3	void	RCX:8 (auto),EDX:4,R8:8
+14000eeb0	validFloatReg	2	bool	RCX:8 (auto),EDX:4
+14000eec0	getFloatReg	2	double	RCX:8 (auto),EDX:4
+14000ef10	setFloatReg	3	void	RCX:8 (auto),EDX:4,XMM2_Qa:8
+14000ef60	step	2	int	RCX:8 (auto),DL:1
+14000f000	getInfo	2	void	RCX:8 (auto),RDX:8
+14000f060	jumpto	1	void	RCX:8 (auto)
+14000f080	isSignalFrame	1	bool	RCX:8 (auto)
+14000f090	getFunctionName	4	bool	RCX:8 (auto),RDX:8,R8:8,R9:8
+14000f0b0	setInfoBasedOnIPRegister	2	void	RCX:8 (auto),DL:1
+14000f1c0	getRegisterName	2	char *	RCX:8 (auto),EDX:4
+14000f1f0	__negsi2	1	int	ECX:4
+14000f200	strlen	1	ulong64	RCX:8
+14000f220	bcmp	3	int	RCX:8,RDX:8,R8:8
+14000f250	memcmp	3	int	RCX:8,RDX:8,R8:8
+14000f280	fastMemset	3	uchar *	RCX:8,EDX:4,R8:8
+14000f3f0	__negxf2	2	undefined1	RCX:8,RDX:8
+14000f410	__negtf2	2	float16 *	RCX:8 (auto),RDX:8
+14000f420	__negdf2	1	double	XMM0_Qa:8
+14000f430	__negsf2	1	float	XMM0_Da:4
+14000f440	__neghf2	1	float2	CX:2
+14000f450	__negti2	2	ulong128 *	RCX:8 (auto),RDX:8
+14000f470	__negdi2	1	long64	RCX:8
+14000f480	clzsi2_generic	1	int	ECX:4
+14000f4f0	__ffsti2	1	int	RCX:8
+14000f5d0	__ffsdi2	1	int	RCX:8
+14000f670	__ffssi2	1	int	ECX:4
+14000f6f0	__ctzti2	1	int	RCX:8
+14000f7d0	__ctzdi2	1	int	RCX:8
+14000f870	__ctzsi2	1	int	ECX:4
+14000f8f0	__clzti2	1	int	RCX:8
+14000f9f0	__clzdi2	1	int	RCX:8
+14000fa80	__memset_chk	4	uchar *	RCX:8,EDX:4,R8:8,R9:8
+14000fc00	__memmove_chk	4	uchar *	RCX:8,RDX:8,R8:8,R9:8
+14000fc20	__memcpy_chk	4	uchar *	RCX:8,RDX:8,R8:8,R9:8
+14000fda0	__strncat_chk	4	uchar *	RCX:8,RDX:8,R8:8,R9:8
+14000fe30	__strcat_chk	3	uchar *	RCX:8,RDX:8,R8:8
+14000fea0	__strncpy_chk	4	uchar *	RCX:8,RDX:8,R8:8,R9:8
+14000ff20	__strcpy_chk	3	uchar *	RCX:8,RDX:8,R8:8
+14000ff60	__chk_fail	0	<NoType>	
+14000ff70	memmoveFast	3	uchar *	RCX:8,RDX:8,R8:8
+140010230	memcpyFast	3	uchar *	RCX:8,RDX:8,R8:8
+1400103a0	zig_probe_stack	0	undefined1	
+1400103e0	___chkstk_ms	0	undefined1	
+140010410	___chkstk	0	char	
+140010450	__atomic_load	4	undefined1	ECX:4,RDX:8,R8:8,R9D:4
+1400104b0	__atomic_compare_exchange_16	5	int	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:4
+140010530	__atomic_compare_exchange_8	5	int	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:4
+140010550	__atomic_compare_exchange_4	5	int	RCX:8,RDX:8,R8D:4,R9D:4,Stack[0x28]:4
+140010570	__atomic_compare_exchange_2	5	int	RCX:8,RDX:8,R8W:2,R9D:4,Stack[0x28]:4
+140010590	__atomic_compare_exchange_1	5	int	RCX:8,RDX:8,R8B:1,R9D:4,Stack[0x28]:4
+1400105b0	__atomic_exchange_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140010600	__atomic_exchange_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140010610	__atomic_exchange_4	3	uint	RCX:8,EDX:4,R8D:4
+140010620	__atomic_exchange_2	3	ushort	RCX:8,DX:2,R8D:4
+140010630	__atomic_exchange_1	3	uchar	RCX:8,DL:1,R8D:4
+140010640	__atomic_store_16	3	undefined1	RCX:8,RDX:8,R8D:4
+140010680	__atomic_store_8	3	<NoType>	RCX:8,RDX:8,R8D:4
+140010690	__atomic_store_4	3	<NoType>	RCX:8,EDX:4,R8D:4
+1400106a0	__atomic_store_2	3	<NoType>	RCX:8,DX:2,R8D:4
+1400106b0	__atomic_store_1	3	<NoType>	RCX:8,DL:1,R8D:4
+1400106c0	__atomic_load_16	3	ulong128 *	RCX:8 (auto),RDX:8,R8D:4
+140010700	__atomic_load_8	2	ulong64	RCX:8,EDX:4
+140010710	__atomic_load_4	2	uint	RCX:8,EDX:4
+140010720	__atomic_load_2	2	ushort	RCX:8,EDX:4
+140010730	__atomic_load_1	2	uchar	RCX:8,EDX:4
+140010740	__atomic_fetch_umin_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400107a0	__atomic_fetch_umin_8	3	ulong64	RCX:8,RDX:8,R8D:4
+1400107d0	__atomic_fetch_umin_4	3	uint	RCX:8,EDX:4,R8D:4
+140010800	__atomic_fetch_umin_2	3	ushort	RCX:8,DX:2,R8D:4
+140010830	__atomic_fetch_umin_1	3	uchar	RCX:8,DL:1,R8D:4
+140010860	__atomic_fetch_umax_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400108c0	__atomic_fetch_umax_8	3	ulong64	RCX:8,RDX:8,R8D:4
+1400108f0	__atomic_fetch_umax_4	3	uint	RCX:8,EDX:4,R8D:4
+140010920	__atomic_fetch_umax_2	3	ushort	RCX:8,DX:2,R8D:4
+140010950	__atomic_fetch_umax_1	3	uchar	RCX:8,DL:1,R8D:4
+140010980	__atomic_fetch_nand_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400109d0	__atomic_fetch_nand_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140010a00	__atomic_fetch_nand_4	3	uint	RCX:8,EDX:4,R8D:4
+140010a30	__atomic_fetch_nand_2	3	ushort	RCX:8,DX:2,R8D:4
+140010a60	__atomic_fetch_nand_1	3	uchar	RCX:8,DL:1,R8D:4
+140010a90	__atomic_fetch_xor_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140010ae0	__atomic_fetch_xor_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140010b00	__atomic_fetch_xor_4	3	uint	RCX:8,EDX:4,R8D:4
+140010b20	__atomic_fetch_xor_2	3	ushort	RCX:8,DX:2,R8D:4
+140010b40	__atomic_fetch_xor_1	3	uchar	RCX:8,DL:1,R8D:4
+140010b60	__atomic_fetch_or_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140010bb0	__atomic_fetch_or_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140010bd0	__atomic_fetch_or_4	3	uint	RCX:8,EDX:4,R8D:4
+140010bf0	__atomic_fetch_or_2	3	ushort	RCX:8,DX:2,R8D:4
+140010c10	__atomic_fetch_or_1	3	uchar	RCX:8,DL:1,R8D:4
+140010c30	__atomic_fetch_and_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140010c80	__atomic_fetch_and_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140010ca0	__atomic_fetch_and_4	3	uint	RCX:8,EDX:4,R8D:4
+140010cc0	__atomic_fetch_and_2	3	ushort	RCX:8,DX:2,R8D:4
+140010ce0	__atomic_fetch_and_1	3	uchar	RCX:8,DL:1,R8D:4
+140010d00	__atomic_fetch_sub_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140010d50	__atomic_fetch_sub_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140010d70	__atomic_fetch_sub_4	3	uint	RCX:8,EDX:4,R8D:4
+140010d80	__atomic_fetch_sub_2	3	ushort	RCX:8,DX:2,R8D:4
+140010d90	__atomic_fetch_sub_1	3	uchar	RCX:8,DL:1,R8D:4
+140010da0	__atomic_fetch_add_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140010df0	__atomic_fetch_add_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140010e00	__atomic_fetch_add_4	3	uint	RCX:8,EDX:4,R8D:4
+140010e10	__atomic_fetch_add_2	3	ushort	RCX:8,DX:2,R8D:4
+140010e20	__atomic_fetch_add_1	3	uchar	RCX:8,DL:1,R8D:4
+140010e30	__atomic_compare_exchange	6	int	ECX:4,RDX:8,R8:8,R9:8,Stack[0x28]:4,Stack[0x30]:4
+140010ed0	__atomic_exchange	5	undefined1	ECX:4,RDX:8,R8:8,R9:8,Stack[0x28]:4
+140010f50	__atomic_store	4	undefined1	ECX:4,RDX:8,R8:8,R9D:4
+140010fb0	clear_cache	2	<NoType>	RCX:8,RDX:8
+140010fc0	__udivei4	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+140011630	__umodei5	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140011e80	__udivei5	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140012500	__umodei4	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+140012d40	__divei4	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+1400134d0	__modei5	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140013d80	__divei5	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+1400145e0	__modei4	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+140014df0	__trunch	1	float2	CX:2
+140014e70	truncq	2	float16 *	RCX:8 (auto),RDX:8
+140014f50	__truncx	2	undefined1	RCX:8,RDX:8
+140015060	trunc	1	double	XMM0_Qa:8
+1400150c0	truncf	1	float	XMM0_Da:4
+140015110	__tanh	1	float2	CX:2
+140015130	tan_f80	2	float10 *	RCX:8 (auto),RDX:8
+140015320	tan_f32	1	float	XMM0_Da:4
+1400155d0	rem_pio2l__func_34	2	int	RCX:8,RDX:8
+140015b10	rem_pio2f	2	int	XMM0_Da:4,RDX:8
+140015c50	rem_pio2_large	5	int	RCX:8,RDX:8,R8D:4,R9D:4,Stack[0x28]:8
+140016d60	ldexp__func_38	2	double	XMM0_Qa:8,EDX:4
+140016ee0	tanx	4	float10 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140017070	tanq	2	float16 *	RCX:8 (auto),RDX:8
+1400171e0	__tanx	2	undefined1	RCX:8,RDX:8
+140017210	tan	1	double	XMM0_Qa:8
+1400175c0	rem_pio2l__func_47	2	int	RCX:8,RDX:8
+140017fd0	ldexp__func_50	3	float16 *	RCX:8 (auto),RDX:8,R8D:4
+140018230	rem_pio2	2	int	XMM0_Qa:8,RDX:8
+1400187e0	tanq	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140019590	tanf	1	float	XMM0_Da:4
+1400195a0	__sqrth	1	float2	CX:2
+140019720	sqrt_f80	2	float10 *	RCX:8 (auto),RDX:8
+140019a90	sqrtq	2	float16 *	RCX:8 (auto),RDX:8
+140019d80	__sqrtx	2	undefined1	RCX:8,RDX:8
+140019db0	sqrt	1	double	XMM0_Qa:8
+140019f60	sqrtf	1	float	XMM0_Da:4
+14001a0a0	sincosh	3	undefined1	CX:2,RDX:8,R8:8
+14001a110	sincosl	3	<NoType>	RCX:8,RDX:8,R8:8
+14001a150	sincos_f80	2	undefined1	RCX:8,RDX:8
+14001a3d0	sincos_f32	2	undefined1	RCX:8,XMM1_Da:4
+14001a990	sincosq	3	undefined1	RCX:8,RDX:8,R8:8
+14001abb0	sincosx	3	<NoType>	RCX:8,RDX:8,R8:8
+14001abf0	sincos	3	undefined1	XMM0_Qa:8,RDX:8,R8:8
+14001af10	cosq	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14001b3d0	sinq	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+14001b8f0	sincosf	3	<NoType>	XMM0_Da:4,RDX:8,R8:8
+14001b930	__sinh	1	float2	CX:2
+14001b950	sin_f80	2	float10 *	RCX:8 (auto),RDX:8
+14001bbf0	sin_f32	1	float	XMM0_Da:4
+14001beb0	sinq	2	float16 *	RCX:8 (auto),RDX:8
+14001c0c0	__sinx	2	undefined1	RCX:8,RDX:8
+14001c0f0	sin	1	double	XMM0_Qa:8
+14001c450	sinf	1	float	XMM0_Da:4
+14001c460	__roundh	1	float2	CX:2
+14001c510	round_f128	2	float16 *	RCX:8 (auto),RDX:8
+14001c6f0	roundq	2	float16 *	RCX:8 (auto),RDX:8
+14001c720	__roundx	2	undefined1	RCX:8,RDX:8
+14001c770	round	1	double	XMM0_Qa:8
+14001c830	roundf	1	float	XMM0_Da:4
+14001c8e0	__log2h	1	float2	CX:2
+14001ca70	log2_f128	2	float16 *	RCX:8 (auto),RDX:8
+14001d8e0	log2q	2	float16 *	RCX:8 (auto),RDX:8
+14001d910	__log2x	2	undefined1	RCX:8,RDX:8
+14001d960	log2	1	double	XMM0_Qa:8
+14001db50	log2f	1	float	XMM0_Da:4
+14001dca0	__log10h	1	float2	CX:2
+14001de50	log10_f128	2	float16 *	RCX:8 (auto),RDX:8
+14001ed00	log10q	2	float16 *	RCX:8 (auto),RDX:8
+14001ed30	__log10x	2	undefined1	RCX:8,RDX:8
+14001ed80	log10	1	double	XMM0_Qa:8
+14001ef80	log10f	1	float	XMM0_Da:4
+14001f0e0	__logh	1	float2	CX:2
+14001f250	log_f128	2	float16 *	RCX:8 (auto),RDX:8
+14001ffa0	logq	2	float16 *	RCX:8 (auto),RDX:8
+14001ffd0	__logx	2	undefined1	RCX:8,RDX:8
+140020020	log	1	double	XMM0_Qa:8
+140020330	logf	1	float	XMM0_Da:4
+140020450	__fmodh	2	float2	CX:2,DX:2
+1400204a0	fmod_f80	3	float10 *	RCX:8 (auto),RDX:8,R8:8
+1400206f0	fmod_f32	2	float	XMM0_Da:4,XMM1_Da:4
+140020880	fmodq	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140020c40	__fmodx	3	undefined1	RCX:8,RDX:8,R8:8
+140020c80	fmod	2	double	XMM0_Qa:8,XMM1_Qa:8
+140020e10	fmodf	2	float	XMM0_Da:4,XMM1_Da:4
+140020e20	__fminh	2	float2	CX:2,DX:2
+140020eb0	fminq	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140020f50	__fminx	3	undefined1	RCX:8,RDX:8,R8:8
+140020fb0	fmin	2	double	XMM0_Qa:8,XMM1_Qa:8
+140020ff0	fminf	2	float	XMM0_Da:4,XMM1_Da:4
+140021020	__fmaxh	2	float2	CX:2,DX:2
+1400210b0	fmaxq	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140021150	__fmaxx	3	undefined1	RCX:8,RDX:8,R8:8
+1400211c0	fmax	2	double	XMM0_Qa:8,XMM1_Qa:8
+140021200	fmaxf	2	float	XMM0_Da:4,XMM1_Da:4
+140021230	__fmah	3	float2	CX:2,DX:2,R8W:2
+1400212a0	fma_f128	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140021c80	fmaq	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140021cc0	add_and_denorm128	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140021e60	add_adjusted128	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140021fc0	__fmax	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+140022070	fma	3	double	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8
+140022480	fmaf	3	float	XMM0_Da:4,XMM1_Da:4,XMM2_Da:4
+1400224b0	add_and_denorm	3	double	XMM0_Qa:8,XMM1_Qa:8,R8D:4
+140022530	__floorh	1	float2	CX:2
+140022630	ceilq	2	float16 *	RCX:8 (auto),RDX:8
+140022830	__ceilx	2	undefined1	RCX:8,RDX:8
+1400228f0	ceil	1	double	XMM0_Qa:8
+1400229b0	ceilf	1	float	XMM0_Da:4
+140022a40	__ceilh	1	float2	CX:2
+140022b20	floorq	2	float16 *	RCX:8 (auto),RDX:8
+140022d10	__floorx	2	undefined1	RCX:8,RDX:8
+140022dd0	floor	1	double	XMM0_Qa:8
+140022e90	floorf	1	float	XMM0_Da:4
+140022f30	__fabsh	1	float2	CX:2
+140022f40	fabsq	2	float16 *	RCX:8 (auto),RDX:8
+140022f50	__fabsx	2	undefined1	RCX:8,RDX:8
+140022f60	fabs	1	double	XMM0_Qa:8
+140022f70	fabsf	1	float	XMM0_Da:4
+140022f80	__exp2h	1	float2	CX:2
+1400230b0	exp2	2	float16 *	RCX:8 (auto),RDX:8
+140023680	exp2q	2	float16 *	RCX:8 (auto),RDX:8
+1400236b0	__exp2x	2	undefined1	RCX:8,RDX:8
+140023700	exp2	1	double	XMM0_Qa:8
+140023880	exp2f	1	float	XMM0_Da:4
+1400239a0	__exph	1	float2	CX:2
+1400239c0	exp_f32	1	float	XMM0_Da:4
+140023b30	exp	2	float16 *	RCX:8 (auto),RDX:8
+140024120	ldexp__func_86	2	float	XMM0_Da:4,EDX:4
+140024260	expq	2	float16 *	RCX:8 (auto),RDX:8
+140024290	__expx	2	undefined1	RCX:8,RDX:8
+1400242e0	exp	1	double	XMM0_Qa:8
+140024490	expf	1	float	XMM0_Da:4
+1400244a0	__cosh	1	float2	CX:2
+1400244c0	cos_f80	2	float10 *	RCX:8 (auto),RDX:8
+140024750	cos_f32	1	float	XMM0_Da:4
+140024a20	cosq	2	float16 *	RCX:8 (auto),RDX:8
+140024bc0	__cosx	2	undefined1	RCX:8,RDX:8
+140024bf0	cos	1	double	XMM0_Qa:8
+140024f70	cosf	1	float	XMM0_Da:4
+140024f80	__divhc3	4	compiler_rt.complexAbi(f16,compiler_rt.hardFloatAbi(f16)).Abi	CX:2,DX:2,R8W:2,R9W:2
+140025620	__divtc3	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140025ec0	ldexp__func_90	2	float2	CX:2,EDX:4
+140026040	__divxc3	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140026e20	__divdc3	5	undefined1	RCX:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,Stack[0x28]:8
+140027190	__divsc3	4	compiler_rt.complexAbi(f32,compiler_rt.hardFloatAbi(f32)).Abi	XMM0_Da:4,XMM1_Da:4,XMM2_Da:4,XMM3_Da:4
+1400274c0	__mulhc3	4	compiler_rt.complexAbi(f16,compiler_rt.hardFloatAbi(f16)).Abi	CX:2,DX:2,R8W:2,R9W:2
+1400279a0	__multc3	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140028060	__mulxc3	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+1400284a0	__muldc3	5	undefined1	RCX:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,Stack[0x28]:8
+1400287f0	__mulsc3	4	compiler_rt.complexAbi(f32,compiler_rt.hardFloatAbi(f32)).Abi	XMM0_Da:4,XMM1_Da:4,XMM2_Da:4,XMM3_Da:4
+140028ab0	__powihf2	2	float2	CX:2,EDX:4
+140028ba0	__powitf2	3	float16 *	RCX:8 (auto),RDX:8,R8D:4
+140028c90	__powixf2	3	undefined1	RCX:8,RDX:8,R8D:4
+140028d00	__powidf2	2	double	XMM0_Qa:8,EDX:4
+140028d80	__powisf2	2	float	XMM0_Da:4,EDX:4
+140028df0	__divtf3	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+1400296b0	__divxf3	3	undefined1	RCX:8,RDX:8,R8:8
+140029ce0	__divdf3	2	double	XMM0_Qa:8,XMM1_Qa:8
+14002a040	__divhf3	2	float2	CX:2,DX:2
+14002a090	__divsf3	2	float	XMM0_Da:4,XMM1_Da:4
+14002a0a0	div_f32	2	float	XMM0_Da:4,XMM1_Da:4
+14002a310	__mulhf3	2	float2	CX:2,DX:2
+14002a540	__multf3	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14002ab00	__mulxf3	3	undefined1	RCX:8,RDX:8,R8:8
+14002ae50	__muldf3	2	double	XMM0_Qa:8,XMM1_Qa:8
+14002b0e0	__mulsf3	2	float	XMM0_Da:4,XMM1_Da:4
+14002b2f0	__subhf3	2	float2	CX:2,DX:2
+14002b310	__subtf3	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14002b350	add_f16	2	float2	CX:2,DX:2
+14002b5f0	add_f128	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14002ba20	__subxf3	3	undefined1	RCX:8,RDX:8,R8:8
+14002ba60	__subdf3	2	double	XMM0_Qa:8,XMM1_Qa:8
+14002ba80	add_f80	3	float10 *	RCX:8 (auto),RDX:8,R8:8
+14002bed0	add_f64	2	double	XMM0_Qa:8,XMM1_Qa:8
+14002c160	__subsf3	2	float	XMM0_Da:4,XMM1_Da:4
+14002c180	add_f32	2	float	XMM0_Da:4,XMM1_Da:4
+14002c3e0	__addhf3	2	float2	CX:2,DX:2
+14002c3f0	__addtf3	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14002c420	__addxf3	3	undefined1	RCX:8,RDX:8,R8:8
+14002c460	__adddf3	2	double	XMM0_Qa:8,XMM1_Qa:8
+14002c470	__addsf3	2	float	XMM0_Da:4,XMM1_Da:4
+14002c480	__cmphf2	2	compiler_rt.comparef.Order	CX:2,DX:2
+14002c530	__unordtf2	2	long64	RCX:8,RDX:8
+14002c590	__getf2	2	compiler_rt.comparef.Order	RCX:8,RDX:8
+14002c660	__cmptf2	2	compiler_rt.comparef.Order	RCX:8,RDX:8
+14002c750	__unordxf2	2	long64	RCX:8,RDX:8
+14002c7a0	__gexf2	2	compiler_rt.comparef.Order	RCX:8,RDX:8
+14002c880	__cmpxf2	2	compiler_rt.comparef.Order	RCX:8,RDX:8
+14002c960	__unorddf2	2	long64	XMM0_Qa:8,XMM1_Qa:8
+14002c9a0	__gedf2	2	compiler_rt.comparef.Order	XMM0_Qa:8,XMM1_Qa:8
+14002ca40	__cmpdf2	2	compiler_rt.comparef.Order	XMM0_Qa:8,XMM1_Qa:8
+14002caf0	__unordsf2	2	long64	XMM0_Da:4,XMM1_Da:4
+14002cb20	__gesf2	2	compiler_rt.comparef.Order	XMM0_Da:4,XMM1_Da:4
+14002cbb0	__cmpsf2	2	compiler_rt.comparef.Order	XMM0_Da:4,XMM1_Da:4
+14002cc60	__unordhf2	2	long64	CX:2,DX:2
+14002cca0	__gehf2	2	compiler_rt.comparef.Order	CX:2,DX:2
+14002cd40	__floatunsihf	1	float2	ECX:4
+14002cdd0	__floatuneitf	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14002d020	__floatuntitf_x86_64_windows	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14002d110	__floatunditf	2	float16 *	RCX:8 (auto),RDX:8
+14002d180	__floatunsitf	2	float16 *	RCX:8 (auto),EDX:4
+14002d1f0	__floatuneixf	3	undefined1	RCX:8,RDX:8,R8:8
+14002d530	__floatuntixf	2	undefined1	RCX:8,RDX:8
+14002d610	__floatundixf	2	undefined1	RCX:8,RDX:8
+14002d680	__floatunsixf	2	undefined1	RCX:8,EDX:4
+14002d6e0	__floatuneidf	2	double	RCX:8,RDX:8
+14002d910	__floatuntidf	1	double	RCX:8
+14002d9e0	__floatundidf	1	double	RCX:8
+14002da70	__floatunsidf	1	double	ECX:4
+14002dac0	__floatuneisf	2	float	RCX:8,RDX:8
+14002dcc0	__floatuntisf	1	float	RCX:8
+14002dd70	__floatundisf	1	float	RCX:8
+14002ddf0	__floatunsisf	1	float	ECX:4
+14002de60	__floatuneihf	2	float2	RCX:8,RDX:8
+14002e080	__floatuntihf	1	float2	RCX:8
+14002e150	__floatundihf	1	float2	RCX:8
+14002e1e0	__floatsihf	1	float2	ECX:4
+14002e290	__floateitf	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14002e500	__floattitf	2	float16 *	RCX:8 (auto),RDX:8
+14002e630	__floatditf	2	float16 *	RCX:8 (auto),RDX:8
+14002e6b0	__floatsitf	2	float16 *	RCX:8 (auto),EDX:4
+14002e730	__floateixf	3	undefined1	RCX:8,RDX:8,R8:8
+14002ead0	__floattixf	2	undefined1	RCX:8,RDX:8
+14002ebe0	__floatdixf	2	undefined1	RCX:8,RDX:8
+14002ec60	__floatsixf	2	undefined1	RCX:8,EDX:4
+14002ecd0	__floateidf	2	double	RCX:8,RDX:8
+14002eef0	__floattidf	1	double	RCX:8
+14002eff0	__floatdidf	1	double	RCX:8
+14002f0a0	__floatsidf	1	double	ECX:4
+14002f100	__floateisf	2	float	RCX:8,RDX:8
+14002f300	__floattisf	1	float	RCX:8
+14002f3e0	__floatdisf	1	float	RCX:8
+14002f470	__floatsisf	1	float	ECX:4
+14002f4f0	__floateihf	2	float2	RCX:8,RDX:8
+14002f6e0	__floattihf	1	float2	RCX:8
+14002f7d0	__floatdihf	1	float2	RCX:8
+14002f880	__fixunshfsi	1	uint	CX:2
+14002f8f0	__fixunstfei	3	undefined1	RCX:8,RDX:8,R8:8
+14002fd10	__fixunstfti	2	ulong128 *	RCX:8 (auto),RDX:8
+14002fde0	__fixunstfdi	1	ulong64	RCX:8
+14002fe60	__fixunstfsi	1	uint	RCX:8
+14002fee0	__fixunsxfei	3	undefined1	RCX:8,RDX:8,R8:8
+140030200	__fixunsxfti	2	ulong128 *	RCX:8 (auto),RDX:8
+1400302a0	__fixunsxfdi	1	ulong64	RCX:8
+140030310	__fixunsxfsi	1	uint	RCX:8
+140030370	__fixunsdfei	3	undefined1	RCX:8,RDX:8,XMM2_Qa:8
+140030660	__fixunsdfti	2	ulong128 *	RCX:8 (auto),XMM1_Qa:8
+140030710	__fixunsdfdi	1	ulong64	XMM0_Qa:8
+140030790	__fixunsdfsi	1	uint	XMM0_Qa:8
+140030800	__fixunssfei	3	byte	RCX:8,RDX:8,XMM2_Da:4
+140030a60	__fixunssfti	2	ulong128 *	RCX:8 (auto),XMM1_Da:4
+140030b00	__fixunssfdi	1	ulong64	XMM0_Da:4
+140030b70	__fixunssfsi	1	uint	XMM0_Da:4
+140030bd0	__fixunshfei	3	undefined1	RCX:8,RDX:8,R8W:2
+140030e60	__fixunshfti	2	ulong128 *	RCX:8 (auto),DX:2
+140030f00	__fixunshfdi	1	ulong64	CX:2
+140030f70	__fixhfsi	1	int	CX:2
+140030ff0	__fixtfei	3	undefined1	RCX:8,RDX:8,R8:8
+140031500	__fixtfti	2	ulong128 *	RCX:8 (auto),RDX:8
+1400315e0	__fixtfdi	1	long64	RCX:8
+140031670	__fixtfsi	1	int	RCX:8
+1400316f0	__fixxfei	3	undefined1	RCX:8,RDX:8,R8:8
+140031ba0	__fixxfti	2	ulong128 *	RCX:8 (auto),RDX:8
+140031c50	__fixxfdi	1	long64	RCX:8
+140031cc0	__fixxfsi	1	int	RCX:8
+140031d20	__fixdfei	3	undefined1	RCX:8,RDX:8,XMM2_Qa:8
+140032080	__fixdfti	2	ulong128 *	RCX:8 (auto),XMM1_Qa:8
+140032150	__fixdfdi	1	long64	XMM0_Qa:8
+1400321e0	__fixdfsi	1	int	XMM0_Qa:8
+140032250	__fixsfei	3	undefined1	RCX:8,RDX:8,XMM2_Da:4
+1400324f0	__fixsfti	2	ulong128 *	RCX:8 (auto),XMM1_Da:4
+1400325b0	__fixsfdi	1	long64	XMM0_Da:4
+140032630	__fixsfsi	1	int	XMM0_Da:4
+1400326a0	__fixhfei	3	undefined1	RCX:8,RDX:8,R8W:2
+140032980	__fixhfti	2	ulong128 *	RCX:8 (auto),DX:2
+140032a40	__fixhfdi	1	long64	CX:2
+140032ac0	__truncsfhf2	1	float2	XMM0_Da:4
+140032bd0	__trunctfxf2	2	undefined1	RCX:8,RDX:8
+140032cb0	__trunctfdf2	1	double	RCX:8
+140032e50	__truncxfdf2	1	double	RCX:8
+140032f70	__trunctfsf2	1	float	RCX:8
+140033100	__truncxfsf2	1	float	RCX:8
+140033220	__truncdfsf2	1	float	XMM0_Qa:8
+140033360	__trunctfhf2	1	float2	RCX:8
+140033500	__truncxfhf2	1	float2	RCX:8
+140033620	__truncdfhf2	1	float2	XMM0_Qa:8
+140033770	__extendhfsf2	1	float	CX:2
+140033800	__extendxftf2	2	float16 *	RCX:8 (auto),RDX:8
+1400338b0	__extenddftf2	2	float16 *	RCX:8 (auto),XMM1_Qa:8
+1400339a0	__extenddfxf2	2	undefined1	RCX:8,XMM1_Qa:8
+140033a70	__extendsftf2	2	float16 *	RCX:8 (auto),XMM1_Da:4
+140033b30	__extendsfxf2	2	undefined1	RCX:8,XMM1_Da:4
+140033be0	__extendsfdf2	1	double	XMM0_Da:4
+140033c80	__extendhftf2	2	float16 *	RCX:8 (auto),DX:2
+140033d50	__extendhfxf2	2	undefined1	RCX:8,DX:2
+140033e20	__extendhfdf2	1	double	CX:2
+140033ed0	__mulosi4	3	int	ECX:4,EDX:4,R8:8
+140033ef0	__muloti4	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140033fd0	__mulodi4	3	long64	RCX:8,RDX:8,R8:8
+140034010	__mulvsi3	2	int	ECX:4,EDX:4
+140034030	__subvdi3	2	long64	RCX:8,RDX:8
+140034050	__subvsi3	2	int	ECX:4,EDX:4
+140034070	__addvdi3	2	long64	RCX:8,RDX:8
+140034090	__addvsi3	2	int	ECX:4,EDX:4
+1400340b0	__negvsi2	1	int	ECX:4
+1400340c0	__negvti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140034100	__negvdi2	1	long64	RCX:8
+140034110	__absvti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140034150	__absvdi2	1	long64	RCX:8
+140034170	__absvsi2	1	int	ECX:4
+140034190	__umodti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+1400341d0	__udivmodti4	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140034210	udivmod__func_184	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400346d0	__divti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+140034750	__udivti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+140034790	__modti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+140034810	__mulsi3	2	int	ECX:4,EDX:4
+140034840	__multi3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+1400348c0	__muldi3	2	long64	RCX:8,RDX:8
+140034940	__divmodti4	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140034a00	__udivmodsi4	3	uint	ECX:4,EDX:4,R8:8
+140034af0	__divmodsi4	3	int	ECX:4,EDX:4,R8:8
+140034b30	__umoddi3	2	ulong64	RCX:8,RDX:8
+140034b50	__umodsi3	2	uint	ECX:4,EDX:4
+140034c30	__moddi3	2	long64	RCX:8,RDX:8
+140034c70	__modsi3	2	int	ECX:4,EDX:4
+140034cb0	__udivdi3	2	ulong64	RCX:8,RDX:8
+140034cc0	__divdi3	2	long64	RCX:8,RDX:8
+140034d00	__udivsi3	2	uint	ECX:4,EDX:4
+140034de0	__divsi3	2	int	ECX:4,EDX:4
+140034e10	__divmoddi4	3	long64	RCX:8,RDX:8,R8:8
+140034e70	__udivmoddi4	3	ulong64	RCX:8,RDX:8,R8:8
+140035250	__ashlsi3	2	int	ECX:4,EDX:4
+1400352a0	__lshrdi3	2	long64	RCX:8,EDX:4
+1400352f0	__ashrdi3	2	long64	RCX:8,EDX:4
+140035340	__ashldi3	2	long64	RCX:8,EDX:4
+140035380	__lshrti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8D:4
+1400353d0	__ashrti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8D:4
+140035420	__ashlti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8D:4
+140035470	__lshrsi3	2	int	ECX:4,EDX:4
+1400354c0	__ashrsi3	2	int	ECX:4,EDX:4
+140035510	__cmpsi2	2	int	ECX:4,EDX:4
+140035530	__ucmpti2	2	int	RCX:8,RDX:8
+140035570	__ucmpdi2	2	int	RCX:8,RDX:8
+140035590	__ucmpsi2	2	int	ECX:4,EDX:4
+1400355b0	__cmpti2	2	int	RCX:8,RDX:8
+1400355f0	__cmpdi2	2	int	RCX:8,RDX:8
+140035610	__bswapsi2	1	uint	ECX:4
+140035620	__bswapti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140035650	__bswapdi2	1	ulong64	RCX:8
+140035660	__bitreversesi2	1	uint	ECX:4
+1400356b0	__bitreverseti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140035760	__bitreversedi2	1	ulong64	RCX:8
+1400357c0	__popcountsi2	1	int	ECX:4
+140035800	__popcountti2	1	int	RCX:8
+1400358a0	__popcountdi2	1	int	RCX:8
+140035900	__paritysi2	1	int	ECX:4
+140035930	__parityti2	1	int	RCX:8
+140035980	__paritydi2	1	int	RCX:8
+1400359c0	___w64_mingwthr_add_key_dtor	2	int	ECX:4,RDX:8
+140035a40	___w64_mingwthr_remove_key_dtor	1	int	ECX:4
+140035ad0	__mingw_TLScallback	3	int	RCX:8,EDX:4,R8:8
+140035c80	fprintf	2	int	RCX:8,RDX:8
+140035cd0	_ValidateImageBase	1	int	RCX:8
+140035d00	_FindPESection	2	_IMAGE_SECTION_HEADER *	RCX:8,RDX:8
+140035d50	_FindPESectionByName	1	_IMAGE_SECTION_HEADER *	RCX:8
+140035de0	__mingw_GetSectionForAddress	1	_IMAGE_SECTION_HEADER *	RCX:8
+140035e60	__mingw_GetSectionCount	0	int	
+140035ea0	_FindPESectionExec	1	_IMAGE_SECTION_HEADER *	RCX:8
+140035f00	_GetPEImageBase	0	uchar *	
+140035f30	_IsNonwritableInCurrentImage	1	int	RCX:8
+140035fc0	__mingw_enum_import_library_names	1	char *	ECX:4
+140036090	vfprintf	3	int	RCX:8,RDX:8,R8:8
+1400360d0	__local_stdio_printf_options	0	ulong64 *	
+1400360e0	__cxa_get_globals	0	__cxa_eh_globals *	
+140036100	__cxa_get_globals_fast	0	__cxa_eh_globals *	
+140036120	__abort_message	1	void	RCX:8
+1400361a0	demangling_terminate_handler	0	void	
+140036290	demangling_unexpected_handler	0	void	
+1400362b0	set_unexpected	1	_func___cdecl_void *	RCX:8
+1400362d0	set_terminate	1	_func___cdecl_void *	RCX:8
+1400362f0	set_new_handler	1	_func___cdecl_void *	RCX:8
+140036300	~type_info	1	void	RCX:8 (auto)
+140036310	~type_info	1	void	RCX:8 (auto)
+140036320	bad_cast	1	bad_cast *	RCX:8 (auto)
+140036330	~bad_cast	1	void	RCX:8 (auto)
+140036340	~bad_cast	1	void	RCX:8 (auto)
+140036370	what	1	char *	RCX:8 (auto)
+140036380	bad_typeid	1	bad_typeid *	RCX:8 (auto)
+140036390	~bad_typeid	1	void	RCX:8 (auto)
+1400363a0	~bad_typeid	1	void	RCX:8 (auto)
+1400363d0	what	1	char *	RCX:8 (auto)
+1400363e0	__aligned_malloc_with_fallback	1	void *	RCX:8
+140036420	fallback_malloc	1	void *	RCX:8
+140036540	__calloc_with_fallback	2	void *	RCX:8,RDX:8
+140036590	__aligned_free_with_fallback	1	void	RCX:8
+1400365d0	fallback_free	1	void	RCX:8
+1400366c0	__free_with_fallback	1	void	RCX:8
+140036700	_Unwind_DeleteException	1	void	RCX:8
+140036720	_Unwind_GetGR	2	ulong64	RCX:8,EDX:4
+140036740	_Unwind_SetGR	3	void	RCX:8,EDX:4,R8:8
+140036750	_Unwind_GetIP	1	ulong64	RCX:8
+140036780	_Unwind_SetIP	2	void	RCX:8,RDX:8
+1400367a0	__strtold	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140036850	wcstold	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140036880	snprintf	3	int	RCX:8,RDX:8,R8:8
+1400368e0	swprintf	3	int	RCX:8,RDX:8,R8:8
+140036950	__unw_init_local	2	int	RCX:8,RDX:8
+140036980	UnwindCursor	3	void	RCX:8 (auto),RDX:8,R8:8
+140036b50	__unw_get_reg	3	int	RCX:8,EDX:4,R8:8
+140036b90	__unw_set_reg	3	int	RCX:8,EDX:4,R8:8
+140036c30	__unw_get_fpreg	3	int	RCX:8,EDX:4,R8:8
+140036c70	__unw_set_fpreg	3	int	RCX:8,EDX:4,XMM2_Qa:8
+140036cc0	__unw_step	1	int	RCX:8
+140036ce0	__unw_step_stage2	1	int	RCX:8
+140036d00	__unw_get_proc_info	2	int	RCX:8,RDX:8
+140036d30	__unw_resume_with_frames_walked	2	int	RCX:8,EDX:4
+140036d50	__unw_resume	1	int	RCX:8
+140036d70	__unw_get_proc_name	4	int	RCX:8,RDX:8,R8:8,R9:8
+140036da0	__unw_is_fpreg	2	int	RCX:8,EDX:4
+140036dc0	__unw_regname	2	char *	RCX:8,EDX:4
+140036dd0	__unw_is_signal_frame	1	int	RCX:8
+140036df0	__unw_strerror	1	char *	ECX:4
+140036e80	__unw_getcontext	4	undefined8	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8
+140036f60	__cxa_demangle	4	char *	RCX:8,RDX:8,R8:8,R9:8
+140037650	~AbstractManglingParser	1	void	RCX:8 (auto)
+140037740	~OutputBuffer	1	void	RCX:8 (auto)
+140037750	~OutputBuffer	1	void	RCX:8 (auto)
+140037760	printLeft	2	void	RCX:8 (auto),RDX:8
+140037780	printRight	2	void	RCX:8 (auto),RDX:8
+1400377a0	notifyInsertion	3	void	RCX:8 (auto),RDX:8,R8:8
+1400377b0	notifyDeletion	3	void	RCX:8 (auto),RDX:8,R8:8
+1400377c0	consumeIf	2	bool	RCX:8 (auto),RDX:8
+140037810	parseEncoding	2	Node *	RCX:8 (auto),DL:1
+140038290	parseNumber	3	basic_string_view<char,std::__1::char_traits<char>_> *	RCX:8 (auto),RDX:8 (auto),R8B:1
+140038320	make<`anonymous_namespace'::itanium_demangle::SpecialName,const_char_(&)[34],`anonymous_namespace'::itanium_demangle::Node_*&>	3	Node *	RCX:8 (auto),RDX:8,R8:8
+1400383e0	parseType	1	Node *	RCX:8 (auto)
+140039b20	SaveTemplateParams	2	SaveTemplateParams *	RCX:8 (auto),RDX:8
+140039d10	parseName	2	Node *	RCX:8 (auto),RDX:8
+14003a460	parseTemplateArg	1	Node *	RCX:8 (auto)
+14003a7c0	push_back	2	void	RCX:8 (auto),RDX:8
+14003a870	make<`anonymous_namespace'::itanium_demangle::EnableIfAttr,`anonymous_namespace'::itanium_demangle::NodeArray>	2	Node *	RCX:8 (auto),RDX:8
+14003a920	popTrailingNodeArray	3	NodeArray *	RCX:8 (auto),RDX:8 (auto),R8:8

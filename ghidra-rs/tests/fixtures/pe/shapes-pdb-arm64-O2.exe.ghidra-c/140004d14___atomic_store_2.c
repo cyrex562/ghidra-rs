@@ -1,0 +1,8 @@
+
+undefined1 __atomic_store_2(ushort *param_1,ushort param_2,int param_3)
+
+{
+  *param_1 = param_2;
+  return (char)param_1;
+}
+

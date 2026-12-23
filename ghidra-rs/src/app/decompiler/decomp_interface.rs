@@ -1560,6 +1560,9 @@ pub struct ParameterStorageFact {
     /// The varnodes of the parameter's storage (`VariableStorage.getVarnodes`): one, or the pieces of
     /// compound storage in the model's order. Empty when no storage could be assigned.
     pub varnodes: Vec<StorageVarnode>,
+    /// Set on a hidden return pointer that follows the `this` pointer (`thisbeforeretpointer`, the Windows
+    /// `__thiscall` models): `this` takes the first slot and the return pointer the second.
+    pub follows_this: bool,
 }
 
 /// The types `ParamListStandard.assignAddress` returns `NO_ASSIGNMENT` for: `DataType.isZeroLength` (a structure or union
@@ -1667,9 +1670,17 @@ pub(crate) fn parameter_storage_facts_with_hidden_return(
         let stack = env.arch.stack_space();
         let mask = stack.map(|stack| env.arch.spaces().space(stack).wrap_offset(u64::MAX));
         let hidden_index = assigned.iter().enumerate().skip(1).find(|(_, p)| p.flags & piece_flags::HIDDENRETPARM != 0).map(|(i, _)| i);
+        // `thisbeforeretpointer` swapped the markup of the first two slots: `this` is slot 1, the pointer slot 2
+        let follows_this = hidden_index == Some(2) && assigned[1].flags & piece_flags::ISTHIS != 0;
+        let formal = if hidden_index.is_some() { 2.min(assigned.len()) } else { formal };
         let mut facts = Vec::with_capacity(signature.parameters.len() + 1);
         for (index, piece) in assigned.iter().enumerate() {
-            if Some(index) != hidden_index && !(index >= formal && index < formal + signature.parameters.len()) {
+            let parameter_slot = if follows_this {
+                index == 1 || index >= 3
+            } else {
+                index >= formal && index < formal + signature.parameters.len()
+            };
+            if Some(index) != hidden_index && !parameter_slot {
                 continue;
             }
             let length = piece.ty.map_or(0, |t| env.types.get(t).size());
@@ -1707,6 +1718,7 @@ pub(crate) fn parameter_storage_facts_with_hidden_return(
                 }]
             };
             facts.push(ParameterStorageFact {
+                follows_this: follows_this && Some(index) == hidden_index,
                 varnodes,
                 indirect: piece.flags & piece_flags::INDIRECTSTORAGE != 0,
                 stack: match (mask, stack_offset) {
@@ -1719,7 +1731,7 @@ pub(crate) fn parameter_storage_facts_with_hidden_return(
                 },
             });
         }
-        let hidden = hidden_index.map(|_| facts.remove(0));
+        let hidden = hidden_index.map(|_| facts.remove(if follows_this { 1 } else { 0 }));
         facts.resize(signature.parameters.len(), ParameterStorageFact::default());
         Ok((hidden, facts))
     };
@@ -1800,8 +1812,14 @@ pub(crate) fn relayout_stack_parameters(
         variable.set_name(Some(name.to_string()), SourceType::Imported);
         stack_params.push(variable);
     };
-    push(storage.hidden_return.and_then(|f| f.stack), "__return_storage_ptr__", "pointer".to_string());
-    push(storage.this.and_then(|f| f.stack), "this", "pointer".to_string());
+    let this_first = storage.hidden_return.as_ref().is_some_and(|f| f.follows_this);
+    if this_first {
+        push(storage.this.and_then(|f| f.stack), "this", "pointer".to_string());
+        push(storage.hidden_return.and_then(|f| f.stack), "__return_storage_ptr__", "pointer".to_string());
+    } else {
+        push(storage.hidden_return.and_then(|f| f.stack), "__return_storage_ptr__", "pointer".to_string());
+        push(storage.this.and_then(|f| f.stack), "this", "pointer".to_string());
+    }
     for (parameter, fact) in signature.parameters.iter().zip(&storage.formals) {
         push(fact.stack, &parameter.name, parameter.data_type.display_name());
     }
@@ -2570,6 +2588,7 @@ mod tests {
                 indirect: false,
                 stack: None,
                 varnodes: vec![StorageVarnode { space: "register".to_string(), offset: 0x10, size: 4 }],
+                follows_this: false,
             }]
         );
         // the fifth word is on the stack: its varnode is the stack slot

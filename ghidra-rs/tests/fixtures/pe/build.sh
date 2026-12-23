@@ -66,3 +66,8 @@ for a in x86_64:x86_64-windows-gnu x86:x86-windows-gnu arm64:aarch64-windows-gnu
   zig cc -target $t -O2 -g -gcodeview -fno-sanitize=all -o $o.exe ../elf/shapes.c
   rm -f $o.lib
 done
+
+# Slice 24 round 15, task PX: classes.cpp (C++ classes, vftables, libc++ types) linked with CodeView debug info and its PDB
+# (about 3 MB: the libc++ type information the PDB carries).
+zig c++ -target x86_64-windows-gnu -O2 -g -gcodeview -fno-sanitize=all -o classes-pdb-O2.exe ../elf/classes.cpp
+rm -f classes-pdb-O2.lib

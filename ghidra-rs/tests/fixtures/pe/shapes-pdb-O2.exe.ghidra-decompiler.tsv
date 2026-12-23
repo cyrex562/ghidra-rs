@@ -1,0 +1,536 @@
+# ghidra 12.2 shapes-pdb-O2.exe
+# entry	name	num_params	return_type	param_storage
+140001000	point_dist2	2	int	RCX:8,RDX:8
+140001030	rect_area	1	int	RCX:8
+140001050	rect_grow	2	void	RCX:8,EDX:4
+140001080	union_swap	1	uint	ECX:4
+140001090	union_float_bits	1	float	ECX:4
+1400010a0	catalog_total	0	double	
+1400010f0	catalog_find	1	int	RCX:8
+140001160	count_chars	2	int	RCX:8,DL:1
+1400011a0	copy_upper	2	void	RCX:8,RDX:8
+140001380	str_hash	1	int	RCX:8
+1400013d0	lerp	3	double	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8
+1400013f0	scale_f	2	float	XMM0_Da:4,EDX:4
+140001410	poly	1	double	XMM0_Qa:8
+140001450	float_to_int_clamped	1	int	XMM0_Qa:8
+140001480	flags_pack	3	uint	ECX:4,EDX:4,R8D:4
+1400014a0	flags_bump	1	int	RCX:8
+1400014e0	sum_all	1	int	ECX:4
+140001630	log_value	2	void	RCX:8,EDX:4
+140001660	find_pair	3	int	RCX:8,EDX:4,R8D:4
+140001710	nested_switch	2	int	ECX:4,EDX:4
+140001760	goto_retry	1	int	ECX:4
+140001790	dispatch	3	int	ECX:4,EDX:4,R8D:4
+1400017b0	list_push	2	node *	RCX:8,EDX:4
+1400017e0	list_sum	1	int	RCX:8
+140001800	list_free	1	void	RCX:8
+140001830	fib	1	int	ECX:4
+140001870	mul64	2	long64	RCX:8,RDX:8
+140001880	div64	2	long64	RCX:8,RDX:8
+1400018b0	mod64	2	ulong64	RCX:8,RDX:8
+1400018e0	shifts	3	int	ECX:4,EDX:4,R8D:4
+140001910	next_id	0	int	
+140001930	table_lookup	1	int	ECX:4
+140001970	main	2	int	ECX:4,RDX:8
+140001d00	op_add	2	int	ECX:4,EDX:4
+140001d10	op_sub	2	int	ECX:4,EDX:4
+140001d20	op_mul	2	int	ECX:4,EDX:4
+140001d30	WinMainCRTStartup	0	int	
+140001d50	__tmainCRTStartup	0	int	
+140002100	mainCRTStartup	0	int	
+140002120	atexit	1	int	RCX:8
+140002130	safe_flush	0	void	
+140002140	__mingw_invalidParameterHandler	5	void	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:8
+140002150	cpp_unhandled_exception_filter	1	long	RCX:8
+140002180	__dyn_tls_init	3	void	RCX:8,EDX:4,R8:8
+140002200	__tlregdtor	1	int	RCX:8
+140002210	__dyn_tls_dtor	3	void	RCX:8,EDX:4,R8:8
+140002230	__getmainargs	5	int	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:8
+1400022a0	__do_global_dtors	0	void	
+1400022f0	__do_global_ctors	0	void	
+140002360	__main	0	void	
+1400023f0	__mingw_SEH_error_handler	4	_EXCEPTION_DISPOSITION	RCX:8,RDX:8,R8:8,R9:8
+140002440	__mingw_raise_matherr	5	void	ECX:4,RDX:8,XMM2_Qa:8,XMM3_Qa:8,Stack[0x28]:8
+140002480	__mingw_setusermatherr	1	void	RCX:8
+1400024a0	__p___initenv	0	char * * *	
+1400024b0	_amsg_exit	1	void	ECX:4
+1400024f0	_fpreset	0	void	
+140002500	_matherr	1	int	RCX:8
+140002570	_pei386_runtime_relocator	0	void	
+140002870	__write_memory	3	void	RCX:8,RDX:8,R8:8
+140002a10	__report_error	1	void	RCX:8
+140002a80	_setargv	0	int	
+140002a90	printf	1	int	RCX:8
+140002af0	__negsi2	1	int	ECX:4
+140002b00	strlen	1	ulong64	RCX:8
+140002b20	bcmp	3	int	RCX:8,RDX:8,R8:8
+140002b50	memcmp	3	int	RCX:8,RDX:8,R8:8
+140002b80	fastMemset	3	uchar *	RCX:8,EDX:4,R8:8
+140002cf0	__negxf2	2	undefined1	RCX:8,RDX:8
+140002d10	__negtf2	2	float16 *	RCX:8 (auto),RDX:8
+140002d20	__negdf2	1	double	XMM0_Qa:8
+140002d30	__negsf2	1	float	XMM0_Da:4
+140002d40	__neghf2	1	float2	CX:2
+140002d50	__negti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140002d70	__negdi2	1	long64	RCX:8
+140002d80	clzsi2_generic	1	int	ECX:4
+140002df0	__ffsti2	1	int	RCX:8
+140002ed0	__ffsdi2	1	int	RCX:8
+140002f70	__ffssi2	1	int	ECX:4
+140002ff0	__ctzti2	1	int	RCX:8
+1400030d0	__ctzdi2	1	int	RCX:8
+140003170	__ctzsi2	1	int	ECX:4
+1400031f0	__clzti2	1	int	RCX:8
+1400032f0	__clzdi2	1	int	RCX:8
+140003380	__memset_chk	4	uchar *	RCX:8,EDX:4,R8:8,R9:8
+140003500	__memmove_chk	4	uchar *	RCX:8,RDX:8,R8:8,R9:8
+140003520	__memcpy_chk	4	uchar *	RCX:8,RDX:8,R8:8,R9:8
+1400036a0	__strncat_chk	4	uchar *	RCX:8,RDX:8,R8:8,R9:8
+140003730	__strcat_chk	3	uchar *	RCX:8,RDX:8,R8:8
+1400037a0	__strncpy_chk	4	uchar *	RCX:8,RDX:8,R8:8,R9:8
+140003820	__strcpy_chk	3	uchar *	RCX:8,RDX:8,R8:8
+140003860	__chk_fail	0	<NoType>	
+140003870	memmoveFast	3	uchar *	RCX:8,RDX:8,R8:8
+140003b30	memcpyFast	3	uchar *	RCX:8,RDX:8,R8:8
+140003ca0	zig_probe_stack	0	undefined1	
+140003ce0	___chkstk_ms	0	undefined1	
+140003d10	___chkstk	0	char	
+140003d50	__atomic_load	4	undefined1	ECX:4,RDX:8,R8:8,R9D:4
+140003db0	__atomic_compare_exchange_16	5	int	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:4
+140003e30	__atomic_compare_exchange_8	5	int	RCX:8,RDX:8,R8:8,R9D:4,Stack[0x28]:4
+140003e50	__atomic_compare_exchange_4	5	int	RCX:8,RDX:8,R8D:4,R9D:4,Stack[0x28]:4
+140003e70	__atomic_compare_exchange_2	5	int	RCX:8,RDX:8,R8W:2,R9D:4,Stack[0x28]:4
+140003e90	__atomic_compare_exchange_1	5	int	RCX:8,RDX:8,R8B:1,R9D:4,Stack[0x28]:4
+140003eb0	__atomic_exchange_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140003f00	__atomic_exchange_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140003f10	__atomic_exchange_4	3	uint	RCX:8,EDX:4,R8D:4
+140003f20	__atomic_exchange_2	3	ushort	RCX:8,DX:2,R8D:4
+140003f30	__atomic_exchange_1	3	uchar	RCX:8,DL:1,R8D:4
+140003f40	__atomic_store_16	3	undefined1	RCX:8,RDX:8,R8D:4
+140003f80	__atomic_store_8	3	<NoType>	RCX:8,RDX:8,R8D:4
+140003f90	__atomic_store_4	3	<NoType>	RCX:8,EDX:4,R8D:4
+140003fa0	__atomic_store_2	3	<NoType>	RCX:8,DX:2,R8D:4
+140003fb0	__atomic_store_1	3	<NoType>	RCX:8,DL:1,R8D:4
+140003fc0	__atomic_load_16	3	ulong128 *	RCX:8 (auto),RDX:8,R8D:4
+140004000	__atomic_load_8	2	ulong64	RCX:8,EDX:4
+140004010	__atomic_load_4	2	uint	RCX:8,EDX:4
+140004020	__atomic_load_2	2	ushort	RCX:8,EDX:4
+140004030	__atomic_load_1	2	uchar	RCX:8,EDX:4
+140004040	__atomic_fetch_umin_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400040a0	__atomic_fetch_umin_8	3	ulong64	RCX:8,RDX:8,R8D:4
+1400040d0	__atomic_fetch_umin_4	3	uint	RCX:8,EDX:4,R8D:4
+140004100	__atomic_fetch_umin_2	3	ushort	RCX:8,DX:2,R8D:4
+140004130	__atomic_fetch_umin_1	3	uchar	RCX:8,DL:1,R8D:4
+140004160	__atomic_fetch_umax_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400041c0	__atomic_fetch_umax_8	3	ulong64	RCX:8,RDX:8,R8D:4
+1400041f0	__atomic_fetch_umax_4	3	uint	RCX:8,EDX:4,R8D:4
+140004220	__atomic_fetch_umax_2	3	ushort	RCX:8,DX:2,R8D:4
+140004250	__atomic_fetch_umax_1	3	uchar	RCX:8,DL:1,R8D:4
+140004280	__atomic_fetch_nand_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400042d0	__atomic_fetch_nand_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140004300	__atomic_fetch_nand_4	3	uint	RCX:8,EDX:4,R8D:4
+140004330	__atomic_fetch_nand_2	3	ushort	RCX:8,DX:2,R8D:4
+140004360	__atomic_fetch_nand_1	3	uchar	RCX:8,DL:1,R8D:4
+140004390	__atomic_fetch_xor_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400043e0	__atomic_fetch_xor_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140004400	__atomic_fetch_xor_4	3	uint	RCX:8,EDX:4,R8D:4
+140004420	__atomic_fetch_xor_2	3	ushort	RCX:8,DX:2,R8D:4
+140004440	__atomic_fetch_xor_1	3	uchar	RCX:8,DL:1,R8D:4
+140004460	__atomic_fetch_or_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400044b0	__atomic_fetch_or_8	3	ulong64	RCX:8,RDX:8,R8D:4
+1400044d0	__atomic_fetch_or_4	3	uint	RCX:8,EDX:4,R8D:4
+1400044f0	__atomic_fetch_or_2	3	ushort	RCX:8,DX:2,R8D:4
+140004510	__atomic_fetch_or_1	3	uchar	RCX:8,DL:1,R8D:4
+140004530	__atomic_fetch_and_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140004580	__atomic_fetch_and_8	3	ulong64	RCX:8,RDX:8,R8D:4
+1400045a0	__atomic_fetch_and_4	3	uint	RCX:8,EDX:4,R8D:4
+1400045c0	__atomic_fetch_and_2	3	ushort	RCX:8,DX:2,R8D:4
+1400045e0	__atomic_fetch_and_1	3	uchar	RCX:8,DL:1,R8D:4
+140004600	__atomic_fetch_sub_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140004650	__atomic_fetch_sub_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140004670	__atomic_fetch_sub_4	3	uint	RCX:8,EDX:4,R8D:4
+140004680	__atomic_fetch_sub_2	3	ushort	RCX:8,DX:2,R8D:4
+140004690	__atomic_fetch_sub_1	3	uchar	RCX:8,DL:1,R8D:4
+1400046a0	__atomic_fetch_add_16	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+1400046f0	__atomic_fetch_add_8	3	ulong64	RCX:8,RDX:8,R8D:4
+140004700	__atomic_fetch_add_4	3	uint	RCX:8,EDX:4,R8D:4
+140004710	__atomic_fetch_add_2	3	ushort	RCX:8,DX:2,R8D:4
+140004720	__atomic_fetch_add_1	3	uchar	RCX:8,DL:1,R8D:4
+140004730	__atomic_compare_exchange	6	int	ECX:4,RDX:8,R8:8,R9:8,Stack[0x28]:4,Stack[0x30]:4
+1400047d0	__atomic_exchange	5	undefined1	ECX:4,RDX:8,R8:8,R9:8,Stack[0x28]:4
+140004850	__atomic_store	4	undefined1	ECX:4,RDX:8,R8:8,R9D:4
+1400048b0	clear_cache	2	<NoType>	RCX:8,RDX:8
+1400048c0	__udivei4	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+140004f30	__umodei5	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140005780	__udivei5	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140005e00	__umodei4	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+140006640	__divei4	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+140006dd0	__modei5	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140007680	__divei5	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+140007ee0	__modei4	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+1400086f0	__trunch	1	float2	CX:2
+140008770	truncq	2	float16 *	RCX:8 (auto),RDX:8
+140008850	__truncx	2	undefined1	RCX:8,RDX:8
+140008960	trunc	1	double	XMM0_Qa:8
+1400089c0	truncf	1	float	XMM0_Da:4
+140008a10	__tanh	1	float2	CX:2
+140008a30	tan_f80	2	float10 *	RCX:8 (auto),RDX:8
+140008c20	tan_f32	1	float	XMM0_Da:4
+140008ed0	rem_pio2l__func_34	2	int	RCX:8,RDX:8
+140009410	rem_pio2f	2	int	XMM0_Da:4,RDX:8
+140009550	rem_pio2_large	5	int	RCX:8,RDX:8,R8D:4,R9D:4,Stack[0x28]:8
+14000a660	ldexp__func_38	2	double	XMM0_Qa:8,EDX:4
+14000a7e0	tanx	4	float10 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+14000a970	tanq	2	float16 *	RCX:8 (auto),RDX:8
+14000aae0	__tanx	2	undefined1	RCX:8,RDX:8
+14000ab10	tan	1	double	XMM0_Qa:8
+14000aec0	rem_pio2l__func_47	2	int	RCX:8,RDX:8
+14000b8d0	ldexp__func_50	3	float16 *	RCX:8 (auto),RDX:8,R8D:4
+14000bb30	rem_pio2	2	int	XMM0_Qa:8,RDX:8
+14000c0e0	tanq	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+14000ce90	tanf	1	float	XMM0_Da:4
+14000cea0	__sqrth	1	float2	CX:2
+14000d020	sqrt_f80	2	float10 *	RCX:8 (auto),RDX:8
+14000d390	sqrtq	2	float16 *	RCX:8 (auto),RDX:8
+14000d680	__sqrtx	2	undefined1	RCX:8,RDX:8
+14000d6b0	sqrt	1	double	XMM0_Qa:8
+14000d860	sqrtf	1	float	XMM0_Da:4
+14000d9a0	sincosh	3	undefined1	CX:2,RDX:8,R8:8
+14000da10	sincosl	3	<NoType>	RCX:8,RDX:8,R8:8
+14000da50	sincos_f80	2	undefined1	RCX:8,RDX:8
+14000dcd0	sincos_f32	2	undefined1	RCX:8,XMM1_Da:4
+14000e290	sincosq	3	undefined1	RCX:8,RDX:8,R8:8
+14000e4b0	sincosx	3	<NoType>	RCX:8,RDX:8,R8:8
+14000e4f0	sincos	3	undefined1	XMM0_Qa:8,RDX:8,R8:8
+14000e810	cosq	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14000ecd0	sinq	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+14000f1f0	sincosf	3	<NoType>	XMM0_Da:4,RDX:8,R8:8
+14000f230	__sinh	1	float2	CX:2
+14000f250	sin_f80	2	float10 *	RCX:8 (auto),RDX:8
+14000f4f0	sin_f32	1	float	XMM0_Da:4
+14000f7b0	sinq	2	float16 *	RCX:8 (auto),RDX:8
+14000f9c0	__sinx	2	undefined1	RCX:8,RDX:8
+14000f9f0	sin	1	double	XMM0_Qa:8
+14000fd50	sinf	1	float	XMM0_Da:4
+14000fd60	__roundh	1	float2	CX:2
+14000fe10	round_f128	2	float16 *	RCX:8 (auto),RDX:8
+14000fff0	roundq	2	float16 *	RCX:8 (auto),RDX:8
+140010020	__roundx	2	undefined1	RCX:8,RDX:8
+140010070	round	1	double	XMM0_Qa:8
+140010130	roundf	1	float	XMM0_Da:4
+1400101e0	__log2h	1	float2	CX:2
+140010370	log2_f128	2	float16 *	RCX:8 (auto),RDX:8
+1400111e0	log2q	2	float16 *	RCX:8 (auto),RDX:8
+140011210	__log2x	2	undefined1	RCX:8,RDX:8
+140011260	log2	1	double	XMM0_Qa:8
+140011450	log2f	1	float	XMM0_Da:4
+1400115a0	__log10h	1	float2	CX:2
+140011750	log10_f128	2	float16 *	RCX:8 (auto),RDX:8
+140012600	log10q	2	float16 *	RCX:8 (auto),RDX:8
+140012630	__log10x	2	undefined1	RCX:8,RDX:8
+140012680	log10	1	double	XMM0_Qa:8
+140012880	log10f	1	float	XMM0_Da:4
+1400129e0	__logh	1	float2	CX:2
+140012b50	log_f128	2	float16 *	RCX:8 (auto),RDX:8
+1400138a0	logq	2	float16 *	RCX:8 (auto),RDX:8
+1400138d0	__logx	2	undefined1	RCX:8,RDX:8
+140013920	log	1	double	XMM0_Qa:8
+140013c30	logf	1	float	XMM0_Da:4
+140013d50	__fmodh	2	float2	CX:2,DX:2
+140013da0	fmod_f80	3	float10 *	RCX:8 (auto),RDX:8,R8:8
+140013ff0	fmod_f32	2	float	XMM0_Da:4,XMM1_Da:4
+140014180	fmodq	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140014540	__fmodx	3	undefined1	RCX:8,RDX:8,R8:8
+140014580	fmod	2	double	XMM0_Qa:8,XMM1_Qa:8
+140014710	fmodf	2	float	XMM0_Da:4,XMM1_Da:4
+140014720	__fminh	2	float2	CX:2,DX:2
+1400147b0	fminq	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140014850	__fminx	3	undefined1	RCX:8,RDX:8,R8:8
+1400148b0	fmin	2	double	XMM0_Qa:8,XMM1_Qa:8
+1400148f0	fminf	2	float	XMM0_Da:4,XMM1_Da:4
+140014920	__fmaxh	2	float2	CX:2,DX:2
+1400149b0	fmaxq	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140014a50	__fmaxx	3	undefined1	RCX:8,RDX:8,R8:8
+140014ac0	fmax	2	double	XMM0_Qa:8,XMM1_Qa:8
+140014b00	fmaxf	2	float	XMM0_Da:4,XMM1_Da:4
+140014b30	__fmah	3	float2	CX:2,DX:2,R8W:2
+140014ba0	fma_f128	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140015580	fmaq	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400155c0	add_and_denorm128	4	float16 *	RCX:8 (auto),RDX:8,R8:8,R9D:4
+140015760	add_adjusted128	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+1400158c0	__fmax	4	undefined1	RCX:8,RDX:8,R8:8,R9:8
+140015970	fma	3	double	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8
+140015d80	fmaf	3	float	XMM0_Da:4,XMM1_Da:4,XMM2_Da:4
+140015db0	add_and_denorm	3	double	XMM0_Qa:8,XMM1_Qa:8,R8D:4
+140015e30	__floorh	1	float2	CX:2
+140015f30	ceilq	2	float16 *	RCX:8 (auto),RDX:8
+140016130	__ceilx	2	undefined1	RCX:8,RDX:8
+1400161f0	ceil	1	double	XMM0_Qa:8
+1400162b0	ceilf	1	float	XMM0_Da:4
+140016340	__ceilh	1	float2	CX:2
+140016420	floorq	2	float16 *	RCX:8 (auto),RDX:8
+140016610	__floorx	2	undefined1	RCX:8,RDX:8
+1400166d0	floor	1	double	XMM0_Qa:8
+140016790	floorf	1	float	XMM0_Da:4
+140016830	__fabsh	1	float2	CX:2
+140016840	fabsq	2	float16 *	RCX:8 (auto),RDX:8
+140016850	__fabsx	2	undefined1	RCX:8,RDX:8
+140016860	fabs	1	double	XMM0_Qa:8
+140016870	fabsf	1	float	XMM0_Da:4
+140016880	__exp2h	1	float2	CX:2
+1400169b0	exp2	2	float16 *	RCX:8 (auto),RDX:8
+140016f80	exp2q	2	float16 *	RCX:8 (auto),RDX:8
+140016fb0	__exp2x	2	undefined1	RCX:8,RDX:8
+140017000	exp2	1	double	XMM0_Qa:8
+140017180	exp2f	1	float	XMM0_Da:4
+1400172a0	__exph	1	float2	CX:2
+1400172c0	exp_f32	1	float	XMM0_Da:4
+140017430	exp	2	float16 *	RCX:8 (auto),RDX:8
+140017a20	ldexp__func_86	2	float	XMM0_Da:4,EDX:4
+140017b60	expq	2	float16 *	RCX:8 (auto),RDX:8
+140017b90	__expx	2	undefined1	RCX:8,RDX:8
+140017be0	exp	1	double	XMM0_Qa:8
+140017d90	expf	1	float	XMM0_Da:4
+140017da0	__cosh	1	float2	CX:2
+140017dc0	cos_f80	2	float10 *	RCX:8 (auto),RDX:8
+140018050	cos_f32	1	float	XMM0_Da:4
+140018320	cosq	2	float16 *	RCX:8 (auto),RDX:8
+1400184c0	__cosx	2	undefined1	RCX:8,RDX:8
+1400184f0	cos	1	double	XMM0_Qa:8
+140018870	cosf	1	float	XMM0_Da:4
+140018880	__divhc3	4	compiler_rt.complexAbi(f16,compiler_rt.hardFloatAbi(f16)).Abi	CX:2,DX:2,R8W:2,R9W:2
+140018f20	__divtc3	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+1400197c0	ldexp__func_90	2	float2	CX:2,EDX:4
+140019940	__divxc3	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+14001a720	__divdc3	5	undefined1	RCX:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,Stack[0x28]:8
+14001aa90	__divsc3	4	compiler_rt.complexAbi(f32,compiler_rt.hardFloatAbi(f32)).Abi	XMM0_Da:4,XMM1_Da:4,XMM2_Da:4,XMM3_Da:4
+14001adc0	__mulhc3	4	compiler_rt.complexAbi(f16,compiler_rt.hardFloatAbi(f16)).Abi	CX:2,DX:2,R8W:2,R9W:2
+14001b2a0	__multc3	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+14001b960	__mulxc3	5	undefined1	RCX:8,RDX:8,R8:8,R9:8,Stack[0x28]:8
+14001bda0	__muldc3	5	undefined1	RCX:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,Stack[0x28]:8
+14001c0f0	__mulsc3	4	compiler_rt.complexAbi(f32,compiler_rt.hardFloatAbi(f32)).Abi	XMM0_Da:4,XMM1_Da:4,XMM2_Da:4,XMM3_Da:4
+14001c3b0	__powihf2	2	float2	CX:2,EDX:4
+14001c4a0	__powitf2	3	float16 *	RCX:8 (auto),RDX:8,R8D:4
+14001c590	__powixf2	3	undefined1	RCX:8,RDX:8,R8D:4
+14001c600	__powidf2	2	double	XMM0_Qa:8,EDX:4
+14001c680	__powisf2	2	float	XMM0_Da:4,EDX:4
+14001c6f0	__divtf3	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14001cfb0	__divxf3	3	undefined1	RCX:8,RDX:8,R8:8
+14001d5e0	__divdf3	2	double	XMM0_Qa:8,XMM1_Qa:8
+14001d940	__divhf3	2	float2	CX:2,DX:2
+14001d990	__divsf3	2	float	XMM0_Da:4,XMM1_Da:4
+14001d9a0	div_f32	2	float	XMM0_Da:4,XMM1_Da:4
+14001dc10	__mulhf3	2	float2	CX:2,DX:2
+14001de40	__multf3	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14001e400	__mulxf3	3	undefined1	RCX:8,RDX:8,R8:8
+14001e750	__muldf3	2	double	XMM0_Qa:8,XMM1_Qa:8
+14001e9e0	__mulsf3	2	float	XMM0_Da:4,XMM1_Da:4
+14001ebf0	__subhf3	2	float2	CX:2,DX:2
+14001ec10	__subtf3	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14001ec50	add_f16	2	float2	CX:2,DX:2
+14001eef0	add_f128	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14001f320	__subxf3	3	undefined1	RCX:8,RDX:8,R8:8
+14001f360	__subdf3	2	double	XMM0_Qa:8,XMM1_Qa:8
+14001f380	add_f80	3	float10 *	RCX:8 (auto),RDX:8,R8:8
+14001f7d0	add_f64	2	double	XMM0_Qa:8,XMM1_Qa:8
+14001fa60	__subsf3	2	float	XMM0_Da:4,XMM1_Da:4
+14001fa80	add_f32	2	float	XMM0_Da:4,XMM1_Da:4
+14001fce0	__addhf3	2	float2	CX:2,DX:2
+14001fcf0	__addtf3	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+14001fd20	__addxf3	3	undefined1	RCX:8,RDX:8,R8:8
+14001fd60	__adddf3	2	double	XMM0_Qa:8,XMM1_Qa:8
+14001fd70	__addsf3	2	float	XMM0_Da:4,XMM1_Da:4
+14001fd80	__cmphf2	2	compiler_rt.comparef.Order	CX:2,DX:2
+14001fe30	__unordtf2	2	long64	RCX:8,RDX:8
+14001fe90	__getf2	2	compiler_rt.comparef.Order	RCX:8,RDX:8
+14001ff60	__cmptf2	2	compiler_rt.comparef.Order	RCX:8,RDX:8
+140020050	__unordxf2	2	long64	RCX:8,RDX:8
+1400200a0	__gexf2	2	compiler_rt.comparef.Order	RCX:8,RDX:8
+140020180	__cmpxf2	2	compiler_rt.comparef.Order	RCX:8,RDX:8
+140020260	__unorddf2	2	long64	XMM0_Qa:8,XMM1_Qa:8
+1400202a0	__gedf2	2	compiler_rt.comparef.Order	XMM0_Qa:8,XMM1_Qa:8
+140020340	__cmpdf2	2	compiler_rt.comparef.Order	XMM0_Qa:8,XMM1_Qa:8
+1400203f0	__unordsf2	2	long64	XMM0_Da:4,XMM1_Da:4
+140020420	__gesf2	2	compiler_rt.comparef.Order	XMM0_Da:4,XMM1_Da:4
+1400204b0	__cmpsf2	2	compiler_rt.comparef.Order	XMM0_Da:4,XMM1_Da:4
+140020560	__unordhf2	2	long64	CX:2,DX:2
+1400205a0	__gehf2	2	compiler_rt.comparef.Order	CX:2,DX:2
+140020640	__floatunsihf	1	float2	ECX:4
+1400206d0	__floatuneitf	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140020920	__floatuntitf_x86_64_windows	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140020a10	__floatunditf	2	float16 *	RCX:8 (auto),RDX:8
+140020a80	__floatunsitf	2	float16 *	RCX:8 (auto),EDX:4
+140020af0	__floatuneixf	3	undefined1	RCX:8,RDX:8,R8:8
+140020e30	__floatuntixf	2	undefined1	RCX:8,RDX:8
+140020f10	__floatundixf	2	undefined1	RCX:8,RDX:8
+140020f80	__floatunsixf	2	undefined1	RCX:8,EDX:4
+140020fe0	__floatuneidf	2	double	RCX:8,RDX:8
+140021210	__floatuntidf	1	double	RCX:8
+1400212e0	__floatundidf	1	double	RCX:8
+140021370	__floatunsidf	1	double	ECX:4
+1400213c0	__floatuneisf	2	float	RCX:8,RDX:8
+1400215c0	__floatuntisf	1	float	RCX:8
+140021670	__floatundisf	1	float	RCX:8
+1400216f0	__floatunsisf	1	float	ECX:4
+140021760	__floatuneihf	2	float2	RCX:8,RDX:8
+140021980	__floatuntihf	1	float2	RCX:8
+140021a50	__floatundihf	1	float2	RCX:8
+140021ae0	__floatsihf	1	float2	ECX:4
+140021b90	__floateitf	3	float16 *	RCX:8 (auto),RDX:8,R8:8
+140021e00	__floattitf	2	float16 *	RCX:8 (auto),RDX:8
+140021f30	__floatditf	2	float16 *	RCX:8 (auto),RDX:8
+140021fb0	__floatsitf	2	float16 *	RCX:8 (auto),EDX:4
+140022030	__floateixf	3	undefined1	RCX:8,RDX:8,R8:8
+1400223d0	__floattixf	2	undefined1	RCX:8,RDX:8
+1400224e0	__floatdixf	2	undefined1	RCX:8,RDX:8
+140022560	__floatsixf	2	undefined1	RCX:8,EDX:4
+1400225d0	__floateidf	2	double	RCX:8,RDX:8
+1400227f0	__floattidf	1	double	RCX:8
+1400228f0	__floatdidf	1	double	RCX:8
+1400229a0	__floatsidf	1	double	ECX:4
+140022a00	__floateisf	2	float	RCX:8,RDX:8
+140022c00	__floattisf	1	float	RCX:8
+140022ce0	__floatdisf	1	float	RCX:8
+140022d70	__floatsisf	1	float	ECX:4
+140022df0	__floateihf	2	float2	RCX:8,RDX:8
+140022fe0	__floattihf	1	float2	RCX:8
+1400230d0	__floatdihf	1	float2	RCX:8
+140023180	__fixunshfsi	1	uint	CX:2
+1400231f0	__fixunstfei	3	undefined1	RCX:8,RDX:8,R8:8
+140023610	__fixunstfti	2	ulong128 *	RCX:8 (auto),RDX:8
+1400236e0	__fixunstfdi	1	ulong64	RCX:8
+140023760	__fixunstfsi	1	uint	RCX:8
+1400237e0	__fixunsxfei	3	undefined1	RCX:8,RDX:8,R8:8
+140023b00	__fixunsxfti	2	ulong128 *	RCX:8 (auto),RDX:8
+140023ba0	__fixunsxfdi	1	ulong64	RCX:8
+140023c10	__fixunsxfsi	1	uint	RCX:8
+140023c70	__fixunsdfei	3	undefined1	RCX:8,RDX:8,XMM2_Qa:8
+140023f60	__fixunsdfti	2	ulong128 *	RCX:8 (auto),XMM1_Qa:8
+140024010	__fixunsdfdi	1	ulong64	XMM0_Qa:8
+140024090	__fixunsdfsi	1	uint	XMM0_Qa:8
+140024100	__fixunssfei	3	byte	RCX:8,RDX:8,XMM2_Da:4
+140024360	__fixunssfti	2	ulong128 *	RCX:8 (auto),XMM1_Da:4
+140024400	__fixunssfdi	1	ulong64	XMM0_Da:4
+140024470	__fixunssfsi	1	uint	XMM0_Da:4
+1400244d0	__fixunshfei	3	undefined1	RCX:8,RDX:8,R8W:2
+140024760	__fixunshfti	2	ulong128 *	RCX:8 (auto),DX:2
+140024800	__fixunshfdi	1	ulong64	CX:2
+140024870	__fixhfsi	1	int	CX:2
+1400248f0	__fixtfei	3	undefined1	RCX:8,RDX:8,R8:8
+140024e00	__fixtfti	2	ulong128 *	RCX:8 (auto),RDX:8
+140024ee0	__fixtfdi	1	long64	RCX:8
+140024f70	__fixtfsi	1	int	RCX:8
+140024ff0	__fixxfei	3	undefined1	RCX:8,RDX:8,R8:8
+1400254a0	__fixxfti	2	ulong128 *	RCX:8 (auto),RDX:8
+140025550	__fixxfdi	1	long64	RCX:8
+1400255c0	__fixxfsi	1	int	RCX:8
+140025620	__fixdfei	3	undefined1	RCX:8,RDX:8,XMM2_Qa:8
+140025980	__fixdfti	2	ulong128 *	RCX:8 (auto),XMM1_Qa:8
+140025a50	__fixdfdi	1	long64	XMM0_Qa:8
+140025ae0	__fixdfsi	1	int	XMM0_Qa:8
+140025b50	__fixsfei	3	undefined1	RCX:8,RDX:8,XMM2_Da:4
+140025df0	__fixsfti	2	ulong128 *	RCX:8 (auto),XMM1_Da:4
+140025eb0	__fixsfdi	1	long64	XMM0_Da:4
+140025f30	__fixsfsi	1	int	XMM0_Da:4
+140025fa0	__fixhfei	3	undefined1	RCX:8,RDX:8,R8W:2
+140026280	__fixhfti	2	ulong128 *	RCX:8 (auto),DX:2
+140026340	__fixhfdi	1	long64	CX:2
+1400263c0	__truncsfhf2	1	float2	XMM0_Da:4
+1400264d0	__trunctfxf2	2	undefined1	RCX:8,RDX:8
+1400265b0	__trunctfdf2	1	double	RCX:8
+140026750	__truncxfdf2	1	double	RCX:8
+140026870	__trunctfsf2	1	float	RCX:8
+140026a00	__truncxfsf2	1	float	RCX:8
+140026b20	__truncdfsf2	1	float	XMM0_Qa:8
+140026c60	__trunctfhf2	1	float2	RCX:8
+140026e00	__truncxfhf2	1	float2	RCX:8
+140026f20	__truncdfhf2	1	float2	XMM0_Qa:8
+140027070	__extendhfsf2	1	float	CX:2
+140027100	__extendxftf2	2	float16 *	RCX:8 (auto),RDX:8
+1400271b0	__extenddftf2	2	float16 *	RCX:8 (auto),XMM1_Qa:8
+1400272a0	__extenddfxf2	2	undefined1	RCX:8,XMM1_Qa:8
+140027370	__extendsftf2	2	float16 *	RCX:8 (auto),XMM1_Da:4
+140027430	__extendsfxf2	2	undefined1	RCX:8,XMM1_Da:4
+1400274e0	__extendsfdf2	1	double	XMM0_Da:4
+140027580	__extendhftf2	2	float16 *	RCX:8 (auto),DX:2
+140027650	__extendhfxf2	2	undefined1	RCX:8,DX:2
+140027720	__extendhfdf2	1	double	CX:2
+1400277d0	__mulosi4	3	int	ECX:4,EDX:4,R8:8
+1400277f0	__muloti4	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+1400278d0	__mulodi4	3	long64	RCX:8,RDX:8,R8:8
+140027910	__mulvsi3	2	int	ECX:4,EDX:4
+140027930	__subvdi3	2	long64	RCX:8,RDX:8
+140027950	__subvsi3	2	int	ECX:4,EDX:4
+140027970	__addvdi3	2	long64	RCX:8,RDX:8
+140027990	__addvsi3	2	int	ECX:4,EDX:4
+1400279b0	__negvsi2	1	int	ECX:4
+1400279c0	__negvti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140027a00	__negvdi2	1	long64	RCX:8
+140027a10	__absvti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140027a50	__absvdi2	1	long64	RCX:8
+140027a70	__absvsi2	1	int	ECX:4
+140027a90	__umodti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+140027ad0	__udivmodti4	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140027b10	udivmod__func_184	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140027fd0	__divti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+140028050	__udivti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+140028090	__modti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+140028110	__mulsi3	2	int	ECX:4,EDX:4
+140028140	__multi3	3	ulong128 *	RCX:8 (auto),RDX:8,R8:8
+1400281c0	__muldi3	2	long64	RCX:8,RDX:8
+140028240	__divmodti4	4	ulong128 *	RCX:8 (auto),RDX:8,R8:8,R9:8
+140028300	__udivmodsi4	3	uint	ECX:4,EDX:4,R8:8
+1400283f0	__divmodsi4	3	int	ECX:4,EDX:4,R8:8
+140028430	__umoddi3	2	ulong64	RCX:8,RDX:8
+140028450	__umodsi3	2	uint	ECX:4,EDX:4
+140028530	__moddi3	2	long64	RCX:8,RDX:8
+140028570	__modsi3	2	int	ECX:4,EDX:4
+1400285b0	__udivdi3	2	ulong64	RCX:8,RDX:8
+1400285c0	__divdi3	2	long64	RCX:8,RDX:8
+140028600	__udivsi3	2	uint	ECX:4,EDX:4
+1400286e0	__divsi3	2	int	ECX:4,EDX:4
+140028710	__divmoddi4	3	long64	RCX:8,RDX:8,R8:8
+140028770	__udivmoddi4	3	ulong64	RCX:8,RDX:8,R8:8
+140028b50	__ashlsi3	2	int	ECX:4,EDX:4
+140028ba0	__lshrdi3	2	long64	RCX:8,EDX:4
+140028bf0	__ashrdi3	2	long64	RCX:8,EDX:4
+140028c40	__ashldi3	2	long64	RCX:8,EDX:4
+140028c80	__lshrti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8D:4
+140028cd0	__ashrti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8D:4
+140028d20	__ashlti3	3	ulong128 *	RCX:8 (auto),RDX:8,R8D:4
+140028d70	__lshrsi3	2	int	ECX:4,EDX:4
+140028dc0	__ashrsi3	2	int	ECX:4,EDX:4
+140028e10	__cmpsi2	2	int	ECX:4,EDX:4
+140028e30	__ucmpti2	2	int	RCX:8,RDX:8
+140028e70	__ucmpdi2	2	int	RCX:8,RDX:8
+140028e90	__ucmpsi2	2	int	ECX:4,EDX:4
+140028eb0	__cmpti2	2	int	RCX:8,RDX:8
+140028ef0	__cmpdi2	2	int	RCX:8,RDX:8
+140028f10	__bswapsi2	1	uint	ECX:4
+140028f20	__bswapti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140028f50	__bswapdi2	1	ulong64	RCX:8
+140028f60	__bitreversesi2	1	uint	ECX:4
+140028fb0	__bitreverseti2	2	ulong128 *	RCX:8 (auto),RDX:8
+140029060	__bitreversedi2	1	ulong64	RCX:8
+1400290c0	__popcountsi2	1	int	ECX:4
+140029100	__popcountti2	1	int	RCX:8
+1400291a0	__popcountdi2	1	int	RCX:8
+140029200	__paritysi2	1	int	ECX:4
+140029230	__parityti2	1	int	RCX:8
+140029280	__paritydi2	1	int	RCX:8
+1400292c0	___w64_mingwthr_add_key_dtor	2	int	ECX:4,RDX:8
+140029340	___w64_mingwthr_remove_key_dtor	1	int	ECX:4
+1400293d0	__mingw_TLScallback	3	int	RCX:8,EDX:4,R8:8
+140029580	fprintf	2	int	RCX:8,RDX:8
+1400295d0	_ValidateImageBase	1	int	RCX:8
+140029600	_FindPESection	2	_IMAGE_SECTION_HEADER *	RCX:8,RDX:8
+140029650	_FindPESectionByName	1	_IMAGE_SECTION_HEADER *	RCX:8
+1400296e0	__mingw_GetSectionForAddress	1	_IMAGE_SECTION_HEADER *	RCX:8
+140029760	__mingw_GetSectionCount	0	int	
+1400297a0	_FindPESectionExec	1	_IMAGE_SECTION_HEADER *	RCX:8
+140029800	_GetPEImageBase	0	uchar *	
+140029830	_IsNonwritableInCurrentImage	1	int	RCX:8
+1400298c0	__mingw_enum_import_library_names	1	char *	ECX:4
+140029990	vfprintf	3	int	RCX:8,RDX:8,R8:8
+1400299d0	__local_stdio_printf_options	0	ulong64 *	

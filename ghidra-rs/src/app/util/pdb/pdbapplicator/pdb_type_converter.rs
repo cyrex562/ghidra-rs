@@ -17,11 +17,15 @@
 //!   nested types): a structure holds its data members at their offsets (`MEMBERS_ONLY`, the applicator's
 //!   default layout) and a structure whose members do not fit its size is left with its size and no components,
 //!   where Java reconstructs an alignment with anonymous unions and padding (`DefaultCompositeMember`).
-//! * Member function types (`LF_MFUNCTION`), member pointers and pointers wider than 8 bytes (`pmf_`/`pdm_`
-//!   structures, `StubPtr`), the `LF_*` records for modules' types the reader does not parse.
+//! * Member pointers and pointers wider than 8 bytes (`pmf_`/`pdm_` structures, `StubPtr`), the `LF_*` records for
+//!   modules' types the reader does not parse.
+//!
+//! Member function types (`LF_MFUNCTION`) become `__thiscall` function definitions filed under their class, and the
+//! classes the types make are recorded for the applicator to create as class namespaces
+//! ([`PdbTypeConverter::classes`]).
 //! * Mangled type names (`getSymbolPathFromMangledTypeName`): a type is named by its plain name.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use crate::app::util::data_type_naming_util::set_mangled_anonymous_function_name;
@@ -73,6 +77,9 @@ pub struct PdbTypeConverter<'a> {
     other_primitives: HashMap<String, ConvertedType>,
     definitions: Vec<TypeDefinitionRow>,
     defined: HashSet<(String, String)>,
+    /// The symbol paths the PDB makes classes (`true`) or plain namespaces (`false`, the enclosing paths of a
+    /// class) of (`DefaultPdbApplicator.isClassByNamespace`).
+    classes: BTreeMap<Vec<String>, bool>,
     log: Vec<String>,
 }
 
@@ -100,6 +107,7 @@ impl<'a> PdbTypeConverter<'a> {
             other_primitives: HashMap::new(),
             definitions: Vec::new(),
             defined: HashSet::new(),
+            classes: BTreeMap::new(),
             log: Vec::new(),
         };
         converter.map_complex_types();
@@ -114,6 +122,38 @@ impl<'a> PdbTypeConverter<'a> {
     /// Takes the definitions made so far.
     pub fn take_definitions(&mut self) -> Vec<TypeDefinitionRow> {
         std::mem::take(&mut self.definitions)
+    }
+
+    /// The symbol paths of the classes (`true`) and of the plain namespaces enclosing them (`false`) the types
+    /// made (`DefaultPdbApplicator.isClassByNamespace`), in the order `defineClasses` creates them.
+    pub fn classes(&self) -> &BTreeMap<Vec<String>, bool> {
+        &self.classes
+    }
+
+    /// `DefaultPdbApplicator.predefineClass`: the path is a class, and its enclosing paths are namespaces unless
+    /// something made them classes already.
+    pub fn predefine_class(&mut self, path: Vec<String>) {
+        if path.is_empty() {
+            return;
+        }
+        for length in 1..path.len() {
+            self.classes.entry(path[..length].to_vec()).or_insert(false);
+        }
+        self.classes.insert(path, true);
+    }
+
+    /// The symbol path of the aggregate the record `index` is (or the definition it stands for): its name's
+    /// parts, as the types are filed by. `None` when the record is not an aggregate.
+    pub fn class_path(&self, index: u32) -> Option<Vec<String>> {
+        let index = self.mapped_number(index);
+        let Some(MsType::Composite { name, .. }) = self.pdb.types.record(index) else { return None };
+        let mut parts: Vec<String> = SymbolPathParser::parse(name)
+            .into_iter()
+            .map(|part| DefaultSymbolUtilities.replace_invalid_chars(Some(&part), true).unwrap_or_default())
+            .collect();
+        let last = parts.pop().unwrap_or_default();
+        parts.push(fix_unnamed(&last, index));
+        Some(parts)
     }
 
     /// The messages for the applicator's log.
@@ -273,8 +313,15 @@ impl<'a> PdbTypeConverter<'a> {
         ConvertedType { data_type, length: size, signed: false }
     }
 
+    /// A typedef of the undefined type of `size` bytes. The one byte target is `Undefined1DataType` (the program's
+    /// `undefined1`, which has storage), not `DataType.DEFAULT` that [`undefined_sized`](Self::undefined_sized) shows
+    /// as `undefined`, which a function return or parameter has none for.
     fn named_sized(&mut self, name: &str, size: i32) -> ConvertedType {
-        let target = self.undefined_sized(size);
+        let target = if size == 1 {
+            ConvertedType { data_type: SignatureDataType::BuiltIn("undefined1".into()), length: 1, signed: false }
+        } else {
+            self.undefined_sized(size)
+        };
         self.typedef_of(name, target)
     }
 
@@ -286,8 +333,7 @@ impl<'a> PdbTypeConverter<'a> {
         let o = Arc::clone(&self.organization);
         let base = match base_index {
             0x00..=0x02 => {
-                let undefined1 = self.undefined_sized(1);
-                self.typedef_of("<NoType>", undefined1)
+                self.named_sized("<NoType>", 1)
             }
             0x03 => ConvertedType { data_type: SignatureDataType::BuiltIn("void".into()), length: 0, signed: false },
             0x04 => self.named_sized("T_CURRENCY", 8),
@@ -445,6 +491,9 @@ impl<'a> PdbTypeConverter<'a> {
             MsType::Procedure { return_type, calling_convention, argument_list, .. } => {
                 self.convert_procedure(return_type, calling_convention, argument_list)
             }
+            MsType::MemberFunction { return_type, containing_class, this_pointer, calling_convention, attributes, argument_list, .. } => {
+                self.convert_member_function(return_type, containing_class, this_pointer, calling_convention, attributes, argument_list)
+            }
             MsType::Composite { kind, property, field_list, size, name, .. } => {
                 self.convert_composite(index, kind, property, field_list, size, &name)
             }
@@ -504,9 +553,9 @@ impl<'a> PdbTypeConverter<'a> {
         })
     }
 
-    /// `AbstractFunctionTypeApplier.apply`: an anonymous function definition named for its signature.
-    fn convert_procedure(&mut self, return_type: u32, calling_convention: u8, argument_list: u32) -> Option<ConvertedType> {
-        let return_type = self.convert(return_type)?;
+    /// The parameters of the argument list record `argument_list` (`AbstractFunctionTypeApplier.setArguments`): the
+    /// list ends at a `T_NOTYPE` entry, and a parameter with no conversion is left out.
+    fn function_parameters(&mut self, argument_list: u32) -> Vec<ParameterValue> {
         let arguments = match self.pdb.types.record(argument_list) {
             Some(MsType::ArgumentList { arguments }) => arguments.clone(),
             _ => Vec::new(),
@@ -523,17 +572,17 @@ impl<'a> PdbTypeConverter<'a> {
                 None => self.log.push(format!("PDB Warning: No type conversion for parameter type {argument:#x}")),
             }
         }
-        let convention = match calling_convention {
-            0x0b => "__thiscall",
-            0x18 => "__vectorcall",
-            _ => "__cdecl",
-        };
-        let category = format!("{}/{ANONYMOUS_FUNCTIONS_CATEGORY}", self.root);
+        parameters
+    }
+
+    /// The anonymous function definition of `category` named for its signature (`DataTypeNamingUtil.
+    /// setMangledAnonymousFunctionName`), recorded as a definition.
+    fn anonymous_function(&mut self, category: String, return_type: SignatureDataType, parameters: Vec<ParameterValue>, convention: &str) -> ConvertedType {
         let mut definition = FunctionDefinitionValue {
             name: "_func".to_string(),
             category: category.clone(),
             comment: None,
-            return_type: return_type.data_type,
+            return_type,
             parameters,
             has_var_args: false,
             has_no_return: false,
@@ -541,11 +590,77 @@ impl<'a> PdbTypeConverter<'a> {
         };
         let name = set_mangled_anonymous_function_name(&mut definition);
         self.record_definition(&category, &name, NamedTypeDefinition::FunctionDefinition(definition));
-        Some(ConvertedType {
+        ConvertedType {
             data_type: SignatureDataType::Named { kind: NamedTypeKind::FunctionDefinition, category, name },
             length: 1,
             signed: false,
-        })
+        }
+    }
+
+    /// `AbstractFunctionTypeApplier.apply` for a procedure: an anonymous function definition named for its signature.
+    fn convert_procedure(&mut self, return_type: u32, calling_convention: u8, argument_list: u32) -> Option<ConvertedType> {
+        let return_type = self.convert(return_type)?;
+        let parameters = self.function_parameters(argument_list);
+        let convention = match calling_convention {
+            0x0b => "__thiscall",
+            0x18 => "__vectorcall",
+            _ => "__cdecl",
+        };
+        let category = format!("{}/{ANONYMOUS_FUNCTIONS_CATEGORY}", self.root);
+        Some(self.anonymous_function(category, return_type.data_type, parameters, convention))
+    }
+
+    /// `MemberFunctionTypeApplier` with `AbstractFunctionTypeApplier.apply`: a member function's definition, filed
+    /// under the category of its class. The class and the class the `this` pointer points to become classes of the
+    /// program; a function with a `this` pointer is `__thiscall` and one that is a constructor returns it.
+    fn convert_member_function(
+        &mut self,
+        return_type: u32,
+        containing_class: u32,
+        this_pointer: u32,
+        calling_convention: u8,
+        attributes: u8,
+        argument_list: u32,
+    ) -> Option<ConvertedType> {
+        const CONSTRUCTOR: u8 = 0x02;
+        let container = self.class_path(containing_class);
+        if let Some(path) = &container {
+            self.predefine_class(path.clone());
+        }
+        // `getThisPointer`: none for `T_NOTYPE`; the class the pointer is to is a class
+        let this = if this_pointer == 0 {
+            None
+        } else {
+            if let Some(MsType::Pointer { underlying, .. }) = self.pdb.types.record(this_pointer) {
+                if let Some(path) = self.class_path(*underlying) {
+                    self.predefine_class(path);
+                }
+            }
+            self.convert(this_pointer).filter(|t| matches!(t.data_type, SignatureDataType::Pointer { .. }))
+        };
+        let return_type = if attributes & CONSTRUCTOR != 0 {
+            this.clone()?
+        } else {
+            self.convert(return_type)?
+        };
+        let parameters = self.function_parameters(argument_list);
+        let convention = if this.is_some() {
+            "__thiscall"
+        } else {
+            match calling_convention {
+                0x0b => "__thiscall",
+                0x18 => "__vectorcall",
+                _ => "__cdecl",
+            }
+        };
+        let mut category = self.root.clone();
+        for part in container.iter().flatten() {
+            category.push('/');
+            category.push_str(part);
+        }
+        category.push('/');
+        category.push_str(ANONYMOUS_FUNCTIONS_CATEGORY);
+        Some(self.anonymous_function(category, return_type.data_type, parameters, convention))
     }
 
     /// `PdbNamespaceUtils.convertToGhidraPathName` for the type the record `index` defines: its category and name.
@@ -579,6 +694,7 @@ impl<'a> PdbTypeConverter<'a> {
             return Some(self.declare_composite(index, kind, 0, name, CompositeValue { length: 0, alignment: 1, components: Vec::new() }));
         }
         let length = i32::try_from(size).ok()?;
+        self.predefine_composite(index, kind, field_list);
         let named_kind = if kind == CompositeKind::Union { NamedTypeKind::Union } else { NamedTypeKind::Structure };
         let (category, type_name) = self.type_path(index, name);
         let this = ConvertedType {
@@ -589,11 +705,73 @@ impl<'a> PdbTypeConverter<'a> {
         // a pointer in a member of its own type names it
         self.converted.insert(index, Some(this.clone()));
         let value = self.composite_value(kind, field_list, length);
-        self.record_composite(&this, kind, value);
+        let (this, keep_existing) = self.resolve_conflict(this, kind, &value);
+        if !keep_existing {
+            self.record_composite(&this, kind, value);
+        }
+        // a pointer in a member of its own type named the type before its definition was known
+        self.converted.insert(index, Some(this.clone()));
         Some(this)
     }
 
+    /// `DataTypeConflictHandler.REPLACE_EMPTY_STRUCTS_OR_RENAME_AND_ADD_HANDLER`: a type of a name the program's
+    /// categories hold already replaces an empty one, is dropped for a non-empty one when it is empty itself, and is
+    /// otherwise added under the name with `.conflict` (and a number) after it. Returns the type to use and whether the
+    /// one already there is kept.
+    fn resolve_conflict(&self, this: ConvertedType, kind: CompositeKind, value: &CompositeValue) -> (ConvertedType, bool) {
+        let SignatureDataType::Named { kind: named_kind, category, name } = &this.data_type else { return (this, false) };
+        let new = if kind == CompositeKind::Union { NamedTypeDefinition::Union(value.clone()) } else { NamedTypeDefinition::Structure(value.clone()) };
+        let find = |candidate: &str| self.definitions.iter().find(|(c, n, _)| c == category && n == candidate).map(|(_, _, d)| d);
+        let empty = |definition: &NamedTypeDefinition| match definition {
+            NamedTypeDefinition::Structure(v) | NamedTypeDefinition::Union(v) => v.components.is_empty(),
+            _ => false,
+        };
+        let mut candidate = name.clone();
+        let mut number = 0;
+        loop {
+            match find(&candidate) {
+                None => break,
+                Some(existing) if *existing == new => break,
+                Some(existing) if empty(existing) => break,
+                Some(_) if value.components.is_empty() && candidate == *name => return (this, true),
+                Some(_) => {
+                    candidate = if number == 0 { format!("{name}.conflict") } else { format!("{name}.conflict{number}") };
+                    number += 1;
+                }
+            }
+        }
+        if candidate == *name {
+            return (this, false);
+        }
+        let renamed = ConvertedType {
+            data_type: SignatureDataType::Named { kind: *named_kind, category: category.clone(), name: candidate },
+            ..this
+        };
+        (renamed, false)
+    }
+
+    /// `CompositeTypeApplier.createComposite`/`applyCpp`/`applyBasic`: a class, and a structure or union that has
+    /// base classes or methods, is a class of the program.
+    fn predefine_composite(&mut self, index: u32, kind: CompositeKind, field_list: u32) {
+        let has_bases_or_methods = match self.pdb.types.record(field_list) {
+            Some(MsType::FieldList { entries }) => {
+                entries.iter().any(|e| matches!(e, FieldListEntry::Method { .. } | FieldListEntry::BaseClass { .. }))
+            }
+            _ => false,
+        };
+        if kind == CompositeKind::Class || has_bases_or_methods {
+            if let Some(path) = self.class_path(index) {
+                self.predefine_class(path);
+            }
+        }
+    }
+
     fn declare_composite(&mut self, index: u32, kind: CompositeKind, length: i32, name: &str, value: CompositeValue) -> ConvertedType {
+        if kind == CompositeKind::Class {
+            if let Some(path) = self.class_path(index) {
+                self.predefine_class(path);
+            }
+        }
         let named_kind = if kind == CompositeKind::Union { NamedTypeKind::Union } else { NamedTypeKind::Structure };
         let (category, type_name) = self.type_path(index, name);
         let this = ConvertedType {
@@ -601,7 +779,10 @@ impl<'a> PdbTypeConverter<'a> {
             length,
             signed: false,
         };
-        self.record_composite(&this, kind, value);
+        let (this, keep_existing) = self.resolve_conflict(this, kind, &value);
+        if !keep_existing {
+            self.record_composite(&this, kind, value);
+        }
         this
     }
 
@@ -688,10 +869,89 @@ impl<'a> PdbTypeConverter<'a> {
                 last_bit_offset = c.bit_field.map(|_| c.offset);
             }
         }
+        if !is_union && !components.is_empty() && components.iter().all(|c| c.bit_field.is_none()) {
+            components = self.pad_holes(components, length);
+        }
         for (ordinal, c) in components.iter_mut().enumerate() {
             c.ordinal = ordinal as i32;
         }
         CompositeValue { length, alignment, components }
+    }
+
+    /// `DefaultCompositeMember`'s padding: a hole the members leave in a structure is filled with `_padding_`
+    /// components (`insertMinimalStructurePadding`, the largest integer of at most pointer size that fits, else a
+    /// `char`) and the structure is packed by its default alignment (`alignComposite`). A padding component the packed
+    /// layout does not need is removed again (`removeUnnecessaryPadding`); when the packed layout does not put the
+    /// members where the PDB does, or does not reach the structure's size, all padding is dropped and the members stay
+    /// at their offsets.
+    fn pad_holes(&self, components: Vec<ComponentValue>, length: i32) -> Vec<ComponentValue> {
+        const PADDING: &str = "_padding_";
+        let aligned = |offset: i32, alignment: i32| (offset + alignment - 1) / alignment * alignment;
+        let largest = self.organization.get_pointer_size();
+        let mut padded: Vec<ComponentValue> = Vec::new();
+        let mut has_padding = false;
+        for component in components {
+            let alignment = self.alignment_of(&component.data_type, component.length).max(1);
+            let mut end = padded.iter().map(|c| c.offset + c.length).max().unwrap_or(0);
+            while component.offset > end && aligned(end, alignment) != component.offset {
+                let size = (2..=largest).rev().find(|&size| aligned(end, size) + size <= component.offset && self.signed_integral(size).data_type != SignatureDataType::Default && size.count_ones() == 1);
+                let (data_type, size) = match size {
+                    Some(size) => (self.signed_integral(size).data_type, size),
+                    None => (SignatureDataType::BuiltIn("char".into()), 1),
+                };
+                let offset = aligned(end, size);
+                padded.push(ComponentValue {
+                    ordinal: 0,
+                    offset,
+                    field_name: Some(PADDING.to_string()),
+                    data_type,
+                    length: size,
+                    bit_field: None,
+                });
+                has_padding = true;
+                end = offset + size;
+            }
+            padded.push(component);
+        }
+        if !has_padding {
+            return padded;
+        }
+        // the layout the default packing gives the components, and whether it is the PDB's
+        let packed = |list: &[&ComponentValue]| -> (Vec<i32>, i32) {
+            let mut offset = 0;
+            let mut widest = 1;
+            let mut offsets = Vec::with_capacity(list.len());
+            for c in list {
+                let alignment = self.alignment_of(&c.data_type, c.length).max(1);
+                widest = widest.max(alignment);
+                offset = aligned(offset, alignment);
+                offsets.push(offset);
+                offset += c.length;
+            }
+            (offsets, aligned(offset, widest))
+        };
+        let all: Vec<&ComponentValue> = padded.iter().collect();
+        let (offsets, total) = packed(&all);
+        let good = total == length && offsets.iter().zip(&padded).all(|(at, c)| *at == c.offset);
+        if !good {
+            padded.retain(|c| c.field_name.as_deref() != Some(PADDING));
+            return padded;
+        }
+        // removeUnnecessaryPadding
+        let mut at = 0;
+        while at < padded.len() {
+            if padded[at].field_name.as_deref() == Some(PADDING) {
+                let trial: Vec<&ComponentValue> = padded.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, c)| c).collect();
+                let (trial_offsets, trial_total) = packed(&trial);
+                let next_moved = padded.get(at + 1).is_some_and(|next| trial_offsets[at] != next.offset);
+                if trial_total == total && !next_moved {
+                    padded.remove(at);
+                    continue;
+                }
+            }
+            at += 1;
+        }
+        padded
     }
 
     /// `EnumTypeApplier.apply`.
@@ -861,5 +1121,190 @@ mod tests {
         let NamedTypeDefinition::Structure(value) = definition else { panic!("not a structure") };
         assert_eq!((value.length, value.components.len()), (8, 2));
         assert_eq!(value.components[1].offset, 4);
+    }
+
+    /// `class N::R {}` (record 0x1000, no members), a pointer to it (0x1001), an argument list of one `int` (0x1002), and
+    /// an `LF_MFUNCTION` (0x1003) of `class R` returning `int`, `this_pointer` and `attributes` as given.
+    fn member_function_types(this_pointer: u32, attributes: u8, convention: u8) -> TypeTable {
+        let mut class = Vec::new();
+        class.extend(0u16.to_le_bytes());
+        class.extend(0u16.to_le_bytes());
+        class.extend(0u32.to_le_bytes());
+        class.extend(0u32.to_le_bytes());
+        class.extend(0u32.to_le_bytes());
+        class.extend(4u16.to_le_bytes());
+        class.extend(b"N::R\0");
+        let mut pointer = Vec::new();
+        pointer.extend(0x1000u32.to_le_bytes());
+        pointer.extend((0x0cu32 | (8 << 13)).to_le_bytes());
+        let mut arglist = Vec::new();
+        arglist.extend(1u32.to_le_bytes());
+        arglist.extend(0x74u32.to_le_bytes());
+        let mut member_function = Vec::new();
+        member_function.extend(0x74u32.to_le_bytes());
+        member_function.extend(0x1000u32.to_le_bytes());
+        member_function.extend(this_pointer.to_le_bytes());
+        member_function.push(convention);
+        member_function.push(attributes);
+        member_function.extend(1u16.to_le_bytes());
+        member_function.extend(0x1002u32.to_le_bytes());
+        member_function.extend(0u32.to_le_bytes());
+        TypeTable::parse(&stream(&[
+            record(0x1504, &class),
+            record(0x1002, &pointer),
+            record(0x1201, &arglist),
+            record(0x1009, &member_function),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_member_function_is_a_thiscall_definition_filed_under_its_class_which_becomes_a_class() {
+        let pdb = pdb_with(member_function_types(0x1001, 0, 0x0b));
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        let converted = c.convert(0x1003).unwrap();
+        assert_eq!(converted.data_type.display_name(), "_func___thiscall_int_int");
+        let (category, _, definition) = c.definitions().iter().find(|(_, n, _)| n == "_func___thiscall_int_int").unwrap();
+        assert_eq!(category, "/t.pdb/N/R/!_anon_funcs_");
+        let NamedTypeDefinition::FunctionDefinition(definition) = definition else { panic!("not a function definition") };
+        assert_eq!((definition.calling_convention.as_str(), definition.parameters.len()), ("__thiscall", 1));
+        // the class and the namespace around it, in the order they are created
+        let classes: Vec<_> = c.classes().iter().map(|(path, is_class)| (path.join("::"), *is_class)).collect();
+        assert_eq!(classes, vec![("N".to_string(), false), ("N::R".to_string(), true)]);
+    }
+
+    #[test]
+    fn a_constructor_returns_its_this_pointer_and_a_static_member_function_is_not_a_thiscall() {
+        let pdb = pdb_with(member_function_types(0x1001, 0x02, 0x0b));
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        let converted = c.convert(0x1003).unwrap();
+        assert_eq!(converted.data_type.display_name(), "_func___thiscall_R_ptr_int");
+        // `T_NOTYPE` for the `this` pointer: a static member function, which takes its convention from the record
+        let pdb = pdb_with(member_function_types(0, 0, 0));
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        let converted = c.convert(0x1003).unwrap();
+        let (_, _, definition) = c.definitions().iter().find(|(_, n, _)| *n == converted.data_type.display_name()).unwrap();
+        let NamedTypeDefinition::FunctionDefinition(definition) = definition else { panic!("not a function definition") };
+        assert_eq!(definition.calling_convention, "__cdecl");
+    }
+
+    /// `struct S { <8 bytes the PDB does not list> int a @8; }` of `size` bytes: field list 0x1000, structure 0x1001.
+    fn hole_before_a_member(size: u16, offset: u16) -> TypeTable {
+        let mut member = Vec::new();
+        member.extend(0x150du16.to_le_bytes());
+        member.extend(0u16.to_le_bytes());
+        member.extend(0x74u32.to_le_bytes());
+        member.extend(offset.to_le_bytes());
+        member.extend(b"a\0");
+        let mut composite = Vec::new();
+        composite.extend(1u16.to_le_bytes());
+        composite.extend(0u16.to_le_bytes());
+        composite.extend(0x1000u32.to_le_bytes());
+        composite.extend(0u32.to_le_bytes());
+        composite.extend(0u32.to_le_bytes());
+        composite.extend(size.to_le_bytes());
+        composite.extend(b"S\0");
+        TypeTable::parse(&stream(&[record(0x1203, &member), record(0x1505, &composite)])).unwrap()
+    }
+
+    #[test]
+    fn a_hole_the_members_leave_is_a_padding_component_when_packing_cannot_make_it() {
+        // the vftable pointer's place: a pointer-sized hole before an `int`, in a 16-byte structure
+        let pdb = pdb_with(hole_before_a_member(16, 8));
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        c.convert(0x1001).unwrap();
+        let (_, _, definition) = c.definitions().iter().find(|(_, n, _)| n == "S").unwrap();
+        let NamedTypeDefinition::Structure(value) = definition else { panic!("not a structure") };
+        let names: Vec<_> = value.components.iter().map(|c| (c.field_name.clone().unwrap(), c.offset, c.length)).collect();
+        assert_eq!(names, vec![("_padding_".to_string(), 0, 8), ("a".to_string(), 8, 4)]);
+        assert_eq!(value.components[0].data_type.display_name(), "longlong");
+    }
+
+    #[test]
+    fn padding_the_default_packing_supplies_is_not_kept() {
+        // an `int` at 4 of an 8-byte structure after a hole the alignment of... nothing: the hole is the first four
+        // bytes and `int` would sit at 0 packed, so the padding stays; at offset 0 there is no hole at all
+        let pdb = pdb_with(hole_before_a_member(4, 0));
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        c.convert(0x1001).unwrap();
+        let (_, _, definition) = c.definitions().iter().find(|(_, n, _)| n == "S").unwrap();
+        let NamedTypeDefinition::Structure(value) = definition else { panic!("not a structure") };
+        assert_eq!(value.components.len(), 1);
+    }
+
+    #[test]
+    fn a_second_structure_of_a_name_that_differs_is_added_as_a_conflict() {
+        let member = |name: &str| {
+            let mut m = Vec::new();
+            m.extend(0x150du16.to_le_bytes());
+            m.extend(0u16.to_le_bytes());
+            m.extend(0x74u32.to_le_bytes());
+            m.extend(0u16.to_le_bytes());
+            m.extend(name.as_bytes());
+            m.push(0);
+            m
+        };
+        let composite = |field_list: u32| {
+            let mut b = Vec::new();
+            b.extend(1u16.to_le_bytes());
+            b.extend(0u16.to_le_bytes());
+            b.extend(field_list.to_le_bytes());
+            b.extend(0u32.to_le_bytes());
+            b.extend(0u32.to_le_bytes());
+            b.extend(4u16.to_le_bytes());
+            b.extend(b"S\0");
+            b
+        };
+        let types = TypeTable::parse(&stream(&[
+            record(0x1203, &member("a")),
+            record(0x1203, &member("b")),
+            record(0x1505, &composite(0x1000)),
+            record(0x1505, &composite(0x1001)),
+            record(0x1505, &composite(0x1000)),
+        ]))
+        .unwrap();
+        let pdb = pdb_with(types);
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        assert_eq!(c.convert(0x1002).unwrap().data_type.display_name(), "S");
+        assert_eq!(c.convert(0x1003).unwrap().data_type.display_name(), "S.conflict");
+        // the same as the first: the first
+        assert_eq!(c.convert(0x1004).unwrap().data_type.display_name(), "S");
+        assert_eq!(c.definitions().iter().filter(|(_, n, _)| n.starts_with("S")).count(), 2);
+    }
+
+    #[test]
+    fn a_forward_reference_nothing_defines_does_not_empty_a_structure_of_its_name() {
+        let mut member = Vec::new();
+        member.extend(0x150du16.to_le_bytes());
+        member.extend(0u16.to_le_bytes());
+        member.extend(0x74u32.to_le_bytes());
+        member.extend(0u16.to_le_bytes());
+        member.extend(b"a\0");
+        let composite = |property: u16, field_list: u32, size: u16| {
+            let mut b = Vec::new();
+            b.extend(0u16.to_le_bytes());
+            b.extend(property.to_le_bytes());
+            b.extend(field_list.to_le_bytes());
+            b.extend(0u32.to_le_bytes());
+            b.extend(0u32.to_le_bytes());
+            b.extend(size.to_le_bytes());
+            b.extend(b"S\0");
+            b
+        };
+        // fieldlist, forward S, S, forward S (the second declaration pairs with nothing)
+        let types = TypeTable::parse(&stream(&[
+            record(0x1203, &member),
+            record(0x1505, &composite(0x80, 0, 0)),
+            record(0x1505, &composite(0, 0x1000, 4)),
+            record(0x1505, &composite(0x80, 0, 0)),
+        ]))
+        .unwrap();
+        let pdb = pdb_with(types);
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        c.convert_all();
+        let rows: Vec<_> = c.definitions().iter().filter(|(_, n, _)| n == "S").collect();
+        assert_eq!(rows.len(), 1);
+        let NamedTypeDefinition::Structure(value) = &rows[0].2 else { panic!("not a structure") };
+        assert_eq!((value.length, value.components.len()), (4, 1));
     }
 }
