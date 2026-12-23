@@ -449,6 +449,9 @@ mod tests {
             [
                 "ASCII Strings",
                 "Apply Data Archives",
+                // applying `exit`'s archive signature fires PARAMETERS_CHANGED (`FunctionDB.updateFunction`),
+                // so the signature analyzers run
+                "Call Convention ID",
                 "Call-Fixup Installer",
                 "Create Address Tables",
                 "Decompiler Switch Analysis",
@@ -466,6 +469,7 @@ mod tests {
                 "Shared Return Calls",
                 "Stack",
                 "Subroutine References",
+                "Variadic Function Signature Override",
                 "x86 Constant Reference Analyzer"
             ]
         );
