@@ -14,6 +14,7 @@ pub mod analysis_task;
 pub mod analysis_task_list;
 pub mod analysis_worker;
 pub mod arm_analyzer;
+pub mod arm_symbol_analyzer;
 pub mod mips_address_analyzer;
 pub mod mips_pre_analyzer;
 pub mod auto_analysis;

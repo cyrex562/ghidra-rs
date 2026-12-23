@@ -1,0 +1,42 @@
+# ghidra 12.2 shapes-armt-O2.obj
+# entry	name	is_thunk	thunk_target	no_return	body
+00007a00	point_dist2	false		false	00007a00-00007a13
+00007a14	rect_area	false		false	00007a14-00007a29
+00007a2a	rect_grow	false		false	00007a2a-00007a45
+00007a46	union_swap	false		false	00007a46-00007a51
+00007a52	union_float_bits	false		false	00007a52-00007a63
+00007a64	catalog_total	false		false	00007a64-00007aa9
+00007aaa	catalog_find	false		false	00007aaa-00007af3
+00007af4	count_chars	false		false	00007af4-00007b21
+00007b22	copy_upper	false		false	00007b22-00007ba3
+00007ba4	str_hash	false		false	00007ba4-00007bd1
+00007bd2	lerp	false		false	00007bd2-00007be3
+00007be4	scale_f	false		false	00007be4-00007c01
+00007c02	poly	false		false	00007c02-00007c2b
+00007c30	float_to_int_clamped	false		false	00007c30-00007c6d
+00007c80	flags_pack	false		false	00007c80-00007c97
+00007c98	flags_bump	false		false	00007c98-00007cc1
+00007cd0	sum_all	false		false	00007cd0-00007d87
+00007da0	log_value	false		false	00007da0-00007db9
+00007dba	find_pair	false		false	00007dba-00007e31
+00007e34	nested_switch	false		false	00007e34-00007e41,00007e48-00007e6b
+00007e6c	goto_retry	false		false	00007e6c-00007e95
+00007e96	dispatch	false		false	00007e96-00007ebb,000082b0-000082d3
+00007ebc	list_push	false		false	00007ebc-00007ed5
+00007ed6	list_sum	false		false	00007ed6-00007ef3
+00007ef4	list_free	false		false	00007ef4-00007f0d
+00007f0e	fib	false		false	00007f0e-00007f31
+00007f32	mul64	false		false	00007f32-00007f49
+00007f4a	div64	false		false	00007f4a-00007f75
+00007f76	mod64	false		false	00007f76-00007f9f
+00007fa0	shifts	false		false	00007fa0-00007fbf
+00007fc0	next_id	false		false	00007fc0-00007fd7
+00007fd8	table_lookup	false		false	00007fd8-00008009
+00008010	main	false		false	00008010-000082a7
+00009508	strcmp	true	external:00000001	false	00009508-00009508
+00009510	strlen	true	external:00000002	false	00009510-00009510
+00009518	printf	true	external:00000007	false	00009518-00009518
+00009520	malloc	true	external:00000003	false	00009520-00009520
+00009528	free	true	external:00000004	false	00009528-00009528
+00009530	__rt_sdiv64	true	external:00000005	false	00009530-00009530
+00009538	__rt_udiv64	true	external:00000006	false	00009538-00009538

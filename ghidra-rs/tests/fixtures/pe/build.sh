@@ -24,3 +24,13 @@ rm -f classes-O0.pdb classes-O2.pdb classes-O0.lib classes-O2.lib
 rm -f shapes-O0.pdb shapes-O2.pdb shapes-O0.lib shapes-O2.lib
 rm -f funcs-O0.pdb funcs-O2.pdb funcs-O0.lib funcs-O2.lib
 rm -f features-O0.pdb features-O2.pdb features-O0.lib features-O2.lib
+# Windows on ARM (round 13, task WA): AArch64 (ARM64) and Thumb-2 (ARMNT) PE images and COFF objects. zig has no arm (A32)
+# windows linker, so the ARM32 fixtures are thumb-windows-gnu (the only 32-bit ARM Windows ABI anyway).
+for a in arm64:aarch64-windows-gnu armt:thumb-windows-gnu; do
+  n=${a%%:*}; t=${a#*:}
+  zig cc -target $t -O2 -fno-sanitize=all -o funcs-$n-O2.exe ../elf/funcs.c
+  zig cc -target $t -O2 -fno-sanitize=all -o shapes-$n-O2.exe ../elf/shapes.c
+  zig cc -target $t -shared -O2 -fno-sanitize=all -o shapes-$n-O2.dll ../elf/shapes.c
+  zig cc -target $t -O2 -fno-sanitize=all -c -o shapes-$n-O2.obj ../elf/shapes.c
+  rm -f funcs-$n-O2.pdb shapes-$n-O2.pdb shapes-$n-O2.lib shapes.lib
+done

@@ -12,7 +12,8 @@ use crate::format::pe::pe_markupable::PeMarkupable;
 use crate::app::util::importer::message_log::MessageLog;
 use crate::format::pe::image_runtime_function_entries_x86::ImageRuntimeFunctionEntriesX86;
 use crate::format::pe::pe_utils;
-use crate::format::seam_stubs::{ImageRuntimeFunctionEntriesArm, NTHeader};
+use crate::format::pe::image_runtime_function_entries_arm::ImageRuntimeFunctionEntriesArm;
+use crate::format::seam_stubs::NTHeader;
 use crate::program::model::address::Address;
 use crate::program::model::listing::program::Program;
 use crate::util::msg::Msg;
@@ -437,7 +438,9 @@ mod tests {
 
     #[test]
     fn arm_machine_picks_arm_function_entries() {
-        let bytes = directory_bytes(8, 0x18);
+        // The directory entry, then the three zeroed 8-byte records it points at.
+        let mut bytes = directory_bytes(8, 0x18);
+        bytes.extend_from_slice(&[0u8; 0x18]);
         let mut reader = BinaryReader::from_bytes(bytes, true);
         let nt_header = FixtureNtHeader::new(true, IMAGE_FILE_MACHINE_ARM64 as i16);
 
@@ -449,7 +452,8 @@ mod tests {
 
     #[test]
     fn chpe_load_config_forces_arm_function_entries_even_for_x86_machine() {
-        let bytes = directory_bytes(8, 0x18);
+        let mut bytes = directory_bytes(8, 0x18);
+        bytes.extend_from_slice(&[0u8; 0x18]);
         let mut reader = BinaryReader::from_bytes(bytes, true);
         let nt_header = FixtureNtHeader::new(true, IMAGE_FILE_MACHINE_AMD64 as i16);
         let lc_dir = LoadConfigDirectory { chpe_metadata_pointer: 0x2000, ..Default::default() };

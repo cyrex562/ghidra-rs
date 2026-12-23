@@ -41,6 +41,7 @@ pub mod delay_import_data_directory;
 pub mod delay_import_descriptor;
 pub mod export_data_directory;
 pub mod global_pointer_data_directory;
+pub mod image_runtime_function_entries_arm;
 pub mod image_runtime_function_entries_x86;
 pub mod import_address_table_data_directory;
 pub mod import_by_name;

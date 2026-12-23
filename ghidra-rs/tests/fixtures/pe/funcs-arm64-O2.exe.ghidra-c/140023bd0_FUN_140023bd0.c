@@ -1,0 +1,13 @@
+
+uint FUN_140023bd0(ulonglong param_1)
+
+{
+  uint uVar1;
+  ulonglong uVar2;
+  
+  uVar2 = param_1 ^ param_1 >> 0x20;
+  uVar2 = uVar2 ^ uVar2 >> 0x10;
+  uVar1 = (uint)(uVar2 >> 8) ^ (uint)uVar2;
+  return 0x6996U >> (ulonglong)((uVar1 ^ uVar1 >> 4) & 0xf) & 1;
+}
+

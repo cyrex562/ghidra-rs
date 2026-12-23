@@ -3914,3 +3914,73 @@ fn switches_ppc64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "switches-ppc64-O2", import_elf, 84, &dist);
     aarch64_check(&cmp, SWITCHES_PPC64_O2, &["10118e0_dispatch_offset", "1011b90_classify_char"], "switches-ppc64-O2");
 }
+
+// ---- Windows on ARM (slice 24 round 13, task WA): `zig cc -target {aarch64,thumb}-windows-gnu -O2` builds of funcs.c and shapes.c ----
+
+/// `(total, exact, whitespace-insensitive)` floors of the Windows-on-ARM builds, as measured: the AArch64 and Thumb-2 (ARMNT) executables, DLLs and
+/// COFF objects, decompiled after the default analysis and compared with the stock decompiler window's C. The objects print exactly as stock's; the
+/// 17 to 21 differing functions of each image are the ones whose analysis differs (see `program_import::tests::WINDOWS_ARM_FIXTURES`).
+const FUNCS_ARM64_O2_EXE: (usize, usize, usize) = (471, 450, 450);
+const SHAPES_ARM64_O2_EXE: (usize, usize, usize) = (499, 478, 478);
+const SHAPES_ARM64_O2_DLL: (usize, usize, usize) = (495, 474, 474);
+const SHAPES_ARM64_O2_OBJ: (usize, usize, usize) = (34, 34, 34);
+const FUNCS_ARMT_O2_EXE: (usize, usize, usize) = (359, 339, 339);
+const SHAPES_ARMT_O2_EXE: (usize, usize, usize) = (396, 379, 379);
+const SHAPES_ARMT_O2_DLL: (usize, usize, usize) = (389, 369, 369);
+const SHAPES_ARMT_O2_OBJ: (usize, usize, usize) = (33, 33, 33);
+
+#[test]
+fn funcs_arm64_o2_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_arm64_o2_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "funcs-arm64-O2.exe", import_pe, 471, &dist);
+    mips_check(&cmp, FUNCS_ARM64_O2_EXE, &[], "funcs-arm64-O2.exe");
+}
+
+#[test]
+fn shapes_arm64_o2_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_arm64_o2_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-arm64-O2.exe", import_pe, 499, &dist);
+    mips_check(&cmp, SHAPES_ARM64_O2_EXE, &[], "shapes-arm64-O2.exe");
+}
+
+#[test]
+fn shapes_arm64_o2_dll_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_arm64_o2_dll_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-arm64-O2.dll", import_pe, 495, &dist);
+    mips_check(&cmp, SHAPES_ARM64_O2_DLL, &[], "shapes-arm64-O2.dll");
+}
+
+#[test]
+fn shapes_arm64_o2_obj_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_arm64_o2_obj_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-arm64-O2.obj", import_coff, 34, &dist);
+    mips_check(&cmp, SHAPES_ARM64_O2_OBJ, &[], "shapes-arm64-O2.obj");
+}
+
+#[test]
+fn funcs_armt_o2_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("funcs_armt_o2_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "funcs-armt-O2.exe", import_pe, 359, &dist);
+    mips_check(&cmp, FUNCS_ARMT_O2_EXE, &[], "funcs-armt-O2.exe");
+}
+
+#[test]
+fn shapes_armt_o2_exe_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_armt_o2_exe_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-armt-O2.exe", import_pe, 396, &dist);
+    mips_check(&cmp, SHAPES_ARMT_O2_EXE, &[], "shapes-armt-O2.exe");
+}
+
+#[test]
+fn shapes_armt_o2_dll_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_armt_o2_dll_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-armt-O2.dll", import_pe, 389, &dist);
+    mips_check(&cmp, SHAPES_ARMT_O2_DLL, &[], "shapes-armt-O2.dll");
+}
+
+#[test]
+fn shapes_armt_o2_obj_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_armt_o2_obj_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("pe", "shapes-armt-O2.obj", import_coff, 33, &dist);
+    mips_check(&cmp, SHAPES_ARMT_O2_OBJ, &[], "shapes-armt-O2.obj");
+}

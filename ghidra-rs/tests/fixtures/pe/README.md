@@ -66,3 +66,13 @@ zig's `-msvc` targets ship no C headers (`stdio.h` not found), so these are MinG
 symbol fails with "missing required symbol", 141 of them in the x86-64 object) and puts the undefined symbols in 8-byte slots of an EXTERNAL block. Goldens as for the other PE fixtures
 (`FIXTURE_DIR=pe TOOLS_DIR=<tools> scripts/fixtures/gen_golden.sh shapes-O2.obj shapes-x86-O2.obj`, then `scripts/fixtures/gen_decompiler_golden.sh` with the same names); generated twice with separate Ghidra homes,
 byte-identical. Imported by `program_import::import_coff`; pinned by `program_import::tests::default_analysis_matches_stock_ghidra_on_the_coff_objects` and `decompiler_c_output.rs`.
+
+## `funcs-{arm64,armt}-O2.exe`, `shapes-{arm64,armt}-O2.{exe,dll,obj}` (slice 24 round 13, task WA)
+
+Windows on ARM: `../elf/funcs.c` and `../elf/shapes.c` (not edited) built by `build.sh` with `zig cc -target aarch64-windows-gnu` (PE machine `0xaa64`, `AARCH64:LE:64:v8A`) and
+`-target thumb-windows-gnu` (ARMNT `0x1c4`, `ARM:LE:32:v8`; zig has no linker for the A32 `arm-windows-gnu` target, and Thumb-2 is the only 32-bit ARM Windows ABI anyway), `-O2 -fno-sanitize=all`:
+executables (188928 / 191488 bytes for `funcs-arm64`/`shapes-arm64`, 218112 / 220672 for `funcs-armt`/`shapes-armt`), DLLs (190464 / 219648) and `-c` objects (32898 / 31830; COFF, the
+`.opinion` maps machine `0xaa64` to `AARCH64:LE:64:v8A` and `0x1c4` to `ARM:LE:32:v8T`). The images carry a `.pdata` exception directory (`ImageRuntimeFunctionEntries_ARM`: 8-byte
+entries, `_IMAGE_RUNTIME_FUNCTION_ENTRY` or, for packed unwind data, `_IMAGE_RUNTIME_FUNCTION_ENTRY_2`) and TLS callbacks. Goldens as for the other PE fixtures
+(`FIXTURE_DIR=pe TOOLS_DIR=<tools> scripts/fixtures/gen_golden.sh <names>`, then `scripts/fixtures/gen_decompiler_golden.sh` with the same names); the five goldens of every fixture were
+generated twice with separate Ghidra homes, byte-identical. Pinned by `program_import::tests::default_analysis_matches_stock_ghidra_on_the_windows_arm_builds` and `decompiler_c_output.rs`.

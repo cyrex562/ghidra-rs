@@ -1,0 +1,41 @@
+# ghidra 12.2 shapes-arm64-O2.obj
+# entry	name	is_thunk	thunk_target	no_return	body
+00008000	point_dist2	false		false	00008000-00008017
+00008018	rect_area	false		false	00008018-0000802f
+00008030	rect_grow	false		false	00008030-0000804b
+0000804c	union_swap	false		false	0000804c-00008053
+00008054	union_float_bits	false		false	00008054-0000805f
+00008060	catalog_total	false		false	00008060-0000809f
+000080a0	catalog_find	false		false	000080a0-00008107
+00008108	count_chars	false		false	00008108-0000813b
+0000813c	copy_upper	false		false	0000813c-00008273
+00008274	str_hash	false		false	00008274-000082a3
+000082a4	lerp	false		false	000082a4-000082af
+000082b0	scale_f	false		false	000082b0-000082bf
+000082c0	poly	false		false	000082c0-000082df
+000082e0	float_to_int_clamped	false		false	000082e0-00008317
+00008318	flags_pack	false		false	00008318-00008327
+00008328	flags_bump	false		false	00008328-0000835b
+0000835c	sum_all	false		false	0000835c-00008467
+00008468	log_value	false		false	00008468-0000847b
+0000847c	find_pair	false		false	0000847c-0000850f
+00008510	nested_switch	false		false	00008510-00008577
+00008578	goto_retry	false		false	00008578-000085ab
+000085ac	dispatch	false		false	000085ac-000085d3,00008afc-00008b0b
+000085d4	list_push	false		false	000085d4-00008603
+00008604	list_sum	false		false	00008604-00008623
+00008624	list_free	false		false	00008624-0000864f
+00008650	fib	false		false	00008650-0000869f
+000086a0	mul64	false		false	000086a0-000086a7
+000086a8	div64	false		false	000086a8-000086bb
+000086bc	mod64	false		false	000086bc-000086cb
+000086cc	shifts	false		false	000086cc-000086eb
+000086ec	next_id	false		false	000086ec-000086ff
+00008700	table_lookup	false		false	00008700-00008743
+00008744	main	false		false	00008744-00008af3
+00008af4	op_add	false		false	00008af4-00008afb
+00009d08	strcmp	true	external:00000001	false	00009d08-00009d08
+00009d10	strlen	true	external:00000002	false	00009d10-00009d10
+00009d18	printf	true	external:00000005	false	00009d18-00009d18
+00009d20	malloc	true	external:00000003	false	00009d20-00009d20
+00009d28	free	true	external:00000004	false	00009d28-00009d28

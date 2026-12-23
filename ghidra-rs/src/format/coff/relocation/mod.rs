@@ -1,3 +1,4 @@
+pub mod arm_coff_relocation_handler;
 pub mod coff_relocation_context;
 pub mod coff_relocation_handler;
 pub mod coff_relocation_handler_factory;
