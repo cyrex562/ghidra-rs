@@ -304,6 +304,24 @@ pub enum AnalysisMode {
 /// Imports the ELF at `path` using the compiled languages under `dist`, then analyzes it as
 /// `analysis` says.
 pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<ImportedProgram, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    import_elf_bytes(bytes, &file_name_of(path), &path.display().to_string(), dist, analysis)
+}
+
+/// The file name of `path` (empty when it has none), as the imported program is named.
+fn file_name_of(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// [`import_elf`] on the file's bytes: `name` names the program and `shown` is how the file is
+/// spelled in error messages (an archive member has no path of its own).
+pub fn import_elf_bytes(
+    bytes: Vec<u8>,
+    name: &str,
+    shown: &str,
+    dist: &Path,
+    analysis: AnalysisMode,
+) -> Result<ImportedProgram, String> {
     use ghidra_rs::app::seam_stubs::{new_string, Option as LoaderOption};
     use ghidra_rs::app::util::bin::byte_array_provider::ByteArrayProvider;
     use ghidra_rs::app::util::bin::byte_provider::ByteProvider;
@@ -320,9 +338,8 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
     use ghidra_rs::util::task::DummyMonitor;
     use std::rc::Rc;
 
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     if bytes.len() < 20 || bytes[..4] != *b"\x7fELF" {
-        return Err(format!("not an ELF file: {}", path.display()));
+        return Err(format!("not an ELF file: {shown}"));
     }
     let machine = if bytes[5] == 2 { u16::from_be_bytes([bytes[18], bytes[19]]) } else { u16::from_le_bytes([bytes[18], bytes[19]]) };
     // e_flags: after e_entry/e_phoff/e_shoff, at 36 (ELF32) or 48 (ELF64)
@@ -344,7 +361,7 @@ pub fn import_elf(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<Im
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(dist));
     let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
     let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = name.to_string();
     let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
     db.set_compiler_spec_id(elf_compiler_spec(&db.compatible_compiler_spec_ids()));
     db.set_executable_format(ghidra_rs::app::util::opinion::elf_loader::ELF_NAME);
@@ -548,6 +565,19 @@ pub fn import_pe_with_compiler_spec(
     analysis: AnalysisMode,
     compiler_spec: Option<&str>,
 ) -> Result<ImportedProgram, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    import_pe_bytes(bytes, &file_name_of(path), &path.display().to_string(), dist, analysis, compiler_spec)
+}
+
+/// [`import_pe_with_compiler_spec`] on the file's bytes (see [`import_elf_bytes`] for `name` and `shown`).
+pub fn import_pe_bytes(
+    bytes: Vec<u8>,
+    name: &str,
+    shown: &str,
+    dist: &Path,
+    analysis: AnalysisMode,
+    compiler_spec: Option<&str>,
+) -> Result<ImportedProgram, String> {
     use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use ghidra_rs::app::util::bin::byte_array_provider::ByteArrayProvider;
     use ghidra_rs::app::util::bin::byte_provider::ByteProvider;
@@ -560,14 +590,13 @@ pub fn import_pe_with_compiler_spec(
     use ghidra_rs::util::task::DummyMonitor;
     use std::rc::Rc;
 
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     if bytes.len() < 2 || bytes[..2] != *b"MZ" {
-        return Err(format!("not a PE file: {}", path.display()));
+        return Err(format!("not a PE file: {shown}"));
     }
     let provider: Rc<dyn ByteProvider> = Rc::new(ByteArrayProvider::new(bytes));
     let pe = PortableExecutable::with_options(Rc::clone(&provider), SectionLayout::File, false, false)
         .map_err(|e| format!("bad PE header: {e}"))?;
-    let nt = pe.get_nt_header().ok_or_else(|| format!("not a PE file: {}", path.display()))?;
+    let nt = pe.get_nt_header().ok_or_else(|| format!("not a PE file: {shown}"))?;
     let (processor, sla_file, language) =
         pe_language_for(nt.get_file_header().get_machine() as u16, nt.get_optional_header().is64bit())?;
     let sla = dist.join("Ghidra/Processors").join(processor).join("data/languages").join(sla_file);
@@ -582,7 +611,7 @@ pub fn import_pe_with_compiler_spec(
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(dist));
     let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
     let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = name.to_string();
     let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
     let compiler_spec_ids = db.compatible_compiler_spec_ids();
     let chosen = match compiler_spec {
@@ -621,6 +650,18 @@ fn coff_language_for(machine: u16) -> Result<(&'static str, &'static str, &'stat
 /// section blocks, symbols, the `EXTERNAL` block, relocations and the header markup -- and the rest is as for
 /// [`import_elf`].
 pub fn import_coff(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<ImportedProgram, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    import_coff_bytes(bytes, &file_name_of(path), &path.display().to_string(), dist, analysis)
+}
+
+/// [`import_coff`] on the file's bytes (see [`import_elf_bytes`] for `name` and `shown`).
+pub fn import_coff_bytes(
+    bytes: Vec<u8>,
+    name: &str,
+    shown: &str,
+    dist: &Path,
+    analysis: AnalysisMode,
+) -> Result<ImportedProgram, String> {
     use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use ghidra_rs::app::util::bin::byte_array_provider::ByteArrayProvider;
     use ghidra_rs::app::util::bin::byte_provider::ByteProvider;
@@ -633,10 +674,9 @@ pub fn import_coff(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<I
     use ghidra_rs::util::task::DummyMonitor;
     use std::rc::Rc;
 
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let provider: Rc<dyn ByteProvider> = Rc::new(ByteArrayProvider::new(bytes));
     let mut header = CoffFileHeader::from_byte_provider(Rc::clone(&provider))
-        .map_err(|e| format!("not a COFF file: {}: {e}", path.display()))?;
+        .map_err(|e| format!("not a COFF file: {shown}: {e}"))?;
     header.parse_section_headers().map_err(|e| format!("bad COFF section headers: {e}"))?;
     let (processor, sla_file, language) = coff_language_for(header.machine() as u16)?;
     let sla = dist.join("Ghidra/Processors").join(processor).join("data/languages").join(sla_file);
@@ -651,7 +691,7 @@ pub fn import_coff(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<I
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(dist));
     let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
     let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = name.to_string();
     let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
     // x86.opinion: "MS Common Object File Format (COFF)" -> windows, "Common Object File Format (COFF)" -> gcc
     let wanted = if loader.is_microsoft_format() { "windows" } else { "gcc" };
@@ -690,6 +730,18 @@ fn macho_sla_for(language: &str) -> Result<(&'static str, &'static str), String>
 /// point, symbols, exports, stubs and their external thunks, binds and relocations -- and the rest
 /// is as for [`import_elf`].
 pub fn import_macho(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<ImportedProgram, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    import_macho_bytes(bytes, &file_name_of(path), &path.display().to_string(), dist, analysis)
+}
+
+/// [`import_macho`] on the file's bytes (see [`import_elf_bytes`] for `name` and `shown`).
+pub fn import_macho_bytes(
+    bytes: Vec<u8>,
+    name: &str,
+    shown: &str,
+    dist: &Path,
+    analysis: AnalysisMode,
+) -> Result<ImportedProgram, String> {
     use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::SleighLanguageProvider;
     use ghidra_rs::app::util::bin::byte_array_provider::ByteArrayProvider;
     use ghidra_rs::app::util::bin::byte_provider::ByteProvider;
@@ -701,11 +753,10 @@ pub fn import_macho(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<
     use ghidra_rs::util::task::DummyMonitor;
     use std::rc::Rc;
 
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let provider: Rc<dyn ByteProvider> = Rc::new(ByteArrayProvider::new(bytes));
     let loader = MachoLoader::new();
     let specs = loader.find_supported_load_specs(Rc::clone(&provider)).map_err(|e| format!("bad Mach-O header: {e}"))?;
-    let spec = specs.first().ok_or_else(|| format!("not a supported Mach-O file: {}", path.display()))?;
+    let spec = specs.first().ok_or_else(|| format!("not a supported Mach-O file: {shown}"))?;
     let language = spec.language;
     let (processor, sla_file) = macho_sla_for(language)?;
     let sla = dist.join("Ghidra/Processors").join(processor).join("data/languages").join(sla_file);
@@ -719,7 +770,7 @@ pub fn import_macho(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<
     let service = DefaultLanguageService::from_sleigh_provider(SleighLanguageProvider::from_ghidra_installation(dist));
     let id = LanguageID::new(language).map_err(|e| format!("{language}: {e:?}"))?;
     let lang = service.get_sleigh_language(&id).map_err(|e| format!("{language}: {e:?}"))?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = name.to_string();
     let db = Arc::new(ProgramDB::new(name.clone(), lang).map_err(|e| e.to_string())?);
     let compiler_spec_ids = db.compatible_compiler_spec_ids();
     let chosen = compiler_spec_ids

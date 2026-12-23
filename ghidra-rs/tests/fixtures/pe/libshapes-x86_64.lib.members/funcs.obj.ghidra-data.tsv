@@ -1,0 +1,14 @@
+# ghidra 12.2 funcs.obj
+# address	length	data_type
+00002214	60	string
+0000226a	22	string
+00002440	15	string
+header::00000000	20	CoffFileHeader
+header::00000014	40	CoffSectionHeader
+header::0000003c	40	CoffSectionHeader
+header::00000064	40	CoffSectionHeader
+header::0000008c	40	CoffSectionHeader
+header::000000b4	40	CoffSectionHeader
+header::000000dc	40	CoffSectionHeader
+header::00000104	40	CoffSectionHeader
+header::0000012c	40	CoffSectionHeader

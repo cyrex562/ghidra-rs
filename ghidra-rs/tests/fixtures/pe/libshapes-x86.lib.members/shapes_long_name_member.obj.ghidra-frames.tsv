@@ -1,0 +1,35 @@
+# ghidra 12.2 shapes_long_name_member.obj
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00002500	__cdecl	0	4	
+00002520	__cdecl	0	4	
+00002540	__cdecl	0	4	
+00002570	__cdecl	0	4	
+00002580	__cdecl	0	12	-8:4:local_8
+000025a0	__cdecl	0	20	-16:8:local_10
+00002600	__cdecl	0	4	
+00002660	__cdecl	0	4	
+000026a0	__cdecl	0	32	-28:4:local_1c,-24:4:local_18,-20:4:local_14
+00002850	__cdecl	0	4	
+000028a0	__cdecl	0	20	-16:8:local_10
+000028d0	__cdecl	0	12	-8:4:local_8
+00002900	__cdecl	0	20	-16:8:local_10
+00002950	__cdecl	0	4	
+00002980	__cdecl	0	4	
+000029a0	__cdecl	0	4	
+000029e0	__cdecl	0	28	-24:4:local_18,-20:4:local_14,-16:1:local_10
+00002ae0	__cdecl	0	4	
+00002b00	__cdecl	0	40	-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14
+00002bc0	__cdecl	0	4	
+00002c00	__cdecl	0	4	
+00002c30	__cdecl	0	4	
+00002c60	__cdecl	0	4	
+00002c80	__cdecl	0	4	
+00002ca0	__cdecl	0	4	
+00002cd0	__cdecl	0	4	
+00002d10	__cdecl	0	4	
+00002d30	__cdecl	0	4	
+00002d60	__cdecl	0	4	
+00002d90	__cdecl	0	4	
+00002dc0	__cdecl	0	4	
+00002dd0	__cdecl	0	4	
+00002e00	__cdecl	0	20	-16:1:local_10

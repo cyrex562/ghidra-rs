@@ -1,0 +1,13 @@
+# ghidra 12.2 funcs.o
+# entry	name	signature_source	prototype
+00010000	leaf_add	DEFAULT	undefined leaf_add(void)
+00010010	fact	DEFAULT	undefined fact(void)
+00010090	apply	DEFAULT	undefined apply(void)
+0001009e	classify	DEFAULT	undefined classify(void)
+000100b8	die	DEFAULT	noreturn undefined die(void)
+000100d4	main	DEFAULT	undefined main(void)
+00010134	triple	DEFAULT	undefined triple(void)
+00011004	printf	IMPORTED	int printf(char * __format, ...)
+00011008	exit	IMPORTED	noreturn void exit(int __status)
+external:00000001	exit	IMPORTED	noreturn void exit(int __status)
+external:00000002	printf	IMPORTED	int printf(char * __format, ...)

@@ -1,0 +1,9 @@
+# ghidra 12.2 funcs.o
+# entry	name	num_params	return_type	param_storage
+00010000	leaf_add	2	int	r0:4,r1:4
+00010010	fact	1	int	r0:4
+00010090	apply	2	void	r0:4,r1:4
+0001009e	classify	1	int	r0:4
+000100b8	die	1	void	r0:4
+000100d4	main	1	undefined4	r0:4
+00010134	triple	1	int	r0:4

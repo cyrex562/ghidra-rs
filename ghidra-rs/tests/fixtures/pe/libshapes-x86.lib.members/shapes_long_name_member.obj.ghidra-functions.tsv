@@ -1,0 +1,43 @@
+# ghidra 12.2 shapes_long_name_member.obj
+# entry	name	is_thunk	thunk_target	no_return	body
+00002500	point_dist2	false		false	00002500-00002518
+00002520	rect_area	false		false	00002520-00002535
+00002540	rect_grow	false		false	00002540-00002569
+00002570	union_swap	false		false	00002570-00002579
+00002580	union_float_bits	false		false	00002580-00002599
+000025a0	catalog_total	false		false	000025a0-000025f7
+00002600	catalog_find	false		false	00002600-00002651
+00002660	count_chars	false		false	00002660-00002696
+000026a0	copy_upper	false		false	000026a0-00002844
+00002850	str_hash	false		false	00002850-00002892
+000028a0	lerp	false		false	000028a0-000028cb
+000028d0	scale_f	false		false	000028d0-000028f2
+00002900	poly	false		false	00002900-00002945
+00002950	float_to_int_clamped	false		false	00002950-0000297f
+00002980	flags_pack	false		false	00002980-0000299e
+000029a0	flags_bump	false		false	000029a0-000029d4
+000029e0	sum_all	false		false	000029e0-00002adf
+00002ae0	log_value	false		false	00002ae0-00002af7
+00002b00	find_pair	false		false	00002b00-00002b29,00002b30-00002bb1
+00002bc0	nested_switch	false		false	00002bc0-00002bd4,00002be5-00002beb
+00002c00	goto_retry	false		false	00002c00-00002c2d
+00002c30	dispatch	false		false	00002c30-00002c50
+00002c60	list_push	false		false	00002c60-00002c7d
+00002c80	list_sum	false		false	00002c80-00002c9a
+00002ca0	list_free	false		false	00002ca0-00002cc4
+00002cd0	fib	false		false	00002cd0-00002d0f
+00002d10	mul64	false		false	00002d10-00002d2c
+00002d30	div64	false		false	00002d30-00002d56
+00002d60	mod64	false		false	00002d60-00002d86
+00002d90	shifts	false		false	00002d90-00002db6
+00002dc0	next_id	false		false	00002dc0-00002dcf
+00002dd0	table_lookup	false		false	00002dd0-00002df7
+00002e00	main	false		false	00002e00-000031e1
+00004308	_strcmp	true	external:00000001	false	00004308-00004308
+00004310	_strlen	true	external:00000002	false	00004310-00004310
+00004318	_printf	true	external:00000003	false	00004318-00004318
+00004320	_malloc	true	external:00000004	false	00004320-00004320
+00004328	_free	true	external:00000005	false	00004328-00004328
+00004330	___divdi3	true	external:00000006	false	00004330-00004330
+00004338	___umoddi3	true	external:00000007	false	00004338-00004338
+00004340	___main	true	external:00000008	false	00004340-00004340

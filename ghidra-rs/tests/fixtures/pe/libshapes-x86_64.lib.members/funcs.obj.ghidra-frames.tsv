@@ -1,0 +1,8 @@
+# ghidra 12.2 funcs.obj
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00002500	unknown	2147483647	40	
+00002510	unknown	2147483647	80	-40:16:local_28,-24:16:local_18,-8:1:local_8
+00002630	unknown	2147483647	40	
+00002640	unknown	2147483647	40	
+00002660	unknown	2147483647	64	-24:1:local_18
+00002690	unknown	2147483647	80	-40:1:local_28

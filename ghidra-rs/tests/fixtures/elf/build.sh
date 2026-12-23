@@ -192,3 +192,20 @@ if command -v zig >/dev/null 2>&1; then
     rm -f "$sqlite_tmp/sqlite3.c"
     rmdir "$sqlite_tmp"
 fi
+
+# Slice 24 round 13, task AR: static libraries (Unix `ar` archives, `.a`). Two members each: funcs.c as funcs.o and shapes.c
+# as shapes_long_name_member.o (more than 15 characters, so the archive carries a `//` long names table). Stock Ghidra
+# opens a `.a` as a file system (CoffArchiveFileSystem) and imports every member as its own program under -recursive.
+if command -v zig >/dev/null 2>&1; then
+    ar_tmp="$(mktemp -d)"
+    for t in x86_64:x86_64-linux-gnu aarch64:aarch64-linux-gnu thumb:arm-linux-gnueabihf:-mcpu=cortex_a8+thumb_mode; do
+        name="${t%%:*}"; rest="${t#*:}"; target="${rest%%:*}"; extra=""
+        [ "$rest" != "$target" ] && extra="${rest#*:}"
+        zig cc -target "$target" $extra -c -O2 -g0 -fno-sanitize=all -o "$ar_tmp/funcs.o" funcs.c
+        zig cc -target "$target" $extra -c -O2 -g0 -fno-sanitize=all -o "$ar_tmp/shapes_long_name_member.o" shapes.c
+        rm -f "libshapes-$name.a"
+        (cd "$ar_tmp" && zig ar rcs "$OLDPWD/libshapes-$name.a" funcs.o shapes_long_name_member.o)
+    done
+    rm -f "$ar_tmp/funcs.o" "$ar_tmp/shapes_long_name_member.o"
+    rmdir "$ar_tmp"
+fi

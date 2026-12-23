@@ -1,0 +1,23 @@
+
+undefined4 main(int param_1)
+
+{
+  int iVar1;
+  int iVar2;
+  int iVar3;
+  int iVar4;
+  uint param1;
+  
+  iVar1 = leaf_add(param_1,2);
+  iVar2 = fact(param_1 + 4);
+  iVar3 = apply(0x10135,param_1);
+  iVar4 = classify(param_1);
+  param1 = iVar1 + iVar2 + iVar3 + iVar4;
+  printf("sum=%d\n",param1);
+  if (100000 < (int)param1) {
+                    /* WARNING: Subroutine does not return */
+    die(param1 & 0xff);
+  }
+  return 0;
+}
+

@@ -1,0 +1,45 @@
+# ghidra 12.2 shapes_long_name_member.o
+# entry	name	is_thunk	thunk_target	no_return	body
+00010000	point_dist2	false		false	00010000-0001000f
+00010010	rect_area	false		false	00010010-00010021
+00010022	rect_grow	false		false	00010022-00010039
+0001003a	union_swap	false		false	0001003a-00010041
+00010042	union_float_bits	false		false	00010042-0001004f
+00010050	catalog_total	false		false	00010050-00010099
+000100a0	catalog_find	false		false	000100a0-000100df
+000100e4	count_chars	false		false	000100e4-0001010b
+0001010c	copy_upper	false		false	0001010c-00010193
+00010194	str_hash	false		false	00010194-000101bf
+000101c0	lerp	false		false	000101c0-000101d1
+000101d2	scale_f	false		false	000101d2-000101eb
+000101ec	poly	false		false	000101ec-00010219
+00010220	float_to_int_clamped	false		false	00010220-00010259
+00010270	flags_pack	false		false	00010270-00010283
+00010284	flags_bump	false		false	00010284-000102a9
+000102b0	sum_all	false		false	000102b0-00010365
+00010380	log_value	false		false	00010380-00010393
+00010398	find_pair	false		false	00010398-00010415
+00010418	nested_switch	false		false	00010418-00010423,0001042a-0001044b
+0001044c	goto_retry	false		false	0001044c-00010471
+00010474	dispatch	false		false	00010474-00010491
+00010498	list_push	false		false	00010498-000104ab
+000104ac	list_sum	false		false	000104ac-000104c7
+000104c8	list_free	false		false	000104c8-000104e3
+000104e4	fib	false		false	000104e4-00010501
+00010502	mul64	false		false	00010502-00010515
+00010516	div64	false		false	00010516-0001052b
+0001052c	mod64	false		false	0001052c-00010545
+00010546	shifts	false		false	00010546-00010561
+00010564	next_id	false		false	00010564-00010573
+00010578	table_lookup	false		false	00010578-0001059b
+000105a8	main	false		false	000105a8-00010833
+00010860	op_add	false		false	00010860-00010867
+00010868	op_sub	false		false	00010868-0001086f
+00010870	op_mul	false		false	00010870-00010877
+00011004	strcmp	true	external:00000001	false	00011004-00011004
+0001100c	strlen	true	external:00000002	false	0001100c-0001100c
+00011010	printf	true	external:00000007	false	00011010-00011010
+00011014	malloc	true	external:00000003	false	00011014-00011014
+00011018	free	true	external:00000004	false	00011018-00011018
+0001101c	__aeabi_ldivmod	true	external:00000005	false	0001101c-0001101c
+00011020	__aeabi_uldivmod	true	external:00000006	false	00011020-00011020

@@ -1,0 +1,11 @@
+# ghidra 12.2 funcs.o
+# entry	name	is_thunk	thunk_target	no_return	body
+00010000	leaf_add	false		false	00010000-00010009
+00010010	fact	false		false	00010010-00010073
+00010090	apply	false		false	00010090-0001009d
+0001009e	classify	false		false	0001009e-000100b7
+000100b8	die	false		true	000100b8-000100cd
+000100d4	main	false		false	000100d4-00010129
+00010134	triple	false		false	00010134-0001013d
+00011004	printf	true	external:00000002	false	00011004-00011004
+00011008	exit	true	external:00000001	true	00011008-00011008

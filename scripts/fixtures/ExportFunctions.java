@@ -24,6 +24,7 @@
 // data.tsv columns:       address  length  data_type
 //   one row per defined data item (Listing.getDefinedData, forward), data_type is
 //   getDataType().getName() (e.g. "string", "pointer64", "dword", "TerminatedCString").
+// A "{program}" in any path argument stands for the program's name (see gen_archive_golden.sh).
 // All files start with a "# ghidra <version>" comment line.
 //
 // @category ghidra-rs
@@ -55,7 +56,13 @@ public class ExportFunctions extends GhidraScript {
 
     @Override
     protected void run() throws Exception {
-        String[] args = getScriptArgs();
+        // (a copy: headless hands every script of a run the same array)
+        String[] args = getScriptArgs().clone();
+        // "{program}" in a path stands for the program's name, so one headless run that imports several
+        // programs (an archive's members, `-recursive`) writes one set of files per program.
+        for (int i = 0; i < args.length; i++) {
+            args[i] = args[i].replace("{program}", currentProgram.getName());
+        }
         if (args.length < 2 || args.length > 5) {
             throw new IllegalArgumentException("usage: ExportFunctions.java <functions.tsv> "
                 + "<calls.tsv> [<frames.tsv> [<signatures.tsv> [<data.tsv>]]]");

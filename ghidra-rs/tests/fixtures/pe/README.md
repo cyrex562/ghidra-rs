@@ -66,3 +66,9 @@ zig's `-msvc` targets ship no C headers (`stdio.h` not found), so these are MinG
 symbol fails with "missing required symbol", 141 of them in the x86-64 object) and puts the undefined symbols in 8-byte slots of an EXTERNAL block. Goldens as for the other PE fixtures
 (`FIXTURE_DIR=pe TOOLS_DIR=<tools> scripts/fixtures/gen_golden.sh shapes-O2.obj shapes-x86-O2.obj`, then `scripts/fixtures/gen_decompiler_golden.sh` with the same names); generated twice with separate Ghidra homes,
 byte-identical. Imported by `program_import::import_coff`; pinned by `program_import::tests::default_analysis_matches_stock_ghidra_on_the_coff_objects` and `decompiler_c_output.rs`.
+
+## Static libraries (`libshapes-x86_64.lib`, `libshapes-x86.lib`; slice 24 round 13, task AR)
+
+Microsoft-format archives (`zig lib`: first and second linker members, the `//` long names member) of two COFF objects each:
+`funcs.c` (`funcs.obj`) and `shapes.c` (`shapes_long_name_member.obj`). Opened and imported member by member as the
+`.a` archives of `../elf/` are (`scripts/fixtures/gen_archive_golden.sh`; goldens under `<archive>.members/`).

@@ -24,3 +24,17 @@ rm -f classes-O0.pdb classes-O2.pdb classes-O0.lib classes-O2.lib
 rm -f shapes-O0.pdb shapes-O2.pdb shapes-O0.lib shapes-O2.lib
 rm -f funcs-O0.pdb funcs-O2.pdb funcs-O0.lib funcs-O2.lib
 rm -f features-O0.pdb features-O2.pdb features-O0.lib features-O2.lib
+
+# Slice 24 round 13, task AR: static libraries in the Microsoft archive format (`.lib`, written by llvm-lib via `zig lib`):
+# the two linker members, the `//` long names member, and two COFF object members (funcs.obj, shapes_long_name_member.obj).
+# Stock Ghidra opens the `.lib` as a file system and imports each member as its own program under -recursive.
+ar_tmp="$(mktemp -d)"
+for t in x86_64:x86_64-windows-gnu x86:x86-windows-gnu; do
+    name="${t%%:*}"; target="${t#*:}"
+    zig cc -target "$target" -O2 -g0 -fno-sanitize=all -c -o "$ar_tmp/funcs.obj" ../elf/funcs.c
+    zig cc -target "$target" -O2 -g0 -fno-sanitize=all -c -o "$ar_tmp/shapes_long_name_member.obj" ../elf/shapes.c
+    rm -f "libshapes-$name.lib"
+    (cd "$ar_tmp" && zig lib "/OUT:$OLDPWD/libshapes-$name.lib" funcs.obj shapes_long_name_member.obj)
+done
+rm -f "$ar_tmp/funcs.obj" "$ar_tmp/shapes_long_name_member.obj"
+rmdir "$ar_tmp"
