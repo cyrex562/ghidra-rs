@@ -120,6 +120,9 @@ if command -v zig >/dev/null 2>&1; then
     zig cc -target mips64el-linux-gnuabi64 -c -O2 -g0 -fno-sanitize=all -o shapes-mips64-O2.o shapes.c
     # Round 11, task K: SPARC V9 object (R_SPARC_WDISP30/HI22/LO10/HH22/..., RELA).
     zig cc -target sparc64-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-sparc64-O2.o shapes.c
+    # Round 12, task W: 32-bit SPARC (V8, EM_SPARC) object. No linked executable: zig's ld.lld rejects e_machine 2
+    # ("unsupported e_machine value: 2"; LLD only links SPARC V9), so only the relocatable object exists.
+    zig cc -target sparc-linux-gnu -c -O2 -g0 -fno-sanitize=all -o shapes-sparc-O2.o shapes.c
 fi
 # Slice 24 round 9, task G: -fPIC object (R_X86_64_REX_GOTPCRELX / GOTPCREL, relaxed at import) and a 32-bit x86
 # object (R_386_32/PC32/PLT32/GOTOFF/GOTPC/GOT32X).

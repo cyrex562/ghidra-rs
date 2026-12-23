@@ -74,7 +74,7 @@ use std::sync::Arc;
 
 use super::{ElfLoadError, ElfProgramBuilder};
 use crate::app::util::opinion::elf_loader_options_factory as options_factory;
-use crate::format::elf::elf_constants::{EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_PPC, EM_LOONGARCH, EM_PPC64, EM_RISCV, EM_SPARCV9, EM_X86_64};
+use crate::format::elf::elf_constants::{EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_PPC, EM_LOONGARCH, EM_PPC64, EM_RISCV, EM_SPARC, EM_SPARC32PLUS, EM_SPARCV9, EM_X86_64};
 use crate::format::elf::elf_load_helper::ElfLoadHelper;
 use crate::format::elf::extend::elf_extension_factory::ElfExtensionFactory;
 use crate::format::elf::elf_relocation::ElfRelocation;
@@ -270,6 +270,7 @@ impl ElfProgramBuilder<'_> {
             || (machine == EM_PPC && self.elf.is32_bit())
             || (machine == EM_PPC64 && self.elf.is64_bit())
             || (machine == EM_SPARCV9 && self.elf.is64_bit())
+            || (matches!(machine, EM_SPARC | EM_SPARC32PLUS) && self.elf.is32_bit())
             || self.handles_mips_relocations();
         if perform && !supported {
             self.log("ELF relocation handler extension not found!  Unable to process relocations.");
@@ -289,7 +290,7 @@ impl ElfProgramBuilder<'_> {
                 EM_RISCV => "RISC-V",
                 EM_LOONGARCH => "LoongArch",
                 EM_PPC | EM_PPC64 => "PowerPC",
-                EM_SPARCV9 => "SPARC",
+                EM_SPARC | EM_SPARC32PLUS | EM_SPARCV9 => "SPARC",
                 EM_MIPS => "MIPS",
                 EM_386 => "x86-32",
                 _ => "x86-64",
@@ -525,7 +526,7 @@ impl ElfProgramBuilder<'_> {
             (EM_386, R_386_IRELATIVE) => "R_386_IRELATIVE",
             (EM_RISCV, _) if riscv_ppc::riscv_type_name(ty).is_some() => riscv_ppc::riscv_type_name(ty).unwrap_or_default(),
             (EM_LOONGARCH, _) if loongarch::loongarch_type_name(ty).is_some() => loongarch::loongarch_type_name(ty).unwrap_or_default(),
-            (EM_SPARCV9, _) if sparc::sparc_type_name(ty).is_some() => sparc::sparc_type_name(ty).unwrap_or_default(),
+            (EM_SPARC | EM_SPARC32PLUS | EM_SPARCV9, _) if sparc::sparc_type_name(ty).is_some() => sparc::sparc_type_name(ty).unwrap_or_default(),
             (EM_PPC64, _) if ppc64::ppc64_type_name(ty).is_some() => ppc64::ppc64_type_name(ty).unwrap_or_default(),
             (EM_PPC, _) if riscv_ppc::ppc_type_name(ty).is_some() => riscv_ppc::ppc_type_name(ty).unwrap_or_default(),
             (EM_ARM, _) => match super::arm_relocations::arm_instruction_type_name(ty) {
@@ -619,7 +620,7 @@ impl ElfProgramBuilder<'_> {
             R_AARCH64_RELATIVE
         } else if machine == EM_ARM {
             R_ARM_RELATIVE
-        } else if machine == EM_SPARCV9 {
+        } else if matches!(machine, EM_SPARC | EM_SPARC32PLUS | EM_SPARCV9) {
             R_SPARC_RELATIVE
         } else if machine == EM_PPC64 {
             R_PPC64_RELATIVE
@@ -664,6 +665,9 @@ impl ElfProgramBuilder<'_> {
         }
         if self.elf.e_machine() as u16 == EM_SPARCV9 {
             return self.apply_sparc64_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
+        }
+        if matches!(self.elf.e_machine() as u16, EM_SPARC | EM_SPARC32PLUS) {
+            return self.apply_sparc32_relocation(reloc, ty, reloc_addr, symbol_index, symbol);
         }
         if self.elf.e_machine() as u16 == EM_PPC64 {
             return self.apply_ppc64_relocation(reloc, ty, reloc_addr, symbol_index, symbol, unhandled);
