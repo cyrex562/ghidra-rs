@@ -4152,7 +4152,7 @@ mod tests {
         ("features-arm-O2", [80, 162, 64, 88, 2621], [0, 0, 0, 3, 0, 0]),
         ("features-i386-O2", [71, 196, 55, 79, 717], [0; 6]),
         ("classes-arm-O2", [550, 5486, 510, 570, 11295], [1, 0, 2, 1, 2, 1]),
-        ("classes-i386-O2", [556, 6549, 499, 585, 8003], [1, 1, 1, 0, 16, 6]),
+        ("classes-i386-O2", [556, 6549, 499, 585, 8003], [1, 1, 1, 0, 8, 1]),
     ];
 
     /// The default analysis against stock Ghidra 12.2 on the A32 fixtures: functions, calls, data, frames and
