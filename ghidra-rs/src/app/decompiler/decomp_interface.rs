@@ -725,8 +725,16 @@ fn apply_facts_to_proto(
         env,
     )?;
     if inputs_assigned {
-        if let Some(storage) = facts.storage.as_ref().filter(|_| !sig.has_var_args) {
-            apply_committed_storage(proto, storage, env)?;
+        if let Some(storage) = facts.storage.as_ref() {
+            if sig.has_var_args {
+                // the storage of a variadic function is the model's (the fixed parameters are named by position), but
+                // the function still has custom variable storage, which `FunctionPrototype.encodePrototype` sends
+                if storage.custom {
+                    proto.mark_custom_storage();
+                }
+            } else {
+                apply_committed_storage(proto, storage, &sig.parameters, env)?;
+            }
         }
         proto.set_input_lock(true, env);
         // `FunctionPrototype.encodePrototype` sends a parameter with a name as name-locked
@@ -789,7 +797,12 @@ fn storage_address(storage: &StorageVarnode, env: &FuncEnvMut<'_, '_>) -> Option
 /// (`Function.hasCustomVariableStorage`): the decompiler is given the stored locations of the
 /// parameters and of the return value instead of the model's. Here that is decided by comparing
 /// the stored storage with what `update_all_types` just assigned.
-fn apply_committed_storage(proto: &mut FuncProto, storage: &CommittedStorage, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+fn apply_committed_storage(
+    proto: &mut FuncProto,
+    storage: &CommittedStorage,
+    parameters: &[crate::program::model::data::function_definition_value::ParameterValue],
+    env: &mut FuncEnvMut<'_, '_>,
+) -> CoreResult<()> {
     let Some(inputs) = storage.inputs.iter().map(|s| storage_address(s, env)).collect::<Option<Vec<_>>>() else {
         return Ok(());
     };
@@ -800,7 +813,18 @@ fn apply_committed_storage(proto: &mut FuncProto, storage: &CommittedStorage, en
         },
         None => None,
     };
-    proto.set_custom_storage(output, &inputs, env)?;
+    // `MappedEntry.encode`: a float parameter whose storage is larger than its type (a SIMD register) is sent with
+    // a logical size, unless its type is a typedef of a float (not an `AbstractFloatDataType`)
+    let sizes: Vec<Option<u32>> = storage
+        .inputs
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let typedef = parameters.get(i).is_some_and(|p| matches!(p.data_type, SignatureDataType::Named { kind: NamedTypeKind::Typedef, .. }));
+            (!typedef).then_some(s.size)
+        })
+        .collect();
+    proto.set_custom_storage_sized(output, &inputs, &sizes, env)?;
     if storage.custom {
         // `FunctionPrototype.encodePrototype` sends `custom` whenever the function has custom
         // variable storage, whether or not the model would have assigned the same locations
