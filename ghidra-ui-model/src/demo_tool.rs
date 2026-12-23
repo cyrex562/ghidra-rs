@@ -1177,7 +1177,7 @@ mod tests {
         if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
             return None;
         }
-        let p = crate::program_import::import_elf(std::path::Path::new("/bin/ls"), &dist, crate::program_import::AnalysisMode::None).ok()?;
+        let p = crate::program_import::import_file(std::path::Path::new("/bin/ls"), &dist, crate::program_import::AnalysisMode::None).ok()?;
         let target = [".fini", ".plt.sec", ".plt", ".init"].iter().find_map(|name| {
             let i = p.block_names.iter().position(|n| n == name)?;
             let a = p.block_starts[i];

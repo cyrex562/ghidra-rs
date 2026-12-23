@@ -328,10 +328,10 @@ fn keys_typed_in_the_go_to_dialog_do_not_run_tool_actions() {
 }
 
 #[test]
-fn opening_a_non_elf_file_fails_cleanly() {
+fn opening_a_unrecognized_file_fails_cleanly() {
     let out = shell().arg("--open").arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).output().expect("spawn");
     assert_eq!(out.status.code(), Some(66));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("not an ELF file"), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unrecognized file format"), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
 /// The Ghidra distribution (`$GHIDRA_RS_GHIDRA_DIST`, else the newest under `tools/ghidra-dist`) as

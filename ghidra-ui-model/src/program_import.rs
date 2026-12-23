@@ -804,6 +804,55 @@ pub fn import_macho_bytes(
     finish_import(db, loaded, name, language, analysis)
 }
 
+/// Imports the file at `path` as one program, choosing the loader by the file's leading bytes the way the
+/// `LoaderService` opinions do for a single file: ELF (`\x7fELF`), PE (`MZ`), Mach-O (thin `feedface`/`feedfacf`
+/// and their byte-swapped forms, or a fat/universal `cafebabe` image), then an MS or plain COFF object whose
+/// machine type some compiled language covers. See [`import_file_bytes`].
+pub fn import_file(path: &Path, dist: &Path, analysis: AnalysisMode) -> Result<ImportedProgram, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    import_file_bytes(bytes, &file_name_of(path), &path.display().to_string(), dist, analysis)
+}
+
+/// [`import_file`] on the file's bytes (see [`import_elf_bytes`] for `name` and `shown`).
+///
+/// # Errors
+/// An `ar` archive (`!<arch>\n`) is not a program: stock opens its members as separate programs
+/// (`archive_import::import_archive`), so this reports it as an archive. Bytes that no loader recognises are
+/// reported as an unrecognized format; any loader's own error is passed through.
+pub fn import_file_bytes(
+    bytes: Vec<u8>,
+    name: &str,
+    shown: &str,
+    dist: &Path,
+    analysis: AnalysisMode,
+) -> Result<ImportedProgram, String> {
+    const MACHO_MAGICS: [[u8; 4]; 6] = [
+        [0xfe, 0xed, 0xfa, 0xce],
+        [0xfe, 0xed, 0xfa, 0xcf],
+        [0xce, 0xfa, 0xed, 0xfe],
+        [0xcf, 0xfa, 0xed, 0xfe],
+        // fat/universal, big endian and its byte-swapped form (FatHeader FAT_MAGIC / FAT_CIGAM)
+        [0xca, 0xfe, 0xba, 0xbe],
+        [0xbe, 0xba, 0xfe, 0xca],
+    ];
+    if bytes.starts_with(b"!<arch>\n") {
+        Err(format!(
+            "{shown} is an archive (static library), not a single program: import its members one at a time"
+        ))
+    } else if bytes.starts_with(b"\x7fELF") {
+        import_elf_bytes(bytes, name, shown, dist, analysis)
+    } else if bytes.starts_with(b"MZ") {
+        import_pe_bytes(bytes, name, shown, dist, analysis, None)
+    } else if MACHO_MAGICS.iter().any(|m| bytes.starts_with(m)) {
+        import_macho_bytes(bytes, name, shown, dist, analysis)
+    } else if bytes.len() >= 20 && coff_language_for(u16::from_le_bytes([bytes[0], bytes[1]])).is_ok() {
+        // COFF has no magic number: its first field is the machine type, the last opinion to be tried
+        import_coff_bytes(bytes, name, shown, dist, analysis)
+    } else {
+        Err(format!("unrecognized file format: {shown}"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4199,5 +4248,79 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
+    }
+}
+
+#[cfg(test)]
+mod import_file_tests {
+    use super::*;
+
+    fn fixture(dir: &str, name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures").join(dir).join(name)
+    }
+
+    /// The language `import_file` gives the fixture (`None` when no Ghidra distribution is installed).
+    fn language_of(dir: &str, name: &str, test: &str) -> Option<String> {
+        let dist = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)?;
+        Some(import_file(&fixture(dir, name), &dist, AnalysisMode::None).unwrap().language)
+    }
+
+    #[test]
+    fn opens_an_elf() {
+        if let Some(l) = language_of("elf", "funcs-O0", "opens_an_elf") {
+            assert_eq!(l, "x86:LE:64:default");
+        }
+    }
+
+    #[test]
+    fn opens_a_pe_on_arm64() {
+        if let Some(l) = language_of("pe", "funcs-arm64-O2.exe", "opens_a_pe_on_arm64") {
+            assert!(l.starts_with("AARCH64:LE:64"), "{l}");
+        }
+    }
+
+    #[test]
+    fn opens_a_thin_mach_o() {
+        if let Some(l) = language_of("macho", "shapes-x86_64-O2", "opens_a_thin_mach_o") {
+            assert_eq!(l, "x86:LE:64:default");
+        }
+    }
+
+    #[test]
+    fn opens_a_universal_mach_o() {
+        let bytes = std::fs::read(fixture("macho", "shapes-universal-O2")).unwrap();
+        assert_eq!(bytes[..4], [0xca, 0xfe, 0xba, 0xbe]);
+        if let Some(l) = language_of("macho", "shapes-universal-O2", "opens_a_universal_mach_o") {
+            assert!(l.starts_with("x86:") || l.starts_with("AARCH64:"), "{l}");
+        }
+    }
+
+    #[test]
+    fn opens_an_ms_coff_object() {
+        if let Some(l) = language_of("pe", "shapes-x86-O2.obj", "opens_an_ms_coff_object") {
+            assert_eq!(l, "x86:LE:32:default");
+        }
+    }
+
+    #[test]
+    fn an_archive_is_refused_as_a_single_program() {
+        let err = import_file(&fixture("pe", "libshapes-x86_64.lib"), Path::new("/nonexistent"), AnalysisMode::None).unwrap_err();
+        assert!(err.contains("is an archive"), "{err}");
+        assert!(err.contains("libshapes-x86_64.lib"), "{err}");
+    }
+
+    #[test]
+    fn an_unknown_format_is_refused() {
+        let nowhere = Path::new("/nonexistent");
+        let err = import_file_bytes(b"hello, world, this is text".to_vec(), "t", "t.txt", nowhere, AnalysisMode::None).unwrap_err();
+        assert!(err.contains("unrecognized file format"), "{err}");
+        let err = import_file_bytes(vec![0x4d], "t", "short", nowhere, AnalysisMode::None).unwrap_err();
+        assert!(err.contains("unrecognized file format"), "{err}");
+    }
+
+    #[test]
+    fn a_missing_file_is_an_error() {
+        let err = import_file(Path::new("/nonexistent/x"), Path::new("/"), AnalysisMode::None).unwrap_err();
+        assert!(err.contains("cannot read"), "{err}");
     }
 }
