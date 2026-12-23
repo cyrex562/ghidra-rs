@@ -208,6 +208,7 @@ if command -v zig >/dev/null 2>&1; then
     done
     rm -f "$ar_tmp/funcs.o" "$ar_tmp/shapes_long_name_member.o"
     rmdir "$ar_tmp"
+fi
 
 # Slice 24 round 13, task DW: DWARF debug info (-g) builds of shapes.c and classes.cpp, the inputs of the DWARF importer
 # parity tests (stock Ghidra's DWARF analyzer names the parameters and locals, types the data and gives the C++ methods
