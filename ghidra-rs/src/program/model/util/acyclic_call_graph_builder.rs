@@ -115,7 +115,51 @@ impl CallDependencyGraph {
 pub struct AcyclicCallGraphBuilder<'p> {
     program: &'p ProgramDB,
     function_set: BTreeSet<Address>,
+    /// The function entries in the order Java added them to its `HashSet` (`functionSet`).
+    insertion_order: Vec<Address>,
     kill_thunks: bool,
+}
+
+/// `String.hashCode`.
+fn java_string_hash(s: &str) -> i32 {
+    s.encode_utf16().fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(i32::from(c)))
+}
+
+/// `GenericAddress.hashCode`: `(space.hashCode() << 16) ^ (int)(offset >> 32) ^ (int)offset`, where a
+/// generic space's hash code is `name.hashCode() ^ type`.
+fn java_address_hash(address: &Address) -> i32 {
+    let space = address.space();
+    let space_hash = java_string_hash(space.name()) ^ (space.space_type() as i32);
+    let offset = address.offset();
+    let low = ((offset >> 32) as i32) ^ (offset as i32);
+    (space_hash << 16) ^ low
+}
+
+/// The order a Java `HashSet<Address>` iterates `entries` (given in insertion order, without
+/// duplicates): by bucket (`(n - 1) & (h ^ h >>> 16)`, the table doubling from 16 when more than
+/// three quarters full), the entries of one bucket in insertion order (a resize keeps the relative
+/// order of the entries it splits).
+fn java_hash_set_order(entries: &[Address]) -> Vec<Address> {
+    let mut capacity = 16usize;
+    while entries.len() > capacity / 4 * 3 {
+        capacity *= 2;
+    }
+    let mut keyed: Vec<(usize, usize)> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let h = java_address_hash(a) as u32;
+            (((h ^ (h >> 16)) as usize) & (capacity - 1), i)
+        })
+        .collect();
+    keyed.sort_unstable();
+    keyed.into_iter().map(|(_, i)| entries[i].clone()).collect()
+}
+
+/// `entries` with the later duplicates dropped.
+fn first_occurrences(entries: Vec<Address>) -> Vec<Address> {
+    let mut seen = HashSet::new();
+    entries.into_iter().filter(|a| seen.insert(a.clone())).collect()
 }
 
 /// `getThunkedFunction(true)`: the entry of the function a chain of thunks ends at.
@@ -143,6 +187,7 @@ impl<'p> AcyclicCallGraphBuilder<'p> {
         let store = program.get_function_store();
         let functions = store.read().unwrap_or_else(|p| p.into_inner());
         let mut function_set = BTreeSet::new();
+        let mut insertion_order = Vec::new();
         for function in functions.functions() {
             if !set.contains(function.entry()) {
                 continue;
@@ -152,16 +197,17 @@ impl<'p> AcyclicCallGraphBuilder<'p> {
             } else {
                 function.entry().clone()
             };
+            insertion_order.push(entry.clone());
             function_set.insert(entry);
         }
-        AcyclicCallGraphBuilder { program, function_set, kill_thunks }
+        AcyclicCallGraphBuilder { program, function_set, insertion_order: first_occurrences(insertion_order), kill_thunks }
     }
 
     /// The constructor over a collection of functions, given by entry point.
     pub fn from_entries(program: &'p ProgramDB, entries: &[Address], kill_thunks: bool) -> Self {
         let store = program.get_function_store();
         let functions = store.read().unwrap_or_else(|p| p.into_inner());
-        let function_set = entries
+        let insertion_order: Vec<Address> = entries
             .iter()
             .map(|entry| {
                 let is_thunk = functions.function_at(entry).is_some_and(|f| f.is_thunk());
@@ -172,7 +218,8 @@ impl<'p> AcyclicCallGraphBuilder<'p> {
                 }
             })
             .collect();
-        AcyclicCallGraphBuilder { program, function_set, kill_thunks }
+        let function_set = insertion_order.iter().cloned().collect();
+        AcyclicCallGraphBuilder { program, function_set, insertion_order: first_occurrences(insertion_order), kill_thunks }
     }
 
     /// The entry points of the functions in the graph.
@@ -206,9 +253,10 @@ impl<'p> AcyclicCallGraphBuilder<'p> {
         unprocessed.iter().next().cloned().expect("the caller checked that unprocessed is not empty")
     }
 
-    /// The functions with no callers, or that are entry points.
+    /// The functions with no callers, or that are entry points, in the order Java's `HashSet` of
+    /// them iterates (which decides where a cycle is cut).
     fn find_start_points(&self) -> Vec<Address> {
-        self.function_set.iter().filter(|a| self.is_start_function(a)).cloned().collect()
+        java_hash_set_order(&self.insertion_order).into_iter().filter(|a| self.is_start_function(a)).collect()
     }
 
     fn is_start_function(&self, address: &Address) -> bool {
@@ -332,6 +380,26 @@ mod tests {
         g.add_dependency(addr(2), addr(1));
         g.add_value(addr(3));
         assert_eq!(g.bottom_up_order(), vec![addr(3), addr(1), addr(2)]);
+    }
+
+    #[test]
+    fn java_string_and_address_hashes() {
+        assert_eq!(java_string_hash(""), 0);
+        assert_eq!(java_string_hash("ram"), 112_670);
+        // "RAM".hashCode() is 80894, the type of a RAM space is 1, and the offset 0x1000 has no high half
+        assert_eq!(java_address_hash(&addr(0x1000)), ((80_894 ^ 1) << 16) ^ 0x1000);
+    }
+
+    #[test]
+    fn a_hash_set_iterates_by_bucket_then_by_insertion() {
+        // the spread hash of these entries is `offset ^ 0x3bff` in its low bits: 16 buckets, so the
+        // bucket is `15 - offset` for offsets below 16
+        let entries = vec![addr(5), addr(3), addr(9), addr(1)];
+        assert_eq!(java_hash_set_order(&entries), vec![addr(9), addr(5), addr(3), addr(1)]);
+        // 13 entries exceed three quarters of 16 buckets: the table doubles to 32 and the bucket is
+        // `31 - offset`
+        let many: Vec<Address> = (0..13).map(addr).collect();
+        assert_eq!(java_hash_set_order(&many), (0..13).rev().map(addr).collect::<Vec<_>>());
     }
 
     #[test]

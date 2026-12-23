@@ -47,6 +47,19 @@ pub enum CommitError {
     /// The function is a thunk, which has no signature of its own.
     #[error("the function at {0} is a thunk")]
     Thunk(Address),
+    /// A parameter or the return value lives in storage a variable cannot have: temporary
+    /// (`unique`) or constant storage (`VariableUtilities.checkStorage`'s `InvalidInputException`).
+    #[error("Invalid storage address specified: {0}")]
+    InvalidStorage(String),
+}
+
+/// `VariableUtilities.checkStorage`: a variable of the function may not be held in `unique` or
+/// constant storage.
+fn check_storage(var: &RecoveredVariable) -> Result<(), CommitError> {
+    match var.storage.space.as_str() {
+        "unique" | "const" => Err(CommitError::InvalidStorage(format!("{}:{:x}:{}", var.storage.space, var.storage.offset, var.storage.size))),
+        _ => Ok(()),
+    }
 }
 
 /// `HighFunctionDBUtil.getPrototypeModelForCommit`: the name of the calling convention to commit
@@ -326,6 +339,17 @@ pub fn commit_params_to_database(
     if record.is_thunk() {
         return Err(CommitError::Thunk(entry.clone()));
     }
+    // Java builds the return value and the parameters (`ReturnParameterImpl`, `ParameterImpl`)
+    // before it changes the function, and their storage is checked then: nothing is committed
+    // when one of them is in `unique` or constant storage
+    if return_commit != ReturnCommitOption::NoCommit {
+        if let Some(value) = &prototype.return_value {
+            check_storage(value)?;
+        }
+    }
+    for param in &prototype.params {
+        check_storage(param)?;
+    }
     let id = record.id();
     let previous_storage = functions.committed_storage(id).cloned();
     let existing_return = record.own_signature().map_or(SignatureDataType::Default, |s| s.return_type.clone());
@@ -483,6 +507,22 @@ mod tests {
         let shown: Vec<String> = sig.parameters.iter().map(|q| q.data_type.display_name()).collect();
         assert_eq!(shown, ["undefined4", "undefined8", "undefined8"]);
         drop(functions);
+
+        // a return value or a parameter in temporary storage cannot be committed, and nothing is
+        let mut unique_return = p.clone();
+        unique_return.return_value = Some(var("", "uint", 4, "unique", 0x1000_004c, None));
+        assert_eq!(
+            commit_params_to_database(&program, &entry, &unique_return, true, ReturnCommitOption::Commit, SourceType::Analysis),
+            Err(CommitError::InvalidStorage("unique:1000004c:4".to_string()))
+        );
+        // ... unless the return value is not committed
+        commit_params_to_database(&program, &entry, &unique_return, true, ReturnCommitOption::NoCommit, SourceType::Analysis).unwrap();
+        let mut unique_param = p.clone();
+        unique_param.params[0] = var("param_1", "int", 4, "unique", 0x20, None);
+        assert!(matches!(
+            commit_params_to_database(&program, &entry, &unique_param, true, ReturnCommitOption::Commit, SourceType::Analysis),
+            Err(CommitError::InvalidStorage(_))
+        ));
 
         // a thunk or a missing function is an error
         assert_eq!(
