@@ -9,7 +9,7 @@
 //! 1310 decompiled functions in a release build (about 110 s more). In a debug build, which is about nine times slower,
 //! that would add another 16 minutes to the 15 of the import, so it compares the fixed subset [`DEBUG_C_SUBSET`] instead:
 //! every eighth function whose golden C is at most 30 KB, plus `main`, `print_row`, `_start`, `caseD_0` (a switch case
-//! that is a function) and `sqlite3_test_control` (the one function that differs). A debug build also raises the decompile
+//! that is a function) and `sqlite3_test_control`. A debug build also raises the decompile
 //! timeouts to twelve times Java's, because `sqlite3VdbeExec` (29 s in a release build) must finish inside the "Decompiler
 //! Switch Analysis" timeout of 60 s for its 144-way `switch` to be recovered at all.
 
@@ -370,14 +370,16 @@ const DEBUG_C_SUBSET: [&str; 167] = [
 ];
 
 /// The functions whose C still differs from stock's.
-const SQLITE_C_DIFFERENT: [&str; 1] = ["466940_sqlite3_test_control"];
+const SQLITE_C_DIFFERENT: [&str; 0] = [];
 
 /// The C of `sqlite-O2` against stock's decompiler window: every function in a release build, the fixed subset
 /// [`DEBUG_C_SUBSET`] in a debug build (see the module documentation for why).
 ///
-/// `sqlite3_test_control` is the one difference: stock keeps the global `sqlite3PendingByte` in a variable of the function
-/// (`uVar17 = sqlite3PendingByte;` before the `switch`, one assignment to it per `case` and `sqlite3PendingByte = uVar17;` at
-/// the common exit), where ours stores to the global directly in `case 0xb`, the only place the assembly stores to it.
+/// All 1310 are exact. `sqlite3_test_control` was the last difference: stock keeps the global `sqlite3PendingByte` in a
+/// variable of the function (`uVar17 = sqlite3PendingByte;` before the `switch`, `sqlite3PendingByte = uVar17;` at the common
+/// exit). The cause was that the symbol of a global data item was not *isolated*: `HighCodeSymbol` is type-locked,
+/// `HighSymbol.isIsolated` is its type lock and `encodeHeader` sends `merge="false"`, so `Merge::mergeTestAdjacent` refuses
+/// every speculative merge of a local with the global; ours merged the local into the global.
 #[test]
 fn sqlite_o2_c_against_the_stock_decompiler_window() {
     let Some(imported) = imported() else { return };
@@ -399,6 +401,12 @@ fn sqlite_o2_c_against_the_stock_decompiler_window() {
         if subset && !DEBUG_C_SUBSET.contains(&label.as_str()) {
             continue;
         }
+        // `GHIDRA_RS_C_ONLY=<substring>,<substring>` decompiles only the functions whose label contains one of them (triage).
+        if let Ok(only) = std::env::var("GHIDRA_RS_C_ONLY") {
+            if !only.split(',').any(|o| label.contains(o)) {
+                continue;
+            }
+        }
         total += 1;
         let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
         if !res.decompile_completed() {
@@ -410,6 +418,10 @@ fn sqlite_o2_c_against_the_stock_decompiler_window() {
         if ours == trimmed(stock) {
             exact += 1;
         } else {
+            if let Some(dir) = std::env::var_os("GHIDRA_RS_C_DIFF_OUT") {
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(Path::new(&dir).join(format!("{label}.c")), &ours).unwrap();
+            }
             let (a, b) = (ours.clone(), trimmed(stock));
             for (i, (x, y)) in a.lines().zip(b.lines()).enumerate() {
                 if x != y {
@@ -421,6 +433,9 @@ fn sqlite_o2_c_against_the_stock_decompiler_window() {
         }
     }
     eprintln!("sqlite-O2 C output: {exact} of {total} exact, decompiling took {:?}; different: {different:?}", started.elapsed());
+    if std::env::var_os("GHIDRA_RS_C_ONLY").is_some() {
+        return;
+    }
     assert_eq!(total, if subset { DEBUG_C_SUBSET.len() } else { 1310 }, "the subset names a function the golden lacks");
     assert_eq!(different, SQLITE_C_DIFFERENT, "the functions whose C differs from stock's changed");
     assert_eq!(exact, total - SQLITE_C_DIFFERENT.len());
