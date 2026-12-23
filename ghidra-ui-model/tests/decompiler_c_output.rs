@@ -3956,3 +3956,93 @@ fn classes_macho_x86_64_o2_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("classes_macho_x86_64_o2_c_against_the_stock_decompiler_window") else { return };
     macho_build_check("classes-x86_64-O2", (57, 57, 57), &["parseType", "___cxa_demangle", "entry"], &dist);
 }
+
+// ---- DWARF builds (slice 24 round 13, task DW): `shapes.c` and `classes.cpp` built with `-g` ----
+
+/// [`compare_fixture`] over the golden functions `keep(entry, name)` accepts (the `-g` builds of `classes.cpp` for AArch64
+/// and i386 hold the debug information of zig's libc++abi and libunwind too, which are compared only up to the first
+/// function of `libc++abi`).
+fn compare_fixture_where(fixture: &str, min_functions: usize, dist: &Path, keep: &dyn Fn(u64, &str) -> bool) -> Comparison {
+    let imported = import_elf(&fixtures().join("elf").join(fixture), dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let gold: Vec<_> = golden_c(&fixtures().join("elf").join(format!("{fixture}.ghidra-c"))).into_iter().filter(|(e, n, _)| keep(*e, n)).collect();
+    assert!(gold.len() >= min_functions, "the golden C files are missing");
+    let mut iface = DecompInterface::new();
+    let mut options = DecompileOptions::new();
+    options.set_proto_eval_model("default");
+    assert!(iface.set_options(options));
+    assert!(iface.open_program(program));
+    assert!(iface.toggle_c_code(true));
+    let (mut normalised, mut exact_names, mut different) = (0, Vec::new(), Vec::new());
+    for (entry, name, stock) in &gold {
+        let label = format!("{entry:x}_{name}");
+        let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
+        if !res.decompile_completed() {
+            eprintln!("{label} failed: {:?}", res.get_error_message());
+            different.push(label);
+            continue;
+        }
+        let ours = trimmed(res.get_c_code().unwrap_or_default());
+        let stock = trimmed(stock);
+        if ours == stock {
+            exact_names.push(label);
+            normalised += 1;
+        } else {
+            let d = diff(&ours, &stock);
+            if squeezed(&ours) == squeezed(&stock) {
+                normalised += 1;
+                eprintln!("{label} (whitespace only)\n{d}");
+            } else {
+                eprintln!("{label}\n{d}");
+                different.push(label);
+            }
+        }
+    }
+    eprintln!("{fixture} C output: {} of {} exact, {normalised} whitespace-insensitive", exact_names.len(), gold.len());
+    Comparison { total: gold.len(), exact: exact_names, normalised, different }
+}
+
+/// The first function of zig's libc++abi in the `-g` builds of `classes.cpp`: what is below it is `classes.cpp` itself.
+const DW_CLASSES_AARCH64_LIBRARY_START: u64 = 0x101b250;
+const DW_CLASSES_I386_LIBRARY_START: u64 = 0x1c080;
+
+/// The C of the `-g` builds of `shapes.c` and `classes.cpp` (the part of the zig `classes` builds that is `classes.cpp`
+/// itself, below the first function of libc++abi) against stock Ghidra's, with the DWARF types, parameter and
+/// variable names the analyzer gives. `(fixture, functions, the functions that still differ)`: an improvement
+/// and a regression both fail. What differs is the `pointer` typedef of `allocator<char>` (stock's offset cache keeps a
+/// pointer DIE that an equivalent structure was matched against under the typedef it met there), the
+/// `uint32_t` argument of a variadic call (`(ulong)(uint)v`), the unlocked parameters of a variadic `__stdcall`
+/// function, and the SIMD registers of floating point parameters on AArch64.
+#[test]
+fn dw_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("dw_c_against_the_stock_decompiler_window") else { return };
+    let pins: [(&str, usize, &[&str]); 10] = DW_C_PINS;
+    for (fixture, total, different) in pins {
+        let cmp = compare_fixture_where(fixture, 1, &dist, &|entry, _| match fixture {
+            "classes-aarch64-O2-g" => entry < DW_CLASSES_AARCH64_LIBRARY_START,
+            "classes-i386-O2-g" => entry < DW_CLASSES_I386_LIBRARY_START,
+            _ => true,
+        });
+        assert_eq!(cmp.total, total, "{fixture}");
+        assert_eq!(cmp.different, different, "{fixture}: the functions that differ from stock Ghidra's C changed");
+        assert_eq!(cmp.normalised, total - different.len(), "{fixture}: some functions differ only in whitespace");
+    }
+}
+
+/// The functions of each `-g` build that print differently from stock (see `dw_c_against_the_stock_decompiler_window`).
+const DW_C_PINS: [(&str, usize, &[&str]); 10] = [
+    ("shapes-O0-g", 43, &[]),
+    ("shapes-O2-g", 43, &[]),
+    (
+        "classes-O0-g",
+        183,
+        &["403004_main", "4041be___resize_and_overwrite_std____cxx11__to_string_int____lambda_char___std__size_t____", "4049c2_reserve", "40551c_back", "405b02__M_mutate"],
+    ),
+    ("classes-O2-g", 33, &[]),
+    ("shapes-aarch64-O0-g", 40, &["1011440_log_value"]),
+    ("shapes-aarch64-O2-g", 40, &["1010df4_lerp", "1010e10_poly", "1010e30_float_to_int_clamped", "1010f68_log_value", "1011244_main"]),
+    ("classes-aarch64-O2-g", 24, &["101a618_main"]),
+    ("shapes-i386-O0-g", 39, &["12120_sum_all"]),
+    ("shapes-i386-O2-g", 39, &["12090_sum_all", "12570_main"]),
+    ("classes-i386-O2-g", 25, &[]),
+];

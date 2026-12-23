@@ -1,0 +1,61 @@
+# ghidra 12.2 shapes-i386-O0-g
+# entry	name	is_thunk	thunk_target	no_return	body
+00011b50	_start	false		false	00011b50-00011b77
+00011b78	__i686.get_pc_thunk.bx	false		false	00011b78-00011b7b
+00011b80	point_dist2	false		false	00011b80-00011bc6
+00011bd0	rect_area	false		false	00011bd0-00011bf1
+00011c00	rect_grow	false		false	00011c00-00011c3c
+00011c40	union_swap	false		false	00011c40-00011c7a
+00011c80	union_float_bits	false		false	00011c80-00011ca4
+00011cb0	catalog_total	false		false	00011cb0-00011d2d
+00011d30	catalog_find	false		false	00011d30-00011d9d
+00011da0	count_chars	false		false	00011da0-00011de2
+00011df0	copy_upper	false		false	00011df0-00011e81
+00011e90	str_hash	false		false	00011e90-00011ecb
+00011ed0	lerp	false		false	00011ed0-00011f0c
+00011f10	scale_f	false		false	00011f10-00011f4e
+00011f50	poly	false		false	00011f50-00011fb3
+00011fc0	float_to_int_clamped	false		false	00011fc0-00012020
+00012030	flags_pack	false		false	00012030-000120bf
+000120c0	flags_bump	false		false	000120c0-0001211b
+00012120	sum_all	false		false	00012120-0001219f
+000121a0	log_value	false		false	000121a0-000121da
+000121e0	find_pair	false		false	000121e0-0001229c
+000122a0	nested_switch	false		false	000122a0-00012351
+00012360	goto_retry	false		false	00012360-000123b9
+000123c0	dispatch	false		false	000123c0-0001241b
+00012420	list_push	false		false	00012420-00012461
+00012470	list_sum	false		false	00012470-000124a1
+000124b0	list_free	false		false	000124b0-000124f3
+00012500	fib	false		false	00012500-0001255e
+00012560	mul64	false		false	00012560-0001258e
+00012590	div64	false		false	00012590-00012602
+00012610	mod64	false		false	00012610-00012684
+00012690	shifts	false		false	00012690-000126c8
+000126d0	next_id	false		false	000126d0-000126ef
+000126f0	table_lookup	false		false	000126f0-00012737
+00012740	main	false		false	00012740-00012d89
+00012d90	op_add	false		false	00012d90-00012da0
+00012db0	op_sub	false		false	00012db0-00012dc0
+00012dd0	op_mul	false		false	00012dd0-00012de1
+00012df0	FUN_00012df0	false		false	00012df0-00012dfb
+00012e00	__libc_start_main	true	00015000	false	00012e00-00012e05
+00012e10	strcmp	true	00015004	false	00012e10-00012e15
+00012e20	strlen	true	00015008	false	00012e20-00012e25
+00012e30	__stack_chk_fail	true	0001500c	true	00012e30-00012e35
+00012e40	printf	true	00015010	false	00012e40-00012e45
+00012e50	malloc	true	00015014	false	00012e50-00012e55
+00012e60	free	true	00015018	false	00012e60-00012e65
+00012e70	__divdi3	true	0001501c	false	00012e70-00012e75
+00012e80	__umoddi3	true	00015020	false	00012e80-00012e85
+00012e90	memcpy	true	00015024	false	00012e90-00012e95
+00015000	__libc_start_main	true	external:00000001	false	00015000-00015000
+00015004	strcmp	true	external:00000002	false	00015004-00015004
+00015008	strlen	true	external:00000003	false	00015008-00015008
+0001500c	__stack_chk_fail	true	external:00000004	true	0001500c-0001500c
+00015010	printf	true	external:00000005	false	00015010-00015010
+00015014	malloc	true	external:00000006	false	00015014-00015014
+00015018	free	true	external:00000007	false	00015018-00015018
+0001501c	__divdi3	true	external:00000008	false	0001501c-0001501c
+00015020	__umoddi3	true	external:00000009	false	00015020-00015020
+00015024	memcpy	true	external:0000000a	false	00015024-00015024

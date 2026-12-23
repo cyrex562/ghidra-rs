@@ -208,4 +208,20 @@ if command -v zig >/dev/null 2>&1; then
     done
     rm -f "$ar_tmp/funcs.o" "$ar_tmp/shapes_long_name_member.o"
     rmdir "$ar_tmp"
+
+# Slice 24 round 13, task DW: DWARF debug info (-g) builds of shapes.c and classes.cpp, the inputs of the DWARF importer
+# parity tests (stock Ghidra's DWARF analyzer names the parameters and locals, types the data and gives the C++ methods
+# __thiscall): x86-64 with gcc/g++ (non-PIE, dynamically linked), AArch64 and i386 with zig (glibc; the libc++/libc++abi
+# and libunwind that zig links in carry DWARF too, so the classes builds hold a few hundred DWARF functions of their own).
+for opt in O0 O2; do
+    gcc -$opt -g -no-pie -o shapes-$opt-g shapes.c
+    g++ -$opt -g -no-pie -o classes-$opt-g classes.cpp
+done
+if command -v zig >/dev/null 2>&1; then
+    for opt in O0 O2; do
+        zig cc -target aarch64-linux-gnu -$opt -g -fno-sanitize=all -o shapes-aarch64-$opt-g shapes.c
+        zig cc -target x86-linux-gnu -$opt -g -fno-sanitize=all -o shapes-i386-$opt-g shapes.c
+    done
+    zig c++ -target aarch64-linux-gnu -O2 -g -fno-sanitize=all -o classes-aarch64-O2-g classes.cpp
+    zig c++ -target x86-linux-gnu -O2 -g -fno-sanitize=all -o classes-i386-O2-g classes.cpp
 fi

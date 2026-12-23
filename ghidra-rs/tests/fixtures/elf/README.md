@@ -214,3 +214,15 @@ headless `-recursive`, imports every member as a program of its own (without `-r
 `scripts/fixtures/gen_archive_golden.sh` writes `<archive>.ghidra-members.tsv` (name, loader, language, compiler spec, image
 base per member) and, per member, `<archive>.members/<member>.ghidra-*.tsv` and `<member>.ghidra-c/`. The tests are
 `ghidra-ui-model/tests/archive_import.rs`; the Microsoft `.lib` archives are in `../pe/`.
+
+## DWARF builds of `shapes.c` and `classes.cpp` (slice 24 round 13, task DW)
+
+`-g` builds for the DWARF analyzer: x86-64 `shapes-O0-g`, `shapes-O2-g`, `classes-O0-g`, `classes-O2-g` (gcc/g++ `-g -no-pie`);
+AArch64 `shapes-aarch64-O0-g`, `shapes-aarch64-O2-g`, `classes-aarch64-O2-g`; i386 `shapes-i386-O0-g`, `shapes-i386-O2-g`,
+`classes-i386-O2-g` (zig 0.17.0 `-g -fno-sanitize=all`; the zig `classes` builds carry the DWARF of libc++abi and libunwind,
+so about 560 of their functions have imported DWARF signatures and `classes.cpp` itself is the first 24 or 25 functions).
+Each has the seven goldens of `gen_golden.sh` and `gen_decompiler_golden.sh`; two generations with separate Ghidra homes are
+byte-identical except `parseName` and `parseTemplateArg` (libc++abi's demangler) of `classes-i386-O2-g`, whose C differs from run
+to run (the C test only compares the part below libc++abi). `ghidra-ui-model`'s `program_import` tests
+(`default_analysis_matches_stock_ghidra_on_the_dw_builds`) and `decompiler_c_output` (`dw_c_against_the_stock_decompiler_window`)
+pin what matches and what does not.

@@ -200,6 +200,37 @@ impl<'p> DWARFDataTypeImporter<'p> {
         in_session.or_else(|| self.dwarf_dtm.defined_composite_length(category, name))
     }
 
+    /// `getUnpaddedDataTypeLength`: the real length of a type, without the trailing padding of a structure
+    /// (the end of its last defined component), so that a derived class's members may sit in the padding of its
+    /// base class.
+    fn unpadded_data_type_length(&self, data_type: &DWARFType) -> i32 {
+        let mut target = data_type.data_type.clone();
+        for _ in 0..16 {
+            match &target {
+                SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => {
+                    match self.typedef_target(category, name) {
+                        Some(next) => target = next,
+                        None => break,
+                    }
+                }
+                _ => break,
+            }
+        }
+        if let SignatureDataType::Named { kind: NamedTypeKind::Structure, category, name } = &target {
+            let in_session = self.session.borrow().pending.iter().find_map(|((c, n), definition)| match definition {
+                NamedTypeDefinition::Structure(body) if n == name && plain_category(c) == plain_category(category) => {
+                    Some(body.clone())
+                }
+                _ => None,
+            });
+            let body = in_session.or_else(|| self.dwarf_dtm.defined_structure_body(category, name));
+            if let Some(last) = body.and_then(|body| body.components.iter().max_by_key(|c| c.offset).cloned()) {
+                return last.offset + last.length;
+            }
+        }
+        data_type.length.max(0)
+    }
+
     /// `shouldReuseAlreadyImportedDT`: a type the manager holds from another session is reused unless it
     /// is a structure or union with no definition, so a later definition of it gets a chance.
     fn should_reuse_already_imported(&self, data_type: &DWARFType) -> bool {
@@ -515,6 +546,8 @@ impl<'p> DWARFDataTypeImporter<'p> {
             return None;
         }
         let mut components: Vec<ComponentValue> = Vec::new();
+        // the full length of the type of each component (by offset), when it was placed shorter
+        let mut full_lengths: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
         for tag in [DWARFTag::DwTagMember, DWARFTag::DwTagInheritance] {
             for child_entry in diea.get_children(tag) {
                 let child = self.prog.get_die_container().get_aggregate_at(child_entry.get_offset())?;
@@ -603,13 +636,15 @@ impl<'p> DWARFDataTypeImporter<'p> {
                     });
                     continue;
                 }
-                let length = member_type.length;
+                let full_length = member_type.length;
+                let length = self.unpadded_data_type_length(&member_type);
                 if length <= 0 || offset + length > struct_size {
                     continue;
                 }
                 if components.iter().any(|c| offset < c.offset + c.length && c.offset < offset + length) {
                     continue;
                 }
+                full_lengths.insert(offset, full_length);
                 components.push(ComponentValue {
                     ordinal: 0,
                     offset,
@@ -621,6 +656,20 @@ impl<'p> DWARFDataTypeImporter<'p> {
             }
         }
         components.sort_by_key(|c| c.offset);
+        // `removeUneededStructMemberShrinkage`: a component placed shorter than its type gets its full length back
+        // when there is room before the next component (or the end of the structure)
+        let next_offsets: Vec<i32> =
+            (0..components.len()).map(|i| components.get(i + 1).map_or(struct_size, |next| next.offset)).collect();
+        for (component, next_offset) in components.iter_mut().zip(next_offsets) {
+            if component.bit_field.is_some() {
+                continue;
+            }
+            let Some(&full) = full_lengths.get(&component.offset) else { continue };
+            let empty_space_between = next_offset - (component.offset + component.length);
+            if component.length < full && empty_space_between > 0 {
+                component.length = (next_offset - component.offset).min(full);
+            }
+        }
         for (i, component) in components.iter_mut().enumerate() {
             component.ordinal = i as i32;
         }

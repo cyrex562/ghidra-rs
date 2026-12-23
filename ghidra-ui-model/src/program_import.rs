@@ -3855,4 +3855,80 @@ mod tests {
         }
         assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
     }
+
+    // ---- DWARF builds (slice 24 round 13, task DW): `shapes.c` / `classes.cpp` built with `-g` ----
+
+    /// The `-g` builds of `shapes.c` and `classes.cpp`: x86-64 (gcc), AArch64 and i386 (`zig cc`, whose static libc++ and
+    /// compiler runtime carry no debug information, so the DWARF covers the program's own functions only).
+    const DW_FIXTURES: [&str; 10] = [
+        "shapes-O0-g",
+        "shapes-O2-g",
+        "classes-O0-g",
+        "classes-O2-g",
+        "shapes-aarch64-O0-g",
+        "shapes-aarch64-O2-g",
+        "classes-aarch64-O2-g",
+        "shapes-i386-O0-g",
+        "shapes-i386-O2-g",
+        "classes-i386-O2-g",
+    ];
+
+    /// Golden row counts (functions, calls, frames, signatures, data) and the differing rows of each of
+    /// [`DW_FIXTURES`] (see `default_analysis_matches_stock_ghidra_on_the_dw_builds`).
+    const DW_PINS: [((usize, usize, usize, usize, usize), (usize, usize, usize), (usize, usize), (usize, usize, usize)); 10] = [
+        ((60, 158, 43, 69, 488), (0, 0, 0), (0, 0), (0, 0, 0)),
+        ((58, 120, 43, 66, 437), (0, 0, 0), (0, 0), (0, 0, 0)),
+        ((230, 594, 183, 255, 2061), (0, 0, 0), (0, 0), (0, 0, 0)),
+        ((77, 200, 33, 100, 625), (0, 0, 0), (0, 0), (0, 0, 0)),
+        ((56, 214, 40, 64, 510), (0, 0, 0), (0, 0), (0, 0, 0)),
+        ((54, 115, 40, 61, 442), (0, 0, 0), (0, 0), (0, 0, 0)),
+        ((564, 6256, 504, 594, 8697), (0, 0, 0), (0, 0), (0, 0, 1)),
+        ((59, 179, 39, 69, 469), (0, 0, 0), (0, 0), (0, 0, 0)),
+        ((55, 146, 39, 63, 445), (0, 0, 0), (0, 0), (0, 0, 0)),
+        ((556, 6549, 499, 585, 8008), (0, 0, 1), (1, 1), (0, 0, 7)),
+    ];
+
+    /// Every function, call, frame, signature and data row stock Ghidra 12.2 finds in the `-g` builds of `shapes.c`
+    /// and `classes.cpp` (x86-64, AArch64, i386; the zig `classes` builds carry the DWARF of libc++abi and libunwind
+    /// too) is found by our default analysis, with the parameters, locals and types the DWARF analyzer gives them.
+    /// The rows that differ are pinned (an improvement and a regression both fail): the i386 `classes` build keeps
+    /// `_Unwind_Exception.conflict` (the two structures of one name in libunwind's headers, which the stock
+    /// handler keeps apart), the `pointer` typedef of `allocator<char>` in `__base_10_u32`, and the label an address
+    /// two switch tables share.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_dw_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv, parse_data_tsv,
+            parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv, signatures_from_program,
+        };
+        // (functions, calls, frames, signatures, data rows) of the golden files, then the differing rows:
+        // functions (missing, extra, mismatched), calls (missing, extra), signatures (missing, extra, mismatched)
+        type Pin = ((usize, usize, usize, usize, usize), (usize, usize, usize), (usize, usize), (usize, usize, usize));
+        let pins: [Pin; 10] = DW_PINS;
+        for (fixture, (counts, functions_pin, calls_pin, signatures_pin)) in DW_FIXTURES.into_iter().zip(pins) {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_dw_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), counts.0, "{fixture} functions");
+            let diff = diff_functions(&golden, &parity_rows_of(&p));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), functions_pin, "{fixture} functions: {diff}");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), counts.1, "{fixture} calls");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert_eq!((missing.len(), extra.len()), calls_pin, "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), counts.2, "{fixture} frames");
+            let diff = diff_frames(&golden, &frames_from_store(db));
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), counts.3, "{fixture} signatures");
+            let diff = diff_signatures(&golden, &signatures_from_program(db));
+            assert_eq!((diff.missing.len(), diff.extra.len(), diff.mismatched.len()), signatures_pin, "{fixture} signatures: {diff}");
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            assert_eq!(golden.len(), counts.4, "{fixture} data");
+            let diff = diff_data(&golden, &parity_data_of(&p));
+            assert!(diff.is_empty(), "{fixture} data differs from stock Ghidra: {diff}");
+        }
+    }
 }

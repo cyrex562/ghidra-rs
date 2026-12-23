@@ -89,7 +89,7 @@ impl DataTypeRealizer {
                 };
                 // an unsized pointer takes the pointer size of its data organization
                 let length = if *length == self.manager.0.get_pointer_size() { -1 } else { *length };
-                PointerDataType::new_with(target, length, None).ok().map(|p| Arc::new(p) as Arc<dyn DataType>)
+                PointerDataType::new_with(target, length, Some(&self.manager)).ok().map(|p| Arc::new(p) as Arc<dyn DataType>)
             }
             SignatureDataType::Array { element, count } => {
                 let element = self.realize(element)?;

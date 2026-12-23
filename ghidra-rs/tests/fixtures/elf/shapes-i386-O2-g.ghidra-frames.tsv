@@ -1,0 +1,41 @@
+# ghidra 12.2 shapes-i386-O2-g
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00011b30	processEntry	2147483647	8	-8:4:local_8
+00011b58	unknown	0	4	0:4:local_res0
+00011b60	__cdecl	0	4	4:8:a,12:8:b
+00011b80	unknown	0	4	4:4:r
+00011ba0	unknown	0	4	4:4:r,8:4:by
+00011bd0	unknown	0	4	4:4:v
+00011be0	unknown	0	12	-8:4:local_8,4:4:v
+00011c00	unknown	0	16	-12:8:local_c
+00011c70	unknown	0	4	4:4:name
+00011ce0	__cdecl	0	4	4:4:s,8:1:c
+00011d20	unknown	0	48	-44:4:local_2c,-28:4:local_1c,-24:4:local_18,-20:4:local_14,4:4:dst,8:4:src
+00011ef0	__cdecl	0	4	4:4:s
+00011f40	unknown	0	16	-12:8:local_c,4:8:a,12:8:b,20:8:t
+00011f70	__cdecl	0	12	-8:4:local_8,4:4:x,8:4:n
+00011fa0	unknown	0	16	-12:8:local_c,4:8:x
+00011ff0	unknown	0	4	4:8:d
+00012030	unknown	0	4	4:4:ready,8:4:mode,12:4:count
+00012050	unknown	0	4	4:4:f
+00012090	unknown	0	28	-24:4:local_18,-20:4:local_14,-16:1:local_10,4:4:n
+00012190	unknown	0	4	4:4:tag,8:4:v
+000121c0	unknown	0	40	-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,4:4:a,8:4:n,12:4:target
+00012280	unknown	0	4	4:4:a,8:4:b
+000122d0	unknown	0	4	4:4:limit
+00012300	unknown	0	4	4:4:which,8:4:a,12:4:b
+00012340	unknown	0	32	-28:4:local_1c,4:4:head,8:4:v
+00012380	__cdecl	0	4	4:4:n
+000123a0	__cdecl	0	32	-28:4:local_1c,4:4:n
+000123e0	__cdecl	0	32	-28:4:local_1c,4:4:n
+00012440	unknown	0	4	4:8:a,12:8:b
+00012460	unknown	0	4	4:8:a,12:8:b
+000124a0	unknown	0	4	4:8:a,12:8:b
+000124e0	unknown	0	4	4:4:s,8:4:u,12:4:n
+00012510	unknown	0	4	
+00012530	unknown	0	32	-28:4:local_1c,4:4:i
+00012570	unknown	0	240	-236:8:local_ec,-212:32:buf,-180:8:local_b4,-172:8:local_ac,-164:8:local_a4,-156:8:local_9c,-148:16:r,-132:4:f,-128:4:local_80,-124:4:local_7c,-120:4:local_78,-116:4:local_74,-112:4:local_70,-108:4:local_6c,-104:4:local_68,-100:4:local_64,-96:4:local_60,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:4:local_50,-76:4:local_4c,-72:4:local_48,-68:4:local_44,-64:4:local_40,-60:4:local_3c,-56:4:local_38,-52:8:local_34,-44:8:local_2c,-32:4:local_20,-28:10:local_1c,4:4:argc,8:4:argv
+00012980	unknown	0	4	4:4:a,8:4:b
+00012990	unknown	0	4	4:4:a,8:4:b
+000129a0	unknown	0	4	4:4:a,8:4:b
+000129b0	unknown	2147483647	4	

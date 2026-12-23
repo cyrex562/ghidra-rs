@@ -30,6 +30,7 @@ use std::io;
 use std::sync::Arc;
 
 use crate::app::cmd::function::create_function_cmd::function_at;
+use crate::app::decompiler::decomp_interface::{storage_facts_with_this, AutoStorage};
 use crate::app::cmd::label::set_label_primary_cmd::SetLabelPrimaryCmd;
 use crate::format::dwarf::attribs::dwarf_attribute_id::DWARFAttributeId;
 use crate::format::dwarf::die_aggregate::DIEAggregate;
@@ -467,16 +468,19 @@ impl<'a> DWARFFunction<'a> {
     pub fn update_function_signature(&self, prog: &DWARFProgram, program: &ProgramDB) {
         let Some(id) = self.function else { return };
         let mut dynamic_stack: Vec<Option<(i32, i32)>> = Vec::new();
+        // the name each of `self.params` has in the stored signature (a nameless one gets `param_<n>`)
+        let mut dynamic_names: Vec<String> = Vec::new();
+        // the stack storage of the `this` auto-parameter of a `__thiscall` function, if it has any
+        let mut dynamic_this_stack: Option<(i32, i32)> = None;
+        // the stack storage of the `__return_storage_ptr__` auto-parameter of a return through a hidden pointer
+        let mut dynamic_hidden_stack: Option<(i32, i32)> = None;
         {
             let functions = program.get_function_store();
             let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
             if self.signature_commit_mode != CommitMode::NoParams {
                 // `FunctionVariables.updateFunction`: the function's convention is the one passed, else its own
-                let thiscall = self
-                    .calling_convention_name
-                    .as_deref()
-                    .or_else(|| functions.calling_convention_of(id))
-                    .is_some_and(|c| c == CALLING_CONVENTION_THISCALL);
+                let convention = self.calling_convention_name.as_deref().or_else(|| functions.calling_convention_of(id)).map(str::to_string);
+                let thiscall = convention.as_deref().is_some_and(|c| c == CALLING_CONVENTION_THISCALL);
                 let raw: Vec<(Option<String>, SignatureDataType)> = self
                     .params
                     .iter()
@@ -485,7 +489,9 @@ impl<'a> DWARFFunction<'a> {
                         (if dvar.name.is_anon() { None } else { Some(dvar.name.get_name()) }, dvar.data_type.data_type.clone())
                     })
                     .collect();
+                let raw_params: Vec<(Option<String>, SignatureDataType)> = raw.clone();
                 let parameters = formal_parameters(raw, thiscall);
+                dynamic_names = parameters.iter().map(|p| p.name.clone()).collect();
                 if let Some(convention) = &self.calling_convention_name {
                     functions.set_calling_convention(id, Some(convention.as_str()));
                 }
@@ -516,10 +522,21 @@ impl<'a> DWARFFunction<'a> {
                         _ => SignatureDataType::BuiltIn("void".to_string()),
                     };
                 }
-                let facts = crate::app::decompiler::decomp_interface::parameter_storage_facts(program, &signature);
+                let AutoStorage { hidden_return: hidden_fact, this: this_fact, formals: facts } =
+                    storage_facts_with_this(program, &signature, thiscall, convention.as_deref());
+                dynamic_this_stack = this_fact.and_then(|f| f.stack);
+                dynamic_hidden_stack = hidden_fact.and_then(|f| f.stack);
                 functions.set_signature(id, signature, SourceType::Imported);
                 functions.set_indirect_parameters(id, facts.iter().map(|f| f.indirect).collect());
                 dynamic_stack = facts.iter().map(|f| f.stack).collect();
+                // the facts are per formal parameter: under `__thiscall` the explicit `this` has none (the
+                // function has the `this` auto-parameter instead), so line the facts up with `self.params`
+                if let Some(i) = removed_this_index(&raw_params, thiscall) {
+                    if i <= dynamic_stack.len() {
+                        dynamic_stack.insert(i, None);
+                        dynamic_names.insert(i, "this".to_string());
+                    }
+                }
                 if !storage_mode {
                     functions.set_hidden_return_pointer(id, hidden);
                 }
@@ -538,7 +555,7 @@ impl<'a> DWARFFunction<'a> {
             functions.set_no_return(id, self.no_return);
         }
         if self.signature_commit_mode == CommitMode::Formal {
-            self.place_dynamic_stack_parameters(program, id, &dynamic_stack);
+            self.place_dynamic_stack_parameters(program, id, [dynamic_hidden_stack, dynamic_this_stack], &dynamic_stack, &dynamic_names);
         } else if self.signature_commit_mode != CommitMode::NoParams {
             self.place_stack_parameters(prog, program, id);
         }
@@ -572,9 +589,28 @@ impl<'a> DWARFFunction<'a> {
     /// A function committed with dynamic storage (`CommitMode::Formal`) has the storage its calling convention
     /// assigns each parameter (`FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS`): those the model puts on the
     /// stack are stack parameters of its frame, named as the signature names them.
-    fn place_dynamic_stack_parameters(&self, program: &ProgramDB, id: FunctionId, stack: &[Option<(i32, i32)>]) {
+    fn place_dynamic_stack_parameters(
+        &self,
+        program: &ProgramDB,
+        id: FunctionId,
+        auto_stack: [Option<(i32, i32)>; 2],
+        stack: &[Option<(i32, i32)>],
+        names: &[String],
+    ) {
         let mut stack_params = Vec::new();
-        for (dvar, place) in self.params.iter().zip(stack) {
+        for (place, name) in auto_stack.into_iter().zip(["__return_storage_ptr__", "this"]) {
+            let Some((offset, length)) = place else { continue };
+            let mut auto = StackVariable::new(
+                StackVariableKind::Parameter,
+                offset,
+                length,
+                FrameDataType::Defined("pointer".to_string()),
+                SourceType::Imported,
+            );
+            auto.set_name(Some(name.to_string()), SourceType::Imported);
+            stack_params.push(auto);
+        }
+        for ((dvar, place), formal_name) in self.params.iter().zip(stack).zip(names) {
             let Some((offset, length)) = *place else { continue };
             let mut variable = StackVariable::new(
                 StackVariableKind::Parameter,
@@ -583,9 +619,8 @@ impl<'a> DWARFFunction<'a> {
                 FrameDataType::Defined(dvar.data_type.display_name()),
                 SourceType::Imported,
             );
-            if !dvar.name.is_anon() {
-                variable.set_name(Some(dvar.name.get_name()), SourceType::Imported);
-            }
+            // a nameless parameter has the name the signature gave it (`param_<n>`, counting the formals)
+            variable.set_name(Some(if dvar.name.is_anon() { formal_name.clone() } else { dvar.name.get_name() }), SourceType::Imported);
             stack_params.push(variable);
         }
         if stack_params.is_empty() {
@@ -861,18 +896,22 @@ impl std::fmt::Display for DWARFFunction<'_> {
 /// `CompilerSpec.CALLING_CONVENTION_thiscall`.
 const CALLING_CONVENTION_THISCALL: &str = "__thiscall";
 
+/// The index of the explicit `this` parameter a `__thiscall` update removes (the function has the `this`
+/// auto-parameter instead), if the parameters have one.
+fn removed_this_index(raw: &[(Option<String>, SignatureDataType)], thiscall: bool) -> Option<usize> {
+    if !thiscall {
+        return None;
+    }
+    raw.iter().position(|(name, ty)| name.as_deref() == Some("this") && matches!(ty, SignatureDataType::Pointer { .. }))
+}
+
 /// The formal parameters a dynamic-storage update stores (`FunctionVariables.updateFunction`,
 /// `DYNAMIC_STORAGE_ALL_PARAMS`): under `__thiscall` the explicit `this` parameter (named `this`, a pointer)
 /// is removed, as the function has the `this` auto-parameter instead. A parameter with no name (`None`) takes
 /// the default name of its place among the formal parameters (`param_1` for the first).
 fn formal_parameters(mut raw: Vec<(Option<String>, SignatureDataType)>, thiscall: bool) -> Vec<ParameterValue> {
-    if thiscall {
-        if let Some(i) = raw
-            .iter()
-            .position(|(name, ty)| name.as_deref() == Some("this") && matches!(ty, SignatureDataType::Pointer { .. }))
-        {
-            raw.remove(i);
-        }
+    if let Some(i) = removed_this_index(&raw, thiscall) {
+        raw.remove(i);
     }
     raw.into_iter()
         .enumerate()
@@ -890,6 +929,18 @@ mod tests {
 
     fn int() -> SignatureDataType {
         SignatureDataType::BuiltIn("int".to_string())
+    }
+
+    #[test]
+    fn the_explicit_this_a_thiscall_update_removes_is_where_the_stack_facts_skip_a_parameter() {
+        let raw = vec![(Some("this".to_string()), pointer()), (Some("n".to_string()), int())];
+        assert_eq!(removed_this_index(&raw, true), Some(0));
+        // only a `__thiscall` update removes it, and only a pointer named `this`
+        assert_eq!(removed_this_index(&raw, false), None);
+        let not_a_pointer = vec![(Some("this".to_string()), int())];
+        assert_eq!(removed_this_index(&not_a_pointer, true), None);
+        let no_this = vec![(None, int())];
+        assert_eq!(removed_this_index(&no_this, true), None);
     }
 
     #[test]

@@ -1,0 +1,45 @@
+# ghidra 12.2 shapes-O0-g
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00401000	__stdcall	0	8	
+00401110	processEntry	2147483647	16	-16:8:local_10
+00401140	unknown	2147483647	8	
+00401150	unknown	2147483647	8	
+00401180	unknown	2147483647	8	
+004011c0	unknown	2147483647	8	
+004011f6	__stdcall	2147483647	48	-40:8:b_local,-32:8:a_local,-16:4:dx,-12:4:dy
+0040122e	__stdcall	2147483647	24	-16:8:r_local
+00401262	__stdcall	2147483647	28	-20:4:by_local,-16:8:r_local
+004012be	__stdcall	2147483647	36	-28:4:v_local,-21:1:t,-20:4:w,-16:8:local_10
+00401325	__stdcall	2147483647	36	-28:4:v_local,-20:4:w,-16:8:local_10
+00401368	unknown	2147483647	28	-20:4:i,-16:8:sum
+004013ef	__stdcall	2147483647	40	-32:8:name_local,-12:4:i
+0040144e	__stdcall	2147483647	44	-36:1:c_local,-32:8:s_local,-12:4:n
+0040148d	__stdcall	2147483647	48	-40:8:src_local,-32:8:dst_local,-24:8:i,-16:8:n
+00401520	__stdcall	2147483647	40	-32:8:s_local,-12:4:h
+0040156c	__stdcall	2147483647	40	-32:8:t_local,-24:8:b_local,-16:8:a_local
+00401599	__stdcall	2147483647	24	-16:4:n_local,-12:4:x_local
+004015c8	__stdcall	2147483647	24	-16:8:x_local
+0040161a	__stdcall	2147483647	24	-16:8:d_local
+0040165e	__stdcall	2147483647	44	-36:4:count_local,-32:4:mode_local,-28:4:ready_local,-20:4:f,-16:8:local_10
+00401720	__stdcall	2147483647	24	-16:8:f_local
+0040177f	__stdcall	2147483647	244	-236:4:n_local,-224:4:total,-220:4:i,-216:24:ap,-192:8:local_c0,-184:1:local_b8,-176:8:local_b0,-168:8:local_a8,-160:8:local_a0,-152:8:local_98,-144:8:local_90,-136:16:local_88,-120:16:local_78,-104:16:local_68,-88:16:local_58,-72:16:local_48,-56:16:local_38,-40:16:local_28,-24:16:local_18
+004018ac	__stdcall	2147483647	28	-20:4:v_local,-16:8:tag_local
+004018e0	__stdcall	2147483647	48	-40:4:target_local,-36:4:n_local,-32:8:a_local,-20:4:found,-16:4:i,-12:4:j
+004019f3	__stdcall	2147483647	24	-16:4:b_local,-12:4:a_local
+00401a8c	__stdcall	2147483647	36	-28:4:limit_local,-16:4:tries,-12:4:acc
+00401ad8	__stdcall	2147483647	24	-16:4:b_local,-12:4:a_local
+00401af0	__stdcall	2147483647	24	-16:4:b_local,-12:4:a_local
+00401b06	__stdcall	2147483647	24	-16:4:b_local,-12:4:a_local
+00401b1d	__stdcall	2147483647	28	-20:4:b_local,-16:4:a_local,-12:4:which_local
+00401b6b	__stdcall	2147483647	44	-36:4:v_local,-32:8:head_local,-16:8:n
+00401ba7	__stdcall	2147483647	40	-32:8:n_local,-12:4:s
+00401bdd	__stdcall	2147483647	40	-32:8:n_local,-16:8:next
+00401c1a	__stdcall	2147483647	36	-28:4:n_local,-16:8:local_10
+00401c59	__stdcall	2147483647	32	-24:8:b_local,-16:8:a_local
+00401c74	__stdcall	2147483647	32	-24:8:b_local,-16:8:a_local
+00401c9e	__stdcall	2147483647	32	-24:8:b_local,-16:8:a_local
+00401ccd	__stdcall	2147483647	28	-20:4:n_local,-16:4:u_local,-12:4:s_local
+00401d15	unknown	2147483647	8	
+00401d34	__stdcall	2147483647	36	-28:4:i_local,-16:8:local_10
+00401d89	__stdcall	2147483647	200	-192:8:local_c0,-184:8:argv_local,-172:4:argc_local,-156:4:f,-152:4:i,-148:4:total,-144:8:head,-136:8:p,-128:8:q,-120:16:r,-104:20:pairs,-72:32:buf,-32:8:local_20,-16:8:local_10
+00402258	unknown	2147483647	8	

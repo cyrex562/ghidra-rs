@@ -1,0 +1,41 @@
+# ghidra 12.2 shapes-i386-O2-g
+# entry	name	num_params	return_type	param_storage
+00011b30	_start	3	void	EDX:4,Stack[0x0]:4,Stack[0x4]:1
+00011b58	__i686.get_pc_thunk.bx	0	void	
+00011b60	point_dist2	2	int	Stack[0x4]:8,Stack[0xc]:8
+00011b80	rect_area	1	int	Stack[0x4]:4
+00011ba0	rect_grow	2	void	Stack[0x4]:4,Stack[0x8]:4
+00011bd0	union_swap	1	uint	Stack[0x4]:4
+00011be0	union_float_bits	1	float	Stack[0x4]:4
+00011c00	catalog_total	0	double	
+00011c70	catalog_find	1	int	Stack[0x4]:4
+00011ce0	count_chars	2	int	Stack[0x4]:4,Stack[0x8]:1
+00011d20	copy_upper	2	void	Stack[0x4]:4,Stack[0x8]:4
+00011ef0	str_hash	1	int	Stack[0x4]:4
+00011f40	lerp	3	double	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:8
+00011f70	scale_f	2	float	Stack[0x4]:4,Stack[0x8]:4
+00011fa0	poly	1	double	Stack[0x4]:8
+00011ff0	float_to_int_clamped	1	int	Stack[0x4]:8
+00012030	flags_pack	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012050	flags_bump	1	int	Stack[0x4]:4
+00012090	sum_all	1	int	Stack[0x4]:4
+00012190	log_value	2	void	Stack[0x4]:4,Stack[0x8]:4
+000121c0	find_pair	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012280	nested_switch	2	int	Stack[0x4]:4,Stack[0x8]:4
+000122d0	goto_retry	1	int	Stack[0x4]:4
+00012300	dispatch	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012340	list_push	2	node *	Stack[0x4]:4,Stack[0x8]:4
+00012380	list_sum	1	int	Stack[0x4]:4
+000123a0	list_free	1	void	Stack[0x4]:4
+000123e0	fib	1	int	Stack[0x4]:4
+00012440	mul64	2	longlong	Stack[0x4]:8,Stack[0xc]:8
+00012460	div64	2	longlong	Stack[0x4]:8,Stack[0xc]:8
+000124a0	mod64	2	unsigned long long	Stack[0x4]:8,Stack[0xc]:8
+000124e0	shifts	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012510	next_id	0	int	
+00012530	table_lookup	1	int	Stack[0x4]:4
+00012570	main	2	int	Stack[0x4]:4,Stack[0x8]:4
+00012980	op_add	2	int	Stack[0x4]:4,Stack[0x8]:4
+00012990	op_sub	2	int	Stack[0x4]:4,Stack[0x8]:4
+000129a0	op_mul	2	int	Stack[0x4]:4,Stack[0x8]:4
+000129b0	FUN_000129b0	0	void	
