@@ -240,7 +240,20 @@ impl ApplyFunctionSignatureCmd {
         }
         let functions = program.get_function_store();
         let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
-        let Some(convention) = functions.calling_convention_of(id).map(str::to_string) else { return };
+        // a function with no calling convention of its own (or an unknown one) takes the default one
+        let convention = functions
+            .calling_convention_of(id)
+            .filter(|name| *name != UNKNOWN_CALLING_CONVENTION)
+            .map(str::to_string)
+            .or_else(|| {
+                // the stack layout below is the x86 one: another 32-bit processor's default convention passes
+                // its first parameters in registers
+                if program.get_language().processor_name().as_deref() != Some("x86") {
+                    return None;
+                }
+                program.basic_compiler_spec().and_then(|spec| spec.get_default_calling_convention()).and_then(|model| model.get_name())
+            });
+        let Some(convention) = convention else { return };
         if !matches!(convention.as_str(), "__cdecl" | "__stdcall" | CALLING_CONVENTION_THISCALL) {
             return;
         }
@@ -249,7 +262,25 @@ impl ApplyFunctionSignatureCmd {
         let Some(signature) = functions.signature(id).cloned() else { return };
         let program_types = program.named_type_definitions();
         let mut offset = base;
-        let mut parameters = Vec::with_capacity(signature.parameters.len());
+        let mut parameters = Vec::with_capacity(signature.parameters.len() + 1);
+        // the `this` auto-parameter of a `__thiscall` function is no formal parameter of the signature; where the
+        // convention's model puts it on the stack (the GNU i386 `__thiscall`, unlike the Microsoft one that passes it in
+        // ECX) it is the first stack parameter, and the formal parameters follow it
+        if convention == CALLING_CONVENTION_THISCALL {
+            let storage = storage_facts_with_this(program, &signature, true, Some(convention.as_str()));
+            if let Some((this_offset, length)) = storage.this.and_then(|fact| fact.stack) {
+                let mut variable = StackVariable::new(
+                    StackVariableKind::Parameter,
+                    this_offset,
+                    length,
+                    FrameDataType::Defined("pointer".to_string()),
+                    self.source,
+                );
+                variable.set_name(Some(THIS_PARAM_NAME.to_string()), self.source);
+                parameters.push(variable);
+                offset = this_offset + (length + pointer_size - 1) / pointer_size * pointer_size;
+            }
+        }
         for parameter in &signature.parameters {
             let Some(length) = self.type_length(&program_types, &parameter.data_type, pointer_size, 0) else { return };
             if length <= 0 {
@@ -348,7 +379,10 @@ impl ApplyFunctionSignatureCmd {
                 other => other.strip_prefix("undefined").and_then(|n| if n.is_empty() { Some(1) } else { n.parse().ok() }),
             },
             SignatureDataType::Named { category, name, .. } => match self.named_type(program_types, category, name)? {
-                NamedTypeDefinition::Typedef { length, .. } => Some(*length),
+                // a typedef is as long as the type it names (an archive's typedef may carry no length of its own)
+                NamedTypeDefinition::Typedef { length, target, .. } => {
+                    if *length > 0 { Some(*length) } else { self.type_length(program_types, target, pointer_size, depth + 1) }
+                }
                 NamedTypeDefinition::Structure(composite) | NamedTypeDefinition::Union(composite) => Some(composite.length),
                 NamedTypeDefinition::Enum { length, .. } => Some(*length),
                 NamedTypeDefinition::FunctionDefinition(_) => None,
@@ -548,6 +582,18 @@ mod stack_parameter_tests {
             return;
         };
         assert_eq!(rows, [(4, 4, "param_1".to_string())]);
+    }
+
+    #[test]
+    fn a_signature_on_a_function_with_no_convention_takes_the_default_ones_stack_layout() {
+        let Some(rows) = frame_parameters(
+            "a_signature_on_a_function_with_no_convention_takes_the_default_ones_stack_layout",
+            "unknown",
+            vec![("param_1", int()), ("param_2", int())],
+        ) else {
+            return;
+        };
+        assert_eq!(rows, [(4, 4, "param_1".to_string()), (8, 4, "param_2".to_string())]);
     }
 
     #[test]

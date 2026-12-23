@@ -4122,9 +4122,9 @@ mod tests {
     // ---- PDB debug info for PE (slice 24 round 14, task PD): shapes.c linked with -g -gcodeview, PDB beside the image ----
 
     const PDB_FIXTURES: [WindowsArmPin; 3] = [
-        // x86-64 and AArch64 are exact; the i386 build differs in the frame of `__tmainCRTStartup` (local size 45 against 28)
+        // all three are exact
         ("shapes-pdb-O2.exe", false, [574, 5154, 534, 614, 1905], [0; 6]),
-        ("shapes-pdb-x86-O2.exe", false, [575, 4943, 545, 615, 2443], [0, 0, 0, 0, 1, 0]),
+        ("shapes-pdb-x86-O2.exe", false, [575, 4943, 545, 615, 2443], [0; 6]),
         ("shapes-pdb-arm64-O2.exe", false, [681, 5075, 640, 722, 1105], [0; 6]),
     ];
 
@@ -4139,6 +4139,9 @@ mod tests {
         };
         let mut failures = Vec::new();
         for (fixture, coff, counts, pin) in PDB_FIXTURES {
+            if std::env::var("GHIDRA_RS_PDB_ONLY").is_ok_and(|only| !fixture.contains(&only)) {
+                continue;
+            }
             let test = "default_analysis_matches_stock_ghidra_on_the_pdb_builds";
             let p = if coff {
                 analyzed_coff(test, fixture, AnalysisMode::Default)
@@ -4201,7 +4204,7 @@ mod tests {
         ("features-arm-O2", [80, 162, 64, 88, 2621], [0, 0, 0, 3, 0, 0]),
         ("features-i386-O2", [71, 196, 55, 79, 717], [0; 6]),
         ("classes-arm-O2", [550, 5486, 510, 570, 11295], [1, 0, 2, 1, 2, 1]),
-        ("classes-i386-O2", [556, 6549, 499, 585, 8003], [1, 1, 1, 0, 8, 1]),
+        ("classes-i386-O2", [556, 6549, 499, 585, 8003], [1, 1, 1, 0, 0, 1]),
     ];
 
     /// The default analysis against stock Ghidra 12.2 on the A32 fixtures: functions, calls, data, frames and
@@ -4214,6 +4217,9 @@ mod tests {
         };
         let mut failures = Vec::new();
         for (fixture, counts, pin) in A32_FIXTURES {
+            if std::env::var("GHIDRA_RS_A32_ONLY").is_ok_and(|only| !fixture.contains(&only)) {
+                continue;
+            }
             let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_a32_builds", fixture) else { return };
             let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
             let db = p.live.as_ref().expect("the live program stays open").program();
