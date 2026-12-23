@@ -1,0 +1,10 @@
+
+void memdbDlOpen(long param_1)
+
+{
+                    /* WARNING: Could not recover jumptable at 0x010f3ca8. Too many branches */
+                    /* WARNING: Treating indirect jump as call */
+  (**(code **)(*(long *)(param_1 + 0x20) + 0x48))();
+  return;
+}
+

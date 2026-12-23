@@ -8091,3 +8091,52 @@ Left: `sqlite3_test_control` (`466940`). Stock keeps the global `sqlite3PendingB
 nothing at the exit. The assembly stores once, in the `case` (`466cf0`), and loads the global once (`466cd1`); stock's form is `guardReturns`' address-forced `COPY` at the `RETURN` and a `MULTIEQUAL`
 of the global that `Merge::mergeAddrTied` could not fold into the global's high variable (every `sqlite3_free` and `sqlite3Malloc` call in the function puts an `INDIRECT` on it); ours folds
 them. A lead for `merge/` (`mergeAddrTied`, `mergeIndirect`, and `Merge::collectCovers` order), not bisected.
+
+
+## A: SQLite on AArch64 (slice 24 round 12)
+
+Fixture: `sqlite-aarch64-O2` (the same amalgamation and driver as `sqlite-O2`, `zig cc -target aarch64-linux-gnu -O2 -g0 -fno-sanitize=all`, the zig build of glibc stubs and compiler runtime linked in with its
+DWARF; 2,058,144 bytes; 1411 functions, 1334 decompiled). Stock goldens on this host: `gen_golden.sh` 1 min 43 s and 2 min 32 s, `gen_decompiler_golden.sh` 3 min 39 s and 3 min 49 s, each generated twice
+with separate Ghidra homes and byte-identical (the 1334 C files included). Ours, release: 134 s for the import and analysis, 118 s to decompile all 1334 functions. `tests/sqlite_aarch64_fixture.rs`.
+
+First measurement: functions, calls (44628), data (14184), signatures (1456) exact; frames 1334 with one differing; C 1328 of 1334.
+
+1. **Two structures of one name in two categories were one type of the decompiler.** The binary's DWARF describes `stat64` (`/DWARF/.local\/zig\/lib\/libc\/include\/generic-glibc\/bits\/struct_stat.h/stat64`, the
+   type of the parameter of zig's `stat64`, `fstat64` and `lstat64`) and the Apply Data Archives analyzer puts `/stat.h/stat64` (generic_clib_64) on the thunks of `__xstat64` and its kin. Stock gives them two
+   database ids, so a call `__xstat64(0,file,buf)` with the DWARF `stat64 *` for the archive's prints the cast `(stat64 *)buf`. `decomp_interface.rs` made every structure and union by its name (id `hash_name(name)`);
+   `composite_id` now gives a structure or union whose name the program's store holds in more than one category the id of its category path (`hash_data_type_path`, as a typedef already had), via
+   `TypeFactory::get_type_struct_with_id` / `get_type_union_with_id`. Closes `stat64`, `fstat64`, `lstat64`.
+
+Left:
+
+* `sqlite3_hard_heap_limit64`, `sqlite3_soft_heap_limit64`, `sqlite3_os_init`: a global held in a local of the function in stock (`lVar1 = DAT_..; ... DAT_.. = lVar1;` at the exit), stored directly in the branches
+  (`DAT_.. = param_1;`) and not at the exit in ours: the family of the x86-64 build's `sqlite3_test_control`. 20 lines reproduce it (`zig cc -target aarch64-linux-gnu -O2 -g0`, two translation units so
+  `sqlite3_initialize` is not inlined):
+
+  ```c
+  typedef long long i64;
+  extern int sqlite3_initialize(void);                    /* init.c: int sqlite3_initialize(void){ static int x; return x++==5; } */
+  struct { i64 hardLimit; i64 alarmThreshold; } mem0;
+  i64 hard_heap_limit64(i64 n){
+    i64 priorLimit;
+    int rc = sqlite3_initialize();
+    if( rc ) return -1;
+    priorLimit = mem0.hardLimit;
+    if( n>=0 ){
+      mem0.hardLimit = n;
+      if( n<mem0.alarmThreshold || mem0.alarmThreshold==0 ){ mem0.alarmThreshold = n; }
+    }
+    return priorLimit;
+  }
+  ```
+
+  Stock: `iVar2 = sqlite3_initialize(); lVar1 = mem0; if (iVar2 == 0) { lVar3 = mem0; if (-1 < param_1) { if (...) { lVar1 = param_1; DAT = param_1; } } } else lVar3 = -1; mem0 = lVar1; return lVar3;`.
+  Ours: `lVar2 = mem0; ... mem0 = param_1;` in the branch, nothing at the exit. The p-code (dumped after every action) shows that by `mergerequired` the phi of `mem0` already has its output split from the global
+  (`u..69 = u..49 ? u..51 ? u..59 ? u..61`, `r..828 = u..69` for the address-forced copy, `r..828 = r..828` for the `RETURN` guard) in both; the global's high variable ends up holding the phi's inputs in ours
+  (`COPY`s of `x0` in the branches written to the global), so `mergecopy` (`Merge::mergeOpcode(CPUI_COPY)`) or `mergeAdjacent` merged the phi's high variable with the global's where stock's `intersection`
+  was true. The covers read: `r..93` (the `INDIRECT` output after the call, whose copies `u..21`, `u..29`, `u..49`, `u..51` are all copy-shadows of it) against the phi's inputs. Not bisected further
+  (`HighIntersectTest::testBlockIntersection`'s `copyShadow` test and `Merge::mergeOpcode` order are the leads); the Rust port of `mergeTestRequired`, `mergeTestSpeculative`, `mergeOpcode` and
+  `testUntiedCallIntersection` reads the same as the C++.
+* `sqlite3_str_vappendf` frame (`01031fc4`): stock has locals `local_f0` and `local_e0` (16 bytes each at -240 and -224), ours one 32-byte `local_f0`. Ours makes a stack reference at the odd offset -239 from
+  `ldp q17,q16,[x11,#-16]` (`01033750`, `x11 = x25 + x8` with `x25 = x29 - 0x70`, `x8 = w27`), whose `accumulateVariable` fuses the two; stock makes none there (a symbolic value of `x8` ours knows and
+  stock does not, in `SymbolicPropogator`'s handling of `add x11,x25,x8` with a zero-extended 32-bit register).

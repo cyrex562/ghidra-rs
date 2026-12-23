@@ -171,3 +171,14 @@ gcc -O2 -g0 -no-pie -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0 -I. -I"$s
     -o sqlite-O2 sqlite-driver.c "$sqlite_tmp/sqlite3.c" -lm
 rm -f "$sqlite_tmp/sqlite3.c"
 rmdir "$sqlite_tmp"
+
+# Slice 24 round 12, task A: the same SQLite amalgamation and driver for AArch64 Linux (zig, glibc stubs), -O2 -g0 with the
+# same -D flags; sqlite-aarch64-O2.
+if command -v zig >/dev/null 2>&1; then
+    sqlite_tmp="$(mktemp -d)"
+    xz -dc sqlite3.c.xz > "$sqlite_tmp/sqlite3.c"
+    zig cc -target aarch64-linux-gnu -O2 -g0 -fno-sanitize=all -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0 \
+        -I. -I"$sqlite_tmp" -o sqlite-aarch64-O2 sqlite-driver.c "$sqlite_tmp/sqlite3.c" -lm
+    rm -f "$sqlite_tmp/sqlite3.c"
+    rmdir "$sqlite_tmp"
+fi
