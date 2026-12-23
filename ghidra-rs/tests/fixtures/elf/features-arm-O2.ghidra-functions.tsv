@@ -1,0 +1,82 @@
+# ghidra 12.2 features-arm-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+000207d0	_start	false		false	000207d0-0002080b
+00020820	vec2_dot	false		false	00020820-00020837
+00020838	vec2_add	false		false	00020838-0002084b
+0002084c	vec2_scale	false		false	0002084c-0002085f
+00020860	vec3d_len2	false		false	00020860-0002087b
+0002087c	vec3d_cross	false		false	0002087c-000208ab
+000208ac	mix_conv	false		false	000208ac-00020903
+00020904	round_trip	false		false	00020904-00020943
+00020944	weighted	false		false	00020944-000209a7
+000209ac	dmax	false		false	000209ac-000209c7
+000209c8	fclamp	false		false	000209c8-000209eb
+000209ec	float_cmp	false		false	000209ec-00020a27
+00020a28	float_bits_sum	false		false	00020a28-00020a5b
+00020a5c	newton_sqrt	false		false	00020a5c-00020b0f
+00020b10	small_sum	false		false	00020b10-00020b23
+00020b24	small_swap	false		false	00020b24-00020b33
+00020b34	pair_add	false		false	00020b34-00020b73
+00020b74	mixed_make	false		false	00020b74-00020b93
+00020b94	big_make	false		false	00020b94-00020c8f
+00020c94	big_total	false		false	00020c94-00020cef
+00020cf0	reg_pack	false		false	00020cf0-00020d07
+00020d08	reg_unpack	false		false	00020d08-00020d27
+00020d28	day_name	false		false	00020d28-00020d53
+00020d5c	dense_switch	false		false	00020d5c-00020d7f,00020dac-00020e47
+00020e48	sparse_switch	false		false	00020e48-00020ecb
+00020ecc	char_class	false		false	00020ecc-00020eef,000210a4-000210bb
+000210bc	is_odd	false		false	000210bc-000210df
+000210e0	is_even	false		false	000210e0-00021103
+00021104	ackermann	false		false	00021104-00021157
+00021158	gcd_tail	false		false	00021158-0002119f
+000211a4	jump_out	false		true	000211a4-000211cb
+000211d0	try_jump	false		false	000211d0-000211f7
+000211fc	vsum_doubles	false		false	000211fc-00021233
+00021234	sum_doubles	false		false	00021234-0002126b
+0002126c	format_into	false		false	0002126c-0002129b
+0002129c	small_first	false		false	0002129c-000212ab
+000212ac	small_second	false		false	000212ac-000212bb
+000212bc	small_both	false		false	000212bc-000212d3
+000212d4	apply_small	false		false	000212d4-0002130b
+00021310	apply_unary	false		false	00021310-0002133f
+00021340	twice	false		false	00021340-0002134f
+00021350	negate	false		false	00021350-0002135f
+00021360	grid_fill	false		false	00021360-000213af
+00021404	grid_trace	false		false	00021404-0002147b
+00021484	matmul2	false		false	00021484-000214f7
+000214f8	counter_next	false		false	000214f8-00021533
+00021544	crc16	false		false	00021544-000215a3
+000215a8	month_of	false		false	000215a8-000215db
+000215e4	word_count	false		false	000215e4-0002162f
+00021630	reverse_in_place	false		false	00021630-0002166b
+0002166c	compare_ci	false		false	0002166c-000216b7
+000216b8	find_sub	false		false	000216b8-000216db
+000216e0	main	false		false	000216e0-00021e2b
+00021e74	strlen	false		false	00021e74-00021e97
+00021e98	__aeabi_unwind_cpp_pr0	false		false	00021e98-00021ea3
+00021ea4	__aeabi_idivmod	false		false	00021ea4-00021ebf
+00021ec0	__divmodsi4	false		false	00021ec0-00021eff
+00021f00	__aeabi_ul2d	false		false	00021f00-00021fdf
+00021fe0	__aeabi_l2d	false		false	00021fe0-000220d7
+000220d8	__aeabi_l2f	false		false	000220d8-00022197
+0002219c	__aeabi_d2lz	false		false	0002219c-0002226f
+00022270	__aeabi_f2lz	false		false	00022270-0002230f
+00022310	__aeabi_uidiv	false		false	00022310-00022397
+00022398	__aeabi_idiv	false		false	00022398-000223cb
+000223f0	__libc_start_main	true	00043000	false	000223f0-000223fb
+00022400	abort	true	00043004	true	00022400-0002240b
+00022410	snprintf	true	00043008	false	00022410-0002241b
+00022420	longjmp	true	0004300c	true	00022420-0002242b
+00022430	_setjmp	true	00043010	false	00022430-0002243b
+00022440	vsnprintf	true	00043014	false	00022440-0002244b
+00022450	strstr	true	00043018	false	00022450-0002245b
+00022460	printf	true	0004301c	false	00022460-0002246b
+00043000	__libc_start_main	true	external:00000001	false	00043000-00043000
+00043004	abort	true	external:00000002	true	00043004-00043004
+00043008	snprintf	true	external:00000003	false	00043008-00043008
+0004300c	longjmp	true	external:00000004	true	0004300c-0004300c
+00043010	_setjmp	true	external:00000005	false	00043010-00043010
+00043014	vsnprintf	true	external:00000006	false	00043014-00043014
+00043018	strstr	true	external:00000007	false	00043018-00043018
+0004301c	printf	true	external:00000008	false	0004301c-0004301c

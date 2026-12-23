@@ -1,0 +1,84 @@
+# ghidra 12.2 libshapes-arm-O2.so
+# entry	name	is_thunk	thunk_target	no_return	body
+00020bc0	point_dist2	false		false	00020bc0-00020bdb
+00020bdc	rect_area	false		false	00020bdc-00020bfb
+00020bfc	rect_grow	false		false	00020bfc-00020c23
+00020c24	union_swap	false		false	00020c24-00020c33
+00020c34	union_float_bits	false		false	00020c34-00020c47
+00020c48	catalog_total	false		false	00020c48-00020c8f
+00020c94	catalog_find	false		false	00020c94-00020cff
+00020d04	count_chars	false		false	00020d04-00020d3f
+00020d40	copy_upper	false		false	00020d40-00020df3
+00020df4	str_hash	false		false	00020df4-00020e33
+00020e34	lerp	false		false	00020e34-00020e47
+00020e48	scale_f	false		false	00020e48-00020e67
+00020e68	poly	false		false	00020e68-00020e93
+00020e98	float_to_int_clamped	false		false	00020e98-00020edb
+00020ef0	flags_pack	false		false	00020ef0-00020f0f
+00020f10	flags_bump	false		false	00020f10-00020f43
+00020f50	sum_all	false		false	00020f50-00021043
+00021060	log_value	false		false	00021060-0002107f,00021e60-00021e6b
+00021084	find_pair	false		false	00021084-00021137
+00021138	nested_switch	false		false	00021138-00021153,0002116c-0002119f
+000211a0	goto_retry	false		false	000211a0-000211e3
+000211e4	dispatch	false		false	000211e4-00021213
+00021218	list_push	false		false	00021218-00021237
+00021238	list_sum	false		false	00021238-0002126b
+0002126c	list_free	false		false	0002126c-00021297
+00021298	fib	false		false	00021298-000212cf
+000212d0	mul64	false		false	000212d0-000212eb
+000212ec	div64	false		false	000212ec-0002130b
+0002130c	mod64	false		false	0002130c-0002132f
+00021330	shifts	false		false	00021330-0002134f
+00021350	next_id	false		false	00021350-00021373
+0002137c	table_lookup	false		false	0002137c-000213af
+000213b8	main	false		false	000213b8-00021757
+00021780	op_add	false		false	00021780-0002178f
+00021790	op_sub	false		false	00021790-0002179f
+000217a0	op_mul	false		false	000217a0-000217af
+000217b0	strlen	false		false	000217b0-000217d3
+000217d4	__aeabi_unwind_cpp_pr0	false		false	000217d4-000217df
+000217e0	__aeabi_uldivmod	false		false	000217e0-00021803
+00021804	__aeabi_ldivmod	false		false	00021804-00021827
+00021828	__udivmoddi4	false		false	00021828-00021bff
+00021c00	__divmoddi4	false		false	00021c00-00021c83
+00021c84	__aeabi_uidiv	false		false	00021c84-00021d0b
+00021d30	point_dist2	true	00020bc0	false	00021d30-00021d3b
+00021d40	rect_area	true	00020bdc	false	00021d40-00021d4b
+00021d50	rect_grow	true	00020bfc	false	00021d50-00021d5b
+00021d60	union_swap	true	00020c24	false	00021d60-00021d6b
+00021d70	union_float_bits	true	00020c34	false	00021d70-00021d7b
+00021d80	catalog_total	true	00020c48	false	00021d80-00021d8b
+00021d90	catalog_find	true	00020c94	false	00021d90-00021d9b
+00021da0	strcmp	true	00043000	false	00021da0-00021dab
+00021db0	count_chars	true	00020d04	false	00021db0-00021dbb
+00021dc0	copy_upper	true	00020d40	false	00021dc0-00021dcb
+00021dd0	str_hash	true	00020df4	false	00021dd0-00021ddb
+00021de0	lerp	true	00020e34	false	00021de0-00021deb
+00021df0	scale_f	true	00020e48	false	00021df0-00021dfb
+00021e00	poly	true	00020e68	false	00021e00-00021e0b
+00021e10	float_to_int_clamped	true	00020e98	false	00021e10-00021e1b
+00021e20	flags_pack	true	00020ef0	false	00021e20-00021e2b
+00021e30	flags_bump	true	00020f10	false	00021e30-00021e3b
+00021e40	sum_all	true	00020f50	false	00021e40-00021e4b
+00021e50	log_value	true	00021060	false	00021e50-00021e5b
+00021e70	find_pair	true	00021084	false	00021e70-00021e7b
+00021e80	nested_switch	true	00021138	false	00021e80-00021e8b
+00021e90	goto_retry	true	000211a0	false	00021e90-00021e9b
+00021ea0	dispatch	true	000211e4	false	00021ea0-00021eab
+00021eb0	list_push	true	00021218	false	00021eb0-00021ebb
+00021ec0	malloc	true	00043008	false	00021ec0-00021ecb
+00021ed0	list_sum	true	00021238	false	00021ed0-00021edb
+00021ee0	list_free	true	0002126c	false	00021ee0-00021eeb
+00021ef0	free	true	0004300c	false	00021ef0-00021efb
+00021f00	fib	true	00021298	false	00021f00-00021f0b
+00021f10	mul64	true	000212d0	false	00021f10-00021f1b
+00021f20	div64	true	000212ec	false	00021f20-00021f2b
+00021f30	mod64	true	0002130c	false	00021f30-00021f3b
+00021f40	shifts	true	00021330	false	00021f40-00021f4b
+00021f50	next_id	true	00021350	false	00021f50-00021f5b
+00021f60	table_lookup	true	0002137c	false	00021f60-00021f6b
+00043000	strcmp	true	external:00000001	false	00043000-00043000
+00043004	printf	true	external:00000002	false	00043004-00043004
+00043008	malloc	true	external:00000003	false	00043008-00043008
+0004300c	free	true	external:00000004	false	0004300c-0004300c

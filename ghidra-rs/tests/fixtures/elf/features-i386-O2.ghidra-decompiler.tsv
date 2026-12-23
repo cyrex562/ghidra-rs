@@ -1,0 +1,57 @@
+# ghidra 12.2 features-i386-O2
+# entry	name	num_params	return_type	param_storage
+00012090	_start	3	void	EDX:4,Stack[0x0]:4,Stack[0x4]:1
+000120b8	__i686.get_pc_thunk.bx	0	void	
+000120c0	vec2_dot	4	longdouble	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+000120f0	vec2_add	3	void	Stack[0x4]:4,Stack[0x8]:8,Stack[0x10]:8
+00012110	vec2_scale	3	void	Stack[0x4]:4,Stack[0x8]:8,Stack[0x10]:4
+00012130	vec3d_len2	3	longdouble	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:8
+00012170	vec3d_cross	7	void	Stack[0x4]:4,Stack[0x8]:8,Stack[0x10]:8,Stack[0x18]:8,Stack[0x20]:8,Stack[0x28]:8,Stack[0x30]:8
+000121c0	mix_conv	5	longdouble	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:8,Stack[0x14]:4,Stack[0x18]:8
+00012230	round_trip	1	int	Stack[0x4]:8
+000122a0	weighted	2	longdouble	Stack[0x4]:4,Stack[0x8]:4
+000123b0	dmax	2	longdouble	Stack[0x4]:8,Stack[0xc]:8
+000123d0	fclamp	3	longdouble	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012410	float_cmp	2	int	Stack[0x4]:8,Stack[0xc]:8
+00012450	float_bits_sum	2	longdouble	Stack[0x4]:4,Stack[0x8]:4
+00012490	newton_sqrt	1	longdouble	Stack[0x4]:8
+000125a0	small_sum	1	int	Stack[0x4]:4
+000125b0	small_swap	2	void	Stack[0x4]:4,Stack[0x8]:4
+000125d0	pair_add	9	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4,Stack[0x1c]:4,Stack[0x20]:4,Stack[0x24]:4
+00012610	mixed_make	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012640	big_make	3	int *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:8
+00012760	big_total	5	longdouble	Stack[0x4]:4,Stack[0x8]:8,Stack[0x10]:8,Stack[0x18]:8,Stack[0x20]:8
+000127a0	reg_pack	1	uint	Stack[0x4]:4
+000127c0	reg_unpack	2	void	Stack[0x4]:4,Stack[0x8]:4
+000127e0	day_name	1	undefined *	Stack[0x4]:4
+00012810	dense_switch	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012890	sparse_switch	1	undefined4	Stack[0x4]:4
+00012910	char_class	1	undefined4	Stack[0x4]:4
+00012950	is_odd	1	undefined4	Stack[0x4]:4
+00012980	is_even	1	undefined4	Stack[0x4]:4
+000129b0	ackermann	2	void	Stack[0x4]:4,Stack[0x8]:4
+00012a00	gcd_tail	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012a40	jump_out	1	void	Stack[0x4]:4
+00012a80	try_jump	1	void	Stack[0x4]:4
+00012ac0	vsum_doubles	2	longdouble	Stack[0x4]:4,Stack[0x8]:4
+00012b50	sum_doubles	2	void	Stack[0x4]:4,Stack[0x8]:1
+00012b80	format_into	4	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:1
+00012bc0	small_first	1	int	Stack[0x4]:2
+00012bd0	small_second	1	int	Stack[0x4]:4
+00012be0	small_both	1	int	Stack[0x4]:4
+00012c00	apply_small	2	void	Stack[0x4]:4,Stack[0x8]:4
+00012c40	apply_unary	2	longdouble	Stack[0x4]:4,Stack[0x8]:8
+00012ca0	twice	1	longdouble	Stack[0x4]:8
+00012cc0	negate	1	longdouble	Stack[0x4]:8
+00012cf0	grid_fill	0	void	
+00012d50	grid_trace	1	int	Stack[0x4]:4
+00012db0	matmul2	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00012e10	counter_next	1	void	Stack[0x4]:4
+00012e40	crc16	2	uint	Stack[0x4]:4,Stack[0x8]:4
+00012ed0	month_of	1	undefined *	Stack[0x4]:4
+00012f00	word_count	1	int	Stack[0x4]:4
+00012f30	reverse_in_place	1	void	Stack[0x4]:4
+00012fc0	compare_ci	2	int	Stack[0x4]:4,Stack[0x8]:4
+00013020	find_sub	2	uint	Stack[0x4]:4,Stack[0x8]:4
+00013060	main	2	uint	Stack[0x4]:4,Stack[0x8]:4
+00013b20	FUN_00013b20	0	void	

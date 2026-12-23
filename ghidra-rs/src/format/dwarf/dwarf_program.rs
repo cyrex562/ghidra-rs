@@ -20,8 +20,9 @@
 //!   [`BaseSectionProvider`](crate::format::dwarf::sectionprovider::base_section_provider::BaseSectionProvider),
 //!   so compressed sections (`.zdebug_*`, `SHF_COMPRESSED`) are not understood.
 //! * The program base address fixup (`setProgramBaseAddressFixup`, which `DIEContainer.init` sets
-//!   from the ELF original image base) is always zero: a position independent executable loaded
-//!   at a base other than the one it was linked for gets unrelocated DWARF addresses.
+//!   from the ELF original image base) is worked out in [`DWARFProgram::new`] from the program and
+//!   applied by [`DWARFProgram::init`]; the "has relocations" test looks at the program's
+//!   `.debug_info`/`.debug_ranges` memory blocks only (the file-bytes provider has no relocations).
 //! * `getFunctionFixups` (a `ClassSearcher` scan): the fixups are the fixed list in
 //!   [`funcfixup`](super::funcfixup).
 
@@ -134,6 +135,9 @@ pub struct DWARFProgram {
     import_summary: DWARFImportSummary,
     section_provider: Mutex<Option<Box<dyn DWARFSectionProvider>>>,
     program_base_address_fixup: AtomicI64,
+    /// What `DIEContainer.init` sets the fixup to: the image base minus the ELF original image base, unless the
+    /// DWARF sections carry relocations the loader already applied.
+    initial_base_address_fixup: i64,
     addr0_is_tombstone: AtomicBool,
     little_endian: bool,
     default_int_size: i32,
@@ -216,6 +220,7 @@ impl DWARFProgram {
             import_summary: DWARFImportSummary::new(),
             section_provider: Mutex::new(Some(section_provider)),
             program_base_address_fixup: AtomicI64::new(0),
+            initial_base_address_fixup: Self::compute_base_address_fixup(program),
             addr0_is_tombstone: AtomicBool::new(false),
             little_endian,
             default_int_size,
@@ -226,6 +231,32 @@ impl DWARFProgram {
             dwarf_dtm,
             die_container: DIEContainer::new(weak.clone(), little_endian, default_int_size, charset),
         }))
+    }
+
+    /// The tail of `DIEContainer.init`: with no relocations in `.debug_info`/`.debug_ranges` (the loader already
+    /// applied those), a program whose image base is not the ELF original image base gets
+    /// `imageBase - originalImageBase` added to the static addresses found in DWARF (a shared library or PIE loaded
+    /// at a base other than the one it was linked for).
+    fn compute_base_address_fixup(program: &ProgramDB) -> i64 {
+        use crate::app::util::opinion::elf_loader::ELF_ORIGINAL_IMAGE_BASE_PROPERTY;
+        let base = BaseSectionProvider::new(Arc::new(program.shared_handle()));
+        let relocations = program.get_relocation_store();
+        let relocations = relocations.read().unwrap_or_else(|p| p.into_inner());
+        let has_relocations = [".debug_info", ".debug_ranges"].iter().any(|name| {
+            base.get_section(name).is_some_and(|block| relocations.has_relocation_in_range(&block.get_start(), &block.get_end()))
+        });
+        if has_relocations {
+            return 0;
+        }
+        let image_base = Program::get_image_base(program).map_or(0, |a| a.offset());
+        // `ElfLoader.getElfOriginalImageBase(Program)`, read from the program info the ELF builder wrote
+        let original_image_base = program
+            .get_program_info(ELF_ORIGINAL_IMAGE_BASE_PROPERTY)
+            .and_then(|oib| crate::util::seam_stubs::NumericUtilities::parse_hex_long(&oib).ok());
+        match original_image_base {
+            Some(oib) if oib != image_base => image_base.wrapping_sub(oib),
+            _ => 0,
+        }
     }
 
     /// `init(TaskMonitor)`: reads and indexes the available DWARF information.
@@ -241,7 +272,7 @@ impl DWARFProgram {
             DwarfSections::read_from(provider.as_ref(), monitor)?
         };
         self.die_container.init(sections)?;
-        self.set_program_base_address_fixup(0);
+        self.set_program_base_address_fixup(self.initial_base_address_fixup);
         self.die_container.index_data(monitor)?;
         Ok(())
     }

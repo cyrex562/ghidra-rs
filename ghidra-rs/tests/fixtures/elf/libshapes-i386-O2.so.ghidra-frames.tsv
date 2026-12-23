@@ -1,0 +1,39 @@
+# ghidra 12.2 libshapes-i386-O2.so
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00012160	unknown	0	4	
+00012180	unknown	0	4	
+000121a0	unknown	0	4	
+000121d0	unknown	0	4	
+000121e0	unknown	0	12	-8:4:local_8
+00012200	unknown	0	16	-12:8:local_c
+00012270	unknown	0	4	
+000122e0	unknown	0	4	
+00012320	unknown	0	48	-44:4:local_2c,-28:4:local_1c,-24:4:local_18,-20:4:local_14
+000124f0	unknown	0	4	
+00012540	unknown	0	16	-12:8:local_c
+00012570	unknown	0	12	-8:4:local_8
+000125a0	unknown	0	16	-12:8:local_c
+000125f0	unknown	0	4	
+00012630	unknown	0	4	
+00012650	unknown	0	4	
+00012690	unknown	0	28	-24:4:local_18,-20:4:local_14,-16:1:local_10
+00012790	unknown	0	4	
+000127c0	unknown	0	40	-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14
+00012880	unknown	0	4	
+000128d0	unknown	0	4	
+00012900	unknown	0	4	
+00012940	unknown	0	32	-28:4:local_1c
+00012980	unknown	0	4	
+000129a0	unknown	0	32	-28:4:local_1c
+000129e0	unknown	0	32	-28:4:local_1c
+00012a40	unknown	0	4	
+00012a60	unknown	0	4	
+00012aa0	unknown	0	4	
+00012ae0	unknown	0	4	
+00012b10	unknown	0	4	
+00012b30	unknown	0	32	-28:4:local_1c
+00012b70	unknown	0	240	-236:8:local_ec,-212:1:local_d4,-180:8:local_b4,-172:8:local_ac,-164:8:local_a4,-156:8:local_9c,-148:4:local_94,-144:4:local_90,-140:4:local_8c,-136:4:local_88,-132:4:local_84,-128:4:local_80,-124:4:local_7c,-120:4:local_78,-116:4:local_74,-112:4:local_70,-108:4:local_6c,-104:4:local_68,-100:4:local_64,-96:4:local_60,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:4:local_50,-76:4:local_4c,-72:4:local_48,-68:4:local_44,-64:4:local_40,-60:4:local_3c,-56:4:local_38,-52:8:local_34,-44:8:local_2c,-32:4:local_20,-28:10:local_1c
+00012f80	unknown	0	4	
+00012f90	unknown	0	4	
+00012fa0	unknown	0	4	
+00012fb0	unknown	2147483647	4	

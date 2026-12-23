@@ -1,0 +1,73 @@
+# ghidra 12.2 features-i386-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+00012090	_start	false		false	00012090-000120b7
+000120b8	__i686.get_pc_thunk.bx	false		false	000120b8-000120bb
+000120c0	vec2_dot	false		false	000120c0-000120e8
+000120f0	vec2_add	false		false	000120f0-00012109
+00012110	vec2_scale	false		false	00012110-0001212c
+00012130	vec3d_len2	false		false	00012130-00012165
+00012170	vec3d_cross	false		false	00012170-000121bc
+000121c0	mix_conv	false		false	000121c0-00012228
+00012230	round_trip	false		false	00012230-00012298
+000122a0	weighted	false		false	000122a0-000123a1
+000123b0	dmax	false		false	000123b0-000123cc
+000123d0	fclamp	false		false	000123d0-00012404
+00012410	float_cmp	false		false	00012410-00012442
+00012450	float_bits_sum	false		false	00012450-00012484
+00012490	newton_sqrt	false		false	00012490-0001259c
+000125a0	small_sum	false		false	000125a0-000125ae
+000125b0	small_swap	false		false	000125b0-000125c7
+000125d0	pair_add	false		false	000125d0-00012600
+00012610	mixed_make	false		false	00012610-0001263e
+00012640	big_make	false		false	00012640-0001275c
+00012760	big_total	false		false	00012760-0001279e
+000127a0	reg_pack	false		false	000127a0-000127b1
+000127c0	reg_unpack	false		false	000127c0-000127d5
+000127e0	day_name	false		false	000127e0-00012807
+00012810	dense_switch	false		false	00012810-00012881
+00012890	sparse_switch	false		false	00012890-00012906
+00012910	char_class	false		false	00012910-00012949
+00012950	is_odd	false		false	00012950-0001297a
+00012980	is_even	false		false	00012980-000129ad
+000129b0	ackermann	false		false	000129b0-000129cc,000129d0-000129f6
+00012a00	gcd_tail	false		false	00012a00-00012a3b
+00012a40	jump_out	false		true	00012a40-00012a73
+00012a80	try_jump	false		false	00012a80-00012ab5
+00012ac0	vsum_doubles	false		false	00012ac0-00012b4c
+00012b50	sum_doubles	false		false	00012b50-00012b79
+00012b80	format_into	false		false	00012b80-00012bb2
+00012bc0	small_first	false		false	00012bc0-00012bc8
+00012bd0	small_second	false		false	00012bd0-00012bd8
+00012be0	small_both	false		false	00012be0-00012bf1
+00012c00	apply_small	false		false	00012c00-00012c3b
+00012c40	apply_unary	false		false	00012c40-00012c9b
+00012ca0	twice	false		false	00012ca0-00012cbb
+00012cc0	negate	false		false	00012cc0-00012ce9
+00012cf0	grid_fill	false		false	00012cf0-00012d46
+00012d50	grid_trace	false		false	00012d50-00012da9
+00012db0	matmul2	false		false	00012db0-00012e08
+00012e10	counter_next	false		false	00012e10-00012e3d
+00012e40	crc16	false		false	00012e40-00012ec0
+00012ed0	month_of	false		false	00012ed0-00012efa
+00012f00	word_count	false		false	00012f00-00012f0c,00012f10-00012f2f
+00012f30	reverse_in_place	false		false	00012f30-00012fba
+00012fc0	compare_ci	false		false	00012fc0-00013019
+00013020	find_sub	false		false	00013020-00013055
+00013060	main	false		false	00013060-00013b1b
+00013b20	FUN_00013b20	false		false	00013b20-00013b2b
+00013b30	__libc_start_main	true	00016000	false	00013b30-00013b35
+00013b40	snprintf	true	00016004	false	00013b40-00013b45
+00013b50	longjmp	true	00016008	true	00013b50-00013b55
+00013b60	_setjmp	true	0001600c	false	00013b60-00013b65
+00013b70	vsnprintf	true	00016010	false	00013b70-00013b75
+00013b80	strlen	true	00016014	false	00013b80-00013b85
+00013b90	strstr	true	00016018	false	00013b90-00013b95
+00013ba0	printf	true	0001601c	false	00013ba0-00013ba5
+00016000	__libc_start_main	true	external:00000001	false	00016000-00016000
+00016004	snprintf	true	external:00000002	false	00016004-00016004
+00016008	longjmp	true	external:00000003	true	00016008-00016008
+0001600c	_setjmp	true	external:00000004	false	0001600c-0001600c
+00016010	vsnprintf	true	external:00000005	false	00016010-00016010
+00016014	strlen	true	external:00000006	false	00016014-00016014
+00016018	strstr	true	external:00000007	false	00016018-00016018
+0001601c	printf	true	external:00000008	false	0001601c-0001601c

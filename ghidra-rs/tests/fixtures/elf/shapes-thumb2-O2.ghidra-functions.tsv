@@ -1,0 +1,59 @@
+# ghidra 12.2 shapes-thumb2-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+000205c0	_start	false		false	000205c0-000205fb
+00020610	point_dist2	false		false	00020610-0002061f
+00020620	rect_area	false		false	00020620-00020631
+00020632	rect_grow	false		false	00020632-00020649
+0002064a	union_swap	false		false	0002064a-00020651
+00020652	union_float_bits	false		false	00020652-0002065f
+00020660	catalog_total	false		false	00020660-000206a9
+000206b0	catalog_find	false		false	000206b0-000206ef
+000206f4	count_chars	false		false	000206f4-0002071b
+0002071c	copy_upper	false		false	0002071c-000207a3
+000207a4	str_hash	false		false	000207a4-000207cf
+000207d0	lerp	false		false	000207d0-000207e1
+000207e2	scale_f	false		false	000207e2-000207fb
+000207fc	poly	false		false	000207fc-00020829
+00020830	float_to_int_clamped	false		false	00020830-00020869
+00020880	flags_pack	false		false	00020880-00020893
+00020894	flags_bump	false		false	00020894-000208b9
+000208c0	sum_all	false		false	000208c0-00020975
+00020990	log_value	false		false	00020990-000209a3
+000209a8	find_pair	false		false	000209a8-00020a25
+00020a28	nested_switch	false		false	00020a28-00020a33,00020a3a-00020a5b
+00020a5c	goto_retry	false		false	00020a5c-00020a81
+00020a84	dispatch	false		false	00020a84-00020aa1
+00020aa8	list_push	false		false	00020aa8-00020abb
+00020abc	list_sum	false		false	00020abc-00020ad7
+00020ad8	list_free	false		false	00020ad8-00020af3
+00020af4	fib	false		false	00020af4-00020b11
+00020b12	mul64	false		false	00020b12-00020b25
+00020b26	div64	false		false	00020b26-00020b3b
+00020b3c	mod64	false		false	00020b3c-00020b55
+00020b56	shifts	false		false	00020b56-00020b71
+00020b74	next_id	false		false	00020b74-00020b83
+00020b88	table_lookup	false		false	00020b88-00020bab
+00020bb8	main	false		false	00020bb8-00020e43
+00020e70	op_add	false		false	00020e70-00020e77
+00020e78	op_sub	false		false	00020e78-00020e7f
+00020e80	op_mul	false		false	00020e80-00020e87
+00020e88	strlen	false		false	00020e88-00020eab
+00020eac	__aeabi_unwind_cpp_pr0	false		false	00020eac-00020eb7
+00020eb8	__aeabi_uldivmod	false		false	00020eb8-00020edb
+00020edc	__aeabi_ldivmod	false		false	00020edc-00020eff
+00020f00	__udivmoddi4	false		false	00020f00-000212d7
+000212d8	__divmoddi4	false		false	000212d8-0002135b
+0002135c	__aeabi_uidiv	false		false	0002135c-000213e3
+000213e4	__Thumbv7ABSLongThunk_printf	true	00021440	false	000213e4-000213ed
+00021410	__libc_start_main	true	00042000	false	00021410-0002141b
+00021420	abort	true	00042004	true	00021420-0002142b
+00021430	strcmp	true	00042008	false	00021430-0002143b
+00021440	printf	true	0004200c	false	00021440-0002144b
+00021450	malloc	true	00042010	false	00021450-0002145b
+00021460	free	true	00042014	false	00021460-0002146b
+00042000	__libc_start_main	true	external:00000001	false	00042000-00042000
+00042004	abort	true	external:00000002	true	00042004-00042004
+00042008	strcmp	true	external:00000003	false	00042008-00042008
+0004200c	printf	true	external:00000004	false	0004200c-0004200c
+00042010	malloc	true	external:00000005	false	00042010-00042010
+00042014	free	true	external:00000006	false	00042014-00042014

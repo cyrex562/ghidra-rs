@@ -1,0 +1,57 @@
+# ghidra 12.2 features-i386-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00012090	processEntry	2147483647	8	-8:4:local_8
+000120b8	unknown	0	4	0:4:local_res0
+000120c0	unknown	0	12	-8:4:local_8
+000120f0	unknown	4	4	
+00012110	unknown	4	4	
+00012130	unknown	0	16	-12:8:local_c
+00012170	unknown	4	4	
+000121c0	unknown	0	24	-20:8:local_14,-12:8:local_c
+00012230	unknown	0	24	-20:8:local_14,-12:2:local_c,-10:2:local_a
+000122a0	unknown	0	48	-44:8:local_2c,-36:8:local_24,-28:4:local_1c,-24:4:local_18,-20:4:local_14
+000123b0	unknown	0	16	-12:8:local_c
+000123d0	unknown	0	12	-8:4:local_8
+00012410	unknown	0	4	
+00012450	unknown	0	16	-12:8:local_c
+00012490	unknown	0	16	-12:8:local_c
+000125a0	unknown	0	4	
+000125b0	unknown	4	4	
+000125d0	unknown	4	4	
+00012610	unknown	4	4	
+00012640	unknown	4	72	-68:8:local_44,-60:8:local_3c,-52:8:local_34,-44:8:local_2c,-32:2:local_20,-30:2:local_1e,-28:2:local_1c,-26:2:local_1a,-24:2:local_18,-22:2:local_16,-20:2:local_14,-18:2:local_12
+00012760	unknown	0	24	-20:8:local_14,-12:8:local_c
+000127a0	unknown	0	4	
+000127c0	unknown	4	4	
+000127e0	unknown	0	4	
+00012810	unknown	0	4	
+00012890	unknown	0	4	
+00012910	unknown	0	4	
+00012950	unknown	0	16	-12:4:local_c
+00012980	unknown	0	16	-12:4:local_c
+000129b0	unknown	0	4	
+00012a00	unknown	0	4	
+00012a40	unknown	2147483647	4	
+00012a80	unknown	0	16	-12:4:local_c
+00012ac0	unknown	0	16	-12:8:local_c
+00012b50	unknown	0	16	-12:4:local_c
+00012b80	unknown	0	20	-16:4:local_10
+00012bc0	unknown	0	4	
+00012bd0	unknown	0	4	
+00012be0	unknown	0	4	
+00012c00	unknown	0	16	-12:4:local_c
+00012c40	unknown	0	64	-60:8:local_3c,-44:8:local_2c,-36:8:local_24,-28:8:local_1c,-20:8:local_14
+00012ca0	unknown	0	16	-12:8:local_c
+00012cc0	unknown	0	16	-12:8:local_c
+00012cf0	unknown	0	4	
+00012d50	unknown	0	4	
+00012db0	unknown	0	4	
+00012e10	unknown	0	4	
+00012e40	unknown	0	24	-20:4:local_14
+00012ed0	unknown	0	4	
+00012f00	unknown	0	4	
+00012f30	unknown	0	32	-28:4:local_1c,-24:4:local_18,-20:4:local_14
+00012fc0	unknown	0	4	
+00013020	unknown	0	4	
+00013060	unknown	0	784	-780:12:local_30c,-768:8:local_300,-760:16:local_2f8,-740:8:local_2e4,-732:4:local_2dc,-728:8:local_2d8,-720:4:local_2d0,-716:4:local_2cc,-712:4:local_2c8,-708:4:local_2c4,-684:16:local_2ac,-668:16:local_29c,-652:8:local_28c,-636:1:local_27c,-632:4:local_278,-628:4:local_274,-624:4:local_270,-620:8:local_26c,-572:16:local_23c,-552:8:local_228,-544:8:local_220,-536:8:local_218,-528:8:local_210,-520:8:local_208,-512:8:local_200,-504:8:local_1f8,-496:4:local_1f0,-492:8:local_1ec,-484:8:local_1e4,-476:8:local_1dc,-468:8:local_1d4,-460:8:local_1cc,-452:8:local_1c4,-444:8:local_1bc,-436:8:local_1b4,-428:8:local_1ac,-420:8:local_1a4,-412:8:local_19c,-404:8:local_194,-396:8:local_18c,-388:8:local_184,-380:8:local_17c,-372:8:local_174,-364:4:local_16c,-360:4:local_168,-356:4:local_164,-352:4:local_160,-348:4:local_15c,-344:4:local_158,-340:4:local_154,-336:4:local_150,-332:4:local_14c,-328:4:local_148,-324:4:local_144,-320:4:local_140,-316:4:local_13c,-304:4:local_130,-300:16:local_12c,-284:8:local_11c,-268:10:local_10c,-256:10:local_100,-244:10:local_f4,-228:10:local_e4,-216:4:local_d8,-212:4:local_d4,-208:4:local_d0,-204:4:local_cc,-200:4:local_c8,-196:4:local_c4,-192:4:local_c0,-188:4:local_bc,-184:4:local_b8,-180:4:local_b4,-176:4:local_b0,-172:4:local_ac,-168:4:local_a8,-164:4:local_a4,-160:4:local_a0,-156:4:local_9c,-152:4:local_98,-148:4:local_94,-144:4:local_90,-140:4:local_8c,-136:4:local_88,-132:4:local_84,-128:4:local_80,-124:4:local_7c,-120:4:local_78,-116:4:local_74,-112:4:local_70,-108:4:local_6c,-104:10:local_68,-92:4:local_5c,-88:4:local_58,-84:8:local_54,-76:16:local_4c,-52:4:local_34,-48:1:local_30,-47:1:local_2f,-44:10:local_2c,-28:4:local_1c,-24:4:local_18,-20:4:local_14
+00013b20	unknown	2147483647	4	

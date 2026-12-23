@@ -1,0 +1,47 @@
+# ghidra 12.2 shapes-arm-O0
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00020550	processEntry	2147483647	8	-8:4:local_8,-4:4:local_4
+00020598	unknown	2147483647	32	-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+000205f8	unknown	2147483647	12	-12:4:local_c
+0002063c	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+000206a8	unknown	2147483647	17	-17:1:local_11,-16:4:local_10,-12:4:local_c
+000206fc	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+00020728	unknown	2147483647	20	-20:4:local_14,-16:8:local_10
+000207c8	unknown	2147483647	20	-20:4:local_14,-16:4:local_10,-12:4:local_c
+0002084c	unknown	2147483647	20	-20:4:local_14,-13:1:local_d,-12:4:local_c
+000208b4	unknown	2147483647	28	-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+00020978	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+000209e0	unknown	2147483647	32	-32:8:local_20,-24:8:local_18
+00020a18	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+00020a4c	unknown	2147483647	16	-16:8:local_10
+00020a90	unknown	2147483647	24	-24:8:local_18,-12:4:local_c
+00020b14	unknown	2147483647	32	-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+00020bd4	unknown	2147483647	12	-12:4:local_c
+00020c70	unknown	2147483647	44	-44:4:local_2c,-40:4:local_28,-36:4:local_24,-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-12:4:local_c,-8:4:local_8,-4:4:local_4
+00020d50	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+00020d84	unknown	2147483647	32	-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+00020ea8	unknown	2147483647	28	-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+00020fa8	unknown	2147483647	24	-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+00021044	unknown	2147483647	24	-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+000210c0	unknown	2147483647	20	-20:4:local_14,-16:4:local_10,-12:4:local_c
+00021104	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+0002115c	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+000211a4	unknown	2147483647	20	-20:4:local_14,-16:4:local_10,-12:4:local_c
+00021204	unknown	2147483647	24	-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+00021244	unknown	2147483647	32	-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+000212bc	unknown	2147483647	32	-32:4:local_20,-28:4:local_1c,-24:4:local_18,-20:4:local_14,-16:4:local_10,-12:4:local_c
+00021334	unknown	2147483647	20	-20:4:local_14,-16:4:local_10,-12:4:local_c
+00021390	unknown	2147483647	0	
+000213c0	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+00021428	unknown	2147483647	216	-216:4:local_d8,-208:4:local_d0,-204:4:local_cc,-200:4:local_c8,-196:4:local_c4,-192:4:local_c0,-188:4:local_bc,-184:4:local_b8,-180:4:local_b4,-176:8:local_b0,-168:8:local_a8,-160:4:local_a0,-156:4:local_9c,-152:4:local_98,-148:4:local_94,-144:4:local_90,-140:4:local_8c,-136:4:local_88,-132:4:local_84,-128:4:local_80,-124:4:local_7c,-120:4:local_78,-116:4:local_74,-112:4:local_70,-108:4:local_6c,-104:4:local_68,-100:4:local_64,-96:4:local_60,-92:4:local_5c,-88:4:local_58,-84:4:local_54,-80:8:local_50,-64:8:local_40,-48:4:local_30,-12:4:local_c
+00021964	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+0002198c	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+000219b4	unknown	2147483647	16	-16:4:local_10,-12:4:local_c
+000219dc	__stdcall	2147483647	0	
+00021a00	unknown	2147483647	0	
+00021a0c	unknown	2147483647	0	
+00021a18	unknown	2147483647	24	-24:4:local_18,-16:4:local_10,-12:4:local_c
+00021a3c	unknown	2147483647	24	-24:4:local_18,-16:4:local_10,-12:4:local_c
+00021a60	__stdcall	2147483647	52	-52:4:local_34,-48:4:local_30,-44:4:local_2c,-40:4:local_28,0:4:maybe_rem
+00021e38	__stdcall	2147483647	40	-40:4:local_28,0:4:rem
+00021ebc	__stdcall	2147483647	0	

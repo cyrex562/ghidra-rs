@@ -1,0 +1,46 @@
+# ghidra 12.2 shapes-thumb2-O2
+# entry	name	num_params	return_type	param_storage
+000205c0	_start	3	void	r0:4,Stack[0x0]:4,Stack[0x4]:1
+00020610	point_dist2	4	int	r0:4,r1:4,r2:4,r3:4
+00020620	rect_area	1	int	r0:4
+00020632	rect_grow	2	void	r0:4,r1:4
+0002064a	union_swap	1	uint	r0:4
+00020652	union_float_bits	1	float	r0:4
+00020660	catalog_total	0	undefined4	
+000206b0	catalog_find	1	undefined4	r0:4
+000206f4	count_chars	2	int	r0:4,r1:4
+0002071c	copy_upper	2	void	r0:4,r1:4
+000207a4	str_hash	1	uint	r0:4
+000207d0	lerp	0	undefined4	
+000207e2	scale_f	2	float	s0:4,r0:4
+000207fc	poly	0	undefined4	
+00020830	float_to_int_clamped	2	undefined4	s0:4,s1:4
+00020880	flags_pack	3	short	r0:2,r1:2,r2:2
+00020894	flags_bump	1	uint	r0:4
+000208c0	sum_all	1	int	r0:4
+00020990	log_value	2	void	r0:4,r1:4
+000209a8	find_pair	3	int	r0:4,r1:4,r2:4
+00020a28	nested_switch	2	uint	r0:4,r1:4
+00020a5c	goto_retry	1	uint	r0:4
+00020a84	dispatch	3	int	r0:4,r1:4,r2:4
+00020aa8	list_push	2	void	r0:4,r1:4
+00020abc	list_sum	1	int	r0:4
+00020ad8	list_free	1	void	r0:4
+00020af4	fib	1	int	r0:4
+00020b12	mul64	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00020b26	div64	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00020b3c	mod64	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00020b56	shifts	3	int	r0:4,r1:4,r2:4
+00020b74	next_id	0	void	
+00020b88	table_lookup	1	int	r0:4
+00020bb8	main	2	uint	r0:4,r1:4
+00020e70	op_add	2	int	r0:4,r1:4
+00020e78	op_sub	2	int	r0:4,r1:4
+00020e80	op_mul	2	int	r0:4,r1:4
+00020e88	strlen	1	usize	r0:4
+00020eac	__aeabi_unwind_cpp_pr0	0	void	
+00020eb8	__aeabi_uldivmod	0	void	
+00020edc	__aeabi_ldivmod	0	void	
+00020f00	__udivmoddi4	3	u64	r1:4,r0:4,r3:4,r2:4,Stack[0x0]:4
+000212d8	__divmoddi4	3	i64	r1:4,r0:4,r3:4,r2:4,Stack[0x0]:4
+0002135c	__aeabi_uidiv	2	u32	r0:4,r1:4

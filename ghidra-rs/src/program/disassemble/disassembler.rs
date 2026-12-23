@@ -1277,6 +1277,8 @@ impl Disassembler {
             }
 
             // add the block's instructions to the listing (CodeManager.addInstructions)
+            let mut instructions_added = 0usize;
+            let mut insertion_conflict: Option<Address> = None;
             for inst in block.iter() {
                 let min = inst.get_min_address();
                 match listing.create_instruction(
@@ -1287,10 +1289,14 @@ impl Disassembler {
                     0,
                     inst.record().flow_override(),
                 ) {
-                    Ok(_) => result.disassembled.add_range(&min, &inst.get_max_address()),
+                    Ok(_) => {
+                        instructions_added += 1;
+                        result.disassembled.add_range(&min, &inst.get_max_address())
+                    }
                     Err(e) => {
                         let message = e.message().to_string();
                         self.report_message(&message);
+                        insertion_conflict = Some(min.clone());
                         result.errors.push((min, message));
                         break;
                     }
@@ -1308,7 +1314,21 @@ impl Disassembler {
                 result.errors.push((error.get_instruction_address(), message));
             }
 
+            // DisassemblerQueue.instructionSetAddedToProgram: a block that added no instruction
+            // queues no flow, and with a conflict only the flows from instructions before it
+            let conflict_address = match (block.get_instruction_conflict().map(|e| e.get_instruction_address()), insertion_conflict) {
+                (Some(a), Some(b)) => Some(if a < b { a } else { b }),
+                (a, b) => a.or(b),
+            };
             for flow in block.get_block_flows().unwrap_or_default() {
+                if instructions_added == 0 {
+                    break;
+                }
+                if let (Some(conflict), Some(from)) = (&conflict_address, flow.get_flow_from_address()) {
+                    if *conflict <= from {
+                        continue;
+                    }
+                }
                 let queue = match flow.get_type() {
                     InstructionBlockFlowType::Priority => 0,
                     InstructionBlockFlowType::Branch => 1,
