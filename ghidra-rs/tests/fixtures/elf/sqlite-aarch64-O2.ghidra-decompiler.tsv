@@ -1,0 +1,1336 @@
+# ghidra 12.2 sqlite-aarch64-O2
+# entry	name	num_params	return_type	param_storage
+0103012c	_start	1	void	x0:8
+01030164	main	2	undefined8	w0:4,x1:8
+01030260	print_row	4	undefined8	x0:8,w1:4,x2:8,x3:8
+01030320	sqlite3_status64	4	undefined8	w0:4,x1:8,x2:8,w3:4
+010303a0	sqlite3_status	4	undefined8	w0:4,x1:8,x2:8,w3:4
+01030420	sqlite3_db_status	5	undefined8	x0:8,w1:4,x2:8,x3:8,w4:4
+01030a2c	sqlite3_msize	1	long	x0:8
+01030a50	sqlite3DeleteTrigger	2	void	x0:8,x1:8
+01030ccc	sqlite3DeleteTable	2	void	x0:8,x1:8
+01030cf4	sqlite3VdbeClearObject	2	void	x0:8,x1:8
+01031130	sqlite3DbFree	2	void	x0:8,x1:8
+010311ec	sqlite3_vfs_find	1	long	x0:8
+01031244	sqlite3_initialize	0	undefined8	
+010318e4	sqlite3_vfs_register	2	void	x0:8,w1:4
+01031978	sqlite3_vfs_unregister	1	void	x0:8
+010319e4	sqlite3_release_memory	0	undefined8	
+010319ec	sqlite3_memory_alarm	0	undefined8	
+010319f4	sqlite3_soft_heap_limit64	1	long	x0:8
+01031a6c	sqlite3_memory_used	0	undefined8	
+01031a78	sqlite3_soft_heap_limit	1	void	w0:4
+01031ae0	sqlite3_hard_heap_limit64	1	long	x0:8
+01031b3c	sqlite3_memory_highwater	1	undefined8	w0:4
+01031b60	sqlite3_malloc	1	undefined8	w0:4
+01031ba0	sqlite3Malloc	1	long	x0:8
+01031ce8	sqlite3_malloc64	1	undefined8	x0:8
+01031d20	sqlite3_free	1	void	x0:8
+01031d8c	sqlite3_realloc	2	undefined8	x0:8,w1:4
+01031dcc	sqlite3Realloc	2	long	x0:8,x1:8
+01031f84	sqlite3_realloc64	2	undefined8	x0:8,x1:8
+01031fc4	sqlite3_str_vappendf	3	void	x0:8,x1:8,x2:8
+01034760	sqlite3_str_append	3	void	x0:8,x1:8,w2:4
+01034798	printfTempBuf	2	long	x0:8,x1:8
+01034860	sqlite3_str_appendchar	3	void	x0:8,w1:4,w2:1
+010348d8	sqlite3_str_appendall	2	void	x0:8,x1:8
+01034970	sqlite3_str_appendf	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+010349dc	sqlite3StrAccumEnlarge	2	int	x0:8,w1:4
+01034c0c	enlargeAndAppend	3	void	x0:8,x1:8,w2:4
+01034c6c	sqlite3_str_finish	1	undefined8	x0:8
+01034d28	sqlite3_str_errcode	1	undefined1	x0:8
+01034d3c	sqlite3_str_length	1	undefined4	x0:8
+01034d48	sqlite3_str_value	1	undefined8	x0:8
+01034d6c	sqlite3_str_reset	1	void	x0:8
+01034e68	sqlite3_str_new	1	undefined1 *	x0:8
+01034ec8	sqlite3_vmprintf	2	undefined1 *	x0:8,x1:8
+01034f64	sqlite3_mprintf	8	undefined1 *	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+01035050	sqlite3_vsnprintf	4	long	w0:4,x1:8,x2:8,x3:8
+010350b4	sqlite3_snprintf	8	long	w0:4,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+01035158	sqlite3_log	8	void	w0:4,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+0103524c	sqlite3_randomness	2	void	w0:4,x1:8
+010354d4	sqlite3_stricmp	2	int	x0:8,x1:8
+01035534	sqlite3_strnicmp	3	int	x0:8,x1:8,w2:4
+010355a8	sqlite3_os_init	0	undefined8	
+010357f4	unixOpen	5	undefined8	x0:8,x1:8,x2:8,w3:4,x4:8
+0103602c	unixDelete	3	undefined8	x0:8,x1:8,x2:8
+0103619c	unixAccess	4	undefined8	x0:8,x1:8,w2:4,x3:8
+01036220	unixFullPathname	4	undefined4	x0:8,x1:8,w2:4,x3:8
+01036830	unixRandomness	3	int	x0:8,w1:4,x2:8
+010369cc	unixSleep	2	int	x0:8,w1:4
+01036a10	unixCurrentTime	2	undefined8	x0:8,x1:8
+01036a98	unixGetLastError	0	int	
+01036ab0	unixCurrentTimeInt64	2	undefined8	x0:8,x1:8
+01036b24	unixSetSystemCall	3	undefined8	x0:8,x1:8,x2:8
+01036bd4	unixGetSystemCall	2	undefined *	x0:8,x1:8
+01036c2c	unixNextSystemCall	2	undefined *	x0:8,x1:8
+01036cc4	sqlite3_os_end	0	undefined8	
+01036ccc	sqlite3_serialize	4	?[*]u8	x0:8,x1:8,x2:8,x3:8
+01037048	memdbFromDbSchema	2	undefined8 *	x0:8,x1:8
+01037168	sqlite3_prepare_v2	0	void	
+0103717c	sqlite3_step	2	uint	x0:8,x1:8
+010381d0	sqlite3_column_int64	2	undefined8	x0:8,w1:4
+010382b8	sqlite3_column_int	2	undefined8	x0:8,w1:4
+010383a0	sqlite3_finalize	1	undefined4	x0:8
+01038498	sqlite3_deserialize	6	int	x0:8,x1:8,x2:8,x3:8,x4:8,w5:4
+01038738	sqlite3_database_file_object	1	undefined8	x0:8
+01038770	sqlite3_enable_shared_cache	1	undefined8	w0:4
+01038784	sqlite3_backup_init	4	long *	x0:8,x1:8,x2:8,x3:8
+010388ec	sqlite3ErrorWithMsg	8	void	x0:8,w1:4,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+01038a48	findBtree	3	undefined8	x0:8,x1:8,x2:8
+01038d7c	sqlite3_backup_step	2	uint	x0:8,w1:4
+010393e8	sqlite3BtreeBeginTrans	3	ulong	x0:8,w1:4,x2:8
+01039cc0	backupOnePage	4	int	x0:8,x1:8,x2:8,w3:4
+01039f24	sqlite3BtreeUpdateMeta	3	int	x0:8,w1:4,w2:4
+0103a000	sqlite3ResetAllSchemasOfConnection	1	void	x0:8
+0103a10c	sqlite3BtreeSetVersion	2	ulong	x0:8,w1:4
+0103a21c	sqlite3PagerWrite	1	ulong	x0:8
+0103a26c	sqlite3PagerCommitPhaseOne	3	int	x0:8,x1:8,w2:4
+0103a524	sqlite3PagerSync	2	undefined8	x0:8,x1:8
+0103a594	sqlite3BtreeCommitPhaseTwo	2	uint	x0:8,w1:4
+0103a6d8	sqlite3BtreeCommitPhaseOne	2	ulong	x0:8,x1:8
+0103aab0	sqlite3_backup_finish	1	int	x0:8
+0103abd0	sqlite3BtreeRollback	3	void	x0:8,x1:8,x2:8
+0103accc	sqlite3LeaveMutexAndCloseZombie	1	void	x0:8
+0103b3c0	sqlite3_backup_remaining	1	undefined4	x0:8
+0103b3c8	sqlite3_backup_pagecount	1	undefined4	x0:8
+0103b3d0	sqlite3_expired	1	bool	x0:8
+0103b3ec	invokeProfileCallback	2	void	x0:8,x1:8
+0103b4b0	sqlite3_reset	1	undefined8	x0:8
+0103b548	sqlite3VdbeReset	1	uint	x0:8
+0103b6c4	sqlite3_clear_bindings	1	undefined8	x0:8
+0103b770	sqlite3_value_blob	1	undefined8	x0:8
+0103b844	sqlite3VdbeMemExpandBlob	1	undefined8	x0:8
+0103b8d8	sqlite3_value_text	1	undefined8	x0:8
+0103b914	sqlite3_value_bytes	1	ulong	x0:8
+0103b960	sqlite3_value_bytes16	1	ulong	x0:8
+0103b9ac	sqlite3_value_double	1	undefined1[16]	x0:8
+0103b9ec	sqlite3_value_int	1	undefined8	x0:8
+0103ba50	sqlite3VdbeIntValue	1	undefined8	x0:8
+0103ba94	sqlite3_value_int64	1	undefined8	x0:8
+0103bad8	sqlite3_value_subtype	1	undefined1	x0:8
+0103baf0	sqlite3_value_pointer	2	undefined8	x0:8,x1:8
+0103bb5c	sqlite3_value_text16	1	undefined8	x0:8
+0103bb98	sqlite3_value_text16be	1	undefined8	x0:8
+0103bbd4	sqlite3_value_text16le	1	undefined8	x0:8
+0103bc10	sqlite3_value_type	1	undefined1	x0:8
+0103bc28	sqlite3_value_nochange	1	bool	x0:8
+0103bc3c	sqlite3_value_frombind	1	ushort	x0:8
+0103bc48	sqlite3_value_dup	1	undefined8 *	x0:8
+0103bce8	sqlite3VdbeMemMakeWriteable	1	undefined8	x0:8
+0103bdb0	sqlite3ValueFree	1	void	x0:8
+0103bea4	sqlite3_result_blob	0	void	
+0103beb0	setResultStrOrError	3	void	x0:8,x1:8,w2:4
+0103bffc	sqlite3_result_blob64	4	void	x0:8,x1:8,x2:8,x3:8
+0103c0dc	sqlite3_result_double	2	void	d0:8,x0:8
+0103c144	sqlite3_result_error	3	void	x0:8,x1:8,w2:4
+0103c164	sqlite3VdbeMemSetStr	5	undefined8	x0:8,x1:8,x2:8,w3:1,x4:8
+0103c4a8	sqlite3_result_error16	3	void	x0:8,x1:8,w2:4
+0103c4c8	sqlite3_result_int	2	void	x0:8,w1:4
+0103c4f4	sqlite3_result_int64	2	void	x0:8,x1:8
+0103c51c	sqlite3_result_null	1	void	x0:8
+0103c540	sqlite3_result_pointer	4	void	x0:8,x1:8,x2:8,x3:8
+0103c5cc	sqlite3_result_subtype	2	void	x0:8,w1:1
+0103c5e4	sqlite3_result_text	0	void	
+0103c5f0	sqlite3_result_text64	4	void	x0:8,x1:8,x2:8,x3:8
+0103c6e0	sqlite3_result_text16	0	void	
+0103c6ec	sqlite3_result_text16be	0	void	
+0103c6f8	sqlite3_result_text16le	0	void	
+0103c704	sqlite3_result_value	2	void	x0:8,x1:8
+0103c784	sqlite3_result_zeroblob	2	void	x0:8,w1:4
+0103c7e4	sqlite3_result_zeroblob64	2	undefined8	x0:8,x1:8
+0103c860	sqlite3_result_error_code	2	void	x0:8,w1:4
+0103c908	sqlite3_result_error_toobig	1	void	x0:8
+0103c9b8	sqlite3_result_error_nomem	1	void	x0:8
+0103ca50	sqlite3OomFault	1	void	x0:8
+0103caa0	sqlite3DbStrDup	2	?[*]u8	x0:8,x1:8
+0103cb14	sqlite3_user_data	1	undefined8	x0:8
+0103cb20	sqlite3_context_db_handle	1	undefined8	x0:8
+0103cb2c	sqlite3_vtab_nochange	1	bool	x0:8
+0103cb44	sqlite3_aggregate_context	1	undefined8	x0:8
+0103cb5c	createAggContext	2	undefined8	x0:8,w1:4
+0103cc20	sqlite3_get_auxdata	2	undefined8	x0:8,w1:4
+0103cc64	sqlite3_set_auxdata	4	void	x0:8,w1:4,x2:8,x3:8
+0103cd6c	sqlite3DbMallocZero	2	?[*]u8	x0:8,x1:8
+0103cdbc	sqlite3_aggregate_count	1	undefined4	x0:8
+0103cdc8	sqlite3_column_count	1	undefined2	x0:8
+0103cdd4	sqlite3_data_count	1	undefined2	x0:8
+0103cdf0	sqlite3_column_blob	2	undefined8	x0:8,w1:4
+0103ce90	sqlite3_column_bytes	2	ulong	x0:8,w1:4
+0103cf84	sqlite3_column_bytes16	2	ulong	x0:8,w1:4
+0103d078	sqlite3_column_double	2	undefined1[16]	x0:8,w1:4
+0103d15c	sqlite3_column_text	2	undefined8	x0:8,w1:4
+0103d230	sqlite3_column_value	2	undefined8 *	x0:8,w1:4
+0103d2e0	sqlite3_column_text16	2	undefined8	x0:8,w1:4
+0103d3b4	sqlite3_column_type	2	undefined1	x0:8,w1:4
+0103d460	sqlite3_column_name	2	undefined8	x0:8,w1:4
+0103d524	sqlite3_column_name16	2	undefined8	x0:8,w1:4
+0103d5e8	sqlite3_column_decltype	2	undefined8	x0:8,w1:4
+0103d6b0	sqlite3_column_decltype16	2	undefined8	x0:8,w1:4
+0103d778	sqlite3_bind_blob	5	ulong	x0:8,w1:4,x2:8,w3:4,x4:8
+0103d83c	bindText	6	ulong	x0:8,w1:4,x2:8,x3:8,x4:8,w5:4
+0103d948	sqlite3_bind_blob64	5	ulong	x0:8,w1:4,x2:8,x3:8,x4:8
+0103da0c	sqlite3_bind_double	3	ulong	d0:8,x0:8,w1:4
+0103da94	vdbeUnbind	2	undefined8	x0:8,w1:4
+0103dc38	sqlite3_bind_int	3	ulong	x0:8,w1:4,w2:4
+0103dcb0	sqlite3_bind_int64	3	ulong	x0:8,w1:4,x2:8
+0103dd2c	sqlite3_bind_pointer	5	ulong	x0:8,w1:4,x2:8,x3:8,x4:8
+0103ddd0	sqlite3_bind_text	0	void	
+0103dddc	sqlite3_bind_text64	0	void	
+0103ddf0	sqlite3_bind_text16	0	void	
+0103ddfc	sqlite3_bind_value	3	ulong	x0:8,x1:8,x2:8
+0103e030	sqlite3_bind_zeroblob	3	ulong	x0:8,w1:4,w2:4
+0103e0b8	sqlite3_bind_zeroblob64	3	undefined8	x0:8,w1:4,x2:8
+0103e184	sqlite3_bind_parameter_count	1	long	x0:8
+0103e190	sqlite3_bind_parameter_name	2	int *	x0:8,w1:4
+0103e1d4	sqlite3_bind_parameter_index	2	undefined4	x0:8,x1:8
+0103e27c	sqlite3_transfer_bindings	2	undefined8	x0:8,x1:8
+0103e388	sqlite3_db_handle	1	undefined8	x0:8
+0103e394	sqlite3_stmt_readonly	1	ushort	x0:8
+0103e3ac	sqlite3_stmt_isexplain	1	ushort	x0:8
+0103e3bc	sqlite3_stmt_busy	1	uint	x0:8
+0103e3ec	sqlite3_next_stmt	2	undefined8	x0:8,x1:8
+0103e404	sqlite3_stmt_status	3	undefined4	x0:8,w1:4,w2:4
+0103e50c	sqlite3_sql	1	undefined8	x0:8
+0103e518	sqlite3_expanded_sql	1	undefined8	x0:8
+0103e530	sqlite3VdbeExpandSql	2	undefined8 *	x0:8,x1:8
+0103eb24	sqlite3_value_numeric_type	1	undefined1	x0:8
+0103ec28	applyNumericAffinity	2	void	x0:8,w1:4
+0103ed44	sqlite3_blob_open	7	undefined8	x0:8,x1:8,x2:8,x3:8,x4:8,w5:4,x6:8
+0103f6a4	sqlite3LocateTable	4	long	x0:8,w1:4,x2:8,x3:8
+0103fcd8	sqlite3ErrorMsg	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+0103fee8	sqlite3MPrintf	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+0103ff54	sqlite3VdbeCreate	1	long *	x0:8
+01040064	sqlite3VdbeAddOp4Int	6	void	x0:8,w1:1,w2:4,w3:4,w4:4,w5:4
+010400f0	sqlite3VdbeAddOpList	3	long	x0:8,w1:4,x2:8
+010401d4	sqlite3VdbeChangeP4	4	void	x0:8,w1:4,x2:8,w3:4
+0104025c	sqlite3VdbeMakeReady	2	void	x0:8,x1:8
+01040688	blobSeekToRow	3	ulong	x0:8,x1:8,x2:8
+01040840	sqlite3ParserReset	1	void	x0:8
+01040a3c	sqlite3_blob_close	1	void	x0:8
+01040b14	sqlite3_blob_read	0	void	
+01040b20	blobReadWrite	5	undefined8	x0:8,x1:8,x2:8,w3:4,x4:8
+01040c70	sqlite3BtreePayloadChecked	1	void	x0:8
+01040c84	sqlite3_blob_write	0	void	
+01040c90	sqlite3BtreePutData	4	undefined8	x0:8,w1:4,w2:4,x3:8
+01040d64	sqlite3_blob_bytes	1	undefined4	x0:8
+01040d80	sqlite3_blob_reopen	2	undefined8	x0:8,x1:8
+01040ef4	sqlite3_set_authorizer	3	undefined8	x0:8,x1:8,x2:8
+01040f24	sqlite3_strglob	2	void	x0:8,x1:8
+01040f34	patternCompare	4	uint	x0:8,x1:8,x2:8,w3:4
+01041704	sqlite3_strlike	3	void	x0:8,x1:8,w2:4
+01041714	sqlite3_exec	5	int	x0:8,x1:8,x2:8,x3:8,x4:8
+01041df4	sqlite3DbMallocRaw	2	void	x0:8,x1:8
+01041e04	sqlite3_errmsg	1	char *	x0:8
+01041f78	sqlite3_auto_extension	1	undefined8	x0:8
+0104202c	sqlite3_cancel_auto_extension	1	undefined8	x0:8
+01042078	sqlite3_reset_auto_extension	0	void	
+010420fc	sqlite3_prepare	0	void	
+01042110	sqlite3LockAndPrepare	7	undefined4	x0:8,x1:8,w2:4,w3:4,x4:8,x5:8,x6:8
+01042350	sqlite3_prepare_v3	0	void	
+0104236c	sqlite3_prepare16	0	void	
+0104237c	sqlite3Prepare16	6	undefined4	x0:8,x1:8,w2:4,w3:4,x4:8,x5:8
+010426cc	sqlite3_prepare16_v2	0	void	
+010426dc	sqlite3_prepare16_v3	0	void	
+010426ec	sqlite3_get_table	6	uint	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8
+01042b68	sqlite3_get_table_cb	4	undefined8	x0:8,w1:4,x2:8,x3:8
+01042d48	sqlite3_free_table	1	void	x0:8
+01042e34	sqlite3_create_module	1	undefined8	x0:8
+01042e78	sqlite3_create_module_v2	5	ulong	x0:8,x1:8,x2:8,x3:8,x4:8
+01042edc	sqlite3_drop_modules	2	undefined8	x0:8,x1:8
+01042f80	sqlite3_declare_vtab	2	undefined4	x0:8,x1:8
+010432dc	sqlite3RunParser	3	undefined8	x0:8,x1:8,x2:8
+01043bc0	sqlite3ExprListDelete	2	void	x0:8,x1:8
+01043bcc	sqlite3_vtab_on_conflict	1	undefined1	x0:8
+01043be4	sqlite3_vtab_config	2	undefined8	x0:8,w1:4
+01043d40	sqlite3_vtab_collation	2	char *	x0:8,w1:4
+01043db4	sqlite3ExprCompareCollSeq	2	long	x0:8,x1:8
+01043e38	sqlite3_keyword_name	3	undefined8	w0:4,x1:8,x2:8
+01043e80	sqlite3_keyword_count	0	undefined8	
+01043e88	sqlite3_keyword_check	2	undefined8	x0:8,w1:4
+01043fa0	sqlite3_complete	1	bool	x0:8
+010448d4	sqlite3_complete16	1	ulong	x0:8
+01044990	sqlite3_libversion	0	char *	
+0104499c	sqlite3_libversion_number	0	undefined8	
+010449a8	sqlite3_threadsafe	0	undefined8	
+010449b0	sqlite3_shutdown	0	undefined8	
+01044ad8	sqlite3_config	3	undefined8	w0:4,x1:8,w2:4
+010451dc	sqlite3_db_mutex	1	undefined8	x0:8
+010451e4	sqlite3_db_release_memory	1	undefined8	x0:8
+01045290	sqlite3_db_cacheflush	1	int	x0:8
+010453bc	sqlite3_db_config	4	undefined4	x0:8,w1:4,x2:8,w3:4
+01045720	setupLookaside	4	undefined8	x0:8,x1:8,w2:4,w3:4
+01045a2c	sqlite3_last_insert_rowid	1	undefined8	x0:8
+01045a34	sqlite3_set_last_insert_rowid	2	void	x0:8,x1:8
+01045a3c	sqlite3_changes64	1	undefined8	x0:8
+01045a44	sqlite3_changes	1	undefined4	x0:8
+01045a4c	sqlite3_total_changes64	1	undefined8	x0:8
+01045a54	sqlite3_total_changes	1	undefined4	x0:8
+01045a5c	sqlite3_txn_state	2	uint	x0:8,x1:8
+01045b8c	sqlite3_close	1	void	x0:8
+01045b94	sqlite3Close	2	undefined8	x0:8,w1:4
+01045e18	sqlite3_close_v2	1	void	x0:8
+01045e20	sqlite3_busy_handler	3	undefined8	x0:8,x1:8,x2:8
+01045e3c	sqlite3_progress_handler	4	void	x0:8,w1:4,x2:8,x3:8
+01045e5c	sqlite3_busy_timeout	2	undefined8	x0:8,w1:4
+01045e90	sqliteDefaultBusyCallback	2	undefined8	x0:8,w1:4
+01045ed4	sqlite3_interrupt	1	void	x0:8
+01045ee0	sqlite3_create_function	1	undefined8	x0:8
+01045f38	createFunctionApi	11	undefined8	x0:8,x1:8,w2:4,w3:4,x4:8,x5:8,x6:8,x7:8,Stack[0x0]:8,Stack[0x8]:8,Stack[0x10]:8
+010460e8	sqlite3_create_function_v2	0	void	
+01046110	sqlite3_create_window_function	0	void	
+01046148	sqlite3_create_function16	8	undefined8	x0:8,x1:8,w2:4,w3:4,x4:8,x5:8,x6:8,x7:8
+0104633c	sqlite3CreateFunc	11	int	x0:8,x1:8,w2:4,w3:4,x4:8,x5:8,x6:8,x7:8,Stack[0x0]:8,Stack[0x8]:8,Stack[0x10]:8
+010465fc	sqlite3_overload_function	3	undefined8	x0:8,x1:8,w2:4
+0104669c	sqlite3FindFunction	5	?[*]u8	x0:8,x1:8,w2:4,w3:4,w4:1
+01046b64	sqlite3InvalidFunction	1	void	x0:8
+01046c10	sqlite3_trace	3	undefined8	x0:8,x1:8,x2:8
+01046c30	sqlite3_trace_v2	4	undefined8	x0:8,w1:4,x2:8,x3:8
+01046c54	sqlite3_profile	3	undefined8	x0:8,x1:8,x2:8
+01046c80	sqlite3_commit_hook	3	undefined8	x0:8,x1:8,x2:8
+01046c90	sqlite3_update_hook	3	undefined8	x0:8,x1:8,x2:8
+01046ca0	sqlite3_rollback_hook	3	undefined8	x0:8,x1:8,x2:8
+01046cb0	sqlite3_autovacuum_pages	4	undefined8	x0:8,x1:8,x2:8,x3:8
+01046cfc	sqlite3_wal_autocheckpoint	2	undefined8	x0:8,w1:4
+01046d24	sqlite3_wal_hook	3	undefined8	x0:8,x1:8,x2:8
+01046d34	sqlite3WalDefaultHook	4	undefined8	w0:4,x1:8,x2:8,w3:4
+01046da0	sqlite3_wal_checkpoint_v2	5	undefined8	x0:8,x1:8,w2:4,x3:8,x4:8
+01046f34	sqlite3Checkpoint	5	int	x0:8,w1:4,w2:4,x3:8,x4:8
+01047064	sqlite3_wal_checkpoint	2	void	x0:8,x1:8
+01047074	sqlite3_errmsg16	1	wchar16 *	x0:8
+01047238	sqlite3_errcode	1	uint	x0:8
+010472c8	sqlite3_extended_errcode	1	undefined4	x0:8
+01047354	sqlite3_system_errno	1	undefined4	x0:8
+01047360	sqlite3_errstr	1	char *	w0:4
+010473dc	sqlite3_limit	3	undefined4	x0:8,w1:4,w2:4
+01047414	sqlite3_open	2	void	x0:8,x1:8
+01047420	openDatabase	4	ulong	x0:8,x1:8,w2:4,x3:8
+01047a34	sqlite3_open16	2	ulong	x0:8,x1:8
+01047b48	sqlite3_create_collation	1	undefined8	x0:8
+01047b90	sqlite3_create_collation_v2	1	undefined8	x0:8
+01047bd4	createCollation	6	undefined8	x0:8,x1:8,w2:1,x3:8,x4:8,x5:8
+01047f7c	sqlite3_create_collation16	5	undefined8	x0:8,x1:8,w2:4,x3:8,x4:8
+01048124	sqlite3_collation_needed	3	undefined8	x0:8,x1:8,x2:8
+01048138	sqlite3_collation_needed16	3	undefined8	x0:8,x1:8,x2:8
+0104814c	sqlite3_global_recover	0	undefined8	
+01048154	sqlite3_get_autocommit	1	undefined1	x0:8
+0104815c	sqlite3_thread_cleanup	0	void	
+01048160	sqlite3_table_column_metadata	9	undefined8	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8,Stack[0x0]:8
+01048748	sqlite3Init	2	undefined8	x0:8,x1:8
+01048818	sqlite3FindTable	3	long	x0:8,x1:8,x2:8
+010490ac	sqlite3IsRowid	1	undefined8	x0:8
+01049184	sqlite3ColumnType	2	c_char *	x0:8,x1:8
+010491e0	sqlite3ColumnColl	1	c_char *	x0:8
+01049230	sqlite3_sleep	1	long	w0:4
+0104928c	sqlite3_extended_result_codes	2	undefined8	x0:8,w1:4
+010492a8	sqlite3_file_control	4	undefined4	x0:8,x1:8,w2:4,x3:8
+010494d8	sqlite3BtreeSetPageSize	4	undefined8	x0:8,w1:4,w2:4,w3:4
+01049684	sqlite3_test_control	3	ulong	w0:4,x1:8,x2:8
+0104a4d0	sqlite3_create_filename	5	?[*]u8	x0:8,x1:8,x2:8,w3:4,x4:8
+0104a650	sqlite3_free_filename	1	void	x0:8
+0104a6e4	sqlite3_uri_parameter	2	c_char *	x0:8,x1:8
+0104a7a0	sqlite3_uri_key	2	c_char *	x0:8,w1:4
+0104a864	sqlite3_uri_boolean	3	bool	x0:8,x1:8,w2:4
+0104a8ac	sqlite3_uri_int64	3	undefined8	x0:8,x1:8,x2:8
+0104a8e8	sqlite3DecOrHexToI64	2	ulong	x0:8,x1:8
+0104a9e0	sqlite3_filename_database	1	char *	x0:8
+0104aa1c	sqlite3_filename_journal	1	c_char *	x0:8
+0104aa94	sqlite3_filename_wal	1	c_char *	x0:8
+0104ab20	sqlite3_db_filename	2	undefined8	x0:8,x1:8
+0104ac2c	sqlite3_db_readonly	2	uint	x0:8,x1:8
+0104ad24	sqlite3_compileoption_used	1	undefined8	x0:8
+0104af9c	sqlite3_compileoption_get	1	undefined *	w0:4
+0104afbc	sqlite3_sourceid	0	undefined *	
+0104afc8	sqlite3DbFreeNN	2	void	x0:8,x1:8
+0104b084	measureAllocationSize	2	void	x0:8,x1:8
+0104b0f4	sqlite3DbMallocRawNN	2	undefined8 *	x0:8,x1:8
+0104b1ac	dbReallocFinish	3	?[*]u8	x0:8,x1:8,x2:8
+0104b34c	dbMallocRawFinish	2	void	x0:8,x1:8
+0104b3bc	strAccumFinishRealloc	1	?[*]u8	x0:8
+0104b448	posixIoFinderImpl	0	undefined1 *	
+0104b454	unixClose	1	undefined8	x0:8
+0104b548	unixRead	4	undefined8	x0:8,x1:8,w2:4,x3:8
+0104b708	unixWrite	4	undefined8	x0:8,x1:8,w2:4,x3:8
+0104b7fc	unixTruncate	2	undefined8	x0:8,x1:8
+0104b8e8	unixSync	1	undefined8	x0:8
+0104ba0c	unixFileSize	2	undefined8	x0:8,x1:8
+0104ba74	unixLock	2	int	x0:8,w1:4
+0104c01c	unixUnlock	2	undefined8	x0:8,w1:4
+0104c320	unixCheckReservedLock	2	undefined8	x0:8,x1:8
+0104c3e0	unixFileControl	3	ulong	x0:8,w1:4,x2:8
+0104c884	unixSectorSize	1	int	x0:8
+0104c8b8	unixDeviceCharacteristics	1	undefined4	x0:8
+0104c8ec	unixShmMap	5	ulong	x0:8,w1:4,w2:4,w3:4,x4:8
+0104cf60	unixShmLock	4	undefined8	x0:8,w1:4,w2:4,w3:4
+0104d2d0	unixShmBarrier	0	void	
+0104d2d4	unixShmUnmap	2	undefined8	x0:8,w1:4
+0104d3b0	unixFetch	4	int	x0:8,x1:8,w2:4,x3:8
+0104d458	unixUnfetch	3	undefined8	x0:8,x1:8,x2:8
+0104d4b4	verifyDbFile	1	void	x0:8
+0104d580	closeUnixFile	1	void	x0:8
+0104d69c	openDirectory	2	undefined8	x0:8,x1:8
+0104d844	unixGetpagesize	0	void	
+0104d85c	robust_open	3	uint	x0:8,w1:4,w2:4
+0104d994	unixLogErrorAtLine	4	undefined4	w0:4,x1:8,x2:8,w3:4
+0104da10	closePendingFds	1	void	x0:8
+0104db2c	unixGetTempname	2	undefined8	w0:4,x1:8
+0104dc58	unixMapfile	2	undefined8	x0:8,x1:8
+0104de20	unixLockSharedMemory	2	undefined4	x0:8,x1:8
+0104df94	unixShmPurge	1	void	x0:8
+0104e1a0	nolockClose	0	undefined8	
+0104e1b8	nolockLock	0	undefined8	
+0104e1c0	nolockUnlock	0	undefined8	
+0104e1c8	nolockCheckReservedLock	2	undefined8	x0:8,x1:8
+0104e1d4	dotlockClose	1	undefined8	x0:8
+0104e28c	dotlockLock	2	undefined8	x0:8,w1:1
+0104e344	dotlockUnlock	2	undefined8	x0:8,w1:4
+0104e3d0	dotlockCheckReservedLock	2	undefined8	x0:8,x1:8
+0104e414	nolockIoFinderImpl	0	undefined1 *	
+0104e420	dotlockIoFinderImpl	0	undefined1 *	
+0104e42c	memdbClose	1	undefined8	x0:8
+0104e5c0	memdbRead	4	undefined8	x0:8,x1:8,w2:4,x3:8
+0104e644	memdbWrite	4	undefined8	x0:8,x1:8,w2:4,x3:8
+0104e754	memdbTruncate	2	undefined8	x0:8,x1:8
+0104e778	memdbSync	0	undefined8	
+0104e780	memdbFileSize	2	undefined8	x0:8,x1:8
+0104e794	memdbLock	2	undefined8	x0:8,w1:4
+0104e850	memdbFileControl	3	undefined8	x0:8,w1:4,x2:8
+0104e8dc	memdbDeviceCharacteristics	0	undefined8	
+0104e8e4	memdbFetch	4	undefined8	x0:8,x1:8,w2:4,x3:8
+0104e928	memdbUnfetch	1	undefined8	x0:8
+0104e944	sqlite3PcacheRelease	1	void	x0:8
+0104ea20	sqlite3VMPrintf	3	undefined1 *	x0:8,x1:8,x2:8
+0104eafc	sqlite3ErrorFinish	2	void	x0:8,w1:4
+0104eb88	sqlite3OpenTempDatabase	1	undefined8	x0:8
+0104ec80	sqlite3BtreeOpen	6	uint	x0:8,x1:8,x2:8,x3:8,w4:4,w5:4
+0104fd18	pageReinit	1	void	x0:8
+0104fd40	btreeInvokeBusyHandler	1	undefined8	x0:8
+0104fd94	sqlite3PagerSetPagesize	3	undefined8	x0:8,x1:8,w2:4
+01050178	sqlite3PagerClose	2	void	x0:8,x1:8
+0105052c	sqlite3BtreeSetCacheSize	2	void	x0:8,w1:4
+0105057c	pagerStress	2	uint	x0:8,x1:8
+01050714	subjournalPageIfRequired	1	uint	x0:8
+01050a4c	pagerWalFrames	4	ulong	x0:8,x1:8,w2:4,w3:4
+01051390	syncJournal	2	ulong	x0:8,w1:4
+01051618	pager_write_pagelist	2	int	x0:8,x1:8
+010517d0	addToSavepointBitvecs	2	void	x0:8,w1:4
+01051858	memjrnlClose	1	undefined8	x0:8
+010518ec	memjrnlRead	4	undefined8	x0:8,x1:8,w2:4,x3:8
+01051a00	memjrnlWrite	4	ulong	x0:8,x1:8,w2:4,x3:8
+01051cc8	memjrnlTruncate	2	undefined8	x0:8,x1:8
+01051e28	memjrnlSync	0	undefined8	
+01051e30	memjrnlFileSize	2	undefined8	x0:8,x1:8
+01051e40	sqlite3BitvecSet	2	uint	x0:8,w1:4
+010520f0	walChecksumBytes	5	void	w0:4,x1:8,w2:4,x3:8,x4:8
+01052160	sqlite3WalFindFrame	3	ulong	x0:8,w1:4,x2:8
+0105232c	walWriteOneFrame	4	void	x0:8,x1:8,x2:8,x3:8
+010524bc	walLimitSize	2	void	x0:8,x1:8
+01052560	walIndexAppend	3	ulong	x0:8,w1:4,w2:4
+0105278c	walRestartHdr	2	void	x0:8,w1:4
+010528a0	walTryBeginRead	4	int	x0:8,x1:8,w2:4,w3:4
+010530a0	walIndexReadHdr	2	int	x0:8,x1:8
+01053ad4	walIndexTryHdr	2	undefined8	x0:8,x1:8
+01053c74	walIndexPageRealloc	3	ulong	x0:8,w1:4,x2:8
+01053dd0	walDecodeFrame	5	undefined8	x0:8,x1:8,x2:8,x3:8,x4:8
+01053ec4	walEncodeFrame	5	void	x0:8,w1:4,w2:4,x3:8,x4:8
+01053fcc	backupUpdate	3	void	x0:8,w1:4,x2:8
+01054058	writeJournalHdr	1	undefined8	x0:8
+01054200	pagerLockDb	2	undefined8	x0:8,w1:4
+0105428c	getPageError	3	undefined4	x0:8,x1:8,x2:8
+01054298	getPageMMap	4	undefined8	x0:8,x1:8,x2:8,x3:8
+01054518	getPageNormal	4	int	x0:8,x1:8,x2:8,x3:8
+010548a0	sqlite3PagerLookup	2	void	x0:8,x1:8
+0105491c	pcacheFetchFinishWithInit	3	long *	x0:8,w1:4,x2:8
+01054978	readDbPage	1	void	x0:8
+01054a5c	sqlite3PagerRollback	1	ulong	x0:8
+01054b94	pager_end_transaction	3	int	x0:8,w1:4,w2:4
+010551c4	pager_unlock	1	void	x0:8
+010553ec	sqlite3PagerSavepoint	3	ulong	x0:8,w1:4,w2:4
+01055a50	pager_playback	2	ulong	x0:8,w1:4
+01056164	sqlite3BitvecDestroy	1	void	x0:8
+010561f0	pager_playback_one_page	5	ulong	x0:8,x1:8,x2:8,w3:4,w4:4
+0105684c	readJournalHdr	5	undefined8	x0:8,w1:4,x2:8,x3:8,x4:8
+01056a44	pagerUndoCallback	2	int	x0:8,x1:8
+01056bfc	sqlite3PcacheDirtyList	1	void	x0:8
+01056e04	read32bits	3	void	x0:8,x1:8,x2:8
+01056e48	sqlite3PcacheMakeDirty	1	void	x0:8
+01056eb0	readSuperJournal	3	undefined8	x0:8,x1:8,w2:4
+01057110	pager_truncate	2	undefined8	x0:8,w1:4
+01057204	pager_reset	1	void	x0:8
+01057234	sqlite3PcacheTruncate	2	void	x0:8,w1:4
+01057370	releaseAllSavepoints	1	void	x0:8
+01057464	sqlite3PcacheCleanAll	1	void	x0:8
+0105752c	pagerUnlockDb	2	void	x0:8,w1:1
+0105758c	btreeInitPage	1	undefined8	x0:8
+01057798	btreeCellSizeCheck	1	undefined8	x0:8
+01057890	cellSizePtr	2	uint	x0:8,x1:8
+010579f4	btreeParseCellPtr	3	void	x0:8,x1:8,x2:8
+01057bc8	cellSizePtrNoPayload	2	void	x0:8,x1:8
+01057be8	btreeParseCellPtrNoPayload	3	void	x0:8,x1:8,x2:8
+01057c28	btreeParseCellPtrIndex	3	void	x0:8,x1:8,x2:8
+01057d38	btreeParseCellAdjustSizeForOverflow	3	void	x0:8,w1:2,x2:8
+01057d84	sqlite3GetVarint	2	undefined8	x0:8,x1:8
+01057f00	pcache1Alloc	1	long	w0:4
+01058008	databaseIsUnmoved	1	int	x0:8
+01058074	sqlite3WalClose	5	int	x0:8,x1:8,w2:4,w3:4,x4:8
+01058324	pagerSyncHotJournal	1	void	x0:8
+0105837c	sqlite3WalCheckpoint	10	uint	x0:8,x1:8,w2:4,x3:8,x4:8,w5:4,w6:4,x7:8,Stack[0x0]:8,Stack[0x8]:8
+01059240	newDatabase	1	int	x0:8
+01059468	sqlite3PagerSharedLock	1	uint	x0:8
+01059ac4	btreeGetPage	3	void	x0:8,w1:4,x2:8
+01059b3c	sqlite3PagerOpenWal	2	undefined8	x0:8,x1:8
+01059bec	releasePageOne	1	void	x0:8
+01059c88	freeTempSpace	1	void	x0:8
+01059d90	pagerOpenWalIfPresent	1	undefined8	x0:8
+01059f08	pagerOpenWal	1	int	x0:8
+0105a250	zeroPage	2	void	x0:8,w1:4
+0105a408	pagerOpenSavepoint	2	undefined8	x0:8,w1:4
+0105a5a8	pagerWriteLargeSector	1	int	x0:8
+0105a974	pager_write	1	ulong	x0:8
+0105ace8	pagerAddPageToRollbackJournal	1	ulong	x0:8
+0105b15c	pager_incr_changecounter	1	int	x0:8
+0105b2c8	writeSuperJournal	2	undefined8	x0:8,x1:8
+0105b4dc	btreeEndTransaction	1	void	x0:8
+0105b678	incrVacuumStep	4	int	x0:8,w1:4,w2:4,w3:4
+0105ba0c	saveCursorsOnList	3	undefined8	x0:8,w1:4,x2:8
+0105bad4	btreeReleaseAllCursorPages	1	void	x0:8
+0105bbe0	saveCursorKey	1	ulong	x0:8
+0105bcc0	getCellInfo	1	void	x0:8
+0105bd14	accessPayload	5	int	x0:8,w1:4,w2:4,x3:8,w4:4
+0105c1b4	getOverflowPage	4	int	x0:8,w1:4,x2:8,x3:8
+0105c3c4	ptrmapGet	4	undefined8	x0:8,w1:4,x2:8,x3:8
+0105c58c	releasePage	1	void	x0:8
+0105c5e8	releasePageNotNull	1	void	x0:8
+0105c63c	allocateBtreePage	5	int	x0:8,x1:8,x2:8,w3:4,w4:1
+0105d314	relocatePage	6	int	x0:8,x1:8,w2:4,w3:4,w4:4,w5:4
+0105dc24	btreeGetUnusedPage	3	undefined8	x0:8,x1:8,x2:8
+0105dd48	setChildPtrmaps	1	ulong	x0:8
+0105df00	ptrmapPut	5	void	x0:8,w1:4,w2:1,w3:4,x4:8
+0105e138	modifyPagePointer	4	int	x0:8,w1:4,w2:4,w3:1
+0105e3cc	ptrmapPutOvflPtr	4	void	x0:8,x1:8,x2:8,x3:8
+0105e4a0	sqlite3BtreeTripAllCursors	3	int	x0:8,w1:4,w2:4
+0105e668	sqlite3BtreeClearCursor	1	void	x0:8
+0105e6e4	releaseMemArray	2	void	x0:8,w1:4
+0105e8fc	vdbeFreeOpArray	3	void	x0:8,x1:8,w2:4
+0105ea18	freeP4	3	void	x0:8,w1:4,x2:8
+0105ebb0	freeP4FuncCtx	2	void	x0:8,x1:8
+0105ed4c	sqlite3KeyInfoUnref	1	void	x0:8
+0105ee28	freeP4Mem	2	void	x0:8,x1:8
+0105efc8	sqlite3VtabUnlock	1	void	x0:8
+0105f0dc	sqlite3VtabModuleUnref	2	void	x0:8,x1:8
+0105f1dc	sqlite3VdbeDelete	1	void	x0:8
+0105f2e8	apiHandleError	2	uint	x0:8,w1:4
+0105f35c	sqlite3VdbeHalt	1	ulong	x0:8
+0105fa30	sqlite3VdbeTransferError	1	undefined4	x0:8
+0105fb20	sqlite3RollbackAll	2	void	x0:8,w1:4
+0105fcb0	sqlite3CloseSavepoints	1	void	x0:8
+0105fdb0	vdbeCommit	2	int	x0:8,x1:8
+010605f0	sqlite3VdbeFrameRestore	1	undefined4	x0:8
+010606c8	sqlite3VdbeDeleteAuxData	4	void	x0:8,x1:8,w2:4,w3:4
+01060818	sqlite3VdbeFreeCursor	2	void	x0:8,x1:8
+01060ae0	sqlite3VdbeSorterReset	2	void	x0:8,x1:8
+01060e68	vdbeMergeEngineFree	1	void	x0:8
+01061024	sqlite3OsCloseFree	1	void	x0:8
+010610a0	sqlite3BtreeClose	1	void	x0:8
+010612fc	callFinaliser	2	void	x0:8,x1:8
+01061430	sqlite3VdbeError	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+01061574	sqlite3OsOpenMalloc	5	ulong	x0:8,x1:8,x2:8,w3:4,x4:8
+01061664	sqlite3VtabImportErrmsg	2	void	x0:8,x1:8
+01061808	vdbeCloseStatement	2	int	x0:8,w1:4
+01061ab8	sqlite3BtreeSavepoint	3	undefined8	x0:8,x1:8,w2:4
+01061b70	sqlite3VtabSavepoint	3	int	x0:8,w1:4,w2:4
+01061c7c	vdbeMemClear	1	void	x0:8
+01061d74	vdbeMemClearExternAndSetNull	1	void	x0:8
+01061dc0	sqlite3VdbeMemFinalize	2	undefined4	x0:8,x1:8
+01061ef8	sqlite3VdbeMemGrow	3	undefined8	x0:8,w1:4,w2:4
+01062190	sqlite3DbReallocOrFree	3	undefined8 *	x0:8,x1:8,x2:8
+010622c8	valueBytes	1	undefined4	x0:8
+010622f0	valueToText	2	double	x0:8,w1:4
+01062564	sqlite3VdbeMemStringify	3	undefined8	x0:8,w1:4,w2:1
+01062710	sqlite3VdbeMemTranslate	2	undefined8	x0:8,w1:1
+01062d60	vdbeMemAddTerminator	1	undefined8	x0:8
+01062dd0	sqlite3VdbeMemClearAndResize	2	undefined8	x0:8,w1:4
+01062e08	memRealValue	1	undefined1[16]	x0:8
+01062e3c	sqlite3AtoF	4	int	x0:8,x1:8,w2:4,w3:4
+010633bc	doubleToInt64	1	long	d0:8
+010633ec	memIntValue	1	undefined8	x0:8
+01063424	sqlite3Atoi64	4	uint	x0:8,x1:8,w2:4,w3:4
+01063694	vdbeReleaseAndSetInt64	2	void	x0:8,x1:8
+010636d8	sqlite3NoopDestructor	0	void	
+010636dc	sqlite3VdbeExec	1	uint	x0:8
+0106d250	sqlite3VdbeMemShallowCopy	3	void	x0:8,x1:8,w2:2
+0106d290	sqlite3SubInt64	2	undefined8	x0:8,x1:8
+0106d310	sqlite3MulInt64	2	undefined8	x0:8,x1:8
+0106d3c8	sqlite3VdbeMemIntegerify	1	void	x0:8
+0106d450	applyAffinity	3	void	x0:8,w1:1,w2:4
+0106d524	sqlite3VdbeMemRealify	1	void	x0:8
+0106d59c	sqlite3VdbeMemCast	3	undefined8	x0:8,w1:1,w2:4
+0106d780	sqlite3MemCompare	3	ulong	x0:8,x1:8,x2:8
+0106d8fc	sqlite3VdbeBooleanValue	2	uint	x0:8,w1:4
+0106d95c	sqlite3GetVarint32	2	undefined8	x0:8,x1:8
+0106d9d8	sqlite3VdbeMemFromBtreeZeroOffset	3	undefined8	x0:8,w1:4,x2:8
+0106da28	sqlite3VdbeSerialGet	3	uint	x0:8,w1:4,x2:8
+0106dbd8	sqlite3VdbeMemFromBtree	4	int	x0:8,x1:8,w2:4,x3:8
+0106dcfc	sqlite3PutVarint	2	undefined8	x0:8,x1:8
+0106dd38	sqlite3BtreeRowCountEst	1	ulong	x0:8
+0106ddd8	sqlite3BtreeCount	3	undefined8	x0:8,x1:8,x2:8
+0106e050	sqlite3BtreeBeginStmt	2	undefined8	x0:8,w1:4
+0106e07c	sqlite3ResetOneSchema	2	void	x0:8,w1:4
+0106e128	sqlite3BtreeGetMeta	3	void	x0:8,w1:4,x2:8
+0106e170	allocateCursor	5	void	x0:8,w1:4,w2:4,w3:1,w4:1
+0106e358	sqlite3BtreeClearTable	3	void	x0:8,x1:8,x2:8
+0106e42c	sqlite3BtreeCreateTable	3	ulong	x0:8,x1:8,x2:8
+0106e8bc	sqlite3BtreeLast	2	undefined8	x0:8,x1:8
+0106e940	sqlite3BtreeTableMoveto	4	undefined8	x0:8,x1:8,w2:4,x3:8
+0106ec6c	sqlite3BtreeIndexMoveto	3	ulong	x0:8,x1:8,x2:8
+0106f0f4	sqlite3BtreeNext	1	undefined8	x0:8
+0106f148	sqlite3BtreePrevious	1	undefined8	x0:8
+0106f18c	sqlite3VdbeRecordUnpack	4	void	x0:8,w1:4,x2:8,x3:8
+0106f33c	sqlite3BtreeInsert	4	ulong	x0:8,x1:8,w2:4,w3:4
+0106fefc	sqlite3BtreeDelete	2	ulong	x0:8,w1:4
+010705c0	sqlite3LogEst	1	int	x0:8
+01070640	sqlite3VdbeIdxRowid	3	int	x0:8,x1:8,x2:8
+0107086c	sqlite3VdbeFinishMoveto	1	undefined8	x0:8
+010708e4	sqlite3VdbeRecordCompareWithSkip	4	ulong	w0:4,x1:8,x2:8,w3:4
+01071028	sqlite3RootPageMoved	4	void	x0:8,w1:4,w2:4,w3:4
+0107108c	sqlite3SchemaClear	1	void	x0:8
+010713c4	sqlite3InitOne	4	uint	x0:8,x1:8,x2:8,w3:4
+01071a54	sqlite3InitCallback	3	undefined8	x0:8,x1:8,x2:8
+01071d60	sqlite3AnalysisLoad	2	int	x0:8,w1:4
+01072018	sqlite3VdbeMemSetRowSet	1	undefined8	x0:8
+0107211c	sqlite3RowSetInsert	2	void	x0:8,x1:8
+01072244	sqlite3RowSetNext	2	undefined8	x0:8,x1:8
+010722c0	sqlite3RowSetTest	3	undefined8	x0:8,w1:4,x2:8
+010725a0	sqlite3VdbeFrameMemDel	1	void	x0:8
+010725b4	sqlite3PagerCloseWal	2	ulong	x0:8,x1:8
+010727ac	sqlite3PagerSetJournalMode	2	undefined1	x0:8,w1:4
+0107297c	sqlite3RunVacuum	4	int	x0:8,x1:8,w2:4,x3:8
+01072f74	sqlite3VtabCallCreate	4	undefined8	x0:8,x1:8,x2:8,x3:8
+010731fc	out2PrereleaseWithClear	1	long	x0:8
+0107323c	vdbeClrCopy	3	void	x0:8,x1:8,w2:2
+010732a8	computeNumericType	1	undefined8	x0:8
+010733a4	sqlite3VdbeMemNumerify	1	void	x0:8
+01073470	vdbeCompareMemString	4	ulong	x0:8,x1:8,x2:8,x3:8
+01073644	sqlite3BlobCompare	2	int	x0:8,x1:8
+0107371c	handleMovedCursor	1	int	x0:8
+01073780	btreeRestoreCursorPosition	1	ulong	x0:8
+0107388c	btreeMoveto	5	ulong	x0:8,x1:8,x2:8,w3:4,x4:8
+01073a60	putVarint64	2	ulong	x0:8,x1:8
+01073be0	moveToRoot	1	ulong	x0:8
+01073ecc	getAndInitPage	5	int	x0:8,x1:8,x2:8,x3:8,w4:4
+0107408c	btreeCursor	5	undefined8	x0:8,w1:4,w2:4,x3:8,x4:8
+010741ec	clearDatabasePage	4	ulong	x0:8,x1:8,w2:4,x3:8
+01074478	clearCellOverflow	3	int	x0:8,x1:8,x2:8
+0107472c	freePage2	3	uint	x0:8,x1:8,w2:4
+01074cf4	btreeSetHasContent	2	undefined8	x0:8,w1:4
+01074de0	moveToRightmost	1	undefined8	x0:8
+01074ed8	sqlite3VdbeRecordCompare	0	void	
+01074ee0	vdbeRecordCompareInt	3	long	x0:8,x1:8,x2:8
+01074fe4	vdbeRecordCompareString	3	long	w0:4,x1:8,x2:8
+0107518c	btreeNext	1	ulong	x0:8
+01075524	moveToLeftmost	1	undefined8	x0:8
+01075608	btreePrevious	1	undefined8	x0:8
+01075838	btreeOverwriteCell	2	int	x0:8,x1:8
+01075a9c	btreeComputeFreeSpace	1	undefined8	x0:8
+01075c48	dropCell	4	void	x0:8,w1:4,w2:4,x3:8
+01075da0	insertCell	7	void	x0:8,w1:4,x2:8,w3:4,x4:8,w5:4,x6:8
+01076170	balance	1	int	x0:8
+010788f4	btreeOverwriteContent	5	ulong	x0:8,x1:8,x2:8,w3:4,w4:4
+01078aa8	freeSpace	3	undefined8	x0:8,x1:8,x2:8
+01078d64	pageFindSlot	3	long	x0:8,w1:4,x2:8
+01078ecc	defragmentPage	2	undefined8	x0:8,w1:4
+01079334	copyNodeContent	3	void	x0:8,x1:8,x2:8
+01079400	rebuildPage	4	undefined8	x0:8,w1:4,w2:4,x3:8
+01079690	sqlite3PagerRekey	3	void	x0:8,w1:4,w2:2
+01079764	editPage	5	undefined8	x0:8,w1:4,w2:4,w3:4,x4:8
+01079c30	computeCellSize	2	void	x0:8,w1:4
+01079c6c	pageInsertArray	7	undefined8	x0:8,x1:8,x2:8,x3:8,w4:4,w5:4,x6:8
+01079e64	vdbeSorterSort	2	undefined1	x0:8,x1:8
+0107a108	vdbeSorterFlushPMA	1	ulong	x0:8
+0107a658	vdbeSorterCompareInt	6	ulong	x0:8,x1:8,x2:8,w3:4,x4:8,w5:4
+0107a7cc	vdbeSorterCompareText	6	ulong	x0:8,x1:8,x2:8,w3:4,x4:8,w5:4
+0107a988	vdbeSorterCompare	6	void	x0:8,x1:8,x2:8,w3:4,x4:8,w5:4
+0107a9f0	vdbeSorterOpenTempFile	3	int	x0:8,x1:8,x2:8
+0107abc4	vdbeMergeEngineInit	2	ulong	x0:8,x1:8
+0107ad78	vdbeMergeEngineLevel0	4	ulong	x0:8,w1:4,x2:8,x3:8
+0107af04	vdbePmaReaderSeek	4	ulong	x0:8,x1:8,x2:8,x3:8
+0107b06c	vdbePmaReadVarint	2	undefined8	x0:8,x1:8
+0107b130	vdbePmaReaderNext	1	ulong	x0:8
+0107b67c	vdbePmaReadBlob	3	undefined8	x0:8,w1:4,x2:8
+0107b818	vdbeMergeEngineStep	2	ulong	x0:8,x1:8
+0107b980	sqlite3SetString	3	void	x0:8,x1:8,x2:8
+0107bab8	sqlite3SetTextEncoding	2	void	x0:8,w1:1
+0107bb90	sqlite3BtreeCommit	1	void	x0:8
+0107bbd4	sqlite3FindCollSeq	4	?[*]u8	x0:8,x1:8,x2:8,w3:4
+0107bea8	sqlite3HashFind	2	undefined8	x0:8,x1:8
+0107bf84	sqlite3HashInsert	3	long	x0:8,x1:8,x2:8
+0107c4a0	corruptSchema	3	void	x0:8,x1:8,x2:8
+0107c604	sqlite3Prepare	7	ulong	x0:8,x1:8,w2:4,w3:4,x4:8,x5:8,x6:8
+0107cd80	sqlite3FindIndex	3	long	x0:8,x1:8,x2:8
+0107cf20	analysisLoader	3	undefined8	x0:8,x1:8,x2:8
+0107d088	sqlite3DefaultRowEst	1	void	x0:8
+0107d13c	decodeIntArray	4	void	x0:8,x1:8,x2:8,x3:8
+0107d3c4	sqlite3GetInt32	2	undefined8	x0:8,x1:8
+0107d72c	sqlite3FreeIndex	2	void	x0:8,x1:8
+0107d99c	sqlite3ExprDeleteNN	2	void	x0:8,x1:8
+0107dbc0	sqlite3SelectDelete	2	void	x0:8,x1:8
+0107dbd0	sqlite3WindowDelete	2	void	x0:8,x1:8
+0107de88	clearSelect	3	void	x0:8,x1:8,w2:4
+0107e128	sqlite3SrcListDelete	2	void	x0:8,x1:8
+0107e578	sqlite3WithDelete	2	void	x0:8,x1:8
+0107e690	sqlite3IdListDelete	2	void	x0:8,x1:8
+0107e93c	cteClear	2	void	x0:8,x1:8
+0107ea38	checkList	4	void	x0:8,w1:4,w2:4,w3:4
+0107eea8	checkAppendMsg	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+0107efc8	checkPtrmap	4	void	x0:8,x1:8,w2:1,w3:4
+0107f078	checkTreePage	4	int	x0:8,w1:4,x2:8,x3:8
+0107f8a4	sqlite3RowSetDelete	1	void	x0:8
+0107f974	sqlite3RowSetClear	1	void	x0:8
+0107fa80	rowSetEntrySort	1	void	x0:8
+0107fbf0	rowSetTreeToList	3	void	x0:8,x1:8,x2:8
+0107fc4c	rowSetNDeepTree	2	long	x0:8,w1:4
+0107fccc	execSqlF	8	ulong	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+0107fe34	sqlite3BtreeSetSpillSize	2	int	x0:8,w1:4
+0107fea0	execSql	3	ulong	x0:8,x1:8,x2:8
+0107ffac	sqlite3BtreeSetAutoVacuum	2	undefined8	x0:8,w1:4
+0107fff8	sqlite3BtreeCopyFile	2	ulong	x0:8,x1:8
+01080108	vtabCallConstructor	5	int	x0:8,x1:8,x2:8,x3:8,x4:8
+010809c4	sqlite3GetToken	2	ulong	x0:8,x1:8
+01081064	keywordCode	3	uint	x0:8,w1:4,x2:8
+01081184	sqlite3VdbeAddOp2	4	void	x0:8,w1:1,w2:4,w3:4
+010811d4	sqlite3VdbeAddOp3	5	void	x0:8,w1:1,w2:4,w3:4,w4:4
+01081220	growOp3	5	int	x0:8,w1:1,w2:4,w3:4,w4:4
+010812a8	growOpArray	1	undefined8	x0:8
+01081428	vdbeChangeP4Full	4	void	x0:8,x1:8,x2:8,w3:4
+01081598	resolveP2Values	2	void	x0:8,x1:8
+010817a8	sqlite3VdbeSetNumCols	2	void	x0:8,w1:4
+010818f0	accessPayloadChecked	4	undefined8	x0:8,w1:4,w2:4,x3:8
+01081960	sqlite3ReadSchema	1	undefined8	x0:8
+01081a64	sqlite3PragmaVtabRegister	2	undefined8	x0:8,x1:8
+01081b08	sqlite3VtabCreateModule	5	long *	x0:8,x1:8,x2:8,x3:8,x4:8
+01081d74	pragmaVtabConnect	6	int	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8
+0108203c	pragmaVtabBestIndex	2	undefined8	x0:8,x1:8
+01082118	pragmaVtabDisconnect	1	undefined8	x0:8
+01082188	pragmaVtabOpen	2	undefined8	x0:8,x1:8
+010821e0	pragmaVtabClose	1	undefined8	x0:8
+010822f0	pragmaVtabFilter	5	int	x0:8,x1:8,x2:8,w3:4,x4:8
+01082630	pragmaVtabNext	1	undefined4	x0:8
+01082744	pragmaVtabEof	1	bool	x0:8
+01082754	pragmaVtabColumn	3	undefined8	x0:8,x1:8,w2:4
+010828a4	pragmaVtabRowid	2	undefined8	x0:8,x1:8
+010828b4	addModuleArgument	3	void	x0:8,x1:8,x2:8
+01082a54	sqlite3CollapseDatabaseArray	1	void	x0:8
+01082c94	deleteTable	2	void	x0:8,x1:8
+01083470	sqlite3DeleteColumnNames	2	void	x0:8,x1:8
+01083678	fkTriggerDelete	2	void	x0:8,x1:8
+010837a4	sqlite3Utf8Read	1	uint	x0:8
+01083828	sqlite3DeleteTriggerStep	2	void	x0:8,x1:8
+01083a20	upsertDelete	2	void	x0:8,x1:8
+01083bf8	exprListDeleteNN	2	void	x0:8,x1:8
+01083ddc	sqlite3ExprCollSeq	2	undefined8 *	x0:8,x1:8
+01084068	sqlite3GetCollSeq	4	undefined8 *	x0:8,w1:1,x2:8,x3:8
+0108458c	yy_reduce	5	void	x0:8,w1:4,x2:8,x3:8,x4:8
+01086b6c	yy_destructor	3	void	x0:8,w1:4,x2:8
+01086c98	sqlite3FinishCoding	1	void	x0:8
+0108720c	sqlite3BeginTransaction	2	void	x0:8,w1:4
+01087450	sqlite3EndTransaction	2	void	x0:8,w1:4
+0108759c	sqlite3Savepoint	3	void	x0:8,w1:4,x2:8
+01087818	sqlite3StartTable	7	void	x0:8,x1:8,x2:8,w3:4,w4:4,w5:4,w6:4
+01088030	sqlite3EndTable	5	void	x0:8,x1:8,x2:8,w3:4,x4:8
+01088ecc	sqlite3AddColumn	5	void	x0:8,x1:8,x2:8,x3:8,x4:8
+0108985c	sqlite3AddDefaultValue	4	void	x0:8,x1:8,x2:8,w3:4
+01089b0c	sqlite3PExpr	4	undefined8 *	x0:8,w1:1,x2:8,x3:8
+01089c08	tokenExpr	4	undefined1 *	x0:8,w1:1,x2:8,x3:8
+01089d68	sqlite3ExprIdToTrueFalse	1	void	x0:8
+01089e18	sqlite3AddNotNull	2	void	x0:8,w1:1
+01089e94	sqlite3AddPrimaryKey	5	void	x0:8,x1:8,w2:4,w3:4,w4:4
+0108a220	sqlite3CreateIndex	11	void	x0:8,x1:8,x2:8,x3:8,x4:8,w5:4,x6:8,x7:8,Stack[0x0]:4,Stack[0x8]:4,Stack[0x10]:1
+0108b390	sqlite3AddCheckConstraint	4	void	x0:8,x1:8,x2:8,x3:8
+0108b4f4	sqlite3CreateForeignKey	5	void	x0:8,x1:8,x2:8,x3:8,w4:4
+0108bb00	sqlite3AddCollateType	2	void	x0:8,x1:8
+0108bd7c	sqlite3AddGenerated	3	void	x0:8,x1:8,x2:8
+0108c034	sqlite3DropTable	4	void	x0:8,x1:8,w2:4,w3:4
+0108c98c	sqlite3CreateView	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,w6:4,w7:4
+0108ccdc	sqlite3Select	3	ulong	x0:8,x1:8,x2:8
+0108e908	attachWithToSelect	3	long	x0:8,x1:8,x2:8
+0108e948	parserDoubleLinkSelect	2	void	x0:8,x1:8
+0108ea4c	sqlite3SrcListAppendFromTerm	8	int *	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+0108ec64	sqlite3SelectNew	9	undefined1 *	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,w7:4,Stack[0x0]:8
+0108ee10	sqlite3ExprListAppend	3	int *	x0:8,x1:8,x2:8
+0108ee58	sqlite3ExprListSetName	4	void	x0:8,x1:8,x2:8,w3:4
+0108efac	sqlite3ExprListSetSpan	4	void	x0:8,x1:8,x2:8,w3:4
+0108f06c	sqlite3Expr	3	void	x0:8,w1:4,x2:8
+0108f17c	sqlite3ExprAlloc	4	void	x0:8,w1:4,x2:8,w3:4
+0108f30c	sqlite3SrcListIndexedBy	3	void	x0:8,x1:8,x2:8
+0108f404	sqlite3SrcListFuncArgs	3	void	x0:8,x1:8,x2:8
+0108f43c	sqlite3SrcListAppend	4	int *	x0:8,x1:8,x2:8,x3:8
+0108f708	sqlite3RenameTokenMap	3	undefined8	x0:8,x1:8,x2:8
+0108f784	sqlite3NameFromToken	2	?[*]u8	x0:8,x1:8
+0108f848	sqlite3JoinType	4	uint	x0:8,x1:8,x2:8,x3:8
+0108fa84	sqlite3DeleteFrom	3	void	x0:8,x1:8,x2:8
+01090890	sqlite3AddReturning	2	void	x0:8,x1:8
+01090ab0	sqlite3SrcListAppendList	3	long	x0:8,x1:8,x2:8
+01090bd0	sqlite3Update	6	void	x0:8,x1:8,x2:8,x3:8,w4:4,x5:8
+01092868	sqlite3ExprListAppendVector	4	int *	x0:8,x1:8,x2:8,x3:8
+01092a80	sqlite3Insert	6	void	x0:8,x1:8,x2:8,x3:8,w4:4,x5:8
+01094408	sqlite3UpsertNew	6	long *	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8
+010944f8	sqlite3IdListAppend	3	ulong *	x0:8,x1:8,x2:8
+0109473c	sqlite3ExprAssignVarNumber	3	void	x0:8,x1:8,w2:4
+01094a30	sqlite3ExprAddCollateToken	3	long	x0:8,x1:8,x2:8
+01094a80	sqlite3ExprAttachSubtrees	4	void	x0:8,x1:8,x2:8,x3:8
+01094b0c	sqlite3ExprFunction	4	long	x0:8,x1:8,x2:8,w3:4
+01094c14	sqlite3WindowAttach	3	void	x0:8,x1:8,x2:8
+01094c58	sqlite3ExprAnd	3	undefined8 *	x0:8,x1:8,x2:8
+01094e44	binaryToUnaryIfNull	4	void	x0:8,x1:8,x2:8,w3:1
+01094e9c	sqlite3ExprUnmapAndDelete	2	void	x0:8,x1:8
+01094f1c	sqlite3ExprIsConstant	1	undefined2	x0:8
+01094f68	sqlite3ExprListToValues	3	undefined1 *	x0:8,w1:4,x2:8
+010950c4	sqlite3PExprAddSelect	3	void	x0:8,x1:8,x2:8
+01095154	sqlite3ExprSetHeightAndFlags	2	void	x0:8,x1:8
+010951b0	parserAddExprIdListTerm	5	int *	x0:8,x1:8,x2:8,w3:4,w4:4
+01095290	sqlite3DropIndex	3	void	x0:8,x1:8,w2:4
+010956c4	sqlite3Vacuum	3	void	x0:8,x1:8,x2:8
+010959cc	sqlite3Pragma	5	void	x0:8,x1:8,x2:8,x3:8,w4:4
+01099ae4	sqlite3FinishTrigger	3	void	x0:8,x1:8,x2:8
+01099f8c	sqlite3BeginTrigger	10	void	x0:8,x1:8,x2:8,w3:4,w4:1,x5:8,x6:8,x7:8,Stack[0x0]:4,Stack[0x8]:4
+0109a780	sqlite3TriggerUpdateStep	8	long	x0:8,x1:8,x2:8,x3:8,x4:8,w5:1,x6:8,x7:8
+0109a888	sqlite3TriggerInsertStep	8	long	x0:8,x1:8,x2:8,x3:8,w4:1,x5:8,x6:8,x7:8
+0109a9c0	sqlite3TriggerDeleteStep	3	long	x0:8,x1:8,x2:8
+0109aa58	sqlite3TriggerSelectStep	4	undefined2 *	x0:8,x1:8,x2:8,w3:4
+0109aba0	sqlite3DropTrigger	3	void	x0:8,x1:8,w2:4
+0109af44	sqlite3Reindex	3	void	x0:8,x1:8,x2:8
+0109b910	sqlite3Analyze	3	void	x0:8,x1:8,x2:8
+0109be58	sqlite3AlterRenameTable	3	void	x0:8,x1:8,x2:8
+0109c394	sqlite3AlterFinishAddColumn	2	void	x0:8,x1:8
+0109c884	sqlite3AlterDropColumn	3	void	x0:8,x1:8,x2:8
+0109cff4	sqlite3AlterBeginAddColumn	2	void	x0:8,x1:8
+0109d2d0	sqlite3AlterRenameColumn	4	void	x0:8,x1:8,x2:8,x3:8
+0109d854	sqlite3VtabFinishParse	2	void	x0:8,x1:8
+0109dec8	sqlite3VtabBeginParse	4	void	x0:8,x1:8,x2:8,x3:8
+0109e118	sqlite3VtabArgInit	1	void	x0:8
+0109e198	sqlite3WithPush	3	void	x0:8,x1:8,w2:1
+0109e228	sqlite3CteNew	5	undefined8 *	x0:8,x1:8,x2:8,x3:8,w4:1
+0109e388	sqlite3WithAdd	3	int *	x0:8,x1:8,x2:8
+0109e69c	sqlite3WindowChain	3	void	x0:8,x1:8,x2:8
+0109e884	sqlite3WindowAssemble	5	long	x0:8,x1:8,x2:8,x3:8,x4:8
+0109e930	sqlite3WindowAlloc	7	undefined8 *	x0:8,w1:4,w2:4,x3:8,w4:4,x5:8,w6:1
+0109eb2c	sqlite3GetVdbe	1	long	x0:8
+0109eb60	sqlite3VdbeAddOp1	3	void	x0:8,w1:4,w2:4
+0109ebb0	sqlite3VdbeAddOp0	2	void	x0:8,w1:4
+0109ec00	sqlite3VdbeAddOp4	7	int	x0:8,w1:1,w2:4,w3:4,w4:4,x5:8,w6:4
+0109ed10	codeTableLocks	1	void	x0:8
+0109ed84	sqlite3AutoincrementBegin	1	void	x0:8
+0109ef88	sqlite3ExprCode	3	void	x0:8,x1:8,w2:4
+0109f03c	sqlite3VdbeGoto	2	void	x0:8,w1:4
+0109f088	sqlite3OpenTable	5	void	x0:8,w1:4,w2:4,x3:8,w4:4
+0109f340	sqlite3VdbeLoadString	3	void	x0:8,w1:4,x2:8
+0109f3e8	sqlite3TableLock	2	void	x0:8,w1:4
+0109f414	sqlite3VdbeSetP4KeyInfo	1	void	x0:8
+0109f474	lockTable	5	void	x0:8,w1:4,w2:4,w3:1,x4:8
+0109f5a0	sqlite3KeyInfoOfIndex	2	int *	x0:8,x1:8
+0109f81c	sqlite3VdbeAppendP4	3	void	x0:8,x1:8,w2:4
+0109f858	sqlite3LocateCollSeq	2	long	x0:8,x1:8
+0109f8d0	sqlite3ExprCodeTarget	3	ulong	x0:8,x1:8,w2:4
+010a1934	sqlite3TableColumnToStorage	2	uint	x0:8,w1:4
+010a1b10	sqlite3ExprCodeGeneratedColumn	4	void	x0:8,x1:8,x2:8,w3:4
+010a1d9c	sqlite3ExprCodeGetColumn	6	undefined4	x0:8,x1:8,w2:4,w3:4,w4:4,w5:1
+010a1e2c	codeInteger	4	void	x0:8,x1:8,w2:4,x3:8
+010a2060	codeReal	4	void	x0:8,x1:8,w2:4,w3:4
+010a2100	sqlite3AffinityType	2	uint	x0:8,x1:8
+010a22cc	sqlite3ExprCodeTemp	3	void	x0:8,x1:8,x2:8
+010a23fc	codeCompare	9	void	x0:8,x1:8,x2:8,w3:4,w4:4,w5:4,w6:4,w7:1,Stack[0x0]:4
+010a257c	sqlite3ExprCodeRunJustOnce	3	uint	x0:8,x1:8,w2:4
+010a281c	exprCodeInlineFunction	4	ulong	x0:8,x1:8,w2:4,w3:4
+010a2cbc	sqlite3ExprFunctionUsable	3	void	x0:8,x1:8,x2:8
+010a2cec	sqlite3GetTempRange	2	int	x0:8,w1:4
+010a2d60	sqlite3ExprCodeExprList	5	void	x0:8,x1:8,w2:4,w3:4,w4:4
+010a2fa0	sqlite3VtabOverloadFunction	4	?[*]u8	x0:8,x1:8,w2:4,x3:8
+010a3110	sqlite3VdbeAddFunctionCall	7	void	x0:8,w1:4,w2:4,w3:4,w4:4,x5:8,w6:4
+010a32b8	sqlite3CodeSubselect	2	uint	x0:8,x1:8
+010a38e8	sqlite3ExprCodeIN	4	void	x0:8,x1:8,w2:4,w3:4
+010a4668	sqlite3VdbeResolveLabel	2	void	x0:8,w1:4
+010a4698	exprCodeBetween	5	void	x0:8,x1:8,w2:4,x3:8,w4:4
+010a4904	exprToRegister	2	void	x0:8,w1:4
+010a4954	exprCodeVector	3	ulong	x0:8,x1:8,x2:8
+010a4ad8	sqlite3ExprIfFalse	4	void	x0:8,x1:8,x2:8,w3:4
+010a4f44	sqlite3HaltConstraint	6	void	x0:8,w1:4,w2:4,x3:8,w4:1,w5:2
+010a5024	sqlite3ExprCodeCopy	3	void	x0:8,x1:8,w2:4
+010a5128	sqlite3ExprCodeGetColumnOfTable	5	void	x0:8,x1:8,x2:8,x3:8,x4:8
+010a5670	valueFromExpr	5	undefined4	x0:8,x1:8,x2:8,w3:4,x4:8
+010a5dd4	sqlite3ExprAffinity	1	byte	x0:8
+010a5fa8	exprNodeIsConstant	2	undefined8	x0:8,x1:8
+010a6150	sqlite3SelectWalkFail	1	undefined8	x0:8
+010a6160	walkExpr	2	uint	x0:8,x1:8
+010a625c	sqlite3WalkSelect	2	uint	x0:8,x1:8
+010a64f0	sqlite3WalkExprList	2	void	x0:8,x1:8
+010a6558	walkWindowList	3	undefined4	x0:8,x1:8,w2:4
+010a6694	sqlite3WalkWinDefnDummyCallback	0	void	
+010a6698	sqlite3SelectPopWith	2	void	x0:8,x1:8
+010a66d0	sqlite3ExprCompare	4	undefined4	x0:8,x1:8,x2:8,x3:8
+010a6bbc	sqlite3WindowCompare	4	undefined8	x0:8,x1:8,x2:8,w3:4
+010a6cbc	sqlite3ExprListCompare	3	undefined8	x0:8,x1:8,w2:4
+010a6d84	sqlite3ExprImpliesExpr	4	undefined8	x0:8,x1:8,x2:8,w3:4
+010a6e2c	sqlite3ExprImpliesNonNullRow	2	undefined2	x0:8,w1:4
+010a6f1c	exprImpliesNotNull	5	bool	x0:8,x1:8,x2:8,w3:4,w4:4
+010a7060	impliesNotNullRow	2	undefined4	x0:8,x1:8
+010a717c	sqlite3VdbeExplain	8	void	x0:8,w1:1,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+010a7248	sqlite3ExprCheckIN	2	undefined8	x0:8,x1:8
+010a7324	exprINAffinity	2	byte *	x0:8,x1:8
+010a74d8	sqlite3FindInIndex	6	void	x0:8,x1:8,w2:4,x3:8,x4:8,x5:8
+010a8a98	sqlite3ExprCanBeNull	1	bool	x0:8
+010a8b24	sqlite3CodeVerifySchema	2	void	x0:8,w1:4
+010a8b5c	sqlite3SetHasNullFlag	3	void	x0:8,w1:4,w2:4
+010a8cc4	sqlite3SelectDup	3	undefined8	x0:8,x1:8,w2:4
+010a8ef8	sqlite3VdbeChangeToNoop	2	void	x0:8,w1:4
+010a8f48	sqlite3ExprListDup	3	undefined8 *	x0:8,x1:8,w2:4
+010a9198	sqlite3SrcListDup	3	int *	x0:8,x1:8,w2:4
+010a94c4	sqlite3WithDup	2	?[*]u8	x0:8,x1:8
+010a9618	sqlite3IdListDup	2	long *	x0:8,x1:8
+010a97d8	sqlite3WindowDup	3	undefined8 *	x0:8,x1:8,x2:8
+010a9a68	gatherSelectWindowsCallback	2	undefined8	x0:8,x1:8
+010a9a9c	gatherSelectWindowsSelectCallback	2	bool	x0:8,x1:8
+010a9aac	sqlite3WindowLink	2	void	x0:8,x1:8
+010a9bb8	resizeResolveLabel	3	void	x0:8,x1:8,w2:4
+010a9c20	exprDup	4	?[*]u8	x0:8,x1:8,w2:4,x3:8
+010a9f60	dupedExprSize	2	int	x0:8,w1:4
+010aa044	sqlite3ExprCodeFactorable	3	void	x0:8,x1:8,w2:4
+010aa19c	sqlite3ExprSimplifiedAndOr	1	byte *	x0:8
+010aa260	sqlite3ExprIfTrue	4	void	x0:8,x1:8,x2:8,w3:4
+010aa71c	sqlite3AuthCheck	1	ulong	x0:8
+010aa7a8	sqlite3CheckObjectName	4	undefined4	x0:8,x1:8,x2:8,x3:8
+010aaafc	sqlite3ForceNotReadOnly	1	void	x0:8
+010aabd0	sqlite3BeginWriteOperation	3	void	x0:8,w1:1,w2:4
+010aac48	sqlite3OpenSchemaTable	2	void	x0:8,w1:4
+010aad88	sqlite3FindDb	2	ulong	x0:8,x1:8
+010aafd0	sqlite3IsShadowTableOf	3	undefined8	x0:8,x1:8,x2:8
+010ab1c4	convertToWithoutRowidTable	2	void	x0:8,x1:8
+010aba08	sqlite3ResolveSelfReference	5	void	x0:8,x1:8,w2:4,x3:8,x4:8
+010ababc	sqlite3ColumnSetExpr	4	void	x0:8,x1:8,x2:8,x3:8
+010abb98	estimateIndexWidth	1	void	x0:8
+010abc50	sqlite3ResultSetOfSelect	3	undefined8 *	x0:8,x1:8,w2:4
+010abd68	sqlite3VdbeEndCoroutine	2	void	x0:8,w1:4
+010abddc	sqlite3TableAffinity	3	void	x0:8,x1:8,x2:8
+010ac0e0	createTableStmt	2	c_char *	x0:8,x1:8
+010ac3f8	sqlite3NestedParse	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,x7:8
+010ac6d4	sqlite3ChangeCookie	2	void	x0:8,w1:4
+010ac740	sqlite3VdbeAddParseSchemaOp	4	void	x0:8,w1:4,x2:8,w3:2
+010ac840	isDupColumn	4	undefined8	x0:8,w1:4,x2:8,w3:4
+010ac8d0	recomputeColumnsNotIndexed	1	void	x0:8
+010ac948	sqlite3ResolveExprNames	2	bool	x0:8,x1:8
+010aca5c	sqlite3ResolveExprListNames	2	undefined8	x0:8,x1:8
+010acbc4	resolveExprStep	2	ulong	x0:8,x1:8
+010aecb4	resolveSelectStep	2	undefined4	x0:8,x1:8
+010af1b0	notValidImpl	4	void	x0:8,x1:8,x2:8,x3:8
+010af220	exprProbability	1	int	x0:8
+010af28c	sqlite3WindowUpdate	4	void	x0:8,x1:8,x2:8,x3:8
+010af614	sqlite3MatchEName	4	undefined8	x0:8,x1:8,x2:8,x3:8
+010af78c	resolveAlias	5	void	x0:8,x1:8,w2:4,x3:8,w4:4
+010afa38	sqlite3ExprAddCollateString	3	undefined8 *	x0:8,x1:8,x2:8
+010afaec	incrAggDepth	2	undefined8	x0:8,x1:8
+010afb10	sqlite3AuthReadCol	4	ulong	x0:8,x1:8,x2:8,x3:8
+010afc0c	exprRefToSrcList	2	undefined8	x0:8,x1:8
+010afc98	selectRefEnter	2	undefined8	x0:8,x1:8
+010afd84	selectRefLeave	2	void	x0:8,x1:8
+010afda4	sqlite3SelectPrep	3	void	x0:8,x1:8,x2:8
+010afeb4	resolveOrderGroupBy	4	undefined8	x0:8,x1:8,x2:8,x3:8
+010b012c	sqlite3SelectWrongNumTermsError	2	void	x0:8,x1:8
+010b017c	resolveCompoundOrderBy	2	undefined8	x0:8,x1:8
+010b074c	sqlite3ExprWalkNoop	0	undefined8	
+010b0754	convertCompoundSelectToSubquery	2	undefined8	x0:8,x1:8
+010b08d8	selectExpander	2	undefined8	x0:8,x1:8
+010b1b60	sqlite3SrcListAssignCursors	2	void	x0:8,x1:8
+010b1bec	sqlite3ExpandSubquery	2	undefined1	x0:8,x1:8
+010b1d34	sqlite3LocateTableItem	3	void	x0:8,x1:8,x2:8
+010b1d78	sqlite3ViewGetColumnNames	2	ulong	x0:8,x1:8
+010b21e8	sqliteProcessJoin	2	undefined8	x0:8,x1:8
+010b25e0	sqlite3ColumnsFromExprList	4	void	x0:8,x1:8,x2:8,x3:8
+010b2d04	sqlite3ParserAddCleanup	3	long	x0:8,x1:8,x2:8
+010b2d78	sqlite3SelectAddColumnTypeAndCollation	4	void	x0:8,x1:8,x2:8,w3:1
+010b2f24	columnTypeImpl	2	c_char *	x0:8,x1:8
+010b3078	sqlite3ColumnSetColl	3	void	x0:8,x1:8,x2:8
+010b31a0	addWhereTerm	8	void	x0:8,x1:8,w2:4,w3:4,w4:4,w5:4,w6:4,x7:8
+010b33c0	sqlite3SetJoinExpr	2	void	x0:8,w1:4
+010b3464	sqlite3SelectWalkNoop	0	undefined8	
+010b346c	selectAddSubqueryTypeInfo	2	void	x0:8,x1:8
+010b3500	sqlite3ExprIsInteger	2	undefined8	x0:8,x1:8
+010b3580	sqlite3ResolveOrderGroupBy	4	undefined8	x0:8,x1:8,x2:8,x3:8
+010b3684	resolveRemoveWindowsCb	2	undefined8	x0:8,x1:8
+010b36b4	identPut	3	void	x0:8,x1:8,x2:8
+010b38ac	renameUnmapExprCb	2	undefined8	x0:8,x1:8
+010b3910	renameUnmapSelectCb	2	undefined8	x0:8,x1:8
+010b3ac0	renameWalkWith	2	void	x0:8,x1:8
+010b3d08	sqlite3HasExplicitNulls	2	undefined8	x0:8,x1:8
+010b3d84	sqlite3SrcListLookup	2	long	x0:8,x1:8
+010b3ecc	sqlite3AllocateIndexObject	4	?[*]u8	x0:8,x1:8,w2:4,x3:8
+010b3f90	sqlite3RefillIndex	3	void	x0:8,x1:8,w2:4
+010b4820	fixExprCb	2	undefined8	x0:8,x1:8
+010b4890	fixSelectCb	2	undefined8	x0:8,x1:8
+010b4c48	sqlite3GenerateIndexKey	8	int	x0:8,x1:8,w2:4,w3:4,w4:4,x5:8,x6:8,w7:4
+010b4f84	sqlite3UniqueConstraint	3	void	x0:8,w1:4,x2:8
+010b5284	sqlite3CodeVerifyNamedSchema	2	void	x0:8,x1:8
+010b536c	sqlite3ClearStatTables	4	void	x0:8,x1:8,x2:8,x3:8
+010b54e0	sqlite3FkDropTable	3	void	x0:8,x1:8,x2:8
+010b5834	sqlite3CodeDropTable	4	void	x0:8,x1:8,w2:4,w3:4
+010b5cf8	sqlite3DropTriggerPtr	2	void	x0:8,x1:8
+010b6084	destroyRootPage	3	void	x0:8,w1:4,w2:4
+010b61e8	sqlite3GenerateColumnNames	2	void	x0:8,x1:8
+010b648c	sqlite3WindowRewrite	2	int	x0:8,x1:8
+010b6d28	unsetJoinExpr	2	void	x0:8,w1:4
+010b6dfc	flattenSubquery	4	undefined8	x0:8,x1:8,x2:8,w3:4
+010b749c	multiSelect	3	uint	x0:8,x1:8,x2:8
+010b97d4	sqlite3VdbeExplainPop	1	void	x0:8
+010b981c	propagateConstants	2	void	x0:8,x1:8
+010b9998	pushDownWhereTerms	5	int	x0:8,x1:8,x2:8,w3:4,w4:4
+010b9bc8	isSelfJoinView	2	ulong	x0:8,x1:8
+010b9c88	sqlite3KeyInfoFromExprList	4	undefined4 *	x0:8,x1:8,w2:4,w3:4
+010b9dd8	computeLimitRegisters	3	void	x0:8,x1:8,w2:4
+010ba2c8	sqlite3WindowCodeInit	2	void	x0:8,x1:8
+010ba8c4	sqlite3WhereBegin	7	long *	x0:8,x1:8,x2:8,x3:8,x4:8,w5:4,w6:4
+010bbe58	sqlite3WindowCodeStep	5	void	x0:8,x1:8,x2:8,w3:4,w4:4
+010bd764	selectInnerLoop	8	void	x0:8,x1:8,w2:4,x3:8,x4:8,x5:8,w6:4,w7:4
+010bea5c	sqlite3WhereEnd	1	void	x0:8
+010bf82c	agginfoFree	2	void	x0:8,x1:8
+010bfa74	sqlite3ExprAnalyzeAggList	2	void	x0:8,x1:8
+010bfb20	sqlite3ExprAnalyzeAggregates	2	void	x0:8,x1:8
+010bfb6c	minMaxQuery	3	undefined8	x0:8,x1:8,x2:8
+010bfcfc	sqlite3ExprCodeMove	4	void	x0:8,w1:4,w2:4,w3:4
+010bfd4c	updateAccumulator	4	void	x0:8,w1:4,x2:8,w3:4
+010c035c	finalizeAggFunctions	2	void	x0:8,x1:8
+010c0510	resetAccumulator	2	void	x0:8,x1:8
+010c0680	fixDistinctOpenEph	4	void	x0:8,w1:4,w2:4,w3:4
+010c07dc	isSimpleCount	2	long	x0:8,x1:8
+010c086c	explainSimpleCount	3	void	x0:8,x1:8,x2:8
+010c08d8	sqlite3WhereMinMaxOptEarlyOut	2	void	x0:8,x1:8
+010c0974	generateSortTail	5	void	x0:8,x1:8,x2:8,w3:4,x4:8
+010c17a0	disallowAggregatesInOrderByCb	2	undefined8	x0:8,x1:8
+010c17e4	exprListAppendList	4	int *	x0:8,x1:8,x2:8,w3:4
+010c19ac	sqlite3WindowExtraAggFuncDepth	2	undefined8	x0:8,x1:8
+010c19d8	sqlite3WalkerDepthIncrease	1	undefined8	x0:8
+010c19f0	sqlite3WalkerDepthDecrease	1	void	x0:8
+010c1a00	agginfoPersistExprCb	2	undefined8	x0:8,x1:8
+010c1b4c	selectWindowRewriteExprCb	2	undefined8	x0:8,x1:8
+010c1d84	selectWindowRewriteSelectCb	2	bool	x0:8,x1:8
+010c1dc4	renumberCursors	4	void	x0:8,x1:8,w2:4,x3:8
+010c1e28	sqlite3SrcListEnlarge	4	int *	x0:8,x1:8,w2:4,w3:4
+010c2020	substSelect	3	void	x0:8,x1:8,w2:4
+010c21cc	recomputeColumnsUsed	2	void	x0:8,x1:8
+010c2220	srclistRenumberCursors	4	void	x0:8,x1:8,x2:8,w3:4
+010c22f4	renumberCursorsCb	2	undefined8	x0:8,x1:8
+010c2368	substExpr	2	char *	x0:8,x1:8
+010c26bc	recomputeColumnsUsedExpr	2	undefined8	x0:8,x1:8
+010c2748	multiSelectCollSeq	3	long	x0:8,x1:8,w2:4
+010c27c0	multiSelectOrderByKeyInfo	2	undefined4 *	x0:8,x1:8
+010c29fc	codeOffset	3	void	x0:8,w1:4,w2:4
+010c2a54	generateOutputSubroutine	8	int	x0:8,x1:8,x2:8,x3:8,w4:4,w5:4,x6:8,w7:4
+010c31fc	findConstInWhere	2	void	x0:8,x1:8
+010c3314	propagateConstantExprRewrite	2	undefined8	x0:8,x1:8
+010c362c	constInsert	4	void	x0:8,x1:8,x2:8,x3:8
+010c373c	binCollFunc	5	int	x0:8,w1:4,x2:8,w3:4,x4:8
+010c3778	heightOfSelect	2	void	x0:8,x1:8
+010c38d8	exprNodeIsConstantOrGroupBy	2	undefined8	x0:8,x1:8
+010c39cc	sqlite3WhereSplit	3	void	x0:8,x1:8,w2:4
+010c3a7c	wherePathSolver	2	void	x0:8,w1:4
+010c4638	sqlite3WhereExprListUsage	2	ulong	x0:8,x1:8
+010c46bc	constructAutomaticIndex	5	void	x0:8,x1:8,x2:8,x3:8,x4:8
+010c554c	sqlite3WhereExplainOneScan	4	void	x0:8,x1:8,x2:8,w3:4
+010c5a2c	sqlite3WhereCodeOneLoopStart	6	ulong	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8
+010c8390	whereUndoExprMods	1	void	x0:8
+010c84a8	whereInfoFree	2	void	x0:8,x1:8
+010c8750	whereClauseInsert	3	int	x0:8,x1:8,w2:2
+010c8a2c	exprAnalyze	3	void	x0:8,x1:8,w2:4
+010c9cf4	exprSelectUsage	2	ulong	x0:8,x1:8
+010c9f6c	sqlite3WhereExprUsageNN	2	ulong	x0:8,x1:8
+010ca224	termIsEquivalence	2	bool	x0:8,x1:8
+010ca370	exprCommute	2	void	x0:8,x1:8
+010ca484	exprAnalyzeOrTerm	3	void	x0:8,x1:8,w2:4
+010caf98	isLikeOrGlob	5	undefined8	x0:8,x1:8,x2:8,x3:8,x4:8
+010cb5a0	sqlite3ExprForVectorField	4	char *	x0:8,x1:8,w2:4,w3:4
+010cb6b0	exprMightBeIndexed2	4	undefined8	x0:8,x1:8,x2:8,x3:8
+010cb81c	exprNodeIsDeterministic	2	undefined8	x0:8,x1:8
+010cb844	whereScanNext	1	long *	x0:8
+010cbb9c	whereScanInitIndexExpr	1	void	x0:8
+010cbbcc	sqlite3IndexAffinityOk	2	bool	x0:8,w1:1
+010cbcac	whereLoopAddVirtual	3	ulong	x0:8,x1:8,x2:8
+010cc400	whereLoopAddBtree	2	void	x0:8,x1:8
+010ccc58	whereLoopAddOr	3	ulong	x0:8,x1:8,x2:8
+010cd16c	whereLoopClear	2	void	x0:8,x1:8
+010cd274	whereLoopResize	3	undefined8	x0:8,x1:8,w2:4
+010cd3b4	whereLoopAddVirtualOne	7	uint	x0:8,x1:8,x2:8,w3:2,x4:8,w5:4,x6:8
+010cd9c4	whereLoopInsert	2	undefined8	x0:8,x1:8
+010cdeb8	whereLoopFindLesser	2	ulong *	x0:8,x1:8
+010cdf9c	whereLoopClearUnion	2	void	x0:8,x1:8
+010ce1e8	whereUsablePartialIndex	4	undefined8	w0:4,w1:4,x2:8,x3:8
+010ce2e4	whereLoopOutputAdjust	3	void	x0:8,x1:8,w2:2
+010ce46c	whereLoopAddBtreeIndex	4	int	x0:8,x1:8,x2:8,w3:4
+010cef84	exprIdxCover	2	undefined8	x0:8,x1:8
+010ceff4	whereRangeVectorLen	5	ulong	x0:8,w1:4,x2:8,w3:4,x4:8
+010cf270	wherePathSatisfiesOrderBy	7	ulong	x0:8,x1:8,x2:8,w3:4,w4:2,x5:8,x6:8
+010cfba8	explainAppendTerm	6	void	x0:8,x1:8,w2:4,w3:4,w4:4,x5:8
+010d00cc	codeEqualityTerm	6	int	x0:8,x1:8,x2:8,w3:4,w4:4,w5:4
+010d09d4	codeExprOrVector	4	void	x0:8,x1:8,w2:4,w3:4
+010d0bf8	disableTerm	2	void	x0:8,x1:8
+010d0cd8	updateRangeAffinityStr	3	void	x0:8,w1:4,x2:8
+010d0ebc	codeApplyAffinity	4	void	x0:8,w1:4,w2:4,x3:8
+010d0f30	codeDeferredSeek	4	void	x0:8,x1:8,w2:4,w3:4
+010d1370	whereIndexExprTrans	4	void	x0:8,w1:4,w2:4,x3:8
+010d15b4	whereApplyPartialIndexConstraints	3	void	x0:8,w1:4,x2:8
+010d1674	sqlite3IndexAffinityStr	2	long	x0:8,x1:8
+010d17c4	whereIndexExprTransNode	2	undefined8	x0:8,x1:8
+010d1890	whereIndexExprTransColumn	2	undefined8	x0:8,x1:8
+010d1980	sqlite3WhereClauseClear	1	void	x0:8
+010d1bb8	windowExprGtZero	2	bool	x0:8,x1:8
+010d1c68	windowCheckValue	3	void	x0:8,w1:4,w2:4
+010d1fb0	windowAggFinal	2	void	x0:8,w1:4
+010d2474	windowReturnOneRow	1	void	x0:8
+010d3404	windowIfNewPeer	5	void	x0:8,x1:8,w2:4,w3:4,w4:4
+010d3610	windowCodeOp	4	int	x0:8,w1:4,w2:4,w3:4
+010d3e28	windowCodeRangeTest	6	void	x0:8,w1:4,w2:4,w3:4,w4:4,w5:4
+010d4460	windowReadPeerValues	3	void	x0:8,w1:4,w2:4
+010d4564	windowAggStep	5	void	x0:8,x1:8,w2:4,w3:4,w4:4
+010d4fbc	noopStepFunc	0	void	
+010d4fc0	codeDistinct	6	int	x0:8,w1:4,w2:4,w3:4,x4:8,w5:4
+010d5394	pushOntoSorter	7	void	x0:8,x1:8,x2:8,w3:4,w4:4,w5:4,w6:4
+010d5d78	havingToWhereExprCb	2	undefined8	x0:8,x1:8
+010d5f40	analyzeAggregate	2	undefined8	x0:8,x1:8
+010d6344	sqlite3ExprListAppendNew	2	undefined8 *	x0:8,x1:8
+010d63a8	sqlite3ExprListAppendGrow	3	int *	x0:8,x1:8,x2:8
+010d647c	sqlite3TriggersExist	5	long	x0:8,x1:8,w2:4,x3:8,x4:8
+010d6728	sqlite3FkRequired	4	undefined8	x0:8,x1:8,x2:8,w3:4
+010d6ab0	sqlite3IsReadOnly	3	undefined8	x0:8,x1:8,w2:4
+010d6b98	sqlite3MaterializeView	4	void	x0:8,x1:8,x2:8,w3:4
+010d6dc4	sqlite3OpenTableAndIndices	8	ulong	x0:8,x1:8,w2:4,w3:2,w4:4,x5:8,x6:8,x7:8
+010d7148	sqlite3VtabMakeWritable	2	void	x0:8,x1:8
+010d7214	sqlite3GenerateRowDelete	11	void	x0:8,x1:8,x2:8,w3:4,w4:4,w5:4,w6:2,w7:4,Stack[0x0]:1,Stack[0x8]:1,Stack[0x10]:4
+010d7cb0	sqlite3TriggerColmask	7	uint	x0:8,x1:8,x2:8,x3:8,w4:1,x5:8,w6:4
+010d7e50	sqlite3FkOldmask	2	ulong	x0:8,x1:8
+010d8248	sqlite3CodeRowTrigger	9	void	x0:8,x1:8,w2:4,x3:8,w4:4,x5:8,w6:4,w7:4,Stack[0x0]:4
+010d84a0	sqlite3FkCheck	6	void	x0:8,x1:8,w2:4,w3:4,x4:8,w5:4
+010d8fa0	sqlite3GenerateRowIndexDelete	6	void	x0:8,x1:8,w2:4,w3:4,x4:8,w5:4
+010d9154	sqlite3FkActions	6	void	x0:8,x1:8,x2:8,w3:4,x4:8,w5:4
+010d9454	codeRowTrigger	4	undefined8 *	x0:8,x1:8,x2:8,w3:4
+010d9d34	sqlite3TriggerStepSrc	2	undefined8 *	x0:8,x1:8
+010d9f1c	sqlite3UpsertDup	2	undefined8	x0:8,x1:8
+010d9fe8	sqlite3FkLocateIndex	5	undefined8	x0:8,x1:8,x2:8,x3:8,x4:8
+010da448	sqlite3CodeRowTriggerDirect	6	void	x0:8,x1:8,x2:8,w3:4,w4:4,w5:4
+010da578	codeReturningTrigger	4	void	x0:8,x1:8,x2:8,w3:4
+010dab3c	fkLookupParent	9	void	x0:8,w1:4,x2:8,x3:8,x4:8,x5:8,w6:4,w7:4,Stack[0x0]:4
+010dbf78	fkScanChildren	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,w6:4,w7:4
+010dc550	exprTableRegister	4	undefined8 *	x0:8,x1:8,w2:4,w3:4
+010dc898	fkActionTrigger	4	?[*]u8	x0:8,x1:8,x2:8,x3:8
+010dd570	autoIncrementEnd	1	void	x0:8
+010dd74c	sqlite3DeleteReturning	2	void	x0:8,x1:8
+010dd844	updateVirtualTable	8	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8,w7:4
+010de748	updateFromSelect	6	void	x0:8,w1:4,x2:8,x3:8,x4:8,x5:8
+010debf8	sqlite3ComputeGeneratedColumns	3	void	x0:8,w1:4,x2:8
+010df030	sqlite3GenerateConstraintChecks	13	void	x0:8,x1:8,x2:8,w3:4,w4:4,w5:4,w6:4,w7:1,Stack[0x0]:1,Stack[0x8]:4,Stack[0x10]:8,Stack[0x18]:8,Stack[0x20]:8
+010e1acc	sqlite3CompleteInsertion	9	void	x0:8,x1:8,w2:4,w3:4,w4:4,x5:8,w6:4,w7:4,Stack[0x0]:4
+010e1d88	checkConstraintExprNode	2	undefined8	x0:8,x1:8
+010e1dc8	exprColumnFlagUnion	2	undefined8	x0:8,x1:8
+010e1e00	sqlite3RowidConstraint	3	void	x0:8,w1:4,x2:8
+010e1f18	sqlite3UpsertDoUpdate	5	void	x0:8,x1:8,x2:8,x3:8,w4:4
+010e2360	xferOptimization	5	undefined8	x0:8,x1:8,x2:8,w3:4,w4:4
+010e2f6c	autoIncBegin	3	int	x0:8,w1:4,x2:8
+010e308c	readsTable	3	undefined8	x0:8,w1:4,x2:8
+010e31d4	sqlite3UpsertAnalyzeTarget	3	undefined8	x0:8,x1:8,x2:8
+010e3438	autoIncStep	3	void	x0:8,w1:4,w2:4
+010e3490	xferCompatibleIndex	2	bool	x0:8,x1:8
+010e3608	exprSetHeight	1	void	x0:8
+010e3760	returnSingleText	2	void	x0:8,x1:8
+010e3870	setPragmaResultColumnNames	2	void	x0:8,x1:8
+010e3938	returnSingleInt	2	void	x0:8,x1:8
+010e39e8	getLockingMode	1	undefined8	x0:8
+010e3a80	getAutoVacuum	1	uint	x0:8
+010e3b7c	setAllPagerFlags	1	void	x0:8
+010e3c80	sqlite3BtreeSetMmapLimit	2	void	x0:8,x1:8
+010e3d0c	changeTempStorage	2	void	x0:8,x1:8
+010e3e20	invalidateTempStorage	1	void	x0:8
+010e3e8c	getSafetyLevel	3	uint	x0:8,w1:4,w2:4
+010e3f9c	sqlite3VdbeMultiLoad	3	void	x0:8,w1:4,x2:8
+010e41f8	pragmaFunclistLine	4	void	x0:8,x1:8,w2:4,w3:4
+010e42e8	sqlite3RegisterLikeFunctions	2	void	x0:8,w1:4
+010e43ec	integrityCheckResultRow	1	ulong	x0:8
+010e4514	likeFunc	3	void	x0:8,w1:4,x2:8
+010e4828	triggerStepAllocate	5	?[*]u8	x0:8,w1:1,x2:8,x3:8,w4:4
+010e4a2c	attachFunc	3	void	x0:8,x1:8,x2:8
+010e54dc	codeAttach	7	void	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8,x6:8
+010e5898	sqlite3ParseUri	6	undefined4	x0:8,x1:8,x2:8,x3:8,x4:8,x5:8
+010e6170	sqlite3SchemaGet	2	undefined8 *	x0:8,x1:8
+010e6290	detachFunc	3	void	x0:8,x1:8,x2:8
+010e64ac	analyzeDatabase	2	void	x0:8,w1:4
+010e6610	analyzeTable	3	void	x0:8,x1:8,x2:8
+010e67a8	openStatTable	5	void	x0:8,w1:4,w2:4,x3:8,x4:8
+010e6b9c	analyzeOneTable	6	void	x0:8,x1:8,x2:8,w3:4,w4:4,w5:4
+010e7ee0	statInit	3	void	x0:8,x1:8,x2:8
+010e8178	statAccumDestructor	1	void	x0:8
+010e8244	statPush	3	void	x0:8,x1:8,x2:8
+010e8424	statGet	3	void	x0:8,x1:8,x2:8
+010e8500	sqlite3ResultStrAccum	2	void	x0:8,x1:8
+010e85f0	isAlterableTable	2	undefined8	x0:8,x1:8
+010e87dc	renameReloadSchema	3	void	x0:8,w1:4,w2:4
+010e88b4	renameTestSchema	5	void	x0:8,x1:8,w2:4,x3:8,w4:4
+010e8948	renameFixQuotes	3	void	x0:8,x1:8,w2:4
+010e8998	sqlite3WindowOffsetExpr	2	undefined8 *	x0:8,x1:8
+010e8a8c	versionFunc	1	void	x0:8
+010e8aa4	compileoptionusedFunc	3	void	x0:8,x1:8,x2:8
+010e8b3c	compileoptiongetFunc	3	void	x0:8,x1:8,x2:8
+010e8be0	trimFunc	3	void	x0:8,w1:4,x2:8
+010e8f58	minmaxFunc	3	void	x0:8,w1:4,x2:8
+010e9098	minmaxStep	3	void	x0:8,x1:8,x2:8
+010e91dc	minMaxFinalize	1	void	x0:8
+010e92b0	minMaxValue	1	void	x0:8
+010e9364	typeofFunc	3	void	x0:8,x1:8,x2:8
+010e939c	lengthFunc	3	void	x0:8,x1:8,x2:8
+010e9540	instrFunc	3	void	x0:8,x1:8,x2:8
+010e9ae0	printfFunc	3	void	x0:8,w1:4,x2:8
+010e9bf4	unicodeFunc	3	void	x0:8,x1:8,x2:8
+010e9cf4	charFunc	3	void	x0:8,w1:4,x2:8
+010ea05c	absFunc	3	void	x0:8,x1:8,x2:8
+010ea244	roundFunc	3	void	x0:8,w1:4,x2:8
+010ea4f4	upperFunc	3	void	x0:8,x1:8,x2:8
+010ea644	lowerFunc	3	void	x0:8,x1:8,x2:8
+010ea788	hexFunc	3	void	x0:8,x1:8,x2:8
+010ea8a0	randomFunc	1	void	x0:8
+010ea900	randomBlob	3	void	x0:8,x1:8,x2:8
+010ea9c4	nullifFunc	3	void	x0:8,x1:8,x2:8
+010eaa70	sourceidFunc	1	void	x0:8
+010eaa88	errlogFunc	3	void	x0:8,x1:8,x2:8
+010eab60	quoteFunc	3	void	x0:8,x1:8,x2:8
+010eaf58	last_insert_rowid	1	void	x0:8
+010eaf88	changes	1	void	x0:8
+010eafb8	total_changes	1	void	x0:8
+010eafe8	replaceFunc	3	void	x0:8,x1:8,x2:8
+010eb4a4	zeroblobFunc	3	void	x0:8,x1:8,x2:8
+010eb5a8	substrFunc	3	void	x0:8,w1:4,x2:8
+010eba38	sumStep	3	void	x0:8,x1:8,x2:8
+010ebba8	sumFinalize	1	void	x0:8
+010ebcc4	sumInverse	3	void	x0:8,x1:8,x2:8
+010ebde4	totalFinalize	1	void	x0:8
+010ebe7c	avgFinalize	1	void	x0:8
+010ebf24	countStep	3	void	x0:8,w1:4,x2:8
+010ebf90	countFinalize	1	void	x0:8
+010ec008	countInverse	3	void	x0:8,w1:4,x2:8
+010ec074	groupConcatStep	3	void	x0:8,w1:4,x2:8
+010ec4cc	groupConcatFinalize	1	void	x0:8
+010ec57c	groupConcatValue	1	void	x0:8
+010ec728	groupConcatInverse	3	void	x0:8,x1:8,x2:8
+010ec8d4	signFunc	3	void	x0:8,x1:8,x2:8
+010ec988	contextMalloc	2	long	x0:8,x1:8
+010ecad4	renameColumnFunc	3	void	x0:8,x1:8,x2:8
+010ed6d4	renameTableFunc	3	void	x0:8,x1:8,x2:8
+010edf18	renameTableTest	3	void	x0:8,x1:8,x2:8
+010ee304	dropColumnFunc	3	void	x0:8,x1:8,x2:8
+010ee62c	renameQuotefixFunc	3	void	x0:8,x1:8,x2:8
+010eead4	renameParseSql	5	int	x0:8,x1:8,x2:8,x3:8,w4:4
+010eecd8	renameColumnExprCb	2	undefined8	x0:8,x1:8
+010eede0	renameColumnSelectCb	2	undefined8	x0:8,x1:8
+010eee10	renameResolveTrigger	1	ulong	x0:8
+010ef278	renameColumnElistNames	4	void	x0:8,x1:8,x2:8,x3:8
+010ef35c	renameColumnIdlistNames	4	void	x0:8,x1:8,x2:8,x3:8
+010ef42c	renameWalkTrigger	2	void	x0:8,x1:8
+010ef5dc	renameEditSql	5	undefined8	x0:8,x1:8,x2:8,x3:8,w4:4
+010efb10	renameColumnParseError	5	void	x0:8,x1:8,x2:8,x3:8,x4:8
+010efc8c	renameParseCleanup	1	void	x0:8
+010efed0	renameTableExprCb	2	undefined8	x0:8,x1:8
+010eff6c	renameTableSelectCb	2	undefined8	x0:8,x1:8
+010f0058	renameQuotefixExprCb	2	undefined8	x0:8,x1:8
+010f00e0	row_numberStepFunc	1	void	x0:8
+010f0120	row_numberValueFunc	1	void	x0:8
+010f0198	dense_rankStepFunc	1	void	x0:8
+010f01d4	dense_rankValueFunc	1	void	x0:8
+010f0254	rankStepFunc	1	void	x0:8
+010f02a0	rankValueFunc	1	void	x0:8
+010f0318	percent_rankStepFunc	1	void	x0:8
+010f0358	percent_rankValueFunc	1	void	x0:8
+010f042c	percent_rankInvFunc	1	void	x0:8
+010f0464	cume_distStepFunc	1	void	x0:8
+010f04a4	cume_distValueFunc	1	void	x0:8
+010f0544	cume_distInvFunc	1	void	x0:8
+010f057c	ntileStepFunc	3	void	x0:8,x1:8,x2:8
+010f0674	ntileValueFunc	1	void	x0:8
+010f077c	ntileInvFunc	1	void	x0:8
+010f07b4	last_valueStepFunc	3	void	x0:8,x1:8,x2:8
+010f0924	last_valueFinalizeFunc	1	void	x0:8
+010f09e4	last_valueValueFunc	1	void	x0:8
+010f0a94	last_valueInvFunc	1	void	x0:8
+010f0af4	nth_valueStepFunc	3	void	x0:8,x1:8,x2:8
+010f0d50	nth_valueFinalizeFunc	1	void	x0:8
+010f0e10	noopValueFunc	0	void	
+010f0e14	first_valueStepFunc	3	void	x0:8,x1:8,x2:8
+010f0f78	first_valueFinalizeFunc	1	void	x0:8
+010f1038	juliandayFunc	1	void	x0:8
+010f1234	dateFunc	1	void	x0:8
+010f1400	timeFunc	1	void	x0:8
+010f1648	datetimeFunc	1	void	x0:8
+010f16c4	strftimeFunc	3	void	x0:8,w1:4,x2:8
+010f1dac	ctimeFunc	1	void	x0:8
+010f1db8	ctimestampFunc	1	void	x0:8
+010f1dc4	cdateFunc	1	void	x0:8
+010f1dd0	isDate	4	bool	x0:8,w1:4,x2:8,x3:8
+010f2f9c	computeJD	1	void	x0:8
+010f3120	sqlite3NotPureFunc	1	undefined8	x0:8
+010f3224	parseHhMmSs	2	undefined8	x0:8,x1:8
+010f33f4	getDigits	2	int	x0:8,x1:8
+010f3520	localtimeOffset	3	long	x0:8,x1:8,x2:8
+010f3824	computeYMD_HMS	1	void	x0:8
+010f3a68	memdbOpen	5	undefined8	x0:8,x1:8,x2:8,w3:4,x4:8
+010f3c64	memdbAccess	0	undefined8	
+010f3c70	memdbFullPathname	4	undefined8	x0:8,x1:8,w2:4,x3:8
+010f3ca0	memdbDlOpen	1	void	x0:8
+010f3cac	memdbDlError	1	void	x0:8
+010f3cb8	memdbDlSym	1	void	x0:8
+010f3cc4	memdbDlClose	1	void	x0:8
+010f3cd0	memdbRandomness	1	void	x0:8
+010f3cdc	memdbSleep	1	void	x0:8
+010f3ce8	memdbGetLastError	1	void	x0:8
+010f3cf4	memdbCurrentTimeInt64	1	void	x0:8
+010f3d00	sqlite3MemMalloc	1	long *	w0:4
+010f3d50	sqlite3MemFree	1	void	x0:8
+010f3d58	sqlite3MemRealloc	2	long *	x0:8,w1:4
+010f3db4	sqlite3MemSize	1	undefined4	x0:8
+010f3dbc	sqlite3MemRoundup	1	uint	w0:4
+010f3dc8	sqlite3MemInit	0	undefined8	
+010f3dd0	sqlite3MemShutdown	0	void	
+010f3dd4	pcache1Init	0	undefined8	
+010f3e2c	pcache1Shutdown	0	void	
+010f3e50	pcache1Create	3	?[*]u8	w0:4,w1:4,w2:4
+010f3f60	pcache1Cachesize	2	void	x0:8,w1:4
+010f3fc0	pcache1Pagecount	1	undefined4	x0:8
+010f3fc8	pcache1Fetch	3	long	x0:8,w1:4,w2:4
+010f4038	pcache1Unpin	3	void	x0:8,x1:8,w2:4
+010f40c4	pcache1Rekey	4	void	x0:8,x1:8,w2:4,w3:4
+010f4120	pcache1Truncate	2	void	x0:8,w1:4
+010f421c	pcache1Destroy	1	void	x0:8
+010f43d8	pcache1Shrink	1	void	x0:8
+010f440c	pcache1ResizeHash	1	void	x0:8
+010f4540	pcache1EnforceMaxPage	1	void	x0:8
+010f4648	pcache1FreePage	1	void	x0:8
+010f4768	pcache1FetchStage2	3	long *	x0:8,w1:4,w2:4
+010f4ae8	functionDestroy	2	void	x0:8,x1:8
+010f4bdc	nocaseCollatingFunc	5	int	x0:8,w1:4,x2:8,w3:4,x4:8
+010f4c5c	rtrimCollFunc	5	int	x0:8,w1:4,x2:8,w3:4,x4:8
+010f4ce4	sqlite3RegisterPerConnectionBuiltinFunctions	1	void	x0:8
+010f4dc4	sqlite3AutoLoadExtensions	1	void	x0:8
+010f4ee4	stat64	2	int	x0:8,x1:8
+010f4ef4	fstat64	2	int	w0:4,x1:8
+010f4f04	lstat64	2	int	x0:8,x1:8
+010f4f14	__libc_csu_init	3	void	w0:4,x1:8,x2:8
+010f4f88	__libc_csu_fini	0	void	
+010f4f8c	strlen	1	usize	x0:8
+010f4fb0	bcmp	3	c_int	x0:8,x1:8,x2:8
+010f4ff4	memcmp	3	c_int	x0:8,x1:8,x2:8
+010f5030	fastMemset	3	?[*]u8	x0:8,w1:4,x2:8
+010f5138	memmoveFast	3	?[*]u8	x0:8,x1:8,x2:8
+010f52b4	memcpyFast	3	?[*]u8	x0:8,x1:8,x2:8
+010f53ac	__divtf3	2	f128	q0:16,q1:16
+010f5b18	__multf3	2	f128	q0:16,q1:16
+010f5fe8	__subtf3	2	f128	q0:16,q1:16
+010f6014	add_f128	2	f128	q0:16,q1:16
+010f641c	__addtf3	2	f128	q0:16,q1:16
+010f642c	__getf2	2	compiler_rt.comparef.Order	q0:16,q1:16
+010f651c	__cmptf2	2	compiler_rt.comparef.Order	q0:16,q1:16
+010f660c	__floatditf	1	f128	x0:8
+010f668c	__floatsitf	1	f128	w0:4
+010f670c	__fixtfsi	1	i32	q0:16
+010f67b4	__trunctfdf2	1	f64	q0:16
+010f6998	__extenddftf2	1	f128	d0:8
+010f6a60	FUN_010f6a60	0	void	

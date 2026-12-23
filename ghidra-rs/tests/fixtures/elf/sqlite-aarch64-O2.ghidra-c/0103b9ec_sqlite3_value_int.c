@@ -1,0 +1,22 @@
+
+undefined8 sqlite3_value_int(undefined8 *param_1)
+
+{
+  ushort uVar1;
+  undefined8 uVar2;
+  
+  uVar1 = *(ushort *)(param_1 + 1);
+  if ((uVar1 & 0x24) != 0) {
+    return *param_1;
+  }
+  if ((uVar1 >> 3 & 1) != 0) {
+    uVar2 = doubleToInt64(*param_1);
+    return uVar2;
+  }
+  if (((uVar1 & 0x12) == 0) || (param_1[2] == 0)) {
+    return 0;
+  }
+  uVar2 = memIntValue();
+  return uVar2;
+}
+

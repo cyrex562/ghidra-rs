@@ -315,20 +315,33 @@ impl TypeFactory {
     /// Create an (empty, incomplete) structure (`getTypeStruct`). Its fields must be added later
     /// with [`TypeFactory::set_fields_struct`] or [`TypeFactory::assign_raw_struct_fields`].
     pub fn get_type_struct(&mut self, n: &str) -> CoreResult<TypeId> {
+        self.get_type_struct_with_id(n, hash_name(n))
+    }
+
+    /// As [`TypeFactory::get_type_struct`] with the id of the type given: a program's structures of one
+    /// name in different categories are different types of the decompiler, which tells them apart by id
+    /// (`PcodeDataTypeManager.getDataTypeId`).
+    pub fn get_type_struct_with_id(&mut self, n: &str, id: u64) -> CoreResult<TypeId> {
         let mut tmp = Datatype::new_struct();
         tmp.name = n.to_string();
         tmp.display_name = n.to_string();
-        tmp.id = hash_name(n);
+        tmp.id = id;
         self.find_add(tmp)
     }
 
     /// Create an (empty, incomplete) union (`getTypeUnion`). Its fields must be added later with
     /// [`TypeFactory::set_fields_union`] or [`TypeFactory::assign_raw_union_fields`].
     pub fn get_type_union(&mut self, n: &str) -> CoreResult<TypeId> {
+        self.get_type_union_with_id(n, hash_name(n))
+    }
+
+    /// As [`TypeFactory::get_type_union`] with the id of the type given (see
+    /// [`TypeFactory::get_type_struct_with_id`]).
+    pub fn get_type_union_with_id(&mut self, n: &str, id: u64) -> CoreResult<TypeId> {
         let mut tmp = Datatype::new_union();
         tmp.name = n.to_string();
         tmp.display_name = n.to_string();
-        tmp.id = hash_name(n);
+        tmp.id = id;
         self.find_add(tmp)
     }
 

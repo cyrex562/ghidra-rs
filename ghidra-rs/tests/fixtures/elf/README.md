@@ -198,3 +198,10 @@ the golden (1310 decompiled): the first fixture of real-world size, with a 144-w
 default. They exercise `PowerPCAddressAnalyzer.recoverSwitches`, which stock runs on every `bctr` (and which finds no
 target on these builds; see `constant_propagation_context_evaluator/ppc.rs`). Stock's decompiler fails on `dispatch8` and
 `dispatch_fall` of the ELFv1 build, so the golden has no C for them. Two golden generations are byte-identical.
+
+## SQLite on AArch64 (slice 24 round 12, task A)
+
+`sqlite-aarch64-O2` is the same amalgamation and driver as `sqlite-O2`, built by the last block of `build.sh` with `zig cc -target aarch64-linux-gnu -O2 -g0 -fno-sanitize=all -DSQLITE_OMIT_LOAD_EXTENSION
+-DSQLITE_THREADSAFE=0` (zig 0.17.0; zig's glibc stubs and compiler runtime are linked in with their DWARF), 2,058,144 bytes, 1411 functions in the golden (1334 decompiled). Goldens: `bash
+scripts/fixtures/gen_golden.sh sqlite-aarch64-O2` (about 1.7-2.5 min) and `gen_decompiler_golden.sh sqlite-aarch64-O2` (about 3.7 min, 8.3 MB of C); both were generated twice with separate Ghidra
+homes and are byte-identical. `ghidra-ui-model`'s `tests/sqlite_aarch64_fixture.rs` compares the analysis and the C; the causes are in `docs/decompiler-shapes.md`, "A: SQLite on AArch64".

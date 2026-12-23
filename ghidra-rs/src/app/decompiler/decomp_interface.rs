@@ -1114,28 +1114,40 @@ fn typedef_has_no_length(category: &str, name: &str, org: &ProgramTypes) -> bool
     false
 }
 
-/// The structure of that name that the decompiler's type factory already has, else a new
-/// incomplete one (`getTypeStruct`). `getTypeStruct` of a name whose structure has been completed
-/// is a different definition to `findAdd` ("Trying to alter definition of type"), so a structure
-/// the program described before is found, not created again.
-///
-/// A typedef of a structure is a type of its own (a data type with an id of its own, in stock
-/// Ghidra), not the structure of its name: the DWARF typedef `/DWARF/string.h/std/__1/string` is not
-/// the structure `/Demangler/std/string`, so a pointer to the one is cast to the other.
-fn struct_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> {
-    match composite_named(env, name, Metatype::Struct) {
+fn struct_named(env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes, category: &str, name: &str) -> CoreResult<TypeId> {
+    let id = composite_id(org, category, name);
+    match composite_named(env, name, id, Metatype::Struct) {
         Some(t) => Ok(t),
-        None => env.types.get_type_struct(name),
+        None => env.types.get_type_struct_with_id(name, id),
     }
 }
 
+/// The id the decompiler tells the structure or union `name` of `category` by: the hash of the name, unless
+/// the program's store holds structures or unions of that name in more than one category (`/stat.h/stat64` of
+/// an archive and the `stat64` its DWARF describes), which are different types of the decompiler as of
+/// different database ids (`PcodeDataTypeManager.getDataTypeId`), so a pointer to one passed for a pointer
+/// to the other is cast.
+fn composite_id(org: &ProgramTypes, category: &str, name: &str) -> u64 {
+    let composites =
+        org.named.find_data_types(name).iter().filter(|(_, d)| matches!(d, NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_))).count();
+    if composites > 1 {
+        if let Some((filed_under, _)) = org.named.find_or_by_name(category, name) {
+            return crate::decompiler::core::types::datatype::hash_data_type_path(filed_under, name);
+        }
+    }
+    crate::decompiler::core::types::datatype::hash_name(name)
+}
+
 /// The structure or union (`metatype`) of that name the type factory already has, not a typedef
-/// of one of that name: the one `getTypeStruct`/`getTypeUnion` makes (its id the hash of the name)
-/// when the factory has it, else the first type of the name.
-fn composite_named(env: &FuncEnvMut<'_, '_>, name: &str, metatype: Metatype) -> Option<TypeId> {
+/// of one of that name: the one `getTypeStruct`/`getTypeUnion` makes (its id as given) when the
+/// factory has it, else, for the id of the bare name, the first type of the name.
+fn composite_named(env: &FuncEnvMut<'_, '_>, name: &str, id: u64, metatype: Metatype) -> Option<TypeId> {
     let is_composite = |t: TypeId| env.types.get(t).metatype() == metatype && env.types.get(t).typedef().is_none();
-    let by_id = env.types.find_by_id(name, crate::decompiler::core::types::datatype::hash_name(name), 0);
-    by_id.filter(|&t| is_composite(t)).or_else(|| env.types.find_by_name(name).filter(|&t| is_composite(t)))
+    let by_id = env.types.find_by_id(name, id, 0).filter(|&t| is_composite(t));
+    if id != crate::decompiler::core::types::datatype::hash_name(name) {
+        return by_id;
+    }
+    by_id.or_else(|| env.types.find_by_name(name).filter(|&t| is_composite(t)))
 }
 
 /// The incomplete type a pointer to the named type `name` points at when the program cannot
@@ -1145,20 +1157,27 @@ fn composite_named(env: &FuncEnvMut<'_, '_>, name: &str, metatype: Metatype) -> 
 /// by only its name (a parameter's `_RTL_RUN_ONCE *`) must agree with the definition the archive's
 /// signatures give the same name, or `findAdd` finds "a different definition of the type".
 fn incomplete_named(env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes, category: &str, name: &str) -> CoreResult<TypeId> {
-    match env.types.find_by_name(name) {
+    let id = composite_id(org, category, name);
+    let found = if id == crate::decompiler::core::types::datatype::hash_name(name) {
+        env.types.find_by_name(name)
+    } else {
+        env.types.find_by_id(name, id, 0)
+    };
+    match found {
         Some(t) if matches!(env.types.get(t).metatype(), Metatype::Struct | Metatype::Union) => Ok(t),
         _ => match org.named.get_or_by_name(category, name) {
-            Some(NamedTypeDefinition::Union(_)) => union_named(env, name),
-            _ => struct_named(env, name),
+            Some(NamedTypeDefinition::Union(_)) => union_named(env, org, category, name),
+            _ => struct_named(env, org, category, name),
         },
     }
 }
 
 /// As [`struct_named`], for a union.
-fn union_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> {
-    match composite_named(env, name, Metatype::Union) {
+fn union_named(env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes, category: &str, name: &str) -> CoreResult<TypeId> {
+    let id = composite_id(org, category, name);
+    match composite_named(env, name, id, Metatype::Union) {
         Some(t) => Ok(t),
-        None => env.types.get_type_union(name),
+        None => env.types.get_type_union_with_id(name, id),
     }
 }
 
@@ -1170,12 +1189,12 @@ fn union_named(env: &mut FuncEnvMut<'_, '_>, name: &str) -> CoreResult<TypeId> {
 fn describe_composite(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
     match org.named.get_or_by_name(category, name) {
         Some(NamedTypeDefinition::Structure(value)) => {
-            let id = struct_named(env, name)?;
+            let id = struct_named(env, org, category, name)?;
             complete_composite(id, name, value, false, env, org)?;
             Ok(Some(id))
         }
         Some(NamedTypeDefinition::Union(value)) => {
-            let id = union_named(env, name)?;
+            let id = union_named(env, org, category, name)?;
             complete_composite(id, name, value, true, env, org)?;
             Ok(Some(id))
         }
@@ -2354,6 +2373,32 @@ mod tests {
         // a name nobody defines is an incomplete structure
         let unknown = incomplete_named(&mut env, &org, "", "_UNKNOWN").unwrap();
         assert_eq!(env.types.get(unknown).metatype(), Metatype::Struct);
+    }
+
+    /// `stat64` of an archive (`/stat.h`) and the `stat64` of the program's DWARF are two structures of the program's data type
+    /// manager, so two types of the decompiler (stock casts a pointer to one passed for a pointer to the other); a name held in
+    /// one category only stays the one type `getTypeStruct` makes.
+    #[test]
+    fn structures_of_one_name_in_two_categories_are_two_types_of_the_decompiler() {
+        use crate::decompiler::core::fspec::tests::funcproto::{toy, World};
+        use crate::program::model::data::function_definition_value::CompositeValue;
+        let toy = toy();
+        let mut world = World::new(&toy);
+        let composite = CompositeValue { length: 144, alignment: 8, components: Vec::new() };
+        let mut org = program_types(vec![("only_once", NamedTypeDefinition::Structure(composite.clone()))]);
+        let mut store = NamedTypeStore::new();
+        store.insert("/", "only_once", NamedTypeDefinition::Structure(composite.clone()));
+        store.insert("/stat.h", "stat64", NamedTypeDefinition::Structure(composite.clone()));
+        store.insert("/DWARF/bits/struct_stat.h", "stat64", NamedTypeDefinition::Structure(composite));
+        org.named = Arc::new(store);
+        let mut env = world.env();
+        let archive = incomplete_named(&mut env, &org, "/stat.h", "stat64").unwrap();
+        let dwarf = incomplete_named(&mut env, &org, "/DWARF/bits/struct_stat.h", "stat64").unwrap();
+        assert_ne!(archive, dwarf);
+        assert_eq!(incomplete_named(&mut env, &org, "/stat.h", "stat64").unwrap(), archive);
+        assert_eq!(incomplete_named(&mut env, &org, "/DWARF/bits/struct_stat.h", "stat64").unwrap(), dwarf);
+        let once = incomplete_named(&mut env, &org, "/", "only_once").unwrap();
+        assert_eq!(env.types.get_type_struct("only_once").unwrap(), once);
     }
 
     /// `encodeCompositeFields` sends a bit-field component as `<bitfield>` and `TypeStruct::decodeFields` takes it: bit-fields
