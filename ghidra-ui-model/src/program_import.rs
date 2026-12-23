@@ -636,6 +636,8 @@ pub fn import_pe_bytes(
     PeLoader::new()
         .load(provider, &loaded, &[], &log, &DummyMonitor)
         .map_err(|e| format!("PE load failed: {e}"))?;
+    // the PDB analyzer looks for the program's PDB beside the file it was imported from
+    db.set_executable_path(shown);
     finish_import(db, loaded, name, language, analysis)
 }
 
@@ -4062,6 +4064,68 @@ mod tests {
             if gap != pin {
                 failures.push(format!(
                     "{fixture}: {gap:?} != {pin:?}\nfunctions: {functions}\ncalls missing {missing:x?} extra {extra:x?}\ndata: {data}\nframes: {frames}\nsignatures: {signatures}"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
+    }
+
+    // ---- PDB debug info for PE (slice 24 round 14, task PD): shapes.c linked with -g -gcodeview, PDB beside the image ----
+
+    const PDB_FIXTURES: [WindowsArmPin; 3] = [
+        // x86-64 and AArch64 are exact; the i386 build differs in the frame of `__tmainCRTStartup` (local size 45 against 28)
+        ("shapes-pdb-O2.exe", false, [574, 5154, 534, 614, 1905], [0; 6]),
+        ("shapes-pdb-x86-O2.exe", false, [575, 4943, 545, 615, 2443], [0, 0, 0, 0, 1, 0]),
+        ("shapes-pdb-arm64-O2.exe", false, [681, 5075, 640, 722, 1105], [0; 6]),
+    ];
+
+    /// The functions, calls, frames, signatures and data of the PE images linked with CodeView debug info and a `.pdb`
+    /// beside them (slice 24 round 14, task PD), against stock Ghidra 12.2 with its PDB analyzer applying that PDB; the
+    /// differences are pinned (an improvement and a regression both fail).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_pdb_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv,
+            parse_data_tsv, parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv, signatures_from_program,
+        };
+        let mut failures = Vec::new();
+        for (fixture, coff, counts, pin) in PDB_FIXTURES {
+            let test = "default_analysis_matches_stock_ghidra_on_the_pdb_builds";
+            let p = if coff {
+                analyzed_coff(test, fixture, AnalysisMode::Default)
+            } else {
+                analyzed_pe(test, fixture, AnalysisMode::Default)
+            };
+            let Some(p) = p else { return };
+            let read = |ext: &str| std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            let n_functions = golden.len();
+            let functions = diff_functions(&golden, &parity_rows_of(&p));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            let n_calls = golden.len();
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            let n_frames = golden.len();
+            let frames = diff_frames(&golden, &frames_from_store(db));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            let n_signatures = golden.len();
+            let signatures = diff_signatures(&golden, &signatures_from_program(db));
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            let n_data = golden.len();
+            let data = diff_data(&golden, &parity_data_of(&p));
+            let gap = [
+                functions.missing.len() + functions.extra.len() + functions.mismatched.len(),
+                missing.len(),
+                extra.len(),
+                data.missing.len() + data.extra.len() + data.mismatched.len(),
+                frames.missing.len() + frames.extra.len() + frames.mismatched.len(),
+                signatures.missing.len() + signatures.extra.len() + signatures.mismatched.len(),
+            ];
+            let have = [n_functions, n_calls, n_frames, n_signatures, n_data];
+            if gap != pin || have != counts {
+                failures.push(format!(
+                    "{fixture}: rows {have:?} (pinned {counts:?}), gap {gap:?} (pinned {pin:?})\nfunctions: {functions}\ncalls missing {missing:x?} extra {extra:x?}\ndata: {data}\nframes: {frames}\nsignatures: {signatures}"
                 ));
             }
         }

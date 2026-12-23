@@ -1,3 +1,4 @@
+pub mod abstract_pdb;
 pub mod abstract_parsable_item;
 pub mod c11_lines_start_end;
 pub mod c13_column_record;
@@ -23,8 +24,11 @@ pub mod msf;
 pub mod ms_symbol_iterator;
 pub mod pdb_byte_reader;
 pub mod pdb_exception;
+pub mod pdb_msf;
 pub mod pdb_parser;
 pub mod pdb_reader_utils;
+pub mod pdb_symbol_records;
+pub mod pdb_type_records;
 pub mod parsing_iterator;
 pub mod processor;
 pub mod record_category;

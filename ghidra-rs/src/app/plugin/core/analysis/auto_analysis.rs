@@ -18,6 +18,7 @@ use crate::app::plugin::core::analysis::decompiler_call_convention_analyzer::Dec
 use crate::app::plugin::core::analysis::decompiler_function_analyzer::DecompilerFunctionAnalyzer;
 use crate::app::plugin::core::analysis::decompiler_switch_analyzer::DecompilerSwitchAnalyzer;
 use crate::app::plugin::core::analysis::dwarf_analyzer::DWARFAnalyzer;
+use crate::app::plugin::core::analysis::pdb_universal_analyzer::PdbUniversalAnalyzer;
 use crate::app::plugin::core::analysis::elf_scalar_operand_analyzer::ElfScalarOperandAnalyzer;
 use crate::app::plugin::core::analysis::data_operand_reference_analyzer::DataOperandReferenceAnalyzer;
 use crate::app::plugin::core::analysis::operand_reference_analyzer::OperandReferenceAnalyzer;
@@ -59,6 +60,7 @@ pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
         Box::new(NoReturnFunctionAnalyzer::new()),
         Box::new(AArch64PltThunkAnalyzer::new()),
         Box::new(DWARFAnalyzer::new()),
+        Box::new(PdbUniversalAnalyzer::new()),
         Box::new(EntryPointAnalyzer::new()),
         Box::new(AddressTableAnalyzer::new()),
         Box::new(CreateThunkAnalyzer::new()),
@@ -310,6 +312,7 @@ mod tests {
                 ("Non-Returning Functions - Known".to_string(), 97),
                 ("AARCH64 ELF PLT Thunks".to_string(), AnalysisPriority::format_analysis().priority()),
                 ("DWARF".to_string(), AnalysisPriority::format_analysis().after().priority()),
+                ("PDB Universal".to_string(), AnalysisPriority::format_analysis().after().priority()),
                 ("Disassemble Entry Points".to_string(), 200),
                 ("Create Address Tables".to_string(), AnalysisPriority::data_type_propagation().before().priority()),
                 ("Subroutine References".to_string(), 202),
@@ -322,7 +325,7 @@ mod tests {
                 ("Subroutine References".to_string(), 399),
                 ("X86 Function Callee Purge".to_string(), AnalysisPriority::function_analysis().priority()),
                 ("Decompiler Switch Analysis".to_string(), AnalysisPriority::code_analysis().priority()),
-                ("GCC Exception Handlers".to_string(), listed[16].1),
+                ("GCC Exception Handlers".to_string(), listed[17].1),
                 ("Function ID".to_string(), AnalysisPriority::function_id_analysis().before().priority()),
                 ("Mach-O Function Starts".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 (

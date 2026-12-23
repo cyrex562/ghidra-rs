@@ -44,3 +44,4 @@ FLAKY_TESTS.tsv
 
 # Agent worktrees (Claude Code)
 /.claude/worktrees/
+!ghidra-rs/tests/fixtures/pe/shapes-pdb-*.pdb
