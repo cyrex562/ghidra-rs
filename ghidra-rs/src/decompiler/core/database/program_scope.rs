@@ -298,6 +298,10 @@ impl Database {
                 let mut sym = Symbol::new(owner, &name, ct);
                 sym.symbol_id = id;
                 sym.flags |= vf::TYPELOCK | vf::NAMELOCK;
+                // `HighCodeSymbol` is type-locked, `HighSymbol.isIsolated` is its type lock, and
+                // `encodeHeader` sends it as `merge="false"`: `Symbol::decodeHeader` sets `isolate`,
+                // so `Merge::mergeTestAdjacent` never speculatively merges a local with the global
+                sym.set_isolated(true, env.types);
                 if read_only {
                     sym.flags |= vf::READONLY;
                 }
