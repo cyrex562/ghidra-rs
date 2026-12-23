@@ -241,20 +241,15 @@ const DEBUG_C_SUBSET: [&str; 40] = [
     "10f52b4_memcpyFast",
 ];
 
-/// The functions whose C still differs from stock's: the three that hold a global in a local of the function in stock
-/// (`sqlite3_soft_heap_limit64`, `sqlite3_hard_heap_limit64` and `sqlite3_os_init`), the family of the x86-64 build's
-/// `sqlite3_test_control`.
-const SQLITE_AARCH64_C_DIFFERENT: [&str; 3] = ["10319f4_sqlite3_soft_heap_limit64", "1031ae0_sqlite3_hard_heap_limit64", "10355a8_sqlite3_os_init"];
+/// The functions whose C still differs from stock's: none. `sqlite3_soft_heap_limit64`, `sqlite3_hard_heap_limit64` and
+/// `sqlite3_os_init` (stock holds a global in a local) became exact when the program scope marked global data symbols
+/// isolated, as stock's type-locked `HighCodeSymbol` is (the fix of the x86-64 build's `sqlite3_test_control`).
+const SQLITE_AARCH64_C_DIFFERENT: [&str; 0] = [];
 
 /// The C of `sqlite-aarch64-O2` against stock's decompiler window: every function in a release build, the fixed subset
 /// [`DEBUG_C_SUBSET`] in a debug build (see the module documentation).
 ///
-/// In `sqlite3_hard_heap_limit64` stock keeps the global `mem0.hardLimit` in a local (`lVar1 = DAT_0111a788;` after the call,
-/// `lVar1 = param_1;` in the branch, `DAT_0111a788 = lVar1;` at the common exit), where ours stores to the global in the
-/// branches and nothing at the exit; the phi of the value was merged with the global's high variable in ours but not in stock
-/// (the same form as `sqlite3_test_control` of the x86-64 build). A 20-line C program reproduces it (see
-/// `docs/decompiler-shapes.md`, "A: SQLite on AArch64"). `sqlite3_soft_heap_limit64` has the same form and
-/// `sqlite3_os_init` has it for the global `vfsList` (a loop variable that ours stores to the global).
+/// Every function matches stock's C (see [`SQLITE_AARCH64_C_DIFFERENT`]).
 #[test]
 fn sqlite_aarch64_o2_c_against_the_stock_decompiler_window() {
     let Some(imported) = imported() else { return };
