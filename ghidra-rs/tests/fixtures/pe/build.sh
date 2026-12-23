@@ -49,3 +49,10 @@ for a in arm64:aarch64-windows-gnu armt:thumb-windows-gnu; do
   zig cc -target $t -O2 -fno-sanitize=all -c -o shapes-$n-O2.obj ../elf/shapes.c
   rm -f funcs-$n-O2.pdb shapes-$n-O2.pdb shapes-$n-O2.lib shapes.lib
 done
+
+# Slice 24 round 14, task X7: stackargs.c compiled as C++ into DLLs that export every function by its mangled name, so the
+# demangler gives each a signature whose arguments overflow the registers (Win64 passes four in registers, Windows on ARM
+# eight).
+zig cc -x c++ -target x86_64-windows-gnu -shared -O2 -g0 -fno-sanitize=all -fno-exceptions -fno-rtti -Wl,--export-all-symbols -o stackargs-cxx-O2.dll ../elf/stackargs.c
+zig cc -x c++ -target aarch64-windows-gnu -shared -O2 -g0 -fno-sanitize=all -fno-exceptions -fno-rtti -Wl,--export-all-symbols -o stackargs-cxx-arm64-O2.dll ../elf/stackargs.c
+rm -f stackargs-cxx-O2.lib stackargs-cxx-arm64-O2.lib stackargs-cxx-O2.pdb stackargs-cxx-arm64-O2.pdb

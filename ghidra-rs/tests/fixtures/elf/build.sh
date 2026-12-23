@@ -226,3 +226,13 @@ if command -v zig >/dev/null 2>&1; then
     zig c++ -target aarch64-linux-gnu -O2 -g -fno-sanitize=all -o classes-aarch64-O2-g classes.cpp
     zig c++ -target x86-linux-gnu -O2 -g -fno-sanitize=all -o classes-i386-O2-g classes.cpp
 fi
+
+# Slice 24 round 14, task X7: stackargs.c, arguments past the register set of the 64-bit calling conventions, with DWARF
+# so stock Ghidra's DWARF analyzer commits the signatures and the model assigns the overflow to the stack; and as C++
+# without debug info, where the demangler gives each function the signature ApplyFunctionSignatureCmd applies.
+gcc -O2 -g -no-pie -o stackargs-O2-g stackargs.c
+gcc -O2 -x c++ -no-pie -g0 -o stackargs-cxx-O2 stackargs.c -lstdc++
+if command -v zig >/dev/null 2>&1; then
+    zig cc -target aarch64-linux-gnu -O2 -g -fno-sanitize=all -o stackargs-aarch64-O2-g stackargs.c
+    zig cc -x c++ -target aarch64-linux-gnu -O2 -g0 -fno-sanitize=all -fno-exceptions -fno-rtti -o stackargs-cxx-aarch64-O2 stackargs.c
+fi

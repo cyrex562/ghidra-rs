@@ -2619,7 +2619,7 @@ mod tests {
     fn macho_frames_and_signatures_match_stock_ghidra_on_objects_dylibs_and_universal() {
         use ghidra_rs::app::plugin::core::analysis::parity::{
             diff_calls, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv, parse_frames_tsv,
-            parse_functions_tsv, parse_signatures_tsv, signatures_from_program, FrameMismatch,
+            parse_functions_tsv, parse_signatures_tsv, signatures_from_program,
         };
         // (fixture, functions with thunks, calls, frames, signatures) of the golden files
         let pins = [
@@ -2647,27 +2647,7 @@ mod tests {
             let golden = parse_frames_tsv(&read("frames")).unwrap();
             assert_eq!(golden.len(), n_frames, "{fixture}");
             let diff = diff_frames(&golden, &frames_from_store(db));
-            if fixture == "classes-x86_64-O2" {
-                // Four libc++ `make<...>` templates take more arguments than the six integer registers: stock's
-                // `ApplyFunctionSignatureCmd` puts the demangled signature's seventh and eighth parameters in the
-                // frame at 0x8/0x10 (`param_6`, `param_7`), and `assign_stack_parameters` of
-                // `apply_function_signature_cmd.rs` assigns stack parameters only on 32-bit targets. Nothing else
-                // of the 542 frames differs.
-                let entries: Vec<u64> = diff.mismatched.keys().copied().collect();
-                assert_eq!(entries, [0x100002790, 0x100006d60, 0x10000b500, 0x10001d0a0], "{diff}");
-                assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{diff}");
-                for mismatches in diff.mismatched.values() {
-                    assert!(
-                        matches!(mismatches.as_slice(), [FrameMismatch::Variables { golden, ours }]
-                            if golden.iter().filter(|v| v.offset < 0).eq(ours.iter().filter(|v| v.offset < 0))
-                                && ours.iter().all(|v| v.offset < 0)
-                                && golden.iter().any(|v| v.offset > 0)),
-                        "{mismatches:?}"
-                    );
-                }
-            } else {
-                assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
-            }
+            assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
             let golden = parse_signatures_tsv(&read("signatures")).unwrap();
             assert_eq!(golden.len(), n_signatures, "{fixture}");
             let diff = diff_signatures(&golden, &signatures_from_program(db));
@@ -4013,6 +3993,75 @@ mod tests {
             if gap != pin || have != counts {
                 failures.push(format!(
                     "{fixture}: rows {have:?} (pinned {counts:?}), gap {gap:?} (pinned {pin:?})\nfunctions: {functions}\ncalls missing {missing:x?} extra {extra:x?}\ndata: {data}\nframes: {frames}\nsignatures: {signatures}"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
+    }
+
+    // ---- Stack parameters past the register set (slice 24 round 14, task X7): `stackargs.c` ----
+
+    /// (fixture, is a PE image, golden rows [functions, calls, frames, signatures, data], gap to stock [functions, calls
+    /// missing, calls extra, data, frames, signatures]).
+    type StackArgsPin = (&'static str, bool, [usize; 5], [usize; 6]);
+
+    const STACK_ARGS_FIXTURES: [StackArgsPin; 6] = [
+        ("stackargs-O2-g", false, [17, 17, 14, 19, 187], [0; 6]),
+        ("stackargs-aarch64-O2-g", false, [15, 14, 11, 17, 200], [0; 6]),
+        ("stackargs-cxx-O2", false, [17, 17, 14, 19, 177], [0; 6]),
+        ("stackargs-cxx-aarch64-O2", false, [15, 14, 11, 17, 191], [0; 6]),
+        ("stackargs-cxx-O2.dll", true, [505, 4986, 492, 527, 1700], [0; 6]),
+        ("stackargs-cxx-arm64-O2.dll", true, [481, 4680, 467, 504, 980], [0; 6]),
+    ];
+
+    /// `stackargs.c` (functions of 10 and 11 integer or double arguments, a mix, small integer types and 16-byte
+    /// structures by value, so the arguments overflow the registers of System V x86-64, Win64 and AArch64), built with
+    /// DWARF (`-g`), and as C++ whose demangled signatures `ApplyFunctionSignatureCmd` applies, against stock
+    /// Ghidra 12.2: the calling convention's prototype model (`ParamListStandard.assignMap`) puts the overflow on the
+    /// stack, as parameters of the frame at the offsets stock gives them (and gives a by-value structure of a class the
+    /// demangler knows only by name, a zero-length type, and every parameter after it no storage).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_stack_argument_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv,
+            parse_data_tsv, parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv, signatures_from_program,
+        };
+        let mut failures = Vec::new();
+        for (fixture, pe, counts, pin) in STACK_ARGS_FIXTURES {
+            let test = "default_analysis_matches_stock_ghidra_on_the_stack_argument_builds";
+            let p = if pe { analyzed_pe(test, fixture, AnalysisMode::Default) } else { analyzed(test, fixture) };
+            let Some(p) = p else { return };
+            let read = |ext: &str| {
+                let path = if pe { pe_fixture(&format!("{fixture}.ghidra-{ext}.tsv")) } else { funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv")) };
+                std::fs::read_to_string(path).unwrap()
+            };
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), counts[0], "{fixture} functions");
+            let functions = diff_functions(&golden, &parity_rows_of(&p));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), counts[1], "{fixture} calls");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), counts[2], "{fixture} frames");
+            let frames = diff_frames(&golden, &frames_from_store(db));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), counts[3], "{fixture} signatures");
+            let signatures = diff_signatures(&golden, &signatures_from_program(db));
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            assert_eq!(golden.len(), counts[4], "{fixture} data");
+            let data = diff_data(&golden, &parity_data_of(&p));
+            let gap = [
+                functions.missing.len() + functions.extra.len() + functions.mismatched.len(),
+                missing.len(),
+                extra.len(),
+                data.missing.len() + data.extra.len() + data.mismatched.len(),
+                frames.missing.len() + frames.extra.len() + frames.mismatched.len(),
+                signatures.missing.len() + signatures.extra.len() + signatures.mismatched.len(),
+            ];
+            if gap != pin {
+                failures.push(format!(
+                    "{fixture}: {gap:?} != {pin:?}\nfunctions: {functions}\ncalls missing {missing:x?} extra {extra:x?}\ndata: {data}\nframes: {frames}\nsignatures: {signatures}"
                 ));
             }
         }
