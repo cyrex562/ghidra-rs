@@ -11,10 +11,10 @@
 //!   blocks -- and each piece becomes one block afterwards. The resulting blocks (ranges, names,
 //!   permissions, source names, comments, file-bytes backing) are the ones Java's splits leave,
 //!   including that a section's block runs on to the next section (see [`BlockPieces::create`]).
-//! * **Overlay segments** (a segment with a file range but no VM size, seen in `.dSYM` files),
-//!   the `HEADER` block in the `OTHER` space for a header that lives in no segment (object
-//!   files) and `Memory`-backed program-tree fixups are not produced: `ProgramDB` has no overlay
-//!   spaces or program tree for them yet.
+//! * **Overlay segments** (a segment with a file range but no VM size, seen in `.dSYM` files)
+//!   and `Memory`-backed program-tree fixups are not produced: `ProgramDB` has no program tree
+//!   for them yet. The `HEADER` overlay block in the `OTHER` space for a header that lives in no
+//!   segment (object files) is created.
 //! * **Relocation records and bookmarks.** Every performed relocation is recorded in the
 //!   program's relocation table (status, type, the five relocation-info values, the number of
 //!   original bytes it changed, the target's description) and a failed or unsupported one puts an
@@ -328,7 +328,7 @@ impl<'a> MachoProgramBuilder<'a> {
         self.process_corrupt_load_commands();
 
         // Markup structures
-        if let Some(header_addr) = self.setup_header_addr() {
+        if let Some(header_addr) = self.setup_header_addr(&source) {
             self.markup_headers(&header_addr);
         }
         self.markup_sections();
@@ -1076,10 +1076,22 @@ impl<'a> MachoProgramBuilder<'a> {
                 }
 
                 let written = self.program.get_memory_mut().map(|mut m| m.set_bytes(&addr, &bytes));
-                if !matches!(written, Some(Ok(()))) {
+                let success = matches!(written, Some(Ok(())));
+                if !success {
                     self.handle_relocation_error(
                         &addr,
                         &format!("Relocation failure at address {addr}: error accessing memory."),
+                    );
+                }
+                // Java's `finally`: the binding is recorded in the relocation table either way
+                if let Some(mut table) = self.program.get_relocation_table() {
+                    table.add_with_byte_length(
+                        addr,
+                        if success { RelocationStatus::Applied } else { RelocationStatus::Failure },
+                        binding.get_type(),
+                        Vec::new(),
+                        bytes.len() as i32,
+                        Some(binding.get_symbol_name().unwrap_or_default().to_owned()),
                     );
                 }
             }
@@ -1228,11 +1240,14 @@ impl<'a> MachoProgramBuilder<'a> {
     }
 
     /// The address of the Mach-O header in memory: the start of the segment that holds file
-    /// offset 0. `None` for a header outside every segment (object files), which Java places in a
-    /// `HEADER` block of the `OTHER` space.
+    /// offset 0. A header outside every segment (object files) gets a `HEADER` overlay block in the
+    /// `OTHER` space, backed by the file bytes up to the lowest segment file offset.
     ///
     /// Java: `setupHeaderAddr(Collection<SegmentCommand>, String)`.
-    fn setup_header_addr(&self) -> Option<Address> {
+    fn setup_header_addr(&self, source: &str) -> Option<Address> {
+        let mut lowest_file_offset = i64::MAX;
+        // Check to see if the header resides in an existing segment. If it does, we know its address and we are
+        // done. Keep track of the lowest file offset for later use.
         for segment in self.header.get_all_segments() {
             if segment.get_file_offset() == 0 && segment.get_file_size() == 0 {
                 // Don't consider empty segments (seen in .dSYM/DWARF files)
@@ -1241,8 +1256,30 @@ impl<'a> MachoProgramBuilder<'a> {
             if segment.get_file_offset() == 0 {
                 return Some(self.space.address(segment.get_vm_address()));
             }
+            lowest_file_offset = lowest_file_offset.min(segment.get_file_offset());
         }
-        None
+
+        // The header did not live in a defined segment. Create a memory region in the OTHER space and copy the
+        // header there.
+        let header_addr = AddressSpace::other_space().min_address();
+        let block = memory_block_utils::create_initialized_block(
+            self.program,
+            true,
+            "HEADER",
+            &header_addr,
+            &self.file_bytes,
+            0,
+            lowest_file_offset,
+            Some("Header"),
+            Some(source),
+            false,
+            false,
+            false,
+            self.log,
+        )
+        .ok()??;
+        let start = block.read().unwrap().get_start();
+        Some(start)
     }
 
     /// Marks up the data of the sections by type.

@@ -1,0 +1,59 @@
+# ghidra 12.2 classes-x86_64-O2
+# entry	name	num_params	return_type	param_storage
+100001800	entry	1	uint	RDI:8
+100002180	~Rect	1	void	RDI:8 (auto)
+1000021a0	~Rect	1	void	RDI:8 (auto)
+1000021c0	area	1	int	RDI:8 (auto)
+1000021d0	perimeter	1	int	RDI:8 (auto)
+1000021e0	kind	0	char *	
+1000021f0	~Shape	1	void	RDI:8 (auto)
+100002200	~Shape	1	void	RDI:8 (auto)
+100002210	kind	0	char *	
+100002220	~Circle	1	void	RDI:8 (auto)
+100002240	~Circle	1	void	RDI:8 (auto)
+100002260	area	1	int	RDI:8 (auto)
+100002270	perimeter	1	int	RDI:8 (auto)
+100002280	kind	0	char *	
+100002290	__throw_length_error[abi:nie220108]	1	void	RDI:8
+1000022e0	length_error[abi:nie220108]	2	void	RDI:8 (auto),RSI:8
+100002310	___clang_call_terminate	0	void	
+100002320	__throw_bad_array_new_length[abi:nie220108]	0	void	
+100002360	~Square	1	void	RDI:8 (auto)
+100002380	~Square	1	void	RDI:8 (auto)
+1000023a0	kind	0	char *	
+1000023b0	guarded	1	int	EDI:4
+100002460	operator()	1	void	RDI:8 (auto)
+100002570	__throw_length_error[abi:nie220108]	0	void	
+100002580	operator.delete	1	void	RDI:8
+100002590	operator.delete	2	void	RDI:8,RSI:8
+1000025a0	operator.delete[]	1	void	RDI:8
+1000025b0	operator.new	1	void *	RDI:8
+100002600	operator.new[]	1	void *	RDI:8
+100002610	__throw_bad_alloc	0	void	
+100002650	logic_error	2	void	RDI:8 (auto),RSI:8
+1000026d0	append	3	string *	RDI:8 (auto),RSI:8,RDX:8
+100002790	__grow_by_and_replace	8	void	RDI:8 (auto),RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:8,Stack[0x10]:8
+1000028f0	__throw_length_error[abi:nie220108]	0	void	
+100002900	to_string	1	byte *	EDI:4
+1000029f0	__base_10_u32[abi:nie220108]	2	char *	RDI:8,ESI:4
+100002d60	___abort_message	15	void	XMM0_Qa:8,XMM1_Qa:8,XMM2_Qa:8,XMM3_Qa:8,XMM4_Qa:8,XMM5_Qa:8,XMM6_Qa:8,XMM7_Qa:8,RDI:8,RSI:8,RDX:8,RCX:8,R8:8,R9:8,Stack[0x8]:1
+100002e30	demangling_terminate_handler	0	void	
+100002f20	demangling_unexpected_handler	0	void	
+100002f40	___cxa_demangle	4	void *	RDI:8,RSI:8,RDX:8,RCX:8
+100003630	~ManglingParser	1	void	RDI:8 (auto)
+100003710	~OutputBuffer	1	void	RDI:8 (auto)
+100003720	~OutputBuffer	1	void	RDI:8 (auto)
+100003730	printLeft	1	void	RDI:8
+100003750	printRight	1	void	RDI:8
+100003770	notifyInsertion	2	void	RDI:8,RSI:8
+100003780	notifyDeletion	2	void	RDI:8,RSI:8
+100003790	parseEncoding	1	Node *	DIL:1
+100004220	parseNumber	2	undefined1[16]	RDI:8 (auto),SIL:1
+1000042a0	make<(anonymous_namespace)::itanium_demangle::SpecialName,char_const(&)[34],(anonymous_namespace)::itanium_demangle::Node*&>	3	Node *	RDI:8 (auto),RSI:8,RDX:8
+100004370	parseType	1	Node *	RDI:8 (auto)
+100005dc0	SaveTemplateParams	2	void	RDI:8 (auto),RSI:8
+100006000	parseName	2	Node *	RDI:8 (auto),RSI:8
+1000067a0	parseTemplateArg	1	long	RDI:8 (auto)
+100006b10	push_back	2	void	RDI:8 (auto),RSI:8
+100006bb0	make<(anonymous_namespace)::itanium_demangle::EnableIfAttr,(anonymous_namespace)::itanium_demangle::NodeArray>	2	Node *	RDI:8 (auto),RSI:8
+100006c60	popTrailingNodeArray	2	undefined1[16]	RDI:8 (auto),RSI:8

@@ -69,7 +69,7 @@ for name in "${names[@]}"; do
   # everything else is an ELF fixture, as before.
   case "$name" in
     *.exe|*.dll|*.obj) FIX="$FIXROOT/pe"; script_opts="options" ;;
-    funcs-x86_64-*|funcs-arm64-*|shapes-x86_64-*|shapes-arm64-*|classes-arm64-*) FIX="$FIXROOT/macho"; script_opts="options" ;;
+    funcs-x86_64-*|funcs-arm64-*|shapes-x86_64-*|shapes-arm64-*|classes-arm64-*|classes-x86_64-*|libshapes-*|shapes-universal-*) FIX="$FIXROOT/macho"; script_opts="options" ;;
     *) FIX="$FIXROOT/elf"; script_opts="options" ;;
   esac
   proj="$work/proj-$name"

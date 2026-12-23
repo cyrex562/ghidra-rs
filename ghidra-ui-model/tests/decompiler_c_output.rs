@@ -3914,3 +3914,45 @@ fn switches_ppc64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "switches-ppc64-O2", import_elf, 84, &dist);
     aarch64_check(&cmp, SWITCHES_PPC64_O2, &["10118e0_dispatch_offset", "1011b90_classify_char"], "switches-ppc64-O2");
 }
+
+// ---- Mach-O breadth (slice 24 round 13, task MO): MH_OBJECT, MH_DYLIB, universal and classes-x86_64 ----
+
+/// The objects and dylibs have no `entry`, `main` is an ordinary symbol.
+const SHAPES_MACHO_LIB_MUST_MATCH: [&str; 5] = ["_union_swap", "_nested_switch", "_dispatch", "_mul64", "_main"];
+
+#[test]
+fn shapes_macho_x86_64_o2_object_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_x86_64_o2_object_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("shapes-x86_64-O2.o", (34, 34, 34), &SHAPES_MACHO_LIB_MUST_MATCH, &dist);
+}
+
+#[test]
+fn shapes_macho_arm64_o2_object_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_arm64_o2_object_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("shapes-arm64-O2.o", (34, 34, 34), &SHAPES_MACHO_LIB_MUST_MATCH, &dist);
+}
+
+#[test]
+fn shapes_macho_x86_64_o2_dylib_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_x86_64_o2_dylib_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("libshapes-x86_64-O2.dylib", (34, 34, 34), &SHAPES_MACHO_LIB_MUST_MATCH, &dist);
+}
+
+#[test]
+fn shapes_macho_arm64_o2_dylib_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_arm64_o2_dylib_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("libshapes-arm64-O2.dylib", (34, 34, 34), &SHAPES_MACHO_LIB_MUST_MATCH, &dist);
+}
+
+/// Stock Ghidra imports a universal file as its first slice (x86-64 here), so the golden is that slice's.
+#[test]
+fn shapes_macho_universal_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_macho_universal_o2_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("shapes-universal-O2", (34, 34, 34), &SHAPES_MACHO_MUST_MATCH, &dist);
+}
+
+#[test]
+fn classes_macho_x86_64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("classes_macho_x86_64_o2_c_against_the_stock_decompiler_window") else { return };
+    macho_build_check("classes-x86_64-O2", (57, 57, 57), &["parseType", "___cxa_demangle", "entry"], &dist);
+}

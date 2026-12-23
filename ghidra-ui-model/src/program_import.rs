@@ -2436,9 +2436,12 @@ mod tests {
     }
 
     /// Every checked-in Mach-O fixture.
-    const MACHO_ALL: [&str; 9] = [
+    const MACHO_ALL: [&str; 15] = [
         "funcs-x86_64-O0", "funcs-x86_64-O2", "funcs-arm64-O0", "funcs-arm64-O2",
         "shapes-x86_64-O0", "shapes-x86_64-O2", "shapes-arm64-O0", "shapes-arm64-O2", "classes-arm64-O2",
+        // slice 24 round 13, MO: MH_OBJECT, MH_DYLIB, a universal (fat) file, and classes for x86-64
+        "shapes-x86_64-O2.o", "shapes-arm64-O2.o", "libshapes-x86_64-O2.dylib", "libshapes-arm64-O2.dylib",
+        "shapes-universal-O2", "classes-x86_64-O2",
     ];
 
     fn macho_fixture(name: &str) -> PathBuf {
@@ -2524,7 +2527,11 @@ mod tests {
                 return;
             };
             let golden = parse_data_tsv(&std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-data.tsv"))).unwrap()).unwrap();
-            assert!(golden.iter().any(|r| r.data_type == "nlist"), "{fixture}: the golden has the load commands' markup");
+            // an object file's header lives in the `HEADER` overlay block, and its symbol table is not loaded
+            assert!(
+                golden.iter().any(|r| r.data_type == "nlist" || (fixture.ends_with(".o") && r.address.starts_with("header::") && r.data_type == "mach_header")),
+                "{fixture}: the golden has the load commands' markup"
+            );
             if fixture == "funcs-x86_64-O0" {
                 let table = golden.iter().filter(|r| r.data_type == "uint" && r.address.starts_with("1000016")).count();
                 assert_eq!(table, 7, "{fixture}: the golden has the jump table of `_classify`");
@@ -2588,6 +2595,70 @@ mod tests {
                 diff.missing.iter().all(|r| r.data_type != "string"),
                 "{fixture}: every golden string is found: {diff}"
             );
+        }
+    }
+
+    /// Slice 24 round 13, MO: the stack frames and the signatures of the Mach-O object files (`MH_OBJECT`, whose
+    /// relocations the 12.2 `MachoRelocationHandler`s apply), the dylibs, the universal binary (which stock imports
+    /// as its first slice, x86-64) and `classes.cpp` for x86-64 match stock Ghidra's goldens, as do their
+    /// functions and calls (counted here as the golden has them).
+    #[test]
+    fn macho_frames_and_signatures_match_stock_ghidra_on_objects_dylibs_and_universal() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv, parse_frames_tsv,
+            parse_functions_tsv, parse_signatures_tsv, signatures_from_program, FrameMismatch,
+        };
+        // (fixture, functions with thunks, calls, frames, signatures) of the golden files
+        let pins = [
+            ("shapes-x86_64-O2.o", 39, 113, 34, 44),
+            ("shapes-arm64-O2.o", 39, 101, 34, 44),
+            ("libshapes-x86_64-O2.dylib", 39, 118, 34, 44),
+            ("libshapes-arm64-O2.dylib", 39, 111, 34, 44),
+            ("shapes-universal-O2", 39, 118, 34, 44),
+            ("classes-x86_64-O2", 580, 5296, 542, 640),
+        ];
+        for (fixture, n_functions, n_calls, n_frames, n_signatures) in pins {
+            let Some(p) = analyzed_macho("macho_frames_and_signatures_match_stock_ghidra_on_objects_dylibs_and_universal", fixture, AnalysisMode::Default)
+            else {
+                return;
+            };
+            let read = |ext: &str| std::fs::read_to_string(macho_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), n_functions, "{fixture}");
+            assert!(diff_functions(&golden, &parity_rows_of(&p)).is_empty(), "{fixture}: functions differ");
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), n_calls, "{fixture}");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            assert!(missing.is_empty() && extra.is_empty(), "{fixture}: missing {missing:x?}, extra {extra:x?}");
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), n_frames, "{fixture}");
+            let diff = diff_frames(&golden, &frames_from_store(db));
+            if fixture == "classes-x86_64-O2" {
+                // Four libc++ `make<...>` templates take more arguments than the six integer registers: stock's
+                // `ApplyFunctionSignatureCmd` puts the demangled signature's seventh and eighth parameters in the
+                // frame at 0x8/0x10 (`param_6`, `param_7`), and `assign_stack_parameters` of
+                // `apply_function_signature_cmd.rs` assigns stack parameters only on 32-bit targets. Nothing else
+                // of the 542 frames differs.
+                let entries: Vec<u64> = diff.mismatched.keys().copied().collect();
+                assert_eq!(entries, [0x100002790, 0x100006d60, 0x10000b500, 0x10001d0a0], "{diff}");
+                assert!(diff.missing.is_empty() && diff.extra.is_empty(), "{diff}");
+                for mismatches in diff.mismatched.values() {
+                    assert!(
+                        matches!(mismatches.as_slice(), [FrameMismatch::Variables { golden, ours }]
+                            if golden.iter().filter(|v| v.offset < 0).eq(ours.iter().filter(|v| v.offset < 0))
+                                && ours.iter().all(|v| v.offset < 0)
+                                && golden.iter().any(|v| v.offset > 0)),
+                        "{mismatches:?}"
+                    );
+                }
+            } else {
+                assert!(diff.is_empty(), "{fixture} frames differ from stock Ghidra:\n{diff}");
+            }
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), n_signatures, "{fixture}");
+            let diff = diff_signatures(&golden, &signatures_from_program(db));
+            assert!(diff.is_empty(), "{fixture} signatures differ from stock Ghidra:\n{diff}");
         }
     }
 
