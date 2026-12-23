@@ -15146,7 +15146,7 @@ orig_src/Ghidra/Processors/RISCV/src/test.processors/java/ghidra/test/processors
 orig_src/Ghidra/Processors/Sparc/src/main/java/ghidra/app/plugin/core/analysis/SparcAnalyzer.java	DONE	orig_src Ghidra Processors Sparc src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Processors/Sparc/src/main/java/ghidra/app/plugin/core/analysis/SparcEarlyAddressAnalyzer.java	DONE	orig_src Ghidra Processors Sparc src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Processors/Sparc/src/main/java/ghidra/app/util/bin/format/elf/relocation/SPARC64_ElfRelocationHandler.java	DONE	orig_src Ghidra Processors Sparc src main java ghidra app util bin format elf relocation 
-orig_src/Ghidra/Processors/Sparc/src/main/java/ghidra/app/util/bin/format/elf/relocation/SPARC_ElfRelocationHandler.java	TODO	orig_src Ghidra Processors Sparc src main java ghidra app util bin format elf relocation 
+orig_src/Ghidra/Processors/Sparc/src/main/java/ghidra/app/util/bin/format/elf/relocation/SPARC_ElfRelocationHandler.java	DONE	orig_src Ghidra Processors Sparc src main java ghidra app util bin format elf relocation 
 orig_src/Ghidra/Processors/Sparc/src/main/java/ghidra/app/util/bin/format/elf/relocation/SPARC_ElfRelocationType.java	DONE	orig_src Ghidra Processors Sparc src main java ghidra app util bin format elf relocation 
 orig_src/Ghidra/Processors/Sparc/src/test.processors/java/ghidra/test/processors/SparcV9_32_O0_EmulatorTest.java	TODO	orig_src Ghidra Processors Sparc src test.processors java ghidra test processors 
 orig_src/Ghidra/Processors/Sparc/src/test.processors/java/ghidra/test/processors/SparcV9_32_O3_EmulatorTest.java	TODO	orig_src Ghidra Processors Sparc src test.processors java ghidra test processors 

@@ -3867,3 +3867,12 @@ fn shapes_relocatable_sparc64_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-sparc64-O2.o", import_elf, 79, &dist);
     aarch64_check(&cmp, SHAPES_REL_SPARC64_O2, &[], "shapes-sparc64-O2.o");
 }
+
+const SHAPES_REL_SPARC_O2: (usize, usize, usize) = (81, 81, 81);
+
+#[test]
+fn shapes_relocatable_sparc_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("shapes_relocatable_sparc_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "shapes-sparc-O2.o", import_elf, 81, &dist);
+    aarch64_check(&cmp, SHAPES_REL_SPARC_O2, &[], "shapes-sparc-O2.o");
+}

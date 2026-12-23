@@ -264,8 +264,10 @@ fn language_for(
         (258, 1, 1) if matches!(flags & 7, 1 | 2) => Ok(("Loongarch", "loongarch32_f32.sla", "Loongarch:LE:32:ilp32f")),
         (258, 1, 1) if flags & 7 == 3 => Ok(("Loongarch", "loongarch32_f64.sla", "Loongarch:LE:32:ilp32d")),
         // Sparc.opinion: EM_SPARCV9 (43), size 64, big-endian; SparcV9.ldefs has one 64-bit language (compiler spec `default`)
+        // EM_SPARC (2) and EM_SPARC32PLUS (18), size 32, big-endian: the single 32-bit language of SparcV9.ldefs
+        (2 | 18, 1, 2) => Ok(("Sparc", "SparcV9_32.sla", "sparc:BE:32:default")),
         (43, 2, 2) => Ok(("Sparc", "SparcV9_64.sla", "sparc:BE:64:default")),
-        (m @ (3 | 8 | 20 | 21 | 40 | 43 | 62 | 183 | 243 | 258), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
+        (m @ (2 | 3 | 8 | 18 | 20 | 21 | 40 | 43 | 62 | 183 | 243 | 258), c, d) => Err(format!("unsupported ELF machine {m} (class {c}, data encoding {d})")),
         (m, _, _) => Err(format!("unsupported ELF machine {m}")),
     }
 }
@@ -2975,7 +2977,7 @@ mod tests {
 
     // ---- ELF relocatable objects (slice 24 round 8, task O): `funcs.c` and `shapes.c` built with `-c` ----
 
-    const REL_FIXTURES: [&str; 17] = [
+    const REL_FIXTURES: [&str; 18] = [
         "funcs-O0.o",
         "funcs-O2.o",
         "shapes-O0.o",
@@ -2993,6 +2995,7 @@ mod tests {
         "shapes-mips64-O2.o",
         "shapes-loongarch64-O2.o",
         "shapes-sparc64-O2.o",
+        "shapes-sparc-O2.o",
     ];
 
 
@@ -3137,9 +3140,10 @@ mod tests {
             (41, 85, 36, 46),
             (78, 107, 78, 78),
             (79, 107, 79, 79),
+            (81, 99, 81, 81),
         ];
         // signature rows that differ: (missing, extra, mismatched)
-        let signature_pins = [(0, 0, 0); 17];
+        let signature_pins = [(0, 0, 0); 18];
         for ((fixture, (n_functions, n_calls, n_frames, n_signatures)), pin) in REL_FIXTURES.into_iter().zip(counts).zip(signature_pins) {
             if !rel_fixture_selected(fixture) {
                 continue;
@@ -3208,6 +3212,7 @@ mod tests {
             (422, 0, 0, 0),
             (385, 0, 0, 0),
             (360, 0, 0, 0),
+            (336, 0, 0, 0),
         ];
         for (fixture, (rows, missing, extra, mismatched)) in REL_FIXTURES.into_iter().zip(pins) {
             if !rel_fixture_selected(fixture) {
@@ -3643,6 +3648,34 @@ mod tests {
                 ((17, "Failure".to_string()), 10),
                 ((18, "Unsupported".to_string()), 43),
                 ((32, "Applied".to_string()), 3),
+            ]
+        );
+    }
+
+    /// `SPARC_ElfRelocationHandler` on the 32-bit (`EM_SPARC`, imported as `sparc:BE:32:default`) object: `R_SPARC_32` (3)
+    /// and `R_SPARC_DISP32` (6) are applied with 4 bytes; `WPLT30` (18), `GOT10` (13) and `GOT22` (15) are not in the
+    /// handler's list and are unsupported; `PC10`/`PC22` against the section-local string symbols fail.
+    #[test]
+    fn sparc32_object_relocations_are_applied_or_reported_unhandled() {
+        use ghidra_rs::program::model::listing::Program;
+        use ghidra_rs::program::model::reloc::RelocationTable;
+        let Some(p) = imported_object("sparc32_object_relocations_are_applied_or_reported_unhandled", "shapes-sparc-O2.o") else { return };
+        let db = p.live.as_ref().expect("the live program stays open").program();
+        let table = db.get_relocation_table().expect("relocation table");
+        let mut by_type = std::collections::BTreeMap::<(i32, String), usize>::new();
+        for r in table.relocation_iter() {
+            *by_type.entry((r.type_(), format!("{:?}", r.status()))).or_default() += 1;
+        }
+        assert_eq!(
+            by_type.into_iter().collect::<Vec<_>>(),
+            vec![
+                ((3, "Applied".to_string()), 7),
+                ((6, "Applied".to_string()), 36),
+                ((13, "Unsupported".to_string()), 24),
+                ((15, "Unsupported".to_string()), 24),
+                ((16, "Failure".to_string()), 10),
+                ((17, "Failure".to_string()), 10),
+                ((18, "Unsupported".to_string()), 45),
             ]
         );
     }

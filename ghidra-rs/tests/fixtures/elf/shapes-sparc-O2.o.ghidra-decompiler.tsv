@@ -1,0 +1,83 @@
+# ghidra 12.2 shapes-sparc-O2.o
+# entry	name	num_params	return_type	param_storage
+00010000	point_dist2	2	undefined8	o0:4,o1:4
+0001002c	rect_area	1	undefined8	o0:4
+00010054	rect_grow	2	undefined8	o0:4,o1:4
+00010090	union_swap	1	undefined8	o0:4
+000100c8	union_float_bits	1	undefined4	o0:4
+000100e0	catalog_total	0	undefined4	
+0001016c	catalog_find	1	longlong	o0:4
+00010190	FUN_00010190	1	undefined4	o0:4
+000101a8	FUN_000101a8	1	undefined4	o0:4
+000101c0	FUN_000101c0	1	undefined4	o0:4
+000101ec	count_chars	2	ulonglong	o0:4,o1:4
+00010244	copy_upper	2	undefined8	o0:4,o1:4
+00010248	FUN_00010248	0	undefined8	
+00010294	str_hash	1	undefined8	o0:4
+000102e8	lerp	1	undefined4	o0:4
+00010318	scale_f	0	undefined4	
+00010360	poly	0	undefined4	
+000103dc	float_to_int_clamped	2	undefined8	o0:4,o1:4
+00010454	flags_pack	3	undefined8	o0:4,o1:4,o2:4
+00010484	flags_bump	1	ulonglong	o0:4
+000104cc	sum_all	1	undefined8	o0:4
+0001051c	log_value	6	void	o0:4,o1:4,o2:4,o3:4,o4:4,o5:4
+00010548	FUN_00010548	0	void	
+00010550	find_pair	3	undefined8	o0:4,o1:4,o2:4
+00010614	nested_switch	2	undefined8	o0:4,o1:4
+000106a4	goto_retry	1	undefined8	o0:4
+000106ec	dispatch	3	undefined8	o0:4,o1:4,o2:4
+00010738	list_push	2	undefined8	o0:4,o1:4
+0001073c	FUN_0001073c	0	undefined4 *	
+00010754	list_sum	1	undefined8	o0:4
+00010790	list_free	2	longlong	o0:4,o1:4
+000107a4	FUN_000107a4	1	undefined4	o0:4
+000107c0	fib	1	undefined8	o0:4
+000107e0	FUN_000107e0	0	undefined8	
+00010800	mul64	4	undefined8	o0:4,o1:4,o2:4,o3:4
+00010824	div64	4	undefined8	o0:4,o1:4,o2:4,o3:4
+00010840	FUN_00010840	2	undefined8	o0:4,o1:4
+00010860	mod64	4	undefined8	o0:4,o1:4,o2:4,o3:4
+0001087c	FUN_0001087c	2	undefined8	o0:4,o1:4
+00010894	shifts	3	undefined8	o0:4,o1:4,o2:1
+000108bc	next_id	0	undefined8	
+000108f0	table_lookup	1	undefined8	o0:4
+00010930	FUN_00010930	0	int	
+00010940	main	0	uint	
+000109b8	FUN_000109b8	0	uint	
+000109c4	FUN_000109c4	0	uint	
+000109d8	FUN_000109d8	0	uint	
+000109e0	FUN_000109e0	0	uint	
+000109e8	FUN_000109e8	0	uint	
+00010a10	FUN_00010a10	0	uint	
+00010a28	FUN_00010a28	0	uint	
+00010a44	FUN_00010a44	0	uint	
+00010a4c	FUN_00010a4c	0	uint	
+00010a58	FUN_00010a58	0	uint	
+00010a74	FUN_00010a74	0	uint	
+00010a90	FUN_00010a90	0	uint	
+00010a9c	FUN_00010a9c	0	uint	
+00010acc	FUN_00010acc	0	uint	
+00010b04	FUN_00010b04	0	uint	
+00010b24	FUN_00010b24	0	uint	
+00010b38	FUN_00010b38	0	uint	
+00010b6c	FUN_00010b6c	0	uint	
+00010b80	FUN_00010b80	0	uint	
+00010b90	FUN_00010b90	0	uint	
+00010bb0	FUN_00010bb0	0	uint	
+00010bbc	FUN_00010bbc	0	uint	
+00010bcc	FUN_00010bcc	0	uint	
+00010c1c	FUN_00010c1c	0	uint	
+00010c28	FUN_00010c28	0	uint	
+00010c30	FUN_00010c30	0	uint	
+00010c5c	FUN_00010c5c	2	uint	o0:4,o1:4
+00010c74	FUN_00010c74	2	uint	o0:4,o1:4
+00010c8c	FUN_00010c8c	2	uint	o0:4,o1:4
+00010ca4	FUN_00010ca4	1	uint	o0:4
+00010cac	FUN_00010cac	1	uint	o0:4
+00010cb4	FUN_00010cb4	1	uint	o0:4
+00010cc0	FUN_00010cc0	0	uint	
+00010d78	FUN_00010d78	0	undefined1	
+00010d8c	op_add	2	undefined8	o0:4,o1:4
+00010d98	op_sub	2	undefined8	o0:4,o1:4
+00010da8	op_mul	2	undefined8	o0:4,o1:4

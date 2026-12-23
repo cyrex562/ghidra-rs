@@ -35,6 +35,41 @@ const SPARC_JMPL_G1_G5: i32 = 0x81c0_4005_u32 as i32;
 const SPARC_NOP: i32 = 0x0100_0000;
 
 impl<'a> ElfProgramBuilder<'a> {
+    /// `SPARC_ElfRelocationHandler.relocate` for a 32-bit image (`EM_SPARC`, `EM_SPARC32PLUS`): `R_SPARC_RELATIVE` and
+    /// `R_SPARC_COPY` first (the relative type stores a 4-byte word), then the unresolved-symbol check and the types
+    /// of [`Self::apply_sparc_base_relocation`].
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn apply_sparc32_relocation(
+        &self,
+        reloc: &ElfRelocation,
+        ty: i32,
+        reloc_addr: &Address,
+        symbol_index: i32,
+        symbol: Option<&ElfSymbol>,
+    ) -> Result<RelocationResult, RelocFailure> {
+        let cell = super::riscv_ppc::Cell { builder: self, big_endian: self.elf.is_big_endian() };
+        let old_int = cell.get_i32(reloc_addr)?;
+        if ty == s(S::R_SPARC_RELATIVE) {
+            let value = self.get_image_base_word_adjustment_offset().wrapping_add(reloc.get_addend());
+            cell.set_i32(reloc_addr, value as i32)?;
+            return Ok(RelocationResult::new(RelocationStatus::Applied, 4));
+        }
+        if ty == s(S::R_SPARC_COPY) {
+            let symbol_name = symbol.and_then(|s| s.get_name_as_string()).unwrap_or_default().to_string();
+            self.mark_as_warning(
+                reloc_addr,
+                ty,
+                symbol_index,
+                &symbol_name,
+                &format!("Runtime copy not supported ({}-bytes)", symbol.map_or(0, |s| s.get_size())),
+            );
+            return Ok(RelocationResult::UNSUPPORTED);
+        }
+        // handleUnresolvedSymbol
+        let (_, symbol_value) = self.resolved_symbol(symbol, symbol_index)?;
+        self.apply_sparc_base_relocation(reloc, ty, reloc_addr, symbol_index, symbol, old_int, symbol_value)
+    }
+
     /// `SPARC64_ElfRelocationHandler.relocate`.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn apply_sparc64_relocation(
