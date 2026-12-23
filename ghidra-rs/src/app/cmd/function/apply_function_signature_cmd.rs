@@ -217,6 +217,11 @@ impl ApplyFunctionSignatureCmd {
             if self.signature.has_no_return {
                 functions.set_no_return(id, true);
             }
+            // `FunctionDB.updateFunction` reports PARAMETERS_CHANGED, which makes auto-analysis run its
+            // signature analyzers (Call Convention ID, for one) over the function
+            if let Some(entry) = functions.function(id).map(|f| f.entry().clone()) {
+                functions.record_signature_changed(&entry);
+            }
         }
 
         self.assign_stack_parameters(program, id, pointer_size);
@@ -557,6 +562,33 @@ mod stack_parameter_tests {
 
     fn int() -> SignatureDataType {
         SignatureDataType::BuiltIn("int".to_string())
+    }
+
+    #[test]
+    fn applying_a_signature_reports_the_signature_change_to_auto_analysis() {
+        use crate::program::model::address::AddressSetView;
+        use crate::program::model::listing::Program;
+        let Some(program) = program_of_language(
+            "applying_a_signature_reports_the_signature_change_to_auto_analysis",
+            "x86:LE:32:default",
+            &[Block { name: ".text", start: 0x1000, bytes: &[0xc3, 0xc3], execute: true }],
+        ) else {
+            return;
+        };
+        let entry = at(&program, 0x1000);
+        let body = AddressSet::from_start_end(entry.clone(), entry.clone());
+        program.create_function("f", &entry, &body, SourceType::Default).unwrap();
+        let other = at(&program, 0x1001);
+        program.create_function("g", &other, &AddressSet::from_start_end(other.clone(), other.clone()), SourceType::Default).unwrap();
+        let _ = program.take_analysis_changes();
+
+        // `FunctionDB.updateFunction` fires PARAMETERS_CHANGED, so the signature analyzers (Call
+        // Convention ID) run over the function; a function nobody touched is not reported
+        let mut cmd = ApplyFunctionSignatureCmd::new(entry.clone(), definition("__cdecl", vec![("param_1", int())]), SourceType::Imported);
+        assert!(cmd.apply(&program), "{:?}", cmd.status_msg());
+        let changes = program.take_analysis_changes();
+        assert!(changes.function_signatures_changed.contains(&entry));
+        assert!(!changes.function_signatures_changed.contains(&other));
     }
 
     #[test]

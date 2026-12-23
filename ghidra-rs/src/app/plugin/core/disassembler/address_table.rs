@@ -669,6 +669,10 @@ impl AddressTable {
         let memory = MemoryMapDB::as_memory(&program.get_memory());
         let mut byte_count = 0.0f64;
         for block in memory.get_blocks() {
+            // the overlay blocks (a debug section, a symbol table) are not in the address space
+            if block.get_start().space().is_overlay_space() {
+                continue;
+            }
             byte_count += block.get_size() as f64;
         }
 
