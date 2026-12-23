@@ -585,6 +585,18 @@ mod stack_parameter_tests {
     }
 
     #[test]
+    fn a_signature_on_a_function_with_no_convention_takes_the_default_ones_stack_layout() {
+        let Some(rows) = frame_parameters(
+            "a_signature_on_a_function_with_no_convention_takes_the_default_ones_stack_layout",
+            "unknown",
+            vec![("param_1", int()), ("param_2", int())],
+        ) else {
+            return;
+        };
+        assert_eq!(rows, [(4, 4, "param_1".to_string()), (8, 4, "param_2".to_string())]);
+    }
+
+    #[test]
     fn a_parameter_of_unknown_size_leaves_the_frame_alone() {
         let unknown = SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/".to_string(), name: "Nowhere".to_string() };
         let Some(rows) = frame_parameters("a_parameter_of_unknown_size_leaves_the_frame_alone", "__cdecl", vec![("param_1", unknown)]) else {
