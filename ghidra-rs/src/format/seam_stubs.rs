@@ -3588,37 +3588,6 @@ impl SeparateDebugHeader {
     }
 }
 
-/// Placeholder for `ghidra.app.util.bin.format.pe.ImageRuntimeFunctionEntries_ARM`, referenced by
-/// [`ExceptionDataDirectory`](crate::format::pe::exception_data_directory::ExceptionDataDirectory)
-/// before the real class is ported. Same rationale as
-/// `ImageRuntimeFunctionEntries_X86`: a concrete Java class implementing the already-ported
-/// `ImageRuntimeFunctionEntries` trait, modeled here as a concrete struct with a no-op `markup`.
-pub struct ImageRuntimeFunctionEntriesArm;
-
-impl ImageRuntimeFunctionEntriesArm {
-    /// Port of `ImageRuntimeFunctionEntries_ARM(BinaryReader, int, NTHeader)`.
-    pub fn new(
-        _reader: &mut BinaryReader,
-        _size: i32,
-        _nt_header: &dyn NTHeader,
-    ) -> std::io::Result<Self> {
-        Ok(ImageRuntimeFunctionEntriesArm)
-    }
-}
-
-impl crate::format::pe::image_runtime_function_entries::ImageRuntimeFunctionEntries
-    for ImageRuntimeFunctionEntriesArm
-{
-    fn markup(
-        &self,
-        _program: &dyn ListingProgram,
-        _start: Address,
-        _log: &MessageLog,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        Ok(())
-    }
-}
-
 /// Placeholder for the unported Java type `ObjcTypeMetadataStructure`, referenced by `ObjcMethod`.
 /// Generated stub: only a shape hint. Receivers default to `&self` (some may need `&mut self`);
 /// unknown in-repo types map to trait objects. Replace with the real port when available.

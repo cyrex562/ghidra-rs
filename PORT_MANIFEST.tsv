@@ -2330,7 +2330,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/Anal
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AnalyzeProgramStrategy.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AnalyzerEnablementState.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ApplyDataArchiveAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ArmSymbolAnalyzer.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/ArmSymbolAnalyzer.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AutoAnalysisManager.java	TODO	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AutoAnalysisManagerListener.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/plugin/core/analysis/AutoAnalysisPlugin.java	DONE	orig_src Ghidra Features Base src main java ghidra app plugin core analysis 
@@ -4251,7 +4251,7 @@ orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/FileHe
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/GlobalPointerDataDirectory.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImageCor20Header.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImageRuntimeFunctionEntries.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
-orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImageRuntimeFunctionEntries_ARM.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
+orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImageRuntimeFunctionEntries_ARM.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImageRuntimeFunctionEntries_X86.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImportAddressTableDataDirectory.java	TODO	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
 orig_src/Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/ImportByName.java	DONE	orig_src Ghidra Features Base src main java ghidra app util bin format pe 
@@ -14810,7 +14810,7 @@ orig_src/Ghidra/Processors/AARCH64/src/main/java/ghidra/app/util/bin/format/elf/
 orig_src/Ghidra/Processors/AARCH64/src/main/java/ghidra/app/util/bin/format/elf/relocation/AARCH64_ElfRelocationType.java	DONE	orig_src Ghidra Processors AARCH64 src main java ghidra app util bin format elf relocation
 orig_src/Ghidra/Processors/AARCH64/src/main/java/ghidra/app/util/bin/format/macho/relocation/AARCH64_MachoRelocationConstants.java	DONE	orig_src Ghidra Processors AARCH64 src main java ghidra app util bin format macho relocation 
 orig_src/Ghidra/Processors/AARCH64/src/main/java/ghidra/app/util/bin/format/macho/relocation/AARCH64_MachoRelocationHandler.java	DONE	orig_src Ghidra Processors AARCH64 src main java ghidra app util bin format macho relocation 
-orig_src/Ghidra/Processors/AARCH64/src/main/java/ghidra/app/util/bin/formatt/coff/relocation/AARCH64_CoffRelocationHandler.java	TODO	orig_src Ghidra Processors AARCH64 src main java ghidra app util bin formatt coff relocation 
+orig_src/Ghidra/Processors/AARCH64/src/main/java/ghidra/app/util/bin/formatt/coff/relocation/AARCH64_CoffRelocationHandler.java	DONE	orig_src Ghidra Processors AARCH64 src main java ghidra app util bin formatt coff relocation 
 orig_src/Ghidra/Processors/AARCH64/src/main/java/ghidra/program/emulation/AARCH64EmulateInstructionStateModifier.java	TODO	orig_src Ghidra Processors AARCH64 src main java ghidra program emulation 
 orig_src/Ghidra/Processors/AARCH64/src/main/java/ghidra/program/emulation/Aarch64PcodeUseropLibraryFactory.java	TODO	orig_src Ghidra Processors AARCH64 src main java ghidra program emulation 
 orig_src/Ghidra/Processors/AARCH64/src/test.processors/java/ghidra/test/processors/AARCH64_BE_O0_EmulatorTest.java	TODO	orig_src Ghidra Processors AARCH64 src test.processors java ghidra test processors 
@@ -14821,7 +14821,7 @@ orig_src/Ghidra/Processors/AARCH64/src/test.processors/java/ghidra/test/processo
 orig_src/Ghidra/Processors/AARCH64/src/test.processors/java/ghidra/test/processors/cspec/AARCH64_ilp32_CSpecTest.java	TODO	orig_src Ghidra Processors AARCH64 src test.processors java ghidra test processors cspec 
 orig_src/Ghidra/Processors/AARCH64/src/test.slow/java/ghidra/program/emulation/Aarch64PcodeLibraryTest.java	TODO	orig_src Ghidra Processors AARCH64 src test.slow java ghidra program emulation 
 orig_src/Ghidra/Processors/ARM/src/main/java/ghidra/app/plugin/core/analysis/ArmAnalyzer.java	TODO	orig_src Ghidra Processors ARM src main java ghidra app plugin core analysis 
-orig_src/Ghidra/Processors/ARM/src/main/java/ghidra/app/util/bin/format/coff/relocation/ARM_CoffRelocationHandler.java	TODO	orig_src Ghidra Processors ARM src main java ghidra app util bin format coff relocation 
+orig_src/Ghidra/Processors/ARM/src/main/java/ghidra/app/util/bin/format/coff/relocation/ARM_CoffRelocationHandler.java	DONE	orig_src Ghidra Processors ARM src main java ghidra app util bin format coff relocation 
 orig_src/Ghidra/Processors/ARM/src/main/java/ghidra/app/util/bin/format/elf/extend/ARM_ElfExtension.java	TODO	orig_src Ghidra Processors ARM src main java ghidra app util bin format elf extend 
 orig_src/Ghidra/Processors/ARM/src/main/java/ghidra/app/util/bin/format/elf/extend/ARM_ElfProgramHeaderConstants.java	DONE	orig_src Ghidra Processors ARM src main java ghidra app util bin format elf extend 
 orig_src/Ghidra/Processors/ARM/src/main/java/ghidra/app/util/bin/format/elf/relocation/ARM_ElfRelocationContext.java	DONE	orig_src Ghidra Processors ARM src main java ghidra app util bin format elf relocation 

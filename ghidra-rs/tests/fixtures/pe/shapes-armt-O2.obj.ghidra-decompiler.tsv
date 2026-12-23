@@ -1,0 +1,35 @@
+# ghidra 12.2 shapes-armt-O2.obj
+# entry	name	num_params	return_type	param_storage
+00007a00	point_dist2	4	int	r0:4,r1:4,r2:4,r3:4
+00007a14	rect_area	1	int	r0:4
+00007a2a	rect_grow	2	void	r0:4,r1:4
+00007a46	union_swap	1	uint	r0:4
+00007a52	union_float_bits	1	float	r0:4
+00007a64	catalog_total	0	undefined4	
+00007aaa	catalog_find	1	undefined4	r0:4
+00007af4	count_chars	2	int	r0:4,r1:1
+00007b22	copy_upper	2	void	r0:4,r1:4
+00007ba4	str_hash	1	uint	r0:4
+00007bd2	lerp	0	undefined4	
+00007be4	scale_f	2	float	s0:4,r0:4
+00007c02	poly	0	undefined4	
+00007c30	float_to_int_clamped	2	undefined4	s0:4,s1:4
+00007c80	flags_pack	3	short	r0:2,r1:2,r2:2
+00007c98	flags_bump	1	uint	r0:4
+00007cd0	sum_all	1	int	r0:4
+00007da0	log_value	2	void	r0:4,r1:4
+00007dba	find_pair	3	int	r0:4,r1:4,r2:4
+00007e34	nested_switch	2	uint	r0:4,r1:4
+00007e6c	goto_retry	1	uint	r0:4
+00007e96	dispatch	3	int	r0:4,r1:4,r2:4
+00007ebc	list_push	2	void	r0:4,r1:4
+00007ed6	list_sum	1	int	r0:4
+00007ef4	list_free	1	void	r0:4
+00007f0e	fib	1	int	r0:4
+00007f32	mul64	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00007f4a	div64	4	undefined4	r0:4,r1:4,r2:4,r3:4
+00007f76	mod64	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00007fa0	shifts	3	int	r0:4,r1:4,r2:4
+00007fc0	next_id	0	void	
+00007fd8	table_lookup	1	int	r0:4
+00008010	main	2	uint	r0:4,r1:4

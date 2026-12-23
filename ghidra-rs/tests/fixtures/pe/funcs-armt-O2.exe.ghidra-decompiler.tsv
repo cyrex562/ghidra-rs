@@ -1,0 +1,361 @@
+# ghidra 12.2 funcs-armt-O2.exe
+# entry	name	num_params	return_type	param_storage
+00401000	FUN_00401000	2	int	r0:4,r1:4
+00401010	FUN_00401010	1	int	r0:4
+00401090	FUN_00401090	2	void	r0:4,r1:4
+004010a0	FUN_004010a0	1	int	r0:4
+004010be	FUN_004010be	4	void	r0:4,r1:4,r2:4,r3:4
+004010dc	FUN_004010dc	1	void	r0:4
+0040152a	FUN_0040152a	0	void	
+00401544	FUN_00401544	1	undefined4	r0:4
+00401574	tls_callback_0	2	undefined *	r0:4,r1:4
+004015ca	FUN_004015ca	0	undefined4	
+004015d6	tls_callback_1	2	undefined4	r0:4,r1:4
+004015f0	FUN_004015f0	5	undefined4	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00401664	FUN_00401664	0	void	
+004016a6	FUN_004016a6	0	void	
+0040175c	FUN_0040175c	1	void	r0:4
+00401774	FUN_00401774	0	undefined4	
+00401b74	FUN_00401b74	4	void	r0:4,r1:4,r2:4,r3:4
+00401bbc	FUN_00401bbc	1	int	r0:4
+00401bc8	FUN_00401bc8	1	int	r0:4
+00401bde	FUN_00401bde	3	undefined4	r0:4,r1:4,r2:4
+00401c02	FUN_00401c02	3	int	r0:4,r1:4,r2:4
+00401c24	FUN_00401c24	3	void	r0:4,r1:1,r2:4
+00401cf6	FUN_00401cf6	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2
+00401d0e	FUN_00401d0e	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00401d26	FUN_00401d26	0	undefined4	
+00401d34	FUN_00401d34	1	float	s0:4
+00401d42	FUN_00401d42	1	uint	s0:4
+00401d5e	FUN_00401d5e	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00401d88	FUN_00401d88	2	undefined8	r0:4,r1:4
+00401d9c	FUN_00401d9c	1	int	r0:4
+00401dea	FUN_00401dea	4	int	r0:4,r1:4,r2:4,r3:4
+00401eae	FUN_00401eae	2	int	r0:4,r1:4
+00401f40	FUN_00401f40	1	int	r0:4
+00401f88	FUN_00401f88	4	int	r0:4,r1:4,r2:4,r3:4
+0040204a	FUN_0040204a	2	int	r0:4,r1:4
+004020da	FUN_004020da	1	int	r0:4
+0040211c	FUN_0040211c	4	int	r0:4,r1:4,r2:4,r3:4
+0040225e	FUN_0040225e	2	int	r0:4,r1:4
+004022f6	FUN_004022f6	4	void	r0:4,r1:1,r2:4,r3:4
+004023f6	FUN_004023f6	4	void	r0:4,r1:4,r2:4,r3:4
+00402444	FUN_00402444	3	void	r0:4,r1:4,r2:4
+00402486	FUN_00402486	4	void	r0:4,r1:4,r2:4,r3:4
+004024f4	FUN_004024f4	0	void	
+00402640	FUN_00402640	3	void	r0:4,r1:4,r2:4
+00402704	FUN_00402704	0	void	
+00402722	FUN_00402722	0	void	
+0040272c	FUN_0040272c	4	double	r0:4,r1:4,r2:4,r3:4
+00402746	FUN_00402746	2	float	r0:4,r1:4
+00402778	__gnu_thumb1_case_uhi	2	undefined8	r0:4,r1:4
+0040278c	__gnu_thumb1_case_shi	2	undefined8	r0:4,r1:4
+004027a0	__gnu_thumb1_case_uqi	0	void	
+004027b2	__gnu_thumb1_case_sqi	0	void	
+004027c4	FUN_004027c4	2	void	r0:4,r1:4
+0040285a	FUN_0040285a	3	void	r0:4,r1:4,r2:1
+00402926	FUN_00402926	3	void	r0:4,r1:4,r2:4
+00402934	FUN_00402934	3	void	r0:4,r1:4,r2:4
+00402942	FUN_00402942	2	void	r0:4,r1:4
+00402952	FUN_00402952	2	void	r0:4,r1:4
+00402962	FUN_00402962	3	uint	r0:4,r1:4,r2:4
+004029d0	FUN_004029d0	3	void	r0:4,r1:4,r2:4
+00402a0e	FUN_00402a0e	2	uint	r0:4,r1:4
+00402a7a	FUN_00402a7a	2	int	r0:4,r1:4
+00402ab0	FUN_00402ab0	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00402ac4	FUN_00402ac4	4	void	r0:4,r1:4,r2:4,r3:4
+00402ad8	FUN_00402ad8	5	undefined8	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00402de8	FUN_00402de8	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00402e58	FUN_00402e58	4	undefined8	r0:4,r1:4,r2:4,r3:4
+004031b0	FUN_004031b0	0	void	
+00403540	FUN_00403540	0	void	
+00403840	FUN_00403840	0	void	
+00403bd0	FUN_00403bd0	0	void	
+00403f80	FUN_00403f80	0	void	
+004043e0	FUN_004043e0	0	void	
+004047d0	FUN_004047d0	0	void	
+00404bb0	FUN_00404bb0	1	uint	s0:4
+00404d30	FUN_00404d30	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00404ef0	FUN_00404ef0	0	void	
+00404f60	FUN_00404f60	1	undefined1 *	s0:4
+00405300	FUN_00405300	1	undefined1 *	s0:4
+00405560	FUN_00405560	1	uint	r0:4
+004059c8	FUN_004059c8	2	uint	s0:4,r0:4
+00405af0	FUN_00405af0	5	uint	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+004061d0	FUN_004061d0	1	uint	r0:4
+00406370	FUN_00406370	6	undefined1 *	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00406550	FUN_00406550	5	undefined1 *	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+004066a0	FUN_004066a0	2	uint	r0:4,r1:4
+004077c0	FUN_004077c0	2	uint	r0:4,r1:4
+00408878	FUN_00408878	3	void	r0:4,r1:4,r2:4
+00408b24	FUN_00408b24	3	void	r0:4,r1:4,r2:4
+00408d72	FUN_00408d72	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00408e14	FUN_00408e14	4	void	r0:4,r1:4,r2:4,r3:4
+00409940	FUN_00409940	11	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4
+0040a950	FUN_0040a950	0	uint	
+0040aae0	FUN_0040aae0	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+0040af0c	FUN_0040af0c	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2
+0040b4a8	FUN_0040b4a8	2	void	r0:4,r1:4
+0040b4d0	FUN_0040b4d0	1	void	r0:4
+0040b758	FUN_0040b758	2	void	s0:4,r0:4
+0040be20	FUN_0040be20	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+0040c030	FUN_0040c030	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+0040c4e0	FUN_0040c4e0	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+0040c8be	FUN_0040c8be	7	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4
+0040cd20	FUN_0040cd20	7	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4
+0040d286	FUN_0040d286	3	void	s0:4,r0:4,r1:4
+0040d2a8	FUN_0040d2a8	1	undefined4	s0:4
+0040d568	FUN_0040d568	1	undefined1 *	s0:4
+0040d7e0	FUN_0040d7e0	6	undefined1 *	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+0040d9e0	FUN_0040d9e0	5	undefined1 *	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+0040db8a	FUN_0040db8a	0	undefined1 *	
+0040db98	FUN_0040db98	1	void	s0:4
+0040dc7a	FUN_0040dc7a	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+0040dd90	FUN_0040dd90	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+0040e060	FUN_0040e060	0	void	
+0040e100	FUN_0040e100	1	undefined1 *	s0:4
+0040e194	FUN_0040e194	1	undefined4	s0:4
+0040e4d8	FUN_0040e4d8	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+0040e5f0	FUN_0040e5f0	2	void	r0:4,r1:4
+0040ff20	FUN_0040ff20	1	undefined4	s0:4
+00410298	FUN_00410298	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+004103b0	FUN_004103b0	2	void	r0:4,r1:4
+00411d14	FUN_00411d14	1	undefined4	s0:4
+00411e58	FUN_00411e58	0	undefined4	
+00412108	FUN_00412108	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00412220	FUN_00412220	2	void	r0:4,r1:4
+00413a62	FUN_00413a62	2	uint	s2:4,s3:4
+00413c4c	FUN_00413c4c	2	float	s0:4,s1:4
+00413d74	FUN_00413d74	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00414258	FUN_00414258	9	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+004146b4	FUN_004146b4	4	void	s0:4,s1:4,s2:4,s3:4
+004146d0	FUN_004146d0	2	uint	s0:4,s1:4
+0041475c	FUN_0041475c	10	uint *	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+004148e6	FUN_004148e6	9	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:2
+00414a08	FUN_00414a08	0	undefined4	
+00414a54	FUN_00414a54	2	float	s0:4,s1:4
+00414a9e	FUN_00414a9e	2	uint	s0:4,s1:4
+00414b32	FUN_00414b32	10	uint *	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00414cbc	FUN_00414cbc	9	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:2
+00414dde	FUN_00414dde	2	undefined4	s2:4,s3:4
+00414e30	FUN_00414e30	2	float	s0:4,s1:4
+00414e80	FUN_00414e80	1	undefined4	s0:4
+00415340	FUN_00415340	14	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4,Stack[0x1c]:4,Stack[0x20]:4,Stack[0x24]:4
+00415390	FUN_00415390	11	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4
+00415eb0	FUN_00415eb0	13	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:2,Stack[0x14]:4,Stack[0x18]:4,Stack[0x1c]:4,Stack[0x20]:2
+004160b8	FUN_004160b8	4	void	r0:4,r1:4,r2:4,r3:4
+004161b4	FUN_004161b4	3	void	r0:4,r1:4,r2:4
+00416270	FUN_00416270	3	void	r0:4,r1:4,r2:4
+004163bc	FUN_004163bc	1	uint	s0:4
+00416760	FUN_00416760	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2
+00416a18	FUN_00416a18	1	undefined1 *	s0:4
+00416a9c	FUN_00416a9c	1	uint	s0:4
+00416e10	FUN_00416e10	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2
+00417028	FUN_00417028	0	void	
+004170c0	FUN_004170c0	1	undefined1 *	s0:4
+00417162	FUN_00417162	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+0041717a	FUN_0041717a	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2
+00417192	FUN_00417192	0	undefined4	
+004171a0	FUN_004171a0	1	float	s0:4
+004174b0	FUN_004174b0	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+004175d0	FUN_004175d0	2	void	r0:4,r1:4
+00417ec0	FUN_00417ec0	8	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00417fa2	FUN_00417fa2	0	uint	
+00417fb0	FUN_00417fb0	1	float	s0:4
+004182d8	FUN_004182d8	2	undefined1 *	s0:4,r0:4
+00418468	FUN_00418468	1	uint	r0:4
+00418550	FUN_00418550	2	void	r0:4,r1:4
+00418df0	FUN_00418df0	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00418f06	FUN_00418f06	0	uint	
+00418f14	FUN_00418f14	2	void	s0:4,r0:4
+00418f22	FUN_00418f22	1	undefined4	s0:4
+00418f48	FUN_00418f48	0	undefined1 *	
+004191f0	FUN_004191f0	1	undefined1 *	s0:4
+004195d0	FUN_004195d0	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+0041971a	FUN_0041971a	0	void	
+0041a700	FUN_0041a700	2	uint	s0:4,r0:4
+0041a812	FUN_0041a812	17	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4,Stack[0x1c]:4,Stack[0x20]:4,Stack[0x24]:4,Stack[0x28]:4,Stack[0x2c]:4,Stack[0x30]:4
+0041b3b0	FUN_0041b3b0	0	float	
+0041b604	FUN_0041b604	4	undefined4	s0:4,s1:4,s2:4,s3:4
+0041c250	FUN_0041c250	17	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4,Stack[0x1c]:4,Stack[0x20]:4,Stack[0x24]:4,Stack[0x28]:4,Stack[0x2c]:4,Stack[0x30]:4
+0041cb40	FUN_0041cb40	0	float	
+0041cd5c	FUN_0041cd5c	2	uint	s0:4,r0:4
+0041ce04	FUN_0041ce04	7	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4
+0041cee6	FUN_0041cee6	7	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4
+0041cfdc	FUN_0041cfdc	1	void	r0:4
+0041d032	FUN_0041d032	2	float	s0:4,r0:4
+0041d088	FUN_0041d088	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+0041db5c	FUN_0041db5c	9	uint	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+0041e66a	FUN_0041e66a	2	void	s0:4,s1:4
+0041e678	FUN_0041e678	2	uint	s0:4,s1:4
+0041e848	FUN_0041e848	2	uint	s0:4,s1:4
+0041e9cc	FUN_0041e9cc	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+0041f0da	FUN_0041f0da	9	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+0041f408	FUN_0041f408	2	uint	s2:4,s3:4
+0041f6c0	FUN_0041f6c0	2	uint	s0:4,s1:4
+0041f854	FUN_0041f854	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+0041fa50	FUN_0041fa50	3	void	r0:4,r1:4,r2:4
+00420060	FUN_00420060	9	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:2
+004200aa	FUN_004200aa	0	undefined4	
+004200bc	FUN_004200bc	3	void	r0:4,r1:4,r2:4
+00420b06	FUN_00420b06	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00420b48	FUN_00420b48	9	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:2,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:2
+00420b8e	FUN_00420b8e	0	undefined4	
+00420b9c	FUN_00420b9c	2	uint	s0:4,s1:4
+00420baa	FUN_00420baa	6	undefined4	s0:4,s1:4,r0:2,r1:4,r2:4,r3:4
+00420c1c	FUN_00420c1c	8	bool	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00420c70	FUN_00420c70	8	undefined4	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00420d48	FUN_00420d48	8	undefined4	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00420e1e	FUN_00420e1e	7	bool	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4
+00420e72	FUN_00420e72	7	undefined4	r0:4,r1:4,r2:2,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:2
+00420f34	FUN_00420f34	7	undefined4	r0:4,r1:4,r2:2,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:2
+00420ff2	FUN_00420ff2	4	undefined8	s0:4,s1:4,s2:4,s3:4
+00421032	FUN_00421032	4	undefined4	s0:4,s1:4,s2:4,s3:4
+004210bc	FUN_004210bc	4	undefined4	s0:4,s1:4,s2:4,s3:4
+00421144	FUN_00421144	2	bool	s0:4,s1:4
+00421176	FUN_00421176	5	undefined4	s0:4,s1:4,r0:4,r1:4,r2:4
+004211e2	FUN_004211e2	5	undefined4	s0:4,s1:4,r0:4,r1:4,r2:4
+0042124c	FUN_0042124c	2	bool	s0:4,s1:4
+0042127e	FUN_0042127e	6	undefined4	s0:4,s1:4,r0:2,r1:4,r2:4,r3:4
+00421a20	FUN_00421a20	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00421bd4	FUN_00421bd4	4	void	r0:4,r1:4,r2:4,r3:4
+00421c7a	FUN_00421c7a	2	void	r0:4,r1:4
+004223a0	FUN_004223a0	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00422526	FUN_00422526	4	void	r0:4,r1:4,r2:4,r3:4
+004225b6	FUN_004225b6	2	void	r0:4,r1:4
+004227b0	FUN_004227b0	4	uint	r0:4,r1:4,r2:4,r3:4
+004228e6	FUN_004228e6	2	uint	r0:4,r1:4
+004229bc	FUN_004229bc	1	int	r0:4
+00422b84	FUN_00422b84	4	int	r0:4,r1:4,r2:4,r3:4
+00422c88	FUN_00422c88	2	int	r0:4,r1:4
+00422d24	FUN_00422d24	1	int	r0:4
+00423034	FUN_00423034	2	int	r0:4,r1:4
+004230e8	FUN_004230e8	1	uint	r0:4
+00423178	FUN_00423178	3	void	r0:4,r1:4,r2:4
+004238bc	FUN_004238bc	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00423a94	FUN_00423a94	4	void	r0:4,r1:4,r2:4,r3:4
+00423b5e	FUN_00423b5e	2	void	r0:4,r1:4
+00423bf4	FUN_00423bf4	3	void	r0:4,r1:4,r2:4
+0042436c	FUN_0042436c	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00424530	FUN_00424530	4	void	r0:4,r1:4,r2:4,r3:4
+004245dc	FUN_004245dc	2	void	r0:4,r1:4
+004247f0	FUN_004247f0	4	uint	r0:4,r1:4,r2:4,r3:4
+0042494a	FUN_0042494a	2	uint	r0:4,r1:4
+00424a36	FUN_00424a36	1	int	r0:4
+00424c34	FUN_00424c34	4	uint	r0:4,r1:4,r2:4,r3:4
+00424d64	FUN_00424d64	2	uint	r0:4,r1:4
+00424e1c	FUN_00424e1c	1	uint	r0:4
+00425184	FUN_00425184	2	uint	r0:4,r1:4
+00425250	FUN_00425250	1	uint	s0:4
+004252a8	FUN_004252a8	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00425848	FUN_00425848	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+00425970	FUN_00425970	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00425a00	FUN_00425a00	4	uint	r0:4,r1:4,r2:4,r3:4
+00425a78	FUN_00425a78	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00425f28	FUN_00425f28	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00426042	FUN_00426042	3	undefined8	r0:4,r1:4,r2:4
+004260d2	FUN_004260d2	3	uint	r0:4,r1:4,r2:2
+00426144	FUN_00426144	2	void	r0:4,r1:4
+0042631a	FUN_0042631a	3	void	s0:4,s1:4,r0:4
+00426412	FUN_00426412	2	undefined8	s0:4,s1:4
+004264b4	FUN_004264b4	2	uint	s0:4,s1:4
+00426658	FUN_00426658	2	void	s0:4,r0:4
+00426722	FUN_00426722	1	ulonglong	s0:4
+0042679a	FUN_0042679a	1	uint	s0:4
+00426982	FUN_00426982	2	void	s0:4,r0:4
+00426a54	FUN_00426a54	1	ulonglong	s0:4
+00426ad2	FUN_00426ad2	1	uint	s0:4
+00426b30	FUN_00426b30	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+004272a4	FUN_004272a4	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+004273d6	FUN_004273d6	4	undefined8	r0:4,r1:4,r2:4,r3:4
+00427470	FUN_00427470	4	uint	r0:4,r1:4,r2:4,r3:4
+004274f4	FUN_004274f4	5	uint *	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00427afa	FUN_00427afa	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00427c34	FUN_00427c34	3	undefined8	r0:4,r1:4,r2:2
+00427cca	FUN_00427cca	3	uint	r0:4,r1:4,r2:2
+00427f98	FUN_00427f98	3	void	s0:4,s1:4,r0:4
+004280ae	FUN_004280ae	2	ulonglong	s0:4,s1:4
+0042816a	FUN_0042816a	2	uint	s0:4,s1:4
+0042834a	FUN_0042834a	2	void	s0:4,r0:4
+00428440	FUN_00428440	1	ulonglong	s0:4
+004284cc	FUN_004284cc	1	uint	s0:4
+004286f0	FUN_004286f0	2	void	s0:4,r0:4
+004287de	FUN_004287de	1	ulonglong	s0:4
+00428868	FUN_00428868	1	uint	s0:4
+0042892a	FUN_0042892a	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+004289c8	FUN_004289c8	4	uint	r0:4,r1:4,r2:4,r3:4
+00428b64	FUN_00428b64	3	uint	r0:4,r1:4,r2:4
+00428c78	FUN_00428c78	4	uint	r0:4,r1:4,r2:4,r3:4
+00428e18	FUN_00428e18	3	uint	r0:4,r1:4,r2:4
+00428f20	FUN_00428f20	2	uint	s0:4,s1:4
+00429034	FUN_00429034	4	uint	r0:4,r1:4,r2:4,r3:4
+004291da	FUN_004291da	3	uint	r0:4,r1:4,r2:4
+004292ee	FUN_004292ee	2	uint	s0:4,s1:4
+00429410	FUN_00429410	1	uint	s0:4
+0042947a	FUN_0042947a	5	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+004294f8	FUN_004294f8	3	void	s0:4,s1:4,r0:4
+004295e8	FUN_004295e8	3	void	s0:4,s1:4,r0:4
+004296d6	FUN_004296d6	2	void	s0:4,r0:4
+004297a8	FUN_004297a8	2	void	s0:4,r0:4
+00429852	FUN_00429852	1	int	s0:4
+004298da	FUN_004298da	2	void	s0:4,r0:4
+004299b6	FUN_004299b6	2	void	s0:4,r0:4
+00429a5a	FUN_00429a5a	1	int	s0:4
+00429ae0	FUN_00429ae0	3	void	r0:4,r1:4,r2:4
+00429b16	FUN_00429b16	11	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4
+00429cb8	FUN_00429cb8	5	undefined4	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4
+00429d20	FUN_00429d20	2	void	r0:4,r1:4
+00429eb0	FUN_00429eb0	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00429ee8	FUN_00429ee8	11	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4
+00429f1e	FUN_00429f1e	9	undefined8	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+0042a64a	FUN_0042a64a	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+0042a6d8	FUN_0042a6d8	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+0042a70c	FUN_0042a70c	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+0042a7a4	FUN_0042a7a4	2	int	r0:4,r1:4
+0042a7c6	FUN_0042a7c6	10	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+0042a838	FUN_0042a838	4	undefined8	r0:4,r1:4,r2:4,r3:4
+0042a878	FUN_0042a878	11	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4
+0042a976	FUN_0042a976	4	undefined8	r0:4,r1:4,r2:4,r3:4
+0042a994	FUN_0042a994	2	int	r0:4,r1:4
+0042aa00	FUN_0042aa00	4	undefined8	r0:4,r1:4,r2:4,r3:4
+0042aa4e	FUN_0042aa4e	2	int	r0:4,r1:4
+0042aaa2	FUN_0042aaa2	2	uint	r0:4,r1:4
+0042aada	FUN_0042aada	3	ulonglong	r0:4,r1:4,r2:4
+0042ab0c	FUN_0042ab0c	3	undefined8	r0:4,r1:4,r2:4
+0042ab3e	FUN_0042ab3e	3	longlong	r0:4,r1:4,r2:4
+0042ab70	FUN_0042ab70	7	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4
+0042ac32	FUN_0042ac32	7	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4
+0042acf6	FUN_0042acf6	7	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4
+0042adb0	FUN_0042adb0	2	uint	r0:4,r1:4
+0042ade8	FUN_0042ade8	2	uint	r0:4,r1:4
+0042ae22	FUN_0042ae22	2	int	r0:4,r1:4
+0042ae3a	FUN_0042ae3a	8	int	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+0042ae80	FUN_0042ae80	4	int	r0:4,r1:4,r2:4,r3:4
+0042aeb2	FUN_0042aeb2	2	int	r0:4,r1:4
+0042aeca	FUN_0042aeca	8	int	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+0042af10	FUN_0042af10	4	int	r0:4,r1:4,r2:4,r3:4
+0042af42	FUN_0042af42	1	uint	r0:4
+0042af4e	FUN_0042af4e	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+0042af70	FUN_0042af70	2	undefined8	r0:4,r1:4
+0042af80	FUN_0042af80	1	uint	r0:4
+0042af8e	FUN_0042af8e	6	void	r0:4,r1:4,r2:4,r3:4,Stack[0x0]:4,Stack[0x4]:4
+0042afb4	FUN_0042afb4	2	undefined8	r0:4,r1:4
+0042afc8	FUN_0042afc8	1	uint	r0:4
+0042affa	FUN_0042affa	4	int	r0:4,r1:4,r2:4,r3:4
+0042b08a	FUN_0042b08a	2	int	r0:4,r1:4
+0042b0da	FUN_0042b0da	1	uint	r0:4
+0042b100	FUN_0042b100	4	uint	r0:4,r1:4,r2:4,r3:4
+0042b138	FUN_0042b138	2	uint	r0:4,r1:4
+0042b16c	FUN_0042b16c	2	undefined4	r0:4,r1:4
+0042b1d2	FUN_0042b1d2	1	undefined4	r0:4
+0042b3c0	FUN_0042b3c0	4	void	r0:4,r1:4,r2:4,r3:4
+0042b3fc	FUN_0042b3fc	1	bool	r0:4
+0042b42e	FUN_0042b42e	2	int	r0:4,r1:4
+0042b462	FUN_0042b462	1	IMAGE_SECTION_HEADER *	r0:4
+0042b4c8	FUN_0042b4c8	1	IMAGE_SECTION_HEADER *	r0:4
+0042b52a	FUN_0042b52a	0	word	
+0042b568	FUN_0042b568	1	IMAGE_SECTION_HEADER *	r0:4
+0042b5c4	FUN_0042b5c4	0	IMAGE_DOS_HEADER *	
+0042b600	FUN_0042b600	1	uint	r0:4
+0042b66c	FUN_0042b66c	1	char *	r0:4
+0042b72c	FUN_0042b72c	0	undefined *	

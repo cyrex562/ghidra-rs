@@ -145,8 +145,9 @@ impl<P: Deref<Target = ProgramDB>> PseudoDisassembler<P> {
         let language = Arc::clone(program.get_language());
         let memory = MemoryMapDB::as_memory(&program.get_memory());
         let pointer_size = language.get_default_space().pointer_size();
-        let has_low_bit_code_mode =
-            language.get_registers().iter().any(|r| r.name() == LOW_BIT_CODE_MODE_REGISTER_NAME);
+        // `hasLowBitCodeModeInAddrValues(program)`: `getRegister` also finds the context
+        // register's bit fields (ARM's `LowBitCodeMode`), which `getRegisters` does not list
+        let has_low_bit_code_mode = language.get_register_by_name(LOW_BIT_CODE_MODE_REGISTER_NAME).is_some();
         PseudoDisassembler {
             program,
             memory,
@@ -1409,6 +1410,43 @@ mod tests {
             let program = x86_program(test, &[Block { name: "text", start: 0x1000, bytes: &code, execute: true }])?;
             prepare(&program);
             Some(PseudoDisassembler::new(Arc::new(program)))
+        }
+
+        /// `hasLowBitCodeModeInAddrValues` finds ARM's `LowBitCodeMode`, a bit field of the context register that
+        /// `getRegisters` does not list, so a Windows-on-ARM `.pdata` reference to the odd address of a Thumb function
+        /// (its entry plus one) is not an offcut reference and the function is a valid subroutine; a reference
+        /// anywhere else inside the body still is one.
+        #[test]
+        fn thumb_entry_reference_to_the_odd_address_is_not_offcut() {
+            use crate::app::plugin::core::analysis::test_support::program_of_language;
+            // push {r4,lr}; movs r0,#0; pop {r4,pc}; nop; nop (the check wants eight readable bytes)
+            let code = [0x10, 0xb5, 0x00, 0x20, 0x10, 0xbd, 0x00, 0xbf, 0x00, 0xbf];
+            let Some(program) = program_of_language(
+                "thumb_entry_reference_to_the_odd_address_is_not_offcut",
+                "ARM:LE:32:v8",
+                &[Block { name: "text", start: 0x1000, bytes: &code, execute: true }],
+            ) else {
+                return;
+            };
+            let program = Arc::new(program);
+            assert!(PseudoDisassembler::new(Arc::clone(&program)).has_low_bit_code_mode);
+            let from = at(&program, 0x2000);
+            let store = program.get_reference_store();
+            store
+                .write()
+                .unwrap()
+                .add_memory_reference(from.clone(), at(&program, 0x1001), RefType::Data, SourceType::Default, 0)
+                .unwrap();
+            let thumb = at(&program, 0x1001);
+            assert!(PseudoDisassembler::new(Arc::clone(&program)).is_valid_subroutine_full(&thumb, true, true));
+
+            // a reference to the middle of the body is offcut
+            store
+                .write()
+                .unwrap()
+                .add_memory_reference(from, at(&program, 0x1003), RefType::Data, SourceType::Default, 0)
+                .unwrap();
+            assert!(!PseudoDisassembler::new(program).is_valid_subroutine_full(&thumb, true, true));
         }
 
         fn pseudo(test: &str, code: &[u8]) -> Option<PseudoDisassembler> {

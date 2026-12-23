@@ -518,10 +518,16 @@ fn finish_import(
 /// (processor dir, .sla file, language id) for a PE's `Machine` and optional-header magic
 /// (`pe64`: PE32+).
 fn pe_language_for(machine: u16, pe64: bool) -> Result<(&'static str, &'static str, &'static str), String> {
-    use ghidra_rs::format::pe::machine_constants::{IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386};
+    use ghidra_rs::format::pe::machine_constants::{
+        IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM, IMAGE_FILE_MACHINE_ARM64, IMAGE_FILE_MACHINE_ARMNT,
+        IMAGE_FILE_MACHINE_I386,
+    };
     match (machine, pe64) {
         (IMAGE_FILE_MACHINE_AMD64, true) => Ok(("x86", "x86-64.sla", "x86:LE:64:default")),
         (IMAGE_FILE_MACHINE_I386, false) => Ok(("x86", "x86.sla", "x86:LE:32:default")),
+        // AARCH64.opinion `Portable Executable (PE)` 43620; ARM.opinion 448, 450, 452 (all `ARM:LE:32:v8`)
+        (IMAGE_FILE_MACHINE_ARM64, true) => Ok(("AARCH64", "AARCH64.sla", "AARCH64:LE:64:v8A")),
+        (IMAGE_FILE_MACHINE_ARM | 0x1c2 | IMAGE_FILE_MACHINE_ARMNT, false) => Ok(("ARM", "ARM8_le.sla", "ARM:LE:32:v8")),
         (m, _) => Err(format!("unsupported PE machine {m:#x} (PE32+: {pe64})")),
     }
 }
@@ -636,10 +642,17 @@ pub fn import_pe_bytes(
 /// (processor dir, .sla file, language id) for a COFF file's machine (`CoffFileHeader.getMachine()`), as the
 /// `x86.opinion` entries of the (MS) COFF loader give: x86 `332` and x86-64 `-31132` (`0x8664`).
 fn coff_language_for(machine: u16) -> Result<(&'static str, &'static str, &'static str), String> {
-    use ghidra_rs::format::coff::coff_machine_type::{IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386};
+    use ghidra_rs::format::coff::coff_machine_type::{
+        IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM, IMAGE_FILE_MACHINE_ARM64, IMAGE_FILE_MACHINE_ARMNT,
+        IMAGE_FILE_MACHINE_I386,
+    };
     match machine {
         IMAGE_FILE_MACHINE_AMD64 => Ok(("x86", "x86-64.sla", "x86:LE:64:default")),
         IMAGE_FILE_MACHINE_I386 => Ok(("x86", "x86.sla", "x86:LE:32:default")),
+        // AARCH64.opinion `MS Common Object File Format (COFF)` -21916 (0xaa64); ARM.opinion 448 `v8`, 450/452 `v8T` (Thumb)
+        IMAGE_FILE_MACHINE_ARM64 => Ok(("AARCH64", "AARCH64.sla", "AARCH64:LE:64:v8A")),
+        IMAGE_FILE_MACHINE_ARM => Ok(("ARM", "ARM8_le.sla", "ARM:LE:32:v8")),
+        0x1c2 | IMAGE_FILE_MACHINE_ARMNT => Ok(("ARM", "ARM8_le.sla", "ARM:LE:32:v8T")),
         m => Err(format!("unsupported COFF machine {m:#x}")),
     }
 }
@@ -3930,5 +3943,79 @@ mod tests {
             let diff = diff_data(&golden, &parity_data_of(&p));
             assert!(diff.is_empty(), "{fixture} data differs from stock Ghidra: {diff}");
         }
+    }
+
+    // ---- Windows on ARM (slice 24 round 13, task WA): AArch64 (ARM64) and Thumb-2 (ARMNT) PE images and COFF objects ----
+
+    /// (fixture, is a COFF object, [golden rows: functions, calls, frames, signatures, data],
+    /// [differing: functions, calls missing, calls extra, data, frames, signatures]).
+    type WindowsArmPin = (&'static str, bool, [usize; 5], [usize; 6]);
+
+    /// Measured against the goldens (round 13 WA). The AArch64 DLL and both objects are exactly stock's. What differs is
+    /// pinned: AArch64 executables (one extra import-stub function, `fflush`, that stock makes a plain jump target); the
+    /// Thumb images (Thumb `tbb`/`tbh` jump tables that stock's switch recovery resolves, the three TLS-callback and
+    /// function-start differences, and the byte and `ushort` table data that follows from them).
+    const WINDOWS_ARM_FIXTURES: [WindowsArmPin; 8] = [
+        ("funcs-arm64-O2.exe", false, [501, 4716, 471, 540, 1070], [1, 1, 1, 0, 0, 2]),
+        ("shapes-arm64-O2.exe", false, [530, 4806, 499, 570, 1098], [1, 1, 1, 0, 0, 2]),
+        ("shapes-arm64-O2.dll", false, [511, 4782, 495, 536, 1120], [0; 6]),
+        ("shapes-arm64-O2.obj", true, [39, 104, 34, 44, 115], [0; 6]),
+        ("funcs-armt-O2.exe", false, [371, 5394, 359, 402, 2051], [9, 147, 36, 81, 7, 10]),
+        ("shapes-armt-O2.exe", false, [425, 5655, 396, 464, 2161], [6, 142, 35, 77, 5, 7]),
+        ("shapes-armt-O2.dll", false, [403, 5632, 389, 427, 2133], [4, 109, 0, 68, 6, 11]),
+        ("shapes-armt-O2.obj", true, [40, 115, 33, 47, 129], [0; 6]),
+    ];
+
+    /// The functions (with thunks), calls, frames, signatures and data of the Windows-on-ARM builds
+    /// (`zig cc -target aarch64-windows-gnu` / `thumb-windows-gnu`) against stock Ghidra 12.2; the differences are
+    /// pinned (an improvement and a regression both fail).
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_windows_arm_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv,
+            parse_data_tsv, parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv, signatures_from_program,
+        };
+        let mut failures = Vec::new();
+        for (fixture, coff, counts, pin) in WINDOWS_ARM_FIXTURES {
+            let test = "default_analysis_matches_stock_ghidra_on_the_windows_arm_builds";
+            let p = if coff {
+                analyzed_coff(test, fixture, AnalysisMode::Default)
+            } else {
+                analyzed_pe(test, fixture, AnalysisMode::Default)
+            };
+            let Some(p) = p else { return };
+            let read = |ext: &str| std::fs::read_to_string(pe_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            let n_functions = golden.len();
+            let functions = diff_functions(&golden, &parity_rows_of(&p));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            let n_calls = golden.len();
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            let n_frames = golden.len();
+            let frames = diff_frames(&golden, &frames_from_store(db));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            let n_signatures = golden.len();
+            let signatures = diff_signatures(&golden, &signatures_from_program(db));
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            let n_data = golden.len();
+            let data = diff_data(&golden, &parity_data_of(&p));
+            let gap = [
+                functions.missing.len() + functions.extra.len() + functions.mismatched.len(),
+                missing.len(),
+                extra.len(),
+                data.missing.len() + data.extra.len() + data.mismatched.len(),
+                frames.missing.len() + frames.extra.len() + frames.mismatched.len(),
+                signatures.missing.len() + signatures.extra.len() + signatures.mismatched.len(),
+            ];
+            let have = [n_functions, n_calls, n_frames, n_signatures, n_data];
+            if gap != pin || have != counts {
+                failures.push(format!(
+                    "{fixture}: rows {have:?} (pinned {counts:?}), gap {gap:?} (pinned {pin:?})\nfunctions: {functions}\ncalls missing {missing:x?} extra {extra:x?}\ndata: {data}\nframes: {frames}\nsignatures: {signatures}"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
     }
 }

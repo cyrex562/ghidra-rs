@@ -9,6 +9,7 @@ use crate::app::plugin::core::analysis::aarch64_plt_thunk_analyzer::AArch64PltTh
 use crate::app::plugin::core::analysis::apply_data_archive_analyzer::ApplyDataArchiveAnalyzer;
 use crate::app::plugin::core::analysis::analysis_scheduler::InvalidAnalyzerName;
 use crate::app::plugin::core::analysis::arm_analyzer::ArmAnalyzer;
+use crate::app::plugin::core::analysis::arm_symbol_analyzer::ArmSymbolAnalyzer;
 use crate::app::plugin::core::analysis::mips_address_analyzer::MipsAddressAnalyzer;
 use crate::app::plugin::core::analysis::mips_pre_analyzer::MipsPreAnalyzer;
 use crate::app::plugin::core::analysis::sparc_early_address_analyzer::SparcEarlyAddressAnalyzer;
@@ -54,6 +55,7 @@ use crate::util::task::TaskMonitor;
 /// classpath scanning (`ClassSearcher`); this crate lists the ported ones.
 pub fn default_analyzers() -> Vec<Box<dyn Analyzer>> {
     vec![
+        Box::new(ArmSymbolAnalyzer::new()),
         Box::new(NoReturnFunctionAnalyzer::new()),
         Box::new(AArch64PltThunkAnalyzer::new()),
         Box::new(DWARFAnalyzer::new()),
@@ -304,6 +306,7 @@ mod tests {
         assert_eq!(
             listed,
             [
+                ("ARM Symbol".to_string(), AnalysisPriority::format_analysis().priority() - 4),
                 ("Non-Returning Functions - Known".to_string(), 97),
                 ("AARCH64 ELF PLT Thunks".to_string(), AnalysisPriority::format_analysis().priority()),
                 ("DWARF".to_string(), AnalysisPriority::format_analysis().after().priority()),
@@ -319,7 +322,7 @@ mod tests {
                 ("Subroutine References".to_string(), 399),
                 ("X86 Function Callee Purge".to_string(), AnalysisPriority::function_analysis().priority()),
                 ("Decompiler Switch Analysis".to_string(), AnalysisPriority::code_analysis().priority()),
-                ("GCC Exception Handlers".to_string(), listed[15].1),
+                ("GCC Exception Handlers".to_string(), listed[16].1),
                 ("Function ID".to_string(), AnalysisPriority::function_id_analysis().before().priority()),
                 ("Mach-O Function Starts".to_string(), AnalysisPriority::function_id_analysis().after().priority()),
                 (

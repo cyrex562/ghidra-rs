@@ -38,3 +38,14 @@ for t in x86_64:x86_64-windows-gnu x86:x86-windows-gnu; do
 done
 rm -f "$ar_tmp/funcs.obj" "$ar_tmp/shapes_long_name_member.obj"
 rmdir "$ar_tmp"
+
+# Windows on ARM (round 13, task WA): AArch64 (ARM64) and Thumb-2 (ARMNT) PE images and COFF objects. zig has no arm (A32)
+# windows linker, so the ARM32 fixtures are thumb-windows-gnu (the only 32-bit ARM Windows ABI anyway).
+for a in arm64:aarch64-windows-gnu armt:thumb-windows-gnu; do
+  n=${a%%:*}; t=${a#*:}
+  zig cc -target $t -O2 -fno-sanitize=all -o funcs-$n-O2.exe ../elf/funcs.c
+  zig cc -target $t -O2 -fno-sanitize=all -o shapes-$n-O2.exe ../elf/shapes.c
+  zig cc -target $t -shared -O2 -fno-sanitize=all -o shapes-$n-O2.dll ../elf/shapes.c
+  zig cc -target $t -O2 -fno-sanitize=all -c -o shapes-$n-O2.obj ../elf/shapes.c
+  rm -f funcs-$n-O2.pdb shapes-$n-O2.pdb shapes-$n-O2.lib shapes.lib
+done
