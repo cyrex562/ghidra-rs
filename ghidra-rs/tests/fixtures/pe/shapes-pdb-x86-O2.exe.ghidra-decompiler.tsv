@@ -1,0 +1,547 @@
+# ghidra 12.2 shapes-pdb-x86-O2.exe
+# entry	name	num_params	return_type	param_storage
+00401000	point_dist2	2	int	Stack[0x4]:8,Stack[0xc]:8
+00401020	rect_area	1	int	Stack[0x4]:4
+00401040	rect_grow	2	void	Stack[0x4]:4,Stack[0x8]:4
+00401070	union_swap	1	uint	Stack[0x4]:4
+00401080	union_float_bits	1	float	Stack[0x4]:4
+004010a0	catalog_total	0	double	
+00401100	catalog_find	1	int	Stack[0x4]:4
+00401160	count_chars	2	int	Stack[0x4]:4,Stack[0x8]:1
+004011a0	copy_upper	2	void	Stack[0x4]:4,Stack[0x8]:4
+00401350	str_hash	1	int	Stack[0x4]:4
+004013a0	lerp	3	double	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:8
+004013d0	scale_f	2	float	Stack[0x4]:4,Stack[0x8]:4
+00401400	poly	1	double	Stack[0x4]:8
+00401450	float_to_int_clamped	1	int	Stack[0x4]:8
+00401480	flags_pack	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004014a0	flags_bump	1	int	Stack[0x4]:4
+004014e0	sum_all	1	int	Stack[0x4]:4
+004015e0	log_value	2	void	Stack[0x4]:4,Stack[0x8]:4
+00401600	find_pair	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004016c0	nested_switch	2	int	Stack[0x4]:4,Stack[0x8]:4
+00401700	goto_retry	1	int	Stack[0x4]:4
+00401730	dispatch	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00401760	list_push	2	node *	Stack[0x4]:4,Stack[0x8]:4
+00401780	list_sum	1	int	Stack[0x4]:4
+004017a0	list_free	1	void	Stack[0x4]:4
+004017d0	fib	1	int	Stack[0x4]:4
+00401810	mul64	2	long64	Stack[0x4]:8,Stack[0xc]:8
+00401830	div64	2	long64	Stack[0x4]:8,Stack[0xc]:8
+00401860	mod64	2	ulong64	Stack[0x4]:8,Stack[0xc]:8
+00401890	shifts	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004018c0	next_id	0	int	
+004018d0	table_lookup	1	int	Stack[0x4]:4
+00401900	main	2	int	Stack[0x4]:4,Stack[0x8]:4
+00401cf0	op_add	2	int	Stack[0x4]:4,Stack[0x8]:4
+00401d00	op_sub	2	int	Stack[0x4]:4,Stack[0x8]:4
+00401d10	op_mul	2	int	Stack[0x4]:4,Stack[0x8]:4
+00401d20	WinMainCRTStartup	0	int	
+00401d40	__tmainCRTStartup	0	int	
+004020d0	mainCRTStartup	0	int	
+004020f0	atexit	1	int	Stack[0x4]:4
+00402100	safe_flush	0	void	
+00402110	__mingw_invalidParameterHandler	5	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00402120	cpp_unhandled_exception_filter	1	long	Stack[0x4]:4
+00402150	__dyn_tls_init	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004021c0	__tlregdtor	1	int	Stack[0x4]:4
+004021d0	__dyn_tls_dtor	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00402200	__getmainargs	5	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00402260	__do_global_dtors	0	void	
+00402290	__do_global_ctors	0	void	
+004022e0	__main	0	void	
+00402340	__mingw_SEH_error_handler	4	_EXCEPTION_DISPOSITION	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00402390	__mingw_raise_matherr	5	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:8,Stack[0x14]:8,Stack[0x1c]:8
+004023e0	__mingw_setusermatherr	1	void	Stack[0x4]:4
+00402400	__p___initenv	0	char * * *	
+00402410	_amsg_exit	1	void	Stack[0x4]:4
+00402440	_fpreset	0	void	
+00402450	_matherr	1	int	Stack[0x4]:4
+004024d0	_pei386_runtime_relocator	0	void	
+00402720	__write_memory	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00402890	__report_error	1	void	Stack[0x4]:4
+004028e0	_setargv	0	int	
+004028f0	printf	1	int	Stack[0x4]:4
+00402930	__negsi2	1	int	Stack[0x4]:4
+00402940	strlen	1	uint	Stack[0x4]:4
+00402960	bcmp	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004029a0	memcmp	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004029e0	fastMemset	3	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00402ac0	__negxf2	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00402ad0	__negtf2	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00402b00	__negdf2	1	double	Stack[0x4]:8
+00402b20	__negsf2	1	float	Stack[0x4]:4
+00402b40	__neghf2	1	float2	Stack[0x4]:2
+00402b60	__negti2	2	undefined1	Stack[0x4]:4,Stack[0xc]:16
+00402ba0	__negdi2	1	long64	Stack[0x4]:8
+00402bb0	clzsi2_generic	1	int	Stack[0x4]:4
+00402c10	__ffsti2	1	int	Stack[0x4]:16
+00402cf0	__ffsdi2	1	int	Stack[0x4]:8
+00402da0	__ffssi2	1	int	Stack[0x4]:4
+00402e10	__ctzti2	1	int	Stack[0x4]:16
+00402ef0	__ctzdi2	1	int	Stack[0x4]:8
+00402fa0	__ctzsi2	1	int	Stack[0x4]:4
+00403010	__clzti2	1	int	Stack[0x4]:16
+004030d0	__clzdi2	1	int	Stack[0x4]:8
+00403180	__memset_chk	4	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00403270	__memmove_chk	4	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00403290	__memcpy_chk	4	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00403360	__strncat_chk	4	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+004033e0	__strcat_chk	3	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403430	__strncpy_chk	4	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00403480	__strcpy_chk	3	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004034c0	__chk_fail	0	<NoType>	
+004034d0	memmoveFast	3	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403740	memcpyFast	3	uchar *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403810	zig_probe_stack	0	undefined1	
+00403840	___chkstk_ms	0	undefined1	
+00403870	___chkstk	0	char	
+004038b0	__atomic_load	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00403910	__atomic_compare_exchange_16	5	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4,Stack[0x20]:4
+004039a0	__atomic_compare_exchange_8	5	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:8,Stack[0x14]:4,Stack[0x18]:4
+00403a10	__atomic_compare_exchange_4	5	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00403a40	__atomic_compare_exchange_2	5	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:2,Stack[0x10]:4,Stack[0x14]:4
+00403a70	__atomic_compare_exchange_1	5	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:1,Stack[0x10]:4,Stack[0x14]:4
+00403aa0	__atomic_exchange_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+00403b20	__atomic_exchange_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+00403b60	__atomic_exchange_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403b70	__atomic_exchange_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+00403b80	__atomic_exchange_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+00403b90	__atomic_store_16	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:4
+00403bf0	__atomic_store_8	3	undefined1	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+00403c30	__atomic_store_4	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403c40	__atomic_store_2	3	undefined1	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+00403c50	__atomic_store_1	3	undefined1	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+00403c60	__atomic_load_16	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403cb0	__atomic_load_8	2	ulong64	Stack[0x4]:4,Stack[0x8]:4
+00403cf0	__atomic_load_4	2	uint	Stack[0x4]:4,Stack[0x8]:4
+00403d00	__atomic_load_2	2	ushort	Stack[0x4]:4,Stack[0x8]:4
+00403d10	__atomic_load_1	2	uchar	Stack[0x4]:4,Stack[0x8]:4
+00403d20	__atomic_fetch_umin_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+00403dc0	__atomic_fetch_umin_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+00403e20	__atomic_fetch_umin_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403e40	__atomic_fetch_umin_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+00403e70	__atomic_fetch_umin_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+00403eb0	__atomic_fetch_umax_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+00403f60	__atomic_fetch_umax_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+00403fb0	__atomic_fetch_umax_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00403fd0	__atomic_fetch_umax_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+00404000	__atomic_fetch_umax_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+00404040	__atomic_fetch_nand_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+004040c0	__atomic_fetch_nand_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+00404110	__atomic_fetch_nand_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00404130	__atomic_fetch_nand_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+00404150	__atomic_fetch_nand_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+00404170	__atomic_fetch_xor_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+004041f0	__atomic_fetch_xor_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+00404240	__atomic_fetch_xor_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00404260	__atomic_fetch_xor_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+00404280	__atomic_fetch_xor_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+004042a0	__atomic_fetch_or_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+00404320	__atomic_fetch_or_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+00404370	__atomic_fetch_or_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00404390	__atomic_fetch_or_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+004043b0	__atomic_fetch_or_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+004043d0	__atomic_fetch_and_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+00404450	__atomic_fetch_and_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+004044a0	__atomic_fetch_and_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004044c0	__atomic_fetch_and_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+004044e0	__atomic_fetch_and_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+00404500	__atomic_fetch_sub_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+00404590	__atomic_fetch_sub_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+004045e0	__atomic_fetch_sub_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00404600	__atomic_fetch_sub_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+00404620	__atomic_fetch_sub_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+00404640	__atomic_fetch_add_16	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16,Stack[0x1c]:4
+004046c0	__atomic_fetch_add_8	3	ulong64	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:4
+00404710	__atomic_fetch_add_4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00404720	__atomic_fetch_add_2	3	ushort	Stack[0x4]:4,Stack[0x8]:2,Stack[0xc]:4
+00404740	__atomic_fetch_add_1	3	uchar	Stack[0x4]:4,Stack[0x8]:1,Stack[0xc]:4
+00404750	__atomic_compare_exchange	6	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4,Stack[0x18]:4
+00404810	__atomic_exchange	5	uchar	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00404890	__atomic_store	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+004048f0	clear_cache	2	<NoType>	Stack[0x4]:4,Stack[0x8]:4
+00404900	__udivei4	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00404cc0	__umodei5	5	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00405130	__udivei5	5	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+004054f0	__umodei4	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00405960	__divei4	4	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00405da0	__modei5	5	byte	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+00406300	__divei5	5	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4,Stack[0x14]:4
+004067b0	__modei4	4	byte	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00406c70	__trunch	1	float2	Stack[0x4]:2
+00406d00	truncq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00406e70	__truncx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00407020	trunc	1	double	Stack[0x4]:8
+004070c0	truncf	1	float	Stack[0x4]:4
+00407120	__tanh	1	float2	Stack[0x4]:2
+00407160	tan_f80	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00407310	tan_f32	1	float	Stack[0x4]:4
+004075f0	rem_pio2l__func_34	2	int	Stack[0x4]:10,Stack[0x14]:4
+00407990	rem_pio2f	2	int	Stack[0x4]:4,Stack[0x8]:4
+00407ac0	rem_pio2_large	5	int	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:4,Stack[0x18]:4,Stack[0x1c]:4
+00408410	ldexp__func_37	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:4
+00408790	ldexp__func_38	2	double	Stack[0x4]:8,Stack[0xc]:4
+00408990	tanx	4	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10,Stack[0x2c]:4
+00408b10	tanq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00408d40	__tanx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00408d50	tan	1	double	Stack[0x4]:8
+004090e0	rem_pio2l__func_47	2	int	Stack[0x4]:16,Stack[0x14]:4
+0040a690	ldexp__func_50	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:4
+0040aa50	rem_pio2	2	int	Stack[0x4]:8,Stack[0xc]:4
+0040b170	tanq	4	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:4
+0040d2d0	tanf	1	float	Stack[0x4]:4
+0040d2f0	__sqrth	1	float2	Stack[0x4]:2
+0040d470	sqrt_f80	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0040db30	sqrtq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0040e220	__sqrtx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0040e230	sqrt	1	double	Stack[0x4]:8
+0040e460	sqrtf	1	float	Stack[0x4]:4
+0040e590	sincosh	3	undefined1	Stack[0x4]:2,Stack[0x8]:4,Stack[0xc]:4
+0040e620	sincosl	3	<NoType>	Stack[0x4]:10,Stack[0x14]:4,Stack[0x18]:4
+0040e650	sincos_f80	2	undefined1	Stack[0x4]:4,Stack[0xc]:10
+0040e8a0	sincos_f32	2	undefined1	Stack[0x4]:4,Stack[0x8]:4
+0040edb0	sincosq	3	undefined1	Stack[0x4]:16,Stack[0x14]:4,Stack[0x18]:4
+0040f180	sincosx	3	<NoType>	Stack[0x4]:10,Stack[0x14]:4,Stack[0x18]:4
+0040f1b0	sincos	3	undefined1	Stack[0x4]:8,Stack[0xc]:4,Stack[0x10]:4
+0040f4b0	cosq	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+00410020	sinq	4	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:4
+00410ca0	sincosf	3	<NoType>	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00410ce0	__sinh	1	float2	Stack[0x4]:2
+00410d20	sin_f80	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00410f90	sin_f32	1	float	Stack[0x4]:4
+00411210	sinq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00411530	__sinx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00411540	sin	1	double	Stack[0x4]:8
+00411890	sinf	1	float	Stack[0x4]:4
+004118b0	__roundh	1	float2	Stack[0x4]:2
+00411970	round_f128	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00411d80	roundq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00411dc0	__roundx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00411e20	round	1	double	Stack[0x4]:8
+00411ee0	roundf	1	float	Stack[0x4]:4
+00411f90	__log2h	1	float2	Stack[0x4]:2
+00412150	log2_f128	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00413ff0	log2q	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00414030	__log2x	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00414090	log2	1	double	Stack[0x4]:8
+00414270	log2f	1	float	Stack[0x4]:4
+004143d0	__log10h	1	float2	Stack[0x4]:2
+004145b0	log10_f128	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00416530	log10q	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00416570	__log10x	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+004165d0	log10	1	double	Stack[0x4]:8
+004167d0	log10f	1	float	Stack[0x4]:4
+00416950	__logh	1	float2	Stack[0x4]:2
+00416af0	log_f128	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00418710	logq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00418750	__logx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+004187b0	log	1	double	Stack[0x4]:8
+00418a90	logf	1	float	Stack[0x4]:4
+00418bd0	__fmodh	2	float2	Stack[0x4]:2,Stack[0x8]:2
+00418c40	fmod_f80	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+00419060	fmod_f32	2	float	Stack[0x4]:4,Stack[0x8]:4
+004191b0	fmodq	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+004197b0	__fmodx	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+004197c0	fmod	2	double	Stack[0x4]:8,Stack[0xc]:8
+00419a60	fmodf	2	float	Stack[0x4]:4,Stack[0x8]:4
+00419a80	__fminh	2	float2	Stack[0x4]:2,Stack[0x8]:2
+00419b50	fminq	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+00419c10	__fminx	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+00419c70	fmin	2	double	Stack[0x4]:8,Stack[0xc]:8
+00419cd0	fminf	2	float	Stack[0x4]:4,Stack[0x8]:4
+00419d20	__fmaxh	2	float2	Stack[0x4]:2,Stack[0x8]:2
+00419df0	fmaxq	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+00419eb0	__fmaxx	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+00419f10	fmax	2	double	Stack[0x4]:8,Stack[0xc]:8
+00419f70	fmaxf	2	float	Stack[0x4]:4,Stack[0x8]:4
+00419fb0	__fmah	3	float2	Stack[0x4]:2,Stack[0x8]:2,Stack[0xc]:2
+0041a060	fma_f128	4	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:16
+0041b550	fmaq	4	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:16
+0041b5a0	add_and_denorm128	4	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:4
+0041b8c0	add_adjusted128	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+0041bba0	__fmax	4	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10,Stack[0x2c]:10
+0041bc80	fma	3	double	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:8
+0041c140	fmaf	3	float	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+0041c180	add_and_denorm	3	double	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:4
+0041c220	__floorh	1	float2	Stack[0x4]:2
+0041c330	ceilq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0041c6c0	__ceilx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0041c760	ceil	1	double	Stack[0x4]:8
+0041c830	ceilf	1	float	Stack[0x4]:4
+0041c8c0	__ceilh	1	float2	Stack[0x4]:2
+0041c9c0	floorq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0041cd50	__floorx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0041cdf0	floor	1	double	Stack[0x4]:8
+0041ceb0	floorf	1	float	Stack[0x4]:4
+0041cf50	__fabsh	1	float2	Stack[0x4]:2
+0041cf70	fabsq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0041cfa0	__fabsx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0041cfb0	fabs	1	double	Stack[0x4]:8
+0041cfd0	fabsf	1	float	Stack[0x4]:4
+0041cff0	__exp2h	1	float2	Stack[0x4]:2
+0041d130	exp2	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0041de00	exp2q	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0041de40	__exp2x	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0041dea0	exp2	1	double	Stack[0x4]:8
+0041e020	exp2f	1	float	Stack[0x4]:4
+0041e140	__exph	1	float2	Stack[0x4]:2
+0041e180	exp_f32	1	float	Stack[0x4]:4
+0041e2f0	exp	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0041eff0	ldexp__func_86	2	float	Stack[0x4]:4,Stack[0x8]:4
+0041f110	expq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0041f150	__expx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0041f1b0	exp	1	double	Stack[0x4]:8
+0041f360	expf	1	float	Stack[0x4]:4
+0041f380	__cosh	1	float2	Stack[0x4]:2
+0041f3c0	cos_f80	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0041f630	cos_f32	1	float	Stack[0x4]:4
+0041f8e0	cosq	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0041fb50	__cosx	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+0041fb60	cos	1	double	Stack[0x4]:8
+0041fee0	cosf	1	float	Stack[0x4]:4
+0041ff00	__divhc3	4	compiler_rt.complexAbi(f16,compiler_rt.hardFloatAbi(f16)).Abi	Stack[0x4]:2,Stack[0x8]:2,Stack[0xc]:2,Stack[0x10]:2
+00420ac0	__divtc3	5	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:16,Stack[0x3c]:16
+00421cc0	ldexp__func_90	2	float2	Stack[0x4]:2,Stack[0x8]:4
+00421e50	__divxc3	5	undefined1	Stack[0x4]:4,Stack[0xc]:10,Stack[0x1c]:10,Stack[0x2c]:10,Stack[0x3c]:10
+00422360	__divdc3	5	undefined1	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:8,Stack[0x1c]:8,Stack[0x24]:8
+004226e0	__divsc3	4	compiler_rt.complexAbi(f32,compiler_rt.hardFloatAbi(f32)).Abi	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00422a30	__mulhc3	4	compiler_rt.complexAbi(f16,compiler_rt.hardFloatAbi(f16)).Abi	Stack[0x4]:2,Stack[0x8]:2,Stack[0xc]:2,Stack[0x10]:2
+004232e0	__multc3	5	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:16,Stack[0x3c]:16
+004240b0	__mulxc3	5	undefined1	Stack[0x4]:4,Stack[0xc]:10,Stack[0x1c]:10,Stack[0x2c]:10,Stack[0x3c]:10
+00424540	__muldc3	5	undefined1	Stack[0x4]:4,Stack[0xc]:8,Stack[0x14]:8,Stack[0x1c]:8,Stack[0x24]:8
+004248c0	__mulsc3	4	compiler_rt.complexAbi(f32,compiler_rt.hardFloatAbi(f32)).Abi	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00424b80	__powihf2	2	float2	Stack[0x4]:2,Stack[0x8]:4
+00424ca0	__powitf2	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:4
+00424e60	__powixf2	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:4
+00424ed0	__powidf2	2	double	Stack[0x4]:8,Stack[0xc]:4
+00424f50	__powisf2	2	float	Stack[0x4]:4,Stack[0x8]:4
+00424fd0	__divtf3	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+00425f50	__divxf3	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+00426bf0	__divdf3	2	double	Stack[0x4]:8,Stack[0xc]:8
+00427120	__divhf3	2	float2	Stack[0x4]:2,Stack[0x8]:2
+00427190	__divsf3	2	float	Stack[0x4]:4,Stack[0x8]:4
+004271b0	div_f32	2	float	Stack[0x4]:4,Stack[0x8]:4
+00427400	__mulhf3	2	float2	Stack[0x4]:2,Stack[0x8]:2
+00427660	__multf3	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+00427ff0	__mulxf3	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+004285e0	__muldf3	2	double	Stack[0x4]:8,Stack[0xc]:8
+00428a60	__mulsf3	2	float	Stack[0x4]:4,Stack[0x8]:4
+00428c60	__subhf3	2	float2	Stack[0x4]:2,Stack[0x8]:2
+00428c90	__subtf3	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+00428ce0	add_f16	2	float2	Stack[0x4]:2,Stack[0x8]:2
+00428f70	add_f128	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+004297f0	__subxf3	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+00429810	__subdf3	2	double	Stack[0x4]:8,Stack[0xc]:8
+00429840	add_f80	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+0042a000	add_f64	2	double	Stack[0x4]:8,Stack[0xc]:8
+0042a3f0	__subsf3	2	float	Stack[0x4]:4,Stack[0x8]:4
+0042a420	add_f32	2	float	Stack[0x4]:4,Stack[0x8]:4
+0042a640	__addhf3	2	float2	Stack[0x4]:2,Stack[0x8]:2
+0042a650	__addtf3	3	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16
+0042a690	__addxf3	3	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:10,Stack[0x1c]:10
+0042a6a0	__adddf3	2	double	Stack[0x4]:8,Stack[0xc]:8
+0042a6d0	__addsf3	2	float	Stack[0x4]:4,Stack[0x8]:4
+0042a6f0	__cmphf2	2	compiler_rt.comparef.Order	Stack[0x4]:2,Stack[0x8]:2
+0042a770	__unordtf2	2	int	Stack[0x4]:16,Stack[0x14]:16
+0042a800	__getf2	2	compiler_rt.comparef.Order	Stack[0x4]:16,Stack[0x14]:16
+0042a940	__cmptf2	2	compiler_rt.comparef.Order	Stack[0x4]:16,Stack[0x14]:16
+0042aa80	__unordxf2	2	int	Stack[0x4]:10,Stack[0x14]:10
+0042aae0	__gexf2	2	compiler_rt.comparef.Order	Stack[0x4]:10,Stack[0x14]:10
+0042abd0	__cmpxf2	2	compiler_rt.comparef.Order	Stack[0x4]:10,Stack[0x14]:10
+0042acc0	__unorddf2	2	int	Stack[0x4]:8,Stack[0xc]:8
+0042ad00	__gedf2	2	compiler_rt.comparef.Order	Stack[0x4]:8,Stack[0xc]:8
+0042adb0	__cmpdf2	2	compiler_rt.comparef.Order	Stack[0x4]:8,Stack[0xc]:8
+0042ae60	__unordsf2	2	int	Stack[0x4]:4,Stack[0x8]:4
+0042ae90	__gesf2	2	compiler_rt.comparef.Order	Stack[0x4]:4,Stack[0x8]:4
+0042af10	__cmpsf2	2	compiler_rt.comparef.Order	Stack[0x4]:4,Stack[0x8]:4
+0042af90	__unordhf2	2	int	Stack[0x4]:2,Stack[0x8]:2
+0042afc0	__gehf2	2	compiler_rt.comparef.Order	Stack[0x4]:2,Stack[0x8]:2
+0042b040	__floatunsihf	1	float2	Stack[0x4]:4
+0042b0d0	__floatuneitf	3	float16 *	Stack[0x4]:4 (auto),Stack[0x8]:4,Stack[0xc]:4
+0042b3f0	__floatuntitf_x86	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0042b5d0	__floatunditf	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:8
+0042b6a0	__floatunsitf	2	float16 *	Stack[0x4]:4 (auto),Stack[0x8]:4
+0042b760	__floatuneixf	3	float10 *	Stack[0x4]:4 (auto),Stack[0x8]:4,Stack[0xc]:4
+0042b980	__floatuntixf	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0042bb30	__floatundixf	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:8
+0042bbe0	__floatunsixf	2	float10 *	Stack[0x4]:4 (auto),Stack[0x8]:4
+0042bc30	__floatuneidf	2	double	Stack[0x4]:4,Stack[0x8]:4
+0042be70	__floatuntidf	1	double	Stack[0x4]:16
+0042bfe0	__floatundidf	1	double	Stack[0x4]:8
+0042c0b0	__floatunsidf	1	double	Stack[0x4]:4
+0042c110	__floatuneisf	2	float	Stack[0x4]:4,Stack[0x8]:4
+0042c340	__floatuntisf	1	float	Stack[0x4]:16
+0042c480	__floatundisf	1	float	Stack[0x4]:8
+0042c520	__floatunsisf	1	float	Stack[0x4]:4
+0042c5a0	__floatuneihf	2	float2	Stack[0x4]:4,Stack[0x8]:4
+0042c7d0	__floatuntihf	1	float2	Stack[0x4]:16
+0042c930	__floatundihf	1	float2	Stack[0x4]:8
+0042c9e0	__floatsihf	1	float2	Stack[0x4]:4
+0042ca80	__floateitf	3	float16 *	Stack[0x4]:4 (auto),Stack[0x8]:4,Stack[0xc]:4
+0042cdb0	__floattitf_x86	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0042cfd0	__floatditf	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:8
+0042d0b0	__floatsitf	2	float16 *	Stack[0x4]:4 (auto),Stack[0x8]:4
+0042d180	__floateixf	3	float10 *	Stack[0x4]:4 (auto),Stack[0x8]:4,Stack[0xc]:4
+0042d3f0	__floattixf	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+0042d5e0	__floatdixf	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:8
+0042d6a0	__floatsixf	2	float10 *	Stack[0x4]:4 (auto),Stack[0x8]:4
+0042d700	__floateidf	2	double	Stack[0x4]:4,Stack[0x8]:4
+0042d920	__floattidf	1	double	Stack[0x4]:16
+0042dad0	__floatdidf	1	double	Stack[0x4]:8
+0042dbc0	__floatsidf	1	double	Stack[0x4]:4
+0042dc30	__floateisf	2	float	Stack[0x4]:4,Stack[0x8]:4
+0042de20	__floattisf	1	float	Stack[0x4]:16
+0042dfb0	__floatdisf	1	float	Stack[0x4]:8
+0042e080	__floatsisf	1	float	Stack[0x4]:4
+0042e110	__floateihf	2	float2	Stack[0x4]:4,Stack[0x8]:4
+0042e320	__floattihf	1	float2	Stack[0x4]:16
+0042e4c0	__floatdihf	1	float2	Stack[0x4]:8
+0042e5a0	__fixunshfsi	1	uint	Stack[0x4]:2
+0042e610	__fixunstfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16
+0042e9e0	__fixunstfti	2	undefined1	Stack[0x4]:4,Stack[0xc]:16
+0042eb10	__fixunstfdi	1	ulong64	Stack[0x4]:16
+0042ebb0	__fixunstfsi	1	uint	Stack[0x4]:16
+0042ec40	__fixunsxfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:10
+0042ef90	__fixunsxfti	2	undefined1	Stack[0x4]:4,Stack[0xc]:10
+0042f0d0	__fixunsxfdi	1	ulong64	Stack[0x4]:10
+0042f180	__fixunsxfsi	1	uint	Stack[0x4]:10
+0042f210	__fixunsdfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:8
+0042f570	__fixunsdfti	2	undefined1	Stack[0x4]:4,Stack[0xc]:8
+0042f670	__fixunsdfdi	1	ulong64	Stack[0x4]:8
+0042f710	__fixunsdfsi	1	uint	Stack[0x4]:8
+0042f780	__fixunssfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+0042f9c0	__fixunssfti	2	undefined1	Stack[0x4]:4,Stack[0x8]:4
+0042faa0	__fixunssfdi	1	ulong64	Stack[0x4]:4
+0042fb20	__fixunssfsi	1	uint	Stack[0x4]:4
+0042fb80	__fixunshfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:2
+0042fe20	__fixunshfti	2	undefined1	Stack[0x4]:4,Stack[0x8]:2
+0042ff00	__fixunshfdi	1	ulong64	Stack[0x4]:2
+0042ff80	__fixhfsi	1	int	Stack[0x4]:2
+0042fff0	__fixtfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:16
+00430620	__fixtfti	2	undefined1	Stack[0x4]:4,Stack[0xc]:16
+00430780	__fixtfdi	1	long64	Stack[0x4]:16
+00430840	__fixtfsi	1	int	Stack[0x4]:16
+004308d0	__fixxfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:10
+00430c90	__fixxfti	2	undefined1	Stack[0x4]:4,Stack[0xc]:10
+00430e10	__fixxfdi	1	long64	Stack[0x4]:10
+00430ed0	__fixxfsi	1	int	Stack[0x4]:10
+00430f70	__fixdfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:8
+00431380	__fixdfti	2	undefined1	Stack[0x4]:4,Stack[0xc]:8
+004314b0	__fixdfdi	1	long64	Stack[0x4]:8
+00431570	__fixdfsi	1	int	Stack[0x4]:8
+004315e0	__fixsfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00431880	__fixsfti	2	undefined1	Stack[0x4]:4,Stack[0x8]:4
+00431990	__fixsfdi	1	long64	Stack[0x4]:4
+00431a30	__fixsfsi	1	int	Stack[0x4]:4
+00431aa0	__fixhfei	3	undefined1	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:2
+00431d70	__fixhfti	2	undefined1	Stack[0x4]:4,Stack[0x8]:2
+00431e90	__fixhfdi	1	long64	Stack[0x4]:2
+00431f30	__truncsfhf2	1	float2	Stack[0x4]:4
+00432020	__trunctfxf2	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:16
+00432110	__trunctfdf2	1	double	Stack[0x4]:16
+00432330	__truncxfdf2	1	double	Stack[0x4]:10
+004324c0	__trunctfsf2	1	float	Stack[0x4]:16
+004326c0	__truncxfsf2	1	float	Stack[0x4]:10
+00432820	__truncdfsf2	1	float	Stack[0x4]:8
+00432960	__trunctfhf2	1	float2	Stack[0x4]:16
+00432b80	__truncxfhf2	1	float2	Stack[0x4]:10
+00432cd0	__truncdfhf2	1	float2	Stack[0x4]:8
+00432e30	__extendhfsf2	1	float	Stack[0x4]:2
+00432ed0	__extendxftf2	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:10
+00432f80	__extenddftf2	2	float16 *	Stack[0x4]:4 (auto),Stack[0xc]:8
+004330b0	__extenddfxf2	2	float10 *	Stack[0x4]:4 (auto),Stack[0xc]:8
+004331b0	__extendsftf2	2	float16 *	Stack[0x4]:4 (auto),Stack[0x8]:4
+004332c0	__extendsfxf2	2	float10 *	Stack[0x4]:4 (auto),Stack[0x8]:4
+00433370	__extendsfdf2	1	double	Stack[0x4]:4
+00433420	__extendhftf2	2	float16 *	Stack[0x4]:4 (auto),Stack[0x8]:2
+00433540	__extendhfxf2	2	float10 *	Stack[0x4]:4 (auto),Stack[0x8]:2
+00433620	__extendhfdf2	1	double	Stack[0x4]:2
+004336e0	__mulosi4	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00433720	__muloti4	4	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:4
+00433970	__mulodi4	3	long64	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:4
+00433a20	__mulvsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+00433a50	__subvdi3	2	long64	Stack[0x4]:8,Stack[0xc]:8
+00433a80	__subvsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+00433aa0	__addvdi3	2	long64	Stack[0x4]:8,Stack[0xc]:8
+00433ad0	__addvsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+00433af0	__negvsi2	1	int	Stack[0x4]:4
+00433b00	__negvti2	2	undefined1	Stack[0x4]:4,Stack[0xc]:16
+00433b50	__negvdi2	1	long64	Stack[0x4]:8
+00433b70	__absvti2	2	undefined1	Stack[0x4]:4,Stack[0xc]:16
+00433bb0	__absvdi2	1	long64	Stack[0x4]:8
+00433bd0	__absvsi2	1	int	Stack[0x4]:4
+00433bf0	__umodti3	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16
+00433c50	__udivmodti4	4	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:4
+00433cb0	udivmod__func_183	4	ulong128 *	Stack[0x4]:4 (auto),Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:4
+004345e0	__divti3	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16
+004346b0	__udivti3	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16
+00434710	__modti3	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16
+004347e0	__mulsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+00434810	__multi3	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16
+004348c0	__muldi3	2	long64	Stack[0x4]:8,Stack[0xc]:8
+00434930	__divmodti4	4	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:16,Stack[0x2c]:4
+00434ae0	__udivmodsi4	3	uint	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00434b90	__divmodsi4	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00434bd0	__umoddi3	2	ulong64	Stack[0x4]:8,Stack[0xc]:8
+00434c00	__umodsi3	2	uint	Stack[0x4]:4,Stack[0x8]:4
+00434c90	__moddi3	2	long64	Stack[0x4]:8,Stack[0xc]:8
+00434cf0	__modsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+00434d30	__udivdi3	2	ulong64	Stack[0x4]:8,Stack[0xc]:8
+00434d50	__divdi3	2	long64	Stack[0x4]:8,Stack[0xc]:8
+00434da0	__udivsi3	2	uint	Stack[0x4]:4,Stack[0x8]:4
+00434e30	__divsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+00434e60	__divmoddi4	3	long64	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:4
+00434ee0	__udivmoddi4	3	ulong64	Stack[0x4]:8,Stack[0xc]:8,Stack[0x14]:4
+00435270	__ashlsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+004352b0	__lshrdi3	2	long64	Stack[0x4]:8,Stack[0xc]:4
+004352f0	__ashrdi3	2	long64	Stack[0x4]:8,Stack[0xc]:4
+00435330	__ashldi3	2	long64	Stack[0x4]:8,Stack[0xc]:4
+00435370	__lshrti3	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:4
+00435420	__ashrti3	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:4
+004354e0	__ashlti3	3	undefined1	Stack[0x4]:4,Stack[0xc]:16,Stack[0x1c]:4
+00435590	__lshrsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+004355e0	__ashrsi3	2	int	Stack[0x4]:4,Stack[0x8]:4
+00435630	__cmpsi2	2	int	Stack[0x4]:4,Stack[0x8]:4
+00435650	__ucmpti2	2	int	Stack[0x4]:16,Stack[0x14]:16
+004356a0	__ucmpdi2	2	int	Stack[0x4]:8,Stack[0xc]:8
+004356d0	__ucmpsi2	2	int	Stack[0x4]:4,Stack[0x8]:4
+004356f0	__cmpti2	2	int	Stack[0x4]:16,Stack[0x14]:16
+00435740	__cmpdi2	2	int	Stack[0x4]:8,Stack[0xc]:8
+00435770	__bswapsi2	1	uint	Stack[0x4]:4
+00435780	__bswapti2	2	undefined1	Stack[0x4]:4,Stack[0xc]:16
+004357f0	__bswapdi2	1	ulong64	Stack[0x4]:8
+00435800	__bitreversesi2	1	uint	Stack[0x4]:4
+00435850	__bitreverseti2	2	undefined1	Stack[0x4]:4,Stack[0xc]:16
+00435970	__bitreversedi2	1	ulong64	Stack[0x4]:8
+00435a00	__popcountsi2	1	int	Stack[0x4]:4
+00435a40	__popcountti2	1	int	Stack[0x4]:16
+00435af0	__popcountdi2	1	int	Stack[0x4]:8
+00435b50	__paritysi2	1	int	Stack[0x4]:4
+00435b80	__parityti2	1	int	Stack[0x4]:16
+00435bc0	__paritydi2	1	int	Stack[0x4]:8
+00435c00	___w64_mingwthr_add_key_dtor	2	int	Stack[0x4]:4,Stack[0x8]:4
+00435c60	___w64_mingwthr_remove_key_dtor	1	int	Stack[0x4]:4
+00435ce0	__mingw_TLScallback	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+00435e50	fprintf	2	int	Stack[0x4]:4,Stack[0x8]:4
+00435e80	_ValidateImageBase	1	int	Stack[0x4]:4
+00435eb0	_FindPESection	2	_IMAGE_SECTION_HEADER *	Stack[0x4]:4,Stack[0x8]:4
+00435f00	_FindPESectionByName	1	_IMAGE_SECTION_HEADER *	Stack[0x4]:4
+00435f90	__mingw_GetSectionForAddress	1	_IMAGE_SECTION_HEADER *	Stack[0x4]:4
+00436000	__mingw_GetSectionCount	0	int	
+00436030	_FindPESectionExec	1	_IMAGE_SECTION_HEADER *	Stack[0x4]:4
+00436090	_GetPEImageBase	0	uchar *	
+004360c0	_IsNonwritableInCurrentImage	1	int	Stack[0x4]:4
+00436130	__mingw_enum_import_library_names	1	char *	Stack[0x4]:4
+004361c0	vfprintf	3	int	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4
+004361f0	__local_stdio_printf_options	0	ulong64 *	
+004361fa	free	1	void	Stack[0x4]:4
+00436200	malloc	1	void	Stack[0x4]:4
+0043622a	abort	0	void	
+00436230	exit	1	void	Stack[0x4]:4
+00436248	fflush	1	void	Stack[0x4]:4
+0043624e	setvbuf	4	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+00436254	strcmp	2	void	Stack[0x4]:4,Stack[0x8]:4
+004362a8	fwrite	4	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+004362ba	calloc	2	void	Stack[0x4]:4,Stack[0x8]:4
+004362e4	strncmp	3	void	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4

@@ -156,6 +156,29 @@ impl AbstractPdb {
         Ok(AbstractPdb { msf, age, guid, types, items, debug_info })
     }
 
+    /// `AbstractPdb.getIdentifiers` for the PDB in `data`, without reading its types: the GUID and the age. The age is
+    /// the PDB information stream's, replaced by the age of the new-format DBI header when that is positive.
+    ///
+    /// # Errors
+    /// [`PdbException`] if the bytes are not a PDB of the 7.00 format, or its information stream is missing.
+    pub fn identifiers(data: &[u8]) -> Result<([u8; 16], u32), PdbException> {
+        let msf = MsfFile::parse(data)?;
+        let info = msf.stream(INFO_STREAM);
+        if info.len() < 28 {
+            return Err(PdbException::new("PDB: the PDB information stream is missing"));
+        }
+        let mut age = u32_at(info, 8).unwrap_or(0);
+        let mut guid = [0u8; 16];
+        guid.copy_from_slice(&info[12..28]);
+        let dbi = msf.stream(DBI_STREAM);
+        if u32_at(dbi, 0) == Some(0xffff_ffff) {
+            if let Some(dbi_age) = u32_at(dbi, 8).filter(|&a| (a as i32) > 0) {
+                age = dbi_age;
+            }
+        }
+        Ok((guid, age))
+    }
+
     fn read_debug_info(msf: &MsfFile, dbi: &[u8]) -> Result<Option<DebugInfo>, PdbException> {
         if dbi.len() < 64 {
             return Ok(None);

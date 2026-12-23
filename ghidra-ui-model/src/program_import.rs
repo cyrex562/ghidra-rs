@@ -4121,11 +4121,13 @@ mod tests {
 
     // ---- PDB debug info for PE (slice 24 round 14, task PD): shapes.c linked with -g -gcodeview, PDB beside the image ----
 
-    const PDB_FIXTURES: [WindowsArmPin; 3] = [
-        // all three are exact
+    const PDB_FIXTURES: [WindowsArmPin; 4] = [
+        // the three shapes builds are exact
         ("shapes-pdb-O2.exe", false, [574, 5154, 534, 614, 1905], [0; 6]),
         ("shapes-pdb-x86-O2.exe", false, [575, 4943, 545, 615, 2443], [0; 6]),
         ("shapes-pdb-arm64-O2.exe", false, [681, 5075, 640, 722, 1105], [0; 6]),
+        // classes.cpp (round 15, task PX): C++ classes, vftables and libc++ types out of the PDB
+        ("classes-pdb-O2.exe", false, [1420, 13076, 1328, 1512, 8236], [0, 0, 0, 4, 0, 11]),
     ];
 
     /// The functions, calls, frames, signatures and data of the PE images linked with CodeView debug info and a `.pdb`
@@ -4182,6 +4184,43 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
+    }
+
+    /// The PDB beside the image is applied only when its GUID and age are the CodeView record's (`LocalSymbolStore.
+    /// hasSymbolFileInfoMatch`): the i386 build's PDB under the x86-64 image's PDB name is not applied, no signature
+    /// is imported, and the same image beside its own PDB has it applied (slice 24 round 15, task PX).
+    #[test]
+    fn a_pdb_of_another_build_is_not_applied_to_the_image() {
+        use ghidra_rs::format::pdb::pdb_parser_constants::PDB_LOADED;
+        use ghidra_rs::program::model::symbol::SourceType;
+        let test = "a_pdb_of_another_build_is_not_applied_to_the_image";
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test) else { return };
+        let directory = std::env::temp_dir().join(format!("px_pdb_mismatch_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::copy(pe_fixture("shapes-pdb-O2.exe"), directory.join("shapes-pdb-O2.exe")).unwrap();
+        let imported_signatures = |p: &ImportedProgram| {
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let functions = db.get_function_store();
+            let functions = functions.read().unwrap();
+            functions.functions().filter(|f| functions.signature_source(f.id()) == SourceType::Imported).count()
+        };
+        // no PDB beside the image: the signatures that do not come from a PDB
+        let bare = import_pe(&directory.join("shapes-pdb-O2.exe"), &dist, AnalysisMode::Default).unwrap();
+        assert!(!bare.live.as_ref().unwrap().program().is_program_info_flag_set(PDB_LOADED));
+        let baseline = imported_signatures(&bare);
+        drop(bare);
+        std::fs::copy(pe_fixture("shapes-pdb-x86-O2.pdb"), directory.join("shapes-pdb-O2.pdb")).unwrap();
+        let wrong = import_pe(&directory.join("shapes-pdb-O2.exe"), &dist, AnalysisMode::Default).unwrap();
+        let db = wrong.live.as_ref().unwrap().program();
+        assert!(!db.is_program_info_flag_set(PDB_LOADED), "a PDB of another GUID was applied");
+        assert_eq!(imported_signatures(&wrong), baseline, "a signature came from a PDB of another build");
+        drop(wrong);
+        std::fs::copy(pe_fixture("shapes-pdb-O2.pdb"), directory.join("shapes-pdb-O2.pdb")).unwrap();
+        let right = import_pe(&directory.join("shapes-pdb-O2.exe"), &dist, AnalysisMode::Default).unwrap();
+        assert!(right.live.as_ref().unwrap().program().is_program_info_flag_set(PDB_LOADED));
+        assert!(imported_signatures(&right) > baseline + 100, "the PDB of the build gives the signatures");
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     // ---- 32-bit ARM and i386 breadth (slice 24 round 14, task A32) ----

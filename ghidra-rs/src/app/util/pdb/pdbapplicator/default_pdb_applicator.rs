@@ -21,6 +21,9 @@
 //! * Address remapping (`remapAddressUsingExistingPublicSymbols`, off by default) and the OMAP address
 //!   translation; the original section headers give the addresses (`ImageHeaderAddressCalculator`).
 //! * The GUID labels of `GuidUtil` and the vftable handling (`ClassTypeUtils`).
+//!
+//! The classes the types make (`defineClasses`) are created as class namespaces before the symbols are applied, so a
+//! member function's label lands in its class and its `__thiscall` signature takes the class's `this` pointer.
 //! * The name standardization of demangled local namespaces (`MDMangUtils.standarizeSymbolPathUnderscores`).
 
 use std::sync::Arc;
@@ -129,6 +132,8 @@ impl<'a> DefaultPdbApplicator<'a> {
             self.realizer = Some(DataTypeRealizer::new((*self.program.named_type_definitions()).clone(), organization));
         }
 
+        self.define_classes(monitor)?;
+
         // globals before publics when there are types, so the richer type information is applied first
         if has_types {
             self.process_global_symbols(monitor, &mut metrics)?;
@@ -139,6 +144,24 @@ impl<'a> DefaultPdbApplicator<'a> {
         }
         self.process_module_symbols(monitor, &mut metrics)?;
         Ok(metrics)
+    }
+
+    /// `DefaultPdbApplicator.defineClasses`: the class namespaces the types made, and the namespaces enclosing them,
+    /// created in order (an enclosing path first) before the symbols are applied. A namespace that is there and
+    /// should be a class becomes one; a class that should be a namespace stays one.
+    fn define_classes(&mut self, monitor: &dyn TaskMonitor) -> Result<(), CancelledException> {
+        monitor.set_message("PDB: Defining classes...");
+        let classes = self.converter.classes().clone();
+        for path in classes.keys() {
+            monitor.check_cancelled()?;
+            let mut namespace_path = NamespacePath::root();
+            for length in 1..=path.len() {
+                let kind = if classes.get(&path[..length]).copied().unwrap_or(false) { SymbolType::Class } else { SymbolType::Namespace };
+                namespace_path = NamespacePath::create(Some(&namespace_path), &path[length - 1], Some(kind));
+            }
+            let _ = namespace_path.get_namespace(self.program);
+        }
+        Ok(())
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -391,8 +414,14 @@ impl<'a> DefaultPdbApplicator<'a> {
             variable.set_name(Some(name.to_string()), SourceType::Imported);
             stack_parameters.push(variable);
         };
-        push(storage.hidden_return.as_ref().and_then(|f| f.stack), "__return_storage_ptr__", "pointer".to_string());
-        push(storage.this.as_ref().and_then(|f| f.stack), "this", "pointer".to_string());
+        let this_first = storage.hidden_return.as_ref().is_some_and(|f| f.follows_this);
+        if this_first {
+            push(storage.this.as_ref().and_then(|f| f.stack), "this", "pointer".to_string());
+            push(storage.hidden_return.as_ref().and_then(|f| f.stack), "__return_storage_ptr__", "pointer".to_string());
+        } else {
+            push(storage.hidden_return.as_ref().and_then(|f| f.stack), "__return_storage_ptr__", "pointer".to_string());
+            push(storage.this.as_ref().and_then(|f| f.stack), "this", "pointer".to_string());
+        }
         for (parameter, fact) in signature.parameters.iter().zip(&storage.formals) {
             push(fact.stack, &parameter.name, parameter.data_type.display_name());
         }
@@ -402,6 +431,7 @@ impl<'a> DefaultPdbApplicator<'a> {
         }
         functions.set_indirect_parameters(id, storage.formals.iter().map(|f| f.indirect).collect());
         functions.set_hidden_return_pointer(id, hidden);
+        functions.set_this_before_hidden_return(id, storage.hidden_return.as_ref().is_some_and(|f| f.follows_this));
         if let Some(frame) = functions.frame_mut(id) {
             let has_imported = frame.variables().iter().any(|v| v.is_parameter() && v.source() == SourceType::Imported);
             if !stack_parameters.is_empty() || has_imported {

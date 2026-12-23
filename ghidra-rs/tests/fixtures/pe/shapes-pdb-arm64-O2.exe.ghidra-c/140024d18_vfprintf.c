@@ -1,0 +1,12 @@
+
+int vfprintf(_iobuf *param_1,char *param_2,char *param_3)
+
+{
+  int iVar1;
+  ulong64 *puVar2;
+  
+  puVar2 = __local_stdio_printf_options();
+  iVar1 = __stdio_common_vfprintf(*puVar2,param_1,param_2,0,param_3);
+  return iVar1;
+}
+

@@ -112,12 +112,30 @@ pub fn code_view_pdb_info(bytes: &[u8]) -> Option<CodeViewPdbInfo> {
     None
 }
 
-/// The PDB file of the executable at `executable` (`PdbAnalyzerCommon.findPdb`): the file of the CodeView record's
-/// name in the executable's directory.
+/// Whether the PDB file `candidate` is the PDB the record `info` names (`LocalSymbolStore.hasSymbolFileInfoMatch` with no
+/// find options): the GUID of its information stream is the record's and its age (`AbstractPdb.getIdentifiers`) is the
+/// record's. A file that is not a readable PDB matches nothing.
+fn pdb_matches(candidate: &Path, info: &CodeViewPdbInfo) -> bool {
+    let Ok(bytes) = std::fs::read(candidate) else { return false };
+    matches!(AbstractPdb::identifiers(&bytes), Ok((guid, age)) if guid == info.guid && age == info.age)
+}
+
+/// The PDB file of the executable at `executable` (`PdbAnalyzerCommon.findPdb` through `SameDirSymbolStore.find`): the
+/// file of the CodeView record's name in the executable's directory when its GUID and age are the record's; failing
+/// that, the executable's own name with `.pdb` appended, and its base name with `.pdb`, under the same identity check.
+/// A PDB of another build (GUID or age differ) is never returned.
 pub fn find_pdb(executable: &Path, info: &CodeViewPdbInfo) -> Option<PathBuf> {
-    let name = info.path.rsplit(['\\', '/']).next().filter(|n| !n.is_empty())?;
-    let candidate = executable.parent()?.join(name);
-    candidate.is_file().then_some(candidate)
+    let directory = executable.parent()?;
+    let recorded = info.path.rsplit(['\\', '/']).next().filter(|n| !n.is_empty());
+    let program_name = executable.file_name()?.to_string_lossy().into_owned();
+    let base_name = Path::new(&program_name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let alternatives = [format!("{program_name}.pdb"), format!("{base_name}.pdb")];
+    recorded
+        .map(str::to_owned)
+        .into_iter()
+        .chain(alternatives)
+        .map(|name| directory.join(name))
+        .find(|candidate| candidate.is_file() && pdb_matches(candidate, info))
 }
 
 /// The PDB Universal analyzer. See the module docs.
@@ -286,15 +304,72 @@ mod tests {
     }
 
     #[test]
-    fn the_pdb_is_the_file_of_the_records_name_beside_the_executable() {
+    fn a_file_that_is_not_a_pdb_or_is_missing_names_no_pdb() {
         let directory = std::env::temp_dir().join(format!("pdb_universal_{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         std::fs::write(directory.join("app.pdb"), b"x").unwrap();
         let info = CodeViewPdbInfo { guid: [0; 16], age: 1, path: "C:\\build\\app.pdb".into() };
-        assert_eq!(find_pdb(&directory.join("app.exe"), &info), Some(directory.join("app.pdb")));
+        assert_eq!(find_pdb(&directory.join("app.exe"), &info), None, "a file that is no PDB has no identity");
         let missing = CodeViewPdbInfo { guid: [0; 16], age: 1, path: "other.pdb".into() };
         assert_eq!(find_pdb(&directory.join("app.exe"), &missing), None);
         std::fs::remove_file(directory.join("app.pdb")).unwrap();
         let _ = std::fs::remove_dir(&directory);
+    }
+
+    fn pe_fixture(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pe").join(name)
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let directory = std::env::temp_dir().join(format!("pdb_universal_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        directory
+    }
+
+    /// The record of a fixture image, and the image copied into `directory`.
+    fn fixture_in(directory: &Path, image: &str) -> (PathBuf, CodeViewPdbInfo) {
+        let bytes = std::fs::read(pe_fixture(image)).unwrap();
+        let info = code_view_pdb_info(&bytes).expect("the fixture names its PDB");
+        let copy = directory.join(image);
+        std::fs::write(&copy, bytes).unwrap();
+        (copy, info)
+    }
+
+    #[test]
+    fn the_pdb_of_the_build_is_found_by_its_guid_and_age() {
+        let directory = scratch("match");
+        let (exe, info) = fixture_in(&directory, "shapes-pdb-O2.exe");
+        std::fs::copy(pe_fixture("shapes-pdb-O2.pdb"), directory.join("shapes-pdb-O2.pdb")).unwrap();
+        assert_eq!(find_pdb(&exe, &info), Some(directory.join("shapes-pdb-O2.pdb")));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_pdb_of_another_build_is_not_applied() {
+        let directory = scratch("mismatch");
+        let (exe, info) = fixture_in(&directory, "shapes-pdb-O2.exe");
+        // the i386 build's PDB under the name the record gives: another GUID
+        std::fs::copy(pe_fixture("shapes-pdb-x86-O2.pdb"), directory.join("shapes-pdb-O2.pdb")).unwrap();
+        assert_eq!(find_pdb(&exe, &info), None);
+        // and the right PDB, for a record of another age
+        std::fs::copy(pe_fixture("shapes-pdb-O2.pdb"), directory.join("shapes-pdb-O2.pdb")).unwrap();
+        assert!(find_pdb(&exe, &info).is_some());
+        let aged = CodeViewPdbInfo { age: info.age + 1, ..info.clone() };
+        assert_eq!(find_pdb(&exe, &aged), None);
+        let other = CodeViewPdbInfo { guid: [9; 16], ..info };
+        assert_eq!(find_pdb(&exe, &other), None);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn the_pdb_is_also_found_under_the_programs_own_name() {
+        let directory = scratch("renamed");
+        let (exe, info) = fixture_in(&directory, "shapes-pdb-O2.exe");
+        // renamed copies are tried when the recorded name is absent: "<program file>.pdb", then "<base name>.pdb"
+        std::fs::copy(pe_fixture("shapes-pdb-O2.pdb"), directory.join("shapes-pdb-O2.exe.pdb")).unwrap();
+        let recorded = CodeViewPdbInfo { path: "C:\\build\\gone.pdb".into(), ..info };
+        assert_eq!(find_pdb(&exe, &recorded), Some(directory.join("shapes-pdb-O2.exe.pdb")));
+        let _ = std::fs::remove_dir_all(&directory);
     }
 }

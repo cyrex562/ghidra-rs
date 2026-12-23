@@ -1,0 +1,7 @@
+
+void __cdecl _fpreset(void)
+
+{
+  return;
+}
+

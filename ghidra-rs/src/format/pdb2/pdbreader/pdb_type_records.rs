@@ -172,6 +172,23 @@ pub enum MsType {
         /// The `LF_ARGLIST` of the parameters.
         argument_list: u32,
     },
+    /// `LF_MFUNCTION` (`AbstractMemberFunctionMsType`): a member function of a class.
+    MemberFunction {
+        /// The return type.
+        return_type: u32,
+        /// The class the function is a member of.
+        containing_class: u32,
+        /// The type of the `this` pointer (`T_NOTYPE`, 0, for a static member function).
+        this_pointer: u32,
+        /// The `CallingConvention` byte.
+        calling_convention: u8,
+        /// The function attribute byte (`FunctionMsAttributes`: bit 0 C++ return UDT, bit 1 constructor).
+        attributes: u8,
+        /// The number of parameters the record declares.
+        parameter_count: u16,
+        /// The `LF_ARGLIST` of the parameters (not counting `this`).
+        argument_list: u32,
+    },
     /// `LF_ARGLIST`.
     ArgumentList {
         /// The parameters' types.
@@ -445,6 +462,24 @@ impl MsType {
                 let attributes = r.u8()?;
                 let parameter_count = r.u16()?;
                 MsType::Procedure { return_type, calling_convention, attributes, parameter_count, argument_list: r.u32()? }
+            }
+            LF_MFUNCTION => {
+                let return_type = r.u32()?;
+                let containing_class = r.u32()?;
+                let this_pointer = r.u32()?;
+                let calling_convention = r.u8()?;
+                let attributes = r.u8()?;
+                let parameter_count = r.u16()?;
+                let argument_list = r.u32()?;
+                MsType::MemberFunction {
+                    return_type,
+                    containing_class,
+                    this_pointer,
+                    calling_convention,
+                    attributes,
+                    parameter_count,
+                    argument_list,
+                }
             }
             LF_ARGLIST => {
                 let count = r.u32()? as usize;

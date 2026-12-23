@@ -77,3 +77,8 @@ zig cc -target x86_64-windows-gnu -O2 -g0 -fno-sanitize=all -DSQLITE_OMIT_LOAD_E
 cp "$sqlite_tmp/sqlite-O2.exe" sqlite-O2.exe
 rm -f "$sqlite_tmp/sqlite3.c" "$sqlite_tmp/sqlite-O2.exe" "$sqlite_tmp/sqlite-O2.pdb" "$sqlite_tmp/sqlite-O2.lib"
 rmdir "$sqlite_tmp"
+
+# Slice 24 round 15, task PX: classes.cpp (C++ classes, vftables, libc++ types) linked with CodeView debug info and its PDB
+# (about 3 MB: the libc++ type information the PDB carries).
+zig c++ -target x86_64-windows-gnu -O2 -g -gcodeview -fno-sanitize=all -o classes-pdb-O2.exe ../elf/classes.cpp
+rm -f classes-pdb-O2.lib
