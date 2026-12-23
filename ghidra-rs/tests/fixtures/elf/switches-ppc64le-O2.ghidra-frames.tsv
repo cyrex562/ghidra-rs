@@ -1,0 +1,63 @@
+# ghidra 12.2 switches-ppc64le-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+01011660	unknown	2147483647	112	
+01011698	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01011700	unknown	2147483647	112	
+01011720	unknown	2147483647	112	
+01011740	unknown	2147483647	112	
+01011760	unknown	2147483647	112	
+01011780	unknown	2147483647	112	
+010117a0	unknown	2147483647	112	
+010117c0	unknown	2147483647	112	
+010117e0	unknown	2147483647	112	
+01011800	unknown	2147483647	112	
+01011820	unknown	2147483647	112	
+01011848	unknown	2147483647	112	
+010118e8	unknown	2147483647	176	-64:8:local_40,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01011aa8	unknown	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01011bb8	unknown	2147483647	112	
+01011c58	unknown	2147483647	304	-192:8:local_c0,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01011dcc	unknown	2147483647	112	
+01011ddc	__stdcall	2147483647	112	
+01011df4	__stdcall	2147483647	512	-400:8:local_190,-368:8:local_170,-352:8:local_160,-296:8:local_128,-256:8:local_100,-248:8:local_f8,-240:8:local_f0,-232:8:local_e8,-216:8:local_d8,-160:8:local_a0,-144:8:local_90,-96:8:local_60,-88:8:local_58,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012068	unknown	2147483647	176	-64:8:local_40,-40:8:local_28,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012114	__stdcall	2147483647	176	-64:8:local_40,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010121ac	__stdcall	2147483647	192	-80:8:local_50,-56:8:local_38,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+0101222c	__stdcall	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010122fc	__stdcall	2147483647	208	-96:8:local_60,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012410	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+010125ec	unknown	2147483647	112	
+01012604	unknown	2147483647	176	-64:8:local_40,-40:8:local_28,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+0101268c	__stdcall	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010126d8	__stdcall	2147483647	128	-16:8:local_10
+0101271c	__stdcall	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10,40:8:local_res28,48:8:local_res30,56:8:local_res38,64:8:local_res40,72:8:local_res48,80:8:local_res50,88:8:local_res58
+0101278c	__stdcall	2147483647	112	
+010127a4	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01012808	__stdcall	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012864	unknown	2147483647	112	
+01012880	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+010128c8	__stdcall	2147483647	192	-80:8:local_50,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012984	__stdcall	2147483647	272	-160:8:local_a0,-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01012b4c	__stdcall	2147483647	416	-304:8:local_130,-280:8:local_118,-112:8:local_70,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,8:4:local_res8,16:8:local_res10
+01012d40	__stdcall	2147483647	1248	-1136:8:local_470,-1084:4:local_43c,-1080:8:local_438,-1068:4:local_42c,-1064:8:local_428,-1056:8:local_420,-1048:8:local_418,-1040:8:local_410,-1028:4:local_404,-1024:8:local_400,-1016:4:local_3f8,-1012:4:local_3f4,-1008:8:local_3f0,-1000:8:local_3e8,-992:8:local_3e0,-984:8:local_3d8,-976:8:local_3d0,-964:4:local_3c4,-960:8:local_3c0,-952:8:local_3b8,-944:8:local_3b0,-936:8:local_3a8,-928:8:local_3a0,-920:8:local_398,-912:8:local_390,-904:8:local_388,-896:8:local_380,-888:8:local_378,-880:8:local_370,-872:8:local_368,-864:8:local_360,-852:4:local_354,-848:4:local_350,-840:4:local_348,-836:4:local_344,-809:1:local_329,-808:8:local_328,-790:1:local_316,-789:1:local_315,-788:1:local_314,-787:1:local_313,-786:1:local_312,-785:1:local_311,-779:1:local_30b,-778:1:local_30a,-764:4:local_2fc,-760:4:local_2f8,-756:4:local_2f4,-748:4:local_2ec,-216:8:local_d8,-208:8:local_d0,-200:8:local_c8,-192:8:local_c0,-184:8:local_b8,-176:8:local_b0,-168:8:local_a8,-160:8:local_a0,-152:8:local_98,-144:8:local_90,-136:8:local_88,-128:8:local_80,-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,8:4:local_res8,16:8:local_res10
+01014b00	__stdcall	2147483647	112	
+01014c74	__stdcall	2147483647	448	-336:8:local_150,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,8:4:local_res8,16:8:local_res10
+01014d84	__stdcall	2147483647	144	-32:8:local_20,-24:8:local_18,-16:8:local_10
+01014eb4	__stdcall	2147483647	128	-16:8:local_10
+01014f38	__stdcall	2147483647	112	
+01014fa4	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+0101503c	__stdcall	2147483647	160	-48:8:local_30,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01015104	unknown	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01015160	__stdcall	2147483647	192	-80:8:local_50,-56:8:local_38,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10,-8:8:local_8,16:8:local_res10
+010152c0	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01015324	__stdcall	2147483647	112	
+0101533c	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01015380	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+010153dc	__stdcall	2147483647	160	-48:8:local_30,-8:8:local_8,16:8:local_res10
+01015528	__stdcall	2147483647	152	-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10
+010156c0	unknown	2147483647	112	
+010156d4	__stdcall	2147483647	160	-48:8:local_30,-16:8:local_10,-8:8:local_8,16:8:local_res10
+01015740	__stdcall	2147483647	112	
+01015790	__stdcall	2147483647	112	
+01015850	__stdcall	2147483647	144	-32:8:local_20,-24:8:local_18,-16:8:local_10
+01015a40	__stdcall	2147483647	232	-120:8:local_78,-112:8:local_70,-104:8:local_68,-96:8:local_60,-88:8:local_58,-80:8:local_50,-72:8:local_48,-64:8:local_40,-56:8:local_38,-48:8:local_30,-40:8:local_28,-32:8:local_20,-24:8:local_18,-16:8:local_10

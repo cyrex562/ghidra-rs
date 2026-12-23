@@ -13,8 +13,14 @@
 //! # Not ported
 //!
 //! `recoverSwitches` (the `Switch Table Recovery` option, on by default: it evaluates each recorded `bcctr` again
-//! assuming index values) is not ported: the decompiler's switch recovery (`DecompilerSwitchAnalyzer`) covers the
-//! jump tables, so the option is not offered. The PEF calling convention reset of `r2` (`isPEFCallingConvention`)
+//! assuming index values) is not ported, and the option is not offered. Measured against stock Ghidra 12.2
+//! (slice 24 round 12, task R) on `switches.c` built for PowerPC 32 (-O0, -O2, and -O2 -fPIC), PowerPC 64 LE and BE
+//! (`bctr` through an `lwzx`/`lwax` jump table): the pass runs for every table (the first flow records the `bctr`
+//! and no reference exists yet), but its `SwitchEvaluator` never reaches a computed jump target with the assumed
+//! index (traced with a copy of the analyzer that prints the targets), so it lays down no reference, `AddressTable`
+//! or `switch_<addr>` / `case_N` label. The analysis with `Switch Table Recovery` off is identical to the one with it
+//! on (the jump references and the `bctr` bodies compared on those builds); the jump table references come from
+//! `DecompilerSwitchAnalyzer`, which is ported. The PEF calling convention reset of `r2` (`isPEFCallingConvention`)
 //! needs the Preferred Executable Format loader, which is not ported.
 
 use std::sync::atomic::{AtomicBool, Ordering};

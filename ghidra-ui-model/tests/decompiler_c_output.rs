@@ -3876,3 +3876,41 @@ fn shapes_relocatable_sparc_o2_c_against_the_stock_decompiler_window() {
     let cmp = compare_fixture("elf", "shapes-sparc-O2.o", import_elf, 81, &dist);
     aarch64_check(&cmp, SHAPES_REL_SPARC_O2, &[], "shapes-sparc-O2.o");
 }
+
+// ---- PowerPC jump-table switches (slice 24 round 12, task R): `switches.c` built for PowerPC 32 and 64 ----
+
+/// `(total, exact, whitespace-insensitive)` of the executables; the switches compile to `lwzx`/`mtctr`/`bctr` tables.
+/// Stock's decompiler fails on `dispatch8` and `dispatch_fall` of the big-endian 64-bit build (no golden C for them:
+/// `No pcode could be generated` at the table address), so the golden has C for the other functions only.
+const SWITCHES_PPC_O0: (usize, usize, usize) = (788, 788, 788);
+const SWITCHES_PPC_O2: (usize, usize, usize) = (64, 64, 64);
+const SWITCHES_PPC64LE_O2: (usize, usize, usize) = (61, 61, 61);
+const SWITCHES_PPC64_O2: (usize, usize, usize) = (84, 84, 84);
+
+#[test]
+fn switches_ppc_o0_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("switches_ppc_o0_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "switches-ppc-O0", import_elf, 788, &dist);
+    aarch64_check(&cmp, SWITCHES_PPC_O0, &["2fc3c_dispatch8", "2fd28_dispatch_offset", "2fe54_dispatch_fall", "2ff4c_classify_char"], "switches-ppc-O0");
+}
+
+#[test]
+fn switches_ppc_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("switches_ppc_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "switches-ppc-O2", import_elf, 64, &dist);
+    aarch64_check(&cmp, SWITCHES_PPC_O2, &["217d8_dispatch8", "21884_dispatch_offset", "21978_dispatch_fall", "219fc_classify_char"], "switches-ppc-O2");
+}
+
+#[test]
+fn switches_ppc64le_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("switches_ppc64le_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "switches-ppc64le-O2", import_elf, 61, &dist);
+    aarch64_check(&cmp, SWITCHES_PPC64LE_O2, &["1011848_.dispatch8", "10118e8_.dispatch_offset", "1011aa8_.dispatch_fall", "1011bb8_.classify_char"], "switches-ppc64le-O2");
+}
+
+#[test]
+fn switches_ppc64_o2_c_against_the_stock_decompiler_window() {
+    let Some(dist) = require_ghidra_distribution("switches_ppc64_o2_c_against_the_stock_decompiler_window") else { return };
+    let cmp = compare_fixture("elf", "switches-ppc64-O2", import_elf, 84, &dist);
+    aarch64_check(&cmp, SWITCHES_PPC64_O2, &["10118e0_dispatch_offset", "1011b90_classify_char"], "switches-ppc64-O2");
+}

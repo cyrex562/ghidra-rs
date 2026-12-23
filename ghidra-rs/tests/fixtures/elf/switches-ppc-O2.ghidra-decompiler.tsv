@@ -1,0 +1,66 @@
+# ghidra 12.2 switches-ppc-O2
+# entry	name	num_params	return_type	param_storage
+00021640	_start	0	void	
+00021648	FUN_00021648	0	void	
+00021670	_start_c	1	void	_r3:4
+000216c0	act0	1	int	_r3:4
+000216dc	act1	1	int	_r3:4
+000216f8	act2	1	int	_r3:4
+00021714	act3	1	uint	_r3:4
+00021730	act4	1	int	_r3:4
+0002174c	act5	1	int	_r3:4
+00021768	act6	1	int	_r3:4
+00021784	act7	1	uint	_r3:4
+000217a0	act8	1	uint	_r3:4
+000217bc	act9	1	int	_r3:4
+000217d8	dispatch8	2	undefined4	_r3:4,_r4:4
+00021884	dispatch_offset	2	int	_r3:4,_r4:4
+00021978	dispatch_fall	2	void	_r3:4,_r4:4
+000219fc	classify_char	1	void	_r3:4
+00021aa8	main	1	uint	_r3:4
+00021bf4	dummy	0	void	
+00021c0c	dummy1	1	void	_r3:4
+00021c24	__init_libc	2	void	_r3:4,_r4:4
+00021e90	libc_start_init	0	void	
+00021f20	__libc_start_main	6	int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4,_r8:4
+00021f9c	libc_start_main_stage2	3	int	_r3:4,_r4:4,_r5:4
+00021ff4	__init_tp	1	int	_r3:4
+000220b0	__copy_tls	1	void *	_r3:4
+000221a4	static_init_tls	1	void	_r3:4
+0002237c	dummy	0	void	
+00022394	libc_exit_fini	0	void	
+000223f8	exit	1	void	_r3:4
+00022428	_Exit	1	void	_r3:4
+00022464	printf	1	int	_r3:4
+000224fc	dummy	1	int	_r3:4
+00022514	__stdio_close	1	int	_r3:4
+00022558	__syscall_ret	1	long	_r3:4
+000225a8	__errno_location	0	int *	
+000225c4	__stdio_seek	3	off_t	_r3:4,Stack[0x8]:8,_r4:4
+000225f4	__stdout_write	3	size_t	_r3:4,_r4:4,_r5:4
+00022698	__stdio_write	3	size_t	_r3:4,_r4:4,_r5:4
+00022824	vfprintf	3	int	_r3:4,_r4:4,_r5:4
+00022a00	printf_core	5	int	_r3:4,_r4:4,_r5:4,_r6:4,_r7:4
+00024878	pop_arg	3	void	_r3:4,_r4:4,_r5:4
+00024bb4	pad	5	void	_r3:4,_r4:1,_r5:4,_r6:4,_r7:4
+00024cac	__lockfile	1	int	_r3:4
+00024de0	__unlockfile	1	void	_r3:4
+00024e6c	__towrite	1	int	_r3:4
+00024ed8	__stdio_exit	0	void	
+00024f4c	close_file	1	void	_r3:4
+00024ff0	__ofl_lock	0	FILE * *	
+00025034	__fwritex	3	size_t	_r3:4,_r4:4,_r5:4
+00025164	strerror	1	char *	_r3:4
+000251c0	dummy	2	char *	_r3:4,_r4:4
+000251d8	__lctrans	2	char *	_r3:4,_r4:4
+00025204	wctomb	2	int	_r3:4,_r4:4
+00025244	wcrtomb	3	size_t	_r3:4,_r4:4,_r5:4
+00025374	__lock	1	void	_r3:4
+00025510	__set_thread_area	0	undefined4	
+0002551c	__lseek	3	off_t	_r3:4,Stack[0x8]:8,_r4:4
+0002558c	strnlen	2	usize	_r3:4,_r4:4
+000255e0	frexp	2	f64	Stack[0x8]:8,_r3:4
+00025700	fastMemset	3	?[*]u8	_r3:4,_r4:4,_r5:4
+000257c4	memcpyFast	3	?[*]u8	_r3:4,_r4:4,_r5:4
+00025898	__udivdi3	2	u64	Stack[0x8]:8,Stack[0x10]:8
+000258c8	__udivmoddi4	3	u64	Stack[0x8]:8,Stack[0x10]:8,_r3:4

@@ -3673,4 +3673,64 @@ mod tests {
             ]
         );
     }
+
+    // ---- PowerPC switch recovery (slice 24 round 12, task R): `switches.c` (dense switches that compile to `bctr` jump tables) ----
+
+    type PpcSwitchPin = (&'static str, [usize; 5], [usize; 8]);
+
+    /// (fixture, golden rows [functions, calls, frames, signatures, data], gap to stock).
+    const PPC_SWITCH_FIXTURES: [PpcSwitchPin; 4] = [
+        ("switches-ppc-O0", [788, 10937, 788, 788, 7734], [0; 8]),
+        ("switches-ppc-O2", [64, 869, 64, 64, 792], [0; 8]),
+        ("switches-ppc64le-O2", [95, 590, 61, 95, 686], [0; 8]),
+        ("switches-ppc64-O2", [86, 589, 86, 86, 745], [0; 8]),
+    ];
+
+    /// `switches.c` built for PowerPC 32 (-O0, -O2), PowerPC 64 little-endian and PowerPC 64 big-endian: every
+    /// function, call/jump reference, frame, signature and data row against stock Ghidra 12.2. The switches
+    /// compile to `lwzx`/`mtctr`/`bctr` jump tables, the path of `PowerPCAddressAnalyzer.recoverSwitches`.
+    #[test]
+    fn default_analysis_matches_stock_ghidra_on_the_ppc_switch_builds() {
+        use ghidra_rs::app::plugin::core::analysis::parity::{
+            diff_calls, diff_data, diff_frames, diff_functions, diff_signatures, frames_from_store, parse_calls_tsv,
+            parse_data_tsv, parse_frames_tsv, parse_functions_tsv, parse_signatures_tsv, signatures_from_program,
+        };
+        let mut failures = Vec::new();
+        for (fixture, counts, pin) in PPC_SWITCH_FIXTURES {
+            let Some(p) = analyzed("default_analysis_matches_stock_ghidra_on_the_ppc_switch_builds", fixture) else { return };
+            let read = |ext: &str| std::fs::read_to_string(funcs_fixture(&format!("{fixture}.ghidra-{ext}.tsv"))).unwrap();
+            let db = p.live.as_ref().expect("the live program stays open").program();
+            let golden = parse_functions_tsv(&read("functions")).unwrap();
+            assert_eq!(golden.len(), counts[0], "{fixture} functions");
+            let functions = diff_functions(&golden, &parity_rows_of(&p));
+            let golden = parse_calls_tsv(&read("calls")).unwrap();
+            assert_eq!(golden.len(), counts[1], "{fixture} calls");
+            let (missing, extra) = diff_calls(&golden, &parity_calls_of(&p));
+            let golden = parse_frames_tsv(&read("frames")).unwrap();
+            assert_eq!(golden.len(), counts[2], "{fixture} frames");
+            let frames = diff_frames(&golden, &frames_from_store(db));
+            let golden = parse_signatures_tsv(&read("signatures")).unwrap();
+            assert_eq!(golden.len(), counts[3], "{fixture} signatures");
+            let signatures = diff_signatures(&golden, &signatures_from_program(db));
+            let golden = parse_data_tsv(&read("data")).unwrap();
+            assert_eq!(golden.len(), counts[4], "{fixture} data");
+            let data = diff_data(&golden, &parity_data_of(&p));
+            let gap = [
+                functions.missing.len() + functions.extra.len() + functions.mismatched.len(),
+                missing.len(),
+                extra.len(),
+                data.missing.len() + data.extra.len() + data.mismatched.len(),
+                frames.missing.len() + frames.extra.len() + frames.mismatched.len(),
+                signatures.missing.len() + signatures.extra.len() + signatures.mismatched.len(),
+                0,
+                0,
+            ];
+            if gap != pin {
+                failures.push(format!(
+                    "{fixture}: {gap:?} != {pin:?}\nfunctions: {functions}\ncalls missing {missing:x?} extra {extra:x?}\ndata: {data}\nframes: {frames}\nsignatures: {signatures}"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n=====\n"));
+    }
 }
