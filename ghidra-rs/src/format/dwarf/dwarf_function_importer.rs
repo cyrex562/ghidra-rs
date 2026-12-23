@@ -13,12 +13,12 @@
 //! # Not ported
 //!
 //! * The program tree fragment a global variable's data is moved into (`moveIntoFragment`).
-//! * The plate comments the options turn on (source location, DIE info, variable storage, the
-//!   disjoint body ranges), the end-of-line comments (lexical block and inline function comments),
+//! * The plate comments the options turn on (source location, DIE info, variable storage), the end-of-line comments (lexical block and inline function comments),
 //!   the program tree fragments the functions are moved into, external entry points, and storing
 //!   each function's definition as a data type (`createFuncSignatures`).
 //!
-//! The plate comments that are not options are written: "DWARF original name",
+//! The plate comments that are not options are written: the ranges of a disjoint body ("DWARF func body
+//! range[n]" and the "DWARF: ... disjoint block n" at each later range), "DWARF original name",
 //! "DWARF original prototype" (the prototype before the fixups, when they changed it) and
 //! "DWARF alternate signature" (a second definition of a function that is already imported, when it
 //! differs).
@@ -27,6 +27,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::app::cmd::label::set_label_primary_cmd::SetLabelPrimaryCmd;
+use crate::app::util::viewer::field::address_annotated_string_handler::AddressAnnotatedStringHandler;
 use crate::format::dwarf::die_aggregate::DIEAggregate;
 use crate::format::dwarf::dwarf_data_instance_helper::DWARFDataInstanceHelper;
 use crate::format::dwarf::dwarf_data_type_realizer::DataTypeRealizer;
@@ -277,6 +278,31 @@ impl<'p> DWARFFunctionImporter<'p> {
             // if the prototype of the function was modified during the fixup phase, append the
             // original version (according to dwarf) to the comment
             self.append_plate_comment(&dfunc.address, "DWARF original prototype: ", &orig_func_def_str);
+        }
+
+        // a function with a disjoint body (a hot/cold split) lists each range, and marks where each of the later
+        // ranges starts
+        let body = dfunc.get_body(&self.prog).to_list();
+        if body.len() > 1 {
+            let main_func_annotate = AddressAnnotatedStringHandler::create_address_annotation_string_for_offset(
+                dfunc.address.offset(),
+                &dfunc.name.get_name(),
+            );
+            for (range_number, range) in body.iter().enumerate() {
+                let range_min_annotate = AddressAnnotatedStringHandler::create_address_annotation_string_for_offset(
+                    range.min_address().offset(),
+                    &range.min_address().format(false, 8),
+                );
+                let comment = format!("{range_min_annotate} ({} bytes)", range.length());
+                self.append_plate_comment(&dfunc.address, &format!("DWARF func body range[{range_number}]: "), &comment);
+                if range_number != 0 {
+                    self.append_plate_comment(
+                        range.min_address(),
+                        "DWARF: ",
+                        &format!("{main_func_annotate} disjoint block {range_number}"),
+                    );
+                }
+            }
         }
     }
 

@@ -910,9 +910,22 @@ fn isolate_locked_parameters(fd: &Funcdata, env: &mut FuncEnvMut<'_, '_>) {
     }
 }
 
-/// The signature value of a stack variable's data-type name: a built-in, or a pointer to one
-/// (`char *`, `char * *`); anything else is a named type the decompiler cannot be given.
+/// The signature value of a stack variable's data-type name: a built-in, a pointer to one
+/// (`char *`, `char * *`), an array of one (`int[5]`), or a named type of the program's data type store.
 fn frame_signature_type(name: &str, named: &NamedTypeStore) -> SignatureDataType {
+    // an array's name is its element's with the dimensions after it: `int[5]`, `char *[4]`, `int[3][4]`
+    // (as `SignatureDataType::display_name` prints them: the innermost dimension first)
+    if let (Some(open), true) = (name.find('['), name.ends_with(']')) {
+        let dimensions: Option<Vec<i32>> = name[open..]
+            .split('[')
+            .skip(1)
+            .map(|dimension| dimension.strip_suffix(']').and_then(|count| count.parse::<i32>().ok()))
+            .collect();
+        if let Some(dimensions) = dimensions {
+            let element = frame_signature_type(name[..open].trim_end(), named);
+            return dimensions.into_iter().fold(element, |element, count| SignatureDataType::Array { element: Box::new(element), count });
+        }
+    }
     match name.strip_suffix(" *") {
         Some(target) => {
             SignatureDataType::Pointer { target: Some(Box::new(frame_signature_type(target, named))), length: 0 }
@@ -1187,15 +1200,17 @@ fn union_named(env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes, category: &str,
 /// (reached again through a pointer in one of its own fields) is left incomplete, which prints
 /// as its name. `None` when the store defines no such type.
 fn describe_composite(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
+    let filed_under = org.named.find_or_by_name(category, name).map_or("", |(filed_under, _)| filed_under);
+    let from_dwarf = filed_under.starts_with("/DWARF");
     match org.named.get_or_by_name(category, name) {
         Some(NamedTypeDefinition::Structure(value)) => {
             let id = struct_named(env, org, category, name)?;
-            complete_composite(id, name, value, false, env, org)?;
+            complete_composite(id, name, value, false, from_dwarf, env, org)?;
             Ok(Some(id))
         }
         Some(NamedTypeDefinition::Union(value)) => {
             let id = union_named(env, org, category, name)?;
-            complete_composite(id, name, value, true, env, org)?;
+            complete_composite(id, name, value, true, from_dwarf, env, org)?;
             Ok(Some(id))
         }
         Some(NamedTypeDefinition::Enum { length, signed, values }) => {
@@ -1218,12 +1233,16 @@ fn program_data_type(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, o
 
 /// The fields of an incomplete structure or union (`TypeStruct::decodeFields`: a field out of
 /// offset order or overlapping the one before it is left out, a field of a type the decompiler
-/// cannot be given is left out, the size and alignment are the archive's).
+/// cannot be given is left out, the size and alignment are the archive's). The overlap is reported as the type's
+/// warning (`/* WARNING: Struct ...: ignoring overlapping field */`) for the DWARF importer's structures, whose
+/// components are the ones Java's `encodeStructure` sends; the loaders' header types are laid out for another pointer
+/// size than the program's, and stay as they were.
 fn complete_composite(
     id: TypeId,
     name: &str,
     value: &CompositeValue,
     is_union: bool,
+    report_overlaps: bool,
     env: &mut FuncEnvMut<'_, '_>,
     org: &ProgramTypes,
 ) -> CoreResult<()> {
@@ -1240,6 +1259,8 @@ fn complete_composite(
     let mut fields = Vec::new();
     let mut bitfields: Vec<TypeBitField> = Vec::new();
     let mut end = 0;
+    let mut warning = String::new();
+    let name_of_type = env.types.get(id).name().to_string();
     let big_endian = env.types.environment().big_endian;
     for component in &value.components {
         let Some(ty) = resolve_type(&component.data_type, env, org)? else { continue };
@@ -1300,7 +1321,17 @@ fn complete_composite(
         }
         if !is_union {
             // the decoder throws out an overlapping field and rejects one past the end
-            if component.offset < end || component.offset + env.types.get(ty).size() > value.length {
+            if component.offset < end {
+                // `TypeStruct::decodeFields` keeps the first such field's name in the type's warning
+                let name = component.field_name.as_deref().unwrap_or_default();
+                warning = if warning.is_empty() {
+                    format!("Struct \"{name_of_type}\": ignoring overlapping field \"{name}\"")
+                } else {
+                    format!("Struct \"{name_of_type}\": ignoring multiple overlapping fields")
+                };
+                continue;
+            }
+            if component.offset + env.types.get(ty).size() > value.length {
                 continue;
             }
             end = component.offset + env.types.get(ty).size();
@@ -1323,6 +1354,9 @@ fn complete_composite(
     } else {
         let flags = if bitfields.is_empty() { 0 } else { crate::decompiler::core::types::type_flags::HAS_BITFIELDS };
         env.types.set_fields_struct(fields, bitfields, id, size, alignment, flags)?;
+        if report_overlaps && !warning.is_empty() {
+            env.types.insert_warning(id, warning)?;
+        }
     }
     // `decodeTypeNoRef` ends by completing the typedefs made over this composite while it was still
     // incomplete (a field that points back at the type through its typedef)
@@ -1508,13 +1542,24 @@ pub struct ParameterStorageFact {
 /// parameter (`PrototypeModel.getStorageLocations`). Every entry is the default when the program has no
 /// decompiler language or a type has no decompiler form (storage cannot be assigned).
 pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSignature) -> Vec<ParameterStorageFact> {
-    let none = vec![ParameterStorageFact::default(); signature.parameters.len()];
-    let named = program.named_type_definitions();
     if signature.parameters.is_empty() {
-        return none;
+        return Vec::new();
     }
-    let probe = || -> CoreResult<Vec<ParameterStorageFact>> {
-        let none = vec![ParameterStorageFact::default(); signature.parameters.len()];
+    parameter_storage_facts_with_hidden_return(program, signature, None).1
+}
+
+/// [`parameter_storage_facts`] and, when the return value goes through a hidden pointer, what the model assigns the
+/// `__return_storage_ptr__` auto-parameter (`HIDDENRETPARM`; its stack place on 32-bit x86). The prototype model is
+/// the one named `convention` when the program's compiler spec has one of that name, else the default one.
+pub(crate) fn parameter_storage_facts_with_hidden_return(
+    program: &ProgramDB,
+    signature: &StoredSignature,
+    convention: Option<&str>,
+) -> (Option<ParameterStorageFact>, Vec<ParameterStorageFact>) {
+    let none = (None, vec![ParameterStorageFact::default(); signature.parameters.len()]);
+    let named = program.named_type_definitions();
+    let probe = || -> CoreResult<(Option<ParameterStorageFact>, Vec<ParameterStorageFact>)> {
+        let none = (None, vec![ParameterStorageFact::default(); signature.parameters.len()]);
         let wrapper = ProgramDbDecompilerProgram::new(program)?;
         let mut arch = Architecture::from_program(&wrapper)?;
         let org = ProgramTypes {
@@ -1529,7 +1574,9 @@ pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSig
         types.setup_program_core_types(&org.org)?;
         let mut db = Database::new(false);
         let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
-        let Some(model) = env.arch.default_model() else { return Ok(none) };
+        let Some(model) = convention.and_then(|c| env.arch.model_by_name(c)).or_else(|| env.arch.default_model()) else {
+            return Ok(none);
+        };
         let outtype = match &signature.return_type {
             SignatureDataType::Default => env.types.get_type_void()?,
             t => match resolve_type(t, &mut env, &org)? {
@@ -1562,8 +1609,12 @@ pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSig
         let formal = assigned.len().saturating_sub(signature.parameters.len());
         let stack = env.arch.stack_space();
         let mask = stack.map(|stack| env.arch.spaces().space(stack).wrap_offset(u64::MAX));
-        let mut facts = Vec::with_capacity(signature.parameters.len());
-        for piece in assigned.iter().skip(formal).take(signature.parameters.len()) {
+        let hidden_index = assigned.iter().enumerate().skip(1).find(|(_, p)| p.flags & piece_flags::HIDDENRETPARM != 0).map(|(i, _)| i);
+        let mut facts = Vec::with_capacity(signature.parameters.len() + 1);
+        for (index, piece) in assigned.iter().enumerate() {
+            if Some(index) != hidden_index && !(index >= formal && index < formal + signature.parameters.len()) {
+                continue;
+            }
             let length = piece.ty.map_or(0, |t| env.types.get(t).size());
             // `VariableStorage.getStackOffset`: the stack varnode of simple storage, or of compound (joined) storage
             // whose first or last varnode is a stack one (o32 splits a 16-byte integer into `Stack[0x10]:8,a3:4,a2:4`)
@@ -1611,10 +1662,89 @@ pub(crate) fn parameter_storage_facts(program: &ProgramDB, signature: &StoredSig
                 },
             });
         }
+        let hidden = hidden_index.map(|_| facts.remove(0));
         facts.resize(signature.parameters.len(), ParameterStorageFact::default());
-        Ok(facts)
+        Ok((hidden, facts))
     };
     probe().unwrap_or(none)
+}
+
+/// The storage the default calling convention's model assigns the auto-parameters of a function and each formal
+/// parameter of `signature`: the `__return_storage_ptr__` of a return through a hidden pointer, the `this` of a
+/// `__thiscall` function (`None` when it is not one), and the formal parameters, which follow them (so on the stack,
+/// 32-bit x86, they sit after them).
+pub(crate) struct AutoStorage {
+    pub hidden_return: Option<ParameterStorageFact>,
+    pub this: Option<ParameterStorageFact>,
+    pub formals: Vec<ParameterStorageFact>,
+}
+
+pub(crate) fn storage_facts_with_this(program: &ProgramDB, signature: &crate::program::database::function::StoredSignature, thiscall: bool, convention: Option<&str>) -> AutoStorage {
+    let mut with_this = signature.clone();
+    if thiscall {
+        with_this.parameters.insert(
+            0,
+            crate::program::model::data::function_definition_value::ParameterValue {
+                name: "this".to_string(),
+                data_type: crate::program::model::data::function_definition_value::SignatureDataType::Pointer {
+                    target: None,
+                    length: crate::program::model::listing::program::Program::get_default_pointer_size(program),
+                },
+                comment: None,
+            },
+        );
+    }
+    let (hidden_return, mut facts) = if with_this.parameters.is_empty() {
+        (None, Vec::new())
+    } else {
+        parameter_storage_facts_with_hidden_return(program, &with_this, convention)
+    };
+    let this = thiscall.then(|| facts.remove(0));
+    AutoStorage { hidden_return, this, formals: facts }
+}
+
+/// `FunctionDB.setCallingConvention` on a function with dynamic parameter storage: the parameters the convention's model
+/// puts on the stack are the parameters of the function's frame (the `__return_storage_ptr__` and `this`
+/// auto-parameters first, then the formal parameters, each named as the stored signature names it). A function with
+/// custom storage keeps what it has.
+pub(crate) fn relayout_stack_parameters(
+    program: &ProgramDB,
+    functions: &mut crate::program::database::function::function_store::FunctionStore,
+    id: crate::program::database::function::FunctionId,
+) {
+    use crate::program::database::function::function_frame::{FrameDataType, StackVariable, StackVariableKind};
+    use crate::program::model::symbol::SourceType;
+    if functions.committed_storage(id).is_some() {
+        return;
+    }
+    let Some(signature) = functions.signature(id).cloned() else { return };
+    // only the stack parameters an importer placed (the DWARF analyzer's dynamic storage) are laid out again for
+    // the new convention: a function analysis found no such parameter for keeps its frame
+    let placed_by_an_importer = functions
+        .frame_mut(id)
+        .is_some_and(|frame| frame.variables().iter().any(|v| v.is_parameter() && v.source() == SourceType::Imported));
+    if !placed_by_an_importer {
+        return;
+    }
+    let convention = functions.calling_convention_of(id).map(str::to_string);
+    let thiscall = convention.as_deref() == Some("__thiscall");
+    let storage = storage_facts_with_this(program, &signature, thiscall, convention.as_deref());
+    let mut stack_params = Vec::new();
+    let mut push = |place: Option<(i32, i32)>, name: &str, type_name: String| {
+        let Some((offset, length)) = place else { return };
+        let mut variable =
+            StackVariable::new(StackVariableKind::Parameter, offset, length, FrameDataType::Defined(type_name), SourceType::Imported);
+        variable.set_name(Some(name.to_string()), SourceType::Imported);
+        stack_params.push(variable);
+    };
+    push(storage.hidden_return.and_then(|f| f.stack), "__return_storage_ptr__", "pointer".to_string());
+    push(storage.this.and_then(|f| f.stack), "this", "pointer".to_string());
+    for (parameter, fact) in signature.parameters.iter().zip(&storage.formals) {
+        push(fact.stack, &parameter.name, parameter.data_type.display_name());
+    }
+    if let Some(frame) = functions.frame_mut(id) {
+        frame.replace_parameters(stack_params);
+    }
 }
 
 /// Whether the return type of the program's stored signature needs a hidden return pointer under the
@@ -2225,6 +2355,71 @@ mod tests {
         assert_eq!(type_display_name(&f, to_td), "LPINT *");
     }
 
+    /// A stack variable's data-type name that ends in dimensions is an array of the type before them (`int[5]`,
+    /// `char *[4]`), so a local array is sent to the decompiler as the array it is, not as bytes.
+    #[test]
+    fn a_stack_variables_array_type_name_is_an_array_of_its_element() {
+        let named = NamedTypeStore::new();
+        let builtin = |name: &str| SignatureDataType::BuiltIn(name.to_string());
+        assert_eq!(
+            frame_signature_type("int[5]", &named),
+            SignatureDataType::Array { element: Box::new(builtin("int")), count: 5 }
+        );
+        let pointer = SignatureDataType::Pointer { target: Some(Box::new(builtin("char"))), length: 0 };
+        assert_eq!(frame_signature_type("char *[4]", &named), SignatureDataType::Array { element: Box::new(pointer), count: 4 });
+        // the dimensions are printed innermost first
+        assert_eq!(
+            frame_signature_type("int[4][3]", &named),
+            SignatureDataType::Array {
+                element: Box::new(SignatureDataType::Array { element: Box::new(builtin("int")), count: 4 }),
+                count: 3
+            }
+        );
+        assert_eq!(frame_signature_type("int", &named), builtin("int"));
+    }
+
+    /// On 32-bit x86 the `this` of a `__thiscall` function is an auto-parameter of the model (in `ECX`) and not one of
+    /// the formal parameters, and a hidden return pointer is placed on the stack before the formal parameters
+    /// (`PrototypeModel.getStorageLocations` with the auto-parameters).
+    #[test]
+    fn the_auto_parameters_come_before_the_formal_stack_parameters_on_i386() {
+        use crate::app::plugin::core::analysis::test_support::{program_of_language, Block};
+        use crate::program::model::data::function_definition_value::ParameterValue;
+        let test = "the_auto_parameters_come_before_the_formal_stack_parameters_on_i386";
+        let Some(program) = program_of_language(test, "x86:LE:32:default", &[Block { name: ".text", start: 0x1000, bytes: &[0; 16], execute: true }])
+        else {
+            return;
+        };
+        let int = || SignatureDataType::BuiltIn("int".to_string());
+        let parameter = |name: &str| ParameterValue { name: name.to_string(), data_type: int(), comment: None };
+        let signature = StoredSignature {
+            return_type: int(),
+            parameters: ["a", "b"].into_iter().map(parameter).collect(),
+            has_var_args: false,
+        };
+        let stack = |f: &ParameterStorageFact| f.stack;
+        let plain = storage_facts_with_this(&program, &signature, false, Some("__cdecl"));
+        assert!(plain.this.is_none() && plain.hidden_return.is_none());
+        assert_eq!(plain.formals.iter().map(stack).collect::<Vec<_>>(), [Some((4, 4)), Some((8, 4))]);
+        // the explicit `this` of a `__thiscall` function is the model's own `this` (in `ECX`), not a formal parameter,
+        // so the formal parameters are the first stack words
+        let this = storage_facts_with_this(&program, &signature, true, Some("__thiscall"));
+        assert_eq!(this.this.as_ref().map(stack), Some(None));
+        assert_eq!(this.formals.iter().map(stack).collect::<Vec<_>>(), [Some((4, 4)), Some((8, 4))]);
+        // a function that returns a structure by value has a hidden return pointer, which is placed before the
+        // formal parameters
+        let by_value = StoredSignature {
+            return_type: SignatureDataType::Array { element: Box::new(int()), count: 8 },
+            parameters: signature.parameters.clone(),
+            has_var_args: false,
+        };
+        let hidden = storage_facts_with_this(&program, &by_value, false, Some("__cdecl"));
+        if let Some(hidden_return) = &hidden.hidden_return {
+            let hidden_offset = hidden_return.stack.expect("the hidden return pointer is on the stack").0;
+            assert!(hidden.formals.iter().all(|f| f.stack.is_some_and(|(offset, _)| offset > hidden_offset)));
+        }
+    }
+
     /// `FunctionUpdateType.DYNAMIC_STORAGE_FORMAL_PARAMS` on MIPS o32: `a0` to `a3` carry the first four words, the
     /// fifth is at offset 16 of the stack (what `maybe_rem` of compiler-rt's `__udivmoddi4` is).
     #[test]
@@ -2289,7 +2484,7 @@ mod tests {
 
     #[test]
     fn a_return_wider_than_eight_bytes_may_need_the_hidden_pointer_and_an_int_does_not() {
-        let named = NamedTypeStore::default();
+        let named = NamedTypeStore::new();
         for wide in ["u128", "i128", "uint16", "int16", "float16", "float10", "undefined12"] {
             assert!(may_return_in_memory(&SignatureDataType::BuiltIn(wide.to_string()), &named), "{wide}");
         }

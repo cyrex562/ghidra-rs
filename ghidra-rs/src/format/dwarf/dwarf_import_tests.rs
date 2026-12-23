@@ -395,6 +395,36 @@ fn a_structure_with_base_classes_has_them_as_super_members() {
     assert!(checked > 0, "no structure with a base class kept it as a super_ member");
 }
 
+/// `classes-O0-g`, built `g++ -O0 -g -no-pie` from `tests/fixtures/elf/classes.cpp`.
+const CLASSES_O0_G: &[u8] = include_bytes!("../../../tests/fixtures/elf/classes-O0-g");
+
+/// `getUnpaddedDataTypeLength`: `Rect`'s first member sits in the tail padding of its base class `Shape` (12 bytes of
+/// members in a 16 byte class), so the base class is placed 12 bytes long and the member keeps its place at 12; a
+/// base class that has room keeps its full length (`removeUneededStructMemberShrinkage`).
+#[test]
+fn a_member_may_sit_in_the_tail_padding_of_a_base_class() {
+    use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+    let Some((_db, prog)) = indexed("a_member_may_sit_in_the_tail_padding_of_a_base_class", CLASSES_O0_G) else { return };
+    let dtm = prog.get_dwarf_dtm();
+    for diea in prog.get_die_container().all_aggregates() {
+        if matches!(diea.get_tag(), Some(DWARFTag::DwTagClassType | DWARFTag::DwTagStructureType)) {
+            let _ = dtm.get_data_type(&prog, Some(&diea), None);
+        }
+    }
+    let named = dtm.named_types();
+    let components = |name: &str| {
+        let (category, _) = named.find_by_name(name).unwrap_or_else(|| panic!("no type {name}"));
+        let Some(NamedTypeDefinition::Structure(body)) = named.get(category, name) else { panic!("{name} is not a structure") };
+        body.components.iter().map(|c| (c.field_name.clone().unwrap_or_default(), c.offset, c.length)).collect::<Vec<_>>()
+    };
+    let rect = components("Rect");
+    assert_eq!(rect[0], ("super_Shape".to_string(), 0, 12), "{rect:?}");
+    assert!(rect.iter().any(|(name, offset, length)| name == "w_" && *offset == 12 && *length == 4), "{rect:?}");
+    // a base class with no member in its padding keeps the length of its type
+    let shape = components("Shape");
+    assert_eq!(shape.last().map(|c| c.2), Some(4), "{shape:?}");
+}
+
 /// `populateStubUnion`: a union's members all sit at offset 0 and the union is as long as its longest member (libc++'s
 /// `basic_string::__rep`).
 #[test]

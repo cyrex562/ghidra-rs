@@ -205,3 +205,15 @@ target on these builds; see `constant_propagation_context_evaluator/ppc.rs`). St
 -DSQLITE_THREADSAFE=0` (zig 0.17.0; zig's glibc stubs and compiler runtime are linked in with their DWARF), 2,058,144 bytes, 1411 functions in the golden (1334 decompiled). Goldens: `bash
 scripts/fixtures/gen_golden.sh sqlite-aarch64-O2` (about 1.7-2.5 min) and `gen_decompiler_golden.sh sqlite-aarch64-O2` (about 3.7 min, 8.3 MB of C); both were generated twice with separate Ghidra
 homes and are byte-identical. `ghidra-ui-model`'s `tests/sqlite_aarch64_fixture.rs` compares the analysis and the C; the causes are in `docs/decompiler-shapes.md`, "A: SQLite on AArch64".
+
+## DWARF builds of `shapes.c` and `classes.cpp` (slice 24 round 13, task DW)
+
+`-g` builds for the DWARF analyzer: x86-64 `shapes-O0-g`, `shapes-O2-g`, `classes-O0-g`, `classes-O2-g` (gcc/g++ `-g -no-pie`);
+AArch64 `shapes-aarch64-O0-g`, `shapes-aarch64-O2-g`, `classes-aarch64-O2-g`; i386 `shapes-i386-O0-g`, `shapes-i386-O2-g`,
+`classes-i386-O2-g` (zig 0.17.0 `-g -fno-sanitize=all`; the zig `classes` builds carry the DWARF of libc++abi and libunwind,
+so about 560 of their functions have imported DWARF signatures and `classes.cpp` itself is the first 24 or 25 functions).
+Each has the seven goldens of `gen_golden.sh` and `gen_decompiler_golden.sh`; two generations with separate Ghidra homes are
+byte-identical except `parseName` and `parseTemplateArg` (libc++abi's demangler) of `classes-i386-O2-g`, whose C differs from run
+to run (the C test only compares the part below libc++abi). `ghidra-ui-model`'s `program_import` tests
+(`default_analysis_matches_stock_ghidra_on_the_dw_builds`) and `decompiler_c_output` (`dw_c_against_the_stock_decompiler_window`)
+pin what matches and what does not.

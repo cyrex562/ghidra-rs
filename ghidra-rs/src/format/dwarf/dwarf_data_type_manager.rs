@@ -547,6 +547,14 @@ impl DWARFDataTypeManager {
         }
     }
 
+    /// The body of the structure `name` of category path `category` the store holds, when it holds one.
+    pub fn defined_structure_body(&self, category: &str, name: &str) -> Option<crate::program::model::data::function_definition_value::CompositeValue> {
+        match self.lock().named_types.get(category, name) {
+            Some(NamedTypeDefinition::Structure(body)) => Some(body.clone()),
+            _ => None,
+        }
+    }
+
     /// `DataTypeManagerDB.resolve(dataType, DWARFDataTypeConflictHandler.INSTANCE)`: files the
     /// named type of category path `category` and `name`, and answers the name it is filed
     /// under: an equivalent type already there is reused, and a type that conflicts with one of

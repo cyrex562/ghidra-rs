@@ -1,0 +1,56 @@
+# ghidra 12.2 classes-i386-O2-g
+# entry	name	num_params	return_type	param_storage
+0001b250	_start	3	void	EDX:4,Stack[0x0]:4,Stack[0x4]:1
+0001b278	__i686.get_pc_thunk.bx	0	void	
+0001b280	scale	1	intptr_t	Stack[0x4]:4
+0001b290	scale	2	intptr_t	Stack[0x4]:4,Stack[0x8]:4
+0001b2a0	scale	1	long	Stack[0x4]:4
+0001b2b0	main	2	intptr_t	Stack[0x4]:4,Stack[0x8]:4
+0001bc20	guarded	1	intptr_t	Stack[0x4]:4
+0001bcd0	~Rect	1	void	Stack[0x4]:4 (auto)
+0001bd00	area	1	intptr_t	Stack[0x4]:4 (auto)
+0001bd10	perimeter	1	intptr_t	Stack[0x4]:4 (auto)
+0001bd20	kind	1	char *	Stack[0x4]:4 (auto)
+0001bd40	~Shape	1	void	Stack[0x4]:4 (auto)
+0001bd50	kind	1	char *	Stack[0x4]:4 (auto)
+0001bd70	~Circle	1	void	Stack[0x4]:4 (auto)
+0001bda0	area	1	intptr_t	Stack[0x4]:4 (auto)
+0001bdc0	perimeter	1	intptr_t	Stack[0x4]:4 (auto)
+0001bdd0	kind	1	char *	Stack[0x4]:4 (auto)
+0001bdf0	__throw_length_error	1	void	Stack[0x4]:4
+0001be50	length_error	2	void	Stack[0x4]:4 (auto),Stack[0x8]:4
+0001be90	__clang_call_terminate	1	void	Stack[0x4]:4
+0001bec0	__throw_bad_array_new_length	0	void	
+0001bf10	~Shape	1	void	Stack[0x4]:4 (auto)
+0001bf40	~Square	1	void	Stack[0x4]:4 (auto)
+0001bf70	kind	1	char *	Stack[0x4]:4 (auto)
+0001bf90	operator()	1	void	Stack[0x4]:4 (auto)
+0001c080	__throw_length_error	0	void	
+0001c0a0	get_unexpected	0	unexpected_handler	
+0001c0c0	terminate	0	void	
+0001c110	get_terminate	0	terminate_handler	
+0001c130	__terminate	1	void	Stack[0x4]:4
+0001c170	get_new_handler	0	new_handler	
+0001c190	demangling_terminate_handler	0	void	
+0001c280	demangling_unexpected_handler	0	void	
+0001c2b0	__cxa_get_globals	0	__cxa_eh_globals *	
+0001c2e0	__cxa_get_globals_fast	0	__cxa_eh_globals *	
+0001c310	__cxa_demangle	4	char *	Stack[0x4]:4,Stack[0x8]:4,Stack[0xc]:4,Stack[0x10]:4
+0001c9d0	~AbstractManglingParser	1	void	Stack[0x4]:4 (auto)
+0001cac0	~OutputBuffer	1	void	Stack[0x4]:4 (auto)
+0001cad0	~OutputBuffer	1	void	Stack[0x4]:4 (auto)
+0001cb00	printLeft	2	void	Stack[0x4]:4 (auto),Stack[0x8]:4
+0001cb30	printRight	2	void	Stack[0x4]:4 (auto),Stack[0x8]:4
+0001cb60	notifyInsertion	3	void	Stack[0x4]:4 (auto),Stack[0x8]:4,Stack[0xc]:4
+0001cb70	notifyDeletion	3	void	Stack[0x4]:4 (auto),Stack[0x8]:4,Stack[0xc]:4
+0001cb80	parseEncoding	2	Node *	Stack[0x4]:4 (auto),Stack[0x8]:1
+0001d510	parseNumber	3	string_view *	Stack[0x4]:4 (auto),Stack[0x8]:4 (auto),Stack[0xc]:1
+0001d580	make<(anonymous_namespace)::itanium_demangle::SpecialName,_const_char_(&)[34],_(anonymous_namespace)::itanium_demangle::Node_*&>	3	Node *	Stack[0x4]:4 (auto),Stack[0x8]:4,Stack[0xc]:4
+0001d640	parseType	1	Node *	Stack[0x4]:4 (auto)
+0001ec3a	caseD_0	1	void	Stack[0x4]:4
+0001ed10	SaveTemplateParams	2	void	Stack[0x4]:4 (auto),Stack[0x8]:4
+0001eef0	parseName	2	Node *	Stack[0x4]:4 (auto),Stack[0x8]:4
+0001f5f0	parseTemplateArg	1	Node *	Stack[0x4]:4 (auto)
+0001f8f0	push_back	2	void	Stack[0x4]:4 (auto),Stack[0x8]:4
+0001f990	make<(anonymous_namespace)::itanium_demangle::EnableIfAttr,_(anonymous_namespace)::itanium_demangle::NodeArray>	2	Node *	Stack[0x4]:4 (auto),Stack[0x8]:4
+0001fa30	popTrailingNodeArray	3	NodeArray *	Stack[0x4]:4 (auto),Stack[0x8]:4 (auto),Stack[0xc]:4

@@ -247,6 +247,7 @@ fn update_calling_convention(
         return Err(format!("Unknown calling convention: {model_name}"));
     }
     functions.set_calling_convention(id, Some(&model_name));
+    crate::app::decompiler::decomp_interface::relayout_stack_parameters(program, &mut functions, id);
     Ok(if source == SourceType::Default { SourceType::Analysis } else { source })
 }
 
