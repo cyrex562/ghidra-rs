@@ -1,0 +1,8 @@
+# ghidra 12.2 funcs.obj
+# entry	name	num_params	return_type	param_storage
+00002500	leaf_add	2	int	ECX:4,EDX:4
+00002510	fact	1	ulonglong	ECX:4
+00002630	apply	2	void	RCX:8,EDX:4
+00002640	classify	1	int	ECX:4
+00002660	die	1	void	ECX:4
+00002690	main	1	undefined8	ECX:4

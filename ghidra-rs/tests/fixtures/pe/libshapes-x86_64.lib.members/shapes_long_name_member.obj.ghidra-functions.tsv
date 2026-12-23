@@ -1,0 +1,42 @@
+# ghidra 12.2 shapes_long_name_member.obj
+# entry	name	is_thunk	thunk_target	no_return	body
+00002700	point_dist2	false		false	00002700-00002720
+00002730	rect_area	false		false	00002730-00002743
+00002750	rect_grow	false		false	00002750-00002776
+00002780	union_swap	false		false	00002780-00002789
+00002790	union_float_bits	false		false	00002790-0000279d
+000027a0	catalog_total	false		false	000027a0-000027e8
+000027f0	catalog_find	false		false	000027f0-00002851
+00002860	count_chars	false		false	00002860-0000289f
+000028a0	copy_upper	false		false	000028a0-00002a72
+00002a80	str_hash	false		false	00002a80-00002ac8
+00002ad0	lerp	false		false	00002ad0-00002ae1
+00002af0	scale_f	false		false	00002af0-00002b05
+00002b10	poly	false		false	00002b10-00002b41
+00002b50	float_to_int_clamped	false		false	00002b50-00002b7b
+00002b80	flags_pack	false		false	00002b80-00002b98
+00002ba0	flags_bump	false		false	00002ba0-00002bd4
+00002be0	sum_all	false		false	00002be0-00002d25
+00002d30	log_value	false		false	00002d30-00002d52
+00002d60	find_pair	false		false	00002d60-00002e09
+00002e10	nested_switch	false		false	00002e10-00002e2c,00002e3d-00002e43
+00002e60	goto_retry	false		false	00002e60-00002e8e
+00002e90	dispatch	false		false	00002e90-00002eaf,00003410-00003419,00003420-0000342a
+00002eb0	list_push	false		false	00002eb0-00002ed8
+00002ee0	list_sum	false		false	00002ee0-00002efc
+00002f00	list_free	false		false	00002f00-00002f27
+00002f30	fib	false		false	00002f30-00002f6f
+00002f70	mul64	false		false	00002f70-00002f7c
+00002f80	div64	false		false	00002f80-00002fae
+00002fb0	mod64	false		false	00002fb0-00002fdd
+00002fe0	shifts	false		false	00002fe0-00003008
+00003010	next_id	false		false	00003010-00003024
+00003030	table_lookup	false		false	00003030-00003068
+00003070	main	false		false	00003070-000033fe
+00003400	op_add	false		false	00003400-00003408
+00004708	strcmp	true	external:00000001	false	00004708-00004708
+00004710	strlen	true	external:00000002	false	00004710-00004710
+00004718	printf	true	external:00000003	false	00004718-00004718
+00004720	malloc	true	external:00000004	false	00004720-00004720
+00004728	free	true	external:00000005	false	00004728-00004728
+00004730	__main	true	external:00000006	false	00004730-00004730

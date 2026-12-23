@@ -3883,15 +3883,3 @@ impl DataType for AndroidElfRelocationOffset {
         "Android Packed Relocation Offset for ELF".to_string()
     }
 }
-
-/// Placeholder for `ghidra.app.util.bin.format.coff.archive.LongNamesMember`, referenced by
-/// [`CoffArchiveMemberHeader`](crate::format::coff::archive::coff_archive_member_header::CoffArchiveMemberHeader)
-/// before the real class is ported.
-pub trait LongNamesMember: Send + Sync {
-    /// Mirrors `LongNamesMember.getStringAtOffset(ByteProvider, long)`.
-    fn get_string_at_offset(
-        &self,
-        provider: &dyn crate::app::util::bin::byte_provider::ByteProvider,
-        offset: i64,
-    ) -> std::io::Result<String>;
-}

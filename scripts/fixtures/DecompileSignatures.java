@@ -40,7 +40,12 @@ import ghidra.program.model.pcode.LocalSymbolMap;
 public class DecompileSignatures extends GhidraScript {
     @Override
     protected void run() throws Exception {
-        String[] args = getScriptArgs();
+        // (a copy: headless hands every script of a run the same array)
+        String[] args = getScriptArgs().clone();
+        // "{program}" in a path stands for the program's name (see ExportFunctions.java).
+        for (int i = 0; i < args.length; i++) {
+            args[i] = args[i].replace("{program}", currentProgram.getName());
+        }
         if (args.length < 1) {
             throw new IllegalArgumentException("usage: DecompileSignatures.java <decompiler.tsv> [<c-output-dir>]");
         }

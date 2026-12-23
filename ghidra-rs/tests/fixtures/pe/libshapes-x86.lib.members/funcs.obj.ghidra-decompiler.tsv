@@ -1,0 +1,8 @@
+# ghidra 12.2 funcs.obj
+# entry	name	num_params	return_type	param_storage
+00002400	leaf_add	2	int	Stack[0x4]:4,Stack[0x8]:4
+00002410	fact	1	int	Stack[0x4]:4
+00002510	apply	2	void	Stack[0x4]:4,Stack[0x8]:4
+00002520	classify	1	int	Stack[0x4]:4
+00002540	die	1	int	Stack[0x4]:4
+00002560	main	1	int	Stack[0x4]:4

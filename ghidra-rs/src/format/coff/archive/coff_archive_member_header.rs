@@ -1,6 +1,6 @@
 use crate::app::util::bin::binary_reader::BinaryReader;
 use crate::app::util::bin::struct_converter::{StructConverter, ToDataTypeError};
-use crate::format::seam_stubs::LongNamesMember;
+use crate::format::coff::archive::long_names_member::LongNamesMember;
 use crate::program::model::data::composite::Composite;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::string_data_type::StringDataType;
@@ -41,6 +41,7 @@ pub const SLASH_SLASH: &str = "//";
 /// The header of a single member (file) stored inside a COFF archive (`.a`/`.lib`) file.
 ///
 /// Mirrors Ghidra's `ghidra.app.util.bin.format.coff.archive.CoffArchiveMemberHeader`.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoffArchiveMemberHeader {
     name: String,
     /// Milliseconds since the Java `Date` epoch (Java field `date`, seconds-since-1970 * 1000).
@@ -93,7 +94,7 @@ impl CoffArchiveMemberHeader {
     /// present.
     ///
     /// Port of `CoffArchiveMemberHeader.read(BinaryReader, LongNamesMember)`.
-    pub fn read(reader: &mut BinaryReader, long_names: Option<&dyn LongNamesMember>) -> std::io::Result<Self> {
+    pub fn read(reader: &mut BinaryReader, long_names: Option<&LongNamesMember>) -> std::io::Result<Self> {
         Self::align(reader);
 
         let header_offset = reader.get_pointer_index();
@@ -432,30 +433,21 @@ mod tests {
         assert_eq!(dt.get_name(), "CoffArchiveMemberHeader");
     }
 
-    struct MockLongNames {
-        table: Vec<(i64, String)>,
-    }
-
-    impl LongNamesMember for MockLongNames {
-        fn get_string_at_offset(
-            &self,
-            _provider: &dyn crate::app::util::bin::byte_provider::ByteProvider,
-            offset: i64,
-        ) -> std::io::Result<String> {
-            self.table
-                .iter()
-                .find(|(o, _)| *o == offset)
-                .map(|(_, s)| s.clone())
-                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no such offset"))
-        }
-    }
-
     #[test]
     fn read_resolves_long_name_via_longnames_table() {
+        // The "//" member's payload is the table; "/4" names the string at offset 4 of it.
+        let table = b"abc\0really_long_name.o/\n";
+        let mut table_reader = make_reader(table.to_vec());
+        let table_header = CoffArchiveMemberHeader::new("//", 0, "", "", "", table.len() as i64, 0, 0);
+        let long_names = LongNamesMember::new(&mut table_reader, &table_header).unwrap();
+
         let mut bytes = build_header_bytes("/4", "0", "0", "0", "0", "3");
         bytes.extend(b"abc");
-        let mut reader = make_reader(bytes);
-        let long_names = MockLongNames { table: vec![(4, "really_long_name.o/".to_string())] };
+        // One archive-shaped buffer: the table, then the member header that names into it.
+        let mut archive = table.to_vec();
+        archive.extend(bytes);
+        let mut reader = make_reader(archive);
+        reader.set_pointer_index(table.len() as u64);
 
         let header = CoffArchiveMemberHeader::read(&mut reader, Some(&long_names)).unwrap();
         assert_eq!(header.name(), "really_long_name.o");

@@ -1,0 +1,9 @@
+# ghidra 12.2 funcs.o
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00100000	unknown	2147483647	8	
+00100010	unknown	2147483647	8	
+00100110	unknown	2147483647	8	
+00100120	unknown	2147483647	8	
+00100140	unknown	2147483647	8	
+00100160	unknown	2147483647	8	
+001001e0	unknown	2147483647	8	

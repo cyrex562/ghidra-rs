@@ -205,3 +205,12 @@ target on these builds; see `constant_propagation_context_evaluator/ppc.rs`). St
 -DSQLITE_THREADSAFE=0` (zig 0.17.0; zig's glibc stubs and compiler runtime are linked in with their DWARF), 2,058,144 bytes, 1411 functions in the golden (1334 decompiled). Goldens: `bash
 scripts/fixtures/gen_golden.sh sqlite-aarch64-O2` (about 1.7-2.5 min) and `gen_decompiler_golden.sh sqlite-aarch64-O2` (about 3.7 min, 8.3 MB of C); both were generated twice with separate Ghidra
 homes and are byte-identical. `ghidra-ui-model`'s `tests/sqlite_aarch64_fixture.rs` compares the analysis and the C; the causes are in `docs/decompiler-shapes.md`, "A: SQLite on AArch64".
+
+## Static libraries (`libshapes-x86_64.a`, `libshapes-aarch64.a`, `libshapes-thumb.a`; slice 24 round 13, task AR)
+
+Unix `ar` archives of two objects each: `funcs.c` (`funcs.o`) and `shapes.c` (`shapes_long_name_member.o`, a name over 15
+characters, so the archive carries a `//` long names table). Stock Ghidra opens an archive as a file system and, under
+headless `-recursive`, imports every member as a program of its own (without `-recursive` the archive has no load spec).
+`scripts/fixtures/gen_archive_golden.sh` writes `<archive>.ghidra-members.tsv` (name, loader, language, compiler spec, image
+base per member) and, per member, `<archive>.members/<member>.ghidra-*.tsv` and `<member>.ghidra-c/`. The tests are
+`ghidra-ui-model/tests/archive_import.rs`; the Microsoft `.lib` archives are in `../pe/`.

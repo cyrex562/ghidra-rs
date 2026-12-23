@@ -1,0 +1,10 @@
+
+int table_lookup(uint param_1)
+
+{
+  size_t sVar1;
+  
+  sVar1 = strlen(names_rel + *(int *)(names_rel + (ulong)(param_1 & 3) * 4));
+  return (int)sVar1 + *(int *)(primes + (ulong)(param_1 & 7) * 4);
+}
+
