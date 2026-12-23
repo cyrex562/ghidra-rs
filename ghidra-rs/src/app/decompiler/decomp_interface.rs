@@ -910,6 +910,25 @@ fn isolate_locked_parameters(fd: &Funcdata, env: &mut FuncEnvMut<'_, '_>) {
     }
 }
 
+/// The named type of the store that a path name (`/DWARF/string/pointer`, see [`SignatureDataType::path_name`])
+/// is: its category, name and definition. A name can hold `/` (`operator/`), so the path is split at each `/`
+/// from the right until the store has a type there.
+fn named_by_path<'a>(path: &str, named: &'a NamedTypeStore) -> Option<(String, String, &'a NamedTypeDefinition)> {
+    if !path.starts_with('/') {
+        return None;
+    }
+    let mut end = path.len();
+    while let Some(at) = path[..end].rfind('/') {
+        let category = if at == 0 { "/" } else { &path[..at] };
+        let name = &path[at + 1..];
+        if let Some(definition) = named.get(category, name) {
+            return Some((category.to_string(), name.to_string(), definition));
+        }
+        end = at;
+    }
+    None
+}
+
 /// The signature value of a stack variable's data-type name: a built-in, a pointer to one
 /// (`char *`, `char * *`), an array of one (`int[5]`), or a named type of the program's data type store.
 fn frame_signature_type(name: &str, named: &NamedTypeStore) -> SignatureDataType {
@@ -930,9 +949,13 @@ fn frame_signature_type(name: &str, named: &NamedTypeStore) -> SignatureDataType
         Some(target) => {
             SignatureDataType::Pointer { target: Some(Box::new(frame_signature_type(target, named))), length: 0 }
         }
-        None => match named.find_by_name(name) {
+        None => match named_by_path(name, named).or_else(|| {
+            // a name alone, or a path the store does not hold: the type of the name (the last part of a path)
+            let bare = if name.starts_with('/') { name.rsplit('/').next().unwrap_or(name) } else { name };
+            named.find_by_name(bare).map(|(category, definition)| (category.to_string(), bare.to_string(), definition))
+        }) {
             // a name the program's data type store defines is that named type
-            Some((category, definition)) => {
+            Some((category, name, definition)) => {
                 let kind = match definition {
                     NamedTypeDefinition::Typedef { .. } => NamedTypeKind::Typedef,
                     NamedTypeDefinition::FunctionDefinition(_) => NamedTypeKind::FunctionDefinition,
@@ -940,7 +963,7 @@ fn frame_signature_type(name: &str, named: &NamedTypeStore) -> SignatureDataType
                     NamedTypeDefinition::Union(_) => NamedTypeKind::Union,
                     NamedTypeDefinition::Enum { .. } => NamedTypeKind::Enum,
                 };
-                SignatureDataType::Named { kind, category: category.to_string(), name: name.to_string() }
+                SignatureDataType::Named { kind, category, name }
             }
             None => SignatureDataType::BuiltIn(name.to_string()),
         },
@@ -2376,6 +2399,34 @@ mod tests {
             }
         );
         assert_eq!(frame_signature_type("int", &named), builtin("int"));
+    }
+
+    /// A stack variable holds its type by path name, so one of several typedefs of a name (the `pointer` of each class
+    /// of a C++ program) is the type it has; a bare name is the type `find_by_name` chooses.
+    #[test]
+    fn a_stack_variables_path_name_names_the_type_of_that_category() {
+        let mut named = NamedTypeStore::new();
+        let typedef = |target: &str| NamedTypeDefinition::Typedef { target: SignatureDataType::BuiltIn(target.to_string()), length: 8 };
+        named.insert("/DWARF/a.h", "pointer", typedef("long"));
+        named.insert("/DWARF/b.h/std", "pointer", typedef("char"));
+        named.insert("/DWARF/b.h/std", "operator/", typedef("int"));
+        let typedef_named = |category: &str, name: &str| SignatureDataType::Named {
+            kind: NamedTypeKind::Typedef,
+            category: category.to_string(),
+            name: name.to_string(),
+        };
+        let a = typedef_named("/DWARF/a.h", "pointer");
+        let b = typedef_named("/DWARF/b.h/std", "pointer");
+        assert_eq!(a.path_name(), "/DWARF/a.h/pointer");
+        assert_eq!(frame_signature_type(&a.path_name(), &named), a);
+        assert_eq!(frame_signature_type(&b.path_name(), &named), b);
+        // under a pointer, and with a `/` in the name
+        let pointer = SignatureDataType::Pointer { target: Some(Box::new(a.clone())), length: 0 };
+        assert_eq!(frame_signature_type(&pointer.path_name(), &named), pointer);
+        let division = typedef_named("/DWARF/b.h/std", "operator/");
+        assert_eq!(frame_signature_type(&division.path_name(), &named), division);
+        // a path the store does not hold is the type of its last name
+        assert_eq!(frame_signature_type("/gone/pointer", &named), b);
     }
 
     /// On 32-bit x86 the `this` of a `__thiscall` function is an auto-parameter of the model (in `ECX`) and not one of

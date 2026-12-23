@@ -616,7 +616,7 @@ impl<'a> DWARFFunction<'a> {
                 StackVariableKind::Parameter,
                 offset,
                 length,
-                FrameDataType::Defined(dvar.data_type.display_name()),
+                FrameDataType::Defined(dvar.data_type.path_name()),
                 SourceType::Imported,
             );
             // a nameless parameter has the name the signature gave it (`param_<n>`, counting the formals)
@@ -646,7 +646,7 @@ impl<'a> DWARFFunction<'a> {
                 StackVariableKind::Parameter,
                 dvar.get_stack_offset() as i32,
                 length,
-                FrameDataType::Defined(dvar.data_type.display_name()),
+                FrameDataType::Defined(dvar.data_type.path_name()),
                 SourceType::Imported,
             );
             if !dvar.name.is_anon() {
@@ -728,7 +728,7 @@ impl<'a> DWARFFunction<'a> {
             StackVariableKind::Local,
             offset as i32,
             length as i32,
-            FrameDataType::Defined(dvar.data_type.display_name()),
+            FrameDataType::Defined(dvar.data_type.path_name()),
             SourceType::Imported,
         );
         variable.set_name(Some(name), SourceType::Imported);
@@ -823,7 +823,7 @@ impl DWARFFunction<'_> {
         let name = name_deduper.get_unique_name(Some(&orig_name)).unwrap_or(orig_name);
         let local = StorageLocal {
             name,
-            data_type: FrameDataType::Defined(dvar.data_type.display_name()),
+            data_type: FrameDataType::Defined(dvar.data_type.path_name()),
             storage,
             first_use_offset,
             source: SourceType::Imported,

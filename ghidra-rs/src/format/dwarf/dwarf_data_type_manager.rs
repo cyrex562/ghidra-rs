@@ -90,6 +90,11 @@ impl DWARFType {
     pub fn display_name(&self) -> String {
         self.data_type.display_name()
     }
+
+    /// [`SignatureDataType::path_name`] of the type.
+    pub fn path_name(&self) -> String {
+        self.data_type.path_name()
+    }
 }
 
 /// The sizes the program's data organization gives the C types.
