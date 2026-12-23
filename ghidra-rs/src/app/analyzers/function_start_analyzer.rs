@@ -651,8 +651,15 @@ fn check_already_in_function_above_with(queries: &Queries<'_>, addr: &Address, f
 /// the location.
 fn pure_data_references_only(queries: &Queries<'_>, addr_to_check: &Address) -> bool {
     let references = queries.handles.lock().references_to(addr_to_check);
+    // An external entry point is a reference to the address too (`RefType.EXTERNAL_REF` from
+    // `Address.NO_ADDRESS`), a data reference that neither reads nor writes.
+    let entry_point = {
+        let symbols = queries.program.get_symbol_table();
+        let symbols = symbols.read().unwrap_or_else(|p| p.into_inner());
+        symbols.is_external_entry_point(addr_to_check).unwrap_or(false)
+    };
     if references.is_empty() {
-        return false;
+        return entry_point;
     }
     for reference in references {
         let ref_type = reference.reference_type();

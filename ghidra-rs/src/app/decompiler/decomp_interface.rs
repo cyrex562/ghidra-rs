@@ -323,6 +323,7 @@ impl<'p> DecompInterface<'p> {
         deadline: Option<Instant>,
     ) -> Result<RunOutput, String> {
         let low = |e: CoreError| e.to_string();
+        wrapper.set_function_entry(entry); // `DecompileCallback.setFunction`
         let addr = wrapper
             .to_address(entry)
             .ok_or_else(|| format!("The decompiler has no address space for {}", entry.space().name()))?;
