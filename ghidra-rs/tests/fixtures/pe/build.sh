@@ -66,3 +66,14 @@ for a in x86_64:x86_64-windows-gnu x86:x86-windows-gnu arm64:aarch64-windows-gnu
   zig cc -target $t -O2 -g -gcodeview -fno-sanitize=all -o $o.exe ../elf/shapes.c
   rm -f $o.lib
 done
+
+# Slice 24 round 15, task SQ: the SQLite amalgamation and driver (../elf/sqlite3.c.xz, sqlite-driver.c) as a Windows x86-64 PE,
+# -O2 -g0 with the same -D flags as the ELF builds; sqlite-O2.exe. Built in a temporary directory so the linker's .pdb/.lib
+# never reach the fixtures directory.
+sqlite_tmp="$(mktemp -d)"
+xz -dc ../elf/sqlite3.c.xz > "$sqlite_tmp/sqlite3.c"
+zig cc -target x86_64-windows-gnu -O2 -g0 -fno-sanitize=all -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0 \
+    -I../elf -I"$sqlite_tmp" -o "$sqlite_tmp/sqlite-O2.exe" ../elf/sqlite-driver.c "$sqlite_tmp/sqlite3.c"
+cp "$sqlite_tmp/sqlite-O2.exe" sqlite-O2.exe
+rm -f "$sqlite_tmp/sqlite3.c" "$sqlite_tmp/sqlite-O2.exe" "$sqlite_tmp/sqlite-O2.pdb" "$sqlite_tmp/sqlite-O2.lib"
+rmdir "$sqlite_tmp"

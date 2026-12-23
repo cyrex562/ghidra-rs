@@ -1,0 +1,13 @@
+
+uint FUN_14000fa60(longlong param_1)
+
+{
+  uint uVar1;
+  
+  uVar1 = 0;
+  if ((param_1 != 0) && (*(int *)(param_1 + 0x24) == 0x2df20da3)) {
+    uVar1 = ~*(uint *)(param_1 + 0x34) >> 0x1f;
+  }
+  return uVar1;
+}
+
