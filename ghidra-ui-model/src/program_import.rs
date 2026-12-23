@@ -3987,8 +3987,8 @@ mod tests {
     /// stock makes a plain jump target); the Thumb DLL's `main` and `atexit` (stock's `__stdcall` from the data type
     /// archive, which ours does not apply).
     const WINDOWS_ARM_FIXTURES: [WindowsArmPin; 8] = [
-        ("funcs-arm64-O2.exe", false, [501, 4716, 471, 540, 1070], [1, 1, 1, 0, 0, 2]),
-        ("shapes-arm64-O2.exe", false, [530, 4806, 499, 570, 1098], [1, 1, 1, 0, 0, 2]),
+        ("funcs-arm64-O2.exe", false, [501, 4716, 471, 540, 1070], [0; 6]),
+        ("shapes-arm64-O2.exe", false, [530, 4806, 499, 570, 1098], [0; 6]),
         ("shapes-arm64-O2.dll", false, [511, 4782, 495, 536, 1120], [0; 6]),
         ("shapes-arm64-O2.obj", true, [39, 104, 34, 44, 115], [0; 6]),
         ("funcs-armt-O2.exe", false, [371, 5394, 359, 402, 2051], [0; 6]),

@@ -15,11 +15,12 @@
 //!
 //! # Divergences
 //!
-//! * Java hands the disassembly of the found code to the manager at a later priority
-//!   (`mgr.schedule(cmd, REFERENCE_ANALYSIS.after().after())`) and re-runs `FunctionAnalyzer` as a
-//!   one-time analysis on computed calls. An analyzer here is not handed the manager, so both run
-//!   at the end of `added`, once the references have all been looked at (the code they create is
-//!   reported to the manager through the program's change journal as any code is).
+//! * An analyzer here is not handed the manager, so the disassembly of the found code
+//!   (`mgr.schedule(cmd, REFERENCE_ANALYSIS.after().after())`) travels on the program as a
+//!   [`DeferredAnalysis`] with that priority, and the manager queues it when the analyzer returns.
+//!   The one-time `FunctionAnalyzer` run on computed calls still runs at the end of `added`, once
+//!   the references have all been looked at (the code it creates is reported to the manager
+//!   through the program's change journal as any code is).
 //! * `getDefaultEnablement` and `canAnalyze` store option defaults in the analyzer from `&self`;
 //!   those fields are atomic.
 //!
@@ -58,7 +59,7 @@ use crate::app::util::pseudo_disassembler::{
 };
 use crate::framework::options::Options;
 use crate::program::database::code::listing_store::DefinedData;
-use crate::program::database::program_db::ProgramDB;
+use crate::program::database::program_db::{DeferredAnalysis, ProgramDB};
 use crate::program::database::references::reference_store::ReferenceRecord;
 use crate::program::disassemble::disassembler::Disassembler;
 use crate::program::model::address::{Address, AddressSet, AddressSetView};
@@ -499,10 +500,15 @@ impl Run<'_> {
 
     const NOTIFICATION_INTERVAL_START: i64 = OperandReferenceAnalyzer::NOTIFICATION_INTERVAL;
 
-    /// `createDisassemblyCommandsForAddress`, run now.
+    /// `createDisassemblyCommandsForAddress` and its `mgr.schedule(cmd, REFERENCE_ANALYSIS.after().after())`:
+    /// the code starts that are aligned and still undefined become one deferred disassembly at the
+    /// priority after the reference analysis, so every analyzer queued before it (the function
+    /// creation, the shared return scans) sees the program as it was before that code existed, as in
+    /// Java. Each start has its own context register value, taken when the command runs.
     fn disassemble_addresses(&self, locations: &AddressSet) {
         let program = self.program;
         let align = i64::from(program.get_language().get_instruction_alignment().max(1));
+        let mut starts = AddressSet::new();
         for addr in locations.addresses(true) {
             // check the normalized address where disassembly will actually occur
             let target_addr = get_normalized_disassembly_address(program, addr.clone());
@@ -518,11 +524,26 @@ impl Run<'_> {
             if !undefined {
                 continue;
             }
-            // need to create a context for each one.  Also disassembleCmd will align the address
-            let mut command = DisassembleCommand::new(addr.clone(), None, true);
-            command.set_initial_context(get_target_context_register_value_for_disassembly(program, &addr));
-            command.apply(program, self.monitor);
+            starts.add_range(&addr, &addr);
         }
+        if starts.is_empty() {
+            return;
+        }
+        program.request_analysis(DeferredAnalysis {
+            name: "Subroutine References".to_string(),
+            priority: AnalysisPriority::reference_analysis().after().after().priority(),
+            set: starts,
+            run: Arc::new(|db, set, monitor| {
+                let mut ok = true;
+                for addr in set.addresses(true) {
+                    // need to create a context for each one.  Also disassembleCmd will align the address
+                    let mut command = DisassembleCommand::new(addr.clone(), None, true);
+                    command.set_initial_context(get_target_context_register_value_for_disassembly(db, &addr));
+                    ok &= command.apply(db, monitor);
+                }
+                ok
+            }),
+        });
     }
 
     fn has_data_access_references(&self, target: &Address) -> bool {
@@ -1129,6 +1150,16 @@ mod tests {
         let Some(mut db) = program("the_address_of_a_valid_subroutine", &[0u8; 0x20], |_| {}) else { return };
         assert_eq!(instruction_offsets(&db), vec![0x401000, 0x401007]);
         assert!(run(&mut db));
+        // Java schedules the disassembly at REFERENCE_ANALYSIS.after().after(): nothing is
+        // disassembled until the manager runs that request
+        assert_eq!(instruction_offsets(&db), vec![0x401000, 0x401007]);
+        let requests = db.take_deferred_analyses();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].priority, AnalysisPriority::reference_analysis().after().after().priority());
+        assert!(requests[0].set.contains(&at(&db, 0x401020)));
+        for request in requests {
+            assert!((request.run)(&db, &request.set, &crate::util::task::DummyMonitor));
+        }
         assert_eq!(instruction_offsets(&db)[2..], [0x401020, 0x401021, 0x401024, 0x401026, 0x401027]);
         let bookmarks = db.get_bookmark_store();
         let bookmarks = bookmarks.read().unwrap();
