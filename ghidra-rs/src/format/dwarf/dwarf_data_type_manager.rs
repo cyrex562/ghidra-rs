@@ -616,8 +616,15 @@ impl DWARFDataTypeManager {
         };
         let mut entries = entries;
         entries.sort_by_key(|(offset, _, _)| *offset);
+        // `DataTypeGraphComparator.compare(pre, post, ...)`: the types of the positions the root's graph and the
+        // resolved graph share, which can differ from the type a DIE converted to
+        let paired = Lockstep::pair(&pending, &resolver, &state.named_types, &entries, &root.data_type);
         for (offset, data_type, dsi) in entries {
-            let Some(data_type) = finish(&state.named_types, &data_type) else { continue };
+            let data_type = match paired.get(&offset) {
+                Some(post) => finish(&state.named_types, &DWARFType::new(post.clone(), data_type.length)),
+                None => finish(&state.named_types, &data_type),
+            };
+            let Some(data_type) = data_type else { continue };
             if let (Some(dsi), SignatureDataType::Named { category, name, .. }) = (dsi, &data_type.data_type) {
                 if Self::is_good_dwarf_source_info(&dsi) {
                     state.source_info.entry((category.clone(), name.clone())).or_insert(dsi);
@@ -859,6 +866,124 @@ impl DWARFDataTypeManager {
     }
 }
 
+/// `DataTypeGraphComparator`: the graph of the types an import session made (the `pre` graph, with
+/// provisional names) walked in lockstep with the graph the data type manager resolved it to (`post`),
+/// pairing the types that occupy equivalent positions. The `DWARFDataTypeManager.doGetDataType` observer
+/// caches the DIE offsets of each `pre` type against the `post` type of its position, so a plain `char *`
+/// member of a structure the manager already holds, whose member there is a typedef `pointer` of
+/// `char *`, converts to that typedef from then on.
+struct Lockstep<'a> {
+    pending: &'a PendingTypes,
+    store: &'a NamedTypeStore,
+    /// The entries of the session by the type they converted to: a type found in the `pre` graph is the
+    /// type of these DIEs.
+    offsets_of: HashMap<&'a SignatureDataType, Vec<u64>>,
+    /// `visitedTypes`: the provisional types compared (a loop can only go through a named type).
+    visited: std::collections::HashSet<(String, String)>,
+    /// What each DIE offset of a type found in both graphs converted to, the last position found winning.
+    paired: HashMap<u64, SignatureDataType>,
+}
+
+impl<'a> Lockstep<'a> {
+    /// The `post` type of every DIE offset found in the graph of `root`.
+    fn pair(
+        pending: &'a PendingTypes,
+        resolver: &SessionResolver<'_>,
+        store: &'a NamedTypeStore,
+        entries: &'a [(u64, DWARFType, Option<DWARFSourceInfo>)],
+        root: &SignatureDataType,
+    ) -> HashMap<u64, SignatureDataType> {
+        let mut offsets_of: HashMap<&SignatureDataType, Vec<u64>> = HashMap::new();
+        for (offset, data_type, _) in entries {
+            offsets_of.entry(&data_type.data_type).or_default().push(*offset);
+        }
+        let mut lockstep = Lockstep { pending, store, offsets_of, visited: Default::default(), paired: HashMap::new() };
+        if let Some(post) = resolver.remap_signature(root) {
+            lockstep.compare(root, &post);
+        }
+        lockstep.paired
+    }
+
+    /// `observe`: the DIEs that converted to `pre` convert to `post`.
+    fn observe(&mut self, pre: &SignatureDataType, post: &SignatureDataType) {
+        if let Some(offsets) = self.offsets_of.get(pre) {
+            for offset in offsets {
+                self.paired.insert(*offset, post.clone());
+            }
+        }
+    }
+
+    fn compare(&mut self, pre: &SignatureDataType, post: &SignatureDataType) {
+        match (pre, post) {
+            (SignatureDataType::Named { category, name, .. }, _) if is_provisional(category) => {
+                let key = (category.clone(), name.clone());
+                if !self.visited.insert(key.clone()) {
+                    return;
+                }
+                self.observe(pre, post);
+                let (pending, store) = (self.pending, self.store);
+                let (Some(pre_definition), SignatureDataType::Named { category: post_category, name: post_name, .. }) = (pending.get(&key), post) else { return };
+                let Some(post_definition) = store.get(post_category, post_name) else { return };
+                self.compare_definitions(pre_definition, post_definition);
+            }
+            (SignatureDataType::Pointer { target: pre_target, length: pre_length }, SignatureDataType::Pointer { target: post_target, length: post_length }) => {
+                self.observe(pre, post);
+                if pre_length != post_length {
+                    return;
+                }
+                if let (Some(pre_target), Some(post_target)) = (pre_target, post_target) {
+                    self.compare(pre_target, post_target);
+                }
+            }
+            (SignatureDataType::Array { element: pre_element, .. }, SignatureDataType::Array { element: post_element, .. }) => {
+                self.observe(pre, post);
+                self.compare(pre_element, post_element);
+            }
+            // a pointer or array against a type of another kind (the typedef of the pointer the manager holds)
+            (SignatureDataType::Pointer { .. } | SignatureDataType::Array { .. }, _) => self.observe(pre, post),
+            // a type the data type manager already held has no `DWARFDataType` of this session behind it
+            (SignatureDataType::Named { .. }, _) => {}
+            // a leaf: the built-in types are shared by every DIE of their kind, so no DIE is theirs alone
+            _ => {}
+        }
+    }
+
+    fn compare_definitions(&mut self, pre: &NamedTypeDefinition, post: &NamedTypeDefinition) {
+        match (pre, post) {
+            (NamedTypeDefinition::Typedef { target: pre, .. }, NamedTypeDefinition::Typedef { target: post, .. }) => self.compare(pre, post),
+            (NamedTypeDefinition::FunctionDefinition(pre), NamedTypeDefinition::FunctionDefinition(post)) => {
+                self.compare(&pre.return_type, &post.return_type);
+                if pre.parameters.len() != post.parameters.len() {
+                    return;
+                }
+                for (pre, post) in pre.parameters.iter().zip(&post.parameters) {
+                    self.compare(&pre.data_type, &post.data_type);
+                }
+            }
+            (NamedTypeDefinition::Structure(pre), NamedTypeDefinition::Structure(post)) => {
+                for component in &pre.components {
+                    // `getComponentAt(offset)`, taken when both name the field alike
+                    let at = post.components.iter().find(|c| c.offset <= component.offset && component.offset < c.offset + c.length.max(1));
+                    if let Some(at) = at {
+                        if at.field_name.is_some() && at.field_name == component.field_name {
+                            self.compare(&component.data_type, &at.data_type);
+                        }
+                    }
+                }
+            }
+            (NamedTypeDefinition::Union(pre), NamedTypeDefinition::Union(post)) => {
+                for component in &pre.components {
+                    let named = post.components.iter().find(|c| c.field_name.is_some() && c.field_name == component.field_name);
+                    if let Some(named) = named {
+                        self.compare(&component.data_type, &named.data_type);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The resolution of the provisional types of one import session against the named types of the
 /// data type manager (see [`DWARFDataTypeManager::commit_import_session`]).
 struct SessionResolver<'a> {
@@ -881,7 +1006,7 @@ impl SessionResolver<'_> {
                 }
                 let Some(definition) = self.pending.get(&key) else { return };
                 let plain = plain_category(category);
-                let final_name = match store.decide(self.pending, plain, name, definition) {
+                let final_name = match store.decide_as(self.pending, category, name, definition) {
                     ResolveDecision::UseExisting(existing) => {
                         self.resolved.insert(key, existing);
                         return;
@@ -1140,6 +1265,68 @@ mod tests {
         assert_eq!(dtm.get_cached_data_type(0x2d), None);
         dtm.add_data_type(0x2d, DWARFType::built_in("int", 4));
         assert_eq!(dtm.get_cached_data_type(0x2d), Some(DWARFType::built_in("int", 4)));
+    }
+
+    /// `DataTypeGraphComparator` in `doGetDataType`: the DIEs of the types of a session convert to the types at the
+    /// same positions of the graph the manager resolved it to.
+    mod lockstep {
+        use super::*;
+        use crate::program::model::data::function_definition_value::{ComponentValue, CompositeValue};
+        use crate::program::model::data::named_type_conflict::PROVISIONAL_MARK;
+
+        fn pointer_to_char() -> SignatureDataType {
+            SignatureDataType::Pointer { target: Some(Box::new(SignatureDataType::BuiltIn("char".into()))), length: 8 }
+        }
+
+        fn holder(member: SignatureDataType) -> NamedTypeDefinition {
+            NamedTypeDefinition::Structure(CompositeValue {
+                length: 8,
+                alignment: 8,
+                components: vec![ComponentValue { ordinal: 0, offset: 0, field_name: Some("data".into()), data_type: member, length: 8, bit_field: None }],
+            })
+        }
+
+        fn typedef_pointer() -> SignatureDataType {
+            SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/DWARF".into(), name: "pointer".into() }
+        }
+
+        /// A plain `char *` member of a structure the manager already holds with a `pointer` typedef member (the
+        /// relaxed compare skips the typedef, so the structure is the same): the DIE of the `char *` converts to
+        /// the typedef, as Java's observer caches it.
+        #[test]
+        fn a_pointer_converts_to_the_typedef_at_its_position_of_an_equivalent_structure() {
+            let dtm = lp64();
+            dtm.record_named_type("/DWARF", "pointer", NamedTypeDefinition::Typedef { target: pointer_to_char(), length: 8 });
+            dtm.record_named_type("/DWARF", "Holder", holder(typedef_pointer()));
+
+            let category = format!("/DWARF{PROVISIONAL_MARK}1");
+            let mut pending = PendingTypes::new();
+            pending.insert((category.clone(), "Holder".to_string()), holder(pointer_to_char()));
+            let pre_holder = SignatureDataType::Named { kind: NamedTypeKind::Structure, category: category.clone(), name: "Holder".into() };
+            let entries = vec![
+                (0x10, DWARFType::new(pre_holder.clone(), 8), None),
+                (0x20, DWARFType::new(pointer_to_char(), 8), None),
+            ];
+            let root = dtm.commit_import_session(pending, entries, DWARFType::new(pre_holder, 8));
+
+            let SignatureDataType::Named { name, .. } = &root.data_type else { panic!("the root is a structure") };
+            assert_eq!(name, "Holder");
+            assert_eq!(dtm.get_cached_data_type(0x20).unwrap().data_type, typedef_pointer());
+            assert_eq!(dtm.get_cached_data_type(0x10).unwrap().data_type, root.data_type);
+        }
+
+        /// A `char *` that is not at a position the resolved graph pairs with a typedef stays a `char *`.
+        #[test]
+        fn a_pointer_of_a_structure_that_is_new_stays_a_pointer() {
+            let dtm = lp64();
+            let category = format!("/DWARF{PROVISIONAL_MARK}1");
+            let mut pending = PendingTypes::new();
+            pending.insert((category.clone(), "Holder".to_string()), holder(pointer_to_char()));
+            let pre_holder = SignatureDataType::Named { kind: NamedTypeKind::Structure, category, name: "Holder".into() };
+            let entries = vec![(0x10, DWARFType::new(pre_holder.clone(), 8), None), (0x20, DWARFType::new(pointer_to_char(), 8), None)];
+            dtm.commit_import_session(pending, entries, DWARFType::new(pre_holder, 8));
+            assert_eq!(dtm.get_cached_data_type(0x20).unwrap().data_type, pointer_to_char());
+        }
     }
 
     mod source_folders {
