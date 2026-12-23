@@ -227,3 +227,57 @@ Suite: 39,854 passed / 0 failed / 13 ignored; pushed 3cab243d3.
 | fix | 89fc1216b | Merge artifact: the default-registry priority test lacked the PowerPC and Sparc analyzers (priorities checked against 12.2 Java: Sparc 501 and 300). |
 
 First full suite: 39,889 passed / 1 failed (that test). Re-run on 89fc1216b: 23 binaries, 39,890 passed / 0 failed / 13 ignored; pushed 89fc1216b.
+
+## Round 12 (2026-12-22, on the user's "continue"): SQLite AArch64, data symbols
+
+| task | merge | result |
+|---|---|---|
+| W1 | 3f89698b0 | LoongArch parity-report test now pins its gaps instead of printing. |
+| W2 | 29741e237 | 32-bit SPARC `shapes-sparc-O2.o` with `apply_sparc32_relocation`. |
+| R | 87f387c8f | PPC `switches.c` fixtures; measured that `recoverSwitches` is a no-op there. |
+| A | df96c19ba | `sqlite-aarch64-O2` with `tests/sqlite_aarch64_fixture.rs`; ambiguous struct names get a category-path id (`composite_id`). |
+| T | 31fa20cd5 | `build_program_symbol` marks `SymbolBody::Data` symbols isolated (`set_isolated`): sqlite x86-64 C 1310/1310. The AArch64 C list was then tightened to empty. |
+
+Suite: 24 binaries, 39,900 passed / 0 failed / 13 ignored (a first run stopped after 8 binaries with exit 144 and no failure; re-run green). Pushed 622fc0ce4 after round 13's first merges.
+
+The user then set the priority (2026-12-22): ARM and x86 and their executable, library and object formats first; then the app's
+features; other architectures (SPARC included) last.
+
+## Round 13 (2026-12-22): archives, Mach-O, DWARF -g, Windows on ARM
+
+| task | merge | result |
+|---|---|---|
+| AR | 4bb03a184 | `.a`/`.lib` import (`archive_import.rs`): `CoffArchiveHeader`, first/second linker and long-names members; per-member `import_{elf,pe,coff,macho}_bytes`; `gen_archive_golden.sh` with `ExportProgramInfo.java`. |
+| MO | c97e9a823 | Mach-O `.o`, dylib and universal (`fat_header.rs`), header overlay, binding relocations, `classes-x86_64-O2`. |
+| DW | 597776c8c | Ten DWARF `-g` fixtures: array stack-variable types, tail-padding members, plate comments, `relayout_stack_parameters`. |
+| WA | 7b28ca127 | Windows on ARM PE/COFF: AArch64/ARM COFF relocation handlers, `ImageRuntimeFunctionEntries_ARM`, ArmSymbolAnalyzer. |
+| fix | 3718a738b | Merge artifact: restored the `fi` lost from `elf/build.sh`. |
+
+Suite: 25 binaries, 39,979 passed / 0 failed / 13 ignored; pushed b34c8df69.
+
+## Round 14 (2026-12-22): stack parameters, PDB, ARM32/i386, DWARF type identity, Thumb
+
+| task | merge | result |
+|---|---|---|
+| X7 | b38b87f9f | 64-bit stack parameters through `ParamListStandard.assignMap` in `ApplyFunctionSignatureCmd`; `stackargs.c` fixtures (ELF x4, PE dll x2). |
+| PD | 0c48aa2ee | PDB reader (`format/pdb2/pdbreader`), applicator (`app/util/pdb/pdbapplicator`), `PdbUniversalAnalyzer`; `shapes-pdb-{O2,x86-O2,arm64-O2}.exe` with `.pdb`. `ProgramDB.executable_path` is in memory only (no schema change). x86-64 and AArch64 exact. |
+| A32 | a0711aaad | ARM32, Thumb-2 and i386 ELF (13 fixtures): DWARF base-address fixup, disassembler flow queueing. |
+| DP | 5d2d4b951 | DWARF type identity: DataTypeGraphComparator (`Lockstep`), named-type conflict resolution; classes-O0-g C 183/183. |
+| TB | c87b49165 | Thumb switch tables: pseudo-disassembly in the function entry's context; external entry points count as data references. funcs/shapes-armt exe exact. |
+| pins | a82aa4e88 | classes-i386-O2 frames 16 -> 8, signatures 6 -> 1 after DP. |
+
+Suite: 25 binaries, 40,020 passed / 0 failed / 13 ignored; pushed a82aa4e88.
+
+## Round 15 (2026-12-23, on the user's "continue"): open any file, PDB phase 2, SQLite PE, ARM/i386 leftovers
+
+| task | merge | result |
+|---|---|---|
+| OF | 68406a1d7 | `import_file`/`import_file_bytes` pick the loader from the bytes (ELF, PE, COFF, Mach-O, fat, archives); `ghidra-qt --open` and the demo tool use it. |
+| DC | 7ee65134f | `FuncProto::set_custom_storage_sized` (AArch64 float parameters), variadic custom-storage flag; DWARF C pins narrowed to AArch64 `log_value` and i386-O2 `main`. |
+| I3 | 93acc91e6 | GNU i386 `__thiscall` `this` on the stack, default convention for convention-less x86 functions, typedef length follows its target (PE x86 purge). classes-i386-O2 frames 8 -> 0; shapes-pdb-x86 exact. |
+| SQ | 50998054a | `sqlite-O2.exe` (1882 functions): analysis exact except 1 frame; C 1811/1813. Recovered prototypes with unique-space return storage are not committed (`checkStorage`); `AcyclicCallGraphBuilder` follows Java `HashSet<Address>` order. |
+| PX | ae680bb4b | PDB GUID/age check, `LF_MFUNCTION` `__thiscall`, class namespaces (`defineClasses`), padding components, `<NoType>` as `undefined1`, `thisbeforeretpointer`. `classes-pdb-O2.exe`: frames 601 -> 0, signatures 603 -> 11; shapes PDB C 529/534, 470/545, 606/640; classes C 723/915. |
+| AL | 083767698, 8b655a31e | Found-code disassembly scheduled at REFERENCE_ANALYSIS.after().after() (AArch64 PE stub exact); signature application reports PARAMETERS_CHANGED (armt dll exact); address-table threshold skips overlay blocks (features-arm data exact). classes-arm-O2 unchanged. |
+
+Found: the four `/bin/ls` tests in `ghidra-qt/tests/smoke.rs` time out on this box (its `/bin/ls` is the 11.8 MB uutils
+binary; a debug `--open` was still analyzing after 10 minutes). They skipped on Windows; red since the move, also on a82aa4e88.
