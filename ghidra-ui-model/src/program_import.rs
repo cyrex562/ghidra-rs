@@ -3951,18 +3951,18 @@ mod tests {
     /// [differing: functions, calls missing, calls extra, data, frames, signatures]).
     type WindowsArmPin = (&'static str, bool, [usize; 5], [usize; 6]);
 
-    /// Measured against the goldens (round 13 WA). The AArch64 DLL and both objects are exactly stock's. What differs is
-    /// pinned: AArch64 executables (one extra import-stub function, `fflush`, that stock makes a plain jump target); the
-    /// Thumb images (Thumb `tbb`/`tbh` jump tables that stock's switch recovery resolves, the three TLS-callback and
-    /// function-start differences, and the byte and `ushort` table data that follows from them).
+    /// Measured against the goldens (round 13 WA, round 14 TB). The AArch64 DLL, both objects and the Thumb executables are
+    /// exactly stock's. What differs is pinned: AArch64 executables (one extra import-stub function, `fflush`, that
+    /// stock makes a plain jump target); the Thumb DLL's `main` and `atexit` (stock's `__stdcall` from the data type
+    /// archive, which ours does not apply).
     const WINDOWS_ARM_FIXTURES: [WindowsArmPin; 8] = [
         ("funcs-arm64-O2.exe", false, [501, 4716, 471, 540, 1070], [1, 1, 1, 0, 0, 2]),
         ("shapes-arm64-O2.exe", false, [530, 4806, 499, 570, 1098], [1, 1, 1, 0, 0, 2]),
         ("shapes-arm64-O2.dll", false, [511, 4782, 495, 536, 1120], [0; 6]),
         ("shapes-arm64-O2.obj", true, [39, 104, 34, 44, 115], [0; 6]),
-        ("funcs-armt-O2.exe", false, [371, 5394, 359, 402, 2051], [9, 147, 36, 81, 7, 10]),
-        ("shapes-armt-O2.exe", false, [425, 5655, 396, 464, 2161], [6, 142, 35, 77, 5, 7]),
-        ("shapes-armt-O2.dll", false, [403, 5632, 389, 427, 2133], [4, 109, 0, 68, 6, 11]),
+        ("funcs-armt-O2.exe", false, [371, 5394, 359, 402, 2051], [0; 6]),
+        ("shapes-armt-O2.exe", false, [425, 5655, 396, 464, 2161], [0; 6]),
+        ("shapes-armt-O2.dll", false, [403, 5632, 389, 427, 2133], [0, 0, 0, 0, 2, 2]),
         ("shapes-armt-O2.obj", true, [40, 115, 33, 47, 129], [0; 6]),
     ];
 

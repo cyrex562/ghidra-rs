@@ -127,6 +127,22 @@ fn the_after_defined_constraint_requires_something_defined_right_before_the_matc
     assert!(!analyzer.has_function_start_constraints());
 }
 
+/// `checkAfterName` for `after="ptr"` (and `defined`, past an undefined byte) counts an external entry point as a
+/// reference to the address, a pure data one (`RefType.EXTERNAL_REF`): a match at an entry point passes.
+#[test]
+fn an_external_entry_point_is_a_pure_data_reference_for_the_after_constraint() {
+    let test = "an_external_entry_point_is_a_pure_data_reference_for_the_after_constraint";
+    let Some(mut program) = program(test, &[(0x10, &FUNCTION), (0x30, &FUNCTION)]) else { return };
+    program.get_symbol_table().write().unwrap().add_external_entry_point(&at(&program, 0x1010)).unwrap();
+    let mut analyzer = analyzer_for("0x554889e5", r#"<funcstart after="defined"/>"#);
+
+    run_added(&mut analyzer, &mut program, None);
+    run_deferred(&program);
+
+    // 0x1010 follows undefined bytes but is an entry point; 0x1030 is referenced by nothing
+    assert_eq!(function_entries(&program), vec![0x1010]);
+}
+
 #[test]
 fn the_after_function_constraint_requires_a_function_ending_right_before_the_match() {
     // F1 at 0x1000 is a function; the next function's bytes follow it at once, and a third copy

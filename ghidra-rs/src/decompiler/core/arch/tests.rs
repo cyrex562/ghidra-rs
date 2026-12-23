@@ -671,6 +671,36 @@ fn arm_context_value_distinguishes_thumb_and_arm_and_pcode_follows() {
     }
 }
 
+/// `DecompileCallback.pseudoDisassemble` decodes with the context register value at the function's entry, not at
+/// the address asked for: a Thumb function's jump-table target carries no `TMode` of its own in the listing, and the
+/// bytes there are still Thumb instructions.
+#[test]
+fn pseudo_disassembly_uses_the_context_of_the_function_entry() {
+    let Some(program) = program_for("pseudo_disassembly_uses_the_context_of_the_function_entry", "ARM:LE:32:v8") else { return };
+    // Thumb `nop`, then `bx lr` at 0x2002: TMode is set at the entry (0x2000) only
+    add_block(&program, ".thumb", 0x2000, &[0x00, 0xbf, 0x70, 0x47, 0x00, 0xbf, 0x00, 0xbf]);
+    let space = Language::get_default_space(&**program.get_language());
+    let mut context = program.program_context_handle();
+    let tmode = context.get_register("TMode").expect("TMode");
+    let entry = ModelAddress::new(space.clone(), 0x2000);
+    context.set_value(&tmode, &entry, &entry, Some(1)).unwrap();
+    drop(context);
+
+    let decomp = ProgramDbDecompilerProgram::new(&program).unwrap();
+    let arch = Architecture::from_program(&decomp).unwrap();
+    let ram = arch.default_code_space();
+
+    // outside a decompilation the address is its own entry, with no TMode there: ARM, four bytes
+    let arm = decomp.instruction_pcode(&Address::new(ram, 0x2002)).unwrap();
+    assert_eq!(arm.length, 4);
+
+    decomp.set_function_entry(&entry);
+    let thumb = decomp.instruction_pcode(&Address::new(ram, 0x2002)).unwrap();
+    assert_eq!(thumb.length, 2);
+    let codes: Vec<OpCode> = thumb.ops.iter().map(|o| o.opcode()).collect();
+    assert!(matches!(codes.last(), Some(OpCode::CpuiReturn | OpCode::CpuiBranchind)), "{codes:?}");
+}
+
 /// F2: a `call` in code the listing has not disassembled used to panic ("pseudo instruction has
 /// no program") because the call-fixup override looks the callee up through the instruction's
 /// program. The pseudo-disassembled instruction now belongs to the program, as Java's does.

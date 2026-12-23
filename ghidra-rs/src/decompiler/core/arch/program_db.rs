@@ -17,7 +17,12 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
 
-use crate::app::util::pseudo_disassembler::PseudoDisassembler;
+use std::sync::Mutex;
+
+use crate::program::disassemble::disassembler::{DisassembledBlock, DisassembledInstruction, Disassembler};
+use crate::program::model::lang::register_value::RegisterValue;
+use crate::program::model::mem::MemoryBufferImpl;
+use crate::util::task::DummyMonitor;
 use crate::decompiler::core::address::{Address, VarnodeData};
 use crate::decompiler::core::comment::{comment_type, ProgramComment};
 use crate::decompiler::core::error::{CoreError, CoreResult};
@@ -167,6 +172,19 @@ pub struct ProgramDbDecompilerProgram<'a> {
     memory: Arc<dyn Memory>,
     convert: ModelSpaces,
     floats: FloatFormatSet,
+    /// What `DecompileCallback` keeps between calls: the entry of the function being decompiled and the
+    /// pseudo-disassembly it answers instructions the listing lacks from.
+    /// One per decompiling thread: a `DecompileCallback` serves a single function at a time.
+    pseudo: Mutex<HashMap<std::thread::ThreadId, PseudoState>>,
+}
+
+/// `DecompileCallback`'s `funcEntry` and `lastPseudoInstructionBlock`. (Java also keeps the
+/// `pseudoDisassembler`, whose context it resets for each function; the disassembler here is made for each
+/// block, so none of its context outlives one.)
+#[derive(Default)]
+struct PseudoState {
+    func_entry: Option<ModelAddress>,
+    block: Option<DisassembledBlock>,
 }
 
 impl<'a> ProgramDbDecompilerProgram<'a> {
@@ -191,7 +209,26 @@ impl<'a> ProgramDbDecompilerProgram<'a> {
         let floats = FloatFormatSet::with_defaults();
         let behaviors = OpBehavior::register_instructions(Some(Arc::new(floats.clone())));
         let convert = ModelSpaces::new(&*factory, behaviors)?;
-        Ok(ProgramDbDecompilerProgram { program, shared: Arc::new(program.shared_handle()), language, factory, memory, convert, floats })
+        Ok(ProgramDbDecompilerProgram {
+            program,
+            shared: Arc::new(program.shared_handle()),
+            language,
+            factory,
+            memory,
+            convert,
+            floats,
+            pseudo: Mutex::new(HashMap::new()),
+        })
+    }
+
+    /// Establish the function the next decompilation is of (`DecompileCallback.setFunction`): its entry
+    /// supplies the context register value every instruction the listing lacks is disassembled with, and
+    /// the pseudo-disassembled block of the previous function is dropped.
+    pub fn set_function_entry(&self, entry: &ModelAddress) {
+        let mut states = self.pseudo.lock().unwrap_or_else(|p| p.into_inner());
+        let state = states.entry(std::thread::current().id()).or_default();
+        state.func_entry = Some(entry.clone());
+        state.block = None;
     }
 
     /// The program this wraps.
@@ -261,12 +298,47 @@ impl<'a> ProgramDbDecompilerProgram<'a> {
                 return Some(Arc::new(instruction));
             }
         }
-        let mut pseudo = PseudoDisassembler::new(self.program);
-        let instruction = pseudo.disassemble(addr).ok()??;
+        let instruction = self.pseudo_disassemble(addr)?;
         // Java's `Disassembler.getDisassembler(program, ...)` mints `PseudoInstruction(program, ..)`,
         // so the overrides (call fixups) can consult the program's function manager
         let program: Arc<dyn Program> = self.shared.clone();
         Some(Arc::new(instruction.in_program(program)))
+    }
+
+    /// `DecompileCallback.pseudoDisassemble`: the instruction at `addr` of the block last disassembled, or
+    /// of a new block of up to 64 instructions from `addr`, flowing from the context register value the
+    /// program has at the function's entry (not at `addr`: the bytes of a jump-table target are decoded in
+    /// the mode the function is in). `None` where the bytes are no instruction.
+    fn pseudo_disassemble(&self, addr: &ModelAddress) -> Option<DisassembledInstruction> {
+        let mut states = self.pseudo.lock().unwrap_or_else(|p| p.into_inner());
+        let state = states.entry(std::thread::current().id()).or_default();
+        if let Some(block) = &state.block {
+            if let Some(instruction) = block.get_instruction_at(addr) {
+                return Some(instruction.clone());
+            }
+            if block.get_instruction_conflict().is_some_and(|e| *addr == e.get_instruction_address()) {
+                return None;
+            }
+            state.block = None;
+        }
+        let context = self.program.program_context_handle();
+        // Without a function (the architecture used outside a decompilation) the address stands in for its entry
+        let entry = state.func_entry.clone().unwrap_or_else(|| addr.clone());
+        let entry_context: Option<RegisterValue> =
+            ProgramContext::get_register_value(&context, &ProgramContext::get_base_context_register(&context), &entry);
+        let mut disassembler = Disassembler::get_program_disassembler(self.program, Arc::new(DummyMonitor), None);
+        let buffer = MemoryBufferImpl::new(Arc::clone(&self.memory), addr.clone());
+        let block = disassembler.pseudo_disassemble_block(Box::new(buffer), entry_context.as_ref(), 64);
+        let found = block.as_ref().and_then(|block| {
+            let conflict = block.get_instruction_conflict();
+            // Look for zero-byte run first: don't return any of the zero-byte instructions
+            if conflict.is_some_and(|e| e.get_conflict_message().starts_with("Maximum run of Zero-Byte")) {
+                return None;
+            }
+            block.get_instruction_at(addr).cloned()
+        });
+        state.block = block;
+        found
     }
 }
 
