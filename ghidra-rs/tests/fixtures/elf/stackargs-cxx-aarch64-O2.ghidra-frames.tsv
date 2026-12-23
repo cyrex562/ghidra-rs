@@ -1,0 +1,13 @@
+# ghidra 12.2 stackargs-cxx-aarch64-O2
+# entry	calling_convention	stack_purge	local_size	stack_variables
+01010580	unknown	2147483647	0	
+010105b8	__cdecl	0	0	0:8:param_9,8:8:param_10,16:8:param_11
+01010608	__cdecl	0	0	0:8:param_9,8:8:param_10
+01010658	__cdecl	0	0	0:4:param_17,8:8:param_18,16:4:param_19
+010106d8	__cdecl	0	0	
+0101070c	__cdecl	0	0	
+01010738	__cdecl	0	64	-64:8:local_40,-56:8:local_38,-32:8:local_20,-16:8:local_10,0:8:param_9,8:8:param_10
+01010774	unknown	2147483647	112	-112:8:local_70,-104:8:local_68,-96:4:local_60,-80:8:local_50,-64:8:local_40,-48:8:local_30,-32:8:local_20,-16:8:local_10
+01010958	__cdecl	2147483647	64	-64:8:local_40,-48:8:local_30,-32:8:local_20,-16:8:local_10
+010109cc	unknown	2147483647	0	
+010109d0	unknown	2147483647	16	-16:8:local_10

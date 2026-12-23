@@ -1,0 +1,19 @@
+# ghidra 12.2 stackargs-cxx-O2
+# entry	name	is_thunk	thunk_target	no_return	body
+00401000	_init	false		false	00401000-0040101a
+00401020	main	false		false	00401020-00401252
+00401260	_start	false		false	00401260-00401285
+00401290	_dl_relocate_static_pie	false		false	00401290-00401294
+004012a0	deregister_tm_clones	false		false	004012a0-004012bd,004012c0-004012c0
+004012d0	register_tm_clones	false		false	004012d0-00401300
+00401310	__do_global_dtors_aux	false		false	00401310-0040132e,00401330-00401330
+00401340	frame_dummy	true	004012d0	false	00401340-00401345
+00401350	sum_ints	false		false	00401350-004013b9
+004013c0	sum_doubles	false		false	004013c0-00401438
+00401440	mixed	false		false	00401440-004014fc
+00401500	small_ints	false		false	00401500-00401536
+00401540	by_value	false		false	00401540-00401568
+00401570	forward	false		false	00401570-00401594
+00401598	_fini	false		false	00401598-004015a4
+00405000	__libc_start_main	true	external:00000001	false	00405000-00405000
+00405008	__gmon_start__	true	external:00000002	false	00405008-00405008

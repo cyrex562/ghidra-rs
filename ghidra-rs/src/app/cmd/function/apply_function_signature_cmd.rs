@@ -33,6 +33,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::app::cmd::function::create_function_cmd::{function_at, function_containing};
+use crate::app::decompiler::decomp_interface::storage_facts_with_this;
 use crate::program::database::function::function_frame::{FrameDataType, StackVariable, StackVariableKind};
 use crate::program::database::function::{FunctionId, StoredSignature};
 use crate::program::database::program_db::ProgramDB;
@@ -230,6 +231,10 @@ impl ApplyFunctionSignatureCmd {
     /// signature with a parameter of unknown size, or any other convention, leaves the frame's
     /// parameters to stack analysis.
     fn assign_stack_parameters(&self, program: &ProgramDB, id: FunctionId, pointer_size: i32) {
+        if pointer_size == 8 {
+            self.assign_model_stack_parameters(program, id);
+            return;
+        }
         if pointer_size != 4 {
             return;
         }
@@ -261,6 +266,53 @@ impl ApplyFunctionSignatureCmd {
             }
             parameters.push(variable);
             offset += (length + pointer_size - 1) / pointer_size * pointer_size;
+        }
+        if let Some(frame) = functions.frame_mut(id) {
+            frame.set_leading_parameters(0);
+            frame.replace_parameters(parameters);
+        }
+    }
+
+    /// `Function.updateFunction` with dynamic storage on a 64-bit target: the calling convention's prototype
+    /// model (`ParamListStandard.assignMap`, run by
+    /// [`storage_facts_with_this`](crate::app::decompiler::decomp_interface::storage_facts_with_this)) assigns
+    /// each formal parameter, and the ones it puts on the stack past the register set (the seventh integer
+    /// argument of System V, the fifth of Win64, the ninth of AArch64) are the stack parameters of the frame,
+    /// along with a hidden `__return_storage_ptr__` or `this` that lands there. Parameters in registers are not
+    /// in the frame. A signature whose storage the model cannot assign (a type with no decompiler form) leaves
+    /// the frame's parameters to stack analysis.
+    fn assign_model_stack_parameters(&self, program: &ProgramDB, id: FunctionId) {
+        let functions = program.get_function_store();
+        let mut functions = functions.write().unwrap_or_else(|p| p.into_inner());
+        let Some(signature) = functions.signature(id).cloned() else { return };
+        if signature.parameters.is_empty() {
+            return;
+        }
+        let convention = functions.calling_convention_of(id).map(str::to_string);
+        let thiscall = convention.as_deref() == Some(CALLING_CONVENTION_THISCALL);
+        let storage = storage_facts_with_this(program, &signature, thiscall, convention.as_deref());
+        // no storage was assigned at all: the model could not lay the signature out
+        if storage.formals.iter().all(|fact| fact.varnodes.is_empty()) {
+            return;
+        }
+        let mut parameters = Vec::new();
+        let mut push = |place: Option<(i32, i32)>, name: &str, data_type: FrameDataType| {
+            let Some((offset, length)) = place else { return };
+            let mut variable = StackVariable::new(StackVariableKind::Parameter, offset, length, data_type, self.source);
+            if !name.is_empty() {
+                variable.set_name(Some(name.to_string()), self.source);
+            }
+            parameters.push(variable);
+        };
+        push(storage.hidden_return.and_then(|f| f.stack), RETURN_PTR_PARAM_NAME, FrameDataType::Defined("pointer".to_string()));
+        push(storage.this.and_then(|f| f.stack), THIS_PARAM_NAME, FrameDataType::Defined("pointer".to_string()));
+        for (parameter, fact) in signature.parameters.iter().zip(&storage.formals) {
+            let data_type = if parameter.data_type.is_undefined() {
+                FrameDataType::Undefined
+            } else {
+                FrameDataType::Defined(parameter.data_type.display_name())
+            };
+            push(fact.stack, &parameter.name, data_type);
         }
         if let Some(frame) = functions.frame_mut(id) {
             frame.set_leading_parameters(0);

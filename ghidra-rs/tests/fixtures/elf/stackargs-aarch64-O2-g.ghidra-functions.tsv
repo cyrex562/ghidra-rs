@@ -1,0 +1,17 @@
+# ghidra 12.2 stackargs-aarch64-O2-g
+# entry	name	is_thunk	thunk_target	no_return	body
+01010580	_start	false		false	01010580-010105b7
+010105b8	sum_ints	false		false	010105b8-01010607
+01010608	sum_doubles	false		false	01010608-01010657
+01010658	mixed	false		false	01010658-010106d7
+010106d8	small_ints	false		false	010106d8-0101070b
+0101070c	by_value	false		false	0101070c-01010737
+01010738	forward	false		false	01010738-01010773
+01010774	main	false		false	01010774-01010957
+01010958	__libc_csu_init	false		false	01010958-010109cb
+010109cc	__libc_csu_fini	false		false	010109cc-010109cf
+010109d0	FUN_010109d0	false		false	010109d0-010109e3
+010109f0	__libc_start_main	true	01031000	false	010109f0-010109ff
+01010a00	abort	true	01031008	true	01010a00-01010a0f
+01031000	__libc_start_main	true	external:00000001	false	01031000-01031000
+01031008	abort	true	external:00000002	true	01031008-01031008

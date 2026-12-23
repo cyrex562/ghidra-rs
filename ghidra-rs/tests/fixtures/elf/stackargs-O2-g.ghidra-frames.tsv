@@ -1,0 +1,16 @@
+# ghidra 12.2 stackargs-O2-g
+# entry	calling_convention	stack_purge	local_size	stack_variables
+00401000	__stdcall	0	8	
+00401020	__stdcall	2147483647	56	-48:8:local_30
+00401260	processEntry	2147483647	16	-16:8:local_10
+00401290	unknown	2147483647	8	
+004012a0	unknown	2147483647	8	
+004012d0	unknown	2147483647	8	
+00401310	unknown	2147483647	8	
+00401350	__stdcall	2147483647	8	8:8:g,16:8:h,24:8:i,32:8:j,40:8:k
+004013c0	__stdcall	2147483647	8	8:8:i,16:8:j
+00401440	__stdcall	2147483647	8	8:4:m,16:4:o,24:4:q,32:8:r,40:4:s
+00401500	__stdcall	2147483647	8	8:4:g,16:8:h,24:1:i,32:2:j
+00401540	__stdcall	2147483647	8	8:16:s,24:16:t
+00401570	__stdcall	2147483647	8	8:8:g,16:8:h,24:8:i,32:8:j
+00401598	unknown	2147483647	8	

@@ -1538,6 +1538,28 @@ pub struct ParameterStorageFact {
     pub varnodes: Vec<StorageVarnode>,
 }
 
+/// The types `ParamListStandard.assignAddress` returns `NO_ASSIGNMENT` for: `DataType.isZeroLength` (a structure or union
+/// with no length and no components), the default data type, or a typedef of either.
+fn is_unassignable_type(data_type: &SignatureDataType, named: &NamedTypeStore, depth: u32) -> bool {
+    if depth > 32 {
+        return false;
+    }
+    match data_type {
+        SignatureDataType::Default => true,
+        SignatureDataType::Named { kind: NamedTypeKind::Typedef, category, name } => match named.find_or_by_name(category, name) {
+            Some((_, NamedTypeDefinition::Typedef { target, .. })) => is_unassignable_type(target, named, depth + 1),
+            _ => false,
+        },
+        SignatureDataType::Named { kind: NamedTypeKind::Structure | NamedTypeKind::Union, category, name } => {
+            matches!(
+                named.get_or_by_name(category, name),
+                Some(NamedTypeDefinition::Structure(c) | NamedTypeDefinition::Union(c)) if c.length == 0 && c.components.is_empty()
+            )
+        }
+        _ => false,
+    }
+}
+
 /// What the default calling convention assigns each formal parameter of `signature`, one entry per
 /// parameter (`PrototypeModel.getStorageLocations`). Every entry is the default when the program has no
 /// decompiler language or a type has no decompiler form (storage cannot be assigned).
@@ -1558,6 +1580,17 @@ pub(crate) fn parameter_storage_facts_with_hidden_return(
 ) -> (Option<ParameterStorageFact>, Vec<ParameterStorageFact>) {
     let none = (None, vec![ParameterStorageFact::default(); signature.parameters.len()]);
     let named = program.named_type_definitions();
+    // `ParamListStandard.assignAddress` assigns nothing to a zero-length type (an empty structure, such as the
+    // placeholder the demangler files an unknown class under), to the default data type or to a typedef of it (the
+    // demangler's `signed`), and `assignMap` stops at the first parameter it assigns nothing to: that parameter and
+    // those after it have no storage
+    if let Some(stop) = signature.parameters.iter().position(|p| is_unassignable_type(&p.data_type, &named, 0)) {
+        let mut assigned = signature.clone();
+        assigned.parameters.truncate(stop);
+        let (hidden, mut facts) = parameter_storage_facts_with_hidden_return(program, &assigned, convention);
+        facts.resize(signature.parameters.len(), ParameterStorageFact::default());
+        return (hidden, facts);
+    }
     let probe = || -> CoreResult<(Option<ParameterStorageFact>, Vec<ParameterStorageFact>)> {
         let none = (None, vec![ParameterStorageFact::default(); signature.parameters.len()]);
         let wrapper = ProgramDbDecompilerProgram::new(program)?;
@@ -1706,11 +1739,14 @@ pub(crate) fn storage_facts_with_this(program: &ProgramDB, signature: &crate::pr
 /// `FunctionDB.setCallingConvention` on a function with dynamic parameter storage: the parameters the convention's model
 /// puts on the stack are the parameters of the function's frame (the `__return_storage_ptr__` and `this`
 /// auto-parameters first, then the formal parameters, each named as the stored signature names it). A function with
-/// custom storage keeps what it has.
+/// custom storage keeps what it has. `signature_source` is the source of the function's signature (which the caller may have
+/// set aside while it decompiled): none (`DEFAULT`) means analysis found the parameters, so they are left alone unless an
+/// importer placed them.
 pub(crate) fn relayout_stack_parameters(
     program: &ProgramDB,
     functions: &mut crate::program::database::function::function_store::FunctionStore,
     id: crate::program::database::function::FunctionId,
+    signature_source: crate::program::model::symbol::SourceType,
 ) {
     use crate::program::database::function::function_frame::{FrameDataType, StackVariable, StackVariableKind};
     use crate::program::model::symbol::SourceType;
@@ -1723,7 +1759,10 @@ pub(crate) fn relayout_stack_parameters(
     let placed_by_an_importer = functions
         .frame_mut(id)
         .is_some_and(|frame| frame.variables().iter().any(|v| v.is_parameter() && v.source() == SourceType::Imported));
-    if !placed_by_an_importer {
+    // or that a signature applied with a source of its own (`ApplyFunctionSignatureCmd`, the demangler's) gave the
+    // function: its formal parameters have dynamic storage, assigned afresh by whichever convention the function takes
+    let signature_applied = signature_source != SourceType::Default;
+    if !placed_by_an_importer && !signature_applied {
         return;
     }
     let convention = functions.calling_convention_of(id).map(str::to_string);
@@ -2331,6 +2370,35 @@ fn unknown_register_inputs(fd: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> C
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `ParamListStandard.assignAddress` assigns nothing to a zero-length structure (the demangler's placeholder for a
+    /// class it knows by name), the default data type, or a typedef of either; a structure with a length, or a
+    /// built-in, is assigned.
+    #[test]
+    fn unassignable_types_are_the_zero_length_and_default_ones() {
+        use crate::program::model::data::function_definition_value::CompositeValue;
+        let mut named = NamedTypeStore::default();
+        named.insert("/Demangler", "Prec", NamedTypeDefinition::Structure(CompositeValue { length: 0, alignment: 1, components: Vec::new() }));
+        named.insert("/Demangler", "Pair", NamedTypeDefinition::Structure(CompositeValue { length: 16, alignment: 8, components: Vec::new() }));
+        named.insert("/Demangler", "signed", NamedTypeDefinition::Typedef { target: SignatureDataType::Default, length: 1 });
+        named.insert(
+            "/Demangler",
+            "PrecAlias",
+            NamedTypeDefinition::Typedef {
+                target: SignatureDataType::Named { kind: NamedTypeKind::Structure, category: "/Demangler".to_string(), name: "Prec".to_string() },
+                length: 1,
+            },
+        );
+        let structure = |name: &str| SignatureDataType::Named { kind: NamedTypeKind::Structure, category: "/Demangler".to_string(), name: name.to_string() };
+        let typedef = |name: &str| SignatureDataType::Named { kind: NamedTypeKind::Typedef, category: "/Demangler".to_string(), name: name.to_string() };
+        assert!(is_unassignable_type(&structure("Prec"), &named, 0));
+        assert!(is_unassignable_type(&typedef("signed"), &named, 0));
+        assert!(is_unassignable_type(&typedef("PrecAlias"), &named, 0));
+        assert!(is_unassignable_type(&SignatureDataType::Default, &named, 0));
+        assert!(!is_unassignable_type(&structure("Pair"), &named, 0));
+        assert!(!is_unassignable_type(&SignatureDataType::BuiltIn("long".to_string()), &named, 0));
+        assert!(!is_unassignable_type(&structure("Unknown"), &named, 0));
+    }
 
     #[test]
     fn a_typedef_of_a_pointer_is_named_by_the_typedef() {
