@@ -8,6 +8,7 @@ pub mod decompiler_call_convention_analyzer;
 pub mod decompiler_function_analyzer;
 pub mod decompiler_switch_analyzer;
 pub mod dwarf_analyzer;
+pub mod pdb_universal_analyzer;
 pub mod analysis_options_updater;
 pub mod analysis_scheduler;
 pub mod analysis_task;

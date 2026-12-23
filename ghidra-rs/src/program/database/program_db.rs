@@ -100,6 +100,8 @@ pub struct ProgramDB {
     compiler_spec_id: Arc<RwLock<Option<crate::program::model::lang::CompilerSpecID>>>,
     /// The loader's name (`Program.getExecutableFormat`); empty until set.
     executable_format: Arc<RwLock<String>>,
+    /// The path of the file the program was imported from (`Program.getExecutablePath`).
+    executable_path: Arc<RwLock<String>>,
     /// The named types the program's signatures mention, by category path and name (what
     /// `DataTypeManager.getDataType(CategoryPath, String)` holds for a type the program model keeps
     /// by name only); filled by the DWARF importer, the data archives and the demangler.
@@ -214,6 +216,7 @@ impl ProgramDB {
             image_base,
             compiler_spec_id: Arc::new(RwLock::new(None)),
             executable_format: Arc::new(RwLock::new(String::new())),
+            executable_path: Arc::new(RwLock::new(String::new())),
             named_types: Arc::new(RwLock::new(Arc::new(NamedTypeStore::new()))),
             resolved_types: Arc::new(RwLock::new(Arc::new(CategorizedTypes::new()))),
             compiler: Arc::new(RwLock::new(String::new())),
@@ -260,6 +263,7 @@ impl ProgramDB {
             image_base: self.image_base.clone(),
             compiler_spec_id: self.compiler_spec_id.clone(),
             executable_format: self.executable_format.clone(),
+            executable_path: self.executable_path.clone(),
             named_types: self.named_types.clone(),
             resolved_types: self.resolved_types.clone(),
             compiler: self.compiler.clone(),
@@ -632,6 +636,12 @@ impl ProgramDB {
     /// now (a snapshot a decompile reads without holding the program).
     pub fn named_type_definitions(&self) -> Arc<NamedTypeStore> {
         self.named_types.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// Records the path of the file the program was imported from (`Program.setExecutablePath`); the PDB
+    /// analyzer looks for the program's PDB beside it.
+    pub fn set_executable_path(&self, path: &str) {
+        *self.executable_path.write().unwrap_or_else(|p| p.into_inner()) = path.to_string();
     }
 
     /// Records the executable format the loader read (`Program.setExecutableFormat`), e.g. the
@@ -1502,6 +1512,10 @@ impl Program for ProgramDB {
     /// The language's default compiler spec: the first its description lists (Java's
     /// `Language.getDefaultCompilerSpec`, which `ProgramDB` stores when the loader does not pick
     /// another; no loader here picks one yet).
+    fn get_executable_path(&self) -> String {
+        self.executable_path.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
     fn get_executable_format(&self) -> String {
         self.executable_format.read().unwrap_or_else(|p| p.into_inner()).clone()
     }

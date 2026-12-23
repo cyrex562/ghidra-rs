@@ -49,3 +49,13 @@ for a in arm64:aarch64-windows-gnu armt:thumb-windows-gnu; do
   zig cc -target $t -O2 -fno-sanitize=all -c -o shapes-$n-O2.obj ../elf/shapes.c
   rm -f funcs-$n-O2.pdb shapes-$n-O2.pdb shapes-$n-O2.lib shapes.lib
 done
+
+# Slice 24 round 14, task PD: PE images linked with CodeView debug info (-g -gcodeview), keeping the .pdb that lld-link writes
+# next to each image. The PDB path in the debug directory is relative (the output name as given), which is how stock Ghidra's
+# PdbUniversalAnalyzer finds the PDB beside the program. Names carry "-pdb" so the plain fixtures above stay PDB-free.
+for a in x86_64:x86_64-windows-gnu x86:x86-windows-gnu arm64:aarch64-windows-gnu; do
+  n=${a%%:*}; t=${a#*:}
+  case $n in x86_64) o=shapes-pdb-O2 ;; *) o=shapes-pdb-$n-O2 ;; esac
+  zig cc -target $t -O2 -g -gcodeview -fno-sanitize=all -o $o.exe ../elf/shapes.c
+  rm -f $o.lib
+done
