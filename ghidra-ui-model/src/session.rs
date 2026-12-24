@@ -39,7 +39,12 @@ pub struct UiSession {
     config_states: Vec<(String, Box<dyn ConfigState>)>,
     dialog_panes: BTreeMap<u64, PaneViewIds>,
     text_links: BTreeMap<ProviderId, Box<dyn crate::decompiler_window::TextLinkHandler>>,
+    node_followers: BTreeMap<ProviderId, NodeFollower>,
 }
+
+/// What a tree window that follows the current location answers for an address: the node to select
+/// (`NodeId.0`), or `None` to leave its selection as it is.
+pub type NodeFollower = Box<dyn Fn(u64) -> Option<u64> + Send>;
 
 /// The view-model ids of an open dialog's panes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +92,7 @@ impl UiSession {
             config_states: Vec::new(),
             dialog_panes: BTreeMap::new(),
             text_links: BTreeMap::new(),
+            node_followers: BTreeMap::new(),
         }
     }
 
@@ -260,6 +266,23 @@ impl UiSession {
         self.events.post(UiEvent::ActionsChanged);
     }
 
+    /// Makes tree provider `provider` follow the current location: `follower` maps the address of a new
+    /// location to the node to select ([`Self::follow_node_location`]).
+    pub fn set_node_follower(&mut self, provider: ProviderId, follower: NodeFollower) {
+        self.node_followers.insert(provider, follower);
+    }
+
+    /// The current location is `address` (the renderer got `UiEvent::LocationChanged`): every tree
+    /// provider that follows it says which node to select, and the renderer is told with
+    /// `UiEvent::SelectNode`. A follower with no node for the address leaves its selection alone.
+    pub fn follow_node_location(&mut self, address: u64) {
+        for (provider, follower) in &self.node_followers {
+            if let Some(node) = follower(address) {
+                self.events.post(UiEvent::SelectNode { provider: provider.0, node: Some(node) });
+            }
+        }
+    }
+
     /// A table row was activated (double-click, Java `GhidraTable.navigate`):
     /// go to its location; a failure becomes a status message.
     pub fn table_activate(&mut self, table: ProviderId, row: usize, column: usize) -> Result<(), String> {
@@ -393,7 +416,7 @@ mod tests {
         let bad = std::env::temp_dir().join(format!("ghidra-ui-model-bad-{}.xml", std::process::id()));
         std::fs::write(&bad, "<not xml").unwrap();
         assert!(s.load_tool_config(&bad).is_err());
-        assert_eq!(s.tool().provider_ids().count(), 5);
+        assert_eq!(s.tool().provider_ids().count(), 6);
         let _ = std::fs::remove_file(&bad);
     }
 

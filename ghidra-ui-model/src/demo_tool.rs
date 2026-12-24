@@ -21,6 +21,7 @@ use crate::theme::{ChangeThemeDialog, SharedTheme, ThemeConfig, ThemedIcons, UiT
 use std::sync::{Arc, Mutex};
 use crate::listing_controller::{lock, parse_address, ListingController, ListingHandle};
 use crate::session::{UiSession, ViewModelBox};
+use crate::symbol_tree::{Navigation, SymbolTree, SymbolTreeHandle};
 use crate::view_models::{CellValue, FormField};
 
 const OWNER: &str = "Demo";
@@ -170,6 +171,7 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         }))),
         true,
     );
+    let symbol_tree = add_symbol_tree(&mut s, program.and_then(|p| p.live.as_ref()));
     // A live program gets the real Decompiler window; the image stays the sample text.
     let decompiler_handle = program.and_then(|p| p.live.clone()).map(|live| crate::decompiler_window::DecompilerController::handle(live, events.clone()));
     let decompiler = s.add_provider(
@@ -220,8 +222,13 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
     };
     let listing = ListingController::handle(memory);
     if let Some(handle) = decompiler_handle.clone() {
-        // the Decompiler follows the listing's location (Java's location events)
-        lock(&listing).set_location_listener(Box::new(move |address| handle.location_changed(address)));
+        // the Decompiler follows the listing's location (Java's location events), and so does every
+        // other window that does: the renderer hears `LocationChanged` (`UiSession::follow_node_location`)
+        let ev = events.clone();
+        lock(&listing).set_location_listener(Box::new(move |address| {
+            handle.location_changed(address);
+            ev.post(UiEvent::LocationChanged { object: crate::decompiler_window::PROGRAM_OBJECT, address });
+        }));
     }
     let listing_id = s.add_provider(
         provider("Listing", ProviderViewKind::Listing, WindowPosition::Stack),
@@ -305,6 +312,7 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         let mut editor = ListingEditor::new(p, Arc::new(live), listing.clone(), listing_id, &events);
         editor.symbols = symbols_table.map(|t| (symbols, t));
         editor.decompiler = decompiler_handle.clone();
+        editor.symbol_tree = Some((symbol_tree.0.clone(), symbol_tree.1, p.live.clone().expect("a live program")));
         add_disassemble_action(s.tool_mut(), &editor);
         add_clear_code_bytes_action(s.tool_mut(), &editor);
         add_edit_label_action(s.tool_mut(), &editor);
@@ -369,6 +377,8 @@ struct ListingEditor {
     busy: Arc<std::sync::atomic::AtomicBool>,
     /// The Decompiler window, told when an edit changed the program.
     decompiler: Option<crate::decompiler_window::DecompilerHandle>,
+    /// The Symbol Tree, its provider and the program it reads again after an edit.
+    symbol_tree: Option<(SymbolTreeHandle, ProviderId, crate::program_import::LiveProgram)>,
 }
 
 /// Ids for background edits (`UiEvent::TaskProgress`/`TaskDone`).
@@ -392,6 +402,7 @@ impl ListingEditor {
             events: events.clone(),
             busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             decompiler: None,
+            symbol_tree: None,
         }
     }
 
@@ -507,6 +518,10 @@ impl ListingEditor {
         if let Some(decompiler) = &self.decompiler {
             decompiler.domain_changed();
         }
+        if let Some((tree, provider, program)) = &self.symbol_tree {
+            tree.refresh(program);
+            self.events.post(UiEvent::ViewChanged(provider.0));
+        }
     }
 }
 
@@ -559,6 +574,96 @@ impl ListingEditor {
         }
         Ok(())
     }
+}
+
+/// A toggle of the Symbol Tree's toolbar (Java `NavigateOnIncomingAction`, `NavigateOnOutgoingActon`):
+/// its state is the flag the model reads.
+struct NavigateToggle {
+    state: DockingAction,
+    flag: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl DockingActionIf for NavigateToggle {
+    fn state(&self) -> &DockingAction {
+        &self.state
+    }
+    fn state_mut(&mut self) -> &mut DockingAction {
+        &mut self.state
+    }
+    fn as_toggle(&self) -> Option<&dyn ToggleDockingActionIf> {
+        Some(self)
+    }
+    fn action_performed(&mut self, _context: &dyn ActionContext) {
+        let on = !self.is_selected();
+        self.set_selected(on);
+    }
+}
+
+impl ToggleDockingActionIf for NavigateToggle {
+    fn is_selected(&self) -> bool {
+        self.flag.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    fn set_selected(&mut self, v: bool) {
+        if self.flag.swap(v, std::sync::atomic::Ordering::Relaxed) != v {
+            self.state.record_change(ghidra_rs::docking::action::ActionChange::Selected);
+        }
+    }
+}
+
+/// The `Navigate on Incoming/Outgoing` toggles saved with the tool (Java `SymbolTreePlugin.writeConfigState`).
+struct SymbolTreeConfig {
+    navigation: Navigation,
+    events: UiEventQueue,
+}
+
+impl ConfigState for SymbolTreeConfig {
+    fn write_config_state(&self, state: &mut ghidra_rs::framework::options::SaveState) {
+        use std::sync::atomic::Ordering::Relaxed;
+        state.put_boolean("NAVIGATE_INCOMING", self.navigation.incoming.load(Relaxed));
+        state.put_boolean("NAVIGATE_OUTGOING", self.navigation.outgoing.load(Relaxed));
+    }
+    fn read_config_state(&mut self, state: &ghidra_rs::framework::options::SaveState) {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.navigation.incoming.store(state.get_boolean("NAVIGATE_INCOMING", false), Relaxed);
+        self.navigation.outgoing.store(state.get_boolean("NAVIGATE_OUTGOING", true), Relaxed);
+        self.events.post(UiEvent::ActionsChanged); // the toggles show their state
+    }
+}
+
+/// The Symbol Tree window (Java `SymbolTreePlugin`): a tree provider on the left over the symbols of
+/// `live` (the empty `No Symbol Tree` without one), the `Navigate on Incoming/Outgoing` toggles on its
+/// toolbar, and a follower that selects the node of the current location when `Navigate on Incoming`
+/// is on. Returns the model and its provider.
+fn add_symbol_tree(s: &mut UiSession, live: Option<&crate::program_import::LiveProgram>) -> (SymbolTreeHandle, ProviderId) {
+    let tree = SymbolTreeHandle::new(SymbolTree::new(live));
+    let navigation = tree.navigation();
+    let mut state = ComponentProviderState::new("Symbol Tree", OWNER, ProviderViewKind::Tree);
+    state.set_default_position(WindowPosition::Left);
+    state.set_icon(Some(IconId::new("icon.plugin.symboltree.provider")));
+    state.set_window_menu_group(Some("Symbol Tree".to_owned()));
+    let id = s.add_provider(Box::new(DemoProvider(state)), Some(ViewModelBox::Tree(Box::new(tree.clone()))), true);
+    for (name, icon, flag, description) in [
+        ("Navigate on Incoming", "icon.navigate.in", navigation.incoming.clone(), "Select the matching tree symbol on program location changes"),
+        ("Navigate on Outgoing", "icon.navigate.out", navigation.outgoing.clone(), "Navigate to the location in the program as the selected tree symbol changes"),
+    ] {
+        let mut action = NavigateToggle { state: DockingAction::new(name, "SymbolTreePlugin"), flag };
+        action.state.set_tool_bar_data(Some(ToolBarData::new(IconId::new(icon), None, None)));
+        action.state.set_description(description);
+        s.tool_mut().add_local_action(id, Box::new(action));
+    }
+    let events = s.events().clone();
+    s.add_config_state("SymbolTreePlugin", Box::new(SymbolTreeConfig { navigation: navigation.clone(), events }));
+    let follower = tree.clone();
+    s.set_node_follower(
+        id,
+        Box::new(move |address| {
+            if !navigation.incoming.load(std::sync::atomic::Ordering::Relaxed) {
+                return None;
+            }
+            follower.node_for_address(address).map(|node| node.0)
+        }),
+    );
+    (tree, id)
 }
 
 /// Java `LabelMgrPlugin` "Edit Label" (`L`, popup "Edit Label..."): the
@@ -1288,6 +1393,43 @@ mod tests {
         assert!(lock(&h).back());
         assert_eq!(at(&h), site);
         assert!(s.text_link_activated(ProviderId(9999), &call, true).is_err(), "a provider without links");
+    }
+
+    #[test]
+    fn the_symbol_tree_follows_the_listing_only_when_navigate_on_incoming_is_on() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("symbol_tree_follows") else { return };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/funcs-O2");
+        let program = crate::program_import::import_elf(&path, &dist, crate::program_import::AnalysisMode::Default).unwrap();
+        let main = program.symbols.iter().find(|s| s.name == "main" && s.kind == "Function").expect("main").address;
+        let mut s = build_session_for(Some(&program));
+        let (_, h) = listing(&s);
+        use crate::view_models::NodeId;
+        let tree = s.tool().find_provider("Demo", "Symbol Tree").unwrap();
+        let Some(ViewModelBox::Tree(t)) = s.model(tree) else { panic!("tree") };
+        assert_eq!(t.label(t.root()), "Global");
+        lock(&h).set_viewport(400);
+        lock(&h).goto_address(main).unwrap();
+        let selects = |s: &UiSession| -> Vec<UiEvent> {
+            s.events().drain().into_iter().filter(|e| matches!(e, UiEvent::SelectNode { .. })).collect()
+        };
+        // Navigate on Incoming is off in Ghidra: the location does not select anything
+        let located: Vec<UiEvent> = s.events().drain();
+        assert!(located.contains(&UiEvent::LocationChanged { object: crate::decompiler_window::PROGRAM_OBJECT, address: main }), "{located:?}");
+        s.follow_node_location(main);
+        assert!(selects(&s).is_empty());
+        // turn it on with its toolbar action
+        let toggle = s.tool().actions().local_actions(tree).find(|&a| s.tool().actions().get(a).is_some_and(|x| x.state().name() == "Navigate on Incoming")).expect("toggle");
+        let ctx = ghidra_rs::docking::DefaultActionContext::new();
+        s.tool_mut().actions_mut().get_mut(toggle).unwrap().action_performed(&ctx);
+        s.follow_node_location(main);
+        let events = selects(&s);
+        let [UiEvent::SelectNode { provider, node: Some(node) }] = events.as_slice() else { panic!("{events:?}") };
+        assert_eq!(*provider, tree.0);
+        let Some(ViewModelBox::Tree(t)) = s.model(tree) else { panic!("tree") };
+        assert_eq!(t.label(NodeId(*node)), "main");
+        assert_eq!(t.location(NodeId(*node)), Some(main), "activating it goes to the entry");
+        // a refresh after an edit keeps the nodes
+        assert_eq!(t.parent(NodeId(*node)).map(|p| t.label(p)).as_deref(), Some("Functions"));
     }
 
     #[test]

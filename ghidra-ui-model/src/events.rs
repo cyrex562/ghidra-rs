@@ -81,6 +81,14 @@ pub enum UiEvent {
         /// New address.
         address: u64,
     },
+    /// Select a node of a tree provider (a window following the location): the renderer selects it,
+    /// expands the nodes above it and scrolls to it; `None` clears the selection.
+    SelectNode {
+        /// Provider id.
+        provider: u64,
+        /// The node (`NodeId.0`).
+        node: Option<u64>,
+    },
 }
 
 #[derive(Default)]
