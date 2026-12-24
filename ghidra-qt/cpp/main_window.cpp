@@ -10,6 +10,7 @@
 #include <QCloseEvent>
 #include <QContextMenuEvent>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QTableView>
 #include <QMenu>
 #include <QMenuBar>
@@ -115,6 +116,10 @@ void MainWindow::viewChanged(int64_t pid) {
             listing->refresh();
             continue;
         }
+        if (auto* text = dynamic_cast<RustTextView*>(it.key()->widget())) {
+            text->reload();
+            continue;
+        }
         // A table's rows may have changed count or order (an edit under a
         // filter or sort): the model re-reads them.
         for (auto* table : it.key()->widget()->findChildren<QTableView*>()) {
@@ -122,6 +127,41 @@ void MainWindow::viewChanged(int64_t pid) {
         }
         it.key()->widget()->update();
     }
+}
+
+void MainWindow::reloadTextViews() {
+    for (auto it = m_providers.cbegin(); it != m_providers.cend(); ++it) {
+        if (auto* text = it.key()->widget() ? dynamic_cast<RustTextView*>(it.key()->widget()) : nullptr) text->reload();
+    }
+}
+
+QStringList MainWindow::dumpText(const QString& title, bool runs) const {
+    ads::CDockWidget* dock = dockByTitle(title);
+    auto* view = dock ? dynamic_cast<RustTextView*>(dock->widget()) : nullptr;
+    if (!view) return {};
+    QStringList out = view->toPlainText().split(QLatin1Char('\n'));
+    if (runs) out << view->dumpRuns();
+    return out;
+}
+
+bool MainWindow::clickText(const QString& title, const QString& text, bool doubleClick) {
+    ads::CDockWidget* dock = dockByTitle(title);
+    auto* view = dock ? dynamic_cast<RustTextView*>(dock->widget()) : nullptr;
+    QPoint at;
+    if (!view || !view->locate(text, &at)) return false;
+    QWidget* viewport = view->viewport();
+    auto send = [&](QEvent::Type type) {
+        QMouseEvent e(type, QPointF(at), QPointF(viewport->mapToGlobal(at)), Qt::LeftButton,
+                      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(viewport, &e);
+    };
+    send(QEvent::MouseButtonPress);
+    send(QEvent::MouseButtonRelease);
+    if (doubleClick) {
+        send(QEvent::MouseButtonDblClick);
+        send(QEvent::MouseButtonRelease);
+    }
+    return true;
 }
 
 void MainWindow::applyDockTheme(bool dark) {

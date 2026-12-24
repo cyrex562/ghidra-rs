@@ -509,7 +509,7 @@ impl DecompilerController {
             options: self.options.clone(),
             timeout_secs: self.timeout_secs,
         };
-        self.events.post(UiEvent::TaskProgress { task, message: format!("Decompiling function at {entry:x}..."), progress: 0, maximum: 0 });
+        self.events.post(UiEvent::TaskProgress { task, message: format!("{PROGRESS_PREFIX}{entry:x}..."), progress: 0, maximum: 0 });
         self.last_task = Some(task);
         self.current = Some(job);
         if self.requests.send(request).is_err() {
@@ -530,6 +530,14 @@ impl DecompilerController {
 
 const NO_FUNCTION: &str = "No Function";
 
+/// What the progress message of a decompile starts with, ahead of the function's address.
+const PROGRESS_PREFIX: &str = "Decompiling function at ";
+
+/// Whether `message` is the progress message of a decompile (`UiEvent::TaskProgress`). A renderer tells those
+/// tasks apart by it: a decompile that the next cursor move supersedes ends cancelled, and says nothing.
+pub fn is_decompile_progress(message: &str) -> bool {
+    message.starts_with(PROGRESS_PREFIX)
+}
 
 /// The worker thread: one `DecompInterface` over the program, requests one at a time.
 struct Worker {
@@ -929,16 +937,6 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_decompile_shows_its_message_in_the_error_color_and_retries_later() {
-        let Some(mut rig) = Rig::new() else { return };
-        let mut options = DecompileOptions::new();
-        options.set_proto_eval_model("default");
-        options.set_max_instructions(1);
-        rig.handle.set_options(options);
-        rig.handle.location_changed(rig.entry("main"));
-        rig.wait();
-        let text = rig.handle.text();
-            #[test]
     fn a_decompile_that_does_more_work_than_its_timeout_allows_shows_the_timeout_in_the_error_color() {
         use ghidra_rs::program::model::address::AddressSet;
         use ghidra_rs::program::model::symbol::SourceType;
@@ -978,7 +976,17 @@ mod tests {
         assert!(seen.iter().any(|e| matches!(e, UiEvent::TaskDone { cancelled: false, .. })), "a timeout is not a cancel: {seen:?}");
     }
 
-assert_ne!(text.line_text(0), "No Function");
+    #[test]
+    fn a_failed_decompile_shows_its_message_in_the_error_color_and_retries_later() {
+        let Some(mut rig) = Rig::new() else { return };
+        let mut options = DecompileOptions::new();
+        options.set_proto_eval_model("default");
+        options.set_max_instructions(1);
+        rig.handle.set_options(options);
+        rig.handle.location_changed(rig.entry("main"));
+        rig.wait();
+        let text = rig.handle.text();
+        assert_ne!(text.line_text(0), "No Function");
         assert_eq!(text.line(0)[0].color_id.as_deref(), Some("color.fg.decompiler.error"), "{:?}", text.line(0));
         assert_eq!(text.function_entry(), None);
 

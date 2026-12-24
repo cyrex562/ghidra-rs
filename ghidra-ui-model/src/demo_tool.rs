@@ -287,6 +287,9 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
     if let Some(icons) = crate::icons::default_theme_root().and_then(|root| ThemedIcons::load(&root, theme.clone()).ok()) {
         s.set_icon_resolver(Box::new(icons));
     }
+    if let Some(colors) = crate::icons::default_theme_root().and_then(|root| crate::theme::ThemedColors::load(&root, theme.clone()).ok()) {
+        s.set_color_resolver(colors);
+    }
     s.add_config_state("THEME", Box::new(ThemeConfig { theme: theme.clone(), events: s.events().clone() }));
     // The renderer starts in whatever the platform gives it: say which theme
     // is current so it matches the chooser (a saved one follows on load).

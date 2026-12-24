@@ -3,6 +3,8 @@
 // They render what the bridge returns and forward edits; no domain logic.
 #include <QAbstractItemModel>
 #include <QAbstractTableModel>
+#include <QStringList>
+#include <QTextBrowser>
 #include <QWidget>
 #include <cstdint>
 
@@ -44,6 +46,31 @@ private:
     int rowInParent(uint64_t node) const;
     uint64_t m_pid;
     QStatusBar* m_status;
+};
+
+/// QTextBrowser over a Rust TextModel. Paints each run's theme color (resolved by Rust), forwards clicks on
+/// links to Rust (which decides what they mean), and re-reads the lines in place when Rust changes them.
+class RustTextView : public QTextBrowser {
+public:
+    RustTextView(uint64_t pid, QStatusBar* status, QWidget* parent = nullptr);
+    /// Re-reads the lines in place; the scroll position is kept when the first line is unchanged.
+    void reload();
+    /// One `run:<TAB>text<TAB>#rrggbb|default<TAB>link` line per styled fragment (smoke tests).
+    QStringList dumpRuns() const;
+    /// The center, in viewport coordinates, of the first occurrence of `text`; false when there is none.
+    bool locate(const QString& text, QPoint* where);
+    uint64_t pid() const { return m_pid; }
+
+protected:
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+
+private:
+    void fill();
+    void activate(const QString& link, bool doubleClick);
+    uint64_t m_pid;
+    QStatusBar* m_status;
+    bool m_swallowRelease = false;
 };
 
 /// Builds the widget for a provider of the given ViewKind code

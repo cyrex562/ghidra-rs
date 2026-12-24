@@ -178,12 +178,48 @@ int32_t run_app(const UiSession& session, const AppOptions& options) {
         });
     }
 
+    // Clicks run once the tasks that follow the cursor have finished (smoke tests): the single click, then the double.
+    auto clicksDone = std::make_shared<bool>(options.click_text.empty() && options.double_click_text.empty());
+    if (!*clicksDone) {
+        auto pending = std::make_shared<QStringList>();
+        if (!options.click_text.empty()) *pending << QStringLiteral("1:") + toQString(options.click_text);
+        if (!options.double_click_text.empty()) *pending << QStringLiteral("2:") + toQString(options.double_click_text);
+        auto waited = std::make_shared<int>(0);
+        auto* poll = new QTimer(&window);
+        QObject::connect(poll, &QTimer::timeout, &window, [&window, pump, pending, clicksDone, poll, waited] {
+            ++*waited;
+            const bool ready = pump->tasksIdle() && pump->tasksFinished() > 0;
+            if (!ready && *waited < 600) return;  // 600 x 50 ms = 30 s
+            const QString spec = pending->first();
+            const bool dbl = spec.startsWith(QLatin1Char('2'));
+            const QString rest = spec.mid(2);
+            const QString title = rest.section(QLatin1Char(':'), 0, 0);
+            const QString text = rest.section(QLatin1Char(':'), 1);
+            // wait for the text to hold the token (the decompile that follows the cursor may still be on its way)
+            if (!window.dumpText(title, false).join(QLatin1Char('\n')).contains(text) && *waited < 600) return;
+            if (!window.clickText(title, text, dbl)) std::fprintf(stderr, "ghidra-qt: cannot click %s\n", spec.toUtf8().constData());
+            pump->pump();
+            pending->removeFirst();
+            *waited = 0;
+            if (pending->isEmpty()) {
+                *clicksDone = true;
+                poll->stop();
+                poll->deleteLater();
+            }
+        });
+        poll->start(50);
+    }
+
     if (options.quit_after_ms > 0) {
         const QString shot = toQString(options.screenshot_path);
         const bool printListing = options.print_listing_state;
         const bool printClipboard = options.print_clipboard;
         const bool printPalette = options.print_palette;
-        QTimer::singleShot(static_cast<int>(options.quit_after_ms), &app, [&app, &window, shot, printListing, printClipboard, printPalette]() {
+        const QString dumpText = toQString(options.dump_text);
+        const bool dumpRuns = options.dump_text_runs;
+        const bool waitTasks = options.wait_tasks || !dumpText.isEmpty() || !*clicksDone;
+        auto finish = [&app, &window, pump, shot, printListing, printClipboard, printPalette, dumpText, dumpRuns]() {
+            pump->pump();
             if (printPalette) {
                 std::printf("palette: base=%s\n", QApplication::palette().color(QPalette::Base).name().toUtf8().constData());
                 std::fflush(stdout);
@@ -200,6 +236,10 @@ int32_t run_app(const UiSession& session, const AppOptions& options) {
                 std::printf("%s\n", view ? view->stateSummary().toUtf8().constData() : "no listing");
                 std::fflush(stdout);
             }
+            if (!dumpText.isEmpty()) {
+                for (const QString& line : window.dumpText(dumpText, dumpRuns)) std::printf("%s\n", line.toUtf8().constData());
+                std::fflush(stdout);
+            }
             if (!shot.isEmpty() && !window.grab().save(shot, "PNG")) {
                 std::fprintf(stderr, "ghidra-qt: could not write screenshot to %s\n",
                              shot.toUtf8().constData());
@@ -207,6 +247,23 @@ int32_t run_app(const UiSession& session, const AppOptions& options) {
                 return;
             }
             app.exit(0);
+        };
+        QTimer::singleShot(static_cast<int>(options.quit_after_ms), &app, [&window, pump, clicksDone, waitTasks, finish]() {
+            if (!waitTasks) {
+                finish();
+                return;
+            }
+            // The tasks that follow the cursor (a decompile) and the clicks finish first; 15 s at most.
+            auto waited = std::make_shared<int>(0);
+            auto* poll = new QTimer(&window);
+            QObject::connect(poll, &QTimer::timeout, &window, [pump, clicksDone, finish, poll, waited] {
+                ++*waited;
+                const bool ready = *clicksDone && pump->tasksIdle() && pump->tasksFinished() > 0;
+                if (!ready && *waited < 300) return;
+                poll->stop();
+                finish();
+            });
+            poll->start(50);
         });
     }
     const int code = app.exec();

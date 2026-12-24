@@ -78,6 +78,27 @@ pub struct Args {
     #[arg(long, hide = true)]
     pub print_listing_state: bool,
 
+    /// At quit, print the lines of the text dock with this title, after its pending tasks finish
+    /// (like `--dump-listing`; smoke tests).
+    #[arg(long, hide = true, value_name = "TITLE")]
+    pub dump_text: Option<String>,
+
+    /// With `--dump-text`, also print each colored run as `run:<TAB>text<TAB>#rrggbb|default<TAB>link`.
+    #[arg(long, hide = true)]
+    pub dump_text_runs: bool,
+
+    /// Click the first occurrence of `TITLE:TEXT` in a text dock once its tasks have finished (smoke tests).
+    #[arg(long, hide = true, value_name = "TITLE:TEXT")]
+    pub click_text: Option<String>,
+
+    /// Double-click the first occurrence of `TITLE:TEXT` in a text dock, after `--click-text` (smoke tests).
+    #[arg(long, hide = true, value_name = "TITLE:TEXT")]
+    pub double_click_text: Option<String>,
+
+    /// Wait for the running tasks to finish before the screenshot and the prints at quit (smoke tests).
+    #[arg(long, hide = true)]
+    pub wait_tasks: bool,
+
     /// Rebuild menus/toolbar N times, print menubar+toolbar child counts, exit (leak test).
     #[arg(long, hide = true, value_name = "N", default_value_t = 0)]
     pub count_after_rebuilds: u32,

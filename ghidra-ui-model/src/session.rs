@@ -34,6 +34,7 @@ pub struct UiSession {
     wake: Option<WakeHandle>,
     central: Option<ProviderId>,
     icons: Option<Box<dyn crate::icons::IconResolver>>,
+    colors: Option<crate::theme::ThemedColors>,
     goto_target: Option<ProviderId>,
     config_states: Vec<(String, Box<dyn ConfigState>)>,
     dialog_panes: BTreeMap<u64, PaneViewIds>,
@@ -81,6 +82,7 @@ impl UiSession {
             wake: Some(wake),
             central: None,
             icons: None,
+            colors: None,
             goto_target: None,
             config_states: Vec::new(),
             dialog_panes: BTreeMap::new(),
@@ -331,6 +333,17 @@ impl UiSession {
     /// Installs the theme icon resolver.
     pub fn set_icon_resolver(&mut self, resolver: Box<dyn crate::icons::IconResolver>) {
         self.icons = Some(resolver);
+    }
+
+    /// Installs the theme colors a text view paints its runs with.
+    pub fn set_color_resolver(&mut self, colors: crate::theme::ThemedColors) {
+        self.colors = Some(colors);
+    }
+
+    /// The `(red, green, blue)` of theme color `id` in the current theme, if the theme defines it (a text
+    /// run without one is painted with the toolkit's own palette).
+    pub fn color_rgb(&self, id: &str) -> Option<(u8, u8, u8)> {
+        self.colors.as_ref()?.rgb(id)
     }
 
     /// The image file for theme icon `id`, if any.

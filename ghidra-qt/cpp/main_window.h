@@ -56,6 +56,13 @@ public:
     void saveLayout();
     // Whether saveLayout() already ran (close event); app.exit() skips it.
     bool layoutSaved() const { return m_layoutSaved; }
+    // The text dock's lines as the view holds them (smoke tests); with `runs`, then its styled runs.
+    QStringList dumpText(const QString& title, bool runs) const;
+    // Clicks (or double-clicks) the first `text` of the text dock `title` through the view's own mouse
+    // handling; false when the dock or the text is missing.
+    bool clickText(const QString& title, const QString& text, bool doubleClick);
+    // The text docks re-read their lines (the theme changed the colors Rust resolves).
+    void reloadTextViews();
     // Gives keyboard focus to the main view inside a dock; false if none.
     bool focusDock(const QString& title);
 
