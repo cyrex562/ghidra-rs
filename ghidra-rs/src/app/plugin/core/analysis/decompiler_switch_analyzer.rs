@@ -207,6 +207,16 @@ impl DecompilerSwitchAnalyzer {
         };
         let timeout = self.decompiler_timeout_seconds_option;
         let workers = SystemUtilities::get_default_thread_pool_size().min(functions.len()).max(1);
+        // Within a batch the biggest body is taken first, so the longest decompile does not wait for a free thread
+        // behind the small ones; where a result goes (its position in `functions`) is not affected
+        let dispatch: Vec<usize> = (0..functions.len())
+            .step_by(SWITCH_BATCH)
+            .flat_map(|start| {
+                let mut window: Vec<usize> = (start..(start + SWITCH_BATCH).min(functions.len())).collect();
+                window.sort_by_key(|&i| std::cmp::Reverse(functions[i].body.num_addresses()));
+                window
+            })
+            .collect();
         let state = Mutex::new(Batches { next: 0, limit: 0, done: 0, results: (0..functions.len()).map(|_| None).collect(), stop: false });
         let changed = Condvar::new();
         let work = |decompiler: &DecompInterface<'_>| loop {
@@ -222,7 +232,7 @@ impl DecompilerSwitchAnalyzer {
                     batches = changed.wait(batches).unwrap_or_else(|p| p.into_inner());
                 }
                 batches.next += 1;
-                batches.next - 1
+                dispatch[batches.next - 1]
             };
             let result = catch_unwind(AssertUnwindSafe(|| decompiler.decompile_function_at(&functions[index].entry, timeout, monitor)));
             let mut batches = state.lock().unwrap_or_else(|p| p.into_inner());

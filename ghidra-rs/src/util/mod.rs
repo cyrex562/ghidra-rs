@@ -7,6 +7,7 @@ pub mod difference_address_set_view;
 pub mod distinct_iterator;
 pub mod intersection_address_set_view;
 pub mod location;
+pub mod fast_hash;
 pub mod symmetric_difference_address_set_view;
 pub mod test_universal_id_generator;
 pub mod union_address_range_iterator;

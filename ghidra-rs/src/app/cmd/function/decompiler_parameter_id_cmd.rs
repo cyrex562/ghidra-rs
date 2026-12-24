@@ -5,9 +5,11 @@
 //!
 //! * **Scoped threads, not a `ConcurrentGraphQ`.** Java decompiles the independent functions of the
 //!   call graph on a pool of threads, each with its own `DecompInterface`. So do the workers of
-//!   [`DecompilerParameterIdCmd::analyze_in_dependency_order`], which hand out the ready function
-//!   that comes first in [`CallDependencyGraph::bottom_up_order`]: a function is decompiled after
-//!   every function it calls, which is what lets it see their committed signatures.
+//!   [`DecompilerParameterIdCmd::analyze_in_dependency_order`], which hand out a ready function
+//!   of [`CallDependencyGraph::bottom_up_order`]: a function is decompiled after
+//!   every function it calls, which is what lets it see their committed signatures. The ready function
+//!   whose chain of waiting callers is costliest (by body size) goes first, so the chain that decides the
+//!   end of the run starts early; the order does not change a result.
 //! * **The results are the concrete [`HighFunctionResults`]**, not a `HighFunction`: the commit is
 //!   [`commit_params_to_database`] and `hasInconsistentResults` reads
 //!   [`HighFunctionResults::unknown_register_inputs`].
@@ -227,8 +229,19 @@ impl DecompilerParameterIdCmd {
                 }
             }
         }
-        let ready: BinaryHeap<Reverse<usize>> = (0..count).filter(|&i| remaining[i] == 0).map(Reverse).collect();
+        // A function's priority is the cost of the longest chain that ends in it and runs through the functions that
+        // wait for it (bodies are the estimate of a decompile's cost), so the chain that decides the end of the run
+        // is started first. `order` lists a callee before its callers, so one backward pass sees every dependent first.
+        let own: Vec<u64> = {
+            let store = program.get_function_store();
+            let functions = store.read().unwrap_or_else(|p| p.into_inner());
+            order.iter().map(|entry| functions.function_at(entry).map_or(1, |record| record.body().num_addresses().max(1))).collect()
+        };
+        let chain = chain_costs(&own, &dependents);
+        let ready: BinaryHeap<(u64, Reverse<usize>)> =
+            (0..count).filter(|&i| remaining[i] == 0).map(|i| (chain[i], Reverse(i))).collect();
         let queue = Mutex::new(Schedule { ready, remaining, finished: 0, aborted: false });
+        let chain = &chain;
         let changed = Condvar::new();
         let outcome = Mutex::new(ParallelOutcome { status: None, status_index: None, panic: None });
         let workers = SystemUtilities::get_default_thread_pool_size().min(count).max(1);
@@ -244,7 +257,7 @@ impl DecompilerParameterIdCmd {
                         changed.notify_all();
                         return;
                     }
-                    if let Some(Reverse(index)) = state.ready.pop() {
+                    if let Some((_, Reverse(index))) = state.ready.pop() {
                         break index;
                     }
                     state = changed.wait_timeout(state, Duration::from_millis(100)).unwrap_or_else(|p| p.into_inner()).0;
@@ -274,7 +287,7 @@ impl DecompilerParameterIdCmd {
             for &dependent in &dependents[index] {
                 state.remaining[dependent] -= 1;
                 if state.remaining[dependent] == 0 {
-                    state.ready.push(Reverse(dependent));
+                    state.ready.push((chain[dependent], Reverse(dependent)));
                 }
             }
             changed.notify_all();
@@ -375,9 +388,22 @@ impl DecompilerParameterIdCmd {
     }
 }
 
+/// The cost of the longest chain that starts at each function and runs through the functions waiting for it:
+/// `own[i]` plus the largest chain cost among `dependents[i]`. Every dependent sits after its callee in the
+/// order, so one backward pass sees them all first.
+fn chain_costs(own: &[u64], dependents: &[Vec<usize>]) -> Vec<u64> {
+    let mut chain = vec![0u64; own.len()];
+    for index in (0..own.len()).rev() {
+        let after = dependents[index].iter().map(|&d| chain[d]).max().unwrap_or(0);
+        chain[index] = own[index] + after;
+    }
+    chain
+}
+
 /// The ready functions (by position in the sequential order) and the bookkeeping of the workers.
 struct Schedule {
-    ready: BinaryHeap<Reverse<usize>>,
+    /// `(chain cost, Reverse(position))`: the most expensive chain first, the earlier position among equals.
+    ready: BinaryHeap<(u64, Reverse<usize>)>,
     remaining: Vec<usize>,
     finished: usize,
     aborted: bool,
@@ -394,6 +420,16 @@ struct ParallelOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chain_cost_follows_the_costliest_waiting_chain() {
+        // 0 is called by 1 and 2, and 1 by 3: the chain through 1 and 3 outweighs the one through 2
+        let own = [5, 1, 10, 20];
+        let dependents = vec![vec![1, 2], vec![3], vec![], vec![]];
+        assert_eq!(chain_costs(&own, &dependents), vec![26, 21, 10, 20]);
+        assert!(chain_costs(&[], &[]).is_empty());
+    }
+
     use crate::app::decompiler::RecoveredPrototype;
     use crate::program::database::function::StoredSignature;
     use crate::program::model::data::function_definition_value::SignatureDataType;

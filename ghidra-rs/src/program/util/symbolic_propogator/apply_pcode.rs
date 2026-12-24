@@ -74,7 +74,7 @@ impl SymbolicPropogator {
         // Java's `mustClearAllUntil_PcodeIndex` is never raised above -1, so the flag never sets
         let must_clear_all = false;
         // callfixup injection targets that have already been used
-        let mut previous_injection_target: HashSet<Address> = HashSet::new();
+        let mut previous_injection_target: HashSet<Address> = HashSet::default();
         // if inject pcode, don't want to do any store pcode ops for the injected code
         let mut injected = false;
 
@@ -346,7 +346,7 @@ impl SymbolicPropogator {
                                 if let Some(injection) = self.check_for_call_fixup(func.as_ref(), instruction) {
                                     if !injection.is_empty() {
                                         previous_injection_target.insert(t.clone());
-                                        ops = Self::inject_pcode(&ops, pcode_index, injection);
+                                        ops = Arc::new(Self::inject_pcode(&ops, pcode_index, injection));
                                         pcode_index = -1;
                                         injected = true;
                                         continue 'ops;
@@ -385,7 +385,7 @@ impl SymbolicPropogator {
                             self.check_for_upon_return_call_mechanism_injection(func.as_ref(), target.as_ref(), instruction)
                         {
                             if !injection.is_empty() {
-                                ops = Self::inject_pcode(&ops, pcode_index, injection);
+                                ops = Arc::new(Self::inject_pcode(&ops, pcode_index, injection));
                                 pcode_index = -1;
                                 injected = true;
                                 continue 'ops;
@@ -398,7 +398,7 @@ impl SymbolicPropogator {
                         let call_other_pcode = self.do_call_other_pcode_injection(v_context, instruction, &in_, &out, eval);
 
                         if let Some(replacement) = call_other_pcode {
-                            ops = Self::inject_pcode(&ops, pcode_index, replacement);
+                            ops = Arc::new(Self::inject_pcode(&ops, pcode_index, replacement));
                             pcode_index = -1;
                             injected = true;
                         } else if out.is_some() {
