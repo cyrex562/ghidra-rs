@@ -938,7 +938,47 @@ mod tests {
         rig.handle.location_changed(rig.entry("main"));
         rig.wait();
         let text = rig.handle.text();
-        assert_ne!(text.line_text(0), "No Function");
+            #[test]
+    fn a_decompile_that_does_more_work_than_its_timeout_allows_shows_the_timeout_in_the_error_color() {
+        use ghidra_rs::program::model::address::AddressSet;
+        use ghidra_rs::program::model::symbol::SourceType;
+        let Some(dist) = require_ghidra_distribution("a_decompile_that_does_more_work_than_its_timeout_allows") else { return };
+        // `sqlite3Select` of `sqlite-O2` makes 6,792,793 action checks (a release build makes about 1.3 million a second,
+        // so it takes 3.6 s there); a timeout of one second allows 1,250,000 of them (`WORK_PER_SECOND`), so it times out
+        // whatever the build or the host, as stock's does. The program is the entry-point-only import, which has no
+        // function there unless the symbol table gave it one.
+        let imported = import_elf(&fixtures().join("elf/sqlite-O2"), &dist, AnalysisMode::None).unwrap();
+        let live = imported.live.clone().expect("a live program");
+        let entry = 0x46f7f0;
+        let at = code_address(live.program(), entry);
+        let known = live.program().get_function_store().read().unwrap().function_at(&at).is_some();
+        if !known {
+            let mut body = AddressSet::new();
+            body.add_range(&at, &at);
+            live.program().create_function("sqlite3Select", &at, &body, SourceType::Analysis).expect("a function at the entry");
+        }
+        let (events, _wake) = UiEventQueue::new();
+        let handle = DecompilerController::handle(live.clone(), events.clone());
+        handle.set_provider(ProviderId(7));
+        handle.set_timeout_secs(1);
+        handle.location_changed(entry);
+        let mut seen = Vec::new();
+        let task = handle.last_task().expect("a decompile started");
+        let started = std::time::Instant::now();
+        while !seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task: t, .. } if *t == task)) {
+            seen.extend(events.drain());
+            assert!(started.elapsed() < std::time::Duration::from_secs(600), "no TaskDone: {seen:?}");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let text = handle.text();
+        assert_eq!(text.line_text(0), "Decompile timeout");
+        assert_eq!(text.line(0)[0].color_id.as_deref(), Some("color.fg.decompiler.error"), "{:?}", text.line(0));
+        assert_eq!(text.function_entry(), None, "no function is shown after a failure");
+        assert!(seen.iter().any(|e| *e == UiEvent::ViewChanged(7)), "{seen:?}");
+        assert!(seen.iter().any(|e| matches!(e, UiEvent::TaskDone { cancelled: false, .. })), "a timeout is not a cancel: {seen:?}");
+    }
+
+assert_ne!(text.line_text(0), "No Function");
         assert_eq!(text.line(0)[0].color_id.as_deref(), Some("color.fg.decompiler.error"), "{:?}", text.line(0));
         assert_eq!(text.function_entry(), None);
 
