@@ -361,7 +361,8 @@ fn opening_the_fixture_elf_lists_its_memory() {
     // default 64-bit image base: ELF magic
     assert_eq!(lines[0].trim(), "//", "{text}");
     assert!(lines.iter().any(|l| l.contains("ram:0000000000100000-ram:")), "{text}");
-    assert!(lines.contains(&"0000000000100000  7f  ??  7Fh"), "{text}");
+    // the ELF header is typed (Elf64_Ehdr) in this fixture, so the row shows its bytes: 7f 'E' 'L' 'F'
+    assert!(lines.iter().any(|l| l.starts_with("0000000000100000  7f 45 4c 4")), "{text}");
 }
 
 #[test]
@@ -436,6 +437,10 @@ fn clear_code_bytes_at_the_fixture_elf_entry_leaves_undefined_bytes() {
     }
     let e_entry = u64::from_le_bytes(bytes[0x18..0x20].try_into().unwrap());
     let entry = if u16::from_le_bytes([bytes[16], bytes[17]]) == 3 { e_entry + 0x10_0000 } else { e_entry };
+    // The entry row itself sits under the `.text` block header, so Go To lands on a comment row.
+    // The 4-byte ENDBR64 at the entry is followed by the entry function's next instruction.
+    assert_eq!(&bytes[e_entry as usize..e_entry as usize + 4], [0xf3, 0x0f, 0x1e, 0xfa], "fixture entry is ENDBR64");
+    let entry = entry + 4;
     let out = shell()
         .env_var("GHIDRA_RS_GHIDRA_DIST", &dist)
         .args(["--open", FIXTURE_ELF, "--focus", "Listing", "--prompt-answer", &format!("{entry:x}")])
