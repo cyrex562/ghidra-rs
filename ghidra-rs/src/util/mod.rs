@@ -34,6 +34,7 @@ pub mod async_utils;
 pub mod disposed_exception;
 pub mod ascii;
 pub mod awt;
+pub mod web_colors;
 pub mod charset;
 pub mod html;
 pub mod xml;

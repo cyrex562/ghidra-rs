@@ -206,3 +206,45 @@ mod tests {
         assert!(!o.is_eliminate_unreachable());
     }
 }
+
+/// The theme color id `DecompileOptions` gives each syntax type of a token (`ClangToken.*_COLOR`), which
+/// `ClangLayoutController.updateOptions` copies into its table: `None` for `FUNCTION_COLOR`, which "is not
+/// used by the UI" (a function name takes its color from the function), and for a value that is no syntax type.
+pub fn syntax_color_id(syntax_type: i32) -> Option<&'static str> {
+    use crate::app::decompiler::clang_token as t;
+    Some(match syntax_type {
+        t::KEYWORD_COLOR => "color.fg.decompiler.keyword",
+        t::TYPE_COLOR => "color.fg.decompiler.type",
+        t::COMMENT_COLOR => "color.fg.decompiler.comment",
+        t::VARIABLE_COLOR => "color.fg.decompiler.variable",
+        t::CONST_COLOR => "color.fg.decompiler.constant",
+        t::PARAMETER_COLOR => "color.fg.decompiler.parameter",
+        t::GLOBAL_COLOR => "color.fg.decompiler.global",
+        t::DEFAULT_COLOR => "color.fg.decompiler",
+        t::ERROR_COLOR => "color.fg.decompiler.error",
+        t::SPECIAL_COLOR => "color.fg.decompiler.special",
+        _ => return None,
+    })
+}
+
+/// The theme color id of the color of a function name that calls an external function
+/// (`ClangLayoutController.COLOR_EXTERNAL_FUNCTION`).
+pub const EXTERNAL_FUNCTION_COLOR_ID: &str = "color.fg.decompiler.external.function";
+
+/// The theme color id of the decompiler window's background (`DecompileOptions.BACKGROUND_COLOR_ID`).
+pub const BACKGROUND_COLOR_ID: &str = "color.bg.decompiler";
+
+#[cfg(test)]
+mod syntax_color_tests {
+    use super::*;
+    use crate::app::decompiler::clang_token as t;
+
+    #[test]
+    fn every_syntax_type_but_function_has_a_color_id() {
+        for ty in 0..t::MAX_COLOR {
+            assert_eq!(syntax_color_id(ty).is_none(), ty == t::FUNCTION_COLOR, "type {ty}");
+        }
+        assert_eq!(syntax_color_id(t::MAX_COLOR), None);
+        assert_eq!(syntax_color_id(t::KEYWORD_COLOR), Some("color.fg.decompiler.keyword"));
+    }
+}

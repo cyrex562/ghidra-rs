@@ -4167,3 +4167,60 @@ pdb_c_test!(shapes_pdb_o2_c_against_the_stock_decompiler_window, "shapes-pdb-O2.
 pdb_c_test!(shapes_pdb_x86_o2_c_against_the_stock_decompiler_window, "shapes-pdb-x86-O2.exe", 545, (545, 470, 470), []);
 pdb_c_test!(shapes_pdb_arm64_o2_c_against_the_stock_decompiler_window, "shapes-pdb-arm64-O2.exe", 640, (640, 606, 606), []);
 pdb_c_test!(classes_pdb_o2_c_against_the_stock_decompiler_window, "classes-pdb-O2.exe", 915, (915, 723, 723), []);
+
+// ---- the markup path (U4a, task 1): `getCCodeMarkup` printed by `PrettyPrinter` is the C of `getDecompiledFunction` ----
+
+/// Decompiles every golden function of `<dir>/<fixture>` and compares the C that `PrettyPrinter` prints from the
+/// markup tree with `get_c_code()`, byte for byte. Returns `(functions compared, differing labels)`.
+fn markup_against_text(dir: &str, fixture: &str, import: Importer, min_functions: usize, dist: &Path) -> (usize, Vec<String>) {
+    use ghidra_rs::app::decompiler::PrettyPrinter;
+    use ghidra_rs::program::model::symbol::IllegalCharCppTransformer;
+
+    let imported = import(&fixtures().join(dir).join(fixture), dist, AnalysisMode::Default).unwrap();
+    let program = imported.live.as_ref().expect("a live program").program();
+    let gold = golden_c(&fixtures().join(dir).join(format!("{fixture}.ghidra-c")));
+    assert!(gold.len() >= min_functions, "the golden C files are missing");
+    let mut iface = DecompInterface::new();
+    let mut options = DecompileOptions::new();
+    options.set_proto_eval_model("default");
+    assert!(iface.set_options(options));
+    assert!(iface.open_program(program));
+    assert!(iface.toggle_c_code(true));
+    let (mut compared, mut different) = (0, Vec::new());
+    for (entry, name, _) in &gold {
+        let label = format!("{entry:x}_{name}");
+        let res = iface.decompile_function_at(&code_address(program, *entry), 0, &DummyMonitor);
+        let (Some(text), Some(markup)) = (res.get_c_code(), res.get_c_code_markup()) else {
+            assert!(!res.decompile_completed(), "{label} completed without C or without markup");
+            continue;
+        };
+        let printed = PrettyPrinter::without_function(markup, Some(Box::new(IllegalCharCppTransformer))).print();
+        compared += 1;
+        // `PrettyPrinter` starts with the line break of the function header and ends with a blank line; `get_c_code` has
+        // never had the first and ends with one line break
+        let printed = format!("{}\n", printed.c().replace("\r\n", "\n").trim_matches('\n'));
+        if printed != text {
+            eprintln!("{fixture} {label}\n{}", diff(&printed, text));
+            different.push(label);
+        }
+    }
+    eprintln!("{fixture}: {compared} functions compared, {} differ", different.len());
+    (compared, different)
+}
+
+#[test]
+fn the_markup_prints_the_same_c_as_the_text_path() {
+    let Some(dist) = require_ghidra_distribution("the_markup_prints_the_same_c_as_the_text_path") else { return };
+    let mut all_different = Vec::new();
+    for (dir, fixture, import, min) in [
+        ("elf", "funcs-O2", import_elf as Importer, 14),
+        ("pe", "shapes-O2.exe", import_pe as Importer, 500),
+        ("macho", "classes-arm64-O2", import_macho as Importer, 50),
+        ("pe", "shapes-armt-O2.exe", import_pe as Importer, 396),
+    ] {
+        let (compared, different) = markup_against_text(dir, fixture, import, min, &dist);
+        assert!(compared >= min, "{fixture}: only {compared} functions compared");
+        all_different.extend(different.into_iter().map(|l| format!("{fixture}:{l}")));
+    }
+    assert!(all_different.is_empty(), "the markup prints different C for: {all_different:?}");
+}

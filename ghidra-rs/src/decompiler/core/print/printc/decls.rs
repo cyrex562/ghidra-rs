@@ -20,6 +20,23 @@ impl PrintC {
     /// The function has not been decompiled, has no block structure (and flat printing is off), or
     /// something in it cannot be printed. The printer is cleared first.
     pub fn doc_function(&mut self, cx: &mut FuncOpContext<'_, '_, '_>) -> CoreResult<String> {
+        let bytes = self.doc_function_bytes(cx)?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// The whole function as the markup the Java `ClangMarkup` decodes: a `<function>` element in
+    /// the packed encoding, where [`doc_function`](Self::doc_function) gives its text.
+    ///
+    /// # Errors
+    /// As [`doc_function`](Self::doc_function).
+    pub fn doc_function_markup(&mut self, cx: &mut FuncOpContext<'_, '_, '_>) -> CoreResult<Vec<u8>> {
+        self.lang.emit.set_markup(true);
+        let result = self.doc_function_bytes(cx);
+        self.lang.emit.set_markup(false);
+        result
+    }
+
+    fn doc_function_bytes(&mut self, cx: &mut FuncOpContext<'_, '_, '_>) -> CoreResult<Vec<u8>> {
         let modsave = self.lang.mods;
         if !cx.fd.is_proc_started() {
             return Err(CoreError::low("Function not decompiled"));
@@ -27,15 +44,15 @@ impl PrintC {
         if !self.is_set(modifiers::FLAT) && cx.fd.has_no_struct_blocks() {
             return Err(CoreError::low("Function not fully decompiled. No structure present."));
         }
-        let _ = self.lang.emit.take_text();
+        let _ = self.lang.emit.take_output();
         match self.doc_function_body(cx) {
             Ok(()) => {
                 self.lang.mods = modsave;
-                Ok(self.lang.emit.take_text())
+                Ok(self.lang.emit.take_output())
             }
             Err(e) => {
                 self.clear(); // Don't leave printer in partial state
-                let _ = self.lang.emit.take_text();
+                let _ = self.lang.emit.take_output();
                 Err(e)
             }
         }

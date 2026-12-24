@@ -19,7 +19,8 @@ use crate::app::decompiler::clang_node::ClangNode;
 use crate::app::decompiler::clang_token_group::{ClangTokenGroup, ClangTokenGroupIter};
 use crate::app::decompiler::token_iterator::TokenIterator;
 use crate::program::model::address::Address;
-use crate::program::model::pcode::{Decoder, DecoderException, PcodeFactory};
+use crate::app::decompiler::clang_token::ClangPcodeRefs;
+use crate::program::model::pcode::{Decoder, DecoderException};
 
 /// A grouping of source code tokens representing a function prototype. Port of
 /// `ghidra.app.decompiler.ClangFuncProto`.
@@ -79,7 +80,7 @@ impl ClangFuncProto {
     pub fn decode(
         &mut self,
         decoder: &dyn Decoder,
-        pfactory: &dyn PcodeFactory,
+        pfactory: &dyn ClangPcodeRefs,
     ) -> Result<(), DecoderException> {
         self.token_group.decode(decoder, pfactory)
     }

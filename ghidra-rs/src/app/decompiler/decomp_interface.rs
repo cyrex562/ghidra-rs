@@ -68,7 +68,13 @@ use crate::decompiler::core::fspec::{piece_flags, FuncProto, ParameterPieces, Pr
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::jumptable::NO_LABEL;
+use crate::app::decompiler::clang_markup::ClangMarkup;
+use crate::app::decompiler::clang_token_group::ClangTokenGroup;
+use crate::app::decompiler::decompiled_function::DecompiledFunction;
+use crate::app::decompiler::markup_refs::MarkupRefs;
+use crate::app::decompiler::pretty_printer::PrettyPrinter;
 use crate::decompiler::core::print::PrintC;
+use crate::program::model::pcode::PackedDecode;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::types::{
     BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeBitField, TypeEnvironment, TypeFactory, TypeId,
@@ -304,7 +310,7 @@ impl<'p> DecompInterface<'p> {
             Ok((high, message, c_code)) => {
                 let results = DecompileResults::completed(entry.clone(), name, undefined, high, message);
                 match c_code {
-                    Some((signature, c)) => results.with_c_code(signature, c),
+                    Some((printed, markup)) => results.with_c_code(printed, markup),
                     None => results,
                 }
             }
@@ -431,19 +437,20 @@ impl<'p> DecompInterface<'p> {
 
 /// What one decompile produces: the recovered facts, the warnings, and the signature and C text
 /// when C printing was on.
-type RunOutput = (HighFunctionResults, Option<String>, Option<(String, String)>);
+type RunOutput = (HighFunctionResults, Option<String>, Option<(DecompiledFunction, ClangTokenGroup)>);
 
-/// Print the decompiled function as C: its signature and the whole function. The program's
-/// comments (pre and plate) are shown as C++ does through `CommentDatabaseGhidra`.
+/// Print the decompiled function as C: its signature and the whole function, and the markup of
+/// the function decoded into tokens. The program's comments (pre and plate) are shown as C++ does
+/// through `CommentDatabaseGhidra`.
 fn print_c(
     fd: &mut Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
     wrapper: &ProgramDbDecompilerProgram<'_>,
     entry: &CoreAddress,
-) -> CoreResult<(String, String)> {
+) -> CoreResult<(DecompiledFunction, ClangTokenGroup)> {
     let mut printer = PrintC::new(&*env.arch, &*env.types);
-    // `DecompileResults.getDecompiledFunction` prints through `PrettyPrinter` with an
-    // `IllegalCharCppTransformer`
+    // the signature is printed by the core and cleaned there; the markup is cleaned again by the
+    // `PrettyPrinter` below, which does nothing to a name that is already legal
     printer.lang.emit.set_name_transform(Some(|name| {
         NameTransformer::simplify(&IllegalCharCppTransformer, name).into_owned()
     }));
@@ -462,8 +469,17 @@ fn print_c(
     printer.set_comments(comments);
     let mut cx = fd.op_context(env);
     let signature = printer.function_signature(&mut cx)?;
-    let c = printer.doc_function(&mut cx)?;
-    Ok((signature, c.trim_start_matches('\n').to_string()))
+    let markup = printer.doc_function_markup(&mut cx)?;
+    let refs = MarkupRefs::read(fd, env, wrapper);
+    let decoder = PackedDecode::new(wrapper.address_factory(), markup);
+    let tree = ClangMarkup::build_clang_tree(&decoder, &refs)
+        .map_err(|e| CoreError::low(format!("the decompiler's markup could not be read: {e}")))?;
+    // `getDecompiledFunction` prints the markup tree through `PrettyPrinter` with an
+    // `IllegalCharCppTransformer`. Its text starts with the line break of the function header and ends
+    // with a blank line; the C here has never had the first and ends with one line break.
+    let printed = PrettyPrinter::without_function(&tree, Some(Box::new(IllegalCharCppTransformer))).print();
+    let c = format!("{}\n", printed.c().replace("\r\n", "\n").trim_matches('\n'));
+    Ok((DecompiledFunction::new(signature, c), tree))
 }
 
 // ---- the program's view of a function ------------------------------------------------------
