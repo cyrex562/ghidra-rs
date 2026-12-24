@@ -20,6 +20,7 @@ use ghidra_rs::program::model::pcode::{OpCode as ModelOpCode, PcodeOp, Varnode};
 use ghidra_ui_model::program_import::{import_elf, import_pe, AnalysisMode, ImportedProgram};
 
 fn fixture(dir: &str, name: &str) -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures").join(dir).join(name)
 }
 

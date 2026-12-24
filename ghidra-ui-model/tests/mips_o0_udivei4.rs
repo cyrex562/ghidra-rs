@@ -23,6 +23,7 @@ fn code_address(program: &ProgramDB, offset: u64) -> Address {
 }
 
 fn fixture() -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/shapes-mips-O0")
 }
 

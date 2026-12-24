@@ -628,6 +628,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     fn fixture(name: &str) -> PathBuf {
+
+        ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf").join(name)
     }
 

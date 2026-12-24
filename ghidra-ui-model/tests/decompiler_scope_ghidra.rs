@@ -21,6 +21,7 @@ use ghidra_rs::program::model::symbol::{Namespace, SourceType, SymbolTable, GLOB
 use ghidra_ui_model::program_import::{import_elf, AnalysisMode};
 
 fn fixture(name: &str) -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf").join(name)
 }
 
