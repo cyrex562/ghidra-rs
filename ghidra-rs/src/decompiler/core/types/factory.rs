@@ -1634,13 +1634,28 @@ impl TypeFactory {
         tmp.id = hash_name(n);
         let mask = crate::decompiler::core::address::calc_mask(size);
         let mut nmap = BTreeMap::new();
+        // `TypeEnum::decode`: the first name of a value keeps it, and a later name of the same value only raises
+        // the warning printed in the header of a function using the type
+        let mut warning = String::new();
         for (name, value) in values {
-            nmap.entry((value as u64) & mask).or_insert(name);
+            let value = (value as u64) & mask;
+            if nmap.contains_key(&value) {
+                if warning.is_empty() {
+                    warning = format!("Enum \"{n}\": Some values do not have unique names");
+                }
+            } else {
+                nmap.insert(value, name);
+            }
         }
         if let DatatypeKind::Enum(e) = &mut tmp.kind {
             e.namemap = nmap;
         }
-        self.find_add(tmp)
+        let known = self.find_by_name(n).is_some();
+        let id = self.find_add(tmp)?;
+        if !known && !warning.is_empty() {
+            self.insert_warning(id, warning)?;
+        }
+        Ok(id)
     }
 
     /// Create the special spacebase data-type with an associated address space and scope

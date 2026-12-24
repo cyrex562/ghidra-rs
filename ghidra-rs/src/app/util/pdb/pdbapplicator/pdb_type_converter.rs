@@ -17,8 +17,7 @@
 //!   nested types): a structure holds its data members at their offsets (`MEMBERS_ONLY`, the applicator's
 //!   default layout), laid out as `DefaultCompositeMember` does (anonymous nested structures and unions for
 //!   members that overlap, padding, alignment; see `composite_layout`).
-//! * Member pointers and pointers wider than 8 bytes (`pmf_`/`pdm_` structures, `StubPtr`), the `LF_*` records for
-//!   modules' types the reader does not parse.
+//! * The `LF_*` records for modules' types the reader does not parse.
 //!
 //! Member function types (`LF_MFUNCTION`) become `__thiscall` function definitions filed under their class, and the
 //! classes the types make are recorded for the applicator to create as class namespaces
@@ -31,7 +30,8 @@ use std::sync::Arc;
 use crate::app::util::data_type_naming_util::set_mangled_anonymous_function_name;
 use crate::app::util::symbol_path_parser::SymbolPathParser;
 use crate::format::pdb2::pdbreader::abstract_pdb::AbstractPdb;
-use crate::format::pdb2::pdbreader::pdb_type_records::{property, CompositeKind, FieldListEntry, MsType, FIRST_RECORD_NUMBER};
+use crate::format::pdb2::pdbreader::pdb_type_records::{property, CompositeKind, FieldListEntry, MsType, PointerAttributes, FIRST_RECORD_NUMBER};
+use crate::format::pdb2::pdbreader::r#type::ms_type_emit::{java_string_hash_code, pointer_mode_label, pointer_type_label, primitive_type_string, type_text};
 use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
 use crate::program::model::data::function_definition_value::{
     CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue,
@@ -43,6 +43,10 @@ mod composite_layout;
 
 /// The name of the category of the anonymous function definitions (`PdbCategories`).
 const ANONYMOUS_FUNCTIONS_CATEGORY: &str = "!_anon_funcs_";
+/// The name of the category of the anonymous types (`PdbCategories`).
+const ANONYMOUS_TYPES_CATEGORY: &str = "!_anon_types_";
+/// The name of the category of a class's internals (`ClassTypeUtils.INTERNALS`).
+const INTERNALS_CATEGORY: &str = "!internals";
 
 /// A converted type: the value, its length in bytes and whether it is a signed integer (what an enum over it
 /// takes its signedness from).
@@ -488,7 +492,7 @@ impl<'a> PdbTypeConverter<'a> {
         let record = self.pdb.types.record(index)?.clone();
         let converted = match record {
             MsType::Modifier { underlying, .. } => self.convert(underlying),
-            MsType::Pointer { underlying, attributes } => self.convert_pointer(underlying, u32::from(attributes.size), attributes.mode),
+            MsType::Pointer { underlying, attributes } => self.convert_pointer(index, underlying, attributes),
             MsType::Array { element, size, .. } => self.convert_array(element, size),
             MsType::Procedure { return_type, calling_convention, argument_list, .. } => {
                 self.convert_procedure(return_type, calling_convention, argument_list)
@@ -510,24 +514,73 @@ impl<'a> PdbTypeConverter<'a> {
         converted
     }
 
-    /// `PointerTypeApplier.processPointer`.
-    fn convert_pointer(&mut self, underlying: u32, size: u32, mode: u8) -> Option<ConvertedType> {
+    /// `PointerTypeApplier.apply`: the pointer record `index`.
+    fn convert_pointer(&mut self, index: u32, underlying: u32, attributes: PointerAttributes) -> Option<ConvertedType> {
         let target = self.convert(underlying)?;
-        // member pointers (modes 2 and 3) are structures named by their text in Java
-        if mode == 2 || mode == 3 {
-            self.log.push("PDB Warning: member pointers are not converted".to_string());
-            return None;
+        let size = u32::from(attributes.size);
+        if attributes.mode == 2 || attributes.mode == 3 {
+            return Some(self.member_pointer(index, &attributes));
         }
         let size = if size == 0 { self.pointer_size() } else { size as i32 };
         if size > 8 {
-            self.log.push(format!("PDB Warning: pointer of {size} bytes is not converted"));
-            return None;
+            return Some(self.stub_pointer(size, underlying, &attributes));
         }
         Some(ConvertedType {
             data_type: SignatureDataType::Pointer { target: Some(Box::new(target.data_type)), length: size },
             length: size,
             signed: false,
         })
+    }
+
+    /// `PointerTypeApplier.processMemberPointer`: a structure of the pointer's size named `pmf_` (a pointer to a member
+    /// function) or `pdm_` (to a data member) and the hash code of the record's text, filed in the "internals" of
+    /// the class containing the member (`getCategoryPathForMemberPointer`), or among the anonymous types when that
+    /// is no composite.
+    fn member_pointer(&mut self, index: u32, attributes: &PointerAttributes) -> ConvertedType {
+        let prefix = if attributes.mode == 3 { "pmf" } else { "pdm" };
+        let name = format!("{prefix}_{:08x}", java_string_hash_code(&type_text(&self.pdb.types, index)));
+        let category = match self.pdb.types.record(attributes.containing_class) {
+            Some(MsType::Composite { name: class_name, .. }) => {
+                let class_name = class_name.clone();
+                let mapped = self.mapped_number(attributes.containing_class);
+                let (parent, type_name) = self.type_path(mapped, &class_name);
+                format!("{parent}/{type_name}/{INTERNALS_CATEGORY}")
+            }
+            _ => format!("{}/{ANONYMOUS_TYPES_CATEGORY}", self.root),
+        };
+        self.sized_structure(category, name, i32::from(attributes.size))
+    }
+
+    /// `PointerTypeApplier.getStubPointer`: a pointer wider than 8 bytes is a structure of its size named for what it
+    /// points to, among the anonymous types.
+    fn stub_pointer(&mut self, size: i32, underlying: u32, attributes: &PointerAttributes) -> ConvertedType {
+        let under_name = match self.pdb.types.record(underlying) {
+            Some(MsType::Composite { name, .. } | MsType::Enum { name, .. }) => name.clone(),
+            Some(_) => String::new(),
+            None => primitive_type_string(underlying),
+        };
+        let name = format!(
+            "StubPtr{}_{}{}_To_{under_name}",
+            8 * size,
+            pointer_type_label(attributes.kind),
+            pointer_mode_label(attributes.mode)
+        );
+        let category = format!("{}/{ANONYMOUS_TYPES_CATEGORY}", self.root);
+        self.sized_structure(category, name, size)
+    }
+
+    /// `new StructureDataType(category, name, size)` resolved by the program: a structure of `size` bytes with no
+    /// component defined.
+    fn sized_structure(&mut self, category: String, name: String, size: i32) -> ConvertedType {
+        let value = CompositeValue { length: size, alignment: 1, components: Vec::new() };
+        let this = ConvertedType {
+            data_type: SignatureDataType::Named { kind: NamedTypeKind::Structure, category, name },
+            length: size,
+            signed: false,
+        };
+        let this = self.resolve_conflict(this, CompositeKind::Structure, &value);
+        self.record_composite(&this, CompositeKind::Structure, value);
+        this
     }
 
     /// `ArrayTypeApplier`: the number of elements is the array's size over the element's.
@@ -714,35 +767,29 @@ impl<'a> PdbTypeConverter<'a> {
         for (category, name, definition) in nested {
             self.record_definition(&category, &name, definition);
         }
-        let (this, keep_existing) = self.resolve_conflict(this, kind, &value);
-        if !keep_existing {
-            self.record_composite(&this, kind, value);
-        }
+        let this = self.resolve_conflict(this, kind, &value);
+        self.record_composite(&this, kind, value);
         // a pointer in a member of its own type named the type before its definition was known
         self.converted.insert(index, Some(this.clone()));
         Some(this)
     }
 
-    /// `DataTypeConflictHandler.REPLACE_EMPTY_STRUCTS_OR_RENAME_AND_ADD_HANDLER`: a type of a name the program's
-    /// categories hold already replaces an empty one, is dropped for a non-empty one when it is empty itself, and is
-    /// otherwise added under the name with `.conflict` (and a number) after it. Returns the type to use and whether the
-    /// one already there is kept.
-    fn resolve_conflict(&self, this: ConvertedType, kind: CompositeKind, value: &CompositeValue) -> (ConvertedType, bool) {
-        let SignatureDataType::Named { kind: named_kind, category, name } = &this.data_type else { return (this, false) };
+    /// `DefaultPdbApplicator.resolve` (`DataTypeManager.resolve(dataType, null)`, so
+    /// `DataTypeConflictHandler.DEFAULT_HANDLER`): a type equivalent to the one of its name the program's categories
+    /// hold is that one, and any other is added under the name with `.conflict` (and a number) after it -- an empty
+    /// structure (a forward reference nothing defines) of a name a defined structure holds included, which is why
+    /// the signatures of such a class's methods name `X.conflict` (only the primitives are resolved with
+    /// `REPLACE_EMPTY_STRUCTS_OR_RENAME_AND_ADD_HANDLER`, `PdbPrimitiveTypeApplicator.resolve`). Returns the type to use.
+    fn resolve_conflict(&self, this: ConvertedType, kind: CompositeKind, value: &CompositeValue) -> ConvertedType {
+        let SignatureDataType::Named { kind: named_kind, category, name } = &this.data_type else { return this };
         let new = if kind == CompositeKind::Union { NamedTypeDefinition::Union(value.clone()) } else { NamedTypeDefinition::Structure(value.clone()) };
         let find = |candidate: &str| self.definitions.iter().find(|(c, n, _)| c == category && n == candidate).map(|(_, _, d)| d);
-        let empty = |definition: &NamedTypeDefinition| match definition {
-            NamedTypeDefinition::Structure(v) | NamedTypeDefinition::Union(v) => v.components.is_empty(),
-            _ => false,
-        };
         let mut candidate = name.clone();
         let mut number = 0;
         loop {
             match find(&candidate) {
                 None => break,
                 Some(existing) if *existing == new => break,
-                Some(existing) if empty(existing) => break,
-                Some(_) if value.components.is_empty() && candidate == *name => return (this, true),
                 Some(_) => {
                     candidate = if number == 0 { format!("{name}.conflict") } else { format!("{name}.conflict{number}") };
                     number += 1;
@@ -750,13 +797,9 @@ impl<'a> PdbTypeConverter<'a> {
             }
         }
         if candidate == *name {
-            return (this, false);
+            return this;
         }
-        let renamed = ConvertedType {
-            data_type: SignatureDataType::Named { kind: *named_kind, category: category.clone(), name: candidate },
-            ..this
-        };
-        (renamed, false)
+        ConvertedType { data_type: SignatureDataType::Named { kind: *named_kind, category: category.clone(), name: candidate }, ..this }
     }
 
     /// `CompositeTypeApplier.createComposite`/`applyCpp`/`applyBasic`: a class, and a structure or union that has
@@ -788,10 +831,8 @@ impl<'a> PdbTypeConverter<'a> {
             length,
             signed: false,
         };
-        let (this, keep_existing) = self.resolve_conflict(this, kind, &value);
-        if !keep_existing {
-            self.record_composite(&this, kind, value);
-        }
+        let this = self.resolve_conflict(this, kind, &value);
+        self.record_composite(&this, kind, value);
         this
     }
 
@@ -1142,7 +1183,7 @@ mod tests {
     }
 
     #[test]
-    fn a_forward_reference_nothing_defines_does_not_empty_a_structure_of_its_name() {
+    fn a_forward_reference_nothing_defines_is_added_as_a_conflict_of_the_defined_structure_of_its_name() {
         let mut member = Vec::new();
         member.extend(0x150du16.to_le_bytes());
         member.extend(0u16.to_le_bytes());
@@ -1171,9 +1212,71 @@ mod tests {
         let pdb = pdb_with(types);
         let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
         c.convert_all();
+        // DEFAULT_HANDLER: the declaration is an empty `S.conflict`, the defined `S` stays as it is
         let rows: Vec<_> = c.definitions().iter().filter(|(_, n, _)| n == "S").collect();
         assert_eq!(rows.len(), 1);
         let NamedTypeDefinition::Structure(value) = &rows[0].2 else { panic!("not a structure") };
         assert_eq!((value.length, value.components.len()), (4, 1));
+        let rows: Vec<_> = c.definitions().iter().filter(|(_, n, _)| n == "S.conflict").collect();
+        assert_eq!(rows.len(), 1);
+        let NamedTypeDefinition::Structure(value) = &rows[0].2 else { panic!("not a structure") };
+        assert_eq!((value.length, value.components.len()), (0, 0));
+    }
+
+    /// A forward-referenced struct `N` (record 0x1000, scoped, with a unique name) and the pointer record 0x1001 of
+    /// `mode` to `target` with `size` bytes, `attributes` and, for a member pointer, the class 0x1000.
+    fn pointer_types(mode: u32, size: u32, target: u32, member_pointer_type: u16) -> AbstractPdb {
+        let mut composite = Vec::new();
+        composite.extend(0u16.to_le_bytes());
+        composite.extend(0x0380u16.to_le_bytes());
+        composite.extend(0u32.to_le_bytes());
+        composite.extend(0u32.to_le_bytes());
+        composite.extend(0u32.to_le_bytes());
+        composite.extend(0u16.to_le_bytes());
+        composite.extend(b"ns::N\0_ZTSN2ns1NE\0");
+        let mut pointer = Vec::new();
+        pointer.extend(target.to_le_bytes());
+        // const (bit 10), the mode (bits 5..8), the size (bits 13..19) and `ptr64` (12)
+        pointer.extend((12 | (mode << 5) | (1 << 10) | (size << 13)).to_le_bytes());
+        if mode == 2 || mode == 3 {
+            pointer.extend(0x1000u32.to_le_bytes());
+            pointer.extend(member_pointer_type.to_le_bytes());
+        }
+        pdb_with(TypeTable::parse(&stream(&[record(0x1505, &composite), record(0x1002, &pointer)])).unwrap())
+    }
+
+    #[test]
+    fn a_pointer_to_a_data_member_is_a_structure_named_for_the_hash_of_its_text() {
+        // the text is `int ::* <pdm32_vbase>const  struct ns::N<0,fwdref scoped hasuniquename>{}  `
+        let hash = java_string_hash_code("int ::* <pdm32_vbase>const  struct ns::N<0,fwdref scoped hasuniquename>{}  ");
+        let pdb = pointer_types(2, 8, 0x74, 4);
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        let converted = c.convert(0x1001).unwrap();
+        assert_eq!(converted.data_type.display_name(), format!("pdm_{hash:08x}"));
+        assert_eq!(converted.length, 8);
+        let (category, name, definition) = c.definitions().iter().find(|(_, n, _)| n.starts_with("pdm_")).unwrap();
+        // filed in the internals of the class containing the member
+        assert_eq!((category.as_str(), name.as_str()), ("/t.pdb/ns/N/!internals", format!("pdm_{hash:08x}").as_str()));
+        assert!(matches!(definition, NamedTypeDefinition::Structure(v) if v.length == 8 && v.components.is_empty()));
+    }
+
+    #[test]
+    fn a_pointer_to_a_member_function_is_named_pmf() {
+        let pdb = pointer_types(3, 16, 0x74, 8);
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        let converted = c.convert(0x1001).unwrap();
+        assert!(converted.data_type.display_name().starts_with("pmf_"));
+        assert_eq!(converted.length, 16);
+    }
+
+    #[test]
+    fn a_pointer_wider_than_eight_bytes_is_a_stub_structure_among_the_anonymous_types() {
+        let pdb = pointer_types(0, 16, 0x1000, 0);
+        let mut c = PdbTypeConverter::new(&pdb, "t.pdb", organization());
+        let converted = c.convert(0x1001).unwrap();
+        assert_eq!(converted.data_type.display_name(), "StubPtr128_far64*_To_ns::N");
+        assert_eq!(converted.length, 16);
+        let (category, ..) = c.definitions().iter().find(|(_, n, _)| n.starts_with("StubPtr")).unwrap();
+        assert_eq!(category, "/t.pdb/!_anon_types_");
     }
 }
