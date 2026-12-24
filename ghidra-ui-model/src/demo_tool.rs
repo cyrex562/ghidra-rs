@@ -1433,6 +1433,27 @@ mod tests {
     }
 
     #[test]
+    fn the_name_in_the_signature_has_the_function_color() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("signature_name_color") else { return };
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf");
+        // main, and a namespaced method (`geo::Rect::area`, whose name is not the text of the token)
+        for (file, entry, name) in [("funcs-O2", None, "main"), ("classes-O2", Some(4202816u64), "area")] {
+            let program = crate::program_import::import_elf(&fixtures.join(file), &dist, crate::program_import::AnalysisMode::Default).unwrap();
+            let entry = entry.unwrap_or_else(|| program.symbols.iter().find(|s| s.name == "main" && s.kind == "Function").expect("main").address);
+            let s = build_session_for(Some(&program));
+            let (_, h) = listing(&s);
+            let dec = s.tool().find_provider("Demo", "Decompiler").unwrap();
+            lock(&h).set_viewport(400);
+            lock(&h).goto_address(entry).unwrap();
+            wait_for_task(&s);
+            let Some(ViewModelBox::Text(t)) = s.model(dec) else { panic!("text") };
+            let signature = (0..t.line_count()).map(|i| t.line(i)).find(|runs| runs.iter().any(|r| r.text == name) && runs.iter().any(|r| r.text == "(")).expect("the signature line");
+            let run = signature.iter().find(|r| r.text == name).unwrap();
+            assert_eq!(run.color_id.as_deref(), Some(crate::decompiler_window::FUNCTION_COLOR_ID), "{file}: {signature:?}");
+        }
+    }
+
+    #[test]
     fn renaming_a_function_in_the_listing_decompiles_it_again_under_the_new_name() {
         let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("decompiler_rename") else { return };
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/funcs-O2");
