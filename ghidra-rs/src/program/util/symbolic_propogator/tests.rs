@@ -908,3 +908,58 @@ fn a_call_to_a_function_in_custom_storage_clears_only_its_own_return() {
         assert_eq!(eax == Some(7), kept, "custom storage {custom}: EAX is {eax:?}");
     }
 }
+
+/// The storage the calling convention assigns a returned pointer is the return register, and a function in custom storage mode
+/// whose signature returns a value but whose committed storage names none (a DWARF function: "its storage isn't typically
+/// specified in dwarf info") is cleared in that register by a call.
+#[test]
+fn a_returned_pointer_has_the_return_register_of_the_calling_convention() {
+    use crate::program::model::data::function_definition_value::SignatureDataType;
+    let Some(program) = program_with(&LEA_CALL, &CALLEE_CODE, true) else { return };
+    let propagator = propagator(&program);
+    let conv = propagator.calling_convention_of(None).expect("a default calling convention");
+    let pointer = SignatureDataType::Pointer { target: Some(Box::new(SignatureDataType::BuiltIn("void".into()))), length: 8 };
+    let varnodes = propagator.dynamic_return_varnodes(&conv, &pointer);
+    assert_eq!(varnodes.len(), 1, "{varnodes:?}");
+    assert_eq!((varnodes[0].get_address().offset(), varnodes[0].get_size()), (register(&program, "RAX").address().offset(), 8));
+    assert!(propagator.dynamic_return_varnodes(&conv, &SignatureDataType::BuiltIn("void".into())).is_empty());
+}
+
+/// A function with a signature has its parameters checked, not the first eight argument locations: with only pointers
+/// checked (the option default) the pointer parameter in the first argument register gets the reference, and the argument
+/// register of a parameter the signature does not have does not.
+#[test]
+fn a_function_with_a_signature_has_only_its_own_parameters_checked() {
+    use crate::program::database::function::function_store::StoredSignature;
+    use crate::program::model::data::function_definition_value::{ParameterValue, SignatureDataType};
+    for (parameter_type, referenced) in [
+        (SignatureDataType::Pointer { target: Some(Box::new(SignatureDataType::BuiltIn("char".into()))), length: 8 }, true),
+        (SignatureDataType::BuiltIn("char".into()), false),
+        (SignatureDataType::BuiltIn("int".into()), true),
+    ] {
+        let Some(program) = program_with(&LEA_CALL, &CALLEE_CODE, true) else { return };
+        make_callee_function(&program);
+        {
+            let functions = program.get_function_store();
+            let mut functions = functions.write().unwrap();
+            let id = functions.function_at(&at(&program, CALLEE)).expect("function created").id();
+            let signature = StoredSignature {
+                return_type: SignatureDataType::BuiltIn("void".into()),
+                parameters: vec![ParameterValue { name: "p".into(), data_type: parameter_type.clone(), comment: None }],
+                has_var_args: false,
+            };
+            assert!(functions.set_signature(id, signature, crate::program::model::symbol::SourceType::Imported));
+        }
+        let mut propagator = propagator(&program);
+        // the pointer check is on (the default) except for the integer parameter, which a pointer-only check skips
+        propagator.set_param_pointer_ref_check(matches!(parameter_type, SignatureDataType::Pointer { .. }));
+        let mut eval = TestEvaluator::new(false);
+
+        flow(&mut propagator, &program, TEXT, &mut eval);
+
+        // the parameter is in the first argument register of the program's convention; the other register loaded for the call is not a parameter
+        let params: Vec<_> = [TEXT, 0x401007, 0x40100e].iter().flat_map(|&at_| refs_from(&program, at_)).filter(|(_, ty, _)| *ty == RefType::Param).collect();
+        let want = usize::from(referenced);
+        assert_eq!(params.len(), want, "{parameter_type:?}: {params:?}");
+    }
+}

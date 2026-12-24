@@ -44,11 +44,12 @@
 //! * **Overlay spaces** do not exist in this crate's address model, so `memorySpaces` only holds
 //!   the default code/data spaces and `getOverlayAddress` is the identity.
 //! * **Functions** are [`FunctionRecord`]s, which carry no parameters, signature or parent
-//!   namespace (the call fixup and the stack purge size are read from the function store by id).
-//!   Consequently the parameter-reference pass takes only
-//!   the "no known signature" path (the first eight argument locations of the calling
-//!   convention, when `setParamPointerRefCheck(false)`),
-//!   and the `this`-call extra-parameter probing is absent. `CallDepthChangeInfo.getStackDepthChange` (a user override of a call's
+//!   namespace (the call fixup, the stack purge size and the signature are read from the function
+//!   store by id, see the `parameter_storage` module). The parameter-reference pass reads the
+//!   function's parameters as the function store has them, with the storage the calling
+//!   convention assigns, and passes no data type on to the evaluator: the data type's one effect
+//!   there that the default options leave on, applying a function definition to a pointer to one
+//!   (`createFunctionApplySignature`), is not ported. `CallDepthChangeInfo.getStackDepthChange` (a user override of a call's
 //!   stack depth) is not ported, so `addStackOverride` is the identity.
 //! * **Instruction identity.** Java compares `instr.getPrototype().hashCode()` to detect a run of
 //!   the same instruction; here the hash is taken over the mnemonic, operand text and length
@@ -57,6 +58,7 @@
 //!   Java never adds to) is not kept.
 
 mod apply_pcode;
+mod parameter_storage;
 mod references;
 
 use std::collections::{HashMap, HashSet};
@@ -1046,18 +1048,27 @@ impl SymbolicPropogator {
     /// decompiler committed with its signature (`getReturnVarnode` with
     /// `Function.hasCustomVariableStorage`, whose return may have no storage at all). `None` for
     /// a function that is not in custom storage mode, or whose return is not in a register.
+    ///
+    /// A custom storage mode function whose return storage was not committed (a DWARF function:
+    /// "its storage isn't typically specified in dwarf info") has the storage its calling
+    /// convention assigns the return type, and none when it returns nothing.
     fn custom_return_varnodes(&self, function: Option<&FunctionRecord>, v_context: &mut VarnodeContext) -> Option<Vec<Varnode>> {
         let function = function?;
-        let output = {
+        let (output, return_type) = {
             let functions = self.program.get_function_store();
             let functions = functions.read().unwrap_or_else(|p| p.into_inner());
             let committed = functions.committed_storage(function.id())?;
             if !committed.custom {
                 return None;
             }
-            committed.output.clone()
+            (committed.output.clone(), functions.signature(function.id()).map(|s| s.return_type.clone()))
         };
-        let Some(output) = output else { return Some(Vec::new()) };
+        let Some(output) = output else {
+            // no signature, or one that returns nothing: no storage
+            let Some(return_type) = return_type.filter(|t| !t.is_void()) else { return Some(Vec::new()) };
+            let conv = self.calling_convention_of(Some(function))?;
+            return Some(self.dynamic_return_varnodes(&conv, &return_type));
+        };
         if output.space != "register" {
             return None;
         }
