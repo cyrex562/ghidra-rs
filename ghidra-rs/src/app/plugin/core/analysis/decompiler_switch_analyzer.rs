@@ -228,7 +228,12 @@ impl DecompilerSwitchAnalyzer {
                 }
             }
         }
-        Ok((defined.into_values().collect(), undefined.into_values().collect()))
+        // Java decompiles the functions in parallel (`ParallelDecompiler`) and applies each one's switches as its
+        // decompile finishes, so the smaller functions are labelled first (whose labels name a case shared by two
+        // functions' switches): the same order, taken sequentially
+        let mut defined: Vec<Candidate> = defined.into_values().collect();
+        defined.sort_by_key(|candidate| candidate.body.num_addresses());
+        Ok((defined, undefined.into_values().collect()))
     }
 
     /// `findLocations`: the instructions that could be an unrecovered switch: computed jumps whose

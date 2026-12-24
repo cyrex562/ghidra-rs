@@ -3929,14 +3929,14 @@ mod tests {
         ((564, 6256, 504, 594, 8697), (0, 0, 0), (0, 0), (0, 0, 0)),
         ((59, 179, 39, 69, 469), (0, 0, 0), (0, 0), (0, 0, 0)),
         ((55, 146, 39, 63, 445), (0, 0, 0), (0, 0), (0, 0, 0)),
-        ((556, 6549, 499, 585, 8008), (0, 0, 1), (1, 1), (0, 0, 1)),
+        ((556, 6549, 499, 585, 8008), (0, 0, 0), (1, 0), (0, 0, 0)),
     ];
 
     /// Every function, call, frame, signature and data row stock Ghidra 12.2 finds in the `-g` builds of `shapes.c`
     /// and `classes.cpp` (x86-64, AArch64, i386; the zig `classes` builds carry the DWARF of libc++abi and libunwind
     /// too) is found by our default analysis, with the parameters, locals and types the DWARF analyzer gives them.
-    /// The rows that differ are pinned (an improvement and a regression both fail): the i386 `classes` build keeps
-    /// the label an address two switch tables share (`caseD_0` for `caseD_6d`). The two structures of one name in
+    /// The rows that differ are pinned (an improvement and a regression both fail): the i386 `classes` build lacks a
+    /// computed call stock finds. The two structures of one name in
     /// libunwind's headers (`_Unwind_Exception.conflict`) and the `pointer` typedef the `char *` of `__base_10_u32`
     /// is cached under are stock's.
     #[test]
@@ -4242,8 +4242,8 @@ mod tests {
         ("libshapes-i386-O2.so", [83, 206, 37, 90, 526], [0; 6]),
         ("features-arm-O2", [80, 162, 64, 88, 2621], [0; 6]),
         ("features-i386-O2", [71, 196, 55, 79, 717], [0; 6]),
-        ("classes-arm-O2", [550, 5486, 510, 570, 11295], [1, 0, 2, 1, 2, 1]),
-        ("classes-i386-O2", [556, 6549, 499, 585, 8003], [1, 1, 1, 0, 0, 1]),
+        ("classes-arm-O2", [550, 5486, 510, 570, 11295], [0, 0, 0, 1, 0, 0]),
+        ("classes-i386-O2", [556, 6549, 499, 585, 8003], [0, 1, 0, 0, 0, 0]),
     ];
 
     /// The default analysis against stock Ghidra 12.2 on the A32 fixtures: functions, calls, data, frames and

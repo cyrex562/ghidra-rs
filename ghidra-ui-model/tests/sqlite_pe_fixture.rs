@@ -151,8 +151,8 @@ fn sqlite_pe_analysis_against_stock_ghidra() {
 }
 
 /// `sqlite-O2.exe` against the stock goldens (see the module documentation): the 1882 functions, 46864 call/jump
-/// references, 9923 data rows and 1981 signatures are exact; one of the 1814 frames differs, that of `FUN_140002f60`
-/// (see [`SQLITE_C_DIFFERENT`]).
+/// references, 9923 data rows, 1814 frames and 1981 signatures are exact (the frame of `FUN_140002f60` became exact
+/// when the symbolic propagator took a jump's flows from its flow references, as `InstructionDB.getFlows` does).
 ///
 /// Two causes made the first measurement (166 signature and 258 C differences) so much worse. (1) Stock's Decompiler
 /// Parameter ID leaves a function alone when the decompiler returns its value in a `unique` temporary (the return
@@ -170,7 +170,7 @@ const PIN_SQLITE_O2: Counts = Counts {
     data: 9923,
     data_diff: (0, 0, 0),
     frames: 1814,
-    frame_diff: (0, 0, 1),
+    frame_diff: (0, 0, 0),
     signatures: 1981,
     signature_diff: (0, 0, 0),
 };
@@ -335,9 +335,7 @@ const DEBUG_C_SUBSET: [&str; 128] = [
 ];
 
 /// The functions whose C still differs from stock's.
-const SQLITE_C_DIFFERENT: [&str; 2] = [
-    // a 9-byte stack variable at -0x1d0 (stock: 8 bytes there and 4 at -0x1c8, named `local_1c8`; ours `uStack_1c8`)
-    "140002f60_FUN_140002f60",
+const SQLITE_C_DIFFERENT: [&str; 1] = [
     // ours prints `/* WARNING: Removing unreachable block (ram,0x0001400b9e7e) */`, stock does not
     "1400b9bf0_FUN_1400b9bf0",
 ];
@@ -345,7 +343,7 @@ const SQLITE_C_DIFFERENT: [&str; 2] = [
 /// The C of `sqlite-O2.exe` against stock's decompiler window: every function in a release build, the fixed subset
 /// [`DEBUG_C_SUBSET`] in a debug build (see the module documentation for why).
 ///
-/// 1811 of the 1813 are exact in a release build ([`SQLITE_C_DIFFERENT`] are the two that are not; neither is in the debug
+/// 1812 of the 1813 are exact in a release build ([`SQLITE_C_DIFFERENT`] is the one that is not; it is not in the debug
 /// subset). The goldens are decompiled with `DecompileOptions`' defaults, the prototypes being the committed ones: the C
 /// of a function therefore also depends on the signatures of everything it calls.
 #[test]

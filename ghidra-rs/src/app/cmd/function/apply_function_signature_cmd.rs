@@ -240,6 +240,20 @@ impl ApplyFunctionSignatureCmd {
             self.assign_model_stack_parameters(program, id);
             return;
         }
+        // the stack layout below is the x86 one; another processor passes its first parameters in registers, so a
+        // convention the function has chosen lets its prototype model decide which are on the stack (without one the
+        // parameters are left to stack analysis)
+        if pointer_size == 4 && program.get_language().processor_name().as_deref() != Some("x86") {
+            let has_convention = {
+                let functions = program.get_function_store();
+                let functions = functions.read().unwrap_or_else(|p| p.into_inner());
+                functions.calling_convention_of(id).is_some_and(|name| name != UNKNOWN_CALLING_CONVENTION)
+            };
+            if has_convention {
+                self.assign_model_stack_parameters(program, id);
+            }
+            return;
+        }
         if pointer_size != 4 {
             return;
         }

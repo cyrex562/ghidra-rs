@@ -331,7 +331,15 @@ impl ClearFlowAndRepairCmd {
                         continue; // don't add to clear set
                     }
                 }
-                let clear_it = program.references_to(&to_addr).iter().all(|r| clear_set.contains(&r.from_address()));
+                // an external entry point is itself a reference to the address (from `EXT_FROM_ADDRESS`, which is
+                // never in the clear set); the symbol table keeps it apart from the other references
+                let entry_point = program
+                    .get_symbol_table()
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .is_external_entry_point(&to_addr)
+                    .unwrap_or(false);
+                let clear_it = !entry_point && program.references_to(&to_addr).iter().all(|r| clear_set.contains(&r.from_address()));
                 // if there is no instruction falling into this one, clear it too
                 if clear_it && instr.map_or(true, |fall_from| fall_from.is_none()) {
                     starts.push(to_addr);

@@ -72,7 +72,7 @@ use crate::program::model::lang::register::{Register, RegisterRef};
 use crate::program::model::lang::sleigh::SleighLanguage;
 use crate::program::model::lang::{BasicCompilerSpec, Language, ProcessorContextView, PrototypeModel};
 use crate::program::model::listing::function::{INVALID_STACK_DEPTH_CHANGE, UNKNOWN_STACK_DEPTH_CHANGE};
-use crate::program::model::listing::{Instruction, Program, ProgramContext};
+use crate::program::model::listing::{FlowOverride, Instruction, Program, ProgramContext};
 use crate::program::model::pcode::{OpCode, Varnode};
 use crate::program::model::symbol::RefType;
 use crate::program::util::context_evaluator::ContextEvaluator;
@@ -912,7 +912,20 @@ impl SymbolicPropogator {
         if let Some(flows) = self.instruction_flows_cache.get(&addr) {
             return flows.clone();
         }
-        let flows = instruction.get_flows().unwrap_or_default();
+        // `InstructionDB.getFlows`: the destinations of the flow references from the instruction (the computed
+        // jumps a switch recovery added included), not the prototype's default flows a freshly built instruction
+        // reports
+        let mut flows: Vec<Address> = Vec::new();
+        for reference in self.program.references_from(&addr) {
+            use crate::program::model::symbol::Reference as _;
+            let reference_type = reference.reference_type();
+            if reference_type.is_flow() && !reference_type.is_indirect() && !flows.contains(&reference.to_address()) {
+                flows.push(reference.to_address());
+            }
+        }
+        if instruction.get_flow_override() == FlowOverride::Return && flows.len() == 1 {
+            flows.clear();
+        }
         if self.instruction_flows_cache.len() >= CACHE_SIZE {
             self.instruction_flows_cache.clear();
         }

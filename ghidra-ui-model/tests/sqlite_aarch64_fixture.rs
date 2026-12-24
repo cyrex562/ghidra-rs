@@ -152,10 +152,8 @@ fn sqlite_aarch64_o2_analysis_against_stock_ghidra() {
 }
 
 /// `sqlite-aarch64-O2`: every table is exact against the stock Ghidra 12.2 goldens (the 1411 functions, 44628 call/jump
-/// references, 14184 data rows, 1334 frames, 1456 signatures) except one frame, that of `sqlite3_str_vappendf` (`01031fc4`):
-/// stock has two 16-byte locals at -240 and -224 where ours has one 32-byte local at -240. Ours makes a stack reference from
-/// `ldp q17,q16,[x11,#-16]` (`01033750`) at the unaligned stack offset -239 (`x11 = x25 + w8`, `x25 = x29 - 0x70`), the access
-/// that fuses the two locals; stock makes no such reference there.
+/// references, 14184 data rows, 1334 frames, 1456 signatures). The frame of `sqlite3_str_vappendf` (`01031fc4`) became exact
+/// when the symbolic propagator took a jump's flows from its flow references, as `InstructionDB.getFlows` does.
 const PIN_SQLITE_AARCH64_O2: Counts = Counts {
     functions: 1411,
     function_diff: (0, 0, 0),
@@ -164,7 +162,7 @@ const PIN_SQLITE_AARCH64_O2: Counts = Counts {
     data: 14184,
     data_diff: (0, 0, 0),
     frames: 1334,
-    frame_diff: (0, 0, 1),
+    frame_diff: (0, 0, 0),
     signatures: 1456,
     signature_diff: (0, 0, 0),
 };
