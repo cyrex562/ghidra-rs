@@ -281,3 +281,26 @@ Suite: 25 binaries, 40,020 passed / 0 failed / 13 ignored; pushed a82aa4e88.
 
 Found: the four `/bin/ls` tests in `ghidra-qt/tests/smoke.rs` time out on this box (its `/bin/ls` is the 11.8 MB uutils
 binary; a debug `--open` was still analyzing after 10 minutes). They skipped on Windows; red since the move, also on a82aa4e88.
+
+The Round 15 full suite (7b533c12c) was red on two things, so it was not pushed: the default-analyzer list test (fixed in
+6d41ef163) and `sqlite_pe_fixture` in debug (fixed by DB in Round 16).
+
+## Round 16 (2026-12-23, on the user's "continue"): speed, PDB C, residue, Milestone 2 U4a
+
+The Milestone 2 UI design (`specs/2026-12-23-qt6-ui-milestone2-design.md`) and the U4a plan
+(`plans/2026-12-23-qt6-ui-u4a-decompiler-window.md`) were approved by the user; U4a ran alongside.
+
+| task | merge | result |
+|---|---|---|
+| DB | 8b4ff53ad | The decompile timeout is also a work limit (`timeout_secs * 1,250,000` action checks in `ActionControl`), so a debug build no longer times out where release does not. sqlite_pe passes in both. |
+| U4a-1 | 285ecb472 | `ClangMarkup`, `DecompileResults::get_c_code_markup` (`get_c_code` printed from it, 0 diffs on 4 fixtures), `ThemeColorResolver`, `WebColors`. |
+| PF | 9574ef54e | Parameter ID in parallel in dependency order, switch analysis in batches of 64, stack analysis honors Max Threads; `sqlite-O2.exe` analysis 545 s -> 236 s. Ignored timing harness `tests/analysis_timing.rs`. |
+| FR | 0f028ebe2 | PDB C: float10 hidden return storage, enum signedness, category-path composites. shapes PDB C 534/534, 545/545, 640/640. |
+| CM | 0b0776998 | `DefaultCompositeMember`, `PdbBitField`, `ClassFieldAttributes` (DONE). classes-pdb C 723 -> 874/915. |
+| U4a-2 | faee30e64 | `DecompilerText` links, `DecompilerController` worker, text-link routing in `UiSession`, listing location listener. |
+| XR | a69edeb59 | Repair keeps entry points, propagator uses flow references, switch candidates smallest body first, ARM explicit-convention stack params. sqlite AArch64 and PE frames exact. |
+| U4a-3 | 558333055 | Preemptive decompile cancel, Qt `RustTextView`, hidden CLI `--dump-text`/`--click-text`/`--wait-tasks`. |
+| DR | fdd934a74 | DWARF `char[N]` format strings, float-extension joins persist across a session; all -g C pins exact; sqlite-O2.exe C differs in 1 function. |
+| QS | 9f9594dcf | Smoke tests use `funcs-O0-pie` instead of `/bin/ls`; FID library validation 15 s -> 131 ms. |
+
+Suite: 27 binaries, 40,114 passed / 0 failed / 14 ignored; ghidra-qt 59 passed / 0 failed; pushed 9f9594dcf.
