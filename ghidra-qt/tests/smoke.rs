@@ -226,7 +226,7 @@ fn layout_is_saved_on_exit_and_corrupt_config_is_survivable() {
     fs::write(&cfg, "<truncated").unwrap();
     let out = shell_with_config(&dir).arg("--dump-docks").output().expect("spawn");
     assert!(out.status.success());
-    assert_eq!(String::from_utf8_lossy(&out.stdout).lines().count(), 6);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).lines().count(), 7);
 }
 
 #[test]
@@ -240,7 +240,7 @@ fn saved_geometry_from_a_smaller_dock_set_does_not_hide_new_providers() {
     let out = shell_with_config(&dir).env_var("GHIDRA_RS_DEMO_EXTRA_PROVIDER", "1").arg("--dump-docks").output().expect("spawn");
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout).to_string();
-    assert_eq!(text.lines().count(), 7, "{text}");
+    assert_eq!(text.lines().count(), 8, "{text}");
     // Functions and Symbol Table are hidden until opened from the Window menu (Java); nothing else may be
     let closed: Vec<&str> = text.lines().filter(|l| l.contains("closed")).collect();
     assert_eq!(closed.len(), 2, "a provider was hidden by stale ADS state:\n{text}");
