@@ -56,9 +56,9 @@ impl SymbolicPropogator {
     /// Put references on any register parameters of a call that hold a pointer-like constant.
     ///
     /// Port of `addParamReferences(Function, Address, Instruction, VarnodeContext, TaskMonitor)`.
-    /// A [`FunctionRecord`] carries no parameters or signature, so only the "no known signature"
-    /// branch exists: with `setParamPointerRefCheck(false)` the first eight non-stack argument
-    /// locations of the calling convention are checked.
+    /// A function with a known signature has its parameters (with the storage its calling
+    /// convention assigns) checked; with none, `setParamPointerRefCheck(false)` checks the first
+    /// eight non-stack argument locations of the calling convention.
     pub(super) fn add_param_references(
         &mut self,
         func: Option<&FunctionRecord>,
@@ -79,15 +79,62 @@ impl SymbolicPropogator {
         //     add a reference on to the register at that point
         let Some(conv) = self.calling_convention_of(func) else { return };
 
-        if func.is_none() && self.check_for_param_pointer_refs {
+        let mut extra_param_index: Option<usize> = None;
+        let mut known = None;
+        let mut parameters = Vec::new();
+        if let Some(func) = func {
+            let signature = self.known_signature(func);
+            parameters = self.known_parameters(&conv, &signature);
+            // if function is in a namespace, add an extra param index to check, params could be off
+            // by thisCall not being set
+            if signature.in_class && conv.get_name().as_deref() != Some(crate::program::model::lang::compiler_spec::CALLING_CONVENTION_THISCALL) {
+                extra_param_index = Some(parameters.len());
+            }
+            known = Some(signature);
+        } else if self.check_for_param_pointer_refs {
             // no function can't check for pointer types
             return;
         }
 
         let call_offset = call_target.map_or(-1, |t| t.offset());
 
-        // (a function with a known signature would have its pointer parameters checked here)
-        if !self.check_for_param_pointer_refs {
+        // If there are params defined or the params were specified (meaning it could be VOID params)
+        let trust_signature = known.as_ref().is_some_and(|s| s.signature_assigned) || !parameters.is_empty();
+        if trust_signature && !known.as_ref().is_some_and(|s| s.has_var_args) {
+            // Loop through defined parameters for a valid address value
+            for parameter in &parameters {
+                // check if known pointer DT: construct pointer of the right type, given the constant
+                let typedef_pointer = self.typedef_pointer_length(&parameter.data_type);
+                if !(Self::is_plain_pointer(&parameter.data_type) || typedef_pointer.is_some()) {
+                    // wasn't a pointer immediately
+                    if self.check_for_param_pointer_refs {
+                        continue;
+                    }
+                    // if undefined, or int could still be pointer
+                    if !self.could_hold_pointer(&parameter.data_type) {
+                        continue;
+                    }
+                }
+                self.create_variable_storage_reference(
+                    instruction,
+                    v_context,
+                    eval,
+                    monitor,
+                    Some(&conv),
+                    &*parameter.storage,
+                    typedef_pointer,
+                    call_offset,
+                );
+            }
+            if let Some(index) = extra_param_index {
+                // can't trust stack storage if params aren't known
+                if let Some(var) = self.arg_location(&conv, index) {
+                    if !var.is_stack_storage() {
+                        self.create_variable_storage_reference(instruction, v_context, eval, monitor, Some(&conv), &*var, None, call_offset);
+                    }
+                }
+            }
+        } else if !self.check_for_param_pointer_refs {
             // loop through potential params, since none defined, to find a potential pointer
             // only check the first seven param locations, if don't have a signature
             for pi in 0..8 {
@@ -96,7 +143,7 @@ impl SymbolicPropogator {
                 if var.is_stack_storage() {
                     continue;
                 }
-                self.create_variable_storage_reference(instruction, v_context, eval, monitor, None, &*var, call_offset);
+                self.create_variable_storage_reference(instruction, v_context, eval, monitor, Some(&conv), &*var, None, call_offset);
             }
         }
     }
@@ -144,7 +191,7 @@ impl SymbolicPropogator {
         };
         let Some(return_loc) = self.get_return_location_storage(func.as_ref()) else { return };
 
-        self.create_variable_storage_reference(instruction, v_context, eval, monitor, None, &*return_loc, 0);
+        self.create_variable_storage_reference(instruction, v_context, eval, monitor, None, &*return_loc, None, 0);
     }
 
     /// The return variable storage location for this function (only returns that fit in a
@@ -352,6 +399,7 @@ impl SymbolicPropogator {
         monitor: &dyn TaskMonitor,
         conv: Option<&PrototypeModel>,
         storage: &dyn VariableStorage,
+        typedef_pointer: Option<i32>,
         call_offset: i64,
     ) {
         let last_set_addr: Option<Address>;
@@ -417,14 +465,15 @@ impl SymbolicPropogator {
             return;
         }
 
-        self.make_variable_storage_reference(instruction, v_context, eval, monitor, call_offset, last_set_addr, bval);
+        self.make_variable_storage_reference(instruction, v_context, eval, monitor, call_offset, typedef_pointer, last_set_addr, bval);
     }
 
     /// Makes the reference for a pointer-like value found in a parameter or return location,
     /// placing it on the instruction that last set the value.
     ///
-    /// Port of `makeVariableStorageReference(...)`; the pointer-`TypeDef` reinterpretation of the
-    /// value is absent since no data type is passed.
+    /// Port of `makeVariableStorageReference(...)`; `typedef_pointer` is the length of the pointer
+    /// when the parameter's data type is a typedef of one (its value is then an address, a
+    /// known reference).
     #[allow(clippy::too_many_arguments)]
     fn make_variable_storage_reference(
         &mut self,
@@ -433,6 +482,7 @@ impl SymbolicPropogator {
         eval: &mut dyn ContextEvaluator,
         monitor: &dyn TaskMonitor,
         call_offset: i64,
+        typedef_pointer: Option<i32>,
         last_set_addr: Option<Address>,
         bval: u128,
     ) {
@@ -444,8 +494,22 @@ impl SymbolicPropogator {
             return;
         }
 
-        let known_space_id: i64 = -1;
-        let known_reference = false;
+        // if the data type is known, try to interpret it to an address given the bytes in the
+        // storage location: a typedef of a pointer could be re-mapping to another space or
+        // interpreting the value
+        let mut val = val;
+        let mut known_space_id: i64 = -1;
+        let mut known_reference = false;
+        if let Some(length) = typedef_pointer {
+            // `getPointerDataTypeValue`: the value as the pointer's `length` bytes, the address of
+            // that offset in the space of the instruction that set it
+            let masked = if length >= 8 { bval as u64 } else { (bval as u64) & ((1u64 << (8 * length.max(0))) - 1) };
+            if let Some(address) = Self::checked_word_address(last_set_addr.space(), masked as i64) {
+                val = address.addressable_word_offset();
+                known_space_id = i64::from(address.space().space_id());
+                known_reference = true;
+            }
+        }
 
         // last setAddr could be in the base instruction
         let instr = if CodeUnit::contains(&**instruction, &last_set_addr) {
