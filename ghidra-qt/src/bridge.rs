@@ -1169,7 +1169,7 @@ mod tests {
 
     #[test]
     fn demo_providers_are_visible_through_the_bridge() {
-        assert_eq!(provider_ids().unwrap().len(), 5);
+        assert_eq!(provider_ids().unwrap().len(), 6);
         let symbols = provider_info(pid("Symbols")).unwrap();
         assert_eq!((symbols.kind, symbols.position), (0, 2));
         assert_eq!(provider_info(pid("Options")).unwrap().position, 1);

@@ -148,6 +148,7 @@ fn demo_docks_are_placed_by_window_position() {
             "Listing\tCentral\tlisting".to_string(),
             "Options\tBottom\tform".to_string(),
             "Program Tree\tLeft\ttree\ttabbed".to_string(),
+            "Symbol Tree\tLeft\ttree\ttabbed".to_string(),
             "Symbols\tLeft\ttable\ttabbed".to_string(),
         ]
     );
@@ -158,7 +159,7 @@ fn garbage_geometry_falls_back_to_default_placement() {
     let f = tmp("garbage_geometry.bin");
     std::fs::write(&f, b"definitely not an ADS state blob").unwrap();
     let lines = dump_docks(&["--restore-geometry", f.to_str().unwrap()]);
-    assert_eq!(lines.len(), 5);
+    assert_eq!(lines.len(), 6);
     assert!(lines.iter().any(|l| l.starts_with("Symbols\tLeft")));
 }
 
@@ -224,7 +225,7 @@ fn layout_is_saved_on_exit_and_corrupt_config_is_survivable() {
     fs::write(&cfg, "<truncated").unwrap();
     let out = shell_with_config(&dir).arg("--dump-docks").output().expect("spawn");
     assert!(out.status.success());
-    assert_eq!(String::from_utf8_lossy(&out.stdout).lines().count(), 5);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).lines().count(), 6);
 }
 
 #[test]
@@ -234,11 +235,11 @@ fn saved_geometry_from_a_smaller_dock_set_does_not_hide_new_providers() {
     // run 1: four providers; layout + ADS state saved on exit
     let out = shell_with_config(&dir).args(["--quit-after-ms", "500"]).output().expect("spawn");
     assert!(out.status.success());
-    // run 2: a fifth provider exists that the saved ADS state never heard of
+    // run 2: an extra provider exists that the saved ADS state never heard of
     let out = shell_with_config(&dir).env_var("GHIDRA_RS_DEMO_EXTRA_PROVIDER", "1").arg("--dump-docks").output().expect("spawn");
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout).to_string();
-    assert_eq!(text.lines().count(), 6, "{text}");
+    assert_eq!(text.lines().count(), 7, "{text}");
     assert!(!text.contains("closed"), "a provider was hidden by stale ADS state:\n{text}");
 }
 
