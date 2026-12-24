@@ -958,7 +958,6 @@ impl<'a> PdbTypeConverter<'a> {
     fn convert_enum(&mut self, index: u32, record_property: u16, underlying: u32, field_list: u32, name: &str) -> Option<ConvertedType> {
         let underlying = self.convert(underlying);
         let length = underlying.as_ref().map_or(1, |u| u.length.max(1));
-        let signed = underlying.as_ref().is_some_and(|u| u.signed);
         let (category, type_name) = self.type_path(index, name);
         let mut values: Vec<(String, i64)> = Vec::new();
         if record_property & property::FORWARD_REFERENCE == 0 {
@@ -977,6 +976,7 @@ impl<'a> PdbTypeConverter<'a> {
             }
         }
         values.sort();
+        let signed = enum_is_signed(length, values.iter().map(|(_, v)| *v));
         self.record_definition(&category, &type_name, NamedTypeDefinition::Enum { length, signed, values });
         Some(ConvertedType {
             data_type: SignatureDataType::Named { kind: NamedTypeKind::Enum, category, name: type_name },
@@ -992,6 +992,17 @@ impl<'a> PdbTypeConverter<'a> {
             self.convert(number);
         }
     }
+}
+
+/// `Enum.isSigned` of an `EnumDataType` (`computeSignedness`): the signedness comes from the values, not from the
+/// underlying type. The applicator stores each value masked to the enum's length, so a PDB enum has a negative value
+/// only when it is eight bytes wide; a narrower one whose values pass the signed maximum is unsigned and the rest
+/// have no signedness, which the decompiler is sent as `enum_uint`.
+fn enum_is_signed(length: i32, values: impl Iterator<Item = i64> + Clone) -> bool {
+    let Some(min) = values.clone().min() else { return false };
+    let Some(max) = values.max() else { return false };
+    let max_signed = if length >= 8 { i64::MAX } else { (1i64 << (length.max(1) * 8 - 1)) - 1 };
+    max <= max_signed && min < 0
 }
 
 #[cfg(test)]
@@ -1029,6 +1040,16 @@ mod tests {
         out.resize(56, 0);
         out.extend(bytes);
         out
+    }
+
+    #[test]
+    fn an_enum_is_signed_only_by_a_negative_value() {
+        // the applicator masks each value to the enum's length: a one-byte enum of -1, 0, 1 is 255, 0, 1 and unsigned
+        assert!(!enum_is_signed(1, [255, 0, 1].into_iter()));
+        assert!(!enum_is_signed(4, [0, 1, 2].into_iter()));
+        assert!(!enum_is_signed(4, std::iter::empty()));
+        // only a value that stays negative (an eight-byte enum) makes it signed
+        assert!(enum_is_signed(8, [-1, 0, 1].into_iter()));
     }
 
     #[test]

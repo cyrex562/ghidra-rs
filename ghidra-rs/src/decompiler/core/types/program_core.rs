@@ -356,6 +356,9 @@ pub enum TypeDesc {
     Struct {
         /// The structure's name.
         name: String,
+        /// The category path that identifies the structure when the program holds others of its name in other
+        /// categories (their database ids differ, so the decompiler tells them apart); `None` identifies it by name.
+        category: Option<String>,
         /// The size in bytes.
         size: i32,
         /// The alignment in bytes.
@@ -367,6 +370,9 @@ pub enum TypeDesc {
     Union {
         /// The union's name.
         name: String,
+        /// The category path that identifies the union when the program holds others of its name elsewhere; `None`
+        /// identifies it by name.
+        category: Option<String>,
         /// The size in bytes.
         size: i32,
         /// The alignment in bytes.
@@ -406,6 +412,8 @@ pub enum TypeDesc {
     Incomplete {
         /// The name.
         name: String,
+        /// The category path that identifies the composite (see [`TypeDesc::Struct`]); `None` identifies it by name.
+        category: Option<String>,
         /// A union rather than a structure?
         is_union: bool,
     },
@@ -415,7 +423,17 @@ impl TypeFactory {
     /// The structure or union of the name, created empty and incomplete if there is none yet (the
     /// by-name lookup of `TypeFactoryGhidra::findById`: `getTypeStruct` alone would refuse a name
     /// that is already complete).
-    fn get_program_composite(&mut self, name: &str, is_union: bool) -> CoreResult<super::datatype::TypeId> {
+    fn get_program_composite(&mut self, name: &str, category: Option<&str>, is_union: bool) -> CoreResult<super::datatype::TypeId> {
+        if let Some(category) = category {
+            // a name the program's store holds in several categories: the type is told by its path, as a database
+            // data type is by its own id
+            let id = super::datatype::hash_data_type_path(category, name);
+            let wanted = if is_union { Metatype::Union } else { Metatype::Struct };
+            if let Some(found) = self.find_by_id(name, id, 0).filter(|&t| self.get(t).metatype() == wanted && self.get(t).typedef().is_none()) {
+                return Ok(found);
+            }
+            return if is_union { self.get_type_union_with_id(name, id) } else { self.get_type_struct_with_id(name, id) };
+        }
         if let Some(id) = self.find_by_name(name) {
             return Ok(id);
         }
@@ -425,6 +443,7 @@ impl TypeFactory {
             self.get_type_struct(name)
         }
     }
+
 
     /// The data-type of a program's description of one (`decodeType` of what `encodeType` wrote):
     /// each composite, enumeration and typedef is created once by name, and a composite that is
@@ -447,9 +466,14 @@ impl TypeFactory {
                 let el = self.get_program_type(element, ws)?;
                 self.get_type_array(*count, el)?
             }
-            TypeDesc::Code { name: Some(n) } => self.get_type_code_named(n)?,
+            // a function definition the decompiler already holds under that name (with the prototype a signature
+            // gave it) is that type: `TypeFactoryGhidra::findById` has nothing further to decode
+            TypeDesc::Code { name: Some(n) } => match self.find_by_id_local(n, hash_name(n)) {
+                Some(existing) if self.get(existing).metatype() == Metatype::Code => existing,
+                _ => self.get_type_code_named(n)?,
+            },
             TypeDesc::Code { name: None } => self.get_type_code()?,
-            TypeDesc::Incomplete { name, is_union } => self.get_program_composite(name, *is_union)?,
+            TypeDesc::Incomplete { name, category, is_union } => self.get_program_composite(name, category.as_deref(), *is_union)?,
             TypeDesc::Typedef { name, category, target } => {
                 let t = self.get_program_type(target, ws)?;
                 self.get_typedef(t, name, super::datatype::hash_data_type_path(category, name), 0)?
@@ -484,9 +508,9 @@ impl TypeFactory {
                     id
                 }
             },
-            TypeDesc::Struct { name, size, align, fields } | TypeDesc::Union { name, size, align, fields } => {
+            TypeDesc::Struct { name, category, size, align, fields } | TypeDesc::Union { name, category, size, align, fields } => {
                 let is_union = matches!(desc, TypeDesc::Union { .. });
-                let id = self.get_program_composite(name, is_union)?;
+                let id = self.get_program_composite(name, category.as_deref(), is_union)?;
                 if self.get(id).is_incomplete() {
                     let mut fd: Vec<TypeField> = Vec::with_capacity(fields.len());
                     let mut end = 0;
@@ -657,10 +681,30 @@ mod tests {
     }
 
     #[test]
+    fn composites_of_one_name_in_two_categories_are_two_types() {
+        let mut f = program_factory();
+        let made = |category: Option<&str>| TypeDesc::Struct {
+            name: "CS".into(),
+            category: category.map(str::to_string),
+            size: 4,
+            align: 4,
+            fields: vec![FieldDesc { name: "x".into(), offset: 0, ty: base("int", 4, Metatype::Int) }],
+        };
+        let pdb = f.get_program_type(&made(Some("/a.pdb")), 1).unwrap();
+        let header = f.get_program_type(&made(Some("/winnt.h")), 1).unwrap();
+        assert_ne!(pdb, header);
+        // the same category is the same type; a name held in one category is told by its name, which finds the
+        // first type of the name (`findById` of the bare name)
+        assert_eq!(f.get_program_type(&made(Some("/a.pdb")), 1).unwrap(), pdb);
+        assert_eq!(f.get_program_type(&made(None), 1).unwrap(), pdb);
+    }
+
+    #[test]
     fn a_described_structure_is_built_with_its_fields_and_a_self_pointer_is_a_placeholder() {
         let mut f = program_factory();
         let node = |name: &str| TypeDesc::Struct {
             name: name.into(),
+            category: None,
             size: 16,
             align: 8,
             fields: vec![
@@ -670,7 +714,7 @@ mod tests {
                     offset: 8,
                     ty: TypeDesc::Pointer {
                         size: 8,
-                        target: Box::new(TypeDesc::Incomplete { name: name.into(), is_union: false }),
+                        target: Box::new(TypeDesc::Incomplete { name: name.into(), category: None, is_union: false }),
                     },
                 },
             ],
@@ -742,10 +786,11 @@ mod tests {
         let code = f.get_program_type(&TypeDesc::Code { name: Some("handler".into()) }, 1).unwrap();
         assert_eq!(f.get(code).metatype(), Metatype::Code);
         // a placeholder is completed when the description arrives
-        let ph = f.get_program_type(&TypeDesc::Incomplete { name: "pt".into(), is_union: false }, 1).unwrap();
+        let ph = f.get_program_type(&TypeDesc::Incomplete { name: "pt".into(), category: None, is_union: false }, 1).unwrap();
         assert!(f.get(ph).is_incomplete());
         let full = TypeDesc::Struct {
             name: "pt".into(),
+            category: None,
             size: 8,
             align: 4,
             fields: vec![
