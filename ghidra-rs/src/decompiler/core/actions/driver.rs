@@ -101,7 +101,7 @@ pub fn run_root(
     data: &mut Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
 ) -> Result<RunReport, RunError> {
-    run_root_until(db, root, data, env, None)
+    run_root_until(db, root, data, env, None, None)
 }
 
 /// [`run_root`], stopped with [`ActionError::Cancelled`] once `deadline` has passed. The C++ actions cannot be
@@ -109,19 +109,24 @@ pub fn run_root(
 /// stands for in-process. Stock Ghidra needs it: the stack-array rules of some functions (`__udivei4` of
 /// `shapes-mips-O0`) never settle, so `ActionRestructureVarnode` runs again and again until the process is killed.
 ///
+/// `work_limit` stops the run the same way once the actions have made that many checks (see
+/// [`ActionControl::work_limit`]): the limit that does not depend on how fast the host is.
+///
 /// # Errors
-/// As [`run_root`], or [`ActionError::Cancelled`] when the deadline passes.
+/// As [`run_root`], or [`ActionError::Cancelled`] when the deadline passes or the work limit is reached.
 pub fn run_root_until(
     db: &mut ActionDatabase,
     root: &str,
     data: &mut Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
     deadline: Option<std::time::Instant>,
+    work_limit: Option<u64>,
 ) -> Result<RunReport, RunError> {
     let skipped = db.derive_action_allow_missing(root)?;
     db.set_current(root)?;
     let mut ctl = ActionControl::new();
     ctl.deadline = deadline;
+    ctl.work_limit = work_limit;
     let act = db.get_current_mut().ok_or_else(|| ActionDbError::NoSuchGroup(root.to_string()))?;
     act.reset(data, env).map_err(ActionError::from)?;
     perform_guarded(act, data, env, &mut ctl)?;

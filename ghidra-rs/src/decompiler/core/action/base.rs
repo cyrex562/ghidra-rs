@@ -89,10 +89,18 @@ pub struct ActionControl<'c> {
     /// timeout (`DecompileProcess` disposes the process when `DecompInterface.decompileFunction` times out).
     /// The C++ actions have no such check and a function whose actions never settle runs until then.
     pub deadline: Option<std::time::Instant>,
+    /// The most checks ([`check`](Self::check) and [`check_rule`](Self::check_rule) calls) a run may make before it is
+    /// stopped as the deadline stops it. A check happens once per member action and once per rule application, so the
+    /// count measures the work done and, unlike `deadline`, comes out the same in a debug build, a release build and on a
+    /// slower or busier host: stock's timeout is a limit on the work of a native process, and a wall clock stands for it
+    /// faithfully only when the host runs the actions as fast as stock does.
+    pub work_limit: Option<u64>,
     /// The messages that C++ sends to `Architecture::printWarning` (`"Applied action x"`).
     pub messages: Vec<String>,
     /// Calls to [`check`](Self::check) so far: the clock is read only on every [`DEADLINE_CHECK_INTERVAL`]th one.
     ticks: std::cell::Cell<u32>,
+    /// Checks made so far, against [`work_limit`](Self::work_limit).
+    work: std::cell::Cell<u64>,
 }
 
 /// How many calls of [`ActionControl::check`] share one reading of the clock. A rule pool checks before every rule
@@ -103,21 +111,32 @@ const DEADLINE_CHECK_INTERVAL: u32 = 1024;
 impl<'c> ActionControl<'c> {
     /// A control with no cancellation flag.
     pub fn new() -> Self {
-        ActionControl { cancel: None, deadline: None, messages: Vec::new(), ticks: std::cell::Cell::new(0) }
+        ActionControl { cancel: None, deadline: None, work_limit: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
     }
 
     /// A control that stops when `flag` becomes `true`.
     pub fn with_cancel(flag: &'c std::sync::atomic::AtomicBool) -> Self {
-        ActionControl { cancel: Some(flag), deadline: None, messages: Vec::new(), ticks: std::cell::Cell::new(0) }
+        ActionControl { cancel: Some(flag), deadline: None, work_limit: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
     }
 
     /// A control that stops once `deadline` has passed.
     pub fn with_deadline(deadline: std::time::Instant) -> Self {
-        ActionControl { cancel: None, deadline: Some(deadline), messages: Vec::new(), ticks: std::cell::Cell::new(0) }
+        ActionControl { cancel: None, deadline: Some(deadline), work_limit: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
+    }
+
+    /// Count one check and fail with [`ActionError::Cancelled`] once there have been more than `work_limit` of them.
+    fn count_work(&self) -> ActionResult<()> {
+        let work = self.work.get() + 1;
+        self.work.set(work);
+        match self.work_limit {
+            Some(limit) if work > limit => Err(ActionError::Cancelled),
+            _ => Ok(()),
+        }
     }
 
     /// Fail with [`ActionError::Cancelled`] if the flag is raised or the deadline has passed.
     pub(crate) fn check(&self) -> ActionResult<()> {
+        self.count_work()?;
         match self.cancel {
             Some(f) if f.load(std::sync::atomic::Ordering::Relaxed) => return Err(ActionError::Cancelled),
             _ => {}
@@ -131,6 +150,7 @@ impl<'c> ActionControl<'c> {
     /// [`check`](Self::check) for the inner loop of a rule pool, which asks before every rule application: the flag is
     /// read every time, the clock only every [`DEADLINE_CHECK_INTERVAL`]th time.
     pub(crate) fn check_rule(&self) -> ActionResult<()> {
+        self.count_work()?;
         match self.cancel {
             Some(f) if f.load(std::sync::atomic::Ordering::Relaxed) => return Err(ActionError::Cancelled),
             _ => {}
