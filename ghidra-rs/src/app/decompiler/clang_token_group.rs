@@ -22,12 +22,12 @@ use std::sync::Arc;
 
 use crate::app::decompiler::clang_func_proto::ClangFuncProto;
 use crate::app::decompiler::clang_node::ClangNode;
-use crate::app::decompiler::clang_token::ClangTokenBase;
+use crate::app::decompiler::clang_token::{ClangPcodeRefs, ClangTokenBase};
 use crate::app::decompiler::token_iterator::TokenIterator;
 use crate::app::seam_stubs::ClangFunction;
 use crate::program::model::address::Address;
 use crate::program::model::pcode::{
-    Decoder, DecoderError, DecoderException, PcodeFactory, ELEM_BLOCK, ELEM_FUNCPROTO,
+    Decoder, DecoderError, DecoderException, ELEM_BLOCK, ELEM_FUNCPROTO,
     ELEM_RETURN_TYPE, ELEM_STATEMENT, ELEM_VARDECL,
 };
 
@@ -140,7 +140,7 @@ impl ClangTokenGroup {
     pub fn decode(
         &mut self,
         decoder: &dyn Decoder,
-        pfactory: &dyn PcodeFactory,
+        pfactory: &dyn ClangPcodeRefs,
     ) -> Result<(), DecoderException> {
         loop {
             let elem = decoder.open_element().map_err(decode_err)?;
@@ -282,6 +282,7 @@ mod tests {
     use crate::program::model::address::{AddressFactory, AddressSpace, AddressSpaceType};
     use crate::program::model::pcode::ids::{AttributeId, ElementId};
     use crate::program::model::pcode::ELEM_SYNTAX;
+    use crate::program::model::pcode::PcodeFactory;
 
     struct MockNode {
         min: Option<Address>,
