@@ -7,6 +7,7 @@
 pub mod archive_import;
 pub mod code_unit_listing;
 pub mod demo;
+pub mod decompiler_window;
 pub mod demo_tool;
 mod events;
 pub mod dialogs;

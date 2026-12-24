@@ -170,10 +170,14 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         }))),
         true,
     );
+    // A live program gets the real Decompiler window; the image stays the sample text.
+    let decompiler_handle = program.and_then(|p| p.live.clone()).map(|live| crate::decompiler_window::DecompilerController::handle(live, events.clone()));
     let decompiler = s.add_provider(
         provider("Decompiler", ProviderViewKind::Text, WindowPosition::Right),
-        Some(ViewModelBox::Text(Box::new(LinesText::new(if program.is_some() {
-            vec!["// The decompiler is not ported yet.".into()]
+        Some(ViewModelBox::Text(match &decompiler_handle {
+            Some(handle) => Box::new(handle.text()),
+            None => Box::new(LinesText::new(if program.is_some() {
+            vec!["No program is open for decompiling.".into()]
         } else {
             vec![
                 "int main(int argc, char **argv)".into(),
@@ -183,9 +187,14 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
                 "  return 0;".into(),
                 "}".into(),
             ]
-        })))),
+        })),
+        })),
         true,
     );
+    if let Some(handle) = &decompiler_handle {
+        handle.set_provider(decompiler);
+        s.set_text_link_handler(decompiler, Box::new(handle.clone()));
+    }
     s.add_provider(
         provider("Options", ProviderViewKind::Form, WindowPosition::Bottom),
         Some(ViewModelBox::Form(Box::new(MapForm::new(vec![
@@ -210,6 +219,10 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         )),
     };
     let listing = ListingController::handle(memory);
+    if let Some(handle) = decompiler_handle.clone() {
+        // the Decompiler follows the listing's location (Java's location events)
+        lock(&listing).set_location_listener(Box::new(move |address| handle.location_changed(address)));
+    }
     let listing_id = s.add_provider(
         provider("Listing", ProviderViewKind::Listing, WindowPosition::Stack),
         Some(ViewModelBox::Listing(listing.clone())),
@@ -288,6 +301,7 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
     if let Some((p, live)) = program.and_then(|p| Some((p, p.live.clone()?))) {
         let mut editor = ListingEditor::new(p, Arc::new(live), listing.clone(), listing_id, &events);
         editor.symbols = symbols_table.map(|t| (symbols, t));
+        editor.decompiler = decompiler_handle.clone();
         add_disassemble_action(s.tool_mut(), &editor);
         add_clear_code_bytes_action(s.tool_mut(), &editor);
         add_edit_label_action(s.tool_mut(), &editor);
@@ -350,10 +364,12 @@ struct ListingEditor {
     events: UiEventQueue,
     /// A background edit is running (the edit actions wait for it).
     busy: Arc<std::sync::atomic::AtomicBool>,
+    /// The Decompiler window, told when an edit changed the program.
+    decompiler: Option<crate::decompiler_window::DecompilerHandle>,
 }
 
 /// Ids for background edits (`UiEvent::TaskProgress`/`TaskDone`).
-static NEXT_TASK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+pub(crate) static NEXT_TASK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl ListingEditor {
     fn new(
@@ -372,6 +388,7 @@ impl ListingEditor {
             listing_id,
             events: events.clone(),
             busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            decompiler: None,
         }
     }
 
@@ -483,6 +500,10 @@ impl ListingEditor {
         lock(&self.listing).replace_model(Box::new(rebuilt));
         self.events.post(UiEvent::ViewChanged(self.listing_id.0));
         self.events.post(UiEvent::ActionsChanged);
+        // every window over the program re-reads it (spec section 3 rule 3)
+        if let Some(decompiler) = &self.decompiler {
+            decompiler.domain_changed();
+        }
     }
 }
 
@@ -1215,6 +1236,83 @@ mod tests {
         assert!(!mnemonic.is_empty() && mnemonic != "??", "an instruction at {target:x}: {mnemonic:?}");
         drop(c);
         assert!(events.contains(&UiEvent::ViewChanged(id.0)));
+    }
+
+    #[test]
+    fn the_decompiler_follows_the_listing_and_its_links_navigate_it() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("decompiler_follows_listing") else { return };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/funcs-O2");
+        let program = crate::program_import::import_elf(&path, &dist, crate::program_import::AnalysisMode::Default).unwrap();
+        let main = program.symbols.iter().find(|s| s.name == "main" && s.kind == "Function").expect("main").address;
+        let mut s = build_session_for(Some(&program));
+        let (_, h) = listing(&s);
+        let dec = s.tool().find_provider("Demo", "Decompiler").unwrap();
+        {
+            let Some(ViewModelBox::Text(t)) = s.model(dec) else { panic!("text") };
+            assert_eq!(t.line(0)[0].text, "No Function");
+        }
+        s.events().drain();
+
+        // the listing's cursor decides what is decompiled
+        lock(&h).set_viewport(400);
+        lock(&h).goto_address(main).unwrap();
+        let events = wait_for_task(&s);
+        assert!(events.contains(&UiEvent::ViewChanged(dec.0)), "{events:?}");
+        let runs: Vec<crate::view_models::StyledRun> = {
+            let Some(ViewModelBox::Text(t)) = s.model(dec) else { panic!("text") };
+            (0..t.line_count()).flat_map(|i| t.line(i)).collect()
+        };
+        assert!(runs.iter().any(|r| r.text == "main"), "main's own C");
+        let call = runs.iter().find_map(|r| r.link.clone().filter(|l| l.starts_with("goto:") && l.contains('@'))).expect("a call");
+        let (callee, site) = call["goto:".len()..].split_once('@').unwrap();
+        let (callee, site) = (u64::from_str_radix(callee, 16).unwrap(), u64::from_str_radix(site, 16).unwrap());
+        let at = |h: &crate::listing_controller::ListingHandle| {
+            let c = lock(h);
+            c.model().address_of(c.cursor().unwrap().index).unwrap()
+        };
+
+        // a click moves the location to the call, without history
+        s.events().drain();
+        s.text_link_activated(dec, &call, false).unwrap();
+        assert_eq!(at(&h), site);
+        let events = s.events().drain();
+        assert!(events.contains(&UiEvent::LocationChanged { object: crate::decompiler_window::PROGRAM_OBJECT, address: site }), "{events:?}");
+        assert!(events.contains(&UiEvent::ViewChanged(listing(&s).0 .0)), "{events:?}");
+
+        // a double click goes to the function, and Back returns to the call
+        s.text_link_activated(dec, &call, true).unwrap();
+        assert_eq!(at(&h), callee);
+        assert!(lock(&h).back());
+        assert_eq!(at(&h), site);
+        assert!(s.text_link_activated(ProviderId(9999), &call, true).is_err(), "a provider without links");
+    }
+
+    #[test]
+    fn renaming_a_function_in_the_listing_decompiles_it_again_under_the_new_name() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("decompiler_rename") else { return };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/funcs-O2");
+        let program = crate::program_import::import_elf(&path, &dist, crate::program_import::AnalysisMode::Default).unwrap();
+        let fact = program.symbols.iter().find(|s| s.name == "fact" && s.kind == "Function").expect("fact").clone();
+        let mut s = build_session_for(Some(&program));
+        let (id, h) = listing(&s);
+        let dec = s.tool().find_provider("Demo", "Decompiler").unwrap();
+        lock(&h).set_viewport(400);
+        cursor_to_label(&h, fact.address, fact.id);
+        wait_for_task(&s);
+        let shown = |s: &UiSession| -> String {
+            let Some(ViewModelBox::Text(t)) = s.model(dec) else { panic!("text") };
+            (0..t.line_count()).map(|i| t.line(i).iter().map(|r| r.text.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
+        };
+        assert!(shown(&s).contains("fact("), "{}", shown(&s));
+        s.events().drain();
+        s.tool_mut().dispatch_key(KeyStroke::new(vk::L, 0), Some(id));
+        let dialog = take_dialog(&s);
+        assert!(matches!(s.events().dialog_ok(dialog, "factorial", &[]), Ok(crate::dialogs::DialogReply::Close)));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        while !shown(&s).contains("factorial(") {
+            assert!(std::time::Instant::now() < deadline, "the Decompiler never showed the new name:\n{}", shown(&s));
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
 
     /// Drains events until a task finishes (its events, TaskDone included).
