@@ -34,6 +34,15 @@ use std::time::{Duration, Instant};
 /// analysis result from run to run. Debug builds, which exist for development and tests, therefore wait three
 /// times as long (180 seconds leaves `tanx` a wide margin); a decompile that never settles (`__udivei4`) still
 /// ends at the limit, and release builds keep Java's limit exactly.
+/// The work, in action checks (one per member action and one per rule application), that a decompile may do for each
+/// second of its timeout. The timeout of Java's `DecompInterface` limits a native process, so a decompile that stock
+/// cannot finish in the time (`sqlite3VdbeExec` of `sqlite-O2.exe` in Decompiler Switch Analysis, which the golden
+/// records as `process: timeout`) must not finish here either, whatever the speed of this build and host: a wall clock
+/// alone lets a debug build, whose limit is scaled up, recover a jump table that stock never saw. A release build
+/// makes about 1.5 million checks a second; the function above needs 119 million (the 60 second limit allows 75
+/// million), while the largest decompile of the ELF fixtures needs under half of that.
+const WORK_PER_SECOND: u64 = 1_250_000;
+
 const DEFAULT_TIMEOUT_SCALE: u32 = if cfg!(debug_assertions) { 3 } else { 1 };
 
 /// Name of the environment variable that replaces [`DEFAULT_TIMEOUT_SCALE`] (a positive integer, read once). A test
@@ -57,6 +66,7 @@ use crate::app::decompiler::decompile_results::{
     CallOpInput, DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, PcodeCallOp, RecoveredPrototype,
     RecoveredVariable, VariableStorage,
 };
+use crate::decompiler::core::action::ActionError;
 use crate::decompiler::core::actions::{run_root_until, standard_database};
 use crate::decompiler::core::address::{Address as CoreAddress, BitRange};
 use crate::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram};
@@ -261,11 +271,12 @@ impl<'p> DecompInterface<'p> {
         // The Java side kills the decompiler process when the timeout runs out; the actions stop at the deadline
         let limit = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs as u64) * timeout_scale());
         let deadline = limit.map(|l| started + l);
+        let work_limit = (timeout_secs > 0).then(|| timeout_secs as u64 * WORK_PER_SECOND);
         let facts = function_facts(program, entry);
         let undefined = facts.is_none();
         let name = facts.as_ref().map_or_else(|| undefined_function_name(entry), |f| f.name.clone());
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            self.run(program, wrapper, entry, &name, facts.as_ref(), deadline)
+            self.run(program, wrapper, entry, &name, facts.as_ref(), deadline, work_limit)
         }));
         let fail = |message: String| {
             DecompileResults::failed(DecompileStatus::Failed, Some(entry.clone()), name.clone(), undefined, message)
@@ -291,7 +302,9 @@ impl<'p> DecompInterface<'p> {
                 "Decompile cancelled".to_string(),
             );
         }
-        if limit.is_some_and(|l| started.elapsed() >= l) {
+        // the actions stop with `Cancelled` only for the deadline or the work limit: no cancel flag is passed to them
+        let ran_out_of_work = matches!(&result, Err(m) if *m == ActionError::Cancelled.to_string());
+        if ran_out_of_work || limit.is_some_and(|l| started.elapsed() >= l) {
             return DecompileResults::failed(
                 DecompileStatus::TimedOut,
                 Some(entry.clone()),
@@ -321,6 +334,7 @@ impl<'p> DecompInterface<'p> {
         name: &str,
         facts: Option<&FunctionFacts>,
         deadline: Option<Instant>,
+        work_limit: Option<u64>,
     ) -> Result<RunOutput, String> {
         let low = |e: CoreError| e.to_string();
         wrapper.set_function_entry(entry); // `DecompileCallback.setFunction`
@@ -395,7 +409,7 @@ impl<'p> DecompInterface<'p> {
             // of the default model the shell was built with
             fd.reset_local_window(&mut env).map_err(low)?;
         }
-        let report = run_root_until(&mut adb, &self.style, &mut fd, &mut env, deadline).map_err(|e| e.to_string())?;
+        let report = run_root_until(&mut adb, &self.style, &mut fd, &mut env, deadline, work_limit).map_err(|e| e.to_string())?;
         let c_code = if self.print_c_code && self.style == "decompile" {
             Some(print_c(&mut fd, &mut env, wrapper, &addr).map_err(low)?)
         } else {
