@@ -304,3 +304,20 @@ The Milestone 2 UI design (`specs/2026-12-23-qt6-ui-milestone2-design.md`) and t
 | QS | 9f9594dcf | Smoke tests use `funcs-O0-pie` instead of `/bin/ls`; FID library validation 15 s -> 131 ms. |
 
 Suite: 27 binaries, 40,114 passed / 0 failed / 14 ignored; ghidra-qt 59 passed / 0 failed; pushed 9f9594dcf.
+
+## Round 17 (2026-12-24, on the user's "yes, proceed"): Milestone 2 U4b, PDB classes, speed, residue, deterministic limits
+
+The user passed the U4a review gate. U4b plan: `plans/2026-12-24-qt6-ui-u4b-functions-symbols.md`.
+
+| task | merge | result |
+|---|---|---|
+| U4b-1 | 0fa28631c | Functions window and live Symbol Table (Ctrl+T), Java 12.2 columns. Functions matches stock on every row (sqlite-O2.exe 1882/1882, classes-O2 77/77); Symbol Table counts match on sqlite (4750). funcs-O2: 17/66 rows have a Ref Count one short (an analysis gap, pinned). `ExportSymbols.java` and `gen_symbols_golden.sh` write the goldens. |
+| CM2 | 765a18920 | PDB DEFAULT conflict handler, pmf/pdm member pointers, StubPtr, `ms_type_emit.rs`. classes-pdb signatures 11 -> 0, data 4 -> 2, C 874 -> 907. |
+| PF2 | 85307b66b | Cached action class sets, critical-path scheduling, Arc pcode, `util/fast_hash.rs`: 2-4% faster. Its report: 60 s on `sqlite-O2.exe` needs a redesign (taken to the user). |
+| U4b-2 | merge on coord/r17 | Symbol Tree (Imports, Exports, Functions, Labels, Classes, Namespaces) with `organize`, Group Threshold 200; `TaskKind`. The merge made the tree follow the listing cursor in the app too, not only in tests (`LocationNotifier` node followers). |
+| FR2 | 11f20c886 | PE C residue: shapes PDB x64 534/534, x86 545/545, arm64 640/640 with must-match lists; ulong128 alignment 16. classes-pdb C (915, 909, 909). 1400b9bf0 still open. |
+| XR2 | e64fb1c08 | Parameter references from the signature's storage (`parameter_storage.rs`); custom-storage return falls back to the convention's register. classes-arm and classes-i386 pins [0;6]; classes-i386-O2-g DWARF (0,0). |
+| TD | 60f51dbe9 | `GHIDRA_RS_DECOMPILE_WORK_LIMIT_ONLY` / `deterministic_decompile_limits()`: stock-comparison tests stop decompiles by work only, so machine load cannot change their results (the MIPS and sqlite failures under load). |
+| fix | 2da2c6f90 | Qt provider-count tests count the seven merged providers. |
+
+Suite: 29 binaries, 40,173 passed / 0 failed / 14 ignored; ghidra-qt 59 passed / 0 failed (after 2da2c6f90); pushed 2da2c6f90.
