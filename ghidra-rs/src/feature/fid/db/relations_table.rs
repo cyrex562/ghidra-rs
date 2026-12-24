@@ -28,8 +28,8 @@ pub struct RelationsTable {
 }
 
 impl RelationsTable {
-    const INFERIOR_RELATIONS_TABLE: &'static str = "Inferior Table";
-    const SUPERIOR_RELATIONS_TABLE: &'static str = "Superior Table";
+    pub(crate) const INFERIOR_RELATIONS_TABLE: &'static str = "Inferior Table";
+    pub(crate) const SUPERIOR_RELATIONS_TABLE: &'static str = "Superior Table";
 
     /// Mirrors `LibrariesTable.VERSION` (Java: `db/LibrariesTable.java:40`). `LibrariesTable` is
     /// not yet ported, so the schema version constant is duplicated here, the same way

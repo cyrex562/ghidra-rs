@@ -75,6 +75,15 @@ impl DBHandle {
         Ok(handle)
     }
 
+    /// True if the database has a table named `name`. For a file-backed database this reads only
+    /// the master table's schema, not the table's records.
+    pub fn has_table(&self, name: &str) -> bool {
+        if self.master_table.get_table(name).is_some() {
+            return true;
+        }
+        self.file_backing.as_ref().is_some_and(|b| b.database.schema(name).is_some())
+    }
+
     /// The table named `name`, `Ok(None)` when there is no such table. Mirrors
     /// `DBHandle.getTable(String)`, which reads a file-backed database's table from the file.
     ///
