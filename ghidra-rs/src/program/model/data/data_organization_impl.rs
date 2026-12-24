@@ -384,6 +384,12 @@ impl DataOrganizationImpl {
         self.size_alignment_map.len() as i32
     }
 
+    /// The size/alignment entries as stored, ascending by size (what `encode` writes into the
+    /// `<size_alignment_map>`, without the absolute maximum alignment applied).
+    pub fn get_size_alignment_entries(&self) -> Vec<(i32, i32)> {
+        self.size_alignment_map.iter().map(|(&size, &alignment)| (size, alignment)).collect()
+    }
+
     /// The sizes with an alignment entry, ascending.
     pub fn get_sizes(&self) -> Vec<i32> {
         self.size_alignment_map.keys().copied().collect()

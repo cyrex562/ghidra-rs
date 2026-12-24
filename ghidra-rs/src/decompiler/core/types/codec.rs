@@ -1430,20 +1430,35 @@ impl TypeFactory {
     /// # Errors
     /// The map has no entries.
     fn decode_alignment_map(&mut self, decoder: &dyn Decoder) -> CoreResult<()> {
-        let mut map: Vec<i32> = Vec::new();
+        let mut entries: Vec<(i32, i32)> = Vec::new();
         loop {
             let map_id = decoder.peek_element()?;
             if map_id != ELEM_ENTRY.id {
                 break;
             }
             let map_id = decoder.open_element()?;
-            let sz = decoder.read_signed_integer_with_id(ATTRIB_SIZE)? as usize;
+            let sz = decoder.read_signed_integer_with_id(ATTRIB_SIZE)? as i32;
             let val = decoder.read_signed_integer_with_id(ATTRIB_ALIGNMENT)? as i32;
+            entries.push((sz, val));
+            decoder.close_element(map_id)?;
+        }
+        self.set_size_alignment_entries(&entries)
+    }
+
+    /// Set the map from data-type size to preferred alignment from `(size, alignment)` entries, as
+    /// `decodeAlignmentMap` builds it: the sizes between two entries take the alignment of the
+    /// nearest smaller one.
+    ///
+    /// # Errors
+    /// There are no entries.
+    pub fn set_size_alignment_entries(&mut self, entries: &[(i32, i32)]) -> CoreResult<()> {
+        let mut map: Vec<i32> = Vec::new();
+        for &(sz, val) in entries {
+            let sz = sz as usize;
             while map.len() <= sz {
                 map.push(-1);
             }
             map[sz] = val;
-            decoder.close_element(map_id)?;
         }
         if map.is_empty() {
             return Err(CoreError::low("Alignment map empty"));

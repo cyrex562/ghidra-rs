@@ -260,6 +260,7 @@ impl<'a> ProgramDbDecompilerProgram<'a> {
             double_size: org.get_double_size(),
             long_double_size: org.get_long_double_size(),
             pointer_size: org.get_pointer_size(),
+            size_alignment: org.get_size_alignment_entries(),
         })
     }
 

@@ -77,6 +77,10 @@ pub struct ProgramDataOrganization {
     pub long_double_size: i32,
     /// `getPointerSize`.
     pub pointer_size: i32,
+    /// The `<size_alignment_map>` of `DataOrganizationImpl.encode`: `(size, alignment)` of the
+    /// primitives the data organization lists, ascending by size; empty when it lists none (the
+    /// decompiler then uses its default map).
+    pub size_alignment: Vec<(i32, i32)>,
 }
 
 /// `AbstractIntegerDataType.getSignedTypes`: the names of the signed integers of 1 to 8 bytes.
@@ -566,6 +570,7 @@ mod tests {
             double_size: 8,
             long_double_size: 16,
             pointer_size: 8,
+            size_alignment: Vec::new(),
         }
     }
 
