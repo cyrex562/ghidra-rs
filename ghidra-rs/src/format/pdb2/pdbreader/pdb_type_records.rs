@@ -138,6 +138,11 @@ pub struct PointerAttributes {
     pub size: u8,
     /// The `isflat32`, `volatile`, `const`, `unaligned` and `restrict` bits (bits 0 to 4 here).
     pub flags: u32,
+    /// For a member pointer (modes 2 and 3), the class containing the member
+    /// (`getMemberPointerContainingClassRecordNumber`); 0 otherwise.
+    pub containing_class: u32,
+    /// For a member pointer, the `MemberPointerType` value (`pdm16_nonvirt` is 0 ...); 0 otherwise.
+    pub member_pointer_type: u16,
 }
 
 /// One type record.
@@ -151,6 +156,8 @@ pub enum MsType {
         is_const: bool,
         /// The `volatile` bit.
         is_volatile: bool,
+        /// The `unaligned` bit.
+        is_unaligned: bool,
     },
     /// `LF_POINTER`.
     Pointer {
@@ -188,6 +195,8 @@ pub enum MsType {
         parameter_count: u16,
         /// The `LF_ARGLIST` of the parameters (not counting `this`).
         argument_list: u32,
+        /// The `this` adjuster (`getThisAdjuster`).
+        this_adjuster: i32,
     },
     /// `LF_ARGLIST`.
     ArgumentList {
@@ -441,18 +450,27 @@ impl MsType {
             LF_MODIFIER => {
                 let underlying = r.u32()?;
                 let modifiers = r.u16()?;
-                MsType::Modifier { underlying, is_const: modifiers & 1 != 0, is_volatile: modifiers & 2 != 0 }
+                MsType::Modifier { underlying, is_const: modifiers & 1 != 0, is_volatile: modifiers & 2 != 0, is_unaligned: modifiers & 4 != 0 }
             }
             LF_POINTER => {
                 let underlying = r.u32()?;
                 let word = r.u32()?;
+                let mode = ((word >> 5) & 7) as u8;
+                // `parseExtendedPointerInfo`: a member pointer names its class and the kind of member pointer
+                let (containing_class, member_pointer_type) = if mode == 2 || mode == 3 {
+                    (r.u32().unwrap_or(0), r.u16().unwrap_or(0))
+                } else {
+                    (0, 0)
+                };
                 MsType::Pointer {
                     underlying,
                     attributes: PointerAttributes {
                         kind: (word & 0x1f) as u8,
-                        mode: ((word >> 5) & 7) as u8,
+                        mode,
                         size: ((word >> 13) & 0x3f) as u8,
                         flags: (word >> 8) & 0x1f,
+                        containing_class,
+                        member_pointer_type,
                     },
                 }
             }
@@ -471,6 +489,7 @@ impl MsType {
                 let attributes = r.u8()?;
                 let parameter_count = r.u16()?;
                 let argument_list = r.u32()?;
+                let this_adjuster = r.u32().unwrap_or(0) as i32;
                 MsType::MemberFunction {
                     return_type,
                     containing_class,
@@ -479,6 +498,7 @@ impl MsType {
                     attributes,
                     parameter_count,
                     argument_list,
+                    this_adjuster,
                 }
             }
             LF_ARGLIST => {

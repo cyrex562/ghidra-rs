@@ -4127,7 +4127,7 @@ mod tests {
         ("shapes-pdb-x86-O2.exe", false, [575, 4943, 545, 615, 2443], [0; 6]),
         ("shapes-pdb-arm64-O2.exe", false, [681, 5075, 640, 722, 1105], [0; 6]),
         // classes.cpp (round 15, task PX): C++ classes, vftables and libc++ types out of the PDB
-        ("classes-pdb-O2.exe", false, [1420, 13076, 1328, 1512, 8236], [0, 0, 0, 4, 0, 11]),
+        ("classes-pdb-O2.exe", false, [1420, 13076, 1328, 1512, 8236], [0, 0, 0, 2, 0, 0]),
     ];
 
     /// The functions, calls, frames, signatures and data of the PE images linked with CodeView debug info and a `.pdb`

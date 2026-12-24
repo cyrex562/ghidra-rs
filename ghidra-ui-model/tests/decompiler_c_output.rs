@@ -4168,7 +4168,7 @@ macro_rules! pdb_c_test {
 pdb_c_test!(shapes_pdb_o2_c_against_the_stock_decompiler_window, "shapes-pdb-O2.exe", 534, (534, 532, 532), []);
 pdb_c_test!(shapes_pdb_x86_o2_c_against_the_stock_decompiler_window, "shapes-pdb-x86-O2.exe", 545, (545, 542, 542), []);
 pdb_c_test!(shapes_pdb_arm64_o2_c_against_the_stock_decompiler_window, "shapes-pdb-arm64-O2.exe", 640, (640, 628, 628), []);
-pdb_c_test!(classes_pdb_o2_c_against_the_stock_decompiler_window, "classes-pdb-O2.exe", 915, (915, 874, 874), []);
+pdb_c_test!(classes_pdb_o2_c_against_the_stock_decompiler_window, "classes-pdb-O2.exe", 915, (915, 907, 907), []);
 
 // ---- the markup path (U4a, task 1): `getCCodeMarkup` printed by `PrettyPrinter` is the C of `getDecompiledFunction` ----
 

@@ -303,23 +303,21 @@ impl<'a> PdbTypeConverter<'a> {
                 let child_value = self.composite_to_value(child, None, &child_category, &child_name, reconstructed, table, nested);
                 let kind = if child.as_union().is_some() { NamedTypeKind::Union } else { NamedTypeKind::Structure };
                 let composite_kind = if kind == NamedTypeKind::Union { CompositeKind::Union } else { CompositeKind::Structure };
-                // a type of the name the program has already is renamed, or replaces an empty one, as the
-                // data type manager's conflict handler does
+                // a type of the name the program has already is renamed, as the data type manager's default
+                // conflict handler does
                 let this = ConvertedType {
                     data_type: SignatureDataType::Named { kind, category: child_category.clone(), name: child_name },
                     length: child_value.length,
                     signed: false,
                 };
-                let (this, keep_existing) = self.resolve_conflict(this, composite_kind, &child_value);
+                let this = self.resolve_conflict(this, composite_kind, &child_value);
                 if let SignatureDataType::Named { category, name, .. } = &this.data_type {
-                    if !keep_existing {
-                        let definition = if kind == NamedTypeKind::Union {
-                            NamedTypeDefinition::Union(child_value)
-                        } else {
-                            NamedTypeDefinition::Structure(child_value)
-                        };
-                        nested.push((category.clone(), name.clone(), definition));
-                    }
+                    let definition = if kind == NamedTypeKind::Union {
+                        NamedTypeDefinition::Union(child_value)
+                    } else {
+                        NamedTypeDefinition::Structure(child_value)
+                    };
+                    nested.push((category.clone(), name.clone(), definition));
                 }
                 (this.data_type, None)
             } else {
