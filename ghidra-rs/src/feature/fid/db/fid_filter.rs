@@ -100,9 +100,14 @@ impl FidFilter {
 
     /// The filter that matches the programs described by the libraries of `fid_db`.
     pub fn for_database(fid_db: &FidDB) -> Self {
+        Self::for_libraries(&fid_db.get_all_libraries())
+    }
+
+    /// The filter that matches the programs described by `libraries`.
+    pub fn for_libraries(libraries: &[LibraryRecord]) -> Self {
         let mut filter = Self { languages: BTreeMap::new(), sources: Some(HashSet::new()) };
-        for library in fid_db.get_all_libraries() {
-            filter.add_library(&library);
+        for library in libraries {
+            filter.add_library(library);
         }
         filter
     }

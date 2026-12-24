@@ -98,6 +98,39 @@ impl FidDB {
         Self::from_handle(Arc::clone(fid_file), handle, false)
     }
 
+    /// Opens the database of `fid_file` only far enough to validate it and read its libraries,
+    /// without materialising the strings, functions or relations tables, whose records are read
+    /// only by a query. This is what Java's B-tree-backed `FidDB` constructor effectively costs;
+    /// validating each shipped database with a full [`FidDB::open`] reads all of its records.
+    ///
+    /// Reports the errors [`FidDB::open`] does for the libraries table (version) and for a
+    /// missing table.
+    ///
+    /// # Errors
+    /// As [`FidDB::open`].
+    pub fn read_libraries(fid_file: &Arc<FidFile>) -> Result<Vec<LibraryRecord>, GetFidDbError> {
+        let handle = if fid_file.is_installed() {
+            DBHandle::open_read_only_file(fid_file.get_file())?
+        } else {
+            DBHandle::open_packed_read_only(fid_file.get_file())?
+        };
+        let libraries = LibrariesTable::new(&handle)?;
+        for name in [
+            super::strings_table::STRINGS_TABLE,
+            super::functions_table::FUNCTIONS_TABLE,
+            RelationsTable::INFERIOR_RELATIONS_TABLE,
+            RelationsTable::SUPERIOR_RELATIONS_TABLE,
+        ] {
+            if !handle.has_table(name) {
+                return Err(GetFidDbError::Io(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("{name} not found"),
+                )));
+            }
+        }
+        Ok(libraries.get_libraries()?)
+    }
+
     /// Opens a FID database over an already-open handle.
     ///
     /// `open_for_update` is forced to false when the backing file is an installed raw database,

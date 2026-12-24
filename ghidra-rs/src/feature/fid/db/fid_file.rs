@@ -48,9 +48,13 @@ impl FidFile {
 
     /// Checks that the database can be opened, which logs and returns false if it cannot.
     pub(crate) fn is_valid_file(self: &Arc<Self>) -> bool {
-        match self.get_fid_db(false) {
-            Ok(fid_db) => {
-                fid_db.close();
+        // Validation reads only the libraries (as Java's lazily-read B-trees do), not every record.
+        match FidDB::read_libraries(self) {
+            Ok(libraries) => {
+                let mut supported = self.supported_languages.lock().unwrap();
+                if supported.is_none() {
+                    *supported = Some(FidFilter::for_libraries(&libraries));
+                }
                 true
             }
             Err(GetFidDbError::Version(_)) => {
@@ -218,5 +222,46 @@ mod tests {
         std::fs::write(&path, b"this is not a buffer file").unwrap();
         let file = Arc::new(FidFile::new(path, true));
         assert!(!file.is_valid_file());
+    }
+
+    fn shipped_fid_file() -> Option<Arc<FidFile>> {
+        let dist = crate::app::plugin::processors::sleigh::sleigh_language_provider::ghidra_distribution()?;
+        let path = dist.join("Ghidra/Features/FunctionID/data/vs2017_x64.fidbf");
+        path.is_file().then(|| Arc::new(FidFile::new(path, true)))
+    }
+
+    #[test]
+    fn the_light_open_reads_the_same_libraries_and_filter_as_the_full_open() {
+        let Some(file) = shipped_fid_file() else {
+            eprintln!("skipped: no Ghidra distribution (set GHIDRA_RS_GHIDRA_DIST)");
+            return;
+        };
+        let full = FidDB::open(&file, false).expect("full open");
+        let light = FidDB::read_libraries(&file).expect("light open");
+        let full_libraries = full.get_all_libraries();
+        assert!(!light.is_empty());
+        assert_eq!(light.len(), full_libraries.len());
+        for (a, b) in light.iter().zip(&full_libraries) {
+            assert_eq!(a.get_library_family_name(), b.get_library_family_name());
+            assert_eq!(a.get_library_version(), b.get_library_version());
+            assert_eq!(a.get_library_variant(), b.get_library_variant());
+            assert_eq!(a.get_ghidra_language_id(), b.get_ghidra_language_id());
+        }
+        assert_eq!(format!("{:?}", FidFilter::for_libraries(&light)), format!("{:?}", FidFilter::for_database(&full)));
+        assert!(file.is_valid_file());
+        assert!(file.can_process(&FidProgramID::matching_all()));
+    }
+
+    #[test]
+    fn a_query_after_the_light_validation_sees_the_same_records() {
+        let Some(file) = shipped_fid_file() else {
+            eprintln!("skipped: no Ghidra distribution (set GHIDRA_RS_GHIDRA_DIST)");
+            return;
+        };
+        let before = FidDB::open(&file, false).expect("open").find_full_hash_value_at_or_after(i64::MIN);
+        assert!(file.is_valid_file());
+        let after = file.get_fid_db(false).expect("open").find_full_hash_value_at_or_after(i64::MIN);
+        assert!(before.is_some());
+        assert_eq!(before, after);
     }
 }
