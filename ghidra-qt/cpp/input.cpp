@@ -544,6 +544,12 @@ void EventPump::pump() {
                 m_window->applyDockTheme(e.progress != 0);
                 m_window->reloadTextViews();
                 break;
+            case 12:
+                m_window->selectRow(static_cast<int64_t>(e.task), e.progress, e.maximum != 0);
+                break;
+            case 13:
+                m_window->selectNode(static_cast<int64_t>(e.task), e.progress, e.maximum != 0);
+                break;
             case 8:
                 m_window->showProvider(static_cast<int64_t>(e.task), e.progress != 0);
                 break;

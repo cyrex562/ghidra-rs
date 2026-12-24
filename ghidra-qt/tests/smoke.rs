@@ -625,3 +625,113 @@ fn decompiler_dock_screenshot() {
     assert!(run.status.success(), "stderr {}", String::from_utf8_lossy(&run.stderr));
     assert_eq!(png_size(&fs::read(&out).expect("screenshot written")), (1200, 800));
 }
+
+// ---- Functions window, Symbol Table and Symbol Tree follow the listing (U4b) ----------------------------
+
+/// A shell with its own, empty tool config: the toggles are saved with it, and tests that flip them must not
+/// share the default directory (a toggled-on window from one run would be toggled off by the next).
+fn fresh_config_shell(name: &str) -> Shell {
+    let dir = tmp(name);
+    let _ = fs::remove_dir_all(&dir);
+    shell_with_config(&dir)
+}
+
+/// `main` of `funcs-O0-pie`: the entry in its golden functions table (Ghidra's 0x100000 image base for PIE).
+fn pie_main() -> u64 {
+    let golden = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../ghidra-rs/tests/fixtures/elf/funcs-O0-pie.ghidra-functions.tsv")).unwrap();
+    let row = golden.lines().find(|l| l.split('\t').nth(1) == Some("main")).expect("main in the golden");
+    u64::from_str_radix(row.split('\t').next().unwrap(), 16).unwrap()
+}
+
+/// Opens `funcs-O0-pie`, turns "Navigate on Incoming Location Changes" on in the window `follower` (the
+/// provider's own toolbar toggle, found by its name), goes to `main` in the Listing and prints what `dump` asks for.
+fn follow_main(dist: &str, follower: &str, toggle: &str, dump: [&str; 2]) -> String {
+    let out = fresh_config_shell(&format!("config-follow-{}", follower.replace(' ', "-")))
+        .env_var("GHIDRA_RS_GHIDRA_DIST", dist)
+        .args(["--open", FIXTURE_ELF])
+        .args(["--invoke-local", &format!("{follower}:{toggle}")])
+        .args(["--focus", "Listing", "--press", "G", "--prompt-answer", &format!("{:x}", pie_main())])
+        .args(["--wait-tasks", "--quit-after-ms", "1500"])
+        .args(dump)
+        .output()
+        .expect("spawn");
+    assert!(out.status.success(), "stderr {}", String::from_utf8_lossy(&out.stderr));
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("ghidra-qt:"), "stderr {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).to_string()
+}
+
+/// The `row:` lines of a table dump, split into (selected, cells).
+fn table_rows(text: &str) -> Vec<(bool, Vec<String>)> {
+    text.lines()
+        .filter_map(|l| l.strip_prefix("row:"))
+        .map(|l| (l.starts_with('*'), l[2..].split('\t').map(str::to_owned).collect()))
+        .collect()
+}
+
+#[test]
+fn the_functions_window_lists_main_and_follows_the_listing() {
+    let Some(dist) = ghidra_dist("the_functions_window_lists_main_and_follows_the_listing") else { return };
+    let text = follow_main(&dist, "Functions", "Navigate on Incoming Location Changes", ["--dump-table", "Functions"]);
+    let rows = table_rows(&text);
+    let main = format!("{:08x}", pie_main());
+    let selected: Vec<&Vec<String>> = rows.iter().filter(|(s, _)| *s).map(|(_, c)| c).collect();
+    assert_eq!(selected.len(), 1, "exactly one selected row: {text}");
+    assert_eq!(selected[0][0], "main", "{text}");
+    assert!(selected[0][1].ends_with(&main), "{text}");
+    // the 12.2 columns on the row: name, location, signature, size
+    assert_eq!(selected[0].len(), 4, "{text}");
+    assert!(selected[0][2].contains("main"), "{text}");
+    // the other functions are listed too
+    assert!(rows.iter().any(|(_, c)| c[0] == "leaf_add"), "{text}");
+}
+
+#[test]
+fn the_functions_window_keeps_its_selection_while_navigate_on_incoming_is_off() {
+    let Some(dist) = ghidra_dist("the_functions_window_keeps_its_selection_while_navigate_on_incoming_is_off") else { return };
+    let out = fresh_config_shell("config-functions-off")
+        .env_var("GHIDRA_RS_GHIDRA_DIST", &dist)
+        .args(["--open", FIXTURE_ELF, "--invoke-menu", "Functions"])
+        .args(["--focus", "Listing", "--press", "G", "--prompt-answer", &format!("{:x}", pie_main())])
+        .args(["--wait-tasks", "--quit-after-ms", "1500", "--dump-table", "Functions"])
+        .output()
+        .expect("spawn");
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(out.status.success(), "stderr {}", String::from_utf8_lossy(&out.stderr));
+    let rows = table_rows(&text);
+    assert!(rows.iter().any(|(_, c)| c[0] == "main"), "the window listed main: {text}");
+    assert!(rows.iter().all(|(s, _)| !*s), "off by default as in Java: {text}");
+}
+
+#[test]
+fn the_symbol_table_selects_the_symbol_at_the_cursor() {
+    let Some(dist) = ghidra_dist("the_symbol_table_selects_the_symbol_at_the_cursor") else { return };
+    let text = follow_main(&dist, "Symbol Table", "Navigate on Incoming Location Changes", ["--dump-table", "Symbol Table"]);
+    let selected: Vec<Vec<String>> = table_rows(&text).into_iter().filter(|(s, _)| *s).map(|(_, c)| c).collect();
+    assert_eq!(selected.len(), 1, "{text}");
+    assert_eq!(selected[0][0], "main", "{text}");
+    assert!(selected[0][1].ends_with(&format!("{:08x}", pie_main())), "{text}");
+}
+
+#[test]
+fn the_symbol_tree_selects_the_function_at_the_cursor() {
+    let Some(dist) = ghidra_dist("the_symbol_tree_selects_the_function_at_the_cursor") else { return };
+    let text = follow_main(&dist, "Symbol Tree", "Navigate on Incoming", ["--dump-tree", "Symbol Tree"]);
+    let nodes: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("node:")).collect();
+    // the six categories are the root's children; the selected node is `main`, under Functions
+    for category in ["Imports", "Exports", "Functions", "Labels", "Classes", "Namespaces"] {
+        assert!(nodes.iter().any(|n| n.trim() == category), "{category} in {text}");
+    }
+    let selected: Vec<&&str> = nodes.iter().filter(|n| n.starts_with('*')).collect();
+    assert_eq!(selected.len(), 1, "{text}");
+    assert!(selected[0].trim_start_matches('*').trim().starts_with("main"), "{text}");
+}
+
+#[test]
+fn the_symbol_tree_without_a_program_is_empty() {
+    let out = shell().args(["--dump-tree", "Symbol Tree", "--quit-after-ms", "300"]).output().expect("spawn");
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(out.status.success(), "stderr {}", String::from_utf8_lossy(&out.stderr));
+    let nodes: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("node:")).collect();
+    // Java's SymbolTreeProvider shows a tree without categories while no program is open
+    assert_eq!(nodes.iter().map(|n| n.trim()).collect::<Vec<_>>(), ["No Symbol Tree"], "{text}");
+}

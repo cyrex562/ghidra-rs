@@ -2,6 +2,7 @@
 #include "ghidra-qt/cpp/views/listing_view.h"
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -12,11 +13,13 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QTableView>
+#include <QTreeView>
 #include <QMenu>
 #include <QMenuBar>
 #include <QProgressBar>
 #include <QTextEdit>
 #include <QToolBar>
+#include <QItemSelectionModel>
 #include <QStatusBar>
 
 #include "DockAreaWidget.h"
@@ -127,6 +130,84 @@ void MainWindow::viewChanged(int64_t pid) {
         }
         it.key()->widget()->update();
     }
+}
+
+namespace {
+rust::Str rs(const QByteArray& utf8) { return rust::Str(utf8.constData(), static_cast<size_t>(utf8.size())); }
+QTableView* tableOf(ads::CDockWidget* dock) {
+    return dock && dock->widget() ? dock->widget()->findChild<QTableView*>() : nullptr;
+}
+QTreeView* treeOf(ads::CDockWidget* dock) { return dock ? qobject_cast<QTreeView*>(dock->widget()) : nullptr; }
+}  // namespace
+
+void MainWindow::selectRow(int64_t pid, uint64_t row, bool hasRow) {
+    if (!hasRow) return;  // a window with no row for the location keeps its selection, as Java does
+    for (auto it = m_providers.cbegin(); it != m_providers.cend(); ++it) {
+        if (it.value() != pid) continue;
+        QTableView* table = tableOf(it.key());
+        if (!table || !table->model() || static_cast<int>(row) >= table->model()->rowCount()) continue;
+        const QModelIndex index = table->model()->index(static_cast<int>(row), 0);
+        table->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        table->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    }
+}
+
+void MainWindow::selectNode(int64_t pid, uint64_t node, bool hasNode) {
+    if (!hasNode) return;
+    for (auto it = m_providers.cbegin(); it != m_providers.cend(); ++it) {
+        if (it.value() != pid) continue;
+        QTreeView* tree = treeOf(it.key());
+        auto* model = tree ? dynamic_cast<RustTreeModel*>(tree->model()) : nullptr;
+        if (!model) continue;
+        const QModelIndex index = model->indexForNode(node);
+        if (!index.isValid()) continue;
+        for (QModelIndex p = model->parent(index); p.isValid(); p = model->parent(p)) tree->expand(p);
+        tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+        tree->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    }
+}
+
+bool MainWindow::invokeLocal(const QString& spec) {
+    const QString title = spec.section(QLatin1Char(':'), 0, 0);
+    const QString tooltip = spec.section(QLatin1Char(':'), 1);
+    ads::CDockWidget* dock = dockByTitle(title);
+    if (!dock) return false;
+    const int64_t pid = providerOf(dock);
+    showProvider(pid, true);
+    uint64_t action = 0;
+    if (!bridgeCall(statusBar(), [&] { action = local_action(static_cast<uint64_t>(pid), rs(tooltip.toUtf8())); })) return false;
+    return bridgeCall(statusBar(), [&] { invoke_action(action, pid); });
+}
+
+QStringList MainWindow::dumpTable(const QString& title) const {
+    QStringList out;
+    QTableView* table = tableOf(dockByTitle(title));
+    if (!table || !table->model()) return out;
+    QAbstractItemModel* model = table->model();
+    for (int r = 0; r < model->rowCount(); ++r) {
+        QStringList cells;
+        for (int c = 0; c < model->columnCount(); ++c) cells << model->index(r, c).data().toString();
+        const bool selected = table->selectionModel()->isRowSelected(r, QModelIndex());
+        out << QStringLiteral("%1\t%2").arg(selected ? QStringLiteral("*") : QStringLiteral(" "), cells.join(QLatin1Char('\t')));
+    }
+    return out;
+}
+
+QStringList MainWindow::dumpTree(const QString& title) const {
+    QStringList out;
+    QTreeView* tree = treeOf(dockByTitle(title));
+    if (!tree || !tree->model()) return out;
+    std::function<void(const QModelIndex&, int)> walk = [&](const QModelIndex& parent, int depth) {
+        for (int r = 0; r < tree->model()->rowCount(parent); ++r) {
+            const QModelIndex index = tree->model()->index(r, 0, parent);
+            const bool selected = tree->selectionModel()->isSelected(index);
+            out << QStringLiteral("%1%2%3").arg(selected ? QStringLiteral("*") : QStringLiteral(" "),
+                                                QString(depth * 2, QLatin1Char(' ')), index.data().toString());
+            if (tree->isExpanded(index)) walk(index, depth + 1);
+        }
+    };
+    walk(QModelIndex(), 0);
+    return out;
 }
 
 void MainWindow::reloadTextViews() {

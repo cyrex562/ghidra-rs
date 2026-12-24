@@ -42,6 +42,9 @@ public:
     int columnCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
 
+    /// The index of Rust node `node` (any node, whatever its depth); invalid for the unknown.
+    QModelIndex indexForNode(uint64_t node) const;
+
 private:
     int rowInParent(uint64_t node) const;
     uint64_t m_pid;

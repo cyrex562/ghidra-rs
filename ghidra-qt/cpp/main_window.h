@@ -61,6 +61,18 @@ public:
     // Clicks (or double-clicks) the first `text` of the text dock `title` through the view's own mouse
     // handling; false when the dock or the text is missing.
     bool clickText(const QString& title, const QString& text, bool doubleClick);
+    // A location-following table provider selected row `row` (`hasRow`); a window without a row keeps
+    // its selection (Java never clears it). Selects it and scrolls it into view.
+    void selectRow(int64_t pid, uint64_t row, bool hasRow);
+    // The same for a tree provider: selects node `node`, expanding its parents.
+    void selectNode(int64_t pid, uint64_t node, bool hasNode);
+    // Shows the provider `PROVIDER:ACTION` names and triggers its toolbar action with that tooltip; false if
+    // either is missing (smoke tests).
+    bool invokeLocal(const QString& spec);
+    // The rows of the table dock `title`, one `*|space<TAB>cell<TAB>cell...` line each (smoke tests).
+    QStringList dumpTable(const QString& title) const;
+    // The expanded nodes of the tree dock `title`, indented, `*` marking the selected one (smoke tests).
+    QStringList dumpTree(const QString& title) const;
     // The text docks re-read their lines (the theme changed the colors Rust resolves).
     void reloadTextViews();
     // Gives keyboard focus to the main view inside a dock; false if none.

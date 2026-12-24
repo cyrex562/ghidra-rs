@@ -59,6 +59,9 @@ fn main() {
         dump_text_runs: args.dump_text_runs,
         click_text: args.click_text.unwrap_or_default(),
         double_click_text: args.double_click_text.unwrap_or_default(),
+        invoke_local: args.invoke_local.unwrap_or_default(),
+        dump_table: args.dump_table.unwrap_or_default(),
+        dump_tree: args.dump_tree.unwrap_or_default(),
         wait_tasks: args.wait_tasks,
     };
     std::process::exit(bridge::ffi::run_app(&session, &options));
