@@ -109,9 +109,20 @@ struct Prompts {
     handlers: HashMap<u64, PromptHandler>,
 }
 
+/// What a background task is, for a renderer that treats some kinds differently (the status bar says nothing of
+/// a decompile that the next cursor move superseded, but announces any other task that was cancelled).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskKind {
+    /// Any task not registered as another kind.
+    Plain,
+    /// The Decompiler window decompiling the function at the cursor.
+    Decompile,
+}
+
 /// Thread-safe event queue (cheap to clone; all clones share one queue).
 #[derive(Clone)]
 pub struct UiEventQueue {
+    task_kinds: Arc<Mutex<BTreeMap<u64, TaskKind>>>,
     pending: Arc<Mutex<Pending>>,
     prompts: Arc<Mutex<Prompts>>,
     dialogs: Arc<Mutex<crate::dialogs::Dialogs>>,
@@ -179,6 +190,7 @@ impl UiEventQueue {
         #[cfg(unix)]
         let _ = writer.set_nonblocking(true);
         let q = UiEventQueue {
+            task_kinds: Arc::new(Mutex::new(BTreeMap::new())),
             pending: Arc::new(Mutex::new(Pending::default())),
             prompts: Arc::new(Mutex::new(Prompts::default())),
             dialogs: Arc::new(Mutex::new(crate::dialogs::Dialogs::default())),
@@ -194,6 +206,17 @@ impl UiEventQueue {
                 reader,
             },
         )
+    }
+
+    /// Registers the kind of task `task`, before its first `TaskProgress` is posted. [`Self::finish_task`] forgets it.
+    pub fn set_task_kind(&self, task: u64, kind: TaskKind) {
+        self.task_kinds.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(task, kind);
+    }
+
+    /// The kind `task` was registered with ([`TaskKind::Plain`] when it was not), forgotten: the renderer calls
+    /// it when it reads the task's `TaskDone`.
+    pub fn finish_task(&self, task: u64) -> TaskKind {
+        self.task_kinds.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&task).unwrap_or(TaskKind::Plain)
     }
 
     /// Posts an event from any thread; wakes the renderer once per drain cycle.

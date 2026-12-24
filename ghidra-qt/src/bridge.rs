@@ -894,14 +894,6 @@ fn wake_fd() -> Result<i32, String> {
     }
 }
 
-/// The ids of the decompiles in flight. A decompile superseded by the next cursor move ends `cancelled`, which the
-/// status bar must not announce (a walk down the listing would flash it constantly); any other task that is
-/// cancelled still says so.
-fn decompile_tasks() -> MutexGuard<'static, std::collections::BTreeSet<u64>> {
-    static TASKS: Mutex<std::collections::BTreeSet<u64>> = Mutex::new(std::collections::BTreeSet::new());
-    TASKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 fn drain_events() -> Result<Vec<EventInfo>, String> {
     with("drain_events", |s| {
         // consume wake bytes BEFORE draining (see WakeHandle::clear)
@@ -927,14 +919,13 @@ fn drain_events() -> Result<Vec<EventInfo>, String> {
                         i.text = m;
                     }
                     UiEvent::TaskProgress { task, message, progress, maximum } => {
-                        if ghidra_ui_model::decompiler_window::is_decompile_progress(&message) {
-                            decompile_tasks().insert(task);
-                        }
                         (i.kind, i.text, i.task, i.progress, i.maximum) = (1, message, task, progress, maximum);
                     }
                     UiEvent::TaskDone { task, cancelled, error } => {
                         i.kind = 2;
-                        let decompile = decompile_tasks().remove(&task);
+                        // a decompile that the next cursor move superseded ends cancelled, which the status bar must
+                        // not announce (a walk down the listing would flash it constantly); any other cancelled task says so
+                        let decompile = s.events().finish_task(task) == ghidra_ui_model::TaskKind::Decompile;
                         i.text = error.unwrap_or_else(|| if cancelled && !decompile { "cancelled".into() } else { String::new() });
                         i.task = task;
                     }
@@ -1052,9 +1043,11 @@ mod tests {
         drain_events().unwrap();
         with("test", |s| {
             let q = s.events();
+            q.set_task_kind(9001, ghidra_ui_model::TaskKind::Decompile);
             q.post(UiEvent::TaskProgress { task: 9001, message: "Decompiling function at 401070...".into(), progress: 0, maximum: 0 });
             q.post(UiEvent::TaskDone { task: 9001, cancelled: true, error: None });
-            q.post(UiEvent::TaskProgress { task: 9002, message: "Cleaning".into(), progress: 0, maximum: 0 });
+            // the same words do not make a decompile: the kind does
+            q.post(UiEvent::TaskProgress { task: 9002, message: "Decompiling function at 401070...".into(), progress: 0, maximum: 0 });
             q.post(UiEvent::TaskDone { task: 9002, cancelled: true, error: None });
             Ok(())
         })
@@ -1063,7 +1056,11 @@ mod tests {
         let done = |task: u64| events.iter().find(|e| e.kind == 2 && e.task == task).unwrap_or_else(|| panic!("no TaskDone {task}"));
         assert_eq!(done(9001).text, "", "a decompile the next cursor move supersedes is not announced");
         assert_eq!(done(9002).text, "cancelled");
-        assert!(decompile_tasks().is_empty(), "finished tasks are forgotten");
+        with("test", |s| {
+            assert_eq!(s.events().finish_task(9001), ghidra_ui_model::TaskKind::Plain, "finished tasks are forgotten");
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

@@ -516,7 +516,8 @@ impl DecompilerController {
             options: self.options.clone(),
             timeout_secs: self.timeout_secs,
         };
-        self.events.post(UiEvent::TaskProgress { task, message: format!("{PROGRESS_PREFIX}{entry:x}..."), progress: 0, maximum: 0 });
+        self.events.set_task_kind(task, crate::events::TaskKind::Decompile);
+        self.events.post(UiEvent::TaskProgress { task, message: format!("Decompiling function at {entry:x}..."), progress: 0, maximum: 0 });
         self.last_task = Some(task);
         self.current = Some(job);
         if self.requests.send(request).is_err() {
@@ -536,15 +537,6 @@ impl DecompilerController {
 }
 
 const NO_FUNCTION: &str = "No Function";
-
-/// What the progress message of a decompile starts with, ahead of the function's address.
-const PROGRESS_PREFIX: &str = "Decompiling function at ";
-
-/// Whether `message` is the progress message of a decompile (`UiEvent::TaskProgress`). A renderer tells those
-/// tasks apart by it: a decompile that the next cursor move supersedes ends cancelled, and says nothing.
-pub fn is_decompile_progress(message: &str) -> bool {
-    message.starts_with(PROGRESS_PREFIX)
-}
 
 /// The worker thread: one `DecompInterface` over the program, requests one at a time.
 struct Worker {
@@ -861,6 +853,10 @@ mod tests {
         assert_eq!(rig.handle.text().function_entry(), Some(rig.entry("fact")));
         assert!(rig.seen.iter().any(|e| *e == UiEvent::ViewChanged(7)), "{:?}", rig.seen);
         assert!(matches!(rig.seen.first(), Some(UiEvent::TaskProgress { .. })), "{:?}", rig.seen);
+        // the task is registered as a decompile, whatever its progress message says
+        let Some(UiEvent::TaskProgress { task, .. }) = rig.seen.first() else { unreachable!() };
+        assert_eq!(rig.events.finish_task(*task), crate::events::TaskKind::Decompile);
+        assert_eq!(rig.events.finish_task(*task), crate::events::TaskKind::Plain, "forgotten once finished");
 
         // another address of the same function decompiles nothing again
         let task = rig.handle.last_task();
