@@ -248,7 +248,8 @@ impl<'p> DecompInterface<'p> {
     /// `UndefinedFunction` when the program has none there. `timeout_secs` of zero or less means
     /// no limit; at the limit the actions stop (the in-process stand-in for Java killing the decompiler
     /// process) and the decompile is reported as timed out with no results. The monitor is checked before
-    /// the decompile starts and after it ends.
+    /// the decompile starts, at every check of the actions while it runs (a cancel from another thread stops the
+    /// run, as Java's cancel kills the decompiler process) and after it ends.
     pub fn decompile_function_at(
         &self,
         entry: &Address,
@@ -282,7 +283,7 @@ impl<'p> DecompInterface<'p> {
         let undefined = facts.is_none();
         let name = facts.as_ref().map_or_else(|| undefined_function_name(entry), |f| f.name.clone());
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            self.run(program, wrapper, entry, &name, facts.as_ref(), deadline, work_limit)
+            self.run(program, wrapper, entry, &name, facts.as_ref(), deadline, work_limit, &|| monitor.is_cancelled())
         }));
         let fail = |message: String| {
             DecompileResults::failed(DecompileStatus::Failed, Some(entry.clone()), name.clone(), undefined, message)
@@ -308,7 +309,7 @@ impl<'p> DecompInterface<'p> {
                 "Decompile cancelled".to_string(),
             );
         }
-        // the actions stop with `Cancelled` only for the deadline or the work limit: no cancel flag is passed to them
+        // the actions stop with `Cancelled` for the deadline, the work limit or the monitor; the monitor was handled above
         let ran_out_of_work = matches!(&result, Err(m) if *m == ActionError::Cancelled.to_string());
         if ran_out_of_work || limit.is_some_and(|l| started.elapsed() >= l) {
             return DecompileResults::failed(
@@ -341,6 +342,7 @@ impl<'p> DecompInterface<'p> {
         facts: Option<&FunctionFacts>,
         deadline: Option<Instant>,
         work_limit: Option<u64>,
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<RunOutput, String> {
         let low = |e: CoreError| e.to_string();
         wrapper.set_function_entry(entry); // `DecompileCallback.setFunction`
@@ -415,7 +417,7 @@ impl<'p> DecompInterface<'p> {
             // of the default model the shell was built with
             fd.reset_local_window(&mut env).map_err(low)?;
         }
-        let report = run_root_until(&mut adb, &self.style, &mut fd, &mut env, deadline, work_limit).map_err(|e| e.to_string())?;
+        let report = run_root_until(&mut adb, &self.style, &mut fd, &mut env, deadline, work_limit, Some(cancelled)).map_err(|e| e.to_string())?;
         let c_code = if self.print_c_code && self.style == "decompile" {
             Some(print_c(&mut fd, &mut env, wrapper, &addr).map_err(low)?)
         } else {

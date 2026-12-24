@@ -724,6 +724,42 @@ fn the_work_limit_cancels_after_that_many_checks_whatever_the_clock_says() {
     assert!((0..5000).all(|_| unlimited.check().is_ok() && unlimited.check_rule().is_ok()));
 }
 
+#[test]
+fn a_cancel_check_answered_by_another_thread_stops_the_run_between_member_actions() {
+    // 100 member actions of 20 ms each would take two seconds; another thread cancels after 50 ms. The run stops at the
+    // next check, with far fewer members done, as a monitor cancelled mid-decompile must stop it.
+    struct Slow(Arc<std::sync::atomic::AtomicUsize>);
+    impl ActionLeaf for Slow {
+        fn apply(&mut self, _d: &mut Funcdata, _e: &mut FuncEnvMut<'_, '_>) -> Result<i32, CoreError> {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(0)
+        }
+    }
+    let t = toy();
+    let mut f = fx(&t);
+    let done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let members = (0..100).map(|i| Action::leaf(0, &format!("slow{i}"), "g", Box::new(Slow(done.clone())))).collect();
+    let mut g = group_of(0, "grp", members);
+    let raised = Arc::new(AtomicBool::new(false));
+    let canceller = {
+        let raised = raised.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            raised.store(true, Ordering::Relaxed);
+        })
+    };
+    let asked = || raised.load(Ordering::Relaxed);
+    let mut ctl = ActionControl::new();
+    ctl.cancel_check = Some(&asked);
+    let started = std::time::Instant::now();
+    assert!(matches!(g.perform(&mut f.fd, &mut f.w.env(), &mut ctl), Err(ActionError::Cancelled)));
+    canceller.join().unwrap();
+    assert!(started.elapsed() < std::time::Duration::from_millis(1000), "took {:?}", started.elapsed());
+    let n = done.load(Ordering::Relaxed);
+    assert!((1..50).contains(&n), "{n} members ran");
+}
+
 struct Canceller {
     flag: Arc<AtomicBool>,
 }

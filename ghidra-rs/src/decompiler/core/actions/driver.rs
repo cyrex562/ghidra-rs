@@ -101,7 +101,7 @@ pub fn run_root(
     data: &mut Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
 ) -> Result<RunReport, RunError> {
-    run_root_until(db, root, data, env, None, None)
+    run_root_until(db, root, data, env, None, None, None)
 }
 
 /// [`run_root`], stopped with [`ActionError::Cancelled`] once `deadline` has passed. The C++ actions cannot be
@@ -112,8 +112,12 @@ pub fn run_root(
 /// `work_limit` stops the run the same way once the actions have made that many checks (see
 /// [`ActionControl::work_limit`]): the limit that does not depend on how fast the host is.
 ///
+/// `cancel_check` is asked at every check; once it answers `true` the run stops the same way (the Java side kills the
+/// decompiler process when the task's monitor is cancelled).
+///
 /// # Errors
-/// As [`run_root`], or [`ActionError::Cancelled`] when the deadline passes or the work limit is reached.
+/// As [`run_root`], or [`ActionError::Cancelled`] when the deadline passes, the work limit is reached or `cancel_check`
+/// answers `true`.
 pub fn run_root_until(
     db: &mut ActionDatabase,
     root: &str,
@@ -121,12 +125,14 @@ pub fn run_root_until(
     env: &mut FuncEnvMut<'_, '_>,
     deadline: Option<std::time::Instant>,
     work_limit: Option<u64>,
+    cancel_check: Option<&dyn Fn() -> bool>,
 ) -> Result<RunReport, RunError> {
     let skipped = db.derive_action_allow_missing(root)?;
     db.set_current(root)?;
     let mut ctl = ActionControl::new();
     ctl.deadline = deadline;
     ctl.work_limit = work_limit;
+    ctl.cancel_check = cancel_check;
     let act = db.get_current_mut().ok_or_else(|| ActionDbError::NoSuchGroup(root.to_string()))?;
     act.reset(data, env).map_err(ActionError::from)?;
     perform_guarded(act, data, env, &mut ctl)?;

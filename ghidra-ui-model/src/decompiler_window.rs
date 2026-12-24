@@ -530,6 +530,7 @@ impl DecompilerController {
 
 const NO_FUNCTION: &str = "No Function";
 
+
 /// The worker thread: one `DecompInterface` over the program, requests one at a time.
 struct Worker {
     program: Arc<ProgramDB>,
@@ -890,6 +891,41 @@ mod tests {
         assert!(rig.cancelled() >= 1, "no stale decompile was cancelled: {:?}", rig.seen);
         let done = rig.seen.iter().filter(|e| matches!(e, UiEvent::TaskDone { .. })).count();
         assert_eq!(done, 3, "every request ends with a TaskDone: {:?}", rig.seen);
+    }
+
+    #[test]
+    fn a_running_decompile_is_cancelled_at_once_not_run_to_the_end() {
+        let Some(mut rig) = Rig::new() else { return };
+        // how long the whole decompile of `main` takes, on this host and in this build
+        let program = rig.imported.live.clone().unwrap();
+        let full = {
+            let started = std::time::Instant::now();
+            let results = decompile(program.program(), rig.entry("main"));
+            assert!(results.decompile_completed());
+            started.elapsed()
+        };
+        // start it, let the worker get well into it, then move to another function
+        rig.handle.location_changed(rig.entry("main"));
+        let first = rig.handle.last_task().unwrap();
+        std::thread::sleep(full / 4);
+        let moved = std::time::Instant::now();
+        rig.handle.location_changed(rig.entry("fact"));
+        // the first task ends cancelled long before its decompile would have ended
+        let mut cancelled_after = None;
+        while cancelled_after.is_none() {
+            rig.seen.extend(rig.events.drain());
+            if rig.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task, cancelled: true, .. } if *task == first)) {
+                cancelled_after = Some(moved.elapsed());
+            }
+            assert!(moved.elapsed() < full * 20 + std::time::Duration::from_secs(60), "the first decompile never ended: {:?}", rig.seen);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let cancelled_after = cancelled_after.unwrap();
+        // the remaining three quarters of `main`'s decompile were not run: the worker was free for `fact` well before
+        // them, and `fact` then decompiles in full
+        assert!(cancelled_after < full / 2, "cancelled {cancelled_after:?} after the move; the whole decompile takes {full:?}");
+        rig.wait();
+        assert_eq!(rig.shown(), rig.stock("fact"));
     }
 
     #[test]

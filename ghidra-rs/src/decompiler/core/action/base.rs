@@ -95,6 +95,10 @@ pub struct ActionControl<'c> {
     /// slower or busier host: stock's timeout is a limit on the work of a native process, and a wall clock stands for it
     /// faithfully only when the host runs the actions as fast as stock does.
     pub work_limit: Option<u64>,
+    /// Asked at every check whether the caller has given up on the run (a `TaskMonitor` another thread cancels); the run
+    /// then stops with [`ActionError::Cancelled`], as the Java side kills the decompiler process when its monitor is
+    /// cancelled.
+    pub cancel_check: Option<&'c (dyn Fn() -> bool + 'c)>,
     /// The messages that C++ sends to `Architecture::printWarning` (`"Applied action x"`).
     pub messages: Vec<String>,
     /// Calls to [`check`](Self::check) so far: the clock is read only on every [`DEADLINE_CHECK_INTERVAL`]th one.
@@ -111,17 +115,17 @@ const DEADLINE_CHECK_INTERVAL: u32 = 1024;
 impl<'c> ActionControl<'c> {
     /// A control with no cancellation flag.
     pub fn new() -> Self {
-        ActionControl { cancel: None, deadline: None, work_limit: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
+        ActionControl { cancel: None, deadline: None, work_limit: None, cancel_check: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
     }
 
     /// A control that stops when `flag` becomes `true`.
     pub fn with_cancel(flag: &'c std::sync::atomic::AtomicBool) -> Self {
-        ActionControl { cancel: Some(flag), deadline: None, work_limit: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
+        ActionControl { cancel: Some(flag), deadline: None, work_limit: None, cancel_check: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
     }
 
     /// A control that stops once `deadline` has passed.
     pub fn with_deadline(deadline: std::time::Instant) -> Self {
-        ActionControl { cancel: None, deadline: Some(deadline), work_limit: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
+        ActionControl { cancel: None, deadline: Some(deadline), work_limit: None, cancel_check: None, messages: Vec::new(), ticks: std::cell::Cell::new(0), work: std::cell::Cell::new(0) }
     }
 
     /// Count one check and fail with [`ActionError::Cancelled`] once there have been more than `work_limit` of them.
@@ -141,6 +145,9 @@ impl<'c> ActionControl<'c> {
             Some(f) if f.load(std::sync::atomic::Ordering::Relaxed) => return Err(ActionError::Cancelled),
             _ => {}
         }
+        if self.cancel_check.is_some_and(|asked| asked()) {
+            return Err(ActionError::Cancelled);
+        }
         match self.deadline {
             Some(d) if std::time::Instant::now() >= d => Err(ActionError::Cancelled),
             _ => Ok(()),
@@ -154,6 +161,9 @@ impl<'c> ActionControl<'c> {
         match self.cancel {
             Some(f) if f.load(std::sync::atomic::Ordering::Relaxed) => return Err(ActionError::Cancelled),
             _ => {}
+        }
+        if self.cancel_check.is_some_and(|asked| asked()) {
+            return Err(ActionError::Cancelled);
         }
         match self.deadline {
             Some(d) => {
