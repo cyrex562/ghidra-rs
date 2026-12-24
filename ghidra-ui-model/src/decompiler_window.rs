@@ -16,11 +16,19 @@
 //! All numbers are lower-case hex without a prefix. Indentation is a plain run.
 
 use ghidra_rs::app::decompiler::decompile_options::{syntax_color_id, BACKGROUND_COLOR_ID, EXTERNAL_FUNCTION_COLOR_ID};
-use ghidra_rs::app::decompiler::{clang_token, ClangToken, ClangTokenKind, DecompileResults, PrettyPrinter};
+use ghidra_rs::app::decompiler::{clang_token, ClangToken, ClangTokenKind, DecompInterface, DecompileOptions, DecompileResults, PrettyPrinter};
+use ghidra_rs::docking::ProviderId;
 use ghidra_rs::program::database::ProgramDB;
 use ghidra_rs::program::model::address::Address;
+use ghidra_rs::util::exception::CancelledException;
+use ghidra_rs::util::task::{CancelledListener, TaskMonitor};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::demo_tool::NEXT_TASK;
+use crate::events::{UiEvent, UiEventQueue};
+use crate::program_import::LiveProgram;
 use crate::view_models::{StyledRun, TextModel};
 
 /// The theme color id of a call to a function of the program (`SymbolInspector`'s color of a function
@@ -217,6 +225,383 @@ fn classify(program: &ProgramDB, entry: &Address) -> Callee {
     Callee::Thunk
 }
 
+// ---- following the location ------------------------------------------------------------------
+
+/// The domain object id of the program in `UiEvent::LocationChanged` (the tool shows one program).
+pub const PROGRAM_OBJECT: u64 = 1;
+
+/// Java's default `Decompiler Timeout (secs)` option.
+pub const DEFAULT_TIMEOUT_SECS: i32 = 30;
+
+/// What the session does for a clicked link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkAction {
+    /// Nothing to do.
+    None,
+    /// Move the current location to the address (a click; no history entry).
+    Location(u64),
+    /// Go to the address (a double click on a function name; the history gets an entry, so Back works).
+    GoTo(u64),
+}
+
+/// A provider that turns a clicked text link into navigation (see [`crate::UiSession::text_link_activated`]).
+pub trait TextLinkHandler: Send {
+    /// A link of a run was clicked (`double_click` false) or double-clicked.
+    fn link_activated(&mut self, link: &str, double_click: bool) -> LinkAction;
+}
+
+/// A [`TaskMonitor`] a controller cancels from another thread.
+struct CancelFlag(AtomicBool);
+
+impl TaskMonitor for CancelFlag {
+    fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+    fn set_show_progress_value(&self, _show: bool) {}
+    fn set_message(&self, _message: &str) {}
+    fn get_message(&self) -> String {
+        String::new()
+    }
+    fn set_progress(&self, _value: i64) {}
+    fn initialize(&self, _max: i64) {}
+    fn set_maximum(&self, _max: i64) {}
+    fn get_maximum(&self) -> i64 {
+        0
+    }
+    fn set_indeterminate(&self, _indeterminate: bool) {}
+    fn is_indeterminate(&self) -> bool {
+        true
+    }
+    fn check_cancelled(&self) -> Result<(), CancelledException> {
+        if self.is_cancelled() {
+            return Err(CancelledException::default());
+        }
+        Ok(())
+    }
+    fn increment_progress(&self, _amount: i64) {}
+    fn get_progress(&self) -> i64 {
+        -1
+    }
+    fn cancel(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+    fn add_cancelled_listener(&self, _listener: Box<dyn CancelledListener>) {}
+    fn remove_cancelled_listener(&self, _listener: &dyn CancelledListener) {}
+    fn set_cancel_enabled(&self, _enabled: bool) {}
+    fn is_cancel_enabled(&self) -> bool {
+        true
+    }
+    fn clear_cancelled(&self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// One decompile request (Java `DecompileRunnable`).
+struct Job {
+    task: u64,
+    entry: u64,
+    cancel: Arc<CancelFlag>,
+    /// Cleared by the worker when the decompile failed, so that the same function decompiles again
+    /// when the location returns to it (`DecompileData.contains` is false without results).
+    ok: Arc<AtomicBool>,
+}
+
+/// What the worker needs to run a [`Job`].
+struct Request {
+    job: Job,
+    options: DecompileOptions,
+    timeout_secs: i32,
+}
+
+/// The controller of the Decompiler window (Java `DecompilerController` and `DecompilerManager`):
+/// follows the current location, decompiles the function there on a worker thread, and swaps the text
+/// the window shows. One worker runs at a time; a newer request cancels the older ones, whose results
+/// are dropped.
+pub struct DecompilerController {
+    program: LiveProgram,
+    events: UiEventQueue,
+    text: SharedDecompilerText,
+    /// The provider showing the text; `0` until [`Self::set_provider`] (no provider has id 0).
+    provider: Arc<AtomicU64>,
+    requests: Sender<Request>,
+    /// The function shown, or being decompiled: what a location in it needs no new decompile of.
+    current: Option<Job>,
+    options: DecompileOptions,
+    timeout_secs: i32,
+    last_task: Option<u64>,
+}
+
+/// A [`DecompilerController`] shared between the listing's location listener, the edit actions and the
+/// session. Cheap to clone. Calls lock the controller for their duration only; none of them waits for
+/// the worker.
+#[derive(Clone)]
+pub struct DecompilerHandle(Arc<Mutex<DecompilerController>>);
+
+impl DecompilerHandle {
+    fn lock(&self) -> MutexGuard<'_, DecompilerController> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The text the window shows (hand it to `ViewModelBox::Text`).
+    pub fn text(&self) -> SharedDecompilerText {
+        self.lock().text.clone()
+    }
+
+    /// Tells the controller which provider shows the text, so that it can post `ViewChanged`.
+    pub fn set_provider(&self, provider: ProviderId) {
+        self.lock().set_provider(provider);
+    }
+
+    /// [`DecompilerController::location_changed`].
+    pub fn location_changed(&self, address: u64) {
+        self.lock().location_changed(address);
+    }
+
+    /// [`DecompilerController::domain_changed`].
+    pub fn domain_changed(&self) {
+        self.lock().domain_changed();
+    }
+
+    /// [`DecompilerController::link_activated`].
+    pub fn link_activated(&self, link: &str, double_click: bool) -> LinkAction {
+        self.lock().link_activated(link, double_click)
+    }
+
+    /// [`DecompilerController::set_options`].
+    pub fn set_options(&self, options: DecompileOptions) {
+        self.lock().set_options(options);
+    }
+
+    /// [`DecompilerController::set_timeout_secs`].
+    pub fn set_timeout_secs(&self, secs: i32) {
+        self.lock().set_timeout_secs(secs);
+    }
+
+    /// The id of the last task started (its `TaskDone` ends the decompile), if any.
+    pub fn last_task(&self) -> Option<u64> {
+        self.lock().last_task
+    }
+}
+
+impl TextLinkHandler for DecompilerHandle {
+    fn link_activated(&mut self, link: &str, double_click: bool) -> LinkAction {
+        DecompilerHandle::link_activated(self, link, double_click)
+    }
+}
+
+impl DecompilerController {
+    /// A controller for `program` (Java `DecompilerController` of the provider): the window starts out
+    /// saying `No Function`. The worker thread opens the program in a `DecompInterface` once and keeps
+    /// it, as `Decompiler` does, and ends when the last handle is dropped.
+    pub fn handle(program: LiveProgram, events: UiEventQueue) -> DecompilerHandle {
+        let text = SharedDecompilerText::new(DecompilerText::message(NO_FUNCTION, false));
+        let provider = Arc::new(AtomicU64::new(0));
+        let (requests, receiver) = std::sync::mpsc::channel();
+        let worker = Worker { program: program.program().clone(), text: text.clone(), events: events.clone(), provider: provider.clone() };
+        std::thread::Builder::new().name("decompiler".into()).spawn(move || worker.run(receiver)).expect("the decompiler thread starts");
+        DecompilerHandle(Arc::new(Mutex::new(Self {
+            program,
+            events,
+            text,
+            provider,
+            requests,
+            current: None,
+            options: DecompileOptions::new(),
+            timeout_secs: DEFAULT_TIMEOUT_SECS,
+            last_task: None,
+        })))
+    }
+
+    /// Tells the controller which provider shows the text.
+    pub fn set_provider(&mut self, provider: ProviderId) {
+        self.provider.store(provider.0, Ordering::Release);
+    }
+
+    /// The options of later decompiles (Java `setOptions`). The function shown stays as it is.
+    pub fn set_options(&mut self, options: DecompileOptions) {
+        self.options = options;
+    }
+
+    /// The seconds after which a decompile gives up (zero or less: no limit).
+    pub fn set_timeout_secs(&mut self, secs: i32) {
+        self.timeout_secs = secs;
+    }
+
+    /// The current location is `address` (a listing cursor move, Java `locationChanged`). In the
+    /// function being shown, or being decompiled, nothing happens; in another function that function is
+    /// decompiled and any decompile in flight is cancelled; outside any function the window says
+    /// `No Function` and nothing is decompiled.
+    pub fn location_changed(&mut self, address: u64) {
+        let Some(entry) = self.function_containing(address) else {
+            if let Some(job) = self.current.take() {
+                job.cancel.cancel();
+            }
+            if self.text.function_entry().is_some() || self.text.line_text(0) != NO_FUNCTION {
+                self.text.set(DecompilerText::message(NO_FUNCTION, false));
+                self.view_changed();
+            }
+            return;
+        };
+        if self.current.as_ref().is_some_and(|j| j.entry == entry && j.ok.load(Ordering::Acquire)) {
+            return;
+        }
+        self.start(entry);
+    }
+
+    /// The program changed (an edit): the function shown decompiles again, and the old text stays up
+    /// until the new one is ready (Java `DecompilerController.refreshDisplay`).
+    pub fn domain_changed(&mut self) {
+        if let Some(entry) = self.current.as_ref().map(|j| j.entry) {
+            self.start(entry);
+        }
+    }
+
+    /// A link of the window was clicked (see the module docs for their forms). A click on an address
+    /// (the call of a function name too) moves the current location there, which posts
+    /// `UiEvent::LocationChanged`; a double click on a function name goes to the function.
+    pub fn link_activated(&mut self, link: &str, double_click: bool) -> LinkAction {
+        let hex = |s: &str| u64::from_str_radix(s, 16).ok();
+        let location = |this: &mut Self, address: u64| {
+            this.events.post(UiEvent::LocationChanged { object: PROGRAM_OBJECT, address });
+            LinkAction::Location(address)
+        };
+        if let Some(rest) = link.strip_prefix("goto:") {
+            let (callee, site) = match rest.split_once('@') {
+                Some((callee, site)) => (hex(callee), hex(site)),
+                None => (hex(rest), None),
+            };
+            return match (double_click, callee, site) {
+                (true, Some(callee), _) => LinkAction::GoTo(callee),
+                (false, _, Some(site)) => location(self, site),
+                _ => LinkAction::None,
+            };
+        }
+        match link.strip_prefix("addr:").and_then(hex) {
+            Some(address) => location(self, address),
+            None => LinkAction::None,
+        }
+    }
+
+    /// The id of the last task started.
+    pub fn last_task(&self) -> Option<u64> {
+        self.last_task
+    }
+
+    fn function_containing(&self, address: u64) -> Option<u64> {
+        use ghidra_rs::program::model::lang::language::Language;
+        let program = self.program.program();
+        let at = Address::new(program.get_language().get_default_space(), address as i64);
+        let store = program.get_function_store();
+        let store = store.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let function = store.function_containing(&at)?;
+        (!function.is_external()).then(|| function.entry().offset() as u64)
+    }
+
+    /// Cancels what is running and queues a decompile of the function at `entry`.
+    fn start(&mut self, entry: u64) {
+        if let Some(old) = self.current.take() {
+            old.cancel.cancel();
+        }
+        let task = NEXT_TASK.fetch_add(1, Ordering::Relaxed);
+        let job = Job { task, entry, cancel: Arc::new(CancelFlag(AtomicBool::new(false))), ok: Arc::new(AtomicBool::new(true)) };
+        let request = Request {
+            job: Job { task, entry, cancel: job.cancel.clone(), ok: job.ok.clone() },
+            options: self.options.clone(),
+            timeout_secs: self.timeout_secs,
+        };
+        self.events.post(UiEvent::TaskProgress { task, message: format!("Decompiling function at {entry:x}..."), progress: 0, maximum: 0 });
+        self.last_task = Some(task);
+        self.current = Some(job);
+        if self.requests.send(request).is_err() {
+            // the worker is gone (it panicked outside a decompile): say so rather than wait for it
+            self.text.set(DecompilerText::message("The decompiler stopped", true));
+            self.events.post(UiEvent::TaskDone { task, cancelled: false, error: Some("The decompiler stopped".into()) });
+            self.view_changed();
+        }
+    }
+
+    fn view_changed(&self) {
+        let provider = self.provider.load(Ordering::Acquire);
+        if provider != 0 {
+            self.events.post(UiEvent::ViewChanged(provider));
+        }
+    }
+}
+
+const NO_FUNCTION: &str = "No Function";
+
+/// The worker thread: one `DecompInterface` over the program, requests one at a time.
+struct Worker {
+    program: Arc<ProgramDB>,
+    text: SharedDecompilerText,
+    events: UiEventQueue,
+    provider: Arc<AtomicU64>,
+}
+
+impl Worker {
+    fn run(self, requests: Receiver<Request>) {
+        let mut iface = DecompInterface::new();
+        let opened = iface.open_program(&self.program);
+        let open_error = iface.get_last_message().map(str::to_owned);
+        iface.toggle_c_code(true);
+        let mut options = DecompileOptions::new();
+        while let Ok(request) = requests.recv() {
+            let Request { job, options: wanted, timeout_secs } = request;
+            if job.cancel.is_cancelled() {
+                self.events.post(UiEvent::TaskDone { task: job.task, cancelled: true, error: None });
+                continue;
+            }
+            if wanted != options {
+                iface.set_options(wanted.clone());
+                options = wanted;
+            }
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if !opened {
+                    return Err(open_error.clone().unwrap_or_else(|| "The decompiler could not open the program".into()));
+                }
+                let at = {
+                    use ghidra_rs::program::model::lang::language::Language;
+                    Address::new(self.program.get_language().get_default_space(), job.entry as i64)
+                };
+                let results = iface.decompile_function_at(&at, timeout_secs, job.cancel.as_ref());
+                if results.is_cancelled() {
+                    return Ok(None);
+                }
+                match results.get_c_code_markup() {
+                    Some(_) if results.decompile_completed() => Ok(Some(DecompilerText::from_results_in(&results, &self.program))),
+                    _ => Err(results.get_error_message().unwrap_or("Unknown Error").to_owned()),
+                }
+            }));
+            let outcome = outcome.unwrap_or_else(|payload| {
+                Err(payload
+                    .downcast_ref::<&str>()
+                    .map(|m| (*m).to_owned())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "the decompiler panicked".into()))
+            });
+            // a newer request (or a move out of the function) may have cancelled this one meanwhile
+            let cancelled = job.cancel.is_cancelled();
+            match outcome {
+                Ok(Some(text)) if !cancelled => self.show(text),
+                Err(message) if !cancelled => {
+                    job.ok.store(false, Ordering::Release);
+                    self.show(DecompilerText::message(&message, true));
+                }
+                _ => {}
+            }
+            self.events.post(UiEvent::TaskDone { task: job.task, cancelled, error: None });
+        }
+    }
+
+    fn show(&self, text: DecompilerText) {
+        self.text.set(text);
+        let provider = self.provider.load(Ordering::Acquire);
+        if provider != 0 {
+            self.events.post(UiEvent::ViewChanged(provider));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,5 +774,194 @@ mod tests {
         }
         // one clone of one line each: a rebuild per line would take minutes
         assert!(start.elapsed() < std::time::Duration::from_secs(5), "{:?}", start.elapsed());
+    }
+
+    // ---- the controller ------------------------------------------------------------------------
+
+    use crate::events::UiEvent;
+
+    /// A live `funcs-O2` import with a controller over it and its events.
+    struct Rig {
+        imported: crate::program_import::ImportedProgram,
+        handle: DecompilerHandle,
+        events: UiEventQueue,
+        seen: Vec<UiEvent>,
+        gold: Vec<(u64, String, String)>,
+    }
+
+    impl Rig {
+        fn new() -> Option<Self> {
+            let (imported, _) = imported()?;
+            let (events, _wake) = UiEventQueue::new();
+            let handle = DecompilerController::handle(imported.live.clone().expect("a live program"), events.clone());
+            handle.set_provider(ProviderId(7));
+            // the goldens were made with the specification's default prototype model
+            let mut options = DecompileOptions::new();
+            options.set_proto_eval_model("default");
+            handle.set_options(options);
+            let gold = golden_c(&fixtures().join("elf/funcs-O2.ghidra-c"));
+            Some(Self { imported, handle, events, seen: Vec::new(), gold })
+        }
+
+        fn entry(&self, name: &str) -> u64 {
+            self.gold.iter().find(|(_, n, _)| n == name).unwrap_or_else(|| panic!("no {name}")).0
+        }
+
+        fn stock(&self, name: &str) -> String {
+            trimmed(&self.gold.iter().find(|(_, n, _)| n == name).unwrap().2)
+        }
+
+        fn shown(&self) -> String {
+            let text = self.handle.text();
+            trimmed(&(0..text.line_count()).map(|i| text.line_text(i)).collect::<Vec<_>>().join("\n"))
+        }
+
+        /// Events until the task `last_task` ends (all events seen so far kept in `seen`).
+        fn wait(&mut self) {
+            let task = self.handle.last_task().expect("a task was started");
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(240);
+            loop {
+                self.seen.extend(self.events.drain());
+                if self.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task: t, .. } if *t == task)) {
+                    return;
+                }
+                assert!(std::time::Instant::now() < deadline, "no TaskDone for {task}: {:?}", self.seen);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+
+        fn cancelled(&self) -> usize {
+            self.seen.iter().filter(|e| matches!(e, UiEvent::TaskDone { cancelled: true, .. })).count()
+        }
+    }
+
+    #[test]
+    fn moving_into_a_function_shows_its_c_and_tells_the_view() {
+        let Some(mut rig) = Rig::new() else { return };
+        assert_eq!(rig.shown(), "No Function", "nothing decompiled before a location");
+        rig.handle.location_changed(rig.entry("fact") + 1);
+        rig.wait();
+        assert_eq!(rig.shown(), rig.stock("fact"));
+        assert_eq!(rig.handle.text().function_entry(), Some(rig.entry("fact")));
+        assert!(rig.seen.iter().any(|e| *e == UiEvent::ViewChanged(7)), "{:?}", rig.seen);
+        assert!(matches!(rig.seen.first(), Some(UiEvent::TaskProgress { .. })), "{:?}", rig.seen);
+
+        // another address of the same function decompiles nothing again
+        let task = rig.handle.last_task();
+        rig.handle.location_changed(rig.entry("fact") + 2);
+        assert_eq!(rig.handle.last_task(), task);
+        rig.handle.location_changed(rig.entry("main"));
+        rig.wait();
+        assert_eq!(rig.shown(), rig.stock("main"));
+    }
+
+    #[test]
+    fn outside_a_function_the_window_says_so_and_starts_no_task() {
+        let Some(mut rig) = Rig::new() else { return };
+        let data = rig.imported.block_names.iter().position(|n| n == ".data").expect(".data");
+        let address = rig.imported.block_starts[data];
+        rig.handle.location_changed(address);
+        assert_eq!(rig.handle.last_task(), None, "no task for data");
+        assert_eq!(rig.shown(), "No Function");
+        assert!(!rig.events.drain().iter().any(|e| matches!(e, UiEvent::TaskProgress { .. })));
+
+        // from a function back out of it
+        rig.handle.location_changed(rig.entry("main"));
+        rig.wait();
+        assert_eq!(rig.shown(), rig.stock("main"));
+        rig.handle.location_changed(address);
+        assert_eq!(rig.shown(), "No Function");
+        assert_eq!(rig.handle.text().function_entry(), None);
+        assert!(rig.events.drain().iter().any(|e| *e == UiEvent::ViewChanged(7)));
+    }
+
+    #[test]
+    fn a_fast_walk_shows_only_the_last_function_and_cancels_the_stale_ones() {
+        let Some(mut rig) = Rig::new() else { return };
+        let (a, b, c) = (rig.entry("main"), rig.entry("classify"), rig.entry("fact"));
+        rig.handle.location_changed(a);
+        rig.handle.location_changed(b);
+        rig.handle.location_changed(c);
+        rig.wait();
+        // the worker may still be finishing the cancelled ones when the last one is done
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        rig.seen.extend(rig.events.drain());
+        assert_eq!(rig.shown(), rig.stock("fact"));
+        assert!(rig.cancelled() >= 1, "no stale decompile was cancelled: {:?}", rig.seen);
+        let done = rig.seen.iter().filter(|e| matches!(e, UiEvent::TaskDone { .. })).count();
+        assert_eq!(done, 3, "every request ends with a TaskDone: {:?}", rig.seen);
+    }
+
+    #[test]
+    fn a_failed_decompile_shows_its_message_in_the_error_color_and_retries_later() {
+        let Some(mut rig) = Rig::new() else { return };
+        let mut options = DecompileOptions::new();
+        options.set_proto_eval_model("default");
+        options.set_max_instructions(1);
+        rig.handle.set_options(options);
+        rig.handle.location_changed(rig.entry("main"));
+        rig.wait();
+        let text = rig.handle.text();
+        assert_ne!(text.line_text(0), "No Function");
+        assert_eq!(text.line(0)[0].color_id.as_deref(), Some("color.fg.decompiler.error"), "{:?}", text.line(0));
+        assert_eq!(text.function_entry(), None);
+
+        // a failed function decompiles again when the location returns to it
+        let mut options = DecompileOptions::new();
+        options.set_proto_eval_model("default");
+        rig.handle.set_options(options);
+        let failed = rig.handle.last_task();
+        rig.handle.location_changed(rig.entry("main") + 1);
+        assert_ne!(rig.handle.last_task(), failed, "no retry");
+        rig.wait();
+        assert_eq!(rig.shown(), rig.stock("main"));
+    }
+
+    #[test]
+    fn an_edit_decompiles_the_function_again_and_the_text_has_the_new_name() {
+        use crate::program_edit::EditableProgram;
+        let Some(mut rig) = Rig::new() else { return };
+        rig.handle.location_changed(rig.entry("fact"));
+        rig.wait();
+        assert!(rig.shown().contains("fact("), "{}", rig.shown());
+        let id = rig.imported.symbols.iter().find(|s| s.name == "fact" && s.kind == "Function").expect("the symbol of fact").id;
+        let live = rig.imported.live.clone().unwrap();
+        live.rename_symbol(id, "factorial").unwrap();
+        let before = rig.handle.last_task();
+        rig.handle.domain_changed();
+        assert_ne!(rig.handle.last_task(), before, "no new decompile");
+        // the old text stays up until the new one is ready
+        rig.wait();
+        let shown = rig.shown();
+        assert!(shown.contains("factorial("), "{shown}");
+        assert!(!shown.contains(" fact("), "{shown}");
+        // nothing shown, nothing to decompile
+        let (events, _wake) = UiEventQueue::new();
+        let idle = DecompilerController::handle(rig.imported.live.clone().unwrap(), events);
+        idle.domain_changed();
+        assert_eq!(idle.last_task(), None);
+    }
+
+    #[test]
+    fn links_say_where_to_go() {
+        let Some(rig) = Rig::new() else { return };
+        let h = &rig.handle;
+        assert_eq!(h.link_activated("addr:401136", false), LinkAction::Location(0x401136));
+        assert_eq!(h.link_activated("addr:401136", true), LinkAction::Location(0x401136));
+        assert_eq!(h.link_activated("goto:401000@401136", false), LinkAction::Location(0x401136));
+        assert_eq!(h.link_activated("goto:401000@401136", true), LinkAction::GoTo(0x401000));
+        assert_eq!(h.link_activated("goto:401000", true), LinkAction::GoTo(0x401000));
+        assert_eq!(h.link_activated("goto:401000", false), LinkAction::None, "a single click on a bare function name");
+        assert_eq!(h.link_activated("addr:zz", false), LinkAction::None);
+        assert_eq!(h.link_activated("mailto:x", true), LinkAction::None);
+        let events = rig.events.drain();
+        let located: Vec<u64> = events
+            .iter()
+            .filter_map(|e| match e {
+                UiEvent::LocationChanged { address, .. } => Some(*address),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(located, vec![0x401136; 3], "a click on an address posts LocationChanged: {events:?}");
     }
 }

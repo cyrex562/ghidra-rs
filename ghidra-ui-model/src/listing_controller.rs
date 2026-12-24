@@ -106,7 +106,15 @@ pub struct ListingController {
     dragging: bool,
     /// Bumped by [`Self::replace_model`]; older history resolves by address.
     epoch: u64,
+    /// Told the address of the cursor when it moves to a new one (Java's
+    /// `ProgramLocationPluginEvent` that location-following providers hear).
+    location_listener: Option<LocationListener>,
+    /// The address last told to the listener.
+    notified: Option<u64>,
 }
+
+/// What a listing tells when its cursor reaches a new address.
+pub type LocationListener = Box<dyn FnMut(u64) + Send>;
 
 impl ListingController {
     /// A controller over `model`, scrolled to the top, no cursor.
@@ -124,6 +132,28 @@ impl ListingController {
             press: None,
             dragging: false,
             epoch: 0,
+            location_listener: None,
+            notified: None,
+        }
+    }
+
+    /// Calls `listener` with the address of the cursor whenever the cursor moves to a new one (a key,
+    /// a click, a go to, back or forward). The listener runs while the listing is locked: it must not
+    /// lock the listing.
+    pub fn set_location_listener(&mut self, listener: LocationListener) {
+        self.location_listener = Some(listener);
+        self.notified = None;
+    }
+
+    /// Tells the listener the cursor's address if it is a new one.
+    fn notify_location(&mut self) {
+        let Some(address) = self.cursor.and_then(|c| self.model.address_of(c.index)) else { return };
+        if self.notified == Some(address) {
+            return;
+        }
+        self.notified = Some(address);
+        if let Some(listener) = self.location_listener.as_mut() {
+            listener(address);
         }
     }
 
@@ -412,6 +442,7 @@ impl ListingController {
             self.selection.clear();
         }
         self.cursor = Some(c);
+        self.notify_location();
     }
 
     /// Cursor to `c`, centering it when off screen (Java
@@ -423,6 +454,7 @@ impl ListingController {
         if c.index < self.top || c.index - self.top >= page {
             self.top = self.scroll().clamp(c.index.saturating_sub(page / 2));
         }
+        self.notify_location();
     }
 
     /// Spans of every literal occurrence of `word` in `row`'s runs.
