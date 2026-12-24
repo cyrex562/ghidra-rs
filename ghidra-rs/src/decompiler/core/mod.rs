@@ -101,7 +101,7 @@ pub use address::{
 pub use error::{CoreError, CoreResult};
 pub use space::{space_flags, AddrSpace, SpaceId, SpaceKind, SpaceType, SpacebaseRegister};
 pub use space_manager::{
-    AddrSpaceManager, AddressResolver, JoinRecord, NoRegisters, RegisterLookup, ResolvedAddress,
+    AddrSpaceManager, AddressResolver, JoinRecord, JoinState, NoRegisters, RegisterLookup, ResolvedAddress,
     TruncationTag,
 };
 pub use crc32::{crc_update, CRC32_TAB};

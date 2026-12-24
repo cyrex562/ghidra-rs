@@ -116,7 +116,7 @@ mod shared_data_type_forwarding {
     use std::any::{Any, TypeId};
     use std::sync::Arc;
 
-    use super::{SharedArray, SharedComposite, SharedDataType};
+    use super::{SharedArray, SharedArrayStringable, SharedComposite, SharedDataType};
     use crate::docking::settings::settings::Settings;
     use crate::docking::settings::settings_definition::SettingsDefinition;
     use crate::program::model::data::category_path::CategoryPath;
@@ -438,6 +438,26 @@ mod shared_data_type_forwarding {
             self.0.as_bit_field_data_type()
         }
 
+        fn as_array_stringable(&self) -> Option<&dyn crate::program::model::data::array_stringable::ArrayStringable> {
+            self.0.as_array_stringable()
+        }
+
+        fn as_data_type_with_charset(
+            &self,
+        ) -> Option<&dyn crate::program::model::data::data_type_with_charset::DataTypeWithCharset> {
+            self.0.as_data_type_with_charset()
+        }
+
+        fn into_array_stringable(
+            self: Box<Self>,
+        ) -> Option<Box<dyn crate::program::model::data::array_stringable::ArrayStringable>> {
+            if self.0.as_array_stringable().is_some() {
+                Some(Box::new(SharedArrayStringable(self.0)))
+            } else {
+                None
+            }
+        }
+
         fn into_array(self: Box<Self>) -> Option<Box<dyn crate::program::model::data::array::Array>> {
             if self.0.as_array().is_some() {
                 Some(Box::new(SharedArray(self.0)))
@@ -460,6 +480,92 @@ mod shared_data_type_forwarding {
 /// [`SharedDataType`].
 pub fn share_data_type(data_type: &Arc<dyn DataType>) -> Box<dyn DataType> {
     Box::new(SharedDataType(data_type.clone()))
+}
+
+/// Backs [`SharedDataType::into_array_stringable`]'s consuming downcast: the element type of an
+/// array (a `char`, say) behind a shared handle, which must still be an
+/// [`ArrayStringable`](crate::program::model::data::array_stringable::ArrayStringable) for
+/// `ArrayStringable.getArrayStringable(DataType)` (and so for the string representation of every
+/// `char[N]` array) to see it. The `ArrayStringable` methods are forwarded to the wrapped value.
+struct SharedArrayStringable(Arc<dyn DataType>);
+
+impl SharedArrayStringable {
+    fn inner(&self) -> &dyn crate::program::model::data::array_stringable::ArrayStringable {
+        self.0.as_array_stringable().expect("SharedArrayStringable always wraps an ArrayStringable")
+    }
+}
+
+impl DataType for SharedArrayStringable {
+    fn identity_key(&self) -> usize {
+        self.0.identity_key()
+    }
+    fn get_name(&self) -> String {
+        self.0.get_name()
+    }
+    fn get_length(&self) -> i32 {
+        self.0.get_length()
+    }
+    fn is_equivalent(&self, dt: &dyn DataType) -> bool {
+        self.0.is_equivalent(dt)
+    }
+    fn get_category_path(&self) -> CategoryPath {
+        self.0.get_category_path()
+    }
+    fn get_display_name(&self) -> String {
+        self.0.get_display_name()
+    }
+    fn get_description(&self) -> String {
+        self.0.get_description()
+    }
+    fn is_array_stringable_type(&self) -> bool {
+        true
+    }
+    fn as_array_stringable(&self) -> Option<&dyn crate::program::model::data::array_stringable::ArrayStringable> {
+        Some(self)
+    }
+    fn as_abstract_integer(
+        &self,
+    ) -> Option<&dyn crate::program::model::data::abstract_integer_data_type::AbstractIntegerDataType> {
+        self.0.as_abstract_integer()
+    }
+    fn as_data_type_with_charset(
+        &self,
+    ) -> Option<&dyn crate::program::model::data::data_type_with_charset::DataTypeWithCharset> {
+        self.0.as_data_type_with_charset()
+    }
+}
+
+impl crate::program::model::data::array_stringable::ArrayStringable for SharedArrayStringable {
+    fn has_string_value(&self, settings: &dyn Settings) -> bool {
+        self.inner().has_string_value(settings)
+    }
+    fn get_array_string(
+        &self,
+        buf: &dyn crate::program::model::mem::MemBuffer,
+        settings: &dyn Settings,
+        length: i32,
+    ) -> Option<String> {
+        self.inner().get_array_string(buf, settings, length)
+    }
+    fn get_array_default_label_prefix(
+        &self,
+        buf: &dyn crate::program::model::mem::MemBuffer,
+        settings: &dyn Settings,
+        len: i32,
+        options: &dyn DataTypeDisplayOptions,
+    ) -> Option<String> {
+        self.inner().get_array_default_label_prefix(buf, settings, len, options)
+    }
+    fn get_array_default_offcut_label_prefix(
+        &self,
+        buf: &dyn crate::program::model::mem::MemBuffer,
+        settings: &dyn Settings,
+        len: i32,
+        options: &dyn DataTypeDisplayOptions,
+        offcut_length: i32,
+    ) -> Option<String> {
+        self.inner().get_array_default_offcut_label_prefix(buf, settings, len, options, offcut_length)
+    }
 }
 
 /// Backs [`SharedDataType::into_array`]'s consuming downcast: wraps the same `Arc<dyn DataType>`

@@ -336,9 +336,15 @@ const DEBUG_C_SUBSET: [&str; 128] = [
 
 /// The functions whose C still differs from stock's.
 const SQLITE_C_DIFFERENT: [&str; 2] = [
-    // a 9-byte stack variable at -0x1d0 (stock: 8 bytes there and 4 at -0x1c8, named `local_1c8`; ours `uStack_1c8`)
+    // a 9-byte stack variable at -0x1d0 (stock: 8 bytes there and 4 at -0x1c8, named `local_1c8`; ours `uStack_1c8`). The
+    // decompiler's own variable ranges (`ScopeLocal::restructure`, traced) are the stock ones, 8 at -0x1d0 and 4 at -0x1c8; the frame
+    // is `NewFunctionStackAnalysisCmd`'s: it sees stack references of 4 bytes at -0x1cb (0x140004e80) and 1 byte at -0x1c9
+    // (0x140004f22) that merge the 8-byte variable with the next byte, which stock's analysis does not make
     "140002f60_FUN_140002f60",
-    // ours prints `/* WARNING: Removing unreachable block (ram,0x0001400b9e7e) */`, stock does not
+    // ours prints `/* WARNING: Removing unreachable block (ram,0x0001400b9e7e) */`, stock does not (the rest of the C is stock's).
+    // Ours resolves three constant branches one after the other (`determinedbranch`, then `unreachable` warns of the dead block, at
+    // 0x1400b9e46, 0x1400b9e60 and 0x1400b9e7e); stock warns of the first two, so its third dead block goes without the action
+    // that warns
     "1400b9bf0_FUN_1400b9bf0",
 ];
 
