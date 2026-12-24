@@ -95,6 +95,19 @@ pub struct Args {
     #[arg(long, hide = true, value_name = "TITLE:TEXT")]
     pub double_click_text: Option<String>,
 
+    /// Show the provider and trigger its toolbar action with this tooltip, `PROVIDER:ACTION`, before the other
+    /// hooks run (smoke tests; e.g. `Functions Window:Navigate on Incoming Location Changes`).
+    #[arg(long, hide = true, value_name = "PROVIDER:ACTION")]
+    pub invoke_local: Option<String>,
+
+    /// At quit, print the rows of the table dock with this title, `*` marking the selected ones (smoke tests).
+    #[arg(long, hide = true, value_name = "TITLE")]
+    pub dump_table: Option<String>,
+
+    /// At quit, print the expanded nodes of the tree dock with this title, `*` marking the selected one (smoke tests).
+    #[arg(long, hide = true, value_name = "TITLE")]
+    pub dump_tree: Option<String>,
+
     /// Wait for the running tasks to finish before the screenshot and the prints at quit (smoke tests).
     #[arg(long, hide = true)]
     pub wait_tasks: bool,

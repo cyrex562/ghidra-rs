@@ -172,6 +172,13 @@ int32_t run_app(const UiSession& session, const AppOptions& options) {
             QTimer::singleShot(100, pump, [pump] { pump->pump(); });
         });
     }
+    if (!options.invoke_local.empty()) {
+        const QString spec = toQString(options.invoke_local);
+        QTimer::singleShot(50, &window, [&window, spec, pump] {
+            if (!window.invokeLocal(spec)) std::fprintf(stderr, "ghidra-qt: no local action %s\n", spec.toUtf8().constData());
+            pump->pump();
+        });
+    }
     if (options.invoke_missing_action) {
         QTimer::singleShot(100, &window, [&window] {
             bridgeCall(window.statusBar(), [&] { invoke_action(0xFFFFFFFFull, -1); });
@@ -217,8 +224,10 @@ int32_t run_app(const UiSession& session, const AppOptions& options) {
         const bool printPalette = options.print_palette;
         const QString dumpText = toQString(options.dump_text);
         const bool dumpRuns = options.dump_text_runs;
+        const QString dumpTable = toQString(options.dump_table);
+        const QString dumpTree = toQString(options.dump_tree);
         const bool waitTasks = options.wait_tasks || !dumpText.isEmpty() || !*clicksDone;
-        auto finish = [&app, &window, pump, shot, printListing, printClipboard, printPalette, dumpText, dumpRuns]() {
+        auto finish = [&app, &window, pump, shot, printListing, printClipboard, printPalette, dumpText, dumpRuns, dumpTable, dumpTree]() {
             pump->pump();
             if (printPalette) {
                 std::printf("palette: base=%s\n", QApplication::palette().color(QPalette::Base).name().toUtf8().constData());
@@ -238,6 +247,14 @@ int32_t run_app(const UiSession& session, const AppOptions& options) {
             }
             if (!dumpText.isEmpty()) {
                 for (const QString& line : window.dumpText(dumpText, dumpRuns)) std::printf("%s\n", line.toUtf8().constData());
+                std::fflush(stdout);
+            }
+            if (!dumpTable.isEmpty()) {
+                for (const QString& line : window.dumpTable(dumpTable)) std::printf("row:%s\n", line.toUtf8().constData());
+                std::fflush(stdout);
+            }
+            if (!dumpTree.isEmpty()) {
+                for (const QString& line : window.dumpTree(dumpTree)) std::printf("node:%s\n", line.toUtf8().constData());
                 std::fflush(stdout);
             }
             if (!shot.isEmpty() && !window.grab().save(shot, "PNG")) {

@@ -125,6 +125,12 @@ int RustTreeModel::rowInParent(uint64_t node) const {
     return 0;
 }
 
+QModelIndex RustTreeModel::indexForNode(uint64_t node) const {
+    int64_t parent = -1;
+    if (!bridgeCall(m_status, [&] { parent = tree_parent(m_pid, node); })) return {};
+    return createIndex(parent < 0 ? 0 : rowInParent(node), 0, static_cast<quintptr>(node));
+}
+
 QModelIndex RustTreeModel::parent(const QModelIndex& child) const {
     if (!child.isValid()) return {};
     int64_t parent = -1;

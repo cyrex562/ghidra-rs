@@ -129,6 +129,11 @@ pub mod ffi {
         pub dump_text_runs: bool,
         /// Click the first occurrence of `Title:text` in a text dock, once its tasks have finished; empty = none.
         pub click_text: String,
+        /// `PROVIDER:ACTION`: show the provider and trigger its toolbar action with this tooltip (smoke tests).
+        pub invoke_local: String,
+        /// Titles of table/tree docks whose rows/nodes are printed at quit (smoke tests).
+        pub dump_table: String,
+        pub dump_tree: String,
         /// Double-click it too (after the click, if there is one).
         pub double_click_text: String,
         /// Wait for the running tasks before the screenshot and the prints at quit.
@@ -298,7 +303,9 @@ pub mod ffi {
         /// 0 status, 1 task progress, 2 task done, 3 actions changed, 4 domain changed, 5 other,
         /// 6 prompt (task = prompt id, text = title), 7 view changed (task = provider id),
         /// 8 provider shown (task = provider id, progress = 1 to focus it),
-        /// 9 dialog (task = dialog id), 10 clipboard (text), 11 theme (progress = 1 dark)
+        /// 9 dialog (task = dialog id), 10 clipboard (text), 11 theme (progress = 1 dark),
+        /// 12 select table row (task = provider id, progress = row, maximum = 1 when there is a row, 0 for none),
+        /// 13 select tree node (task = provider id, progress = node id, maximum = 1 when there is a node, 0 for none)
         pub kind: u8,
         pub text: String,
         pub task: u64,
@@ -366,6 +373,8 @@ pub mod ffi {
         fn tool_bar(focused_pid: i64) -> Result<Vec<ToolBarInfo>>;
 
         fn invoke_action(action: u64, focused_pid: i64) -> Result<()>;
+        /// The id of provider `pid`'s local action named `name` (smoke tests drive toolbar toggles with it).
+        fn local_action(pid: u64, name: &str) -> Result<u64>;
         fn action_name(action: u64) -> Result<String>;
         fn dispatch_key(qt_key: i32, qt_modifiers: u32, focused_pid: i64) -> Result<KeyResult>;
 
@@ -811,6 +820,17 @@ fn tool_bar(focused_pid: i64) -> Result<Vec<ToolBarInfo>, String> {
     })
 }
 
+fn local_action(pid: u64, name: &str) -> Result<u64, String> {
+    with("local_action", |s| {
+        let actions = s.tool().actions();
+        actions
+            .local_actions(ProviderId(pid))
+            .find(|&a| actions.get(a).is_some_and(|x| x.state().name() == name))
+            .map(|a| a.0)
+            .ok_or_else(|| format!("provider {pid} has no local action {name}"))
+    })
+}
+
 fn invoke_action(action: u64, focused_pid: i64) -> Result<(), String> {
     with("invoke_action", |s| {
         let ctx = s.tool().action_context(focused(focused_pid));
@@ -957,6 +977,12 @@ fn drain_events() -> Result<Vec<EventInfo>, String> {
                         i.kind = 8;
                         i.task = id;
                         i.progress = u64::from(focus);
+                    }
+                    UiEvent::SelectRow { provider, row } => {
+                        (i.kind, i.task, i.progress, i.maximum) = (12, provider, row.map_or(0, |r| r as u64), u64::from(row.is_some()));
+                    }
+                    UiEvent::SelectNode { provider, node } => {
+                        (i.kind, i.task, i.progress, i.maximum) = (13, provider, node.unwrap_or(0), u64::from(node.is_some()));
                     }
                     _ => {}
                 }
