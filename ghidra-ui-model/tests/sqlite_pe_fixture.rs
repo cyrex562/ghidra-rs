@@ -346,7 +346,7 @@ const SQLITE_C_DIFFERENT: [&str; 1] = [
     // on the (merged) block at 0x1400b9e3c each time and `ActionUnreachable` warning of the dead block after it. `removeUnreachableBlocks`,
     // `structureReset`, `ActionDeterminedBranch` and `ActionRedundBranch` match the 12.2 C++ line by line, so stock must reach the third
     // lane's dead block by another route that does not warn (the lane-7 store reads `[RBP-0x14]`, a stack slot, where lanes 5 and 6 store
-    // registers: the stack heritage pass is the first place its condition can become constant)
+    // registers; unverified lead: the stack heritage pass may be where its condition first becomes constant)
     "1400b9bf0_FUN_1400b9bf0",
 ];
 
