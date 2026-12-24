@@ -514,10 +514,14 @@ void EventPump::pump() {
                 break;
             }
             case 1:
+                m_activeTasks.insert(e.task);
                 m_window->showTaskProgress(qs(e.text), e.progress, e.maximum);
                 break;
             case 2:
-                m_window->showTaskProgress(QString(), 0, 0);
+                m_activeTasks.erase(e.task);
+                ++m_finishedTasks;
+                // a superseded task ends while its successor runs: the bar stays for the successor
+                if (m_activeTasks.empty()) m_window->showTaskProgress(QString(), 0, 0);
                 if (!e.text.empty()) m_window->statusBar()->showMessage(qs(e.text), 5000);
                 break;
             case 3:
@@ -538,6 +542,7 @@ void EventPump::pump() {
             case 11:
                 applyTheme(e.progress != 0);
                 m_window->applyDockTheme(e.progress != 0);
+                m_window->reloadTextViews();
                 break;
             case 8:
                 m_window->showProvider(static_cast<int64_t>(e.task), e.progress != 0);

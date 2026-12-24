@@ -530,3 +530,84 @@ fn listing_dock_renders_undefined_bytes() {
         vec!["00401000  55  ??  55h", "00401001  48  ??  48h", "00401002  89  ??  89h"]
     );
 }
+
+// ---- the Decompiler dock (U4a) ----------------------------------------------------------------
+
+fn funcs_o2() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../ghidra-rs/tests/fixtures/elf/funcs-O2"))
+}
+
+/// The golden C of the function `name` of `funcs-O2` and its entry (the file `<entry>_<name>.c`).
+fn funcs_o2_golden(name: &str) -> (u64, String) {
+    let dir = funcs_o2().with_file_name("funcs-O2.ghidra-c");
+    let suffix = format!("_{name}.c");
+    let entry = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+        .find(|f| f.ends_with(&suffix))
+        .unwrap_or_else(|| panic!("no golden for {name}"));
+    let text = std::fs::read_to_string(dir.join(&entry)).unwrap().replace("\r\n", "\n");
+    (u64::from_str_radix(entry.split_once('_').unwrap().0, 16).unwrap(), text)
+}
+
+/// Opens `funcs-O2`, goes to `main` in the Listing, and runs `extra` (the Decompiler follows the cursor).
+fn decompiler_on_main(dist: &str, extra: &[&str]) -> std::process::Output {
+    let (main, _) = funcs_o2_golden("main");
+    shell()
+        .env_var("GHIDRA_RS_GHIDRA_DIST", dist)
+        .arg("--open")
+        .arg(funcs_o2())
+        .args(["--focus", "Listing", "--press", "G", "--prompt-answer", &format!("{main:x}")])
+        .args(["--wait-tasks", "--quit-after-ms", "1500"])
+        .args(extra)
+        .output()
+        .expect("spawn")
+}
+
+#[test]
+fn decompiler_dock_shows_main() {
+    let Some(dist) = ghidra_dist("decompiler_dock_shows_main") else { return };
+    let out = decompiler_on_main(&dist, &["--dump-text", "Decompiler", "--dump-text-runs"]);
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(out.status.success(), "stderr {}", String::from_utf8_lossy(&out.stderr));
+    let shown: Vec<&str> = text.lines().filter(|l| !l.starts_with("run:\t")).collect();
+    let (_, golden) = funcs_o2_golden("main");
+    // the window's first line is the blank one that opens stock's text
+    let golden: Vec<&str> = golden.trim_matches('\n').lines().collect();
+    let first = shown.iter().position(|l| *l == golden[0]).unwrap_or_else(|| panic!("no C in {text}"));
+    assert_eq!(shown[first..first + 12], golden[..12], "{text}");
+    // the keyword is painted in the theme's keyword color (blue in the light theme); plain text is left to the palette
+    assert!(text.lines().any(|l| l.starts_with("run:\treturn\t#0000ff\t")), "{text}");
+    assert!(text.lines().any(|l| l.starts_with("run:\tmain\tdefault\t") || l.starts_with("run:\tmain\t#")), "{text}");
+}
+
+#[test]
+fn decompiler_click_moves_the_listing() {
+    let Some(dist) = ghidra_dist("decompiler_click_moves_the_listing") else { return };
+    let (main, _) = funcs_o2_golden("main");
+    let (callee, _) = funcs_o2_golden("leaf_add");
+    let state = |extra: &[&str]| {
+        let out = decompiler_on_main(&dist, &[extra, &["--print-listing-state"]].concat());
+        assert!(out.status.success(), "stderr {}", String::from_utf8_lossy(&out.stderr));
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        let line = text.lines().find(|l| l.contains("cursor=")).unwrap_or_else(|| panic!("{text}")).to_owned();
+        let at = line.split("cursor=").nth(1).unwrap().split_whitespace().next().unwrap().to_owned();
+        (u64::from_str_radix(&at, 16).unwrap(), text)
+    };
+    // a single click on the name of a called function puts the Listing cursor on the call, inside `main`
+    let (cursor, text) = state(&["--click-text", "Decompiler:leaf_add"]);
+    assert!(cursor > main && cursor != callee && cursor < main + 0x70, "cursor {cursor:x}: {text}");
+    // a double click goes to the function itself
+    let (cursor, text) = state(&["--double-click-text", "Decompiler:leaf_add"]);
+    assert_eq!(cursor, callee, "{text}");
+}
+
+#[test]
+fn decompiler_dock_screenshot() {
+    let Some(dist) = ghidra_dist("decompiler_dock_screenshot") else { return };
+    let out = tmp("decompiler_dock_funcs_o2_main.png");
+    let _ = fs::remove_file(&out);
+    let run = decompiler_on_main(&dist, &["--screenshot", out.to_str().unwrap()]);
+    assert!(run.status.success(), "stderr {}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(png_size(&fs::read(&out).expect("screenshot written")), (1200, 800));
+}

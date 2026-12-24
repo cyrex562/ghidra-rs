@@ -509,7 +509,7 @@ impl DecompilerController {
             options: self.options.clone(),
             timeout_secs: self.timeout_secs,
         };
-        self.events.post(UiEvent::TaskProgress { task, message: format!("Decompiling function at {entry:x}..."), progress: 0, maximum: 0 });
+        self.events.post(UiEvent::TaskProgress { task, message: format!("{PROGRESS_PREFIX}{entry:x}..."), progress: 0, maximum: 0 });
         self.last_task = Some(task);
         self.current = Some(job);
         if self.requests.send(request).is_err() {
@@ -529,6 +529,15 @@ impl DecompilerController {
 }
 
 const NO_FUNCTION: &str = "No Function";
+
+/// What the progress message of a decompile starts with, ahead of the function's address.
+const PROGRESS_PREFIX: &str = "Decompiling function at ";
+
+/// Whether `message` is the progress message of a decompile (`UiEvent::TaskProgress`). A renderer tells those
+/// tasks apart by it: a decompile that the next cursor move supersedes ends cancelled, and says nothing.
+pub fn is_decompile_progress(message: &str) -> bool {
+    message.starts_with(PROGRESS_PREFIX)
+}
 
 /// The worker thread: one `DecompInterface` over the program, requests one at a time.
 struct Worker {
@@ -890,6 +899,89 @@ mod tests {
         assert!(rig.cancelled() >= 1, "no stale decompile was cancelled: {:?}", rig.seen);
         let done = rig.seen.iter().filter(|e| matches!(e, UiEvent::TaskDone { .. })).count();
         assert_eq!(done, 3, "every request ends with a TaskDone: {:?}", rig.seen);
+    }
+
+    /// A controller over the entry-point-only import of `sqlite-O2`, with a function at `sqlite3Select`: the biggest
+    /// decompile in the committed fixtures that a test can start without the analysis of the whole program. It makes
+    /// 6,792,793 action checks (3.6 s in a release build; a debug build takes many times that).
+    struct SqliteSelect {
+        imported: crate::program_import::ImportedProgram,
+        handle: DecompilerHandle,
+        events: UiEventQueue,
+        seen: Vec<UiEvent>,
+    }
+
+    const SQLITE3_SELECT: u64 = 0x46f7f0;
+
+    impl SqliteSelect {
+        fn new() -> Option<Self> {
+            use ghidra_rs::program::model::address::AddressSet;
+            use ghidra_rs::program::model::symbol::SourceType;
+            let dist = require_ghidra_distribution("decompiler_window sqlite3Select")?;
+            let imported = import_elf(&fixtures().join("elf/sqlite-O2"), &dist, AnalysisMode::None).unwrap();
+            let live = imported.live.clone().expect("a live program");
+            let at = code_address(live.program(), SQLITE3_SELECT);
+            // the symbol table may have given the function already; the entry-point-only import has no body for it
+            let known = live.program().get_function_store().read().unwrap().function_at(&at).is_some();
+            if !known {
+                let mut body = AddressSet::new();
+                body.add_range(&at, &at);
+                live.program().create_function("sqlite3Select", &at, &body, SourceType::Analysis).expect("a function at the entry");
+            }
+            let (events, _wake) = UiEventQueue::new();
+            let handle = DecompilerController::handle(live, events.clone());
+            handle.set_provider(ProviderId(7));
+            Some(Self { imported, handle, events, seen: Vec::new() })
+        }
+
+        /// Drains events until the task `task` ends.
+        fn wait_for(&mut self, task: u64, limit: std::time::Duration) {
+            let started = std::time::Instant::now();
+            while !self.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task: t, .. } if *t == task)) {
+                self.seen.extend(self.events.drain());
+                assert!(started.elapsed() < limit, "no TaskDone for {task} in {limit:?}: {:?}", self.seen);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        }
+    }
+
+    #[test]
+    fn a_running_decompile_is_cancelled_at_once_not_run_to_the_end() {
+        let Some(mut rig) = SqliteSelect::new() else { return };
+        rig.handle.location_changed(SQLITE3_SELECT);
+        let task = rig.handle.last_task().expect("a decompile started");
+        // let the worker get deep into it (the whole decompile takes 3.6 s in a release build, minutes in a debug one)
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(!rig.events.drain().iter().any(|e| matches!(e, UiEvent::TaskDone { .. })), "the decompile was already over");
+        // the cursor leaves the function: the decompile is cancelled, and ends at its next action check
+        let data = rig.imported.block_names.iter().position(|n| n == ".data").expect(".data");
+        let moved = std::time::Instant::now();
+        rig.handle.location_changed(rig.imported.block_starts[data]);
+        rig.wait_for(task, std::time::Duration::from_secs(120));
+        let ended_after = moved.elapsed();
+        assert!(rig.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task: t, cancelled: true, .. } if *t == task)), "{:?}", rig.seen);
+        // it stops at the next action check; one action can take a while between checks, ten times as long in a debug build
+        let limit = std::time::Duration::from_millis(if cfg!(debug_assertions) { 15_000 } else { 1_500 });
+        assert!(ended_after < limit, "the cancelled decompile ran on for {ended_after:?}");
+        assert_eq!(rig.handle.text().line_text(0), "No Function");
+    }
+
+    #[test]
+    fn a_decompile_that_does_more_work_than_its_timeout_allows_shows_the_timeout_in_the_error_color() {
+        // `sqlite3Select` makes 6,792,793 action checks (a release build makes about 1.3 million a second, so it takes
+        // 3.6 s there); a timeout of one second allows 1,250,000 of them (`WORK_PER_SECOND`), so it times out whatever
+        // the build or the host, as stock's does.
+        let Some(mut rig) = SqliteSelect::new() else { return };
+        rig.handle.set_timeout_secs(1);
+        rig.handle.location_changed(SQLITE3_SELECT);
+        let task = rig.handle.last_task().expect("a decompile started");
+        rig.wait_for(task, std::time::Duration::from_secs(600));
+        let text = rig.handle.text();
+        assert_eq!(text.line_text(0), "Decompile timeout");
+        assert_eq!(text.line(0)[0].color_id.as_deref(), Some("color.fg.decompiler.error"), "{:?}", text.line(0));
+        assert_eq!(text.function_entry(), None, "no function is shown after a failure");
+        assert!(rig.seen.iter().any(|e| *e == UiEvent::ViewChanged(7)), "{:?}", rig.seen);
+        assert!(rig.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { cancelled: false, .. })), "a timeout is not a cancel: {:?}", rig.seen);
     }
 
     #[test]

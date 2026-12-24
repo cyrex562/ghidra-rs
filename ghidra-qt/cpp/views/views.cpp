@@ -6,6 +6,11 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
+#include <QScrollBar>
+#include <QTextBlock>
+#include <QTextFragment>
+#include <QColor>
 #include <QStatusBar>
 #include <QTableView>
 #include <QTextBrowser>
@@ -145,6 +150,98 @@ QVariant RustTreeModel::data(const QModelIndex& index, int role) const {
     return v;
 }
 
+// ---------------------------------------------------------------- text
+RustTextView::RustTextView(uint64_t pid, QStatusBar* status, QWidget* parent)
+    : QTextBrowser(parent), m_pid(pid), m_status(status) {
+    setOpenLinks(false);
+    setLineWrapMode(QTextEdit::NoWrap);  // Ghidra's Decompiler scrolls long lines sideways
+    QFont mono(QStringLiteral("Monospace"));
+    mono.setStyleHint(QFont::Monospace);
+    setFont(mono);
+    fill();
+}
+
+void RustTextView::fill() {
+    QTextCursor cursor(document());
+    size_t lines = 0;
+    bridgeCall(m_status, [&] { lines = text_line_count(m_pid); });
+    for (size_t i = 0; i < lines; ++i) {
+        bridgeCall(m_status, [&] {
+            for (const RunInfo& run : text_line(m_pid, i)) {
+                QTextCharFormat fmt;
+                fmt.setFontWeight(run.bold ? QFont::Bold : QFont::Normal);
+                fmt.setFontItalic(run.italic);
+                if (run.has_color) fmt.setForeground(QColor::fromRgb(run.rgb));
+                if (!run.link.empty()) {
+                    fmt.setAnchor(true);
+                    fmt.setAnchorHref(qs(run.link));
+                    fmt.setFontUnderline(false);  // links look like the text around them, as in Ghidra
+                }
+                cursor.insertText(qs(run.text), fmt);
+            }
+        });
+        // a new block must not inherit the anchor of the last run
+        if (i + 1 < lines) cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
+    }
+}
+
+void RustTextView::reload() {
+    const QString firstLine = document()->firstBlock().text();
+    const int scroll = verticalScrollBar()->value();
+    setUpdatesEnabled(false);
+    clear();
+    fill();
+    if (document()->firstBlock().text() == firstLine) verticalScrollBar()->setValue(scroll);
+    setUpdatesEnabled(true);
+}
+
+void RustTextView::activate(const QString& link, bool doubleClick) {
+    const QByteArray utf8 = link.toUtf8();
+    bridgeCall(m_status, [&] { text_link_activated(m_pid, rs(utf8), doubleClick); });
+}
+
+void RustTextView::mouseReleaseEvent(QMouseEvent* event) {
+    QTextBrowser::mouseReleaseEvent(event);
+    if (m_swallowRelease) {  // the release that ends a double click
+        m_swallowRelease = false;
+        return;
+    }
+    if (event->button() != Qt::LeftButton || textCursor().hasSelection()) return;
+    const QString link = anchorAt(event->pos());
+    if (!link.isEmpty()) activate(link, false);
+}
+
+void RustTextView::mouseDoubleClickEvent(QMouseEvent* event) {
+    QTextBrowser::mouseDoubleClickEvent(event);
+    if (event->button() != Qt::LeftButton) return;
+    m_swallowRelease = true;
+    const QString link = anchorAt(event->pos());
+    if (!link.isEmpty()) activate(link, true);
+}
+
+QStringList RustTextView::dumpRuns() const {
+    QStringList out;
+    for (QTextBlock block = document()->firstBlock(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            const QTextCharFormat fmt = fragment.charFormat();
+            const QString color = fmt.hasProperty(QTextFormat::ForegroundBrush) ? fmt.foreground().color().name() : QStringLiteral("default");
+            out << QStringLiteral("run:\t%1\t%2\t%3").arg(fragment.text(), color, fmt.anchorHref());
+        }
+    }
+    return out;
+}
+
+bool RustTextView::locate(const QString& text, QPoint* where) {
+    QTextCursor found = document()->find(text);
+    if (found.isNull()) return false;
+    found.setPosition(found.selectionStart() + 1);
+    setTextCursor(found);
+    ensureCursorVisible();
+    *where = cursorRect(found).center();
+    return true;
+}
+
 // ---------------------------------------------------------------- factories
 namespace {
 
@@ -184,32 +281,7 @@ QWidget* makeTree(uint64_t pid, QStatusBar* status, QWidget* parent) {
     return view;
 }
 
-QWidget* makeText(uint64_t pid, QStatusBar* status, QWidget* parent) {
-    auto* view = new QTextBrowser(parent);
-    view->setOpenLinks(false);
-    QFont mono(QStringLiteral("Monospace"));
-    mono.setStyleHint(QFont::Monospace);
-    view->setFont(mono);
-    QTextCursor cursor(view->document());
-    size_t lines = 0;
-    bridgeCall(status, [&] { lines = text_line_count(pid); });
-    for (size_t i = 0; i < lines; ++i) {
-        bridgeCall(status, [&] {
-            for (const RunInfo& run : text_line(pid, i)) {
-                QTextCharFormat fmt;
-                fmt.setFontWeight(run.bold ? QFont::Bold : QFont::Normal);
-                fmt.setFontItalic(run.italic);
-                if (!run.link.empty()) {
-                    fmt.setAnchor(true);
-                    fmt.setAnchorHref(qs(run.link));
-                }
-                cursor.insertText(qs(run.text), fmt);
-            }
-        });
-        if (i + 1 < lines) cursor.insertBlock();
-    }
-    return view;
-}
+QWidget* makeText(uint64_t pid, QStatusBar* status, QWidget* parent) { return new RustTextView(pid, status, parent); }
 
 QWidget* makeForm(uint64_t pid, QStatusBar* status, QWidget* parent) {
     auto* box = new QWidget(parent);

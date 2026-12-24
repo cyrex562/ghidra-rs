@@ -123,6 +123,16 @@ pub mod ffi {
         pub print_clipboard: bool,
         /// At quit, print "palette: base=#rrggbb".
         pub print_palette: bool,
+        /// Title of the text dock whose lines are printed at quit (after pending tasks finish); empty = none.
+        pub dump_text: String,
+        /// Also print the colored runs of that dock's text.
+        pub dump_text_runs: bool,
+        /// Click the first occurrence of `Title:text` in a text dock, once its tasks have finished; empty = none.
+        pub click_text: String,
+        /// Double-click it too (after the click, if there is one).
+        pub double_click_text: String,
+        /// Wait for the running tasks before the screenshot and the prints at quit.
+        pub wait_tasks: bool,
     }
 
     /// A provider as the shell needs it.
@@ -144,6 +154,10 @@ pub mod ffi {
     pub struct RunInfo {
         pub text: String,
         pub color_id: String,
+        /// True when the theme resolves `color_id`; `rgb` is then 0xRRGGBB. A run without a color is painted
+        /// with the toolkit's palette.
+        pub has_color: bool,
+        pub rgb: u32,
         pub bold: bool,
         pub italic: bool,
         pub link: String,
@@ -322,6 +336,8 @@ pub mod ffi {
 
         fn text_line_count(pid: u64) -> Result<usize>;
         fn text_line(pid: u64, index: usize) -> Result<Vec<RunInfo>>;
+        /// A link of a text view was clicked (`double_click`: double-clicked); Rust decides what it means.
+        fn text_link_activated(pid: u64, link: &str, double_click: bool) -> Result<()>;
 
         fn form_fields(pid: u64) -> Result<Vec<FieldInfo>>;
         fn form_set(pid: u64, key: &str, value: &str) -> Result<()>;
@@ -480,18 +496,27 @@ fn text_line_count(pid: u64) -> Result<usize, String> {
 
 fn text_line(pid: u64, index: usize) -> Result<Vec<RunInfo>, String> {
     with("text_line", |s| {
-        Ok(model!(s, pid, Text, "text view")
-            .line(index)
+        let runs = model!(s, pid, Text, "text view").line(index);
+        Ok(runs
             .into_iter()
-            .map(|r| RunInfo {
-                text: r.text,
-                color_id: r.color_id.unwrap_or_default(),
-                bold: r.bold,
-                italic: r.italic,
-                link: r.link.unwrap_or_default(),
+            .map(|r| {
+                let rgb = r.color_id.as_deref().and_then(|id| s.color_rgb(id));
+                RunInfo {
+                    text: r.text,
+                    color_id: r.color_id.unwrap_or_default(),
+                    has_color: rgb.is_some(),
+                    rgb: rgb.map_or(0, |(r, g, b)| u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)),
+                    bold: r.bold,
+                    italic: r.italic,
+                    link: r.link.unwrap_or_default(),
+                }
             })
             .collect())
     })
+}
+
+fn text_link_activated(pid: u64, link: &str, double_click: bool) -> Result<(), String> {
+    with("text_link_activated", |s| s.text_link_activated(ProviderId(pid), link, double_click))
 }
 
 fn form_fields(pid: u64) -> Result<Vec<FieldInfo>, String> {
@@ -869,6 +894,14 @@ fn wake_fd() -> Result<i32, String> {
     }
 }
 
+/// The ids of the decompiles in flight. A decompile superseded by the next cursor move ends `cancelled`, which the
+/// status bar must not announce (a walk down the listing would flash it constantly); any other task that is
+/// cancelled still says so.
+fn decompile_tasks() -> MutexGuard<'static, std::collections::BTreeSet<u64>> {
+    static TASKS: Mutex<std::collections::BTreeSet<u64>> = Mutex::new(std::collections::BTreeSet::new());
+    TASKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn drain_events() -> Result<Vec<EventInfo>, String> {
     with("drain_events", |s| {
         // consume wake bytes BEFORE draining (see WakeHandle::clear)
@@ -894,11 +927,15 @@ fn drain_events() -> Result<Vec<EventInfo>, String> {
                         i.text = m;
                     }
                     UiEvent::TaskProgress { task, message, progress, maximum } => {
+                        if ghidra_ui_model::decompiler_window::is_decompile_progress(&message) {
+                            decompile_tasks().insert(task);
+                        }
                         (i.kind, i.text, i.task, i.progress, i.maximum) = (1, message, task, progress, maximum);
                     }
                     UiEvent::TaskDone { task, cancelled, error } => {
                         i.kind = 2;
-                        i.text = error.unwrap_or_else(|| if cancelled { "cancelled".into() } else { String::new() });
+                        let decompile = decompile_tasks().remove(&task);
+                        i.text = error.unwrap_or_else(|| if cancelled && !decompile { "cancelled".into() } else { String::new() });
                         i.task = task;
                     }
                     UiEvent::ActionsChanged => i.kind = 3,
@@ -1007,6 +1044,38 @@ mod tests {
         assert!(drain_events().unwrap().iter().any(|e| e.kind == 7 && e.task == p));
         assert_eq!(listing_frame(p).unwrap().location, "00402000");
         assert!(dialog_spec(dialog.task).is_err());
+    }
+
+    #[test]
+    fn a_superseded_decompile_says_nothing_but_another_cancelled_task_does() {
+        let _g = SESSION_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        drain_events().unwrap();
+        with("test", |s| {
+            let q = s.events();
+            q.post(UiEvent::TaskProgress { task: 9001, message: "Decompiling function at 401070...".into(), progress: 0, maximum: 0 });
+            q.post(UiEvent::TaskDone { task: 9001, cancelled: true, error: None });
+            q.post(UiEvent::TaskProgress { task: 9002, message: "Cleaning".into(), progress: 0, maximum: 0 });
+            q.post(UiEvent::TaskDone { task: 9002, cancelled: true, error: None });
+            Ok(())
+        })
+        .unwrap();
+        let events = drain_events().unwrap();
+        let done = |task: u64| events.iter().find(|e| e.kind == 2 && e.task == task).unwrap_or_else(|| panic!("no TaskDone {task}"));
+        assert_eq!(done(9001).text, "", "a decompile the next cursor move supersedes is not announced");
+        assert_eq!(done(9002).text, "cancelled");
+        assert!(decompile_tasks().is_empty(), "finished tasks are forgotten");
+    }
+
+    #[test]
+    fn text_runs_carry_the_rgb_of_their_theme_color() {
+        let _g = SESSION_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(_) = ghidra_ui_model::icons::default_theme_root() else { return };
+        // a text view of the demo session has runs without colors: they stay unset for the toolkit palette
+        let p = pid("Decompiler");
+        let runs = text_line(p, 0).unwrap();
+        assert!(runs.iter().all(|r| !r.has_color && r.rgb == 0), "no color on {:?}", runs.iter().map(|r| &r.color_id).collect::<Vec<_>>());
+        assert_eq!(with("test", |s| Ok(s.color_rgb("color.fg.decompiler.keyword"))).unwrap(), Some((0, 0, 255)));
+        assert_eq!(with("test", |s| Ok(s.color_rgb("color.fg.decompiler"))).unwrap(), None);
     }
 
     #[test]

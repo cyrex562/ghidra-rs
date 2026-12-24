@@ -6,6 +6,7 @@
 #include <QString>
 #include <cstdint>
 #include <functional>
+#include <set>
 
 class QSocketNotifier;
 
@@ -42,6 +43,10 @@ public:
     void setPromptAnswer(const QString& answer);
     /// Drains and applies pending events now.
     void pump();
+    /// No task is running (every TaskProgress seen has had its TaskDone).
+    bool tasksIdle() const { return m_activeTasks.empty(); }
+    /// How many tasks have finished since the start.
+    int tasksFinished() const { return m_finishedTasks; }
 
 private:
     void showPrompt(uint64_t id, const QString& title, const QString& label, const QString& initial);
@@ -56,6 +61,8 @@ private:
     bool m_echo;
     bool m_autoAnswer = false;
     QString m_promptAnswer;
+    std::set<uint64_t> m_activeTasks;
+    int m_finishedTasks = 0;
 };
 
 }  // namespace ghidra_qt
