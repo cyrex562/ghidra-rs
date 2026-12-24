@@ -901,79 +901,87 @@ mod tests {
         assert_eq!(done, 3, "every request ends with a TaskDone: {:?}", rig.seen);
     }
 
+    /// A controller over the entry-point-only import of `sqlite-O2`, with a function at `sqlite3Select`: the biggest
+    /// decompile in the committed fixtures that a test can start without the analysis of the whole program. It makes
+    /// 6,792,793 action checks (3.6 s in a release build; a debug build takes many times that).
+    struct SqliteSelect {
+        imported: crate::program_import::ImportedProgram,
+        handle: DecompilerHandle,
+        events: UiEventQueue,
+        seen: Vec<UiEvent>,
+    }
+
+    const SQLITE3_SELECT: u64 = 0x46f7f0;
+
+    impl SqliteSelect {
+        fn new() -> Option<Self> {
+            use ghidra_rs::program::model::address::AddressSet;
+            use ghidra_rs::program::model::symbol::SourceType;
+            let dist = require_ghidra_distribution("decompiler_window sqlite3Select")?;
+            let imported = import_elf(&fixtures().join("elf/sqlite-O2"), &dist, AnalysisMode::None).unwrap();
+            let live = imported.live.clone().expect("a live program");
+            let at = code_address(live.program(), SQLITE3_SELECT);
+            // the symbol table may have given the function already; the entry-point-only import has no body for it
+            let known = live.program().get_function_store().read().unwrap().function_at(&at).is_some();
+            if !known {
+                let mut body = AddressSet::new();
+                body.add_range(&at, &at);
+                live.program().create_function("sqlite3Select", &at, &body, SourceType::Analysis).expect("a function at the entry");
+            }
+            let (events, _wake) = UiEventQueue::new();
+            let handle = DecompilerController::handle(live, events.clone());
+            handle.set_provider(ProviderId(7));
+            Some(Self { imported, handle, events, seen: Vec::new() })
+        }
+
+        /// Drains events until the task `task` ends.
+        fn wait_for(&mut self, task: u64, limit: std::time::Duration) {
+            let started = std::time::Instant::now();
+            while !self.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task: t, .. } if *t == task)) {
+                self.seen.extend(self.events.drain());
+                assert!(started.elapsed() < limit, "no TaskDone for {task} in {limit:?}: {:?}", self.seen);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        }
+    }
+
     #[test]
     fn a_running_decompile_is_cancelled_at_once_not_run_to_the_end() {
-        let Some(mut rig) = Rig::new() else { return };
-        // how long the whole decompile of `main` takes, on this host and in this build
-        let program = rig.imported.live.clone().unwrap();
-        let full = {
-            let started = std::time::Instant::now();
-            let results = decompile(program.program(), rig.entry("main"));
-            assert!(results.decompile_completed());
-            started.elapsed()
-        };
-        // start it, let the worker get well into it, then move to another function
-        rig.handle.location_changed(rig.entry("main"));
-        let first = rig.handle.last_task().unwrap();
-        std::thread::sleep(full / 4);
+        let Some(mut rig) = SqliteSelect::new() else { return };
+        rig.handle.location_changed(SQLITE3_SELECT);
+        let task = rig.handle.last_task().expect("a decompile started");
+        // let the worker get deep into it (the whole decompile takes 3.6 s in a release build, minutes in a debug one)
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(!rig.events.drain().iter().any(|e| matches!(e, UiEvent::TaskDone { .. })), "the decompile was already over");
+        // the cursor leaves the function: the decompile is cancelled, and ends at its next action check
+        let data = rig.imported.block_names.iter().position(|n| n == ".data").expect(".data");
         let moved = std::time::Instant::now();
-        rig.handle.location_changed(rig.entry("fact"));
-        // the first task ends cancelled long before its decompile would have ended
-        let mut cancelled_after = None;
-        while cancelled_after.is_none() {
-            rig.seen.extend(rig.events.drain());
-            if rig.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task, cancelled: true, .. } if *task == first)) {
-                cancelled_after = Some(moved.elapsed());
-            }
-            assert!(moved.elapsed() < full * 20 + std::time::Duration::from_secs(60), "the first decompile never ended: {:?}", rig.seen);
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-        let cancelled_after = cancelled_after.unwrap();
-        // the remaining three quarters of `main`'s decompile were not run: the worker was free for `fact` well before
-        // them, and `fact` then decompiles in full
-        assert!(cancelled_after < full / 2, "cancelled {cancelled_after:?} after the move; the whole decompile takes {full:?}");
-        rig.wait();
-        assert_eq!(rig.shown(), rig.stock("fact"));
+        rig.handle.location_changed(rig.imported.block_starts[data]);
+        rig.wait_for(task, std::time::Duration::from_secs(120));
+        let ended_after = moved.elapsed();
+        assert!(rig.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task: t, cancelled: true, .. } if *t == task)), "{:?}", rig.seen);
+        // it stops at the next action check; one action can take a while between checks, ten times as long in a debug build
+        let limit = std::time::Duration::from_millis(if cfg!(debug_assertions) { 15_000 } else { 1_500 });
+        assert!(ended_after < limit, "the cancelled decompile ran on for {ended_after:?}");
+        assert_eq!(rig.handle.text().line_text(0), "No Function");
     }
 
     #[test]
     fn a_decompile_that_does_more_work_than_its_timeout_allows_shows_the_timeout_in_the_error_color() {
-        use ghidra_rs::program::model::address::AddressSet;
-        use ghidra_rs::program::model::symbol::SourceType;
-        let Some(dist) = require_ghidra_distribution("a_decompile_that_does_more_work_than_its_timeout_allows") else { return };
-        // `sqlite3Select` of `sqlite-O2` makes 6,792,793 action checks (a release build makes about 1.3 million a second,
-        // so it takes 3.6 s there); a timeout of one second allows 1,250,000 of them (`WORK_PER_SECOND`), so it times out
-        // whatever the build or the host, as stock's does. The program is the entry-point-only import, which has no
-        // function there unless the symbol table gave it one.
-        let imported = import_elf(&fixtures().join("elf/sqlite-O2"), &dist, AnalysisMode::None).unwrap();
-        let live = imported.live.clone().expect("a live program");
-        let entry = 0x46f7f0;
-        let at = code_address(live.program(), entry);
-        let known = live.program().get_function_store().read().unwrap().function_at(&at).is_some();
-        if !known {
-            let mut body = AddressSet::new();
-            body.add_range(&at, &at);
-            live.program().create_function("sqlite3Select", &at, &body, SourceType::Analysis).expect("a function at the entry");
-        }
-        let (events, _wake) = UiEventQueue::new();
-        let handle = DecompilerController::handle(live.clone(), events.clone());
-        handle.set_provider(ProviderId(7));
-        handle.set_timeout_secs(1);
-        handle.location_changed(entry);
-        let mut seen = Vec::new();
-        let task = handle.last_task().expect("a decompile started");
-        let started = std::time::Instant::now();
-        while !seen.iter().any(|e| matches!(e, UiEvent::TaskDone { task: t, .. } if *t == task)) {
-            seen.extend(events.drain());
-            assert!(started.elapsed() < std::time::Duration::from_secs(600), "no TaskDone: {seen:?}");
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let text = handle.text();
+        // `sqlite3Select` makes 6,792,793 action checks (a release build makes about 1.3 million a second, so it takes
+        // 3.6 s there); a timeout of one second allows 1,250,000 of them (`WORK_PER_SECOND`), so it times out whatever
+        // the build or the host, as stock's does.
+        let Some(mut rig) = SqliteSelect::new() else { return };
+        rig.handle.set_timeout_secs(1);
+        rig.handle.location_changed(SQLITE3_SELECT);
+        let task = rig.handle.last_task().expect("a decompile started");
+        rig.wait_for(task, std::time::Duration::from_secs(600));
+        let text = rig.handle.text();
         assert_eq!(text.line_text(0), "Decompile timeout");
         assert_eq!(text.line(0)[0].color_id.as_deref(), Some("color.fg.decompiler.error"), "{:?}", text.line(0));
         assert_eq!(text.function_entry(), None, "no function is shown after a failure");
-        assert!(seen.iter().any(|e| *e == UiEvent::ViewChanged(7)), "{seen:?}");
-        assert!(seen.iter().any(|e| matches!(e, UiEvent::TaskDone { cancelled: false, .. })), "a timeout is not a cancel: {seen:?}");
+        assert!(rig.seen.iter().any(|e| *e == UiEvent::ViewChanged(7)), "{:?}", rig.seen);
+        assert!(rig.seen.iter().any(|e| matches!(e, UiEvent::TaskDone { cancelled: false, .. })), "a timeout is not a cancel: {:?}", rig.seen);
     }
 
     #[test]
