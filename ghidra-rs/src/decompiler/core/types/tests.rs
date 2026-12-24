@@ -1164,6 +1164,23 @@ fn proto_ref(id: u32, model: Option<&str>, params: &[TypeId], output: Option<Typ
 }
 
 #[test]
+fn size_alignment_entries_fill_the_gaps_like_decode_alignment_map() {
+    // AARCH64_win's `<size_alignment_map>`: 1, 2, 4, 8 and 16 bytes aligned to their size
+    let mut f = factory();
+    f.set_size_alignment_entries(&[(1, 1), (2, 2), (4, 4), (8, 8), (16, 16)]).unwrap();
+    assert_eq!(f.get_alignment(16).unwrap(), 16);
+    assert_eq!(f.get_alignment(8).unwrap(), 8);
+    // a size between two entries takes the nearest smaller one's alignment, one beyond the end the last
+    assert_eq!(f.get_alignment(3).unwrap(), 2);
+    assert_eq!(f.get_alignment(12).unwrap(), 8);
+    assert_eq!(f.get_alignment(32).unwrap(), 16);
+    assert_eq!(f.get_alignment(0).unwrap(), 1);
+    // no entries is an error (`Alignment map empty`) and leaves the map as it was
+    assert!(f.set_size_alignment_entries(&[]).is_err());
+    assert_eq!(f.get_alignment(16).unwrap(), 16);
+}
+
+#[test]
 fn code_types() {
     let mut f = factory();
     let code = f.get_type_code().unwrap();

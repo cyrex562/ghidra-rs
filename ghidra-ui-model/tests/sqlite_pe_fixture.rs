@@ -340,6 +340,13 @@ const SQLITE_C_DIFFERENT: [&str; 1] = [
     // Ours resolves three constant branches one after the other (`determinedbranch`, then `unreachable` warns of the dead block, at
     // 0x1400b9e46, 0x1400b9e60 and 0x1400b9e7e); stock warns of the first two, so its third dead block goes without the action
     // that warns
+    //
+    // Round 17 (task FR2), traced: the three dead blocks are the `OR reg,0x80; MOV [..],reg` stores of the `PEXTRW`/`TEST DL,1`
+    // lane tests at 0x1400b9e3c..0x1400b9e78 of a vectorised loop. Ours resolves them one per `mainloop` iteration, `ActionDeterminedBranch`
+    // on the (merged) block at 0x1400b9e3c each time and `ActionUnreachable` warning of the dead block after it. `removeUnreachableBlocks`,
+    // `structureReset`, `ActionDeterminedBranch` and `ActionRedundBranch` match the 12.2 C++ line by line, so stock must reach the third
+    // lane's dead block by another route that does not warn (the lane-7 store reads `[RBP-0x14]`, a stack slot, where lanes 5 and 6 store
+    // registers; unverified lead: the stack heritage pass may be where its condition first becomes constant)
     "1400b9bf0_FUN_1400b9bf0",
 ];
 

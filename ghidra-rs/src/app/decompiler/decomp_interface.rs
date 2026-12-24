@@ -87,7 +87,7 @@ use crate::decompiler::core::print::PrintC;
 use crate::program::model::pcode::PackedDecode;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::types::{
-    BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeBitField, TypeEnvironment, TypeFactory, TypeId,
+    BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeBitField, TypeDesc, TypeEnvironment, TypeFactory, TypeId,
 };
 use crate::program::database::function::{CommittedStorage, StorageVarnode, StoredSignature};
 use crate::program::database::ProgramDB;
@@ -132,6 +132,12 @@ pub struct DecompInterface<'p> {
     /// closed. The goldens of stock Ghidra are made that way, so the variables in a float extension join (the
     /// `float` and `double` use of `ST0` on x86) are numbered in the order that the session met the joins.
     joins: Mutex<Option<crate::decompiler::core::JoinState>>,
+    /// The names of the function definitions that the types of the program's defined data name (a function pointer's
+    /// target, also inside a structure or an array), found on the first function decompiled after a program was
+    /// opened. `TypeFactoryGhidra.findById` has Java describe such a type with its `<prototype>` whenever the
+    /// decompiler meets it in a data symbol; the data symbols of a function are not known beforehand, so each
+    /// run gives the type factory the prototypes of all of them.
+    code_definitions: Mutex<Option<Arc<Vec<String>>>>,
 }
 
 impl Default for DecompInterface<'_> {
@@ -153,6 +159,7 @@ impl<'p> DecompInterface<'p> {
             send_syntax_tree: true,
             last_message: None,
             joins: Mutex::new(None),
+            code_definitions: Mutex::new(None),
         }
     }
 
@@ -180,6 +187,7 @@ impl<'p> DecompInterface<'p> {
         self.program = None;
         self.wrapper = None;
         *self.joins.get_mut().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.code_definitions.get_mut().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// `getProgram`.
@@ -381,6 +389,12 @@ impl<'p> DecompInterface<'p> {
             protos: Arc::default(),
         };
         let mut types = TypeFactory::new(TypeEnvironment::from_spaces(arch.spaces()).map_err(low)?);
+        // `decodeDataOrganization`: the alignments of the primitives are the data organization's `<size_alignment_map>`
+        // (a 16 byte integer is aligned to 16 bytes on AArch64, so it takes an even pair of registers), the default
+        // map only when it lists none
+        if !org.size_alignment.is_empty() {
+            types.set_size_alignment_entries(&org.size_alignment).map_err(low)?;
+        }
         types.setup_sizes();
         types.setup_program_core_types(&org.org).map_err(low)?;
 
@@ -413,6 +427,11 @@ impl<'p> DecompInterface<'p> {
         self.apply_group_options(&mut adb);
 
         let mut env = ProtoEnvMut::new(&mut arch, &mut db, &mut types);
+        for name in self.code_definition_names(program, wrapper).iter() {
+            if let Some(NamedTypeDefinition::FunctionDefinition(def)) = org.named.get_or_by_name("", name) {
+                function_definition_code(def, &mut env, &org).map_err(low)?;
+            }
+        }
         // `FunctionSymbol::getFunction`: the function's scope hangs from the scope of its symbol (the
         // namespace of a method), which the printer resolves names against
         let function_scope = symbol.map_or(glb, |s| env.db.symbol(s).scope());
@@ -442,6 +461,47 @@ impl<'p> DecompInterface<'p> {
         messages.extend(fd.warnings().iter().filter(|w| !w.header).map(|w| w.text.clone()));
         let message = if messages.is_empty() { None } else { Some(messages.join("\n")) };
         Ok((high, message, c_code))
+    }
+
+    /// The names of the function definitions that the data types of the program's defined data name (see the field).
+    fn code_definition_names(&self, program: &ProgramDB, wrapper: &ProgramDbDecompilerProgram<'p>) -> Arc<Vec<String>> {
+        let mut cached = self.code_definitions.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(names) = &*cached {
+            return names.clone();
+        }
+        fn collect(desc: &TypeDesc, names: &mut std::collections::BTreeSet<String>) {
+            match desc {
+                TypeDesc::Code { name: Some(n) } => {
+                    names.insert(n.clone());
+                }
+                TypeDesc::Pointer { target, .. } | TypeDesc::Typedef { target, .. } => collect(target, names),
+                TypeDesc::Array { element, .. } => collect(element, names),
+                TypeDesc::Struct { fields, .. } | TypeDesc::Union { fields, .. } => {
+                    for f in fields {
+                        collect(&f.ty, names);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut names = std::collections::BTreeSet::new();
+        let mut seen = std::collections::HashSet::new();
+        {
+            let listing = program.get_listing_store();
+            let listing = listing.read().unwrap_or_else(|e| e.into_inner());
+            for d in listing.defined_data() {
+                let dt = d.data_type();
+                let length = d.length() as i32;
+                if seen.insert((dt.get_name(), dt.get_category_path().get_path(), length)) {
+                    if let Some(desc) = wrapper.describe_data_type(&**dt, length) {
+                        collect(&desc, &mut names);
+                    }
+                }
+            }
+        }
+        let names = Arc::new(names.into_iter().collect::<Vec<_>>());
+        *cached = Some(names.clone());
+        names
     }
 
     /// The options that switch groups of actions and rules of the current root
@@ -2728,6 +2788,7 @@ mod tests {
                 double_size: 8,
                 long_double_size: 8,
                 pointer_size: 8,
+                size_alignment: Vec::new(),
             },
             named: Arc::new({
                 let mut store = NamedTypeStore::new();

@@ -4165,10 +4165,40 @@ macro_rules! pdb_c_test {
     };
 }
 
-pdb_c_test!(shapes_pdb_o2_c_against_the_stock_decompiler_window, "shapes-pdb-O2.exe", 534, (534, 532, 532), []);
-pdb_c_test!(shapes_pdb_x86_o2_c_against_the_stock_decompiler_window, "shapes-pdb-x86-O2.exe", 545, (545, 542, 542), []);
-pdb_c_test!(shapes_pdb_arm64_o2_c_against_the_stock_decompiler_window, "shapes-pdb-arm64-O2.exe", 640, (640, 628, 628), []);
-pdb_c_test!(classes_pdb_o2_c_against_the_stock_decompiler_window, "classes-pdb-O2.exe", 915, (915, 907, 907), []);
+// Round 17 (task FR2): a function pointer's `FunctionDefinition` reaches the decompiler with its prototype from the data symbols
+// (`__do_global_dtors`' `_func___cdecl_void *`, `__mingw_raise_matherr`'s `_exception` out of the `stUserMathErr` call), and the
+// data organization's `<size_alignment_map>` gives `ulong128` the alignment 16 (the AArch64 `__atomic_*_16` parameters take the
+// even register pair x2:x3): every function of the three shapes builds is exact; classes.cpp's 34 others are C++ class naming
+// (`this->field_0x8`, `__1::` and `::` scope prefixes, an enum warning) and not in this task's scope.
+// With CM2 (DEFAULT conflict handler, member pointers, the enum warning) classes-pdb is measured together below.
+pdb_c_test!(
+    shapes_pdb_o2_c_against_the_stock_decompiler_window,
+    "shapes-pdb-O2.exe",
+    534,
+    (534, 534, 534),
+    ["1400022a0___do_global_dtors", "140002440___mingw_raise_matherr"]
+);
+pdb_c_test!(
+    shapes_pdb_x86_o2_c_against_the_stock_decompiler_window,
+    "shapes-pdb-x86-O2.exe",
+    545,
+    (545, 545, 545),
+    ["402260___do_global_dtors", "402390___mingw_raise_matherr"]
+);
+pdb_c_test!(
+    shapes_pdb_arm64_o2_c_against_the_stock_decompiler_window,
+    "shapes-pdb-arm64-O2.exe",
+    640,
+    (640, 640, 640),
+    ["1400020c0___do_global_dtors", "140004bdc___atomic_exchange_16", "140004ca8___atomic_store_16", "140005464___atomic_fetch_add_16"]
+);
+pdb_c_test!(
+    classes_pdb_o2_c_against_the_stock_decompiler_window,
+    "classes-pdb-O2.exe",
+    915,
+    (915, 909, 909),
+    ["140002470___do_global_dtors", "140002610___mingw_raise_matherr"]
+);
 
 // ---- the markup path (U4a, task 1): `getCCodeMarkup` printed by `PrettyPrinter` is the C of `getDecompiledFunction` ----
 
