@@ -153,11 +153,14 @@ impl SymbolTable {
         self.view.iter().position(|&i| i == index)
     }
 
-    /// The current location is `address`: selects the primary symbol there, or nothing when the table has
-    /// none. Returns the row to select in the view.
+    /// The current location is `address` (`SymbolPanel.locationChanged`): selects the primary symbol there
+    /// and returns its row in the view. An address without a row (or one the filter hides) changes nothing
+    /// and returns `None`: the selection is kept.
     pub fn follow_location(&mut self, address: u64) -> Option<usize> {
-        self.selected = self.index_for_address(address).map(|i| self.rows[i].id);
-        self.selected_row()
+        let index = self.index_for_address(address)?;
+        let row = self.view.iter().position(|&i| i == index)?;
+        self.selected = Some(self.rows[index].id);
+        Some(row)
     }
 
     /// Whether the table has a selected symbol.
@@ -702,16 +705,16 @@ mod tests {
     }
 
     #[test]
-    fn the_primary_symbol_at_the_location_is_selected_and_nothing_elsewhere() {
+    fn the_primary_symbol_at_the_location_is_selected_and_nothing_elsewhere_changes() {
         let Some(p) = funcs_o2("the_primary_symbol_at_the_location_is_selected") else { return };
         let mut table = SymbolTable::new(p.live.as_ref().unwrap());
         let main = p.symbols.iter().find(|s| s.name == "main" && s.kind == "Function").unwrap().address;
         let row = table.row_for_address(main).expect("main's row");
         assert_eq!(table.cell(row, NAME_COLUMN), CellValue::Text("main".into()));
         assert_eq!(table.follow_location(main), Some(row));
-        // a location inside the function has no symbol of its own: the selection is cleared
+        // a location inside the function has no symbol of its own: the selection is kept
         assert_eq!(table.follow_location(main + 1), None);
-        assert!(!table.has_selection());
+        assert_eq!(table.selected_row(), Some(row));
         // the selection follows a re-sort
         table.follow_location(main);
         table.sort(NAME_COLUMN, false);

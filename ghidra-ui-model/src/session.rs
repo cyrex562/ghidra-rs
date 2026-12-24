@@ -44,7 +44,7 @@ pub struct UiSession {
 }
 
 /// What a location-following provider does when the current location changes: the row to select in
-/// its table, `None` for no row.
+/// its table; `None` leaves the selection as it is (Java never clears it).
 pub type LocationFollower = Box<dyn Fn(u64) -> Option<usize> + Send>;
 
 type LocationFollowers = Arc<Mutex<Vec<(ProviderId, LocationFollower)>>>;
@@ -64,7 +64,9 @@ impl LocationNotifier {
     pub fn notify(&self, address: u64) {
         let followers = self.followers.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         for (provider, follow) in followers.iter() {
-            self.events.post(UiEvent::SelectRow { provider: provider.0, row: follow(address) });
+            if let Some(row) = follow(address) {
+                self.events.post(UiEvent::SelectRow { provider: provider.0, row: Some(row) });
+            }
         }
     }
 }
@@ -252,7 +254,7 @@ impl UiSession {
     }
 
     /// Makes table provider `provider` follow the current location: on every location change `f` gives
-    /// the row to select (`None` clears the selection), and the renderer gets `UiEvent::SelectRow`.
+    /// the row to select (`None` keeps the selection), and the renderer gets `UiEvent::SelectRow`.
     /// A provider has one follower; a later call replaces it.
     pub fn set_location_follower(&mut self, provider: ProviderId, f: LocationFollower) {
         let mut followers = self.followers.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

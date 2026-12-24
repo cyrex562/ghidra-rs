@@ -102,6 +102,78 @@ impl ToggleDockingActionIf for WrapAction {
     }
 }
 
+/// The "Navigate on Incoming Location Changes" toggle of the Functions window (`FunctionWindowProvider`) and
+/// the Symbol Table (`SymbolTablePlugin.followIncomingAction`): off by default; while on, the window selects
+/// the row of the listing's current location. The flag is shared with the follower and the saved config.
+#[derive(Clone, Default)]
+struct NavigateIncoming(Arc<std::sync::atomic::AtomicBool>);
+
+impl NavigateIncoming {
+    const KEY: &'static str = "NAVIGATE_ON_INCOMING_EVENT";
+
+    fn is_on(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn set(&self, on: bool) {
+        self.0.store(on, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The toolbar toggle (`group` is Java's `navGroup`).
+    fn action(&self, group: &str) -> NavigateIncomingAction {
+        let mut state = DockingAction::new("Navigate on Incoming Location Changes", OWNER);
+        state.set_tool_bar_data(Some(ToolBarData::new(IconId::new("icon.navigate.in"), Some(group), None)));
+        NavigateIncomingAction { state, toggle: ToggleState::default(), flag: self.clone() }
+    }
+}
+
+/// Saves the toggle with the tool config (`readConfigState`/`writeConfigState` of the plugin).
+impl ConfigState for NavigateIncoming {
+    fn phase(&self) -> u8 {
+        1
+    }
+    fn write_config_state(&self, state: &mut ghidra_rs::framework::options::SaveState) {
+        state.put_boolean(Self::KEY, self.is_on());
+    }
+    fn read_config_state(&mut self, state: &ghidra_rs::framework::options::SaveState) {
+        self.set(state.get_boolean(Self::KEY, false));
+    }
+}
+
+struct NavigateIncomingAction {
+    state: DockingAction,
+    toggle: ToggleState,
+    flag: NavigateIncoming,
+}
+
+impl DockingActionIf for NavigateIncomingAction {
+    fn state(&self) -> &DockingAction {
+        &self.state
+    }
+    fn state_mut(&mut self) -> &mut DockingAction {
+        &mut self.state
+    }
+    fn as_toggle(&self) -> Option<&dyn ToggleDockingActionIf> {
+        Some(self)
+    }
+    fn action_performed(&mut self, _context: &dyn ActionContext) {
+        let on = !self.is_selected();
+        self.set_selected(on);
+    }
+}
+
+impl ToggleDockingActionIf for NavigateIncomingAction {
+    fn is_selected(&self) -> bool {
+        self.flag.is_on()
+    }
+    fn set_selected(&mut self, v: bool) {
+        self.flag.set(v);
+        if let Some(c) = self.toggle.set_selected(v) {
+            self.state.record_change(c);
+        }
+    }
+}
+
 fn status_action(name: &str, events: &UiEventQueue) -> StatusAction {
     StatusAction { state: DockingAction::new(name, OWNER), events: events.clone() }
 }
@@ -161,8 +233,12 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         })),
         false,
     );
+    // SymbolTablePlugin: follows the location only while "Navigate on Incoming Location Changes" is on
+    let follow_symbols = NavigateIncoming::default();
+    s.tool_mut().add_local_action(symbols, Box::new(follow_symbols.action("2")));
+    s.add_config_state("SymbolTablePlugin", Box::new(follow_symbols.clone()));
     if let Some(table) = symbol_table.clone() {
-        s.set_location_follower(symbols, Box::new(move |address| table.follow_location(address)));
+        s.set_location_follower(symbols, Box::new(move |address| if follow_symbols.is_on() { table.follow_location(address) } else { None }));
     }
     s.add_provider(
         provider("Program Tree", ProviderViewKind::Tree, WindowPosition::Left),
@@ -228,9 +304,13 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         Some(ViewModelBox::Table(Box::new(function_table.clone()))),
         false,
     );
+    // FunctionWindowProvider: follows the location only while "Navigate on Incoming Location Changes" is on
+    let follow_functions = NavigateIncoming::default();
+    s.tool_mut().add_local_action(functions, Box::new(follow_functions.action("A")));
+    s.add_config_state("FunctionWindowPlugin", Box::new(follow_functions.clone()));
     if live.is_some() {
         let follower = function_table.clone();
-        s.set_location_follower(functions, Box::new(move |address| follower.follow_location(address)));
+        s.set_location_follower(functions, Box::new(move |address| if follow_functions.is_on() { follower.follow_location(address) } else { None }));
     }
 
     // The code listing over a small synthetic memory image (a real imported
@@ -1373,6 +1453,38 @@ mod tests {
         (0..t.row_count()).map(|r| t.cell(r, 0).to_string()).collect()
     }
 
+    /// Performs the provider's "Navigate on Incoming Location Changes" toggle.
+    fn toggle_navigate_incoming(s: &mut UiSession, provider: ProviderId) {
+        let action = s
+            .tool()
+            .actions()
+            .local_actions(provider)
+            .find(|&a| s.tool().actions().get(a).is_some_and(|a| a.state().name() == "Navigate on Incoming Location Changes"))
+            .expect("the toggle");
+        s.tool_mut().actions_mut().get_mut(action).unwrap().action_performed(&ghidra_rs::docking::DefaultActionContext::new());
+    }
+
+    #[test]
+    fn navigate_on_incoming_location_changes_is_saved_with_the_tool_config() {
+        let mut s = build_demo_session();
+        let functions = s.tool().find_provider("Demo", "Functions Window").unwrap();
+        let symbols = s.tool().find_provider("Demo", "Symbol Table").unwrap();
+        toggle_navigate_incoming(&mut s, functions);
+        let dir = std::env::temp_dir().join(format!("u4b-nav-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("tool.xml");
+        s.save_tool_config(&file).unwrap();
+        let mut again = build_demo_session();
+        assert!(again.load_tool_config(&file).unwrap());
+        let is_on = |s: &UiSession, p: ProviderId| {
+            let action = s.tool().actions().local_actions(p).find(|&a| s.tool().actions().get(a).is_some_and(|a| a.state().name().starts_with("Navigate on Incoming"))).unwrap();
+            s.tool().actions().get(action).unwrap().as_toggle().unwrap().is_selected()
+        };
+        assert!(is_on(&again, functions) && !is_on(&again, symbols), "only the Functions window's toggle was on");
+        assert!(!is_on(&build_demo_session(), functions), "off by default");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn the_functions_window_is_hidden_until_opened_and_follows_the_listing() {
         let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("functions_window_follows") else { return };
@@ -1387,7 +1499,13 @@ mod tests {
         lock(&h).set_viewport(400);
         s.events().drain();
 
-        // the cursor in main selects main's row; between functions clears it
+        // the window does not follow the listing until "Navigate on Incoming Location Changes" is on
+        lock(&h).goto_address(main).unwrap();
+        assert!(!s.events().drain().iter().any(|e| matches!(e, UiEvent::SelectRow { .. })), "off by default");
+        toggle_navigate_incoming(&mut s, functions);
+
+        // the cursor in main selects main's row; between functions keeps it
+        lock(&h).goto_address(0x400000 + 0x10).unwrap();
         lock(&h).goto_address(main).unwrap();
         let events = s.events().drain();
         let row = events
@@ -1405,8 +1523,8 @@ mod tests {
             assert_eq!(t.location(row, 0), Some(main));
         }
         lock(&h).goto_address(0x400000 + 0x10).unwrap();
-        let cleared = s.events().drain().into_iter().any(|e| e == UiEvent::SelectRow { provider: functions.0, row: None });
-        assert!(cleared, "the selection is cleared outside any function");
+        let changed = s.events().drain().into_iter().any(|e| matches!(e, UiEvent::SelectRow { provider, .. } if provider == functions.0));
+        assert!(!changed, "outside any function the selection is kept");
     }
 
     #[test]
@@ -1423,6 +1541,7 @@ mod tests {
         if let Some(ViewModelBox::Table(t)) = s.model_mut(functions) {
             t.sort(0, true);
         }
+        toggle_navigate_incoming(&mut s, functions);
         cursor_to_label(&h, fact.address, fact.id);
         wait_for_task(&s);
         assert!(functions_window_names(&s, functions).contains(&"fact".to_string()));

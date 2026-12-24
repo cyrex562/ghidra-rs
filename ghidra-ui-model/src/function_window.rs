@@ -97,11 +97,14 @@ impl FunctionTable {
         self.row_of_entry(entry)
     }
 
-    /// The current location is `address`: selects the function containing it, or nothing when there is
-    /// none. Returns the row to select in the view.
+    /// The current location is `address` (`FunctionWindowProvider.locationChanged`): selects the function
+    /// containing it and returns its row in the view. A location outside every function, or in one the
+    /// filter hides, changes nothing and returns `None`: the selection is kept.
     pub fn follow_location(&mut self, address: u64) -> Option<usize> {
-        self.selected = self.function_containing(address);
-        self.selected_row()
+        let entry = self.function_containing(address)?;
+        let row = self.row_of_entry(entry)?;
+        self.selected = Some(entry);
+        Some(row)
     }
 
     /// Whether the table has a selected function (the location has been in one).
@@ -380,17 +383,18 @@ mod tests {
     }
 
     #[test]
-    fn a_location_outside_any_function_clears_the_selection() {
-        let Some((p, live)) = funcs_o2("a_location_outside_any_function_clears_the_selection") else { return };
+    fn a_location_outside_any_function_keeps_the_selection() {
+        let Some((p, live)) = funcs_o2("a_location_outside_any_function_keeps_the_selection") else { return };
         let mut table = FunctionTable::new(&live);
         let main = p.symbols.iter().find(|s| s.name == "main" && s.kind == "Function").expect("main").address;
         assert!(table.follow_location(main).is_some());
         assert!(table.has_selection());
         // the ELF header is in no function
         assert_eq!(table.row_for_address(0x400000), None);
+        let row = table.selected_row();
         assert_eq!(table.follow_location(0x400000), None);
-        assert!(!table.has_selection());
-        assert_eq!(table.selected_row(), None);
+        assert!(table.has_selection(), "Java never clears the selection");
+        assert_eq!(table.selected_row(), row);
     }
 
     #[test]
