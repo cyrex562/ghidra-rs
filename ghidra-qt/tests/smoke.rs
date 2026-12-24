@@ -341,14 +341,18 @@ fn ghidra_dist(test: &str) -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Small committed x86-64 position-independent ELF executable (`funcs.c`, -O0), so these tests do
+/// not depend on, or wait for default analysis of, the host's `/bin/ls`.
+const FIXTURE_ELF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ghidra-rs/tests/fixtures/elf/funcs-O0-pie");
+
 #[test]
-fn opening_bin_ls_lists_its_memory() {
-    let Some(dist) = ghidra_dist("opening_bin_ls_lists_its_memory") else { return };
-    let Ok(bytes) = std::fs::read("/bin/ls") else { return };
+fn opening_the_fixture_elf_lists_its_memory() {
+    let Some(dist) = ghidra_dist("opening_the_fixture_elf_lists_its_memory") else { return };
+    let Ok(bytes) = std::fs::read(FIXTURE_ELF) else { return };
     if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[18] != 62 {
-        return; // needs an x86-64 /bin/ls
+        return; // needs an x86-64 ELF fixture
     }
-    let out = shell().env_var("GHIDRA_RS_GHIDRA_DIST", &dist).args(["--open", "/bin/ls", "--dump-listing", "8"]).output().expect("spawn");
+    let out = shell().env_var("GHIDRA_RS_GHIDRA_DIST", &dist).args(["--open", FIXTURE_ELF, "--dump-listing", "8"]).output().expect("spawn");
     assert!(out.status.success(), "stderr {}", String::from_utf8_lossy(&out.stderr));
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let lines: Vec<&str> = text.lines().collect();
@@ -361,17 +365,17 @@ fn opening_bin_ls_lists_its_memory() {
 }
 
 #[test]
-fn go_to_bin_ls_entry_shows_its_decoded_first_instruction() {
-    let Some(dist) = ghidra_dist("go_to_bin_ls_entry_shows_its_decoded_first_instruction") else { return };
-    let Ok(bytes) = std::fs::read("/bin/ls") else { return };
+fn go_to_the_fixture_elf_entry_shows_its_decoded_first_instruction() {
+    let Some(dist) = ghidra_dist("go_to_the_fixture_elf_entry_shows_its_decoded_first_instruction") else { return };
+    let Ok(bytes) = std::fs::read(FIXTURE_ELF) else { return };
     if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
-        return; // needs an x86-64 /bin/ls
+        return; // needs an x86-64 ELF fixture
     }
     let e_entry = u64::from_le_bytes(bytes[0x18..0x20].try_into().unwrap());
     let entry = if u16::from_le_bytes([bytes[16], bytes[17]]) == 3 { e_entry + 0x10_0000 } else { e_entry };
     let out = shell()
         .env_var("GHIDRA_RS_GHIDRA_DIST", &dist)
-        .args(["--open", "/bin/ls", "--focus", "Listing", "--press", "G,Ctrl-C", "--prompt-answer", &format!("{entry:x}")])
+        .args(["--open", FIXTURE_ELF, "--focus", "Listing", "--press", "G,Ctrl-C", "--prompt-answer", &format!("{entry:x}")])
         .args(["--print-clipboard", "--quit-after-ms", "4000"])
         .output()
         .expect("spawn");
@@ -405,15 +409,15 @@ fn elf64_section_address(bytes: &[u8], name: &str) -> Option<u64> {
 #[test]
 fn disassemble_at_the_cursor_shows_the_decoded_instruction() {
     let Some(dist) = ghidra_dist("disassemble_at_the_cursor_shows_the_decoded_instruction") else { return };
-    let Ok(bytes) = std::fs::read("/bin/ls") else { return };
+    let Ok(bytes) = std::fs::read(FIXTURE_ELF) else { return };
     if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
-        return; // needs an x86-64 /bin/ls
+        return; // needs an x86-64 ELF fixture
     }
     // PLT stubs: code no entry point reaches, so the import leaves them undefined
     let Some(plt) = elf64_section_address(&bytes, ".plt.sec").or_else(|| elf64_section_address(&bytes, ".plt")) else { return };
     let out = shell()
         .env_var("GHIDRA_RS_GHIDRA_DIST", &dist)
-        .args(["--open", "/bin/ls", "--focus", "Listing", "--prompt-answer", &format!("{plt:x}")])
+        .args(["--open", FIXTURE_ELF, "--focus", "Listing", "--prompt-answer", &format!("{plt:x}")])
         .args(["--press", "G,D,Shift-Down,Shift-Down,Shift-Down,Shift-Down,Shift-Down,Shift-Down,Ctrl-C"])
         .args(["--print-clipboard", "--quit-after-ms", "5000"])
         .output()
@@ -424,17 +428,17 @@ fn disassemble_at_the_cursor_shows_the_decoded_instruction() {
 }
 
 #[test]
-fn clear_code_bytes_at_the_bin_ls_entry_leaves_undefined_bytes() {
-    let Some(dist) = ghidra_dist("clear_code_bytes_at_the_bin_ls_entry_leaves_undefined_bytes") else { return };
-    let Ok(bytes) = std::fs::read("/bin/ls") else { return };
+fn clear_code_bytes_at_the_fixture_elf_entry_leaves_undefined_bytes() {
+    let Some(dist) = ghidra_dist("clear_code_bytes_at_the_fixture_elf_entry_leaves_undefined_bytes") else { return };
+    let Ok(bytes) = std::fs::read(FIXTURE_ELF) else { return };
     if bytes.len() < 64 || bytes[..4] != *b"\x7fELF" || bytes[4] != 2 || bytes[18] != 62 {
-        return; // needs an x86-64 /bin/ls
+        return; // needs an x86-64 ELF fixture
     }
     let e_entry = u64::from_le_bytes(bytes[0x18..0x20].try_into().unwrap());
     let entry = if u16::from_le_bytes([bytes[16], bytes[17]]) == 3 { e_entry + 0x10_0000 } else { e_entry };
     let out = shell()
         .env_var("GHIDRA_RS_GHIDRA_DIST", &dist)
-        .args(["--open", "/bin/ls", "--focus", "Listing", "--prompt-answer", &format!("{entry:x}")])
+        .args(["--open", FIXTURE_ELF, "--focus", "Listing", "--prompt-answer", &format!("{entry:x}")])
         .args(["--press", "G,C,Shift-Down,Shift-Down,Ctrl-C", "--print-clipboard", "--quit-after-ms", "5000"])
         .output()
         .expect("spawn");
