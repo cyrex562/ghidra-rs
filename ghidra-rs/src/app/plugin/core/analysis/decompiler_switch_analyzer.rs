@@ -10,10 +10,11 @@
 //!
 //! * **Batches of scoped threads.** Java finds the functions on the shared analysis thread pool
 //!   (`ConcurrentQ`/`FindFunctionCallback`) and decompiles them with `ParallelDecompiler`, applying
-//!   each result as it arrives. Here the functions are decompiled in address order, `SWITCH_BATCH`
-//!   at a time by worker threads that each own a [`DecompInterface`], and the results of a batch
-//!   are applied in address order once the batch is done, so what a function sees does not depend
-//!   on how the threads were scheduled.
+//!   each result as it arrives. Here the defined functions are taken smallest body first (the order
+//!   Java's parallel decompiles tend to finish in; see `find_functions`), `SWITCH_BATCH` at a time
+//!   by worker threads that each own a [`DecompInterface`], and the results of a batch are applied
+//!   in that same order once the batch is done, so what a function sees does not depend on how the
+//!   threads were scheduled.
 //! * **A function is its entry.** Java's `HashSet<Function>` holds `Function` objects, among them
 //!   `UndefinedFunction`s; here a defined function is its [`FunctionRecord`] and an undefined one
 //!   the address `UndefinedFunction.findFunctionUsingSimpleBlockModel` found.
@@ -240,7 +241,7 @@ impl DecompilerSwitchAnalyzer {
             }
             scope.spawn(|| work(&first));
             // The functions of a batch are decompiled together, against the program as the previous
-            // batches left it, and their jump tables applied in address order once all are done: a
+            // batches left it, and their jump tables applied in list order (smallest body first) once all are done: a
             // result never depends on how the threads were scheduled, nor on the number of them.
             let mut start = 0;
             while start < functions.len() {
