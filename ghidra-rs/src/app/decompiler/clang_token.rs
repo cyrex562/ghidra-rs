@@ -42,11 +42,14 @@ use std::sync::Arc;
 use crate::app::decompiler::clang_line::ClangLine;
 use crate::app::decompiler::clang_node::ClangNode;
 use crate::app::seam_stubs::ClangFunction;
+use crate::decompiler::core::print::emit::{
+    ATTRIB_CLOSE, ATTRIB_INDENT, ATTRIB_OPEN, ATTRIB_OPREF, ATTRIB_VARREF,
+};
 use crate::program::model::address::Address;
 use crate::program::model::pcode::{
-    Decoder, DecoderException, HighFunction, HighVariable, PcodeFactory, PcodeOp, Varnode,
-    ATTRIB_COLOR, ATTRIB_CONTENT, ELEM_BITFIELD, ELEM_BREAK, ELEM_COMMENT, ELEM_FIELD,
-    ELEM_FUNCNAME, ELEM_LABEL, ELEM_OP, ELEM_SYNTAX, ELEM_TYPE, ELEM_VALUE, ELEM_VARIABLE,
+    Decoder, DecoderException, HighFunction, HighVariable, OpCode, PcodeFactory, PcodeOp, Varnode,
+    ATTRIB_COLOR, ATTRIB_CONTENT, ATTRIB_OFF, ATTRIB_SPACE, ELEM_BITFIELD, ELEM_BREAK, ELEM_COMMENT, ELEM_FIELD, ELEM_FUNCNAME,
+    ELEM_LABEL, ELEM_OP, ELEM_SYNTAX, ELEM_TYPE, ELEM_VALUE, ELEM_VARIABLE,
 };
 use crate::program::model::scalar::scalar::Scalar;
 use crate::program::seam_stubs::HighSymbol;
@@ -89,12 +92,56 @@ pub const MAX_COLOR: i32 = 11;
 /// in its own type and override [`ClangToken::kind`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClangTokenKind {
+    /// A plain `ClangToken`.
     Generic,
+    /// `ClangFuncNameToken`.
     FuncName,
+    /// `ClangVariableToken`.
     Variable,
+    /// `ClangTypeToken`.
     Type,
+    /// `ClangFieldToken`.
     Field,
+    /// `ClangLabelToken`.
     Label,
+    /// `ClangOpToken`.
+    Op,
+    /// `ClangSyntaxToken`.
+    Syntax,
+    /// `ClangBreak`.
+    Break,
+    /// `ClangCommentToken`.
+    Comment,
+    /// `ClangCaseToken`.
+    Case,
+    /// `ClangBitFieldToken`.
+    BitField,
+}
+
+/// What decoding the markup needs of the decompiler's data: the p-code ops and variables that the
+/// `opref` and `varref` attributes of a token name.
+///
+/// This is the part of `PcodeFactory` that `ClangToken.decode` and its subclasses use
+/// (`getOpRef` and `getRef`; the data-type manager they also reach for is not modeled, see
+/// [`ClangTokenBase`]). Every [`PcodeFactory`] is one.
+pub trait ClangPcodeRefs {
+    /// The variable registered under `refid` (`PcodeFactory.getRef`): the create index of the
+    /// varnode the decompiler wrote.
+    fn get_ref(&self, refid: i32) -> Option<Varnode>;
+
+    /// The op registered under `refid` (`PcodeFactory.getOpRef`): the time of the op the
+    /// decompiler wrote.
+    fn get_op_ref(&self, refid: i32) -> Option<PcodeOp>;
+}
+
+impl<T: PcodeFactory> ClangPcodeRefs for T {
+    fn get_ref(&self, refid: i32) -> Option<Varnode> {
+        PcodeFactory::get_ref(self, refid)
+    }
+
+    fn get_op_ref(&self, refid: i32) -> Option<PcodeOp> {
+        PcodeFactory::get_op_ref(self, refid)
+    }
 }
 
 /// The shared state and concrete behaviour of `ghidra.app.decompiler.ClangToken`.
@@ -114,6 +161,21 @@ pub struct ClangTokenBase {
     syntax_type: i32,
     matching_token: bool,
     kind: ClangTokenKind,
+    /// The p-code op the token stands for (`op` of the variable, op, function-name, field, case
+    /// and bit-field tokens).
+    op: Option<PcodeOp>,
+    /// The variable the token stands for (`ClangVariableToken.varnode`).
+    varnode: Option<Varnode>,
+    /// The address a comment is about (`ClangCommentToken.srcaddr`) or a label labels
+    /// (`ClangLabelToken.blockaddr`).
+    addr: Option<Address>,
+    /// The constant of a `case` label (`ClangCaseToken.value`).
+    value: u64,
+    /// The indent of the line a break starts (`ClangBreak.indent`).
+    indent: i32,
+    /// The ids that pair an opening and a closing parenthesis (`ClangSyntaxToken.open/close`).
+    open: i32,
+    close: i32,
 }
 
 impl ClangTokenBase {
@@ -128,6 +190,13 @@ impl ClangTokenBase {
             syntax_type: DEFAULT_COLOR,
             matching_token: false,
             kind: ClangTokenKind::Generic,
+            op: None,
+            varnode: None,
+            addr: None,
+            value: 0,
+            indent: 0,
+            open: -1,
+            close: -1,
         }
     }
 
@@ -179,7 +248,7 @@ impl ClangTokenBase {
         node: i32,
         par: Option<Arc<dyn ClangNode>>,
         decoder: &dyn Decoder,
-        pfactory: &dyn PcodeFactory,
+        pfactory: &dyn ClangPcodeRefs,
     ) -> Result<Box<dyn ClangToken>, DecoderException> {
         let kind = if node == ELEM_VARIABLE.id {
             ClangTokenKind::Variable
@@ -191,14 +260,18 @@ impl ClangTokenBase {
             ClangTokenKind::Label
         } else if node == ELEM_FIELD.id {
             ClangTokenKind::Field
-        } else if node == ELEM_OP.id
-            || node == ELEM_SYNTAX.id
-            || node == ELEM_BREAK.id
-            || node == ELEM_COMMENT.id
-            || node == ELEM_BITFIELD.id
-            || node == ELEM_VALUE.id
-        {
-            ClangTokenKind::Generic
+        } else if node == ELEM_OP.id {
+            ClangTokenKind::Op
+        } else if node == ELEM_SYNTAX.id {
+            ClangTokenKind::Syntax
+        } else if node == ELEM_BREAK.id {
+            ClangTokenKind::Break
+        } else if node == ELEM_COMMENT.id {
+            ClangTokenKind::Comment
+        } else if node == ELEM_BITFIELD.id {
+            ClangTokenKind::BitField
+        } else if node == ELEM_VALUE.id {
+            ClangTokenKind::Case
         } else {
             return Err(DecoderException::new("Expecting token element"));
         };
@@ -207,6 +280,83 @@ impl ClangTokenBase {
         token.kind = kind;
         token.decode(decoder, pfactory)?;
         Ok(Box::new(token))
+    }
+
+    /// The address the token stands for, by the subclass it is: the target of the sequence number
+    /// of its op (`ClangVariableToken`, `ClangOpToken`, `ClangFuncNameToken`, `ClangCaseToken`),
+    /// the address of a comment or label, none for the others.
+    fn token_address(&self) -> Option<Address> {
+        match self.kind {
+            ClangTokenKind::Variable
+            | ClangTokenKind::Op
+            | ClangTokenKind::FuncName
+            | ClangTokenKind::Case => self.op.as_ref().map(|op| op.seqnum.get_target().clone()),
+            ClangTokenKind::Comment | ClangTokenKind::Label => self.addr.clone(),
+            _ => None,
+        }
+    }
+
+    /// The indent of the line a break token starts (`ClangBreak.getIndent()`); `0` for any other
+    /// token.
+    pub fn get_indent(&self) -> i32 {
+        self.indent
+    }
+
+    /// The value of a `case` label (`ClangCaseToken.getValue()`); `0` for any other token.
+    pub fn get_value(&self) -> u64 {
+        self.value
+    }
+
+    /// The id pairing an opening parenthesis with its close (`ClangSyntaxToken.getOpen()`), `-1`
+    /// when the token is not one.
+    pub fn get_open(&self) -> i32 {
+        self.open
+    }
+
+    /// The id pairing a closing parenthesis with its open (`ClangSyntaxToken.getClose()`), `-1`
+    /// when the token is not one.
+    pub fn get_close(&self) -> i32 {
+        self.close
+    }
+
+    /// A copy of a comment token with other text (`ClangCommentToken.derive`): same parent, line,
+    /// color and address.
+    pub fn derive_comment(source: &ClangTokenBase, text: &str) -> ClangTokenBase {
+        ClangTokenBase {
+            parent: source.parent.clone(),
+            line_parent: source.line_parent,
+            text: text.to_string(),
+            syntax_type: source.syntax_type,
+            matching_token: false,
+            kind: ClangTokenKind::Comment,
+            op: None,
+            varnode: None,
+            addr: source.addr.clone(),
+            value: 0,
+            indent: 0,
+            open: -1,
+            close: -1,
+        }
+    }
+
+    /// A copy of this token, as `PrettyPrinter` and `DecompilerUtils.toLines` hand a line the
+    /// tokens of the tree it was built from. The copy has no parent and no line yet.
+    pub fn duplicate(&self) -> ClangTokenBase {
+        ClangTokenBase {
+            parent: None,
+            line_parent: None,
+            text: self.text.clone(),
+            syntax_type: self.syntax_type,
+            matching_token: false,
+            kind: self.kind,
+            op: self.op.clone(),
+            varnode: self.varnode.clone(),
+            addr: self.addr.clone(),
+            value: self.value,
+            indent: self.indent,
+            open: self.open,
+            close: self.close,
+        }
     }
 
     /// Build a spacer token indenting `indent` levels, each level being `indent_str`. Port of
@@ -227,14 +377,17 @@ impl ClangNode for ClangTokenBase {
         self.parent.as_deref()
     }
 
-    /// Port of `ClangToken.getMinAddress()`: a bare token has no address.
+    /// Port of `getMinAddress()` of `ClangToken` and its subclasses: a bare token has no address;
+    /// a variable, op, function-name or case token has the address of its p-code op, and a comment
+    /// or label token the address it is about.
     fn get_min_address(&self) -> Option<Address> {
-        None
+        self.token_address()
     }
 
-    /// Port of `ClangToken.getMaxAddress()`: a bare token has no address.
+    /// Port of `getMaxAddress()` of `ClangToken` and its subclasses: the same address as
+    /// [`get_min_address`](ClangNode::get_min_address).
     fn get_max_address(&self) -> Option<Address> {
-        None
+        self.token_address()
     }
 
     /// Port of `ClangToken.numChildren()`: a token is a leaf.
@@ -397,36 +550,26 @@ pub trait ClangToken: ClangNode {
         None
     }
 
+    /// The entry address of the function a function-name token calls, when it is the name in a
+    /// direct call: input 0 of the `CALL` op of a `ClangFuncNameToken`. `None` for every other
+    /// token and for an indirect call. Has no Java counterpart (Java's callers read
+    /// `getPcodeOp().getInput(0).getAddress()` themselves).
+    fn callee_entry(&self) -> Option<Address> {
+        None
+    }
+
     /// Decode this token from the current position in an encoded stream. Port of
-    /// `ClangToken.decode(Decoder, PcodeFactory)`.
+    /// `ClangToken.decode(Decoder, PcodeFactory)` (and of each subclass's override, which the
+    /// token's [`kind`](Self::kind) selects).
     ///
-    /// `pfactory` is unused by the base implementation; subclasses use it to look up the p-code
-    /// objects their attributes reference.
+    /// `pfactory` looks up the p-code objects the attributes of a variable, op, function-name,
+    /// field, case and bit-field token reference.
     fn decode(
         &mut self,
         decoder: &dyn Decoder,
-        pfactory: &dyn PcodeFactory,
+        pfactory: &dyn ClangPcodeRefs,
     ) -> Result<(), DecoderException> {
-        let _ = pfactory;
-        let base = self.base_mut();
-        base.syntax_type = DEFAULT_COLOR;
-        loop {
-            let attrib_id = decoder.get_next_attribute_id().map_err(decode_err)?;
-            if attrib_id == 0 {
-                break;
-            }
-            if attrib_id == ATTRIB_COLOR.id {
-                base.syntax_type = decoder.read_unsigned_integer().map_err(decode_err)? as i32;
-                break;
-            }
-        }
-        base.text = decoder
-            .read_string_with_id(ATTRIB_CONTENT)
-            .map_err(decode_err)?;
-        if base.syntax_type < 0 || base.syntax_type >= MAX_COLOR {
-            base.syntax_type = DEFAULT_COLOR;
-        }
-        Ok(())
+        decode_token(self.base_mut(), decoder, pfactory)
     }
 }
 
@@ -438,6 +581,128 @@ impl ClangToken for ClangTokenBase {
     fn base_mut(&mut self) -> &mut ClangTokenBase {
         self
     }
+
+    fn is_variable_ref(&self) -> bool {
+        matches!(self.kind, ClangTokenKind::Variable | ClangTokenKind::Case)
+    }
+
+    fn get_varnode(&self) -> Option<&Varnode> {
+        match self.kind {
+            ClangTokenKind::Variable => self.varnode.as_ref(),
+            ClangTokenKind::Field => self.op.as_ref().and_then(|op| op.output.as_ref()),
+            _ => None,
+        }
+    }
+
+    fn get_pcode_op(&self) -> Option<&PcodeOp> {
+        match self.kind {
+            ClangTokenKind::Variable
+            | ClangTokenKind::Op
+            | ClangTokenKind::FuncName
+            | ClangTokenKind::Field
+            | ClangTokenKind::Case
+            | ClangTokenKind::BitField => self.op.as_ref(),
+            _ => None,
+        }
+    }
+
+    fn callee_entry(&self) -> Option<Address> {
+        if self.kind != ClangTokenKind::FuncName {
+            return None;
+        }
+        let op = self.op.as_ref()?;
+        if op.opcode != OpCode::Call {
+            return None;
+        }
+        op.inputs.first().map(|target| target.get_address().clone())
+    }
+
+    fn decode(
+        &mut self,
+        decoder: &dyn Decoder,
+        pfactory: &dyn ClangPcodeRefs,
+    ) -> Result<(), DecoderException> {
+        decode_token(self, decoder, pfactory)
+    }
+}
+
+/// `decode` of `ClangToken` and of the subclasses, by the [`ClangTokenKind`] of the token.
+fn decode_token(
+    tok: &mut ClangTokenBase,
+    decoder: &dyn Decoder,
+    pfactory: &dyn ClangPcodeRefs,
+) -> Result<(), DecoderException> {
+    match tok.kind {
+        ClangTokenKind::Break => {
+            // `ClangBreak.decode`: no color and no text
+            tok.indent = decoder.read_signed_integer_with_id(ATTRIB_INDENT).map_err(decode_err)? as i32;
+            tok.text.clear();
+            return Ok(());
+        }
+        ClangTokenKind::Comment | ClangTokenKind::Label => {
+            let spc = decoder.read_space_with_id(ATTRIB_SPACE).map_err(decode_err)?;
+            let offset = decoder.read_unsigned_integer_with_id(ATTRIB_OFF).map_err(decode_err)?;
+            tok.addr = Some(spc.address(offset as i64));
+        }
+        ClangTokenKind::Variable
+        | ClangTokenKind::Op
+        | ClangTokenKind::FuncName
+        | ClangTokenKind::Field
+        | ClangTokenKind::Case
+        | ClangTokenKind::BitField => {
+            // the attributes that name p-code objects; `<field>` and `<bitfield>` also carry the
+            // structure the field is of, which needs the data-type manager `PcodeFactory` does
+            // not implement here (no `findBaseType`), so it is skipped
+            loop {
+                let attrib_id = decoder.get_next_attribute_id().map_err(decode_err)?;
+                if attrib_id == 0 {
+                    break;
+                }
+                if attrib_id == ATTRIB_VARREF.id && tok.kind == ClangTokenKind::Variable {
+                    let refid = decoder.read_unsigned_integer().map_err(decode_err)? as i32;
+                    tok.varnode = pfactory.get_ref(refid);
+                } else if attrib_id == ATTRIB_OPREF.id {
+                    let refid = decoder.read_unsigned_integer().map_err(decode_err)? as i32;
+                    tok.op = pfactory.get_op_ref(refid);
+                } else if attrib_id == ATTRIB_OFF.id && tok.kind == ClangTokenKind::Case {
+                    tok.value = decoder.read_unsigned_integer().map_err(decode_err)?;
+                }
+            }
+            decoder.rewind_attributes();
+        }
+        ClangTokenKind::Syntax => {
+            loop {
+                let attrib_id = decoder.get_next_attribute_id().map_err(decode_err)?;
+                if attrib_id == 0 {
+                    break;
+                }
+                if attrib_id == ATTRIB_OPEN.id {
+                    tok.open = decoder.read_signed_integer().map_err(decode_err)? as i32;
+                } else if attrib_id == ATTRIB_CLOSE.id {
+                    tok.close = decoder.read_signed_integer().map_err(decode_err)? as i32;
+                }
+            }
+            decoder.rewind_attributes();
+        }
+        ClangTokenKind::Generic | ClangTokenKind::Type => {}
+    }
+    // `ClangToken.decode`
+    tok.syntax_type = DEFAULT_COLOR;
+    loop {
+        let attrib_id = decoder.get_next_attribute_id().map_err(decode_err)?;
+        if attrib_id == 0 {
+            break;
+        }
+        if attrib_id == ATTRIB_COLOR.id {
+            tok.syntax_type = decoder.read_unsigned_integer().map_err(decode_err)? as i32;
+            break;
+        }
+    }
+    tok.text = decoder.read_string_with_id(ATTRIB_CONTENT).map_err(decode_err)?;
+    if tok.syntax_type < 0 || tok.syntax_type >= MAX_COLOR {
+        tok.syntax_type = DEFAULT_COLOR;
+    }
+    Ok(())
 }
 
 fn decode_err(e: crate::program::model::pcode::DecoderError) -> DecoderException {
@@ -696,20 +961,19 @@ mod tests {
         assert_eq!(token.get_syntax_type(), DEFAULT_COLOR);
     }
 
+    // `break`, `comment` and `label` read their own attributes (the indent, the space and offset), which
+    // this script does not model: `clang_markup.rs` decodes them from real markup.
     #[test]
     fn build_token_dispatches_on_element_id_and_decodes() {
         let cases = [
             (ELEM_VARIABLE.id, ClangTokenKind::Variable),
             (ELEM_FUNCNAME.id, ClangTokenKind::FuncName),
             (ELEM_TYPE.id, ClangTokenKind::Type),
-            (ELEM_LABEL.id, ClangTokenKind::Label),
             (ELEM_FIELD.id, ClangTokenKind::Field),
-            (ELEM_OP.id, ClangTokenKind::Generic),
-            (ELEM_SYNTAX.id, ClangTokenKind::Generic),
-            (ELEM_BREAK.id, ClangTokenKind::Generic),
-            (ELEM_COMMENT.id, ClangTokenKind::Generic),
-            (ELEM_BITFIELD.id, ClangTokenKind::Generic),
-            (ELEM_VALUE.id, ClangTokenKind::Generic),
+            (ELEM_OP.id, ClangTokenKind::Op),
+            (ELEM_SYNTAX.id, ClangTokenKind::Syntax),
+            (ELEM_BITFIELD.id, ClangTokenKind::BitField),
+            (ELEM_VALUE.id, ClangTokenKind::Case),
         ];
         for (elem, expected_kind) in cases {
             let decoder = ScriptedDecoder::new(vec![ATTRIB_COLOR.id], TYPE_COLOR as u64, "tok");

@@ -15,8 +15,8 @@
 //!
 //! * C++ class layout (`CppCompositeType`, `ClassTypeUtils`, base classes, virtual function tables, methods,
 //!   nested types): a structure holds its data members at their offsets (`MEMBERS_ONLY`, the applicator's
-//!   default layout) and a structure whose members do not fit its size is left with its size and no components,
-//!   where Java reconstructs an alignment with anonymous unions and padding (`DefaultCompositeMember`).
+//!   default layout), laid out as `DefaultCompositeMember` does (anonymous nested structures and unions for
+//!   members that overlap, padding, alignment; see `composite_layout`).
 //! * Member pointers and pointers wider than 8 bytes (`pmf_`/`pdm_` structures, `StubPtr`), the `LF_*` records for
 //!   modules' types the reader does not parse.
 //!
@@ -34,10 +34,12 @@ use crate::format::pdb2::pdbreader::abstract_pdb::AbstractPdb;
 use crate::format::pdb2::pdbreader::pdb_type_records::{property, CompositeKind, FieldListEntry, MsType, FIRST_RECORD_NUMBER};
 use crate::program::model::data::data_organization_impl::DataOrganizationImpl;
 use crate::program::model::data::function_definition_value::{
-    BitFieldValue, ComponentValue, CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue,
+    CompositeValue, FunctionDefinitionValue, NamedTypeDefinition, NamedTypeKind, ParameterValue,
     SignatureDataType,
 };
 use crate::program::model::symbol::{DefaultSymbolUtilities, SymbolUtilities};
+
+mod composite_layout;
 
 /// The name of the category of the anonymous function definitions (`PdbCategories`).
 const ANONYMOUS_FUNCTIONS_CATEGORY: &str = "!_anon_funcs_";
@@ -704,7 +706,14 @@ impl<'a> PdbTypeConverter<'a> {
         };
         // a pointer in a member of its own type names it
         self.converted.insert(index, Some(this.clone()));
-        let value = self.composite_value(kind, field_list, length);
+        let (value, nested) = {
+            let SignatureDataType::Named { category, name, .. } = &this.data_type else { return None };
+            let (category, name) = (category.clone(), name.clone());
+            self.composite_value(kind, field_list, length, &category, &name)
+        };
+        for (category, name, definition) in nested {
+            self.record_definition(&category, &name, definition);
+        }
         let (this, keep_existing) = self.resolve_conflict(this, kind, &value);
         if !keep_existing {
             self.record_composite(&this, kind, value);
@@ -793,172 +802,10 @@ impl<'a> PdbTypeConverter<'a> {
         self.record_definition(&category, &name, definition);
     }
 
-    /// The alignment of a type, as the data organization gives it: that of its length for primitives (at most
-    /// the largest the organization aligns), its element's for an array, its own for a defined structure.
-    fn alignment_of(&self, data_type: &SignatureDataType, length: i32) -> i32 {
-        match data_type {
-            SignatureDataType::Array { element, count } if *count > 0 => self.alignment_of(element, length / count),
-            SignatureDataType::Named { category, name, .. } => {
-                match self.definitions.iter().find(|(c, n, _)| c == category && n == name).map(|(_, _, d)| d) {
-                    Some(NamedTypeDefinition::Structure(v)) | Some(NamedTypeDefinition::Union(v)) => v.alignment,
-                    Some(NamedTypeDefinition::Typedef { target, length }) => self.alignment_of(target, *length),
-                    _ => length.clamp(1, 8),
-                }
-            }
-            SignatureDataType::Pointer { length, .. } => (*length).clamp(1, 8),
-            _ if length >= 16 => 16,
-            _ if length >= 8 => 8,
-            _ if length >= 4 => 4,
-            _ if length >= 2 => 2,
-            _ => 1,
-        }
-    }
-
-    /// The components of a structure or union: the data members at their offsets (`MEMBERS_ONLY`). A structure
-    /// whose members do not fit it is left empty, with its size.
-    fn composite_value(&mut self, kind: CompositeKind, field_list: u32, length: i32) -> CompositeValue {
-        let empty = CompositeValue { length, alignment: 1, components: Vec::new() };
-        let entries = match self.pdb.types.record(field_list) {
-            Some(MsType::FieldList { entries }) => entries.clone(),
-            _ => return empty,
-        };
-        let is_union = kind == CompositeKind::Union;
-        let mut components: Vec<ComponentValue> = Vec::new();
-        let mut alignment = 1;
-        for entry in entries {
-            let FieldListEntry::Member { type_index, offset, name, .. } = entry else { continue };
-            let Ok(offset) = i32::try_from(offset) else { return empty };
-            let bit_field = match self.pdb.types.record(type_index) {
-                Some(MsType::BitField { length, position, .. }) => Some((i32::from(*length), i32::from(*position))),
-                _ => None,
-            };
-            let Some(member) = self.convert(type_index) else {
-                self.log.push(format!("PDB Warning: no type for member {name} of a structure"));
-                return empty;
-            };
-            alignment = alignment.max(self.alignment_of(&member.data_type, member.length));
-            components.push(ComponentValue {
-                ordinal: 0,
-                offset,
-                field_name: Some(name),
-                data_type: member.data_type,
-                length: member.length,
-                bit_field: bit_field.map(|(bit_size, bit_offset)| BitFieldValue { bit_offset, bit_size }),
-            });
-        }
-        if is_union {
-            if components.iter().any(|c| c.length > length) {
-                return empty;
-            }
-            for c in &mut components {
-                c.offset = 0;
-            }
-        } else {
-            components.sort_by_key(|c| c.offset);
-            let mut end = 0;
-            let mut last_bit_offset = None;
-            for c in &components {
-                let same_container = c.bit_field.is_some() && last_bit_offset == Some(c.offset);
-                if c.offset < end && !same_container {
-                    return empty;
-                }
-                if c.offset + c.length > length {
-                    return empty;
-                }
-                end = end.max(c.offset + c.length);
-                last_bit_offset = c.bit_field.map(|_| c.offset);
-            }
-        }
-        if !is_union && !components.is_empty() && components.iter().all(|c| c.bit_field.is_none()) {
-            components = self.pad_holes(components, length);
-        }
-        for (ordinal, c) in components.iter_mut().enumerate() {
-            c.ordinal = ordinal as i32;
-        }
-        CompositeValue { length, alignment, components }
-    }
-
-    /// `DefaultCompositeMember`'s padding: a hole the members leave in a structure is filled with `_padding_`
-    /// components (`insertMinimalStructurePadding`, the largest integer of at most pointer size that fits, else a
-    /// `char`) and the structure is packed by its default alignment (`alignComposite`). A padding component the packed
-    /// layout does not need is removed again (`removeUnnecessaryPadding`); when the packed layout does not put the
-    /// members where the PDB does, or does not reach the structure's size, all padding is dropped and the members stay
-    /// at their offsets.
-    fn pad_holes(&self, components: Vec<ComponentValue>, length: i32) -> Vec<ComponentValue> {
-        const PADDING: &str = "_padding_";
-        let aligned = |offset: i32, alignment: i32| (offset + alignment - 1) / alignment * alignment;
-        let largest = self.organization.get_pointer_size();
-        let mut padded: Vec<ComponentValue> = Vec::new();
-        let mut has_padding = false;
-        for component in components {
-            let alignment = self.alignment_of(&component.data_type, component.length).max(1);
-            let mut end = padded.iter().map(|c| c.offset + c.length).max().unwrap_or(0);
-            while component.offset > end && aligned(end, alignment) != component.offset {
-                let size = (2..=largest).rev().find(|&size| aligned(end, size) + size <= component.offset && self.signed_integral(size).data_type != SignatureDataType::Default && size.count_ones() == 1);
-                let (data_type, size) = match size {
-                    Some(size) => (self.signed_integral(size).data_type, size),
-                    None => (SignatureDataType::BuiltIn("char".into()), 1),
-                };
-                let offset = aligned(end, size);
-                padded.push(ComponentValue {
-                    ordinal: 0,
-                    offset,
-                    field_name: Some(PADDING.to_string()),
-                    data_type,
-                    length: size,
-                    bit_field: None,
-                });
-                has_padding = true;
-                end = offset + size;
-            }
-            padded.push(component);
-        }
-        if !has_padding {
-            return padded;
-        }
-        // the layout the default packing gives the components, and whether it is the PDB's
-        let packed = |list: &[&ComponentValue]| -> (Vec<i32>, i32) {
-            let mut offset = 0;
-            let mut widest = 1;
-            let mut offsets = Vec::with_capacity(list.len());
-            for c in list {
-                let alignment = self.alignment_of(&c.data_type, c.length).max(1);
-                widest = widest.max(alignment);
-                offset = aligned(offset, alignment);
-                offsets.push(offset);
-                offset += c.length;
-            }
-            (offsets, aligned(offset, widest))
-        };
-        let all: Vec<&ComponentValue> = padded.iter().collect();
-        let (offsets, total) = packed(&all);
-        let good = total == length && offsets.iter().zip(&padded).all(|(at, c)| *at == c.offset);
-        if !good {
-            padded.retain(|c| c.field_name.as_deref() != Some(PADDING));
-            return padded;
-        }
-        // removeUnnecessaryPadding
-        let mut at = 0;
-        while at < padded.len() {
-            if padded[at].field_name.as_deref() == Some(PADDING) {
-                let trial: Vec<&ComponentValue> = padded.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, c)| c).collect();
-                let (trial_offsets, trial_total) = packed(&trial);
-                let next_moved = padded.get(at + 1).is_some_and(|next| trial_offsets[at] != next.offset);
-                if trial_total == total && !next_moved {
-                    padded.remove(at);
-                    continue;
-                }
-            }
-            at += 1;
-        }
-        padded
-    }
-
     /// `EnumTypeApplier.apply`.
     fn convert_enum(&mut self, index: u32, record_property: u16, underlying: u32, field_list: u32, name: &str) -> Option<ConvertedType> {
         let underlying = self.convert(underlying);
         let length = underlying.as_ref().map_or(1, |u| u.length.max(1));
-        let signed = underlying.as_ref().is_some_and(|u| u.signed);
         let (category, type_name) = self.type_path(index, name);
         let mut values: Vec<(String, i64)> = Vec::new();
         if record_property & property::FORWARD_REFERENCE == 0 {
@@ -977,6 +824,7 @@ impl<'a> PdbTypeConverter<'a> {
             }
         }
         values.sort();
+        let signed = enum_is_signed(length, values.iter().map(|(_, v)| *v));
         self.record_definition(&category, &type_name, NamedTypeDefinition::Enum { length, signed, values });
         Some(ConvertedType {
             data_type: SignatureDataType::Named { kind: NamedTypeKind::Enum, category, name: type_name },
@@ -992,6 +840,17 @@ impl<'a> PdbTypeConverter<'a> {
             self.convert(number);
         }
     }
+}
+
+/// `Enum.isSigned` of an `EnumDataType` (`computeSignedness`): the signedness comes from the values, not from the
+/// underlying type. The applicator stores each value masked to the enum's length, so a PDB enum has a negative value
+/// only when it is eight bytes wide; a narrower one whose values pass the signed maximum is unsigned and the rest
+/// have no signedness, which the decompiler is sent as `enum_uint`.
+fn enum_is_signed(length: i32, values: impl Iterator<Item = i64> + Clone) -> bool {
+    let Some(min) = values.clone().min() else { return false };
+    let Some(max) = values.max() else { return false };
+    let max_signed = if length >= 8 { i64::MAX } else { (1i64 << (length.max(1) * 8 - 1)) - 1 };
+    max <= max_signed && min < 0
 }
 
 #[cfg(test)]
@@ -1029,6 +888,16 @@ mod tests {
         out.resize(56, 0);
         out.extend(bytes);
         out
+    }
+
+    #[test]
+    fn an_enum_is_signed_only_by_a_negative_value() {
+        // the applicator masks each value to the enum's length: a one-byte enum of -1, 0, 1 is 255, 0, 1 and unsigned
+        assert!(!enum_is_signed(1, [255, 0, 1].into_iter()));
+        assert!(!enum_is_signed(4, [0, 1, 2].into_iter()));
+        assert!(!enum_is_signed(4, std::iter::empty()));
+        // only a value that stays negative (an eight-byte enum) makes it signed
+        assert!(enum_is_signed(8, [-1, 0, 1].into_iter()));
     }
 
     #[test]

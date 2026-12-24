@@ -8,10 +8,12 @@
 //!
 //! # Differences from Java
 //!
-//! * **Sequential.** Java finds the functions on the shared analysis thread pool
-//!   (`ConcurrentQ`/`FindFunctionCallback`) and decompiles them with `ParallelDecompiler`; here one
-//!   [`DecompInterface`] decompiles the functions one after another, in address order, and each
-//!   result is applied before the next function is decompiled.
+//! * **Batches of scoped threads.** Java finds the functions on the shared analysis thread pool
+//!   (`ConcurrentQ`/`FindFunctionCallback`) and decompiles them with `ParallelDecompiler`, applying
+//!   each result as it arrives. Here the functions are decompiled in address order, `SWITCH_BATCH`
+//!   at a time by worker threads that each own a [`DecompInterface`], and the results of a batch
+//!   are applied in address order once the batch is done, so what a function sees does not depend
+//!   on how the threads were scheduled.
 //! * **A function is its entry.** Java's `HashSet<Function>` holds `Function` objects, among them
 //!   `UndefinedFunction`s; here a defined function is its [`FunctionRecord`] and an undefined one
 //!   the address `UndefinedFunction.findFunctionUsingSimpleBlockModel` found.
@@ -30,11 +32,14 @@
 //! * The `ConcurrentQ` thread pool, `DecompilerCallback` and `ParallelDecompiler`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use crate::app::cmd::function::create_function_cmd::{fixup_function_body, function_containing};
 use crate::app::cmd::function::decompiler_switch_analysis_cmd::DecompilerSwitchAnalysisCmd;
 use crate::app::decompiler::decomp_interface::DecompInterface;
+use crate::app::decompiler::decompile_results::DecompileResults;
 use crate::app::plugin::core::analysis::switch_analysis_decompile_configurer::SwitchAnalysisDecompileConfigurer;
 use crate::app::services::abstract_analyzer::{AbstractAnalyzer, AbstractAnalyzerBase};
 use crate::app::services::analysis_priority::AnalysisPriority;
@@ -53,6 +58,7 @@ use crate::program::model::lang::CompilerSpec;
 use crate::program::model::listing::instruction_record::InstructionView;
 use crate::program::model::listing::Program;
 use crate::program::model::pcode::{OpCode, PcodeOp, Varnode};
+use crate::util::system_utilities::SystemUtilities;
 use crate::program::model::symbol::{RefType, Reference};
 use crate::program::util::context_evaluator::ContextEvaluator;
 use crate::program::util::context_evaluator_adapter::ContextEvaluatorAdapter;
@@ -64,6 +70,19 @@ use crate::util::task::TaskMonitor;
 use crate::util::undefined_function::find_entry_block;
 
 const NAME: &str = "Decompiler Switch Analysis";
+
+/// How many functions are decompiled together before their jump tables are applied.
+const SWITCH_BATCH: usize = 64;
+
+/// The shared state of the decompiling workers: the next function to take, the end of the batch
+/// they may take up to, the number finished, and the finished results (or a worker's panic).
+struct Batches {
+    next: usize,
+    limit: usize,
+    done: usize,
+    results: Vec<Option<Result<DecompileResults, Box<dyn std::any::Any + Send>>>>,
+    stop: bool,
+}
 const DESCRIPTION: &str = "Creates switch statements for dynamic instructions using Decompiler.";
 
 const OPTION_NAME_DECOMPILER_TIMEOUT_SECS: &str = "Analysis Decompiler Timeout (sec)";
@@ -169,20 +188,102 @@ impl DecompilerSwitchAnalyzer {
         if functions.is_empty() {
             return Ok(());
         }
-        let mut decompiler = DecompInterface::new();
-        SwitchAnalysisDecompileConfigurer::new().configure(&mut decompiler);
-        if !decompiler.open_program(program) {
-            Msg::error("DecompilerSwitchAnalyzer", &decompiler.get_last_message().unwrap_or("Unable to open the program"));
-            return Ok(());
-        }
-        for function in functions {
-            monitor.check_cancelled()?;
-            let results =
-                decompiler.decompile_function_at(&function.entry, self.decompiler_timeout_seconds_option, monitor);
-            let mut cmd = DecompilerSwitchAnalysisCmd::new(results);
-            cmd.apply(program, monitor);
-        }
-        Ok(())
+        let open = || {
+            let mut decompiler = DecompInterface::new();
+            SwitchAnalysisDecompileConfigurer::new().configure(&mut decompiler);
+            if decompiler.open_program(program) {
+                Ok(decompiler)
+            } else {
+                Err(decompiler.get_last_message().unwrap_or("Unable to open the program").to_string())
+            }
+        };
+        let first = match open() {
+            Ok(decompiler) => decompiler,
+            Err(message) => {
+                Msg::error("DecompilerSwitchAnalyzer", &message);
+                return Ok(());
+            }
+        };
+        let timeout = self.decompiler_timeout_seconds_option;
+        let workers = SystemUtilities::get_default_thread_pool_size().min(functions.len()).max(1);
+        let state = Mutex::new(Batches { next: 0, limit: 0, done: 0, results: (0..functions.len()).map(|_| None).collect(), stop: false });
+        let changed = Condvar::new();
+        let work = |decompiler: &DecompInterface<'_>| loop {
+            let index = {
+                let mut batches = state.lock().unwrap_or_else(|p| p.into_inner());
+                loop {
+                    if batches.stop {
+                        return;
+                    }
+                    if batches.next < batches.limit {
+                        break;
+                    }
+                    batches = changed.wait(batches).unwrap_or_else(|p| p.into_inner());
+                }
+                batches.next += 1;
+                batches.next - 1
+            };
+            let result = catch_unwind(AssertUnwindSafe(|| decompiler.decompile_function_at(&functions[index].entry, timeout, monitor)));
+            let mut batches = state.lock().unwrap_or_else(|p| p.into_inner());
+            batches.results[index] = Some(result);
+            batches.done += 1;
+            changed.notify_all();
+        };
+        let mut outcome = Ok(());
+        std::thread::scope(|scope| {
+            for _ in 1..workers {
+                scope.spawn(|| {
+                    if let Ok(decompiler) = open() {
+                        work(&decompiler);
+                    }
+                });
+            }
+            scope.spawn(|| work(&first));
+            // The functions of a batch are decompiled together, against the program as the previous
+            // batches left it, and their jump tables applied in address order once all are done: a
+            // result never depends on how the threads were scheduled, nor on the number of them.
+            let mut start = 0;
+            while start < functions.len() {
+                let end = (start + SWITCH_BATCH).min(functions.len());
+                {
+                    let mut batches = state.lock().unwrap_or_else(|p| p.into_inner());
+                    batches.limit = end;
+                    changed.notify_all();
+                    while batches.done < end {
+                        batches = changed.wait_timeout(batches, Duration::from_millis(100)).unwrap_or_else(|p| p.into_inner()).0;
+                        if monitor.is_cancelled() {
+                            break;
+                        }
+                    }
+                }
+                for index in start..end {
+                    if let Err(cancelled) = monitor.check_cancelled() {
+                        outcome = Err(cancelled);
+                        break;
+                    }
+                    let result = state.lock().unwrap_or_else(|p| p.into_inner()).results[index].take();
+                    match result {
+                        Some(Ok(results)) => {
+                            let mut cmd = DecompilerSwitchAnalysisCmd::new(results);
+                            cmd.apply(program, monitor);
+                        }
+                        Some(Err(payload)) => {
+                            state.lock().unwrap_or_else(|p| p.into_inner()).stop = true;
+                            changed.notify_all();
+                            std::panic::resume_unwind(payload);
+                        }
+                        None => {}
+                    }
+                }
+                if outcome.is_err() {
+                    break;
+                }
+                start = end;
+            }
+            state.lock().unwrap_or_else(|p| p.into_inner()).stop = true;
+            changed.notify_all();
+        });
+        outcome
     }
 
     /// `findFunctions`: the function of each location, split into defined and undefined ones.

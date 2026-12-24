@@ -2,15 +2,17 @@
 //!
 //! This type is used to convert a C/C++ language token group into readable C/C++ code.
 //!
-//! [`DecompilerUtils`] is a minimal placeholder (see [`crate::app::seam_stubs`]) since the real
-//! class isn't ported yet -- this file sits on a dependency cycle with it.
-//! In particular, [`find_signature`](PrettyPrinter::find_signature)
-//! can never recover a `ClangFuncProto` child today: `ClangTokenGroup::decode`'s existing port
-//! already collapses `ELEM_FUNCPROTO` (like its sibling element ids) into a plain nested
-//! `ClangTokenGroup`, so that distinction is lost before `PrettyPrinter` ever sees it.
+//! [`DecompilerUtils`] is a minimal placeholder (see [`crate::app::seam_stubs`]) of which only
+//! `toLines` is ported -- this file sits on a dependency cycle with it. The signature
+//! ([`find_signature`](PrettyPrinter::find_signature)) is the text of the group's `ClangFuncProto`
+//! child, which [`ClangTokenGroup::decode`] builds for the `funcproto` element.
+//!
+//! A printer takes the token group by reference: the group stays with the caller (the results of a
+//! decompile keep their markup), and the printer copies the tokens into its lines.
 
 use std::sync::Arc;
 
+use crate::app::decompiler::clang_func_proto::ClangFuncProto;
 use crate::app::decompiler::clang_line::ClangLine;
 use crate::app::decompiler::clang_token_group::ClangTokenGroup;
 use crate::app::decompiler::decompiled_function::DecompiledFunction;
@@ -29,8 +31,8 @@ pub const INDENT_STRING: &str = " ";
 ///
 /// Port of `ghidra.app.decompiler.PrettyPrinter`.
 pub struct PrettyPrinter {
-    function: Arc<dyn Function>,
-    tokgroup: ClangTokenGroup,
+    function: Option<Arc<dyn Function>>,
+    signature: Option<String>,
     lines: Vec<ClangLine>,
     transformer: Box<dyn NameTransformer>,
 }
@@ -45,13 +47,26 @@ impl PrettyPrinter {
     /// Port of `PrettyPrinter(Function, ClangTokenGroup, NameTransformer)`.
     pub fn new(
         function: Arc<dyn Function>,
-        tokgroup: ClangTokenGroup,
+        tokgroup: &ClangTokenGroup,
         transformer: Option<Box<dyn NameTransformer>>,
     ) -> Self {
-        let lines = DecompilerUtils::to_lines(&tokgroup);
+        let mut printer = Self::without_function(tokgroup, transformer);
+        printer.function = Some(function);
+        printer
+    }
+
+    /// A printer for the markup of a function that has no [`Function`] object at hand (a decompile
+    /// of the in-process decompiler, whose results carry the function's entry and name instead).
+    /// Has no Java counterpart: Java's constructor takes the `Function` only to answer
+    /// [`get_function`](Self::get_function).
+    pub fn without_function(
+        tokgroup: &ClangTokenGroup,
+        transformer: Option<Box<dyn NameTransformer>>,
+    ) -> Self {
+        let lines = DecompilerUtils::to_lines(tokgroup);
         let mut printer = Self {
-            function,
-            tokgroup,
+            function: None,
+            signature: Self::find_signature(tokgroup),
             lines,
             transformer: transformer.unwrap_or_else(|| Box::new(IdentityNameTransformer)),
         };
@@ -73,8 +88,9 @@ impl PrettyPrinter {
         }
     }
 
-    /// Port of `PrettyPrinter.getFunction()`.
-    pub fn get_function(&self) -> Arc<dyn Function> {
+    /// Port of `PrettyPrinter.getFunction()`: `None` for a printer made by
+    /// [`without_function`](Self::without_function).
+    pub fn get_function(&self) -> Option<Arc<dyn Function>> {
         self.function.clone()
     }
 
@@ -94,7 +110,7 @@ impl PrettyPrinter {
             Self::write_text(&mut buff, line, self.transformer.as_ref());
             buff.push_str(line_separator());
         }
-        DecompiledFunction::new(self.find_signature().unwrap_or_default(), buff)
+        DecompiledFunction::new(self.signature.clone().unwrap_or_default(), buff)
     }
 
     /// Port of the private `PrettyPrinter.getText(StringBuilder, ClangLine, NameTransformer)`.
@@ -133,13 +149,15 @@ impl PrettyPrinter {
         buff
     }
 
-    /// Port of `PrettyPrinter.findSignature()`.
-    ///
-    /// Always returns `None`: see the module docs for why a `ClangFuncProto` child can't be
-    /// distinguished from any other nested `ClangTokenGroup` with the current port.
-    fn find_signature(&self) -> Option<String> {
-        let _ = &self.tokgroup;
-        None
+    /// Port of `PrettyPrinter.findSignature()`: the text of the first `ClangFuncProto` child of the
+    /// group, with the `;` that ends a declaration.
+    fn find_signature(tokgroup: &ClangTokenGroup) -> Option<String> {
+        (0..tokgroup.num_children()).find_map(|i| {
+            let node = tokgroup.child(i);
+            node.as_any()
+                .downcast_ref::<ClangFuncProto>()
+                .map(|_| format!("{node};"))
+        })
     }
 }
 
@@ -441,7 +459,7 @@ mod tests {
     }
 
     fn printer_with(tokgroup: ClangTokenGroup) -> PrettyPrinter {
-        PrettyPrinter::new(Arc::new(TestFunction), tokgroup, None)
+        PrettyPrinter::new(Arc::new(TestFunction), &tokgroup, None)
     }
 
     /// A transformer that upper-cases its input, so tests can tell whether a token actually went
@@ -456,7 +474,7 @@ mod tests {
     #[test]
     fn get_function_returns_constructor_argument() {
         let printer = printer_with(ClangTokenGroup::new(None));
-        assert_eq!(Function::get_name(printer.get_function().as_ref()), "test_func");
+        assert_eq!(Function::get_name(printer.get_function().expect("given at construction").as_ref()), "test_func");
     }
 
     #[test]
@@ -473,8 +491,7 @@ mod tests {
         let printer = printer_with(group);
         let decompiled = printer.print();
         assert_eq!(decompiled.c(), format!("int x;{}", line_separator()));
-        // findSignature() can't identify a ClangFuncProto through the current
-        // ClangTokenGroup port (see the module docs), so it's always empty.
+        // no `ClangFuncProto` child, so no signature
         assert_eq!(decompiled.signature(), "");
     }
 

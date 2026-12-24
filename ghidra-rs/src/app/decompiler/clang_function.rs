@@ -40,7 +40,8 @@ use crate::app::decompiler::clang_node::ClangNode;
 use crate::app::decompiler::clang_token_group::{ClangTokenGroup, ClangTokenGroupIter};
 use crate::app::decompiler::token_iterator::TokenIterator;
 use crate::program::model::address::Address;
-use crate::program::model::pcode::{Decoder, DecoderException, HighFunction, PcodeFactory};
+use crate::app::decompiler::clang_token::ClangPcodeRefs;
+use crate::program::model::pcode::{Decoder, DecoderException, HighFunction};
 
 /// A grouping of source code tokens representing an entire function. Port of
 /// `ghidra.app.decompiler.ClangFunction`.
@@ -108,7 +109,7 @@ impl ClangFunction {
     pub fn decode(
         &mut self,
         decoder: &dyn Decoder,
-        pfactory: &dyn PcodeFactory,
+        pfactory: &dyn ClangPcodeRefs,
     ) -> Result<(), DecoderException> {
         self.token_group.decode(decoder, pfactory)
     }

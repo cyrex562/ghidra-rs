@@ -6483,7 +6483,7 @@ orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangFun
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangFunction.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangLabelToken.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangLine.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
-orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangMarkup.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
+orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangMarkup.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangNode.java	DONE	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangOpToken.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
 orig_src/Ghidra/Features/Decompiler/src/main/java/ghidra/app/decompiler/ClangReturnType.java	TODO	orig_src Ghidra Features Decompiler src main java ghidra app decompiler 
@@ -8088,11 +8088,11 @@ orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/ApplyS
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/ApplySymbols.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/ApplyTables.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/ApplyTypeDefs.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/BitFieldGroupCompositeMember.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/CompositeMember.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/DefaultCompositeMember.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/BitFieldGroupCompositeMember.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/CompositeMember.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/DefaultCompositeMember.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/DefaultPdbMember.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbBitField.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbBitField.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbDataTypeParser.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbErrorHandler.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbErrorReaderThread.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb
@@ -8697,7 +8697,7 @@ orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/PdbCategories.jav
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/PdbNamespaceUtils.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/PdbProgramAttributes.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/Access.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/ClassFieldAttributes.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/ClassFieldAttributes.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/ClassKey.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/ClassTypeManager.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/MsVxtManager.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
@@ -12319,7 +12319,7 @@ orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/HTMLUtilities.java	TODO	
 orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/HelpLocation.java	TODO	orig_src Ghidra Framework Gui src main java ghidra util 
 orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/TaskUtilities.java	TODO	orig_src Ghidra Framework Gui src main java ghidra util 
 orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/TrackedTaskListener.java	DONE	orig_src Ghidra Framework Gui src main java ghidra util
-orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/WebColors.java	TODO	orig_src Ghidra Framework Gui src main java ghidra util 
+orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/WebColors.java	DONE	orig_src Ghidra Framework Gui src main java ghidra util 
 orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/bean/GGlassPane.java	TODO	orig_src Ghidra Framework Gui src main java ghidra util bean 
 orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/bean/GGlassPanePainter.java	TODO	orig_src Ghidra Framework Gui src main java ghidra util bean 
 orig_src/Ghidra/Framework/Gui/src/main/java/ghidra/util/bean/opteditor/OptionsVetoException.java	TODO	orig_src Ghidra Framework Gui src main java ghidra util bean opteditor 

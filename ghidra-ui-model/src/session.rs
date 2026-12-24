@@ -37,6 +37,7 @@ pub struct UiSession {
     goto_target: Option<ProviderId>,
     config_states: Vec<(String, Box<dyn ConfigState>)>,
     dialog_panes: BTreeMap<u64, PaneViewIds>,
+    text_links: BTreeMap<ProviderId, Box<dyn crate::decompiler_window::TextLinkHandler>>,
 }
 
 /// The view-model ids of an open dialog's panes.
@@ -83,6 +84,7 @@ impl UiSession {
             goto_target: None,
             config_states: Vec::new(),
             dialog_panes: BTreeMap::new(),
+            text_links: BTreeMap::new(),
         }
     }
 
@@ -216,6 +218,44 @@ impl UiSession {
         self.events.post(UiEvent::ViewChanged(target.0));
         self.events.post(UiEvent::ActionsChanged);
         Ok(())
+    }
+
+    /// Makes `handler` decide what a clicked link of text provider `id` means.
+    pub fn set_text_link_handler(&mut self, id: ProviderId, handler: Box<dyn crate::decompiler_window::TextLinkHandler>) {
+        self.text_links.insert(id, handler);
+    }
+
+    /// A link of a text provider's run was clicked or double-clicked (`StyledRun::link`). The provider's
+    /// handler says what it means: a single click moves the listing cursor to the address (the
+    /// location, no history), a double click on a function name goes there like Go To, so Back
+    /// returns. A failure to go becomes a status message.
+    pub fn text_link_activated(&mut self, pid: ProviderId, link: &str, double_click: bool) -> Result<(), String> {
+        use crate::decompiler_window::LinkAction;
+        let handler = self.text_links.get_mut(&pid).ok_or_else(|| format!("provider {} has no links", pid.0))?;
+        match handler.link_activated(link, double_click) {
+            LinkAction::None => {}
+            LinkAction::Location(address) => self.show_location(address),
+            LinkAction::GoTo(address) => {
+                if let Err(message) = self.go_to(address) {
+                    self.events.post(UiEvent::Status(message));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Moves the go-to target's cursor to `address` without a history entry (a location another
+    /// window sets); an address the listing does not show changes nothing.
+    fn show_location(&mut self, address: u64) {
+        let Some(target) = self.goto_target else { return };
+        let Some(ViewModelBox::Listing(h)) = self.models.get(&target) else { return };
+        {
+            let mut listing = crate::listing_controller::lock(h);
+            let Some(row) = listing.model().goto(address) else { return };
+            listing.set_cursor_row(row);
+        }
+        self.events.post(UiEvent::ViewChanged(target.0));
+        self.events.post(UiEvent::ActionsChanged);
     }
 
     /// A table row was activated (double-click, Java `GhidraTable.navigate`):

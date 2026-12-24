@@ -16,6 +16,8 @@ use crate::decompiler::core::types::{
 use crate::program::database::data::pointer_typedef_inspector as inspector;
 use crate::program::model::data::data_type::DataType;
 use crate::program::model::data::pointer_type::{DefaultPointerType, PointerType};
+use crate::program::model::data::function_definition_value::NamedTypeDefinition;
+use crate::program::model::data::named_type_store::NamedTypeStore;
 use crate::program::model::data::typedef::TypeDef;
 
 /// `PcodeDataTypeManager.hasUnsupportedTypedefSettings`: the pointer-typedef has a pointer type
@@ -30,13 +32,34 @@ fn has_unsupported_typedef_settings(td: &dyn TypeDef) -> bool {
 struct Describer<'a> {
     org: &'a ProgramDataOrganization,
     visiting: Vec<String>,
+    /// The program's named types: a structure or union whose name the store holds in several categories is told to
+    /// the decompiler by its category path (database data types have ids of their own).
+    store: Option<&'a NamedTypeStore>,
+}
+
+impl Describer<'_> {
+    /// The category that identifies a structure or union of the program, when its name is held in more than one.
+    fn composite_category(&self, dt: &dyn DataType) -> Option<String> {
+        let store = self.store?;
+        let composites = store
+            .find_data_types(&dt.get_name())
+            .iter()
+            .filter(|(_, d)| matches!(d, NamedTypeDefinition::Structure(_) | NamedTypeDefinition::Union(_)))
+            .count();
+        (composites > 1).then(|| dt.get_category_path().get_path())
+    }
 }
 
 /// How the decompiler is told of `dt`, a data-type of `length` bytes, by the program's data
 /// organization alone (`encodeType`): the description of a type that a signature only names,
 /// read from the program's data type store.
-pub(crate) fn describe_with_organization(org: &ProgramDataOrganization, dt: &dyn DataType, length: i32) -> TypeDesc {
-    Describer { org, visiting: Vec::new() }.describe(dt, length)
+pub(crate) fn describe_with_organization(
+    org: &ProgramDataOrganization,
+    store: Option<&NamedTypeStore>,
+    dt: &dyn DataType,
+    length: i32,
+) -> TypeDesc {
+    Describer { org, visiting: Vec::new(), store }.describe(dt, length)
 }
 
 impl ProgramDbDecompilerProgram<'_> {
@@ -44,7 +67,8 @@ impl ProgramDbDecompilerProgram<'_> {
     /// (`encodeType(encoder, dt, length)`); `None` for the data-type that is not described at all.
     pub fn describe_data_type(&self, dt: &dyn DataType, length: i32) -> Option<TypeDesc> {
         let org = self.data_organization().ok()?;
-        let mut d = Describer { org: &org, visiting: Vec::new() };
+        let store = self.program().named_type_definitions();
+        let mut d = Describer { org: &org, visiting: Vec::new(), store: Some(&store) };
         Some(d.describe(dt, length))
     }
 }
@@ -63,7 +87,7 @@ impl Describer<'_> {
     fn opaque(&self, name: &str, size: i32) -> TypeDesc {
         if size >= 16 {
             // an "opaque" structure with no fields
-            TypeDesc::Struct { name: name.to_string(), size, align: 1, fields: Vec::new() }
+            TypeDesc::Struct { name: name.to_string(), category: None, size, align: 1, fields: Vec::new() }
         } else {
             TypeDesc::Base(BuiltinType {
                 name: name.to_string(),
@@ -165,18 +189,19 @@ impl Describer<'_> {
         if dt.is_structure() || dt.is_union() {
             let name = dt.get_name();
             if self.visiting.contains(&name) {
-                return TypeDesc::Incomplete { name, is_union: dt.is_union() };
+                return TypeDesc::Incomplete { name, category: self.composite_category(dt), is_union: dt.is_union() };
             }
             let Some(c) = dt.as_composite() else { return self.opaque(&name, size) };
+            let category = self.composite_category(dt);
             self.visiting.push(name.clone());
             let fields = self.fields(c.get_defined_components());
             self.visiting.pop();
             let total = if length == 0 { 1 } else { length };
             let align = dt.get_alignment().max(1);
             return if dt.is_union() {
-                TypeDesc::Union { name, size: total, align, fields }
+                TypeDesc::Union { name, category, size: total, align, fields }
             } else {
-                TypeDesc::Struct { name, size: total, align, fields }
+                TypeDesc::Struct { name, category, size: total, align, fields }
             };
         }
         if let Some(e) = dt.as_enum() {

@@ -710,6 +710,20 @@ fn the_rule_check_reads_the_clock_only_every_so_many_calls_but_the_flag_every_ti
     assert!((0..5000).all(|_| later.check_rule().is_ok()));
 }
 
+#[test]
+fn the_work_limit_cancels_after_that_many_checks_whatever_the_clock_says() {
+    // `check` and `check_rule` each count one unit of work; the run is cancelled by the check after the limit-th, with
+    // no deadline set, and an unlimited control never cancels.
+    let mut ctl = ActionControl::new();
+    ctl.work_limit = Some(10);
+    assert!((0..5).all(|_| ctl.check().is_ok()));
+    assert!((0..5).all(|_| ctl.check_rule().is_ok()));
+    assert!(matches!(ctl.check_rule(), Err(ActionError::Cancelled)));
+    assert!(matches!(ctl.check(), Err(ActionError::Cancelled)));
+    let unlimited = ActionControl::new();
+    assert!((0..5000).all(|_| unlimited.check().is_ok() && unlimited.check_rule().is_ok()));
+}
+
 struct Canceller {
     flag: Arc<AtomicBool>,
 }

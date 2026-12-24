@@ -8,9 +8,13 @@
 //! `hasInconsistentResults`) read from `HighFunction`. The `HighFunction` trait of
 //! `program::model::pcode` stays the seam it is; see `docs/decompiler-shapes.md`, section E1.
 //!
-//! The C text (`getDecompiledFunction`) is here, printed by the core's `PrintC` when the interface asked for
-//! it (`toggleCCode`); the C-code markup (`getCCodeMarkup`) is not.
+//! The C text (`getDecompiledFunction`) is here when the interface asked for it (`toggleCCode`), and so
+//! is the C-code markup (`getCCodeMarkup`): the core's `PrintC` writes the markup, [`ClangMarkup`] decodes it
+//! into a [`ClangTokenGroup`], and [`PrettyPrinter`] prints the text from that tree, as Java does.
 
+use std::sync::Arc;
+
+use crate::app::decompiler::clang_token_group::ClangTokenGroup;
 use crate::app::decompiler::decompiled_function::DecompiledFunction;
 use crate::program::model::address::Address;
 use crate::program::model::pcode::JumpTable;
@@ -162,7 +166,7 @@ pub struct GlobalSymbolUse {
 }
 
 /// The result of decompiling one function.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct DecompileResults {
     status: DecompileStatus,
     error_message: Option<String>,
@@ -171,6 +175,22 @@ pub struct DecompileResults {
     undefined_function: bool,
     high: Option<HighFunctionResults>,
     c_code: Option<DecompiledFunction>,
+    c_markup: Option<Arc<ClangTokenGroup>>,
+}
+
+impl std::fmt::Debug for DecompileResults {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DecompileResults")
+            .field("status", &self.status)
+            .field("error_message", &self.error_message)
+            .field("function_entry", &self.function_entry)
+            .field("function_name", &self.function_name)
+            .field("undefined_function", &self.undefined_function)
+            .field("high", &self.high)
+            .field("c_code", &self.c_code)
+            .field("c_markup", &self.c_markup.as_ref().map(|m| m.num_children()))
+            .finish()
+    }
 }
 
 impl DecompileResults {
@@ -189,12 +209,14 @@ impl DecompileResults {
             undefined_function,
             high: Some(high),
             c_code: None,
+            c_markup: None,
         }
     }
 
     /// Attach the C text of the function and its signature (what `getDecompiledFunction` answers).
-    pub(crate) fn with_c_code(mut self, signature: String, c: String) -> Self {
-        self.c_code = Some(DecompiledFunction::new(signature, c));
+    pub(crate) fn with_c_code(mut self, c_code: DecompiledFunction, markup: ClangTokenGroup) -> Self {
+        self.c_code = Some(c_code);
+        self.c_markup = Some(Arc::new(markup));
         self
     }
 
@@ -213,6 +235,7 @@ impl DecompileResults {
             undefined_function,
             high: None,
             c_code: None,
+            c_markup: None,
         }
     }
 
@@ -280,6 +303,13 @@ impl DecompileResults {
     /// (`DecompInterface::toggle_c_code`).
     pub fn get_decompiled_function(&self) -> Option<&DecompiledFunction> {
         self.c_code.as_ref()
+    }
+
+    /// `getCCodeMarkup`: the C of the function as a tree of tokens, which carry the colors and the
+    /// addresses of the code they stand for. `None` under the same conditions as
+    /// [`get_decompiled_function`](Self::get_decompiled_function).
+    pub fn get_c_code_markup(&self) -> Option<&ClangTokenGroup> {
+        self.c_markup.as_deref()
     }
 
     /// The C text of the function (`getDecompiledFunction().getC()`), if it was printed.

@@ -8,6 +8,7 @@ pub mod icon_resource_locator;
 pub mod icon_value;
 pub mod java_property_value;
 pub mod laf_type;
+pub mod theme_color_resolver;
 pub mod theme_icon_resolver;
 pub mod theme_listener;
 pub mod theme_property_file_reader;

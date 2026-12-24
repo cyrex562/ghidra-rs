@@ -280,6 +280,13 @@ impl<'a> ProgramDbDecompilerProgram<'a> {
         self.convert.offset_of(addr)
     }
 
+    /// The language's address factory. Its spaces have the decompiler indices as `unique()`, so a
+    /// packed decoder over it resolves the space indices the decompiler writes into the
+    /// program's own spaces.
+    pub fn address_factory(&self) -> Arc<dyn AddressFactory> {
+        Arc::clone(&self.factory)
+    }
+
     /// The model address of a decompiler address, or `None` for a space or offset the program
     /// model cannot hold.
     pub fn to_model_address(&self, addr: &Address) -> Option<ModelAddress> {

@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use ghidra_rs::generic::theme::theme_color_resolver::ThemeColorResolver;
 use ghidra_rs::generic::theme::theme_icon_resolver::{ThemeIconResolver, ThemeVariant};
 
 use crate::dialogs::{ComboSpec, DialogModel, DialogReply, DialogSpec};
@@ -84,6 +85,32 @@ impl ThemedIcons {
 impl IconResolver for ThemedIcons {
     fn resolve(&self, id: &str) -> Option<PathBuf> {
         if get(&self.theme).is_dark() { &self.dark } else { &self.light }.resolve_icon_path(id)
+    }
+}
+
+/// Theme colors for the current theme's variant (dark defaults when dark): what a window paints
+/// with when a model names a color by its theme id (`color.fg.decompiler.keyword`).
+pub struct ThemedColors {
+    light: ThemeColorResolver,
+    dark: ThemeColorResolver,
+    theme: SharedTheme,
+}
+
+impl ThemedColors {
+    /// Loads both variants from Ghidra theme files under `root`.
+    pub fn load(root: &std::path::Path, theme: SharedTheme) -> std::io::Result<Self> {
+        Ok(Self {
+            light: ThemeColorResolver::from_ghidra_root(root, ThemeVariant::Light)?,
+            dark: ThemeColorResolver::from_ghidra_root(root, ThemeVariant::Dark)?,
+            theme,
+        })
+    }
+
+    /// The `(red, green, blue)` of color `id` in the current theme, following references. `None` for
+    /// an id the theme files do not define or define through the look and feel (the default text
+    /// and background colors), which the toolkit paints with its own palette.
+    pub fn rgb(&self, id: &str) -> Option<(u8, u8, u8)> {
+        if get(&self.theme).is_dark() { &self.dark } else { &self.light }.resolve(id)
     }
 }
 
@@ -197,6 +224,21 @@ mod tests {
         assert!(icons.resolve(id).unwrap().ends_with("Namespace.gif"));
         *theme.lock().unwrap() = UiTheme::FlatDark;
         assert!(icons.resolve(id).unwrap().ends_with("Namespace.dark.gif"));
+    }
+
+    #[test]
+    fn colors_follow_the_theme_variant() {
+        let Some(root) = crate::icons::default_theme_root() else { return };
+        let theme = shared(UiTheme::FlatLight);
+        let colors = ThemedColors::load(&root, theme.clone()).unwrap();
+        let blue = colors.rgb("color.palette.blue").expect("the palette has blue");
+        assert_eq!(colors.rgb("color.fg.decompiler.keyword"), Some(blue));
+        assert_eq!(blue, (0, 0, 255));
+        assert_eq!(colors.rgb("color.nope"), None);
+        *theme.lock().unwrap() = UiTheme::FlatDark;
+        let dark_blue = colors.rgb("color.palette.blue").unwrap();
+        assert_ne!(dark_blue, blue);
+        assert_eq!(colors.rgb("color.fg.decompiler.keyword"), Some(dark_blue));
     }
 
     #[test]

@@ -34,6 +34,15 @@ use std::time::{Duration, Instant};
 /// analysis result from run to run. Debug builds, which exist for development and tests, therefore wait three
 /// times as long (180 seconds leaves `tanx` a wide margin); a decompile that never settles (`__udivei4`) still
 /// ends at the limit, and release builds keep Java's limit exactly.
+/// The work, in action checks (one per member action and one per rule application), that a decompile may do for each
+/// second of its timeout. The timeout of Java's `DecompInterface` limits a native process, so a decompile that stock
+/// cannot finish in the time (`sqlite3VdbeExec` of `sqlite-O2.exe` in Decompiler Switch Analysis, which the golden
+/// records as `process: timeout`) must not finish here either, whatever the speed of this build and host: a wall clock
+/// alone lets a debug build, whose limit is scaled up, recover a jump table that stock never saw. A release build
+/// makes about 1.5 million checks a second; the function above needs 119 million (the 60 second limit allows 75
+/// million), while the largest decompile of the ELF fixtures needs under half of that.
+const WORK_PER_SECOND: u64 = 1_250_000;
+
 const DEFAULT_TIMEOUT_SCALE: u32 = if cfg!(debug_assertions) { 3 } else { 1 };
 
 /// Name of the environment variable that replaces [`DEFAULT_TIMEOUT_SCALE`] (a positive integer, read once). A test
@@ -57,6 +66,7 @@ use crate::app::decompiler::decompile_results::{
     CallOpInput, DecompileResults, DecompileStatus, GlobalSymbolUse, HighFunctionResults, PcodeCallOp, RecoveredPrototype,
     RecoveredVariable, VariableStorage,
 };
+use crate::decompiler::core::action::ActionError;
 use crate::decompiler::core::actions::{run_root_until, standard_database};
 use crate::decompiler::core::address::{Address as CoreAddress, BitRange};
 use crate::decompiler::core::arch::{Architecture, ProgramDbDecompilerProgram};
@@ -68,7 +78,13 @@ use crate::decompiler::core::fspec::{piece_flags, FuncProto, ParameterPieces, Pr
 use crate::decompiler::opcodes::op_code::OpCode;
 use crate::decompiler::core::funcdata::{FuncEnvMut, Funcdata};
 use crate::decompiler::core::jumptable::NO_LABEL;
+use crate::app::decompiler::clang_markup::ClangMarkup;
+use crate::app::decompiler::clang_token_group::ClangTokenGroup;
+use crate::app::decompiler::decompiled_function::DecompiledFunction;
+use crate::app::decompiler::markup_refs::MarkupRefs;
+use crate::app::decompiler::pretty_printer::PrettyPrinter;
 use crate::decompiler::core::print::PrintC;
+use crate::program::model::pcode::PackedDecode;
 use crate::decompiler::core::space::SpaceId;
 use crate::decompiler::core::types::{
     BuiltinKind, DatatypeKind, Metatype, ProgramDataOrganization, TypeBitField, TypeEnvironment, TypeFactory, TypeId,
@@ -261,11 +277,12 @@ impl<'p> DecompInterface<'p> {
         // The Java side kills the decompiler process when the timeout runs out; the actions stop at the deadline
         let limit = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs as u64) * timeout_scale());
         let deadline = limit.map(|l| started + l);
+        let work_limit = (timeout_secs > 0).then(|| timeout_secs as u64 * WORK_PER_SECOND);
         let facts = function_facts(program, entry);
         let undefined = facts.is_none();
         let name = facts.as_ref().map_or_else(|| undefined_function_name(entry), |f| f.name.clone());
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            self.run(program, wrapper, entry, &name, facts.as_ref(), deadline)
+            self.run(program, wrapper, entry, &name, facts.as_ref(), deadline, work_limit)
         }));
         let fail = |message: String| {
             DecompileResults::failed(DecompileStatus::Failed, Some(entry.clone()), name.clone(), undefined, message)
@@ -291,7 +308,9 @@ impl<'p> DecompInterface<'p> {
                 "Decompile cancelled".to_string(),
             );
         }
-        if limit.is_some_and(|l| started.elapsed() >= l) {
+        // the actions stop with `Cancelled` only for the deadline or the work limit: no cancel flag is passed to them
+        let ran_out_of_work = matches!(&result, Err(m) if *m == ActionError::Cancelled.to_string());
+        if ran_out_of_work || limit.is_some_and(|l| started.elapsed() >= l) {
             return DecompileResults::failed(
                 DecompileStatus::TimedOut,
                 Some(entry.clone()),
@@ -304,7 +323,7 @@ impl<'p> DecompInterface<'p> {
             Ok((high, message, c_code)) => {
                 let results = DecompileResults::completed(entry.clone(), name, undefined, high, message);
                 match c_code {
-                    Some((signature, c)) => results.with_c_code(signature, c),
+                    Some((printed, markup)) => results.with_c_code(printed, markup),
                     None => results,
                 }
             }
@@ -321,6 +340,7 @@ impl<'p> DecompInterface<'p> {
         name: &str,
         facts: Option<&FunctionFacts>,
         deadline: Option<Instant>,
+        work_limit: Option<u64>,
     ) -> Result<RunOutput, String> {
         let low = |e: CoreError| e.to_string();
         wrapper.set_function_entry(entry); // `DecompileCallback.setFunction`
@@ -395,7 +415,7 @@ impl<'p> DecompInterface<'p> {
             // of the default model the shell was built with
             fd.reset_local_window(&mut env).map_err(low)?;
         }
-        let report = run_root_until(&mut adb, &self.style, &mut fd, &mut env, deadline).map_err(|e| e.to_string())?;
+        let report = run_root_until(&mut adb, &self.style, &mut fd, &mut env, deadline, work_limit).map_err(|e| e.to_string())?;
         let c_code = if self.print_c_code && self.style == "decompile" {
             Some(print_c(&mut fd, &mut env, wrapper, &addr).map_err(low)?)
         } else {
@@ -431,19 +451,20 @@ impl<'p> DecompInterface<'p> {
 
 /// What one decompile produces: the recovered facts, the warnings, and the signature and C text
 /// when C printing was on.
-type RunOutput = (HighFunctionResults, Option<String>, Option<(String, String)>);
+type RunOutput = (HighFunctionResults, Option<String>, Option<(DecompiledFunction, ClangTokenGroup)>);
 
-/// Print the decompiled function as C: its signature and the whole function. The program's
-/// comments (pre and plate) are shown as C++ does through `CommentDatabaseGhidra`.
+/// Print the decompiled function as C: its signature and the whole function, and the markup of
+/// the function decoded into tokens. The program's comments (pre and plate) are shown as C++ does
+/// through `CommentDatabaseGhidra`.
 fn print_c(
     fd: &mut Funcdata,
     env: &mut FuncEnvMut<'_, '_>,
     wrapper: &ProgramDbDecompilerProgram<'_>,
     entry: &CoreAddress,
-) -> CoreResult<(String, String)> {
+) -> CoreResult<(DecompiledFunction, ClangTokenGroup)> {
     let mut printer = PrintC::new(&*env.arch, &*env.types);
-    // `DecompileResults.getDecompiledFunction` prints through `PrettyPrinter` with an
-    // `IllegalCharCppTransformer`
+    // the signature is printed by the core and cleaned there; the markup is cleaned again by the
+    // `PrettyPrinter` below, which does nothing to a name that is already legal
     printer.lang.emit.set_name_transform(Some(|name| {
         NameTransformer::simplify(&IllegalCharCppTransformer, name).into_owned()
     }));
@@ -462,8 +483,17 @@ fn print_c(
     printer.set_comments(comments);
     let mut cx = fd.op_context(env);
     let signature = printer.function_signature(&mut cx)?;
-    let c = printer.doc_function(&mut cx)?;
-    Ok((signature, c.trim_start_matches('\n').to_string()))
+    let markup = printer.doc_function_markup(&mut cx)?;
+    let refs = MarkupRefs::read(fd, env, wrapper);
+    let decoder = PackedDecode::new(wrapper.address_factory(), markup);
+    let tree = ClangMarkup::build_clang_tree(&decoder, &refs)
+        .map_err(|e| CoreError::low(format!("the decompiler's markup could not be read: {e}")))?;
+    // `getDecompiledFunction` prints the markup tree through `PrettyPrinter` with an
+    // `IllegalCharCppTransformer`. Its text starts with the line break of the function header and ends
+    // with a blank line; the C here has never had the first and ends with one line break.
+    let printed = PrettyPrinter::without_function(&tree, Some(Box::new(IllegalCharCppTransformer))).print();
+    let c = format!("{}\n", printed.c().replace("\r\n", "\n").trim_matches('\n'));
+    Ok((DecompiledFunction::new(signature, c), tree))
 }
 
 // ---- the program's view of a function ------------------------------------------------------
@@ -519,6 +549,10 @@ pub(crate) struct LocalFact {
 
 /// The function that starts at `entry` in the program's function manager.
 pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<FunctionFacts> {
+    // read before the function store is held: `function_name_at` takes its lock too, and a thread that asks
+    // for a read lock it already holds waits behind a writer that is queued, as a committing worker of the
+    // parallel parameter-ID analysis is
+    let function_name = program.function_name_at(entry).unwrap_or_default();
     let store = program.get_function_store();
     let store = store.read().unwrap_or_else(|p| p.into_inner());
     let rec = store.function_at(entry)?;
@@ -590,7 +624,7 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
         }))
         .collect();
     Some(FunctionFacts {
-        name: program.function_name_at(entry).unwrap_or_default(),
+        name: function_name,
         no_return: store.has_no_return(id),
         call_fixup: store.call_fixup(id).map(str::to_string),
         inline: rec.is_inline(),
@@ -712,7 +746,12 @@ fn apply_facts_to_proto(
         innames,
         first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
     };
-    update_all_types_by_length(proto, &pieces, env)?;
+    // a function committed with custom storage (what the decompiler's own recovery stores for a `float10` in `ST0`)
+    // is sent with the stored locations, so its floats are measured by length; one whose signature was applied
+    // from outside (a PDB) has the model assign the types as the data type manager has them, a 16-byte `float10`
+    // going through the hidden return pointer
+    let unpad_floats = facts.storage.as_ref().is_some_and(|s| s.custom);
+    update_all_types_by_length(proto, &pieces, env, unpad_floats)?;
     // the function's `__return_storage_ptr__` auto-parameter names its hidden return pointer
     proto.rename_hidden_return("__return_storage_ptr__", env)?;
     // the client merges the pieces the model joined (`ParameterPieces.mergeSequence`): `s0:4,s1:4,s2:2`
@@ -1274,7 +1313,7 @@ fn describe_composite(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, 
 /// describes it to the decompiler. `None` when the program holds no type of that name.
 fn program_data_type(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
     let Some(dt) = org.data_types.get_or_by_name(category, name) else { return Ok(None) };
-    let desc = crate::decompiler::core::arch::describe_with_organization(&org.org, &**dt, dt.get_length());
+    let desc = crate::decompiler::core::arch::describe_with_organization(&org.org, Some(&*org.named), &**dt, dt.get_length());
     let ws = env.arch.spaces().space(env.arch.default_code_space()).word_size();
     Ok(Some(env.types.get_program_type(&desc, ws)?))
 }
@@ -2267,14 +2306,19 @@ fn type_display_name(types: &TypeFactory, ty: TypeId) -> String {
 /// (`FunctionPrototype.grabFromFunction` sends it): a primitive is measured by its length, so a
 /// `float10` returned in `ST0` is not padded to 16 bytes and sent to the pointer-sized hidden
 /// return of the decompiler's own assignment.
-fn update_all_types_by_length(proto: &mut FuncProto, pieces: &PrototypePieces, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+fn update_all_types_by_length(
+    proto: &mut FuncProto,
+    pieces: &PrototypePieces,
+    env: &mut FuncEnvMut<'_, '_>,
+    unpad_floats: bool,
+) -> CoreResult<()> {
     let mut unpadded = Vec::new();
     for ty in std::iter::once(pieces.outtype).chain(pieces.intypes.iter().copied()) {
         let (size, align_size, is_float) = {
             let t = env.types.get(ty);
             (t.size(), t.align_size(), t.metatype() == Metatype::Float)
         };
-        if is_float && align_size > size {
+        if unpad_floats && is_float && align_size > size {
             unpadded.push((ty, env.types.set_align_size(ty, size)));
         }
     }

@@ -2830,6 +2830,19 @@ impl StructureDataType {
         self.structure_data_type_data_type_replaced(old_dt, share_data_type(&new_dt))
     }
 
+    /// `DataTypeComponent.setFieldName` on the defined component of ordinal `ordinal`, in place (the components
+    /// handed out through [`Composite`] are snapshots, so renaming one of those does not rename the component).
+    /// Returns whether a component of that ordinal is defined.
+    pub fn set_defined_component_field_name(&mut self, ordinal: i32, field_name: Option<String>) -> bool {
+        match self.components().iter().find(|c| c.get_ordinal() == ordinal) {
+            Some(component) => {
+                component.set_field_name(field_name);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// A snapshot of this structure, used as the parent of the components handed out by one
     /// public call.
     fn parent_snapshot(&self) -> Arc<dyn CompositeDataTypeImpl> {

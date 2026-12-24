@@ -3,8 +3,9 @@
 //! interface(s) that currently reference it, and is expected to be replaced (or grown into a
 //! supertrait of) the real port once that Java class is ported. See `STUBS.tsv` for provenance.
 
+use crate::app::decompiler::ClangToken as _;
 use crate::app::decompiler::{
-    ClangLine, ClangNode, ClangTokenBase, ClangTokenGroup, DecompiledFunction,
+    ClangLine, ClangNode, ClangTokenBase, ClangTokenGroup, ClangTokenKind, DecompiledFunction,
 };
 use crate::app::util::importer::message_log::MessageLog;
 use crate::generic::concurrent::{ConcurrentQ, GThreadPool, QCallback};
@@ -1907,32 +1908,87 @@ pub trait ClangFunction: Send + Sync {}
 /// [`PrettyPrinter`](crate::app::decompiler::pretty_printer::PrettyPrinter) before the real class
 /// is ported. Only `toLines` -- which `PrettyPrinter`'s constructor calls to derive its `lines`
 /// field from a decoded [`ClangTokenGroup`](crate::app::decompiler::clang_token_group::ClangTokenGroup)
-/// -- is modeled; `DecompilerUtils`'s much larger action-context/data-type-tracing/selection
+/// -- is ported; `DecompilerUtils`'s much larger action-context/data-type-tracing/selection
 /// surface belongs to that class's own future port.
-///
-/// The real `toLines` splits its input into multiple `ClangLine`s at `ClangBreak` boundaries and
-/// merges runs of `ClangCommentToken`s -- neither of which exists as a distinguishable Rust type
-/// yet ([`ClangTokenBase::build_token`](crate::app::decompiler::ClangTokenBase::build_token)
-/// builds every leaf as a plain [`ClangTokenBase`], since `ClangToken`'s eleven subclasses are
-/// unported). This stub can therefore only flatten the group into one [`ClangLine`] at indent 0;
-/// replace with a faithful multi-line split once those subclasses (in particular `ClangBreak`)
-/// are ported.
 pub struct DecompilerUtils;
 
 impl DecompilerUtils {
-    /// Stands in for `DecompilerUtils.toLines(ClangTokenGroup)`. See the struct docs for why this
-    /// always returns at most one line.
+    /// Port of `DecompilerUtils.toLines(ClangTokenGroup)`: splits the leaf tokens of the group into
+    /// lines at each `ClangBreak` (the break's indent is the next line's indent; a first-token break
+    /// opens the first line), and merges each run of same-colored comment tokens, with the blank
+    /// syntax tokens between them, into one comment token (`consumeCommentTokens`).
     pub fn to_lines(group: &ClangTokenGroup) -> Vec<ClangLine> {
         let mut nodes = Vec::new();
         group.flatten(&mut nodes);
         if nodes.is_empty() {
             return Vec::new();
         }
-        let mut line = ClangLine::new(0, 0);
-        for node in nodes {
-            line.add_token(Box::new(ClangTokenBase::with_text(None, node.to_string())));
+        // a leaf that is not this crate's token (a foreign `ClangNode`) keeps its text only
+        let toks: Vec<ClangTokenBase> = nodes
+            .iter()
+            .map(|n| match n.as_any().downcast_ref::<ClangTokenBase>() {
+                Some(t) => t.duplicate(),
+                None => ClangTokenBase::with_text(None, n.to_string()),
+            })
+            .collect();
+
+        let mut i = 0;
+        let mut line_number = 1;
+        let mut current = if toks[0].kind() == ClangTokenKind::Break {
+            // the first token is a line break: use its indent
+            i += 1;
+            ClangLine::new(line_number, toks[0].get_indent())
+        } else {
+            ClangLine::new(line_number, 0)
+        };
+        line_number += 1;
+
+        let mut lines = Vec::new();
+        while i < toks.len() {
+            let tok = &toks[i];
+            match tok.kind() {
+                ClangTokenKind::Break => {
+                    lines.push(current);
+                    current = ClangLine::new(line_number, tok.get_indent());
+                    line_number += 1;
+                    i += 1;
+                }
+                ClangTokenKind::Comment => {
+                    i = Self::consume_comment_tokens(&toks, i, &mut current);
+                }
+                _ => {
+                    current.add_token(Box::new(tok.duplicate()));
+                    i += 1;
+                }
+            }
         }
-        vec![line]
+        lines.push(current);
+        lines
+    }
+
+    /// Port of `DecompilerUtils.consumeCommentTokens`: adds the merged comment that starts at
+    /// `toks[i]` to `current` and returns the index of the first token it did not take.
+    fn consume_comment_tokens(toks: &[ClangTokenBase], mut i: usize, current: &mut ClangLine) -> usize {
+        let first = &toks[i];
+        let mut text = first.get_text().to_string();
+        i += 1;
+        while i < toks.len() {
+            let tok = &toks[i];
+            match tok.kind() {
+                ClangTokenKind::Comment => {
+                    if first.get_syntax_type() != tok.get_syntax_type() {
+                        break;
+                    }
+                    text.push_str(tok.get_text());
+                }
+                // comments can have blank space tokens embedded in them
+                ClangTokenKind::Syntax if tok.get_text().trim().is_empty() => text.push_str(tok.get_text()),
+                _ => break,
+            }
+            i += 1;
+        }
+        current.add_token(Box::new(ClangTokenBase::derive_comment(first, &text)));
+        i
     }
 
     /// Stands in for `DecompilerUtils.getFunction(Program, ClangFuncNameToken)`, called by
