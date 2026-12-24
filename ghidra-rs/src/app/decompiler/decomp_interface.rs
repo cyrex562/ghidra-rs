@@ -712,7 +712,12 @@ fn apply_facts_to_proto(
         innames,
         first_var_arg_slot: if sig.has_var_args { sig.parameters.len() as i32 } else { -1 },
     };
-    update_all_types_by_length(proto, &pieces, env)?;
+    // a function committed with custom storage (what the decompiler's own recovery stores for a `float10` in `ST0`)
+    // is sent with the stored locations, so its floats are measured by length; one whose signature was applied
+    // from outside (a PDB) has the model assign the types as the data type manager has them, a 16-byte `float10`
+    // going through the hidden return pointer
+    let unpad_floats = facts.storage.as_ref().is_some_and(|s| s.custom);
+    update_all_types_by_length(proto, &pieces, env, unpad_floats)?;
     // the function's `__return_storage_ptr__` auto-parameter names its hidden return pointer
     proto.rename_hidden_return("__return_storage_ptr__", env)?;
     // the client merges the pieces the model joined (`ParameterPieces.mergeSequence`): `s0:4,s1:4,s2:2`
@@ -1274,7 +1279,7 @@ fn describe_composite(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, 
 /// describes it to the decompiler. `None` when the program holds no type of that name.
 fn program_data_type(category: &str, name: &str, env: &mut FuncEnvMut<'_, '_>, org: &ProgramTypes) -> CoreResult<Option<TypeId>> {
     let Some(dt) = org.data_types.get_or_by_name(category, name) else { return Ok(None) };
-    let desc = crate::decompiler::core::arch::describe_with_organization(&org.org, &**dt, dt.get_length());
+    let desc = crate::decompiler::core::arch::describe_with_organization(&org.org, Some(&*org.named), &**dt, dt.get_length());
     let ws = env.arch.spaces().space(env.arch.default_code_space()).word_size();
     Ok(Some(env.types.get_program_type(&desc, ws)?))
 }
@@ -2267,14 +2272,19 @@ fn type_display_name(types: &TypeFactory, ty: TypeId) -> String {
 /// (`FunctionPrototype.grabFromFunction` sends it): a primitive is measured by its length, so a
 /// `float10` returned in `ST0` is not padded to 16 bytes and sent to the pointer-sized hidden
 /// return of the decompiler's own assignment.
-fn update_all_types_by_length(proto: &mut FuncProto, pieces: &PrototypePieces, env: &mut FuncEnvMut<'_, '_>) -> CoreResult<()> {
+fn update_all_types_by_length(
+    proto: &mut FuncProto,
+    pieces: &PrototypePieces,
+    env: &mut FuncEnvMut<'_, '_>,
+    unpad_floats: bool,
+) -> CoreResult<()> {
     let mut unpadded = Vec::new();
     for ty in std::iter::once(pieces.outtype).chain(pieces.intypes.iter().copied()) {
         let (size, align_size, is_float) = {
             let t = env.types.get(ty);
             (t.size(), t.align_size(), t.metatype() == Metatype::Float)
         };
-        if is_float && align_size > size {
+        if unpad_floats && is_float && align_size > size {
             unpadded.push((ty, env.types.set_align_size(ty, size)));
         }
     }
