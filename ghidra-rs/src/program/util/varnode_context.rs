@@ -58,7 +58,8 @@
 //! * Java NPEs (a missing current address, an empty `popMemState`) are, respectively, tolerated
 //!   (the checks that need the address are skipped) and a panic.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
+use crate::util::fast_hash::HashMap;
 use std::sync::Arc;
 
 use crate::program::database::function::FunctionRecord;
@@ -150,7 +151,7 @@ struct RecencyMap {
 
 impl RecencyMap {
     fn new(max: Option<usize>) -> Self {
-        Self { max, entries: HashMap::new(), order: VecDeque::new(), clock: 0 }
+        Self { max, entries: HashMap::default(), order: VecDeque::new(), clock: 0 }
     }
 
     fn touch(&mut self, addr: &Address) {
@@ -216,7 +217,7 @@ struct LayerId(usize);
 impl LayerArena {
     /// Pushes a new empty layer on the stack whose top is `top`.
     fn push(&mut self, top: Option<LayerId>) -> LayerId {
-        self.layers.push(Layer { values: ValueMap::new(), parent: top.map(|t| t.0) });
+        self.layers.push(Layer { values: ValueMap::default(), parent: top.map(|t| t.0) });
         LayerId(self.layers.len() - 1)
     }
 
@@ -256,8 +257,8 @@ impl OffsetAddressFactory {
     /// constant space.
     fn new(language: &SleighLanguage, program: &dyn Program) -> Self {
         let mut factory = Self {
-            by_id: HashMap::new(),
-            by_name: HashMap::new(),
+            by_id: HashMap::default(),
+            by_name: HashMap::default(),
             constant_space: language.constant_space(),
             cur_max_id: 0,
         };
@@ -468,16 +469,16 @@ impl VarnodeContext {
             reg_traces: Vec::new(),
             unique_traces: Vec::new(),
             last_set_saves: Vec::new(),
-            flow_to_from_lists: HashMap::new(),
-            addr_start_state: HashMap::new(),
-            addr_end_state: HashMap::new(),
-            temp_vals: ValueMap::new(),
+            flow_to_from_lists: HashMap::default(),
+            addr_start_state: HashMap::default(),
+            addr_end_state: HashMap::default(),
+            temp_vals: ValueMap::default(),
             temp_unique_vals,
             keep_temp_unique_values,
             max_unique_bytes,
             clear_vals: Vec::new(),
-            last_set: HashMap::new(),
-            all_last_set: HashMap::new(),
+            last_set: HashMap::default(),
+            all_last_set: HashMap::default(),
             ret_varnodes: None,
             killed_varnodes: None,
             stack_varnode: None,
@@ -1375,7 +1376,7 @@ impl VarnodeContext {
             if !self.keep_temp_unique_values {
                 self.temp_unique_vals = RecencyMap::new(None);
             }
-            self.temp_vals = ValueMap::new();
+            self.temp_vals = ValueMap::default();
             self.clear_vals = Vec::new();
         }
     }
@@ -2140,7 +2141,7 @@ impl VarnodeContext {
 
         self.last_set = self.last_set_saves.pop().expect("popMemState without a pushMemState");
 
-        self.temp_vals = ValueMap::new();
+        self.temp_vals = ValueMap::default();
         self.clear_vals = Vec::new();
     }
 }

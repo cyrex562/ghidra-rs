@@ -150,6 +150,23 @@ impl Default for ActionDatabase {
     }
 }
 
+/// The universal action's structure, built once.
+fn universal_spec_cached() -> &'static SpecNode {
+    static SPEC: std::sync::OnceLock<SpecNode> = std::sync::OnceLock::new();
+    SPEC.get_or_init(universal_spec)
+}
+
+/// The leaf-action classes and the rule classes of the universal action: they never change, and registering the
+/// whole library asks for them once per class.
+fn universal_classes() -> &'static (std::collections::HashSet<&'static str>, std::collections::HashSet<&'static str>) {
+    static CLASSES: std::sync::OnceLock<(std::collections::HashSet<&'static str>, std::collections::HashSet<&'static str>)> =
+        std::sync::OnceLock::new();
+    CLASSES.get_or_init(|| {
+        let spec = universal_spec();
+        (spec.leaf_classes().into_iter().collect(), spec.rule_classes().into_iter().collect())
+    })
+}
+
 impl ActionDatabase {
     /// An empty database over the universal spec (`ActionDatabase::ActionDatabase`).
     pub fn new() -> Self {
@@ -158,7 +175,7 @@ impl ActionDatabase {
             groupmap: BTreeMap::new(),
             actionmap: BTreeMap::new(),
             is_default_groups: false,
-            spec: universal_spec(),
+            spec: universal_spec_cached().clone(),
             facts: ArchFacts::default(),
             actions: HashMap::new(),
             rules: HashMap::new(),
@@ -178,7 +195,7 @@ impl ActionDatabase {
     /// # Errors
     /// The class is not a leaf of the universal action, or is already registered.
     pub fn register_action(&mut self, class: &str, ctor: ActionCtor) -> Result<(), ActionDbError> {
-        if !self.spec.leaf_classes().contains(&class) {
+        if !universal_classes().0.contains(class) {
             return Err(ActionDbError::UnknownClass(class.to_string()));
         }
         if self.actions.contains_key(class) {
@@ -193,7 +210,7 @@ impl ActionDatabase {
     /// # Errors
     /// The class is not a rule of the universal action, or is already registered.
     pub fn register_rule(&mut self, class: &str, ctor: RuleCtor) -> Result<(), ActionDbError> {
-        if !self.spec.rule_classes().contains(&class) {
+        if !universal_classes().1.contains(class) {
             return Err(ActionDbError::UnknownClass(class.to_string()));
         }
         if self.rules.contains_key(class) {

@@ -59,7 +59,7 @@
 mod apply_pcode;
 mod references;
 
-use std::collections::{HashMap, HashSet};
+use crate::util::fast_hash::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -232,7 +232,7 @@ pub struct SymbolicPropogator {
 
     // Caches that avoid re-reading the program (see the Java class's note on lock contention).
     instruction_flows_cache: HashMap<Address, Vec<Address>>,
-    pcode_cache: HashMap<Address, Vec<crate::program::model::pcode::PcodeOp>>,
+    pcode_cache: HashMap<Address, Arc<Vec<crate::program::model::pcode::PcodeOp>>>,
     instruction_at_cache: HashMap<Address, Option<Arc<dyn Instruction>>>,
     instruction_containing_cache: HashMap<Address, Option<Arc<dyn Instruction>>>,
     function_at_cache: HashMap<Address, Option<FunctionRecord>>,
@@ -296,12 +296,12 @@ impl SymbolicPropogator {
             check_for_param_pointer_refs: true,
             check_for_return_refs: true,
             check_for_stored_refs: true,
-            instruction_flows_cache: HashMap::new(),
-            pcode_cache: HashMap::new(),
-            instruction_at_cache: HashMap::new(),
-            instruction_containing_cache: HashMap::new(),
-            function_at_cache: HashMap::new(),
-            inject_payload_cache: HashMap::new(),
+            instruction_flows_cache: HashMap::default(),
+            pcode_cache: HashMap::default(),
+            instruction_at_cache: HashMap::default(),
+            instruction_containing_cache: HashMap::default(),
+            function_at_cache: HashMap::default(),
+            inject_payload_cache: HashMap::default(),
         }
     }
 
@@ -471,7 +471,7 @@ impl SymbolicPropogator {
         self.visited_body = AddressSet::new();
 
         // Locations that were jump and are now call targets and might be on saved future flows
-        let mut do_not_flow_to: HashSet<Address> = HashSet::new();
+        let mut do_not_flow_to: HashSet<Address> = HashSet::default();
 
         // prime the context stack with the entry point address
         let mut context_stack: Vec<SavedFlowState> = Vec::new();
@@ -485,7 +485,7 @@ impl SymbolicPropogator {
         );
         context_stack.push(first);
         self.canceled = false;
-        let mut visited_map: HashMap<Address, HashSet<Address>> = HashMap::new();
+        let mut visited_map: HashMap<Address, HashSet<Address>> = HashMap::default();
 
         while let Some(next_flow) = context_stack.pop() {
             monitor.check_cancelled()?;
@@ -558,7 +558,7 @@ impl SymbolicPropogator {
                     visit_set.insert(flow_from_addr.clone());
                 }
                 None => {
-                    let mut visit_set = HashSet::new();
+                    let mut visit_set = HashSet::default();
                     // never flowed to here, but have visited before
                     if continue_after_hitting_flow == NOT_CONTINUING_CURRENTLY
                         && self.visited_body.contains(&next_flow_addr)
@@ -747,16 +747,16 @@ impl SymbolicPropogator {
     /// Get the p-code for an instruction, using (and populating) the propagator's cache.
     ///
     /// Port of `getInstructionPcode(Instruction)`.
-    pub fn get_instruction_pcode(&mut self, instruction: &dyn Instruction) -> Vec<crate::program::model::pcode::PcodeOp> {
+    pub fn get_instruction_pcode(&mut self, instruction: &dyn Instruction) -> Arc<Vec<crate::program::model::pcode::PcodeOp>> {
         let key = instruction.get_min_address();
         if let Some(ops) = self.pcode_cache.get(&key) {
-            return ops.clone();
+            return Arc::clone(ops);
         }
-        let ops = instruction.get_pcode_with_overrides(true);
+        let ops = Arc::new(instruction.get_pcode_with_overrides(true));
         if self.pcode_cache.len() >= CACHE_SIZE {
             self.pcode_cache.clear();
         }
-        self.pcode_cache.insert(key, ops.clone());
+        self.pcode_cache.insert(key, Arc::clone(&ops));
         ops
     }
 
