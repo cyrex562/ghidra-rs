@@ -145,10 +145,11 @@ fn demo_docks_are_placed_by_window_position() {
         dump_docks(&[]),
         vec![
             "Decompiler\tRight\ttext".to_string(),
+            "Functions\tBottom\ttable\tclosed".to_string(),
             "Listing\tCentral\tlisting".to_string(),
             "Options\tBottom\tform".to_string(),
-            "Program Tree\tLeft\ttree\ttabbed".to_string(),
-            "Symbols\tLeft\ttable\ttabbed".to_string(),
+            "Program Tree\tLeft\ttree".to_string(),
+            "Symbol Table\tLeft\ttable\tclosed".to_string(),
         ]
     );
 }
@@ -158,8 +159,8 @@ fn garbage_geometry_falls_back_to_default_placement() {
     let f = tmp("garbage_geometry.bin");
     std::fs::write(&f, b"definitely not an ADS state blob").unwrap();
     let lines = dump_docks(&["--restore-geometry", f.to_str().unwrap()]);
-    assert_eq!(lines.len(), 5);
-    assert!(lines.iter().any(|l| l.starts_with("Symbols\tLeft")));
+    assert_eq!(lines.len(), 6);
+    assert!(lines.iter().any(|l| l.starts_with("Symbol Table\tLeft")));
 }
 
 #[test]
@@ -178,7 +179,7 @@ fn press_status(focus: &str) -> String {
 }
 
 fn press_status_with(focus: &str, extra: &[&str]) -> String {
-    // A fresh config: the default layout (Symbols and Program Tree tabbed),
+    // A fresh config: the default layout (Program Tree on the left),
     // not whatever an earlier test saved.
     let dir = tmp(&format!("config-press-{}", focus.replace(' ', "_")));
     let _ = std::fs::remove_dir_all(&dir);
@@ -193,13 +194,13 @@ fn press_status_with(focus: &str, extra: &[&str]) -> String {
 
 #[test]
 fn ctrl_f_runs_the_local_action_in_symbols_and_the_global_elsewhere() {
-    assert!(press_status("Symbols").lines().any(|l| l == "status: Find in Table"));
+    assert!(press_status("Symbol Table").lines().any(|l| l == "status: Find in Table"));
     assert!(press_status("Program Tree").lines().any(|l| l == "status: Find"));
 }
 
 #[test]
 fn key_bindings_work_in_a_floating_dock() {
-    let out = press_status_with("Symbols", &["--float", "Symbols"]);
+    let out = press_status_with("Symbol Table", &["--float", "Symbol Table"]);
     assert!(out.lines().any(|l| l == "status: Find in Table"), "{out}");
 }
 
@@ -219,27 +220,30 @@ fn layout_is_saved_on_exit_and_corrupt_config_is_survivable() {
     let cfg = dir.join("tools").join("Ghidra-rs.xml");
     let xml = fs::read_to_string(&cfg).expect("tool config written on exit");
     assert!(xml.contains("GEOMETRY"), "{xml}");
-    assert!(xml.contains("PROVIDER:Demo.Symbols"), "{xml}");
+    assert!(xml.contains("PROVIDER:Demo.Symbol Table"), "{xml}");
 
     fs::write(&cfg, "<truncated").unwrap();
     let out = shell_with_config(&dir).arg("--dump-docks").output().expect("spawn");
     assert!(out.status.success());
-    assert_eq!(String::from_utf8_lossy(&out.stdout).lines().count(), 5);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).lines().count(), 6);
 }
 
 #[test]
 fn saved_geometry_from_a_smaller_dock_set_does_not_hide_new_providers() {
     let dir = tmp("config-newdock");
     let _ = fs::remove_dir_all(&dir);
-    // run 1: four providers; layout + ADS state saved on exit
+    // run 1: the default providers; layout + ADS state saved on exit
     let out = shell_with_config(&dir).args(["--quit-after-ms", "500"]).output().expect("spawn");
     assert!(out.status.success());
-    // run 2: a fifth provider exists that the saved ADS state never heard of
+    // run 2: an extra provider exists that the saved ADS state never heard of
     let out = shell_with_config(&dir).env_var("GHIDRA_RS_DEMO_EXTRA_PROVIDER", "1").arg("--dump-docks").output().expect("spawn");
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout).to_string();
-    assert_eq!(text.lines().count(), 6, "{text}");
-    assert!(!text.contains("closed"), "a provider was hidden by stale ADS state:\n{text}");
+    assert_eq!(text.lines().count(), 7, "{text}");
+    // Functions and Symbol Table are hidden until opened from the Window menu (Java); nothing else may be
+    let closed: Vec<&str> = text.lines().filter(|l| l.contains("closed")).collect();
+    assert_eq!(closed.len(), 2, "a provider was hidden by stale ADS state:\n{text}");
+    assert!(closed.iter().all(|l| l.starts_with("Functions\t") || l.starts_with("Symbol Table\t")), "{text}");
 }
 
 #[test]

@@ -42,6 +42,14 @@ fn provider(name: &str, kind: ProviderViewKind, pos: WindowPosition) -> Box<dyn 
     Box::new(DemoProvider(s))
 }
 
+/// A provider whose title differs from its name (Java `setTitle`).
+fn titled_provider(name: &str, title: &str, kind: ProviderViewKind, pos: WindowPosition) -> Box<dyn ComponentProvider> {
+    let mut s = ComponentProviderState::new(name, OWNER, kind);
+    s.set_title(title);
+    s.set_default_position(pos);
+    Box::new(DemoProvider(s))
+}
+
 /// An action that reports itself in the status bar when performed.
 struct StatusAction {
     state: DockingAction,
@@ -115,42 +123,47 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
     let mut s = UiSession::new();
     let events = s.events().clone();
 
-    // Java SymbolTablePlugin columns (Namespace, reference counts: later);
-    // shared so label edits update it
-    let symbols_table = program.map(|p| {
-        crate::demo::SharedTable::new(VecTable::new(
-            vec!["Name".into(), "Location".into(), "Type".into(), "Source".into()],
-            p.symbols
-                .iter()
-                .map(|s| {
+    // Java SymbolTablePlugin: the live symbol table of an open program; a program without one (a fixture)
+    // and the sample image show their symbols as stored rows. Hidden until opened (Ctrl+T, the Window menu).
+    let live = program.and_then(|p| p.live.clone());
+    let symbol_table = live.as_ref().map(|live| crate::symbol_table::SharedSymbolTable::new(crate::symbol_table::SymbolTable::new(live)));
+    let stored_rows = |rows: Vec<(String, u64, String, String)>| -> Box<dyn crate::view_models::TableModel> {
+        Box::new(VecTable::new(
+            ["Name", "Location", "Type", "Namespace", "Source", "Ref Count", "Offcut Ref Count"].map(String::from).to_vec(),
+            rows.into_iter()
+                .map(|(name, address, kind, source)| {
                     vec![
-                        CellValue::Text(s.name.clone()),
-                        CellValue::Address(s.address),
-                        CellValue::Text(s.kind.clone()),
-                        CellValue::Text(s.source.clone()),
+                        CellValue::Text(name),
+                        CellValue::Address(address),
+                        CellValue::Text(kind),
+                        CellValue::Text("Global".into()),
+                        CellValue::Text(source),
+                        CellValue::Int(0),
+                        CellValue::Int(0),
                     ]
                 })
                 .collect(),
         ))
-    });
+    };
+    let mut symbol_state = ComponentProviderState::new("Symbol Table", OWNER, ProviderViewKind::Table);
+    symbol_state.set_default_position(WindowPosition::Left);
+    symbol_state.set_key_binding(Some(ctrl(vk::T)));
     let symbols = s.add_provider(
-        provider("Symbols", ProviderViewKind::Table, WindowPosition::Left),
-        Some(ViewModelBox::Table(match symbols_table.clone() {
-            Some(t) => Box::new(t),
-            None => Box::new(VecTable::new(
-            vec!["Name".into(), "Address".into(), "Size".into()],
-            {
-                vec![
-                    vec![CellValue::Text("main".into()), CellValue::Address(0x401000), CellValue::Int(120)],
-                    vec![CellValue::Text("_start".into()), CellValue::Address(0x400f00), CellValue::Int(42)],
-                    vec![CellValue::Text("printf".into()), CellValue::Address(0x402000), CellValue::Int(8)],
-                    vec![CellValue::Text("helper".into()), CellValue::Address(0x401100), CellValue::Int(64)],
-                ]
-            },
-            )),
+        Box::new(DemoProvider(symbol_state)),
+        Some(ViewModelBox::Table(match (&symbol_table, program) {
+            (Some(t), _) => Box::new(t.clone()),
+            (None, Some(p)) => stored_rows(p.symbols.iter().map(|s| (s.name.clone(), s.address, s.kind.clone(), s.source.clone())).collect()),
+            (None, None) => stored_rows(
+                [("main", 0x401000), ("_start", 0x400f00), ("printf", 0x402000), ("helper", 0x401100)]
+                    .map(|(name, address)| (name.to_owned(), address, "Function".to_owned(), "Imported".to_owned()))
+                    .to_vec(),
+            ),
         })),
-        true,
+        false,
     );
+    if let Some(table) = symbol_table.clone() {
+        s.set_location_follower(symbols, Box::new(move |address| table.follow_location(address)));
+    }
     s.add_provider(
         provider("Program Tree", ProviderViewKind::Tree, WindowPosition::Left),
         Some(ViewModelBox::Tree(Box::new(match program {
@@ -205,6 +218,21 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         true,
     );
 
+    // Java FunctionWindowPlugin: hidden until opened from the Window menu
+    let function_table = crate::function_window::SharedFunctionTable::new(match &live {
+        Some(live) => crate::function_window::FunctionTable::new(live),
+        None => crate::function_window::FunctionTable::empty(),
+    });
+    let functions = s.add_provider(
+        titled_provider("Functions Window", "Functions", ProviderViewKind::Table, WindowPosition::Bottom),
+        Some(ViewModelBox::Table(Box::new(function_table.clone()))),
+        false,
+    );
+    if live.is_some() {
+        let follower = function_table.clone();
+        s.set_location_follower(functions, Box::new(move |address| follower.follow_location(address)));
+    }
+
     // The code listing over a small synthetic memory image (a real imported
     // program replaces this once the ELF loader lands).
     let memory: Box<dyn crate::listing::ListingViewModel> = match program {
@@ -219,9 +247,16 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         )),
     };
     let listing = ListingController::handle(memory);
-    if let Some(handle) = decompiler_handle.clone() {
-        // the Decompiler follows the listing's location (Java's location events)
-        lock(&listing).set_location_listener(Box::new(move |address| handle.location_changed(address)));
+    {
+        // the Decompiler and the location-following tables follow the listing's location (Java's location events)
+        let decompiler = decompiler_handle.clone();
+        let notifier = s.location_notifier();
+        lock(&listing).set_location_listener(Box::new(move |address| {
+            if let Some(handle) = &decompiler {
+                handle.location_changed(address);
+            }
+            notifier.notify(address);
+        }));
     }
     let listing_id = s.add_provider(
         provider("Listing", ProviderViewKind::Listing, WindowPosition::Stack),
@@ -302,9 +337,32 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
     s.tool_mut().add_action(Box::new(switch));
     let mut config = Vec::new();
     if let Some((p, live)) = program.and_then(|p| Some((p, p.live.clone()?))) {
-        let mut editor = ListingEditor::new(p, Arc::new(live), listing.clone(), listing_id, &events);
-        editor.symbols = symbols_table.map(|t| (symbols, t));
+        let mut editor = ListingEditor::new(p, Arc::new(live.clone()), listing.clone(), listing_id, &events);
         editor.decompiler = decompiler_handle.clone();
+        if let Some(table) = symbol_table.clone() {
+            // an edit re-reads the table; the symbol at the location stays selected
+            let (events, live) = (events.clone(), live.clone());
+            editor.windows.push(Arc::new(move || {
+                let had_selection = table.has_selection();
+                let row = table.refresh(&live);
+                events.post(UiEvent::ViewChanged(symbols.0));
+                if had_selection {
+                    events.post(UiEvent::SelectRow { provider: symbols.0, row });
+                }
+            }));
+        }
+        {
+            // an edit re-reads the table; the function the location is in stays selected
+            let (table, events, live) = (function_table.clone(), events.clone(), live.clone());
+            editor.windows.push(Arc::new(move || {
+                let had_selection = table.has_selection();
+                let row = table.refresh(&live);
+                events.post(UiEvent::ViewChanged(functions.0));
+                if had_selection {
+                    events.post(UiEvent::SelectRow { provider: functions.0, row });
+                }
+            }));
+        }
         add_disassemble_action(s.tool_mut(), &editor);
         add_clear_code_bytes_action(s.tool_mut(), &editor);
         add_edit_label_action(s.tool_mut(), &editor);
@@ -360,7 +418,6 @@ fn merge_instructions(
 struct ListingEditor {
     live: Arc<dyn crate::program_edit::EditableProgram>,
     base: Arc<Mutex<ImportedProgram>>,
-    symbols: Option<(ProviderId, crate::demo::SharedTable)>,
     instructions: Arc<Mutex<Vec<crate::code_unit_listing::InstructionSnapshot>>>,
     listing: ListingHandle,
     listing_id: ProviderId,
@@ -369,6 +426,8 @@ struct ListingEditor {
     busy: Arc<std::sync::atomic::AtomicBool>,
     /// The Decompiler window, told when an edit changed the program.
     decompiler: Option<crate::decompiler_window::DecompilerHandle>,
+    /// What each other window over the program does when an edit changed it (re-read its snapshot).
+    windows: Vec<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// Ids for background edits (`UiEvent::TaskProgress`/`TaskDone`).
@@ -385,13 +444,13 @@ impl ListingEditor {
         Self {
             live,
             base: Arc::new(Mutex::new(ImportedProgram { instructions: Vec::new(), live: None, ..p.clone() })),
-            symbols: None,
             instructions: Arc::new(Mutex::new(p.instructions.clone())),
             listing,
             listing_id,
             events: events.clone(),
             busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             decompiler: None,
+            windows: Vec::new(),
         }
     }
 
@@ -507,37 +566,28 @@ impl ListingEditor {
         if let Some(decompiler) = &self.decompiler {
             decompiler.domain_changed();
         }
+        for refresh in &self.windows {
+            refresh();
+        }
     }
 }
 
 impl ListingEditor {
     /// Java `RenameLabelCmd` (USER_DEFINED): renames symbol `id` in the
-    /// program, then the listing row and the Symbols pane row; the cursor
-    /// stays on the label.
+    /// program, then the listing row and every window over the program; the
+    /// cursor stays on the label.
     fn rename_label(&self, id: i64, name: &str) -> Result<(), String> {
         // the dialog may outlive the D pressed right after L
         if self.is_busy() {
             return Err("Disassembly in progress; try again when it finishes".into());
         }
         let crate::program_edit::Renamed { address, source } = self.live.rename_symbol(id, name)?;
-        let renamed = {
+        {
             let mut base = self.base.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            base.symbols.iter().position(|s| s.id == id).map(|index| {
-                let s = &mut base.symbols[index];
+            if let Some(s) = base.symbols.iter_mut().find(|s| s.id == id) {
                 s.name = name.to_owned();
                 s.source = source.clone();
-                index
-            })
-        };
-        // the Symbols table's stored rows are the imported symbols, in order
-        if let (Some(index), Some((symbols_id, table))) = (renamed, &self.symbols) {
-            table.update_row(index, |row| {
-                row[0] = CellValue::Text(name.to_owned());
-                if let Some(cell) = row.get_mut(3) {
-                    *cell = CellValue::Text(source.clone());
-                }
-            });
-            self.events.post(UiEvent::ViewChanged(symbols_id.0));
+            }
         }
         // units whose operands show the name re-read it (CodeUnitFormat)
         self.refresh_with(&[], &[], &[address]);
@@ -917,9 +967,9 @@ mod tests {
         let root = t.root();
         assert_eq!(t.label(root), "ls");
         assert_eq!((0..t.child_count(root)).map(|i| t.label(t.child(root, i))).collect::<Vec<_>>(), vec!["segment_1", ".bss"]);
-        let symbols = s.tool().find_provider("Demo", "Symbols").unwrap();
+        let symbols = s.tool().find_provider("Demo", "Symbol Table").unwrap();
         let Some(ViewModelBox::Table(sym)) = s.model(symbols) else { panic!("table") };
-        assert_eq!((0..sym.column_count()).map(|c| sym.column_name(c)).collect::<Vec<_>>(), vec!["Name", "Location", "Type", "Source"]);
+        assert_eq!((0..sym.column_count()).map(|c| sym.column_name(c)).collect::<Vec<_>>(), vec!["Name", "Location", "Type", "Namespace", "Source", "Ref Count", "Offcut Ref Count"]);
         assert_eq!(sym.row_count(), 2);
         assert_eq!(sym.cell(1, 0), CellValue::Text("free".into()));
         assert_eq!(sym.location(1, 0), Some(0x12_0002));
@@ -1188,7 +1238,7 @@ mod tests {
             .collect();
         assert_eq!(copied.len(), 1);
         assert!(copied[0].starts_with("00401000  55") && copied[0].lines().count() == 2, "{copied:?}");
-        let symbols = s.tool().find_provider("Demo", "Symbols").unwrap();
+        let symbols = s.tool().find_provider("Demo", "Symbol Table").unwrap();
         s.tool_mut().dispatch_key(KeyStroke::new(vk::C, CTRL_DOWN_MASK), Some(symbols));
         assert_eq!(s.events().drain(), vec![UiEvent::Status("Copy".into())]);
     }
@@ -1316,6 +1366,131 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "the Decompiler never showed the new name:\n{}", shown(&s));
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+    }
+
+    fn functions_window_names(s: &UiSession, provider: ProviderId) -> Vec<String> {
+        let Some(ViewModelBox::Table(t)) = s.model(provider) else { panic!("table") };
+        (0..t.row_count()).map(|r| t.cell(r, 0).to_string()).collect()
+    }
+
+    #[test]
+    fn the_functions_window_is_hidden_until_opened_and_follows_the_listing() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("functions_window_follows") else { return };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/funcs-O2");
+        let program = crate::program_import::import_elf(&path, &dist, crate::program_import::AnalysisMode::Default).unwrap();
+        let main = program.symbols.iter().find(|s| s.name == "main" && s.kind == "Function").expect("main").address;
+        let mut s = build_session_for(Some(&program));
+        let functions = s.tool().find_provider("Demo", "Functions Window").unwrap();
+        assert!(!s.tool().provider(functions).unwrap().state().is_visible());
+        assert_eq!(s.tool().provider(functions).unwrap().state().title(), "Functions");
+        let (_, h) = listing(&s);
+        lock(&h).set_viewport(400);
+        s.events().drain();
+
+        // the cursor in main selects main's row; between functions clears it
+        lock(&h).goto_address(main).unwrap();
+        let events = s.events().drain();
+        let row = events
+            .iter()
+            .find_map(|e| match e {
+                UiEvent::SelectRow { provider, row } if *provider == functions.0 => Some(*row),
+                _ => None,
+            })
+            .expect("a SelectRow for the Functions window");
+        let row = row.expect("main has a row");
+        {
+            let Some(ViewModelBox::Table(t)) = s.model(functions) else { panic!("table") };
+            assert_eq!(t.cell(row, 0), CellValue::Text("main".into()));
+            // activating the row goes to the function (TableModel::location)
+            assert_eq!(t.location(row, 0), Some(main));
+        }
+        lock(&h).goto_address(0x400000 + 0x10).unwrap();
+        let cleared = s.events().drain().into_iter().any(|e| e == UiEvent::SelectRow { provider: functions.0, row: None });
+        assert!(cleared, "the selection is cleared outside any function");
+    }
+
+    #[test]
+    fn renaming_a_function_updates_its_row_and_keeps_the_selection() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("functions_window_rename") else { return };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/funcs-O2");
+        let program = crate::program_import::import_elf(&path, &dist, crate::program_import::AnalysisMode::Default).unwrap();
+        let fact = program.symbols.iter().find(|s| s.name == "fact" && s.kind == "Function").expect("fact").clone();
+        let mut s = build_session_for(Some(&program));
+        let functions = s.tool().find_provider("Demo", "Functions Window").unwrap();
+        let (id, h) = listing(&s);
+        lock(&h).set_viewport(400);
+        // sorted by Name, so that the rename moves the row
+        if let Some(ViewModelBox::Table(t)) = s.model_mut(functions) {
+            t.sort(0, true);
+        }
+        cursor_to_label(&h, fact.address, fact.id);
+        wait_for_task(&s);
+        assert!(functions_window_names(&s, functions).contains(&"fact".to_string()));
+        s.events().drain();
+        s.tool_mut().dispatch_key(KeyStroke::new(vk::L, 0), Some(id));
+        let dialog = take_dialog(&s);
+        assert!(matches!(s.events().dialog_ok(dialog, "zz_fact", &[]), Ok(crate::dialogs::DialogReply::Close)));
+        let names = functions_window_names(&s, functions);
+        assert!(!names.contains(&"fact".to_string()) && names.last().map(String::as_str) == Some("zz_fact"), "{names:?}");
+        let mut sorted = names.clone();
+        sorted.sort_by_key(|n| n.to_lowercase());
+        assert_eq!(names, sorted, "the sort is applied again");
+        // the selection stays on the renamed function's (moved) row
+        let events = s.events().drain();
+        let row = events
+            .iter()
+            .rev()
+            .find_map(|e| match e {
+                UiEvent::SelectRow { provider, row } if *provider == functions.0 => Some(*row),
+                _ => None,
+            })
+            .expect("a SelectRow after the edit");
+        assert_eq!(row, Some(names.len() - 1), "{events:?}");
+        assert!(events.contains(&UiEvent::ViewChanged(functions.0)));
+    }
+
+    #[test]
+    fn renaming_a_label_updates_the_symbol_table() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("symbol_table_rename") else { return };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/funcs-O2");
+        let program = crate::program_import::import_elf(&path, &dist, crate::program_import::AnalysisMode::Default).unwrap();
+        let fact = program.symbols.iter().find(|s| s.name == "fact" && s.kind == "Function").expect("fact").clone();
+        let mut s = build_session_for(Some(&program));
+        let table = s.tool().find_provider("Demo", "Symbol Table").unwrap();
+        let (id, h) = listing(&s);
+        lock(&h).set_viewport(400);
+        if let Some(ViewModelBox::Table(t)) = s.model_mut(table) {
+            t.sort(0, true);
+        }
+        cursor_to_label(&h, fact.address, fact.id);
+        wait_for_task(&s);
+        assert!(functions_window_names(&s, table).contains(&"fact".to_string()));
+        s.events().drain();
+        s.tool_mut().dispatch_key(KeyStroke::new(vk::L, 0), Some(id));
+        let dialog = take_dialog(&s);
+        assert!(matches!(s.events().dialog_ok(dialog, "zz_fact", &[]), Ok(crate::dialogs::DialogReply::Close)));
+        let names = functions_window_names(&s, table);
+        assert!(!names.contains(&"fact".to_string()) && names.last().map(String::as_str) == Some("zz_fact"), "{names:?}");
+        let Some(ViewModelBox::Table(t)) = s.model(table) else { panic!("table") };
+        let row = (0..t.row_count()).find(|&r| t.cell(r, 0).to_string() == "zz_fact").unwrap();
+        assert_eq!(t.cell(row, 1), CellValue::Address(fact.address));
+        assert_eq!(t.cell(row, 2).to_string(), "Function");
+        assert_eq!(t.cell(row, 4).to_string(), "User Defined");
+        let events = s.events().drain();
+        assert!(events.contains(&UiEvent::ViewChanged(table.0)), "{events:?}");
+    }
+
+    #[test]
+    fn ctrl_t_shows_the_symbol_table() {
+        let mut s = build_demo_session();
+        let table = s.tool().find_provider("Demo", "Symbol Table").unwrap();
+        assert!(!s.tool().provider(table).unwrap().state().is_visible());
+        s.events().drain();
+        let result = s.tool_mut().dispatch_key(KeyStroke::new(vk::T, CTRL_DOWN_MASK), None);
+        assert!(matches!(result, DispatchResult::Performed(_)), "{result:?}");
+        s.apply_tool_requests();
+        assert!(s.tool().provider(table).unwrap().state().is_visible());
+        assert!(s.events().drain().contains(&UiEvent::ProviderShown { id: table.0, focus: true }));
     }
 
     /// Drains events until a task finishes (its events, TaskDone included).
@@ -1496,9 +1671,9 @@ mod tests {
         assert_eq!(c.model().label_at(cur), Some((sym.id, "my_label".to_string(), sym.address)));
         drop(c);
         // the Symbols pane
-        let symbols = s.tool().find_provider("Demo", "Symbols").unwrap();
+        let symbols = s.tool().find_provider("Demo", "Symbol Table").unwrap();
         let Some(ViewModelBox::Table(t)) = s.model(symbols) else { panic!("table") };
-        let rows: Vec<(String, String)> = (0..t.row_count()).filter(|&r| t.cell(r, 1) == CellValue::Address(sym.address)).map(|r| (t.cell(r, 0).to_string(), t.cell(r, 3).to_string())).collect();
+        let rows: Vec<(String, String)> = (0..t.row_count()).filter(|&r| t.cell(r, 1) == CellValue::Address(sym.address)).map(|r| (t.cell(r, 0).to_string(), t.cell(r, 4).to_string())).collect();
         assert!(rows.contains(&("my_label".to_string(), "User Defined".to_string())), "{rows:?}");
         let events = s.events().drain();
         assert!(events.contains(&UiEvent::ViewChanged(id.0)) && events.contains(&UiEvent::ViewChanged(symbols.0)), "{events:?}");
@@ -1514,11 +1689,11 @@ mod tests {
         s.tool_mut().dispatch_key(KeyStroke::new(vk::L, 0), Some(id));
         let dialog = take_dialog(&s);
         assert!(matches!(s.events().dialog_ok(dialog, &sym.name, &[]), Ok(crate::dialogs::DialogReply::Close)));
-        let symbols = s.tool().find_provider("Demo", "Symbols").unwrap();
+        let symbols = s.tool().find_provider("Demo", "Symbol Table").unwrap();
         let Some(ViewModelBox::Table(t)) = s.model(symbols) else { panic!("table") };
         let sources: Vec<String> = (0..t.row_count())
             .filter(|&r| t.cell(r, 1) == CellValue::Address(sym.address) && t.cell(r, 0).to_string() == sym.name)
-            .map(|r| t.cell(r, 3).to_string())
+            .map(|r| t.cell(r, 4).to_string())
             .collect();
         assert_eq!(sources, vec!["Imported".to_string()], "SymbolDB.setName keeps the source when the name is unchanged");
     }
@@ -1864,7 +2039,7 @@ mod tests {
     #[test]
     fn ctrl_f_is_local_in_symbols_and_global_elsewhere() {
         let mut s = build_demo_session();
-        let symbols = s.tool().find_provider("Demo", "Symbols").unwrap();
+        let symbols = s.tool().find_provider("Demo", "Symbol Table").unwrap();
         let tree = s.tool().find_provider("Demo", "Program Tree").unwrap();
         let ctrl_f = KeyStroke::new(vk::F, CTRL_DOWN_MASK);
         let local = s.tool_mut().dispatch_key(ctrl_f, Some(symbols));

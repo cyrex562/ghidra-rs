@@ -81,6 +81,23 @@ pub enum UiEvent {
         /// New address.
         address: u64,
     },
+    /// A table provider's selection moves to a row of the current view (a location-following window
+    /// selected the row for the new location); `None` clears the selection. Only the latest of a
+    /// drain is kept per provider.
+    SelectRow {
+        /// The table provider.
+        provider: u64,
+        /// The row to select and scroll to.
+        row: Option<usize>,
+    },
+    /// A tree provider's selection moves to a node, expanding its parents; `None` clears the selection.
+    /// Only the latest of a drain is kept per provider.
+    SelectNode {
+        /// The tree provider.
+        provider: u64,
+        /// The `NodeId` of the node to select and scroll to.
+        node: Option<u64>,
+    },
 }
 
 #[derive(Default)]
@@ -296,8 +313,8 @@ impl UiEventQueue {
     }
 
     /// Takes all pending events, coalesced: `DomainChanged` merged per object
-    /// (ranges sorted and merged), the latest `TaskProgress` per task,
-    /// `ActionsChanged` once. Other events keep their order.
+    /// (ranges sorted and merged), the latest `TaskProgress` per task, the latest
+    /// `SelectRow`/`SelectNode` per provider, `ActionsChanged` once. Other events keep their order.
     pub fn drain(&self) -> Vec<UiEvent> {
         let events = self.take_raw();
         self.after_take();
@@ -338,8 +355,19 @@ fn coalesce(events: Vec<UiEvent>) -> Vec<UiEvent> {
     let mut domain: BTreeMap<u64, usize> = BTreeMap::new();
     let mut progress: HashMap<u64, usize> = HashMap::new();
     let mut actions_changed = false;
+    let mut selections: HashMap<(bool, u64), usize> = HashMap::new();
     for e in events {
         match e {
+            UiEvent::SelectRow { provider, .. } | UiEvent::SelectNode { provider, .. } => {
+                let key = (matches!(e, UiEvent::SelectNode { .. }), provider);
+                match selections.get(&key) {
+                    Some(&i) => out[i] = Some(e),
+                    None => {
+                        selections.insert(key, out.len());
+                        out.push(Some(e));
+                    }
+                }
+            }
             UiEvent::DomainChanged { object, ranges } => match domain.get(&object) {
                 Some(&i) => {
                     if let Some(UiEvent::DomainChanged { ranges: r, .. }) = &mut out[i] {
@@ -401,6 +429,23 @@ mod tests {
             other => panic!("unexpected {other:?}"),
         }
         assert!(q.drain().is_empty());
+    }
+
+    #[test]
+    fn only_the_latest_selection_of_a_provider_survives_a_drain() {
+        let (q, _w) = UiEventQueue::new();
+        q.post(UiEvent::SelectRow { provider: 3, row: Some(1) });
+        q.post(UiEvent::SelectNode { provider: 3, node: Some(9) });
+        q.post(UiEvent::SelectRow { provider: 4, row: None });
+        q.post(UiEvent::SelectRow { provider: 3, row: Some(7) });
+        assert_eq!(
+            q.drain(),
+            vec![
+                UiEvent::SelectRow { provider: 3, row: Some(7) },
+                UiEvent::SelectNode { provider: 3, node: Some(9) },
+                UiEvent::SelectRow { provider: 4, row: None },
+            ]
+        );
     }
 
     #[test]

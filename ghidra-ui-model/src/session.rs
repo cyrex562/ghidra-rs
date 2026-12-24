@@ -1,6 +1,7 @@
 //! The root UI-session object every renderer talks to.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use ghidra_rs::docking::{ComponentProvider, DockingTool, ProviderId};
 
@@ -39,6 +40,33 @@ pub struct UiSession {
     config_states: Vec<(String, Box<dyn ConfigState>)>,
     dialog_panes: BTreeMap<u64, PaneViewIds>,
     text_links: BTreeMap<ProviderId, Box<dyn crate::decompiler_window::TextLinkHandler>>,
+    followers: LocationFollowers,
+}
+
+/// What a location-following provider does when the current location changes: the row to select in
+/// its table, `None` for no row.
+pub type LocationFollower = Box<dyn Fn(u64) -> Option<usize> + Send>;
+
+type LocationFollowers = Arc<Mutex<Vec<(ProviderId, LocationFollower)>>>;
+
+/// Tells the session's location followers that the current location moved (Java's location
+/// `PluginEvent`). Cheap to clone; hand one to whatever sets the location (the listing).
+#[derive(Clone)]
+pub struct LocationNotifier {
+    followers: LocationFollowers,
+    events: UiEventQueue,
+}
+
+impl LocationNotifier {
+    /// The location is now `address`: every follower says which row of its provider to select, and the
+    /// renderer is told with `UiEvent::SelectRow`. The followers run on the calling thread and must not
+    /// call back into the notifier.
+    pub fn notify(&self, address: u64) {
+        let followers = self.followers.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (provider, follow) in followers.iter() {
+            self.events.post(UiEvent::SelectRow { provider: provider.0, row: follow(address) });
+        }
+    }
 }
 
 /// The view-model ids of an open dialog's panes.
@@ -87,6 +115,7 @@ impl UiSession {
             config_states: Vec::new(),
             dialog_panes: BTreeMap::new(),
             text_links: BTreeMap::new(),
+            followers: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -220,6 +249,20 @@ impl UiSession {
         self.events.post(UiEvent::ViewChanged(target.0));
         self.events.post(UiEvent::ActionsChanged);
         Ok(())
+    }
+
+    /// Makes table provider `provider` follow the current location: on every location change `f` gives
+    /// the row to select (`None` clears the selection), and the renderer gets `UiEvent::SelectRow`.
+    /// A provider has one follower; a later call replaces it.
+    pub fn set_location_follower(&mut self, provider: ProviderId, f: LocationFollower) {
+        let mut followers = self.followers.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        followers.retain(|(id, _)| *id != provider);
+        followers.push((provider, f));
+    }
+
+    /// The handle a location source (the listing's cursor) tells its moves to.
+    pub fn location_notifier(&self) -> LocationNotifier {
+        LocationNotifier { followers: self.followers.clone(), events: self.events.clone() }
     }
 
     /// Makes `handler` decide what a clicked link of text provider `id` means.
@@ -393,7 +436,7 @@ mod tests {
         let bad = std::env::temp_dir().join(format!("ghidra-ui-model-bad-{}.xml", std::process::id()));
         std::fs::write(&bad, "<not xml").unwrap();
         assert!(s.load_tool_config(&bad).is_err());
-        assert_eq!(s.tool().provider_ids().count(), 5);
+        assert_eq!(s.tool().provider_ids().count(), 6);
         let _ = std::fs::remove_file(&bad);
     }
 
@@ -407,7 +450,7 @@ mod tests {
     fn a_window_menu_entry_shows_a_hidden_provider_and_tells_the_renderer() {
         use ghidra_rs::docking::show_component_action::DOCKING_WINDOWS_OWNER;
         let mut s = crate::demo_tool::build_demo_session();
-        let symbols = s.tool().find_provider("Demo", "Symbols").unwrap();
+        let symbols = s.tool().find_provider("Demo", "Symbol Table").unwrap();
         s.tool_mut().show_provider(symbols, false);
         let entry = s
             .tool()
@@ -416,10 +459,10 @@ mod tests {
             .find(|&id| {
                 s.tool().actions().get(id).is_some_and(|a| {
                     a.state().owner() == DOCKING_WINDOWS_OWNER
-                        && a.state().menu_bar_data().is_some_and(|m| m.menu_path().last().map(String::as_str) == Some("Symbols"))
+                        && a.state().menu_bar_data().is_some_and(|m| m.menu_path().last().map(String::as_str) == Some("Symbol Table"))
                 })
             })
-            .expect("Window > Symbols");
+            .expect("Window > Symbol Table");
         let ctx = ghidra_rs::docking::DefaultActionContext::new();
         s.tool_mut().actions_mut().get_mut(entry).unwrap().action_performed(&ctx);
         s.events().drain();
@@ -451,7 +494,7 @@ mod tests {
     #[test]
     fn activating_a_symbol_row_navigates_the_listing() {
         let mut s = crate::demo_tool::build_demo_session();
-        let symbols = s.tool().find_provider("Demo", "Symbols").unwrap();
+        let symbols = s.tool().find_provider("Demo", "Symbol Table").unwrap();
         // demo rows: main 401000, _start 400f00 (unmapped), printf 402000, helper 401100
         s.table_activate(symbols, 2, 0).unwrap();
         assert_eq!(listing_at(&s), Some(12));

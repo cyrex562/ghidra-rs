@@ -66,6 +66,7 @@ pub struct ComponentProviderState {
     visible: bool,
     is_transient: bool,
     help_location: Option<String>,
+    key_binding: Option<crate::docking::action::KeyBindingData>,
     view_kind: ProviderViewKind,
     pending: Vec<ProviderChange>,
 }
@@ -93,6 +94,7 @@ impl ComponentProviderState {
             visible: false,
             is_transient: false,
             help_location: None,
+            key_binding: None,
             view_kind,
             pending: Vec::new(),
         }
@@ -224,6 +226,17 @@ impl ComponentProviderState {
             self.icon = icon;
             self.changed(ProviderChange::Icon);
         }
+    }
+
+    /// `getKeyBinding`: the default key binding of the provider's Window menu entry, if any.
+    pub fn key_binding(&self) -> Option<&crate::docking::action::KeyBindingData> {
+        self.key_binding.as_ref()
+    }
+
+    /// `setKeyBinding`: the key binding that shows the provider (its Window menu entry's, which the
+    /// provider shares).
+    pub fn set_key_binding(&mut self, key_binding: Option<crate::docking::action::KeyBindingData>) {
+        self.key_binding = key_binding;
     }
 
     /// `getWindowMenuGroup()`

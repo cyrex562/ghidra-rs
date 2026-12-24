@@ -1,0 +1,68 @@
+# ghidra 12.2 funcs-O2
+# name	location	type	namespace	source	ref_count	offcut_ref_count
+ElfComment[0]	.comment::00000000	Data Label	Global	Imported	1	0
+__DT_GNU_HASH	00400390	Data Label	Global	Imported	2	0
+__DT_SYMTAB	004003b0	Data Label	Global	Imported	2	0
+__DT_STRTAB	00400428	Data Label	Global	Imported	2	0
+__DT_VERSYM	0040048a	Data Label	Global	Imported	2	0
+__DT_VERNEED	00400498	Data Label	Global	Imported	2	0
+__DT_RELA	004004d8	Data Label	Global	Imported	2	0
+__DT_JMPREL	00400508	Data Label	Global	Imported	2	0
+__DT_INIT	00401000	Function	Global	Imported	0	0
+_init	00401000	Function	Global	Imported	4	0
+__printf_chk	00401050	Thunk Function	<EXTERNAL>	Default	5	0
+exit	00401060	Thunk Function	<EXTERNAL>	Default	1	0
+main	00401070	Function	Global	Imported	5	0
+_start	004010e0	Function	Global	Imported	4	0
+_dl_relocate_static_pie	00401110	Function	Global	Imported	3	0
+deregister_tm_clones	00401120	Function	Global	Imported	1	0
+register_tm_clones	00401150	Function	Global	Imported	2	0
+__do_global_dtors_aux	00401190	Function	Global	Imported	2	0
+frame_dummy	004011c0	Thunk Function	Global	Imported	2	0
+triple	004011d0	Function	Global	Imported	3	0
+leaf_add	004011e0	Function	Global	Imported	4	0
+fact	004011f0	Function	Global	Imported	4	0
+apply	00401220	Function	Global	Imported	4	0
+classify	00401230	Function	Global	Imported	4	0
+die	00401250	Function	Global	Imported	4	0
+__DT_FINI	00401274	Function	Global	Imported	0	0
+_fini	00401274	Function	Global	Imported	3	0
+_IO_stdin_used	00402000	Data Label	Global	Imported	3	0
+__GNU_EH_FRAME_HDR	0040201c	Data Label	Global	Imported	2	0
+cie_00402080	00402080	Data Label	Global	Analysis	13	0
+fde_00402098	00402098	Data Label	Global	Analysis	1	0
+fde_004020ac	004020ac	Data Label	Global	Analysis	1	0
+fde_004020c0	004020c0	Data Label	Global	Analysis	1	0
+fde_004020e8	004020e8	Data Label	Global	Analysis	1	0
+fde_00402100	00402100	Data Label	Global	Analysis	1	0
+fde_00402114	00402114	Data Label	Global	Analysis	1	0
+fde_00402128	00402128	Data Label	Global	Analysis	1	0
+fde_0040213c	0040213c	Data Label	Global	Analysis	1	0
+fde_00402150	00402150	Data Label	Global	Analysis	1	0
+fde_00402164	00402164	Data Label	Global	Analysis	1	0
+fde_0040217c	0040217c	Data Label	Global	Analysis	1	0
+__FRAME_END__	004021a8	Data Label	Global	Imported	0	0
+__abi_tag	004021e0	Data Label	Global	Imported	2	0
+__DT_INIT_ARRAY	00403df8	Data Label	Global	Imported	0	0
+__frame_dummy_init_array_entry	00403df8	Data Label	Global	Imported	4	0
+__DT_FINI_ARRAY	00403e00	Data Label	Global	Imported	0	0
+__do_global_dtors_aux_fini_array_entry	00403e00	Data Label	Global	Imported	2	0
+_DYNAMIC	00403e08	Data Label	Global	Imported	3	0
+_GLOBAL_OFFSET_TABLE_	00403fe8	Data Label	Global	Imported	2	0
+__DT_PLTGOT	00403fe8	Data Label	Global	Imported	0	0
+__data_start	00404010	Data Label	Global	Imported	0	0
+data_start	00404010	Data Label	Global	Imported	2	0
+__dso_handle	00404018	Data Label	Global	Imported	1	0
+__TMC_END__	00404020	Data Label	Global	Imported	0	0
+__bss_start	00404020	Data Label	Global	Imported	0	0
+_edata	00404020	Data Label	Global	Imported	0	0
+completed.0	00404020	Data Label	Global	Imported	10	0
+_end	00404028	Label	Global	Imported	1	0
+__libc_start_main	00405000	Thunk Function	<EXTERNAL>	Default	2	0
+__gmon_start__	00405008	Thunk Function	<EXTERNAL>	Default	3	0
+__printf_chk	00405010	Thunk Function	<EXTERNAL>	Default	3	0
+exit	00405018	Thunk Function	<EXTERNAL>	Default	3	0
+__gmon_start__	External[ ? ]	External Function	<EXTERNAL>	Imported	1	0
+__libc_start_main	External[ ? ]	External Function	<EXTERNAL>	Imported	1	0
+__printf_chk	External[ ? ]	External Function	<EXTERNAL>	Imported	1	0
+exit	External[ ? ]	External Function	<EXTERNAL>	Imported	1	0

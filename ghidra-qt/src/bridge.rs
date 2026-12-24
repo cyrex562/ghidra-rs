@@ -1108,7 +1108,7 @@ mod tests {
     #[test]
     fn double_clicking_a_symbol_navigates_the_listing() {
         let _g = SESSION_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let symbols = pid("Symbols");
+        let symbols = pid("Symbol Table");
         let row = (0..table_row_count(symbols).unwrap()).find(|&r| table_cell(symbols, r, 0).unwrap() == "printf").unwrap();
         drain_events().unwrap();
         table_activate(symbols, row, 0).unwrap();
@@ -1161,27 +1161,27 @@ mod tests {
             .unwrap();
         tree_activate(tree, data).unwrap();
         assert_eq!(listing_frame(pid("Listing")).unwrap().location, "00402000");
-        assert!(tree_activate(pid("Symbols"), 0).is_err());
+        assert!(tree_activate(pid("Symbol Table"), 0).is_err());
     }
 
     #[test]
     fn the_listing_is_the_central_provider() {
         assert!(provider_info(pid("Listing")).unwrap().central);
-        assert!(!provider_info(pid("Symbols")).unwrap().central);
+        assert!(!provider_info(pid("Symbol Table")).unwrap().central);
     }
 
     #[test]
     fn demo_providers_are_visible_through_the_bridge() {
-        assert_eq!(provider_ids().unwrap().len(), 5);
-        let symbols = provider_info(pid("Symbols")).unwrap();
+        assert_eq!(provider_ids().unwrap().len(), 6);
+        let symbols = provider_info(pid("Symbol Table")).unwrap();
         assert_eq!((symbols.kind, symbols.position), (0, 2));
         assert_eq!(provider_info(pid("Options")).unwrap().position, 1);
     }
 
     #[test]
     fn table_reads_and_out_of_range_is_empty() {
-        let p = pid("Symbols");
-        assert_eq!(table_column_count(p).unwrap(), 3);
+        let p = pid("Symbol Table");
+        assert_eq!(table_column_count(p).unwrap(), 7);
         assert_eq!(table_column_name(p, 0).unwrap(), "Name");
         assert_eq!(table_cell(p, 999, 0).unwrap(), "");
         assert!(table_edit(p, 0, 0, "x").unwrap_err().contains("not editable"));
@@ -1204,7 +1204,7 @@ mod tests {
     #[test]
     fn ctrl_f_in_symbols_performs_and_menus_flatten() {
         let _g = SESSION_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let r = dispatch_key(0x46 /*Key_F*/, 0x0400_0000 /*Ctrl*/, pid("Symbols") as i64).unwrap();
+        let r = dispatch_key(0x46 /*Key_F*/, 0x0400_0000 /*Ctrl*/, pid("Symbol Table") as i64).unwrap();
         assert_eq!(r.code, 0);
         let menu = menu_bar(-1).unwrap();
         let tops: Vec<&str> = menu.iter().filter(|m| m.depth == 0).map(|m| m.text.as_str()).collect();

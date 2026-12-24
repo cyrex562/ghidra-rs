@@ -319,14 +319,10 @@ impl DockingTool {
                     Some(sub) => format!("{} - {sub}", st.title()),
                     None => st.title().to_owned(),
                 };
-                entries.push(ShowComponentAction::for_provider(
-                    st.name(),
-                    st.title(),
-                    &full_title,
-                    group.as_deref(),
-                    *id,
-                    self.requests.clone(),
-                ));
+                let mut entry = ShowComponentAction::for_provider(st.name(), st.title(), &full_title, group.as_deref(), *id, self.requests.clone());
+                // `ComponentProvider.setKeyBinding`: the provider's key shows it
+                entry.state_mut().set_key_binding_data(st.key_binding().cloned());
+                entries.push(entry);
             }
             if let Some(g) = group {
                 entries.push(ShowComponentAction::show_all(g, ids.clone(), self.requests.clone()));
