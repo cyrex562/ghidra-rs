@@ -284,6 +284,22 @@ struct JoinKey {
     pieces: Vec<VarnodeData>,
 }
 
+/// The float extension joins of an [`AddrSpaceManager`] (the single-piece records of `splitlist`, with
+/// `joinallocate`), as one decompiler session leaves them. The decompiler process of a client keeps them from
+/// one function to the next, and the offsets they were handed out at decide the order in which the variables
+/// of a join space are named (the `float` and `double` variables of a function that uses `ST0` at both sizes
+/// are numbered in the order the two joins `{ST0:4}` and `{ST0:8}` were first made in the session);
+/// [`AddrSpaceManager::restore_join_state`] gives them to the architecture of the next function.
+///
+/// The joins of several registers (a `long long` in `r1:r0`) are left out: stock Ghidra names the variables of a
+/// function the same whichever functions were decompiled before it (checked on the Thumb `funcs` build, where
+/// keeping them numbers the `i64` result of a call before the `f16` parameter that stock numbers first).
+#[derive(Clone, Debug, Default)]
+pub struct JoinState {
+    join_allocate: u64,
+    join_records: Vec<JoinRecord>,
+}
+
 /// The registry of all address spaces of one architecture, plus the join records
 /// (`AddrSpaceManager`).
 ///
@@ -327,6 +343,33 @@ impl AddrSpaceManager {
     /// An empty manager with no spaces.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The float extension joins handed out so far, to carry to the next function of a decompiler session.
+    pub fn join_state(&self) -> JoinState {
+        JoinState {
+            join_allocate: self.join_allocate,
+            join_records: self.join_records.iter().filter(|r| r.pieces.len() == 1).cloned().collect(),
+        }
+    }
+
+    /// Continue a decompiler session's float extension joins (see [`JoinState`]) in the architecture of the next
+    /// function: they keep their offsets, and the joins made from here on are placed after them. The architecture of
+    /// a session is built the same way every time, so a record the two have at the same offset is the same record; if
+    /// not (another program, say), the saved state is ignored.
+    pub fn restore_join_state(&mut self, state: &JoinState) {
+        let present = |offset: u64| self.join_records.iter().find(|r| r.unified.offset == offset);
+        let clash = state.join_records.iter().any(|saved| present(saved.unified.offset).is_some_and(|own| own != saved));
+        if clash {
+            return;
+        }
+        let first_new = self.join_allocate;
+        for saved in state.join_records.iter().filter(|r| r.unified.offset >= first_new) {
+            let key = JoinKey { size: saved.unified.size, pieces: saved.pieces.clone() };
+            self.join_index.insert(key, self.join_records.len());
+            self.join_records.push(saved.clone());
+        }
+        self.join_allocate = self.join_allocate.max(state.join_allocate);
     }
 
     // ------------------------------------------------------------------------------------
@@ -2073,6 +2116,36 @@ mod tests {
         assert_eq!(m.find_join_internal(17).unwrap().unified(), &b);
         assert!(m.find_join_internal(19).is_none()); // past the 3 byte record, in its padding
         assert!(m.find_join_internal(9999).is_none());
+    }
+
+    #[test]
+    fn join_state_carries_the_float_extension_joins_of_one_session_to_the_next_function() {
+        // a first function's manager makes a join of two registers and two float extensions of one register
+        let mut first = arch_manager();
+        let pair = *first.find_add_join(&pieces2(), 0).unwrap().unified();
+        let single = [VarnodeData::new(REG, 0x10, 8)];
+        let small = *first.find_add_join(&single, 4).unwrap().unified();
+        let large = *first.find_add_join(&single, 8).unwrap().unified();
+        assert_eq!((pair.offset, small.offset, large.offset), (0, 16, 32));
+        let state = first.join_state();
+
+        // the next function's manager has the two float extensions at their offsets; the pair is not carried over
+        let mut second = arch_manager();
+        second.restore_join_state(&state);
+        assert_eq!(second.num_join_records(), 2);
+        assert_eq!(*second.find_add_join(&single, 8).unwrap().unified(), large);
+        assert_eq!(*second.find_add_join(&single, 4).unwrap().unified(), small);
+        // so a join made now goes after all of them, and one of the same pieces as before is made anew
+        assert_eq!(second.find_add_join(&pieces2(), 0).unwrap().unified().offset, 48);
+        assert_eq!(second.num_join_records(), 3);
+
+        // a manager that made a different join at one of the offsets is not given the saved state
+        let mut unrelated = arch_manager();
+        unrelated.find_add_join(&[VarnodeData::new(REG, 0x20, 8)], 4).unwrap();
+        unrelated.find_add_join(&[VarnodeData::new(REG, 0x20, 8)], 8).unwrap();
+        unrelated.restore_join_state(&state);
+        assert_eq!(unrelated.num_join_records(), 2);
+        assert_eq!(unrelated.find_add_join(&single, 4).unwrap().unified().offset, 32);
     }
 
     #[test]

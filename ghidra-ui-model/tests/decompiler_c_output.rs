@@ -4014,10 +4014,12 @@ const DW_CLASSES_I386_LIBRARY_START: u64 = 0x1c080;
 /// The C of the `-g` builds of `shapes.c` and `classes.cpp` (the part of the zig `classes` builds that is `classes.cpp`
 /// itself, below the first function of libc++abi) against stock Ghidra's, with the DWARF types, parameter and
 /// variable names the analyzer gives. `(fixture, functions, the functions that still differ)`: an improvement
-/// and a regression both fail. What differs is the `uint32_t` argument of a variadic call on AArch64 (`(ulong)(uint)v`
-/// where stock prints `v`: stock's call input is the 4-byte parameter, ours keeps the zero extension to the argument
-/// register when the function's own parameters are locked) and the float/double variable names of the i386 `shapes`
-/// `main` (stock numbers the float variables before the doubles; ours the other way round).
+/// and a regression both fail. Every function of every `-g` build is exact. Two things made the last ones differ: the
+/// `char[N]` format string DWARF gives a `printf` call (the variadic-signature analyzer did not see an array as a string, so a
+/// `uint32_t` argument kept the zero extension to the argument register: `(ulong)(uint)v` where stock prints `v`), and the
+/// float/double variable names of the i386 `shapes` `main` (stock numbers the variables by the order the `join` storage of
+/// `ST0` was created in its session, which decompiled the earlier float function first; `DecompInterface` now keeps the join
+/// records across the functions of a program).
 #[test]
 fn dw_c_against_the_stock_decompiler_window() {
     let Some(dist) = require_ghidra_distribution("dw_c_against_the_stock_decompiler_window") else { return };
@@ -4043,11 +4045,11 @@ const DW_C_PINS: [(&str, usize, &[&str]); 10] = [
     ("shapes-O2-g", 43, &[]),
     ("classes-O0-g", 183, &[]),
     ("classes-O2-g", 33, &[]),
-    ("shapes-aarch64-O0-g", 40, &["1011440_log_value"]),
-    ("shapes-aarch64-O2-g", 40, &["1010f68_log_value"]),
-    ("classes-aarch64-O2-g", 24, &["101a618_main"]),
+    ("shapes-aarch64-O0-g", 40, &[]),
+    ("shapes-aarch64-O2-g", 40, &[]),
+    ("classes-aarch64-O2-g", 24, &[]),
     ("shapes-i386-O0-g", 39, &[]),
-    ("shapes-i386-O2-g", 39, &["12570_main"]),
+    ("shapes-i386-O2-g", 39, &[]),
     ("classes-i386-O2-g", 25, &[]),
 ];
 

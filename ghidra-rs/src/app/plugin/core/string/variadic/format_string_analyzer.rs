@@ -23,7 +23,8 @@
 //!   simplification style `normalize` and no C text (`VariadicSignatureDecompileConfigurer`).
 //! * **Where the override is kept.** See [`call_overrides`](crate::app::decompiler::call_overrides).
 //! * **Strings.** `DefinedStringIterator` also descends into the strings of arrays and structures; here
-//!   only defined data that is itself a string is a candidate. A pointer to a typedef of `char`
+//!   only defined data that is itself a string (a string data type, or a `char[N]` array that reads as one) is a
+//!   candidate. A pointer to a typedef of `char`
 //!   is not a `char *` ([`SignatureDataType`] does not keep the typedef's base).
 //! * **Bookmarks.** The `Unrecognized format string` bookmark is written to the program's bookmark
 //!   store, and with the "Create Analysis Bookmarks" option a `Function Signature Override`
@@ -44,6 +45,8 @@ use crate::app::util::importer::message_log::MessageLog;
 use crate::framework::options::Options;
 use crate::program::database::ProgramDB;
 use crate::program::model::address::{Address, AddressSetView};
+use crate::program::model::data::data_type::DataType;
+use crate::program::model::data::string_data_instance::NoSettings;
 use crate::program::model::data::function_definition_value::{
     FunctionDefinitionValue, ParameterValue, SignatureDataType, UNKNOWN_CALLING_CONVENTION,
 };
@@ -129,7 +132,7 @@ impl FormatStringAnalyzer {
         let big_endian = program.get_language().is_big_endian();
         for data in listing.defined_data() {
             monitor.check_cancelled()?;
-            if data.data_type().as_abstract_string().is_none() {
+            if !Self::is_string(data.data_type().as_ref()) {
                 continue;
             }
             let summary = data.summary(&*memory as &dyn Memory, big_endian);
@@ -139,6 +142,19 @@ impl FormatStringAnalyzer {
             }
         }
         Ok(strings)
+    }
+
+    /// `StringDataInstance.isString`, for data of the type `data_type`: a string data type, or an array of
+    /// char-like elements that read as a string (`ArrayStringable.hasStringValue`). The literals of a program
+    /// with DWARF are `char[N]` arrays.
+    fn is_string(data_type: &dyn DataType) -> bool {
+        if data_type.as_abstract_string().is_some() {
+            return true;
+        }
+        let Some(array) = data_type.as_array() else { return false };
+        let element = array.get_data_type();
+        element.is_array_stringable_type()
+            && element.as_abstract_integer().is_some_and(|integer| integer.integer_has_string_value(&NoSettings))
     }
 
     /// The variadic functions with a format string: the name, the parameter types and the return
@@ -719,5 +735,34 @@ mod tests {
         let bookmarks = program.get_bookmark_store();
         let bookmarks = bookmarks.read().unwrap();
         assert!(bookmarks.get_bookmark(&at(&program, 0x1014), bookmark_type::ANALYSIS, "Function Signature Override").is_some());
+    }
+
+    /// A DWARF format string is a `char[7]` array, not a string data type: it is a string all the same
+    /// (`StringDataInstance.isString`), as an array of bytes or of `int` is not.
+    #[test]
+    fn a_char_array_is_a_string_and_an_int_array_is_not() {
+        use crate::program::model::data::array_data_type::ArrayDataType;
+        use crate::program::model::data::byte_data_type::ByteDataType;
+        use crate::program::model::data::char_data_type::CharDataType;
+        use crate::program::model::data::dword_data_type::DWordDataType;
+        let chars = ArrayDataType::new(CharDataType::data_type(), 7).unwrap();
+        assert!(FormatStringAnalyzer::is_string(&chars));
+        let bytes = ArrayDataType::new(ByteDataType::data_type(), 7).unwrap();
+        assert!(!FormatStringAnalyzer::is_string(&bytes));
+        let words = ArrayDataType::new(DWordDataType::data_type(), 7).unwrap();
+        assert!(!FormatStringAnalyzer::is_string(&words));
+        assert!(!FormatStringAnalyzer::is_string(CharDataType::data_type().as_ref()));
+    }
+
+    /// The element type of an array read from the data type manager is a shared handle: it must still
+    /// be the `ArrayStringable` the char type is, or no `char[N]` has a string representation.
+    #[test]
+    fn a_shared_char_type_is_an_array_stringable() {
+        use crate::program::model::data::array_stringable::get_array_stringable;
+        use crate::program::model::data::char_data_type::CharDataType;
+        use crate::program::seam_stubs::share_data_type;
+        let shared = share_data_type(&CharDataType::data_type());
+        let stringable = get_array_stringable(shared).expect("a shared char is an ArrayStringable");
+        assert!(stringable.has_string_value(&NoSettings));
     }
 }

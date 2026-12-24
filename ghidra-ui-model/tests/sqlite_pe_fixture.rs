@@ -336,7 +336,10 @@ const DEBUG_C_SUBSET: [&str; 128] = [
 
 /// The functions whose C still differs from stock's.
 const SQLITE_C_DIFFERENT: [&str; 1] = [
-    // ours prints `/* WARNING: Removing unreachable block (ram,0x0001400b9e7e) */`, stock does not
+    // ours prints `/* WARNING: Removing unreachable block (ram,0x0001400b9e7e) */`, stock does not (the rest of the C is stock's).
+    // Ours resolves three constant branches one after the other (`determinedbranch`, then `unreachable` warns of the dead block, at
+    // 0x1400b9e46, 0x1400b9e60 and 0x1400b9e7e); stock warns of the first two, so its third dead block goes without the action
+    // that warns
     "1400b9bf0_FUN_1400b9bf0",
 ];
 

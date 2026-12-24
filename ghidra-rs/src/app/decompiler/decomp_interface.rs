@@ -24,7 +24,7 @@
 //! dynamic-storage parameters do; so does this driver.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Multiplier applied to every decompile timeout. Java's timeout kills a native C++ process that decompiles a
@@ -127,6 +127,11 @@ pub struct DecompInterface<'p> {
     print_c_code: bool,
     send_syntax_tree: bool,
     last_message: Option<String>,
+    /// The float extension joins of the decompiler session: the process behind a Java `DecompInterface` keeps its
+    /// architecture, and so the joins its functions made, from one function to the next, until the program is
+    /// closed. The goldens of stock Ghidra are made that way, so the variables in a float extension join (the
+    /// `float` and `double` use of `ST0` on x86) are numbered in the order that the session met the joins.
+    joins: Mutex<Option<crate::decompiler::core::JoinState>>,
 }
 
 impl Default for DecompInterface<'_> {
@@ -147,6 +152,7 @@ impl<'p> DecompInterface<'p> {
             print_c_code: false,
             send_syntax_tree: true,
             last_message: None,
+            joins: Mutex::new(None),
         }
     }
 
@@ -173,6 +179,7 @@ impl<'p> DecompInterface<'p> {
     pub fn close_program(&mut self) {
         self.program = None;
         self.wrapper = None;
+        *self.joins.get_mut().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// `getProgram`.
@@ -350,6 +357,9 @@ impl<'p> DecompInterface<'p> {
             .to_address(entry)
             .ok_or_else(|| format!("The decompiler has no address space for {}", entry.space().name()))?;
         let mut arch = Architecture::from_program(wrapper).map_err(low)?;
+        if let Some(joins) = self.joins.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            arch.spaces_mut().restore_join_state(joins);
+        }
         arch.set_readonly_propagate(self.options.read_only);
         arch.set_max_jumptable_size(self.options.max_jump_table_entries);
         // `maxinstruction`: flow reads the architecture's limit (`glb->max_instructions`)
@@ -427,6 +437,7 @@ impl<'p> DecompInterface<'p> {
         if let Some(sig) = facts.and_then(|f| f.signature.as_ref()) {
             high.stored_hidden_return = stored_return_is_hidden(sig, &mut env, &org).map_err(low)?;
         }
+        *self.joins.lock().unwrap_or_else(|e| e.into_inner()) = Some(env.arch.spaces().join_state());
         let mut messages: Vec<String> = report.messages;
         messages.extend(fd.warnings().iter().filter(|w| !w.header).map(|w| w.text.clone()));
         let message = if messages.is_empty() { None } else { Some(messages.join("\n")) };
