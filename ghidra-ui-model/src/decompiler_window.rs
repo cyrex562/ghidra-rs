@@ -98,7 +98,6 @@ impl DecompilerText {
         let Some(markup) = results.get_c_code_markup() else {
             return Self::message(results.get_error_message().unwrap_or("Unknown Error"), true);
         };
-        let own_name = results.function_name();
         let printer = PrettyPrinter::without_function(markup, None);
         let mut lines = Vec::with_capacity(printer.get_lines().len());
         for line in printer.get_lines() {
@@ -108,7 +107,7 @@ impl DecompilerText {
                 runs.push(StyledRun::plain(indent));
             }
             for token in line.get_all_tokens() {
-                runs.push(run_of(token.as_ref(), own_name, callee));
+                runs.push(run_of(token.as_ref(), callee));
             }
             lines.push(runs);
         }
@@ -167,7 +166,7 @@ impl TextModel for SharedDecompilerText {
 }
 
 /// The run of one token: its text, theme color and link.
-fn run_of(token: &dyn ClangToken, own_name: &str, callee: &dyn Fn(&Address) -> Callee) -> StyledRun {
+fn run_of(token: &dyn ClangToken, callee: &dyn Fn(&Address) -> Callee) -> StyledRun {
     let site = token.get_min_address().map(|a| a.offset() as u64);
     let mut run = StyledRun { text: token.get_text().to_owned(), ..StyledRun::default() };
     run.link = site.map(|a| format!("addr:{a:x}"));
@@ -181,8 +180,9 @@ fn run_of(token: &dyn ClangToken, own_name: &str, callee: &dyn Fn(&Address) -> C
                     None => format!("goto:{target:x}"),
                 });
             }
-            // the name in the function's own prototype (`parent instanceof ClangFuncProto`)
-            None if token.get_text() == own_name => run.color_id = Some(function_color(Callee::Function).to_owned()),
+            // the name in the function's own prototype (`DecompilerUtils.getFunction`: `parent instanceof
+            // ClangFuncProto`) takes the color of the function, whatever its text says
+            None if in_prototype(token) => run.color_id = Some(function_color(Callee::Function).to_owned()),
             None => run.color_id = Some(function_color(Callee::Invalid).to_owned()),
         }
         return run;
@@ -190,6 +190,13 @@ fn run_of(token: &dyn ClangToken, own_name: &str, callee: &dyn Fn(&Address) -> C
     // `ClangLayoutController.getTokenColor`: the syntax color, the error color when it has none
     run.color_id = Some(syntax_color_id(token.get_syntax_type()).unwrap_or_else(|| syntax_color_id(clang_token::ERROR_COLOR).unwrap_or(ERROR_COLOR_ID)).to_owned());
     run
+}
+
+/// Whether a function-name token is the name in the function's own prototype. The Rust markup tree keeps
+/// no parent links, so this is `DecompilerUtils.getFunction`'s other test turned round: a name that belongs
+/// to a `ClangStatement` stands for a p-code op (the call), and the name in a `ClangFuncProto` for none.
+fn in_prototype(token: &dyn ClangToken) -> bool {
+    token.get_pcode_op().is_none()
 }
 
 fn function_color(callee: Callee) -> &'static str {
@@ -509,7 +516,8 @@ impl DecompilerController {
             options: self.options.clone(),
             timeout_secs: self.timeout_secs,
         };
-        self.events.post(UiEvent::TaskProgress { task, message: format!("{PROGRESS_PREFIX}{entry:x}..."), progress: 0, maximum: 0 });
+        self.events.set_task_kind(task, crate::events::TaskKind::Decompile);
+        self.events.post(UiEvent::TaskProgress { task, message: format!("Decompiling function at {entry:x}..."), progress: 0, maximum: 0 });
         self.last_task = Some(task);
         self.current = Some(job);
         if self.requests.send(request).is_err() {
@@ -529,15 +537,6 @@ impl DecompilerController {
 }
 
 const NO_FUNCTION: &str = "No Function";
-
-/// What the progress message of a decompile starts with, ahead of the function's address.
-const PROGRESS_PREFIX: &str = "Decompiling function at ";
-
-/// Whether `message` is the progress message of a decompile (`UiEvent::TaskProgress`). A renderer tells those
-/// tasks apart by it: a decompile that the next cursor move supersedes ends cancelled, and says nothing.
-pub fn is_decompile_progress(message: &str) -> bool {
-    message.starts_with(PROGRESS_PREFIX)
-}
 
 /// The worker thread: one `DecompInterface` over the program, requests one at a time.
 struct Worker {
@@ -854,6 +853,10 @@ mod tests {
         assert_eq!(rig.handle.text().function_entry(), Some(rig.entry("fact")));
         assert!(rig.seen.iter().any(|e| *e == UiEvent::ViewChanged(7)), "{:?}", rig.seen);
         assert!(matches!(rig.seen.first(), Some(UiEvent::TaskProgress { .. })), "{:?}", rig.seen);
+        // the task is registered as a decompile, whatever its progress message says
+        let Some(UiEvent::TaskProgress { task, .. }) = rig.seen.first() else { unreachable!() };
+        assert_eq!(rig.events.finish_task(*task), crate::events::TaskKind::Decompile);
+        assert_eq!(rig.events.finish_task(*task), crate::events::TaskKind::Plain, "forgotten once finished");
 
         // another address of the same function decompiles nothing again
         let task = rig.handle.last_task();

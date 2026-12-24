@@ -20,6 +20,7 @@ pub mod listing_controller;
 pub mod listing_scroll;
 pub mod listing_selection;
 pub mod program_edit;
+pub mod symbol_tree;
 pub mod program_import;
 pub mod theme;
 pub mod menus;
@@ -29,7 +30,7 @@ mod session;
 mod view_kind;
 mod view_models;
 
-pub use events::{UiEvent, UiEventQueue, WakeHandle};
-pub use session::{ConfigState, LocationFollower, LocationNotifier, PaneViewIds, UiSession, ViewModelBox};
+pub use events::{TaskKind, UiEvent, UiEventQueue, WakeHandle};
+pub use session::{ConfigState, LocationFollower, LocationNotifier, NodeFollower, PaneViewIds, UiSession, ViewModelBox};
 pub use view_kind::ViewKind;
 pub use view_models::{CellValue, FormField, FormFieldKind, FormModel, NodeId, StyledRun, TableModel, TextModel, TreeModel};

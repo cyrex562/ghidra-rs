@@ -148,8 +148,9 @@ fn demo_docks_are_placed_by_window_position() {
             "Functions\tBottom\ttable\tclosed".to_string(),
             "Listing\tCentral\tlisting".to_string(),
             "Options\tBottom\tform".to_string(),
-            "Program Tree\tLeft\ttree".to_string(),
+            "Program Tree\tLeft\ttree\ttabbed".to_string(),
             "Symbol Table\tLeft\ttable\tclosed".to_string(),
+            "Symbol Tree\tLeft\ttree\ttabbed".to_string(),
         ]
     );
 }
@@ -159,7 +160,7 @@ fn garbage_geometry_falls_back_to_default_placement() {
     let f = tmp("garbage_geometry.bin");
     std::fs::write(&f, b"definitely not an ADS state blob").unwrap();
     let lines = dump_docks(&["--restore-geometry", f.to_str().unwrap()]);
-    assert_eq!(lines.len(), 6);
+    assert_eq!(lines.len(), 7);
     assert!(lines.iter().any(|l| l.starts_with("Symbol Table\tLeft")));
 }
 

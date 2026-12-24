@@ -41,6 +41,7 @@ pub struct UiSession {
     dialog_panes: BTreeMap<u64, PaneViewIds>,
     text_links: BTreeMap<ProviderId, Box<dyn crate::decompiler_window::TextLinkHandler>>,
     followers: LocationFollowers,
+    node_followers: NodeFollowers,
 }
 
 /// What a location-following provider does when the current location changes: the row to select in
@@ -54,6 +55,7 @@ type LocationFollowers = Arc<Mutex<Vec<(ProviderId, LocationFollower)>>>;
 #[derive(Clone)]
 pub struct LocationNotifier {
     followers: LocationFollowers,
+    node_followers: NodeFollowers,
     events: UiEventQueue,
 }
 
@@ -68,8 +70,21 @@ impl LocationNotifier {
                 self.events.post(UiEvent::SelectRow { provider: provider.0, row: Some(row) });
             }
         }
+        drop(followers);
+        let node_followers = self.node_followers.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (provider, follow) in node_followers.iter() {
+            if let Some(node) = follow(address) {
+                self.events.post(UiEvent::SelectNode { provider: provider.0, node: Some(node) });
+            }
+        }
     }
 }
+
+/// What a tree window that follows the current location answers for an address: the node to select
+/// (`NodeId.0`), or `None` to leave its selection as it is.
+pub type NodeFollower = Box<dyn Fn(u64) -> Option<u64> + Send>;
+
+type NodeFollowers = Arc<Mutex<Vec<(ProviderId, NodeFollower)>>>;
 
 /// The view-model ids of an open dialog's panes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +133,7 @@ impl UiSession {
             dialog_panes: BTreeMap::new(),
             text_links: BTreeMap::new(),
             followers: Arc::new(Mutex::new(Vec::new())),
+            node_followers: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -264,7 +280,7 @@ impl UiSession {
 
     /// The handle a location source (the listing's cursor) tells its moves to.
     pub fn location_notifier(&self) -> LocationNotifier {
-        LocationNotifier { followers: self.followers.clone(), events: self.events.clone() }
+        LocationNotifier { followers: self.followers.clone(), node_followers: self.node_followers.clone(), events: self.events.clone() }
     }
 
     /// Makes `handler` decide what a clicked link of text provider `id` means.
@@ -303,6 +319,21 @@ impl UiSession {
         }
         self.events.post(UiEvent::ViewChanged(target.0));
         self.events.post(UiEvent::ActionsChanged);
+    }
+
+    /// Makes tree provider `provider` follow the current location: `follower` maps the address of a new
+    /// location to the node to select; the [`LocationNotifier`] runs it with the table followers.
+    pub fn set_node_follower(&mut self, provider: ProviderId, follower: NodeFollower) {
+        let mut followers = self.node_followers.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        followers.retain(|(id, _)| *id != provider);
+        followers.push((provider, follower));
+    }
+
+    /// The current location is `address`: every following window (tables and trees) is told, as the
+    /// listing's [`LocationNotifier`] does. A follower with no row or node for the address leaves its
+    /// selection alone.
+    pub fn follow_node_location(&mut self, address: u64) {
+        self.location_notifier().notify(address);
     }
 
     /// A table row was activated (double-click, Java `GhidraTable.navigate`):
@@ -438,7 +469,7 @@ mod tests {
         let bad = std::env::temp_dir().join(format!("ghidra-ui-model-bad-{}.xml", std::process::id()));
         std::fs::write(&bad, "<not xml").unwrap();
         assert!(s.load_tool_config(&bad).is_err());
-        assert_eq!(s.tool().provider_ids().count(), 6);
+        assert_eq!(s.tool().provider_ids().count(), 7);
         let _ = std::fs::remove_file(&bad);
     }
 

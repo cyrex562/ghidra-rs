@@ -21,6 +21,7 @@ use crate::theme::{ChangeThemeDialog, SharedTheme, ThemeConfig, ThemedIcons, UiT
 use std::sync::{Arc, Mutex};
 use crate::listing_controller::{lock, parse_address, ListingController, ListingHandle};
 use crate::session::{UiSession, ViewModelBox};
+use crate::symbol_tree::{Navigation, SymbolTree, SymbolTreeHandle};
 use crate::view_models::{CellValue, FormField};
 
 const OWNER: &str = "Demo";
@@ -259,6 +260,8 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         }))),
         true,
     );
+    let symbol_tree = add_symbol_tree(&mut s, program.and_then(|p| p.live.as_ref()));
+    let symbol_tree_options = register_symbol_tree_options(&symbol_tree.0, &events, symbol_tree.1);
     // A live program gets the real Decompiler window; the image stays the sample text.
     let decompiler_handle = program.and_then(|p| p.live.clone()).map(|live| crate::decompiler_window::DecompilerController::handle(live, events.clone()));
     let decompiler = s.add_provider(
@@ -328,14 +331,17 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
     };
     let listing = ListingController::handle(memory);
     {
-        // the Decompiler and the location-following tables follow the listing's location (Java's location events)
+        // the Decompiler and every location-following window follow the listing's location (Java's
+        // location events); `LocationChanged` tells the rest
         let decompiler = decompiler_handle.clone();
         let notifier = s.location_notifier();
+        let ev = events.clone();
         lock(&listing).set_location_listener(Box::new(move |address| {
             if let Some(handle) = &decompiler {
                 handle.location_changed(address);
             }
             notifier.notify(address);
+            ev.post(UiEvent::LocationChanged { object: crate::decompiler_window::PROGRAM_OBJECT, address });
         }));
     }
     let listing_id = s.add_provider(
@@ -443,12 +449,20 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
                 }
             }));
         }
+        {
+            // an edit re-reads the Symbol Tree
+            let (tree, provider, events, live) = (symbol_tree.0.clone(), symbol_tree.1, events.clone(), live.clone());
+            editor.windows.push(Arc::new(move || {
+                tree.refresh(&live);
+                events.post(UiEvent::ViewChanged(provider.0));
+            }));
+        }
         add_disassemble_action(s.tool_mut(), &editor);
         add_clear_code_bytes_action(s.tool_mut(), &editor);
         add_edit_label_action(s.tool_mut(), &editor);
     }
     let go_to = add_navigation_actions(s.tool_mut(), &events, listing, listing_id, &mut config);
-    add_tool_options(s.tool_mut(), &events, go_to, &mut config);
+    add_tool_options(s.tool_mut(), &events, go_to, &mut config, symbol_tree_options);
     for (name, state) in config {
         s.add_config_state(&name, state);
     }
@@ -691,6 +705,96 @@ impl ListingEditor {
     }
 }
 
+/// A toggle of the Symbol Tree's toolbar (Java `NavigateOnIncomingAction`, `NavigateOnOutgoingActon`):
+/// its state is the flag the model reads.
+struct NavigateToggle {
+    state: DockingAction,
+    flag: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl DockingActionIf for NavigateToggle {
+    fn state(&self) -> &DockingAction {
+        &self.state
+    }
+    fn state_mut(&mut self) -> &mut DockingAction {
+        &mut self.state
+    }
+    fn as_toggle(&self) -> Option<&dyn ToggleDockingActionIf> {
+        Some(self)
+    }
+    fn action_performed(&mut self, _context: &dyn ActionContext) {
+        let on = !self.is_selected();
+        self.set_selected(on);
+    }
+}
+
+impl ToggleDockingActionIf for NavigateToggle {
+    fn is_selected(&self) -> bool {
+        self.flag.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    fn set_selected(&mut self, v: bool) {
+        if self.flag.swap(v, std::sync::atomic::Ordering::Relaxed) != v {
+            self.state.record_change(ghidra_rs::docking::action::ActionChange::Selected);
+        }
+    }
+}
+
+/// The `Navigate on Incoming/Outgoing` toggles saved with the tool (Java `SymbolTreePlugin.writeConfigState`).
+struct SymbolTreeConfig {
+    navigation: Navigation,
+    events: UiEventQueue,
+}
+
+impl ConfigState for SymbolTreeConfig {
+    fn write_config_state(&self, state: &mut ghidra_rs::framework::options::SaveState) {
+        use std::sync::atomic::Ordering::Relaxed;
+        state.put_boolean("NAVIGATE_INCOMING", self.navigation.incoming.load(Relaxed));
+        state.put_boolean("NAVIGATE_OUTGOING", self.navigation.outgoing.load(Relaxed));
+    }
+    fn read_config_state(&mut self, state: &ghidra_rs::framework::options::SaveState) {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.navigation.incoming.store(state.get_boolean("NAVIGATE_INCOMING", false), Relaxed);
+        self.navigation.outgoing.store(state.get_boolean("NAVIGATE_OUTGOING", true), Relaxed);
+        self.events.post(UiEvent::ActionsChanged); // the toggles show their state
+    }
+}
+
+/// The Symbol Tree window (Java `SymbolTreePlugin`): a tree provider on the left over the symbols of
+/// `live` (the empty `No Symbol Tree` without one), the `Navigate on Incoming/Outgoing` toggles on its
+/// toolbar, and a follower that selects the node of the current location when `Navigate on Incoming`
+/// is on. Returns the model and its provider.
+fn add_symbol_tree(s: &mut UiSession, live: Option<&crate::program_import::LiveProgram>) -> (SymbolTreeHandle, ProviderId) {
+    let tree = SymbolTreeHandle::new(SymbolTree::new(live));
+    let navigation = tree.navigation();
+    let mut state = ComponentProviderState::new("Symbol Tree", OWNER, ProviderViewKind::Tree);
+    state.set_default_position(WindowPosition::Left);
+    state.set_icon(Some(IconId::new("icon.plugin.symboltree.provider")));
+    state.set_window_menu_group(Some("Symbol Tree".to_owned()));
+    let id = s.add_provider(Box::new(DemoProvider(state)), Some(ViewModelBox::Tree(Box::new(tree.clone()))), true);
+    for (name, icon, flag, description) in [
+        ("Navigate on Incoming", "icon.navigate.in", navigation.incoming.clone(), "Select the matching tree symbol on program location changes"),
+        ("Navigate on Outgoing", "icon.navigate.out", navigation.outgoing.clone(), "Navigate to the location in the program as the selected tree symbol changes"),
+    ] {
+        let mut action = NavigateToggle { state: DockingAction::new(name, "SymbolTreePlugin"), flag };
+        action.state.set_tool_bar_data(Some(ToolBarData::new(IconId::new(icon), None, None)));
+        action.state.set_description(description);
+        s.tool_mut().add_local_action(id, Box::new(action));
+    }
+    let events = s.events().clone();
+    s.add_config_state("SymbolTreePlugin", Box::new(SymbolTreeConfig { navigation: navigation.clone(), events }));
+    let follower = tree.clone();
+    s.set_node_follower(
+        id,
+        Box::new(move |address| {
+            if !navigation.incoming.load(std::sync::atomic::Ordering::Relaxed) {
+                return None;
+            }
+            follower.node_for_address(address).map(|node| node.0)
+        }),
+    );
+    (tree, id)
+}
+
 /// Java `LabelMgrPlugin` "Edit Label" (`L`, popup "Edit Label..."): the
 /// label under the cursor in Java's `AddEditDialog`.
 fn add_edit_label_action(tool: &mut DockingTool, editor: &ListingEditor) {
@@ -861,6 +965,50 @@ fn add_navigation_actions(
     shared_dialog
 }
 
+/// `SymbolTreePlugin.OPTIONS_CATEGORY` and `OPTION_NAME_GROUP_THRESHOLD`.
+const SYMBOL_TREE_OPTIONS: &str = crate::symbol_tree::OPTIONS_CATEGORY;
+
+/// `SymbolTreePlugin.initializeOptions`: the "Symbol Tree" options category with "Group Threshold" (200 by
+/// default), whose changes regroup the tree (`optionsChanged` then `rebuildTree`). The listener is held by the
+/// caller, as options keep listeners weakly.
+fn register_symbol_tree_options(tree: &SymbolTreeHandle, events: &UiEventQueue, provider: ProviderId) -> (Arc<ToolOptions>, SharedOptionsListener) {
+    let options = Arc::new(ToolOptions::new(SYMBOL_TREE_OPTIONS));
+    let _ = options.register_option(
+        crate::symbol_tree::OPTION_GROUP_THRESHOLD,
+        Some(OptionValue::Int(crate::symbol_tree::DEFAULT_GROUP_THRESHOLD as i32)),
+        None,
+        "The max number of children before nodes are organized by name",
+    );
+    let listener: SharedOptionsListener = Arc::new(Mutex::new(GroupThresholdListener { tree: tree.clone(), events: events.clone(), provider }));
+    options.add_options_change_listener(&listener);
+    (options, listener)
+}
+
+/// `SymbolTreePlugin.SymbolTreeOptionsListener`.
+struct GroupThresholdListener {
+    tree: SymbolTreeHandle,
+    events: UiEventQueue,
+    provider: ProviderId,
+}
+
+impl OptionsChangeListener for GroupThresholdListener {
+    fn options_changed(
+        &mut self,
+        _options: &dyn ghidra_rs::framework::seam_stubs::ToolOptions,
+        option_name: &str,
+        _old_value: Option<&dyn std::any::Any>,
+        new_value: Option<&dyn std::any::Any>,
+    ) -> Result<(), Box<dyn ghidra_rs::framework::seam_stubs::OptionsVetoException>> {
+        if option_name == crate::symbol_tree::OPTION_GROUP_THRESHOLD {
+            if let Some(OptionValue::Int(n)) = new_value.and_then(|v| v.downcast_ref::<OptionValue>()) {
+                self.tree.set_group_threshold((*n).max(0) as usize);
+                self.events.post(UiEvent::ViewChanged(self.provider.0));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Java `GhidraOptions.OPTION_MAX_GO_TO_ENTRIES`.
 const MAX_GOTO_ENTRIES: &str = "Max Goto Entries";
 
@@ -871,8 +1019,11 @@ fn add_tool_options(
     events: &UiEventQueue,
     go_to: SharedGoToDialog,
     config: &mut Vec<(String, Box<dyn ConfigState>)>,
+    symbol_tree_options: (Arc<ToolOptions>, SharedOptionsListener),
 ) {
     let options = Arc::new(ToolOptions::new("Tool"));
+    let (symbol_tree_options, symbol_tree_listener) = symbol_tree_options;
+    config.push(("SYMBOL_TREE_OPTIONS".to_owned(), Box::new(ToolOptionsState { options: symbol_tree_options.clone(), _listener: Some(symbol_tree_listener) })));
     // GoToAddressLabelPlugin.initOptions
     let _ = options.register_option(
         MAX_GOTO_ENTRIES,
@@ -891,7 +1042,7 @@ fn add_tool_options(
 
     let (ev, tool_name) = (events.clone(), tool.name().to_owned());
     let mut edit = ClosureAction::new("Edit Options", OWNER, move |_| {
-        ev.open_dialog(Box::new(OptionsDialog(OptionsDialogState::shared(&tool_name, vec![key_bindings.clone(), options.clone()]))));
+        ev.open_dialog(Box::new(OptionsDialog(OptionsDialogState::shared(&tool_name, vec![key_bindings.clone(), options.clone(), symbol_tree_options.clone()]))));
     });
     edit.state_mut().set_menu_bar_data(MenuData::full(&["&Edit", "&Tool Options"], None, Some("AOptions"), None, Some("AOptions")).ok());
     tool.add_action(Box::new(edit));
@@ -1418,6 +1569,86 @@ mod tests {
         assert!(lock(&h).back());
         assert_eq!(at(&h), site);
         assert!(s.text_link_activated(ProviderId(9999), &call, true).is_err(), "a provider without links");
+    }
+
+    #[test]
+    fn the_group_threshold_option_regroups_the_symbol_tree() {
+        use crate::view_models::TreeModel;
+        let tree = SymbolTreeHandle::new(crate::symbol_tree::labels_tree(300));
+        let events = UiEventQueue::new().0;
+        let (options, _listener) = register_symbol_tree_options(&tree, &events, ProviderId(42));
+        assert_eq!(options.get_name(), "Symbol Tree");
+        assert_eq!(options.get_int("Group Threshold", 0).unwrap(), 200);
+        let labels = |t: &SymbolTreeHandle| {
+            let c = (0..t.child_count(t.root())).map(|i| t.child(t.root(), i)).find(|&c| t.label(c) == "Labels").unwrap();
+            (0..t.child_count(c)).map(|i| t.label(t.child(c, i))).collect::<Vec<_>>()
+        };
+        assert_eq!(labels(&tree), ["a0", "a1", "a2"], "300 labels are grouped above 200");
+        events.drain();
+        options.put_object("Group Threshold", Some(OptionValue::Int(1000))).unwrap();
+        let flat = labels(&tree);
+        assert_eq!((flat.len(), flat[0].as_str(), flat[299].as_str()), (300, "a000", "a299"));
+        assert_eq!(events.drain(), vec![UiEvent::ViewChanged(42)]);
+        options.put_object("Group Threshold", Some(OptionValue::Int(200))).unwrap();
+        assert_eq!(labels(&tree), ["a0", "a1", "a2"]);
+    }
+
+    #[test]
+    fn the_symbol_tree_follows_the_listing_only_when_navigate_on_incoming_is_on() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("symbol_tree_follows") else { return };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf/funcs-O2");
+        let program = crate::program_import::import_elf(&path, &dist, crate::program_import::AnalysisMode::Default).unwrap();
+        let main = program.symbols.iter().find(|s| s.name == "main" && s.kind == "Function").expect("main").address;
+        let mut s = build_session_for(Some(&program));
+        let (_, h) = listing(&s);
+        use crate::view_models::NodeId;
+        let tree = s.tool().find_provider("Demo", "Symbol Tree").unwrap();
+        let Some(ViewModelBox::Tree(t)) = s.model(tree) else { panic!("tree") };
+        assert_eq!(t.label(t.root()), "Global");
+        lock(&h).set_viewport(400);
+        lock(&h).goto_address(main).unwrap();
+        let selects = |s: &UiSession| -> Vec<UiEvent> {
+            s.events().drain().into_iter().filter(|e| matches!(e, UiEvent::SelectNode { .. })).collect()
+        };
+        // Navigate on Incoming is off in Ghidra: the location does not select anything
+        let located: Vec<UiEvent> = s.events().drain();
+        assert!(located.contains(&UiEvent::LocationChanged { object: crate::decompiler_window::PROGRAM_OBJECT, address: main }), "{located:?}");
+        s.follow_node_location(main);
+        assert!(selects(&s).is_empty());
+        // turn it on with its toolbar action
+        let toggle = s.tool().actions().local_actions(tree).find(|&a| s.tool().actions().get(a).is_some_and(|x| x.state().name() == "Navigate on Incoming")).expect("toggle");
+        let ctx = ghidra_rs::docking::DefaultActionContext::new();
+        s.tool_mut().actions_mut().get_mut(toggle).unwrap().action_performed(&ctx);
+        s.follow_node_location(main);
+        let events = selects(&s);
+        let [UiEvent::SelectNode { provider, node: Some(node) }] = events.as_slice() else { panic!("{events:?}") };
+        assert_eq!(*provider, tree.0);
+        let Some(ViewModelBox::Tree(t)) = s.model(tree) else { panic!("tree") };
+        assert_eq!(t.label(NodeId(*node)), "main");
+        assert_eq!(t.location(NodeId(*node)), Some(main), "activating it goes to the entry");
+        // a refresh after an edit keeps the nodes
+        assert_eq!(t.parent(NodeId(*node)).map(|p| t.label(p)).as_deref(), Some("Functions"));
+    }
+
+    #[test]
+    fn the_name_in_the_signature_has_the_function_color() {
+        let Some(dist) = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution("signature_name_color") else { return };
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf");
+        // main, and a namespaced method (`geo::Rect::area`, whose name is not the text of the token)
+        for (file, entry, name) in [("funcs-O2", None, "main"), ("classes-O2", Some(4202816u64), "area")] {
+            let program = crate::program_import::import_elf(&fixtures.join(file), &dist, crate::program_import::AnalysisMode::Default).unwrap();
+            let entry = entry.unwrap_or_else(|| program.symbols.iter().find(|s| s.name == "main" && s.kind == "Function").expect("main").address);
+            let s = build_session_for(Some(&program));
+            let (_, h) = listing(&s);
+            let dec = s.tool().find_provider("Demo", "Decompiler").unwrap();
+            lock(&h).set_viewport(400);
+            lock(&h).goto_address(entry).unwrap();
+            wait_for_task(&s);
+            let Some(ViewModelBox::Text(t)) = s.model(dec) else { panic!("text") };
+            let signature = (0..t.line_count()).map(|i| t.line(i)).find(|runs| runs.iter().any(|r| r.text == name) && runs.iter().any(|r| r.text == "(")).expect("the signature line");
+            let run = signature.iter().find(|r| r.text == name).unwrap();
+            assert_eq!(run.color_id.as_deref(), Some(crate::decompiler_window::FUNCTION_COLOR_ID), "{file}: {signature:?}");
+        }
     }
 
     #[test]
