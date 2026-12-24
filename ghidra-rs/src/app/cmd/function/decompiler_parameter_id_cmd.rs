@@ -3,11 +3,11 @@
 //!
 //! # Differences from Java
 //!
-//! * **Sequential, one decompiler.** Java decompiles the independent functions of the call graph
-//!   on a pool of threads, each with its own `DecompInterface`, through a `ConcurrentGraphQ`. Here
-//!   the functions run one after another in [`CallDependencyGraph::bottom_up_order`], through one
-//!   in-process [`DecompInterface`]: a function is still decompiled after every function it
-//!   calls, which is what lets it see their committed signatures.
+//! * **Scoped threads, not a `ConcurrentGraphQ`.** Java decompiles the independent functions of the
+//!   call graph on a pool of threads, each with its own `DecompInterface`. So do the workers of
+//!   [`DecompilerParameterIdCmd::analyze_in_dependency_order`], which hand out the ready function
+//!   that comes first in [`CallDependencyGraph::bottom_up_order`]: a function is decompiled after
+//!   every function it calls, which is what lets it see their committed signatures.
 //! * **The results are the concrete [`HighFunctionResults`]**, not a `HighFunction`: the commit is
 //!   [`commit_params_to_database`] and `hasInconsistentResults` reads
 //!   [`HighFunctionResults::unknown_register_inputs`].
@@ -23,6 +23,12 @@
 //!   are the display ones the in-process core does not read); the interface runs the defaults
 //!   with `eliminateUnreachable` off, as Java sets.
 
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
+
 use crate::app::decompiler::recovered_prototype_commit::commit_params_to_database;
 use crate::app::decompiler::{DecompInterface, DecompileOptions, HighFunctionResults};
 use crate::program::database::program_db::ProgramDB;
@@ -32,7 +38,8 @@ use crate::program::model::lang::compiler_spec::{CompilerSpec, CALLING_CONVENTIO
 use crate::program::model::listing::bookmark_type;
 use crate::program::model::pcode::high_function_db_util::ReturnCommitOption;
 use crate::program::model::symbol::SourceType;
-use crate::program::model::util::acyclic_call_graph_builder::AcyclicCallGraphBuilder;
+use crate::program::model::util::acyclic_call_graph_builder::{AcyclicCallGraphBuilder, CallDependencyGraph};
+use crate::util::system_utilities::SystemUtilities;
 use crate::util::exception::CancelledException;
 use crate::util::task::TaskMonitor;
 
@@ -180,13 +187,109 @@ impl DecompilerParameterIdCmd {
         };
         monitor.set_message(&format!("{} - analyzing...", self.name));
         monitor.initialize(order.len() as i64);
-        for entry in &order {
-            monitor.check_cancelled()?;
-            monitor.set_message(&format!("{} - decompile {entry}", self.name));
-            self.analyze_function(program, &decompiler, entry, monitor);
-            monitor.increment_progress(1);
+        let outcome = self.analyze_in_dependency_order(program, decompiler, &graph, &order, monitor);
+        if let Some(status) = outcome.status {
+            self.status_msg = status;
         }
+        if let Some(payload) = outcome.panic {
+            std::panic::resume_unwind(payload);
+        }
+        monitor.check_cancelled()?;
         Ok(true)
+    }
+
+    /// Decompile and commit every function of `order`, a function only after the functions it
+    /// depends on (its callees) have been committed. Java hands the independent functions of the
+    /// graph to a pool of threads (`ConcurrentGraphQ`), each with its own decompiler; so do the
+    /// workers here, scoped threads that take the ready function earliest in `order`. A function
+    /// reads the committed signatures of its callees and commits only to itself, and a call that
+    /// closed a cycle added no dependency because its callee depends on the caller, so each result
+    /// is the one of the sequential run, whatever the number of workers.
+    fn analyze_in_dependency_order(
+        &self,
+        program: &ProgramDB,
+        first: DecompInterface<'_>,
+        graph: &CallDependencyGraph,
+        order: &[Address],
+        monitor: &dyn TaskMonitor,
+    ) -> ParallelOutcome {
+        let count = order.len();
+        let position: HashMap<&Address, usize> = order.iter().enumerate().map(|(i, a)| (a, i)).collect();
+        let mut remaining = vec![0usize; count];
+        let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); count];
+        for (index, entry) in order.iter().enumerate() {
+            for callee in graph.dependencies_of(entry) {
+                if let Some(&callee_index) = position.get(&callee) {
+                    if callee_index != index {
+                        remaining[index] += 1;
+                        dependents[callee_index].push(index);
+                    }
+                }
+            }
+        }
+        let ready: BinaryHeap<Reverse<usize>> = (0..count).filter(|&i| remaining[i] == 0).map(Reverse).collect();
+        let queue = Mutex::new(Schedule { ready, remaining, finished: 0, aborted: false });
+        let changed = Condvar::new();
+        let outcome = Mutex::new(ParallelOutcome { status: None, status_index: None, panic: None });
+        let workers = SystemUtilities::get_default_thread_pool_size().min(count).max(1);
+        let work = |decompiler: &DecompInterface<'_>| loop {
+            let index = {
+                let mut state = queue.lock().unwrap_or_else(|p| p.into_inner());
+                loop {
+                    if state.aborted || state.finished == count {
+                        return;
+                    }
+                    if monitor.is_cancelled() {
+                        state.aborted = true;
+                        changed.notify_all();
+                        return;
+                    }
+                    if let Some(Reverse(index)) = state.ready.pop() {
+                        break index;
+                    }
+                    state = changed.wait_timeout(state, Duration::from_millis(100)).unwrap_or_else(|p| p.into_inner()).0;
+                }
+            };
+            let entry = &order[index];
+            monitor.set_message(&format!("{} - decompile {entry}", self.name));
+            let result = catch_unwind(AssertUnwindSafe(|| self.analyze_function(program, decompiler, entry, monitor)));
+            {
+                let mut results = outcome.lock().unwrap_or_else(|p| p.into_inner());
+                match result {
+                    Ok(Some(status)) => {
+                        if results.status_index.is_none_or(|seen| seen < index) {
+                            results.status = Some(status);
+                            results.status_index = Some(index);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(payload) => {
+                        results.panic.get_or_insert(payload);
+                    }
+                }
+            }
+            monitor.increment_progress(1);
+            let mut state = queue.lock().unwrap_or_else(|p| p.into_inner());
+            state.finished += 1;
+            for &dependent in &dependents[index] {
+                state.remaining[dependent] -= 1;
+                if state.remaining[dependent] == 0 {
+                    state.ready.push(Reverse(dependent));
+                }
+            }
+            changed.notify_all();
+        };
+        std::thread::scope(|scope| {
+            for _ in 1..workers {
+                scope.spawn(|| {
+                    if let Ok(decompiler) = self.create_decompiler(program) {
+                        work(&decompiler);
+                    }
+                });
+            }
+            work(&first);
+        });
+        outcome.into_inner().unwrap_or_else(|p| p.into_inner())
     }
 
     /// `resetFunctionSourceTypes`: move the signature source of each function to be processed
@@ -221,31 +324,40 @@ impl DecompilerParameterIdCmd {
     }
 
     /// `analyzeFunction`.
-    fn analyze_function(&mut self, program: &ProgramDB, decompiler: &DecompInterface<'_>, entry: &Address, monitor: &dyn TaskMonitor) {
-        let (name, skip) = {
+    ///
+    /// The command's new status message, when the function set one (`Some(None)` clears it).
+    fn analyze_function(
+        &self,
+        program: &ProgramDB,
+        decompiler: &DecompInterface<'_>,
+        entry: &Address,
+        monitor: &dyn TaskMonitor,
+    ) -> Option<Option<String>> {
+        // the name is read after the function store's lock is released: `function_name_at` takes that
+        // lock itself, and a thread that asks for a read lock it holds waits behind a queued writer
+        let skip = {
             let store = program.get_function_store();
             let functions = store.read().unwrap_or_else(|p| p.into_inner());
-            let Some(record) = functions.function_at(entry) else { return };
-            let name = program.function_name_at(entry).unwrap_or_default();
-            (name, record.is_thunk() || functions.signature_source(record.id()) != SourceType::Default || record.is_external())
+            let record = functions.function_at(entry)?;
+            record.is_thunk() || functions.signature_source(record.id()) != SourceType::Default || record.is_external()
         };
+        let name = program.function_name_at(entry).unwrap_or_default();
         if skip || func_is_external_glue(program, entry) {
-            return;
+            return None;
         }
         if monitor.is_cancelled() {
-            return;
+            return None;
         }
         let results = decompiler.decompile_function_at(entry, self.decompiler_timeout_secs, monitor);
         // Java's error message is the failure's; a completed decompile's warnings are not one
-        self.status_msg = if results.decompile_completed() { None } else { results.get_error_message().map(str::to_string) };
+        let status = if results.decompile_completed() { None } else { results.get_error_message().map(str::to_string) };
         if monitor.is_cancelled() || !results.decompile_completed() {
-            return;
+            return Some(status);
         }
-        let Some(high) = results.high_function() else { return };
+        let Some(high) = results.high_function() else { return Some(status) };
         // if results lack sanity, don't store them
         if has_inconsistent_results(program, entry, &name, high) {
-            self.status_msg = Some(format!("Error function {name} has inconsistent parameters"));
-            return;
+            return Some(Some(format!("Error function {name} has inconsistent parameters")));
         }
         let committed = if self.commit_data_types {
             let return_commit =
@@ -256,15 +368,27 @@ impl DecompilerParameterIdCmd {
                 if high.prototype.return_value.is_some() { ReturnCommitOption::Commit } else { ReturnCommitOption::NoCommit };
             commit_params_to_database(program, entry, &high.prototype, false, return_commit, SourceType::Analysis)
         };
-        match committed {
-            Ok(()) => {
-                if let Some(message) = check_model_name_consistency(program, entry) {
-                    self.status_msg = Some(message);
-                }
-            }
-            Err(error) => self.status_msg = Some(error.to_string()),
-        }
+        Some(match committed {
+            Ok(()) => check_model_name_consistency(program, entry).or(status),
+            Err(error) => Some(error.to_string()),
+        })
     }
+}
+
+/// The ready functions (by position in the sequential order) and the bookkeeping of the workers.
+struct Schedule {
+    ready: BinaryHeap<Reverse<usize>>,
+    remaining: Vec<usize>,
+    finished: usize,
+    aborted: bool,
+}
+
+/// What the workers leave: the status message of the function latest in the sequential order that
+/// set one, and the first panic.
+struct ParallelOutcome {
+    status: Option<Option<String>>,
+    status_index: Option<usize>,
+    panic: Option<Box<dyn std::any::Any + Send>>,
 }
 
 #[cfg(test)]

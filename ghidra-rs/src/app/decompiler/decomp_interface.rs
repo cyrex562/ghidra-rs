@@ -549,6 +549,10 @@ pub(crate) struct LocalFact {
 
 /// The function that starts at `entry` in the program's function manager.
 pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<FunctionFacts> {
+    // read before the function store is held: `function_name_at` takes its lock too, and a thread that asks
+    // for a read lock it already holds waits behind a writer that is queued, as a committing worker of the
+    // parallel parameter-ID analysis is
+    let function_name = program.function_name_at(entry).unwrap_or_default();
     let store = program.get_function_store();
     let store = store.read().unwrap_or_else(|p| p.into_inner());
     let rec = store.function_at(entry)?;
@@ -620,7 +624,7 @@ pub(crate) fn function_facts(program: &ProgramDB, entry: &Address) -> Option<Fun
         }))
         .collect();
     Some(FunctionFacts {
-        name: program.function_name_at(entry).unwrap_or_default(),
+        name: function_name,
         no_return: store.has_no_return(id),
         call_fixup: store.call_fixup(id).map(str::to_string),
         inline: rec.is_inline(),

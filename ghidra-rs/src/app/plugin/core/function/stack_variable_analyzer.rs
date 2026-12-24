@@ -4,12 +4,11 @@
 //!
 //! # Differences from Java
 //!
-//! * **Single-threaded.** Java runs the per-function analyses on up to `Max Threads` worker
-//!   threads (default 2); here they run one after another in address order, as the constant
-//!   propagation analyzer does. The `Max Threads` option is registered and read, and has no
-//!   further effect.
+//! * **Scoped threads.** Java runs the per-function analyses on the shared analysis pool, up to
+//!   `Max Threads` (default 2) at a time; here they run on that many scoped threads
+//!   ([`AbstractAnalyzer::run_parallel_address_analysis`]), each function being analyzed by one.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::app::cmd::function::new_function_stack_analysis_cmd::NewFunctionStackAnalysisCmd;
 use crate::app::services::abstract_analyzer::{AbstractAnalyzer, AbstractAnalyzerBase};
@@ -115,17 +114,10 @@ impl AbstractAnalyzer for StackVariableAnalyzer {
 
         monitor.initialize(locations.len() as i64);
         monitor.set_message(self.base.get_name());
-        let mut analyzed = AddressSet::new();
-        for location in &locations {
-            monitor.check_cancelled()?;
-            if analyzed.contains(location) {
-                monitor.increment_progress(1);
-                continue;
-            }
-            let result = self.analyze_location(program, location, None, monitor)?;
-            analyzed.add_set(&result);
-            monitor.increment_progress(1);
-        }
+        // `runParallelAddressAnalysis(program, locations, set, maxThreadCount, monitor)`
+        let locations: HashSet<Address> = locations.into_iter().collect();
+        let threads = usize::try_from(self.max_thread_count).unwrap_or(1).max(1);
+        self.run_parallel_address_analysis(program, &locations, None, threads, monitor)?;
         Ok(true)
     }
 
