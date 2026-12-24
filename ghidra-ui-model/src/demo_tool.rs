@@ -172,6 +172,7 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         true,
     );
     let symbol_tree = add_symbol_tree(&mut s, program.and_then(|p| p.live.as_ref()));
+    let symbol_tree_options = register_symbol_tree_options(&symbol_tree.0, &events, symbol_tree.1);
     // A live program gets the real Decompiler window; the image stays the sample text.
     let decompiler_handle = program.and_then(|p| p.live.clone()).map(|live| crate::decompiler_window::DecompilerController::handle(live, events.clone()));
     let decompiler = s.add_provider(
@@ -318,7 +319,7 @@ pub fn build_session_for(program: Option<&ImportedProgram>) -> UiSession {
         add_edit_label_action(s.tool_mut(), &editor);
     }
     let go_to = add_navigation_actions(s.tool_mut(), &events, listing, listing_id, &mut config);
-    add_tool_options(s.tool_mut(), &events, go_to, &mut config);
+    add_tool_options(s.tool_mut(), &events, go_to, &mut config, symbol_tree_options);
     for (name, state) in config {
         s.add_config_state(&name, state);
     }
@@ -836,6 +837,50 @@ fn add_navigation_actions(
     shared_dialog
 }
 
+/// `SymbolTreePlugin.OPTIONS_CATEGORY` and `OPTION_NAME_GROUP_THRESHOLD`.
+const SYMBOL_TREE_OPTIONS: &str = crate::symbol_tree::OPTIONS_CATEGORY;
+
+/// `SymbolTreePlugin.initializeOptions`: the "Symbol Tree" options category with "Group Threshold" (200 by
+/// default), whose changes regroup the tree (`optionsChanged` then `rebuildTree`). The listener is held by the
+/// caller, as options keep listeners weakly.
+fn register_symbol_tree_options(tree: &SymbolTreeHandle, events: &UiEventQueue, provider: ProviderId) -> (Arc<ToolOptions>, SharedOptionsListener) {
+    let options = Arc::new(ToolOptions::new(SYMBOL_TREE_OPTIONS));
+    let _ = options.register_option(
+        crate::symbol_tree::OPTION_GROUP_THRESHOLD,
+        Some(OptionValue::Int(crate::symbol_tree::DEFAULT_GROUP_THRESHOLD as i32)),
+        None,
+        "The max number of children before nodes are organized by name",
+    );
+    let listener: SharedOptionsListener = Arc::new(Mutex::new(GroupThresholdListener { tree: tree.clone(), events: events.clone(), provider }));
+    options.add_options_change_listener(&listener);
+    (options, listener)
+}
+
+/// `SymbolTreePlugin.SymbolTreeOptionsListener`.
+struct GroupThresholdListener {
+    tree: SymbolTreeHandle,
+    events: UiEventQueue,
+    provider: ProviderId,
+}
+
+impl OptionsChangeListener for GroupThresholdListener {
+    fn options_changed(
+        &mut self,
+        _options: &dyn ghidra_rs::framework::seam_stubs::ToolOptions,
+        option_name: &str,
+        _old_value: Option<&dyn std::any::Any>,
+        new_value: Option<&dyn std::any::Any>,
+    ) -> Result<(), Box<dyn ghidra_rs::framework::seam_stubs::OptionsVetoException>> {
+        if option_name == crate::symbol_tree::OPTION_GROUP_THRESHOLD {
+            if let Some(OptionValue::Int(n)) = new_value.and_then(|v| v.downcast_ref::<OptionValue>()) {
+                self.tree.set_group_threshold((*n).max(0) as usize);
+                self.events.post(UiEvent::ViewChanged(self.provider.0));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Java `GhidraOptions.OPTION_MAX_GO_TO_ENTRIES`.
 const MAX_GOTO_ENTRIES: &str = "Max Goto Entries";
 
@@ -846,8 +891,11 @@ fn add_tool_options(
     events: &UiEventQueue,
     go_to: SharedGoToDialog,
     config: &mut Vec<(String, Box<dyn ConfigState>)>,
+    symbol_tree_options: (Arc<ToolOptions>, SharedOptionsListener),
 ) {
     let options = Arc::new(ToolOptions::new("Tool"));
+    let (symbol_tree_options, symbol_tree_listener) = symbol_tree_options;
+    config.push(("SYMBOL_TREE_OPTIONS".to_owned(), Box::new(ToolOptionsState { options: symbol_tree_options.clone(), _listener: Some(symbol_tree_listener) })));
     // GoToAddressLabelPlugin.initOptions
     let _ = options.register_option(
         MAX_GOTO_ENTRIES,
@@ -866,7 +914,7 @@ fn add_tool_options(
 
     let (ev, tool_name) = (events.clone(), tool.name().to_owned());
     let mut edit = ClosureAction::new("Edit Options", OWNER, move |_| {
-        ev.open_dialog(Box::new(OptionsDialog(OptionsDialogState::shared(&tool_name, vec![key_bindings.clone(), options.clone()]))));
+        ev.open_dialog(Box::new(OptionsDialog(OptionsDialogState::shared(&tool_name, vec![key_bindings.clone(), options.clone(), symbol_tree_options.clone()]))));
     });
     edit.state_mut().set_menu_bar_data(MenuData::full(&["&Edit", "&Tool Options"], None, Some("AOptions"), None, Some("AOptions")).ok());
     tool.add_action(Box::new(edit));
@@ -1393,6 +1441,28 @@ mod tests {
         assert!(lock(&h).back());
         assert_eq!(at(&h), site);
         assert!(s.text_link_activated(ProviderId(9999), &call, true).is_err(), "a provider without links");
+    }
+
+    #[test]
+    fn the_group_threshold_option_regroups_the_symbol_tree() {
+        use crate::view_models::TreeModel;
+        let tree = SymbolTreeHandle::new(crate::symbol_tree::labels_tree(300));
+        let events = UiEventQueue::new().0;
+        let (options, _listener) = register_symbol_tree_options(&tree, &events, ProviderId(42));
+        assert_eq!(options.get_name(), "Symbol Tree");
+        assert_eq!(options.get_int("Group Threshold", 0).unwrap(), 200);
+        let labels = |t: &SymbolTreeHandle| {
+            let c = (0..t.child_count(t.root())).map(|i| t.child(t.root(), i)).find(|&c| t.label(c) == "Labels").unwrap();
+            (0..t.child_count(c)).map(|i| t.label(t.child(c, i))).collect::<Vec<_>>()
+        };
+        assert_eq!(labels(&tree), ["a0", "a1", "a2"], "300 labels are grouped above 200");
+        events.drain();
+        options.put_object("Group Threshold", Some(OptionValue::Int(1000))).unwrap();
+        let flat = labels(&tree);
+        assert_eq!((flat.len(), flat[0].as_str(), flat[299].as_str()), (300, "a000", "a299"));
+        assert_eq!(events.drain(), vec![UiEvent::ViewChanged(42)]);
+        options.put_object("Group Threshold", Some(OptionValue::Int(200))).unwrap();
+        assert_eq!(labels(&tree), ["a0", "a1", "a2"]);
     }
 
     #[test]

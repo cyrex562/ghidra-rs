@@ -1015,6 +1015,26 @@ impl TreeModel for SymbolTreeHandle {
     }
 }
 
+/// A tree of `count` labels `a000`, `a001`, ... at global addresses, for tests of the window's wiring.
+#[cfg(test)]
+pub(crate) fn labels_tree(count: i64) -> SymbolTree {
+    let recs = (0..count)
+        .map(|i| SymbolRec {
+            key: SymbolKey::Symbol(1 + i),
+            order_id: 1 + i,
+            kind: SymbolKind::Label,
+            name: format!("a{i:03}"),
+            address: Some(0x1000 + i as u64),
+            parent: None,
+            external: false,
+            thunk: false,
+            pinned: false,
+            primary: true,
+        })
+        .collect();
+    SymbolTree::from_snapshot(Snapshot::from_recs(recs, &[]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
