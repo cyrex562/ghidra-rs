@@ -59,6 +59,60 @@ fn timeout_scale() -> u32 {
     })
 }
 
+/// Name of the environment variable that turns the wall clock off (read once): when it is `1`, only the work limit
+/// ([`WORK_PER_SECOND`] checks for each second of the timeout) and the monitor's cancel stop a decompile. The work
+/// limit counts action checks, so the analysis result no longer depends on how busy the machine is; tests that compare
+/// with stock set it (see [`deterministic_decompile_limits`]). Unset, or any other value, keeps the wall clock.
+pub const WORK_LIMIT_ONLY_ENV: &str = "GHIDRA_RS_DECOMPILE_WORK_LIMIT_ONLY";
+
+/// Whether a value of [`WORK_LIMIT_ONLY_ENV`] asks for the work limit alone: exactly `1` (surrounding blanks allowed).
+fn parse_work_limit_only(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+/// Set by [`deterministic_decompile_limits`]; separate from the environment variable so that a decompile that ran
+/// earlier in the process (and so already read the variable) cannot leave later calls on the wall clock.
+static FORCED_WORK_LIMIT_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the wall clock is off for this process: [`deterministic_decompile_limits`] was called, or
+/// [`WORK_LIMIT_ONLY_ENV`] (read once) is `1`.
+fn work_limit_only() -> bool {
+    static ONLY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    FORCED_WORK_LIMIT_ONLY.load(std::sync::atomic::Ordering::Relaxed)
+        || *ONLY.get_or_init(|| parse_work_limit_only(std::env::var(WORK_LIMIT_ONLY_ENV).ok().as_deref()))
+}
+
+/// Makes every later decompile of this process stop on the work limit alone, as [`WORK_LIMIT_ONLY_ENV`]`=1` does.
+/// Call it first in a test that compares analysis or decompiler output with stock, before any decompile, so a loaded
+/// machine cannot make the wall clock fire before the work limit does. Cheap and idempotent.
+pub fn deterministic_decompile_limits() {
+    FORCED_WORK_LIMIT_ONLY.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// What stops a decompile besides the monitor: a wall-clock limit and a work limit, each absent when the timeout is
+/// zero (and the wall clock also when [`WORK_LIMIT_ONLY_ENV`] is on).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct DecompileLimits {
+    wall: Option<Duration>,
+    work: Option<u64>,
+}
+
+impl DecompileLimits {
+    /// The limits of a decompile with `timeout_secs` seconds, the wall clock scaled by `scale`.
+    fn new(timeout_secs: i32, scale: u32, work_only: bool) -> Self {
+        let timed = timeout_secs > 0;
+        DecompileLimits {
+            wall: (timed && !work_only).then(|| Duration::from_secs(timeout_secs as u64) * scale),
+            work: timed.then(|| timeout_secs as u64 * WORK_PER_SECOND),
+        }
+    }
+
+    /// Whether the wall clock has run out after `elapsed`.
+    fn wall_expired(&self, elapsed: Duration) -> bool {
+        self.wall.is_some_and(|l| elapsed >= l)
+    }
+}
+
 use crate::app::decompiler::decompile_options::DecompileOptions;
 use crate::app::plugin::core::string::variadic::format_string_parser::{fabricated_typedef_base, FormatTypeSizes};
 use crate::app::decompiler::call_overrides::{get_first_var_arg, read_overrides};
@@ -291,9 +345,9 @@ impl<'p> DecompInterface<'p> {
         }
         let started = Instant::now();
         // The Java side kills the decompiler process when the timeout runs out; the actions stop at the deadline
-        let limit = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs as u64) * timeout_scale());
-        let deadline = limit.map(|l| started + l);
-        let work_limit = (timeout_secs > 0).then(|| timeout_secs as u64 * WORK_PER_SECOND);
+        let limits = DecompileLimits::new(timeout_secs, timeout_scale(), work_limit_only());
+        let deadline = limits.wall.map(|l| started + l);
+        let work_limit = limits.work;
         let facts = function_facts(program, entry);
         let undefined = facts.is_none();
         let name = facts.as_ref().map_or_else(|| undefined_function_name(entry), |f| f.name.clone());
@@ -326,7 +380,7 @@ impl<'p> DecompInterface<'p> {
         }
         // the actions stop with `Cancelled` for the deadline, the work limit or the monitor; the monitor was handled above
         let ran_out_of_work = matches!(&result, Err(m) if *m == ActionError::Cancelled.to_string());
-        if ran_out_of_work || limit.is_some_and(|l| started.elapsed() >= l) {
+        if ran_out_of_work || limits.wall_expired(started.elapsed()) {
             return DecompileResults::failed(
                 DecompileStatus::TimedOut,
                 Some(entry.clone()),
@@ -2553,6 +2607,43 @@ fn unknown_register_inputs(fd: &mut Funcdata, env: &mut FuncEnvMut<'_, '_>) -> C
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The helper turns the switch on for the whole process, whether or not the variable was read before.
+    #[test]
+    fn the_helper_turns_the_work_limit_only_switch_on() {
+        deterministic_decompile_limits();
+        deterministic_decompile_limits();
+        assert!(work_limit_only());
+    }
+
+    #[test]
+    fn work_limit_only_is_on_for_exactly_one() {
+        assert!(parse_work_limit_only(Some("1")));
+        assert!(parse_work_limit_only(Some(" 1 ")));
+        assert!(!parse_work_limit_only(None));
+        assert!(!parse_work_limit_only(Some("")));
+        assert!(!parse_work_limit_only(Some("0")));
+        assert!(!parse_work_limit_only(Some("true")));
+        assert!(!parse_work_limit_only(Some("11")));
+    }
+
+    /// With the switch on a decompile whose wall-clock deadline would already have passed (a zero scaled deadline)
+    /// is not timed out by the clock, and its work limit is unchanged; off, the clock still fires.
+    #[test]
+    fn work_limit_only_drops_the_wall_clock_and_keeps_the_work_limit() {
+        let long = Duration::from_secs(3600);
+        let clocked = DecompileLimits::new(60, 0, false);
+        assert_eq!(clocked.wall, Some(Duration::ZERO));
+        assert!(clocked.wall_expired(Duration::ZERO));
+        let only = DecompileLimits::new(60, 0, true);
+        assert_eq!(only.wall, None);
+        assert!(!only.wall_expired(long));
+        assert_eq!(only.work, Some(60 * WORK_PER_SECOND));
+        assert_eq!(only.work, clocked.work);
+        assert_eq!(DecompileLimits::new(60, 3, false).wall, Some(Duration::from_secs(180)));
+        assert_eq!(DecompileLimits::new(0, 3, false), DecompileLimits { wall: None, work: None });
+        assert_eq!(DecompileLimits::new(0, 3, true), DecompileLimits { wall: None, work: None });
+    }
 
     /// `ParamListStandard.assignAddress` assigns nothing to a zero-length structure (the demangler's placeholder for a
     /// class it knows by name), the default data type, or a typedef of either; a structure with a length, or a

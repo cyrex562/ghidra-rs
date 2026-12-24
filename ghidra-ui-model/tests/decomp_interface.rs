@@ -15,6 +15,7 @@ use ghidra_rs::util::task::DummyMonitor;
 use ghidra_ui_model::program_import::{import_elf, import_pe, AnalysisMode};
 
 fn fixtures() -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
 }
 

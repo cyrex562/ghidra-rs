@@ -12,6 +12,7 @@ use ghidra_ui_model::symbol_table::{SymbolTable, LOCATION_COLUMN, NAME_COLUMN, N
 use ghidra_ui_model::TableModel;
 
 fn fixtures() -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
 }
 

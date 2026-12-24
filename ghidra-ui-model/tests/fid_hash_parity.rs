@@ -19,6 +19,7 @@ use ghidra_rs::feature::fid::service::fid_service::FidService;
 use ghidra_ui_model::program_import::{import_pe, AnalysisMode};
 
 fn fixtures() -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
 }
 

@@ -21,10 +21,12 @@ use ghidra_rs::decompiler::opcodes::op_code::OpCode;
 use ghidra_ui_model::program_import::{import_elf, import_pe, AnalysisMode};
 
 fn fixture_in(dir: &str, name: &str) -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures").join(dir).join(name)
 }
 
 fn fixture(name: &str) -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     fixture_in("elf", name)
 }
 

@@ -1103,6 +1103,8 @@ mod tests {
     }
 
     fn funcs_fixture(name: &str) -> PathBuf {
+
+        ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/elf").join(name)
     }
 
@@ -1260,6 +1262,7 @@ mod tests {
     }
 
     fn analyzed(test: &str, fixture: &str) -> Option<ImportedProgram> {
+        ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
         let dist = ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::require_ghidra_distribution(test)?;
         Some(import_elf(&funcs_fixture(fixture), &dist, AnalysisMode::Default).unwrap())
     }
@@ -2108,6 +2111,8 @@ mod tests {
     // ---- PE ----
 
     fn pe_fixture(name: &str) -> PathBuf {
+
+        ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/pe").join(name)
     }
 
@@ -2509,6 +2514,8 @@ mod tests {
     ];
 
     fn macho_fixture(name: &str) -> PathBuf {
+
+        ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures/macho").join(name)
     }
 
@@ -4301,6 +4308,8 @@ mod import_file_tests {
     use super::*;
 
     fn fixture(dir: &str, name: &str) -> PathBuf {
+
+        ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures").join(dir).join(name)
     }
 

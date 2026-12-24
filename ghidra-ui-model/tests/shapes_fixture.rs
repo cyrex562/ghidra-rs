@@ -18,6 +18,7 @@ use ghidra_rs::app::plugin::processors::sleigh::sleigh_language_provider::requir
 use ghidra_ui_model::program_import::{import_elf, import_pe, AnalysisMode, ImportedProgram};
 
 fn fixtures() -> PathBuf {
+    ghidra_rs::app::decompiler::decomp_interface::deterministic_decompile_limits();
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ghidra-rs/tests/fixtures")
 }
 
