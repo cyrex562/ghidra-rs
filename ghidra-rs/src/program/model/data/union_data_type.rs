@@ -1130,6 +1130,19 @@ impl UnionDataType {
         self.union_data_type_replace_with(data_type)
     }
 
+    /// `DataTypeComponent.setFieldName` on the defined component of ordinal `ordinal`, in place (the components
+    /// handed out through [`Composite`] are snapshots, so renaming one of those does not rename the component).
+    /// Returns whether a component of that ordinal is defined.
+    pub fn set_defined_component_field_name(&mut self, ordinal: i32, field_name: Option<String>) -> bool {
+        match self.components().iter().find(|c| c.get_ordinal() == ordinal) {
+            Some(component) => {
+                component.set_field_name(field_name);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Port of `UnionDataType.dataTypeReplaced(DataType, DataType)` with an owned replacement.
     ///
     /// # Errors

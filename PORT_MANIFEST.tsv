@@ -8088,11 +8088,11 @@ orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/ApplyS
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/ApplySymbols.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/ApplyTables.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/ApplyTypeDefs.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/BitFieldGroupCompositeMember.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/CompositeMember.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/DefaultCompositeMember.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/BitFieldGroupCompositeMember.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/CompositeMember.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/DefaultCompositeMember.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/DefaultPdbMember.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbBitField.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbBitField.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbDataTypeParser.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbErrorHandler.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/bin/format/pdb/PdbErrorReaderThread.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util bin format pdb
@@ -8697,7 +8697,7 @@ orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/PdbCategories.jav
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/PdbNamespaceUtils.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/PdbProgramAttributes.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/Access.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype
-orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/ClassFieldAttributes.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
+orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/ClassFieldAttributes.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/ClassKey.java	DONE	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/ClassTypeManager.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 
 orig_src/Ghidra/Features/PDB/src/main/java/ghidra/app/util/pdb/classtype/MsVxtManager.java	TODO	orig_src Ghidra Features PDB src main java ghidra app util pdb classtype 

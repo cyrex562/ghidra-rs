@@ -4166,4 +4166,4 @@ macro_rules! pdb_c_test {
 pdb_c_test!(shapes_pdb_o2_c_against_the_stock_decompiler_window, "shapes-pdb-O2.exe", 534, (534, 529, 529), []);
 pdb_c_test!(shapes_pdb_x86_o2_c_against_the_stock_decompiler_window, "shapes-pdb-x86-O2.exe", 545, (545, 470, 470), []);
 pdb_c_test!(shapes_pdb_arm64_o2_c_against_the_stock_decompiler_window, "shapes-pdb-arm64-O2.exe", 640, (640, 606, 606), []);
-pdb_c_test!(classes_pdb_o2_c_against_the_stock_decompiler_window, "classes-pdb-O2.exe", 915, (915, 723, 723), []);
+pdb_c_test!(classes_pdb_o2_c_against_the_stock_decompiler_window, "classes-pdb-O2.exe", 915, (915, 874, 874), []);

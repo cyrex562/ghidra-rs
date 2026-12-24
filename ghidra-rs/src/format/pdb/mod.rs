@@ -1,3 +1,5 @@
+pub mod default_composite_member;
+pub mod pdb_bit_field;
 pub mod pdb_error_reader_thread;
 pub mod pdb_exception;
 pub mod pdb_info;
